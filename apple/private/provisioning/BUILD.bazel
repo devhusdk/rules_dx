@@ -1,18 +1,9 @@
 load("@apple_support//xcode:xcode_config.bzl", "xcode_config")
 load("@apple_support//xcode:xcode_version.bzl", "xcode_version")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "validate.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 xcode_version(
     name = "xcode_16_4",
@@ -36,4 +27,12 @@ module_srcs(
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "validate.bzl",
+    ],
 )

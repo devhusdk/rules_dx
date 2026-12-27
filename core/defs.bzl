@@ -1,10 +1,6 @@
 """Public rules_dx rules that belong to no single language: source libraries, native tool configs, the generated policy and docs sites."""
 
 load(
-    "//core:lock_check.bzl",
-    _dx_lock_check = "dx_lock_check",
-)
-load(
     "//core/quality:checked_source_libraries.bzl",
     _css_library = "css_library",
     _cue_library = "cue_library",
@@ -30,7 +26,6 @@ load(
 )
 load(
     "//core/quality:native_config.bzl",
-    _DxNativeConfigInfo = "DxNativeConfigInfo",
     _dx_tool_config = "dx_tool_config",
 )
 load(
@@ -42,16 +37,14 @@ load(
     _dx_generated_policy = "dx_generated_policy",
 )
 load(
-    "//tools/docs/site:site.bzl",
-    _docs_site = "docs_site",
+    "//core/shell:defs.bzl",
+    _shell_binary = "shell_binary",
+    _shell_test = "shell_test",
 )
 
-DxNativeConfigInfo = _DxNativeConfigInfo
 css_library = _css_library
 cue_library = _cue_library
-docs_site = _docs_site
 dx_generated_policy = _dx_generated_policy
-dx_lock_check = _dx_lock_check
 dx_quality_tool = _dx_quality_tool
 dx_tool_config = _dx_tool_config
 gherkin_library = _gherkin_library
@@ -66,7 +59,9 @@ latex_library = _latex_library
 markdown_library = _markdown_library
 nix_library = _nix_library
 pkl_library = _pkl_library
+shell_binary = _shell_binary
 shell_library = _shell_library
+shell_test = _shell_test
 starlark_library = _starlark_library
 text_library = _text_library
 toml_library = _toml_library

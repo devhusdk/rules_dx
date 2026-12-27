@@ -3,10 +3,7 @@ load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//javascript/tests:defs_tests.bzl", "javascript_run_environment_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_library(
     name = "hello_lib",

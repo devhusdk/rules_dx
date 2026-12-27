@@ -65,13 +65,13 @@ func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	}
 }
 
-func TestGenerateMixedPackagesFail(t *testing.T) {
-	regular := []string{"A.cs", "B.cs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/A.cs": "namespace Alpha;\n\nclass A {}\n",
-		"pkg/demo/B.cs": "namespace Beta;\n\nclass B {}\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "csharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
+func TestGenerateMixedNamespaces(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{
+			"A.cs": "namespace Alpha;\n\nclass A {}\n",
+			"B.cs": "namespace Beta { class B {} }\nnamespace Gamma { class C {} }\n",
+		}, Want: map[string]string{"demo": LibraryKind, "demo.srcs": `["A.cs","B.cs"]`}},
+	)
 }
 
 func TestGenerateMainFollowsSources(t *testing.T) {
@@ -159,7 +159,7 @@ csharp_binary(
 	)
 }
 
-func TestImportsIndexNonTestSources(t *testing.T) {
+func TestImportsIndexLibrarySources(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pkg/demo/Demo.cs", "namespace Acme.Demo;\n\nclass Demo {}\n")
 	fixture.Write(t, root, "pkg/demo/Helper.cs", "namespace Acme.Demo;\n\nclass Helper {}\n")
@@ -177,7 +177,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 		got = append(got, imp.Imp)
 	}
 	sort.Strings(got)
-	if want := "Acme.Demo,Acme.Demo.Demo,Acme.Demo.Helper"; strings.Join(got, ",") != want {
+	if want := "Acme.Demo,Acme.Demo.Demo,Acme.Demo.Helper,Acme.Demo.Tests,Acme.Demo.Tests.DemoTest"; strings.Join(got, ",") != want {
 		t.Errorf("imports = %v, want %s and no bare file stems", got, want)
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "demo"), nil); got != nil {

@@ -168,7 +168,7 @@ func TestWebComponentFind(t *testing.T) {
 		"left-pad/lib.css": "none",
 	} {
 		set := RefSet{Dir: "src"}
-		set.Add(spec)
+		set.Add(ImportRef{Spec: spec})
 		found := componentFind("mdx")(cfg, index, set.Refs()[0])
 		got := "none"
 		switch {

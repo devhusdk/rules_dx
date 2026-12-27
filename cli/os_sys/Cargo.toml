@@ -8,7 +8,7 @@ edition = "2024"
 name = "dx_os_sys"
 path = "src/lib.rs"
 
-[target.'cfg(unix)'.dependencies]
+[target."cfg(unix)".dependencies]
 errno = "0.3"
 libc = "0.2"
 rustix = { version = "1", features = [
@@ -21,7 +21,7 @@ rustix = { version = "1", features = [
   "termios",
 ] }
 
-[target.'cfg(windows)'.dependencies]
+[target."cfg(windows)".dependencies]
 windows-sys = { version = "0.61", features = [
   "Wdk_Foundation",
   "Wdk_System_SystemInformation",

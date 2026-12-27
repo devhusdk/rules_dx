@@ -12,8 +12,8 @@ To use a third-party module, add it to `go.mod`, run `go mod tidy` and then
 `dx generate --apply`. It loads `go.mod` in `MODULE.bazel`:
 
 ```starlark
-go = use_extension("@rules_dx//go:extensions.bzl", "go")
-go.from_file(go_mod = "//:go.mod")
+go_deps = use_extension("@rules_dx//go:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//:go.mod")
 ```
 
 If you copy these lines by hand, also run `bazel mod tidy`, which adds the
@@ -22,6 +22,35 @@ If you copy these lines by hand, also run `bazel mod tidy`, which adds the
 An import from a module that `go.mod` requires directly resolves to
 `@<repo>//<package>`. A module required only as `// indirect` fails, with a
 hint to require it directly.
+
+## Protobuf and gRPC
+
+`dx generate` writes a `go_proto_library` for each `protobuf_library` whose
+`.proto` files set `go_package`. It sets `grpc = True` when they have a service:
+
+```starlark
+load("@rules_dx//go:proto.bzl", "go_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "greeter_proto",
+    srcs = ["greeter.proto"],
+)
+
+go_proto_library(
+    name = "greeter_go_proto",
+    grpc = True,
+    importpath = "example.com/app/greeter",
+    proto = ":greeter_proto",
+    deps = [
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+    ],
+)
+```
+
+To run other protoc plugins, list their `go_proto_compiler` targets in `compilers`.
 
 ## Tests
 
@@ -35,6 +64,10 @@ that matches nothing, an empty shard or a skipped test does not.
 | Format    | `gofumpt`                                   |
 | Lint      | `errcheck`, `govet`, `staticcheck`, `typos` |
 | Typecheck | `gotype`                                    |
+
+`errcheck`, `govet` and `staticcheck` follow the `go` line of the nearest
+`go.mod`, so they ask for no feature that is newer than that version. Without a
+`go.mod` they follow the Go SDK.
 
 To change the tools, add a `dx.tools(language = "go", ...)` tag to `MODULE.bazel`.
 
@@ -58,17 +91,14 @@ Rename your target, or turn that check off with its tag.
 
 ### Go SDK
 
-rules_dx registers no Go SDK. To pick the Go version, download one in your
+rules_dx fetches its own Go. To pick another version, name it in your
 `MODULE.bazel`:
 
-```python
-bazel_dep(name = "rules_go", version = "<version>")
-
-go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
-go_sdk.download(version = "1.27.5")
+```starlark
+go = use_extension("@rules_dx//go:extensions.bzl", "go")
+go.download(version = "1.27.4")
 ```
 
-Without it, Bazel uses the Go version that rules_dx pins.
 Building Gazelle from source needs Go 1.27 or later.
 
 ### cgo
@@ -154,11 +184,12 @@ each. It measures no coverage.
 SDK. To use that file, give the SDK a name in your `MODULE.bazel`:
 
 ```starlark
-go_sdk.download(
+go = use_extension("@rules_dx//go:extensions.bzl", "go")
+go.download(
     name = "go_sdk",
     version = "1.27.4",
 )
-use_repo(go_sdk, "go_sdk")
+use_repo(go, "go_sdk")
 ```
 
 The label is then `@go_sdk//:lib/wasm/wasm_exec.js`. No `go_test` runs in a

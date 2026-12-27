@@ -1,9 +1,12 @@
 #[cfg(test)]
 mod tests {
-    const EXCLUDED: [(&str, &str); 1] = [(
-        "gazelle/rust/testdata/",
-        "Gazelle only reads these locks, and no build fetches their crates",
-    )];
+    const READ_BY_GAZELLE: &str =
+        "Gazelle only reads these locks, and no build fetches their crates";
+
+    const EXCLUDED: [(&str, &str); 2] = [
+        ("gazelle/dispatch/testdata/", READ_BY_GAZELLE),
+        ("gazelle/rust/testdata/", READ_BY_GAZELLE),
+    ];
 
     fn problems(paths: &[&str], listed: &[&str]) -> Vec<String> {
         let locks: Vec<&str> = paths
@@ -43,10 +46,23 @@ mod tests {
 
     #[test]
     fn an_unlisted_lock_and_a_stale_exclusion_are_problems() {
-        let excluded = "gazelle/rust/testdata/crates/Cargo.lock";
-        let count = |paths: &[&str]| problems(paths, &["Cargo.lock"]).len();
-        assert_eq!(count(&["Cargo.lock", "docs/Cargo.lock.md", excluded]), 0);
-        assert_eq!(count(&["Cargo.lock", "new/Cargo.lock", excluded]), 1);
-        assert_eq!(count(&["Cargo.lock"]), 1);
+        let excluded: Vec<String> = EXCLUDED
+            .iter()
+            .map(|(prefix, _)| format!("{prefix}crates/Cargo.lock"))
+            .collect();
+        let count = |paths: &[&str]| {
+            let all: Vec<&str> = excluded
+                .iter()
+                .map(String::as_str)
+                .chain(paths.iter().copied())
+                .collect();
+            problems(&all, &["Cargo.lock"]).len()
+        };
+        assert_eq!(count(&["Cargo.lock", "docs/Cargo.lock.md"]), 0);
+        assert_eq!(count(&["Cargo.lock", "new/Cargo.lock"]), 1);
+        assert_eq!(
+            problems(&["Cargo.lock"], &["Cargo.lock"]).len(),
+            EXCLUDED.len()
+        );
     }
 }

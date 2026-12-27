@@ -1,0 +1,7 @@
+load("@rules_dx//haskell:defs.bzl", "haskell_cabal_paths")
+
+haskell_cabal_paths(
+    name = "gone_paths",
+    src = "gone.cabal",
+    visibility = ["//visibility:public"],
+)

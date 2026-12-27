@@ -1,12 +1,11 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 
-package(default_visibility = ["//:__subpackages__"])
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["pyproject.toml"],
-    visibility = ["//:__pkg__"],
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
 )

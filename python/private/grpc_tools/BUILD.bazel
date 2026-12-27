@@ -1,24 +1,25 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//python:defs.bzl", "python_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve python grpc_tools @dx_grpc_pypi//grpcio_tools
-package(default_visibility = ["//:__subpackages__"])
 
 python_binary(
     name = "grpc_protoc",
     srcs = ["grpc_protoc.py"],
     dep_group = "dx-grpc-tools",
-    tags = ["manual"],
     x86_64_on_windows_arm64 = True,
     deps = ["@dx_grpc_pypi//grpcio_tools"],
 )
 
 module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["pyproject.toml"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
 )

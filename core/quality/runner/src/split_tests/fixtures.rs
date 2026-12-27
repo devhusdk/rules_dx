@@ -252,6 +252,15 @@ pub(super) fn tool_staged_args(fixture: &Fixture, tool: &Tool) -> Vec<String> {
         .collect()
 }
 
+pub(super) fn named_without_a_run(fixture: &Fixture) -> Vec<(String, String, Severity)> {
+    parsed(fixture, &stable(Vec::new()))
+        .unwrap()
+        .initial_diagnostics
+        .iter()
+        .map(|found| (found.path.clone(), found.rule_id.clone(), found.severity()))
+        .collect()
+}
+
 pub(super) fn parsed(fixture: &Fixture, capture: &Capture) -> Result<QualityResult, String> {
     let utf8 = |path: &Path| path.to_str().map(str::to_owned).ok_or("path is not UTF-8");
     let capture_path = fixture.root.join("capture.json");

@@ -1,7 +1,7 @@
 package csharp
 
 import (
-	"fmt"
+	"bytes"
 	"maps"
 	"regexp"
 	"slices"
@@ -19,16 +19,36 @@ var grammar = sync.OnceValue(func() *ts.Language { return c_sharp.Language() })
 func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
-	pkg, err := treePackage(tree)
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+	packages := treePackages(tree)
+	imports, conditional := treeImports(tree, content)
+	first := ""
+	if len(packages) > 0 {
+		first = packages[0]
+	}
+	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Tests: treeHasTests(tree), Imports: imports, Conditional: conditional}
 }
 
-func treeImports(tree *treesitter.Tree) []string {
-	set := make(map[string]struct{})
+func insideIf(before []byte) bool {
+	depth := 0
+	for line := range bytes.Lines(before) {
+		if m := conditionRe.FindSubmatch(line); m != nil {
+			if string(m[1]) == "if" {
+				depth++
+			} else {
+				depth--
+			}
+		}
+	}
+	return depth > 0
+}
+
+func treeImports(tree *treesitter.Tree, content []byte) ([]string, map[string]bool) {
+	set := make(map[string]bool)
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		switch tree.Type(n) {
 		case "using_directive":
 			target := n.Children()
+			inside := insideIf(content[:n.StartByte()])
 			isType := false
 			for i, c := range target {
 				switch tree.Type(c) {
@@ -44,7 +64,8 @@ func treeImports(tree *treesitter.Tree) []string {
 					if isType {
 						name = foldTypeTarget(name)
 					}
-					set[name] = struct{}{}
+					conditional, seen := set[name]
+					set[name] = inside && strings.HasPrefix(name, "System.") && (conditional || !seen)
 				}
 			}
 			return false
@@ -53,8 +74,12 @@ func treeImports(tree *treesitter.Tree) []string {
 		}
 		return true
 	})
-	return slices.Sorted(maps.Keys(set))
+	names := slices.Sorted(maps.Keys(set))
+	maps.DeleteFunc(set, func(_ string, conditional bool) bool { return !conditional })
+	return names, set
 }
+
+var conditionRe = regexp.MustCompile(`^\s*#\s*(if|endif)\b`)
 
 func isName(tree *treesitter.Tree, n *treesitter.Node) bool {
 	switch tree.Type(n) {
@@ -101,18 +126,15 @@ func targetNames(tree *treesitter.Tree, target *treesitter.Node) []string {
 	return names
 }
 
-func treePackage(tree *treesitter.Tree) (string, error) {
+func treePackages(tree *treesitter.Tree) []string {
 	var names []string
 	collectNamespaces(tree, tree.Root, "", &names)
-	if len(names) == 0 {
-		return "", nil
-	}
-	for _, name := range names {
-		if name != names[0] {
-			return "", fmt.Errorf("csharp: duplicate namespace declaration %s", names[0])
-		}
-	}
-	return names[0], nil
+	seen := make(map[string]bool, len(names))
+	return slices.DeleteFunc(names, func(name string) bool {
+		again := seen[name]
+		seen[name] = true
+		return again
+	})
 }
 
 func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string, names *[]string) (declaresTypes bool) {
@@ -171,6 +193,43 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 		return true
 	})
 	return found
+}
+
+var testAttributes = map[string]bool{
+	"Test": true, "TestCase": true, "TestCaseSource": true, "TestMethod": true, "DataTestMethod": true,
+}
+
+func treeHasTests(tree *treesitter.Tree) bool {
+	found := false
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		switch tree.Type(n) {
+		case "method_declaration":
+			found = found || slices.ContainsFunc(n.Children(), func(c *treesitter.Node) bool { return isTestAttribute(tree, c) })
+			return false
+		case "block":
+			return false
+		}
+		return !found
+	})
+	return found
+}
+
+func isTestAttribute(tree *treesitter.Tree, list *treesitter.Node) bool {
+	if tree.Type(list) != "attribute_list" {
+		return false
+	}
+	return slices.ContainsFunc(list.Children(), func(attribute *treesitter.Node) bool {
+		if tree.Type(attribute) != "attribute" {
+			return false
+		}
+		i := slices.IndexFunc(attribute.Children(), func(c *treesitter.Node) bool { return isName(tree, c) })
+		if i < 0 {
+			return false
+		}
+		full := plainName(tree, attribute.Child(i))
+		name := strings.TrimSuffix(full[strings.LastIndexByte(full, '.')+1:], "Attribute")
+		return testAttributes[name] || strings.HasSuffix(name, "Fact") || strings.HasSuffix(name, "Theory")
+	})
 }
 
 var (

@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "inspect_crate",
+    testonly = True,
+    srcs = ["tests/inspect_test.rs"],
+)
+
+[
+    rust_test(
+        name = name,
+        crate = ":inspect_crate",
+        env = {"FILE": name},
+    )
+    for name in [
+        "inspect_test",
+        "inspect_other_test",
+    ]
+]
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -98,14 +98,7 @@ dx lint
 
 ### Typecheck
 
-`swiftc` typechecks Swift. It is off by default. Turn it on in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "swift", typecheck = ["+swiftc"])
-```
-
-`dx typecheck` then replays the `SwiftCompile` action of each
+`swiftc` typechecks Swift. `dx typecheck` replays the `SwiftCompile` action of each
 `swift_library`, `swift_binary` and `swift_test` with `-typecheck`. It keeps
 the module, search paths and `-D` flags and drops every output flag. It runs
 the compiler the rule already uses and downloads nothing. Diagnostics point at
@@ -129,6 +122,23 @@ Each Swift target that takes sources also declares its checks as targets: `<name
 with `<name>_bin` instead of `<name>`. These names are reserved. If your `BUILD` file
 already has a target with one of them, Bazel stops with an error that the name is already
 used. Rename your target, or turn that check off with its tag.
+
+### iOS-only libraries
+
+A library that uses UIKit builds only for iOS. Say so in its `target_compatible_with`:
+
+```python
+swift_library(
+    name = "phone",
+    srcs = ["PhoneApp.swift"],
+    target_compatible_with = ["@platforms//os:ios"],
+)
+```
+
+On a Mac, `dx check` then checks it for the arm64 iOS simulator and the oldest iOS that
+rules_dx supports. Set `min_os` on the library if it needs a newer iOS. A `select` in
+`target_compatible_with` does not count as iOS-only: the check follows the platform of the
+build. Linux and Windows have no iOS SDK, so dx says there that it did not check the library.
 
 ## Bench and fuzz
 
@@ -165,9 +175,20 @@ swift_bench(
 `dx docs` documents every `swift_library` in scope. It reads the symbol graph
 that `swift-symbolgraph-extract` from the Swift toolchain writes for the
 public declarations, and the library's own `.swift` files. You install
-nothing. To declare a docs target yourself, use `swift_doc_shard` from
-`@rules_dx//swift:defs.bzl`. Members that an extension adds to a
+nothing. Members that an extension adds to a
 type from another module are not documented.
+
+Build the API reference of one library:
+
+```sh
+bazel build :shapes.docs
+```
+
+Set these options on the `swift_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is an extra configuration name recorded on every symbol.
 
 ## Toolchain
 
@@ -218,7 +239,12 @@ A build fails when a target and everything it links define one module name twice
 A C module, named with `swift_interop_hint`, counts too. The C part that a Swift
 module takes in with `-import-underlying-module` in `copts` does not.
 The error names both targets; set a different `module_name` on one of them.
-`dx generate` writes no `module_name` and keeps the one you wrote.
+`dx generate` keeps the `module_name` you wrote. It writes one only for a target
+of a `Package.swift` whose name differs from the name of its folder.
+
+`dx generate` also adds the `cc_library` that provides an imported C module,
+when the library lists a `swift_interop_hint` of the same package with that
+`module_name` in `aspect_hints`.
 
 ### Index store
 

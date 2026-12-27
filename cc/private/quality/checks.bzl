@@ -5,7 +5,7 @@ load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load(":cc.bzl", _CC_MEMBER = "MEMBER")
 
-visibility(["//apple/private/...", "//cc/private"])
+visibility(["//apple/private/...", "//cc/private", "//python/private"])
 
 CC_SOURCE_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
 

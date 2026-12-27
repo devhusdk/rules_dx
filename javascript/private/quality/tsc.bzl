@@ -4,7 +4,7 @@ load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:root_config.bzl", "base_path")
-load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
 load("//core/quality:tools.bzl", "TOOLS")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES")
 
@@ -201,7 +201,7 @@ def _tsc_js_impl(target, ctx):
     ctx.actions.write(dep_sources, lines)
     return [TscInfo(dep_sources = dep_sources, logs = [out[0] for out in outputs], statuses = [out[1] for out in outputs], inputs = depset(), tsconfig = None, skipped = "")]
 
-_admits = quality_helper_admits("javascript")
+_admits = language_helper_admits("javascript")
 
 def _dep_checked_sources(ctx):
     return [dep[_CheckedSourcesInfo].files for dep in ctx.rule.attr.deps if _CheckedSourcesInfo in dep]

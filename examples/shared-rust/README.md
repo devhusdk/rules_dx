@@ -39,12 +39,11 @@ dx run //examples/shared-rust:serve
 dx test //examples/shared-rust:wasi_test
 ```
 
-For Android, start an emulator as `emulator-5554` on a Linux x86_64 host, then
-install, start and follow the app:
+For Android, connect a device or start an emulator, then install the app, open
+it and follow its log:
 
 ```sh
-dx run //examples/shared-rust:install //examples/shared-rust:start
-dx run //examples/shared-rust:log
+dx run //examples/shared-rust:tasks_apk -- --log
 ```
 
 For Apple, build the same core into a macOS CLI and an XCFramework:

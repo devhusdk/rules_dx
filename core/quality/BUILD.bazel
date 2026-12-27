@@ -1,12 +1,10 @@
-# gazelle:ignore
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_dx//core:defs.bzl", "json_library")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":hosted_env.bzl", "HOSTED_ENV")
 load(":unsupported_rs.bzl", "unsupported_rs")
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "BUILD.bazel",
@@ -91,4 +89,9 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["core_aspects.json"],
 )

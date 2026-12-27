@@ -1,0 +1,74 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core:defs.bzl", "json_library", "starlark_library")
+load("//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    types = ["astro/client"],
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/astro"],
+)
+
+typescript_library(
+    name = "word",
+    srcs = ["word.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+)
+
+typescript_library(
+    name = "greet",
+    srcs = ["greet.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    deps = [":word"],
+)
+
+typescript_test(
+    name = "greet_test",
+    srcs = ["greet_test.ts"],
+    isolated_typecheck = False,
+    main = "greet_test.js",
+    runner = "node",
+    tsconfig = ":tsconfig",
+    deps = [":greet"],
+)
+
+typescript_library(
+    name = "total",
+    srcs = ["total.ts"],
+    isolated_typecheck = False,
+    tsconfig = "bundler.tsconfig.json",
+    deps = [":word"],
+)
+
+typescript_binary(
+    name = "total_bin",
+    srcs = ["total_bin.ts"],
+    isolated_typecheck = False,
+    tsconfig = "bundler.tsconfig.json",
+    deps = [":total"],
+)
+
+build_test(
+    name = "build_test",
+    size = "small",
+    targets = [":total_bin"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["bundler.tsconfig.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+package(default_testonly = True)
+
+# Why: these hold only the check targets of the files. In their own packages, every tool there would load the Rust rules.
+rust_library(
+    name = "qt_files",
+    srcs = ["//qt/private/crates:src/lib.rs"],
+)
+
+rust_library(
+    name = "quality_tools_files",
+    srcs = ["//rust/private/quality/tools:src/lib.rs"],
+    edition = "2021",
+)
+
+rust_library(
+    name = "taplo_files",
+    srcs = ["//core/quality/tools/taplo:src/lib.rs"],
+    edition = "2021",
+)
+
+rust_library(
+    name = "thrift_files",
+    srcs = ["//thrift/private/crates:src/lib.rs"],
+    edition = "2021",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

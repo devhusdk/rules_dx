@@ -2,6 +2,7 @@ package zig
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -13,10 +14,18 @@ import (
 
 const languageName = "zig"
 
+const cModule = "c"
+
 var zigKinds = map[string]rule.KindInfo{
 	LibraryKind: mainKindInfo(),
 	BinaryKind:  mainKindInfo(),
-	TestKind:    common.LibraryKindInfo("main"),
+	TestKind:    testKindInfo(),
+}
+
+func testKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo("main", moduleAttr)
+	info.SubstituteAttrs = map[string]bool{moduleAttr: true}
+	return info
 }
 
 func mainKindInfo() rule.KindInfo {
@@ -39,19 +48,21 @@ type zigLang struct {
 
 func NewLanguage() language.Language {
 	return &zigLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
-		LanguageName:   languageName,
-		LibraryKind:    LibraryKind,
-		Kinds:          zigKinds,
-		ExtraKinds:     []string{BinaryKind, TestKind},
-		DefsPackage:    "zig:defs.bzl",
-		ImportAttr:     "main",
-		Identity:       func(name string) string { return name },
-		IsImportSource: isSupported,
-		IsTestSource:   IsTestSource,
-		IsStdLib:       IsStdLib,
-		External:       "zig",
-		UnresolvedHint: "add a zig_library with that name or import_name, or an exact # gazelle:resolve zig mapping",
-		Generate:       generateRules,
+		LanguageName:    languageName,
+		LibraryKind:     LibraryKind,
+		Kinds:           zigKinds,
+		ExtraKinds:      []string{BinaryKind, TestKind},
+		DefsPackage:     "zig:defs.bzl",
+		ImportAttr:      "main",
+		Identity:        func(name string) string { return name },
+		IsImportSource:  isSupported,
+		IsTestSource:    IsTestSource,
+		IsStdLib:        IsStdLib,
+		External:        "zig",
+		OwnPackageFirst: true,
+		StdLibKind:      func(name, kind string) bool { return name == cModule && strings.HasPrefix(kind, "cc_") },
+		UnresolvedHint:  "add a zig_library with that name or import_name, or an exact # gazelle:resolve zig mapping",
+		Generate:        generateRules,
 	})}
 }
 
@@ -116,7 +127,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			},
 		},
 		ParseImports: func(content []byte) []string { return facts(content).imports },
-		IsStdLib:     IsStdLib,
+		IsStdLib:     func(name string) bool { return name != cModule && IsStdLib(name) },
 		OrderSrcs: func(name string, sources []string, _ map[string][]byte, _ map[string]common.ParsedSource) ([]string, error) {
 			return OrderRootFirst(name, sources)
 		},
@@ -146,6 +157,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 	}, rep)
 	if !rep.Failed() {
+		result = addUnitTests(args, files, result)
 		rules.noticeKept(result)
 	}
 	return result

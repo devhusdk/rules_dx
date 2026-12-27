@@ -3,9 +3,10 @@ extern crate alloc;
 use alloc::collections::BTreeSet;
 use dx_adopt::SourceTree;
 use dx_nested::compose::{Composed, compose_consumer};
+use dx_plan::plan::registry::docs_aspects;
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_tool_sys::fs::remove_tree;
-use prebuilt_guard::{guard_aspects, wrapper_bzl};
+use prebuilt_guard::wrapper_bzl;
 use serde_json::{Value, json};
 use std::env;
 use std::fs;
@@ -68,17 +69,6 @@ fn dx_preset_of(root: &Path) -> Result<String, String> {
     String::from_utf8(preset.clone()).map_err(|error| error.to_string())
 }
 
-fn quality_marks(
-    snapshot: &str,
-    langs: &[&str],
-    scratch: &Path,
-) -> Result<BTreeSet<String>, String> {
-    let _composed = compose_at(snapshot, langs, scratch)?;
-    dx_adopt::consumer_quality_marks(&SourceTree::settled(scratch), &["//...".to_owned()])
-        .map(|marks| marks.found)
-        .map_err(|error| error.to_string())
-}
-
 fn read(path: &str) -> Result<String, String> {
     fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))
 }
@@ -99,15 +89,13 @@ fn run(args: &[&str]) -> Result<(), String> {
             let table = in_scratch(out, |scratch| guard_consumer(&text, langs, scratch))?;
             (out, format!("{table:#}\n"))
         }
-        ["wrapper", out, snapshot, inputs, langs @ ..] => {
-            let text = read(snapshot)?;
-            let marks = in_scratch(out, |scratch| quality_marks(&text, langs, scratch))?;
-            let (check, docs) = guard_aspects(&read(inputs)?, &marks, langs)?;
-            (out, wrapper_bzl(&check, &docs))
+        ["wrapper", out, langs @ ..] => {
+            let aspects = docs_aspects(&langs.iter().copied().collect());
+            (out, wrapper_bzl(&aspects))
         }
         _ => {
             return Err(
-                "usage: guard_consumer consumer <out.json> <consumer.json> <lang>... | wrapper <out.bzl> <consumer.json> <guard_inputs.json> <lang>..."
+                "usage: guard_consumer consumer <out.json> <consumer.json> <lang>... | wrapper <out.bzl> <lang>..."
                     .to_owned(),
             );
         }
@@ -141,6 +129,7 @@ mod tests {
                 "deploy/private/release/cosign:cosign",
                 "core/quality/artifacts:gitleaks",
                 "core/quality/artifacts:trivy",
+                "core/quality/artifacts:uv",
                 "dx/launch:dx",
                 "dx:env",
                 "dx:codegen",
@@ -170,7 +159,7 @@ mod tests {
     }
 
     #[test]
-    fn guard_consumer_marks_the_composed_tree() {
+    fn guard_consumer_holds_the_composed_tree() {
         let snapshot = r#"{
             "go/tests/consumer/BUILD.bazel": "go_library()",
             "go/tests/consumer/main.go": "package main",
@@ -178,10 +167,6 @@ mod tests {
         }"#;
         let dir = dx_test_scratch::tempdir("dx-guard-consumer-");
         let table = guard_consumer(snapshot, &["go"], dir.path()).unwrap();
-        let marks = quality_marks(snapshot, &["go"], dir.path()).unwrap();
-        for mark in [".go", ".bazel", ".patch", "tool:modfmt"] {
-            assert!(marks.contains(mark), "{mark} in {marks:?}");
-        }
         assert_eq!(table["langs"], json!(["go"]));
         assert_eq!(
             table["consumer"]["files"]["main.go"].as_str(),

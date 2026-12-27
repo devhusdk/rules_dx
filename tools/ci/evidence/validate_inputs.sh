@@ -22,7 +22,7 @@ one_of() {
 }
 
 task="${DX_TASK-}"
-one_of task "${task}" test build coverage build_scripts check check_list check_scale_10000 check_scale_50000 check_scale_go check_scale_mixed
+one_of task "${task}" test build coverage build_scripts check check_list check_scale_10000 check_scale_50000 check_scale_go check_scale_mixed check_scale_mixed_files
 
 scope=
 if [[ ${task} == check && ${DX_SCOPE-} == "--coverage --no-coverage-min //..." ]]; then
@@ -68,11 +68,16 @@ timeout="${DX_TEST_TIMEOUT-}"
 [[ ${timeout} =~ ^[0-9]+$ ]] || reject "test_timeout must be whole seconds, got '${timeout}'"
 
 flags=
+simulator=false
 simulator_runtime=
+[[ ${task} != test && ${task} != coverage ]] || simulator=true
 for word in ${DX_FLAGS-}; do
   [[ ${word} =~ ${flag} ]] || reject "flags holds '${word}'; only --//label=value and --config=name are accepted"
   flags="${flags:+${flags} }${word}"
-  [[ ${word} != --//apple:simulator_runtime=* ]] || simulator_runtime="${word#*=}"
+  if [[ ${word} == --//apple:simulator_runtime=* ]]; then
+    simulator=true
+    simulator_runtime="${word#*=}"
+  fi
 done
 
 relocate="${DX_RELOCATE:-false}"
@@ -88,6 +93,7 @@ one_of relocate "${relocate}" true false
   echo "test_timeout=${timeout}"
   echo "flags=${flags}"
   echo "relocate=${relocate}"
+  echo "simulator=${simulator}"
   echo "simulator_runtime=${simulator_runtime}"
 } >>"${GITHUB_OUTPUT:?}"
 echo "evidence inputs accepted: ${task} ${scope} on ${platforms}"

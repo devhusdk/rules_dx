@@ -3,10 +3,7 @@ load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_
 load("//d:defs.bzl", "d_library", "d_test")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 d_library(
     name = "adder",

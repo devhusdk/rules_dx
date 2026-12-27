@@ -5,12 +5,15 @@ The [Qt page](https://devhusdk.github.io/rules_dx/docs/languages/qt.html) shows 
 
 ## Quality
 
-Format your QML files with the pinned `qmlformat`. `dx format` runs
-`@dx_qt//:qmlformat` when a `qml` family selects `qmlformat`:
+`dx format` formats your QML files with the pinned `qmlformat`. `dx check` lints and
+typechecks them with the pinned `qmllint`.
 
-```sh
-dx format --apply -- --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_fallback
-```
+The JavaScript tools of dx check the `.js` and `.mjs` files in `qml_srcs`. Biome runs there
+without `noUndeclaredVariables` and `noUnusedVariables`: it does not know globals such as
+`Qt` and `qsTr`, and QML files use the functions of a script. A script that starts with
+`.pragma` or `.import` is not JavaScript, so Biome and ESLint cannot read it. dx reports
+`qml-script-directive` for it as an info finding, and the text checks still run. `dx generate` makes no
+`javascript_library` for these files.
 
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
 The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in
@@ -199,42 +202,44 @@ BUILD files before it runs anything, and says why.
 
 ### Targets
 
-| Target                            | Module          | What it is                                                                           |
-| --------------------------------- | --------------- | ------------------------------------------------------------------------------------ |
-| `@dx_qt//:core`                   | `qtbase`        | QtCore headers and library                                                           |
-| `@dx_qt//:network`                | `qtbase`        | QtNetwork headers and library                                                        |
-| `@dx_qt//:gui`                    | `qtbase`        | QtGui headers and library                                                            |
-| `@dx_qt//:widgets`                | `qtbase`        | QtWidgets headers and library                                                        |
-| `@dx_qt//:test`                   | `qtbase`        | QtTest headers and library                                                           |
-| `@dx_qt//:count_tests`            | `qtbase`        | Fails a QtTest or QtQuickTest program without a test function; `qt_cc_test` links it |
-| `@dx_qt//:fonts`                  | `qtbase`        | `fonts.conf` and the DejaVu Sans fonts                                               |
-| `@dx_qt//:platforms`              | `qtbase`        | `minimal` and `offscreen` platform plugins                                           |
-| `@dx_qt//:display_cocoa`          | `qtbase`        | `cocoa` platform plugin, macOS only                                                  |
-| `@dx_qt//:display_wayland`        | `qtbase`        | `wayland` platform plugin, `xdg-shell`, `bradient` and `wayland-egl` plugins         |
-| `@dx_qt//:display_xcb`            | `qtbase`        | `xcb` platform plugin and its `glx` and `egl` GL integration plugins                 |
-| `@dx_qt//:plugins_imageformats`   | `qtbase`        | `gif`, `ico` and `jpeg` image format plugins                                         |
-| `@dx_qt//:plugins_platformthemes` | `qtbase`        | `xdgdesktopportal` platform theme plugin                                             |
-| `@dx_qt//:plugins_tls`            | `qtbase`        | `certonly` and `openssl` TLS backend plugins                                         |
-| `@dx_qt//:metatypes`              | `qtdeclarative` | Qt module metatypes JSON                                                             |
-| `@dx_qt//:moc`                    | `qtbase`        | `moc` launcher                                                                       |
-| `@dx_qt//:rcc`                    | `qtbase`        | `rcc` launcher                                                                       |
-| `@dx_qt//:uic`                    | `qtbase`        | `uic` launcher                                                                       |
-| `@dx_qt//:qml`                    | `qtdeclarative` | QtQml headers and library                                                            |
-| `@dx_qt//:quick`                  | `qtdeclarative` | QtQuick headers and library                                                          |
-| `@dx_qt//:quick_test`             | `qtdeclarative` | QtQuickTest headers and library                                                      |
-| `@dx_qt//:qml_imports`            | `qtdeclarative` | QML import tree                                                                      |
-| `@dx_qt//:qml_meta`               | `qtdeclarative` | QtQmlMeta headers and library, which the QtQml import plugin loads                   |
-| `@dx_qt//:qtqml_qmldir`           | `qtdeclarative` | `qml/QtQml/qmldir`, two levels below the import root                                 |
-| `@dx_qt//:qmlformat`              | `qtdeclarative` | `qmlformat` launcher                                                                 |
-| `@dx_qt//:qmllint`                | `qtdeclarative` | `qmllint` launcher                                                                   |
-| `@dx_qt//:qmlformat_tool`         | `qtdeclarative` | `qmlformat` for `dx format`; skipped with a note on hosts with no Qt cell            |
-| `@dx_qt//:qmllint_tool`           | `qtdeclarative` | `qmllint` for `dx check`; skipped with a note on hosts with no Qt cell               |
-| `@dx_qt//:qmltyperegistrar`       | `qtdeclarative` | `qmltyperegistrar` launcher                                                          |
-| `@dx_qt//:lrelease`               | `qttools`       | `lrelease` launcher                                                                  |
-| `@dx_qt//:runtime`                | every module    | Qt, ICU, closure and graphics stack shared libraries                                 |
-| `@dx_qt//:licenses`               | every module    | Qt, ICU and closure license texts                                                    |
-| `@dx_qt//:sbom`                   | every module    | Qt SPDX documents                                                                    |
-| `@dx_qt//:cxx_qt`                 | `qtbase`        | CXX-Qt 0.10.0 C++ runtime for `qt_rust_library`                                      |
+| Target                                | Module          | What it is                                                                                    |
+| ------------------------------------- | --------------- | --------------------------------------------------------------------------------------------- |
+| `@dx_qt//:core`                       | `qtbase`        | QtCore headers and library                                                                    |
+| `@dx_qt//:network`                    | `qtbase`        | QtNetwork headers and library                                                                 |
+| `@dx_qt//:gui`                        | `qtbase`        | QtGui headers and library                                                                     |
+| `@dx_qt//:widgets`                    | `qtbase`        | QtWidgets headers and library                                                                 |
+| `@dx_qt//:test`                       | `qtbase`        | QtTest headers and library                                                                    |
+| `@dx_qt//:test_private_headers`       | `qtbase`        | Private QtCore and QtTest headers that `count_tests` compiles against                         |
+| `@dx_qt//:count_tests`                | `qtbase`        | Fails a QtTest program without a test function; `qt_cc_test` links it                         |
+| `@dx_qt//:quick_test_private_headers` | `qtdeclarative` | Private QtQuickTest headers that `quick_test` compiles its test counter against               |
+| `@dx_qt//:fonts`                      | `qtbase`        | `fonts.conf` and the DejaVu Sans fonts                                                        |
+| `@dx_qt//:platforms`                  | `qtbase`        | `minimal` and `offscreen` platform plugins                                                    |
+| `@dx_qt//:display_cocoa`              | `qtbase`        | `cocoa` platform plugin, macOS only                                                           |
+| `@dx_qt//:display_wayland`            | `qtbase`        | `wayland` platform plugin, `xdg-shell`, `bradient` and `wayland-egl` plugins                  |
+| `@dx_qt//:display_xcb`                | `qtbase`        | `xcb` platform plugin and its `glx` and `egl` GL integration plugins                          |
+| `@dx_qt//:plugins_imageformats`       | `qtbase`        | `gif`, `ico` and `jpeg` image format plugins                                                  |
+| `@dx_qt//:plugins_platformthemes`     | `qtbase`        | `xdgdesktopportal` platform theme plugin                                                      |
+| `@dx_qt//:plugins_tls`                | `qtbase`        | `certonly` and `openssl` TLS backend plugins                                                  |
+| `@dx_qt//:metatypes`                  | `qtdeclarative` | Qt module metatypes JSON                                                                      |
+| `@dx_qt//:moc`                        | `qtbase`        | `moc` launcher                                                                                |
+| `@dx_qt//:rcc`                        | `qtbase`        | `rcc` launcher                                                                                |
+| `@dx_qt//:uic`                        | `qtbase`        | `uic` launcher                                                                                |
+| `@dx_qt//:qml`                        | `qtdeclarative` | QtQml headers and library                                                                     |
+| `@dx_qt//:quick`                      | `qtdeclarative` | QtQuick headers and library                                                                   |
+| `@dx_qt//:quick_test`                 | `qtdeclarative` | QtQuickTest headers and library. Fails a program whose Qt Quick Test run has no test function |
+| `@dx_qt//:qml_imports`                | `qtdeclarative` | QML import tree                                                                               |
+| `@dx_qt//:qml_meta`                   | `qtdeclarative` | QtQmlMeta headers and library, which the QtQml import plugin loads                            |
+| `@dx_qt//:qtqml_qmldir`               | `qtdeclarative` | `qml/QtQml/qmldir`, two levels below the import root                                          |
+| `@dx_qt//:qmlformat`                  | `qtdeclarative` | `qmlformat` launcher                                                                          |
+| `@dx_qt//:qmllint`                    | `qtdeclarative` | `qmllint` launcher                                                                            |
+| `@dx_qt//:qmlformat_tool`             | `qtdeclarative` | `qmlformat` for `dx format`; skipped with a note on hosts with no Qt cell                     |
+| `@dx_qt//:qmllint_tool`               | `qtdeclarative` | `qmllint` for `dx check`; skipped with a note on hosts with no Qt cell                        |
+| `@dx_qt//:qmltyperegistrar`           | `qtdeclarative` | `qmltyperegistrar` launcher                                                                   |
+| `@dx_qt//:lrelease`                   | `qttools`       | `lrelease` launcher                                                                           |
+| `@dx_qt//:runtime`                    | every module    | Qt, ICU, closure and graphics stack shared libraries                                          |
+| `@dx_qt//:licenses`                   | every module    | Qt, ICU and closure license texts                                                             |
+| `@dx_qt//:sbom`                       | every module    | Qt SPDX documents                                                                             |
+| `@dx_qt//:cxx_qt`                     | `qtbase`        | CXX-Qt 0.10.0 C++ runtime for `qt_rust_library`                                               |
 
 A target fetches the repository of the module that owns it, and of the
 modules that module requires. A module repository holds a copy of the
@@ -287,10 +292,18 @@ The last argument is the test directory, relative to the workspace root.
 
 A `qt_cc_test` with `test` or `quick_test` in `modules` fails when it has no
 test function. `initTestCase` and `cleanupTestCase` do not count. Tests that
-are skipped do count.
+are skipped do count. A program that gets Qt Quick Test through a dependency
+fails in the same way.
 
 `dx lint` and `dx format` see only the hand-written C, C++ and QML files.
 Generated `moc`, `uic`, `rcc` and registration sources are never checked.
+
+### API docs
+
+`dx docs` documents the `hdrs` and `moc_hdrs` of each `qt_cc_library` and
+`qt_qml_module`, with the properties, signals and slots of each class. A
+`qt_rust_library` gets the docs of its Rust crate. To build the docs of one
+library, run `bazel build //path:lib.docs`.
 
 ### Rust
 
@@ -398,6 +411,10 @@ they build for the Qt platform of the host, with MSVC on Windows. Other
 Qt targets on Windows need `--//cc:compiler=msvc`. Without it, they are
 incompatible and skipped. Other platforms fail analysis and list the
 supported cells.
+
+On a host build, `dx check`, `dx format`, `dx lint` and `dx typecheck` check
+every Qt target for the Qt platform of the host. You need no `--platforms`,
+also for a library.
 
 A real display and GPU rendering are not supported. Fetching needs a
 Linux x86_64 or Linux arm64 host.

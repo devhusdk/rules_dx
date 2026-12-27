@@ -1,5 +1,5 @@
 use crate::AdoptError;
-use crate::families::{owning_package, package_dirs};
+use crate::families::{Unread, is_program_name, owning_package, package_dirs, untracked_unread};
 use crate::lock_hubs::sets_refused;
 use crate::module_deps::{is_rules_dx_root, rules_dx_repo};
 use crate::source_tree::{Listing, SourceTree};
@@ -14,11 +14,19 @@ use std::path::Path;
 
 const SHEBANG_BYTES: u64 = 4096;
 
+#[derive(Debug, Default)]
+#[non_exhaustive]
+pub struct Placeable {
+    pub generated: Vec<String>,
+    pub programs: Vec<String>,
+    pub unread: Unread,
+}
+
 #[inline]
 pub fn placeable_files(
     tree: &SourceTree,
     is_wanted: &dyn Fn(&str) -> bool,
-) -> Result<Vec<String>, AdoptError> {
+) -> Result<Placeable, AdoptError> {
     let listing = listing(tree)?;
     let registry = tree
         .dependency_sets()
@@ -29,21 +37,36 @@ pub fn placeable_files(
         .flat_map(|set| &set.locks)
         .collect();
     let packages = package_dirs(&listing.files);
-    let mut files = Vec::new();
+    let mut found = Placeable::default();
+    let mut denied = Vec::new();
     for path in &listing.files {
         let name = base_name(path);
+        let is_program = !dx_ecosystems::is_generated_source_name(name) && is_program_name(name);
         let has_kind = dx_ecosystems::is_generated_source_name(name) || !name.contains('.');
-        if has_kind
+        if (has_kind || is_program)
             && !is_left_alone(path)
             && !is_in_dot_folder(path, owning_package(path, &packages))
             && !locks.contains(path)
             && is_wanted(path)
-            && is_source(tree.root(), path)?
         {
-            files.push(path.clone());
+            let files = if is_program {
+                &mut found.programs
+            } else {
+                &mut found.generated
+            };
+            match is_source(tree.root(), path, is_program) {
+                Ok(true) => files.push(path.clone()),
+                Ok(false) => {}
+                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                    denied.push((path, error));
+                }
+                Err(error) => return Err(unreadable(tree.root(), path, error)),
+            }
         }
     }
-    Ok(files)
+    found.unread = untracked_unread(tree, denied)
+        .map_err(|(path, error)| unreadable(tree.root(), path, error))?;
+    Ok(found)
 }
 
 #[inline]
@@ -125,7 +148,6 @@ fn is_left_alone(path: &str) -> bool {
             .is_some_and(|extension| extension == wanted)
     };
     Path::new(path).starts_with(user_patches::DIR)
-        || (path.starts_with("paket.") && ends_in("bzl"))
         || ends_in("lock")
         || name.contains(".local.")
         || dx_ecosystems::lock_files()
@@ -133,18 +155,23 @@ fn is_left_alone(path: &str) -> bool {
             .any(|pattern| dx_ecosystems::name_matches(pattern, name))
 }
 
-fn is_source(root: &Path, rel: &str) -> Result<bool, AdoptError> {
+fn unreadable(root: &Path, rel: &str, source: io::Error) -> AdoptError {
     let path = root.join(rel);
-    let looked = if_exists(fs::symlink_metadata(&path)).and_then(|found| {
-        if !found.is_some_and(|found| found.is_file()) {
-            return Ok(false);
-        }
-        if dx_ecosystems::is_generated_source_name(base_name(rel)) {
-            return Ok(true);
-        }
-        Ok(if_exists(shebang_line(&path))?.is_some_and(|head| starts_shell(&head)))
-    });
-    looked.map_err(|source| AdoptError::path_io(root, &PathIoError::Read { path, source }))
+    AdoptError::path_io(root, &PathIoError::Read { path, source })
+}
+
+fn is_source(root: &Path, rel: &str, is_program: bool) -> io::Result<bool> {
+    let path = root.join(rel);
+    if !if_exists(fs::symlink_metadata(&path))?.is_some_and(|found| found.is_file()) {
+        return Ok(false);
+    }
+    let Some(head) = if_exists(shebang_line(&path))? else {
+        return Ok(false);
+    };
+    if is_program {
+        return Ok(dx_families::is_qt_translation_file(&path)? == Some(false));
+    }
+    Ok(dx_ecosystems::is_generated_source_name(base_name(rel)) || starts_shell(&head))
 }
 
 fn shebang_line(path: &Path) -> io::Result<Vec<u8>> {

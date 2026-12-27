@@ -1,0 +1,4 @@
+[project]
+name = "old"
+version = "0.0.0"
+dependencies = ["six==1.16.0", "pytest==8.3.4"]

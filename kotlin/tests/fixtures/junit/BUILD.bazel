@@ -1,11 +1,8 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 kotlin_test(
     name = "hello_jupiter_test",
@@ -29,6 +26,21 @@ kotlin_test(
     ],
 )
 
+kotlin_test(
+    name = "platform_test",
+    srcs = ["PlatformTest.kt"],
+    runner = "junit_platform",
+    test_class = "junit.PlatformTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        "//kotlin/tests/fixtures/hello:hello_lib",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
 dx_coverage_test(
     name = "hello_jupiter_coverage_test",
     args = [
@@ -40,9 +52,7 @@ dx_coverage_test(
     subject = ":hello_jupiter_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,15 +1,10 @@
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_library")
-
-# gazelle:ignore
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_library(
     name = "helper_lib",
@@ -100,7 +95,7 @@ dx_conformance_suite(
             "//vue/tests/fixtures/app:serve",
             "//vue/tests/fixtures/app:site",
             "//vue/tests/fixtures/app:site_ssr",
-            "//tools/docs/components/fixture/vue:ui_docs",
+            "//tools/docs/components/fixture/vue:ui.docs",
         ],
     },
     lang = "vue",

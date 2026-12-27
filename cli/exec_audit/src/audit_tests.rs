@@ -1,5 +1,5 @@
 use super::{AuditError, QueryBazel, parse_locked_for_configured};
-use crate::audit_locks::{LockPaths, bazel_inputs_for_configured, no_dependency_sets};
+use crate::audit_locks::{AuditTarget, LockPaths, bazel_inputs_for_configured, no_dependency_sets};
 use core::cell::RefCell;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet};
@@ -32,6 +32,13 @@ impl QueryRunner for Recorder {
     }
 }
 
+const fn target_of(set: &ResolvedSet) -> AuditTarget<'_> {
+    AuditTarget {
+        go_builds: None,
+        set,
+    }
+}
+
 fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> Option<AuditError> {
     let set = ResolvedSet {
         dir: String::new(),
@@ -43,7 +50,7 @@ fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> Option<AuditError>
         unread: None,
     };
     let locks = vec![(lock.to_owned(), "{}".to_owned())];
-    parse_locked_for_configured(Path::new("/ws"), &set, &locks).err()
+    parse_locked_for_configured(Path::new("/ws"), &target_of(&set), &locks).err()
 }
 
 #[test]
@@ -53,11 +60,6 @@ fn set_without_a_readable_lock_fails() {
             Ecosystem::Cargo,
             "deps.lock",
             dependency_sets::cargo_lock().expect("cargo lock name"),
-        ),
-        (
-            Ecosystem::Nuget,
-            "other.lock",
-            dependency_sets::paket_lock().expect("paket lock name"),
         ),
         (Ecosystem::Maven, "pins.txt", "a maven .json lock"),
     ];
@@ -88,7 +90,7 @@ fn locked_in(
         unread: None,
     };
     let locks = vec![(lock.to_owned(), text.to_owned())];
-    parse_locked_for_configured(workspace, &set, &locks)
+    parse_locked_for_configured(workspace, &target_of(&set), &locks)
 }
 
 fn found_in(
@@ -297,7 +299,7 @@ fn opam_set_audits_the_opam_locked_files_only() {
         ),
     ];
     let (packages, _) =
-        parse_locked_for_configured(Path::new("/ws"), &set, &locks).expect("parses");
+        parse_locked_for_configured(Path::new("/ws"), &target_of(&set), &locks).expect("parses");
     let names: Vec<_> = packages
         .into_iter()
         .map(|package| (package.name, package.version))
@@ -324,7 +326,7 @@ fn a_platform_gem_is_named_with_the_lock_that_holds_it() {
         .map(|(path, text)| (path, text.to_owned()))
         .collect();
     let (packages, lock_paths) =
-        parse_locked_for_configured(Path::new("/ws"), &set, &locks).expect("parses");
+        parse_locked_for_configured(Path::new("/ws"), &target_of(&set), &locks).expect("parses");
     assert_eq!(packages.len(), 3);
     for package in &packages {
         for version in [&package.version, &package.displayed_version()] {
@@ -348,7 +350,7 @@ fn a_malformed_gemfile_lock_is_named_with_its_line() {
         "app/Gemfile.lock".to_owned(),
         "GEM\n  specs:\n   a (1.0)\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &target_of(&set), &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(
@@ -360,27 +362,27 @@ fn a_malformed_gemfile_lock_is_named_with_its_line() {
 }
 
 #[test]
-fn a_malformed_paket_lock_is_named_with_its_line() {
+fn a_malformed_nuget_lock_is_named_with_its_line() {
     let set = ResolvedSet {
         dir: String::new(),
         ecosystem: Ecosystem::Nuget,
-        locks: vec!["app/paket.lock".to_owned()],
+        locks: vec!["app/nuget.lock.json".to_owned()],
         manifests: Vec::new(),
         name: "app_nuget".to_owned(),
         repository: None,
         unread: None,
     };
     let locks = vec![(
-        "app/paket.lock".to_owned(),
-        "NUGET\n  remote: x\n   A (1.0)\n".to_owned(),
+        "app/nuget.lock.json".to_owned(),
+        "{\n  \"packages\": [\n    {\"name\": \"A\"}}\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &target_of(&set), &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(
         message.as_deref(),
         Some(
-            "could not parse app/paket.lock: invalid paket.lock: cannot read the line \"A (1.0)\" on line 3"
+            "could not parse app/nuget.lock.json: invalid nuget lock: expected `,` or `]` at line 3 column 18"
         )
     );
 }
@@ -400,7 +402,7 @@ fn a_malformed_julia_manifest_is_named_with_its_line() {
         "app/Manifest.toml".to_owned(),
         "manifest_format = \"2.0\"\n[[deps.A]]\nversion = \"1.0.0\"\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &target_of(&set), &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(
@@ -424,7 +426,7 @@ fn a_malformed_opam_locked_file_is_named_with_its_line() {
         "app/app.opam.locked".to_owned(),
         "depends: [\n  \"a\" {= \"1\"}} \"b\" {= \"2\"}\n]\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &target_of(&set), &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(
@@ -450,25 +452,12 @@ fn a_malformed_package_resolved_is_named_with_its_line() {
         "app/Package.resolved".to_owned(),
         "{\n  \"pins\": [\n    {\"identity\": \"a\"}\n  ],\n  \"version\": 3\n}\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &target_of(&set), &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(
         message.as_deref(),
         Some("could not parse app/Package.resolved: invalid lock: missing field `kind` on line 3")
-    );
-}
-
-#[test]
-fn stack_lock_hackage_entries_are_audited() {
-    let text = "# This file was autogenerated by Stack.\n\
-                packages:\n\
-                - completed:\n    hackage: aeson-2.1.0.0@sha256:ab,100\n    pantry-tree:\n      sha256: cd\n      size: 443\n  original:\n    hackage: aeson-2.1.0.0\n\
-                snapshots:\n\
-                - completed:\n    sha256: ef\n    size: 726103\n    url: https://example.invalid/lts/24/15.yaml\n  original: lts-24.15\n";
-    assert_eq!(
-        locked_names(Ecosystem::Cabal, "app/stack.yaml.lock", text),
-        [("aeson".to_owned(), "2.1.0.0".to_owned())]
     );
 }
 
@@ -505,8 +494,12 @@ fn the_tool_cquery_and_build_carry_the_shared_settings_and_end_with_the_label() 
 }
 
 #[test]
-fn no_sets_hint_lists_every_rust_triple() {
-    let hint = no_dependency_sets();
+fn no_sets_hint_names_the_repo_and_every_rust_triple() {
+    let hint = no_dependency_sets("dx");
+    assert!(
+        hint.contains("use_extension(\"@dx//rust:extensions.bzl\", \"cargo\")"),
+        "{hint}"
+    );
     for triple in dx_platforms::RUST_TRIPLES {
         assert!(hint.contains(&format!("\"{triple}\",")), "{triple}: {hint}");
     }

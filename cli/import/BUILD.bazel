@@ -1,5 +1,5 @@
 load("@dx_crates//dx_import:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
@@ -8,11 +8,15 @@ package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
 
 rust_library(
     name = "dx_import",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/code.rs",
+        "src/lib.rs",
+    ],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/lock:dx_lock",
+        "//cli/manifest:dx_manifest",
     ],
 )
 
@@ -25,11 +29,14 @@ rust_test(
     ) + ["//cli/test_scratch:dx_test_scratch"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

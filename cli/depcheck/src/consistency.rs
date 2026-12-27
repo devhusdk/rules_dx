@@ -224,7 +224,7 @@ pub fn cmd_locks(
             stderr,
         ),
         check_pair(
-            lock_pair(Language::Csharp, locks.paket_manifest, locks.paket_lock),
+            lock_pair(Language::Csharp, locks.nuget_manifest, locks.nuget_lock),
             stdout,
             stderr,
         ),
@@ -254,7 +254,7 @@ fn load_lock(eco: Language, lock: &Path) -> Result<LockVersions, DepcheckError> 
         )),
         Language::Go => single(go::parse_go_lock(lock)),
         Language::Java | Language::Kotlin | Language::Scala => single(jvm::parse_jvm_lock(lock)),
-        Language::Csharp | Language::Fsharp => single(dotnet::parse_paket_lock(lock)),
+        Language::Csharp | Language::Fsharp => single(dotnet::parse_nuget_lock(lock)),
         Language::Ruby => single(ruby::parse_ruby_lock(lock)),
         Language::Cc => single(cc::parse_cc_lock(lock)),
         Language::Perl => single(perl::parse_perl_lock(lock)),
@@ -318,13 +318,12 @@ fn parse_manifest(
         Language::Julia => julia::parse_julia_manifest(text),
         Language::Dart => dart::parse_dart_manifest(text),
         Language::Php => php::parse_php_manifest(text),
-        Language::Elixir => beam::parse_elixir_manifest(text),
-        Language::Erlang => beam::parse_erlang_manifest(text),
+        Language::Elixir | Language::Erlang => beam::parse_hex_manifest(text),
         Language::Fortran => fortran::parse_fortran_manifest(text),
         Language::Dlang => dlang::parse_d_manifest(manifest, text),
         Language::Haskell => haskell::parse_haskell_manifest(text),
         Language::Swift => swift::parse_swift_manifest(text),
-        Language::Powershell => powershell::parse_powershell_manifest(text),
+        Language::Powershell => powershell::parse_powershell_manifest(manifest, text),
         Language::Lua => lua::parse_lua_manifest(text),
         Language::Ocaml => ocaml::parse_ocaml_manifest(text),
         Language::Ansible => ansible::parse_ansible_manifest(text),
@@ -334,21 +333,11 @@ fn parse_manifest(
 pub(crate) fn lock_pair<'a>(eco: Language, manifest: &'a Path, lock: &'a Path) -> Pair<'a> {
     Pair {
         eco,
-        load_deps: match eco {
-            Language::Csharp | Language::Fsharp => dotnet_groups,
-            _ => load_own,
-        },
+        load_deps: load_own,
         load_pkgs: load_lock,
         lock,
         manifest,
     }
-}
-
-fn dotnet_groups(
-    _eco: Language,
-    manifest: &Path,
-) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    dotnet::parse_dotnet_groups(&manifest_text(manifest)?)
 }
 
 fn maven_deps(

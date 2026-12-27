@@ -9,8 +9,6 @@ CUDA_REDIST_VERSION = DATA["version"]
 
 CUDA_VERSION = CUDA_REDIST_VERSION.rpartition(".")[0]
 
-RULES_CUDA_VERSION = DATA["archives"]["rules_cuda"]["version"]
-
 CUDA_PLATFORMS = {key: platform_name(key, "cuda") for key in ["linux_x86_64", "linux_arm64", "windows_x86_64", "windows_arm64"]}
 
 _PINS = DATA

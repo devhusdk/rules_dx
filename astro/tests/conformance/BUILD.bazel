@@ -1,14 +1,10 @@
-# gazelle:ignore
 load("//astro:defs.bzl", "astro_library", "astro_test")
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_library(
     name = "helper_lib",
@@ -97,7 +93,7 @@ dx_conformance_suite(
             "//astro/tests/fixtures/app:components",
             "//astro/tests/fixtures/app:serve",
             "//astro/tests/fixtures/app:site",
-            "//tools/docs/components/fixture/astro:ui_docs",
+            "//tools/docs/components/fixture/astro:ui.docs",
         ],
     },
     lang = "astro",

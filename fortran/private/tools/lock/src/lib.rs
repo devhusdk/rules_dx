@@ -1,15 +1,21 @@
 extern crate alloc;
 
 mod modules;
+mod refs;
+mod settings;
 
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use core::fmt;
 use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use serde_json::Value;
 use std::fs;
 use std::io::{self, Cursor};
 
+const BRANCH_KEY: &str = "fpm_branch";
 const FIXED_FORM_EXTENSIONS: &[&str] = &["f", "F"];
 const FREE_FORM_EXTENSIONS: &[&str] = &["f90", "f95", "f03", "f08", "F90", "F95", "F03", "F08"];
+const GITHUB: &str = "https://github.com/";
+const HEAD: &str = "HEAD";
 const MEMBER_LIMIT: u64 = 8 << 20i32;
 
 #[derive(Debug)]
@@ -22,6 +28,19 @@ pub struct Contents {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Dependency {
     name: String,
+    repo: String,
+    source: Source,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Source {
+    Branch(String),
+    Fixed(String),
+}
+
+struct Chosen {
+    by: String,
+    dependency: Dependency,
     reference: String,
     url: String,
 }
@@ -32,13 +51,19 @@ pub struct Fpm<'download> {
 }
 
 impl<'download> Fpm<'download> {
-    fn describe(&self, dependency: &Dependency) -> Result<(Package, Vec<Dependency>), Error> {
+    fn describe(
+        &self,
+        dependency: &Dependency,
+        reference: &str,
+    ) -> Result<(Package, Vec<Dependency>), Error> {
         let name = &dependency.name;
         let failed = |error: Error| Error::new(format!("dependency {name}: {error}"));
-        let bytes = self.download.bytes(&dependency.url).map_err(failed)?;
+        let url = archive_url(&dependency.repo, reference);
+        let bytes = self.download.bytes(&url).map_err(failed)?;
         let contents = read_archive(&bytes, &self.manifest).map_err(failed)?;
         let deps = parse_dependencies(&contents.manifest, false).map_err(failed)?;
-        let source_dir = library_source_dir(&contents.manifest).map_err(failed)?;
+        let settings = settings::read(&contents.manifest).map_err(failed)?;
+        let source_dir = &settings.source_dir;
         let library = format!("{}/{source_dir}/", contents.top_dir);
         let provides: BTreeSet<String> = contents
             .modules
@@ -46,22 +71,40 @@ impl<'download> Fpm<'download> {
             .filter(|(path, _)| path.starts_with(&library))
             .flat_map(|(_, modules)| modules)
             .collect();
+        let mut extra = settings.extra();
+        if let Source::Branch(branch) = &dependency.source {
+            let _previous: Option<Value> =
+                extra.insert(BRANCH_KEY.to_owned(), branch.clone().into());
+        }
         let package = Package {
             archives: vec![Archive {
                 kind: String::new(),
                 platform: String::new(),
                 sha256: dx_digest::sha256_hex(&bytes),
+                sha512: String::new(),
                 strip_prefix: contents.top_dir,
-                urls: vec![dependency.url.clone()],
+                urls: vec![url],
             }],
             deps: deps.iter().map(|dep| dep.name.clone()).collect(),
             dev: false,
-            extra: BTreeMap::from([("fpm_source_dir".to_owned(), source_dir.into())]),
+            extra,
             name: name.clone(),
             provides: provides.into_iter().collect(),
-            version: dependency.reference.clone(),
+            version: reference.to_owned(),
         };
         Ok((package, deps))
+    }
+
+    fn head(&self, repo: &str, branch: &str) -> Result<String, Error> {
+        let url = format!("{GITHUB}{repo}/info/refs?service=git-upload-pack");
+        let bytes = self.download.bytes(&url)?;
+        let wanted = if branch == HEAD {
+            HEAD.to_owned()
+        } else {
+            format!("refs/heads/{branch}")
+        };
+        refs::commit(&bytes, &wanted)?
+            .ok_or_else(|| Error::new(format!("{GITHUB}{repo} has no branch {branch}")))
     }
 
     #[inline]
@@ -70,6 +113,24 @@ impl<'download> Fpm<'download> {
         Self {
             download,
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
+        }
+    }
+
+    fn reference(&self, dependency: &Dependency, old: Option<&Lock>) -> Result<String, Error> {
+        let branch = match &dependency.source {
+            Source::Branch(branch) => branch,
+            Source::Fixed(reference) => return Ok(reference.clone()),
+        };
+        let locked = old.and_then(|lock| {
+            lock.packages
+                .iter()
+                .find(|package| from_package(package).as_ref() == Some(dependency))
+        });
+        match locked {
+            Some(package) => Ok(package.version.clone()),
+            None => self
+                .head(&dependency.repo, branch)
+                .map_err(|error| Error::new(format!("dependency {}: {error}", dependency.name))),
         }
     }
 }
@@ -90,93 +151,119 @@ impl Resolver for Fpm<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let roots = parse_dependencies(&text, true)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let mut chosen: BTreeMap<String, (Dependency, String)> = BTreeMap::new();
+        let mut chosen: BTreeMap<String, Chosen> = BTreeMap::new();
         let mut packages: BTreeMap<String, Package> = BTreeMap::new();
         let mut queue: VecDeque<(Dependency, String)> = roots
             .into_iter()
             .map(|dependency| (dependency, self.manifest.clone()))
             .collect();
         while let Some((dependency, by)) = queue.pop_front() {
-            if let Some(entry) = chosen.get(&dependency.name) {
-                let (seen, first) = (&entry.0, &entry.1);
-                if seen.url != dependency.url {
+            let seen = chosen.get(&dependency.name);
+            if seen.is_some_and(|first| first.dependency == dependency) {
+                continue;
+            }
+            let reference = self.reference(&dependency, old)?;
+            let url = archive_url(&dependency.repo, &reference);
+            if let Some(first) = seen {
+                if first.url != url {
                     return Err(Error::new(format!(
-                        "{} is wanted at {} by {first} and at {} by {by}",
-                        dependency.name, seen.reference, dependency.reference
+                        "{} is wanted at {} by {} and at {reference} by {by}",
+                        dependency.name, first.reference, first.by
                     )));
                 }
                 continue;
             }
-            let _previous: Option<(Dependency, String)> =
-                chosen.insert(dependency.name.clone(), (dependency.clone(), by));
-            let (package, deps) = match old.and_then(|lock| {
-                lock.locked(&dependency.name, &dependency.reference, &dependency.url)
-            }) {
-                Some(package) => {
-                    let locked: Option<Vec<Dependency>> =
+            let kept = old
+                .and_then(|lock| lock.locked(&dependency.name, &reference, &url))
+                .filter(|package| from_package(package).as_ref() == Some(&dependency))
+                .and_then(|package| {
+                    let deps: Option<Vec<Dependency>> =
                         package.deps.iter().map(|dep| from_lock(old, dep)).collect();
-                    match locked {
-                        Some(deps) => (package.clone(), deps),
-                        None => self.describe(&dependency)?,
-                    }
-                }
-                None => self.describe(&dependency)?,
+                    Some((package.clone(), deps?))
+                });
+            let (package, deps) = match kept {
+                Some(kept_package) => kept_package,
+                None => self.describe(&dependency, &reference)?,
             };
             for dep in deps {
                 queue.push_back((dep, dependency.name.clone()));
             }
             let _replaced: Option<Package> = packages.insert(package.name.clone(), package);
+            let _previous: Option<Chosen> = chosen.insert(
+                dependency.name.clone(),
+                Chosen {
+                    by,
+                    dependency,
+                    reference,
+                    url,
+                },
+            );
         }
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages: packages.into_values().collect(),
         })
     }
 }
 
-fn archive_url(git: &str, reference: &str) -> Result<String, Error> {
-    let repo = git
-        .strip_prefix("https://github.com/")
+fn archive_url(repo: &str, reference: &str) -> String {
+    format!("{GITHUB}{repo}/archive/{reference}.tar.gz")
+}
+
+fn github_repo(git: &str) -> Result<String, Error> {
+    git.strip_prefix(GITHUB)
         .map(|rest| rest.trim_end_matches('/').trim_end_matches(".git"))
         .filter(|rest| {
             let parts: Vec<&str> = rest.split('/').collect();
             parts.len() == 2 && parts.iter().all(|part| !part.is_empty())
         })
+        .map(str::to_owned)
         .ok_or_else(|| {
             Error::new(format!(
                 "{git} is not supported; only https://github.com/<owner>/<repo> git URLs are"
             ))
-        })?;
-    Ok(format!(
-        "https://github.com/{repo}/archive/{reference}.tar.gz"
-    ))
+        })
 }
 
-fn library_source_dir(text: &str) -> Result<String, Error> {
-    let data: toml::Table = toml::from_str(text).map_err(|error| Error::new(error.to_string()))?;
-    let Some(value) = data
-        .get("library")
-        .and_then(|library| library.get("source-dir"))
-    else {
-        return Ok("src".to_owned());
+fn built_in(name: &str) -> Option<Dependency> {
+    let (repo, source) = match name {
+        "minpack" => (
+            "fortran-lang/minpack",
+            Source::Fixed("v2.0.0-rc.1".to_owned()),
+        ),
+        "stdlib" => (
+            "fortran-lang/stdlib",
+            Source::Branch("stdlib-fpm".to_owned()),
+        ),
+        _ => return None,
     };
-    let raw = value
-        .as_str()
-        .ok_or_else(|| Error::new("source-dir of [library] is not a string"))?;
-    let parts: Vec<&str> = raw
-        .split('/')
-        .filter(|part| !matches!(*part, "" | "."))
-        .collect();
-    if parts.is_empty()
-        || parts.contains(&"..")
-        || raw.starts_with('/')
-        || raw.contains(['\\', ':'])
+    Some(Dependency {
+        name: name.to_owned(),
+        repo: repo.to_owned(),
+        source,
+    })
+}
+
+fn dependency(name: &str, value: &toml::Value) -> Result<Dependency, Error> {
+    if value.as_str() == Some("*")
+        && let Some(found) = built_in(name)
     {
-        return Err(Error::new(format!(
-            "source-dir {raw:?} of [library] is not a directory below the package"
-        )));
+        return Ok(found);
     }
-    Ok(parts.join("/"))
+    let field = |key: &str| value.get(key).and_then(toml::Value::as_str);
+    let git = field("git").ok_or_else(|| {
+        Error::new(format!(
+            "{name} has no git URL, and dx locks only git dependencies, minpack = \"*\" and stdlib = \"*\"; give it a git URL, or take it out of fpm.toml and add a fortran_library or cc_library to deps by hand"
+        ))
+    })?;
+    let source = field("tag").or_else(|| field("rev")).map_or_else(
+        || Source::Branch(field("branch").unwrap_or(HEAD).to_owned()),
+        |reference| Source::Fixed(reference.to_owned()),
+    );
+    Ok(Dependency {
+        name: name.to_owned(),
+        repo: github_repo(git)?,
+        source,
+    })
 }
 
 fn parse_dependencies(text: &str, with_dev: bool) -> Result<Vec<Dependency>, Error> {
@@ -195,26 +282,13 @@ fn parse_dependencies(text: &str, with_dev: bool) -> Result<Vec<Dependency>, Err
             .as_table()
             .ok_or_else(|| Error::new(format!("[{table}] is not a table")))?;
         for (name, value) in entries {
-            let field = |key: &str| value.get(key).and_then(toml::Value::as_str);
-            if field("path").is_some() {
+            if value.get("path").is_some() {
                 continue;
             }
-            let git = field("git").ok_or_else(|| {
-                Error::new(format!(
-                    "{name} is not supported; only git dependencies are"
-                ))
-            })?;
-            let reference = field("tag").or_else(|| field("rev")).ok_or_else(|| {
-                Error::new(format!("{name} must pin its git source with tag or rev"))
-            })?;
             if out.iter().any(|seen| &seen.name == name) {
                 return Err(Error::new(format!("{name} is listed twice")));
             }
-            out.push(Dependency {
-                name: name.clone(),
-                reference: reference.to_owned(),
-                url: archive_url(git, reference)?,
-            });
+            out.push(dependency(name, value)?);
         }
     }
     Ok(out)
@@ -281,11 +355,29 @@ fn source_form(path: &str) -> Option<bool> {
 }
 
 fn from_lock(old: Option<&Lock>, name: &str) -> Option<Dependency> {
-    let package = old?.packages.iter().find(|package| package.name == name)?;
+    from_package(old?.packages.iter().find(|package| package.name == name)?)
+}
+
+fn from_package(package: &Package) -> Option<Dependency> {
+    let (repo, _) = package
+        .archives
+        .first()?
+        .urls
+        .first()?
+        .strip_prefix(GITHUB)?
+        .split_once("/archive/")?;
+    let source = package
+        .extra
+        .get(BRANCH_KEY)
+        .and_then(Value::as_str)
+        .map_or_else(
+            || Source::Fixed(package.version.clone()),
+            |branch| Source::Branch(branch.to_owned()),
+        );
     Some(Dependency {
         name: package.name.clone(),
-        reference: package.version.clone(),
-        url: package.archives.first()?.urls.first()?.clone(),
+        repo: repo.to_owned(),
+        source,
     })
 }
 

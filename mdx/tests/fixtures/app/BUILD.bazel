@@ -1,12 +1,9 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//mdx:defs.bzl", "mdx_build", "mdx_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _DEPS = [
     "//:node_modules/clsx",
@@ -14,14 +11,13 @@ _DEPS = [
     "//:node_modules/preact-render-to-string",
 ]
 
-js_library(
+javascript_library(
     name = "counter",
     srcs = ["src/components/Counter.jsx"],
     deps = ["//:node_modules/preact"],
 )
 
 dx_web_app(
-    size = "small",
     srcs = glob(["src/**"]) + ["index.html"],
     build = mdx_build,
     config = "vite.config.mjs",
@@ -34,22 +30,44 @@ dx_web_app(
     library_srcs = glob(["src/**/*.mdx"]) + ["src/assets.d.ts"],
     package_json = "package.json",
     ssr_entry = "src/entry-server.jsx",
-    tests = {
-        "site_static.test.js": [
-            ":site",
-            "//:node_modules/jest-environment-jsdom",
-        ],
-        "site_ssr.test.js": [
-            ":site",
-            ":site_ssr",
-            "//:node_modules/jest-environment-jsdom",
-        ] + _DEPS,
-        "site_client.test.js": [
-            ":site",
-            "//:node_modules/jest-environment-jsdom",
-        ],
-    },
     deps = _DEPS,
+)
+
+javascript_test(
+    name = "site_static_test",
+    srcs = ["site_static.test.js"],
+    config = ":jest_config",
+    data = [
+        ":site",
+        "//:node_modules/jest-environment-jsdom",
+    ],
+    node_options = ["--experimental-vm-modules"],
+)
+
+javascript_test(
+    name = "site_ssr_test",
+    srcs = ["site_ssr.test.js"],
+    config = ":jest_config",
+    data = [
+        ":site",
+        ":site_ssr",
+        "//:node_modules/clsx",
+        "//:node_modules/jest-environment-jsdom",
+        "//:node_modules/preact",
+        "//:node_modules/preact-render-to-string",
+    ],
+    node_options = ["--experimental-vm-modules"],
+)
+
+javascript_test(
+    name = "site_client_test",
+    srcs = ["site_client.test.js"],
+    config = ":jest_config",
+    data = [
+        ":site",
+        "//:node_modules/jest-environment-jsdom",
+    ],
+    node_options = ["--experimental-vm-modules"],
 )
 
 html_library(

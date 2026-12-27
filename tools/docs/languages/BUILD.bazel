@@ -1,8 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
 python_library(
     name = "languages",
@@ -41,13 +39,13 @@ python_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "pages.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )
-
-module_srcs(name = "module_srcs")

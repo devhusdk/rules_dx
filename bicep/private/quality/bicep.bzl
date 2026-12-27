@@ -4,7 +4,7 @@ load("//bicep/private:providers.bzl", "BicepInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
 TOOLS = {
     "bicep": {

@@ -693,3 +693,59 @@ fn a_failure_set_read_once_reports_like_reading_the_stream_each_time() {
     }
     assert!(read_build_failures(&harness.temp.join("absent.bep")).is_none());
 }
+
+#[test]
+fn a_check_that_follows_its_failed_target_adds_no_failure_of_its_own() {
+    let harness = Harness::new("bf-checked");
+    let not_built = |label: &str| {
+        json!({
+            "id": {"targetCompleted": {"label": label}},
+            "completed": {"success": false},
+        })
+        .to_string()
+    };
+    let lines = [
+        compile_action(&harness, "//a:lib", "Rustc", RENDERED_E0308),
+        compile_action(
+            &harness,
+            "//a:wrapped_upstream",
+            "CppCompile",
+            "a.c:1:1: error: unknown type name 'x'\n",
+        ),
+        not_built("//a:lib.lint"),
+        not_built("//a:wrapped.lint"),
+        not_built("//a:fine.lint"),
+    ];
+    let bep = harness.temp.join("checked.bep.bin");
+    fs::write(&bep, encode_bep(&lines.join("\n")).expect("bep")).expect("bep");
+    let foreign = Foreign {
+        owners: ["lib", "wrapped", "fine"]
+            .map(|name| (format!("//a:{name}.lint"), format!("//a:{name}")))
+            .into(),
+        ..Foreign::default()
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let _reported = report_unseen(
+        &bep,
+        &foreign,
+        dx_output::OutputMode::Json,
+        (&mut out, &mut err),
+        &mut BTreeSet::new(),
+    )
+    .expect("reported");
+    let mut found: Vec<(String, String)> = failures_of(&String::from_utf8(out).expect("utf-8"))
+        .iter()
+        .map(|failure| {
+            let text = |key: &str| failure[key].as_str().unwrap_or_default().to_owned();
+            (text("target"), text("category"))
+        })
+        .collect();
+    found.sort();
+    let expected = [
+        ("//a:fine", "target_not_built"),
+        ("//a:lib", "compile_failed"),
+        ("//a:wrapped_upstream", "compile_failed"),
+    ]
+    .map(|(target, category)| (target.to_owned(), category.to_owned()));
+    assert_eq!(found, expected);
+}

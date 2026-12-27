@@ -28,6 +28,7 @@ mod tests {
             .replace("{relative_dir}", "../../")
             .replace("{ruby_path}", shell)
             .replace("{extra_args}", "")
+            .replace("{preload}", "")
             .replace("{binstubs_cmd}", &format!("{shell} {}", exits(binstubs)))
     }
 
@@ -157,7 +158,7 @@ mod tests {
         assert!(!work.join("vendor/bundle.tools").exists());
         let err = String::from_utf8_lossy(&output.stderr);
         assert!(err.contains("cannot find -lpq"), "{err}");
-        assert!(err.contains("BUNDLE_BUILD__<GEM>"), "{err}");
+        assert!(err.contains("native_gem"), "{err}");
         assert!(!err.contains("no such flag"), "{err}");
     }
 }

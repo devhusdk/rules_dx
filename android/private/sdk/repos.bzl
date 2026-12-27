@@ -347,6 +347,7 @@ def default_request():
         enabled = True,
         extra_packages = [],
         mirror = "",
+        use_android_home = False,
     )
 
 def select_request(modules, default):
@@ -359,6 +360,7 @@ def select_request(modules, default):
         enabled = chosen.enabled,
         extra_packages = list(tag.extra_packages) if tag else merged_list(modules, "toolchain", "extra_packages", OPT_IN_PACKAGES),
         mirror = chosen.mirror,
+        use_android_home = chosen.use_android_home,
     )
 
 def license_errors(request):
@@ -377,7 +379,7 @@ def request_errors(request):
     errors = []
     if not request.enabled:
         return errors
-    if request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS:
+    if request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS and not request.use_android_home:
         levels = ", ".join([str(level) for level in sorted(PLATFORM_ARTIFACTS.keys())])
         errors.append("android: api_level " + str(request.api_level) + " is not pinned; want one of " + levels)
     seen = []
@@ -407,17 +409,6 @@ def app_sdk_layout(request, host):
         struct(dest = "platforms/android-%d" % level, kind = "platform", artifact = PLATFORM_ARTIFACTS[level]),
         struct(dest = "platform-tools", kind = "platform-tools", artifact = PLATFORM_TOOLS_ARTIFACTS[host]),
     ]
-
-def app_sdk_substitutions(request = None):
-    """Returns the template keys rules_android's SDK BUILD template takes."""
-    level = str(sdk_level(request) if request else DEFAULT_PLATFORM_LEVEL)
-    return {
-        "__api_levels__": '"' + level + '"',
-        "__build_tools_directory__": BUILD_TOOLS,
-        "__build_tools_version__": BUILD_TOOLS,
-        "__default_api_level__": level,
-        "__system_image_dirs__": "",
-    }
 
 def app_sdk_hub_build(files_repo, level):
     """Returns the @androidsdk BUILD file that registers toolchains without fetching files_repo."""
@@ -499,7 +490,7 @@ def package_repositories(request):
     repos = {
         "build_tools": build_tools_repositories(),
         "ndk": ndk_repositories(),
-        "platform": {level: platform_repository_name()},
+        "platform": {level: APP_SDK_FILES_NAME if request.use_android_home else platform_repository_name()},
     }
     if "platform-tools" in request.extra_packages:
         repos["platform_tools"] = platform_tools_repositories()
@@ -507,7 +498,7 @@ def package_repositories(request):
         repos["emulator"] = {host: emulator_repository_name(host) for host in sorted(EMULATOR_ARTIFACTS.keys())}
     return repos
 
-def _hub_target(lines, name, repos, actual, error):
+def _hub_target(lines, name, repos, actual, error, absent = []):
     """Appends one hub alias, or an empty filegroup when nothing is acquired."""
     if len(repos) > 0:
         lines.append("alias(")
@@ -517,6 +508,8 @@ def _hub_target(lines, name, repos, actual, error):
             lines.append('        ":%s": "@%s//:%s",' % (platform, repos[platform], actual))
         for platform in sorted(SDK_UNSUPPORTED_HOSTS.keys()):
             lines.append('        ":%s": ":no_sdk_host",' % platform)
+        for platform in absent:
+            lines.append('        ":%s": ":not_offered",' % platform)
         lines.append("    }, no_match_error = \"%s\")," % error)
         lines.append('    visibility = ["//visibility:public"],')
         lines.append(")")
@@ -567,6 +560,11 @@ def hub_build(ndk_repos, build_tools_repos, bundletool_repo, *, platform_repo = 
     lines.append("    target_compatible_with = %s," % unsupported("android"))
     lines.append(")")
     lines.append("")
+    lines.append("filegroup(")
+    lines.append('    name = "not_offered",')
+    lines.append("    srcs = [],")
+    lines.append(")")
+    lines.append("")
     _hub_target(lines, "ndk", ndk_repos, "ndk_anchor", no_match_error())
     lines.append("")
     _hub_target(lines, "zipalign", build_tools_repos, "zipalign", build_tools_no_match_error())
@@ -583,7 +581,7 @@ def hub_build(ndk_repos, build_tools_repos, bundletool_repo, *, platform_repo = 
     lines.append("")
     _hub_target(lines, "adb", platform_tools_repos, "adb", package_no_match_error("platform-tools", SDK_HOSTS.keys()))
     lines.append("")
-    _hub_target(lines, "emulator", emulator_repos, "emulator", package_no_match_error("emulator", EMULATOR_ARTIFACTS.keys()))
+    _hub_target(lines, "emulator", emulator_repos, "emulator", package_no_match_error("emulator", EMULATOR_ARTIFACTS.keys()), absent = [host for host in sorted(SDK_HOSTS) if host not in EMULATOR_ARTIFACTS])
     return "\n".join(lines) + "\n"
 
 _EMPTY_SDK_TARGET = """filegroup(

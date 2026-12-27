@@ -5,7 +5,6 @@ mod composer;
 mod cpan;
 mod go;
 mod hex;
-mod julia;
 mod maven;
 mod npm;
 mod opam;
@@ -16,7 +15,6 @@ mod swiftpm;
 mod uv;
 
 pub use cargo::{CargoRun, cargo_workspace_update};
-use dx_adopt::dependency_sets::HexBackend;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
 use dx_error::code::ErrorCode;
@@ -61,8 +59,6 @@ pub const UV_BIN_VAR: &str = "DX_UV_BIN";
 
 pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
 
-pub const UV_LABEL: &str = "@dx_tools//:uv";
-
 pub const CARGO_BIN_VAR: &str = "DX_CARGO_BIN";
 
 pub const RUSTC_BIN_VAR: &str = "DX_RUSTC_BIN";
@@ -73,11 +69,7 @@ const RUSTC_BIN_WHAT: &str = "the hermetic rustc from the rules_dx toolchain";
 
 pub const UV_VERSION_LINE: &str = concat!("uv ", env!("DX_UV_VERSION"));
 
-const UV_BIN_WHAT: &str = concat!(
-    "the pinned uv ",
-    env!("DX_UV_VERSION"),
-    " from @dx_tools//:uv"
-);
+const UV_BIN_WHAT: &str = concat!("the pinned uv ", env!("DX_UV_VERSION"), " of rules_dx");
 
 const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
 
@@ -96,7 +88,7 @@ const MAVEN_COURSIER_ENV: [&str; 5] = [
 const GO_HOST_ENV_REASON: &str = "unset GOPROXY, GOPRIVATE, GONOPROXY, GONOSUMDB, GONOSUMCHECK, GOSUMDB, GOINSECURE, GOVCS and GOAUTH: go sets always use the default public proxy and checksum database, dx does not read go_deps.config(go_env=...), and private modules are not supported; host values can also weaken checksum verification";
 
 const MAVEN_ONE_PACKAGE: &str =
-    "maven pins are exact in MODULE.bazel; select the set without a package";
+    "the maven lock step resolves the whole set; select the set without a package";
 
 const CARGO_CHECK_SELECTIVE: &str =
     "the crate extension checks the whole lock file; select the set without a package";
@@ -124,7 +116,6 @@ pub struct Run {
 pub enum StagedTool {
     GoModDownload,
     MixDeps,
-    Rebar3,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -147,7 +138,7 @@ impl StagedRun {
                 argv.push(scratch.join("out").to_string_lossy().into_owned());
                 argv.extend(["mod", "download", "all"].map(str::to_owned));
             }
-            StagedTool::MixDeps | StagedTool::Rebar3 => {
+            StagedTool::MixDeps => {
                 let target = argv
                     .iter()
                     .position(|arg| arg == "--")
@@ -185,15 +176,6 @@ impl StagedRun {
                 ("MIX_BUILD_PATH".to_owned(), under("build")),
             ]);
         }
-        if self.tool == StagedTool::Rebar3 {
-            let under = |name: &str| scratch.join(name).to_string_lossy().into_owned();
-            env.extend([
-                ("REBAR_CACHE_DIR".to_owned(), under("rebar_cache")),
-                ("REBAR_GLOBAL_CONFIG_DIR".to_owned(), under("rebar_config")),
-                ("REBAR_BASE_DIR".to_owned(), under("rebar_base")),
-                ("HEX_HOME".to_owned(), under("hex_home")),
-            ]);
-        }
         env
     }
 
@@ -209,7 +191,6 @@ impl StagedRun {
         match self.tool {
             StagedTool::GoModDownload => "go",
             StagedTool::MixDeps => "mix",
-            StagedTool::Rebar3 => "rebar3",
         }
     }
 }
@@ -308,27 +289,9 @@ impl From<BackendError> for DxError {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct JuliaTargets {
-    pub resolve: Option<String>,
-    pub resolve_test: Option<String>,
-    pub unread: Option<DxError>,
-}
-
-impl JuliaTargets {
-    fn readable(&self) -> Result<&Self, BackendError> {
-        self.unread.as_ref().map_or(Ok(self), |detail| {
-            Err(BackendError::Graph {
-                detail: detail.clone(),
-            })
-        })
-    }
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UvClosure {
     pub cargo: Option<String>,
     pub cargo_detail: Option<String>,
-    pub julia: JuliaTargets,
     pub rustc: Option<String>,
     pub python: Option<String>,
     pub python_detail: Option<String>,
@@ -407,6 +370,11 @@ fn resolution_suffix(detail: Option<&String>) -> String {
     detail
         .map(|reason| format!("; Bazel resolution failed: {reason}"))
         .unwrap_or_default()
+}
+
+#[inline]
+pub fn uv_label(workspace: &Path) -> Result<String, DxError> {
+    dx_module_bazel::workspace_label(workspace, dx_families::UV)
 }
 
 #[inline]
@@ -725,7 +693,7 @@ pub fn plan_configured_bazel_lock(
 pub fn plan_ruby_lock(
     workspace: &Path,
     set: &ResolvedSet,
-    gem: &str,
+    gem: Option<&str>,
     offline: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
@@ -733,11 +701,26 @@ pub fn plan_ruby_lock(
     let resolver = resolver::resolver(workspace, set)?;
     let dir = workspace.join(&set.dir);
     let mut argv = resolver_run_argv(head, &resolver, &["--dir", &dir.to_string_lossy()]);
-    argv.extend(strings(&["--upgrade", gem]));
+    if let Some(name) = gem {
+        argv.extend(strings(&["--upgrade", name]));
+    }
     Ok(DirRun {
         argv,
         dir: set.dir.clone(),
         env: resolver_env(workspace, head),
+    })
+}
+
+#[inline]
+pub fn plan_flutter_lock(
+    workspace: &Path,
+    set: &ResolvedSet,
+    head: &dx_process::BazelHead,
+) -> Result<DirRun, BackendError> {
+    Ok(DirRun {
+        argv: pub_argv(workspace, set, head, &["get"])?,
+        dir: set.dir.clone(),
+        env: pub_env(set)?,
     })
 }
 
@@ -821,7 +804,6 @@ fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
         "cpan" => (cpan::plan, cpan::check),
         "go" => (go::plan, go::check),
         "hex" => (hex::plan, hex::check),
-        "julia" => (julia::plan, julia::check),
         "maven" => (maven::plan, maven::check),
         "npm" => (npm::plan, npm::check),
         "opam" => (opam::plan, opam::check),
@@ -859,9 +841,8 @@ fn hex_lock_missing() -> Result<&'static str, BackendError> {
         return Ok(text);
     }
     let text = format!(
-        "a hex set must list {} or {} in locks",
-        dependency_sets::mix_lock()?,
-        dependency_sets::REBAR_LOCK
+        "a hex set must list {} in locks",
+        dependency_sets::mix_lock()?
     );
     Ok(TEXT.get_or_init(|| text))
 }
@@ -935,10 +916,6 @@ fn go_staged(request: &Request<'_>) -> Result<StagedRun, BackendError> {
     })
 }
 
-fn is_rebar(set: &ResolvedSet) -> Result<bool, BackendError> {
-    Ok(dependency_sets::hex_backend(set)? == Some(HexBackend::Rebar3))
-}
-
 fn hex_staged(
     request: &Request<'_>,
     command: &str,
@@ -982,42 +959,6 @@ fn hex_staged(
         outputs: vec![lock],
         refresh: Vec::new(),
         tool: StagedTool::MixDeps,
-    })
-}
-
-fn rebar_staged(request: &Request<'_>, args: &[String]) -> Result<StagedRun, BackendError> {
-    let Request {
-        workspace,
-        set,
-        head,
-        ..
-    } = *request;
-    request.online()?;
-    let pin_head = head.clone().with_settings(Vec::new());
-    let lock = set
-        .locks
-        .iter()
-        .find(|lock| lock.rsplit('/').next() == Some(dependency_sets::REBAR_LOCK))
-        .cloned()
-        .ok_or_else(|| BackendError::Unsupported {
-            set: set.name.clone(),
-            reason: "a rebar set must list rebar.lock in locks",
-        })?;
-    let mut inputs = set.manifests.clone();
-    inputs.push(lock.clone());
-    let mut argv_head = bazel(
-        &pin_head,
-        "run",
-        &[&lang_command(workspace, set, "erlang", "rebar3")?, "--"],
-    );
-    argv_head.extend(args.iter().cloned());
-    Ok(StagedRun {
-        argv_head,
-        env: Vec::new(),
-        inputs,
-        outputs: vec![lock],
-        refresh: Vec::new(),
-        tool: StagedTool::Rebar3,
     })
 }
 
@@ -1208,13 +1149,6 @@ fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> 
     )])
 }
 
-fn julia_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
-    Ok(vec![(
-        "JULIA_DEPOT_PATH".to_owned(),
-        tool_cache(&set.name, "julia", "depot")?,
-    )])
-}
-
 fn opam_argv(
     workspace: &Path,
     set: &ResolvedSet,
@@ -1250,7 +1184,11 @@ fn pub_argv(
     command: &[&str],
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
-    let mut argv = bazel(head, "run", &["@rules_flutter//flutter/pub", "--"]);
+    let mut argv = bazel(
+        head,
+        "run",
+        &[&lang_command(workspace, set, "flutter", "pub")?, "--"],
+    );
     argv.extend(strings(command));
     argv.extend(["--directory".to_owned(), dir]);
     Ok(argv)

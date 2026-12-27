@@ -163,6 +163,7 @@ type RelatedKey<'a> = (
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeEvent {
     pub code: NoticeCode,
+    pub fix: Option<(String, String)>,
     pub import: Option<String>,
     pub labels: Option<Vec<String>>,
     pub language: Option<String>,
@@ -192,6 +193,7 @@ impl NoticeEvent {
     fn at_severity(severity: &str, code: NoticeCode, message: String) -> Self {
         Self {
             code,
+            fix: None,
             import: None,
             labels: None,
             language: None,
@@ -547,6 +549,10 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
     Value::Object(notice_map(notice))
 }
 
+pub(crate) fn fix_value(file: &str, directive: &str) -> Value {
+    serde_json::json!({ "path": file, "directive": directive })
+}
+
 fn notice_map(notice: &NoticeEvent) -> serde_json::Map<String, Value> {
     let mut map = base("notice");
     let _unused27 = map.insert(
@@ -577,6 +583,9 @@ fn notice_map(notice: &NoticeEvent) -> serde_json::Map<String, Value> {
     }
     if let Some(import) = notice.import.as_ref() {
         let _unused34 = map.insert("import".to_owned(), Value::String(import.clone()));
+    }
+    if let Some((file, directive)) = notice.fix.as_ref() {
+        let _unused36 = map.insert("fix".to_owned(), fix_value(file, directive));
     }
     if let Some(labels) = notice.labels.as_ref() {
         let _unused35 = map.insert(
@@ -801,6 +810,7 @@ mod tests {
     fn ignored_import_notice_shape() {
         let notice = NoticeEvent {
             code: NoticeCode::IgnoredImport,
+            fix: None,
             import: Some("optional_runtime_module".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -840,6 +850,7 @@ mod tests {
     fn notice_events_carry_every_field() {
         let notice = NoticeEvent {
             code: NoticeCode::IgnoredImport,
+            fix: None,
             import: Some("optional_runtime_module".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -860,6 +871,7 @@ mod tests {
 
         let plain = NoticeEvent {
             code: NoticeCode::ToolSkipped,
+            fix: None,
             import: None,
             labels: None,
             language: None,
@@ -887,6 +899,7 @@ mod tests {
         ] {
             let literal = NoticeEvent {
                 code: NoticeCode::ToolSkipped,
+                fix: None,
                 import: None,
                 labels: None,
                 language: None,
@@ -944,6 +957,7 @@ mod tests {
     fn an_ignored_import_notice_takes_no_command_and_no_scope() {
         let mut import = NoticeEvent {
             code: NoticeCode::IgnoredImport,
+            fix: None,
             import: Some("mod".to_owned()),
             labels: None,
             language: Some("python".to_owned()),

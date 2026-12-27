@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package json.generated;
+
+import "annotations.proto";
+
+option java_package = "com.example.json.generated";
+
+message Simple {
+  Label label = 1;
+}

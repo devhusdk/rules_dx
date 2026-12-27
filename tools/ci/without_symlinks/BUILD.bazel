@@ -1,9 +1,7 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_library", "powershell_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
 
 powershell_test(
     name = "without_symlinks_test",
@@ -15,12 +13,6 @@ powershell_test(
     ],
     target_compatible_with = ["@platforms//os:windows"],
     deps = ["//powershell/private/coverage:dx_coverage"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 module_srcs(
@@ -40,4 +32,9 @@ powershell_source_library(
         "without_symlinks.Describe.ps1",
         "without_symlinks.ps1",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

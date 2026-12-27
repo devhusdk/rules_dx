@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -7,10 +7,10 @@ package(default_visibility = ["//android:__subpackages__"])
 rust_library(
     name = "ops",
     srcs = [
-        "src/adb.rs",
         "src/apk_set.rs",
         "src/check.rs",
         "src/lib.rs",
+        "src/run.rs",
         "src/sign.rs",
         "src/util.rs",
     ],
@@ -21,12 +21,14 @@ rust_library(
         "//cli/runtime:__pkg__",
     ],
     deps = [
+        "//cli/app_run:dx_app_run",
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/host_env:dx_host_env",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
+        "@dx_crates//clap",
         "@dx_crates//tempfile",
     ],
 )
@@ -41,10 +43,9 @@ rust_binary(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

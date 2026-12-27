@@ -68,8 +68,3 @@ pub fn package_resolved() -> Result<&'static str, AdoptError> {
 pub fn cabal_freeze() -> Result<&'static str, AdoptError> {
     state_of("cabal")
 }
-
-#[inline]
-pub fn paket_lock() -> Result<&'static str, AdoptError> {
-    state_of("nuget")
-}

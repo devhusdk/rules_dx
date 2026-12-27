@@ -1,17 +1,9 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(["powershell.lock.json"])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
 
 module_srcs(name = "module_srcs")
 
@@ -24,4 +16,9 @@ dx_lock_check(
 powershell_source_library(
     name = "powershell_files",
     srcs = ["PSGallery.requirements.psd1"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

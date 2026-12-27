@@ -1,0 +1,13 @@
+Upstream: held (bazel-contrib/rules_foreign_cc)
+Why: the macOS build script rewrites paths in `.cmake`, `.mk` and `.pc` files byte by byte, because sed stops at a byte that is not valid UTF-8
+--- a/foreign_cc/private/framework/toolchains/macos_commands.bzl
++++ b/foreign_cc/private/framework/toolchains/macos_commands.bzl
+@@ -74,7 +74,7 @@
+   for file in ${files[@]+"${files[@]}"}; do
+     local backup=$(mktemp)
+     touch -r "${file}" "${backup}"
+-    /usr/bin/sed -i '' -e 's'$'\001'"$2"$'\001'"$3"$'\001''g' "${file}"
++    LC_ALL=C /usr/bin/sed -i '' -e 's'$'\001'"$2"$'\001'"$3"$'\001''g' "${file}"
+     if [[ "$?" -ne "0" ]]; then
+       exit 1
+     fi

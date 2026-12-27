@@ -19,7 +19,11 @@
 				"tag": "lock",
 				"hub": "opam",
 				"resolver": "@rules_dx//ocaml/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["dune-project"],
+					"tool": "@rules_dx//ocaml/private/tools/import"
+				}
 			}
 		]
 	},
@@ -92,13 +96,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "ocaml/private/quality:ocaml.bzl",
-		"defaults": {
-			"format": ["topiary"],
-			"lint": ["typos", "zanuda"],
-			"typecheck": ["ocaml"]
-		},
-		"file_extensions": [".ml", ".mli"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".ml", ".mli"]
 	},
 	"docs": {
 		"bzl": "tools/docs/ocaml:aspect.bzl"

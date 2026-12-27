@@ -3,10 +3,7 @@ load("//cc/private/toolchain:select.bzl", "cc_gcov_fixture")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _GCC_ONLY = platform_constraints("linux_x86_64")
 

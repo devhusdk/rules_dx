@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "fileutils"
 require "minitest/autorun"
 require "open3"
@@ -28,6 +30,7 @@ class RefuseInSpacedPathTest < Minitest::Test
       "{binstubs_cmd}" => ":",
       "{env}" => %(export BUNDLE_DEPLOYMENT=1 BUNDLE_IGNORE_CONFIG=1 BUNDLE_GEMFILE="$PWD/Gemfile" BUNDLE_CACHE_PATH="$PWD/cache"),
       "{extra_args}" => "",
+      "{preload}" => "",
       "{relative_dir}" => "",
       "{ruby_path}" => RbConfig.ruby
     }
@@ -37,7 +40,7 @@ class RefuseInSpacedPathTest < Minitest::Test
   def install(root)
     write_workspace(root)
     arguments = ["bundle", "bin", Gem.bin_path("bundler", "bundle"), "refuse.rb"]
-    environment = { "RUBYOPT" => nil, "HOME" => root }
+    environment = { "BUNDLER_SETUP" => nil, "RUBYOPT" => nil, "HOME" => root }
     output, status = Open3.capture2e(environment, "bash", "install.sh", *arguments, chdir: root)
     [output, status.success?]
   end

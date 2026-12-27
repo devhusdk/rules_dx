@@ -20,7 +20,7 @@ import (
 
 func unresolved(target, file, hint string) string {
 	return "typescript: //pkg/demo:" + target + ": unresolved import \"pkg/demo/" + file + "\"; " + hint +
-		"add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index); " +
+		"add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index, and also search JavaScript targets); " +
 		"or add \"# gazelle:dx_ignore_import typescript pkg/demo/" + file + "\" to pkg/demo/BUILD.bazel"
 }
 
@@ -471,6 +471,21 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{{Write: files{"main.m": ""}, Want: files{"demo_app": "apple_ios_app"}}},
 		},
 		{
+			name: "an app test runs the test library in its deps", lang: "swift",
+			build: "swift_library(\n    name = \"tests\",\n    testonly = True,\n    srcs = [\"DemoTests.swift\"],\n)\n\napple_ios_app_test(\n    name = \"app_test\",\n    app = \":app\",\n    deps = [\"//pkg/demo:tests\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"DemoTests.swift": "import XCTest\nfinal class DemoTests: XCTestCase {}\n"}, Want: files{"tests": "swift_library", "demo_tests": ""}}},
+		},
+		{
+			name: "a test library that no app test runs gets a test", lang: "swift",
+			build: "swift_library(\n    name = \"tests\",\n    testonly = True,\n    srcs = [\"DemoTests.swift\"],\n)\n\n",
+			steps: []fixture.Step{{Write: files{"DemoTests.swift": "import XCTest\nfinal class DemoTests: XCTestCase {}\n"}, Want: files{"tests": "swift_library", "demo_tests": "swift_test"}}},
+		},
+		{
+			name: "a test beside the app test that runs its source stays", lang: "swift",
+			build: "swift_library(\n    name = \"tests\",\n    testonly = True,\n    srcs = [\"DemoTests.swift\"],\n)\n\napple_ios_app_test(\n    name = \"app_test\",\n    app = \":app\",\n    deps = [\"//pkg/demo:tests\"],\n)\n\nswift_test(\n    name = \"demo_tests\",\n    srcs = [\"DemoTests.swift\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"DemoTests.swift": "import XCTest\nfinal class DemoTests: XCTestCase {}\n"}, Want: files{"tests": "swift_library", "demo_tests": "swift_test"}}},
+		},
+		{
 			name: "a hand-written npm package outside a workspace stays", lang: "javascript",
 			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \":a\"],\n)\n",
 			steps: []fixture.Step{{Write: files{"package.json": "{}\n", "a.js": "export const a = 1;\n"}, Want: files{"a": "javascript_library", "pkg.srcs": `["package.json",":a"]`}}},
@@ -570,11 +585,11 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 						"../../MODULE.bazel": "bazel_dep(name = \"rules_go\")\nbazel_dep(name = \"rules_java\")\nbazel_dep(name = \"grpc-java\")\n",
 						"user.proto":         "syntax = \"proto3\";\npackage user;\noption go_package = \"example.com/user\";\nservice Users {}\n",
 					},
-					Want: files{"demo_proto": "protobuf_library", "demo_go_proto.compilers": `["@rules_go//proto:go_proto","@rules_go//proto:go_grpc_v2"]`, "demo_java_proto": "java_proto_library", "demo_java_grpc": "java_grpc_library"},
+					Want: files{"demo_proto": "protobuf_library", "demo_go_proto.grpc": "True", "demo_java_proto": "java_proto_library", "demo_java_grpc": "java_grpc_library"},
 				},
 				{
 					Write: files{"user.proto": "syntax = \"proto3\";\npackage user;\noption go_package = \"example.com/user\";\n"},
-					Want:  files{"demo_go_proto": "go_proto_library", "demo_go_proto.compilers": "", "demo_java_proto": "java_proto_library", "demo_java_grpc": ""},
+					Want:  files{"demo_go_proto": "go_proto_library", "demo_go_proto.grpc": "", "demo_java_proto": "java_proto_library", "demo_java_grpc": ""},
 				},
 				{
 					Write: files{"user.proto": "syntax = \"proto3\";\npackage user;\n"},
@@ -650,7 +665,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n", "cli.ts": "export {};\n"}, Want: files{"main_bin.main": `"cli.ts"`}},
 				{Remove: []string{"cli.ts"}, Want: files{"cli": "", "main_bin.srcs": `["main.ts"]`, "main_bin.main": `"main.ts"`}},
-				{Replace: "srcs = [\"main.ts\"],\n    main = \"main.ts\"", New: "srcs = [\"cli.ts\"],\n    main = \"cli.ts\"", Write: files{"cli.ts": "export {};\n"}, Want: files{"main_bin.main": `"cli.ts"`}},
+				{Replace: "srcs = [\"main.ts\"],\n    isolated_typecheck = False,\n    main = \"main.ts\"", New: "srcs = [\"cli.ts\"],\n    isolated_typecheck = False,\n    main = \"cli.ts\"", Write: files{"cli.ts": "export {};\n"}, Want: files{"main_bin.main": `"cli.ts"`}},
 				{Remove: []string{"cli.ts", "main.ts"}, Want: files{"cli": "", "main_bin": ""}},
 			},
 		},
@@ -1279,7 +1294,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a Rust binding goes when the library has no schemas", lang: "flatbuffers",
 			steps: []fixture.Step{
 				{
-					Write: files{"../../MODULE.bazel": "bazel_dep(name = \"rules_cc\")\nbazel_dep(name = \"rules_rust\")\n", "a.fbs": "table A {}\n"},
+					Write: files{"../../MODULE.bazel": "bazel_dep(name = \"rules_cc\")\nbazel_dep(name = \"rules_dx\")\ncargo = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuse_repo(cargo, \"crates\")\n", "a.fbs": "table A {}\n"},
 					Want:  files{"demo": "flatbuffers_library", "demo_cc": "flatbuffers_cc_library", "demo_rust": "flatbuffers_rust_library"},
 				},
 				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo.srcs": `["a.fbs","b.fbs"]`, "demo_cc": "flatbuffers_cc_library", "demo_rust": "flatbuffers_rust_library"}},
@@ -1325,6 +1340,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Want:  files{"demo": "d_library", "demo.srcs": `["a.d"]`, "demo_test": "", "run": "", "tool": "d_binary", "by_hand": "d_test"},
 				},
 			},
+		},
+		{
+			name: "a test file of a handwritten test stays out of the library", lang: "d",
+			build: "d_test(\n    name = \"by_hand\",\n    srcs = [\"a_test.d\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"a.d": "module pkg.demo.a;\n", "a_test.d": "module pkg.demo.a_test;\nunittest {}\n"},
+				Want:  files{"demo": "d_library", "demo.srcs": `["a.d"]`, "demo_test": "", "by_hand": "d_test"},
+			}},
 		},
 		{
 			name: "a generated binary keeps its source without a main and goes with the file", lang: "d",
@@ -1601,6 +1624,99 @@ func TestRuleOfALaterLanguageGivesUpItsName(t *testing.T) {
 		if !maps.Equal(got, want) {
 			t.Errorf("run %d: rules = %v, want %v in\n%s", i, got, want, build)
 		}
+	}
+}
+
+func TestWebSourcesWithOneStem(t *testing.T) {
+	type names = map[string]string
+	type step struct {
+		files   []string
+		want    names
+		notices int
+	}
+	const mine = "javascript_library(\n    name = \"mine\",\n    srcs = [\"b.js\"],\n)\n"
+	library := func(kind, name, src string) string {
+		return kind + "(\n    name = \"" + name + "\",\n    srcs = [\"" + src + "\"],\n)\n"
+	}
+	for _, tc := range []struct {
+		name, build string
+		steps       []step
+	}{
+		{"a later component leaves the script its label", "", []step{
+			{[]string{"+page.js"}, names{"page": "javascript_library"}, 0},
+			{[]string{"+page.js", "+page.svelte"}, names{"page": "javascript_library", "page_svelte": "svelte_library"}, 0},
+			{[]string{"+page.svelte"}, names{"page_svelte": "svelte_library"}, 0},
+		}},
+		{"a component and a script", "", []step{
+			{[]string{"+page.js", "+page.svelte"}, names{"page": "svelte_library", "page_js": "javascript_library"}, 0},
+			{[]string{"+page.js"}, names{"page_js": "javascript_library"}, 0},
+		}},
+		{"types beside a script", "", []step{
+			{[]string{"b.d.ts", "b.js", "c.ts"}, names{"b": "javascript_library", "b_ts": "typescript_library", "c": "typescript_library"}, 0},
+		}},
+		{"a compiled script gives up its label", library("javascript_library", "b", "b.js"), []step{
+			{[]string{"b.js", "b.ts"}, names{"b": "typescript_library"}, 1},
+		}},
+		{"targets with other names stay", mine + library("javascript_library", "b_js", "b.js"), []step{
+			{[]string{"b.js", "b.ts"}, names{"mine": "javascript_library", "b_js": "javascript_library", "b": "typescript_library"}, 1},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := tc.build
+			for i, step := range tc.steps {
+				dir := filepath.Join(t.TempDir(), "web")
+				content := map[string]string{}
+				for _, name := range step.files {
+					content[name] = "export {};\n"
+					if strings.HasSuffix(name, ".svelte") {
+						content[name] = "<p>hi</p>\n"
+					}
+				}
+				fixture.WriteAll(t, dir, content)
+				fixture.Write(t, filepath.Dir(dir), "tsconfig.json", "{}\n")
+				for _, count := range []string{"first", "second"} {
+					file, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "web", []byte(build))
+					if err != nil {
+						t.Fatal(err)
+					}
+					args := language.GenerateArgs{
+						Config:       &config.Config{RepoRoot: filepath.Dir(dir), RepoName: "demo_repo", ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}},
+						Dir:          dir,
+						Rel:          "web",
+						File:         file,
+						RegularFiles: append([]string{"BUILD.bazel"}, step.files...),
+					}
+					kinds := map[string]rule.KindInfo{}
+					common.TakeNamesTaken()
+					for _, name := range []string{"javascript", "svelte", "typescript"} {
+						lang := composedByName()[name]()
+						result := lang.GenerateRules(args)
+						if got := fixture.Refusals(t, lang); len(got) != 0 {
+							t.Fatalf("step %d: %s: refusals = %#v, want none", i, name, got)
+						}
+						maps.Copy(kinds, lang.Kinds())
+						args.OtherGen = append(args.OtherGen, result.Gen...)
+						args.OtherEmpty = append(args.OtherEmpty, result.Empty...)
+					}
+					if notices := common.TakeNamesTaken(); len(notices) != step.notices {
+						t.Errorf("step %d: notices = %+v, want %d", i, notices, step.notices)
+					}
+					merger.MergeFile(file, args.OtherEmpty, args.OtherGen, merger.PreResolve, kinds, nil)
+					got := names{}
+					for _, r := range file.Rules {
+						got[r.Name()] = r.Kind()
+					}
+					before := build
+					build = string(file.Format())
+					if !maps.Equal(got, step.want) {
+						t.Errorf("step %d, %s run: rules = %v, want %v in\n%s", i, count, got, step.want, build)
+					}
+					if count == "second" && build != before {
+						t.Errorf("step %d: second run changed\n%s\nto\n%s", i, before, build)
+					}
+				}
+			}
+		})
 	}
 }
 

@@ -19,3 +19,6 @@ path = "appimage_test.rs"
 [[test]]
 name = "appimage_tree_test"
 path = "appimage_tree_test.rs"
+
+[dev-dependencies]
+serde_json = "1"

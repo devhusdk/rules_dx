@@ -1,0 +1,16 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+
+rust_binary(
+    name = "greet",
+    srcs = ["src/main.rs"],
+    crate_root = "src/main.rs",
+)
+
+rust_test(
+    name = "cli_test",
+    srcs = ["tests/cli.rs"],
+    cargo_binaries = {
+        "greet-user": ":greet",
+        "unused": ":greet",
+    },
+)

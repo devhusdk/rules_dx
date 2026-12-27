@@ -1,6 +1,5 @@
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//core:defs.bzl", "markdown_library", "starlark_library")
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files(
     [
@@ -23,4 +22,16 @@ starlark_library(
         "BUILD.bazel",
         "astring.BUILD.bazel",
     ],
+)
+
+dx_lock_check(
+    name = "ocaml_app_lock_check",
+    ecosystem = "opam",
+    set = "ocaml_app",
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
 )

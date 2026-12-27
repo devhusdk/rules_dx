@@ -18,7 +18,7 @@ SOURCE_EXTENSIONS = {
     "nix": ["nix"],
     "pkl": ["pkl"],
     "typst": ["typ"],
-    "xml": ["xml", "xsd", "xsl", "xslt", "wsdl"],
+    "xml": ["csproj", "fsproj", "wsdl", "xml", "xsd", "xsl", "xslt"],
     "yaml": ["yaml", "yml"],
 }
 
@@ -82,7 +82,7 @@ go_module_library = named_source_library(
     srcs_doc = "go.mod files of this package.",
 )
 graphql_library = dx_source_library("graphql", _extensions("graphql"), "GraphQL")
-html_library = dx_source_library("html", _extensions("html"), "HTML")
+html_library = dx_source_library("html", _extensions("html"), "HTML", links = True, generated_links = True)
 html_template_library = dx_source_library("html_template", SOURCE_EXTENSIONS["html_template"], "HTML template")
 json_library = dx_source_library("json", _JSON_EXTENSIONS, "JSON", schemas = True, variants = _VARIANTS["json"])
 jsonnet_library = dx_source_library("jsonnet", SOURCE_EXTENSIONS["jsonnet"], "Jsonnet")

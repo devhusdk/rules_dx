@@ -19,7 +19,11 @@
 				"tag": "lock",
 				"hub": "rocks",
 				"resolver": "@rules_dx//lua/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["*.rockspec"],
+					"tool": "@rules_dx//lua/private/tools/import"
+				}
 			}
 		]
 	},
@@ -38,13 +42,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "lua/private/quality:lua.bzl",
-		"defaults": {
-			"format": [],
-			"lint": ["selene", "typos"],
-			"typecheck": ["luals"]
-		},
-		"file_extensions": [".lua"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".lua"]
 	},
 	"docs": {
 		"bzl": "tools/docs/lua:aspect.bzl"

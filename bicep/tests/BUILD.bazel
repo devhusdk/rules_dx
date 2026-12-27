@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "json_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//bicep:defs.bzl", "bicep_library", "bicep_registry_module")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -94,17 +93,6 @@ check_results_tests(
     owner = "lib",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "registry_cache.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 bicep_library(
     name = "dirty",
     srcs = ["fixtures/module/dirty.bicep"],
@@ -137,4 +125,26 @@ json_library(
         "fixtures/module/bicepconfig.json",
         "fixtures/module/data.json",
     ],
+    visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "remote_schema",
+    testonly = True,
+    srcs = ["fixtures/registry/main.json"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "registry_cache.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

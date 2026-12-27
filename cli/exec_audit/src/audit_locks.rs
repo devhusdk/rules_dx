@@ -6,9 +6,8 @@ use dx_adopt::cargo_paths::cargo_path_crates;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
-use dx_adopt::dependency_sets::STACK_LOCK;
 use dx_audit::locks;
-use dx_audit::locks::BazelInventory;
+use dx_audit::locks::{BazelInventory, GoBuilds};
 use dx_audit::vuln::LockedPackage;
 use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
@@ -25,21 +24,18 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-pub(crate) enum AuditTarget<'input> {
-    Configured(&'input ResolvedSet),
+pub(crate) struct AuditTarget<'input> {
+    pub(crate) go_builds: Option<&'input GoBuilds>,
+    pub(crate) set: &'input ResolvedSet,
 }
 
 impl AuditTarget<'_> {
     pub(crate) fn advisory_covered(&self) -> bool {
-        match *self {
-            AuditTarget::Configured(set) => set.ecosystem.advisory_family().is_some(),
-        }
+        self.set.ecosystem.advisory_family().is_some()
     }
 
     pub(crate) const fn name(&self) -> &str {
-        match *self {
-            AuditTarget::Configured(set) => set.name.as_str(),
-        }
+        self.set.name.as_str()
     }
 }
 
@@ -63,14 +59,14 @@ fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, AuditError
     Ok(audit_policy::read_workspace_text(workspace, rel)?)
 }
 
-pub(crate) fn no_dependency_sets() -> String {
+pub(crate) fn no_dependency_sets(repo: &str) -> String {
     let cargo = Ecosystem::Cargo;
     let triples: String = dx_platforms::RUST_TRIPLES
         .into_iter()
         .flat_map(|triple| ["        \"", triple, "\",\n"])
         .collect();
     format!(
-        "no dependency sets: this workspace declares no hubs in MODULE.bazel. Add one, for example:\n\ncargo = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(\n    name = \"crates\",\n    cargo_lock = \"//:{}\",\n    cargo_toml = \"//:{}\",\n    incompatible_no_root_alias_targets = True,\n    incompatible_no_root_crate_data = True,\n    platform_triples = [\n{triples}    ],\n)\nuse_repo(cargo, \"crates\")",
+        "no dependency sets: this workspace declares no hubs in MODULE.bazel. Add one, for example:\n\ncargo = use_extension(\"@{repo}//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(\n    name = \"crates\",\n    cargo_lock = \"//:{}\",\n    cargo_toml = \"//:{}\",\n    incompatible_no_root_alias_targets = True,\n    incompatible_no_root_crate_data = True,\n    platform_triples = [\n{triples}    ],\n)\nuse_repo(cargo, \"crates\")",
         cargo.lockfile(),
         cargo.manifest_name()
     )
@@ -79,16 +75,13 @@ pub(crate) fn no_dependency_sets() -> String {
 fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
     Ok(match ecosystem {
         Ecosystem::Maven => Some(("a maven .json lock", None)),
-        Ecosystem::Nuget => Some((
-            dependency_sets::paket_lock()?,
-            Some(dependency_sets::paket_lock()?),
-        )),
         Ecosystem::Cargo => Some((
             dependency_sets::cargo_lock()?,
             Some(dependency_sets::cargo_lock()?),
         )),
         Ecosystem::Uv
         | Ecosystem::Npm
+        | Ecosystem::Nuget
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -167,6 +160,7 @@ pub(crate) fn parse_one_lock(
         | Ecosystem::Bicep
         | Ecosystem::PowerShell => locks::parse_dx_lock(ecosystem.name(), text),
         Ecosystem::Hex => locks::parse_hex_lock(text),
+        Ecosystem::Nuget => locks::parse_nuget_lock(text),
         Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {
@@ -190,7 +184,6 @@ pub(crate) fn parse_one_lock(
             Some(name) if name == dependency_sets::cabal_freeze()? => {
                 locks::parse_cabal_freeze(text)
             }
-            Some(STACK_LOCK) => locks::parse_stack_lock(text),
             _ => Ok(Vec::new()),
         },
         Ecosystem::Opam => match rel.rsplit('/').next() {
@@ -218,10 +211,6 @@ pub(crate) fn parse_one_lock(
             {
                 locks::parse_maven_install(text)
             }
-            _ => Ok(Vec::new()),
-        },
-        Ecosystem::Nuget => match rel.rsplit('/').next() {
-            Some(name) if name == dependency_sets::paket_lock()? => locks::parse_paket_lock(text),
             _ => Ok(Vec::new()),
         },
         Ecosystem::Cargo => match rel.rsplit('/').next() {
@@ -331,9 +320,10 @@ fn cargo_path_packages(
 
 pub(crate) fn parse_locked_for_configured(
     workspace: &Path,
-    set: &ResolvedSet,
+    target: &AuditTarget<'_>,
     locks: &[(String, String)],
 ) -> Result<(Vec<LockedPackage>, LockPaths), AuditError> {
+    let set = target.set;
     let expected = expected_lock(set.ecosystem)?;
     if let Some((label, exact)) = expected {
         let parsed = locks.iter().any(|entry| {
@@ -358,7 +348,16 @@ pub(crate) fn parse_locked_for_configured(
     let mut by_package: BTreeMap<(String, String), String> = BTreeMap::new();
     for entry in locks {
         let (rel, text) = (&entry.0, &entry.1);
-        let mut packages = parse_one_lock(workspace, set.ecosystem, rel, text)?;
+        let mut packages = match target.go_builds {
+            Some(builds) => {
+                locks::go_built_packages(text, &dependency_sets::go_settings(workspace)?, builds)
+                    .map_err(|detail| AuditError::LockParse {
+                        rel: rel.to_owned(),
+                        detail,
+                    })?
+            }
+            None => parse_one_lock(workspace, set.ecosystem, rel, text)?,
+        };
         if set.ecosystem == Ecosystem::Cargo && set.unread.is_none() {
             packages.append(&mut cargo_path_packages(workspace, set, rel, text)?);
         }
@@ -438,7 +437,7 @@ pub(crate) fn check_is_current(
     let pattern = set.ecosystem.manifest_pattern();
     let spec = Spec {
         ecosystem: set.ecosystem.name().to_owned(),
-        manifest: if pattern.contains('*') {
+        manifest: if pattern.contains(['*', '/']) {
             vec![pattern.to_owned()]
         } else {
             set.manifests.iter().map(file_name).collect()

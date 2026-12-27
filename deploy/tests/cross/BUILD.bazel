@@ -1,5 +1,5 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//deploy/private:archive.bzl", "archive_deploy", "consumer_archive")
@@ -8,10 +8,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cell_test.bzl", "aarch64_link_test")
 load(":defs.bzl", "cross_deployment")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_binary(
     name = "cross_app",
@@ -22,7 +19,7 @@ cc_binary(
 aarch64_link_test(
     name = "cross_app_link_test",
     size = "small",
-    target_under_test = ":cross_app",
+    target_under_test = ":cross_app_upstream",
 )
 
 archive_deploy(
@@ -67,16 +64,18 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "cell_test.bzl",
         "defs.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

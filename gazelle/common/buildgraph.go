@@ -3,6 +3,7 @@ package common
 import (
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -22,11 +23,16 @@ var textAttrs = []string{
 	"strip_include_prefix", "tags", "target_frameworks", "test_class", "version", "visibility",
 }
 
+var reexports = map[string]string{"alias": "actual"}
+
+func RegisterReexport(kind, attr string) { reexports[kind] = attr }
+
 type buildGraph struct {
 	packages map[string]bool
 	edges    map[label.Label][]label.Label
 	aliases  map[label.Label][]label.Label
 	kinds    map[label.Label]string
+	groups   map[label.Label]func() []string
 	pending  []func(ix *resolve.RuleIndex)
 	drops    []func(ix *resolve.RuleIndex)
 	dropping bool
@@ -38,6 +44,7 @@ func newBuildGraph() *buildGraph {
 		edges:    make(map[label.Label][]label.Label),
 		aliases:  make(map[label.Label][]label.Label),
 		kinds:    make(map[label.Label]string),
+		groups:   make(map[label.Label]func() []string),
 	}
 }
 
@@ -62,8 +69,11 @@ func ConfigureBuildGraph(c *config.Config, rel string, f *rule.File) {
 		for _, attr := range r.AttrKeys() {
 			g.add(from, attrLabels(f, r, attr))
 		}
-		if r.Kind() == "alias" {
-			for _, actual := range attrLabels(f, r, "actual") {
+		if r.Kind() == "filegroup" {
+			g.groups[inRepo(from)] = func() []string { return LocalSources(f, r, "srcs") }
+		}
+		if attr := reexports[r.Kind()]; attr != "" {
+			for _, actual := range attrLabels(f, r, attr) {
 				g.aliases[inRepo(from)] = append(g.aliases[inRepo(from)], CanonicalLabel(from, actual))
 			}
 		}
@@ -110,6 +120,17 @@ func ResolveFirst(args language.GenerateArgs, kinds map[string]rule.KindInfo, re
 func RecordDeps(c *config.Config, from label.Label, deps []label.Label) {
 	g := buildGraphOf(c)
 	g.edges[inRepo(from)] = append(g.edges[inRepo(from)], deps...)
+}
+
+func TargetKinds(c *config.Config, from label.Label, dep string) []string {
+	g := buildGraphOf(c)
+	var kinds []string
+	for _, target := range g.actual(CanonicalLabel(from, dep)) {
+		if kind, known := g.kinds[target]; known {
+			kinds = append(kinds, kind)
+		}
+	}
+	return kinds
 }
 
 func inRepo(from label.Label) label.Label { return label.New("", from.Pkg, from.Name) }
@@ -192,6 +213,25 @@ func (g *buildGraph) actual(target label.Label) []label.Label {
 		}
 	}
 	return out
+}
+
+func (g *buildGraph) writtenReexport(depended, targets []label.Label) (label.Label, bool) {
+	covers := slices.DeleteFunc(slices.Clone(depended), func(dep label.Label) bool {
+		return len(g.aliases[dep]) == 0 || !slices.ContainsFunc(g.actual(dep), func(actual label.Label) bool { return slices.Contains(targets, actual) })
+	})
+	if len(covers) == 0 {
+		return label.NoLabel, false
+	}
+	return slices.MinFunc(covers, func(a, b label.Label) int { return strings.Compare(a.String(), b.String()) }), true
+}
+
+func (g *buildGraph) builtFrom(target label.Label, file string) bool {
+	return slices.ContainsFunc(g.reachable(map[label.Label]bool{target: true}), func(l label.Label) bool {
+		sources := g.groups[l]
+		return sources != nil && slices.ContainsFunc(sources(), func(src string) bool {
+			return strings.HasSuffix("/"+path.Join(l.Pkg, src), "/"+file)
+		})
+	})
 }
 
 func (g *buildGraph) actuals(from label.Label, deps []string) map[label.Label]bool {

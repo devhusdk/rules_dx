@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
-	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 //go:embed lock_registry.json
@@ -52,28 +52,16 @@ type lockRegistryEntry struct {
 
 func (e lockRegistryEntry) declared() string { return cmp.Or(e.Declares, e.Lock) }
 
-func (e lockRegistryEntry) declareLock(manifest string) string {
+func (e lockRegistryEntry) declareLock() string {
 	file := e.declared()
 	var steps string
-	if file != manifest {
-		steps = "for a package from " + manifest + ", "
+	if file != e.Manifest {
+		steps = "for a package from " + e.Manifest + ", "
 	}
 	if e.Resolver == "" {
 		steps += "create " + file + ", "
 	}
 	return fmt.Sprintf("%sdeclare %s in MODULE.bazel with a %s tag of %s, and run dx generate --apply", steps, file, e.Tag, e.Extension)
-}
-
-func unreadLockHint(c *config.Config, ecosystem string) string {
-	entry := registryEntry(ecosystem)
-	found := readHubLocks(c.RepoRoot, lockTag{Ecosystem: ecosystem, Hub: "name", Lock: "lock"})
-	if len(found.problems) > 0 {
-		return found.problems[0].text
-	}
-	if len(found.locks) > 0 {
-		return fmt.Sprintf("dx does not find modules in %s yet, so a package from it needs a mapping", entry.Lock)
-	}
-	return entry.declareLock(entry.Manifest) + "; dx does not find modules in that lock yet, so also add a mapping"
 }
 
 var registryEntries = func() map[string]lockRegistryEntry {
@@ -156,9 +144,23 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 		}
 		m := &lockManifest{entry: entry, provides: map[string][]string{}}
 		for _, p := range lock.Packages {
+			pkg := m.key(p.Name)
 			for _, imp := range p.Provides {
-				if !slices.Contains(m.provides[imp], p.Name) {
-					m.provides[imp] = append(m.provides[imp], p.Name)
+				imp = m.key(imp)
+				if !slices.Contains(m.provides[imp], pkg) {
+					m.provides[imp] = append(m.provides[imp], pkg)
+				}
+			}
+		}
+		if m.ignoresCase() {
+			for _, p := range lock.Packages {
+				m.provides[m.key(p.Name)] = []string{m.key(p.Name)}
+			}
+			for _, p := range lock.Packages {
+				pkg := m.key(p.Name)
+				namespace := majorVersionSuffix.ReplaceAllString(pkg, "")
+				if _, taken := m.provides[namespace]; !taken {
+					m.provides[namespace] = []string{pkg}
 				}
 			}
 		}
@@ -166,23 +168,73 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 	}
 }
 
+const fsharpCore = "fsharp.core"
+
+var majorVersionSuffix = regexp.MustCompile(`\.v[0-9]+$`)
+
+func writtenMajor(found label.Label, written []label.Label) []label.Label {
+	family := majorVersionSuffix.ReplaceAllString(found.Pkg, "")
+	if family == found.Pkg {
+		return []label.Label{found}
+	}
+	var others []label.Label
+	for _, dep := range written {
+		if dep.Repo != found.Repo || !strings.HasPrefix(dep.Pkg, family+".") {
+			continue
+		}
+		if dep.Pkg == found.Pkg || strings.HasPrefix(dep.Pkg, found.Pkg+".") {
+			return []label.Label{found}
+		}
+		others = append(others, dep)
+	}
+	if len(others) == 0 {
+		return []label.Label{found}
+	}
+	return others
+}
+
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
-	candidate := name
+	candidate := m.key(name)
 	for {
 		if pkgs, ok := m.provides[candidate]; ok {
 			labels := make([]label.Label, 0, len(pkgs))
 			for _, pkg := range pkgs {
-				labels = append(labels, label.Label{Repo: repo, Pkg: pkg, Name: path.Base(pkg)})
+				labels = append(labels, m.label(repo, pkg))
 			}
 			return labels, ""
 		}
 		i := strings.LastIndexAny(candidate, m.separators())
-		if i < 0 {
+		if i < 0 || m.flatHub() {
 			break
 		}
 		candidate = candidate[:i]
 	}
+	if m.ignoresCase() && IsFSharpCorePlatform(name) && len(m.provides[fsharpCore]) > 0 {
+		return m.Lookup(repo, fsharpCore)
+	}
 	return nil, fmt.Sprintf("no package in %s provides %s; add it to %s", m.entry.Lock, name, m.entry.Manifest)
+}
+
+func (m *lockManifest) label(repo, pkg string) label.Label {
+	if m.flatHub() {
+		return label.New(repo, "", path.Base(pkg))
+	}
+	return label.New(repo, pkg, path.Base(pkg))
+}
+
+func (m *lockManifest) flatHub() bool {
+	return m.entry.Ecosystem == "cabal" || m.entry.Ecosystem == "terraform"
+}
+
+func (m *lockManifest) ignoresCase() bool {
+	return m.entry.Ecosystem == "nuget"
+}
+
+func (m *lockManifest) key(name string) string {
+	if m.ignoresCase() {
+		return strings.ToLower(name)
+	}
+	return name
 }
 
 func (m *lockManifest) separators() string {

@@ -6,7 +6,8 @@ load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forwa
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench")
 load("//java/private/quality:checks.bzl", "JAVA_CHECKS", "JAVA_SOURCE_SPECS")
-load(":kwargs.bzl", "java_android_kwargs", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_console_kwargs")
+load("//tools/docs/jvm:aspect.bzl", "JVM_DOCS_ATTRS", "jvm_library_docs")
+load(":kwargs.bzl", "java_android_kwargs", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_console_kwargs", "junit_runner_kwargs")
 
 visibility(["//java", "//kotlin/private", "//scala/private"])
 
@@ -16,7 +17,7 @@ _TEST_RUNNER = "com.google.testing.junit.runner.BazelTestRunner"
 
 _JAVA = dx_language_spec(what = "java_*", quality_specs = JAVA_SOURCE_SPECS, allow_files = True)
 
-_java_library_forward = jvm_library_forward_rule(_JAVA)
+_java_library_forward = jvm_library_forward_rule(_JAVA, extra_attrs = JVM_DOCS_ATTRS)
 
 _java_binary_forward = jvm_binary_forward_rule(_JAVA)
 
@@ -32,7 +33,7 @@ def _java_entry_kwargs_or_fail(name, srcs, kwargs, attr):
 def java_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over java_library."""
     upstream_kwargs = java_android_kwargs(srcs, java_javacopts_with_warnings_as_errors(kwargs))
-    dx_wrap(name, _java_library, _java_library_forward, srcs, visibility = visibility, checks = JAVA_CHECKS, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
+    dx_wrap(name, _java_library, _java_library_forward, srcs, visibility = visibility, checks = JAVA_CHECKS, outputs = {"docs": jvm_library_docs}, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
 
 def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
     """Declares <name>_deploy.jar for a wrapped JVM binary whose real rule is <name>_upstream."""
@@ -64,7 +65,10 @@ def java_binary(name, *, srcs = None, visibility = None, **kwargs):
     java_deploy_jar_target(name, visibility, kwargs)
 
 def java_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Wrapper over java_test that infers test_class."""
+    """Wrapper over java_test that infers test_class. runner junit_platform runs JUnit 5 and later."""
+    kwargs, rejection = junit_runner_kwargs("java_test", name, kwargs)
+    if rejection:
+        fail(rejection)
     upstream_kwargs = _java_entry_kwargs_or_fail(name, srcs, java_javacopts_with_warnings_as_errors(kwargs), "test_class")
     main_class = java_test_main_class(name, srcs, native.package_name(), kwargs, _TEST_RUNNER)
     if kwargs.get("use_testrunner") == False and main_class != None:

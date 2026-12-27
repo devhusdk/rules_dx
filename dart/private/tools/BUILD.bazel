@@ -1,11 +1,9 @@
 load("@dx_crates//dart_tools:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":dart_tool.bzl", "dart_tool")
-
-package(default_visibility = ["//:__subpackages__"])
 
 dart_tool(
     name = "dart",
@@ -44,14 +42,17 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "dart_tool.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

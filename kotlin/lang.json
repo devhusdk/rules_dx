@@ -5,7 +5,7 @@
 	"family": "core",
 	"ecosystems": ["maven"],
 	"semver": false,
-	"manifests": ["libs.versions.toml"],
+	"manifests": ["gradle/libs.versions.toml"],
 	"lockfiles": ["maven_install.json"],
 	"tools": ["detekt", "kotlinc", "ktfmt"],
 	"platforms": [
@@ -24,13 +24,7 @@
 	],
 	"quality": {
 		"bzl": "kotlin/private/quality:kotlin.bzl",
-		"defaults": {
-			"format": ["ktfmt"],
-			"lint": ["detekt", "typos"],
-			"typecheck": ["kotlinc"]
-		},
-		"file_extensions": [".kt", ".kts"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".kt", ".kts"]
 	},
 	"docs": {
 		"bzl": "tools/docs/kotlin:aspect.bzl"

@@ -1,8 +1,13 @@
 use super::test_support::*;
+use core::cell::RefCell;
 use dx_digest::blake3 as digest;
+use dx_process::{ChildStatus, Runner};
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
-use std::fs;
+use std::collections::VecDeque;
+use std::ffi::OsString;
+use std::path::Path;
+use std::{fs, io};
 
 fn result_for(original_digest: &[u8], terminal: &[u8], edits: Vec<proto::Edit>) -> Vec<u8> {
     Harness::result_full(
@@ -287,4 +292,173 @@ fn observer_on_a_stale_original_still_conflicts() {
             serde_json::json!("conflicting_digests")
         );
     }
+}
+
+fn two_fixed_files(name: &str) -> Harness {
+    let mut harness = Harness::new(name);
+    for (path, label) in [("src/a.py", "//test:one"), ("src/b.py", "//test:two")] {
+        harness.write_source(path, "x = 1\n");
+        let result = Harness::result_full(
+            vec![Harness::diagnostic_with(
+                proto::Severity::Warning as i32,
+                "ruff",
+                path,
+                "unused",
+                true,
+            )],
+            vec![],
+            vec![Harness::replacement_at(
+                path,
+                digest(b"x = 1\n").to_vec(),
+                edit(b"y"),
+            )],
+            vec![FileSnapshot {
+                path: path.to_owned(),
+                digest: digest(b"y = 1\n").to_vec(),
+            }],
+        );
+        drop(harness.results.insert(label.to_owned(), result));
+    }
+    harness
+}
+
+#[test]
+fn lint_fixes_stay_only_when_the_build_still_passes() {
+    for (command, codes, text, builds) in [
+        ("lint", vec![0i32, 0i32], "y = 1\n", 2usize),
+        ("lint", vec![0i32, 1i32], "x = 1\n", 2),
+        ("format", vec![0i32, 1i32], "y = 1\n", 1),
+    ] {
+        let mut harness = two_fixed_files("lint-build");
+        harness.launch_codes = codes.clone();
+        let (code, out, err) = harness.run(&[command, "--apply", "--output=json"]);
+        let kept = text == "y = 1\n";
+        assert_eq!(code, i32::from(!kept), "{out}{err}");
+        assert_eq!(harness.build_argv.borrow().len(), builds);
+        let mut shown = two_fixed_files("lint-build-diff");
+        shown.launch_codes = codes;
+        let (_, patch, _) = shown.run(&[command, "--apply", "--diff"]);
+        let listed: &[&str] = if kept { &["src/a.py", "src/b.py"] } else { &[] };
+        assert_eq!(patch_paths(&patch), listed, "{patch}");
+        let events = json_events(&out);
+        let changes = events_of_kind(&events, "change");
+        assert_eq!(changes.len(), 2, "{out}");
+        for path in ["src/a.py", "src/b.py"] {
+            let written = fs::read_to_string(harness.workspace.join(path)).expect("source");
+            assert_eq!(written, text, "{command} {path}");
+        }
+        for change in changes {
+            let effect = if kept { "applied" } else { "refused" };
+            assert_eq!(change["effect"], serde_json::json!(effect));
+            if !kept {
+                assert_eq!(change["reason"], serde_json::json!("breaks_build"));
+            }
+        }
+        let errors = events_of_kind(&events, "error");
+        assert_eq!(errors.len(), usize::from(!kept), "{out}");
+        if !kept {
+            assert_eq!(errors[0]["code"], serde_json::json!("verification_failed"));
+            assert_eq!(events_of_kind(&events, "diagnostic").len(), 2, "{out}");
+        }
+    }
+}
+
+#[test]
+fn only_the_lint_fixes_a_compile_error_names_go_back_when_the_rest_builds() {
+    for (codes, others, named, kept) in [
+        (vec![0i32, 1i32, 0i32], "y = 1\n", "src/a.py", 1usize),
+        (vec![0i32, 1i32, 1i32], "x = 1\n", "every file", 0),
+    ] {
+        let mut harness = two_fixed_files("lint-build-named");
+        harness.launch_codes = codes;
+        let stderr = stderr_file(
+            &harness,
+            "e",
+            "error[E0425]: cannot find type\n --> src/a.py:1:1\n",
+        );
+        let mut bep = encode_bep(&failed_action("//test:one", "c1", "Clippy", "out", &stderr))
+            .expect("failed action");
+        let mut runner = harness.runner();
+        bep.append(&mut runner.bep);
+        runner.bep = bep;
+        let inv = invocation(&["lint", "--apply", "--output=json"]);
+        let (code, out, err) = harness.execute_with(&inv, &runner);
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert_eq!(harness.build_argv.borrow().len(), 3, "{out}{err}");
+        for (path, text) in [("src/a.py", "x = 1\n"), ("src/b.py", others)] {
+            let written = fs::read_to_string(harness.workspace.join(path)).expect("source");
+            assert_eq!(written, text, "{path} {out}");
+        }
+        let events = json_events(&out);
+        let applied = events_of_kind(&events, "change")
+            .iter()
+            .filter(|change| change["effect"] == "applied")
+            .count();
+        assert_eq!(applied, kept, "{out}");
+        let errors = events_of_kind(&events, "error");
+        assert_eq!(errors.len(), 1, "{out}");
+        assert_eq!(errors[0]["code"], serde_json::json!("verification_failed"));
+        assert!(
+            errors[0]["message"]
+                .as_str()
+                .is_some_and(|text| text.contains(named)),
+            "{out}"
+        );
+    }
+}
+
+struct ErrorPerBuild<R> {
+    beps: RefCell<VecDeque<Vec<u8>>>,
+    inner: R,
+}
+
+impl<R: Runner> Runner for ErrorPerBuild<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let status = self.inner.run(argv, cwd, env)?;
+        if let Some(written) = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
+        {
+            let mut bep = self.beps.borrow_mut().pop_front().unwrap_or_default();
+            bep.append(&mut fs::read(written)?);
+            fs::write(written, bep)?;
+        }
+        Ok(status)
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
+    }
+}
+
+#[test]
+fn each_build_puts_back_the_lint_fixes_its_own_error_names() {
+    let mut harness = two_fixed_files("lint-build-rounds");
+    harness.launch_codes = vec![0i32, 1i32, 1i32, 0i32];
+    let failure = |name: &str, path: &str| {
+        let text = format!("error[E0425]: cannot find type\n --> {path}:1:1\n");
+        let stderr = stderr_file(&harness, name, &text);
+        encode_bep(&failed_action("//test:one", name, "Clippy", "out", &stderr))
+            .expect("failed action")
+    };
+    let runner = ErrorPerBuild {
+        beps: RefCell::new(VecDeque::from([
+            Vec::new(),
+            failure("first", "src/a.py"),
+            failure("second", "src/b.py"),
+        ])),
+        inner: harness.runner(),
+    };
+    let inv = invocation(&["lint", "--apply", "--output=json"]);
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    assert_eq!(code, 1i32, "{out}{err}");
+    for path in ["src/a.py", "src/b.py"] {
+        let written = fs::read_to_string(harness.workspace.join(path)).expect("source");
+        assert_eq!(written, "x = 1\n", "{path} {out}");
+    }
+    assert_eq!(
+        change_effects(&out),
+        ["src/a.py", "src/b.py"].map(|path| refused_change(path, "breaks_build"))
+    );
+    assert_eq!(harness.build_argv.borrow().len(), 3, "{out}{err}");
 }

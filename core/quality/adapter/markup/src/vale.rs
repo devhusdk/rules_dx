@@ -110,7 +110,7 @@ pub fn parse_vale(
                         column: last_column + 1,
                     }),
                     suggestions: Vec::new(),
-                    encoding: ColumnEncoding::Scalars,
+                    encoding: ColumnEncoding::ScalarsAcrossLines,
                     related: Vec::new(),
                 },
             });
@@ -161,6 +161,10 @@ mod tests {
         assert_eq!(findings[0].finding.rule_id, "Test.Cotton");
         assert_eq!(findings[0].finding.message, "Avoid cotton.");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
+        assert_eq!(
+            findings[0].finding.encoding,
+            ColumnEncoding::ScalarsAcrossLines
+        );
         assert_eq!(
             (findings[0].finding.start, findings[0].finding.end),
             (

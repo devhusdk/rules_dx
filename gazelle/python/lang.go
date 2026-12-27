@@ -25,6 +25,7 @@ import (
 const (
 	languageName = "python"
 	libraryKind  = "python_library"
+	clientKind   = "api_spec_python_client"
 	testKind     = "python_test"
 	binaryKind   = "python_binary"
 
@@ -35,8 +36,12 @@ const (
 	runfilesImport = "python.runfiles"
 )
 
+// The rule gives no deps of its own, so the importing target lists what the generated code imports.
+var clientImports = []string{"attrs", "httpx"}
+
 var pythonKinds = map[string]rule.KindInfo{
 	libraryKind: common.LibraryKindInfo("imports", "aspect_hints"),
+	clientKind:  {},
 	testKind:    common.LibraryKindInfo("imports", "aspect_hints"),
 	binaryKind:  binaryKindInfo(),
 	ruffKind:    ruffKindInfo(),
@@ -72,8 +77,8 @@ func newLang() *pythonLang {
 	return &pythonLang{common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    libraryKind,
-		ExtraKinds:     []string{testKind, binaryKind, ruffKind},
-		KindDefs:       map[string]string{ruffKind: nativeDefs},
+		ExtraKinds:     []string{testKind, binaryKind, ruffKind, clientKind},
+		KindDefs:       map[string]string{ruffKind: nativeDefs, clientKind: "api_spec:defs.bzl"},
 		ConfigureExt:   configureRuff,
 		Kinds:          pythonKinds,
 		DefsPackage:    "python:defs.bzl",
@@ -89,6 +94,10 @@ func newLang() *pythonLang {
 }
 
 func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if r.Kind() == clientKind {
+		module := cmp.Or(r.AttrString("out"), r.Name())
+		return []resolve.ImportSpec{{Lang: languageName, Imp: module}, clientSpec(module)}
+	}
 	if r.Kind() != libraryKind {
 		return nil
 	}
@@ -151,7 +160,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		if external == nil || ref.Relative {
 			return false
 		}
-		labels, _ := external(ref.Root)
+		labels, _ := common.ExternalLabels(c, languageName, ref.Root)
 		return len(labels) > 0
 	}
 	spec.Find = func(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
@@ -162,7 +171,27 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		if !found.HasOverride && len(found.Matches) == 0 && !locked(ref) {
 			found.Matches = findStub(c, ix, ref)
 		}
+		if external != nil && len(ix.FindRulesByImportWithConfig(c, clientSpec(found.Matched), languageName)) > 0 {
+			for _, name := range clientImports {
+				if labels, _ := external(name); len(labels) == 1 {
+					found.With = append(found.With, labels[0])
+				}
+			}
+		}
 		return found
+	}
+	if group := r.AttrString(depGroupAttr); external != nil && group != "" {
+		optional := onlyOptional(raw)
+		spec.External = func(name string) ([]label.Label, string) {
+			labels, hint := external(name)
+			if !optional[name] {
+				return labels, hint
+			}
+			return slices.DeleteFunc(slices.Clone(labels), func(l label.Label) bool {
+				_, problem := common.PythonDepGroup(c, from.Pkg, group, []label.Label{l})
+				return problem != ""
+			}), hint
+		}
 	}
 	if onlyImpliesCoverage(raw) {
 		lookup := spec.External
@@ -178,6 +207,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		}
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+	setDepGroup(c, r, from)
 }
 
 func stubSpec(module string) resolve.ImportSpec {
@@ -195,6 +225,18 @@ func findStub(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) []r
 		}
 		name = name[:i]
 	}
+}
+
+// Why: a dependency that the dep_group lacks keeps the target from building, which is worse than an optional import that fails.
+func onlyOptional(raw any) map[string]bool {
+	refs, _ := common.UnwrapRefImportSet(raw)
+	optional := make(map[string]bool)
+	for _, ref := range refs {
+		if seen, ok := optional[ref.Root]; !ok || seen {
+			optional[ref.Root] = ref.Optional
+		}
+	}
+	return optional
 }
 
 func onlyImpliesCoverage(raw any) bool {
@@ -250,6 +292,10 @@ func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) c
 
 func importsConftest(ref common.ImportRef) bool {
 	return ref.Root == conftestImport && !ref.Relative
+}
+
+func clientSpec(module string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: clientKind + " " + module}
 }
 
 func conftestSpec(dir string) resolve.ImportSpec {
@@ -415,7 +461,11 @@ func sourceKind(src string) string {
 	return libraryKind
 }
 
-func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	args, _, joined := packageRoots.Join(args, kinds, languageName, rep)
+	if !joined {
+		return language.GenerateResult{}
+	}
 	var sources []string
 	stubs := make(map[string]bool)
 	for _, name := range args.RegularFiles {
@@ -439,7 +489,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if inPackage(src) {
 			return pkgName, pkgNameErr
 		}
-		return TargetName(src)
+		return sourceTargetName(src)
 	}
 	leftAlone := func(src, kind string) bool {
 		conventional, err := conventionalName(src)
@@ -455,7 +505,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				continue
 			}
 			if content, err := common.ReadSource(filepath.Join(args.Dir, src)); err == nil {
-				level = max(level, highestLevel(ParseModule(content).Imports))
+				level = max(level, highestLevel(ParseModule(content).Imports)-strings.Count(src, "/"))
 			}
 		}
 		return level
@@ -501,7 +551,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		module := ParseModule(content)
 		imps := module.Imports
-		refs, err := importRefs(imps, pkgDotted)
+		refs, err := importRefs(imps, packageOf(src, pkgDotted))
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v", args.Rel, src, err)
 			continue
@@ -609,7 +659,13 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		r := rule.NewRule(kind, p.name)
 		existing := common.ExistingRule(args.File, kind, p.name)
 		srcs := keptSources(args, existing, held, p.srcs)
-		refs = dropLocalRefs(refs, srcs[len(p.srcs):], pkgDotted)
+		kept := srcs[len(p.srcs):]
+		needed, err := keptRefs(args, kept, pkgDotted)
+		if err != nil {
+			rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
+			return language.GenerateResult{}
+		}
+		refs = slices.Concat(dropLocalRefs(refs, kept, pkgDotted), dropLocalRefs(needed, srcs, pkgDotted))
 		r.SetAttr("srcs", srcs)
 		r.SetAttr("imports", imports)
 		if p.plain {
@@ -620,6 +676,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		if slices.ContainsFunc(p.srcs, IsConftest) || !p.test && usesConftest(args.Config, args.Rel, refs) {
 			r.SetAttr("testonly", true)
+		}
+		if p.test {
+			needDepGroup(args, r, r)
 		}
 		if slices.Contains(p.srcs, "__init__.py") {
 			common.MarkProgramLibrary(r)
@@ -636,6 +695,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			bin.SetAttr("imports", imports)
 			bin.SetAttr("deps", []string{":" + p.name})
 			common.InheritTestonly(args.File, pythonKinds[libraryKind], r, bin)
+			needDepGroup(args, bin, r)
 			result.Gen = append(result.Gen, bin)
 			result.Imports = append(result.Imports, common.WrapImportSet(nil))
 		}
@@ -741,6 +801,28 @@ func keptSources(args language.GenerateArgs, existing *rule.Rule, held map[strin
 	return out
 }
 
+func keptRefs(args language.GenerateArgs, srcs []string, pkgDotted string) ([]common.ImportRef, error) {
+	var refs []common.ImportRef
+	for _, src := range srcs {
+		if !strings.HasSuffix(src, ".py") {
+			continue
+		}
+		content, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(src)))
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", src, err)
+		}
+		found, err := importRefs(ParseModule(content).Imports, packageOf(src, pkgDotted))
+		if err != nil {
+			continue
+		}
+		for _, ref := range found {
+			ref.Optional = true
+			refs = append(refs, ref)
+		}
+	}
+	return refs, nil
+}
+
 func localModules(srcs []string, pkgDotted string) []string {
 	var modules []string
 	for _, src := range srcs {
@@ -799,7 +881,8 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	lostOwnFile := common.LostRule(args, pythonKinds, func(file string) bool { return strings.HasSuffix(file, ".py") }, func(r *rule.Rule, files []string) bool {
 		module := strings.TrimSuffix(files[0], "i")
 		name, err := TargetName(module)
-		return err == nil && name == r.Name() && common.AllMatch(files, func(file string) bool { return file == module || file == module+"i" })
+		nested, nestedErr := sourceTargetName(module)
+		return err == nil && nestedErr == nil && (name == r.Name() || nested == r.Name()) && common.AllMatch(files, func(file string) bool { return file == module || file == module+"i" })
 	})
 	lostProgram := common.LostProgram(args, pythonKinds)
 	return func(r *rule.Rule) bool {
@@ -817,4 +900,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	}
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(packageRoots)
+}

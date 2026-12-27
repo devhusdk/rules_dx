@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//ocaml:defs.bzl", "ocaml_module")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -7,14 +7,13 @@ ocaml_module(
     testonly = True,
     src = "dx_bench.ml",
     visibility = ["//:__subpackages__"],
-    deps = ["@dx_ocaml_toolchains//:unix"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    deps = ["//ocaml:unix"],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

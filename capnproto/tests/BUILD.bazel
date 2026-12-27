@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
@@ -13,13 +12,31 @@ load(":failure_tests.bzl", "capnp_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
+capnproto_library(
+    name = "closure_base",
+    srcs = ["fixtures/closure/base.capnp"],
+)
+
+capnproto_library(
+    name = "closure_top",
+    srcs = ["fixtures/closure/top.capnp"],
+    deps = [":closure_base"],
+)
+
+capnproto_library(
+    name = "closure_leaf",
+    srcs = ["fixtures/closure/leaf.capnp"],
+    deps = [":closure_top"],
+)
+
 capnp_library_tests(
     name = "capnp_library_tests",
-    base = "fixtures/closure/base.capnp",
+    base = ":closure_base",
+    base_schema = "fixtures/closure/base.capnp",
     dashed = "fixtures/naming/two-factor.capnp",
     digit = "fixtures/naming/2fa.capnp",
-    leaf = "fixtures/closure/leaf.capnp",
-    top = "fixtures/closure/top.capnp",
+    leaf = ":closure_leaf",
+    top = ":closure_top",
 )
 
 capnproto_cc_library(
@@ -161,15 +178,28 @@ failure_tests(
     },
 )
 
+capnproto_library(
+    name = "lost",
+    srcs = ["fixtures/lost/lost.capnp"],
+    tags = ["manual"],
+)
+
+capnproto_rust_library(
+    name = "lost_rs",
+    library = ":lost",
+    tags = ["manual"],
+)
+
 capnp_undeclared_rust_test(
     name = "undeclared_rs_test",
     size = "small",
-    target_under_test = "//capnproto/tests/fixtures/lost:lost_rs_generated",
+    target_under_test = ":lost_rs_generated",
 )
 
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
+    crate_name = "rs_roundtrip_test",
     visibility = ["//capnproto/tests/conformance:__pkg__"],
     deps = [
         ":api_rs",
@@ -203,7 +233,7 @@ java_test(
 capnproto_library(
     name = "relative",
     deps = [
-        ":capnp_library_tests_leaf",
+        ":closure_leaf",
         "//capnproto/tests/fixtures/dup:pair",
     ],
 )

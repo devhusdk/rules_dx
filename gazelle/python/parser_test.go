@@ -187,7 +187,7 @@ func TestParseImportsOptional(t *testing.T) {
 }
 
 func TestIsStdLib(t *testing.T) {
-	if !IsStdLib("os") || !IsStdLib("sys") || !IsStdLib("importlib") {
+	if !IsStdLib("os") || !IsStdLib("sys") || !IsStdLib("importlib") || !IsStdLib("sitecustomize") {
 		t.Error("stdlib identities not recognized")
 	}
 	if IsStdLib("helper") || IsStdLib("") || IsStdLib("os.path") {

@@ -18,7 +18,11 @@
 				"tag": "lock",
 				"hub": "cpan",
 				"resolver": "@rules_dx//perl/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["cpanfile"],
+					"tool": "@rules_dx//perl/private/tools/import"
+				}
 			}
 		]
 	},
@@ -142,13 +146,7 @@
 	"rule_files": ["@rules_perl//perl/private:perl.bzl"],
 	"quality": {
 		"bzl": "perl/private/quality:perl.bzl",
-		"defaults": {
-			"format": [],
-			"lint": ["perlcritic", "typos"],
-			"typecheck": []
-		},
-		"file_extensions": [".pl", ".pm", ".t"],
-		"capabilities": ["format", "lint"]
+		"file_extensions": [".pl", ".pm", ".t"]
 	},
 	"docs": {
 		"bzl": "tools/docs/perl:aspect.bzl"

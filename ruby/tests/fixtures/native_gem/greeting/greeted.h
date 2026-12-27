@@ -1,0 +1,6 @@
+#ifndef RUBY_TESTS_FIXTURES_NATIVE_GEM_GREETING_GREETED_H_
+#define RUBY_TESTS_FIXTURES_NATIVE_GEM_GREETING_GREETED_H_
+
+const char *greeted(void);
+
+#endif

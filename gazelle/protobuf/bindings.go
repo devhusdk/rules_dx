@@ -1,7 +1,8 @@
 package protobuf
 
 import (
-	"path/filepath"
+	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -12,13 +13,22 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
 	goKind   = "go_proto_library"
-	pyKind   = "py_proto_library"
+	pyKind   = "python_proto_library"
 	javaKind = "java_proto_library"
 	ccKind   = "cc_proto_library"
+
+	pyGRPCKind   = "python_grpc_library"
+	javaGRPCKind = "java_grpc_library"
+	ccGRPCKind   = "cc_grpc_library"
+
+	goModule     = "rules_go"
+	pythonModule = "rules_python"
+	javaModule   = "rules_java"
 )
 
 type binding struct {
@@ -30,32 +40,22 @@ type binding struct {
 }
 
 type grpcBinding struct {
-	module string
 	kind   string
 	defs   string
-	match  string
-	attrs  func(proto, binding string) map[string]any
+	attr   string
+	usable func(args language.GenerateArgs, deps map[string]bool, r *rule.Rule) bool
 }
 
 var bindings = []binding{
-	{"rules_go", goKind, "_go", "@rules_go//proto:def.bzl", nil},
-	{"rules_python", pyKind, "_py", "@protobuf//bazel:py_proto_library.bzl", &grpcBinding{
-		"rules_dx", "python_grpc_library", "@rules_dx//python:grpc.bzl", "proto",
-		func(proto, binding string) map[string]any {
-			return map[string]any{"proto": proto, "py_proto": binding}
-		},
+	{goModule, goKind, "_go", "@rules_dx//go:proto.bzl", nil},
+	{pythonModule, pyKind, "_py", "@rules_dx//python:proto.bzl", &grpcBinding{
+		pyGRPCKind, "@rules_dx//python:grpc.bzl", "py_proto", setGrpcio,
 	}},
-	{"rules_java", javaKind, "_java", "@protobuf//bazel:java_proto_library.bzl", &grpcBinding{
-		"grpc-java", "java_grpc_library", "@grpc-java//:java_grpc_library.bzl", "srcs",
-		func(proto, binding string) map[string]any {
-			return map[string]any{"srcs": []string{proto}, "deps": []string{binding}}
-		},
+	{javaModule, javaKind, "_java", "@rules_dx//java:proto.bzl", &grpcBinding{
+		javaGRPCKind, "@rules_dx//java:grpc.bzl", "java_proto", setGrpcJava,
 	}},
-	{"rules_cc", ccKind, "_cc", "@protobuf//bazel:cc_proto_library.bzl", &grpcBinding{
-		"grpc", "cc_grpc_library", "@grpc//bazel:cc_grpc_library.bzl", "srcs",
-		func(proto, binding string) map[string]any {
-			return map[string]any{"srcs": []string{proto}, "deps": []string{binding}, "grpc_only": true}
-		},
+	{"rules_cc", ccKind, "_cc", "@rules_dx//cc:proto.bzl", &grpcBinding{
+		ccGRPCKind, "@rules_dx//cc:grpc.bzl", "cc_proto", hasGrpcCC,
 	}},
 }
 
@@ -64,30 +64,21 @@ const grpcSuffix = "_grpc"
 func bindingKinds() map[string]rule.KindInfo {
 	kinds := map[string]rule.KindInfo{}
 	for _, b := range bindings {
-		attrs := map[string]bool{"deps": true}
-		attr := "deps"
-		if b.kind == goKind {
-			attrs = map[string]bool{"proto": true, "importpath": true, "compilers": true, "deps": true}
-			attr = "proto"
-		}
 		info := rule.KindInfo{
-			MatchAttrs:     []string{attr},
-			NonEmptyAttrs:  map[string]bool{attr: true},
-			MergeableAttrs: attrs,
+			MatchAttrs:     []string{"proto"},
+			NonEmptyAttrs:  map[string]bool{"proto": true},
+			MergeableAttrs: map[string]bool{"proto": true},
 		}
 		if b.kind == goKind {
+			info.MergeableAttrs = map[string]bool{"proto": true, "importpath": true, grpcAttr: true, "deps": true}
 			info.ResolveAttrs = map[string]bool{"deps": true}
 		}
 		kinds[b.kind] = info
 		if b.grpc != nil {
-			grpcAttrs := map[string]bool{}
-			for attr := range b.grpc.attrs("", "") {
-				grpcAttrs[attr] = true
-			}
 			kinds[b.grpc.kind] = rule.KindInfo{
-				MatchAttrs:     []string{b.grpc.match},
-				NonEmptyAttrs:  map[string]bool{b.grpc.match: true},
-				MergeableAttrs: grpcAttrs,
+				MatchAttrs:     []string{"proto"},
+				NonEmptyAttrs:  map[string]bool{"proto": true},
+				MergeableAttrs: map[string]bool{"proto": true, b.grpc.attr: true, grpcAttr: b.kind != ccKind},
 			}
 		}
 	}
@@ -105,8 +96,23 @@ func bindingKindDefs() map[string]string {
 	return defs
 }
 
+var ecosystems = map[string]string{goModule: "go", pythonModule: "python", javaModule: "maven"}
+
+func usedModules(repoRoot string) map[string]bool {
+	deps := maps.Clone(common.ModuleDeps(repoRoot))
+	if deps == nil {
+		deps = map[string]bool{}
+	}
+	for module, ecosystem := range ecosystems {
+		if common.UsesExtension(repoRoot, ecosystem) {
+			deps[module] = true
+		}
+	}
+	return deps
+}
+
 func addBindings(args language.GenerateArgs, result language.GenerateResult, files fileCache) language.GenerateResult {
-	deps := common.ModuleDeps(args.Config.RepoRoot)
+	deps := usedModules(args.Config.RepoRoot)
 	libs := result.Gen
 	desired := map[string]bool{}
 	for i, lib := range libs {
@@ -127,26 +133,27 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 				continue
 			}
 			r := rule.NewRule(b.kind, base+b.infix+suffix)
+			r.SetAttr("proto", ":"+lib.Name())
 			if b.kind == goKind {
 				if proto.GoImportPath == "" {
 					continue
 				}
-				r.SetAttr("proto", ":"+lib.Name())
 				r.SetPrivateAttr(protoKey, lib)
 				r.SetAttr("importpath", proto.GoImportPath)
 				if proto.HasService {
-					r.SetAttr("compilers", goGRPCCompilers)
+					r.SetAttr(grpcAttr, true)
 				}
 				add(r, result.Imports[i])
 				continue
 			}
-			r.SetAttr("deps", []string{":" + lib.Name()})
 			add(r, nil)
-			if b.grpc != nil && deps[b.grpc.module] && proto.HasService {
-				g := rule.NewRule(b.grpc.kind, base+b.infix+grpcSuffix)
-				for attr, value := range b.grpc.attrs(":"+lib.Name(), ":"+r.Name()) {
-					g.SetAttr(attr, value)
-				}
+			if b.grpc == nil || !proto.HasService {
+				continue
+			}
+			g := rule.NewRule(b.grpc.kind, base+b.infix+grpcSuffix)
+			g.SetAttr("proto", ":"+lib.Name())
+			g.SetAttr(b.grpc.attr, ":"+r.Name())
+			if b.grpc.usable(args, deps, g) {
 				add(g, nil)
 			}
 		}
@@ -176,12 +183,90 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 	return result
 }
 
-var goGRPCCompilers = []string{"@rules_go//proto:go_proto", "@rules_go//proto:go_grpc_v2"}
+const (
+	grpcAttr      = "grpc"
+	grpcioName    = "grpcio"
+	defaultGrpcio = "@pypi//grpcio"
+)
+
+func setGrpcio(args language.GenerateArgs, _ map[string]bool, r *rule.Rule) bool {
+	locked, _ := common.ExternalLabels(args.Config, keyPython, grpcioName)
+	written := writtenAttr(args.File, r, grpcAttr)
+	if written != nil && (len(locked) != 1 || !isHubGrpcio(written)) {
+		r.SetAttr(grpcAttr, written)
+		return true
+	}
+	if len(locked) == 1 && locked[0].String() != defaultGrpcio {
+		r.SetAttr(grpcAttr, locked[0].String())
+	}
+	return true
+}
+
+var (
+	grpcJavaPackages = []string{"io.grpc.protobuf", "io.grpc.stub"}
+	defaultGrpcJava  = []string{"@maven//:io_grpc_grpc_protobuf", "@maven//:io_grpc_grpc_stub"}
+	grpcJavaModule   = []string{"@grpc-java//api", "@grpc-java//protobuf", "@grpc-java//stub"}
+)
+
+func setGrpcJava(args language.GenerateArgs, deps map[string]bool, r *rule.Rule) bool {
+	if written := writtenAttr(args.File, r, grpcAttr); written != nil {
+		r.SetAttr(grpcAttr, written)
+		return true
+	}
+	if locked, ok := lockedGrpcJava(args.Config); ok {
+		if !slices.Equal(locked, defaultGrpcJava) {
+			r.SetAttr(grpcAttr, locked)
+		}
+		return true
+	}
+	if deps["grpc-java"] {
+		r.SetAttr(grpcAttr, grpcJavaModule)
+		return true
+	}
+	return false
+}
+
+func lockedGrpcJava(c *config.Config) ([]string, bool) {
+	var locked []string
+	for _, pkg := range grpcJavaPackages {
+		found, _ := common.ExternalLabels(c, "maven", pkg)
+		if len(found) != 1 {
+			return nil, false
+		}
+		locked = append(locked, found[0].String())
+	}
+	return locked, true
+}
+
+func hasGrpcCC(_ language.GenerateArgs, deps map[string]bool, _ *rule.Rule) bool {
+	return deps["grpc"]
+}
+
+func isHubGrpcio(value build.Expr) bool {
+	text, literal := value.(*build.StringExpr)
+	if !literal {
+		return false
+	}
+	l, err := label.Parse(text.Value)
+	return err == nil && l.Repo != "" && l.Pkg == grpcioName && l.Name == grpcioName
+}
+
+func writtenAttr(f *rule.File, like *rule.Rule, attr string) build.Expr {
+	if f == nil {
+		return nil
+	}
+	for _, r := range f.Rules {
+		if r.Kind() == like.Kind() && r.Name() == like.Name() {
+			return r.Attr(attr)
+		}
+	}
+	return nil
+}
 
 var goGRPCImports = []string{"google.golang.org/grpc", "google.golang.org/grpc/codes", "google.golang.org/grpc/status"}
 
 func goGRPCDeps(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label) []string {
-	if r.Attr("compilers") == nil {
+	if !r.AttrBool(grpcAttr) && r.Attr("compilers") == nil {
 		return nil
 	}
 	var deps []string
@@ -242,17 +327,22 @@ func protoLabel(c *config.Config, pkg, name string) string {
 	return label.New(c.RepoName, pkg, name).String()
 }
 
+func wrappedLibrary(r *rule.Rule, f *rule.File) *rule.Rule {
+	name := r.AttrString("proto")
+	for _, attr := range []string{"srcs", "deps"} {
+		if listed := r.AttrStrings(attr); name == "" && len(listed) == 1 {
+			name = listed[0]
+		}
+	}
+	name = strings.TrimPrefix(name, ":")
+	if lib := common.ExistingRule(f, LibraryKind, name); lib != nil {
+		return lib
+	}
+	return common.ExistingRule(f, upstreamKind, name)
+}
+
 func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	var wrapped string
-	if r.Kind() == goKind {
-		wrapped = strings.TrimPrefix(r.AttrString("proto"), ":")
-	} else if deps := r.AttrStrings("deps"); len(deps) == 1 {
-		wrapped = strings.TrimPrefix(deps[0], ":")
-	}
-	lib := common.ExistingRule(f, LibraryKind, wrapped)
-	if lib == nil {
-		lib = common.ExistingRule(f, upstreamKind, wrapped)
-	}
+	lib := wrappedLibrary(r, f)
 	if lib == nil {
 		return nil
 	}
@@ -265,21 +355,37 @@ func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File)
 			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: imp})
 		}
 	}
-	switch r.Kind() {
-	case goKind:
+	if r.Kind() == goKind {
 		add(keyGo, r.AttrString("importpath"))
 		add(keyGoProto, protoLabel(c, f.Pkg, lib.Name()))
 		return specs
 	}
 	for _, src := range common.LocalSources(f, lib, "srcs") {
-		stem := common.ModuleIdentity(f.Pkg, strings.TrimSuffix(src, filepath.Ext(src)))
+		stem := importPath(lib, f.Pkg, path.Join(f.Pkg, strings.TrimSuffix(src, path.Ext(src))))
+		module := strings.NewReplacer("-", "_", "/", ".").Replace(stem)
+		addClasses := func(file File, classes []string) {
+			for _, class := range classes {
+				if file.JavaPackage != "" {
+					add(keyJava, file.JavaPackage+"."+class)
+				}
+			}
+		}
 		switch r.Kind() {
 		case pyKind:
-			add(keyPython, strings.ReplaceAll(stem, "/", ".")+"_pb2")
+			add(keyPython, module+"_pb2")
+		case pyGRPCKind:
+			add(keyPython, module+"_pb2_grpc")
 		case ccKind:
 			add(keyCC, stem+".pb.h")
+		case ccGRPCKind:
+			add(keyCC, stem+".grpc.pb.h")
 		case javaKind:
-			add(keyJava, l.source(c, f.Pkg, src).JavaPackage)
+			file := l.source(c, f.Pkg, src)
+			add(keyJava, file.JavaPackage)
+			addClasses(file, file.Java.classes(src))
+		case javaGRPCKind:
+			file := l.source(c, f.Pkg, src)
+			addClasses(file, file.Java.grpcClasses())
 		}
 	}
 	return specs

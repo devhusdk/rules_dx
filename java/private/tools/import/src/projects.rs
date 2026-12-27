@@ -1,0 +1,76 @@
+use alloc::collections::BTreeMap;
+use serde::Deserialize;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Output {
+    pub(crate) projects: Vec<Project>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Project {
+    pub(crate) boms: Vec<Library>,
+    pub(crate) error: Option<String>,
+    pub(crate) excluded: Vec<String>,
+    pub(crate) file: String,
+    pub(crate) jars: Vec<String>,
+    pub(crate) libraries: Vec<Library>,
+    pub(crate) listed: bool,
+    pub(crate) makes_plugins: bool,
+    pub(crate) managed: Vec<String>,
+    pub(crate) module: Option<String>,
+    pub(crate) plugins: Vec<String>,
+    pub(crate) profiles: BTreeMap<String, Vec<String>>,
+    pub(crate) repositories: Vec<String>,
+    pub(crate) system: Vec<Library>,
+    pub(crate) unused: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Library {
+    pub(crate) artifact: String,
+    pub(crate) classifier: Option<String>,
+    pub(crate) exclusions: Vec<String>,
+    pub(crate) file: Option<String>,
+    pub(crate) group: String,
+    pub(crate) line: Option<u32>,
+    pub(crate) packaging: Option<String>,
+    pub(crate) version: Option<String>,
+}
+
+impl Library {
+    pub(crate) fn key(&self) -> Key {
+        let (packaging, classifier) = match self.packaging.as_deref() {
+            None | Some("jar" | "bundle" | "maven-plugin" | "ejb") => {
+                (None, self.classifier.clone())
+            }
+            Some("test-jar") => (
+                None,
+                Some(
+                    self.classifier
+                        .clone()
+                        .unwrap_or_else(|| "tests".to_owned()),
+                ),
+            ),
+            Some(other) => (Some(other.to_owned()), self.classifier.clone()),
+        };
+        Key {
+            module: self.module(),
+            classifier: classifier.filter(|text| !text.is_empty()),
+            packaging,
+        }
+    }
+
+    pub(crate) fn module(&self) -> String {
+        format!("{}:{}", self.group, self.artifact)
+    }
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct Key {
+    pub(crate) module: String,
+    pub(crate) classifier: Option<String>,
+    pub(crate) packaging: Option<String>,
+}

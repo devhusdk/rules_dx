@@ -160,10 +160,8 @@ end
         let mut want_assets: Vec<&str> = assets.split_whitespace().collect();
         want_assets.sort_unstable();
         assert_eq!(staged, want_assets, "{out}");
-        let want_sbom: Vec<String> = env::var("DX_GITHUB_SBOM_PACKAGES")
-            .map(|count| vec![format!("app.spdx.json {count} packages")])
-            .unwrap_or_default();
-        assert_eq!(report_values(&out, "sbom"), want_sbom, "{out}");
+        let want_sbom = env::var("DX_GITHUB_SBOM").expect("DX_GITHUB_SBOM must describe the SBOM");
+        assert_eq!(report_values(&out, "sbom"), [want_sbom.as_str()], "{out}");
         assert_eq!(
             report_values(&out, "command"),
             [format!(
@@ -214,6 +212,23 @@ end
                 "  url: https://feature-demo.dx-demo.pages.dev",
             ],
             "preview report"
+        );
+
+        let folder = dx_test_scratch::tempdir("dx-pages-folder-");
+        dx_testing::write(&folder.path().join("index.html"), b"<html></html>");
+        let folder_arg = folder.path().to_string_lossy();
+        let named = run_deploy(
+            &env_file("DX_CLOUDFLARE_FOLDER_PROG"),
+            "DX_CLOUDFLARE_FOLDER_CONFIG",
+            &[folder_arg.as_ref()],
+            &[],
+        )
+        .expect("folder check must execute");
+        let named_out = named.combined();
+        assert!(named.status.success(), "folder check failed\n{named_out}");
+        assert!(
+            named_out.contains("  files: 1 (13 bytes)\n"),
+            "folder check\n{named_out}"
         );
 
         let live = run_deploy(

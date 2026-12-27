@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const DX_DIR: &str = ".dx";
@@ -42,9 +41,7 @@ pub const REMOTE_CACHE_LAST_RUN: &str = "remote_cache_last_run.json";
 pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
 pub const INPUT_STAT_CACHE: &str = "input_stat_cache";
 pub const STAMP_STAT_CACHE: &str = "stamp_stat_cache";
-pub const QUALITY_SET: &str = "quality_set";
 pub const OVERRIDE_STAT_CACHES: &str = "override_stat_caches";
-pub const QUALITY_SET_ENV: &str = "DX_QUALITY_SET";
 
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
@@ -62,7 +59,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_TARGETS,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 21] = [
+pub const CLEAN_ENTRIES: [&str; 20] = [
     CONFIG,
     SETUPS,
     ENVIRONMENTS,
@@ -82,7 +79,6 @@ pub const CLEAN_ENTRIES: [&str; 21] = [
     DIGEST_STAT_CACHE,
     INPUT_STAT_CACHE,
     STAMP_STAT_CACHE,
-    QUALITY_SET,
     OVERRIDE_STAT_CACHES,
 ];
 
@@ -149,26 +145,6 @@ pub fn input_stat_cache_path(workspace: &Path) -> PathBuf {
 #[inline]
 pub fn stamp_stat_cache_path(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(STAMP_STAT_CACHE)
-}
-
-#[must_use]
-#[inline]
-pub fn quality_set_path(workspace: &Path) -> PathBuf {
-    local_dir(workspace).join(QUALITY_SET)
-}
-
-#[must_use]
-#[inline]
-pub fn quality_set_option(families: &str) -> String {
-    format!("--repo_env={QUALITY_SET_ENV}={families}")
-}
-
-#[must_use]
-#[inline]
-pub fn read_quality_set(file: &Path) -> Option<String> {
-    let text = fs::read_to_string(file).ok()?;
-    let families = text.trim();
-    (!families.is_empty() && !families.contains(char::is_whitespace)).then(|| families.to_owned())
 }
 
 #[cfg(test)]

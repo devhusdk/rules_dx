@@ -8,7 +8,8 @@ mod test_support;
 mod tests;
 
 use core::{mem, slice};
-use dx_adopt::{FileSnapshot, SourceTree};
+use dx_adopt::dependency_sets::load as load_sets;
+use dx_adopt::{FileSnapshot, SourceTree, lock_inputs, resolver_sets};
 use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
 use dx_error::code::ErrorCode;
@@ -19,6 +20,8 @@ use dx_exec_core::common::{
     print_phase, remove_scratch, report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::{Failure, error_event_of, report_problems};
+use dx_exec_core::lock_files::LockFilesError;
+use dx_exec_core::mixed_sets::mixed_sets;
 use dx_exec_generate::{execute_generate_phase, execute_generate_request};
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
@@ -39,6 +42,7 @@ use dx_process_core::interrupted;
 use dx_sarif::Sarif;
 use relay::{Relay, Tee};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;
@@ -51,6 +55,7 @@ const UMBRELLA_PHASES: [Command; 4] = [
     Command::Lint,
     Command::Typecheck,
 ];
+const RERUN_FORMAT: &str = "rerun/format";
 const RERUN_GENERATE: &str = "rerun/generate";
 const SHARED_BUILD: &str = "build";
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
@@ -187,13 +192,20 @@ impl PhaseCollector {
     }
 
     fn plan(&mut self, phase: Command, label: &'static str) {
-        self.phases.push(PhaseOutcome {
-            capture: None,
-            kind: None,
-            label,
-            phase,
-            state: PhaseState::Planned,
-        });
+        self.plan_at(self.phases.len(), phase, label);
+    }
+
+    fn plan_at(&mut self, index: usize, phase: Command, label: &'static str) {
+        self.phases.insert(
+            index,
+            PhaseOutcome {
+                capture: None,
+                kind: None,
+                label,
+                phase,
+                state: PhaseState::Planned,
+            },
+        );
     }
 
     fn reasons(&self) -> Vec<String> {
@@ -383,13 +395,13 @@ struct Run {
     draining: bool,
     failed_code: Option<i32>,
     failed_phases: Vec<(Command, &'static str)>,
+    format_stale: bool,
     generate_clean: bool,
     index: usize,
     last_touched: Option<usize>,
     phases: Vec<(Command, &'static str)>,
     quality_applied: bool,
     reports_ok: bool,
-    rerun_planned: bool,
     shared: UmbrellaChecks,
     skip_cause: String,
     stdout_exit: Option<i32>,
@@ -424,13 +436,13 @@ impl Run {
             draining: false,
             failed_code: None,
             failed_phases: Vec::new(),
+            format_stale: false,
             generate_clean: false,
             index: 0,
             last_touched: None,
             phases,
             quality_applied: false,
             reports_ok: true,
-            rerun_planned: false,
             shared: UmbrellaChecks::new(request),
             skip_cause: String::from("an earlier phase failed"),
             stdout_exit: None,
@@ -449,14 +461,18 @@ impl Run {
     ) -> Option<Step> {
         let failed_rerun = kind == PhaseKind::GenerateFailed && label == RERUN_GENERATE;
         if !kind.continues(fix_apply) && !failed_rerun {
-            if !self.draining {
+            if !self.draining && self.stop_code.is_none() {
                 self.stop_code = Some(code);
                 self.skip_cause = stop_cause(label, kind, build_finished);
             }
-            if kind == PhaseKind::Compile && self.rerun_due(fix_apply) {
+            if kind == PhaseKind::Compile && (self.format_stale || self.rerun_due(fix_apply)) {
                 self.collector.skip_remaining(self.skip_cause.clone());
-                self.plan_rerun();
-                self.index = self.phases.len().saturating_sub(1);
+                self.index = self.phases.len();
+                if self.format_due() {
+                    self.plan_format();
+                } else {
+                    self.plan_generate();
+                }
                 return Some(Step::Next);
             }
             if self.next_reads_stopped_build() {
@@ -476,14 +492,41 @@ impl Run {
             .is_some_and(|&(phase, _)| self.shared.holds_stopped(phase))
     }
 
-    fn plan_rerun(&mut self) {
-        self.rerun_planned = true;
-        self.phases.push((Command::Generate, RERUN_GENERATE));
-        self.collector.plan(Command::Generate, RERUN_GENERATE);
+    fn format_due(&self) -> bool {
+        self.format_stale
+            && !self
+                .phases
+                .iter()
+                .skip(self.index)
+                .any(|&(phase, _)| matches!(phase, Command::Lint | Command::Typecheck))
+    }
+
+    fn plan_format(&mut self) {
+        self.format_stale = false;
+        self.plan_next(Command::Format, RERUN_FORMAT);
+    }
+
+    fn plan_generate(&mut self) {
+        self.quality_applied = false;
+        self.plan_next(Command::Generate, RERUN_GENERATE);
+    }
+
+    fn plan_next(&mut self, phase: Command, label: &'static str) {
+        self.phases.insert(self.index, (phase, label));
+        self.collector.plan_at(self.index, phase, label);
+    }
+
+    fn planned_through(&self, index: usize) -> usize {
+        self.phases
+            .iter()
+            .take(index.saturating_add(1))
+            .filter(|&&(phase, label)| label == phase.name())
+            .count()
+            .saturating_sub(1)
     }
 
     const fn rerun_due(&self, fix_apply: bool) -> bool {
-        fix_apply && self.generate_clean && self.quality_applied && !self.rerun_planned
+        fix_apply && self.generate_clean && self.quality_applied
     }
 }
 
@@ -1260,6 +1303,9 @@ fn run_step(
     if let Some(path) = capture {
         run.collector.require_capture(index, path);
     }
+    let locked_from = (base.fix_apply && phase != Command::Generate)
+        .then(|| current_lock_inputs(base))
+        .flatten();
     let started = Instant::now();
     let (
         PhaseRun {
@@ -1321,7 +1367,7 @@ fn run_step(
         ),
     ));
     if effects.touched() {
-        run.last_touched = Some(index);
+        run.last_touched = Some(run.planned_through(index));
     }
     if base.fix_apply
         && (code != 0i32
@@ -1340,6 +1386,9 @@ fn run_step(
         run.generate_clean |= code == 0i32 && label == phase.name();
     } else {
         run.quality_applied |= effects.applied > 0;
+        run.format_stale |= base.fix_apply
+            && effects.applied > 0
+            && matches!(phase, Command::Lint | Command::Typecheck);
     }
     run.collector.record_exit(index, code, kind);
     match forwarded {
@@ -1359,10 +1408,24 @@ fn run_step(
     if run.draining && !run.next_reads_stopped_build() {
         return Step::Stop;
     }
-    if run.index == run.phases.len() && run.rerun_due(base.fix_apply) {
-        run.plan_rerun();
+    if run.format_due() {
+        run.plan_format();
+    } else if run.rerun_due(base.fix_apply)
+        && (run.index == run.phases.len()
+            || (effects.applied > 0 && current_lock_inputs(base) != locked_from))
+    {
+        run.plan_generate();
     }
     Step::Next
+}
+
+fn current_lock_inputs(base: &Base<'_>) -> Option<BTreeMap<String, Vec<u8>>> {
+    let sets = resolver_sets(base.tree)
+        .inspect_err(|error| tracing::info!(%error, "cannot list the lock sets"))
+        .ok()?;
+    lock_inputs(base.workspace, &sets)
+        .inspect_err(|error| tracing::info!(%error, "cannot read the lock inputs"))
+        .ok()
 }
 
 fn stop_cause(label: &str, kind: PhaseKind, build_finished: bool) -> String {
@@ -1685,11 +1748,25 @@ fn finish_umbrella(
             }
         }
     }
+    let mut sets_mixed = false;
+    if request.tests.is_some() && run.stdout_exit.is_none() && run.stop_code.is_none() {
+        match flag_mixed_sets(base, out, err) {
+            Ok(flagged) => sets_mixed = flagged,
+            Err(exit) => run.stdout_exit = Some(exit),
+        }
+    }
     let code = match (run.stdout_exit, verify_forward_exit) {
         (Some(exit), _) | (None, Some(exit)) => exit,
         (None, None) => match run.stop_code.or(run.failed_code) {
             Some(phase_code) => phase_code,
-            None if run.reports_ok && !verification_failed && !warned && !base_unavailable => 0i32,
+            None if run.reports_ok
+                && !verification_failed
+                && !warned
+                && !base_unavailable
+                && !sets_mixed =>
+            {
+                0i32
+            }
             None => 1i32,
         },
     };
@@ -1712,6 +1789,37 @@ fn finish_umbrella(
         }
     }
     code
+}
+
+fn flag_mixed_sets(base: &Base<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Result<bool, i32> {
+    let mixed = load_sets(base.workspace)
+        .map_err(LockFilesError::from)
+        .and_then(|registry| {
+            registry.map_or_else(
+                || Ok(Vec::new()),
+                |sets| {
+                    mixed_sets(
+                        base.workspace,
+                        base.query_runner,
+                        &base.request.bazel_startup_options,
+                        &sets,
+                    )
+                },
+            )
+        });
+    let messages: Vec<String> = match mixed {
+        Ok(found) => found.iter().map(ToString::to_string).collect(),
+        Err(error) => vec![format!("cannot check for mixed dependency sets: {error}")],
+    };
+    if base.request.common.output == OutputMode::Json {
+        for message in &messages {
+            let failure = Failure::new(ErrorCode::MixedDependencySets, message, 1i32);
+            emit_event(out, &error_event_of(&failure)?)?;
+        }
+    } else {
+        report_problems(err, ErrorCode::MixedDependencySets, &messages);
+    }
+    Ok(!messages.is_empty())
 }
 
 fn flag_released_patches(

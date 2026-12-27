@@ -1,11 +1,9 @@
-load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:proto.bzl", "rust_proto_library")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:prost_crate.bzl", "prost_crate")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-
-package(default_visibility = ["//:__subpackages__"])
 
 protobuf_library(
     name = "marker_proto",
@@ -13,7 +11,7 @@ protobuf_library(
     strip_import_prefix = "/core/env/private/proto",
 )
 
-rust_prost_library(
+rust_proto_library(
     name = "marker_proto_rs",
     proto = ":marker_proto",
 )
@@ -24,7 +22,7 @@ protobuf_library(
     strip_import_prefix = "/core/env/private/proto",
 )
 
-rust_prost_library(
+rust_proto_library(
     name = "plan_proto_rs",
     proto = ":plan_proto",
 )
@@ -47,10 +45,7 @@ rebuilt_identical_test(
 
 module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

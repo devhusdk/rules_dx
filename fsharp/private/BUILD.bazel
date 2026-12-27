@@ -1,24 +1,16 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude BenchMain.fs
+# gazelle:exclude *Main.fs
 
 package(default_visibility = ["//fsharp:__subpackages__"])
 
 exports_files([
     "BenchMain.fs",
+    "NUnitMain.fs",
+    "XunitMain.fs",
+    "XunitV2Main.fs",
 ])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "checks.bzl",
-        "defs.bzl",
-        "kwargs.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 module_srcs(name = "module_srcs")
 
@@ -26,4 +18,14 @@ filegroup(
     name = "bzl_srcs",
     srcs = glob(["*.bzl"]),
     visibility = ["//tools/api:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "checks.bzl",
+        "defs.bzl",
+        "kwargs.bzl",
+    ],
 )

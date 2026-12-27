@@ -1,10 +1,9 @@
-# gazelle:ignore
-
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
+load("@dx_crates//appimage_tests:data.bzl", "all_crate_deps")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//appimage:defs.bzl", "appimage_package")
-load("//core:defs.bzl", "starlark_library", "toml_library")
+load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
+load("//core:defs.bzl", "shell_library", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_aarch64")
 load("//rust:defs.bzl", "rust_test")
@@ -266,10 +265,10 @@ rust_test(
         "DX_APPIMAGE_RUNTIME": "$(rootpath @dx_appimage_tools//:runtime_aarch64)",
     },
     tags = ["block-network"],
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
 )
 
 rust_test(
@@ -306,11 +305,13 @@ rust_test(
         "row:appimage",
     ],
     target_compatible_with = _LINUX,
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -327,10 +328,10 @@ rust_test(
     },
     tags = ["block-network"],
     target_compatible_with = _LINUX,
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
 )
 
 appimage_metadata_tests(
@@ -340,6 +341,12 @@ appimage_metadata_tests(
 
 module_srcs(name = "module_srcs")
 
+shell_library(
+    name = "shell_files",
+    srcs = ["fixtures/dxhello/any.sh"],
+    visibility = ["//visibility:public"],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,
@@ -348,10 +355,12 @@ starlark_library(
         "cell_tests.bzl",
         "toolchain_tests.bzl",
     ],
+    visibility = ["//visibility:public"],
 )
 
 toml_library(
     name = "toml_files",
     testonly = True,
     srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

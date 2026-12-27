@@ -5,7 +5,7 @@ load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initial
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load(":kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools")
 
-visibility(["//fortran/tests/fixtures/calc", "//zig/tests", "//zig/tests/fixtures/calc"])
+visibility(["//fortran/tests/fixtures/calc", "//zig/tests", "//zig/tests/fixtures/calc", "//zig/tests/fixtures/module_tests"])
 
 def _kcov_env_impl(ctx):
     env = analysistest.begin(ctx)

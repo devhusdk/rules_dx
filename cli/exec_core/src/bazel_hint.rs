@@ -1,6 +1,7 @@
 use dx_error::code::ErrorCode;
 use dx_error::docs_url;
 use dx_module_bazel::RULES_DX;
+use dx_plan::plan::rules_dx_repo;
 use dx_plan::resolve::no_targets;
 use dx_process::bazel_place::toplevel_call;
 use dx_tool_sys::text::strip_ansi;
@@ -25,6 +26,7 @@ pub fn classify(stderr: &str) -> Option<Hint> {
         .or_else(|| lockfile_drift(stderr))
         .or_else(|| no_toolchain(stderr))
         .or_else(|| stale_generated(stderr))
+        .or_else(|| warnings_as_errors(stderr, rules_dx_repo()))
         .or_else(|| fetch_failed(stderr))
 }
 
@@ -254,6 +256,25 @@ fn path_too_long(stderr: &str) -> Option<Hint> {
     })
 }
 
+fn warnings_as_errors(stderr: &str, repo: &str) -> Option<Hint> {
+    const SIGNS: &[&str] = &[
+        "[-Werror",
+        ", -Werror=",
+        "-Werror specified",
+        "error C2220",
+        "implied by `-D warnings`",
+        "Error (warning ",
+        "using the --warnings-as-errors option",
+    ];
+    let stderr = strip_ansi(stderr);
+    SIGNS.iter().any(|sign| stderr.contains(sign)).then(|| Hint {
+        code: ErrorCode::WarningsAsErrors,
+        next: format!(
+            "next: fix the compiler warnings above; or allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `common --@{repo}//config:warnings_as_errors=false` in .bazelrc; then run the command again."
+        ),
+    })
+}
+
 fn without_warnings(stderr: &str) -> String {
     stderr
         .lines()
@@ -361,6 +382,42 @@ mod tests {
                 "next: Bazel could not fetch {named}; check the network and proxy settings (HTTPS_PROXY) and the URL, or point at a populated cache with `--repository_cache`, then run the command again."
             ),
         )
+    }
+
+    #[test]
+    fn a_warning_that_stops_the_build_names_both_switches() {
+        for output in [
+            "kilo.c:168:5: error: discards qualifiers [-Werror,-Wincompatible-pointer-types-discards-qualifiers]",
+            "\u{1b}[1mkilo.c:168:5: \u{1b}[31merror: \u{1b}[0munused variable [\u{1b}[1m-Werror=unused-variable\u{1b}[0m]",
+            "a.c(3): error C2220: the following warning is treated as an error",
+            "A.hs:3:1: error: [GHC-66111] [-Wunused-imports, -Werror=unused-imports]",
+            "error: warnings found and -Werror specified",
+            "  = note: `-D unused-imports` implied by `-D warnings`",
+            "Error (warning 32 [unused-value-declaration]): unused value x.",
+            "Compilation failed due to warnings while using the --warnings-as-errors option",
+        ] {
+            let stderr = format!(
+                "ERROR: /w/BUILD.bazel:3:10: Compiling a failed: (Exit 1): compiler failed\n{output}\n"
+            );
+            assert_eq!(
+                classify(&stderr),
+                hint(
+                    ErrorCode::WarningsAsErrors,
+                    "next: fix the compiler warnings above; or allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `common --@rules_dx//config:warnings_as_errors=false` in .bazelrc; then run the command again.",
+                ),
+                "{output}"
+            );
+        }
+        let renamed = warnings_as_errors("-Werror specified", "dx").expect("hint");
+        assert!(
+            renamed
+                .next
+                .contains("`common --@dx//config:warnings_as_errors=false`"),
+            "{}",
+            renamed.next
+        );
+        let strict_command = "ERROR: /w/BUILD.bazel:3:10: Compiling a.c failed: (Exit 1): clang failed: error executing CppCompile command clang -Wall -Werror -c a.c\na.c:1:1: error: unknown type name 'x'\n";
+        assert_eq!(classify(strict_command), None);
     }
 
     #[test]

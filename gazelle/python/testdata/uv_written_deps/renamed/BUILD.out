@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "docs",
+    srcs = ["docs.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//griffelib"],
+)
+
+python_library(
+    name = "fast_stubs",
+    srcs = ["_fast.pyi"],
+    imports = ["."],
+)
+
+python_library(
+    name = "quick",
+    srcs = ["quick.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":fast_stubs",
+        "@pypi//python_fast",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

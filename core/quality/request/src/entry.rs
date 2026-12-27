@@ -250,7 +250,6 @@ pub enum ClasspathRole {
     Owned,
     Runtime,
     Compile,
-    Extra,
     Fallback,
 }
 
@@ -286,7 +285,6 @@ pub fn read_classpath_list(tool_id: &str, list: &Listed) -> Result<Vec<Classpath
             "owned" => ClasspathRole::Owned,
             "runtime" => ClasspathRole::Runtime,
             "compile" => ClasspathRole::Compile,
-            "extra" => ClasspathRole::Extra,
             "fallback" => ClasspathRole::Fallback,
             _ => return Err(malformed()),
         };

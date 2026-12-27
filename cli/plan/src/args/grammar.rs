@@ -194,6 +194,7 @@ pub(crate) struct Flags {
     pub fail_on: Option<String>,
     pub files: bool,
     pub force: bool,
+    pub group: Option<String>,
     pub here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
@@ -707,15 +708,22 @@ flag_group! {
 
 flag_group! {
     PruneFlag, {
-        #[arg(long, overrides_with = "prune", help = "Remove unused dependencies from the manifests (needs --apply)")]
+        #[arg(long, overrides_with = "prune", help = "Remove dependencies that no target uses from the manifests (needs --apply)")]
         prune: bool,
     }
 }
 
 flag_group! {
     AddMissingFlag, {
-        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare imported but undeclared dependencies at their latest stable version (needs --apply; not with --offline)")]
+        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare dependencies that a target uses but no manifest declares, at their latest stable version (needs --apply; not with --offline)")]
         add_missing: bool,
+    }
+}
+
+flag_group! {
+    GroupFlag, {
+        #[arg(long, value_name = "NAME", overrides_with = "group", value_parser = non_empty, help = "The group to add the package to, such as dev (default: the packages your code needs at run time)")]
+        group: Option<String>,
     }
 }
 
@@ -1177,6 +1185,17 @@ command_args! {
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, };
     Explain => 27, ErrorCodeTail, {};
+    Add => 28, NoPassthroughTail, {
+        output: OutputFlag,
+        offline: OfflineFlag,
+        apply: ApplyFlag,
+        group: GroupFlag,
+    };
+    Remove => 29, NoPassthroughTail, {
+        output: OutputFlag,
+        offline: OfflineFlag,
+        apply: ApplyFlag,
+    };
 }
 
 fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {

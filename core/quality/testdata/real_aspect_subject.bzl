@@ -1,6 +1,5 @@
 """Analysis subject observing real-aspect dx_results."""
 
-load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
 load("//core:canonical.bzl", "strip_canonical")
 load(
     "//core/quality/testdata:all_languages.bzl",
@@ -305,13 +304,13 @@ real_d_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_d_lint_aspect, r
 
 real_zig_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_zig_lint_aspect, real_zig_format_aspect, real_zig_typecheck_aspect])
 
-real_ruby_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_ruby_lint_aspect, real_ruby_format_aspect, real_ruby_typecheck_aspect])
+real_ruby_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_ruby_lint_aspect, real_text_lint_aspect, real_ruby_format_aspect, real_ruby_typecheck_aspect])
 
 real_haskell_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_haskell_lint_aspect, real_haskell_format_aspect, real_haskell_typecheck_aspect])
 
 real_ocaml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_ocaml_lint_aspect, real_ocaml_format_aspect, real_ocaml_typecheck_aspect])
 
-real_jvm_aspect_subject = real_subject_rule([android_sdk_aspect] + _CORE_ASPECTS + [real_jvm_lint_aspect, real_jvm_format_aspect, real_jvm_typecheck_aspect])
+real_jvm_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_jvm_lint_aspect, real_jvm_format_aspect, real_jvm_typecheck_aspect])
 
 real_kotlin_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_kotlin_format_aspect, real_kotlin_lint_aspect, real_kotlin_typecheck_aspect])
 
@@ -327,9 +326,9 @@ real_python_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_python_lint
 
 real_cc_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_cc_lint_aspect, real_cc_format_aspect, real_cc_typecheck_aspect])
 
-real_yaml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_yaml_lint_aspect, real_yaml_format_aspect])
+real_yaml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_yaml_lint_aspect, real_text_lint_aspect, real_yaml_format_aspect])
 
-real_sql_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_sql_lint_aspect, real_sql_format_aspect])
+real_sql_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_sql_lint_aspect, real_text_lint_aspect, real_sql_format_aspect])
 
 real_core_aspect_subject = real_subject_rule(_CORE_ASPECTS)
 
@@ -339,6 +338,7 @@ real_text_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_text_lint_asp
 
 REAL_SUBJECT_BY_CLASS = {
     "api_spec": real_js_aspect_subject,
+    "api_spec_ref": _real_aspect_subject,
     "asciidoc": real_asciidoc_aspect_subject,
     "astro": real_js_aspect_subject,
     "avro": _real_aspect_subject,
@@ -372,11 +372,15 @@ REAL_SUBJECT_BY_CLASS = {
     "jsx": real_js_aspect_subject,
     "julia": _real_aspect_subject,
     "latex": _real_aspect_subject,
+    "json": _real_aspect_subject,
+    "json5": _real_aspect_subject,
+    "jsonc": _real_aspect_subject,
     "jsonnet": _real_aspect_subject,
     "fsharp": real_dotnet_aspect_subject,
     "go": real_go_aspect_subject,
     "go_module": _real_aspect_subject,
     "haskell": real_haskell_aspect_subject,
+    "gherkin": _real_aspect_subject,
     "html": real_js_aspect_subject,
     "html_template": _real_aspect_subject,
     "java": real_jvm_aspect_subject,
@@ -409,6 +413,7 @@ REAL_SUBJECT_BY_CLASS = {
     "thrift": _real_aspect_subject,
     "typst": _real_aspect_subject,
     "vue": real_js_aspect_subject,
+    "github_workflow": real_yaml_aspect_subject,
     "yaml": real_yaml_aspect_subject,
     "zig": real_zig_aspect_subject,
 }

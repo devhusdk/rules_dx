@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "hello_main",
+    testonly = True,
+    srcs = ["hello_main.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [":hello_text"],
+)
+
+python_binary(
+    name = "hello_main_bin",
+    testonly = True,
+    imports = ["."],
+    main = "hello_main.py",
+    deps = [":hello_main"],
+)
+
+python_library(
+    name = "hello_text",
+    testonly = True,
+    srcs = ["hello_text.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

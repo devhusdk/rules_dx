@@ -70,6 +70,14 @@ const EXAMPLES: &[(Command, &[&str])] = &[
     (Command::Clean, &["clean", "clean --bazel"]),
     (Command::Lock, &["lock", "lock --apply"]),
     (Command::Update, &["update --outdated", "update --apply"]),
+    (
+        Command::Add,
+        &["add crates:anyhow", "add --apply --group=dev web:vitest"],
+    ),
+    (
+        Command::Remove,
+        &["remove crates:anyhow", "remove --apply web:vitest"],
+    ),
     (Command::Sync, &["sync", "sync //proto:api"]),
     (
         Command::Init,
@@ -287,6 +295,8 @@ pub const fn runs_bazel(command: Command) -> bool {
             | Command::Config
             | Command::Clean
             | Command::Update
+            | Command::Add
+            | Command::Remove
             | Command::Upgrade
             | Command::Completion
             | Command::Explain
@@ -519,6 +529,7 @@ mod tests {
             Command::Upgrade => owned(&["--to", "0.2.0"]),
             Command::Completion => owned(&["bash"]),
             Command::Watch => owned(&["lint"]),
+            Command::Add | Command::Remove => owned(&["crates:anyhow"]),
             Command::Security
             | Command::License
             | Command::Lint

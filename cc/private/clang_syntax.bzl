@@ -13,7 +13,7 @@ load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
-load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "quality_helper_admits", "upstream_source_class")
+load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "language_helper_admits", "upstream_source_class")
 load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
 
 visibility(["//cc/private/quality", "//cc/tests", "//cc/tests/fixtures/clang_tidy", "//core/quality", "//qt/tests"])
@@ -33,6 +33,7 @@ ClangSyntaxInfo = provider(
         "tidy_inputs": "list of depset of File: the clang-tidy action inputs, one per clang-tidy action.",
         "tidy_sources": "list of string: the source path of each tidy_diagnostics entry.",
         "tidy_disabled_checks": "list of string: checks turned off on top of the clang-tidy config.",
+        "tidy_unsupported": "string: why clang-tidy skips the CUDA sources of this target, or \"\".",
         "tidy_error": "string: why clang-tidy cannot run on this target, empty when a clang_tidy config is bound.",
     },
 )
@@ -47,7 +48,7 @@ def staged_tidy_diagnostics(info, staged, owned):
     ]
 
 _SOURCE_EXTENSIONS = sorted([e for exts in UPSTREAM_CC_CLASS_EXTENSIONS.values() for e in exts])
-CLANG_SYNTAX_MNEMONICS = ["CppCompile", "ObjcCompile", "CudaCompile"]
+_CLANG_SYNTAX_MNEMONICS = ["CppCompile", "ObjcCompile", "CudaCompile"]
 _CUDA_VALUE_FLAGS = ["-I", "-isystem", "-iquote", "-D", "-U", "-include"]
 _CUDA_PASS_THROUGH = ["-Xcompiler", "--compiler-options", "-Xcudafe"]
 
@@ -262,9 +263,9 @@ def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_d
 def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_version = "", disabled_checks = [], resource_dir = ""):
     """Projects an nvcc compile command line into a clang-tidy command line (`-x cuda`)."""
     if len(argv) == 0 or argv[0].replace("\\", "/").rpartition("/")[2] not in ["nvcc", "nvcc.exe"]:
-        return struct(argv = [], error = "only nvcc compile commands can be projected into clang-tidy")
+        return struct(argv = [], error = "only nvcc compile commands can be projected into clang-tidy", unsupported = "")
     if src == "" or src not in argv:
-        return struct(argv = [], error = "the source " + src + " is not on the compile command line")
+        return struct(argv = [], error = "the source " + src + " is not on the compile command line", unsupported = "")
     root = argv[0].replace("\\", "/").rpartition("/")[0].rpartition("/")[0]
 
     flags = ["-x", "cuda", "--cuda-host-only", "-nocudalib", "-Wno-unknown-cuda-version", "-Wno-builtin-macro-redefined"]
@@ -296,7 +297,7 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_versio
                     flags += ["-Xclang", part]
                     host_value = True
                 elif part.startswith("/"):
-                    return struct(argv = [], error = "clang-tidy does not support nvcc with an MSVC host compiler (flag %s)" % part)
+                    return struct(argv = [], error = "", unsupported = "clang-tidy does not support nvcc with an MSVC host compiler (flag %s)" % part)
                 elif part in _CUDA_HOST_VALUE_FLAGS:
                     flags.append(part)
                     host_value = True
@@ -310,11 +311,11 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_versio
         elif arg in ["-ccbin", "--compiler-bindir"] and i < len(argv):
             host = argv[i].replace("\\", "/").rpartition("/")[2].lower()
             if host in ["cl", "cl.exe", "clang-cl", "clang-cl.exe"]:
-                return struct(argv = [], error = "clang-tidy does not support nvcc with an MSVC host compiler (flag %s %s)" % (arg, argv[i]))
+                return struct(argv = [], error = "", unsupported = "clang-tidy does not support nvcc with an MSVC host compiler (flag %s %s)" % (arg, argv[i]))
             i += 1
         elif arg in ["-o", "-MF", "-MT", "-arch", "-code", "-gencode", "--output-file"] and i < len(argv):
             i += 1
-    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--"] + flags + _resource_dir_flags(flags, resource_dir), error = "")
+    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--"] + flags + _resource_dir_flags(flags, resource_dir), error = "", unsupported = "")
 
 def _failing_tidy(ctx, log, src, error):
     ctx.actions.run(
@@ -354,7 +355,9 @@ _CPP_STD_PREFIXES = ("-std=c++", "-std=gnu++", "--std=c++", "--std=gnu++", "/std
 def _literal_copts(rule):
     """Returns the copts of a rule that need no make variable expansion."""
     copts = getattr(rule.attr, "copts", [])
-    if type(copts) != "list":
+
+    # Why: the copts of a Swift library are flags of swiftc.
+    if rule.kind == "swift_library" or type(copts) != "list":
         return []
     return [opt for opt in copts if type(opt) == "string" and "$" not in opt]
 
@@ -399,22 +402,78 @@ def _compile_actions(target):
     actions = getattr(target, "actions", None)
     if actions == None:
         return []
-    return [action for action in actions if action.mnemonic in CLANG_SYNTAX_MNEMONICS]
+    return [action for action in actions if action.mnemonic in _CLANG_SYNTAX_MNEMONICS]
 
 def _parses_header(action):
     """Returns whether Bazel's parse_headers feature registered the action, whose output is header.processed."""
     return any([f.extension == "processed" for f in action.outputs.to_list()])
 
 _HEADER_EXTENSIONS = ["h", "hh", "hpp", "hxx", "h++", "H"]
+TEXTUAL_EXTENSIONS = ["inc", "inl", "ipp", "tcc"]
 
 _HEADER_LANGUAGES = {
     "c": struct(action = ACTION_NAMES.c_compile, gnu = "-xc-header", msvc = "/TC"),
     "cpp": struct(action = ACTION_NAMES.cpp_compile, gnu = "-xc++-header", msvc = "/TP"),
+    "objc": struct(action = ACTION_NAMES.c_compile, gnu = "-xobjective-c-header", msvc = "/TC"),
 }
+
+_OBJC_KINDS = ["objc_library", "swift_library"]
 
 def windows_resource_files(rule_files):
     """Returns the files the .rc sources of a windows_resources target include, or an empty list for another rule."""
     return rule_files.resources if hasattr(rule_files, "rc_files") and hasattr(rule_files, "resources") else []
+
+def _compiler(ctx, cc_toolchain, context, files):
+    """Returns what _compile_action needs to compile files against the headers of a compilation context."""
+    return struct(
+        config = cc_common.configure_features(
+            ctx = ctx,
+            cc_toolchain = cc_toolchain,
+            requested_features = ctx.features,
+            unsupported_features = ctx.disabled_features + ["parse_headers", "layering_check", "module_maps", "header_modules"],
+        ),
+        context = context,
+        inputs = depset(files, transitive = [cc_toolchain.all_files, context.headers]),
+        toolchain = cc_toolchain,
+    )
+
+def _compile_action(compiler, action_name, src, user_flags, defines):
+    """Synthesizes the compile of one file that the target itself has no C or C++ compile action for."""
+    context = compiler.context
+    variables = cc_common.create_compile_variables(
+        feature_configuration = compiler.config,
+        cc_toolchain = compiler.toolchain,
+        source_file = src.path,
+        output_file = src.path + ".processed",
+        user_compile_flags = user_flags,
+        include_directories = context.includes,
+        quote_include_directories = context.quote_includes,
+        system_include_directories = depset(transitive = [context.system_includes, context.external_includes]),
+        framework_include_directories = context.framework_includes,
+        preprocessor_defines = defines,
+    )
+    argv = [cc_common.get_tool_for_action(feature_configuration = compiler.config, action_name = action_name)]
+    argv += cc_common.get_memory_inefficient_command_line(feature_configuration = compiler.config, action_name = action_name, variables = variables)
+    env = cc_common.get_environment_variables(feature_configuration = compiler.config, action_name = action_name, variables = variables)
+    return struct(mnemonic = "CppCompile", argv = argv, env = env, inputs = compiler.inputs, outputs = depset())
+
+_C_SOURCE_ACTIONS = {
+    extension: action
+    for class_id, action in {"c": ACTION_NAMES.c_compile, "cpp": ACTION_NAMES.cpp_compile}.items()
+    for extension in UPSTREAM_CC_CLASS_EXTENSIONS[class_id]
+    if extension not in _HEADER_EXTENSIONS + TEXTUAL_EXTENSIONS
+}
+
+def _csrcs_actions(ctx):
+    """Synthesizes one compile per C or C++ source that another language's compiler builds with the copts of the target."""
+    cc_toolchain = cc_toolchain_info(ctx)
+    srcs = [f for f in getattr(ctx.rule.files, "csrcs", []) if f.is_source and is_workspace_file(f) and f.extension in _C_SOURCE_ACTIONS]
+    if cc_toolchain == None or not srcs:
+        return []
+    context = cc_common.merge_cc_infos(direct_cc_infos = [dep[CcInfo] for dep in getattr(ctx.rule.attr, "deps", []) if CcInfo in dep]).compilation_context
+    compiler = _compiler(ctx, cc_toolchain, context, ctx.rule.files.csrcs + getattr(ctx.rule.files, "extra_srcs", []))
+    copts = _literal_copts(ctx.rule)
+    return [_compile_action(compiler, _C_SOURCE_ACTIONS[src.extension], src, copts, context.defines) for src in srcs]
 
 def _header_parse_actions(target, ctx, identity):
     """Synthesizes one compile per workspace header of a library in the language of the header, like parse_headers does in C++."""
@@ -429,35 +488,18 @@ def _header_parse_actions(target, ctx, identity):
     ]
     if not hdrs:
         return []
-    config = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = cc_toolchain,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features + ["parse_headers", "layering_check", "module_maps", "header_modules"],
-    )
     context = target[CcInfo].compilation_context
-    inputs = depset(resources, transitive = [cc_toolchain.all_files, context.headers])
+    compiler = _compiler(ctx, cc_toolchain, context, resources)
+    defines = depset(transitive = [context.defines, context.local_defines])
     cpp = CcHeaderLanguageInfo in target and target[CcHeaderLanguageInfo].cpp
     actions = []
     for hdr in hdrs:
-        language = _HEADER_LANGUAGES["cpp" if cpp else upstream_source_class(hdr.extension)]
+        class_id = "cpp" if cpp else upstream_source_class(hdr.extension)
+
+        # Why: a header of these rules can declare Objective-C, which is an error in C. Every C header is also an Objective-C header.
+        language = _HEADER_LANGUAGES["objc" if class_id == "c" and ctx.rule.kind in _OBJC_KINDS else class_id]
         user_flags = ctx.fragments.cpp.copts + (ctx.fragments.cpp.conlyopts + _literal_copts(ctx.rule) if language.action == ACTION_NAMES.c_compile else ctx.fragments.cpp.cxxopts + _cpp_std_copts(ctx.rule))
-        variables = cc_common.create_compile_variables(
-            feature_configuration = config,
-            cc_toolchain = cc_toolchain,
-            source_file = hdr.path,
-            output_file = hdr.path + ".processed",
-            user_compile_flags = user_flags + [language.msvc if identity.driver == "msvc" else language.gnu],
-            include_directories = context.includes,
-            quote_include_directories = context.quote_includes,
-            system_include_directories = depset(transitive = [context.system_includes, context.external_includes]),
-            framework_include_directories = context.framework_includes,
-            preprocessor_defines = depset(transitive = [context.defines, context.local_defines]),
-        )
-        tool = cc_common.get_tool_for_action(feature_configuration = config, action_name = language.action)
-        argv = [tool] + cc_common.get_memory_inefficient_command_line(feature_configuration = config, action_name = language.action, variables = variables)
-        env = cc_common.get_environment_variables(feature_configuration = config, action_name = language.action, variables = variables)
-        actions.append(struct(mnemonic = "CppCompile", argv = argv, env = env, inputs = inputs, outputs = depset()))
+        actions.append(_compile_action(compiler, language.action, hdr, user_flags + [language.msvc if identity.driver == "msvc" else language.gnu], defines))
     return actions
 
 _RULES_CUDA_TOOLCHAIN_TYPE = Label("@rules_cuda//cuda:toolchain_type")
@@ -485,7 +527,7 @@ def _nvcc_impl(target, ctx):
 _nvcc_aspect = aspect(
     implementation = _nvcc_impl,
     doc = "Carries the nvcc of the resolved CUDA toolchain to the target, so no aspect with attributes visits the toolchain.",
-    propagation_predicate = quality_helper_admits("cc"),
+    propagation_predicate = language_helper_admits("cc"),
     toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
 )
 
@@ -517,7 +559,7 @@ def _cuda_header_actions(target, ctx):
     flags += ["-D" + d for d in context.defines.to_list() + context.local_defines.to_list()]
     inputs = depset(transitive = [toolchain.all_files, context.headers])
     return [
-        struct(mnemonic = "CudaCompile", argv = [toolchain.compiler_executable, "-c", hdr.path] + flags, env = {}, inputs = inputs)
+        struct(mnemonic = "CudaCompile", argv = [toolchain.compiler_executable, "-c", hdr.path] + flags, env = {}, inputs = inputs, outputs = depset())
         for hdr in hdrs
     ]
 
@@ -561,8 +603,10 @@ def _clang_syntax_impl(target, ctx):
         if upstream != None:
             info = upstream[ClangSyntaxInfo]
             return [info, _syntax_outputs(info)]
+        if target.label.repo_name == "":
+            actions = _csrcs_actions(ctx)
         if CcInfo in target and target.label.repo_name == "":
-            actions = _header_parse_actions(target, ctx, identity) + _cuda_header_actions(target, ctx)
+            actions += _header_parse_actions(target, ctx, identity) + _cuda_header_actions(target, ctx)
     if len(actions) == 0:
         return []
     if target.label.repo_name != "" or not holds_workspace_source(ctx.rule.files):
@@ -579,6 +623,7 @@ def _clang_syntax_impl(target, ctx):
     tidy_config = ""
     tidy_closure = depset()
     tidy_error = ""
+    tidy_unsupported = ""
     tidy_disabled = []
     if tidy_target:
         tidy_config = tidy_target[DxNativeConfigInfo].config.path
@@ -627,6 +672,9 @@ def _clang_syntax_impl(target, ctx):
                 continue
             src = nvcc_syntax_source(list(argv))
             tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, tidy_config, cuda_includes, cuda_sdk_version, tidy_disabled, tidy_resources.path)
+            if tidy_argv.unsupported:
+                tidy_unsupported = tidy_argv.unsupported
+                continue
             tidy_log = ctx.actions.declare_file("dx_clang_tidy/%s_%d.log" % (target.label.name, i))
             if tidy_argv.error != "":
                 _failing_tidy(ctx, tidy_log, src, tidy_argv.error)
@@ -716,14 +764,14 @@ def _clang_syntax_impl(target, ctx):
         sources.append(src)
         diagnostics.append(log)
         statuses.append(status)
-    info = ClangSyntaxInfo(compiles = compiles, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, driver = driver, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_sources = tidy_sources, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs)
+    info = ClangSyntaxInfo(compiles = compiles, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, driver = driver, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_sources = tidy_sources, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs, tidy_unsupported = tidy_unsupported)
     return [info, _syntax_outputs(info)]
 
 clang_syntax_aspect = aspect(
     implementation = _clang_syntax_impl,
     doc = "Replays the compile actions of a C/C++/Objective-C target with -fsyntax-only.",
     attr_aspects = ["upstream"],
-    propagation_predicate = quality_helper_admits("cc"),
+    propagation_predicate = language_helper_admits("cc"),
     fragments = ["cpp"],
     requires = [
         _nvcc_aspect,

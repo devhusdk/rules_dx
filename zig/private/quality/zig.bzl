@@ -1,10 +1,10 @@
 """Zig real quality aspects."""
 
 load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
-load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 
-visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "//zig/tests", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "//zig/tests"])
 
 TOOLS = {
     "zig": {
@@ -30,7 +30,6 @@ SHARD_SPECS = {
     "real_zig_lint": {"capability": "lint", "requires": [zig_carried_tools_aspect]},
     "real_zig_typecheck": {
         "doc": "Additive Zig typecheck family aspect (zig -fno-emit-bin replay of the compile action).",
-        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
 }
@@ -45,7 +44,7 @@ _CFG = real_config(
     shard_specs = SHARD_SPECS,
     shard = "zig",
     hook_order = ["zig", "zig_ast_check"],
-    context_hooks = {"zig": compile_check_hook("zig", unchecked = _REACHED_ONLY), "zig_ast_check": _zig_ast_check_hook},
+    context_hooks = {"zig": compile_check_hook("zig", unchecked = _REACHED_ONLY, included = "extra_srcs"), "zig_ast_check": _zig_ast_check_hook},
 )
 
 MEMBER = real_member(_CFG)

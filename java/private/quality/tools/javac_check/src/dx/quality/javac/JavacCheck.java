@@ -68,7 +68,7 @@ public final class JavacCheck {
     final boolean werror = options.removeIf("-Werror"::equals);
     final List<String> args = JavacArguments.build(request, options, classes);
     final DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
-    int exit = compile(compiler, collector, request.all("bootclasspath"), args, inputs);
+    int exit = compile(compiler, collector, request, args, inputs);
     final List<Entry> entries = JavacDiagnostics.convert(collector.getDiagnostics(), names);
     if (werror && JavacDiagnostics.hasWarning(entries)) {
       entries.add(JavacDiagnostics.werror());
@@ -81,16 +81,17 @@ public final class JavacCheck {
   private static int compile(
       final JavaCompiler compiler,
       final DiagnosticCollector<JavaFileObject> collector,
-      final List<String> bootclasspath,
+      final Request request,
       final List<String> args,
       final List<String> inputs)
       throws IOException {
     try (StandardJavaFileManager files =
         compiler.getStandardFileManager(collector, Locale.ROOT, StandardCharsets.UTF_8)) {
+      final List<Path> bootclasspath = paths(request, "bootclasspath");
       if (!bootclasspath.isEmpty()) {
-        files.setLocationFromPaths(
-            StandardLocation.PLATFORM_CLASS_PATH, bootclasspath.stream().map(Path::of).toList());
+        files.setLocationFromPaths(StandardLocation.PLATFORM_CLASS_PATH, bootclasspath);
       }
+      files.setLocationFromPaths(StandardLocation.MODULE_PATH, paths(request, "classpath"));
       final List<File> units = inputs.stream().map(File::new).toList();
       final boolean succeeded =
           compiler
@@ -104,5 +105,9 @@ public final class JavacCheck {
               .call();
       return succeeded ? 0 : 1;
     }
+  }
+
+  private static List<Path> paths(final Request request, final String key) {
+    return request.all(key).stream().map(Path::of).toList();
   }
 }

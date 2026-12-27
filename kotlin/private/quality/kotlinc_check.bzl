@@ -5,9 +5,8 @@ load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KspPluginInfo", "KtCompilerPluginInfo", "KtJvmInfo", "KtPluginConfiguration")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions", "kotlinc_options_to_flags")
 load("//core/quality:quality_tool.bzl", "helper_attr")
-load("//core/quality:sources.bzl", "quality_helper_admits")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_FIELDS", "jvm_check_args", "run_jvm_check", "skipped_check", "unused_deps_files", "upstream_check")
-load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality:strict_flags.bzl", "KOTLINC_STRICT_FLAGS")
 
 visibility(["//android/tests/...", "//kotlin/..."])
@@ -93,7 +92,7 @@ def _kotlinc_check(target, ctx, attrs):
     deps = [d for d in getattr(attrs, "deps", []) + getattr(attrs, "associates", []) if JavaInfo in d]
     classpath = depset(
         transitive = [d[JavaInfo].transitive_compile_time_jars for d in deps] +
-                     [toolchain.jvm_stdlibs.transitive_compile_time_jars, android_sdk_jars(target)],
+                     [toolchain.jvm_stdlibs.transitive_compile_time_jars],
     )
     friends = target[KtJvmInfo].module_jars
     opts = attrs.kotlinc_opts[KotlincOptions] if getattr(attrs, "kotlinc_opts", None) else toolchain.kotlinc_options
@@ -111,7 +110,7 @@ def _kotlinc_check(target, ctx, attrs):
         sources + srcjars,
         transitive = [kotlin_home, classpath, plugin_jars, friends],
     ))
-    known = [android_sdk_jars(target), toolchain.jvm_stdlibs.transitive_compile_time_jars]
+    known = [toolchain.jvm_stdlibs.transitive_compile_time_jars]
     return [KotlincCheckInfo(log = log, skipped = "", unused_deps = unused_deps_files(target, ctx, attrs, known))]
 
 def _kotlinc_check_impl(target, ctx):
@@ -126,8 +125,7 @@ kotlinc_check_aspect = aspect(
     implementation = _kotlinc_check_impl,
     doc = "Type-checks a Kotlin target with kotlinc and records the diagnostics.",
     attr_aspects = ["upstream"],
-    propagation_predicate = quality_helper_admits("jvm"),
-    required_aspect_providers = [[JvmAndroidSdkInfo]],
+    propagation_predicate = language_helper_admits("jvm"),
     toolchains = [config_common.toolchain_type(_KT_TOOLCHAIN_TYPE, mandatory = False)],
     attrs = dict(_kotlinc_check = helper_attr("kotlinc_check")),
 )

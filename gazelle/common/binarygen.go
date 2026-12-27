@@ -149,7 +149,9 @@ func dependsOnlyOn(r *rule.Rule, lib label.Label, implicit []string) bool {
 	}
 	_, selects, ok := splitSelects(deps)
 	return ok && len(selects) == 0 && !slices.ContainsFunc(ListedStrings(deps), func(dep string) bool {
-		return !isTarget(dep, lib) && !slices.Contains(implicit, dep)
+		return !isTarget(dep, lib) && !slices.ContainsFunc(implicit, func(known string) bool {
+			return CanonicalLabel(lib, known) == CanonicalLabel(lib, dep)
+		})
 	})
 }
 
@@ -306,7 +308,7 @@ func JoinDot(a, b string) string {
 }
 
 func (spec SingleDirSpec) fileClass(src string) string {
-	stem := stemOf(src)
+	stem := stemOf(path.Base(src))
 	if spec.Binaries.FileClass == nil {
 		return stem
 	}
@@ -322,7 +324,7 @@ func (spec SingleDirSpec) mainClass(main mainSource) string {
 
 func (spec SingleDirSpec) namedAfter(class, src string) bool {
 	outer := outerClass(class)
-	return outer == stemOf(src) || outer == spec.fileClass(src)
+	return outer == stemOf(path.Base(src)) || outer == spec.fileClass(src)
 }
 
 func (spec SingleDirSpec) replacedBy(lib dirLibrary, main mainSource, written, class string) bool {

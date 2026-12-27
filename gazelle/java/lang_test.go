@@ -3,6 +3,7 @@ package java
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -134,6 +135,15 @@ func TestGenerateTestKeepsHandwrittenOwner(t *testing.T) {
 	}
 }
 
+func TestGenerateTestKeepsTheTestThatRunsALibraryClass(t *testing.T) {
+	const library = "java_library(\n    name = \"tests\",\n    srcs = [\"DemoTest.java\"],\n)\n"
+	const runner = "\njava_test(\n    name = \"suite\",\n    test_class = \"demo.DemoTest\",\n    runtime_deps = [\":tests\"],\n)\n"
+	sources := map[string]string{"DemoTest.java": "package demo;\n\npublic class DemoTest {}\n"}
+	fixture.Rerun(t, NewLanguage, library+runner,
+		fixture.Step{Write: sources, Want: map[string]string{"demo_test": "", "suite.runtime_deps": `[":tests"]`}},
+		fixture.Step{Replace: "demo.DemoTest", New: "demo.Other", Want: map[string]string{"demo_test.srcs": `["DemoTest.java"]`}})
+}
+
 func TestGenerateTestMainAllowed(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",
@@ -262,13 +272,13 @@ func TestGenerateMixedPackagesFail(t *testing.T) {
 	fixture.WantRefusal(t, got, "java: pkg/demo: mixed packages alpha, beta in one directory;")
 }
 
-func TestImportsIndexNonTestSources(t *testing.T) {
+func TestImportsIndexLibrarySources(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(LibraryKind, "demo")
 	lib.SetAttr("srcs", []string{"Demo.java", "Helper.java", "DemoTest.java", "notes.txt"})
 	imports := lang.Imports(&config.Config{}, lib, nil)
-	if len(imports) != 2 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" {
-		t.Errorf("imports = %+v, want Demo+Helper identities", imports)
+	if len(imports) != 3 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" || imports[2].Imp != "DemoTest" {
+		t.Errorf("imports = %+v, want Demo+Helper+DemoTest identities", imports)
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "demo"), nil); got != nil {
 		t.Errorf("other-kind imports = %+v, want nil", got)
@@ -470,5 +480,17 @@ func TestIsTestImplicit(t *testing.T) {
 		if !IsTestImplicit(imp) {
 			t.Errorf("parsed JUnit 4 import %q is not implicit", imp)
 		}
+	}
+}
+
+func TestResolveMultiplatformSourceSets(t *testing.T) {
+	srcs := make(map[string]string)
+	for _, set := range []string{"jvmMain", "nonJvmMain"} {
+		srcs["lib/src/"+set+"/java/Buffer.java"] = "package com.acme;\n\npublic class Buffer {}\n"
+	}
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	r := fixture.ResolveImports(t, lang, LibraryKind, "", srcs, "com.acme.Buffer")
+	if deps := r.AttrStrings("deps"); lang.Failed() || !slices.Equal(deps, []string{"//lib/src/jvmMain/java"}) {
+		t.Fatalf("deps = %v, errors = %v", deps, lang.Errors())
 	}
 }

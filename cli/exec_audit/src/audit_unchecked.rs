@@ -15,6 +15,8 @@ pub(crate) struct Unchecked {
     empty_scopes: BTreeSet<String>,
     excluded: BTreeSet<String>,
     excluded_images: BTreeSet<String>,
+    go_modules: BTreeSet<String>,
+    go_sets: BTreeSet<String>,
     lockless: BTreeSet<String>,
     npm_step: Option<String>,
     packages: BTreeMap<&'static str, usize>,
@@ -53,6 +55,14 @@ impl Unchecked {
 
     pub(crate) fn add_excluded_image(&mut self, image: &str) {
         self.excluded_images.extend([image.to_owned()]);
+    }
+
+    pub(crate) fn add_go_module(&mut self, module: &str, set: &str) {
+        self.go_modules.extend([format!("{module} (set {set})")]);
+    }
+
+    pub(crate) fn add_go_set(&mut self, set: &str) {
+        self.go_sets.extend([set.to_owned()]);
     }
 
     pub(crate) fn add_lockless(&mut self, target: &str) {
@@ -141,6 +151,16 @@ impl Unchecked {
                 shown,
             ))
             .chain(packages)
+            .chain(capped(
+                "Go versions another module raises (MODULE.bazel has no use_repo for the set)",
+                self.go_sets.iter(),
+                shown,
+            ))
+            .chain(capped(
+                "Go modules that Bazel takes from a Bazel module",
+                self.go_modules.iter(),
+                shown,
+            ))
             .chain(capped(
                 "dependency sets in the scope that none of its targets use (add the set name as a scope)",
                 self.unselected.iter(),

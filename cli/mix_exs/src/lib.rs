@@ -1,5 +1,5 @@
 use core::ops::Range;
-use dx_manifest::{Dependency, Error, Format, Manifest, New};
+use dx_manifest::{Dependency, Error, Format, Manifest, New, keep_operator};
 use dx_manifest_code::{
     Change, Editor, Item, Kind, List, Nesting, Quote, Reader, Syntax, Value, checked,
 };
@@ -39,7 +39,6 @@ const SYNTAX: Syntax = Syntax {
 };
 
 const FILE: &str = "mix.exs";
-const ANY_VERSION: &str = ">= 0.0.0";
 
 #[derive(Clone, Copy, Debug)]
 pub struct MixExs;
@@ -306,15 +305,17 @@ impl Contents {
 
 fn wanted(requirement: &str) -> &str {
     match requirement.trim() {
-        "" => ANY_VERSION,
+        "" => MixExs::ANY_VERSION,
         requirement => requirement,
     }
 }
 
 impl MixExs {
+    pub const ANY_VERSION: &str = ">= 0.0.0";
+
     #[inline]
     #[must_use]
-    pub fn template(project: &str) -> String {
+    pub fn names(project: &str) -> (String, String) {
         let words: Vec<String> = project
             .split(|ch: char| !ch.is_ascii_alphanumeric())
             .filter(|word| !word.is_empty())
@@ -332,8 +333,15 @@ impl MixExs {
             module.push_str(rest);
             module
         });
+        (app, format!("{module}.MixProject"))
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn template(project: &str) -> String {
+        let (app, module) = Self::names(project);
         format!(
-            r#"defmodule {module}.MixProject do
+            r#"defmodule {module} do
   use Mix.Project
 
   def project do
@@ -418,6 +426,11 @@ impl Format for MixExs {
     #[inline]
     fn requirement(&self, version: &str) -> String {
         format!("~> {version}")
+    }
+
+    #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        keep_operator(requirement, version)
     }
 
     #[inline]

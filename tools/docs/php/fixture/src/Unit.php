@@ -10,8 +10,8 @@ namespace Geometry;
 enum Unit: string
 {
     /** Metres. */
-    case Metre = 'm';
+    case Metre = "m";
 
     /** Feet. */
-    case Foot = 'ft';
+    case Foot = "ft";
 }

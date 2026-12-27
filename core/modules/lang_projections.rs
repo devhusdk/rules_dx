@@ -25,12 +25,12 @@ mod toolchains_tests;
 use crate::aspects::all_languages_bzl;
 use crate::manifests::{read_languages, read_manifest, read_text};
 use crate::platforms::{platform_keys_bzl, platforms_bzl, platforms_rs};
-use crate::quality::{conformance_quality_bzl, quality_members_bzl};
+use crate::quality::quality_members_bzl;
 use crate::registries::{
     ecosystems_languages_json, families_languages_json, lock_registry_bzl, lock_registry_entries,
     lock_registry_json, typos_config_toml,
 };
-use crate::toolchains::toolchains_build;
+use crate::toolchains::{toolchain_files_bzl, toolchains_build};
 use alloc::collections::BTreeMap;
 use serde_json::Value;
 use std::env;
@@ -43,7 +43,6 @@ use std::process::ExitCode;
 const KINDS: [&str; 17] = [
     "all_languages.bzl",
     "all_languages_src",
-    "conformance_quality.bzl",
     "core_aspects",
     "ecosystems_languages.json",
     "families_languages.json",
@@ -56,6 +55,7 @@ const KINDS: [&str; 17] = [
     "platforms.bzl",
     "platforms.rs",
     "platforms_json",
+    "toolchain_files.bzl",
     "typos_config.toml",
     "typos_config_src",
 ];
@@ -105,12 +105,12 @@ fn render(
             let current = read_text(src)?;
             all_languages_bzl(languages, core, &current)
         }
-        "conformance_quality.bzl" => conformance_quality_bzl(languages),
         "ecosystems_languages.json" => ecosystems_languages_json(languages),
         "families_languages.json" => families_languages_json(languages, core),
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(languages)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(languages)?),
-        "quality_members.bzl" => quality_members_bzl(languages, core),
+        "quality_members.bzl" => quality_members_bzl(core),
+        "toolchain_files.bzl" => toolchain_files_bzl(languages),
         "typos_config.toml" => {
             let src = named
                 .get("typos_config_src")

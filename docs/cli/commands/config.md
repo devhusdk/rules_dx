@@ -23,7 +23,7 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 
 - To go back, delete the file and run dx.
 - When you already have a config for the tool, such as `.ruff.toml`, `biome.jsonc` or `_vale.ini`, dx writes none.
-- To turn off a shipped vale rule, add it to `.vale.ini`, such as `Dx.Filler = NO` below `[*]`. To add your own styles, or `Packages`, set `StylesPath` to a folder in your repo. The shipped rules then no longer apply. Copy the ones you want to keep from `.cache/dx/config/vale/styles`.
+- To turn off a shipped vale rule, add it to `.vale.ini`, such as `Dx.Markers = NO` below `[*]`. To add your own styles, or `Packages`, set `StylesPath` to a folder in your repo. The shipped rules then no longer apply. Copy the ones you want to keep from `.cache/dx/config/vale/styles`.
 - dx warns about a vale config named `.vale` or `_vale`, and writes none next to it. Move its rules to `.vale.ini`.
 - dx warns about an ESLint config that `dx check` cannot read, such as `eslint.config.ts` or `.eslintrc.json`, and writes none next to it. Move its rules to `eslint.config.mjs`.
 - `dx sync` installs the plugins of the shipped ESLint config in `.cache/dx/config/eslint/node_modules`. To add a plugin to your own config, add it to `package.json`, update `pnpm-lock.yaml`, run `dx generate` and import it by name. `dx check` then runs it at the version in your lockfile. For the packages that the shipped config imports, `dx check` always uses its own versions.

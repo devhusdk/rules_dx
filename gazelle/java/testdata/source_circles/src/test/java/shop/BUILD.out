@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library", "java_test")
+
+java_library(
+    name = "shop",
+    srcs = ["AbstractShopTest.java"],
+    visibility = ["//visibility:public"],
+)
+
+java_test(
+    name = "abstract_price_test",
+    srcs = ["AbstractPriceTest.java"],
+    test_class = "shop.AbstractPriceTest",
+    deps = [":shop"],
+)
+
+java_test(
+    name = "cart_test",
+    srcs = ["CartTest.java"],
+    test_class = "shop.CartTest",
+    deps = [
+        ":shop",
+        "//src/main/java",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

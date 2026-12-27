@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+
+csharp_library(
+    name = "nested",
+    srcs = ["Nested.cs"],
+    visibility = ["//visibility:public"],
+    deps = ["//lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["Nested.csproj"],
+    visibility = ["//visibility:public"],
+)

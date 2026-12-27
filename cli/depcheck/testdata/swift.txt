@@ -56,13 +56,3 @@ let package = Package(
         ),
     ]
 )
--- swift/mixed/Sources/App/main.swift --
-import Alamofire
-import ArgumentParser
-
-print("hello")
--- swift/mixed/Tests/AppTests/AppTests.swift --
-import SnapshotTesting
-import XCTest
-
-@testable import App

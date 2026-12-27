@@ -22,19 +22,3 @@
         {"name": "phpunit/phpunit", "version": "10.5.9"}
     ]
 }
--- php/mixed/src/Hello.php --
-<?php
-namespace Example;
-
-use Monolog\Logger;
-use Psr\Log\LoggerInterface;
-
-class Hello
-{
-    public function __construct(private LoggerInterface $log = new Logger('hello')) {}
-}
--- php/mixed/tests/HelloTest.php --
-<?php
-use PHPUnit\Framework\TestCase;
-
-class HelloTest extends TestCase {}

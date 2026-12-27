@@ -2,10 +2,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//go:defs.bzl", "go_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 go_library(
     name = "clean",

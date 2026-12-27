@@ -1,18 +1,19 @@
+load("@dx_rust_fixture_crates//bench_fixture:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_bench")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_bench(
     name = "parse_bench",
     srcs = ["parse_bench.rs"],
     crate_root = "parse_bench.rs",
     edition = "2021",
-    deps = ["@dx_rust_fixture_crates//criterion"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
 )
 
 dx_bench_output_test(

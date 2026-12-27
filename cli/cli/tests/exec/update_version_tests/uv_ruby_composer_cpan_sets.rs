@@ -23,10 +23,7 @@ fn consumer_configured_uv_set_needs_a_package_and_widens_pyproject() {
     harness.write_source("apps/frontend/pyproject.toml", CONSUMER_PYPROJECT);
     let (code, _, err) = harness.run(&["update", "pypi-frontend", "4.1.0", "--apply"]);
     assert_ne!(code, 0i32, "{err}");
-    assert!(
-        err.contains("update needs one package, not a whole set"),
-        "{err}"
-    );
+    assert!(err.contains("give one package, not a whole set"), "{err}");
     assert_eq!(
         fs::read(harness.workspace.join("apps/frontend/pyproject.toml")).expect("manifest"),
         CONSUMER_PYPROJECT.as_bytes()
@@ -63,10 +60,7 @@ fn consumer_ruby_set_refuses_an_unversioned_gem_without_mutation() {
     }
     let (code, _, err) = harness.run(&["update", "gems:rack", "1.0", "--apply"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(
-        err.contains("the gem line needs exactly one literal version requirement"),
-        "{err}"
-    );
+    assert!(err.contains("the version of `rack` is ``"), "{err}");
     for (rel, text) in files {
         assert_eq!(
             fs::read(harness.workspace.join(rel)).expect("unchanged"),
@@ -124,7 +118,8 @@ fn seed_cpan_set(harness: &Harness) {
         "MODULE.bazel",
         &format!(
             "cpan = use_extension(\"{}\", \"{}\")\ncpan.{tag}(name = \"cpan_deps\", lock = \"//pl:{lock}\")\n",
-            hub.extension, hub.ecosystem
+            hub.extension,
+ hub.extension_name()
         ),
     );
     harness.write_source(&cpan_manifest(), CPANFILE);

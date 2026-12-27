@@ -6,9 +6,8 @@ load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect")
-load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 
-visibility(["//core/quality", "//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance"])
 
 TOOLS = {
     "google_java_format": {
@@ -48,21 +47,20 @@ SHARD_SPECS = {
                 doc = "JDK classes for Android targets: SpotBugs skips those of its own JVM once android.jar supplies java.lang.Object, but its detectors look up classes that Android lacks.",
             ),
         },
-        "required_aspect_providers": [[JvmAndroidSdkInfo]],
     },
     "real_jvm_typecheck": {
         "requires": [jvm_check_aspect],
     },
 }
 
-def jvm_classpath(java_info, owned, extra = [], fallback = []):
+def jvm_classpath(java_info, owned, fallback = []):
     """The real_classpath of a target's owned jars, with the runtime and compile classpaths as depsets that the runner, not analysis, flattens."""
     runtime = [java_info.transitive_runtime_jars]
     compile = [java_info.transitive_compile_time_jars]
     if java_info.compilation_info != None:
         runtime.append(java_info.compilation_info.runtime_classpath)
         compile.append(java_info.compilation_info.compilation_classpath)
-    return real_classpath(owned = owned, runtime = runtime, compile = compile, extra = extra, fallback = fallback)
+    return real_classpath(owned = owned, runtime = runtime, compile = compile, fallback = fallback)
 
 def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if JavaInfo not in target:
@@ -74,16 +72,12 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if len(owned) == 0:
         return without(resolved, "spotbugs", LISTED_ONLY)
     owned = sorted(owned.values(), key = lambda f: f.short_path)
-    android_jars = android_sdk_jars(target)
-    extra = [android_jars]
-    fallback = []
-    if android_jars or target_is_os(ctx, "_android_os"):
-        fallback.append(helper_target(ctx.attr._jdk_classes)[DefaultInfo].files)
+    fallback = [helper_target(ctx.attr._jdk_classes)[DefaultInfo].files] if target_is_os(ctx, "_android_os") else []
     tool_files = []
     inputs = []
     for jar in owned:
         stage(tool_files, inputs, "dx-spotbugs/owned/" + jar.short_path, jar)
-    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned, extra, fallback), options = {"args": ["max"]})
+    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned, fallback), options = {"args": ["max"]})
 
 def jvm_check_hook(tool, check_info):
     """Returns the context hook that hands the log in a tool's check_info to the runner."""
@@ -106,7 +100,7 @@ HOOKS = {
     "javac": jvm_check_hook("javac", JavacCheckInfo),
 }
 
-_JVM_SOURCE_KINDS = ["android_library", "java_library", "kt_android_library", "kt_jvm_library"]
+_JVM_SOURCE_KINDS = ["java_library", "kt_jvm_library"]
 
 def _jvm_sources(target, ctx):
     if JavaInfo not in target or ctx.rule.kind not in _JVM_SOURCE_KINDS:

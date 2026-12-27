@@ -30,4 +30,8 @@ func ModuleName(name string) string { return common.Stem(name, SupportedExts) }
 
 func TargetName(name string) (string, error) { return common.Normalize(ModuleName(name)) }
 
+func sourceTargetName(src string) (string, error) {
+	return TargetName(strings.ReplaceAll(src, "/", "-"))
+}
+
 type Claimant = common.Claimant

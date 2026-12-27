@@ -23,7 +23,7 @@ Rename your target, or turn that check off with its tag.
 
 ## Dependencies
 
-List your Maven artifacts in `libs.versions.toml` at the root:
+List your Maven artifacts in `gradle/libs.versions.toml`:
 
 ```toml
 [libraries]
@@ -49,27 +49,73 @@ sources and the package path. Set them to override. Without `srcs`, or with
 package path has no Java root, the build fails and asks you to set
 `main_class` or `test_class`.
 
-### gRPC
+### Protobuf and gRPC
 
-`java_grpc_library` from grpc-java runs the `protoc-gen-grpc-java` release
-binary pinned in `java/pins.json` and the downloaded protoc, so a build
-compiles neither of them from source. On Linux the plugin loads libstdc++ and
-libgcc_s from pinned Ubuntu 22.04 packages; only glibc 2.34 or newer comes
-from the host. Windows on Arm runs the x86_64 plugin.
+`dx generate` writes a `java_proto_library` for each `protobuf_library`, and a
+`java_grpc_library` when it has a service. For gRPC, add
+`io.grpc:grpc-protobuf` and `io.grpc:grpc-stub` to your Maven dependencies.
+
+```starlark
+load("@rules_dx//java:grpc.bzl", "java_grpc_library")
+load("@rules_dx//java:proto.bzl", "java_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "greeter_proto",
+    srcs = ["greeter.proto"],
+)
+
+java_proto_library(
+    name = "greeter_java_proto",
+    proto = ":greeter_proto",
+)
+
+java_grpc_library(
+    name = "greeter_java_grpc",
+    java_proto = ":greeter_java_proto",
+    proto = ":greeter_proto",
+)
+```
+
+- `grpc` lists the gRPC libraries that the stubs need. The default is
+  `grpc-protobuf` and `grpc-stub` from `@maven`. Set it when your hub has
+  another name, or when you use the `grpc-java` module.
+- The code generator is downloaded, not compiled. On Linux it needs glibc 2.34
+  or newer. Windows on Arm runs the x86_64 one.
 
 ## Tests
 
-A `java_test` whose `main_class` is the JUnit console launcher,
+Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
+
+```starlark
+load("@rules_dx//java:defs.bzl", "java_test")
+
+java_test(
+    name = "greet_test",
+    srcs = ["GreetTest.java"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+```
+
+`dx generate` writes all of this for you, and adds the engine and
+the launcher to your lock.
+
+A `java_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
 have no test. A filter that matches nothing, or a disabled test, does not.
 
 ## Quality
 
-| Check     | Default tools              |
-| --------- | -------------------------- |
-| Format    | `google_java_format`       |
-| Lint      | `pmd`, `spotbugs`, `typos` |
-| Typecheck | `javac`                    |
+| Check     | Default tools                          |
+| --------- | -------------------------------------- |
+| Format    | `google_java_format`                   |
+| Lint      | `ast_grep`, `pmd`, `spotbugs`, `typos` |
+| Typecheck | `javac`                                |
 
 `pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
 ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters

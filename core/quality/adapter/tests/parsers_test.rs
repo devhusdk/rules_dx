@@ -177,7 +177,7 @@ mod tests {
             go_analysis::parse_gotype("gotype", input, code, files)
         }),
         ("eslint", |input, code, files| {
-            eslint::parse_eslint(input, code, files)
+            eslint::parse_eslint(input, code, files, None)
         }),
         ("graphql_eslint", |input, code, files| {
             eslint::parse_graphql_eslint(input, code, files)
@@ -1451,7 +1451,7 @@ mod tests {
             "eslint",
             1i32,
             r#"[{"filePath":"a","messages":[]}]"#,
-            |out, code, files| eslint::parse_eslint(out, code, files),
+            |out, code, files| eslint::parse_eslint(out, code, files, None),
         ),
     ];
 

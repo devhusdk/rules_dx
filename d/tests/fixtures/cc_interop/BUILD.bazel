@@ -4,10 +4,7 @@ load("//d:defs.bzl", "d_binary")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_library(
     name = "add",

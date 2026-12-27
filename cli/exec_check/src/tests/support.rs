@@ -1,12 +1,14 @@
 use super::runners::FailAt;
 use super::runners::Rewrite;
 use crate::test_support::Harness;
+use alloc::collections::BTreeSet;
 use alloc::rc::Rc;
 use core::cell::Cell;
 use core::cell::RefCell;
 use dx_cli_testing::FakeRunner;
 use dx_cli_testing::LAST_EVENT;
 use dx_cli_testing::SeenEnv;
+use dx_cli_testing::check_kind;
 use dx_cli_testing::encode_bep;
 use dx_cli_testing::failed_target;
 use dx_cli_testing::intended_witness;
@@ -15,7 +17,6 @@ use dx_cli_testing::result_groups;
 use dx_error::code::ErrorCode;
 use dx_plan::args::Invocation;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
-use dx_plan::plan::bundle_event_key;
 use dx_process::ChildStatus;
 use dx_process::Runner;
 use serde_json::Value;
@@ -169,12 +170,12 @@ pub(super) fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocati
 
 pub(super) fn fail_shared_build_under(
     harness: &Harness,
-    aspect: &str,
+    kind: &str,
     code: i32,
 ) -> FailAt<FakeRunner> {
     FailAt {
         at: 1,
-        bep_line: failed_target("//app:bin", aspect),
+        bep_line: failed_target(&format!("//test:corpus.{kind}")),
         code,
         inner: harness.runner(),
         launches: Cell::new(0),
@@ -310,14 +311,8 @@ pub(super) fn launched_phases(harness: &Harness) -> Vec<String> {
             if env.iter().any(|entry| entry.0 == GENERATE_ENV_INTENDED) {
                 return "generate".to_owned();
             }
-            let bundles: Vec<String> = argv
-                .iter()
-                .filter_map(|arg| arg.strip_prefix("--aspects="))
-                .flat_map(|aspects| aspects.split(','))
-                .filter_map(bundle_event_key)
-                .filter_map(|key| key.strip_prefix(":bundles.bzl%").map(str::to_owned))
-                .collect();
-            bundles.join("+")
+            let kinds: BTreeSet<&str> = argv.iter().filter_map(|arg| check_kind(arg)).collect();
+            Vec::from_iter(kinds).join("+")
         })
         .collect()
 }

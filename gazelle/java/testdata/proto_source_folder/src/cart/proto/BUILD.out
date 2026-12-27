@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:proto.bzl", "java_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "proto_proto",
+    srcs = ["demo.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+java_proto_library(
+    name = "proto_java_proto",
+    proto = ":proto_proto",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

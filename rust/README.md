@@ -100,8 +100,12 @@ hub:
 4. Delete the `bazel_dep` lines for `rules_rust`, `rules_rust_prost` and
    `rules_rust_wasm_bindgen`, and every `rust.toolchain` tag. To keep a
    toolchain of your own, declare it as in
-   [Your own toolchain](#your-own-toolchain). To keep `@rules_rust` labels,
-   import the repository as in [`@rules_rust` labels](#rules_rust-labels).
+   [Another Rust version](#another-rust-version). Replace
+   `@rules_rust//rust/settings:<setting>` with `@rules_dx//rust:<setting>`, as
+   in [Compiler flags](#compiler-flags), and `@rules_rust//rust/runfiles` with
+   `@rules_dx//rust:runfiles`. Load `rust_proto_library` and
+   `rust_proto_transform` from `@rules_dx//rust:proto.bzl` in place of
+   `rust_prost_library` and `rust_prost_transform`.
 5. In each `BUILD.bazel` file, change the hub loads:
 
    | Before                                                    | After                                                           |
@@ -123,6 +127,48 @@ hub:
    ```sh
    dx test //...
    ```
+
+## Generate
+
+### Protocol Buffers and gRPC
+
+`rust_proto_library` turns a `protobuf_library` into a Rust crate of prost
+messages:
+
+```starlark
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+load("@rules_dx//rust:proto.bzl", "rust_proto_library")
+
+protobuf_library(
+    name = "user_proto",
+    srcs = ["user.proto"],
+)
+
+rust_proto_library(
+    name = "user_rust_proto",
+    proto = ":user_proto",
+)
+
+rust_binary(
+    name = "app",
+    srcs = ["main.rs"],
+    deps = [
+        ":user_rust_proto",
+        "@rules_dx//rust:prost",
+    ],
+)
+```
+
+The crate is named after the `protobuf_library`, so `main.rs` starts with
+`use user_proto::`. When the proto has a `service`, the crate also holds its
+tonic client and server. Add `data = ["@rules_dx//rust:tonic_runtime"]` to the
+`protobuf_library` and `@rules_dx//rust:tonic` to the `deps` of the code that
+serves or calls it.
+
+`dx generate` writes these targets and entries for you. `rust_proto_transform`,
+from the same file, adds compiler options or extra sources to one
+`protobuf_library`: list it in the library's `data`.
 
 ## Quality
 
@@ -191,6 +237,45 @@ rust_test(
 )
 ```
 
+When a test runs a program of its own Cargo package, name the program in
+`cargo_binaries`. The test then finds its path in `CARGO_BIN_EXE_<name>`, as
+with `cargo test`. `dx generate` writes it for you when the test names the
+program, as in `env!("CARGO_BIN_EXE_greet")` or `cargo_bin("greet")`:
+
+```python
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+
+rust_binary(
+    name = "greet",
+    srcs = ["src/main.rs"],
+)
+
+rust_test(
+    name = "cli_test",
+    srcs = ["tests/cli.rs"],
+    cargo_binaries = {"greet": ":greet"},
+)
+```
+
+`env!` gives a path from the folder where the test starts. To run the program
+from another folder, read the full path with `std::env::var`.
+
+## Debug symbols and SBOM
+
+Every `rust_binary` also has two targets that are built only when you name
+them:
+
+```sh
+bazel build //pkg:app.debug_symbols
+bazel build //pkg:app.sbom
+```
+
+- `<name>.debug_symbols`: the binary to ship and its
+  [debug symbols](../cc/README.md#debug-symbols) in a separate file. Compile
+  the binary with `rustc_flags = ["-Cdebuginfo=2", "-Cstrip=none"]`.
+- `<name>.sbom`: an SPDX [list of the crates](../deploy/README.md#sbom) in the
+  binary. Turn it off with the tag `no-sbom`.
+
 ## Bench and fuzz
 
 `rust_bench` runs a criterion benchmark for `dx bench`:
@@ -209,23 +294,14 @@ It is a `rust_test` built with the `dx_bench` crate feature and tagged
 `dx-bench`. It builds without the libtest harness, so criterion's own `main`
 runs. For nightly `#[bench]` functions, set `use_libtest_harness = True`, add
 a nightly toolchain to your `MODULE.bazel`, and build with
-`--@rules_rust//rust/toolchain/channel=nightly`:
+`--@rules_dx//rust:toolchain=nightly`:
 
 ```starlark
-bazel_dep(name = "rules_rs", version = "0.2.7")
-
-toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
-toolchains.toolchain(
-    name = "nightly_rust_toolchains",
-    edition = "2024",
+rust = use_extension("@rules_dx//rust:extensions.bzl", "rust")
+rust.toolchain(
+    name = "nightly",
     version = "nightly/2026-12-01",
 )
-use_repo(toolchains, "nightly_rust_toolchains")
-
-register_toolchains("@nightly_rust_toolchains//...")
-
-rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
-use_repo(rules_rust, "rules_rust")
 ```
 
 The test runs the binary with `--bench --output-format bencher` and keeps
@@ -266,45 +342,54 @@ fuzz_target!(|data: &[u8]| {
 
 ## Toolchain
 
-### Your own toolchain
+### Another Rust version
 
-rules_dx brings its own Rust toolchains from rules_rs. To build with your own,
-declare it with the rules_rs `toolchains` extension and register it in your
-`MODULE.bazel`:
+rules_dx brings a tested Rust version. To build with another one, name it in
+your `MODULE.bazel`:
 
 ```starlark
-bazel_dep(name = "rules_rs", version = "0.2.7")
+rust = use_extension("@rules_dx//rust:extensions.bzl", "rust")
+rust.toolchain(version = "1.98.0")
+```
 
-toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
-toolchains.toolchain(
-    name = "my_rust_toolchains",
-    edition = "2024",
-    version = "1.99.1",
+A version is a release such as `1.98.0`, or `beta/<date>` or `nightly/<date>`.
+
+To build with more than one version, give each extra tag a `name` and choose it
+for one build with `--@rules_dx//rust:toolchain=<name>`:
+
+```starlark
+rust.toolchain(version = "1.98.0")
+rust.toolchain(
+    name = "nightly",
+    version = "nightly/2026-12-01",
 )
-use_repo(toolchains, "my_rust_toolchains")
-
-register_toolchains("@my_rust_toolchains//...")
 ```
 
-Bazel then uses yours on every platform it covers, and the rules_dx toolchains
-elsewhere.
+`rust.use_toolchain(name = "nightly")` makes that one the default for every
+build.
 
-### `@rules_rust` labels
+### Compiler flags
 
-rules_dx builds Rust with the rules_rust fork that rules_rs fetches. To name an
-`@rules_rust` label, such as a `@rules_rust//rust/settings` flag, take the
-repository from rules_rs instead of a `bazel_dep` on `rules_rust`:
+To give every Rust target a compiler flag, add it to your `.bazelrc`:
 
-```starlark
-bazel_dep(name = "rules_rs", version = "0.2.7")
-
-rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
-use_repo(rules_rust, "rules_rust")
+```text
+build --@rules_dx//rust:extra_rustc_flag=-Ctarget-cpu=x86-64-v3
+build --@rules_dx//rust:lto=thin
 ```
 
-`@rules_rust_prost` and `@rules_rust_wasm_bindgen` come the same way, from the
-`rules_rust_prost` extension in `@rules_rs//rs:rules_rust_prost.bzl` and the
-`rules_rust_wasm_bindgen` extension in `@rules_rs//rs:rules_rust_wasm_bindgen.bzl`.
+| Setting                                   | What it sets                                                                           |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| `extra_rustc_flag`                        | A `rustc` flag for your code and its crates. Repeat it for more flags.                 |
+| `extra_exec_rustc_flag`                   | The same for programs that run during the build, such as build scripts.                |
+| `extra_rustc_env`, `extra_exec_rustc_env` | An environment variable for `rustc`, as `NAME=value`.                                  |
+| `per_crate_rustc_flag`                    | A `rustc` flag for some crates, as `<path or label prefix>@<flag>`.                    |
+| `clippy_flag`                             | A Clippy flag.                                                                         |
+| `codegen_units`                           | How many parts `rustc` splits a crate into. `-1` leaves it to `rustc`.                 |
+| `lto`                                     | Link-time optimization: `unspecified`, `manual`, `off`, `thin_local`, `thin` or `fat`. |
+
+For one target, set `rustc_flags` on it instead.
+
+To find files at run time, use the `runfiles` crate from `@rules_dx//rust:runfiles`.
 
 ### Edition
 
@@ -429,7 +514,22 @@ declarations. Guard browser-only code with
 brings the `wasm_bindgen` crate, it is added to `deps`, so
 `use wasm_bindgen::prelude::*` works without another `bazel_dep`. When a dep
 already brings it, it is not added; a binary that also uses it in its own code
-lists `@rules_rs//rs/private/wasm_bindgen` in `deps`.
+lists `@rules_dx//rust:wasm_bindgen` in `deps`.
+
+The bindings load in a browser as an ES module. For another place, set `target`
+to `bundler`, `nodejs`, `no-modules` or `deno`. `bindgen_flags` go to the
+wasm-bindgen program:
+
+```python
+load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary")
+
+rust_wasm_bindgen_binary(
+    name = "tool_node",
+    srcs = ["main.rs"],
+    bindgen_flags = ["--weak-refs"],
+    target = "nodejs",
+)
+```
 
 To test browser code, write `#[wasm_bindgen_test]` cases in a file with a
 `fn main`:
@@ -447,13 +547,43 @@ The file becomes `crate_root`. `deps`, `proc_macro_deps` and `crate_root` go
 to the test crate. To run the cases of an existing browser binary instead, set
 `crate = ":tool_web"` in place of `srcs`.
 
-Browser tests run in a Firefox that Bazel fetches, on Linux x86_64 only, and
-never remotely. The host needs GTK 3. Other platforms skip them as
-incompatible.
+Browser tests run in a Firefox that Bazel fetches, on every platform Rust
+supports, and never remotely. A Linux host needs GTK 3.
 
-For `nodejs` output, wasm-bindgen flags or your own toolchain, load
-`rust_wasm_bindgen` from `@rules_rust_wasm_bindgen//:defs.bzl`. To import that
-repository, see [`@rules_rust` labels](#rules_rust-labels).
+#### Your own wasm-bindgen version
+
+The wasm-bindgen program and the `wasm_bindgen` crate must have the same
+version. When your `Cargo.lock` holds another version than rules_dx brings, the
+build says that the schema versions differ. Take the program from your own
+crates then. Add it to your `Cargo.toml`:
+
+```toml
+[dependencies]
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-cli = "=0.2.130"
+wasm-bindgen-test = "=0.3.80"
+```
+
+Build its programs in your `MODULE.bazel`:
+
+```starlark
+cargo.annotation(
+    crate = "wasm-bindgen-cli",
+    gen_binaries = [
+        "wasm-bindgen",
+        "wasm-bindgen-test-runner",
+    ],
+)
+```
+
+Then name them in your `.bazelrc`:
+
+```text
+common --@rules_dx//rust:wasm_bindgen=@crates//wasm-bindgen
+common --@rules_dx//rust:wasm_bindgen_cli=@crates//wasm-bindgen-cli__wasm-bindgen
+common --@rules_dx//rust:wasm_bindgen_test=@crates//wasm-bindgen-test
+common --@rules_dx//rust:wasm_bindgen_test_runner=@crates//wasm-bindgen-cli__wasm-bindgen-test-runner
+```
 
 ### WASI
 

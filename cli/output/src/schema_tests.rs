@@ -33,7 +33,7 @@ fn schema_defines_exactly_the_registered_events() {
     let mut defined: Vec<&str> = defs
         .keys()
         .map(String::as_str)
-        .filter(|name| !matches!(*name, "schema" | "finished"))
+        .filter(|name| !matches!(*name, "schema" | "finished" | "fix"))
         .collect();
     defined.sort_unstable();
     let mut registered = EVENTS.to_vec();
@@ -356,6 +356,7 @@ fn tail_samples() -> Vec<Value> {
     notice.path = Some("a".to_owned());
     notice.language = Some("rust".to_owned());
     notice.import = Some("x".to_owned());
+    notice.fix = Some(("a/BUILD.bazel".to_owned(), "d".to_owned()));
     notice.labels = Some(vec!["//a:b".to_owned()]);
     let skipped = SkippedTargets {
         labels: vec!["//a:b".to_owned()],

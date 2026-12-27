@@ -1,27 +1,10 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_package")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//php/tests/fixtures/negative:negative_tests.bzl", "php_autoload_input_test", "php_autoload_package_test")
 
-# gazelle:exclude Answer.php
-# gazelle:exclude Dependent.php
-
 package(default_visibility = ["//visibility:public"])
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "negative_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = [
-        "//:__subpackages__",
-        "@rules_dx//tools/ci:__pkg__",
-    ],
-)
 
 filegroup(
     name = "not_php",
@@ -31,7 +14,7 @@ filegroup(
 php_library(
     name = "wrong_dep",
     testonly = True,
-    srcs = ["Answer.php"],
+    srcs = [":not_php"],
     tags = ["manual"],
     deps = [":not_php"],
 )
@@ -53,6 +36,10 @@ php_binary(
     name = "undeclared_dep",
     testonly = True,
     main = "Dependent.php",
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 php_binary(
@@ -99,4 +86,45 @@ php_autoload_package_test(
     file = "php/tests/fixtures/negative/Answer.php",
     root = "php/tests/fixtures/negative",
     target = ":local_package_tree",
+)
+
+php_composer_package(
+    name = "tool",
+    testonly = True,
+    srcs = ["files/tool"],
+    files_root = "files",
+    manifest_json = '{"name": "dx/tool", "version": "1.0.0"}',
+    package = "dx/tool",
+    tags = ["manual"],
+    version = "1.0.0",
+)
+
+php_autoload_tree(
+    name = "tool_tree",
+    testonly = True,
+    suffix = "Dx_tool",
+    tags = ["manual"],
+    deps = [":tool"],
+)
+
+php_autoload_package_test(
+    name = "package_with_a_file_of_its_own_name_test",
+    file = "php/tests/fixtures/negative/files/tool",
+    root = "php/tests/fixtures/negative/files",
+    target = ":tool_tree",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "negative_tests.bzl",
+    ],
+)
+
+php_library(
+    name = "negative",
+    testonly = True,
+    srcs = ["Dependent.php"],
+    deps = [":answer"],
 )

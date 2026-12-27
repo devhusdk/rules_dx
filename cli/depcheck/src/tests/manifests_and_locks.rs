@@ -1,11 +1,9 @@
-use super::consistency::MODULE_EMPTY;
-use super::support::{exit_code, testdata_root};
+use super::support::{packages_props, testdata_root};
 use crate::consistency::load_manifest;
-use crate::ecosystem::swift;
 use crate::{
-    cmd_consistency, parse_cc_lock, parse_d_lock, parse_haskell_lock, parse_julia_lock,
-    parse_jvm_lock, parse_lua_lock, parse_maven_artifacts_list, parse_paket_lock, parse_perl_lock,
-    parse_php_lock, parse_ruby_lock, parse_swift_lock,
+    parse_cc_lock, parse_d_lock, parse_haskell_lock, parse_julia_lock, parse_jvm_lock,
+    parse_lua_lock, parse_maven_artifacts_list, parse_nuget_lock, parse_perl_lock, parse_php_lock,
+    parse_ruby_lock, parse_swift_lock,
 };
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
@@ -53,22 +51,24 @@ fn d_manifest_reads_json_and_sdl() {
     let json = dir.path().join("dub.json");
     dx_testing::write(
         &json,
-        r#"{"dependencies": {"vibe-d:http": "~>0.9.4", "a": {"version": ">=1.0.0 <2.0.0", "optional": true}, "b": {"path": "../b"}}}"#,
+        r#"{"dependencies": {"vibe-d:http": "~>0.9.4", "a": {"version": ">=1.0.0 <2.0.0", "optional": true}, "b": {"path": "../b"}}, "configurations": [{"name": "app", "dependencies": {"d": "1.0.0"}}]}"#,
     );
     let deps = load_manifest(Language::Dlang, &json).expect("json");
     assert_eq!(deps["vibe-d"].spec, "~>0.9.4");
     assert_eq!(deps["a"].spec, ">=1.0.0,<2.0.0");
     assert!(deps["a"].optional);
     assert_eq!(deps["b"].spec, "*");
+    assert_eq!(deps["d"].spec, "1.0.0");
     let sdl = dir.path().join("dub.sdl");
     dx_testing::write(
         &sdl,
-        "name \"x\"\ndependency \"vibe-d\" version=\"~>0.9.4\"\ndependency \"c\" path=\"../c\" optional=true\n",
+        "name \"x\"\ndependency \"vibe-d\" version=\"~>0.9.4\"\ndependency \"c\" path=\"../c\" optional=true\nconfiguration \"app\" {\n  dependency \"d\" version=\"1.0.0\"\n}\n",
     );
     let sdl_deps = load_manifest(Language::Dlang, &sdl).expect("sdl");
     assert_eq!(sdl_deps["vibe-d"].spec, "~>0.9.4");
     assert!(sdl_deps["c"].optional);
     assert_eq!(sdl_deps["c"].spec, "*");
+    assert_eq!(sdl_deps["d"].spec, "1.0.0");
     let lock = dir.path().join("dub.selections.json");
     dx_testing::write(
         &lock,
@@ -82,60 +82,38 @@ fn d_manifest_reads_json_and_sdl() {
 }
 
 #[test]
-fn dotnet_lock_ignores_nested_constraints() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    dx_testing::write(
-        &dir.path().join("paket.dependencies"),
-        "source https://nuget.org/api/v2\nnuget xunit.v3 4.0.0\nnuget xunit.analyzers 2.0.0\n",
-    );
-    dx_testing::write(
-        &dir.path().join("paket.lock"),
-        "NUGET\n  remote: https://nuget.org/api/v2\n    xunit.analyzers (2.0)\n    xunit.v3 (4.0)\n      xunit.analyzers (>= 2.0)\n",
-    );
-    let mut out = String::new();
-    let mut err = String::new();
-    let code = exit_code(cmd_consistency(
-        Language::Csharp,
-        &dir.path().join("paket.dependencies"),
-        &dir.path().join("paket.lock"),
-        &mut out,
-        &mut err,
-    ));
-    assert_eq!(code, 0, "{err}");
-}
-
-#[test]
 fn dotnet_manifest_and_lock() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let man = dir.path().join("paket.dependencies");
+    let man = dir.path().join("Directory.Packages.props");
     dx_testing::write(
         &man,
-        "source https://api.nuget.org/v3/index.json\nnuget Foo 1.0.0\ngroup Test\nnuget Bar 2.0.0 // optional\nnuget Foo 0.9.0\n",
+        packages_props(&[("Foo", "1.0.0"), ("Bar.Baz", "[2.0.0]")]),
     );
     let deps = load_manifest(Language::Csharp, &man).expect("parse");
-    assert_eq!(deps["foo"].category, "prod");
-    assert_eq!(deps["foo"].spec, "1.0.0");
-    assert_eq!(deps["bar"].category, "dev");
-    assert_eq!(deps["bar"].spec, "2.0.0");
-    assert!(deps["bar"].optional && !deps["foo"].optional);
-    let lock = dir.path().join("paket.lock");
+    let found: Vec<(&str, &str, &str)> = deps
+        .iter()
+        .map(|(key, dep)| (key.as_str(), dep.raw.as_str(), dep.spec.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [("bar.baz", "Bar.Baz", "2.0.0"), ("foo", "Foo", "1.0.0")]
+    );
+    let lock = dir.path().join("nuget.lock.json");
     dx_testing::write(
         &lock,
-        "NUGET\n  remote: x\n    Foo (1.0.0)\n      Dep.Only (>= 1.0)\nGIT\n  remote: y\n    Lib (abc)\nGROUP Test\nNUGET\n  remote: x\n    Foo (0.9.0)\n",
+        r#"{"packages": [{"deps": ["Dep.Only"], "name": "Foo", "version": "1.0.0"}, {"name": "Dep.Only", "version": "1.1.0"}]}"#,
     );
-    let pkgs = parse_paket_lock(&lock).expect("parse");
     assert_eq!(
-        pkgs,
+        parse_nuget_lock(&lock).expect("parse"),
         BTreeMap::from([
+            ("dep.only".to_owned(), "1.1.0".to_owned()),
             ("foo".to_owned(), "1.0.0".to_owned()),
-            ("lib".to_owned(), "abc".to_owned()),
-            ("test/foo".to_owned(), "0.9.0".to_owned())
         ])
     );
-    dx_testing::write(&lock, "NUGET\n  remote: x\n    Foo\n");
+    dx_testing::write(&man, "<Project>\n<ItemGroup>\n");
     assert!(matches!(
-        parse_paket_lock(&lock),
-        Err(crate::DepcheckError::LockFile(_))
+        load_manifest(Language::Csharp, &man),
+        Err(crate::DepcheckError::ManifestFile(_))
     ));
 }
 
@@ -156,20 +134,6 @@ fn elixir_manifest_reads_flags_and_skips_other_tuples() {
 }
 
 #[test]
-fn erlang_manifest_reads_atoms_tuples_and_git_deps() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let config = dir.path().join("rebar.config");
-    dx_testing::write(
-        &config,
-        "{deps, [a, {b, \"1.0.0\"}, {c, {git, \"https://x\", {tag, \"1\"}}}]}. % {deps, [z]}\n",
-    );
-    let deps = load_manifest(Language::Erlang, &config).expect("parse");
-    assert_eq!(deps.keys().collect::<Vec<_>>(), ["a", "b", "c"]);
-    assert_eq!(deps["b"].spec, "1.0.0");
-    assert_eq!(deps["a"].spec, "*");
-}
-
-#[test]
 fn fortran_manifest_reads_tables_and_versions() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let manifest = dir.path().join("fpm.toml");
@@ -185,21 +149,12 @@ fn fortran_manifest_reads_tables_and_versions() {
 }
 
 #[test]
-fn haskell_lock_reads_freeze_and_stack() {
+fn haskell_lock_reads_the_freeze() {
     let root = testdata_root().join("haskell/mixed/cabal.project.freeze");
     let lock = parse_haskell_lock(&root).expect("parse");
     assert_eq!(lock["text"], ["2.0.2"]);
     assert_eq!(lock["hspec"], ["2.10.10"]);
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let stack = dir.path().join("stack.yaml.lock");
-    dx_testing::write(
-        &stack,
-        "packages:\n- completed:\n    hackage: acme-widgets-1.2.3@sha256:abc,100\n    pantry-tree:\n      size: 1\n",
-    );
-    assert_eq!(
-        parse_haskell_lock(&stack).expect("parse")["acme-widgets"],
-        ["1.2.3"]
-    );
     let broken = dir.path().join("cabal.project.freeze");
     dx_testing::write(&broken, "index-state: x\n");
     assert!(matches!(
@@ -267,13 +222,10 @@ fn julia_manifest_reads_deps_extras_and_weakdeps() {
 #[test]
 fn jvm_manifest_and_lock() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let man = dir.path().join("jvm_deps.toml");
-    dx_testing::write(
-        &man,
-        "[[dep]]\ngroup = \"example\"\nartifact = \"greet\"\nversion = \"1.0.0\"\nscope = \"compile\"\n",
-    );
+    let man = dir.path().join("libs.versions.toml");
+    dx_testing::write(&man, "[libraries]\ngreet = \"example:greet:1.0.0\"\n");
     let deps = load_manifest(Language::Java, &man).expect("parse");
-    assert_eq!(deps["example:greet"].category, "prod");
+    assert_eq!(deps["example:greet"].spec, "1.0.0");
     let lock = dir.path().join("maven_install.json");
     dx_testing::write(
         &lock,
@@ -332,19 +284,6 @@ fn maven_artifacts_list_parses_a_version_catalog() {
 }
 
 #[test]
-fn maven_artifacts_list_parses_coordinates() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    dx_testing::write(
-        &dir.path().join("MODULE.bazel"),
-        "bazel_dep(name = \"a:b:c\")\nmaven.install(\n    name = \"other\",\n    artifacts = [\"x:y:1\"],\n    lock_file = \"//other:lock.json\",\n)\nmaven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n        \"org.junit.jupiter:junit-jupiter-api:6.1.3\",\n    ],\n    lock_file = \"//java/private/deps:maven_install.json\",\n    repositories = [\"https://r.example/maven2\"],\n)\n",
-    );
-    let deps = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).expect("coords");
-    assert_eq!(deps.len(), 2);
-    assert_eq!(deps["junit:junit"].spec, "4.13.2");
-    assert_eq!(deps["org.junit.jupiter:junit-jupiter-api"].spec, "6.1.3");
-}
-
-#[test]
 fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let catalog = dir.path().join("libs.versions.toml");
@@ -354,23 +293,6 @@ fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
         error.to_string().contains("no maven coordinates"),
         "{error}"
     );
-}
-
-#[test]
-fn maven_artifacts_list_rejects_empty() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    dx_testing::write(&dir.path().join("MODULE.bazel"), MODULE_EMPTY);
-    let _error = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).unwrap_err();
-}
-
-#[test]
-fn maven_artifacts_list_rejects_missing_install() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    dx_testing::write(
-        &dir.path().join("MODULE.bazel"),
-        "bazel_dep(name = \"x\")\n",
-    );
-    let _error = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).unwrap_err();
 }
 
 #[test]
@@ -495,6 +417,22 @@ fn powershell_manifest_reads_names_and_pins() {
 }
 
 #[test]
+fn powershell_gallery_list_reads_every_module() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let list = dir.path().join("PSGallery.requirements.psd1");
+    dx_testing::write(&list, "@{\n  Pester = '5.7.1'\n  'psake' = '4.9.1'\n}\n");
+    let deps = load_manifest(Language::Powershell, &list).expect("parse");
+    let found: Vec<(&str, &str)> = deps
+        .values()
+        .map(|dep| (dep.raw.as_str(), dep.spec.as_str()))
+        .collect();
+    assert_eq!(found, [("Pester", "5.7.1"), ("psake", "4.9.1")]);
+    dx_testing::write(&list, "@{ Pester = @{ Version = 'latest' } }\n");
+    let error = load_manifest(Language::Powershell, &list).expect_err("no version");
+    assert!(error.to_string().contains("Pester"), "{error}");
+}
+
+#[test]
 fn ruby_lock_parses_specs() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     dx_testing::write(
@@ -615,20 +553,6 @@ fn swift_manifest_reads_products_specs_and_skips_paths() {
     assert_eq!(deps["Bar"].category, "dev");
     assert_eq!(deps["baz"].spec, "*");
     assert!(!deps.contains_key("commented") && !deps.contains_key("local"));
-}
-
-#[test]
-fn swift_missing_reads_library_products_from_checkouts() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let lock = dir.path().join("Package.resolved");
-    dx_testing::write(
-        &dir.path().join(".build/checkouts/swift-log/Package.swift"),
-        "products: [.library(name: \"Logging\", targets: [\"Logging\"])]",
-    );
-    let names = swift::module_candidates(&lock, "swift-log");
-    assert_eq!(names, ["Logging"]);
-    let nio_names = swift::module_candidates(&lock, "swift-nio");
-    assert_eq!(nio_names, ["SwiftNio", "Nio"]);
 }
 
 #[test]

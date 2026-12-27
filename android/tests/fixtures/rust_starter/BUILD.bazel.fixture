@@ -1,5 +1,4 @@
-# gazelle:ignore
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_check", "android_sign")
+load("@rules_dx//android:defs.bzl", "android_apk", "android_sign")
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//rust:defs.bzl", "rust_static_library", "rust_test")
 
@@ -43,30 +42,7 @@ android_apk(
     deps = [":demo-app_activity"],
 )
 
-android_check(
-    name = "demo-app_check_test",
-    package = ":demo-app_apk_unsigned_file",
-    tags = ["manual"],
-)
-
 android_sign(
     name = "demo-app_release_sign",
     package = ":demo-app_apk_unsigned_file",
-)
-
-android_adb_install(
-    name = "demo-app_install",
-    apk = ":demo-app_apk_file",
-    serial = "emulator-5554",
-)
-
-android_adb_start(
-    name = "demo-app_start",
-    app_id = "com.example.demo_app",
-    serial = "emulator-5554",
-)
-
-android_adb_log(
-    name = "demo-app_log",
-    serial = "emulator-5554",
 )

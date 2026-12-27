@@ -13,11 +13,35 @@ defmodule DxRuntimeProbeTest do
     assert Enum.sort(Application.spec(:dx_runtime_probe, :modules)) == [
              DxRuntimeProbe,
              DxRuntimeProbe.Paths,
+             DxRuntimeProbe.Priv,
+             DxRuntimeProbe.Templates,
              DxRuntimeProbe.Versioned
            ]
 
     ebin = Application.app_dir(:dx_runtime_probe, "ebin")
     assert File.exists?(Path.join(ebin, "Elixir.DxRuntimeProbe.beam"))
+  end
+
+  test "finds its own priv files while it compiles and while it runs" do
+    assert DxRuntimeProbe.Priv.compiled() == "hello from priv\n"
+    assert DxRuntimeProbe.Priv.loaded() == "hello from priv\n"
+  end
+
+  test "reads files of the project folder while it compiles" do
+    assert DxRuntimeProbe.Templates.from_project() == "hello from lib\n"
+    assert DxRuntimeProbe.Templates.from_source() == "hello from lib\n"
+  end
+
+  test "records the files of stack traces relative to the workspace" do
+    {_, _, _, place} =
+      try do
+        DxRuntimeProbe.Templates.check(false)
+      rescue
+        _ -> hd(__STACKTRACE__)
+      end
+
+    assert to_string(place[:file]) ==
+             "elixir/tests/fixtures/runtime/lib/dx_runtime_templates.ex"
   end
 
   test "loads a test-only app" do

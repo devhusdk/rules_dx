@@ -1,16 +1,13 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_library")
 load("//core:failure_test.bzl", "failure_tests")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//swift:defs.bzl", "swift_binary", "swift_interop_hint", "swift_library", "swift_library_group", "swift_test")
 load("//swift/private:module_name.bzl", "SWIFT_RESERVED_NAMES", "swift_module_name")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 write_file(
     name = "module_names",
@@ -323,9 +320,7 @@ failure_tests(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

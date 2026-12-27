@@ -3,7 +3,7 @@ mod chosen;
 mod dep_edit;
 mod github;
 mod guard;
-mod julia_targets;
+mod package_edit;
 mod patch_drop;
 mod staged;
 mod step;
@@ -12,13 +12,13 @@ mod test_env;
 mod update;
 mod update_add_missing;
 mod update_graph;
+mod update_hub;
 mod update_outdated;
 mod update_peers;
 mod update_pr;
 mod update_prune;
 mod update_unused;
 mod update_version;
-mod update_version_add;
 
 use dx_exec_core::common::{Dispatch, Env};
 use dx_plan::args::{Command, Invocation};
@@ -30,10 +30,15 @@ pub use update_version::COMMIT_JSON_ENV;
 #[inline]
 pub fn execute_update(invocation: &Invocation, env: Env<'_>, dispatch: Dispatch<'_>) -> i32 {
     debug_assert!(
-        invocation.command == Command::Update,
+        matches!(
+            invocation.command,
+            Command::Add | Command::Remove | Command::Update
+        ),
         "update dispatch guards commands"
     );
-    if invocation.pr {
+    if matches!(invocation.command, Command::Add | Command::Remove) {
+        package_edit::execute_package_edit(invocation, env)
+    } else if invocation.pr {
         update_pr::execute_update_pr(invocation, env, dispatch)
     } else if invocation.outdated {
         update_outdated::execute_update_outdated(invocation, env)

@@ -1,5 +1,7 @@
 extern crate alloc;
 
+pub mod code;
+
 use alloc::collections::BTreeMap;
 use core::fmt;
 use dx_error::stdio;
@@ -19,12 +21,41 @@ pub struct Request {
     pub root: PathBuf,
 }
 
+pub type Attributes = BTreeMap<String, Vec<Attribute>>;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attribute {
+    pub name: String,
+    pub on: Rules,
+    pub value: AttributeValue,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rules {
+    Every(Vec<String>),
+    FirstAlone(Vec<String>),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum AttributeValue {
+    Flag(bool),
+    Names(Vec<String>),
+    Text(String),
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Imported {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub attributes: Attributes,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, String>,
     pub manifest: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub modules: BTreeMap<String, String>,
     pub unmoved: Vec<Unmoved>,
 }
 
@@ -65,6 +96,17 @@ impl Imported {
         sorted.unmoved.dedup();
         dx_atomic_fs::json::write_json(path, &sorted).map_err(|error| Error::new(error.to_string()))
     }
+}
+
+#[inline]
+#[must_use]
+pub fn without_login(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    format!("{scheme}://{host}/{path}")
 }
 
 fn parse(args: &[String]) -> Result<(Request, PathBuf), Error> {

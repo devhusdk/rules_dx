@@ -4,20 +4,47 @@ load(":fetch.bzl", "fetch_pinned")
 
 visibility("//...")
 
+FILES_TARGET = "__dx_files__"
+
+_FILES_BUILD = """filegroup(
+    name = "%s",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//visibility:public"],
+)
+""" % FILES_TARGET
+
+def _write_build_file(rctx, folder, text):
+    path = rctx.path(folder)
+    for entry in path.readdir() if path.exists else []:
+        if entry.basename.lower() == "build.bazel":
+            rctx.delete(entry)
+    rctx.file(folder + "/BUILD.bazel", text)
+
+def write_build_files(rctx, name, build, files_root):
+    """Writes the BUILD files of one package. With a files_root, that folder is a package of its own: Bazel reads its BUILD.bazel before a file of the archive named BUILD, or named build on a disk that ignores case. A file or folder of the archive named BUILD.bazel in any case goes first, so every platform has the same files."""
+    _write_build_file(rctx, name, build)
+    if files_root:
+        _write_build_file(rctx, name + "/" + files_root, _FILES_BUILD)
+
 def _lock_repo_impl(rctx):
     lock = json.decode(rctx.attr.lock)
     for package in lock["packages"]:
         name = package["name"]
+        files = "/".join([part for part in [name, rctx.attr.files_root] if part])
         for archive in package.get("archives", []):
             fetch_pinned(
                 rctx,
                 urls = archive["urls"],
                 sha256 = archive["sha256"],
-                output = name,
+                output = files,
+                strip_components = rctx.attr.strip_components,
                 strip_prefix = archive.get("strip_prefix", ""),
                 type = archive.get("type", ""),
             )
-        rctx.file(name + "/BUILD.bazel", rctx.attr.builds[name])
+        write_build_files(rctx, name, rctx.attr.builds[name], rctx.attr.files_root)
     rctx.file("BUILD.bazel", "")
     return rctx.repo_metadata(reproducible = True)
 
@@ -25,6 +52,8 @@ lock_repo = repository_rule(
     implementation = _lock_repo_impl,
     attrs = {
         "builds": attr.string_dict(mandatory = True, doc = "The BUILD file text of each package, by package name."),
+        "files_root": attr.string(doc = "The folder of each package that its archives unpack into. Its target FILES_TARGET lists the files; only a BUILD.bazel at the top of an archive, in any case, is replaced."),
         "lock": attr.string(mandatory = True, doc = "The decoded dx lock as JSON text."),
+        "strip_components": attr.int(doc = "How many leading directories to strip from each archive of a lock that names no strip_prefix."),
     },
 )

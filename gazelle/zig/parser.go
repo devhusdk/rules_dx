@@ -64,6 +64,7 @@ type fileFacts struct {
 	imports  []string
 	fileRefs []string
 	main     bool
+	tests    bool
 }
 
 func analyze(content []byte) fileFacts {
@@ -85,7 +86,22 @@ func analyze(content []byte) fileFacts {
 			imports = append(imports, arg)
 		}
 	}
-	return fileFacts{imports: sortedUnique(imports), fileRefs: sortedUnique(refs), main: main}
+	return fileFacts{imports: sortedUnique(imports), fileRefs: sortedUnique(refs), main: main, tests: hasTests(toks)}
+}
+
+func hasTests(toks []token) bool {
+	depth := 0
+	for _, t := range toks {
+		switch {
+		case t.is("{"):
+			depth++
+		case t.is("}"):
+			depth--
+		case depth == 0 && t.is("test"):
+			return true
+		}
+	}
+	return false
 }
 
 func sortedUnique(names []string) []string {

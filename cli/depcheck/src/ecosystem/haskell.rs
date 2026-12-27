@@ -1,5 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_lockfiles::{cabal, cabal_freeze, stack};
+use dx_lockfiles::{cabal, cabal_freeze};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -86,94 +86,8 @@ fn haskell_spec(raw: &str) -> String {
 pub fn parse_haskell_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let mut pkgs = LockVersions::new();
-    if path.file_name().is_some_and(|name| name == stack::LOCK) {
-        let lock = stack::lock(&text).map_err(DepcheckError::LockFile)?;
-        for package in lock.packages {
-            push_version(&mut pkgs, package.name, package.version);
-        }
-    } else {
-        for pin in cabal_freeze::pins(&text).map_err(DepcheckError::LockFile)? {
-            push_version(&mut pkgs, pin.name, pin.version);
-        }
+    for pin in cabal_freeze::pins(&text).map_err(DepcheckError::LockFile)? {
+        push_version(&mut pkgs, pin.name, pin.version);
     }
     Ok(pkgs)
-}
-
-#[inline]
-pub(crate) fn module_prefixes(package: &str) -> Vec<String> {
-    let known: &[&str] = match package {
-        "containers" => &[
-            "Data.Map",
-            "Data.Set",
-            "Data.IntMap",
-            "Data.IntSet",
-            "Data.Sequence",
-            "Data.Tree",
-            "Data.Graph",
-            "Data.Containers",
-        ],
-        "mtl" => &[
-            "Control.Monad.State",
-            "Control.Monad.Reader",
-            "Control.Monad.Writer",
-            "Control.Monad.Except",
-            "Control.Monad.RWS",
-            "Control.Monad.Error",
-            "Control.Monad.Cont",
-            "Control.Monad.Identity",
-            "Control.Monad.Accum",
-            "Control.Monad.Select",
-        ],
-        "transformers" => &[
-            "Control.Monad.Trans",
-            "Control.Applicative.Backwards",
-            "Data.Functor.Reverse",
-        ],
-        "bytestring" => &["Data.ByteString"],
-        "text" => &["Data.Text"],
-        "unordered-containers" => &["Data.HashMap", "Data.HashSet"],
-        "hashable" => &["Data.Hashable"],
-        "time" => &["Data.Time"],
-        "directory" => &["System.Directory"],
-        "filepath" => &["System.FilePath"],
-        "process" => &["System.Process"],
-        "unix" => &["System.Posix"],
-        "random" => &["System.Random"],
-        "array" => &["Data.Array"],
-        "stm" => &["Control.Concurrent.STM", "Control.Monad.STM"],
-        "deepseq" => &["Control.DeepSeq"],
-        "async" => &["Control.Concurrent.Async"],
-        "aeson" => &["Data.Aeson"],
-        "QuickCheck" => &["Test.QuickCheck"],
-        "HUnit" => &["Test.HUnit"],
-        "hspec" => &["Test.Hspec"],
-        "tasty" => &["Test.Tasty"],
-        "tasty-hunit" => &["Test.Tasty.HUnit"],
-        "tasty-quickcheck" => &["Test.Tasty.QuickCheck"],
-        "optparse-applicative" => &["Options.Applicative"],
-        "megaparsec" => &["Text.Megaparsec"],
-        "parsec" => &["Text.Parsec"],
-        "lens" => &["Control.Lens"],
-        "http-client" => &["Network.HTTP.Client"],
-        "wai" => &["Network.Wai"],
-        "warp" => &["Network.Wai.Handler.Warp"],
-        "network" => &["Network.Socket"],
-        "vector" => &["Data.Vector"],
-        "scientific" => &["Data.Scientific"],
-        _ => &[],
-    };
-    if !known.is_empty() {
-        return known.iter().map(|module| (*module).to_owned()).collect();
-    }
-    let camel: String = package
-        .split('-')
-        .map(|part| {
-            let mut chars = part.chars();
-            chars
-                .next()
-                .map(|first| first.to_uppercase().chain(chars).collect::<String>())
-                .unwrap_or_default()
-        })
-        .collect();
-    vec![camel]
 }

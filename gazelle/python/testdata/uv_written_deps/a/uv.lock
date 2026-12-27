@@ -1,0 +1,13 @@
+version = 1
+
+[[package]]
+name = "requests"
+version = "1.0.0"
+
+[[package]]
+name = "griffelib"
+version = "1.0.0"
+
+[[package]]
+name = "python-fast"
+version = "1.0.0"

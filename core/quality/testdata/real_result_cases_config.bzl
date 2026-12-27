@@ -4,11 +4,11 @@ load(":real_result_case_kinds.bzl", "shipped_dirty_case", "split_case", "split_c
 
 visibility("private")
 
-def _taplo_case(capability, kind, target, contains, absent):
+def _taplo_case(capability, kind, target, contains, absent, config):
     return {
         "name": "real_result_taplo_%s_%s" % (capability, kind),
         "target": target,
-        "config": "shared",
+        "config": config,
         "tool": "taplo",
         "capability": capability,
         "class": "toml",
@@ -21,18 +21,27 @@ def _taplo_case(capability, kind, target, contains, absent):
     }
 
 _MISSPELLED = {
+    "cue": "cue",
+    "gherkin": "feature",
     "html_template": "jinja",
+    "json": "json",
     "jsonnet": "jsonnet",
+    "jupyter": "ipynb",
     "latex": "tex",
     "nix": "nix",
+    "php": "php",
     "pkl": "pkl",
+    "ruby": "rb",
+    "sql": "sql",
     "typst": "typ",
+    "yaml": "yaml",
 }
 
 CONFIG_CASES = [
-    shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AL07", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]),
+    shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]) | {"config": "default"},
     shipped_dirty_case("yamllint", "yaml", "yaml", ["dirty.yaml", "quoted-strings", "document-end"], ["Fatal error"]),
-    dict(shipped_dirty_case("sqlfluff", "sql", "sql_strict", ["dirty_strict.sql", "AM05", "CV06", "ST05"], ["Fatal error"]), name = "real_result_sqlfluff_shipped_dirty_strict"),
+    shipped_dirty_case("zizmor", "github_workflow", "workflow", ["dirty.yaml", "template-injection"], ["Fatal error"]) | {"config": "default"},
+    dict(shipped_dirty_case("sqlfluff", "sql", "sql_strict", ["dirty_strict.sql", "AM05", "CV06", "ST05"], ["Fatal error"]), config = "default", name = "real_result_sqlfluff_shipped_dirty_strict"),
     {
         "name": "real_result_yamllint_shipped_clean",
         "target": "//core/quality/testdata/shipped_clean:yaml",
@@ -75,7 +84,7 @@ CONFIG_CASES = [
     {
         "name": "real_result_sqlfluff_shipped_clean",
         "target": "//core/quality/testdata/shipped_clean:sql",
-        "config": "shared",
+        "config": "default",
         "tool": "sqlfluff",
         "capability": "lint",
         "class": "sql",
@@ -85,23 +94,26 @@ CONFIG_CASES = [
         "macos_arm64": True,
         "windows_x86_64": True,
     },
-    _taplo_case("format", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["not properly formatted", "Fatal error"]),
-    _taplo_case("format", "dirty", "//core/quality/testdata/toml_dirty:unformatted", ["unformatted.toml", "file is not formatted"], ["Fatal error"]),
-    _taplo_case("lint", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["Fatal error"]),
-    _taplo_case("lint", "dirty", "//core/quality/testdata/toml_dirty:broken", ["broken.toml", "expected value"], ["Fatal error"]),
+    _taplo_case("format", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["not properly formatted", "Fatal error"], config = "shared"),
+    _taplo_case("format", "dirty", "//core/quality/testdata/toml_dirty:unformatted", ["unformatted.toml", "file is not formatted"], ["Fatal error"], config = "shared"),
+    _taplo_case("lint", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["Fatal error"], config = "default"),
+    _taplo_case("lint", "dirty", "//core/quality/testdata/toml_dirty:broken", ["broken.toml", "expected value"], ["Fatal error"], config = "default"),
     split_case("schema_check", "typecheck", "yaml", "clean", "//core/quality/testdata:yaml_schema_subject", "core/quality/testdata/schema_check/clean.yaml", "is not of type", config = "default"),
     split_case("schema_check", "typecheck", "yaml", "dirty", "//core/quality/testdata/schema_dirty:mismatch", "core/quality/testdata/schema_dirty/dirty.yaml", "is not of type", config = "default"),
     typecheck_case("cue", "cue", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_cue", ["main.cue", "values.cue"], ["Fatal error"], config = "default"),
     typecheck_case("cue", "cue", "dirty", "//core/quality/testdata/cue_dirty:conflict", ["conflict.cue", "conflicting values"], ["Fatal error"], config = "default"),
     typecheck_case("pkl", "pkl", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_pkl", ["main.pkl", "settings.pkl"], ["Fatal error"]),
     typecheck_case("pkl", "pkl", "dirty", "//core/quality/testdata/pkl_dirty:mismatch", ["mismatch.pkl", "Int"], ["Fatal error"]),
+    typecheck_case("pkl", "pkl", "template", "//core/quality/testdata/pkl_dirty:template", ["template.pkl"], ["undefined"]),
+    typecheck_case("pkl", "pkl", "unset", "//core/quality/testdata/pkl_dirty:unset", ["unset.pkl", "Tried to read property `name`"], ["Fatal error"]),
+    typecheck_case("pkl", "pkl", "remote_dep", "//core/quality/testdata/pkl_dirty:remote_dep", ["remote_dep.pkl", "not-checked"], ["Fatal error"]),
     split_case("pkl_lsp", "lint", "pkl", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_pkl", "main.pkl", "unused", config = "default"),
     split_case("pkl_lsp", "lint", "pkl", "dirty", "//core/quality/testdata/pkl_dirty:unused", "unused.pkl", "unused", config = "default"),
     split_case("jsonnet_lint", "lint", "jsonnet", "unused_dirty", "//core/quality/testdata/file_libraries:jsonnet_unformatted", "core/quality/testdata/steady_sources/dirty.jsonnet", "unused", config = "default"),
     split_clean_case("jsonnetfmt", "jsonnet", "//core/quality/tests/fixtures/consumer_policy:clean_jsonnet", ["main.jsonnet", "settings.libsonnet"]),
-    split_case("sqlfluff", "format", "sql", "clean", "//sql/tests/conformance:conformance", "sql/tests/conformance/clean.sql", "LT01"),
-    split_case("sqlfluff", "format", "sql", "unformatted", "//sql/tests/conformance:format_dirty", "sql/tests/conformance/format_dirty.sql", "LT01"),
-    split_case("sqlfluff", "format", "sql", "long_line_dirty", "//sql/tests/conformance:long_line", "sql/tests/conformance/long_line.sql", "LT05"),
+    split_case("sqlfluff", "format", "sql", "clean", "//sql/tests/conformance:conformance", "sql/tests/conformance/clean.sql", "LT01", config = "default"),
+    split_case("sqlfluff", "format", "sql", "unformatted", "//sql/tests/conformance:format_dirty", "sql/tests/conformance/format_dirty.sql", "LT01", config = "default"),
+    split_case("sqlfluff", "format", "sql", "long_line_dirty", "//sql/tests/conformance:long_line", "sql/tests/conformance/long_line.sql", "LT05", config = "default"),
     {
         "name": "real_result_typos_own_config",
         "target": "//core/quality/testdata/split_sources:toml_with_word_list",
@@ -112,9 +124,10 @@ CONFIG_CASES = [
         "contains": ["spelling.toml", "`colour` should be `color`"],
         "absent": ["Fatal error", "`favour` should be `favor`"],
     },
-    split_case("tombi", "lint", "toml", "clean", "//core/quality/testdata/split_sources:toml_clean", "core/quality/testdata/split_sources/clean.toml", "tables-out-of-order", config = "opt_in"),
-    split_case("tombi", "lint", "toml", "dirty", "//core/quality/testdata/split_sources:toml_dirty", "core/quality/testdata/split_sources/dirty.toml", "tables-out-of-order", config = "opt_in"),
-    split_case("tombi", "format", "toml", "unformatted", "//core/quality/testdata/split_sources:toml_unformatted", "core/quality/testdata/split_sources/unformatted.toml", "file is not formatted", config = "opt_in"),
+    split_case("tombi", "lint", "toml", "clean", "//core/quality/testdata/split_sources:toml_clean", "core/quality/testdata/split_sources/clean.toml", "tables-out-of-order", config = "default"),
+    split_case("tombi", "lint", "toml", "dirty", "//core/quality/testdata/split_sources:toml_dirty", "core/quality/testdata/split_sources/dirty.toml", "tables-out-of-order", config = "default"),
+    split_case("tombi", "lint", "toml", "schema_dirty", "//core/quality/testdata/schema_dirty:mismatch_toml", "core/quality/testdata/schema_dirty/dirty.toml", "expected a value of type Integer", config = "default"),
+    split_case("tombi", "format", "toml", "unformatted", "//core/quality/testdata/split_sources:toml_unformatted", "core/quality/testdata/split_sources/unformatted.toml", "file is not formatted", config = "default"),
     split_case("buildifier", "lint", "starlark", "library_clean", "//core/quality/testdata/file_libraries:starlark_clean", "core/quality/testdata/real_clean.bzl", "unused-variable", config = "default"),
     split_case("buildifier", "lint", "starlark", "library_dirty", "//core/quality/testdata/file_libraries:starlark_dirty", "core/quality/testdata/steady_sources/dirty.bzl", "unused-variable", config = "default"),
     split_case("keep_sorted", "lint", "text", "library_clean", "//core/quality/testdata/file_libraries:text_clean", "core/quality/testdata/real_clean.txt", "These lines are out of order", config = "default"),
@@ -127,7 +140,18 @@ CONFIG_CASES = [
     split_case("shellcheck", "lint", "shell", "library_clean", "//core/quality/testdata/file_libraries:shell_clean", "core/quality/testdata/real_clean.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "library_dirty", "//core/quality/testdata/file_libraries:shell_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "library_extensionless_dirty", "//core/quality/testdata/file_libraries:shell_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
+    split_case("ast_grep", "lint", "jsonc", "json_suppressed", "//core/quality/testdata/file_libraries:json_suppressed", "core/quality/testdata/file_libraries/suppressed.jsonc", "biome_suppression", config = "default"),
+    split_case("prettier", "format", "json5", "json5_dirty", "//core/quality/testdata:fixture_real_json5_dirty", "core/quality/testdata/real_dirty.json5", "file is not formatted", config = "default"),
+    split_case("gplint", "lint", "gherkin", "dirty", "//core/quality/testdata/steady_sources:gherkin_dirty", "core/quality/testdata/steady_sources/dirty.feature", "no-unnamed-features", config = "default"),
 ] + [
     split_case("typos", "lint", language, language + "_dirty", "//core/quality/testdata/file_libraries:%s_misspelled" % language, "core/quality/testdata/file_libraries/misspelled." + extension, "` should be `the`", config = "default")
     for language, extension in _MISSPELLED.items()
+] + [
+    split_case("typos", "lint", class_id, class_id + "_dirty", "//core/quality/testdata/file_libraries:%s_misspelled" % library, "core/quality/testdata/file_libraries/" + file, "` should be `the`", config = "default")
+    for class_id, library, file in [
+        ("api_spec_ref", "api_spec", "misspelled_ref.json"),
+        ("github_workflow", "workflow", ".github/workflows/misspelled.yaml"),
+        ("json5", "json", "misspelled.json5"),
+        ("jsonc", "json", "misspelled.jsonc"),
+    ]
 ]

@@ -7,7 +7,9 @@ The [D page](https://devhusdk.github.io/rules_dx/docs/languages/d.html) shows se
 
 ### DUB packages
 
-List your dependencies in `dub.json`. Then:
+List your dependencies in `dub.json`. Is your project described by a `dub.sdl`?
+`dx init --apply` writes the `dub.json` from it and keeps the versions of your
+`dub.selections.json`. Then:
 
 1. Run `dx generate --apply`. It resolves exact versions from the
    `code.dlang.org` API and writes `dub.lock.json` and `dub.selections.json`
@@ -15,18 +17,33 @@ List your dependencies in `dub.json`. Then:
    hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
    for every locked package.
 2. Put the package in the `deps` of a `d_library`, `d_binary` or `d_test`,
-   as `@dub//<name>`, for example `@dub//silly`.
+   as `@dub//<name>`, for example `@dub//silly`. A sub-package `<name>:<sub>`
+   is `@dub//<name>.<sub>`, for example `@dub//vibe-d.http`.
 
 How each package builds:
 
 - Its own `dependencies` become its deps.
 - `sourcePaths`, `sourceFiles`, `importPaths` and `stringImportPaths` in its
   `dub.json` set the sources and imports.
-- Without `sourcePaths`, the `source` or `src` directory is used.
+- Without `sourcePaths`, the `source` and `src` directories are used, without
+  the program's main file.
 - Without `stringImportPaths`, the `views` directory is used if it exists.
+- Only `.d` files are compiled. A `.di` file is there to import.
+- Its first configuration that fits your platform and is not a program is used.
+  To pick another one, name it in the `subConfigurations` of your `dub.json`,
+  as you do for DUB.
+- `versions`, `excludedSourceFiles`, `lflags` and the system libraries in
+  `libs` are used, for each platform.
+- Any other library in `libs`, such as `ssl`, `pq` or `sqlite3`, is left out,
+  because DUB takes it from your machine. Put a `cc_library` that provides it
+  in the `deps` of your `d_binary`, or the link fails.
+- `dflags`, `buildOptions`, `preBuildCommands`, `preGenerateCommands` and C or
+  object files in `sourceFiles` are ignored. A package that needs one of them
+  to compile or link fails.
 
-Only registry versions work. A `path` or `repository` dependency fails, and
-so does a package that has a `dub.sdl` instead of a `dub.json`.
+A `path` dependency and a sub-package of your own project are not locked: put
+the `d_library` of that directory in `deps`. A `repository` dependency fails. A
+package that has a `dub.sdl` instead of a `dub.json` works.
 
 ## Generate
 
@@ -44,7 +61,8 @@ Next to a `dub.json`:
 - With `"targetType": "executable"`, the package of the root that defines
   `main` becomes a `d_binary`.
 - An import resolves to the `@dub//<package>` that provides it in
-  `dub.lock.json`.
+  `dub.lock.json`. When several packages share the first part of their module
+  names, as the vibe.d packages do, the longer name decides.
 
 Gazelle reads the lock and the hub name from `dub.lock` in `MODULE.bazel`, so
 both can have another name. To override one import, put
@@ -81,11 +99,11 @@ d_binary(
 
 Packages from the `@dub` hub keep their warnings as warnings.
 
-| Check     | Default tools       |
-| --------- | ------------------- |
-| Format    | none                |
-| Lint      | `dscanner`, `typos` |
-| Typecheck | `ldc`               |
+| Check     | Default tools                   |
+| --------- | ------------------------------- |
+| Format    | none                            |
+| Lint      | `ast_grep`, `dscanner`, `typos` |
+| Typecheck | `ldc`                           |
 
 `ldc` typechecks with the D compiler.
 
@@ -119,9 +137,20 @@ become LCOV.
 ## API docs
 
 `dx docs` documents every `d_library` in scope with the pinned LDC. Nothing
-needs to be installed. `ldc2 -D -X` reads the ddoc comments, and
-`d_doc_shard` from `@rules_dx//d:defs.bzl` turns them into the
+needs to be installed. `ldc2 -D -X` reads the ddoc comments for the
 API reference.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set these options on the `d_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is an extra configuration name recorded on every symbol.
 
 ## Platforms
 

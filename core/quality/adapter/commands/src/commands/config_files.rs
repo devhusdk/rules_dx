@@ -195,10 +195,16 @@ pub fn vale_check(binary: &Path, ini: &Path, files: &[&Path], ini_dir_rel: &str)
     assemble(binary, head, files, ini_dir_rel)
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum LycheeFiles<'files> {
+    Listed { fallback: bool, list: &'files Path },
+    Named(&'files [&'files Path]),
+}
+
 pub fn lychee_check(
     binary: &Path,
-    files: &[&Path],
-    root: &Path,
+    files: &LycheeFiles<'_>,
+    root: Option<&Path>,
     online: bool,
     config: Option<&Path>,
 ) -> Invocation {
@@ -219,7 +225,21 @@ pub fn lychee_check(
             head.push(OsString::from(scheme));
         }
     }
-    head.push(OsString::from("--root-dir"));
-    head.push(root.as_os_str().to_owned());
-    assemble(binary, head, files, "")
+    if let Some(root) = root {
+        head.push(OsString::from("--root-dir"));
+        head.push(root.as_os_str().to_owned());
+    }
+    let named = match *files {
+        LycheeFiles::Named(named) => named,
+        LycheeFiles::Listed { fallback, list } => {
+            if fallback {
+                head.push(OsString::from("--fallback-extensions"));
+                head.push(OsString::from("rst,rest,adoc,asciidoc,asc"));
+            }
+            head.push(OsString::from("--files-from"));
+            head.push(list.as_os_str().to_owned());
+            &[]
+        }
+    };
+    assemble(binary, head, named, "")
 }

@@ -12,6 +12,7 @@ typescript_test(
     name = "widget_test",
     srcs = ["widget_test.ts"],
     data = ["README.txt"],
+    isolated_typecheck = False,
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "//pkg:package_json",
@@ -20,12 +21,14 @@ typescript_test(
 typescript_library(
     name = "helper",
     srcs = ["helper.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_test(
     name = "helper_test",
     srcs = ["helper_test.ts"],
+    isolated_typecheck = False,
     node_options = ["--experimental-vm-modules"],
     deps = [":helper"],
 )
@@ -33,6 +36,7 @@ typescript_test(
 typescript_binary(
     name = "main_bin",
     srcs = ["main.ts"],
+    isolated_typecheck = False,
     main = "main.ts",
     deps = [":helper"],
 )

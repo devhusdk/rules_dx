@@ -306,27 +306,23 @@ func TestGenerateMainAndTestsSeeInternals(t *testing.T) {
 	}
 }
 
-func TestGenerateMixedPackagesFail(t *testing.T) {
-	regular := []string{"A.fs", "B.fs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/A.fs": "namespace Alpha\n\ntype A = class end\n",
-		"pkg/demo/B.fs": "namespace Beta\n\ntype B = class end\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "fsharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
-	got = fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/A.fs": "namespace Demo\n\ntype A = class end\n",
-		"pkg/demo/B.fs": "module Helper\n\nlet b = 1\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "fsharp: pkg/demo: mixed packages Demo, global in one directory;")
+func TestGenerateMixedNamespaces(t *testing.T) {
+	for _, b := range []string{"namespace Beta\n\ntype B = class end\n", "module Helper\n\nlet b = 1\n"} {
+		fixture.Rerun(t, NewLanguage, "",
+			fixture.Step{Write: map[string]string{"A.fs": "namespace Alpha\n\ntype A = class end\n", "B.fs": b}, Want: map[string]string{
+				"demo": LibraryKind, "demo.srcs": `["A.fs","B.fs"]`,
+			}},
+		)
+	}
 }
 
-func TestImportsIndexNonTestSources(t *testing.T) {
+func TestImportsIndexLibrarySources(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(LibraryKind, "demo")
 	lib.SetAttr("srcs", []string{"Demo.fs", "Helper.fsi", "Helper.fs", "DemoTest.fs", "notes.txt"})
 	imports := lang.Imports(&config.Config{}, lib, nil)
-	if len(imports) != 2 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" {
-		t.Errorf("imports = %+v, want Demo+Helper identities", imports)
+	if len(imports) != 3 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" || imports[2].Imp != "DemoTest" {
+		t.Errorf("imports = %+v, want Demo+Helper+DemoTest identities", imports)
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "demo"), nil); got != nil {
 		t.Errorf("other-kind imports = %+v, want nil", got)
@@ -598,7 +594,7 @@ func TestResolveLockedPackage(t *testing.T) {
 	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
 		Kind:    LibraryKind,
 		Lock:    common.LockName("nuget"),
-		Content: `{"ecosystem": "nuget", "groups": {"main": [{"name": "Newtonsoft.Json"}]}}`,
+		Content: `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`,
 		Imports: common.WrapImportSet([]string{"Newtonsoft.Json.Linq"}),
 		Deps:    "@nuget//newtonsoft.json",
 	})

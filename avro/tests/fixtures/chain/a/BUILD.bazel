@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//avro:defs.bzl", "avro_library")
 load("//core:defs.bzl", "starlark_library")
 

@@ -5,7 +5,7 @@
 	"family": "core",
 	"ecosystems": ["maven"],
 	"semver": false,
-	"manifests": ["libs.versions.toml"],
+	"manifests": ["gradle/libs.versions.toml"],
 	"lockfiles": ["maven_install.json"],
 	"tools": ["scalac", "scalafix", "scalafmt"],
 	"platforms": [
@@ -26,13 +26,7 @@
 	],
 	"quality": {
 		"bzl": "scala/private/quality:scala.bzl",
-		"defaults": {
-			"format": ["scalafmt"],
-			"lint": ["scalafix", "typos"],
-			"typecheck": ["scalac"]
-		},
-		"file_extensions": [".sc", ".scala"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".sc", ".scala"]
 	},
 	"docs": {
 		"bzl": "tools/docs/scala:aspect.bzl"

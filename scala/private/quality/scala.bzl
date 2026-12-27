@@ -8,7 +8,7 @@ load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
 load(":dialect.bzl", "ScalaDialectInfo", "scala_dialect_aspect")
 load(":scalac_check.bzl", "ScalacCheckInfo", "scalac_check_aspect")
 
-visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conformance"])
 
 TOOLS = {
     "scalac": {
@@ -34,6 +34,10 @@ SHARD_SPECS = {
         "doc": "Additive Scala format family aspect (scalafmt with the dialect of the target).",
         "requires": [scala_dialect_aspect],
     },
+    "real_scala_lint": {
+        "doc": "Additive Scala lint family aspect (scalafix with the Scala version of the target).",
+        "requires": [scala_dialect_aspect],
+    },
     "real_scala_typecheck": {
         "doc": "Additive Scala typecheck family aspect (delegated scalac over rules_scala targets).",
         "requires": [scalac_check_aspect],
@@ -43,7 +47,7 @@ SHARD_SPECS = {
 def _scalafix_context(target, what):
     """Returns the semanticdb jars scalafix reads for one target, in path order."""
     if SemanticdbInfo not in target or not target[SemanticdbInfo].semanticdb_enabled or not target[SemanticdbInfo].is_bundled_in_jar:
-        fail(what + ": scalafix needs semanticdb bundled in the jar; add register_toolchains(\"@rules_dx//scala/private/toolchain/hub:all\") to MODULE.bazel, or set enable_semanticdb = True and semanticdb_bundle_in_jar = True on your own scala_toolchain")
+        fail(what + ": scalafix needs semanticdb bundled in the jar; set enable_semanticdb = True and semanticdb_bundle_in_jar = True on your scala_toolchain, or delete its register_toolchains line from MODULE.bazel to use the toolchain of rules_dx")
     owned = {}
     for output in target[JavaInfo].java_outputs:
         if output.class_jar != None:
@@ -60,7 +64,7 @@ def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
     inputs = []
     for index, jar in enumerate(owned):
         stage(tool_files, inputs, "dx-scalafix/owned/%d-%s" % (index, jar.basename), jar)
-    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned))
+    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned), options = {"args": target[ScalaDialectInfo].scalafix_args if ScalaDialectInfo in target else []})
 
 def _scalafmt_hook(target, _ctx, _resolved, _capability, _what, _shared):
     return real_context(options = {"dialect": target[ScalaDialectInfo].dialect if ScalaDialectInfo in target else "scala213"})

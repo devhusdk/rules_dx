@@ -12,6 +12,7 @@ elixir_app(
     name = "elixir_unused",
     app_name = "dx_elixirc_unused",
     app_version = "1.0.0",
+    tags = ["manual"],
     warnings_as_errors = False,
 )
 

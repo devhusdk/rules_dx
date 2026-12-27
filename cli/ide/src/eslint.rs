@@ -6,7 +6,10 @@ use dx_path::state::NODE_MODULES;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "eslint",
-    needs: Needs::Tool("eslint"),
+    needs: Needs::Tool {
+        id: "eslint",
+        languages: &["astro", "javascript", "mdx", "svelte", "typescript", "vue"],
+    },
     commands: &[("javascript", "eslint_packages")],
     outputs: &[NODE_MODULES],
     write,

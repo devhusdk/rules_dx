@@ -13,12 +13,14 @@ erlang_app(
     name = "erlang_dirty",
     app_name = "dx_dialyzer_dirty",
     app_version = "1.0.0",
+    tags = ["manual"],
 )
 
 elixir_app(
     name = "elixir_dirty",
     app_name = "dx_elixir_dirty",
     app_version = "1.0.0",
+    tags = ["manual"],
 )
 
 starlark_library(

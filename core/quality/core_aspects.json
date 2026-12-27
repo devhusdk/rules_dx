@@ -1,962 +1,243 @@
 {
-  "attr_aspects": {
-    "bundle": [
-      "aspect_hints"
-    ],
-    "follows_crate": [
-      "crate"
-    ]
-  },
-  "carriers": [
-    "//ansible/private:library.bzl",
-    "//api_spec/private:codegen.bzl",
-    "//api_spec/private:library.bzl",
-    "//apple/private/ios:app.bzl",
-    "//apple/private/macos:app.bzl",
-    "//asciidoc/private:library.bzl",
-    "//avro/private:codegen.bzl",
-    "//avro/private:library.bzl",
-    "//bicep/private:library.bzl",
-    "//capnproto/private:codegen.bzl",
-    "//capnproto/private:library.bzl",
-    "//cloudformation/private:library.bzl",
-    "//cmake/private:library.bzl",
-    "//core/quality/testdata/config_files:config_javascript.bzl",
-    "//core/quality/testdata:attribute_shapes.bzl",
-    "//core/quality/testdata:consumer_forward.bzl",
-    "//core/quality/testdata:joined_sources.bzl",
-    "//core/quality/testdata:real_aspect_subject.bzl",
-    "//core/quality/testdata:real_typecheck_subject.bzl",
-    "//core/quality/testdata:tool_override_tests.bzl",
-    "//core/quality/testdata:unpipelined_fixture.bzl",
-    "//core/quality/testdata:upstream_ownership.bzl",
-    "//core/quality/tests/testdata/scalafix_aux:results.bzl",
-    "//core/quality/tests/testdata/spotbugs_owned:results.bzl",
-    "//core/quality:clang_syntax_analysis_tests.bzl",
-    "//core/quality:fixtures.bzl",
-    "//core/quality:native_config.bzl",
-    "//core/quality:source_libraries.bzl",
-    "//core/testing:binary_check.bzl",
-    "//core/testing:source_free_subject.bzl",
-    "//core/tests:test_runner_tests.bzl",
-    "//core/tests:thin_compare.bzl",
-    "//core/tests:wasi_test_tests.bzl",
-    "//core/tests:wrapper_data_cfg_tests.bzl",
-    "//core/tests:wrapper_forward_fixture.bzl",
-    "//cuda/private/toolchain:static_runtime.bzl",
-    "//cuda/private:components.bzl",
-    "//dart/private:dart_config.bzl",
-    "//deploy/private:image_quality.bzl",
-    "//dockerfile/private:library.bzl",
-    "//elixir/private:compile.bzl",
-    "//elixir/private:library.bzl",
-    "//erlang/private:app.bzl",
-    "//erlang/private:compile.bzl",
-    "//flatbuffers/private:codegen.bzl",
-    "//flatbuffers/private:conform.bzl",
-    "//flatbuffers/private:library.bzl",
-    "//fortran/private/toolchain:toolchain.bzl",
-    "//helm/private:library.bzl",
-    "//javascript/private:web.bzl",
-    "//kubernetes/private:library.bzl",
-    "//make/private:library.bzl",
-    "//ocaml/private/rules:binary.bzl",
-    "//ocaml/private/rules:import.bzl",
-    "//ocaml/private/rules:module.bzl",
-    "//ocaml/private/rules:signature.bzl",
-    "//ocaml/private:dune.bzl",
-    "//platforms/tests:linted_library.bzl",
-    "//powershell/private:library.bzl",
-    "//qt/private:generate.bzl",
-    "//qt/private:rust_bridge.bzl",
-    "//rego/private:library.bzl",
-    "//rst/private:library.bzl",
-    "//rust/private:probe.bzl",
-    "//rust/private:upstream.bzl",
-    "//rust/private:wasm_bindgen.bzl",
-    "//rust/tests/fixtures/native_call:build_script_tests.bzl",
-    "//rust/tests/fixtures/wasm_bindgen:js_parity.bzl",
-    "//sql/private:library.bzl",
-    "//terraform/private:library.bzl",
-    "//thrift/private:codegen.bzl",
-    "//thrift/private:library.bzl",
-    "//tools/coverage:sh_test.bzl"
-  ],
-  "inert": {
-    "kinds": [
-      "config_setting",
-      "constraint_setting",
-      "constraint_value",
-      "filegroup",
-      "genquery",
-      "genrule",
-      "platform",
-      "starlark_doc_extract",
-      "test_suite",
-      "toolchain",
-      "toolchain_type"
-    ],
-    "rule_files": [
-      "//cc/private/toolchain:select.bzl",
-      "//cc/tests:identity_subject.bzl",
-      "//core:failure_test.bzl",
-      "//core:native_test.bzl",
-      "//core/quality:policy.bzl",
-      "//core/quality:policy_subject.bzl",
-      "//core/quality:quality_tool.bzl",
-      "//core/quality/testdata:runner_matrix_tests.bzl",
-      "//core/testing:config_subject.bzl",
-      "//core/testing:defs.bzl",
-      "//deploy/private:deployment.bzl",
-      "//deploy/private:github.bzl",
-      "//erlang/tests:escript_tool_tests.bzl",
-      "//julia/private/runtime:defs.bzl",
-      "//platforms/tests:subject.bzl",
-      "//rust/private/quality:lint_test.bzl",
-      "//tools/ci:foreign_repos.bzl",
-      "//tools/testing/conformance:defs.bzl",
-      "@aspect_rules_js//js/private:js_info_files.bzl",
-      "@aspect_rules_js//npm/private:npm_link_package_store.bzl",
-      "@aspect_rules_js//npm/private:npm_package_store_internal.bzl",
-      "@aspect_rules_ts//ts/private:build_test.bzl",
-      "@bazel_lib//lib:transitions.bzl",
-      "@bazel_lib//lib/private:copy_file.bzl",
-      "@bazel_lib//lib/private:copy_to_bin.bzl",
-      "@bazel_lib//lib/private:diff_test.bzl",
-      "@bazel_lib//lib/private:directory_path.bzl",
-      "@bazel_lib//lib/private:run_binary.bzl",
-      "@bazel_lib//lib/private:write_source_file.bzl",
-      "@bazel_skylib//rules:build_test.bzl",
-      "@bazel_skylib//rules:common_settings.bzl",
-      "@bazel_skylib//rules:diff_test.bzl",
-      "@bazel_skylib//rules:native_binary.bzl",
-      "@bazel_skylib//rules/private:copy_file_private.bzl",
-      "@bazel_skylib//rules/private:write_file_private.bzl",
-      "@rules_cc//cc/toolchains:args.bzl",
-      "@rules_cc//cc/toolchains:args_list.bzl",
-      "@rules_cc//cc/toolchains:feature_set.bzl",
-      "@rules_cc//cc/toolchains:tool.bzl",
-      "@rules_cc//cc/toolchains:tool_map.bzl",
-      "@rules_py//py/private:py_pytest_main.bzl"
-    ]
-  },
-  "languages_without_defs": [
-    "android",
-    "apple",
-    "dotnet"
-  ],
-  "quality": [
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "core",
-      "classes": [
-        "github_workflow"
-      ],
-      "defaults": {
-        "format": [
-          "yamlfmt"
-        ],
-        "lint": [
-          "actionlint",
-          "zizmor"
-        ],
-        "typecheck": [
-          "schema_check"
-        ]
-      },
-      "file_extensions": [
-        ".yaml",
-        ".yml"
-      ],
-      "aspects": {
-        "format": [
-          "real_format_aspect"
-        ],
-        "lint": [
-          "real_lint_aspect"
-        ],
-        "typecheck": [
-          "real_typecheck_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "file_extensions": [
-        ".adoc",
-        ".asc",
-        ".asciidoc"
-      ],
-      "tools": [
-        "asciidoctor"
-      ],
-      "aspects": {
-        "lint": [
-          "real_asciidoctor_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "file_extensions": [
-        ".cjs",
-        ".cts",
-        ".js",
-        ".json",
-        ".jsonc",
-        ".jsx",
-        ".mjs",
-        ".mts",
-        ".ts",
-        ".tsx"
-      ],
-      "tools": [
-        "biome"
-      ],
-      "aspects": {
-        "format": [
-          "real_biome_format_aspect"
-        ],
-        "lint": [
-          "real_biome_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "file_extensions": [
-        ".rest",
-        ".rst"
-      ],
-      "tools": [
-        "docstrfmt"
-      ],
-      "aspects": {
-        "format": [
-          "real_docstrfmt_format_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "file_extensions": [
-        ".adoc",
-        ".asc",
-        ".asciidoc",
-        ".md",
-        ".rest",
-        ".rst"
-      ],
-      "tools": [
-        "vale"
-      ],
-      "aspects": {
-        "lint": [
-          "real_vale_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/cue.bzl",
-      "family": "cue",
-      "classes": [
-        "cue"
-      ],
-      "defaults": {
-        "format": [
-          "cue"
-        ],
-        "lint": [],
-        "typecheck": [
-          "cue"
-        ]
-      },
-      "file_extensions": [
-        ".cue"
-      ],
-      "aspect_file_extensions": [
-        ".cue"
-      ],
-      "aspects": {
-        "format": [
-          "real_cue_format_aspect"
-        ],
-        "typecheck": [
-          "real_cue_typecheck_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/go_module.bzl",
-      "file_extensions": [
-        ".mod"
-      ],
-      "tools": [
-        "modfmt"
-      ],
-      "aspects": {
-        "format": [
-          "real_go_module_format_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/html_template.bzl",
-      "family": "html_template",
-      "classes": [
-        "html_template"
-      ],
-      "defaults": {
-        "format": [
-          "djlint"
-        ],
-        "lint": [
-          "djlint",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".gohtml",
-        ".hbs",
-        ".htm",
-        ".html",
-        ".j2",
-        ".jinja",
-        ".jinja2",
-        ".njk",
-        ".tmpl"
-      ],
-      "aspect_file_extensions": [
-        ".gohtml",
-        ".hbs",
-        ".htm",
-        ".html",
-        ".j2",
-        ".jinja",
-        ".jinja2",
-        ".njk",
-        ".tmpl"
-      ],
-      "aspects": {
-        "format": [
-          "real_html_template_format_aspect"
-        ],
-        "lint": [
-          "real_html_template_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/jsonnet.bzl",
-      "family": "jsonnet",
-      "classes": [
-        "jsonnet"
-      ],
-      "defaults": {
-        "format": [
-          "jsonnetfmt"
-        ],
-        "lint": [
-          "jsonnet_lint",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".jsonnet",
-        ".libsonnet"
-      ],
-      "aspect_file_extensions": [
-        ".jsonnet",
-        ".libsonnet"
-      ],
-      "aspects": {
-        "format": [
-          "real_jsonnet_format_aspect"
-        ],
-        "lint": [
-          "real_jsonnet_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/jupyter.bzl",
-      "file_extensions": [
-        ".ipynb"
-      ],
-      "tools": [
-        "ruff"
-      ],
-      "aspects": {
-        "format": [
-          "real_jupyter_format_aspect"
-        ],
-        "lint": [
-          "real_jupyter_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/jupyter.bzl",
-      "file_extensions": [
-        ".ipynb"
-      ],
-      "tools": [
-        "ty"
-      ],
-      "aspects": {
-        "typecheck": [
-          "real_jupyter_typecheck_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/latex.bzl",
-      "family": "latex",
-      "classes": [
-        "latex"
-      ],
-      "defaults": {
-        "format": [
-          "latexindent"
-        ],
-        "lint": [
-          "chktex",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".sty",
-        ".tex"
-      ],
-      "aspect_file_extensions": [
-        ".cls",
-        ".sty",
-        ".tex"
-      ],
-      "aspects": {
-        "format": [
-          "real_latex_format_aspect"
-        ],
-        "lint": [
-          "real_latex_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/nix.bzl",
-      "family": "nix",
-      "classes": [
-        "nix"
-      ],
-      "defaults": {
-        "format": [
-          "nixfmt"
-        ],
-        "lint": [
-          "deadnix",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".nix"
-      ],
-      "aspect_file_extensions": [
-        ".nix"
-      ],
-      "aspects": {
-        "format": [
-          "real_nix_format_aspect"
-        ],
-        "lint": [
-          "real_nix_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/oci_image.bzl",
-      "family": "oci_image",
-      "classes": [
-        "oci_image"
-      ],
-      "defaults": {
-        "format": [],
-        "lint": [
-          "trivy_image_config"
-        ],
-        "typecheck": [
-          "container_structure_test"
-        ]
-      },
-      "aspect_rule_kinds": [
-        "oci_image_quality"
-      ],
-      "aspects": {
-        "lint": [
-          "real_oci_image_lint_aspect"
-        ],
-        "typecheck": [
-          "real_oci_image_typecheck_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/pkl.bzl",
-      "family": "pkl",
-      "classes": [
-        "pkl"
-      ],
-      "defaults": {
-        "format": [
-          "pkl"
-        ],
-        "lint": [
-          "pkl_lsp",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".pkl"
-      ],
-      "aspect_file_extensions": [
-        ".pkl"
-      ],
-      "aspects": {
-        "format": [
-          "real_pkl_format_aspect"
-        ],
-        "typecheck": [
-          "real_pkl_typecheck_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/pkl.bzl",
-      "file_extensions": [
-        ".pkl"
-      ],
-      "tools": [
-        "pkl_lsp"
-      ],
-      "aspects": {
-        "lint": [
-          "real_pkl_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/shell.bzl",
-      "family": "shell",
-      "classes": [
-        "shell"
-      ],
-      "defaults": {
-        "format": [
-          "shfmt"
-        ],
-        "lint": [
-          "shellcheck",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".bash",
-        ".sh"
-      ],
-      "aspect_file_extensions": [
-        ".bash",
-        ".sh"
-      ],
-      "aspect_rule_kinds": [
-        "sh_binary",
-        "sh_test",
-        "shell_library"
-      ],
-      "aspects": {
-        "format": [
-          "real_shell_format_aspect"
-        ],
-        "lint": [
-          "real_shell_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/text.bzl",
-      "family": "text",
-      "classes": [
-        "text"
-      ],
-      "defaults": {
-        "format": [],
-        "lint": [
-          "keep_sorted",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".txt"
-      ],
-      "aspects": {
-        "lint": [
-          "real_text_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/typst.bzl",
-      "family": "typst",
-      "classes": [
-        "typst"
-      ],
-      "defaults": {
-        "format": [
-          "typstyle"
-        ],
-        "lint": [
-          "tinymist",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".typ"
-      ],
-      "aspect_file_extensions": [
-        ".typ"
-      ],
-      "aspects": {
-        "format": [
-          "real_typst_format_aspect"
-        ],
-        "lint": [
-          "real_typst_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/xml.bzl",
-      "family": "xml",
-      "classes": [
-        "xml"
-      ],
-      "defaults": {
-        "format": [],
-        "lint": [
-          "typos",
-          "xml_check"
-        ],
-        "typecheck": []
-      },
-      "aspect_file_extensions": [
-        ".wsdl",
-        ".xml",
-        ".xsd",
-        ".xsl",
-        ".xslt"
-      ],
-      "aspects": {
-        "lint": [
-          "real_xml_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/yaml.bzl",
-      "family": "yaml",
-      "classes": [
-        "yaml"
-      ],
-      "defaults": {
-        "format": [
-          "yamlfmt"
-        ],
-        "lint": [
-          "yamllint"
-        ],
-        "typecheck": [
-          "schema_check"
-        ]
-      },
-      "file_extensions": [
-        ".yaml",
-        ".yml"
-      ],
-      "aspect_file_extensions": [
-        ".json",
-        ".yaml",
-        ".yml"
-      ],
-      "aspects": {
-        "format": [
-          "real_yaml_format_aspect"
-        ],
-        "lint": [
-          "real_yaml_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "css",
-      "classes": [
-        "css",
-        "less",
-        "scss"
-      ],
-      "defaults": {
-        "format": [
-          "prettier"
-        ],
-        "lint": [
-          "ast_grep",
-          "stylelint",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".css",
-        ".less",
-        ".scss"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/web.bzl",
-      "family": "gherkin",
-      "classes": [
-        "gherkin"
-      ],
-      "aspect_file_extensions": [
-        ".feature"
-      ],
-      "aspects": {
-        "lint": [
-          "real_js_gplint_lint_aspect"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "go_module",
-      "classes": [
-        "go_module"
-      ],
-      "defaults": {
-        "format": [
-          "modfmt"
-        ],
-        "lint": [
-          "typos"
-        ],
-        "typecheck": []
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "graphql",
-      "classes": [
-        "graphql"
-      ],
-      "defaults": {
-        "format": [
-          "prettier"
-        ],
-        "lint": [
-          "graphql_eslint",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".gql",
-        ".graphql"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "html",
-      "classes": [
-        "html"
-      ],
-      "defaults": {
-        "format": [
-          "prettier"
-        ],
-        "lint": [
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".htm",
-        ".html"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "json",
-      "classes": [
-        "json",
-        "json5",
-        "jsonc"
-      ],
-      "defaults": {
-        "format": [
-          "biome"
-        ],
-        "lint": [
-          "biome"
-        ],
-        "typecheck": [
-          "schema_check"
-        ]
-      },
-      "file_extensions": [
-        ".json"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "jupyter",
-      "classes": [
-        "jupyter"
-      ],
-      "defaults": {
-        "format": [
-          "ruff"
-        ],
-        "lint": [
-          "notebook_outputs",
-          "ruff"
-        ],
-        "typecheck": [
-          "ty"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "markdown",
-      "classes": [
-        "markdown"
-      ],
-      "defaults": {
-        "format": [
-          "prettier"
-        ],
-        "lint": [
-          "lychee",
-          "markdown_check",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".md"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "objc",
-      "classes": [
-        "objc",
-        "objcpp"
-      ],
-      "defaults": {
-        "format": [
-          "clang_format"
-        ],
-        "lint": [
-          "typos"
-        ],
-        "typecheck": [
-          "clang_syntax"
-        ]
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "rst",
-      "classes": [
-        "rst"
-      ],
-      "defaults": {
-        "format": [
-          "docstrfmt"
-        ],
-        "lint": [
-          "lychee",
-          "typos",
-          "vale"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".rst"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "starlark",
-      "classes": [
-        "starlark"
-      ],
-      "defaults": {
-        "format": [
-          "buildifier"
-        ],
-        "lint": [
-          "buildifier",
-          "typos"
-        ],
-        "typecheck": []
-      },
-      "file_extensions": [
-        ".bazel",
-        ".bzl",
-        ".star"
-      ],
-      "file_names": [
-        "BUILD",
-        "WORKSPACE"
-      ]
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
-      "family": "toml",
-      "classes": [
-        "toml"
-      ],
-      "defaults": {
-        "format": [
-          "tombi"
-        ],
-        "lint": [
-          "tombi",
-          "typos"
-        ],
-        "typecheck": [
-          "schema_check"
-        ]
-      },
-      "file_extensions": [
-        ".toml"
-      ]
-    }
-  ],
-  "docs": [
-    {
-      "bzl": "tools/docs:aspect.bzl",
-      "aspects": [
-        "real_docs_aspect"
-      ]
-    }
-  ]
+	"attr_aspects": {
+		"bundle": ["aspect_hints"],
+		"follows_crate": ["crate"]
+	},
+	"inert": {
+		"kinds": [
+			"config_setting",
+			"constraint_setting",
+			"constraint_value",
+			"filegroup",
+			"genquery",
+			"genrule",
+			"platform",
+			"starlark_doc_extract",
+			"test_suite",
+			"toolchain",
+			"toolchain_type"
+		],
+		"rule_files": [
+			"//cc/private/toolchain:select.bzl",
+			"//cc/tests:identity_subject.bzl",
+			"//core:failure_test.bzl",
+			"//core:native_test.bzl",
+			"//core/quality:policy.bzl",
+			"//core/quality:policy_subject.bzl",
+			"//core/quality:quality_tool.bzl",
+			"//core/quality/testdata:runner_matrix_tests.bzl",
+			"//core/testing:config_subject.bzl",
+			"//core/testing:defs.bzl",
+			"//deploy/private:deployment.bzl",
+			"//deploy/private:github.bzl",
+			"//erlang/tests:escript_tool_tests.bzl",
+			"//julia/private/runtime:defs.bzl",
+			"//platforms/tests:subject.bzl",
+			"//rust/private/quality:lint_test.bzl",
+			"//tools/api:bzl_srcs.bzl",
+			"//tools/ci:foreign_repos.bzl",
+			"//tools/testing:analysis_srcs.bzl",
+			"//tools/testing/conformance:defs.bzl",
+			"@aspect_rules_js//js/private:js_info_files.bzl",
+			"@aspect_rules_js//npm/private:npm_link_package_store.bzl",
+			"@aspect_rules_js//npm/private:npm_package_store_internal.bzl",
+			"@aspect_rules_ts//ts/private:build_test.bzl",
+			"@bazel_lib//lib:transitions.bzl",
+			"@bazel_lib//lib/private:copy_file.bzl",
+			"@bazel_lib//lib/private:copy_to_bin.bzl",
+			"@bazel_lib//lib/private:diff_test.bzl",
+			"@bazel_lib//lib/private:directory_path.bzl",
+			"@bazel_lib//lib/private:run_binary.bzl",
+			"@bazel_lib//lib/private:write_source_file.bzl",
+			"@bazel_skylib//rules:build_test.bzl",
+			"@bazel_skylib//rules:common_settings.bzl",
+			"@bazel_skylib//rules:diff_test.bzl",
+			"@bazel_skylib//rules:native_binary.bzl",
+			"@bazel_skylib//rules/private:copy_file_private.bzl",
+			"@bazel_skylib//rules/private:write_file_private.bzl",
+			"@rules_cc//cc/toolchains:args.bzl",
+			"@rules_cc//cc/toolchains:args_list.bzl",
+			"@rules_cc//cc/toolchains:feature_set.bzl",
+			"@rules_cc//cc/toolchains:tool.bzl",
+			"@rules_cc//cc/toolchains:tool_map.bzl",
+			"@rules_py//py/private:py_pytest_main.bzl"
+		]
+	},
+	"quality": [
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "core",
+			"classes": ["github_workflow"],
+			"file_extensions": [".yaml", ".yml"]
+		},
+		{
+			"bzl": "core/quality:families/cue.bzl",
+			"family": "cue",
+			"classes": ["cue"],
+			"no_linter": "cue vet reports what CUE itself can find, and runs as the typecheck. There is no separate linter for CUE.",
+			"file_extensions": [".cue"]
+		},
+		{
+			"bzl": "core/quality:families/html_template.bzl",
+			"family": "html_template",
+			"classes": ["html_template"],
+			"file_extensions": [
+				".gohtml",
+				".hbs",
+				".htm",
+				".html",
+				".j2",
+				".jinja",
+				".jinja2",
+				".njk",
+				".tmpl"
+			]
+		},
+		{
+			"bzl": "core/quality:families/jsonnet.bzl",
+			"family": "jsonnet",
+			"classes": ["jsonnet"],
+			"file_extensions": [".jsonnet", ".libsonnet"]
+		},
+		{
+			"bzl": "core/quality:families/latex.bzl",
+			"family": "latex",
+			"classes": ["latex"],
+			"file_extensions": [".cls", ".sty", ".tex"]
+		},
+		{
+			"bzl": "core/quality:families/nix.bzl",
+			"family": "nix",
+			"classes": ["nix"],
+			"file_extensions": [".nix"]
+		},
+		{
+			"bzl": "core/quality:families/oci_image.bzl",
+			"family": "oci_image",
+			"classes": ["oci_image"],
+			"rules": ["oci_image", "oci_image_from_binary"]
+		},
+		{
+			"bzl": "core/quality:families/pkl.bzl",
+			"family": "pkl",
+			"classes": ["pkl"],
+			"file_extensions": [".pkl"]
+		},
+		{
+			"bzl": "core/quality:families/shell.bzl",
+			"family": "shell",
+			"classes": ["shell"],
+			"file_extensions": [".bash", ".sh"]
+		},
+		{
+			"bzl": "core/quality:families/text.bzl",
+			"family": "text",
+			"classes": ["text"],
+			"file_extensions": [".txt"]
+		},
+		{
+			"bzl": "core/quality:families/typst.bzl",
+			"family": "typst",
+			"classes": ["typst"],
+			"file_extensions": [".typ"]
+		},
+		{
+			"bzl": "core/quality:families/xml.bzl",
+			"family": "xml",
+			"classes": ["xml"],
+			"file_extensions": [
+				".csproj",
+				".fsproj",
+				".wsdl",
+				".xml",
+				".xsd",
+				".xsl",
+				".xslt"
+			]
+		},
+		{
+			"bzl": "core/quality:families/yaml.bzl",
+			"family": "yaml",
+			"classes": ["yaml"],
+			"file_extensions": [".yaml", ".yml"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "css",
+			"classes": ["css", "less", "scss"],
+			"file_extensions": [".css", ".less", ".scss"]
+		},
+		{
+			"bzl": "core/quality:families/web.bzl",
+			"family": "gherkin",
+			"classes": ["gherkin"],
+			"file_extensions": [".feature"]
+		},
+		{
+			"bzl": "core/quality:families/go_module.bzl",
+			"family": "go_module",
+			"classes": ["go_module"],
+			"no_linter": "modfmt reports a go.mod that does not parse. go mod tidy and go mod verify need the downloaded modules, so they cannot run as an offline check."
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "graphql",
+			"classes": ["graphql"],
+			"file_extensions": [".gql", ".graphql"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "html",
+			"classes": ["html"],
+			"file_extensions": [".htm", ".html"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "json",
+			"classes": ["json", "json5", "jsonc"],
+			"file_extensions": [".json"]
+		},
+		{
+			"bzl": "core/quality:families/jupyter.bzl",
+			"family": "jupyter",
+			"classes": ["jupyter"],
+			"file_extensions": [".ipynb"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "markdown",
+			"classes": ["markdown"],
+			"file_extensions": [".md"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "objc",
+			"classes": ["objc", "objcpp"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "rst",
+			"classes": ["rst"],
+			"file_extensions": [".rst"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "starlark",
+			"classes": ["starlark"],
+			"file_extensions": [".bazel", ".bzl", ".star"],
+			"file_names": ["BUILD", "WORKSPACE"]
+		},
+		{
+			"bzl": "core/quality:families/core.bzl",
+			"family": "toml",
+			"classes": ["toml"],
+			"file_extensions": [".toml"]
+		}
+	],
+	"docs": [
+		{
+			"bzl": "tools/docs:aspect.bzl",
+			"aspects": ["real_docs_aspect"]
+		}
+	]
 }

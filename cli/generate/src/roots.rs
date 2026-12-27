@@ -19,6 +19,10 @@ const BLOCK_BEGIN: &str = "# dx:begin";
 
 const BLOCK_END: &str = "# dx:end";
 
+const GO_LINTERS: [&str; 3] = ["errcheck", "govet", "staticcheck"];
+
+const GO_MOD: &str = "go.mod";
+
 const MANIFEST: &str = "pyproject.toml";
 
 const UNLISTABLE: &str = "\"'\\,#%:`";
@@ -49,6 +53,12 @@ pub fn is_clippy_name(name: &str) -> bool {
 #[must_use]
 pub fn is_config_name(name: &str) -> bool {
     name == MANIFEST || root_config_names().any(|own| own == name)
+}
+
+#[inline]
+#[must_use]
+pub fn is_listed_name(name: &str) -> bool {
+    name == GO_MOD || is_config_name(name)
 }
 
 #[inline]
@@ -179,7 +189,10 @@ impl Roots {
             listed.extend(
                 self.owned
                     .iter()
-                    .filter(|path| nested_in(config, path))
+                    .filter(|path| {
+                        nested_in(config, path)
+                            || (GO_LINTERS.contains(&config.id) && base_name(path) == GO_MOD)
+                    })
                     .cloned(),
             );
         }
@@ -295,8 +308,11 @@ fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncE
     if unread.is_empty() {
         return Ok(None);
     }
+    let Some(entries) = path_io::if_exists(fs::read_dir(root)).map_err(io_error(root))? else {
+        return Ok(None);
+    };
     let mut found = None;
-    for entry in fs::read_dir(root).map_err(io_error(root))? {
+    for entry in entries {
         let entry = entry.map_err(io_error(root))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if unread.iter().any(|pattern| {
@@ -310,6 +326,10 @@ fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncE
         }
     }
     Ok(found)
+}
+
+fn base_name(path: &str) -> &str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
 fn is_clippy(config: &ToolConfig) -> bool {
@@ -410,6 +430,6 @@ impl<'text> Block<'text> {
 pub(crate) fn planned_configs(planned: &BTreeMap<String, String>) -> impl Iterator<Item = String> {
     planned
         .keys()
-        .filter(|path| path.rsplit('/').next().is_some_and(is_config_name))
+        .filter(|path| path.rsplit('/').next().is_some_and(is_listed_name))
         .cloned()
 }

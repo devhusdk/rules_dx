@@ -2,25 +2,12 @@
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
-load(":curated_defaults.bzl", "CORE_DEFAULTS", "CURATED_DEFAULTS", "LANG_JSON_DEFAULTS")
-load(":tool_config_docs.bzl", "default_tools_table", "tool_config_table")
-load(":tool_defs.bzl", "is_canonical_token")
+load(":curated_defaults.bzl", "CURATED_DEFAULTS", "NO_LINTER", "default_tools", "off_rows")
+load(":tool_config_docs.bzl", "default_tools_table", "off_tools_list", "tool_config_table")
+load(":tool_defs.bzl", "NO_MARKERS", "row", "tool")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//core/quality/tests"])
-
-_OPT_IN = "opt-in family with no curated defaults"
-
-LINT_DEBT = {
-    "cue": "cue vet is the typecheck; the pinned cue binary has no linter",
-    "gherkin": _OPT_IN,
-    "go_module": "modfmt formats go.mod; no go.mod linter is pinned",
-    "html": "no plain HTML linter is pinned",
-    "objc": "clang_tidy is opt-in for Objective-C",
-    "php": _OPT_IN,
-    "ruby": _OPT_IN,
-    "sql": _OPT_IN,
-}
 
 def _families():
     found = {family: True for family in CURATED_DEFAULTS}
@@ -30,7 +17,7 @@ def _families():
                 found[REAL_CLASS_TO_FAMILY[class_id]] = True
     return sorted(found.keys())
 
-def _lint_debt():
+def _without_linter():
     """Returns the families with no default linter besides typos."""
     return [
         family
@@ -38,19 +25,25 @@ def _lint_debt():
         if not [tool for tool in CURATED_DEFAULTS.get(family, {"lint": []})["lint"] if tool != "typos"]
     ]
 
-def _curated_schema_error():
-    """Validates the curated-defaults schema."""
-    for family in CURATED_DEFAULTS:
-        if not is_canonical_token(family):
-            return "curated defaults: non-canonical family '" + str(family) + "'"
-        entry = CURATED_DEFAULTS[family]
-        if sorted(entry.keys()) != ["format", "lint", "typecheck"]:
-            return "curated defaults: family '" + family + "' must carry exactly format/lint/typecheck"
-        for capability in entry:
-            for tool in entry[capability]:
-                if not is_canonical_token(tool):
-                    return "curated defaults: non-canonical tool '" + str(tool) + "' for family '" + family + "'"
-    return ""
+def _formatter(id, **off):
+    return tool(
+        id = id,
+        suppressions = NO_MARKERS,
+        adapters = {"format": ["c", "toml"], "lint": ["toml"]},
+        support = [
+            row(capability = "format", classes = ["c"], family = "cc", fix = "supported"),
+            row(capability = "format", classes = ["toml"], family = "toml", fix = "supported", **off),
+            row(capability = "lint", classes = ["toml"], family = "toml", fix = "check_only"),
+        ],
+    )
+
+def _off_without_collision(tools):
+    """Returns the tool, capability and family of each row that is off without the tool it collides with."""
+    return [
+        (record["tool"], record["capability"], record["family"])
+        for record in off_rows(tools)
+        if "collides_with" not in record
+    ]
 
 def curated_defaults_unit_tests(name):
     starlark_test(
@@ -58,24 +51,38 @@ def curated_defaults_unit_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "every family's default lint holds more than typos, or is lint debt",
-                [family for family in _lint_debt() if family not in LINT_DEBT],
-                [],
+                "each family with no default linter besides typos, and no other, says why in no_linter",
+                _without_linter(),
+                sorted(NO_LINTER),
             ),
             expect_equal(
-                "every lint debt entry is still needed",
-                [family for family in LINT_DEBT if family not in _lint_debt()],
-                [],
+                "a tool runs by default for every class it has an adapter for, except where a row says why it is off",
+                default_tools(
+                    [_formatter("a"), _formatter("b", collides_with = "a"), _formatter("d", off = "It is broken.")],
+                    {"c": "cc", "go": "go", "toml": "toml"},
+                ),
+                {
+                    "cc": {"format": ["a", "b", "d"], "lint": [], "typecheck": []},
+                    "toml": {"format": ["a"], "lint": ["a", "b", "d"], "typecheck": []},
+                },
             ),
             expect_equal(
-                "curated manifest schema validates",
-                _curated_schema_error(),
-                "",
+                "a tool that is off without a tool it collides with is found",
+                _off_without_collision([_formatter("a"), _formatter("b", collides_with = "a"), _formatter("d", off = "It is broken.")]),
+                [("d", "format", "toml")],
             ),
             expect_equal(
-                "lang.json curated rows and the core rows do not overlap",
-                [family for family in LANG_JSON_DEFAULTS if family in CORE_DEFAULTS],
-                [],
+                "every tool runs by default or names the tool it collides with, except the one with an open problem",
+                _off_without_collision(TOOLS),
+                [("prettier", "format", "markdown")],
+            ),
+            expect_equal(
+                "the list of tools that are off names the family, the capability and the reason",
+                off_tools_list([_formatter("a"), _formatter("b", collides_with = "a"), _formatter("d", off = "It is broken.")]),
+                [
+                    "- `b`, format of `toml`: `a` writes the same files.",
+                    "- `d`, format of `toml`: It is broken.",
+                ],
             ),
             expect_equal(
                 "the config table lists only files dx reads and copies dx can write",
@@ -100,7 +107,7 @@ def curated_defaults_unit_tests(name):
             expect_equal(
                 "the default tools table names each tool",
                 [row for row in default_tools_table() if row.startswith("| `core` ")],
-                ["| `core` | `yamlfmt` | `actionlint`, `zizmor` | `schema_check` |"],
+                ["| `core` | `yamlfmt` | `actionlint`, `ast_grep`, `typos`, `zizmor` | `schema_check` |"],
             ),
         ],
     )

@@ -6,7 +6,15 @@ import { fileURLToPath } from "node:url";
 const PLUGINS = {
 	"prettier-plugin-astro": [".astro"],
 	"prettier-plugin-svelte": [".svelte"],
-	"@prettier/plugin-xml": [".xml", ".xsd", ".xsl", ".xslt", ".wsdl"],
+	"@prettier/plugin-xml": [
+		".csproj",
+		".fsproj",
+		".wsdl",
+		".xml",
+		".xsd",
+		".xsl",
+		".xslt",
+	],
 	"prettier-plugin-gherkin": [".feature"],
 	"@prettier/plugin-php": [".php"],
 };

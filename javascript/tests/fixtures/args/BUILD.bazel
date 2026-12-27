@@ -1,10 +1,7 @@
 load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_test(
     name = "args_test",

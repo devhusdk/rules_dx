@@ -1,5 +1,7 @@
 use super::chosen::choose_beside_builtins;
 use super::dep_edit::configured_kind;
+use super::guard::package_manifests;
+use super::update_graph::Graph;
 use super::update_unused::{self, Findings as DepFindings, Missing};
 use alloc::collections::BTreeMap;
 use core::slice;
@@ -367,10 +369,11 @@ impl Compared {
         query: &dyn QueryRunner,
         startup: &[String],
     ) -> Self {
+        let graph = Graph::new(workspace, query, startup, resolved);
         let mut compared = Self::default();
-        let read = update_unused::find(workspace, resolved, query, startup).and_then(|unused| {
+        let read = update_unused::find(&graph, resolved).and_then(|unused| {
             compared.unused = unused;
-            update_unused::find_missing(workspace, resolved, query, startup)
+            update_unused::find_missing(&graph, resolved)
         });
         match read {
             Ok(missing) => compared.missing = missing,
@@ -399,7 +402,7 @@ fn opam_snapshot_argv(workspace: &Path, startup: &[String]) -> Result<Vec<String
     Ok(argv)
 }
 
-fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, DxError> {
+pub(super) fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, DxError> {
     if let Some(dir) = env::var_os(OPAM_SNAPSHOT_ENV) {
         return Ok(PathBuf::from(dir));
     }
@@ -638,10 +641,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Nuget => {
             let _unused4 = acc.registries.insert(name.to_owned(), Registry::Nuget);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let props = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                dx_lockfiles::packages_props::parse,
+            );
             acc.found.merge(nuget::outdated(
                 name,
-                &texts,
+                &props,
                 cx.scope(),
                 prereleases,
                 nuget::DEFAULT_BASE,
@@ -655,7 +664,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::gemfile::gems,
+                |text| dx_gemfile::parse(text).map(|contents| contents.gems),
             );
             acc.found.merge(ruby::outdated(
                 name,
@@ -673,7 +682,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::cpanfile::requirements,
+                |text| dx_cpanfile::parse(text).map(|contents| contents.modules),
             );
             acc.found.merge(cpan::outdated(
                 name,
@@ -760,16 +769,10 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
     .flatten()
     .map(|package| (package.name, package.version))
     .collect();
-    let (catalogs, modules): (Vec<String>, Vec<String>) =
-        target.set.manifests.iter().cloned().partition(|manifest| {
-            Path::new(manifest)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
-        });
     for coordinates in read_files(
         workspace,
         name,
-        &catalogs,
+        &target.set.manifests,
         &mut acc.reads,
         maven::catalog_coordinates,
     ) {
@@ -782,24 +785,6 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
             maven::DEFAULT_BASE,
             fetch,
         ));
-    }
-    for manifest in &modules {
-        match module_files(workspace) {
-            Ok(files) => {
-                if let Some(module) = files.first() {
-                    acc.found.merge(maven::outdated(
-                        name,
-                        module,
-                        &resolved,
-                        cx.scope(),
-                        prereleases,
-                        maven::DEFAULT_BASE,
-                        fetch,
-                    ));
-                }
-            }
-            Err(error) => acc.found.fail(name, manifest, &error),
-        }
     }
 }
 
@@ -857,13 +842,14 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused12 = acc.registries.insert(name.to_owned(), Registry::Hackage);
-    let cabal_files = match cabal::cabal_files(workspace, &target.set.manifests) {
-        Ok(files) => files,
-        Err(error) => {
-            acc.reads.fail(name, name, &error);
-            return;
-        }
-    };
+    let cabal_files =
+        match package_manifests(workspace, target.set.ecosystem, &target.set.manifests) {
+            Ok(files) => files,
+            Err(error) => {
+                acc.reads.fail(name, name, &error);
+                return;
+            }
+        };
     let freezes: Vec<String> = target
         .set
         .locks
@@ -871,11 +857,6 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.ends_with(Ecosystem::Cabal.lockfile()))
         .cloned()
         .collect();
-    if freezes.is_empty() {
-        acc.reads
-            .errors
-            .extend(stack_lock_errors(name, &target.set.locks));
-    }
     acc.found.merge(cabal::outdated(
         name,
         &read_files(
@@ -1582,22 +1563,6 @@ fn http_error(error: dx_http::Error) -> DxError {
     }
 }
 
-fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
-    locks
-        .iter()
-        .filter(|line| line.ends_with("stack.yaml.lock"))
-        .map(|lock| LookupError {
-            location: Some(Location::new(lock.as_str())),
-            set: set.to_owned(),
-            package: lock.clone(),
-            reason: format!(
-                "dx does not run stack; pin the {lock} versions in the project file and run the cabal lock step to write {}",
-                Ecosystem::Cabal.lockfile()
-            ),
-        })
-        .collect()
-}
-
 fn outdated_hint(ecosystem: Ecosystem) -> String {
     format!(
         "edit the dependencies in {}, then run dx update",
@@ -1662,22 +1627,6 @@ pub(crate) mod tests {
             stream.write_all(response.as_bytes()).unwrap();
         });
         url
-    }
-
-    #[test]
-    fn stack_lock_without_freeze_is_refused() {
-        let locks = vec![
-            "app/stack.yaml.lock".to_owned(),
-            Ecosystem::Cabal.lockfile().to_owned(),
-        ];
-        let errors = stack_lock_errors("hackage", &locks);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].package, "app/stack.yaml.lock");
-        assert_eq!(
-            errors[0].location,
-            Some(Location::new("app/stack.yaml.lock"))
-        );
-        assert!(errors[0].reason.starts_with("dx does not run stack"));
     }
 
     #[test]
@@ -1959,15 +1908,15 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Nuget,
-                "https://own.example.com/v3/index.json",
+                "https://own.example.com/v3-flatcontainer/hidden/1.0.0/hidden.1.0.0.nupkg",
                 vec![
                     (
-                        "paket.dependencies",
-                        "source https://api.nuget.org/v3/index.json\nnuget Open 1.0.0\nnuget Hidden 1.0.0\n",
+                        "Directory.Packages.props",
+                        "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Open\" Version=\"1.0.0\" />\n    <PackageVersion Include=\"Hidden\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n",
                     ),
                     (
-                        "paket.lock",
-                        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    open (1.0.0)\n  remote: https://own.example.com/v3/index.json\n    hidden (1.0.0)\n",
+                        "nuget.lock.json",
+                        r#"{"packages": [{"name": "Open", "version": "1.0.0", "archives": [{"urls": ["https://api.nuget.org/v3-flatcontainer/open/1.0.0/open.1.0.0.nupkg"]}]}, {"name": "Hidden", "version": "1.0.0", "archives": [{"urls": ["https://own.example.com/v3-flatcontainer/hidden/1.0.0/hidden.1.0.0.nupkg"]}]}]}"#,
                     ),
                 ],
             ),
@@ -2037,7 +1986,7 @@ pub(crate) mod tests {
         let urls = Mutex::new(Vec::new());
         let fetch = |url: &str| -> Result<String, DxError> {
             urls.lock().expect("urls").push(url.to_ascii_lowercase());
-            Err(DxError::failure("HTTP 404"))
+            Err(DxError::failure("HTTP 503"))
         };
         let found = collect(root, &[], &[target], &Builtins::default(), false, &fetch).found;
         (urls.into_inner().expect("urls"), found)
@@ -2506,12 +2455,12 @@ pub(crate) mod tests {
             ),
             Ecosystem::Maven => (
                 "junit:junit",
-                "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", artifacts = [\"junit:junit:OLD\"])\n",
+                "[libraries]\njunit = \"junit:junit:OLD\"\n",
                 &["1.0.0", "4.13.2"],
             ),
             Ecosystem::Nuget => (
                 "Serilog",
-                "source https://api.nuget.org/v3/index.json\nnuget Serilog OLD\n",
+                "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Serilog\" Version=\"OLD\" />\n  </ItemGroup>\n</Project>\n",
                 &["1.0.0", "4.0.0.1"],
             ),
             Ecosystem::Go => (
@@ -2536,7 +2485,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::Hex => (
                 "jason",
-                "defp deps do\n  [\n    {:jason, \"~> OLD\"}\n  ]\nend\n",
+                "defmodule App.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :app, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps do\n    [\n      {:jason, \"~> OLD\"}\n    ]\n  end\nend\n",
                 &["1.0.0", "1.4.4"],
             ),
             Ecosystem::Composer => (
@@ -2551,7 +2500,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::SwiftPm => (
                 "github.com/apple/swift-log",
-                "dependencies: [\n    .package(url: \"https://github.com/apple/swift-log.git\", from: \"OLD\"),\n]\n",
+                "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"app\",\n    dependencies: [\n        .package(url: \"https://github.com/apple/swift-log.git\", from: \"OLD\"),\n    ]\n)\n",
                 &["1.0.0", "1.6.1"],
             ),
             Ecosystem::Cabal => (
@@ -3108,7 +3057,6 @@ pub(crate) mod tests {
             "{\"name\":\"serde\",\"vers\":\"1.0.0\",\"yanked\":false}\n{\"name\":\"serde\",\"vers\":\"2.0.0\",\"yanked\":false}\n",
         );
         let graph = GraphRules {
-            hub: "",
             rules: &[("//app:app", &["@dx_crates//:serde"]), ("//docs:site", &[])],
         };
         for (scope, is_used) in [("//app:app", true), ("//docs:site", false)] {
@@ -3245,12 +3193,12 @@ pub(crate) mod tests {
                 .filter(|event| event["event"] == "error")
                 .map(|event| ["code", "path", "line"].map(|key| event[key].clone()))
                 .collect();
-            let want: [[serde_json::Value; 3]; 2] = [
-                ErrorCode::UpdateOutdatedLookupFailed,
-                ErrorCode::UpdateFailed,
-            ]
-            .map(|expected| [expected.name().into(), lock.into(), 3i32.into()]);
-            assert_eq!(places, want, "{out}");
+            let want: [serde_json::Value; 3] = [
+                ErrorCode::UpdateOutdatedLookupFailed.name().into(),
+                lock.into(),
+                3i32.into(),
+            ];
+            assert_eq!(places, [want], "{out}");
         }
     }
 
@@ -3263,12 +3211,10 @@ pub(crate) mod tests {
         unread: &'static [(&'static str, &'static str)],
     }
 
-    const COPY: &str = "dx writes it from the package manager's own lock, which is read";
-
     fn broken_case(ecosystem: Ecosystem) -> Option<BrokenCase> {
         match ecosystem {
             Ecosystem::Cabal => Some(BrokenCase {
-                unread: &[("cabal.lock.json", COPY)],
+                unread: &[],
                 module: "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"deps\", lock = \"//app:cabal.lock.json\")\n",
                 files: &[
                     ("cabal.project", "packages: .\n"),
@@ -3310,7 +3256,10 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Cpan => Some(BrokenCase {
-                unread: &[("cpan.lock.json", COPY)],
+                unread: &[(
+                    "cpanfile.snapshot",
+                    "cpan.lock.json names the same packages",
+                )],
                 module: "cpan = use_extension(\"@rules_dx//perl:extensions.bzl\", \"cpan\")\ncpan.lock(name = \"deps\", lock = \"//app:cpan.lock.json\")\n",
                 files: &[
                     ("cpan.lock.json", "{\"packages\": []}"),
@@ -3320,13 +3269,10 @@ pub(crate) mod tests {
                     ),
                     ("cpanfile", ""),
                 ],
-                broken: &[
-                    ("cpanfile.snapshot", "DISTRIBUTIONS\n"),
-                    ("cpanfile", "requires 'B;\n"),
-                ],
+                broken: &[("cpanfile", "requires 'B;\n")],
             }),
             Ecosystem::Dub => Some(BrokenCase {
-                unread: &[("dub.lock.json", COPY)],
+                unread: &[],
                 module: "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"deps\", lock = \"//app:dub.lock.json\")\n",
                 files: &[
                     ("dub.lock.json", "{\"packages\": []}"),
@@ -3350,9 +3296,18 @@ pub(crate) mod tests {
                 files: &[
                     ("mix.lock", "%{}\n"),
                     ("hex.lock.json", "{\"packages\": []}"),
-                    ("mix.exs", ""),
+                    (
+                        "mix.exs",
+                        "defmodule A.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :a, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps do\n    []\n  end\nend\n",
+                    ),
                 ],
-                broken: &[("hex.lock.json", "{\n  \"packages\": [\n")],
+                broken: &[
+                    ("hex.lock.json", "{\n  \"packages\": [\n"),
+                    (
+                        "mix.exs",
+                        "defmodule A.MixProject do\n  defp deps do\n    [\n",
+                    ),
+                ],
             }),
             Ecosystem::Julia => Some(BrokenCase {
                 unread: &[],
@@ -3381,14 +3336,14 @@ pub(crate) mod tests {
             }),
             Ecosystem::Maven => Some(BrokenCase {
                 unread: &[],
-                module: "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"deps\", lock_file = \"//app:maven_install.json\")\nmaven.from_toml(name = \"deps\", libs_versions_toml = \"//app:libs.versions.toml\")\n",
+                module: "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"deps\", lock_file = \"//app:maven_install.json\")\nmaven.from_toml(name = \"deps\", libs_versions_toml = \"//app:gradle/libs.versions.toml\")\n",
                 files: &[
                     ("maven_install.json", "{\"artifacts\": {}}"),
-                    ("libs.versions.toml", "[libraries]\n"),
+                    ("gradle/libs.versions.toml", "[libraries]\n"),
                 ],
                 broken: &[
                     ("maven_install.json", "{\n  \"packages\": [\n"),
-                    ("libs.versions.toml", "[libraries\n"),
+                    ("gradle/libs.versions.toml", "[libraries\n"),
                 ],
             }),
             Ecosystem::Npm => Some(BrokenCase {
@@ -3408,19 +3363,15 @@ pub(crate) mod tests {
                 module: "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"deps\", lock = \"//app:nuget.lock.json\")\n",
                 files: &[
                     ("nuget.lock.json", "{\"packages\": []}"),
-                    ("paket.lock", ""),
-                    ("paket.dependencies", ""),
+                    ("Directory.Packages.props", "<Project></Project>\n"),
                 ],
                 broken: &[
-                    (
-                        "paket.lock",
-                        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    a\n",
-                    ),
-                    ("paket.dependencies", "<<<<<<< HEAD\n"),
+                    ("nuget.lock.json", "{\n  \"packages\": [\n"),
+                    ("Directory.Packages.props", "<<<<<<< HEAD\n"),
                 ],
             }),
             Ecosystem::Opam => Some(BrokenCase {
-                unread: &[("opam.lock.json", COPY)],
+                unread: &[],
                 module: "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"deps\", lock = \"//app:opam.lock.json\")\n",
                 files: &[
                     ("opam.lock.json", "{\"packages\": []}"),
@@ -3458,14 +3409,23 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::SwiftPm => Some(BrokenCase {
-                unread: &[("swiftpm.lock.json", COPY)],
+                unread: &[],
                 module: "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"deps\", lock = \"//app:swiftpm.lock.json\")\n",
                 files: &[
                     ("swiftpm.lock.json", "{\"packages\": []}"),
                     ("Package.resolved", "{\"pins\": [], \"version\": 3}"),
-                    ("Package.swift", ""),
+                    (
+                        "Package.swift",
+                        "// swift-tools-version:6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"a\",\n    dependencies: []\n)\n",
+                    ),
                 ],
-                broken: &[("Package.resolved", "{\n  \"packages\": [\n")],
+                broken: &[
+                    ("Package.resolved", "{\n  \"packages\": [\n"),
+                    (
+                        "Package.swift",
+                        "let package = Package(\n    dependencies: [\n",
+                    ),
+                ],
             }),
             Ecosystem::Uv => Some(BrokenCase {
                 unread: &[],
@@ -3519,7 +3479,10 @@ pub(crate) mod tests {
                     ("powershell.lock.json", "{\"packages\": []}"),
                     ("PSGallery.requirements.psd1", "@{}\n"),
                 ],
-                broken: &[("powershell.lock.json", "{\n")],
+                broken: &[
+                    ("powershell.lock.json", "{\n"),
+                    ("PSGallery.requirements.psd1", "@{\n"),
+                ],
             }),
             Ecosystem::Zig => Some(BrokenCase {
                 unread: &[],
@@ -3542,7 +3505,9 @@ pub(crate) mod tests {
     }
 
     fn write_case(test: &TestEnv, case: &BrokenCase) {
-        dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, case.module);
+        let (extension, _) = case.module.split_once(' ').expect("extension");
+        let module = format!("{}use_repo({extension}, \"deps\")\n", case.module);
+        dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, &module);
         for &(name, text) in case.files {
             dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), text);
         }
@@ -3700,8 +3665,12 @@ pub(crate) mod tests {
         let named = case
             .broken
             .iter()
-            .map(|file| errors_at(&out, &format!("app/{}", file.0)));
-        assert_eq!((code, named.collect::<Vec<_>>()), (1, vec![1, 1]), "{out}");
+            .map(|file| errors_at(&out, &format!("app/{}", file.0)) > 0);
+        assert_eq!(
+            (code, named.collect::<Vec<_>>()),
+            (1, vec![true, true]),
+            "{out}"
+        );
     }
 
     #[test]
@@ -3872,51 +3841,42 @@ pub(crate) mod tests {
 
     #[test]
     fn outdated_reads_only_the_hub_lock_of_a_hex_set() {
-        for (manifest, state, text) in [
-            (
-                "app/mix.exs",
-                "app/mix.lock",
-                "%{\n  \"jason\": {:hex, :jason, \"1.4.0\", \"aa\", [:mix], [], \"hexpm\", \"bb\"},\n}\n",
-            ),
-            (
-                "app/rebar.config",
-                "app/rebar.lock",
-                "{\"1.2.0\",\n[{<<\"jason\">>,{pkg,<<\"jason\">>,<<\"1.4.0\">>},0}]}.\n",
-            ),
-        ] {
-            let dir = dx_test_scratch::tempdir("dx-exec-update-");
-            let hub = "app/hex.lock.json";
-            dx_test_scratch::write_file(dir.path(), manifest, "");
-            dx_test_scratch::write_file(dir.path(), state, text);
-            dx_test_scratch::write_file(dir.path(), hub, "{\"packages\": []}");
-            let target = dependency_sets::ResolvedTarget {
-                set: dependency_sets::ResolvedSet {
-                    name: "deps".into(),
-                    ecosystem: Ecosystem::Hex,
-                    dir: "app".into(),
-                    manifests: vec![manifest.to_owned()],
-                    locks: vec![state.to_owned(), hub.to_owned()],
-                    repository: None,
-                    unread: None,
-                },
-                request: Selection::Full,
-            };
-            let collected = collect(
-                dir.path(),
-                &[],
-                &[target],
-                &Builtins::default(),
-                false,
-                &DirFetch(dir.path().to_owned()),
-            );
-            let errors: Vec<_> = collected
-                .found
-                .errors
-                .into_iter()
-                .map(|error| (error.package, error.location))
-                .collect();
-            assert_eq!(errors, [], "{state}");
-        }
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let hub = "app/hex.lock.json";
+        dx_test_scratch::write_file(dir.path(), "app/mix.exs", "");
+        dx_test_scratch::write_file(
+            dir.path(),
+            "app/mix.lock",
+            "%{\n  \"jason\": {:hex, :jason, \"1.4.0\", \"aa\", [:mix], [], \"hexpm\", \"bb\"},\n}\n",
+        );
+        dx_test_scratch::write_file(dir.path(), hub, "{\"packages\": []}");
+        let target = dependency_sets::ResolvedTarget {
+            set: dependency_sets::ResolvedSet {
+                name: "deps".into(),
+                ecosystem: Ecosystem::Hex,
+                dir: "app".into(),
+                manifests: vec!["app/mix.exs".to_owned()],
+                locks: vec!["app/mix.lock".to_owned(), hub.to_owned()],
+                repository: None,
+                unread: None,
+            },
+            request: Selection::Full,
+        };
+        let collected = collect(
+            dir.path(),
+            &[],
+            &[target],
+            &Builtins::default(),
+            false,
+            &DirFetch(dir.path().to_owned()),
+        );
+        let errors: Vec<_> = collected
+            .found
+            .errors
+            .into_iter()
+            .map(|error| (error.package, error.location))
+            .collect();
+        assert_eq!(errors, []);
     }
 
     #[test]

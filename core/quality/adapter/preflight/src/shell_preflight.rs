@@ -1,3 +1,5 @@
+use crate::shell_subscripts::rewritten_keys;
+use crate::shfmt_styles::shfmt_styles;
 use alloc::collections::VecDeque;
 use quality_manifest::problem::Problem;
 use std::path::Path;
@@ -61,6 +63,14 @@ fn cut_env_option(option: &str) -> (&str, Option<&str>) {
 #[must_use]
 pub fn starts_shell(bytes: &[u8]) -> bool {
     shebang_program(bytes).is_some_and(|program| SHELLS.lines().any(|shell| shell == program))
+}
+
+#[must_use]
+pub fn check_format(path: &str, bytes: &[u8], editorconfig: &str) -> Vec<Problem> {
+    check_script(path, bytes).map_or_else(
+        || rewritten_keys(bytes, &shfmt_styles(editorconfig)),
+        |problem| vec![problem],
+    )
 }
 
 #[must_use]

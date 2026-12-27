@@ -1,12 +1,14 @@
 use crate::locks::{
     parse_cabal_freeze, parse_cargo_lock, parse_composer_lock, parse_cpanfile_snapshot,
     parse_dub_selections, parse_dx_lock, parse_gemfile_lock, parse_hex_lock, parse_julia_manifest,
-    parse_maven_install, parse_package_resolved, parse_paket_lock, parse_pubspec_lock,
+    parse_maven_install, parse_nuget_lock, parse_package_resolved, parse_pubspec_lock,
     parse_uv_lock,
 };
 use crate::vuln;
 use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
+
+type Parser = fn(&str) -> Result<Vec<LockedPackage>, DxError>;
 
 const UV_LOCK: &str = r#"
 version = 1
@@ -209,116 +211,6 @@ fn a_maven_artifact_is_named_by_its_group_and_name() {
 }
 
 #[test]
-fn paket_lock_names_the_url_of_an_http_file() {
-    let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (10.1.201)\n    My.Pkg (1.2.3)\nHTTP\n  remote: https://example.com\n    Other (9.9.9)\n";
-    let packages = parse_paket_lock(text).expect("parses");
-    let found: Vec<(&str, String)> = packages
-        .iter()
-        .map(|package| (package.name.as_str(), package.source.to_string()))
-        .collect();
-    assert_eq!(
-        found,
-        [
-            ("FSharp.Core", "its public registry".to_owned()),
-            ("My.Pkg", "its public registry".to_owned()),
-            (
-                "Other",
-                "the URL https://example.com#8de2622bb310571068eab4c59fa405eb".to_owned()
-            ),
-        ]
-    );
-}
-
-#[test]
-fn paket_http_files_keep_the_address_of_each_file() {
-    let source = |remote: &str, place: &str| {
-        let text = format!("HTTP\n  remote: {remote}\n    x.zip ({place})\n");
-        let packages = parse_paket_lock(&text).expect("parses");
-        let sources: Vec<PackageSource> =
-            packages.into_iter().map(|package| package.source).collect();
-        sources
-    };
-    for (remote, place, url) in [
-        (
-            "https://files.example.com",
-            "/team-a/x.zip",
-            "https://files.example.com/team-a/x.zip",
-        ),
-        (
-            "https://files.example.com/",
-            "team-b/x.zip",
-            "https://files.example.com/team-b/x.zip",
-        ),
-        (
-            "https://files.example.com",
-            "/team_(a)/x.zip?v=(1)",
-            "https://files.example.com/team_(a)/x.zip?v=(1)",
-        ),
-    ] {
-        assert_eq!(
-            source(remote, place),
-            [PackageSource::Url(url.to_owned())],
-            "{place}"
-        );
-    }
-}
-
-#[test]
-fn a_paket_git_commit_makes_the_query_of_its_remote_irrelevant() {
-    let unassessed = |query: &str, commit: &str| {
-        let text =
-            format!("GIT\n  remote: https://git.example.com/lib.git?{query}\n     ({commit})\n");
-        let packages = parse_paket_lock(&text).expect("parses");
-        vuln::match_packages(&packages, &[]).1
-    };
-    let commit = "4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e";
-    let found = unassessed("a=1", commit);
-    assert_eq!(found[0].revision.as_deref(), Some(commit));
-    assert_eq!(found, unassessed("a=2", commit));
-    assert_ne!(unassessed("a=1", "4f2c1e0"), unassessed("a=2", "4f2c1e0"));
-}
-
-#[test]
-fn paket_lock_ignores_dependency_lines_in_nuget_and_git() {
-    let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Foo (1.0.0)\n      NETStandard.Library (>= 1.6.1) - restriction: >= net45\n      Bar (>= 2.0)\nGIT\n  remote: https://example.com/x.git\n    Baz (abc123)\n      Qux (>= 1.0)\n";
-    let packages = parse_paket_lock(text).expect("parses");
-    let names: Vec<_> = packages.iter().map(|pkg| pkg.name.as_str()).collect();
-    assert_eq!(names, ["Baz", "Foo"]);
-}
-
-#[test]
-fn paket_lock_git_section_is_incomplete_never_dropped() {
-    let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (10.1.201)\nGIT\n  remote: https://github.com/example/lib.git\n    Git.Lib (1.0.0)\nHTTP\n  remote: https://example.com\n    Other (9.9.9)\n";
-    let packages = parse_paket_lock(text).expect("parses");
-    assert_eq!(packages.len(), 3);
-    let assessable = packages
-        .iter()
-        .find(|package| package.name == "FSharp.Core")
-        .expect("nuget entry");
-    assert_eq!(assessable.source, PackageSource::Registry);
-    let (findings, unassessed) = vuln::match_packages(&packages, &[]);
-    assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
-    let reasons: Vec<(&str, String)> = unassessed
-        .iter()
-        .map(|entry| (entry.package.as_str(), entry.reason.to_string()))
-        .collect();
-    assert_eq!(
-        reasons,
-        [
-            (
-                "Git.Lib",
-                "comes from the Git repository https://github.com/example/lib.git".to_owned()
-            ),
-            (
-                "Other",
-                "comes from the URL https://example.com#8de2622bb310571068eab4c59fa405eb"
-                    .to_owned()
-            ),
-        ]
-    );
-}
-
-#[test]
 fn gemfile_lock_parses_registry_specs_and_skips_dependency_lines() {
     let text = "GEM\n  remote: https://rubygems.org/\n  specs:\n    diff-lcs (1.5.0)\n    rspec (3.13.0)\n      rspec-core (~> 3.13.0)\n      rspec-expectations (~> 3.13.0)\n    rspec-core (3.13.0)\n      rspec-support (~> 3.13.0)\n    rspec-support (3.13.1)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rspec (= 3.13.0)\n\nBUNDLED WITH\n   2.5.0\n";
     let packages = parse_gemfile_lock(text).expect("parses");
@@ -386,15 +278,14 @@ fn gemfile_lock_git_and_path_specs_are_incomplete_never_dropped() {
 }
 
 #[test]
-fn paket_lock_collapses_differently_cased_duplicates_and_keeps_spelling() {
-    let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    newtonsoft.json (12.0.1)\nGROUP Test\nNUGET\n  remote: https://api.nuget.org/v3/index.json\n    Newtonsoft.Json (12.0.1)\n    Newtonsoft.Json.Bson (1.0.2)\n";
-    let packages = parse_paket_lock(text).expect("parses");
-    assert_eq!(packages.len(), 2);
-    assert!(
-        packages
-            .iter()
-            .any(|package| package.name == "Newtonsoft.Json.Bson")
-    );
+fn nuget_lock_keeps_the_spelling_of_each_name() {
+    let text = r#"{"packages": [{"name": "Newtonsoft.Json", "version": "12.0.1"}, {"name": "xunit.v3", "version": "4.0.0"}]}"#;
+    let packages = parse_nuget_lock(text).expect("parses");
+    let names: Vec<&str> = packages
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
+    assert_eq!(names, ["Newtonsoft.Json", "xunit.v3"]);
 }
 
 #[test]
@@ -596,7 +487,7 @@ fn repeated_entries_collapse_and_same_name_versions_sort() {
 fn text_locks_ignore_a_leading_byte_order_mark() {
     let bom = "\u{feff}";
     let gem = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec (3.13.0)\n";
-    let paket = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    My.Pkg (1.2.3)\n";
+    let nuget = r#"{"packages": [{"name": "My.Pkg", "version": "1.2.3"}]}"#;
     let cabal = "constraints: any.base ==4.18.0.0\n";
     let cpan = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Foo-Bar-1.23\n    pathname: X/Foo-Bar-1.23.tar.gz\n";
     let json = "{\"packages\": [], \"packages-dev\": []}";
@@ -605,8 +496,8 @@ fn text_locks_ignore_a_leading_byte_order_mark() {
         parse_gemfile_lock(gem).expect("gem")
     );
     assert_eq!(
-        parse_paket_lock(&format!("{bom}{paket}")).expect("paket"),
-        parse_paket_lock(paket).expect("paket")
+        parse_nuget_lock(&format!("{bom}{nuget}")).expect("nuget"),
+        parse_nuget_lock(nuget).expect("nuget")
     );
     assert_eq!(
         parse_cabal_freeze(&format!("{bom}{cabal}")).expect("cabal"),
@@ -634,7 +525,6 @@ fn a_package_is_public_only_when_its_registry_is_the_public_one() {
             "packages:\n  a:\n    dependency: transitive\n    description:\n      name: a\n      url: \"{url}\"\n    source: hosted\n    version: \"1.0.0\"\n"
         ))
     };
-    let nuget = |url: &str| parse_paket_lock(&format!("NUGET\n  remote: {url}\n    a (1.0.0)\n"));
     let ruby =
         |url: &str| parse_gemfile_lock(&format!("GEM\n  remote: {url}\n  specs:\n    a (1.0.0)\n"));
     let public = PackageSource::Registry;
@@ -658,13 +548,6 @@ fn a_package_is_public_only_when_its_registry_is_the_public_one() {
             pub_dev("https://pub.example.com"),
             private("https://pub.example.com"),
         ),
-        (nuget("https://api.nuget.org/v3/index.json"), public.clone()),
-        (nuget("https://www.nuget.org/api/v2"), public.clone()),
-        (
-            nuget("https://nuget.example.com/v3/index.json"),
-            private("https://nuget.example.com/v3/index.json"),
-        ),
-        (nuget("./packages"), private("./packages")),
         (ruby("https://rubygems.org/"), public),
         (
             ruby("https://gems.example.com/"),
@@ -717,6 +600,7 @@ fn a_maven_artifact_comes_from_each_repository_that_lists_it() {
     let own = "https://maven.example.com/own/";
     let central = "https://repo1.maven.org/maven2/";
     let google = "https://maven.google.com/";
+    let gradle_plugins = "https://plugins.gradle.org/m2/";
     let maven = |repositories: &str| {
         sources_of(parse_maven_install(&format!(
             r#"{{"artifacts": {{"g:a": {{"version": "1.0"}}}}{repositories}}}"#
@@ -732,6 +616,10 @@ fn a_maven_artifact_comes_from_each_repository_that_lists_it() {
     for (found, want) in [
         (listed(&[(central, "g:a")]), vec![PackageSource::Registry]),
         (listed(&[(google, "g:a")]), vec![PackageSource::Registry]),
+        (
+            listed(&[(gradle_plugins, "g:a")]),
+            vec![PackageSource::Registry],
+        ),
         (listed(&[(own, "g:a")]), vec![private(own)]),
         (
             listed(&[(own, "g:a:jar:linux"), (central, "g:a")]),
@@ -816,21 +704,34 @@ fn a_julia_package_comes_from_each_registry_of_its_entry() {
 }
 
 #[test]
-fn a_hex_package_comes_from_the_host_of_each_archive() {
-    let own = "https://hex.example.com/tarballs/a-1.0.0.tar";
-    let public = "https://repo.hex.pm/tarballs/a-1.0.0.tar";
-    let hex = |archives: &str| {
-        let text = format!(r#"{{"packages": [{{"name": "a", "version": "1.0.0"{archives}}}]}}"#);
-        sources_of(parse_hex_lock(&text))
-    };
-    let listed = |urls: &[&str]| hex(&format!(r#", "archives": [{{"urls": {urls:?}}}]"#));
-    assert_eq!(listed(&[public]), [PackageSource::Registry]);
-    assert_eq!(listed(&[own]), [private(own)]);
-    assert_eq!(
-        listed(&[public, own]),
-        [private(own), PackageSource::Registry]
-    );
-    assert_eq!(hex(""), [PackageSource::UnnamedRegistry]);
+fn a_package_comes_from_the_host_of_each_archive() {
+    let rows: [(Parser, &str, &str); 2] = [
+        (
+            parse_hex_lock,
+            "https://repo.hex.pm/tarballs/a-1.0.0.tar",
+            "https://hex.example.com/tarballs/a-1.0.0.tar",
+        ),
+        (
+            parse_nuget_lock,
+            "https://api.nuget.org/v3-flatcontainer/a/1.0.0/a.1.0.0.nupkg",
+            "https://nuget.example.com/v3-flatcontainer/a/1.0.0/a.1.0.0.nupkg",
+        ),
+    ];
+    for (parse, public, own) in rows {
+        let read = |archives: &str| {
+            let text =
+                format!(r#"{{"packages": [{{"name": "a", "version": "1.0.0"{archives}}}]}}"#);
+            sources_of(parse(&text))
+        };
+        let listed = |urls: &[&str]| read(&format!(r#", "archives": [{{"urls": {urls:?}}}]"#));
+        assert_eq!(listed(&[public]), [PackageSource::Registry]);
+        assert_eq!(listed(&[own]), [private(own)]);
+        assert_eq!(
+            listed(&[public, own]),
+            [private(own), PackageSource::Registry]
+        );
+        assert_eq!(read(""), [PackageSource::UnnamedRegistry]);
+    }
 }
 
 #[test]

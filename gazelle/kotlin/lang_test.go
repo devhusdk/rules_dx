@@ -2,6 +2,8 @@ package kotlin
 
 import (
 	"context"
+	"fmt"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -140,13 +142,13 @@ func TestGenerateMainKeepsHandwrittenClassBinary(t *testing.T) {
 	}
 }
 
-func TestImportsIndexNonTestSources(t *testing.T) {
+func TestImportsIndexLibrarySources(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(LibraryKind, "demo")
 	lib.SetAttr("srcs", []string{"Demo.kt", "Helper.kt", "DemoTest.kt", "notes.txt"})
 	imports := lang.Imports(&config.Config{}, lib, nil)
-	if len(imports) != 2 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" {
-		t.Errorf("imports = %+v, want Demo+Helper identities", imports)
+	if len(imports) != 3 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" || imports[2].Imp != "DemoTest" {
+		t.Errorf("imports = %+v, want Demo+Helper+DemoTest identities", imports)
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "demo"), nil); got != nil {
 		t.Errorf("other-kind imports = %+v, want nil", got)
@@ -288,4 +290,69 @@ func TestGenerateKeepsMappedStdLibLookalike(t *testing.T) {
 
 func TestResolveMavenInstall(t *testing.T) {
 	fixture.CheckMavenInstall(t, NewLanguage, LibraryKind)
+}
+
+func TestResolveMultiplatformSourceSets(t *testing.T) {
+	sources := func(names ...string) []string {
+		var dirs []string
+		for _, name := range names {
+			dirs = append(dirs, "lib/src/"+name+"/kotlin")
+		}
+		return dirs
+	}
+	const (
+		shared  = "//lib/src/commonMain/kotlin"
+		jvm     = "//lib/src/jvmMain/kotlin"
+		android = "//lib/src/androidMain/kotlin"
+		js      = "//lib/src/jsMain/kotlin"
+		nonJVM  = "//lib/src/nonJvmMain/kotlin"
+	)
+	all := sources("commonMain", "jvmMain", "nonJvmMain")
+	for _, tc := range []struct {
+		name, from, written string
+		in                  []string
+		deps, err           string
+	}{
+		{"another module", "app", "", all, shared + " " + jvm, ""},
+		{"main of another module", "app/src/main/kotlin", "", all, shared + " " + jvm, ""},
+		{"jvm test", "lib/src/jvmTest/kotlin", "", all, shared + " " + jvm, ""},
+		{"common test", "lib/src/commonTest/kotlin", "", all, shared + " " + jvm, ""},
+		{"common of another module", "app/src/commonMain/kotlin", "", all, shared + " " + jvm, ""},
+		{"common of the same module", "lib/src/commonMain/kotlin/internal", "", all, shared, ""},
+		{"jvm of the same module", "lib/src/jvmMain/kotlin/internal", "", all, shared + " " + jvm, ""},
+		{"a shared set of the same module", "lib/src/zlibMain/kotlin", "", all, shared, ""},
+		{"the platform library itself", "lib/src/jvmMain/kotlin", "", all, shared, ""},
+		{"the common library itself", "lib/src/commonMain/kotlin", "", all, "", ""},
+		{"js without a set of its own", "app/src/jsMain/kotlin", "", all, shared + " " + nonJVM, ""},
+		{"js with a set of its own", "app/src/jsTest/kotlin", "", sources("commonMain", "jsMain", "jvmMain", "nonJvmMain"), shared + " " + js, ""},
+		{"js with two possible sets", "app/src/jsMain/kotlin", "", sources("commonMain", "nativeMain", "nonJvmMain"), "", "ambiguous import"},
+		{"android", "app/src/androidMain/kotlin", "", sources("androidMain", "commonMain", "jvmMain"), android + " " + shared, ""},
+		{"only android runs on the jvm", "app", "", sources("androidMain", "commonMain", "iosMain"), android + " " + shared, ""},
+		{"no set for the jvm", "app", "", sources("commonMain", "nonJvmMain"), "", "ambiguous import"},
+		{"a written platform", "app", nonJVM, all, shared + " " + nonJVM, ""},
+		{"two written platforms", "app", jvm + " " + nonJVM, all, "", "ambiguous import"},
+		{"two modules", "app", "", []string{"one/src/commonMain/kotlin", "two/src/jvmMain/kotlin"}, "", "ambiguous import"},
+		{"one set twice", "app", "", append(sources("jvmMain/java"), all...), "", "ambiguous import"},
+		{"unrelated folders", "app", "", []string{"commonMain/kotlin", "jvmMain/kotlin"}, "", "ambiguous import"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := common.MustAs[*common.SingleLang](NewLanguage())
+			srcs := make(map[string]string)
+			for _, dir := range tc.in {
+				srcs[dir+"/Buffer.kt"] = "package com.acme\n\nclass Buffer\n"
+			}
+			var written string
+			for dep := range strings.FieldsSeq(tc.written) {
+				written += fmt.Sprintf("%q, ", dep)
+			}
+			build := fmt.Sprintf("load(\"@rules_dx//kotlin:defs.bzl\", \"kotlin_library\")\n\nkotlin_library(\n    name = %q,\n    srcs = [\"Demo.kt\"],\n    deps = [%s],\n)\n", path.Base(tc.from), written)
+			r := fixture.ResolveWritten(t, lang, LibraryKind, tc.from, build, map[string]string{"Demo.kt": "package demo\n\nimport com.acme.Buffer\n"}, srcs)
+			if deps := strings.Join(r.AttrStrings("deps"), " "); deps != tc.deps {
+				t.Errorf("deps = %q, want %q", deps, tc.deps)
+			}
+			if errs := lang.Errors(); tc.err == "" && len(errs) > 0 || tc.err != "" && (len(errs) != 1 || !strings.Contains(errs[0], tc.err)) {
+				t.Errorf("errors = %q, want %q", errs, tc.err)
+			}
+		})
+	}
 }

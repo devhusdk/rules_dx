@@ -1,11 +1,8 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//csharp:defs.bzl", "csharp_library", "csharp_test")
 load("//dotnet/private:coverage_check.bzl", "dx_dotnet_coverage_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_library(
     name = "greeter_lib",
@@ -14,26 +11,11 @@ csharp_library(
 
 csharp_test(
     name = "greeter_test",
-    srcs = [
-        "GreeterTest.cs",
-        "SelfRegisteredExtensions.cs",
-        "XunitEntryPoint.cs",
-    ],
+    srcs = ["GreeterTest.cs"],
+    runner = "xunit",
     deps = [
         ":greeter_lib",
-        "@nuget//microsoft.testing.extensions.telemetry",
-        "@nuget//microsoft.testing.extensions.trxreport.abstractions",
-        "@nuget//microsoft.testing.platform",
-        "@nuget//microsoft.testing.platform.msbuild",
-        "@nuget//xunit.analyzers",
         "@nuget//xunit.v3",
-        "@nuget//xunit.v3.assert",
-        "@nuget//xunit.v3.common",
-        "@nuget//xunit.v3.core.mtp-v2",
-        "@nuget//xunit.v3.extensibility.core",
-        "@nuget//xunit.v3.mtp-v2",
-        "@nuget//xunit.v3.runner.common",
-        "@nuget//xunit.v3.runner.inproc.console",
     ],
 )
 
@@ -44,9 +26,7 @@ dx_dotnet_coverage_tests(
     target = ":greeter_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

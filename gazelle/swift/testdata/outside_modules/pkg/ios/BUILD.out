@@ -1,0 +1,17 @@
+# gazelle:resolve swift Flutter //third_party:flutter
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//swift:defs.bzl", "swift_library")
+
+swift_library(
+    name = "ios",
+    srcs = ["Runner.swift"],
+    visibility = ["//visibility:public"],
+    deps = ["//third_party:flutter"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

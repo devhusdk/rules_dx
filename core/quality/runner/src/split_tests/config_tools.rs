@@ -1,9 +1,10 @@
 use super::fixtures::{
-    Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited, parsed, plan,
-    planned_from, run, scratch_path, step_run, tool_request,
+    Fixture, Request, RequestDoc, Tool, batch_args, batched_fixture, batched_request, capture,
+    check_argv, edited, named_without_a_run, parsed, plan, plan_fixture, planned_from, run,
+    scratch_path, stable, stage_tool_files, step_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
-use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, StdoutTo};
+use quality_exec::schema::{Convergence, EXECROOT, Plan, Run, SCRATCH, SCRATCH_JSON, StdoutTo};
 use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
 use std::fs;
@@ -330,26 +331,94 @@ fn shell_tools_name_a_file_without_an_extension_unless_its_shebang_names_a_shell
         let empty = Plan::from_json(&fs::read(&binary.plan).unwrap()).unwrap();
         assert!(empty.stages[0].checks.is_empty(), "{id}: {empty:?}");
         assert!(empty.stages[0].files.is_empty(), "{id}: {empty:?}");
-        let mut none = capture(Vec::new());
-        none.convergence = Convergence::Stable;
-        none.rounds = 1;
-        let result = parsed(&binary, &none).unwrap();
-        let named: Vec<_> = result
-            .initial_diagnostics
-            .iter()
-            .map(|found| {
-                (
-                    found.path.as_str(),
-                    found.rule_id.as_str(),
-                    found.severity(),
-                )
-            })
-            .collect();
         assert_eq!(
-            named,
-            [("bin/elf", "not-a-shell-script", Severity::Info)],
-            "{id}: {result:?}"
+            named_without_a_run(&binary),
+            [(
+                "bin/elf".to_owned(),
+                "not-a-shell-script".to_owned(),
+                Severity::Info
+            )],
+            "{id}"
         );
+    }
+}
+
+#[test]
+fn shfmt_does_not_run_on_a_script_with_a_key_it_would_change() {
+    let files = [
+        ("a.sh", "echo a\n"),
+        ("keys.sh", "declare -A given\necho ${given[match-head]}\n"),
+        (
+            "quoted.sh",
+            "declare -A given\necho ${given[\"match-head\"]}\n",
+        ),
+    ];
+    for (id, capability, run) in [
+        ("shellcheck", "lint", &["a.sh", "keys.sh", "quoted.sh"][..]),
+        ("shfmt", "format", &["a.sh", "quoted.sh"][..]),
+    ] {
+        let shell = Tool {
+            class: "shell",
+            file: "a.sh",
+            id,
+        };
+        let mixed = batched_fixture(&shell, capability, &files);
+        let plan = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
+        assert_eq!(plan.stages[0].files, run, "{id}: {:?}", plan.stages[0]);
+    }
+    let shfmt = Tool {
+        class: "shell",
+        file: "a.sh",
+        id: "shfmt",
+    };
+    let alone = batched_fixture(&shfmt, "format", &files[1..2]);
+    assert_eq!(
+        named_without_a_run(&alone),
+        [(
+            "keys.sh".to_owned(),
+            "unquoted-array-key".to_owned(),
+            Severity::Error
+        )]
+    );
+}
+
+#[test]
+fn the_bound_shfmt_config_decides_which_keys_are_refused() {
+    let shfmt = Tool {
+        class: "shell",
+        file: "tight.sh",
+        id: "shfmt",
+    };
+    let files = [
+        ("spaced.sh", "declare -A given\necho ${given[a - b]}\n"),
+        ("tight.sh", "declare -A given\necho ${given[a-b]}\n"),
+    ];
+    for (config, refused) in [
+        ("[*]\nindent_size = 2\n", "tight.sh"),
+        ("[*]\nminify = true\n", "spaced.sh"),
+    ] {
+        let (dir, root, request) = batched_request(&shfmt, "format", &files);
+        stage_tool_files(&root, &request, "shfmt", &[("cfg/.editorconfig", config)]);
+        edited(&request, |doc| {
+            doc["tools"]["shfmt"]["config"] = json!("cfg/.editorconfig");
+        });
+        let (fixture, planned) = plan_fixture((dir, root, request));
+        let formatted: Vec<&str> = files
+            .iter()
+            .map(|file| file.0)
+            .filter(|file| *file != refused)
+            .collect();
+        assert_eq!(planned.stages[0].files, formatted, "{config}");
+        let clean = stable(vec![Run {
+            batch: formatted.iter().map(|&file| file.to_owned()).collect(),
+            ..run(batch_args(&fixture, &formatted), 0i32, Vec::new())
+        }]);
+        let found = parsed(&fixture, &clean).unwrap().initial_diagnostics;
+        let found: Vec<(&str, &str)> = found
+            .iter()
+            .map(|found| (found.path.as_str(), found.rule_id.as_str()))
+            .collect();
+        assert_eq!(found, [(refused, "unquoted-array-key")], "{config}");
     }
 }
 

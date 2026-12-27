@@ -121,6 +121,7 @@ func TestHelpersGoOnlyToTheEntriesThatReachThem(t *testing.T) {
 		"new package":      {"", []string{plain}, []string{"test/listed.dart", "test/unused.dart"}},
 		"old helper lists": {"dart_test(name = \"plain_test\", srcs = [\"test/listed.dart\", \"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{plain}, []string{"test/listed.dart", "test/unused.dart"}},
 		"own name":         {"dart_test(name = \"mine\", srcs = [\"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{"dart_test mine main=test/plain_test.dart srcs=test/unused.dart"}, []string{"test/listed.dart"}},
+		"default main":     {"dart_test(name = \"listed\")\n", []string{"dart_test listed main= srcs=", plain}, []string{"test/unused.dart"}},
 		"own library":      {"dart_library(name = \"listed\", srcs = [\"test/listed.dart\"])\n", []string{plain, "dart_library listed main= srcs=test/listed.dart"}, []string{"test/unused.dart"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -233,6 +234,59 @@ func TestGenerateFlutter(t *testing.T) {
 	}
 	if got := summary(result); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAFlutterMainWithoutAnApplicationIsNamed(t *testing.T) {
+	const flutterPubspec = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n"
+	unwritten := []common.BuildNotice{{Path: "pkg/greet/lib/main.dart", Message: "pkg/greet/lib/main.dart is in no flutter_app, and dx does not write one; add it by hand, with a flutter_web_app, flutter_android_app or flutter_ios_app that names it"}}
+	for name, tc := range map[string]struct {
+		pubspec, source, build string
+		want                   []common.BuildNotice
+	}{
+		"no application":       {flutterPubspec, "lib/main.dart", "", unwritten},
+		"an application":       {flutterPubspec, "lib/main.dart", "flutter_app(name = \"shop\", main = \"lib/main.dart\")\n", nil},
+		"a Flutter library":    {flutterPubspec, "lib/app.dart", "", nil},
+		"a plain Dart package": {"name: app\n", "lib/main.dart", "", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			common.TakeSkippedFiles()
+			if _, errs := generate(t, map[string]string{"pubspec.yaml": tc.pubspec, tc.source: ""}, tc.build); len(errs) > 0 {
+				t.Fatalf("errors: %v", errs)
+			}
+			if got := common.TakeSkippedFiles(); !slices.Equal(got, tc.want) {
+				t.Errorf("notices = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAFlutterTestNamesItsPackage(t *testing.T) {
+	const flutterPubspec = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n"
+	for name, tc := range map[string]struct {
+		build, metadata, pkg string
+	}{
+		"a new test":                        {"", "app", ":" + MetadataName},
+		"a test compiled in an application": {"flutter_test(name = \"app_test\", app = \":shop\", main = \"test/app_test.dart\")\n", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, errs := generate(t, map[string]string{"pubspec.yaml": flutterPubspec, "test/app_test.dart": ""}, tc.build)
+			if len(errs) > 0 {
+				t.Fatalf("errors: %v", errs)
+			}
+			var metadata, pkg string
+			for _, r := range result.Gen {
+				switch r.Kind() {
+				case MetadataKind:
+					metadata = r.AttrString("package_name")
+				case FlutterTestKind:
+					pkg = r.AttrString("package")
+				}
+			}
+			if metadata != tc.metadata || pkg != tc.pkg {
+				t.Errorf("metadata %q, package %q, want %q and %q", metadata, pkg, tc.metadata, tc.pkg)
+			}
+		})
 	}
 }
 

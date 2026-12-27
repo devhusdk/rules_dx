@@ -101,7 +101,9 @@ mod tests {
         let sdk = root.join("sdk");
         fs::create_dir_all(&sdk).expect("sdk dir");
         for (header, text) in headers {
-            fs::write(sdk.join(header), text).expect("sdk header");
+            let path = sdk.join(header);
+            fs::create_dir_all(path.parent().expect("header dir")).expect("header dir");
+            fs::write(path, text).expect("sdk header");
         }
         let source = root.join("main.c");
         fs::write(&source, main).expect("main.c");
@@ -168,5 +170,32 @@ mod tests {
             control.contains("included header windows.h is not used directly"),
             "without the option windows.h must be flagged, or the test proves nothing: {control}"
         );
+    }
+
+    #[test]
+    fn include_cleaner_accepts_python_h_for_what_its_sub_headers_declare() {
+        for folder in ["python3.12", "python_3_12_x86_64-unknown-linux-gnu/include"] {
+            let umbrella = format!("{folder}/Python.h");
+            let sdk = [
+                (umbrella.as_str(), "#pragma once\n#include \"object.h\"\n"),
+                (
+                    &format!("{folder}/object.h"),
+                    "#pragma once\nint dx_probe_symbol(void);\n",
+                ),
+            ];
+            let main = format!(
+                "#include <{umbrella}>\n\nint main(void) {{\n  return dx_probe_symbol();\n}}\n"
+            );
+            let shipped = include_cleaner_findings(&config_file(), "python", &sdk, &main);
+            assert!(
+                !shipped.contains("misc-include-cleaner"),
+                "the shipped config must take Python.h as the one header of the C API: {shipped}"
+            );
+            let control = plain_findings("python-control", &sdk, &main);
+            assert!(
+                control.contains("no header providing \"dx_probe_symbol\""),
+                "without the option Python.h must be flagged, or the test proves nothing: {control}"
+            );
+        }
     }
 }

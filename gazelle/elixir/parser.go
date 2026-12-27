@@ -265,8 +265,9 @@ func (l *lexer) sigil() bool {
 }
 
 type fileInfo struct {
-	defs []string
-	refs map[string]bool
+	defs    []string
+	refs    map[string]bool
+	strings []string
 }
 
 var protocolTypes = map[string]bool{
@@ -354,6 +355,7 @@ func analyze(content []byte) fileInfo {
 		}
 		return i
 	}
+	var texts []string
 	delegates := false
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
@@ -465,10 +467,12 @@ func analyze(content []byte) fileInfo {
 				called[i+1] = true
 				delegates = false
 			}
-		case tkNone, tkAtom, tkString, tkPunct:
+		case tkString:
+			texts = append(texts, strings.TrimPrefix(t.val, "/"))
+		case tkNone, tkAtom, tkPunct:
 		}
 	}
-	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: refs}
+	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: refs, strings: texts}
 }
 
 func lastSegment(name string) string {

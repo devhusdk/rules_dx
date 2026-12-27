@@ -1,0 +1,30 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_test")
+
+csharp_test(
+    name = "suite",
+    srcs = [
+        "Base.cs",
+        "nested/ApiTests.cs",
+        "nested/DecimalTest.cs",
+    ],
+    defines = ["MODERN"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib",
+        "@nuget//nunit",
+        "@nuget//xunit.assert",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["Suite.csproj"],
+    visibility = ["//visibility:public"],
+)

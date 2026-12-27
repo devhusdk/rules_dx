@@ -1,14 +1,11 @@
-load("@rules_julia//julia:defs.bzl", "julia_binary")
-load("@rules_julia//julia/pkg:julia_pkg_resolve.bzl", "julia_pkg_resolve")
-load("@rules_julia//julia/pkg:julia_pkg_resolve_test.bzl", "julia_pkg_resolve_test")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//julia:defs.bzl", "julia_binary")
 load("//core/exec:exec_tool.bzl", "exec_tool")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":julia_tool.bzl", "dx_julia_tool")
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "Manifest.bazel.json",
@@ -39,34 +36,6 @@ exec_tool(
     tool = ":julia_format",
 )
 
-julia_binary(
-    name = "pkg_update_bin",
-    srcs = ["pkg_update.jl"],
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
-    visibility = ["//visibility:private"],
-)
-
-dx_julia_tool(
-    name = "pkg_update",
-    binary = ":pkg_update_bin",
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
-)
-
-julia_pkg_resolve(
-    name = "resolve",
-    manifest_bazel_json = "Manifest.bazel.json",
-    manifests = {"Manifest.toml": "1.13"},
-    project_toml = "Project.toml",
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
-)
-
-julia_pkg_resolve_test(
-    name = "resolve_test",
-    size = "small",
-    resolver = ":resolve",
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
-)
-
 rust_test(
     name = "format_cli_test",
     srcs = ["format_cli_test.rs"],
@@ -91,18 +60,26 @@ rust_test(
     deps = ["//cli/process_core:dx_process_core"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+dx_lock_check(
+    name = "dx_julia_tools_lock_check",
+    ecosystem = "julia",
+    set = "dx_julia_tools",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "julia_tool.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = [
-        "Manifest.toml",
-        "Project.toml",
-        "Cargo.toml",
-    ],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "Cargo.toml",
+        "Project.toml",
+    ],
+)

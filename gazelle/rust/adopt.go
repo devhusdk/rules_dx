@@ -43,20 +43,12 @@ type writtenManifest struct {
 	locked   lockedCrates
 }
 
-func crateKinds() map[string]rule.KindInfo {
-	kinds := maps.Clone(rustKinds)
-	for kind := range corpusKinds() {
-		delete(kinds, kind)
-	}
-	return kinds
-}
-
 func (l *rustLang) adopter() *common.SingleLang {
 	if l.written == nil {
 		l.written = common.NewSingleLang(common.SingleLangSpec{
 			LanguageName:   languageName,
 			LibraryKind:    libraryKind,
-			ExtraKinds:     slices.Sorted(maps.Keys(crateKinds())),
+			ExtraKinds:     slices.Sorted(maps.Keys(rustKinds)),
 			Kinds:          rustKinds,
 			CompileDeps:    compileDepAttrs,
 			UnresolvedHint: unresolvedHint,
@@ -69,7 +61,7 @@ func (l *rustLang) adopter() *common.SingleLang {
 func (l *rustLang) adoptWritten(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	manifest := sync.OnceValues(func() (writtenManifest, error) { return l.manifestFor(args) })
 	return l.adopter().AdoptInto(args, result, common.Adoption{
-		Kinds: crateKinds(),
+		Kinds: rustKinds,
 		Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
 			return l.readWritten(args, manifest, r, files)
 		},
@@ -143,7 +135,9 @@ func (l *rustLang) readWritten(args language.GenerateArgs, manifestOf func() (wr
 	for _, holder := range []*rule.Rule{r, subject} {
 		if aliases := holder.Attr("aliases"); aliases != nil {
 			aliased = true
-			maps.Copy(renames, aliasNames(aliases))
+			for name := range aliasedDeps(aliases) {
+				renames[name] = true
+			}
 		}
 	}
 	if subject != r {
@@ -291,18 +285,27 @@ func (h handDeps) labels(file *rule.File) []string {
 	return labels
 }
 
-func (h handDeps) covers() bool { return h.call != nil || h.callInRest || len(h.unread) > 0 }
+func (h handDeps) covers() bool { return h.call != nil || len(h.callsInRest) > 0 || len(h.unread) > 0 }
 
-func aliasNames(aliases bzl.Expr) map[string]bool {
-	names := make(map[string]bool)
-	if dict, ok := aliases.(*bzl.DictExpr); ok {
+func aliasedDeps(aliases bzl.Expr) map[string]string {
+	deps := make(map[string]string)
+	for dep, name := range stringDict(aliases) {
+		deps[name] = dep
+	}
+	return deps
+}
+
+func stringDict(e bzl.Expr) map[string]string {
+	entries := make(map[string]string)
+	if dict, ok := e.(*bzl.DictExpr); ok {
 		for _, entry := range dict.List {
-			if name, literal := entry.Value.(*bzl.StringExpr); literal {
-				names[name.Value] = true
+			key, literal := entry.Key.(*bzl.StringExpr)
+			if value, named := entry.Value.(*bzl.StringExpr); literal && named {
+				entries[key.Value] = value.Value
 			}
 		}
 	}
-	return names
+	return entries
 }
 
 func (found writtenManifest) place(written *writtenImports, kind string, aliased bool) map[string]bool {
@@ -320,6 +323,9 @@ func (found writtenManifest) place(written *writtenImports, kind string, aliased
 		for name, dep := range scope {
 			if placed[name] {
 				continue
+			}
+			if kind == testKind {
+				dep = found.manifest.testDependency(name)
 			}
 			placed[name], external[name] = true, dep.external
 			written.place(name, dep, found, aliased)
@@ -360,7 +366,7 @@ func (l *rustLang) resolveWritten(c *config.Config, ix *resolve.RuleIndex, _ *re
 	spec.MacroUses = l.macroUses
 	spec.WellKnown = make(map[string]string)
 	for _, ref := range written.refs {
-		if _, inHub := written.crates[ref.Root]; !inHub && written.hints[ref.Root] == "" && builtinCrate(c, ref.Root) {
+		if _, inHub := written.crates[ref.Root]; !inHub && written.hints[ref.Root] == "" && builtinCrates[ref.Root] {
 			spec.WellKnown[ref.Root] = builtinLabel(c, from, ref.Root)
 		}
 	}

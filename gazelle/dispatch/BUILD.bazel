@@ -1,6 +1,6 @@
 load("@gazelle//:def.bzl", "gazelle_binary")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//gazelle:languages.bzl", "GAZELLE_LANGUAGES", "gazelle_languages_test_source")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -98,15 +98,9 @@ go_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = [
-        "testdata/name_clash/rust/Cargo.toml",
-        "testdata/own_names/julia/Project.toml",
-        "testdata/programs/julia/shop/Project.toml",
-    ],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

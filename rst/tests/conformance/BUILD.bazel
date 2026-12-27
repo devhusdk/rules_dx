@@ -1,11 +1,8 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rst:defs.bzl", "rst_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rst_library(
     name = "conformance",
@@ -80,9 +77,7 @@ dx_lint_error_test(
     target = ":tools_dirty.lint",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

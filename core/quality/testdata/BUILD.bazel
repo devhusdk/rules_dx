@@ -30,7 +30,7 @@ load("//kubernetes:defs.bzl", "kubernetes_library")
 load("//python:defs.bzl", "python_library")
 load("//rego:defs.bzl", "rego_library")
 load("//rst:defs.bzl", "rst_library")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("//scala:defs.bzl", "scala_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
@@ -82,7 +82,7 @@ load(
     "zig_subject",
 )
 load(":unpipelined_fixture.bzl", "unpipelined_fixture")
-load(":upstream_ownership.bzl", "no_context_cc", "upstream_android_ownership_tests", "upstream_cgo_ownership_tests", "upstream_ownership_subject", "upstream_ownership_tests")
+load(":upstream_ownership.bzl", "no_context_cc", "upstream_cgo_ownership_tests", "upstream_ownership_subject", "upstream_ownership_tests")
 
 package(default_visibility = VIS_QUALITY)
 
@@ -106,6 +106,7 @@ exports_files(
         "ruff.toml",
         "styles/Dx/Markers.yml",
         "schema_check/schema.json",
+        "vale_filler.ini",
         "vale_test.ini",
     ],
     visibility = [
@@ -356,6 +357,12 @@ upstream_rust_library(
     edition = "2021",
 )
 
+rust_library(
+    name = "upstream_clean",
+    srcs = ["upstream_clean.rs"],
+    crate_name = "fixture_upstream_rust",
+)
+
 upstream_rust_library(
     name = "fixture_upstream_rust_noclippy",
     srcs = ["upstream_clean.rs"],
@@ -420,15 +427,6 @@ attribute_shapes(
     tags = ["manual"],
 )
 
-upstream_rust_library(
-    name = "fixture_unrecognized_carried",
-    srcs = ["upstream_clean.rs"],
-    compile_data = ["real_clean.js"],
-    crate_root = "upstream_clean.rs",
-    edition = "2021",
-    tags = ["manual"],
-)
-
 attribute_shapes(
     name = "fixture_unrecognized_js_upstream",
     label_list = ["real_dirty.js"],
@@ -481,6 +479,12 @@ upstream_py_binary(
 
 upstream_cc_library(
     name = "fixture_upstream_cc",
+    srcs = ["upstream_hello.cc"],
+    hdrs = ["upstream_hello.h"],
+)
+
+dx_cc_library(
+    name = "upstream_hello",
     srcs = ["upstream_hello.cc"],
     hdrs = ["upstream_hello.h"],
 )
@@ -671,18 +675,6 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
-    name = "upstream_java_android_subject",
-    testonly = True,
-    target = "//android/tests/fixtures/android_library:java_raw",
-)
-
-upstream_ownership_subject(
-    name = "upstream_kotlin_android_subject",
-    testonly = True,
-    target = "//android/tests/fixtures/android_library:kotlin_raw",
-)
-
-upstream_ownership_subject(
     name = "upstream_cc_subject",
     target = ":fixture_upstream_cc",
 )
@@ -753,15 +745,6 @@ upstream_cgo_ownership_tests(
     name = "upstream_cgo_ownership_presence",
     size = "small",
     subjects = [":upstream_cgo_subject"],
-)
-
-upstream_android_ownership_tests(
-    name = "upstream_android_ownership_presence",
-    size = "small",
-    subjects = [
-        ":upstream_java_android_subject",
-        ":upstream_kotlin_android_subject",
-    ],
 )
 
 starlark_library(
@@ -969,6 +952,13 @@ python_library(
     name = "fixture_real_python_generated_data_no_option",
     srcs = ["real_clean.py"],
     aspect_hints = [":ruff_cfg_generated_data_no_option"],
+    tags = ["manual"],
+)
+
+python_library(
+    name = "fixture_real_python_stub_dirty",
+    srcs = ["real_clean.py"],
+    pyi_srcs = ["stub_dirty.pyi"],
     tags = ["manual"],
 )
 
@@ -1655,11 +1645,6 @@ quality_family(
 )
 
 qml_sources(
-    name = "qml_fixture",
-    srcs = ["Fixture.qml"],
-)
-
-qml_sources(
     name = "qml_clean",
     srcs = ["Clean.qml"],
 )
@@ -1667,6 +1652,12 @@ qml_sources(
 qml_sources(
     name = "qml_dirty",
     srcs = ["Dirty.qml"],
+    tags = ["manual"],
+)
+
+qml_sources(
+    name = "qml_type_dirty",
+    srcs = ["TypeDirty.qml"],
     tags = ["manual"],
 )
 
@@ -1679,12 +1670,13 @@ qml_sources(
 qml_sources(
     name = "qml_unformatted",
     srcs = ["Unformatted.qml"],
+    tags = ["manual"],
 )
 
 qml_subject(
     name = "qml_subject",
     tags = ["manual"],
-    target = ":qml_fixture",
+    target = ":qml_clean",
 )
 
 erlang_subject(
@@ -1792,7 +1784,7 @@ julia_typecheck_subject(
 qml_lint_subject(
     name = "qml_lint_subject",
     tags = ["manual"],
-    target = ":qml_fixture",
+    target = ":qml_clean",
 )
 
 tool_override_suite(name = "tool_overrides")
@@ -2173,6 +2165,12 @@ upstream_rust_binary(
     deps = [":fixture_upstream_rust"],
 )
 
+rust_binary(
+    name = "upstream_bin_main",
+    srcs = ["upstream_bin_main.rs"],
+    deps = [":upstream_clean"],
+)
+
 upstream_rust_binary(
     name = "fixture_upstream_rust_bin_noclippy",
     srcs = ["upstream_bin_main.rs"],
@@ -2189,6 +2187,11 @@ upstream_rust_proc_macro(
     srcs = ["upstream_proc_macro.rs"],
     crate_name = "fixture_upstream_rust_proc_macro",
     edition = "2021",
+)
+
+rust_proc_macro(
+    name = "upstream_proc_macro",
+    srcs = ["upstream_proc_macro.rs"],
 )
 
 clippy_rmeta_inputs_test(
@@ -2242,7 +2245,7 @@ real_docs_subject(
 real_docs_subject(
     name = "docs_javascript_library_subject",
     testonly = True,
-    target = "//tools/docs/javascript/fixture:greeting_library",
+    target = "//tools/docs/javascript/fixture:greeting",
 )
 
 real_docs_subject(
@@ -2320,31 +2323,31 @@ real_docs_subject(
 real_docs_subject(
     name = "docs_typescript_library_subject",
     testonly = True,
-    target = "//tools/docs/typescript/fixture:geometry_library",
+    target = "//tools/docs/typescript/fixture:geometry",
 )
 
 real_docs_subject(
     name = "docs_vue_library_subject",
     testonly = True,
-    target = "//tools/docs/components/fixture/vue:ui_library",
+    target = "//tools/docs/components/fixture/vue:ui",
 )
 
 real_docs_subject(
     name = "docs_svelte_library_subject",
     testonly = True,
-    target = "//tools/docs/components/fixture/svelte:ui_library",
+    target = "//tools/docs/components/fixture/svelte:ui",
 )
 
 real_docs_subject(
     name = "docs_astro_library_subject",
     testonly = True,
-    target = "//tools/docs/components/fixture/astro:ui_library",
+    target = "//tools/docs/components/fixture/astro:ui",
 )
 
 real_docs_subject(
     name = "docs_mdx_library_subject",
     testonly = True,
-    target = "//tools/docs/components/fixture/mdx:ui_library",
+    target = "//tools/docs/components/fixture/mdx:ui",
 )
 
 real_docs_subject(

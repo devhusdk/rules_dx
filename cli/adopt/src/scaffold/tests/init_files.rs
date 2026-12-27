@@ -178,8 +178,9 @@ fn staged_release_consumer_is_a_generate_fixed_point() {
     })
     .expect("generate");
     assert!(
-        crate::unlocked_manifests(root)
+        crate::unlocked_manifests(&crate::SourceTree::changing(root))
             .expect("unlocked")
+            .manifests
             .is_empty(),
         "generate would seed a lock file"
     );

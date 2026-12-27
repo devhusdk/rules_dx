@@ -3,10 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_exec_pair_test", "path_mapping_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 [
     cc_library(

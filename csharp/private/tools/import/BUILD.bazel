@@ -1,0 +1,93 @@
+load("@dx_crates//csharp_import:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core:platform_key.bzl", "platform_constraints")
+load("//core/modules:versions.bzl", "DOTNET_VERSION")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+_SDK = "@dotnet_sdk." + DOTNET_VERSION + "_x86_64-unknown-linux-gnu"
+
+rust_library(
+    name = "csharp_import_lib",
+    srcs = [
+        "src/evaluate.rs",
+        "src/files.rs",
+        "src/lib.rs",
+        "src/paket.rs",
+        "src/settings.rs",
+        "src/xml.rs",
+    ],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "csharp_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
+        "//cli/manifest:dx_manifest",
+        "//cli/version_order:dx_version_order",
+        "//csharp/private/tools/lock:csharp_lock_lib",
+    ],
+)
+
+rust_binary(
+    name = "csharp_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":csharp_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {
+        "--dotnet": _SDK + "//:runtime",
+        "--target-framework": "//dotnet:target_framework",
+    },
+    subcommand = "csharp_import",
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "csharp_import_lib_test",
+    crate = ":csharp_import_lib",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
+)
+
+rust_test(
+    name = "import_test",
+    size = "medium",
+    srcs = ["import_test.rs"],
+    data = [_SDK + "//:runtime"],
+    env = {"DOTNET": "$(rootpath " + _SDK + "//:runtime)"},
+    tags = ["block-network"],
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    deps = [
+        ":csharp_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

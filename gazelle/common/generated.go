@@ -164,12 +164,38 @@ func anyOf(checks ...attrCheck) attrCheck {
 }
 
 var binaryAttrs = map[string]attrCheck{
-	"main":     anyValue,
-	"name":     anyValue,
-	"testonly": onlyValue(true),
+	"isolated_typecheck": onlyValue(false),
+	"main":               anyValue,
+	"name":               anyValue,
+	"testonly":           onlyValue(true),
 	"tsconfig": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasSuffix(value, ":tsconfig")
 	}),
+}
+
+var rustCrateKinds = []string{"rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"}
+
+var omittedCrateFeatures = ofKinds(onlyValue([]string{}), "rust_build_script")
+
+func defaultCrateFeatures(_ language.GenerateArgs, r *rule.Rule, _ build.Expr) bool {
+	return slices.Contains(r.AttrStrings("crate_features"), "default")
+}
+
+func featuresOfTestedCrate(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+	if r.Kind() != "rust_test" || args.File == nil {
+		return false
+	}
+	tests := func(crate *rule.Rule) bool {
+		if r.Attr("crate") != nil {
+			return IsSiblingLabel(args.Config, args.Rel, r.AttrString("crate"), crate.Name())
+		}
+		root := r.AttrString("crate_root")
+		return root != "" && root == crate.AttrString("crate_root")
+	}
+	return slices.ContainsFunc(args.File.Rules, func(crate *rule.Rule) bool {
+		features := crate.Attr("crate_features")
+		return crate.Kind() != "rust_test" && slices.Contains(rustCrateKinds, crate.Kind()) && features != nil && tests(crate) && SameExpr(features, value)
+	})
 }
 
 var writtenAttrs = map[string]attrCheck{
@@ -189,20 +215,21 @@ var writtenAttrs = map[string]attrCheck{
 	}, "ruby_test"),
 	"aspect_hints": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
 	"bundle_id":    anyValue,
-	"compile_data": ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
+	"compile_data": ofKinds(anyValue, rustCrateKinds...),
 	"config": anyOf(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
 	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig)),
-	"crate_features": ofKinds(onlyValue([]string{}), "rust_build_script"),
-	"data": func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
+	"data": anyOf(ofKinds(anyValue, "elixir_app"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
-	},
+	}),
 	"declaration":   onlyValue(true),
 	"edition":       anyValue,
 	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))
 	},
+	"isolated_typecheck": ofKinds(onlyValue(false), typescriptKinds...),
 	"main_function": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasSuffix(value, ".main")
 	}),
@@ -215,8 +242,9 @@ var writtenAttrs = map[string]attrCheck{
 	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
 	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
 	"runner":       anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test")),
+	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library"),
 	"size":         onlyValue("small"),
-	"test_class": textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
+	testClassAttr: textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
 		class := value[strings.LastIndex(value, ".")+1:]
 		return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
 			return ClassIdentity(path.Base(src), []string{path.Ext(src)}) == class
@@ -230,12 +258,15 @@ var writtenAttrs = map[string]attrCheck{
 	"visibility": anyOf(onlyValue([]string{"//visibility:public"}), ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{"//" + args.Rel + ":__subpackages__"}))
 	}, "dx_tool_config")),
+	junitDepsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return SameExpr(value, rule.ExprFromValue(junitPlatformLabels(args.Config)))
+	}, "java_test", "kotlin_test"),
 }
 
 var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}
 
 var omittedDefaults = map[string]attrCheck{
-	"crate_features": writtenAttrs["crate_features"],
+	"crate_features": omittedCrateFeatures,
 	"declaration":    ofKinds(writtenAttrs["declaration"], typescriptKinds...),
 	"emit_warnings":  writtenAttrs["emit_warnings"],
 	"node_modules":   ofKinds(onlyValue(RootNodeModules), "javascript_test", "typescript_test"),
@@ -448,6 +479,9 @@ func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.Kind
 	for r, old := range regenerated(args.File, gen) {
 		for _, attr := range []string{"srcs", "hdrs"} {
 			list, ok := r.Attr(attr).(*build.ListExpr)
+			if r.Attr(attr) == nil {
+				list, ok = &build.ListExpr{}, true
+			}
 			if !ok {
 				continue
 			}
@@ -461,6 +495,9 @@ func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.Kind
 					listed[name] = true
 					list.List = append(list.List, &build.StringExpr{Value: src})
 				}
+			}
+			if r.Attr(attr) == nil && len(list.List) > 0 {
+				r.SetAttr(attr, list)
 			}
 		}
 	}

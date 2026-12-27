@@ -816,6 +816,8 @@ func TestJVMCandidates(t *testing.T) {
 		{"com.x.runBlocking", []string{"com.x"}},
 		{"a.b.c.*", []string{"a.b.c"}},
 		{"p.*", []string{"p"}},
+		{"org.mockito.Mockito.*", []string{"org.mockito.Mockito", "org.mockito"}},
+		{"com.a.Outer.Inner.*", []string{"com.a.Outer.Inner", "com.a.Outer", "com.a"}},
 		{"grades.helper", nil},
 		{"Widget", nil},
 		{".*", nil},
@@ -1835,11 +1837,17 @@ func TestJSImportRefs(t *testing.T) {
 		{Root: "pkg"},
 		{Root: "pkg", Relative: true, Ext: ".json"},
 		{Root: "pkg"},
+		{Root: "tried", Optional: true},
+		{Root: "used", Optional: true},
+		{Root: "used"},
 	})
 	want := []ImportRef{
 		{Root: "fs", Relative: true},
 		{Root: "pkg", Relative: true, Ext: ".json"},
+		{Root: "pkg"},
 		{Root: "sqlite"},
+		{Root: "tried", Optional: true},
+		{Root: "used"},
 		{Root: "zeta"},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -1974,6 +1982,28 @@ exports_files(["bin/tool.rb"])
 	dotFile(t, root, "suite/BUILD.bazel", "")
 	if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
 		t.Errorf("AncestorOwner(suite/lib) read suite/BUILD.bazel again: %q, %v", owner, ok)
+	}
+}
+
+func TestAncestorOwnerOfASourceDir(t *testing.T) {
+	cfg, root := externalConfig(t)
+	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
+	dotFile(t, root, "pkg/BUILD.bazel", `
+tree(name = "tree", source_dir = "src")
+tree(name = "here", source_dir = ".")
+tree(name = "above", source_dir = "../beside")
+library(name = "library", strip_prefix = "plain")
+`)
+	for _, file := range []string{"pkg/src/a.dot", "pkg/src/deep/er/a.dot", "pkg/src/own/BUILD.bazel", "pkg/src/own/below/a.dot", "pkg/plain/a.dot", "beside/a.dot"} {
+		dotFile(t, root, file, "")
+	}
+	for rel, want := range map[string]string{
+		"pkg/src": "//pkg:tree", "pkg/src/deep": "//pkg:tree", "pkg/src/deep/er": "//pkg:tree",
+		"pkg/src/own": "", "pkg/src/own/below": "", "pkg/plain": "", "beside": "",
+	} {
+		if owner, ok := AncestorOwner(cfg, rel); ok != (want != "") || owner != want {
+			t.Errorf("AncestorOwner(%s) = %q, %v; want %q", rel, owner, ok, want)
+		}
 	}
 }
 

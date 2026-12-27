@@ -1,12 +1,9 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cloudformation_library(
     name = "conformance",
@@ -63,13 +60,6 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 filegroup(
     name = "broken_files",
     srcs = [
@@ -82,4 +72,9 @@ filegroup(
         "no-lint",
         "no-typecheck",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

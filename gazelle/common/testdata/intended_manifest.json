@@ -51,6 +51,14 @@
 	"dep_notices": [
 		{
 			"path": "a/pkg/BUILD.bazel",
+			"message": "dot: unresolved import \"gone\"",
+			"fix": {
+				"file": "a/pkg/BUILD.bazel",
+				"directive": "# gazelle:dx_ignore_import dot gone"
+			}
+		},
+		{
+			"path": "a/pkg/BUILD.bazel",
 			"message": "dot_library \"lib\" does not need \":old\""
 		}
 	],

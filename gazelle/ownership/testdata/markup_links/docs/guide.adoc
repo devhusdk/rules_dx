@@ -1,0 +1,10 @@
+= Guide
+:imagesdir: img
+
+See link:near.txt[], xref:index#top[], <<../other/notes#top,Notes>>, link:/root.txt[] and link:gone.txt[].
+
+image::logo.svg[]
+
+----
+include::code.txt[]
+----

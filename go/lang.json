@@ -17,6 +17,7 @@
 				"declares": "go.mod",
 				"state": null,
 				"extension": "@rules_dx//go:extensions.bzl",
+				"extension_name": "go_deps",
 				"tag": "from_file",
 				"hub": "*",
 				"resolver": null,
@@ -64,16 +65,10 @@
 	],
 	"quality": {
 		"bzl": "go/private/quality:go.bzl",
-		"defaults": {
-			"format": ["gofumpt"],
-			"lint": ["errcheck", "govet", "staticcheck", "typos"],
-			"typecheck": ["gotype"]
-		},
 		"file_extensions": [".go"],
 		"source_edges": {
 			"embed": ["go_binary", "go_library", "go_test"]
-		},
-		"capabilities": ["format", "lint", "typecheck"]
+		}
 	},
 	"docs": {
 		"bzl": "tools/docs/go:aspect.bzl"

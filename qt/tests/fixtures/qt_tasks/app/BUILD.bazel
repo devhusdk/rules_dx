@@ -2,8 +2,6 @@ load("@rules_dx//deploy:defs.bzl", "qt_bundle_runtime", "qt_consumer_archive")
 load("@rules_dx//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_test")
 load("//core:defs.bzl", "starlark_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 qt_cc_binary(
     name = "tasks",
     srcs = ["main.cc"],

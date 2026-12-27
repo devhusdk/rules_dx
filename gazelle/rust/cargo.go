@@ -36,6 +36,7 @@ type cargoTarget struct {
 	harness          bool
 	exampleTest      bool
 	requiredFeatures []string
+	missingFeatures  []string
 	crateTypes       []string
 	otherCrateTypes  []string
 	procMacro        bool
@@ -59,13 +60,17 @@ func (t *cargoTarget) setName(name string) error {
 	return nil
 }
 
-func (t cargoTarget) skipped() bool { return t.excluded || len(t.requiredFeatures) > 0 }
+func (t cargoTarget) skipped() bool { return t.excluded || len(t.missingFeatures) > 0 }
 
 func (t cargoTarget) crate() string {
 	if t.crateName != "" {
 		return t.crateName
 	}
 	return t.name
+}
+
+func (m *cargoManifest) defaults() crateDefaults {
+	return crateDefaults{edition: m.edition, features: m.defaultCfgs}
 }
 
 func (m *cargoManifest) libCrateName() string {
@@ -95,6 +100,7 @@ type cargoManifest struct {
 	workspaceDeps map[string]cargoDependency
 	build         *cargoBuild
 	features      map[string]bool
+	defaultCfgs   []string
 
 	declaresEdition  bool
 	inheritVersion   bool
@@ -104,6 +110,9 @@ type cargoManifest struct {
 	workspaceEdition string
 	workspaceMembers []string
 	workspaceExclude []string
+
+	// outsidePathDep says that a path dependency is in another Cargo workspace. all_crate_deps lists it as a crate.
+	outsidePathDep bool
 }
 
 type cargoBuild struct {
@@ -291,6 +300,7 @@ type cargoDependency struct {
 	crate     string
 	cfgs      string
 	targeted  bool
+	outside   bool
 }
 
 const androidPlatformConstraint = "@platforms//os:android"
@@ -493,6 +503,28 @@ func (d cargoDependency) platformConstraint() string {
 	return strings.Join(slices.Sorted(maps.Keys(union)), ",")
 }
 
+func unionConstraint(first, second string) string {
+	keys := slices.Concat(strings.Split(first, ","), strings.Split(second, ","))
+	slices.Sort(keys)
+	return strings.Join(slices.Compact(keys), ",")
+}
+
+func (m *cargoManifest) testDependency(name string) cargoDependency {
+	normal, inNormal := m.normalDeps[name]
+	dev, inDev := m.devDeps[name]
+	switch {
+	case !inNormal:
+		return dev
+	case !inDev || normal.external || dev.external:
+		return normal
+	case dev.platformConstraint() == "":
+		normal.cfgs = ""
+	case normal.platformConstraint() != "":
+		normal.cfgs += "\n" + dev.cfgs
+	}
+	return normal
+}
+
 const rulesDxEdition = "2024"
 
 func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, error) {
@@ -508,6 +540,12 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		return nil, err
 	}
 	manifest.features = doc.declaredFeatures()
+	enabled := doc.enabledByDefault()
+	for _, feature := range slices.Sorted(maps.Keys(enabled)) {
+		if manifest.features[feature] {
+			manifest.defaultCfgs = append(manifest.defaultCfgs, feature)
+		}
+	}
 	hasPackage := doc.Package != nil
 	hasWorkspace := doc.Workspace != nil
 	if pkg := doc.Package; pkg != nil {
@@ -608,6 +646,11 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	}
 	for i := range manifest.targets {
 		target := &manifest.targets[i]
+		for _, feature := range target.requiredFeatures {
+			if !enabled[feature] {
+				target.missingFeatures = append(target.missingFeatures, feature)
+			}
+		}
 		if target.name == "" && target.path == "" && (target.kind == exampleKind || target.kind == benchKind) {
 			return nil, fmt.Errorf("rust: %s: %s target needs a name or path", manifestPath, target.kind)
 		}

@@ -31,7 +31,12 @@
         }
       },
       "name": "safe",
-      "provides": [],
+      "provides": [
+        "Safe",
+        "Safe.Exact",
+        "Safe.Foldable",
+        "Safe.Partial"
+      ],
       "version": "0.3.21"
     },
     {
@@ -58,7 +63,10 @@
         }
       },
       "name": "split",
-      "provides": [],
+      "provides": [
+        "Data.List.Split",
+        "Data.List.Split.Internals"
+      ],
       "version": "0.2.5"
     }
   ],

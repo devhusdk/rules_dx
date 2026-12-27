@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load(":patch_tests.bzl", "edited_patch_refetches_test", "strip_only_patch_needs_no_shell_test")
 
 edited_patch_refetches_test(
@@ -11,12 +11,11 @@ strip_only_patch_needs_no_shell_test(
     size = "small",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "patch_tests.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

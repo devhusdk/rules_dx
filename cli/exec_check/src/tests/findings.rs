@@ -3,11 +3,8 @@ use super::support::launched_phases;
 use super::support::umbrella_invocation;
 use crate::test_support::Harness;
 use core::cell::RefCell;
-use dx_cli_testing::AspectRunner;
-use dx_cli_testing::FORMAT_ASPECT;
-use dx_cli_testing::LINT_ASPECT;
-use dx_cli_testing::TYPECHECK_ASPECT;
-use dx_cli_testing::aspect_events;
+use dx_cli_testing::CheckRunner;
+use dx_cli_testing::check_events;
 use dx_cli_testing::events_of_kind;
 use dx_cli_testing::intended_modify;
 use dx_cli_testing::intended_witness;
@@ -17,10 +14,13 @@ use std::fs;
 #[test]
 fn check_later_clean_phases_never_clear_earlier_findings() {
     let harness = Harness::umbrella_clean("umbrella-later-clean");
-    let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
-    events.extend(aspect_events(&harness, LINT_ASPECT, "", true));
-    events.extend(aspect_events(&harness, TYPECHECK_ASPECT, "", true));
-    let runner = AspectRunner {
+    let events = [
+        check_events(&harness, "format", "format finding", true),
+        check_events(&harness, "lint", "", true),
+        check_events(&harness, "typecheck", "", true),
+    ]
+    .concat();
+    let runner = CheckRunner {
         builds: RefCell::new(Vec::new()),
         events,
         inner: harness.runner(),

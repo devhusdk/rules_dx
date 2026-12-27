@@ -39,11 +39,6 @@
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"classes": ["tsx", "typescript"],
-		"defaults": {
-			"format": ["biome"],
-			"lint": ["ast_grep", "biome", "eslint", "typos"],
-			"typecheck": ["tsc"]
-		},
 		"file_extensions": [".cts", ".mts", ".ts", ".tsx"]
 	},
 	"docs": {

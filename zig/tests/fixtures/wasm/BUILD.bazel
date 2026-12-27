@@ -1,12 +1,8 @@
-# gazelle:ignore
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:defs.bzl", "starlark_library")
 load("//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 zig_library(
     name = "area",
@@ -15,12 +11,14 @@ zig_library(
 
 zig_binary(
     name = "print_area",
+    main = "print_area.zig",
     platforms = ["wasip1_wasm32"],
     deps = [":area"],
 )
 
 zig_binary(
     name = "web_area",
+    main = "web_area.zig",
     platforms = ["web_wasm32"],
     zigopts = [
         "-fno-entry",
@@ -44,6 +42,7 @@ zig_test(
         "DX_WASI_DECLARED": "declared",
         "DX_WASI_INPUT": "$(rlocationpath input.txt)",
     },
+    main = "wasi_test.zig",
     platforms = ["wasip1_wasm32"],
     deps = [":area"],
 )

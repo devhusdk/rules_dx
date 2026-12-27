@@ -1,21 +1,10 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:defs.bzl", "shell_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_binary")
 load("//ocaml/private:dune.bzl", "dx_dune_build")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bytecode.bzl", "bisect_bytecode_tool")
-
-package(default_visibility = ["//:__subpackages__"])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "bytecode.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 dx_dune_build(
     name = "bisect_report",
@@ -28,7 +17,7 @@ dx_dune_build(
 ocaml_binary(
     name = "bisect_bytecode",
     instrument_coverage = False,
-    deps = ["@dx_ocaml_toolchains//:unix"],
+    deps = ["//ocaml:unix"],
 )
 
 bisect_bytecode_tool(
@@ -75,7 +64,16 @@ shell_library(
     name = "shell_files",
     srcs = [
         "collect.sh",
+        "collect_test_upstream.sh",
     ],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "bytecode.bzl",
+    ],
+)

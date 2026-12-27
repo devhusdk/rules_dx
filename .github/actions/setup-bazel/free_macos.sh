@@ -16,7 +16,8 @@ start)
       keep="$(cd "${developer}/../.." && pwd -P)"
       (
         failed=0
-        pids=()
+        moved=()
+        in_place=()
         moved_all=1
         sudo mkdir -p "${trash}" || moved_all=0
         same_volume=0
@@ -33,18 +34,21 @@ start)
             if [[ ${same_volume} == 1 ]]; then
               if "${lsregister}" -u "${app}" && sudo mv "${app}" "${doomed}"; then
                 sudo taskpolicy -b nice -n 20 rm -rf "${doomed}" &
-                pids+=("$!")
+                moved+=("$!")
                 continue
               fi
             fi
             moved_all=0
             sudo rm -rf "${app}" &
-            pids+=("$!")
+            in_place+=("$!")
           fi
+        done
+        for pid in ${in_place[@]+"${in_place[@]}"}; do
+          wait "${pid}" || failed=1
         done
         find "${apps}" -maxdepth 1 -name 'Xcode*.app' -type l ! -exec test -e {} \; -exec sudo rm -f {} + || failed=1
         [[ ${moved_all} == 0 ]] || touch "${state}/xcode.moved"
-        for pid in ${pids[@]+"${pids[@]}"}; do
+        for pid in ${moved[@]+"${moved[@]}"}; do
           wait "${pid}" || failed=1
         done
         exit "${failed}"

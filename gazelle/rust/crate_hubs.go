@@ -2,6 +2,7 @@ package rust
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -120,6 +121,14 @@ func (l *rustLang) hubForPackage(c *config.Config, f *rule.File, rel string, man
 		problem = fmt.Sprintf("MODULE.bazel does not import @%s", fallback)
 	default:
 		return found(fallback, nil)
+	}
+	lockPath := path.Join(workspace, cargoLockFile)
+	lock, err := l.cargoLockAt(c.RepoRoot, lockPath)
+	if err != nil {
+		return found(fallback, err)
+	}
+	if lock == nil {
+		return found(fallback, fmt.Errorf("the Cargo workspace %q has no %s; run dx generate --apply to create it and its crate hub", "//"+workspace, lockPath))
 	}
 	return found(fallback, fmt.Errorf("no from_cargo tag in MODULE.bazel uses the Cargo workspace %q, and %s; add a from_cargo tag, or choose a hub with \"# gazelle:%s <repo>\"", "//"+workspace, problem, cratesHubDirective))
 }

@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 
 use crate::quality_emit::equivalent;
 use crate::quality_reconcile::{Conflict, Producer, reconcile};
-use crate::unrecognized::Unrecognized;
 use quality_result::{build_deps, decode_validated, proto};
 
 use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
@@ -23,6 +22,7 @@ struct Staged {
     changes: Vec<FileChange>,
     checked: Checked,
     digests: Vec<(String, [u8; 32])>,
+    formatted: Checked,
     initial: Vec<DiagnosticEvent>,
     originals: Vec<(String, [u8; 32])>,
     terminal: Vec<DiagnosticEvent>,
@@ -144,11 +144,11 @@ pub(crate) struct Collected {
     pub quiet: BTreeSet<String>,
     pub skip_notes: SkipNotes,
     pub skipped: Vec<(Option<String>, dx_bep::EventGap)>,
+    pub unfit: Vec<(Option<String>, dx_bep::EventGap)>,
     pub targets: BTreeSet<String>,
     pub terminal: Vec<DiagnosticEvent>,
     pub terminal_digests: BTreeMap<String, [u8; 32]>,
     pub tools: Vec<String>,
-    pub unrecognized: Unrecognized,
     pub unstable: Vec<Unstable>,
 }
 
@@ -182,6 +182,7 @@ impl Collected {
             self.skip_notes.entry(label).or_default().extend(notes);
         }
         self.skipped.extend(other.skipped);
+        self.unfit.extend(other.unfit);
         self.targets.extend(other.targets);
         fold_diagnostics(&mut self.terminal, other.terminal);
         for (path, digest) in other.terminal_digests {
@@ -191,9 +192,6 @@ impl Collected {
             if !self.tools.contains(&tool) {
                 self.tools.push(tool);
             }
-        }
-        for (kind, paths) in other.unrecognized {
-            self.unrecognized.entry(kind).or_default().extend(paths);
         }
         self.unstable.extend(other.unstable);
     }
@@ -361,6 +359,8 @@ fn stage_result(result: &proto::QualityResult, files: &mut BuildFiles<'_>) -> Op
             rounds: result.completed_rounds,
             tools: staged.tools.clone(),
         });
+    } else if result.capability == i32::from(proto::Capability::Format) {
+        staged.formatted.clone_from(&staged.checked);
     }
     for snapshot in &result.terminal_snapshot {
         let digest: [u8; 32] = snapshot.digest.as_slice().try_into().ok()?;
@@ -553,6 +553,7 @@ fn build_dep_producer(
         tools: keys.keys().map(|key| key.3.clone()).collect(),
         changes: Vec::new(),
         digests: Vec::new(),
+        formatted: BTreeSet::new(),
         originals: Vec::new(),
         terminal: Vec::new(),
     };
@@ -684,20 +685,18 @@ fn account_problems(account: &dx_bep::OutputAccount) -> Vec<String> {
 }
 
 fn skipped_checks(
-    gaps: Vec<dx_bep::EventGap>,
+    unfit: &[(Option<String>, dx_bep::EventGap)],
     foreign: &dx_bep::Foreign,
 ) -> Vec<(Option<String>, dx_bep::EventGap)> {
     let owners: BTreeSet<&String> = foreign.owners.values().collect();
-    gaps.into_iter()
-        .filter(|gap| {
-            gap.is_skipped()
-                && gap.aspect.is_none()
-                && gap
-                    .label
-                    .as_ref()
-                    .is_some_and(|label| owners.contains(label))
+    unfit
+        .iter()
+        .filter(|(_, gap)| {
+            gap.label
+                .as_ref()
+                .is_some_and(|label| owners.contains(label))
         })
-        .map(|gap| (None, gap))
+        .cloned()
         .collect()
 }
 
@@ -832,6 +831,7 @@ pub(crate) fn collect_results(
                 tools: staged.tools,
                 changes: staged.changes,
                 digests: staged.digests,
+                formatted: staged.formatted,
                 originals: staged.originals.clone(),
                 terminal: staged.terminal,
             });
@@ -866,6 +866,12 @@ pub(crate) fn collect_results(
         &mut originals,
         &mut terminal_digests,
     );
+    let unfit: Vec<_> = account
+        .gaps
+        .into_iter()
+        .filter(|gap| gap.is_skipped() && gap.aspect.is_none())
+        .map(|gap| (None, gap))
+        .collect();
     Ok(Collected {
         checked,
         tools: tools.into_iter().collect(),
@@ -891,7 +897,7 @@ pub(crate) fn collect_results(
         problems,
         quiet,
         skip_notes: BTreeMap::new(),
-        skipped: skipped_checks(account.gaps, foreign),
-        unrecognized: Unrecognized::new(),
+        skipped: skipped_checks(&unfit, foreign),
+        unfit,
     })
 }

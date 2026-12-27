@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+load("@rules_dx//python:grpc.bzl", "python_grpc_library")
+load("@rules_dx//python:proto.bzl", "python_proto_library")
+
+python_grpc_library(
+    name = "own_py_grpc",
+    grpc = "//third_party/grpc",
+    proto = ":own_proto",
+    py_proto = ":own_py_proto",
+    visibility = ["//visibility:public"],
+)
+
+protobuf_library(
+    name = "own_proto",
+    srcs = ["greeter.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+python_proto_library(
+    name = "own_py_proto",
+    proto = ":own_proto",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

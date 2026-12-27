@@ -63,11 +63,6 @@
 	],
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
-		"defaults": {
-			"format": ["clang_format"],
-			"lint": ["clang_tidy", "typos"],
-			"typecheck": []
-		},
 		"file_extensions": []
 	},
 	"docs": {

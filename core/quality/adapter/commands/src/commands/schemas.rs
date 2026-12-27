@@ -74,19 +74,30 @@ pub fn capnp_check(binary: &Path, rel_file: &Path, root: &Path) -> Invocation {
 }
 
 #[must_use]
-pub fn flatc_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invocation {
+pub fn flatc_check(
+    binary: &Path,
+    file: &Path,
+    root: &Path,
+    out: &Path,
+    warnings_as_errors: bool,
+) -> Invocation {
+    let mut argv = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("-M"),
+        OsString::from("--cpp"),
+    ];
+    if warnings_as_errors {
+        argv.push(OsString::from("--warnings-as-errors"));
+    }
+    argv.extend([
+        OsString::from("-o"),
+        out.as_os_str().to_owned(),
+        OsString::from("-I"),
+        root.as_os_str().to_owned(),
+        file.as_os_str().to_owned(),
+    ]);
     Invocation {
-        argv: vec![
-            binary.as_os_str().to_owned(),
-            OsString::from("-M"),
-            OsString::from("--cpp"),
-            OsString::from("--warnings-as-errors"),
-            OsString::from("-o"),
-            out.as_os_str().to_owned(),
-            OsString::from("-I"),
-            root.as_os_str().to_owned(),
-            file.as_os_str().to_owned(),
-        ],
+        argv,
         cwd_rel: String::new(),
     }
 }

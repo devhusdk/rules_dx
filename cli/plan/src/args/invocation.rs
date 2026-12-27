@@ -28,14 +28,11 @@ pub const DISCARD_ANALYSIS_FLAGS: [&str; 3] = [
 #[must_use]
 #[inline]
 pub fn stamp_options(options: &[String]) -> Vec<String> {
-    let remembered = dx_path::state::quality_set_option("");
     options
         .iter()
         .filter(|option| {
             let option = option.as_str();
-            !AGENT_QUIET_FLAGS.contains(&option)
-                && !DISCARD_ANALYSIS_FLAGS.contains(&option)
-                && !option.starts_with(&remembered)
+            !AGENT_QUIET_FLAGS.contains(&option) && !DISCARD_ANALYSIS_FLAGS.contains(&option)
         })
         .cloned()
         .collect()
@@ -103,6 +100,7 @@ pub struct GenerateRequest {
     pub bazel_startup_options: Vec<String>,
     pub common: CommonOptions,
     pub drop_deps: bool,
+    pub list_unresolved: bool,
     pub mode: OperationMode,
     pub targets: Vec<String>,
     pub workspace: Option<String>,
@@ -215,6 +213,7 @@ impl UmbrellaRequest {
     ) -> GenerateRequest {
         GenerateRequest {
             drop_deps: self.command == Command::Check && mode == OperationMode::Apply,
+            list_unresolved: false,
             mode,
             targets: self.targets.clone(),
             bazel_options: self.generate_bazel_options.clone(),
@@ -332,6 +331,8 @@ pub struct Invocation {
     pub fail_on: Threshold,
     pub files: bool,
     pub force: bool,
+    pub folder: String,
+    pub group: Option<String>,
     pub here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
@@ -499,15 +500,31 @@ impl Invocation {
                 self.command.name()
             )));
         }
-        Ok(GenerateRequest {
+        Ok(self.own_generate_request(false))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn init_generate_request(&self) -> GenerateRequest {
+        Self {
+            command: Command::Generate,
+            targets: Vec::new(),
+            ..self.clone()
+        }
+        .own_generate_request(true)
+    }
+
+    fn own_generate_request(&self, list_unresolved: bool) -> GenerateRequest {
+        GenerateRequest {
             drop_deps: false,
+            list_unresolved,
             mode: self.operation(),
             targets: self.targets.clone(),
             bazel_options: self.quiet_bazel_options(),
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
             common: self.common_options(),
-        })
+        }
     }
 
     #[must_use]
@@ -666,6 +683,16 @@ pub fn apply_here(
     workspace: &Path,
     cwd: &Path,
 ) -> Result<Invocation, dx_error::DxError> {
+    if invocation.command == Command::Add {
+        let folder = here_scope(workspace, cwd)
+            .ok()
+            .filter(|dir| dir != "//...")
+            .unwrap_or_default();
+        return Ok(Invocation {
+            folder,
+            ..invocation.clone()
+        });
+    }
     if !invocation.here {
         return Ok(invocation.clone());
     }
@@ -828,6 +855,8 @@ mod tests {
             bundle: None,
             create: None,
             force: false,
+            folder: String::new(),
+            group: None,
             disk: false,
             bases: false,
             download_age: None,
@@ -1312,9 +1341,7 @@ mod tests {
 
     #[test]
     fn stamp_options_leave_the_callers_options() {
-        let remembered = dx_path::state::quality_set_option("rust");
         let mut session = agent(&["build", "--output=json", "--", "--jobs=4"]);
-        session.bazel_options.insert(0, remembered);
         session.discard_analysis_state();
         assert_eq!(
             stamp_options(&session.quiet_bazel_options()),

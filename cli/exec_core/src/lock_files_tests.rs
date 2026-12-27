@@ -253,6 +253,7 @@ x.lock(name = "rocks", lock = "//lua:luarocks.lock.json")"#,
         Ecosystem::Maven,
         r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 x = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+x.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 x.install(name = "maven", lock_file = "//:maven_install.json")"#,
         "maven",
         ["maven", "rules_jvm_external++maven+maven", "@maven//:guava"],
@@ -397,18 +398,6 @@ fn a_package_pinned_beside_a_lock_file_is_named_and_not_credited() {
             GO,
             go_pin("github.com/pkg/errors", "v0.10.0"),
             "com_github_pkg_errors",
-            false,
-        ),
-        (
-            GO,
-            go_pin("github.com/pkg/errors", "0.9.1"),
-            "com_github_pkg_errors",
-            true,
-        ),
-        (
-            GO,
-            go_pin("golang.org/x/text", "v0.30.0"),
-            "org_golang_x_text",
             true,
         ),
         (GO, override_name.to_owned(), "errors", true),
@@ -535,31 +524,6 @@ fn unlocked_behind(module: &str, input: &str, behind: &str, mapping: &[(&str, &s
             .map(|used| (used.set.name.clone(), used.target))
             .collect(),
     }
-}
-
-#[test]
-fn a_version_raised_behind_a_required_go_module_is_named() {
-    let module = format!("{GO}{}", go_pin("golang.org/x/net", "v0.66.0"));
-    let grpc = "@@gazelle++go_deps+org_golang_google_grpc//:grpc";
-    let found = unlocked_behind(
-        &module,
-        grpc,
-        "@@gazelle++go_deps+org_golang_x_net//trace",
-        &[(
-            "com_github_pkg_errors",
-            "gazelle++go_deps+com_github_pkg_errors",
-        )],
-    );
-    assert_eq!(
-        found,
-        Seen {
-            unlocked: vec![format!(
-                "@@gazelle++go_deps+org_golang_x_net through {grpc}"
-            )],
-            used: vec![("go".to_owned(), "//app:server".to_owned())],
-            ..Seen::default()
-        }
-    );
 }
 
 #[test]
@@ -765,6 +729,7 @@ fn a_gap_is_named_instead_of_dropped() {
     let no_lock = seen(
         r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
 maven.install(name = "loose")
 use_repo(maven, "loose", "maven")
@@ -790,6 +755,7 @@ fn a_lock_file_behind_another_module_is_found() {
     let repo = repo(
         r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
 use_repo(maven, "maven")
 "#,
@@ -941,18 +907,18 @@ fn an_answer_that_cannot_be_read_is_an_error() {
 }
 
 #[test]
-fn a_repository_of_an_isolated_go_use_follows_only_the_pins_of_that_use() {
-    let app = "rules_dx++_go+++go_app+com_github_pkg_errors";
-    for (pinned, expected) in [
+fn a_repository_of_an_isolated_go_use_follows_only_the_overrides_of_that_use() {
+    let app = "rules_dx++_go_deps+++go_app+errors";
+    for (overridden, expected) in [
         (
-            "go_svc",
+            "go_app",
             Seen {
                 used: uses(&["go_app"]),
                 ..Seen::default()
             },
         ),
         (
-            "go_app",
+            "go_svc",
             Seen {
                 unlocked: vec![format!("@@{app}")],
                 ..Seen::default()
@@ -961,18 +927,14 @@ fn a_repository_of_an_isolated_go_use_follows_only_the_pins_of_that_use() {
     ] {
         let module = format!(
             r#"bazel_dep(name = "rules_dx", version = "1.0.0")
-go_app = use_extension("@rules_dx//go:extensions.bzl", "go", isolate = True)
+go_app = use_extension("@rules_dx//go:extensions.bzl", "go_deps", isolate = True)
 go_app.from_file(go_mod = "//go:go.mod")
-use_repo(go_app, com_github_pkg_errors_app = "com_github_pkg_errors")
-go_svc = use_extension("@rules_dx//go:extensions.bzl", "go", isolate = True)
-{pinned}.module(path = "github.com/pkg/errors", sum = "h1:x=", version = "v0.10.0")
+use_repo(go_app, "errors")
+go_svc = use_extension("@rules_dx//go:extensions.bzl", "go_deps", isolate = True)
+{overridden}.module_override(path = "github.com/pkg/errors", repo_name = "errors")
 "#
         );
-        let found = seen(
-            &module,
-            &[&format!("@@{app}//:errors")],
-            &[("com_github_pkg_errors_app", app)],
-        );
-        assert_eq!(found, expected, "{pinned}");
+        let found = seen(&module, &[&format!("@@{app}//:errors")], &[("errors", app)]);
+        assert_eq!(found, expected, "{overridden}");
     }
 }

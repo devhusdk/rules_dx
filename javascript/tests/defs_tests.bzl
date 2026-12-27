@@ -5,7 +5,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_env", "node_test_inputs", "node_test_upstream_data", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_args_label_references")
 load("//core/testing:defs.bzl", "expect_equal", "target_test")
-load("//javascript/private:defs.bzl", "javascript_binary_rejection", "javascript_binary_upstream_data", "javascript_test_rejection")
+load("//javascript/private:defs.bzl", "javascript_binary_rejection", "javascript_binary_upstream_data", "javascript_library_types", "javascript_test_rejection")
 
 visibility(["//..."])
 
@@ -22,6 +22,15 @@ def javascript_wrapper_contract_tests(name):
     dx_wrapper_contract_tests(
         name,
         extra_checks = [
+            expect_equal(
+                "a library gives its JavaScript files to tsc once, next to the types it sets",
+                [
+                    javascript_library_types(["a.js", "b.mjs", "c.css", "d.json"], None),
+                    javascript_library_types(["a.js", "b.jsx"], ["a.js", "a.d.ts"]),
+                    javascript_library_types(["c.css"], None),
+                ],
+                [["a.js", "b.mjs"], ["a.js", "a.d.ts", "b.jsx"], []],
+            ),
             expect_equal(
                 "binary rejects entry_point",
                 javascript_binary_rejection({"entry_point": "main.js"}),

@@ -1,9 +1,10 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//ruby:defs.bzl", "ruby_library")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
-load(":defs.bzl", "ruby_doc_runtime")
+load(":shard.bzl", "ruby_doc_runtime")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
@@ -14,8 +15,6 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-# gazelle:exclude yard_dump.rb
-
 ruby_doc_runtime(
     name = "ruby_runtime",
     testonly = True,
@@ -24,7 +23,7 @@ ruby_doc_runtime(
 filegroup(
     name = "fixture_yard_json",
     testonly = True,
-    srcs = ["//tools/docs/ruby/fixture:geometry_docs"],
+    srcs = ["//tools/docs/ruby/fixture:geometry.docs"],
     output_group = "yard_json",
 )
 
@@ -36,10 +35,10 @@ rust_test(
         ":fixture_yard_json",
         ":ruby_runtime",
         "//tools/docs/ruby/fixture:ext/square.rb",
-        "//tools/docs/ruby/fixture:geometry_changed_docs",
-        "//tools/docs/ruby/fixture:geometry_crlf_docs",
-        "//tools/docs/ruby/fixture:geometry_docs",
-        "//tools/docs/ruby/fixture:geometry_ext_docs",
+        "//tools/docs/ruby/fixture:geometry.docs",
+        "//tools/docs/ruby/fixture:geometry_changed.docs",
+        "//tools/docs/ruby/fixture:geometry_crlf.docs",
+        "//tools/docs/ruby/fixture:geometry_ext.docs",
         "//tools/docs/ruby/fixture:lib/geometry.rb",
         "//tools/docs/ruby/fixture:lib/geometry/shapes.rb",
         "//tools/docs/ruby/fixture:testdata",
@@ -49,14 +48,14 @@ rust_test(
         "@dx_yard//:lib/yard.rb",
     ],
     env = {
-        "DX_FIXTURE_CHANGED_SHARD": "$(rootpath //tools/docs/ruby/fixture:geometry_changed_docs)",
-        "DX_FIXTURE_CRLF_SHARD": "$(rootpath //tools/docs/ruby/fixture:geometry_crlf_docs)",
-        "DX_FIXTURE_EXT_SHARD": "$(rootpath //tools/docs/ruby/fixture:geometry_ext_docs)",
+        "DX_FIXTURE_CHANGED_SHARD": "$(rootpath //tools/docs/ruby/fixture:geometry_changed.docs)",
+        "DX_FIXTURE_CRLF_SHARD": "$(rootpath //tools/docs/ruby/fixture:geometry_crlf.docs)",
+        "DX_FIXTURE_EXT_SHARD": "$(rootpath //tools/docs/ruby/fixture:geometry_ext.docs)",
         "DX_FIXTURE_JSON": "$(rootpath :fixture_yard_json)",
         "DX_FIXTURE_GEOMETRY_RB": "$(rootpath //tools/docs/ruby/fixture:lib/geometry.rb)",
         "DX_FIXTURE_SHAPES_RB": "$(rootpath //tools/docs/ruby/fixture:lib/geometry/shapes.rb)",
         "DX_FIXTURE_SQUARE_RB": "$(rootpath //tools/docs/ruby/fixture:ext/square.rb)",
-        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/ruby/fixture:geometry_docs)",
+        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/ruby/fixture:geometry.docs)",
         "DX_RUBY": "$(rootpath :ruby_runtime)",
         "DX_RUBY_EXTRACT": "$(rootpath @dx_prebuilt//dx:ruby_extract)",
         "DX_YARD_DUMP": "$(rootpath yard_dump.rb)",
@@ -71,19 +70,6 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "aspect.bzl",
-        "defs.bzl",
-        "extensions.bzl",
-        "repos.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = [
@@ -96,4 +82,25 @@ module_srcs(
 json_library(
     name = "json_files",
     srcs = ["pins.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aspect.bzl",
+        "extensions.bzl",
+        "repos.bzl",
+        "shard.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+ruby_library(
+    name = "ruby",
+    srcs = ["yard_dump.rb"],
 )

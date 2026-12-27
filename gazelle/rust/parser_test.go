@@ -450,6 +450,21 @@ func TestExternAliasImportsCrateName(t *testing.T) {
 	}
 }
 
+func TestTestFeatureGivesTheTestCrate(t *testing.T) {
+	const uses = "extern crate test as libtest;\nuse test::Bencher;\n"
+	for source, want := range map[string]string{
+		"#![feature(test)]\n" + uses:               "",
+		"#![feature(never_type, test)]\n" + uses:   "",
+		"#![feature(never_type)]\n" + uses:         "test",
+		"mod inner { #![feature(test)] }\n" + uses: "test",
+	} {
+		got := importsForEdition(map[string]*FileFacts{"src/lib.rs": mustParse(t, "src/lib.rs", source)}, "2021", "src/lib.rs")
+		if production := strings.Join(got.production, ","); production != want {
+			t.Errorf("%q: production = %q, want %q", source, production, want)
+		}
+	}
+}
+
 func TestParseTestAttributesOnAllItems(t *testing.T) {
 	facts := mustParse(t, "tests.rs", `
 #[cfg(test)] use test_use::Thing;

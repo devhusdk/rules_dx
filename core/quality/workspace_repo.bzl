@@ -20,6 +20,10 @@ _ALWAYS_ON = ["avro", "helm", "opa"]
 
 CLIPPY_FILES = [".clippy.toml", "clippy.toml"]
 
+_GO_MOD = "go.mod"
+
+_GO_UNSTATED = "1.16"
+
 _SKIPPED_DIRS = [".cache/dx", ".dx"]
 
 _SKIPPED_NAMES = [".git", "BUILD", "BUILD.bazel", "node_modules"]
@@ -243,9 +247,18 @@ def _dict(items, indent):
     pad = " " * indent
     return "{\n" + "".join(["%s    %s: %s,\n" % (pad, json.encode(key), json.encode(items[key])) for key in sorted(items)]) + pad + "}"
 
-def workspace_build(configs, policy, clippy_toml, nested_clippy = []):
-    """Renders the BUILD file; configs maps a tool id to its tool_binding(), and nested_clippy lists the clippy config of each folder below the root."""
+def go_line_version(text):
+    """Returns the version of the go line of a go.mod; without one Go uses 1.16."""
+    for line in text.splitlines():
+        words = [word for word in line.partition("//")[0].replace("\t", " ").replace("\r", "").split(" ") if word]
+        if len(words) == 2 and words[0] == "go":
+            return words[1]
+    return _GO_UNSTATED
+
+def workspace_build(configs, policy, clippy_toml, nested_clippy = [], go_versions = {}):
+    """Renders the BUILD file; configs maps a tool id to its tool_binding(), nested_clippy lists the clippy config of each folder below the root, and go_versions maps the folder of each go.mod to its Go version."""
     text = """load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
+load("@rules_dx//core/quality:go_versions.bzl", "go_versions")
 load("@rules_dx//core/quality:unbound_reference.bzl", "unbound_reference")
 
 package(default_visibility = ["//visibility:public"])
@@ -275,6 +288,7 @@ package(default_visibility = ["//visibility:public"])
             text += _unbound(name, problems)
     text += "\nfilegroup(\n    name = \"clippy_config\",\n    srcs = %s,\n)\n" % _list([clippy_toml] if clippy_toml else [], 4)
     text += "\nfilegroup(\n    name = \"nested_clippy_configs\",\n    srcs = %s,\n)\n" % _list([_label(path) for path in nested_clippy], 4)
+    text += "\ngo_versions(\n    name = \"go_versions\",\n    versions = %s,\n)\n" % (_dict(go_versions, 4) if go_versions else "{}")
     text += "\ndx_generated_policy(\n    name = \"policy\",\n"
     families = policy.get("families", {})
     entries = [_family_entry(family, families[family]) for family in sorted(families)]
@@ -432,6 +446,14 @@ def _is_owned(rctx, path):
         return file.exists
     return file.basename in [entry.basename for entry in file.dirname.readdir()]
 
+def _go_versions(rctx, owned):
+    """Maps the folder of each listed go.mod to the version of its go line."""
+    return {
+        path.rpartition("/")[0]: go_line_version(rctx.read(rctx.workspace_root.get_child(path)))
+        for path in owned
+        if path.rpartition("/")[2] == _GO_MOD
+    }
+
 def _dx_workspace_repo_impl(rctx):
     families = rctx.getenv("DX_FAMILIES")
     given = rctx.getenv("DX_CONFIGS")
@@ -466,7 +488,7 @@ def _dx_workspace_repo_impl(rctx):
         if not rctx.path(path).exists:
             _link(rctx, path)
     rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", workspace_build(configs, policy, clippy_toml, nested_clippy))
+    rctx.file("BUILD.bazel", workspace_build(configs, policy, clippy_toml, nested_clippy, _go_versions(rctx, owned)))
     rctx.file("defs.bzl", workspace_defs(configs, off))
     rctx.file("tool_resolvers.bzl", tool_resolvers_bzl(RESOLVED_TOOLS))
     return rctx.repo_metadata(reproducible = False)

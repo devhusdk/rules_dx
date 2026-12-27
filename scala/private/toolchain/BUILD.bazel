@@ -1,9 +1,7 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_scala//scala:scala_toolchain.bzl", "scala_toolchain")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":releases.bzl", "SCALA_RELEASES", "semanticdb_impl")
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["config_extension.bzl"])
 
@@ -39,15 +37,14 @@ exports_files(["config_extension.bzl"])
     if version.startswith("3.")
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "config_extension.bzl",
         "deps_extension.bzl",
         "releases.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

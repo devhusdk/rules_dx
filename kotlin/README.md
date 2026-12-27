@@ -38,7 +38,7 @@ kotlin_library(
 
 ### Third-party dependencies
 
-List your Maven artifacts in `libs.versions.toml` at the root:
+List your Maven artifacts in `gradle/libs.versions.toml`:
 
 ```toml
 [libraries]
@@ -53,6 +53,9 @@ Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
 turned into underscores, for example `@maven//:com_google_guava_guava`. If you
 already pin a `maven_install.json` with rules_jvm_external, `dx generate`
 reads that one.
+
+For a Kotlin multiplatform library, such as `io.mockk:mockk`, dx also locks the
+artifact with the classes for the JVM, `@maven//:io_mockk_mockk_jvm`.
 
 ### Writing targets
 
@@ -75,17 +78,42 @@ Java 8. Other attributes pass through to `kt_jvm_library`, `kt_jvm_binary` and
 
 ## Tests
 
-A `kotlin_test` whose `main_class` is the JUnit console launcher,
+Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
+
+```starlark
+load("@rules_dx//kotlin:defs.bzl", "kotlin_test")
+
+kotlin_test(
+    name = "greet_test",
+    srcs = ["GreetTest.kt"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+```
+
+`dx generate` writes all of this for you, and adds the engine and
+the launcher to your lock.
+
+Tests that use `kotlin.test.Test` work too. List `org.jetbrains.kotlin:kotlin-test`
+in your version catalog. `dx generate` adds `kotlin-test-junit5` to your lock, or
+`kotlin-test-junit` when the lock has JUnit 4 and no Jupiter. If you list one of them
+yourself, it uses that one.
+
+A `kotlin_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
 have no test. A filter that matches nothing, or a disabled test, does not.
 
 ## Quality
 
-| Check     | Default tools     |
-| --------- | ----------------- |
-| Format    | `ktfmt`           |
-| Lint      | `detekt`, `typos` |
-| Typecheck | `kotlinc`         |
+| Check     | Default tools                 |
+| --------- | ----------------------------- |
+| Format    | `ktfmt`                       |
+| Lint      | `ast_grep`, `detekt`, `typos` |
+| Typecheck | `kotlinc`                     |
 
 `dx typecheck` runs no `javac` check with Error Prone on the Java files of a
 Kotlin target, and prints a note that names them. To check them, move them to a

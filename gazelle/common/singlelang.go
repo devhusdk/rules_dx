@@ -20,9 +20,12 @@ import (
 const rulesDxModule = "rules_dx"
 
 type ImportSet struct {
-	Names    []string
-	Origins  map[string][]ImportOrigin
-	Optional bool
+	ImportScope
+
+	Names     []string
+	Optional  bool
+	Projects  []string
+	Qualified []string
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -67,6 +70,7 @@ type SingleLangSpec struct {
 	PathIdentity        bool
 	IsImportSource      func(name string) bool
 	IsTestSource        func(name string) bool
+	SharedTests         bool
 	Places              func(name string) bool
 	IsStdLib            func(name string) bool
 	ShadowsStdLib       bool
@@ -76,27 +80,30 @@ type SingleLangSpec struct {
 	Candidates          func(name string) []string
 	SharedNames         bool
 	OneProvider         bool
+	OwnPackageFirst     bool
+	StdLibKind          func(name, kind string) bool
 	Peers               []string
-	ImplicitDeps        []string
+	ProvidedBy          []string
 	CompileDeps         []string
 	DefaultImport       func(name string) string
-	SourceSets          func(from label.Label, providers, imported, depended []label.Label) []label.Label
+	SourceSets          SourceSetPicker
 	Lookups             func(pkg, name string) []string
+	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
+	UnnamedKinds        []string
+	ForeignKinds        []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            GenerateFunc
 	Resolve             ResolveFunc
 
-	KindDefs         map[string]string
-	IndexKinds       []string
-	IsIndexSource    func(name string) bool
-	Directives       []string
-	External         string
-	ExternalManifest string
-	UnreadLock       string
-	Source           func(path string) ([]string, SourceAPI, error)
-	PackageClass     func(name string) string
-	ConfigureExt     func(c *config.Config, rel string, f *rule.File, rep Reporter)
+	KindDefs      map[string]string
+	IndexKinds    []string
+	IsIndexSource func(name string) bool
+	Directives    []string
+	External      string
+	Source        func(path string) ([]string, SourceAPI, error)
+	PackageClass  func(name string) string
+	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
 type SingleLang struct {
@@ -187,12 +194,16 @@ func (l *SingleLang) ApparentLoads(moduleToApparentName func(string) string) []r
 }
 
 func RulesDxLabel(c *config.Config, pkg, name string) label.Label {
+	return ModuleLabel(c, rulesDxModule, pkg, name)
+}
+
+func ModuleLabel(c *config.Config, module, pkg, name string) label.Label {
 	if c.ModuleToApparentName != nil {
-		if repo := c.ModuleToApparentName(rulesDxModule); repo != "" {
+		if repo := c.ModuleToApparentName(module); repo != "" {
 			return label.New(repo, pkg, name)
 		}
 	}
-	return label.New(rulesDxModule, pkg, name)
+	return label.New(module, pkg, name)
 }
 
 func loadLabel(defs string, apparentName func(string) string) string {
@@ -250,7 +261,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		if !isSource(src) {
 			continue
 		}
-		if l.spec.IsTestSource != nil && l.spec.IsTestSource(src) {
+		if l.spec.IsTestSource != nil && l.spec.IsTestSource(src) && (!l.spec.SharedTests || strings.HasSuffix(r.Kind(), "_test")) {
 			continue
 		}
 		if l.spec.Identity != nil {
@@ -283,7 +294,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 	}
 	if l.spec.PackageClass != nil && f != nil && len(packages) == 1 {
 		for name := range packages {
-			for _, src := range writtenSources(f, r, l.spec.ImportAttr) {
+			for _, src := range GeneratedSources(f, r, l.spec.ImportAttr) {
 				if isSource(src) {
 					add(name + "." + l.spec.PackageClass(src))
 				}
@@ -386,7 +397,7 @@ func ShouldSetVisibility(args language.GenerateArgs) bool {
 			return false
 		}
 	}
-	return true
+	return args.Config == nil || !repoDefaultVisibility(args.Config)
 }
 
 func (l *SingleLang) Fail(pkg PackageRef, format string, args ...any) {
@@ -411,8 +422,9 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 	}
 	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
 		names := set.Names
-		spec.Optional = func(string) bool { return set.Optional }
-		spec.Origins = set.Origins
+		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
+		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
+		spec.Implicit = slices.Concat(spec.Implicit, set.Projects)
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
 			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {
@@ -422,6 +434,15 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		}
 	}
 	ResolveSingle(c, ix, r, raw, from, spec)
+	if finish := As[func(*config.Config)](r.PrivateAttr(whenResolvedKey)); finish != nil {
+		finish(c)
+	}
+}
+
+const whenResolvedKey = "dx_when_resolved"
+
+func WhenResolved(r *rule.Rule, finish func(*config.Config)) {
+	r.SetPrivateAttr(whenResolvedKey, finish)
 }
 
 func depsAttr(info rule.KindInfo) string {
@@ -438,9 +459,7 @@ func (l *SingleLang) missingExternal(c *config.Config, pkg, name string) string 
 	if l.spec.MissingExternalHint != nil {
 		hints = append(hints, l.spec.MissingExternalHint(c, pkg, name))
 	}
-	if l.spec.UnreadLock != "" {
-		hints = append(hints, unreadLockHint(c, l.spec.UnreadLock))
-	} else if hint := noLockHint(c, l.spec.LanguageName, l.spec.External, l.spec.ExternalManifest, name); hint != "" {
+	if hint := noLockHint(c, l.spec.External, name); hint != "" {
 		hints = append(hints, hint)
 	}
 	return strings.Join(hints, "; ")
@@ -453,10 +472,12 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	}
 	var external func(name string) ([]label.Label, string)
 	if eco := l.spec.External; eco != "" {
-		external = func(name string) ([]label.Label, string) { return ExternalLabels(c, eco, name) }
+		external = func(name string) ([]label.Label, string) {
+			return writtenExternal(c, eco, name, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
+		}
 	}
 	var missing func(pkg, name string) string
-	if l.spec.External != "" || l.spec.UnreadLock != "" {
+	if l.spec.External != "" {
 		missing = func(pkg, name string) string { return l.missingExternal(c, pkg, name) }
 	}
 	report := func(err GenerationError) { l.errors = append(l.errors, err) }
@@ -476,12 +497,17 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Peers:               l.spec.Peers,
-		Implicit:            l.spec.ImplicitDeps,
+		ProvidedBy:          l.spec.ProvidedBy,
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
 		SharedNames:         l.spec.SharedNames,
 		OneProvider:         l.spec.OneProvider,
+		OwnPackageFirst:     l.spec.OwnPackageFirst,
+		StdLibKind:          l.spec.StdLibKind,
 		Lookups:             l.spec.Lookups,
+		Groups:              l.spec.Groups,
+		UnnamedKinds:        l.spec.UnnamedKinds,
+		ForeignKinds:        l.spec.ForeignKinds,
 		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,
 		External:            external,
@@ -498,7 +524,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		},
 		FailUnresolved: func(from label.Label, name string, hint string) {
 			if hint == "" && l.spec.External != "" {
-				hint = ExternalElsewhere(c, l.spec.LanguageName, l.spec.External, name)
+				hint = ExternalElsewhere(c, l.spec.External, name)
 			}
 			if hint != "" {
 				hint += "; "

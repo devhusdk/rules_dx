@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:proto.bzl", "go_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
-load("@rules_go//proto:def.bzl", "go_proto_library")
 
 protobuf_library(
     name = "api_proto",
@@ -11,10 +11,7 @@ protobuf_library(
 
 go_proto_library(
     name = "api_go_proto",
-    compilers = [
-        "@rules_go//proto:go_proto",
-        "@rules_go//proto:go_grpc_v2",
-    ],
+    grpc = True,
     importpath = "example.com/gen/api",
     proto = ":api_proto",
     visibility = ["//visibility:public"],

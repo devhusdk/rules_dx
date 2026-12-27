@@ -1,15 +1,10 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_py//py:defs.bzl", "py_binary")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:platform_key.bzl", "on_os", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library", "python_test")
 load(":placeholder_tests.bzl", "placeholder_tests")
 load(":sdist_action_tests.bzl", "sdist_action_tests")
-
-# gazelle:resolve python geohash @dx_pypi_sdist//python_geohash
-# gazelle:resolve python pytest @dx_pypi_sdist//pytest
-
-package(default_visibility = ["//:__subpackages__"])
 
 python_library(
     name = "geohash_stubs",
@@ -64,6 +59,7 @@ python_test(
     name = "missing_build_dep_test",
     srcs = ["missing_build_dep_test.py"],
     data = [":nodeps_build_tool"],
+    dep_group = "sdist-native",
     env = {"BUILD_TOOL": "$(rootpath :nodeps_build_tool)"},
     main = "missing_build_dep_test.py",
     runner = "plain",
@@ -74,6 +70,7 @@ python_test(
     name = "build_helper_placeholder_test",
     srcs = ["build_helper_placeholder_test.py"],
     data = ["@rules_py//uv/private/pep517_whl/tools:build_helper.py"],
+    dep_group = "sdist-native",
     env = {"BUILD_HELPER": "$(rootpath @rules_py//uv/private/pep517_whl/tools:build_helper.py)"},
     main = "build_helper_placeholder_test.py",
     runner = "plain",
@@ -86,15 +83,16 @@ sdist_action_tests(
     target = "@sdist_build__sdist_native__python_geohash__0_8_5//:whl",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "placeholder_tests.bzl",
         "sdist_action_tests.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["pyproject.toml"],
-    visibility = ["//:__pkg__"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
 )

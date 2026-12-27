@@ -11,7 +11,11 @@ To run one check of one target, name both:
 dx lint //infra:network
 ```
 
-Use `dx format` or `dx typecheck` for the other checks.
+Use `dx format` to format it.
+
+`dx typecheck` runs `terraform validate`. It needs the `providers` of the module, and the local modules it calls in `deps`.
+`dx generate` writes both. It takes the providers from `terraform.lock.json`.
+A module whose provider is not locked is not checked, and `dx typecheck` says so.
 
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 

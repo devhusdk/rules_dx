@@ -7,7 +7,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits")
+load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "bound_config_targets", "policy_config_targets")
 load(":tfm.bzl", "merged_tfm_info")
 
@@ -175,7 +175,7 @@ roslyn_aspect = aspect(
     implementation = _roslyn_impl,
     doc = "Compiles a C# target with the SDK analyzers and records the SARIF log.",
     attr_aspects = ["upstream", "dx_tfm_variants"],
-    propagation_predicate = quality_helper_admits("dotnet"),
+    propagation_predicate = language_helper_admits("dotnet"),
     attrs = {
         "_worker": helper_attr("roslyn_worker"),
         "_reference_trimmer": helper_attr("reference_trimmer", cfg = "target"),

@@ -112,6 +112,22 @@ def junit_console_kwargs(kwargs):
         return kwargs
     return dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:empty_discovery")])
 
+_JUNIT_PLATFORM = "junit_platform"
+
+def junit_runner_kwargs(kind, name, kwargs):
+    """Returns the kwargs of a test with its runner attribute turned into a main class, and the rejection for a bad runner."""
+    out = {attr: value for attr, value in kwargs.items() if attr != "runner"}
+    runner = kwargs.get("runner")
+    if runner == None:
+        return out, None
+    where = "%s //%s:%s runner" % (kind, native.package_name(), name)
+    if runner != _JUNIT_PLATFORM:
+        return out, "%s must be \"%s\", got %r." % (where, _JUNIT_PLATFORM, runner)
+    if not _java_unset(kwargs.get("main_class")) or kwargs.get("use_testrunner") == False:
+        return out, "%s sets the main class; remove runner, or remove main_class and use_testrunner." % where
+    out["main_class"] = "dx.junit.PlatformRunner"
+    return dx_append_flags(out, "runtime_deps", [Label("//java/private/junit:platform_runner")]), None
+
 def java_test_main_class(name, srcs, package, kwargs, runner):
     """Returns the main class a java_test forwards."""
     if not _java_unset(kwargs.get("main_class")):

@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+  </ItemGroup>
+</Project>

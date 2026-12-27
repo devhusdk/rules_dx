@@ -2,8 +2,6 @@ load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
 
-package(default_visibility = ["//:__subpackages__"])
-
 cc_test(
     name = "greet_test",
     srcs = ["greet_test.cc"],

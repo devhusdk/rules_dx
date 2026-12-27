@@ -1,2 +1,14 @@
-# gazelle:lang cc,dx_dispatch,java,proto,protobuf
+# gazelle:lang cc,dx_dispatch,java,ownership,proto,protobuf
 # gazelle:dx_fixture_testonly true
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

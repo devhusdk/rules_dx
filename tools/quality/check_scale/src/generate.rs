@@ -17,6 +17,7 @@ pub(crate) enum Mix {
     Go,
     Java,
     Mixed,
+    MixedFiles,
 }
 
 impl Mix {
@@ -25,6 +26,7 @@ impl Mix {
             "go" => Some(Self::Go),
             "java" => Some(Self::Java),
             "mixed" => Some(Self::Mixed),
+            "mixed_files" => Some(Self::MixedFiles),
             _ => None,
         }
     }
@@ -33,7 +35,8 @@ impl Mix {
         match self {
             Self::Go => &[Language::Go],
             Self::Java => &[Language::Java],
-            Self::Mixed => &[
+            Self::Mixed => &[Language::Go, Language::Python, Language::Rust],
+            Self::MixedFiles => &[
                 Language::Files,
                 Language::Go,
                 Language::Python,
@@ -510,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_size_and_mix_always_give_the_same_files() {
-        for mix in [Mix::Go, Mix::Java, Mix::Mixed] {
+        for mix in [Mix::Go, Mix::Java, Mix::Mixed, Mix::MixedFiles] {
             assert_eq!(sources(500, mix), sources(500, mix), "{mix:?}");
         }
         assert_ne!(sources(500, Mix::Go), sources(500, Mix::Mixed));
@@ -519,7 +522,7 @@ mod tests {
 
     #[test]
     fn a_workspace_has_the_targets_it_is_asked_for() {
-        for mix in [Mix::Go, Mix::Java, Mix::Mixed] {
+        for mix in [Mix::Go, Mix::Java, Mix::Mixed, Mix::MixedFiles] {
             for targets in [2, 200, 1000] {
                 let found: usize = sources(targets, mix)
                     .iter()
@@ -541,6 +544,10 @@ mod tests {
         };
         assert_eq!(
             extensions(Mix::Mixed),
+            ["bazel", "go", "py", "rs"].map(str::to_owned).into()
+        );
+        assert_eq!(
+            extensions(Mix::MixedFiles),
             ["bazel", "go", "py", "rs", "toml", "yaml"]
                 .map(str::to_owned)
                 .into()
@@ -557,7 +564,7 @@ mod tests {
 
     #[test]
     fn deps_name_earlier_packages_of_the_same_language() {
-        let files = sources(1000, Mix::Mixed);
+        let files = sources(1000, Mix::MixedFiles);
         let mut seen = BTreeSet::new();
         let mut edges = 0_usize;
         for (path, text) in &files {
@@ -585,7 +592,7 @@ mod tests {
 
     #[test]
     fn an_edit_changes_one_file_and_names_every_package_that_depends_on_it() {
-        for mix in [Mix::Go, Mix::Java, Mix::Mixed] {
+        for mix in [Mix::Go, Mix::Java, Mix::Mixed, Mix::MixedFiles] {
             let files = sources(200, mix);
             let edits = edits(200, mix).expect("edits");
             assert_eq!(edits.leaf.dependents, 0, "{mix:?}");

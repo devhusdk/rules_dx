@@ -21,6 +21,8 @@ import (
 
 const languageName = "php"
 
+const quotedPrefix = "quoted "
+
 const runfilesClass = `Bazel\Runfiles\Runfiles`
 
 var phpKinds = map[string]rule.KindInfo{
@@ -61,10 +63,33 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		}
 		return external(name)
 	}
-	if names, ok := common.UnwrapImportSet(raw); ok && r.Kind() == TestKind {
-		raw = common.WrapImportSet(slices.Concat(names, loadedInTests(c, ix, from.Pkg)))
+	if names, ok := common.UnwrapImportSet(raw); ok {
+		names = resolveQuoted(c, ix, names, spec.External)
+		if r.Kind() == TestKind {
+			names = slices.Concat(names, loadedInTests(c, ix, from.Pkg))
+		}
+		raw = common.WrapImportSet(names)
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+}
+
+func resolveQuoted(c *config.Config, ix *resolve.RuleIndex, names []string, external func(name string) ([]label.Label, string)) []string {
+	var out []string
+	for _, name := range names {
+		class, quoted := strings.CutPrefix(name, quotedPrefix)
+		if quoted {
+			if len(ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: class}, languageName)) > 0 {
+				continue
+			}
+			if locked, _ := external(class); len(locked) != 1 {
+				continue
+			}
+		}
+		if !slices.Contains(out, class) {
+			out = append(out, class)
+		}
+	}
+	return out
 }
 
 func loadedInTests(c *config.Config, ix *resolve.RuleIndex, rel string) []string {
@@ -132,6 +157,10 @@ func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	rep.Adopt(adoption(args))
+	args, _, ok := sourceRoots.Join(args, kinds, languageName, rep)
+	if !ok {
+		return language.GenerateResult{}
+	}
 	if common.OwnedByAncestor(args.Config, args.Rel, treeDirs...) {
 		return language.GenerateResult{}
 	}
@@ -222,6 +251,7 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 		return packageSources{autoload: autoload}, nil
 	}
 	sort.Strings(files)
+	files = slices.Compact(files)
 	dev, err := nearestComposerDev(args.Config, args.Rel)
 	if err != nil {
 		return packageSources{}, err
@@ -424,7 +454,13 @@ func handwrittenSources(owners *common.Owners) map[string]bool {
 }
 
 func parseImports(content []byte) []string {
-	_, names := Parse(content)
+	file := parseFile(content)
+	names := file.imports
+	for _, class := range file.quoted {
+		if !slices.Contains(file.imports, class) {
+			names = append(names, quotedPrefix+class)
+		}
+	}
 	return names
 }
 
@@ -433,9 +469,12 @@ func parseTestImports(content []byte) []string {
 }
 
 func withoutPHPUnit(names []string) []string {
-	return slices.DeleteFunc(names, func(name string) bool { return strings.HasPrefix(name, `PHPUnit\`) })
+	return slices.DeleteFunc(names, func(name string) bool { return strings.HasPrefix(strings.TrimPrefix(name, quotedPrefix), `PHPUnit\`) })
 }
 
 var dirFS = os.DirFS
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

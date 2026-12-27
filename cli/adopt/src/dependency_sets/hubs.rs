@@ -167,10 +167,7 @@ pub fn maven_resolver_set(workspace: &Path, set: &ResolvedSet) -> bool {
     let catalog = dx_families::hub(Ecosystem::Maven.name()).map(|hub| hub.manifest.as_str());
     set.ecosystem == Ecosystem::Maven
         && set.manifests.first().is_some_and(|manifest| {
-            Path::new(manifest)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| Some(name) == catalog)
+            catalog.is_some_and(|name| dx_ecosystems::is_manifest_path(name, manifest))
                 && workspace.join(manifest).is_file()
         })
         && !pinned_by_rules_jvm_external(workspace, &set.locks)
@@ -188,7 +185,8 @@ pub fn flutter_pub_set(
     flutter_pubspec(workspace, manifest)
 }
 
-fn flutter_pubspec(workspace: &Path, manifest: &str) -> Result<bool, DependencySetsError> {
+#[inline]
+pub fn flutter_pubspec(workspace: &Path, manifest: &str) -> Result<bool, DependencySetsError> {
     let pubspec =
         if_exists(fs::read_to_string(workspace.join(manifest))).map_err(read_failed(manifest))?;
     Ok(pubspec.is_some_and(|text| text.lines().any(|line| line.trim() == "sdk: flutter")))

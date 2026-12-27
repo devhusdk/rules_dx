@@ -1,4 +1,4 @@
-# gazelle:ignore
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library")
 load("//core:defs.bzl", "starlark_library")
 load("//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
 
@@ -19,6 +19,7 @@ thrift_library(
 thrift_rust_library(
     name = "same_rs",
     library = ":same",
+    visibility = ["//visibility:public"],
     deps = [
         "//thrift/tests/fixtures/same/a/v1:1_rust",
         "//thrift/tests/fixtures/same/b/v1:_1_rust",
@@ -29,4 +30,17 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+thrift_cc_library(
+    name = "same_cc",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+    deps = [":same"],
+)
+
+thrift_java_library(
+    name = "same_java",
+    visibility = ["//visibility:public"],
+    deps = [":same"],
 )

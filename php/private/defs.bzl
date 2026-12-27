@@ -12,10 +12,11 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//php/private/coverage:coverage.bzl", "PhpPcovInfo", "coverage_descriptor")
 load("//php/private/quality:checks.bzl", "PHP_CHECKS", "PHP_SOURCE_SPECS")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
+load("//tools/docs/php:aspect.bzl", "PHP_DOCS_ATTRS", "php_library_docs")
 load(":php.bzl", "NATIVE_LAUNCHER_ATTRS", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_library = "php_library", _php_test = "php_test")
 load(":providers.bzl", "PhpTestInfo", _PhpInfo = "PhpInfo")
 
-visibility(["//php", "//php/private/coverage", "//php/private/tools", "//php/tests", "//php/tests/fixtures/composer", "//php/tests/fixtures/hello", "//tools/docs/php/fixture"])
+visibility(["//php", "//php/private/coverage", "//php/private/tools", "//php/tests", "//php/tests/fixtures/composer", "//php/tests/fixtures/hello", "//tools/docs/php"])
 
 PhpInfo = _PhpInfo
 
@@ -31,6 +32,7 @@ _php_library_forward = dx_library_forward_rule(
         provides = [_PhpInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(_PhpInfo, "PhpInfo")],
         upstream_providers = [[_PhpInfo]],
+        extra_attrs = PHP_DOCS_ATTRS,
         runtime = "besteffort",
     ),
 )
@@ -76,6 +78,7 @@ _php_forward_test = dx_executable_forward_rule(
     _PHP,
     "test",
     dx_forward_spec(
+        quiet_providers = [_PhpInfo, PhpTestInfo],
         extra_attrs = dx_lcov_merger_attr() | NATIVE_LAUNCHER_ATTRS | {
             "_php_pcov": attr.label(
                 default = Label("//php/private/coverage:runtime"),
@@ -96,7 +99,7 @@ _php_forward_test = dx_executable_forward_rule(
 def php_library(name, srcs = None, visibility = None, **kwargs):
     """PHP sources other targets load through the Composer classmap; every source is linted with php -l."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
-    dx_wrap(name, _php_library, _php_library_forward, srcs, checks = PHP_CHECKS, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs, kwargs.get("autoload_files")), **kwargs)
+    dx_wrap(name, _php_library, _php_library_forward, srcs, checks = PHP_CHECKS, outputs = {"docs": php_library_docs}, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs, kwargs.get("autoload_files")), **kwargs)
 
 def php_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Runs main on the pinned PHP with the classes of deps autoloaded. main is name.php, else the single src."""
@@ -123,6 +126,7 @@ def php_bench(name, *, srcs, data = None, env = None, tags = None, **kwargs):
         srcs = [Label("//php/private:BenchTest.php")],
         checked_srcs = srcs,
         data = (data or []) + srcs + [phar],
+        framework_phars = [phar],
         env = dict(
             env or {},
             DX_BENCH_FILES = " ".join(["$(rlocationpath %s)" % bench for bench in srcs]),

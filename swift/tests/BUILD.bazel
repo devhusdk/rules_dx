@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
@@ -13,24 +13,6 @@ load(":hub_tests.bzl", "swift_hub_tests")
 load(":platform_config_tests.bzl", "swift_platform_config_test")
 load(":resolution_tests.bzl", "swift_resolution_tests")
 load(":transition_tests.bzl", "transition_test_suite")
-
-# gazelle:exclude fixtures/swift_app
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "apple_compiler_tests.bzl",
-        "defs_tests.bzl",
-        "host_swift_tests.bzl",
-        "hub_tests.bzl",
-        "platform_config_tests.bzl",
-        "resolution_tests.bzl",
-        "transition_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -224,4 +206,20 @@ no_coverage_build_scripts_test(
     size = "small",
     target_compatible_with = ["@platforms//os:macos"],
     target_under_test = "//swift/private/tools:swift_macos",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "apple_compiler_tests.bzl",
+        "defs_tests.bzl",
+        "host_swift_tests.bzl",
+        "hub_tests.bzl",
+        "manifest.bzl",
+        "platform_config_tests.bzl",
+        "resolution_tests.bzl",
+        "transition_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

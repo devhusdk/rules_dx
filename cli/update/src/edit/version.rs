@@ -17,13 +17,11 @@ impl WidenVersion {
     pub(crate) fn exact(&self) -> Option<String> {
         match *self {
             Self::Semver(ref version) => Some(version.to_string()),
-            Self::Release(ref version) => Some(version.clone()),
-            Self::Cpan(_)
-            | Self::Digest(_)
-            | Self::Gem(_)
-            | Self::GitCommit(_)
-            | Self::GitTag(_)
-            | Self::Opam(_) => None,
+            Self::Cpan(ref version)
+            | Self::Gem(ref version)
+            | Self::Opam(ref version)
+            | Self::Release(ref version) => Some(version.clone()),
+            Self::Digest(_) | Self::GitCommit(_) | Self::GitTag(_) => None,
         }
     }
 

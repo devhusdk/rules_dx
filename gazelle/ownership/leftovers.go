@@ -14,6 +14,7 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
@@ -49,25 +50,22 @@ func hasTemplateTag(text []byte) bool {
 	return slices.ContainsFunc(templateTags, func(tag []byte) bool { return bytes.Contains(text, tag) })
 }
 
-var corpusFamilies = []family{
-	{kind: "css_library", target: "css_files", defs: "core:defs.bzl", isSource: isLeftover("css")},
-	{kind: "elixir_library", target: "elixir_files", defs: "elixir:defs.bzl", isSource: isLeftover("elixir"), leavesOut: common.InMixOutput},
-	{kind: "graphql_library", target: "graphql_files", defs: "core:defs.bzl", isSource: isLeftover("graphql")},
-	{kind: "html_library", target: "html_files", defs: "core:defs.bzl", isSource: isHTML, sniff: func(page []byte) bool { return !hasTemplateTag(page) }, sniffAll: true},
-	{kind: "html_template_library", target: "html_template_files", defs: "core:defs.bzl", isSource: isHTMLTemplate, isCertain: func(name string) bool { return !isHTML(name) }, sniff: hasTemplateTag, sniffAll: true},
-	{kind: "powershell_source_library", target: "powershell_files", defs: "powershell:defs.bzl", isSource: isLeftover("powershell"), depsByHand: true},
-	{kind: "xml_library", target: "xml_files", defs: "core:defs.bzl", isSource: hasExtension("xml"), topOfCorpus: true},
-	{kind: "yaml_library", target: "yaml_files", defs: "core:defs.bzl", isSource: isYAML, schemas: true, topOfCorpus: true},
-}
-
-var leftoverFamilies = slices.Concat([]family{
+var leftoverFamilies = []family{
 	{kind: "go_module_library", target: "go_module_files", defs: "core:defs.bzl", isSource: isLeftover("go_module")},
 	{kind: "json_library", target: "json_files", defs: "core:defs.bzl", isSource: isLeftover("json"), schemas: true},
 	{kind: markdownKind, target: markdownName, defs: "core:defs.bzl", isSource: isLeftover("markdown")},
 	{kind: "shell_library", target: "shell_files", defs: "core:defs.bzl", isSource: isShell, isCertain: isLeftover("shell"), sniff: startsShell, besideUpstream: true},
 	{kind: starlarkKind, target: "starlark_files", defs: "core:defs.bzl", isSource: isLeftover("starlark")},
 	{kind: "toml_library", target: "toml_files", defs: "core:defs.bzl", isSource: isLeftover("toml"), schemas: true},
-}, corpusFamilies)
+	{kind: "css_library", target: "css_files", defs: "core:defs.bzl", isSource: isLeftover("css")},
+	{kind: "elixir_library", target: "elixir_files", defs: "elixir:defs.bzl", isSource: isLeftover("elixir"), leavesOut: common.InMixOutput},
+	{kind: "graphql_library", target: "graphql_files", defs: "core:defs.bzl", isSource: isLeftover("graphql")},
+	{kind: htmlKind, target: htmlName, defs: "core:defs.bzl", isSource: isHTML, sniff: func(page []byte) bool { return !hasTemplateTag(page) }, sniffAll: true},
+	{kind: "html_template_library", target: "html_template_files", defs: "core:defs.bzl", isSource: isHTMLTemplate, isCertain: func(name string) bool { return !isHTML(name) }, sniff: hasTemplateTag, sniffAll: true},
+	{kind: "powershell_source_library", target: "powershell_files", defs: "powershell:defs.bzl", isSource: isLeftover("powershell"), depsByHand: true},
+	{kind: "xml_library", target: "xml_files", defs: "core:defs.bzl", isSource: hasExtension("xml")},
+	{kind: "yaml_library", target: "yaml_files", defs: "core:defs.bzl", isSource: isYAML, schemas: true},
+}
 
 var workspaceFiles = []string{"MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"}
 
@@ -76,7 +74,6 @@ type leftovers struct {
 	kinds    map[string]rule.KindInfo
 	rep      common.Reporter
 	families []family
-	corpus   bool
 	ignored  *common.IgnoredDirs
 	locks    map[string]bool
 
@@ -86,10 +83,7 @@ type leftovers struct {
 }
 
 func newLeftovers(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) *leftovers {
-	l := &leftovers{args: args, kinds: kinds, rep: rep, families: leftoverFamilies, corpus: common.CorpusEnabled(args.Config)}
-	if l.corpus {
-		l.families = corpusFamilies
-	}
+	l := &leftovers{args: args, kinds: kinds, rep: rep, families: leftoverFamilies}
 	l.ignored = common.Cached(args.Config, "bazelignored", "", func() *common.IgnoredDirs {
 		return common.BazelIgnored(args.Config, languageName, rep.Fail)
 	})
@@ -151,7 +145,7 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 		var srcs, open []string
 		for _, name := range free {
 			switch {
-			case !l.takes(f, name) || !l.reaches(f, name) || f.leavesOut != nil && f.leavesOut(l.args.Config, path.Dir(path.Join(l.args.Rel, name))) || !f.matches(name, heads):
+			case !l.takes(f, name) || f.leavesOut != nil && f.leavesOut(l.args.Config, path.Dir(path.Join(l.args.Rel, name))) || !f.matches(name, heads):
 			case f.besideUpstream && owners.OnlyUpstream(name):
 				srcs = append(srcs, name)
 			default:
@@ -162,19 +156,18 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 		if build := l.buildFile(); f.kind == starlarkKind && f.isSource(build) && !held[build] && !l.leftOut(build) && !l.linked(build) && !slices.Contains(srcs, build) {
 			srcs = append(srcs, build)
 		}
-		var schemas schemaPlan
+		var schemas *groupPlan
 		if f.schemas {
-			schemas = l.planSchemas(f, entries, srcs)
-			srcs = schemas.srcs
+			schemas, srcs = l.planSchemas(f, entries, srcs)
 		}
 		r := f.rule(entries, srcs, l.couldWrite)
 		if r == nil {
 			continue
 		}
 		if f.schemas {
-			entries.SetInherited(r, "schemas", nil, schemas.schemas, schemas.owns)
+			common.WhenResolved(r, func(c *config.Config) { schemas.resolve(c, r) })
 		}
-		if f.kind == markdownKind && f.config == "" {
+		if pageTargets[f.kind] != "" && f.config == "" {
 			l.planLinks(r, srcs)
 		}
 		generated[f.target] = r
@@ -228,10 +221,6 @@ func (l *leftovers) files() []string {
 	return files
 }
 
-func (l *leftovers) reaches(f family, name string) bool {
-	return !l.corpus || !f.topOfCorpus || !strings.Contains(name, "/")
-}
-
 func (l *leftovers) closed(rel string) bool {
 	base := path.Base(rel)
 	return strings.HasPrefix(base, ".") && base != ".github" || base == "node_modules" || l.ignored.Has(rel) ||
@@ -272,7 +261,7 @@ func (l *leftovers) linked(name string) bool {
 
 func (l *leftovers) couldWrite(f family, entry string) bool {
 	name, local := common.LocalSource(l.args.Rel, entry)
-	if !local || !f.isSource(path.Base(name)) || !l.reaches(f, name) {
+	if !local || !f.isSource(path.Base(name)) {
 		return false
 	}
 	if l.excludedAnywhere(name) {

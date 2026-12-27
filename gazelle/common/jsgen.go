@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
 )
@@ -29,10 +30,9 @@ type JSNaming struct {
 	Language    string
 	LibraryKind string
 	TestKind    string
-	NodeTypes   string
+	Typed       bool
 	Exts        []string
 	ModuleName  func(src string) string
-	TargetName  func(src string) (string, error)
 	IsTest      func(src string) bool
 	IsEntry     func(src string) bool
 	CanRun      func(src string) bool
@@ -43,6 +43,15 @@ func (n JSNaming) Kind(source JSSource) string {
 		return n.TestKind
 	}
 	return n.LibraryKind
+}
+
+// Why: a library or test of the wrong kind for its file is replaced by a target with the same name, but plain jest can't run the test of a web framework.
+func (n JSNaming) WithoutOtherTargets(owners *Owners, sources []JSSource) []JSSource {
+	return slices.DeleteFunc(sources, func(source JSSource) bool {
+		return slices.ContainsFunc(owners.Of(source.Src), func(o Owner) bool {
+			return o.Ours() && (o.Name == source.Name && o.Kind != n.LibraryKind && o.Kind != n.TestKind || source.Test && isWebFrameworkKind(o.Kind, "_test"))
+		})
+	})
 }
 
 func (n JSNaming) FindHolders(args language.GenerateArgs, owners *Owners, sources []JSSource) {
@@ -74,21 +83,21 @@ func (n JSNaming) Generates(args language.GenerateArgs, r *rule.Rule) bool {
 		if len(files) == 0 {
 			continue
 		}
-		name, err := n.TargetName(files[0])
-		return len(files) == 1 && HasExt(files[0], n.Exts) && err == nil && name == r.Name()
+		return len(files) == 1 && HasExt(files[0], n.Exts) && NamedByDx(args, files[0], r.Name())
 	}
 	return true
 }
 
 func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, rep Reporter) []JSSource {
 	var sources []JSSource
+	names := NewWebNames(args)
 	for _, src := range srcs {
 		content, err := ReadSource(filepath.Join(args.Dir, src))
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", naming.Language, args.Rel, src, err)
 			continue
 		}
-		name, err := naming.TargetName(src)
+		name, err := names.Of(src)
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
 			continue
@@ -98,14 +107,14 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			FailManifest(rep, err)
 			return nil
 		}
-		refs := ParseSourceImportRefs(src, content, path.Join(args.Rel, path.Dir(src)))
+		refs := ParseSourceImportRefs(args.Config, src, content, path.Join(args.Rel, path.Dir(src)))
 		sources = append(sources, JSSource{
 			Name:    name,
 			Src:     src,
 			Test:    naming.IsTest(src),
 			Imports: packagesOf(refs),
 			Entry:   entry,
-			Refs:    naming.resolvable(refs),
+			Refs:    naming.resolvable(args.Config, refs),
 		})
 	}
 	return sources
@@ -151,10 +160,37 @@ func needsNodeTypes(refs []ImportRef) bool {
 	})
 }
 
-func (n JSNaming) resolvable(refs []ImportRef) []ImportRef {
-	out := JSImportRefs(refs)
-	if n.NodeTypes != "" && needsNodeTypes(refs) {
-		out = append(out, ImportRef{Spec: n.NodeTypes, Root: n.NodeTypes, Optional: true})
+func (n JSNaming) resolvable(c *config.Config, refs []ImportRef) []ImportRef {
+	if n.Typed {
+		refs = withDeclaredTypes(c, refs)
+	}
+	return JSImportRefs(refs)
+}
+
+func withDeclaredTypes(c *config.Config, refs []ImportRef) []ImportRef {
+	out := slices.Clone(refs)
+	declares := func(name string) bool {
+		labels, _ := ExternalLabels(c, "npm", name)
+		return len(labels) > 0
+	}
+	var types []string
+	if needsNodeTypes(refs) {
+		types = append(types, nodeTypes)
+	}
+	for i, ref := range refs {
+		if ref.Relative {
+			continue
+		}
+		if name := typesPackage(ref.Root); declares(name) {
+			types = append(types, name)
+			out[i].Optional = ref.Optional || ref.TypeOnly && !declares(ref.Root)
+		}
+	}
+	slices.Sort(types)
+	for _, name := range slices.Compact(types) {
+		if !slices.ContainsFunc(out, func(ref ImportRef) bool { return !ref.Relative && ref.Root == name }) {
+			out = append(out, ImportRef{Spec: name, Root: name, Optional: true})
+		}
 	}
 	return out
 }
@@ -164,8 +200,7 @@ func (n JSNaming) isNodeTest(args language.GenerateArgs, r *rule.Rule) bool {
 	if r.AttrString("runner") != nodeRunner || KeptAttr(r, "runner") || HasComputedSources(r) || len(srcs) != 1 {
 		return false
 	}
-	name, err := n.TargetName(srcs[0])
-	return err == nil && name == r.Name() && r.AttrString("main") == ranFile(srcs[0])
+	return NamedByDx(args, srcs[0], r.Name()) && r.AttrString("main") == ranFile(srcs[0])
 }
 
 func (n JSNaming) LostTest(args language.GenerateArgs, r *rule.Rule) bool {

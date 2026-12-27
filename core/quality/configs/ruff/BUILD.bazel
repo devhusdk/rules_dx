@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//python:defs.bzl", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -37,7 +37,11 @@ python_test(
     data = ["config.toml"],
     dep_group = "hello",
     env = {"RUFF_TOML": "$(rootpath config.toml)"},
-    deps = ["@dx_pypi_fixtures//pytest"],
+    imports = ["."],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 module_srcs(name = "module_srcs")
@@ -45,4 +49,11 @@ module_srcs(name = "module_srcs")
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["config.toml"],
+    visibility = ["//visibility:public"],
 )

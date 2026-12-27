@@ -1,20 +1,21 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
 load("//core:defs.bzl", "starlark_library")
-load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
-load("//typescript/private:defs.bzl", "dx_ts_project")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(
     default_testonly = True,
     default_visibility = VIS_TOOLS,
 )
 
-typescript_doc_shard(
-    name = "geometry_docs",
+typescript_library(
+    name = "geometry",
     srcs = glob(["src/*.ts"]),
-    entry_points = ["src/index.ts"],
-    package = "geometry",
+    docs_entry_points = ["src/index.ts"],
+    isolated_typecheck = False,
+    no_emit = True,
     tsconfig = "tsconfig.json",
 )
 
@@ -22,19 +23,34 @@ no_build_paths_test(
     name = "typedoc_paths_test",
     size = "small",
     target_compatible_with = LINUX_X86_64,
-    targets = [":geometry_docs_typedoc"],
-)
-
-dx_ts_project(
-    name = "geometry_library",
-    srcs = glob(["src/*.ts"]),
-    declaration = True,
-    no_emit = True,
-    transpiler = "tsc",
-    tsconfig = "tsconfig.json",
+    targets = [":geometry.docs"],
 )
 
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "geometry_typedoc",
+    srcs = [":geometry.docs"],
+    output_group = "typedoc_json",
+)
+
+filegroup(
+    name = "nested_typedoc",
+    srcs = ["@dx_typescript_docs_consumer//nested/pkg:nested.docs"],
+    output_group = "typedoc_json",
+)
+
+filegroup(
+    name = "root_typedoc",
+    srcs = ["@dx_typescript_docs_consumer//:root.docs"],
+    output_group = "typedoc_json",
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

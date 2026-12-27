@@ -247,7 +247,7 @@ fn cabal_refuses_undeclared_unbounded_and_repeated_packages() {
     ));
     assert!(matches!(
         cabal_edit("base", "4.20"),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::UnsupportedManifest { .. })
     ));
     drop(cabal_request("safe", "^0.3").expect_err("expected an error"));
 }
@@ -309,6 +309,12 @@ fn swiftpm_refuses_branch_revision_undeclared_and_bad_versions() {
 }
 
 const MIX_EXS: &str = r#"defmodule App.MixProject do
+  use Mix.Project
+
+  def project do
+    [app: :app, version: "0.1.0", deps: deps()]
+  end
+
   defp deps do
     [
       # {:jason, "~> 1.0"},
@@ -318,7 +324,7 @@ const MIX_EXS: &str = r#"defmodule App.MixProject do
       {:plug, "~> 1.14 or ~> 1.15"},
       {:phoenix, github: "phoenixframework/phoenix"},
       {:mox, "1.0.0", only: :test},
-      {:mox, "1.0.0", only: :dev}
+      {:mox, "~> 1.1", only: :dev}
     ]
   end
 end
@@ -367,7 +373,7 @@ fn hex_refuses_what_it_cannot_rewrite_to_one_version() {
         );
     }
     assert!(matches!(
-        mix_edit("mox", "1.1.0"),
+        mix_edit("mox", "1.2.0"),
         Err(EditError::Ambiguous { count: 2, .. })
     ));
     assert!(matches!(

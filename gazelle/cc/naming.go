@@ -33,6 +33,10 @@ const BinaryKind = "cc_binary"
 
 const QtBinaryKind = "qt_cc_binary"
 
+const QtModuleKind = "qt_qml_module"
+
+const QtRustKind = "qt_rust_library"
+
 func IsTestSource(name string) bool {
 	base := path.Base(name)
 	stem, _, ok := strings.CutLast(base, ".")

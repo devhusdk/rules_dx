@@ -1,13 +1,9 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//core:defs.bzl", "json_library")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//qt/private:platform.bzl", "QT_MSVC_PLATFORM_FLAGS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-# gazelle:exclude tests/fixtures
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "README.md",
@@ -55,17 +51,6 @@ platform(
     for cell in qualified_cells()
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 exports_files([
     "defs.bzl",
     "extensions.bzl",
@@ -84,5 +69,29 @@ module_srcs(
 
 json_library(
     name = "json_files",
-    srcs = ["pins.json"],
+    srcs = [
+        "lang.json",
+        "pins.json",
+    ],
+    schemas = ["//core/modules:schema_linked_files"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
 )

@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("@rules_dx//elixir/private/toolchain:pins.bzl", "ELIXIR_VERSION")
@@ -8,6 +8,7 @@ load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_beam_info_test", "erlang_
 elixir_app(
     name = "dx_runtime_probe",
     app_version = "1.0.0",
+    data = ["lib/templates/greeting.txt"],
     visibility = ["@rules_dx//core/quality/testdata:__pkg__"],
 )
 
@@ -58,9 +59,8 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

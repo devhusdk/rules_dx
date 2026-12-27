@@ -156,7 +156,7 @@ func (jsFakeResolver) Embeds(*rule.Rule, label.Label) []label.Label { return nil
 func (jsFakeResolver) Resolve(*config.Config, *resolve.RuleIndex, *repo.RemoteCache, *rule.Rule, any, label.Label) {
 }
 
-func TestFindJSImportTSPaths(t *testing.T) {
+func TestJSFindTSPaths(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"tsconfig.json": `{"compilerOptions": {"paths": {"@/*": ["./*"], "~types": ["./types/api.d.ts"], "util": ["./lib/util.ts"]}}}`,
@@ -208,7 +208,7 @@ func TestFindJSImportTSPaths(t *testing.T) {
 		{"lib/util", true, "//lib:util lib/util"},
 		{"@/lib/util", true, "none @/lib/util"},
 	} {
-		found := FindJSImport(cfg, index, "js", tc.name, tc.local)
+		found := JSFind("js")(cfg, index, ImportRef{Root: tc.name, Relative: tc.local})
 		var got string
 		switch {
 		case found.HasOverride:
@@ -299,9 +299,21 @@ func TestNpmConfigsWithBOM(t *testing.T) {
 	if declared, err := RootDeclares(c, "jest-cli", "jest-junit"); !declared || err != nil {
 		t.Errorf("RootDeclares ignored a package.json with a BOM: %v", err)
 	}
-	parents, err := TSConfigParents(c, "app")
+	parents, err := TSConfigDeps(c, "app")
 	if err != nil || len(parents) != 1 || parents[0] != "//:tsconfig.base.json" {
-		t.Errorf("TSConfigParents = %q, %v, want [//:tsconfig.base.json]", parents, err)
+		t.Errorf("TSConfigDeps = %q, %v, want [//:tsconfig.base.json]", parents, err)
+	}
+}
+
+func TestAmbientTSTypesNeedDeclaredPackage(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"tsconfig.json": `{"extends": "astro/tsconfigs/strict"}`, "package.json": "{}"})
+	c := cachedConfig(root)
+	if err := ConfigureTSPaths(c, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := AmbientTSTypes(c); got != nil {
+		t.Errorf("AmbientTSTypes = %q, want none without astro in package.json", got)
 	}
 }
 
@@ -336,7 +348,7 @@ func TestGitIgnoredTSConfigParent(t *testing.T) {
 	} {
 		t.Run(tc.rel, func(t *testing.T) {
 			c := &config.Config{RepoRoot: root, Exts: map[string]any{}}
-			parents, parentsErr := TSConfigParents(c, tc.rel)
+			parents, parentsErr := TSConfigDeps(c, tc.rel)
 			if got := strings.Join(parents, ","); got != tc.parents {
 				t.Errorf("parents = %q, want %q", got, tc.parents)
 			}

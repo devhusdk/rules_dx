@@ -2,6 +2,7 @@ use quality_exec_schema::scratch::Scratch;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StageSpec {
+    pub check_only: Vec<String>,
     pub class_ids: Vec<String>,
     pub source_paths: Vec<String>,
     pub tool_id: String,

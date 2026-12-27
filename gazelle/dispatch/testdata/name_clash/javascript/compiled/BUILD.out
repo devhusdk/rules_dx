@@ -11,30 +11,35 @@ genrule(
 typescript_library(
     name = "job",
     srcs = ["job.mts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "main",
     srcs = ["main.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "old",
     srcs = ["old.cts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "serve",
     srcs = ["serve.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "view",
     srcs = ["view.tsx"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
@@ -89,6 +94,7 @@ javascript_binary(
 typescript_library(
     name = "fresh",
     srcs = ["fresh.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 

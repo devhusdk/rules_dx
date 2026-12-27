@@ -58,19 +58,18 @@ type erlangLang struct {
 
 func NewLanguage() language.Language {
 	return &erlangLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
-		LanguageName:     languageName,
-		LibraryKind:      AppKind,
-		ExtraKinds:       []string{NifKind, TestKind},
-		Kinds:            kinds(),
-		DefsPackage:      "erlang:defs.bzl",
-		ImportAttr:       "srcs",
-		Identity:         ModuleName,
-		IsImportSource:   IsErlSource,
-		IsStdLib:         IsStdLib,
-		External:         "hex",
-		ExternalManifest: common.RebarConfig,
-		UnresolvedHint:   UnresolvedHint,
-		Generate:         generateRules,
+		LanguageName:   languageName,
+		LibraryKind:    AppKind,
+		ExtraKinds:     []string{NifKind, TestKind},
+		Kinds:          kinds(),
+		DefsPackage:    "erlang:defs.bzl",
+		ImportAttr:     "srcs",
+		Identity:       ModuleName,
+		IsImportSource: IsErlSource,
+		IsStdLib:       IsStdLib,
+		External:       "hex",
+		UnresolvedHint: UnresolvedHint,
+		Generate:       generateRules,
 	})}
 }
 
@@ -227,7 +226,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v", err)
 	}
 	sources := newReader(args.Dir)
-	refs, testOnly, err := sources.scanApp(appFiles, ownHeaders(appFiles), options)
+	refs, _, err := sources.scanApp(appFiles, ownHeaders(appFiles), options)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -250,7 +249,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		names, testable = nil, ruleNames(args.File, AppKind)
 	}
 	appFiles = slices.Concat(erls, hdrs)
-	if refs, testOnly, err = sources.scanApp(appFiles, ownHeaders(appFiles), options); err != nil {
+	refs, testOnly, err := sources.scanApp(appFiles, ownHeaders(appFiles), options)
+	if err != nil {
 		return fail("%v", err)
 	}
 	ownNifs := writtenNifs(args, nifSrcs, len(names) > 0)

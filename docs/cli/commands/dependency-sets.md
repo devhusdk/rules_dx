@@ -7,13 +7,13 @@ A dependency set is one lock file plus the manifests it locks. A manifest is the
 You declare a set with a hub in `MODULE.bazel`, the file in the workspace root that lists the Bazel modules you use. A hub is one Bazel repository that holds a target for every locked package. This one makes a set named `crates`:
 
 ```starlark
-crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
-crate.from_cargo(
+cargo = use_extension("@rules_dx//rust:extensions.bzl", "cargo")
+cargo.from_cargo(
     name = "crates",
     cargo_lock = "//:Cargo.lock",
     cargo_toml = "//:Cargo.toml",
 )
-use_repo(crate, "crates")
+use_repo(cargo, "crates")
 ```
 
 Then name the set in a command:
@@ -31,46 +31,55 @@ dx license crates
 
 dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include()`s.
 
-| Hub                                                                                                                                                                              | Set name                                                                       | Manifests                                                               | Locks                                                                                |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `crate.from_cargo` of `@rules_rs//rs:extensions.bzl` or `cargo.from_cargo` of `@rules_dx//rust:extensions.bzl`, with `cargo_lock`                                                | `name`                                                                         | `cargo_toml` and its workspace members                                  | `cargo_lock`                                                                         |
-| `maven.install` with `lock_file`                                                                                                                                                 | `name`, default `maven`                                                        | `MODULE.bazel`                                                          | `lock_file`                                                                          |
-| `npm.npm_translate_lock` with `pnpm_lock`                                                                                                                                        | `name`                                                                         | `package.json` beside the lock                                          | `pnpm_lock`                                                                          |
-| `uv.project`                                                                                                                                                                     | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject`                                                             | `lock`                                                                               |
-| `go_deps.from_file` or `go.from_file` of `@rules_dx//go:extensions.bzl`, with `go_mod`                                                                                           | `go`, or the name you give `use_extension` when it has `isolate = True`        | `go_mod`                                                                | `go.sum` beside it                                                                   |
-| `ruby.lock` of `@rules_dx//ruby:extensions.bzl`                                                                                                                                  | `name`                                                                         | `Gemfile` beside the lock                                               | `lock` and `Gemfile.lock` beside it                                                  |
-| `composer.lock` of `@rules_dx//php:extensions.bzl`                                                                                                                               | `name`                                                                         | `composer.json` beside the lock                                         | `lock` and `composer.lock` beside it                                                 |
-| `dub.lock` of `@rules_dx//d:extensions.bzl`                                                                                                                                      | `name`                                                                         | `dub.json` or `dub.sdl` beside the lock                                 | `lock` and `dub.selections.json` beside it                                           |
-| `fpm.lock` of `@rules_dx//fortran:extensions.bzl`                                                                                                                                | `name`                                                                         | `fpm.toml` beside the lock                                              | `lock`                                                                               |
-| `luarocks.lock` of `@rules_dx//lua:extensions.bzl`                                                                                                                               | `name`                                                                         | `*.rockspec` beside the lock                                            | `lock`                                                                               |
-| `zig.lock` of `@rules_dx//zig:extensions.bzl`                                                                                                                                    | `name`                                                                         | `build.zig.zon` beside the lock                                         | `lock`                                                                               |
-| `cpan.lock` of `@rules_dx//perl:extensions.bzl`                                                                                                                                  | `name`                                                                         | `cpanfile` beside the lock                                              | `lock` and `cpanfile.snapshot` beside it                                             |
-| `hex.lock` of `@rules_dx//elixir:extensions.bzl`                                                                                                                                 | `name`                                                                         | `mix.exs` beside the lock, or `rebar.config` when there is no `mix.exs` | `lock` and `mix.lock` beside it, or rebar.lock for a rebar.config set                |
-| `pub.from_lock` of `@rules_dx//dart:extensions.bzl`, `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name`                                                                         | `pubspec.yaml` beside the lock                                          | `pubspec.lock`                                                                       |
-| `julia.from_manifest` of `@rules_dx//julia:extensions.bzl` or `pkg.from_manifest` of `@rules_julia//julia/pkg:extensions.bzl`                                                    | `name`                                                                         | `Project.toml` beside the lockfile                                      | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile                        |
-| `nuget.lock` of `@rules_dx//csharp:extensions.bzl`                                                                                                                               | `name`                                                                         | `paket.dependencies` beside the lock                                    | `lock` and `paket.lock` beside it                                                    |
-| `opam.lock` of `@rules_dx//ocaml:extensions.bzl`                                                                                                                                 | `name`                                                                         | every .opam file beside the lock                                        | `lock` and every .opam.locked file beside it                                         |
-| `swiftpm.lock` of `@rules_dx//swift:extensions.bzl`                                                                                                                              | `name`                                                                         | `Package.swift` beside the lock                                         | `lock` and `Package.resolved` beside it                                              |
-| `cabal.lock` of `@rules_dx//haskell:extensions.bzl`                                                                                                                              | `name`                                                                         | `cabal.project` beside the lock                                         | `lock` and `cabal.project.freeze` beside it, and a stack.yaml.lock when there is one |
-| `ansible.lock` of `@rules_dx//ansible:extensions.bzl`                                                                                                                            | `name`                                                                         | `requirements.yml` beside the lock                                      | `lock`                                                                               |
-| `bicep.lock` of `@rules_dx//bicep:extensions.bzl`                                                                                                                                | `name`                                                                         | `*.bicep` beside the lock                                               | `lock`                                                                               |
-| `powershell.lock` of `@rules_dx//powershell:extensions.bzl`                                                                                                                      | `name`                                                                         | `PSGallery.requirements.psd1` beside the lock                           | `lock`                                                                               |
+| Hub                                                                                                            | Set name                                                                       | Manifests                                     | Locks                                                         |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------- |
+| `cargo.from_cargo` of `@rules_dx//rust:extensions.bzl`, with `cargo_lock`                                      | `name`                                                                         | `cargo_toml` and its workspace members        | `cargo_lock`                                                  |
+| `maven.install` of `@rules_dx//java:extensions.bzl` with `lock_file`, and `maven.from_toml` with the same name | `name`, default `maven`                                                        | `libs_versions_toml`                          | `lock_file`                                                   |
+| `npm.npm_translate_lock` of `@rules_dx//javascript:extensions.bzl` with `pnpm_lock`                            | `name`                                                                         | `package.json` beside the lock                | `pnpm_lock`                                                   |
+| `uv.project` of `@rules_dx//python:extensions.bzl`                                                             | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject`                                   | `lock`                                                        |
+| `go_deps.from_file` of `@rules_dx//go:extensions.bzl`, with `go_mod`                                           | `go`, or the name you give `use_extension` when it has `isolate = True`        | `go_mod`                                      | `go.sum` beside it                                            |
+| `ruby.lock` of `@rules_dx//ruby:extensions.bzl`                                                                | `name`                                                                         | `Gemfile` beside the lock                     | `lock` and `Gemfile.lock` beside it                           |
+| `composer.lock` of `@rules_dx//php:extensions.bzl`                                                             | `name`                                                                         | `composer.json` beside the lock               | `lock` and `composer.lock` beside it                          |
+| `dub.lock` of `@rules_dx//d:extensions.bzl`                                                                    | `name`                                                                         | `dub.json` or `dub.sdl` beside the lock       | `lock` and `dub.selections.json` beside it                    |
+| `fpm.lock` of `@rules_dx//fortran:extensions.bzl`                                                              | `name`                                                                         | `fpm.toml` beside the lock                    | `lock`                                                        |
+| `luarocks.lock` of `@rules_dx//lua:extensions.bzl`                                                             | `name`                                                                         | `*.rockspec` beside the lock                  | `lock`                                                        |
+| `zig.lock` of `@rules_dx//zig:extensions.bzl`                                                                  | `name`                                                                         | `build.zig.zon` beside the lock               | `lock`                                                        |
+| `cpan.lock` of `@rules_dx//perl:extensions.bzl`                                                                | `name`                                                                         | `cpanfile` beside the lock                    | `lock` and `cpanfile.snapshot` beside it                      |
+| `hex.lock` of `@rules_dx//elixir:extensions.bzl`                                                               | `name`                                                                         | `mix.exs` beside the lock                     | `lock` and `mix.lock` beside it                               |
+| `pub.from_lock` of `@rules_dx//dart:extensions.bzl` or `@rules_dx//flutter:extensions.bzl`                     | `name`                                                                         | `pubspec.yaml` beside the lock                | `pubspec.lock`                                                |
+| `julia_pkg.from_manifest` of `@rules_dx//julia:extensions.bzl`                                                 | `name`                                                                         | `Project.toml` beside the lockfile            | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
+| `nuget.lock` of `@rules_dx//csharp:extensions.bzl`                                                             | `name`                                                                         | `Directory.Packages.props` beside the lock    | `lock`                                                        |
+| `opam.lock` of `@rules_dx//ocaml:extensions.bzl`                                                               | `name`                                                                         | every .opam file beside the lock              | `lock` and every .opam.locked file beside it                  |
+| `swiftpm.lock` of `@rules_dx//swift:extensions.bzl`                                                            | `name`                                                                         | `Package.swift` beside the lock               | `lock` and `Package.resolved` beside it                       |
+| `cabal.lock` of `@rules_dx//haskell:extensions.bzl`                                                            | `name`                                                                         | `cabal.project` beside the lock               | `lock` and `cabal.project.freeze` beside it                   |
+| `ansible.lock` of `@rules_dx//ansible:extensions.bzl`                                                          | `name`                                                                         | `requirements.yml` beside the lock            | `lock`                                                        |
+| `bicep.lock` of `@rules_dx//bicep:extensions.bzl`                                                              | `name`                                                                         | `*.bicep` beside the lock                     | `lock`                                                        |
+| `powershell.lock` of `@rules_dx//powershell:extensions.bzl`                                                    | `name`                                                                         | `PSGallery.requirements.psd1` beside the lock | `lock`                                                        |
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
 - With no hubs, `dx update` exits `2`. With `--outdated` or `--pr` it still checks the [built-in names](update.md#selectors). For `dx security` and `dx license`, see [their scopes](audit.md#scopes).
 
+## Keep one set per program
+
+A binary or test uses packages from one set of each language. Two sets can hold two versions of one package, and a program that links both can fail in ways that are hard to trace. `dx check //...` finds such a program and fails with `mixed_dependency_sets`:
+
+```text
+//app:server uses packages from more than one cargo dependency set: crates in //app:server, tools_crates in //tools/log:log
+```
+
+To fix it, add the package to the set the program already uses, and point the target at that set. A program can still use sets of different languages.
+
 ## npm
 
 ```starlark
-bazel_dep(name = "aspect_rules_js", version = "3.6.1")
-
-npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm = use_extension("@rules_dx//javascript:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "web",
     pnpm_lock = "//apps/web:pnpm-lock.yaml",
 )
+use_repo(npm, "web")
 
-pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+pnpm = use_extension("@rules_dx//javascript:extensions.bzl", "pnpm")
 use_repo(pnpm, "pnpm")
 ```
 
@@ -82,20 +91,20 @@ use_repo(pnpm, "pnpm")
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
 - `dx security` reads the registry of a package from its `tarball` in the lock. A package without one comes from the registry that `.npmrc` or `pnpm-workspace.yaml` in the set directory sets for its scope, or else from npmjs.
 - dx cannot see a registry that only your own `.npmrc` or your environment sets. If you wrote the lock with one, `dx security` treats its packages as npmjs packages and can report a private package as clean. Set the registry in the `.npmrc` or `pnpm-workspace.yaml` of the set directory instead.
-- `pnpm_lock` must name a `pnpm-lock.yaml`. Any other file name is an `invalid_config` error, and dx exits `2`. `pnpm import` writes the lock from a `package-lock.json`, `npm-shrinkwrap.json` or `yarn.lock`. The `npm_package_lock` and `yarn_lock` attributes of `npm_translate_lock` run it for you on Linux and macOS; then set `pnpm_lock` instead.
+- `pnpm_lock` must name a `pnpm-lock.yaml`. Any other file name is an `invalid_config` error, and dx exits `2`. [`dx init --apply`](init.md#npm-yarn-and-bun-locks) writes the lock from a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `bun.lock` when the root has no `pnpm-lock.yaml`. Otherwise run `pnpm import` in the folder of the old lock. The `npm_package_lock` and `yarn_lock` attributes of `npm_translate_lock` run it for you on Linux and macOS; then set `pnpm_lock` instead.
 - The set is unsupported when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
 - `pnpm-lock.yaml` holds no licenses, so `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `family = "npm"`.
 
 ## cargo
 
 ```starlark
-crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
-crate.from_cargo(
+cargo = use_extension("@rules_dx//rust:extensions.bzl", "cargo")
+cargo.from_cargo(
     name = "crates",
     cargo_lock = "//apps/rs:Cargo.lock",
     cargo_toml = "//apps/rs:Cargo.toml",
 )
-use_repo(crate, "crates")
+use_repo(cargo, "crates")
 ```
 
 - Each tag with literal `cargo_lock` and `cargo_toml` is one set. Its manifests are `cargo_toml` and the members its `[workspace]` lists.
@@ -104,31 +113,54 @@ use_repo(crate, "crates")
 - A check runs `bazel fetch --repo=@<visible hub name>` and writes nothing. A `Cargo.lock` that no longer matches its manifests fails with `` `bazel fetch` exited <code> ``. A check with a package is unsupported.
 - `DX_CARGO_BIN` and `DX_RUSTC_BIN` take absolute paths to override the pinned cargo and rustc.
 - `--apply` with `--offline` fails with `offline_required`.
-- Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
+- Bazel evaluates every `cargo.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
 - dx reads `Cargo.lock` versions 1 to 4. A lock it cannot read is an error, in `dx generate` too, which does not repair it.
 - `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reads each crate's own license. A path or git crate can need `[[inventory]]` with `family = "cargo"`.
 
 ## maven
 
+List your packages in a version catalog, `gradle/libs.versions.toml`:
+
+```toml
+[versions]
+junit = "5.13.4"
+
+[libraries]
+guava = "com.google.guava:guava:33.4.0-jre"
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+```
+
+To take versions from a BOM, a Maven package that lists versions for other packages, add it with `is_bom = "true"`. Then leave out the version of every library that it lists:
+
+```toml
+[libraries]
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version = "3.5.0", is_bom = "true" }
+spring-web = { module = "org.springframework.boot:spring-boot-starter-web" }
+```
+
+`dx generate --apply` writes the lock, `maven_install.json`, and adds the hub to `MODULE.bazel`:
+
 ```starlark
-maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven = use_extension("@rules_dx//java:extensions.bzl", "maven")
+maven.from_toml(
+    name = "maven",
+    libs_versions_toml = "//:gradle/libs.versions.toml",
+)
 maven.install(
-    artifacts = ["com.google.guava:guava:33.4.0-jre"],
-    known_contributing_modules = ["protobuf"],
-    lock_file = "//third_party:maven_install.json",
+    name = "maven",
+    lock_file = "//:maven_install.json",
 )
 use_repo(maven, "maven")
 ```
 
-- Needs rules_jvm_external 7.1 or later and a `use_repo` entry without a rename. Several sets share `MODULE.bazel` as manifest.
-- `@maven` holds what you list plus the few artifacts protobuf adds to it. `known_contributing_modules` silences the warning about protobuf's.
-- `dx generate --apply` creates what the lock needs: `third_party/BUILD.bazel` when it is missing, and the lock pinned with `bazel run @maven//:pin` when it is missing or empty. Gazelle finds the lock through `lock_file`. With a renamed `use_repo` it only prints what to add.
-- `--apply` runs `bazel run @<repository>//:pin` with `RULES_JVM_EXTERNAL_REPIN=1`. A check runs `bazel fetch --repo=@<repository>`; a stale lock fails with `` `bazel fetch` exited <code> ``.
-- A check is unsupported when `fail_if_repin_required` is `False` or computed, the lock is empty or lacks `__INPUT_ARTIFACTS_HASH` and `__RESOLVED_ARTIFACTS_HASH`, or the host sets `REPIN` or `RULES_JVM_EXTERNAL_REPIN`.
+- `from_toml` and `install` need the same name. dx skips a `maven.install` that has no `lock_file` or no `from_toml`, and names what is missing. Import the hub with `use_repo` under its own name.
+- Several modules can add packages to `@maven`, such as protobuf. Name them in `known_contributing_modules` of `maven.install` to silence the warning.
+- `dx update --apply <set>` resolves the versions that the catalog names and rewrites `maven_install.json`. A check fails when the lock was not written for the current catalog. Both fail with `offline_required` under `--offline`.
+- To move one package, run `dx update --apply <set>:<group>:<artifact> <version>`. Without a version, `set:package` is refused.
+- `--outdated` compares the version in the lock, not the one in the catalog.
+- A lock that rules_jvm_external wrote, with `__INPUT_ARTIFACTS_HASH`, stays with that tool: `--apply` runs `bazel run @<repository>//:pin` with `RULES_JVM_EXTERNAL_REPIN=1`, and a check runs `bazel fetch --repo=@<repository>`.
+- A check of such a lock is unsupported when `fail_if_repin_required` is `False` or computed, it lacks `__RESOLVED_ARTIFACTS_HASH`, or the host sets `REPIN` or `RULES_JVM_EXTERNAL_REPIN`.
 - Host `COURSIER_MIRRORS`, `COURSIER_REPOSITORIES`, `COURSIER_CREDENTIALS`, `COURSIER_CONFIG_DIR` and `SCALA_CLI_CONFIG` make the set unsupported.
-- A set takes no `set:package` for update or check. Widen with `dx update <set>:<group>:<artifact> <version>`.
-- `--outdated` compares the version in the lock, not the one in `MODULE.bazel`.
-- A set whose manifest is a `libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`.
 - `dx security` matches the lock's `artifacts` against the `maven` advisories. It reads the registry of an artifact from `repositories`. An artifact that `repositories` does not list is unassessed. `dx license` needs `[[inventory]]` with `family = "maven"`.
 
 ## nuget
@@ -142,10 +174,27 @@ nuget.lock(
 use_repo(nuget, "nuget")
 ```
 
-- The manifest is `paket.dependencies` beside the lock. The locks are `nuget.lock.json` and the `paket.lock` beside it.
-- `dx update --apply <set>` runs the pinned paket resolver, which writes both locks. `dx update` runs it in check mode.
-- `--offline` fails with `offline_required`. A set takes no `set:package` for update.
-- `dx security` matches `paket.lock` against the `nuget` advisories. `dx license` needs `[[inventory]]` with `family = "nuget"`.
+The manifest is `Directory.Packages.props` beside the lock:
+
+```xml
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <PackageVersion Include="Newtonsoft.Json" Version="[13.0.3]" />
+  </ItemGroup>
+</Project>
+```
+
+- A plain version such as `3.37.1` is the lowest one you accept. NuGet picks a higher one only when another package needs it. A version in brackets, such as `[13.0.3]`, allows only that one. Every entry names one version: a floating version such as `2.*` fails.
+- The lock, `nuget.lock.json`, holds the exact version of each package and of everything it needs.
+- NuGet resolves for the `TargetFramework` or `TargetFrameworks` in the manifest. Without either, it uses the framework rules_dx pins.
+- `dx update --apply <set>` runs the restore of the pinned .NET SDK and writes the lock. `dx update` runs it in check mode.
+- To use other versions in one project, put a second `Directory.Packages.props` in its directory and declare its lock with another `nuget.lock` tag. Name the hub after the directory, such as `nuget_legacy` for `legacy/`. Code uses the nearest set at or above it.
+- `--offline` fails with `offline_required`. To move one package, run `dx update --apply <set>:<package> <version>`.
+- `dx security` matches `nuget.lock.json` against the `nuget` advisories. `dx license` needs `[[inventory]]` with `family = "nuget"`.
 
 ## uv
 
@@ -160,13 +209,13 @@ uv.project(
 use_repo(uv, "pypi")
 ```
 
-dx runs the uv version that rules_dx pins for `@dx_tools//:uv` and the pinned Python interpreter.
+dx runs the uv version that rules_dx pins for `@rules_dx//core/quality/artifacts:uv` and the pinned Python interpreter.
 
-- `DX_UV_BIN` and `DX_UV_PYTHON` take absolute paths to override them. Otherwise dx resolves `@dx_tools//:uv` and `@rules_dx//python:interpreter_tool` through Bazel.
+- `DX_UV_BIN` and `DX_UV_PYTHON` take absolute paths to override them. Otherwise dx resolves `@rules_dx//core/quality/artifacts:uv` and `@rules_dx//python:interpreter_tool` through Bazel.
 - A relative path is rejected, `PATH` is never searched, and a uv whose `uv --version` does not report the pinned version is rejected. With no usable tool, the set fails with `backend_unavailable` and the run exits `1`.
 
 ```sh
-export "$(dx tool_resolve --label @dx_tools//:uv --var DX_UV_BIN --print)"
+export "$(dx tool_resolve --label @rules_dx//core/quality/artifacts:uv --var DX_UV_BIN --print)"
 export "$(dx tool_resolve --label @rules_dx//python:interpreter_tool --var DX_UV_PYTHON --print)"
 ```
 
@@ -181,12 +230,12 @@ export "$(dx tool_resolve --label @rules_dx//python:interpreter_tool --var DX_UV
 ## go
 
 ```starlark
-go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps = use_extension("@rules_dx//go:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//third_party/go:go.mod")
 ```
 
 - The `go.mod` must parse and have no local-path `replace`. `go_env` or `go_env_inherit` in `go_deps.config` makes the set unsupported. So do these settings when `.bazelrc` sets them with `--repo_env` or `--action_env`: `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB`, a `GOPROXY` that names a private proxy or only `direct` or `off`, and a `GOSUMDB` that is not Go's public database. An entry in `registry_mirrors` does not change this.
-- dx copies `go.mod` and `go.sum` to a scratch directory and runs `bazel run @rules_dx//go/private/tools:go -- -C <scratch>/out mod download all` with `GOENV=off`, `GOWORK=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-modcacherw` and an empty module cache. The Go SDK that rules_go registers must be 1.20 or newer, for `go -C`. It never edits `go.mod`; a changed `go.mod` fails the set.
+- dx copies `go.mod` and `go.sum` to a scratch directory and runs `go mod download all` there, with the pinned Go and `GOENV=off`, `GOWORK=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-modcacherw` and an empty module cache. It needs Go 1.20 or newer. It never edits `go.mod`; a changed `go.mod` fails the set.
 - A check compares the generated `go.sum` with the committed one. `--apply` writes `go.sum` when the bytes differ. Entries are added, never pruned; prune with `go mod tidy`.
 - It uses Go's public proxy and checksum database. Private modules are unsupported. A host `GOPROXY`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB`, `GONOSUMCHECK`, `GOSUMDB`, `GOINSECURE`, `GOVCS` or `GOAUTH` makes the set unsupported.
 - `--offline` fails with `offline_required` in both modes.
@@ -213,17 +262,17 @@ use_repo(ruby, "gems")
 ## julia
 
 ```starlark
-julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
-julia.from_manifest(
+julia_pkg = use_extension("@rules_dx//julia:extensions.bzl", "julia_pkg")
+julia_pkg.from_manifest(
     name = "julia_app_pkgs",
     lockfile = "//julia/app:Manifest.bazel.json",
 )
-use_repo(julia, "julia_app_pkgs")
+use_repo(julia_pkg, "julia_app_pkgs")
 ```
 
-- `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs `Pkg.update` and the set's `julia_pkg_resolve`.
+- `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs the pinned Julia resolver.
 - `dx security` reads the versioned packages of `Manifest.toml` (format 2.0 or 2.1, stdlibs skipped) and matches them against the `Julia` advisories. Format 2.0 names no registry, so its packages are unassessed. Run `dx update --apply <set>` to write format 2.1.
-- `dx update --apply <set>` needs a `julia_pkg_resolve` target in the package of the lock file, and a check needs a `julia_pkg_resolve_test` target there. Both rules come from `@rules_dx//julia:defs.bzl`. dx asks Bazel for the targets, so a macro can make them and they can have any name. Without the target the set is unsupported. When Bazel cannot load the package, the set fails and dx prints the error from Bazel. `<set>:<Package>` with `--apply` updates only that package.
+- `dx update --apply <set>` runs the pinned Julia resolver, which rewrites `Manifest.toml` and `Manifest.bazel.json`. `<set>:<Package>` upgrades only the named packages. A check with `<set>:<Package>` is refused.
 - `--offline` fails with `offline_required`.
 - `Manifest.toml` and `Manifest.bazel.json` must name the same versions, or a check fails and names the stale lock.
 
@@ -277,6 +326,7 @@ use_repo(pub, "my_pub_deps")
 - The pub lock step runs `dart pub` of the pinned Dart SDK and writes `pubspec.lock` with a `# dx inputs sha256:` line for `pubspec.yaml`.
 - `dx update --apply <set>` runs the lock step with `dart pub upgrade` for every package. `dx update --apply <set>:<package>` upgrades only that package. `--offline` fails with `offline_required`.
 - A check runs the lock step with `--check` and fails when `pubspec.lock` was not written for the current `pubspec.yaml`. A check takes no `set:package`. `--offline` fails with `offline_required`.
+- For a Flutter project, whose `pubspec.yaml` has `sdk: flutter`, load `pub` from `@rules_dx//flutter:extensions.bzl`. `dx generate --apply` does that, and writes the first `pubspec.lock` with `pub get`.
 - A set whose `pubspec.yaml` has `sdk: flutter` runs `pub` of the pinned Flutter SDK instead: `--apply` runs `pub upgrade [<package>]`, and a check runs `pub get` that fails when `pubspec.lock` would change, offline when you pass `--offline`.
 - `dx update <set>:<package> <version>` rewrites the package's constraint in `dependencies` or `dev_dependencies` of `pubspec.yaml`, keeping the `^`, exact or `>=` form, then upgrades the package as above. A package that is not declared there, or is declared as a map such as `sdk: flutter`, is refused.
 - A package in `pubspec.lock` that is listed twice, has an unknown source, or lacks a version, source or dependency kind is an error that names the file and the line.
@@ -354,10 +404,10 @@ opam.lock(
 use_repo(opam, "opam")
 ```
 
-An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it.
+An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it. When there is no `.opam.locked` file, `dx generate --apply` writes one for each `.opam` file.
 
 - `dx security`, `dx license` and `dx update` fail and name the `.opam.locked` file when it is missing.
-- They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Run `opam lock`.
+- They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Delete the `.opam.locked` files and run `dx generate --apply`, or run `opam lock`.
 - `dx security`, `dx license` and `dx update` fail when it has merge conflict markers. Resolve the conflict, then run `dx update --apply <set>`.
 - A check runs `opam install --locked --deps-only --dry-run --show-actions .` with the pinned opam. `--offline` fails with `offline_required`.
 - `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.
@@ -396,10 +446,10 @@ hex.lock(
 use_repo(hex, "hex")
 ```
 
-- A hex set reads `mix.exs` and `mix.lock`, or `rebar.config` and `rebar.lock`, in the directory of the `hex.lock` `lock` label. `hex.lock.json` is built from them.
-- `dx update <set>` checks `mix.lock` with `mix deps.get`, then checks that `hex.lock.json` matches it. `dx update --apply <set>` runs `mix deps.update --all`, then rebuilds `hex.lock.json` with the hex lock step. Both use the pinned mix. A rebar set runs `rebar3 lock` and `rebar3 upgrade --all` instead.
+- A hex set reads `mix.exs` and `mix.lock` in the directory of the `hex.lock` `lock` label. `hex.lock.json` is built from them.
+- `dx update <set>` checks `mix.lock` with `mix deps.get`, then checks that `hex.lock.json` matches it. `dx update --apply <set>` runs `mix deps.update --all`, then rebuilds `hex.lock.json` with the hex lock step. Both use the pinned mix.
 - `dx update <set>:<package> <version>` edits the requirement in the `deps` of `mix.exs`, keeping the operator, then runs `mix deps.update <package>`.
-- `dx update --apply <set>:<package>` runs `mix deps.update <package>`, or `rebar3 upgrade <package>` for a rebar set, then rebuilds `hex.lock.json`. A check takes no `set:package`. `--offline` fails with `offline_required`.
+- `dx update --apply <set>:<package>` runs `mix deps.update <package>`, then rebuilds `hex.lock.json`. A check takes no `set:package`. `--offline` fails with `offline_required`.
 - `dx security` matches the lock against the `hex` advisories. It reads the registry of a package from the URLs of its `archives`.
 
 ## cabal
@@ -418,7 +468,6 @@ use_repo(cabal, "hackage")
 - A check runs the cabal lock step with `--check`. `--apply` runs it and keeps both lock files in step. `--offline` fails with `offline_required`.
 - A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then resolves again.
 - `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
-- A `stack.yaml.lock` next to `cabal.project` joins the set's locks. `dx security` also reads the `hackage:` entries it completes under `packages:`.
 
 ## ansible
 

@@ -23,24 +23,16 @@
 		]
 	},
 	"tools": ["ansible_lint", "yamlfmt"],
-	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
-	"evidence": {
-		"windows_arm64": { "ours": 20529 },
-		"windows_x86_64": { "ours": 20529 }
-	},
-	"unsupported": {
-		"windows_arm64": "ansible-lint does not find its ansible commands on Windows",
-		"windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
-	},
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
 	"pins": [],
 	"quality": {
 		"bzl": "ansible/private/quality:ansible.bzl",
-		"defaults": {
-			"format": ["yamlfmt"],
-			"lint": ["ansible_lint", "typos"],
-			"typecheck": ["schema_check"]
-		},
-		"file_extensions": [".yaml", ".yml"],
-		"capabilities": ["format", "lint"]
+		"file_extensions": [".yaml", ".yml"]
 	}
 }

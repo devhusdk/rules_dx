@@ -13,7 +13,7 @@ use super::packages::PackageCache;
 use super::placed::{Holder, Holders, Placed};
 use super::query::run_partial_query_file;
 use super::rule_graph::{is_rules_dx_root, packages_expression};
-use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
+use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope, quote_set};
 
 pub(super) const EVERYTHING: &str = "//...";
 
@@ -82,6 +82,12 @@ fn file_scopes<'scope>(
 
 #[must_use]
 #[inline]
+pub fn named_files(scopes: &[String], workspace: &Path) -> BTreeSet<String> {
+    file_scopes(scopes, workspace).map(|(rel, _)| rel).collect()
+}
+
+#[must_use]
+#[inline]
 pub fn unchecked_files(scopes: &[String], workspace: &Path, owned: &[String]) -> Vec<String> {
     file_scopes(scopes, workspace)
         .filter(|(rel, _)| !owned.contains(rel))
@@ -95,43 +101,13 @@ pub struct Widened {
     pub checks: Checks,
     pub inert: Inert,
     pub owned_files: Option<Vec<String>>,
+    pub owners: BTreeMap<String, BTreeSet<String>>,
     pub placed: Option<Placed>,
-    pub rule_kinds: Option<BTreeSet<String>>,
-    pub scopes: Vec<String>,
 }
 
-impl Widened {
-    #[inline]
-    #[must_use]
-    pub fn rule_kind_marks(&self) -> Vec<String> {
-        let mut marks = dx_families::rule_kind_marks();
-        if let Some(kinds) = &self.rule_kinds {
-            marks.retain(|mark| {
-                kinds
-                    .iter()
-                    .any(|kind| *mark == dx_families::rule_kind_mark(kind))
-            });
-        }
-        marks
-    }
-}
+type Owned = Option<BTreeSet<String>>;
 
-#[derive(Debug, Clone, Default)]
-struct Scoped {
-    kinds: Option<BTreeSet<String>>,
-    owned: Option<BTreeSet<String>>,
-    sources: BTreeSet<String>,
-}
-
-impl Scoped {
-    fn add(&mut self, other: &Self) {
-        self.sources.extend(other.sources.iter().cloned());
-        merge(&mut self.kinds, other.kinds.as_ref());
-        merge(&mut self.owned, other.owned.as_ref());
-    }
-}
-
-fn merge(known: &mut Option<BTreeSet<String>>, more: Option<&BTreeSet<String>>) {
+fn merge(known: &mut Owned, more: Option<&BTreeSet<String>>) {
     match (known.as_mut(), more) {
         (Some(set), Some(more)) => set.extend(more.iter().cloned()),
         (_, _) => *known = None,
@@ -141,15 +117,15 @@ fn merge(known: &mut Option<BTreeSet<String>>, more: Option<&BTreeSet<String>>) 
 #[derive(Debug)]
 struct Group {
     inert: Inert,
+    owned: Owned,
     placed: Placed,
-    scoped: Scoped,
 }
 
 #[derive(Debug, Default)]
 pub struct ScopedSources {
     checks: Checks,
     patterns: BTreeMap<String, Group>,
-    targets: BTreeMap<String, Scoped>,
+    targets: BTreeMap<String, Owned>,
 }
 
 impl ScopedSources {
@@ -181,9 +157,8 @@ impl ScopedSources {
                 checks,
                 inert,
                 owned_files: None,
+                owners: BTreeMap::new(),
                 placed: Some(placed),
-                rule_kinds: None,
-                scopes: scopes.to_vec(),
             });
         }
         let unique: BTreeSet<String> = scopes.iter().map(|scope| with_target_name(scope)).collect();
@@ -191,16 +166,12 @@ impl ScopedSources {
             .iter()
             .cloned()
             .partition(|scope| names_one_target(scope));
-        let mut widened = Scoped {
-            kinds: Some(BTreeSet::new()),
-            owned: Some(BTreeSet::new()),
-            sources: unique,
-        };
+        let mut owned = Some(BTreeSet::new());
         let mut inert = Inert::default();
         let mut placed = None;
         let unknown = match self.patterns.get(&patterns.join("\n")) {
             Some(known) => {
-                widened.add(&known.scoped);
+                merge(&mut owned, known.owned.as_ref());
                 inert.clone_from(&known.inert);
                 placed = Some(known.placed.clone());
                 Vec::new()
@@ -211,7 +182,7 @@ impl ScopedSources {
             .into_iter()
             .filter(|target| match self.targets.get(target) {
                 Some(known) => {
-                    widened.add(known);
+                    merge(&mut owned, known.as_ref());
                     false
                 }
                 None => true,
@@ -221,7 +192,7 @@ impl ScopedSources {
         if !asked.is_empty() {
             let mut found = scoped_sources(&asked, workspace, runner, startup_options)?;
             self.checks.add(mem::take(&mut found.checks));
-            widened.add(&found.scoped(|_| true));
+            merge(&mut owned, found.owned(|_| true).as_ref());
             if !unknown.is_empty() {
                 inert.clone_from(&found.inert);
                 placed = Some(found.placed.clone());
@@ -231,17 +202,21 @@ impl ScopedSources {
         Ok(Widened {
             checks: self.checks.clone(),
             inert,
-            owned_files: widened.owned.map(|owned| {
-                owned
-                    .iter()
-                    .filter_map(|label| Label::parse(label))
-                    .map(|label| label.file_path())
-                    .collect()
-            }),
+            owned_files: owned.map(|owned| file_paths(&owned).collect()),
+            owners: self.owners(&unique),
             placed,
-            rule_kinds: widened.kinds,
-            scopes: widened.sources.into_iter().collect(),
         })
+    }
+
+    fn owners(&self, scopes: &BTreeSet<String>) -> BTreeMap<String, BTreeSet<String>> {
+        let mut owners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for target in scopes {
+            let owned = self.targets.get(target).into_iter().flatten();
+            for file in owned.flat_map(file_paths) {
+                let _new = owners.entry(file).or_default().insert(target.clone());
+            }
+        }
+        owners
     }
 
     fn record(&mut self, patterns: &[String], labels: &[String], found: Found) {
@@ -251,14 +226,21 @@ impl ScopedSources {
         if !patterns.is_empty() && found.placed.complete {
             let group = Group {
                 inert: found.inert.clone(),
+                owned: found
+                    .owned(|name| !labels.contains(name) || found.is_listed(patterns, name)),
                 placed: found.placed.clone(),
-                scoped: found
-                    .scoped(|name| !labels.contains(name) || found.is_listed(patterns, name)),
             };
             drop(self.patterns.insert(patterns.join("\n"), group));
         }
         self.targets.extend(found.targets);
     }
+}
+
+fn file_paths(labels: &BTreeSet<String>) -> impl Iterator<Item = String> {
+    labels
+        .iter()
+        .filter_map(|label| Label::parse(label))
+        .map(|label| label.file_path())
 }
 
 fn with_target_name(scope: &str) -> String {
@@ -268,6 +250,15 @@ fn with_target_name(scope: &str) -> String {
         }
         _ => scope.to_owned(),
     }
+}
+
+pub(super) fn without_file_owners(resolved: &ResolvedScope, scopes: &[String]) -> ResolvedScope {
+    let named: BTreeSet<String> = scopes.iter().map(|scope| with_target_name(scope)).collect();
+    let mut others = resolved.clone();
+    others
+        .targets
+        .retain(|target| !names_one_target(target) || named.contains(target));
+    others
 }
 
 pub(crate) fn names_one_target(scope: &str) -> bool {
@@ -286,7 +277,7 @@ struct Found {
     loaded: bool,
     placed: Placed,
     resolved: bool,
-    targets: BTreeMap<String, Scoped>,
+    targets: BTreeMap<String, Owned>,
 }
 
 impl Found {
@@ -302,15 +293,11 @@ impl Found {
         covered(&listing, name)
     }
 
-    fn scoped(&self, is_member: impl Fn(&String) -> bool) -> Scoped {
-        let mut all = Scoped {
-            kinds: self.loaded.then(BTreeSet::new),
-            owned: self.loaded.then(BTreeSet::new),
-            sources: BTreeSet::new(),
-        };
-        for (name, scoped) in &self.targets {
+    fn owned(&self, is_member: impl Fn(&String) -> bool) -> Owned {
+        let mut all = self.loaded.then(BTreeSet::new);
+        for (name, owned) in &self.targets {
             if is_member(name) {
-                all.add(scoped);
+                merge(&mut all, owned.as_ref());
             }
         }
         all
@@ -365,6 +352,7 @@ fn scoped_sources(
         checks.add(mem::take(&mut records.checks));
         holders.add(mem::take(&mut records.holders));
     }
+    checks.hold(&holders);
     let mut packages_loaded = true;
     let patterns = patterns_of(scopes);
     let unseen = reach_owners(&graph, &mut checks)
@@ -401,16 +389,10 @@ fn scoped_sources(
         .into_iter()
         .flat_map(|direct| &direct.names)
         .map(|name| {
-            (
-                name.clone(),
-                Scoped {
-                    kinds: kinds_of(name, &known, &sources, &mut BTreeSet::new()),
-                    owned: resolved
-                        .then(|| owned_of(name, &known, &sources, &mut BTreeSet::new()))
-                        .flatten(),
-                    sources: sources_of(name, &known, &sources),
-                },
-            )
+            let owned = resolved
+                .then(|| owned_of(name, &known, &sources, &mut BTreeSet::new()))
+                .flatten();
+            (name.clone(), owned)
         })
         .collect();
     Ok(Found {
@@ -443,6 +425,9 @@ fn reach_owners(graph: &[Records], checks: &mut Checks) -> BTreeSet<String> {
             }
             let owners = checks.owners_at(at);
             if owners.is_empty() {
+                if checks.is_unchecked(at) {
+                    checks.reach(name, at);
+                }
                 pending.extend(graph.iter().flat_map(|records| records.followed(at)));
             }
             for owner in owners {
@@ -486,32 +471,6 @@ fn followed_inputs(graph: &[Records], members: &BTreeSet<String>) -> BTreeSet<St
         .filter(|label| !is_known(graph, label))
         .cloned()
         .collect()
-}
-
-fn kinds_of(
-    name: &str,
-    known: &[&Records],
-    sources: &BTreeSet<String>,
-    seen: &mut BTreeSet<String>,
-) -> Option<BTreeSet<String>> {
-    if sources.contains(name) {
-        return Some(BTreeSet::new());
-    }
-    let records = known.iter().find(|records| records.contains(name))?;
-    let Some(class) = records.classes.get(name) else {
-        return Some(BTreeSet::new());
-    };
-    let mut kinds = BTreeSet::from([class.clone()]);
-    if !EXPANDING_CLASSES.contains(&class.as_str()) || !seen.insert(name.to_owned()) {
-        return Some(kinds);
-    }
-    if records.opaque.contains(name) {
-        return None;
-    }
-    for input in records.rules.get(name).into_iter().flatten() {
-        kinds.extend(kinds_of(input, known, sources, seen)?);
-    }
-    Some(kinds)
 }
 
 fn owned_of(
@@ -563,33 +522,6 @@ fn owned_of(
         owned.extend(owned_of(edge, known, sources, seen)?);
     }
     Some(owned)
-}
-
-fn sources_of(name: &str, known: &[&Records], sources: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    if sources.contains(name) {
-        let _own = found.insert(name.to_owned());
-    }
-    let inputs = known
-        .iter()
-        .filter_map(|records| records.rules.get(name))
-        .flatten();
-    for input in inputs {
-        if sources.contains(input) {
-            let _source = found.insert(input.clone());
-        }
-        let forwarded = known
-            .iter()
-            .filter(|records| records.forwarding.contains(input))
-            .filter_map(|records| records.rules.get(input));
-        found.extend(
-            forwarded
-                .flatten()
-                .filter(|label| sources.contains(*label))
-                .cloned(),
-        );
-    }
-    found
 }
 
 fn is_local(label: &str) -> bool {
@@ -749,9 +681,6 @@ impl Records {
                     let _opaque = records.opaque.insert(rule.name.clone());
                 }
                 let data = data_only(&rule.attribute);
-                if !data.is_empty() {
-                    drop(records.data_only.insert(rule.name.clone(), data));
-                }
                 let edges = followed(&rule.attribute);
                 if !edges.is_empty() {
                     drop(records.edges.insert(rule.name.clone(), edges));
@@ -774,7 +703,14 @@ impl Records {
                         .iter()
                         .filter(|attribute| holder.holds(&attribute.name))
                         .flat_map(Attribute::strings),
+                    rule.rule_input
+                        .iter()
+                        .filter(|input| !data.contains(*input))
+                        .map(String::as_str),
                 );
+                if !data.is_empty() {
+                    drop(records.data_only.insert(rule.name.clone(), data));
+                }
                 let local = rule
                     .rule_input
                     .into_iter()
@@ -1006,19 +942,11 @@ mod tests {
             ),
             FakeQuery::ok(&source("//shared:a.json")),
         ]);
-        let widened = ScopedSources::default()
+        let owned = ScopedSources::default()
             .widen(&strings(&["//app/..."]), root, &query, &[])
             .expect("sources")
-            .scopes;
-        assert_eq!(
-            widened,
-            strings(&[
-                "//app/...",
-                "//app:gen.in",
-                "//app:lib.rs",
-                "//shared:a.json"
-            ])
-        );
+            .owned_files;
+        assert_eq!(owned, Some(strings(&["app/lib.rs", "shared/a.json"])));
         let expressions = query.expressions();
         assert_eq!(
             expressions,
@@ -1047,8 +975,8 @@ mod tests {
             ScopedSources::default()
                 .widen(&strings(&["//pkg:a.py"]), root, &query, &[])
                 .expect("sources")
-                .scopes,
-            strings(&["//pkg:a.py"])
+                .owned_files,
+            Some(strings(&["pkg/a.py"]))
         );
         assert_eq!(query.expressions(), strings(&["set(\"//pkg:a.py\")"]));
     }
@@ -1060,16 +988,35 @@ mod tests {
         workspace(root);
         let partial = QueryResult {
             code: Some(KEEP_GOING_PARTIAL),
-            stdout: rule("//pkg:lib", "py_library", &["//pkg:a.py"]).into_bytes(),
+            stdout: serde_json::json!({
+                "type": "RULE",
+                "rule": {
+                    "name": "//pkg:lib",
+                    "ruleClass": "py_library",
+                    "ruleInput": ["//pkg:a.py"],
+                    "attribute": [{
+                        "name": "srcs",
+                        "type": "LABEL_LIST",
+                        "stringListValue": ["//pkg:a.py"],
+                    }],
+                },
+            })
+            .to_string()
+            .into_bytes(),
             stderr: b"ERROR: no such package 'broken'\n".to_vec(),
         };
         let query = FakeQuery::new(vec![partial, FakeQuery::ok(&source("//pkg:a.py"))]);
+        let widened = ScopedSources::default()
+            .widen(&strings(&["//pkg/..."]), root, &query, &[])
+            .expect("sources");
+        assert_eq!(widened.owned_files, None);
         assert_eq!(
-            ScopedSources::default()
-                .widen(&strings(&["//pkg/..."]), root, &query, &[])
-                .expect("sources")
-                .scopes,
-            strings(&["//pkg/...", "//pkg:a.py"])
+            widened.placed,
+            Some(Placed {
+                complete: false,
+                files: BTreeSet::from(["pkg/a.py".to_owned()]),
+                ..Placed::default()
+            })
         );
         let rerun = FakeQuery::new(vec![
             FakeQuery::ok(&rule("//pkg:lib", "py_library", &["//pkg:a.py"])),
@@ -1079,8 +1026,8 @@ mod tests {
             ScopedSources::default()
                 .widen(&strings(&["//pkg/..."]), root, &rerun, &[])
                 .expect("rerun")
-                .scopes,
-            strings(&["//pkg/...", "//pkg:a.py"])
+                .owned_files,
+            Some(strings(&["pkg/a.py"]))
         );
         assert_eq!(rerun.calls().len(), 2);
     }

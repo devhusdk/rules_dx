@@ -1,6 +1,8 @@
 package treesitter
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	ts "github.com/odvcencio/gotreesitter"
@@ -63,6 +65,27 @@ func (t *Tree) Following(n *Node, kind string) *Node {
 		return c.NextSibling()
 	}
 	return nil
+}
+
+func (t *Tree) FreeNames(leaves, skipped, declarations []string) []string {
+	used, declared := make(map[string]bool), make(map[string]bool)
+	t.Walk(t.Root, func(n *Node) bool {
+		kind := t.Type(n)
+		if slices.Contains(leaves, kind) {
+			used[strings.Trim(t.Text(n), "`")] = true
+		}
+		if slices.Contains(declarations, kind) {
+			for _, c := range n.Children() {
+				if slices.Contains(leaves, t.Type(c)) {
+					declared[strings.Trim(t.Text(c), "`")] = true
+					break
+				}
+			}
+		}
+		return !slices.Contains(skipped, kind)
+	})
+	maps.DeleteFunc(used, func(name string, _ bool) bool { return declared[name] })
+	return slices.Sorted(maps.Keys(used))
 }
 
 func Walk(n *Node, fn func(*Node) bool) {

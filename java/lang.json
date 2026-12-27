@@ -5,7 +5,7 @@
 	"family": "core",
 	"ecosystems": ["maven"],
 	"semver": false,
-	"manifests": ["libs.versions.toml"],
+	"manifests": ["gradle/libs.versions.toml"],
 	"lockfiles": ["maven_install.json"],
 	"unmanaged_lockfiles": {
 		"gradle.lockfile": "maven"
@@ -14,13 +14,17 @@
 		"hubs": [
 			{
 				"ecosystem": "maven",
-				"manifest": "libs.versions.toml",
+				"manifest": "gradle/libs.versions.toml",
 				"lock": "maven_install.json",
 				"state": null,
 				"extension": "@rules_dx//java:extensions.bzl",
 				"tag": "from_toml",
 				"hub": "maven",
 				"resolver": "@rules_dx//java/private/tools/lock",
+				"import": {
+					"files": ["build.gradle.kts", "build.gradle", "build.sbt", "pom.xml"],
+					"tool": "@rules_dx//java/private/tools/import"
+				},
 				"imports": "provides"
 			}
 		]
@@ -46,17 +50,7 @@
 	"shared_rule_files": ["@rules_android//rules/android_library:rule.bzl"],
 	"quality": {
 		"bzl": "java/private/quality:jvm.bzl",
-		"defaults": {
-			"format": ["google_java_format"],
-			"lint": ["pmd", "spotbugs", "typos"],
-			"typecheck": ["javac"]
-		},
-		"file_extensions": [".java"],
-		"aspects": {
-			"format": ["real_jvm_format_aspect"],
-			"lint": ["real_jvm_lint_aspect"],
-			"typecheck": ["real_jvm_typecheck_aspect"]
-		}
+		"file_extensions": [".java"]
 	},
 	"docs": {
 		"bzl": "tools/docs/jvm:aspect.bzl",

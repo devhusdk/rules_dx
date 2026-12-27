@@ -7,41 +7,23 @@ The [Julia page](https://devhusdk.github.io/rules_dx/docs/languages/julia.html) 
 
 ### Packages
 
-1. List your packages in the `[deps]` of a `Project.toml`. Beside it, create an
-   empty `Manifest.toml` and a `Manifest.bazel.json` that holds `{}`.
-2. Add the resolver to the `BUILD.bazel` file in the same directory. The value
-   in `manifests` is the minor version of the Julia that rules_dx runs:
+To use Julia packages, list them in the `[deps]` of your root `Project.toml`
+and run `dx generate --apply`. It writes `Manifest.toml` and
+`Manifest.bazel.json` and adds the `@julia` hub to `MODULE.bazel`. A hub is a
+Bazel repository that holds one target per locked package. Depend on a package
+as `@julia//:<Name>`. `dx update --apply` moves the versions later.
 
-   ```python
-   load("@rules_dx//julia:defs.bzl", "julia_pkg_resolve", "julia_pkg_resolve_test")
+For a `Project.toml` in another directory, declare the hub yourself, then run
+`dx generate --apply` to write its lock:
 
-   julia_pkg_resolve(
-       name = "resolve",
-       manifest_bazel_json = "Manifest.bazel.json",
-       manifests = {"Manifest.toml": "1.13"},
-       project_toml = "Project.toml",
-   )
-
-   julia_pkg_resolve_test(
-       name = "resolve_test",
-       resolver = ":resolve",
-   )
-   ```
-
-3. Run `bazel run //:resolve`. It writes both manifests. Run it again after you
-   change `Project.toml`. `resolve_test` fails when the manifests are out of date.
-4. Load the packages in `MODULE.bazel`:
-
-   ```python
-   julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
-   julia.from_manifest(
-       name = "julia",
-       lockfile = "//:Manifest.bazel.json",
-   )
-   use_repo(julia, "julia")
-   ```
-
-5. Depend on a package as `@julia//:<Name>`.
+```python
+julia_pkg = use_extension("@rules_dx//julia:extensions.bzl", "julia_pkg")
+julia_pkg.from_manifest(
+    name = "my_julia_deps",
+    lockfile = "//third_party/julia:Manifest.bazel.json",
+)
+use_repo(julia_pkg, "my_julia_deps")
+```
 
 Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for those `<arch>-<os>` pairs. On other platforms a package that needs a non-lazy artifact is incompatible.
 
@@ -117,16 +99,7 @@ to drop both, or turn them off for the whole build in `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-`julialint` and `typos` run by default. Turn on the others in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "julia",
-    format = ["+julia_format"],
-    typecheck = ["+jet"],
-)
-```
+All these tools and `typos` run by default:
 
 | Command        | Tool                                          | Override flag                        |
 | -------------- | --------------------------------------------- | ------------------------------------ |
@@ -139,7 +112,10 @@ dx.tools(
   rewritten.
 - Lint findings are named `julialint/<code>` at their line and column. The
   linter works offline and reads only the files dx passes.
-- JET findings are reported at their line.
+- JET findings are reported at their line. An error that a package or Julia's
+  own library has for every caller is not reported, and neither is a function
+  that only throws. A wrong call that fails inside a package is reported at
+  your line.
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
@@ -179,7 +155,7 @@ julia_library(
 
 julia_package_test(
     name = "stats_package_test",
-    lib = ":Stats",
+    library = ":Stats",
 )
 ```
 
@@ -198,13 +174,24 @@ is not named after its module. The test fails on:
 ## API docs
 
 `dx docs` documents every `julia_library` with no setup. It loads the library
-under the pinned Julia, reads the docstrings of the exported and `public`
-names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
+under the pinned Julia and reads the docstrings of the exported and `public`
+names through the pinned Documenter.jl 1.20.0.
 
-- The library is named after its root module.
+- Name the library after its root module, or set `docs_module`.
 - Its dependencies must be `julia_library` targets in the same workspace.
-- To name the shard yourself, use `julia_doc_shard(name, lib, module, package)`
-  from `@rules_dx//julia:defs.bzl`.
+
+Build the API reference of one library:
+
+```sh
+bazel build :Shapes.docs
+```
+
+Set these options on the `julia_library` to change it:
+
+- `docs_module` is the root module to document. It defaults to the library
+  name.
+- `docs_package` is the package name in the API reference. It defaults to the
+  root module.
 
 ## Platforms
 

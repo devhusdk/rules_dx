@@ -1,8 +1,9 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_cc//cc:defs.bzl", "cc_shared_library", upstream_cc_binary = "cc_binary", upstream_cc_library = "cc_library")
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
@@ -46,6 +47,7 @@ load(
     "staged_fuzzer_test",
     "staged_plain_test",
 )
+load(":prebuilt_glibc_test.bzl", "newer_glibc_test", "runtime_repos")
 load(":prebuilt_runtimes_key_test.bzl", "key_test", "sha256_test")
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
 load(":runtime_roots_test.bzl", "import_library_batches", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test", "unix_batches_test", "windows_batches_test")
@@ -120,6 +122,41 @@ constraint_value(
         "unread_by_runtimes": ":linux_arm64_unread_by_runtimes",
     }.items()
 ]
+
+[
+    platform_transition_filegroup(
+        name = "newer_glibc_" + name,
+        srcs = [runtime],
+        tags = ["manual"],
+        target_compatible_with = ["@platforms//os:linux"],
+        target_platform = ":linux_arm64_gnu_2_39",
+    )
+    for name, runtime in {
+        "builtins": "@llvm//runtimes/compiler-rt:clang_rt.builtins.static",
+        "libcxx": "@llvm//runtimes/libcxx:libcxx.static",
+        "scrt1": "@llvm//runtimes/glibc:glibc_Scrt1.object",
+        "libraries": "@llvm//runtimes/glibc:glibc_library_search_directory",
+    }.items()
+]
+
+runtime_repos(
+    name = "newer_glibc_runtimes",
+    runtimes = [
+        ":newer_glibc_builtins",
+        ":newer_glibc_libcxx",
+        ":newer_glibc_libraries",
+        ":newer_glibc_scrt1",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+newer_glibc_test(
+    name = "newer_glibc_prebuilt_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":newer_glibc_runtimes",
+)
 
 runtime_roots(
     name = "same_name_runtimes",
@@ -511,25 +548,14 @@ test_suite(
     tests = ["@llvm//tests/stage0_deps:stage0_deps_test"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "coverage_instrumentation_test.bzl",
-        "crt1_runtime_configuration_test.bzl",
-        "fuzzer_build.bzl",
-        "prebuilt_runtimes_key_test.bzl",
-        "prebuilt_runtimes_parity.bzl",
-        "runtime_roots_test.bzl",
-        "msvc_analysis.bzl",
-        "glibc_include_order_test.bzl",
-    ],
-    tags = ["corpus"],
+upstream_cc_library(
+    name = "msvc_fixture",
+    srcs = ["msvc_fixture.cc"],
+    hdrs = ["msvc_fixture.h"],
 )
 
 cc_library(
-    name = "msvc_fixture",
+    name = "msvc_fixture_files",
     srcs = ["msvc_fixture.cc"],
     hdrs = ["msvc_fixture.h"],
 )
@@ -544,7 +570,7 @@ cc_binary(
     test(
         name = name,
         size = "small",
-        target_under_test = ":coverage_main",
+        target_under_test = ":coverage_main_upstream",
     )
     for name, test in {
         "coverage_linux_gcc_instrumented_test": linux_gcc_instrumented_test,
@@ -556,7 +582,7 @@ cc_binary(
     }.items()
 ]
 
-cc_binary(
+upstream_cc_binary(
     name = "coverage_shared",
     testonly = True,
     srcs = [
@@ -593,7 +619,7 @@ cc_library(
     test(
         name = name,
         size = "small",
-        target_under_test = ":coverage_library",
+        target_under_test = ":coverage_library_upstream",
     )
     for name, test in {
         "coverage_linux_gcc_library_instrumented_test": linux_gcc_library_instrumented_test,
@@ -732,4 +758,21 @@ no_copy_test(
     name = "msvc_static_debug_runtime_libraries_test",
     size = "small",
     target_under_test = "@llvm//runtimes/msvc:msvc_static_debug_runtime_libraries",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "coverage_instrumentation_test.bzl",
+        "crt1_runtime_configuration_test.bzl",
+        "fuzzer_build.bzl",
+        "glibc_include_order_test.bzl",
+        "msvc_analysis.bzl",
+        "prebuilt_glibc_test.bzl",
+        "prebuilt_runtimes_key_test.bzl",
+        "prebuilt_runtimes_parity.bzl",
+        "runtime_roots_test.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

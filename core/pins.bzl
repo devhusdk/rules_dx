@@ -27,15 +27,9 @@ def lock_problems(lock):
     packages = lock.get("packages")
     if type(packages) != "list":
         return problems + ["has no packages list"]
-    problems.extend(_closure_problems(packages, ""))
-    for group, closure in lock.get("groups", {}).items():
-        if type(closure) != "list":
-            problems.append("group %s has no packages list" % group)
-            continue
-        problems.extend(_closure_problems(closure, "group %s " % group))
-    return problems
+    return problems + _closure_problems(packages)
 
-def _closure_problems(packages, where):
+def _closure_problems(packages):
     """Returns the problems of one package list of a lock; deps resolve inside the list and each name appears once in it."""
     problems = []
     counts = {}
@@ -45,29 +39,29 @@ def _closure_problems(packages, where):
     reported = {}
     for package in packages:
         if type(package) != "dict":
-            problems.append("%shas a package that is not a JSON object" % where)
+            problems.append("has a package that is not a JSON object")
             continue
         name = package.get("name", "")
         if type(name) != "string" or not name:
-            problems.append("%shas a package without a name" % where)
+            problems.append("has a package without a name")
             continue
         if counts[name] > 1 and name not in reported:
             reported[name] = True
-            problems.append("%spackage %s appears %d times" % (where, name, counts[name]))
+            problems.append("package %s appears %d times" % (name, counts[name]))
         if not package.get("version"):
-            problems.append("%spackage %s has no version" % (where, name))
+            problems.append("package %s has no version" % name)
         for dep in package.get("deps", []):
             if dep not in counts:
-                problems.append("%spackage %s depends on %s, which is not in the lock" % (where, name, dep))
+                problems.append("package %s depends on %s, which is not in the lock" % (name, dep))
         for archive in package.get("archives", []):
             digest = archive.get("sha256", "")
             if not is_sha256(digest):
-                problems.append("%spackage %s has an archive without a 64 hex character sha256" % (where, name))
+                problems.append("package %s has an archive without a 64 hex character sha256" % name)
             urls = archive.get("urls", [])
             if not urls or any([not url.startswith("https://") for url in urls]):
-                problems.append("%spackage %s has an archive without https urls" % (where, name))
+                problems.append("package %s has an archive without https urls" % name)
             if type(archive.get("strip_prefix", "")) != "string":
-                problems.append("%spackage %s has an archive whose strip_prefix is not a string" % (where, name))
+                problems.append("package %s has an archive whose strip_prefix is not a string" % name)
     return problems
 
 LOCK_ATTRS = {
@@ -112,21 +106,22 @@ def list_literal(items):
     """Returns the Starlark list literal of a list of strings."""
     return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
 
-def _lock_hub(mctx, kind, build_file, validate):
+def _lock_hub(mctx, kind, build_file, validate, files_root):
     def create(tag):
         lock = read_lock(mctx, tag, validate)
         lock_repo(
             name = tag.name,
             lock = json.encode(lock),
             builds = {package["name"]: build_file(package) for package in lock["packages"]},
+            files_root = files_root,
         )
         return [tag.name]
 
     return create_hubs(mctx, kind, create)
 
-def lock_extension(kind, build_file, validate = None):
-    """Returns the hub module extension that creates one repository per `lock` tag; `kind` names the hub in errors."""
+def lock_extension(kind, build_file, validate = None, files_root = ""):
+    """Returns the hub module extension that creates one repository per `lock` tag; `kind` names the hub in errors, and the archives unpack into the folder `files_root` of each package."""
     return module_extension(
-        implementation = lambda mctx: _lock_hub(mctx, kind, build_file, validate),
+        implementation = lambda mctx: _lock_hub(mctx, kind, build_file, validate, files_root),
         tag_classes = {"lock": lock_tag},
     )

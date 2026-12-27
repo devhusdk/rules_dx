@@ -11,6 +11,7 @@ go_library(
         "helper.go",
     ],
     importpath = "example.com/adopt-go/greet",
+    visibility = ["//visibility:public"],
     deps = ["@com_github_google_go_cmp//cmp"],
 )
 
@@ -28,4 +29,5 @@ go_test(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

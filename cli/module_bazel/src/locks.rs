@@ -1,9 +1,9 @@
 use crate::parse::{extension_arg, literal, required};
 use crate::types::{
     AnsibleCollections, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
-    GoModFile, GoPin, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock,
-    ModuleError, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock,
-    UvProject, Value, ZigLock,
+    GoModFile, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock, ModuleError,
+    NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock, UvProject,
+    Value, ZigLock,
 };
 use crate::{
     DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE,
@@ -149,20 +149,6 @@ impl ModuleFile {
     }
 
     #[inline]
-    pub fn go_deps_pins(&self) -> Result<Vec<GoPin<'_>>, ModuleError> {
-        const TAG: &str = "go_deps.module";
-        self.go_deps_tags("module")
-            .map(|call| {
-                Ok(GoPin {
-                    isolated: self.isolated_binding(call),
-                    path: required(call, TAG, "path")?,
-                    version: required(call, TAG, "version")?,
-                })
-            })
-            .collect()
-    }
-
-    #[inline]
     pub fn go_deps_repo_names(&self) -> Result<Vec<GoRepoName<'_>>, ModuleError> {
         const TAG: &str = "go_deps.module_override";
         let mut out = Vec::new();
@@ -180,7 +166,7 @@ impl ModuleFile {
 
     fn go_deps_tags<'file>(&'file self, tag: &'file str) -> impl Iterator<Item = &'file Call> {
         self.tags(GAZELLE_MODULE, ":extensions.bzl", "go_deps", tag)
-            .chain(self.dx_tags("go", "go", tag))
+            .chain(self.dx_tags("go", "go_deps", tag))
     }
 
     #[inline]
@@ -208,7 +194,7 @@ impl ModuleFile {
             "pkg",
             "from_manifest",
         )
-        .chain(self.dx_tags("julia", "julia", "from_manifest"))
+        .chain(self.dx_tags("julia", "julia_pkg", "from_manifest"))
         .map(|call| {
             Ok(JuliaManifest {
                 line: call.line,
@@ -386,7 +372,7 @@ impl ModuleFile {
             .chain(
                 DX_UV_EXTENSIONS
                     .into_iter()
-                    .flat_map(|name| self.dx_tags("python", name, "project")),
+                    .flat_map(|(package, name)| self.dx_tags(package, name, "project")),
             )
             .map(|call| {
                 Ok(UvProject {

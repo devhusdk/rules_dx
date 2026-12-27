@@ -1,0 +1,5 @@
+filegroup(
+    name = "notes",
+    srcs = ["notes.txt"],
+    visibility = ["//visibility:public"],
+)

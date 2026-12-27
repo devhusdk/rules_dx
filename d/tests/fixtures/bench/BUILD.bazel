@@ -5,10 +5,7 @@ load("//d:defs.bzl", "d_bench")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 load("//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 d_bench(
     name = "parse_bench",

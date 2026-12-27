@@ -7,7 +7,9 @@ import (
 )
 
 func NewLanguage() language.Language {
-	return common.NewWebComponentLang("mdx", []string{".mdx"}, ParseImports)
+	lang := common.NewWebComponentLang("mdx", []string{".mdx"}, ParseImports)
+	lang.Kinds()["mdx_library"].ResolveAttrs["links"] = true
+	return lang
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

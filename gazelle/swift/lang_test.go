@@ -133,6 +133,35 @@ func TestGenerateSkipsPackagePlugins(t *testing.T) {
 	)
 }
 
+func TestGenerateSkipsTheRunnerOfAFlutterApp(t *testing.T) {
+	runner := map[string]string{
+		"AppDelegate.swift": "import Flutter\nimport UIKit\n\n@main\nclass AppDelegate: FlutterAppDelegate {}\n",
+		"Helper.swift":      "let answer = 42\n",
+	}
+	const reason = " is in no target: its folder imports the Flutter framework, and the Flutter tool builds those files"
+	t.Run("skipped", func(t *testing.T) {
+		fixture.Rerun(t, NewLanguage, "", fixture.Step{
+			Write:   runner,
+			Want:    map[string]string{"demo": "", "demo_app": ""},
+			Skipped: []string{"pkg/demo/AppDelegate.swift" + reason, "pkg/demo/Helper.swift" + reason},
+		})
+	})
+	t.Run("macos", func(t *testing.T) {
+		fixture.Rerun(t, NewLanguage, "", fixture.Step{
+			Write:   map[string]string{"MainFlutterWindow.swift": "import Cocoa\nimport FlutterMacOS\n"},
+			Want:    map[string]string{"demo": ""},
+			Skipped: []string{"pkg/demo/MainFlutterWindow.swift" + reason},
+		})
+	})
+	t.Run("a written target", func(t *testing.T) {
+		fixture.Rerun(t, NewLanguage, "swift_library(\n    name = \"runner\",\n    srcs = [\"AppDelegate.swift\"],\n    module_name = \"Runner\",\n    deps = [\"//third_party:flutter\"],\n)\n", fixture.Step{
+			Write:   runner,
+			Want:    map[string]string{"runner.srcs": `["AppDelegate.swift"]`, "runner.deps": `["//third_party:flutter"]`, "demo.srcs": `["Helper.swift"]`},
+			Notices: []string{"swift: //pkg/demo:runner: unresolved import \"Flutter\"; no swiftpm.lock.json is in scope; for a package from Package.swift, declare swiftpm.lock.json in MODULE.bazel with a lock tag of @rules_dx//swift:extensions.bzl, and run dx generate --apply; add a swift_library with that name or module_name, or an exact # gazelle:resolve swift mapping; or add \"# gazelle:dx_ignore_import swift Flutter\" to pkg/demo/BUILD.bazel"},
+		})
+	})
+}
+
 func TestGenerateMain(t *testing.T) {
 	const main = "import demo\n\n@main\nstruct Tool {\n  static func main() {}\n}\n"
 	fixture.Rerun(t, NewLanguage, "",

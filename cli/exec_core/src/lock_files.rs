@@ -55,14 +55,7 @@ pub fn lock_files<'registry>(
 ) -> Result<LockFiles<'registry>, LockFilesError> {
     let mapping = RepoMapping::read(workspace, runner, startup_options)?;
     let known = lock_extension_imports(workspace)?;
-    let owners: Vec<Owner<'_>> = registry
-        .sets
-        .iter()
-        .map(|set| Owner {
-            repositories: OnceCell::new(),
-            set,
-        })
-        .collect();
+    let owners: Vec<Owner<'_>> = registry.sets.iter().map(Owner::of).collect();
     let visit = |user: &str, repository: &str| {
         let Ok(canonical) = canonical_name(&mapping, repository) else {
             return Visit::Stop;
@@ -149,7 +142,7 @@ pub fn lock_files<'registry>(
 }
 
 #[derive(Clone, Copy)]
-enum Claim {
+pub(crate) enum Claim {
     Beside,
     Holds(usize),
     Inside,
@@ -157,7 +150,7 @@ enum Claim {
 }
 
 impl Claim {
-    const fn length(self) -> Option<usize> {
+    pub(crate) const fn length(self) -> Option<usize> {
         match self {
             Self::Holds(length) => Some(length),
             Self::Beside | Self::Inside | Self::Unrelated => None,
@@ -165,12 +158,19 @@ impl Claim {
     }
 }
 
-struct Owner<'registry> {
+pub(crate) struct Owner<'registry> {
     repositories: OnceCell<Result<HubRepositories, DependencySetsError>>,
-    set: &'registry DependencySet,
+    pub(crate) set: &'registry DependencySet,
 }
 
-impl Owner<'_> {
+impl<'registry> Owner<'registry> {
+    pub(crate) const fn of(set: &'registry DependencySet) -> Self {
+        Self {
+            repositories: OnceCell::new(),
+            set,
+        }
+    }
+
     fn repo<'name>(
         &'name self,
         mapping: &RepoMapping,
@@ -179,7 +179,7 @@ impl Owner<'_> {
         name_in_extension(mapping, &self.set.hub.imports, canonical)
     }
 
-    fn claim(
+    pub(crate) fn claim(
         &self,
         workspace: &Path,
         mapping: &RepoMapping,
@@ -201,7 +201,7 @@ impl Owner<'_> {
     }
 }
 
-fn canonical_name<'name>(
+pub(crate) fn canonical_name<'name>(
     mapping: &'name RepoMapping,
     repository: &'name str,
 ) -> Result<&'name str, ResolveError> {
@@ -216,12 +216,6 @@ fn canonical_name<'name>(
     }
 }
 
-fn extension_prefix<'name>(canonical: &'name str, repo: &str) -> Option<&'name str> {
-    canonical
-        .strip_suffix(repo)
-        .filter(|prefix| prefix.ends_with('+'))
-}
-
 fn name_in_extension<'name>(
     mapping: &RepoMapping,
     imports: &'name [RepoImport],
@@ -232,11 +226,13 @@ fn name_in_extension<'name>(
         if imported == canonical {
             return Some(import.repo.as_str());
         }
-        canonical.strip_prefix(extension_prefix(imported, &import.repo)?)
+        canonical.strip_prefix(mapping.extension_prefix(import)?)
     })
 }
 
-fn match_length(hub: &RepoHub, repo: &str) -> Option<usize> {
+#[must_use]
+#[inline]
+pub fn match_length(hub: &RepoHub, repo: &str) -> Option<usize> {
     let Some(name) = hub.name.as_deref() else {
         return Some(0);
     };
@@ -250,10 +246,9 @@ fn match_length(hub: &RepoHub, repo: &str) -> Option<usize> {
 
 fn is_mapped(mapping: &RepoMapping, hub: &RepoHub) -> bool {
     hub.imports.iter().any(|import| {
-        mapping.canonical(&import.alias).is_some_and(|canonical| {
-            extension_prefix(canonical, &import.repo).is_some()
-                || hub.name.as_deref() == Some(import.repo.as_str())
-        })
+        mapping.extension_prefix(import).is_some()
+            || (hub.name.as_deref() == Some(import.repo.as_str())
+                && mapping.canonical(&import.alias).is_some())
     })
 }
 

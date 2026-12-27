@@ -16,17 +16,17 @@ pub use dx_process::{
     BAZEL_SETTINGS, CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG, head_settings,
 };
 pub use generate::{
-    GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED, GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE,
-    GENERATE_ENV_SCOPE, generate_scope_json, generate_scope_visits, plan_generate,
+    GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED, GENERATE_ENV_LIST_UNRESOLVED,
+    GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
+    generate_scope_visits, plan_generate,
 };
 pub use managed::{plan_managed, plan_managed_with_roots};
 pub use quality::{
-    Bundles, QUALITY_COMMANDS, Selection, bundle_event_key, bundles, command_aspects,
-    host_platform_key, known_families, plan_build, plan_build_with, plan_checks_with_tests,
-    plan_docs, plan_shared_build,
+    QUALITY_COMMANDS, Selection, host_platform_key, plan_build, plan_build_with,
+    plan_checks_with_tests, plan_docs, plan_shared_build,
 };
 pub(crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
-pub use registry::{Consumer, spec};
+pub use registry::spec;
 pub use run_deploy::{
     PROBE_EXPR, plan_deploy_build, plan_deploy_run, plan_run, plan_run_build, plan_run_targets,
     run_probe, shell_join, shell_quote,
@@ -78,7 +78,7 @@ pub(crate) const REPORT_DOWNLOAD_REGEX_FLAG: &str =
     r"--remote_download_regex=.*/testlogs/.*|.*\.dx_coverage_sources\.txt";
 
 pub(crate) const CHECK_DOWNLOAD_REGEX_FLAG: &str =
-    r"--remote_download_regex=.*-real-[^/]*(\.pb|-request\.json|-skips\.txt|-unrecognized\.txt)";
+    r"--remote_download_regex=.*-real-[^/]*(\.pb|-request\.json|-skips\.txt)";
 
 const RULES_DX: &str = "rules_dx";
 
@@ -89,8 +89,6 @@ static RUST_SETTINGS: OnceLock<bool> = OnceLock::new();
 pub const SKIP_INCOMPATIBLE_FLAG: &str = "--skip_incompatible_explicit_targets";
 
 pub const SKIP_OUTPUT_GROUP: &str = "dx_skips";
-
-pub const UNRECOGNIZED_OUTPUT_GROUP: &str = "dx_unrecognized";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -353,7 +351,9 @@ pub fn rules_dx_label(rest: &str) -> String {
     format!("@{}//{rest}", rules_dx_repo())
 }
 
-pub(crate) fn rules_dx_repo() -> &'static str {
+#[must_use]
+#[inline]
+pub fn rules_dx_repo() -> &'static str {
     RULES_DX_REPO.get().map_or(RULES_DX, String::as_str)
 }
 

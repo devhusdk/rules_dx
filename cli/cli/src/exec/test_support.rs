@@ -21,14 +21,20 @@ mod scope_exclude_tests {
 
     #[test]
     fn every_family_leaves_excluded_packages_out_of_bazel() {
-        for command in ["build", "test", "coverage", "lint", "format"] {
+        for (command, checks) in [
+            ("build", &[][..]),
+            ("test", &[]),
+            ("coverage", &[]),
+            ("lint", &["//test:corpus.lint"]),
+            ("format", &["//test:corpus.format"]),
+        ] {
             let harness = excluding_harness(&format!("exclude-{command}"));
             let (_, _, err) = harness.run(&[command, "--output=text"]);
             let builds = harness.build_argv.borrow();
             let argv = builds.last().unwrap_or_else(|| panic!("{command}: {err}"));
             assert_eq!(
                 labels_of(argv),
-                ["//...", "-//third_party/..."],
+                [&["//...", "-//third_party/..."], checks].concat(),
                 "{command}: {argv:?}"
             );
             assert!(

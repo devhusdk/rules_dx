@@ -1,5 +1,5 @@
-load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -15,6 +15,7 @@ go_library(
         "parser.go",
         "span.go",
         "stdlib.go",
+        "unittests.go",
         "written.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/zig",
@@ -51,6 +52,7 @@ go_test(
         "naming_test.go",
         "parser_test.go",
         "span_test.go",
+        "unittests_test.go",
     ],
     embed = [":zig"],
     deps = [
@@ -60,11 +62,9 @@ go_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["testdata/module_folders/clap/parsers/README.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

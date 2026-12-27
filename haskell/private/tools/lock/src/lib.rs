@@ -24,7 +24,7 @@ use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution,
     Resolver, Scratch, Spec,
 };
-use dx_lockfiles::stack;
+use dx_lockfiles::cabal::exposed_modules;
 use dx_path::host::host_filename;
 pub use freeze::Freeze;
 pub use ghc::{
@@ -38,13 +38,21 @@ const BUILT: &str = "dist-newstyle";
 
 const NO_PLAN: &str = "[Cabal-7107]";
 
-pub type Revisions = BTreeMap<(String, String, String), u64>;
+pub type Revisions = BTreeMap<(String, String, String), Revision>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Revision {
+    pub cabal: String,
+    pub number: u64,
+}
 
 pub type Fetched = BTreeMap<String, Tarball>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Tarball {
+    pub modules: BTreeSet<String>,
     pub path: PathBuf,
     pub sha256: String,
 }
@@ -102,23 +110,15 @@ impl Cabal {
         scratch: &Scratch,
         tree: &GhcTree,
         freeze: &Path,
-        pinned: Option<(&stack::Lock, &str)>,
     ) -> Result<(Value, Freeze), Error> {
         let built = scratch.set().join(BUILT);
         remove_dir(&built)?;
-        if pinned.is_none() {
-            self.run(scratch, tree, &["freeze"])?;
-        }
+        self.run(scratch, tree, &["freeze"])?;
         self.run(scratch, tree, &["build", "--dry-run", "all"])?;
         let plan: Value = serde_json::from_slice(&read(&built.join("cache/plan.json"))?)
             .map_err(|error| Error::new(format!("plan.json: {error}")))?;
-        let frozen = if let Some((locked, state)) = pinned {
-            check_stack_pins(&plan, locked)?;
-            freeze_text(&plan_pins(&plan), Some(state))
-        } else {
-            String::from_utf8_lossy(&read(freeze)?).into_owned()
-        };
-        Ok((plan, Freeze::parse(&frozen)?))
+        let frozen = read(freeze)?;
+        Ok((plan, Freeze::parse(&String::from_utf8_lossy(&frozen))?))
     }
 
     fn run(&self, scratch: &Scratch, tree: &GhcTree, args: &[&str]) -> Result<(), Error> {
@@ -142,7 +142,6 @@ impl Resolver for Cabal {
         let hub =
             dx_families::hub("cabal").ok_or_else(|| Error::new("cabal has no registry entry"))?;
         let project = String::from_utf8_lossy(&read(&set.join(&hub.manifest))?).into_owned();
-        let state = index_state(&project)?;
         let http = HttpFetch::new();
         let (localized, fetched) = fetch_packages(
             &project,
@@ -152,11 +151,6 @@ impl Resolver for Cabal {
         )?;
         dx_atomic_fs::write_scratch(&set.join(&hub.manifest), localized.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
-        let stack_locked = match fs::read(set.join(stack::LOCK)) {
-            Ok(bytes) => Some(stack_lock(&String::from_utf8_lossy(&bytes))?),
-            Err(error) if error.kind() == ErrorKind::NotFound => None,
-            Err(error) => return Err(Error::new(format!("{}: {error}", stack::LOCK))),
-        };
         let state_file = hub
             .state
             .as_deref()
@@ -174,30 +168,27 @@ impl Resolver for Cabal {
             &version,
             scratch.tmp().with_file_name("ghc"),
         )?;
-        let base = if let Some(locked) = stack_locked.as_ref() {
-            freeze_text(&stack_pins(locked, &|url| http.bytes(url))?, None)
-        } else {
-            match fs::read_to_string(&freeze) {
-                Ok(frozen) => {
-                    let locked: BTreeSet<&str> = old
-                        .into_iter()
-                        .flat_map(|lock| &lock.packages)
-                        .map(|package| package.name.as_str())
-                        .collect();
-                    pins_follow_ghc(&frozen, &boot_versions(&platforms), &locked)?
-                }
-                Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-                Err(error) => return Err(Error::new(format!("{state_file}: {error}"))),
+        let mut state = index_state(&project);
+        let base = match fs::read_to_string(&freeze) {
+            Ok(frozen) => {
+                state = state.or_else(|| index_state(&frozen));
+                let locked: BTreeSet<&str> = old
+                    .into_iter()
+                    .flat_map(|lock| &lock.packages)
+                    .map(|package| package.name.as_str())
+                    .collect();
+                pins_follow_ghc(&frozen, &boot_versions(&platforms), &locked)?
             }
+            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(Error::new(format!("{state_file}: {error}"))),
         };
         if let Some(platform) = platforms.values().next() {
             tree.target(platform)?;
         }
-        self.run(
-            scratch,
-            &tree,
-            &["update", &format!("--index-state={state}")],
-        )?;
+        let at = state.map(|time| format!("--index-state={time}"));
+        let mut update = vec!["update"];
+        update.extend(at.as_deref());
+        self.run(scratch, &tree, &update)?;
         let mut plans = BTreeMap::new();
         let mut merged = Freeze::default();
         let mut unsolved = Vec::new();
@@ -207,12 +198,7 @@ impl Resolver for Cabal {
             if !start.trim().is_empty() {
                 write(start)?;
             }
-            match self.plan(
-                scratch,
-                &tree,
-                &freeze,
-                stack_locked.as_ref().map(|locked| (locked, state.as_str())),
-            ) {
+            match self.plan(scratch, &tree, &freeze) {
                 Ok((mut plan, frozen)) => {
                     remote_tarballs(&mut plan, &fetched);
                     drop(plans.insert(cell.clone(), plan));
@@ -240,11 +226,11 @@ impl Resolver for Cabal {
             .map_err(|error| Error::new(format!("{}: {error}", index.display())))?;
         let found = revisions(file, &plans.values().flat_map(hackage_pairs).collect())?;
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages: packages(
                 &plans,
                 &platforms.keys().map(String::as_str).collect(),
                 &found,
+                &fetched,
             )?,
         })
     }
@@ -274,14 +260,21 @@ fn read(path: &Path) -> Result<Vec<u8>, Error> {
 }
 
 #[inline]
-pub fn index_state(project: &str) -> Result<String, Error> {
-    project
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("index-state"))
-        .filter_map(|rest| rest.trim_start().strip_prefix(':'))
-        .find_map(|value| value.split_whitespace().next())
+#[must_use]
+pub fn index_state(text: &str) -> Option<String> {
+    let mut open = false;
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with("--"))
+        .filter_map(|line| {
+            let named = line
+                .strip_prefix("index-state")
+                .and_then(|rest| rest.trim_start().strip_prefix(':'));
+            open = named.is_some() || (open && line.starts_with(char::is_whitespace));
+            open.then(|| named.unwrap_or(line))
+        })
+        .flat_map(|value| value.split(|ch: char| ch.is_whitespace() || ch == ','))
+        .find(|word| word.starts_with(|ch: char| ch.is_ascii_digit() || ch == '@'))
         .map(str::to_owned)
-        .ok_or_else(|| Error::new("the project pins no index-state"))
 }
 
 #[inline]
@@ -314,7 +307,10 @@ where
                 pair.1.clone(),
                 dx_digest::sha256_hex(&bytes),
             ))
-            .or_insert(*ordinal);
+            .or_insert_with(|| Revision {
+                cabal: String::from_utf8_lossy(&bytes).into_owned(),
+                number: *ordinal,
+            });
         *ordinal = ordinal.saturating_add(1);
         Ok(())
     })
@@ -396,6 +392,27 @@ fn unpack(bytes: &[u8], dir: &Path) -> Result<PathBuf, Error> {
     }
 }
 
+fn modules(name: &str, cabal: &str) -> Result<BTreeSet<String>, Error> {
+    exposed_modules(cabal).map_err(|error| Error::new(format!("{name}: {error}")))
+}
+
+fn tarball_modules(dir: &Path) -> Result<BTreeSet<String>, Error> {
+    let fail = |error: io::Error| Error::new(format!("{}: {error}", dir.display()));
+    let mut found = BTreeSet::new();
+    for entry in fs::read_dir(dir).map_err(fail)? {
+        let path = entry.map_err(fail)?.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "cabal")
+        {
+            let text = read(&path)?;
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            found.append(&mut modules(&name, &String::from_utf8_lossy(&text))?);
+        }
+    }
+    Ok(found)
+}
+
 #[inline]
 pub fn fetch_packages(
     project: &str,
@@ -430,7 +447,16 @@ pub fn fetch_packages(
         }
         let path = unpack(&bytes, &dir.join(index.to_string()))
             .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        drop(fetched.insert(url, Tarball { path, sha256 }));
+        let modules =
+            tarball_modules(&path).map_err(|error| Error::new(format!("{url}: {error}")))?;
+        drop(fetched.insert(
+            url,
+            Tarball {
+                modules,
+                path,
+                sha256,
+            },
+        ));
     }
     let localized = map_packages(project, |token| {
         fetched
@@ -482,72 +508,6 @@ pub fn remote_tarballs(plan: &mut Value, fetched: &Fetched) {
 }
 
 #[inline]
-pub fn stack_lock(text: &str) -> Result<stack::Lock, Error> {
-    let refused = |message: String| Error::new(format!("{}: {message}", stack::LOCK));
-    let lock = stack::lock(text).map_err(|error| refused(error.to_string()))?;
-    if let Some(file) = lock.snapshot_files.first() {
-        return Err(refused(format!(
-            "the snapshot {file} is a file, and only a snapshot with an https URL locks"
-        )));
-    }
-    if lock.snapshots.is_empty() {
-        return Err(refused("names no completed snapshot".to_owned()));
-    }
-    for snapshot in &lock.snapshots {
-        if !is_url(&snapshot.url) {
-            return Err(refused(format!("{} is not an https URL", snapshot.url)));
-        }
-        if !dx_digest::is_sha256_hex(&snapshot.sha256) {
-            return Err(refused(format!(
-                "{} has the pin {:?}, not a sha256",
-                snapshot.url, snapshot.sha256
-            )));
-        }
-    }
-    for package in &lock.packages {
-        if let Some(pin) = package
-            .cabal_sha256
-            .as_ref()
-            .filter(|pin| !dx_digest::is_sha256_hex(pin))
-        {
-            return Err(refused(format!(
-                "{}-{} has the pin {pin:?}, not a sha256",
-                package.name, package.version
-            )));
-        }
-    }
-    Ok(lock)
-}
-
-#[inline]
-pub fn stack_pins(
-    lock: &stack::Lock,
-    download: &dyn Fn(&str) -> Result<Vec<u8>, Error>,
-) -> Result<BTreeMap<String, String>, Error> {
-    let mut pins = BTreeMap::new();
-    for snapshot in &lock.snapshots {
-        let (url, pin) = (&snapshot.url, &snapshot.sha256);
-        let bytes = download(url).map_err(|error| Error::new(format!("{url}: {error}")))?;
-        let sha256 = dx_digest::sha256_hex(&bytes);
-        if sha256 != *pin {
-            return Err(Error::new(format!(
-                "{url} has the sha256 {sha256}, {} has {pin}",
-                stack::LOCK
-            )));
-        }
-        for package in stack::snapshot(&String::from_utf8_lossy(&bytes))
-            .map_err(|error| Error::new(format!("{url}: {error}")))?
-        {
-            drop(pins.insert(package.name, package.version));
-        }
-    }
-    for package in &lock.packages {
-        drop(pins.insert(package.name.clone(), package.version.clone()));
-    }
-    Ok(pins)
-}
-
-#[inline]
 pub fn pins_follow_ghc(
     text: &str,
     installed: &BTreeMap<String, String>,
@@ -573,67 +533,6 @@ pub fn pins_follow_ghc(
         freeze::constraints(items),
         found.after
     ))
-}
-
-#[inline]
-#[must_use]
-pub fn freeze_text(pins: &BTreeMap<String, String>, state: Option<&str>) -> String {
-    let mut out = freeze::constraints(
-        pins.iter()
-            .map(|(name, version)| format!("{}{name} =={version}", freeze::ANY)),
-    );
-    if let Some(index) = state {
-        out.push_str("index-state: hackage.haskell.org ");
-        out.push_str(index);
-        out.push('\n');
-    }
-    out
-}
-
-#[inline]
-#[must_use]
-pub fn plan_pins(plan: &Value) -> BTreeMap<String, String> {
-    plan.get("install-plan")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|entry| source(entry) != "local")
-        .map(|entry| {
-            (
-                text(entry, "pkg-name").to_owned(),
-                text(entry, "pkg-version").to_owned(),
-            )
-        })
-        .collect()
-}
-
-#[inline]
-pub fn check_stack_pins(plan: &Value, lock: &stack::Lock) -> Result<(), Error> {
-    let entries = plan
-        .get("install-plan")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|entry| source(entry) == "hackage");
-    for entry in entries {
-        let (name, version) = (text(entry, "pkg-name"), text(entry, "pkg-version"));
-        let Some(pin) = lock
-            .packages
-            .iter()
-            .filter(|package| package.name == name && package.version == version)
-            .find_map(|package| package.cabal_sha256.as_deref())
-        else {
-            continue;
-        };
-        let cabal = text(entry, "pkg-cabal-sha256");
-        if cabal != pin {
-            return Err(Error::new(format!(
-                "{name}-{version} has the .cabal sha256 {cabal}, {} has {pin}",
-                stack::LOCK
-            )));
-        }
-    }
-    Ok(())
 }
 
 fn text<'entry>(entry: &'entry Value, key: &str) -> &'entry str {
@@ -759,21 +658,30 @@ fn lock_package(
     entry: Entry,
     cells: &BTreeSet<&str>,
     revisions: &Revisions,
+    fetched: &Fetched,
 ) -> Result<Package, Error> {
     let id = format!("{name}-{version}");
     let mut extra = BTreeMap::new();
-    let url = if entry.source == "hackage" {
+    let (url, provided) = if entry.source == "hackage" {
         let revision = revisions
             .get(&(name.clone(), version.clone(), entry.cabal.clone()))
             .ok_or_else(|| Error::new(format!("no index entry matches the .cabal of {id}")))?;
         drop(extra.insert(
             "cabal_revision".to_owned(),
-            json!({"number": revision, "sha256": entry.cabal}),
+            json!({"number": revision.number, "sha256": entry.cabal}),
         ));
-        format!("{HACKAGE}/package/{id}/{id}.tar.gz")
+        (
+            format!("{HACKAGE}/package/{id}/{id}.tar.gz"),
+            modules(&format!("{id}.cabal"), &revision.cabal)?,
+        )
     } else {
-        entry.url
+        let provided = fetched
+            .get(&entry.url)
+            .map(|tarball| tarball.modules.clone())
+            .unwrap_or_default();
+        (entry.url, provided)
     };
+    let has_library = entry.components.contains("lib");
     drop(extra.insert("cabal_components".to_owned(), json!(entry.components)));
     if entry.cells.len() < cells.len() {
         drop(extra.insert("cabal_platforms".to_owned(), json!(entry.cells)));
@@ -800,6 +708,11 @@ fn lock_package(
         deps: entry.locked_deps.into_iter().collect(),
         extra,
         name,
+        provides: if has_library {
+            provided.into_iter().collect()
+        } else {
+            Vec::new()
+        },
         version,
         ..Package::default()
     })
@@ -810,6 +723,7 @@ pub fn packages(
     plans: &BTreeMap<String, Value>,
     cells: &BTreeSet<&str>,
     revisions: &Revisions,
+    fetched: &Fetched,
 ) -> Result<Vec<Package>, Error> {
     let mut merged = BTreeMap::new();
     for (cell, plan) in plans {
@@ -817,7 +731,7 @@ pub fn packages(
     }
     merged
         .into_iter()
-        .map(|(key, entry)| lock_package(key, entry, cells, revisions))
+        .map(|(key, entry)| lock_package(key, entry, cells, revisions, fetched))
         .collect()
 }
 

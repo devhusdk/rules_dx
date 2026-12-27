@@ -8,6 +8,7 @@ mod explicit_steps;
 mod helm;
 mod jvm;
 mod kubeconform;
+mod lychee;
 mod native;
 mod python;
 mod read_sources;
@@ -139,12 +140,6 @@ fn deadnix_reports(tool: &RealTool) -> Result<(bool, bool), RunnerError> {
     Ok((reports("lambda-arg"), reports("lambda-pattern-names")))
 }
 
-fn lychee_online(tool: &RealTool) -> bool {
-    tool.extra_env
-        .iter()
-        .any(|entry| entry.0 == "DX_LINT_ONLINE" && entry.1 == "1")
-}
-
 fn yamlfmt_document_start(tool: &RealTool) -> bool {
     tool.args.iter().any(|arg| arg == "document_start")
 }
@@ -171,6 +166,7 @@ pub(crate) fn parse_subject(tool_id: &str, tool: &RealTool) -> Option<String> {
                 .to_owned(),
         ),
         "helm" | "trivy_config" => config_tools::helm_chart_root(tool),
+        "shfmt" => Some(String::from_utf8_lossy(tool.bound_config()?).into_owned()),
         _ => None,
     }
 }

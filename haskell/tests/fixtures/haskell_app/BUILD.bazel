@@ -1,7 +1,5 @@
 load("//core:defs.bzl", "markdown_library", "starlark_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(["README.md"])
 
 markdown_library(
@@ -12,4 +10,10 @@ markdown_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
 )

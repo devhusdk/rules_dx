@@ -1,3 +1,3 @@
 export function hostile(): number {
-  return 1;
+	return 1;
 }

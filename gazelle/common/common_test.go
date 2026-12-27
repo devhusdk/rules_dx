@@ -158,7 +158,7 @@ func TestYieldClaims(t *testing.T) {
 
 func normalizeJSSpec(spec string) string {
 	var set RefSet
-	set.Add(spec)
+	set.Add(ImportRef{Spec: spec})
 	if refs := set.Refs(); len(refs) > 0 {
 		return refs[0].Root
 	}
@@ -167,8 +167,8 @@ func normalizeJSSpec(spec string) string {
 
 func collectScan(src []byte) []string {
 	var out []string
-	Scan(src, func(spec string) {
-		out = append(out, normalizeJSSpec(spec))
+	Scan(src, func(ref ImportRef) {
+		out = append(out, normalizeJSSpec(ref.Spec))
 	})
 	return out
 }
@@ -347,11 +347,11 @@ func TestRefSetIdentity(t *testing.T) {
 
 func TestRefSetKeepsDirectories(t *testing.T) {
 	set := RefSet{Dir: "app/web"}
-	set.Add("../a/util")
-	set.Add("../b/util.ts")
-	set.Add("./util")
-	set.Add("..")
-	set.Add("react")
+	set.Add(ImportRef{Spec: "../a/util"})
+	set.Add(ImportRef{Spec: "../b/util.ts"})
+	set.Add(ImportRef{Spec: "./util"})
+	set.Add(ImportRef{Spec: ".."})
+	set.Add(ImportRef{Spec: "react"})
 	want := []string{"app/b/util", "app/web/util", "app/a/util", "app", "react"}
 	sort.Strings(want)
 	if got := RefRoots(set.Refs()); !reflect.DeepEqual(got, want) {
@@ -365,7 +365,7 @@ func TestRefSetRefs(t *testing.T) {
 		"./Button.svelte", "./Card.vue", "./store.ts", "./util.js", "./app.css", "./data.json",
 		"react", "./x.svelte", "./x.ts", "./x.svelte", "/abs/y.astro",
 	} {
-		set.Add(spec)
+		set.Add(ImportRef{Spec: spec})
 	}
 	want := []ImportRef{
 		{Spec: "/abs/y.astro", Root: "abs/y", ModuleExt: ".astro", Relative: true},
@@ -383,11 +383,11 @@ func TestRefSetRefs(t *testing.T) {
 		t.Errorf("Refs = %+v, want %+v", got, want)
 	}
 	var root RefSet
-	root.Add("./x")
-	root.Add("x")
-	want = []ImportRef{{Spec: "./x", Root: "x", Relative: true}}
+	root.Add(ImportRef{Spec: "./x"})
+	root.Add(ImportRef{Spec: "x"})
+	want = []ImportRef{{Spec: "./x", Root: "x", Relative: true}, {Spec: "x", Root: "x"}}
 	if got := root.Refs(); !reflect.DeepEqual(got, want) {
-		t.Errorf("root Refs = %+v, want relative preferred %+v", got, want)
+		t.Errorf("root Refs = %+v, want %+v", got, want)
 	}
 }
 
@@ -547,6 +547,38 @@ func TestParseImportRefs(t *testing.T) {
 	}
 }
 
+func TestImportsInsideTryAreOptional(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		optional     bool
+	}{
+		{"require", "try { require('x') } catch (e) {}", true},
+		{"nested block", "try { if (a) { const b = require('x') } } catch {}", true},
+		{"dynamic import", "async function f() { try { await import('x') } catch {} }", true},
+		{"without a try", "require('x')", false},
+		{"without a catch", "try { require('x') } finally {}", false},
+		{"inner try without a catch", "try { try { require('x') } finally {} } catch {}", true},
+		{"in the catch", "try {} catch { require('x') }", false},
+		{"in the finally", "try {} catch {} finally { require('x') }", false},
+		{"in a catch inside a try", "try { try {} catch { require('x') } } catch {}", true},
+		{"function called from the try", "function f() { require('x') }\ntry { f() } catch {}", false},
+		{"function written in the try", "try { module.exports = () => require('x') } catch {}", false},
+		{"required later", "try { require('x') } catch {}\nrequire('x')", false},
+		{"required first", "import x from 'x'\ntry { require('x') } catch {}", false},
+		{"both optional", "try { require('x') } catch {}\ntry { require('x') } catch {}", true},
+	} {
+		want := []ImportRef{{Spec: "x", Root: "x", Optional: tc.optional}}
+		var set RefSet
+		Scan([]byte(tc.source), set.Add)
+		if got := set.Refs(); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: RefSet = %+v, want %+v", tc.name, got, want)
+		}
+		if got := JSImportRefs(ParseImportRefs([]byte(tc.source), "")); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: ParseImportRefs = %+v, want %+v", tc.name, got, want)
+		}
+	}
+}
+
 func TestParseImportRefsRelative(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -557,6 +589,14 @@ func TestParseImportRefsRelative(t *testing.T) {
 		{"bareStdlib", "import fs from \"fs\";\n", []ImportRef{{Spec: "fs", Root: "fs"}}},
 		{"bareNonStdlib", "import React from \"react\";\n", []ImportRef{{Spec: "react", Root: "react"}}},
 		{"mixedCollision", "import { fmt } from \"./util.js\";\nimport u from \"util\";\n", []ImportRef{{Spec: "./util.js", Root: "pkg/util", ModuleExt: ".js", Relative: true}, {Spec: "util", Root: "util"}}},
+		{"sameRoot", "import { a } from \"estree\";\nimport b from \"../estree\";\n", []ImportRef{{Spec: "../estree", Root: "estree", Relative: true}, {Spec: "estree", Root: "estree"}}},
+		{"typeImport", "import type { Node } from \"estree\";\n", []ImportRef{{Spec: "estree", Root: "estree", TypeOnly: true}}},
+		{"typeExport", "export type { Node } from \"estree\";\n", []ImportRef{{Spec: "estree", Root: "estree", TypeOnly: true}}},
+		{"typeQuery", "let node: import(\"estree\").Node;\n", []ImportRef{{Spec: "estree", Root: "estree", TypeOnly: true}}},
+		{"typeSpecifiers", "import { type Node, type Program } from \"estree\";\n", []ImportRef{{Spec: "estree", Root: "estree", TypeOnly: true}}},
+		{"typeAndValueSpecifiers", "import { type Node, parse } from \"estree\";\n", []ImportRef{{Spec: "estree", Root: "estree"}}},
+		{"typeSpecifierBesideDefault", "import estree, { type Node } from \"estree\";\n", []ImportRef{{Spec: "estree", Root: "estree"}}},
+		{"typeAndValueImports", "import type { Node } from \"estree\";\nimport { parse } from \"estree\";\n", []ImportRef{{Spec: "estree", Root: "estree"}}},
 		{"absolute", "import x from \"/abs/path.js\";\n", []ImportRef{{Spec: "/abs/path.js", Root: "abs/path", ModuleExt: ".js", Relative: true}}},
 		{"repeatedBasenames", "import a from \"../a/util\";\nimport b from \"../b/util.ts\";\n", []ImportRef{{Spec: "../a/util", Root: "a/util", Relative: true}, {Spec: "../b/util.ts", Root: "b/util", ModuleExt: ".ts", Relative: true}}},
 		{"index", "import c from \"./components\";\n", []ImportRef{{Spec: "./components", Root: "pkg/components", Relative: true}}},
@@ -597,16 +637,16 @@ func TestRefSetRoots(t *testing.T) {
 	if got := RefRoots(set.Refs()); got != nil {
 		t.Errorf("empty Roots = %q, want nil", got)
 	}
-	set.Add("")
-	set.Add("/")
+	set.Add(ImportRef{Spec: ""})
+	set.Add(ImportRef{Spec: "/"})
 	if got := RefRoots(set.Refs()); got != nil {
 		t.Errorf("unnormalizable Roots = %q, want nil", got)
 	}
-	set.Add("./b.js")
-	set.Add("./a.mjs")
-	set.Add("./a.tsx")
-	set.Add("react")
-	set.Add(" ./a.js ")
+	set.Add(ImportRef{Spec: "./b.js"})
+	set.Add(ImportRef{Spec: "./a.mjs"})
+	set.Add(ImportRef{Spec: "./a.tsx"})
+	set.Add(ImportRef{Spec: "react"})
+	set.Add(ImportRef{Spec: " ./a.js "})
 	if got := RefRoots(set.Refs()); !reflect.DeepEqual(got, []string{"a", "a", "a", "b", "react"}) {
 		t.Errorf("Roots = %q, want [a a a b react]", got)
 	}

@@ -65,7 +65,7 @@ Bazel options after `--` are passed on. Options that change how often, how many,
 Tag any test `dx-bench`:
 
 ```starlark
-sh_test(
+shell_test(
     name = "parse_bench",
     srcs = ["parse_bench.sh"],
     tags = ["dx-bench"],

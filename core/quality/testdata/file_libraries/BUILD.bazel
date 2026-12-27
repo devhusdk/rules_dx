@@ -1,7 +1,11 @@
 """One clean and one dirty target for each rule that only lists files."""
 
-load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
+load("//api_spec:defs.bzl", "api_spec_library")
+load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_binary", "shell_library", "starlark_library", "text_library", "xml_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
+load("//php:defs.bzl", "php_library")
+load("//ruby:defs.bzl", "ruby_library")
+load("//sql:defs.bzl", "sql_library")
 load(":check_target_tests.bzl", "check_target_tests")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
@@ -193,6 +197,24 @@ shell_library(
 )
 
 shell_library(
+    name = "shell_sourced",
+    srcs = ["sourced.sh"],
+)
+
+shell_library(
+    name = "shell_library_with_dep",
+    srcs = ["sources_dep.sh"],
+    deps = [":shell_sourced"],
+)
+
+shell_binary(
+    name = "shell_binary_with_dep",
+    srcs = ["sources_dep.sh"],
+    tags = ["manual"],
+    deps = [":shell_sourced"],
+)
+
+shell_library(
     name = "shell_misnamed",
     srcs = [":generated_page"],
     tags = ["manual"],
@@ -248,6 +270,43 @@ text_library(
     tags = ["manual"],
 )
 
+api_spec_library(
+    name = "api_spec_misspelled",
+    testonly = True,
+    refs = ["misspelled_ref.json"],
+    tags = ["manual"],
+)
+
+json_library(
+    name = "json_misspelled",
+    testonly = True,
+    srcs = [
+        "misspelled.json",
+        "misspelled.json5",
+        "misspelled.jsonc",
+    ],
+    tags = ["manual"],
+)
+
+yaml_library(
+    name = "workflow_misspelled",
+    testonly = True,
+    srcs = [".github/workflows/misspelled.yaml"],
+    tags = ["manual"],
+)
+
+json_library(
+    name = "json_suppressed",
+    srcs = ["suppressed.jsonc"],
+    tags = ["manual"],
+)
+
+markdown_library(
+    name = "markdown_marker",
+    srcs = ["marker.md"],
+    tags = ["manual"],
+)
+
 yaml_library(
     name = "workflows",
     srcs = [
@@ -255,6 +314,62 @@ yaml_library(
         "//.github:actions/setup-check/action.yml",
         "//.github:workflows/dx-update.yml",
     ],
+)
+
+php_library(
+    name = "php_misspelled",
+    testonly = True,
+    srcs = ["misspelled.php"],
+    tags = ["manual"],
+)
+
+ruby_library(
+    name = "ruby_misspelled",
+    testonly = True,
+    srcs = ["misspelled.rb"],
+    tags = ["manual"],
+)
+
+ruby_library(
+    name = "ruby_suppressed",
+    testonly = True,
+    srcs = ["suppressed.rb"],
+    tags = ["manual"],
+)
+
+sql_library(
+    name = "sql_misspelled",
+    testonly = True,
+    srcs = ["misspelled.sql"],
+    tags = ["manual"],
+)
+
+xml_library(
+    name = "xml_csproj_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.csproj"],
+    tags = ["manual"],
+)
+
+xml_library(
+    name = "xml_csproj_unformatted",
+    testonly = True,
+    srcs = ["unformatted.csproj"],
+    tags = ["manual"],
+)
+
+xml_library(
+    name = "xml_fsproj_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.fsproj"],
+    tags = ["manual"],
+)
+
+xml_library(
+    name = "xml_fsproj_unformatted",
+    testonly = True,
+    srcs = ["unformatted.fsproj"],
+    tags = ["manual"],
 )
 
 check_target_tests(name = "check_targets")
@@ -268,20 +383,39 @@ filegroup(
     name = "broken_files",
     testonly = True,
     srcs = [
+        ".github/workflows/misspelled.yaml",
+        "lint_dirty.csproj",
         "lint_dirty.css",
+        "lint_dirty.fsproj",
         "lint_dirty.graphql",
         "lint_dirty.less",
         "lint_dirty.scss",
+        "marker.md",
+        "misspelled.cue",
+        "misspelled.feature",
+        "misspelled.ipynb",
         "misspelled.jinja",
+        "misspelled.json",
+        "misspelled.json5",
+        "misspelled.jsonc",
         "misspelled.jsonnet",
         "misspelled.nix",
+        "misspelled.php",
         "misspelled.pkl",
+        "misspelled.rb",
+        "misspelled.sql",
         "misspelled.tex",
         "misspelled.typ",
+        "misspelled.yaml",
+        "misspelled_ref.json",
+        "suppressed.jsonc",
+        "suppressed.rb",
         "unformatted.bzl",
+        "unformatted.csproj",
         "unformatted.css",
         "unformatted.cue",
         "unformatted.feature",
+        "unformatted.fsproj",
         "unformatted.md",
         "unformatted.pkl",
         "unformatted.xml",

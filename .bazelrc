@@ -31,10 +31,8 @@ build:linux --sandbox_block_path=/usr/local/bin/git
 build:macos --sandbox_block_path=/usr/bin/git
 build:macos --sandbox_block_path=/usr/local/bin/git
 build:macos --sandbox_block_path=/opt/homebrew/bin/git
-common --repo_env=DX_QUALITY_SET=rust,text
 common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common --registry=https://bcr.bazel.build
-common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime
 
 common --downloader_config=tools/workspace/downloader.cfg
 
@@ -72,8 +70,6 @@ coverage:ci --config=ci-cov
 common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//
-
-build --//ruby/private/quality:rubocop=@gems//bin:rubocop
 
 try-import %workspace%/.cache/dx/remote_cache.bazelrc
 try-import %workspace%/user.bazelrc

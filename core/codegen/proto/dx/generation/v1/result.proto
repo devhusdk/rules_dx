@@ -105,6 +105,8 @@ message BuildNotice {
   string path = 1;
   // Human-readable text that names the target and what to do.
   string message = 2;
+  // The directive that resolves an import dx cannot place.
+  optional Fix fix = 3;
 }
 
 // One generation failure reported by a language extension.
@@ -151,15 +153,17 @@ enum UncheckedReason {
   UNCHECKED_REASON_UNSPECIFIED = 0;
   // Only a rule of another project lists the file.
   UNCHECKED_REASON_THIRD_PARTY = 1;
-  // dx cannot read which sources the target lists.
+  // dx cannot read whether a macro or rule it does not know builds the file.
   UNCHECKED_REASON_UNREADABLE = 2;
   // The file names a JSON Schema that is in another package.
   UNCHECKED_REASON_FOREIGN_SCHEMA = 3;
+  // dx cannot read which sources a dx target lists.
+  UNCHECKED_REASON_UNREADABLE_TARGET = 4;
 }
 
 // A file that no target dx manages lists, as far as dx can tell.
 message UncheckedFile {
-  // Workspace-relative path of the source, or of the BUILD file when no source is known.
+  // Workspace-relative path of the source, or of the BUILD file for UNREADABLE_TARGET.
   string path = 1;
   // Why dx leaves the file.
   UncheckedReason reason = 2;

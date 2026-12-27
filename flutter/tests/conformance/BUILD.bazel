@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//dart:defs.bzl", "dart_package_metadata")
 load("//flutter:defs.bzl", "flutter_library", "flutter_test")
@@ -7,10 +7,7 @@ load("//tools/testing:flutter_rebuilt_identical.bzl", "flutter_rebuilt_identical
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load(":quality.bzl", "flutter_format_subject", "flutter_lint_subject")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 dart_package_metadata(
     name = "conformance-metadata",
@@ -185,12 +182,10 @@ dx_typecheck_error_test(
     target = ":typecheck_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "quality.bzl",
     ],
-    tags = ["corpus"],
 )

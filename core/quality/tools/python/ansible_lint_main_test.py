@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 from collections.abc import Mapping, Sequence
 from unittest import mock
 
@@ -106,12 +107,12 @@ class TestAnsibleLintMain:
 
     def test_windows_dataloader_escapes_the_path_separator(self) -> None:
         """The separator fix applies although the wheel ships unchecked bytecode."""
+        module = "ansible.parsing.dataloader"
         with tempfile.TemporaryDirectory() as root:
-            package = pathlib.Path(root, "ansible", "parsing")
-            package.mkdir(parents=True)
-            for directory in (package.parent, package):
+            source = pathlib.Path(root, *module.split(".")).with_suffix(".py")
+            source.parent.mkdir(parents=True)
+            for directory in (source.parent.parent, source.parent):
                 (directory / "__init__.py").touch()
-            source = package / "dataloader.py"
             source.write_text(
                 "import os\nimport re\n"
                 "RE_TASKS = re.compile('(?:^|%s)+tasks%s?$' "
@@ -136,7 +137,7 @@ class TestAnsibleLintMain:
                 for name in list(sys.modules):
                     if name == "ansible" or name.startswith("ansible."):
                         sys.modules.pop(name, None)
-                dataloader = importlib.import_module("ansible.parsing.dataloader")
+                dataloader = importlib.import_module(module)
                 assert dataloader.RE_TASKS.search("roles\\web\\tasks")
 
     def test_shims_on_path(self) -> None:
@@ -189,7 +190,11 @@ class TestAnsibleLintMain:
             env = dict(inherited, TMPDIR=tmp, PATH="/usr/bin")
             with (
                 mock.patch.dict(os.environ, env, clear=True),
-                mock.patch.object(ansible_lint_main, "import_tool", return_value=entry),
+                mock.patch.object(
+                    ansible_lint_main,
+                    "import_module",
+                    return_value=types.SimpleNamespace(_run_cli_entrypoint=entry),
+                ),
                 mock.patch.object(ansible_lint_main, "take_defaults_unparsed"),
                 mock.patch.object(ansible_lint_main, "name_modules_like_ansible"),
                 mock.patch.object(ansible_lint_main, "report_rule_errors"),

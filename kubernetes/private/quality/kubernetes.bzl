@@ -7,7 +7,7 @@ load("//core/quality:quality_tool.bzl", "helper_target", "quality_tool_single_fi
 load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
-visibility(["//core/quality/testdata", "//helm/private", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//helm/private", "//tools/testing/conformance"])
 
 TOOLS = {
     "helm": {

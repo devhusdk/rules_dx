@@ -1,0 +1,306 @@
+use std::fs;
+use std::io::{ErrorKind, Write};
+use std::path::Path;
+
+use dx_exec_core::common::emit_started;
+use dx_import::{Attribute, AttributeValue, Attributes, Rules};
+use dx_module_bazel::{Call, ModuleFile, NewAttribute, starlark_string};
+use dx_output::{FileWrite, OutputMode};
+use dx_plan::args::Invocation;
+
+use crate::import::Done;
+
+const BUILD_FILES: [&str; 2] = ["BUILD.bazel", "BUILD"];
+
+#[must_use]
+pub fn execute_attributes(
+    invocation: &Invocation,
+    root: &Path,
+    attributes: &Attributes,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    if invocation.output == OutputMode::Json
+        && let Err(exit) = emit_started(invocation, out)
+    {
+        return exit;
+    }
+    let mut done = Done::default();
+    for (folder, wanted) in attributes {
+        match reachable(root, folder, wanted, &mut done.notes)
+            .and_then(|wanted| add(root, folder, &wanted))
+        {
+            Ok(file) => done
+                .wrote
+                .extend(file.map(|file| (file, FileWrite::Modify))),
+            Err(detail) => done.failures.push(detail),
+        }
+    }
+    done.report(invocation, out, err)
+}
+
+fn reachable(
+    root: &Path,
+    folder: &str,
+    wanted: &[Attribute],
+    notes: &mut Vec<String>,
+) -> Result<Vec<Attribute>, String> {
+    let mut found = Vec::new();
+    for attribute in wanted {
+        let mut attribute = attribute.clone();
+        if let AttributeValue::Names(names) = &mut attribute.value {
+            let mut kept = Vec::new();
+            for name in names.drain(..) {
+                if let Some(package) = package_below(root, folder, &name)? {
+                    notes.push(format!(
+                        "{folder}/{name}: {package} makes its folder a package; export the file there and list its label in `{}` of the target in {folder}",
+                        attribute.name
+                    ));
+                } else {
+                    kept.push(name);
+                }
+            }
+            if kept.is_empty() {
+                continue;
+            }
+            *names = kept;
+        }
+        found.push(attribute);
+    }
+    Ok(found)
+}
+
+fn package_below(root: &Path, folder: &str, name: &str) -> Result<Option<String>, String> {
+    let dirs = name.match_indices('/').filter_map(|(at, _)| name.get(..at));
+    for dir in dirs {
+        let below = if folder.is_empty() {
+            dir.to_owned()
+        } else {
+            format!("{folder}/{dir}")
+        };
+        if let Some((file, _)) = build_file(root, &below)? {
+            return Ok(Some(file));
+        }
+    }
+    Ok(None)
+}
+
+fn add(root: &Path, folder: &str, wanted: &[Attribute]) -> Result<Option<String>, String> {
+    let Some((file, text)) = build_file(root, folder)? else {
+        return Ok(None);
+    };
+    let failed = |error: String| format!("{file}: {error}");
+    let build = ModuleFile::parse_build(&text).map_err(|error| failed(error.to_string()))?;
+    let added: Vec<NewAttribute> = wanted
+        .iter()
+        .flat_map(|attribute| absent(&build, attribute))
+        .collect();
+    if added.is_empty() {
+        return Ok(None);
+    }
+    let edited = build
+        .add_attributes(&added)
+        .map_err(|error| failed(error.to_string()))?;
+    dx_atomic_fs::write_atomic(&root.join(&file), edited.as_bytes())
+        .map_err(|error| failed(error.to_string()))?;
+    Ok(Some(file))
+}
+
+fn build_file(root: &Path, folder: &str) -> Result<Option<(String, String)>, String> {
+    for name in BUILD_FILES {
+        let file = if folder.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{folder}/{name}")
+        };
+        match fs::read_to_string(root.join(&file)) {
+            Ok(text) => return Ok(Some((file, text))),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("{file}: {error}")),
+        }
+    }
+    Ok(None)
+}
+
+fn absent(build: &ModuleFile, attribute: &Attribute) -> Vec<NewAttribute> {
+    let rules: Vec<&Call> = match &attribute.on {
+        Rules::Every(kinds) => kinds
+            .iter()
+            .flat_map(|kind| build.calls_named(kind))
+            .collect(),
+        Rules::FirstAlone(kinds) => kinds
+            .iter()
+            .find_map(|kind| {
+                let mut found = build.calls_named(kind);
+                found.next().filter(|_| found.next().is_none())
+            })
+            .into_iter()
+            .collect(),
+    };
+    rules
+        .into_iter()
+        .filter(|rule| rule.arg(&attribute.name).is_none())
+        .map(|rule| NewAttribute {
+            line: rule.line,
+            name: attribute.name.clone(),
+            text: starlark(&attribute.value),
+        })
+        .collect()
+}
+
+fn starlark(value: &AttributeValue) -> String {
+    match value {
+        AttributeValue::Flag(true) => "True".to_owned(),
+        AttributeValue::Flag(false) => "False".to_owned(),
+        AttributeValue::Text(text) => starlark_string(text),
+        AttributeValue::Names(names) => match names.as_slice() {
+            [] => "[]".to_owned(),
+            [name] => format!("[{}]", starlark_string(name)),
+            many => {
+                let quoted: Vec<String> = many.iter().map(|name| starlark_string(name)).collect();
+                format!("[\n        {},\n    ]", quoted.join(",\n        "))
+            }
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Attribute, AttributeValue, Attributes, Rules, execute_attributes};
+    use crate::test_support::{events_of_kind, invocation, json_events};
+    use dx_test_scratch::{TempDir, tempdir, write};
+    use std::fs;
+
+    const LIBRARY: &str = "app_library";
+    const TEST: &str = "app_test";
+
+    fn attribute(name: &str, on: Rules, value: AttributeValue) -> Attribute {
+        Attribute {
+            name: name.to_owned(),
+            on,
+            value,
+        }
+    }
+
+    fn kinds() -> Vec<String> {
+        [TEST, LIBRARY].map(str::to_owned).into()
+    }
+
+    fn run(dir: &TempDir, wanted: Vec<Attribute>) -> (i32, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = execute_attributes(
+            &invocation(&["init", "--apply", "--output=json"]),
+            dir.path(),
+            &Attributes::from([("app".to_owned(), wanted)]),
+            &mut out,
+            &mut err,
+        );
+        (code, String::from_utf8(out).expect("utf8"))
+    }
+
+    #[test]
+    fn a_setting_fills_only_the_rules_that_lack_it() {
+        let dir = tempdir("dx-attributes-1-");
+        write(
+            dir.path(),
+"app/BUILD.bazel",
+            "app_library(\n    name = \"app\",\n    defines = [\"KEPT\"],\n)\n\napp_test(\n    name = \"app_test\",\n)\n",
+        ).expect("write");
+        let (code, out) = run(
+            &dir,
+            vec![
+                attribute(
+                    "defines",
+                    Rules::Every(kinds()),
+                    AttributeValue::Names(vec!["A".to_owned(), "B".to_owned()]),
+                ),
+                attribute("unsafe", Rules::Every(kinds()), AttributeValue::Flag(true)),
+                attribute(
+                    "out",
+                    Rules::FirstAlone(kinds()),
+                    AttributeValue::Text("App.Tests".to_owned()),
+                ),
+            ],
+        );
+        assert_eq!(code, 0);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("app/BUILD.bazel")).expect("read"),
+            "app_library(\n    name = \"app\",\n    defines = [\"KEPT\"],\n    unsafe = True,\n)\n\napp_test(\n    name = \"app_test\",\n    out = \"App.Tests\",\n    defines = [\n        \"A\",\n        \"B\",\n    ],\n    unsafe = True,\n)\n"
+        );
+        let events = json_events(&out);
+        assert_eq!(events_of_kind(&events, "change").len(), 1);
+    }
+
+    #[test]
+    fn a_name_goes_to_the_first_kind_with_one_rule() {
+        let dir = tempdir("dx-attributes-2-");
+        write(
+            dir.path(),
+"app/BUILD",
+            "app_library(\n    name = \"app\",\n)\n\napp_test(\n    name = \"a\",\n)\n\napp_test(\n    name = \"b\",\n)\n",
+        ).expect("write");
+        let (code, _) = run(
+            &dir,
+            vec![attribute(
+                "out",
+                Rules::FirstAlone(kinds()),
+                AttributeValue::Text("App".to_owned()),
+            )],
+        );
+        assert_eq!(code, 0);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("app/BUILD")).expect("read"),
+            "app_library(\n    name = \"app\",\n    out = \"App\",\n)\n\napp_test(\n    name = \"a\",\n)\n\napp_test(\n    name = \"b\",\n)\n"
+        );
+    }
+
+    #[test]
+    fn a_file_of_a_package_below_is_left_to_the_person() {
+        let dir = tempdir("dx-attributes-4-");
+        write(
+            dir.path(),
+            "app/BUILD.bazel",
+            "app_library(\n    name = \"app\",\n)\n",
+        )
+        .expect("write");
+        write(dir.path(), "app/sub/BUILD.bazel", "").expect("write");
+        let files =
+            |names: &[&str]| AttributeValue::Names(names.iter().map(|&n| n.to_owned()).collect());
+        let (code, out) = run(
+            &dir,
+            vec![
+                attribute(
+                    "data",
+                    Rules::Every(kinds()),
+                    files(&["a.txt", "sub/deep/b.txt"]),
+                ),
+                attribute("resources", Rules::Every(kinds()), files(&["sub/c.txt"])),
+            ],
+        );
+        assert_eq!(code, 0);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("app/BUILD.bazel")).expect("read"),
+            "app_library(\n    name = \"app\",\n    data = [\"a.txt\"],\n)\n"
+        );
+        for file in ["app/sub/deep/b.txt", "app/sub/c.txt"] {
+            assert!(out.contains(file), "{out}");
+        }
+    }
+
+    #[test]
+    fn a_folder_without_a_build_file_is_left_alone_and_a_broken_one_fails() {
+        let wanted = || {
+            vec![attribute(
+                "unsafe",
+                Rules::Every(kinds()),
+                AttributeValue::Flag(true),
+            )]
+        };
+        let dir = tempdir("dx-attributes-3-");
+        assert_eq!(run(&dir, wanted()).0, 0);
+        write(dir.path(), "app/BUILD.bazel", "app_library(\n").expect("write");
+        let (code, out) = run(&dir, wanted());
+        assert_eq!(code, 1);
+        assert!(out.contains("app/BUILD.bazel"));
+    }
+}

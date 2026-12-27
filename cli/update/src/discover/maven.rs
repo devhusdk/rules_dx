@@ -2,81 +2,25 @@ use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, Overridden, Scope, wanted};
 use alloc::collections::BTreeMap;
-use dx_module_bazel::ModuleFile;
+use dx_manifest::{Format as _, VersionCatalog};
 use mvn_version::ComparableVersion;
-use toml_edit::{DocumentMut, Item, TomlError};
 
 pub const DEFAULT_BASE: &str = "https://repo1.maven.org/maven2";
+
+const NOT_ON_CENTRAL: &str = "not on Maven Central";
 
 const PRERELEASE: [&str; 6] = ["snapshot", "alpha", "beta", "rc", "cr", "preview"];
 
 #[inline]
-pub fn outdated(
-    set: &str,
-    module: &ModuleFile,
-    resolved: &BTreeMap<String, String>,
-    scope: Scope<'_>,
-    prereleases: bool,
-    base: &str,
-    fetch: &dyn Fetch,
-) -> Findings {
-    match module.maven_artifacts_of(set) {
-        Ok(artifacts) => {
-            let coordinates: Vec<String> = artifacts
-                .iter()
-                .map(|artifact| artifact.value.clone())
-                .collect();
-            outdated_coordinates(set, &coordinates, resolved, scope, prereleases, base, fetch)
-        }
-        Err(error) => lookup_failed(set, "maven.install", error.to_string()),
-    }
-}
-
-fn lookup_failed(set: &str, package: &str, reason: String) -> Findings {
-    Findings {
-        errors: vec![LookupError {
-            location: None,
-            package: package.to_owned(),
-            reason,
-            set: set.to_owned(),
-        }],
-        ..Findings::default()
-    }
-}
-
-#[inline]
 pub fn catalog_coordinates(text: &str) -> Result<Vec<String>, DxError> {
-    let doc: DocumentMut = text
-        .parse()
-        .map_err(|error: TomlError| DxError::failure(error.to_string()))?;
-    let versions = doc.get("versions").and_then(Item::as_table_like);
-    let Some(libraries) = doc.get("libraries").and_then(Item::as_table_like) else {
-        return Ok(Vec::new());
-    };
-    Ok(libraries
-        .iter()
-        .filter_map(|(_, entry)| {
-            if let Some(coordinate) = entry.as_str() {
-                return Some(coordinate.to_owned());
-            }
-            let table = entry.as_table_like()?;
-            let module = match table.get("module").and_then(Item::as_str) {
-                Some(module) => module.to_owned(),
-                None => format!(
-                    "{}:{}",
-                    table.get("group")?.as_str()?,
-                    table.get("name")?.as_str()?
-                ),
-            };
-            let version = table.get("version")?;
-            let version = match version.as_str() {
-                Some(literal) => literal,
-                None => versions?
-                    .get(version.as_table_like()?.get("ref")?.as_str()?)?
-                    .as_str()?,
-            };
-            Some(format!("{module}:{version}"))
-        })
+    let catalog = VersionCatalog
+        .read(text)
+        .map_err(|error| DxError::failure(error.to_string()))?;
+    Ok(catalog
+        .dependencies
+        .into_iter()
+        .filter(|library| !library.requirement.is_empty())
+        .map(|library| format!("{}:{}", library.name, library.requirement))
         .collect())
 }
 
@@ -117,11 +61,7 @@ pub fn outdated_coordinates(
         if !scope.may_look_up(set, &package, &mut found) {
             continue;
         }
-        let url = format!(
-            "{base}/{}/{}/maven-metadata.xml",
-            group.replace('.', "/"),
-            artifact_id
-        );
+        let url = metadata_url(base, group, artifact_id);
         match fetch.get(&url).and_then(|body| newest(&body, prereleases)) {
             Ok(latest) => {
                 if ComparableVersion::new(&latest) > ComparableVersion::new(current) {
@@ -138,6 +78,12 @@ pub fn outdated_coordinates(
                     });
                 }
             }
+            Err(reason) if reason.message() == "HTTP 404" => found.unknown.push(LookupError {
+                location: None,
+                package,
+                reason: NOT_ON_CENTRAL.to_owned(),
+                set: set.to_owned(),
+            }),
             Err(reason) => found.errors.push(LookupError {
                 location: None,
                 package,
@@ -147,6 +93,22 @@ pub fn outdated_coordinates(
         }
     }
     found
+}
+
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let (group, artifact) = name
+        .split_once(':')
+        .ok_or_else(|| DxError::failure("expected <group>:<artifact>"))?;
+    let body = fetch.get(&metadata_url(base, group, artifact))?;
+    newest(&body, false)
+}
+
+fn metadata_url(base: &str, group: &str, artifact: &str) -> String {
+    format!(
+        "{base}/{}/{artifact}/maven-metadata.xml",
+        group.replace('.', "/")
+    )
 }
 
 fn is_release(version: &str) -> bool {
@@ -187,7 +149,19 @@ mod tests {
     use core::cell::RefCell;
     use core::fmt::Write as _;
 
-    const MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = [\"junit:junit:4.12\", \"org.apache.commons:commons-lang3:3.12.0\", \"com.x:fresh:1.0\", \"com.x:gone:1.0\", \"bad:coordinate\", \"g:a:jar:sources:1.0\"])\n";
+    fn coordinates() -> Vec<String> {
+        [
+            "junit:junit:4.12",
+            "org.apache.commons:commons-lang3:3.12.0",
+            "com.x:fresh:1.0",
+            "com.x:gone:1.0",
+            "com.x:down:1.0",
+            "bad:coordinate",
+            "g:a:jar:sources:1.0",
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    }
 
     fn metadata(versions: &[&str]) -> String {
         let list = versions.iter().fold(String::new(), |mut out, value| {
@@ -217,15 +191,15 @@ mod tests {
             }
             "com/x/fresh/maven-metadata.xml" => metadata(&["1.0", "1.0-RC1"]),
             "g/a/maven-metadata.xml" => metadata(&["1.0", "2.0"]),
+            "com/x/down/maven-metadata.xml" => return Err(DxError::failure("HTTP 503")),
             _ => return Err(DxError::failure("HTTP 404")),
         })
     }
 
     fn run(only: &[String]) -> Findings {
-        let module = ModuleFile::parse(MODULE).expect("parse");
-        outdated(
+        outdated_coordinates(
             "maven",
-            &module,
+            &coordinates(),
             &BTreeMap::new(),
             Scope::public(only),
             false,
@@ -236,11 +210,10 @@ mod tests {
 
     #[test]
     fn prereleases_on_lists_the_newest_prerelease() {
-        let module = ModuleFile::parse(MODULE).expect("parse");
         let only = ["junit:junit".to_owned()];
-        let found = outdated(
+        let found = outdated_coordinates(
             "maven",
-            &module,
+            &coordinates(),
             &BTreeMap::new(),
             Scope::public(&only),
             true,
@@ -303,10 +276,13 @@ mod tests {
     }
 
     #[test]
-    fn failed_lookups_are_errors() {
+    fn an_artifact_that_central_lacks_is_unknown_and_a_failed_read_is_an_error() {
         let found = run(&[]);
-        assert_eq!(found.errors.len(), 1);
-        assert_eq!(found.errors[0].package, "com.x:gone");
+        let names = |listed: &[LookupError]| -> Vec<String> {
+            listed.iter().map(|entry| entry.package.clone()).collect()
+        };
+        assert_eq!(names(&found.unknown), ["com.x:gone"]);
+        assert_eq!(names(&found.errors), ["com.x:down"]);
     }
 
     #[test]
@@ -318,11 +294,10 @@ mod tests {
 
     #[test]
     fn the_group_becomes_a_path() {
-        let module = ModuleFile::parse(MODULE).expect("parse");
         let seen = RefCell::new(Vec::new());
-        drop(outdated(
+        drop(outdated_coordinates(
             "maven",
-            &module,
+            &coordinates(),
             &BTreeMap::new(),
             Scope::public(&["org.apache.commons:commons-lang3".to_owned()]),
             false,
@@ -386,14 +361,13 @@ mod tests {
 
     #[test]
     fn the_resolved_version_is_current_and_an_override_is_flagged() {
-        let module = ModuleFile::parse(MODULE).expect("parse");
         let resolved = BTreeMap::from([
             ("junit:junit".to_owned(), "4.13.2".to_owned()),
             ("g:a".to_owned(), "1.0".to_owned()),
         ]);
-        let found = outdated(
+        let found = outdated_coordinates(
             "maven",
-            &module,
+            &coordinates(),
             &resolved,
             Scope::public(&["junit:junit".to_owned(), "g:a".to_owned()]),
             false,

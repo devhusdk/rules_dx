@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "json_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -9,10 +8,7 @@ load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_bytecode")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 erlang_app(
     name = "hello_app",
@@ -150,7 +146,7 @@ dx_conformance_suite(
         "ecosystem": "erlang",
         "expected": "hello lock",
         "lockfile": "//erlang/tests/conformance/lock:hex.lock.json",
-        "manifest": "//erlang/tests/conformance/lock:rebar.config",
+        "manifest": "//erlang/tests/conformance/lock:mix.exs",
         "package": "thoas",
         "stale": "hex.lock.stale.json",
     },
@@ -245,13 +241,6 @@ dx_typecheck_error_test(
     target = ":typecheck_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 [
     path_mapped_actions_test(
         name = name + "_path_mapping_test",
@@ -270,4 +259,9 @@ real_source_target(
 json_library(
     name = "json_files",
     srcs = ["hex.lock.stale.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

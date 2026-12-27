@@ -225,12 +225,11 @@ dx.settings(
 
 ## Docs workflow
 
-To check and publish an mdBook docs site:
+To check and publish the site [`dx docs`](cli/commands/docs.md) builds, which is the API reference of your libraries and [your own pages](cli/commands/docs.md#your-own-pages):
 
 1. Copy the YAML below to `.github/workflows/docs.yml`.
-2. Set `site` to the label of the target that renders your site.
-3. Before the first publish, set the Pages source to GitHub Actions in the repository settings.
-4. In branch protection, require `docs-check`. Add `docs-publish (GitHub Pages)` when `publish` is true.
+2. Before the first publish, set the Pages source to GitHub Actions in the repository settings.
+3. In branch protection, require `docs-check`. Add `docs-publish (GitHub Pages)` when `publish` is true.
 
 <!-- snippet: examples/docs-ci/.github/workflows/docs.yml -->
 
@@ -248,10 +247,9 @@ on:
 permissions: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@4da106e0d3a6662f51ee2fc39c28c74fe45861f0
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@342a6a6635be74ff0e75f434b904329551c24f68
     with:
       docs_scope: "//..."
-      site: "//docs:site"
       publish: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
@@ -263,17 +261,17 @@ jobs:
 
 `docs-publish (GitHub Pages)` does not run on pull requests. It deploys the site `docs-check` rendered, validated and uploaded, and checks out the repository only to run `smoke_test`.
 
-| Input           | Meaning                                                                               |
-| --------------- | ------------------------------------------------------------------------------------- |
-| `docs_scope`    | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint. |
-| `site`          | Required. Target label whose output is the rendered mdBook tree.                      |
-| `site_check`    | Target label for `dx docs`. Default empty, which skips it.                            |
-| `publish`       | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`.         |
-| `environment`   | Pages environment. Default `github-pages`.                                            |
-| `forbid`        | Text the site must not contain, one per line.                                         |
-| `landing`       | Require a landing page. Default `false`.                                              |
-| `smoke_test`    | Test label run with `DX_PAGES_URL` set and sandbox network allowed, after the deploy. |
-| `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx.               |
+| Input           | Meaning                                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs_scope`    | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint.                                                                             |
+| `site`          | Target label whose output is the rendered mdBook tree. Default empty, which publishes the site [`dx docs`](cli/commands/docs.md) builds for the whole repository. |
+| `site_check`    | Target label for `dx docs`. Default empty, which skips it.                                                                                                        |
+| `publish`       | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`.                                                                                     |
+| `environment`   | Pages environment. Default `github-pages`.                                                                                                                        |
+| `forbid`        | Text the site must not contain, one per line.                                                                                                                     |
+| `landing`       | Require a landing page. Default `false`.                                                                                                                          |
+| `smoke_test`    | Test label run with `DX_PAGES_URL` set and sandbox network allowed, after the deploy.                                                                             |
+| `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx.                                                                                           |
 
 ## Dependency updates
 

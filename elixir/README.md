@@ -7,11 +7,12 @@ The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html
 
 ### Hex packages from a lock
 
-This is the usual way to get Hex packages. You need a `mix.exs` with its
-`mix.lock`. Then:
+This is the usual way to get Hex packages. List them in the `deps` of a
+`mix.exs`. Then:
 
-1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`. When
-   both files are at the workspace root, it also adds this to `MODULE.bazel`:
+1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`, and
+   makes the `mix.lock` when there is none. When `mix.exs` is at the workspace
+   root, it also adds this to `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
@@ -33,28 +34,35 @@ The hub holds one `elixir_app` per locked package. An entry that is not from
 `hexpm`, such as a `:git` or `:path` dependency, fails with a message that
 names it.
 
-### One Hex package by hand
+### Your own BUILD file for a package
 
-To pin a single package yourself, declare it once in `MODULE.bazel` with its
-version and the tarball sha256. Nothing runs `mix deps.get`, and no Hex or
-Mix home is read.
+When a package needs more than the target dx writes for it, such as extra
+compiler options, write the BUILD file yourself and name it in `MODULE.bazel`:
 
-```python
-hex_package = use_repo_rule("@rules_dx//elixir:repositories.bzl", "hex_package")
-
-hex_package(
-    name = "jason",
+```starlark
+hex.annotation(
     build_file = "//third_party:jason.BUILD.bazel",
     package = "jason",
-    sha256 = "c5eb0cab91f094599f94d55bc63409236a8ec69a21a67814529e8d5f6cc90b3b",
-    version = "1.4.4",
 )
 ```
 
-Your build file declares the package as an `elixir_app` with
-`visibility = ["//visibility:public"]`. Depend on that target, for example
-`@jason//:jason` when the build file names it `jason`. A wrong sha256 fails
-the fetch.
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_app")
+
+elixir_app(
+    name = "jason",
+    app_version = "1.4.4",
+    visibility = ["//visibility:public"],
+    warnings_as_errors = False,
+)
+```
+
+- The version and the download still come from `hex.lock.json`.
+- Name the target like the package, so that `@hex//jason` finds it.
+- Another package of the hub is `//<name>`, for example `//decimal`.
+- The annotations of the root module apply to every hub. Those of a dependency
+  apply only to the hubs it declares.
+- An annotation for a package that no lock holds is an error.
 
 ### Adopt a Mix project
 
@@ -66,8 +74,8 @@ Each directory with a `mix.exs` gets:
 - one `elixir_test` from `test/**/*_test.exs` and `test/test_helper.exs`.
 
 An umbrella root gets neither. A module used in code resolves to the
-`elixir_app` that defines it, or to the locked Hex package named after it:
-`Jason` is `jason`, `Phoenix.LiveView` is `phoenix_live_view`. Modules that
+`elixir_app` that defines it, or to the Hex package that lists it in
+`hex.lock.json`: `Plug.Cowboy` gives `@hex//plug_cowboy`. Modules that
 ship with Elixir need no dependency.
 
 The other Elixir files, such as `mix.exs`, `.formatter.exs` and `config/*.exs`,
@@ -82,6 +90,12 @@ What `dx generate` reads and skips:
   the application is not named like the rule.
 - It takes no settings from `config/*.exs`. Put runtime settings in `app_env`.
 - It compiles only `lib/`. `test/support` is not compiled.
+- It lists in `data` the files the code reads while it compiles, such as
+  templates: every other file below `lib/`, and each file of the project that
+  a string in the code names. Add a file with a computed name yourself.
+  Files in `priv/` need no entry.
+- The code compiles in the project directory, as with Mix, so a path such as
+  `lib/page.html.eex` works.
 - An existing `elixir_app` of the same application keeps its name and other
   attributes. It must have a `name`.
 - It does not find Erlang dependencies such as `:jsx`. Add them to `deps`
@@ -96,11 +110,11 @@ What `dx generate` reads and skips:
 
 `dx check` runs these tools on Elixir:
 
-| Check     | Default tools         |
-| --------- | --------------------- |
-| Format    | `mix_format`          |
-| Lint      | `credo`, `typos`      |
-| Typecheck | `dialyzer`, `elixirc` |
+| Check     | Default tools                |
+| --------- | ---------------------------- |
+| Format    | `mix_format`                 |
+| Lint      | `ast_grep`, `credo`, `typos` |
+| Typecheck | `dialyzer`, `elixirc`        |
 
 To turn one off, remove it in `MODULE.bazel`:
 
@@ -209,13 +223,23 @@ There is no `elixir_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `elixir_app` with `elixir_doc_shard(name, lib, package)`
-from `@rules_dx//elixir:defs.bzl`. It reads each module's docs
-with `Code.fetch_docs/1` on the pinned Elixir and writes a DocIr shard.
+`dx docs` documents every `elixir_app`. It reads each module's docs
+with `Code.fetch_docs/1` on the pinned Elixir.
 
 - Modules marked `@moduledoc false` and functions marked `@doc false` are
   left out.
 - It does not run on Windows execution platforms.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set this option on the `elixir_app` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  app name.
 
 ## Platforms
 

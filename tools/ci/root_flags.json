@@ -54,10 +54,6 @@
 		"reason": "The rules_dx tests run a pinned Git, so using the one of the host must fail. A user's action may need its own Git."
 	},
 	{
-		"flags": ["common --repo_env=DX_QUALITY_SET=rust,text"],
-		"reason": "The tests of the quality bundles load these two families. For users, dx passes the families it needs."
-	},
-	{
 		"flags": [
 			"common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io"
 		],
@@ -66,12 +62,6 @@
 	{
 		"flags": ["common --registry=https://bcr.bazel.build"],
 		"reason": "dx init writes this line into the .bazelrc of every user, because the user owns the registry list."
-	},
-	{
-		"flags": [
-			"common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime"
-		],
-		"reason": "The preset sets it for a repository with CUDA sources. dx does not count the CUDA fixtures here as such."
 	},
 	{
 		"flags": ["common --downloader_config=tools/workspace/downloader.cfg"],
@@ -127,9 +117,5 @@
 	{
 		"config": "ci-cov",
 		"reason": "Only the rules_dx CI instruments its coverage run, so local coverage keeps its options and cache."
-	},
-	{
-		"flags": ["build --//ruby/private/quality:rubocop=@gems//bin:rubocop"],
-		"reason": "rubocop runs from the gems of the repository, so each user names their own hub, as the Ruby page shows."
 	}
 ]

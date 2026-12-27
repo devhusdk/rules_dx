@@ -1,6 +1,5 @@
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library")
 load("//core:defs.bzl", "starlark_library")
-
-# gazelle:ignore
 load("//flatbuffers:defs.bzl", "flatbuffers_library")
 
 package(default_visibility = ["//flatbuffers:__subpackages__"])
@@ -14,4 +13,16 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+flatbuffers_cc_library(
+    name = "hyphen_cc",
+    visibility = ["//visibility:public"],
+    deps = [":hyphen"],
+)
+
+flatbuffers_java_library(
+    name = "hyphen_java",
+    visibility = ["//visibility:public"],
+    deps = [":hyphen"],
 )

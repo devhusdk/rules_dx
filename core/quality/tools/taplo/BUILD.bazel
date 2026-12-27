@@ -1,6 +1,4 @@
 load("//core:defs.bzl", "starlark_library", "toml_library")
-# gazelle:ignore
-
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -10,9 +8,9 @@ exports_files([
     "Cargo.toml",
 ])
 
-filegroup(
-    name = "crate_carrier",
-    srcs = ["src/lib.rs"],
+exports_files(
+    ["src/lib.rs"],
+    visibility = ["//rust/tests/crate_carriers:__pkg__"],
 )
 
 alias(

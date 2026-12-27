@@ -79,8 +79,8 @@ dx security npm                 # one dependency set
 - dx reads the targets from BUILD files and downloads nothing. If one of your packages needs a download first, the command fails, names the repositories and gives the `dx fetch` command to run. If Bazel cannot load the packages for another reason, the command fails too. When you pass a file that is not a lock file or manifest of a set, every package must load, because a target in any package can use it. Folders with [`# dx:exclude`](config.md#leave-out-a-folder) are the exception: dx names one that does not load as not checked.
 - If a scope matches no target, the command exits `2`. If another scope in the same command matches, dx names the empty one as not checked.
 - If your targets use a lock extension such as `maven` only through another module, dx names its repositories as not checked: they belong to no dependency set in your `MODULE.bazel`.
-- If your targets use a package that `MODULE.bazel` pins beside a lock file, dx names it as not checked. Examples are a `go_deps.module` that your `go.mod` does not list or lists at a lower version, and an `npm.npm_import`.
-- dx checks the version in your own `go.mod`, so it does not detect a Go module version that another Bazel module's `go.mod` raises.
+- If your targets use a package that `MODULE.bazel` pins beside a lock file, dx names it as not checked. Examples are a `go_deps.module` that your `go.mod` does not list, and an `npm.npm_import`.
+- dx checks Go modules at the versions Bazel builds, so it covers a version that another Bazel module raises above your `go.mod`. It names two cases as not checked: a Go module that Bazel takes from a Bazel module instead, and a set whose raised versions dx cannot see because `MODULE.bazel` has no `use_repo` for it.
 - dx names an external repository that Bazel has not downloaded as not checked. Many of these are for another platform.
 - With no dependency set in `MODULE.bazel`, a run passes only if `MODULE.bazel` uses none of the [package lists](#package-lists) below without a set. If dx finds one, both commands exit `2` and name it. `dx security` still scans for secrets.
 
@@ -88,7 +88,7 @@ dx security npm                 # one dependency set
 
 Both commands also look at the package lists that belong to no dependency set. The scope does not change this search. A package list is one of these:
 
-- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `package-lock.json`, `yarn.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock` or `stack.yaml.lock`.
+- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `package-lock.json`, `yarn.lock`, `bun.lock`, `bun.lockb`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock` or `stack.yaml.lock`.
 - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt`, `*.cabal` or `vcpkg.json`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
 
 `MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. A plain path from the workspace root, such as `requirements.txt`, counts too, but only if the file exists. dx does not report a plain path to a missing file. Write `//:requirements.txt` to get an error when the file is missing. What dx does depends on that:
@@ -116,7 +116,7 @@ Both commands also look at the package lists that belong to no dependency set. T
   ```
 
 - If `dx generate --apply` does not add a set for that folder, such as a folder it leaves out or a `package.json` without dependencies, the message tells you to [add the set yourself](dependency-sets.md#npm).
-- dx checks npm packages only through `pnpm-lock.yaml`. It does not check a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `bun.lock`, but names it. If a dependency set already covers that folder, the message names the `pnpm-lock.yaml` that dx checks instead.
+- dx checks npm packages only through `pnpm-lock.yaml`. It does not check a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `bun.lock` or `bun.lockb`, but names it. If a dependency set already covers that folder, the message names the `pnpm-lock.yaml` that dx checks instead.
 - Text names five files that `MODULE.bazel` does not use, lock files first. It shortens other long lists the same way. `-v` and JSON name all of them. A SARIF report holds the full text as a note.
 - A nested Bazel module is a directory with its own `MODULE.bazel`, `REPO.bazel`, `WORKSPACE` or `WORKSPACE.bazel`. Its unused files count as one entry. Run dx in that directory to check them.
 - A manifest that belongs to the workspace of an audited lock is not named, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`.

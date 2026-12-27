@@ -1,35 +1,17 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/quality:native_config.bzl", "clang_tidy_profile")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude count_tests.cc
-
 package(default_visibility = ["//qt:__subpackages__"])
 
-exports_files([
-    "count_tests.cc",
-])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "bundle.bzl",
-        "cells.bzl",
-        "checks.bzl",
-        "constants.bzl",
-        "coverage.bzl",
-        "defs.bzl",
-        "generate.bzl",
-        "platform.bzl",
-        "providers.bzl",
-        "rust.bzl",
-        "rust_bridge.bzl",
-        "text.bzl",
-        "validate.bzl",
+# Why: the Qt repositories compile this file, and `//qt/tests` checks it. Checking it here would make every user of this package load the Qt rules.
+exports_files(
+    ["count_tests.cc"],
+    visibility = [
+        "//qt/tests:__pkg__",
+        "//visibility:public",
     ],
-    tags = ["corpus"],
 )
 
 module_srcs(name = "module_srcs")
@@ -65,4 +47,24 @@ clang_tidy_profile(
     src = ":tidy_config",
     disabled_checks = ["readability-convert-member-functions-to-static"],
     visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "bundle.bzl",
+        "cells.bzl",
+        "checks.bzl",
+        "constants.bzl",
+        "coverage.bzl",
+        "defs.bzl",
+        "generate.bzl",
+        "platform.bzl",
+        "providers.bzl",
+        "rust.bzl",
+        "rust_bridge.bzl",
+        "text.bzl",
+        "validate.bzl",
+    ],
 )

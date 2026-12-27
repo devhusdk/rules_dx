@@ -1,12 +1,11 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "except_on", "platform_settings")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//terraform:defs.bzl", "terraform_library")
+load("//terraform/private:missing_provider.bzl", "missing_terraform_provider")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 terraform_library(
     name = "conformance",
@@ -30,10 +29,40 @@ terraform_library(
 )
 
 terraform_library(
+    name = "passed_provider",
+    srcs = ["passed_provider/main.tf"],
+    providers = ["@dx_terraform_providers//:null"],
+    tags = ["manual"],
+)
+
+missing_terraform_provider(
+    name = "random_without_archive",
+    source = "registry.terraform.io/hashicorp/random",
+    version = "3.7.2",
+)
+
+terraform_library(
+    name = "missing_provider",
+    srcs = ["missing_provider/main.tf"],
+    providers = [
+        ":random_without_archive",
+        "@dx_terraform_providers//:null",
+    ],
+    tags = ["manual"],
+)
+
+platform_settings(
+    name = "platform_settings",
+    names = ["windows_arm64"],
+)
+
+# Why: hashicorp/null has no archive for Windows arm64, so its types are not checked there.
+terraform_library(
     name = "provider_type_dirty",
     srcs = ["provider_type_dirty/main.tf"],
     providers = ["@dx_terraform_providers//:null"],
     tags = ["manual"],
+    target_compatible_with = except_on([":windows_arm64"]),
 )
 
 terraform_library(
@@ -111,19 +140,17 @@ dx_typecheck_error_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
+        "format": ["terraform"],
         "lint": [
             "terraform",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["terraform"],
     },
     owner = "conformance",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

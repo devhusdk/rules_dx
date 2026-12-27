@@ -316,10 +316,19 @@ pub fn scrubbed(bytes: &[u8], patterns: &[String]) -> Vec<u8> {
 #[inline]
 #[must_use]
 pub fn sorted_json(bytes: &[u8]) -> Vec<u8> {
-    serde_json::from_slice::<Value>(bytes)
-        .ok()
-        .and_then(|value| serde_json::to_vec(&sorted_value(value)).ok())
-        .unwrap_or_else(|| bytes.to_vec())
+    let documents: Result<Vec<Value>, _> = serde_json::Deserializer::from_slice(bytes)
+        .into_iter::<Value>()
+        .map(|document| document.map(sorted_value))
+        .collect();
+    match documents.as_deref() {
+        Err(_) | Ok([]) => bytes.to_vec(),
+        Ok([document]) => document.to_string().into_bytes(),
+        Ok(documents) => {
+            let mut lines: Vec<String> = documents.iter().map(Value::to_string).collect();
+            lines.sort_unstable();
+            lines.join("\n").into_bytes()
+        }
+    }
 }
 
 fn sorted_value(value: Value) -> Value {

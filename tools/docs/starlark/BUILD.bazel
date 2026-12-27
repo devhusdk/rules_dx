@@ -1,6 +1,6 @@
 load("@dx_crates//starlark_api:data.bzl", "all_crate_deps")
-load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library", "toml_library")
+load("@rules_dx//rust:proto.bzl", "rust_proto_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -12,7 +12,7 @@ exports_files([
     "upstream-notes.json",
 ])
 
-rust_prost_library(
+rust_proto_library(
     name = "stardoc_output_rs",
     proto = "@bazel_tools//src/main/protobuf:stardoc_output_proto",
 )
@@ -67,13 +67,24 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    json_srcs = ["upstream-notes.json"],
-    markdown_srcs = ["common-attributes.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["upstream-notes.json"],
 )
 
-module_srcs(name = "module_srcs")
+markdown_library(
+    name = "markdown_files",
+    srcs = ["common-attributes.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

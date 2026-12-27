@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:nested_sources.bzl", "nested_sources")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 
@@ -6,7 +6,7 @@ nested_sources(
     name = "nested_sources",
     testonly = True,
     srcs = [
-        "//core/modules:lang_json",
+        "//core/modules:lang_json_files",
         "//core/quality:core_aspects.json",
         "//core/quality/configs/biome:config.json",
         "//core/quality/configs/eslint:config.mjs",
@@ -30,8 +30,8 @@ nested_bazel_test(
     deps = ["//tools/testing/nested:dx_nested_core"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

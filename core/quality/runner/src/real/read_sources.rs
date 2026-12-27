@@ -2,17 +2,21 @@ use super::python::{checks_notebook, is_notebook};
 use super::{RunnerError, execution};
 use crate::FileInput;
 use quality_manifest::kubernetes_preflight;
-use quality_preflight::{cloudformation_preflight, shell_preflight, sqlfluff_preflight};
+use quality_preflight::{
+    cloudformation_preflight, page_links, qml_script_preflight, shell_preflight, sqlfluff_preflight,
+};
 use std::path::Path;
 
 const READERS: &[&str] = &[
+    "biome",
     "buf",
     "cfn_lint",
     "cue",
+    "eslint",
     "helm",
     "kubeconform",
+    "lychee",
     "notebook_outputs",
-    "pkl",
     "ruff",
     "shellcheck",
     "shfmt",
@@ -44,6 +48,7 @@ pub(super) fn facts(
     tool_id: &str,
     files: Vec<String>,
     sources: &[FileInput],
+    subject: Option<&str>,
 ) -> Result<Facts, RunnerError> {
     let bytes_of = |path: &str| {
         sources
@@ -53,6 +58,19 @@ pub(super) fn facts(
             .ok_or_else(|| execution(tool_id, format!("plan did not read {path}")))
     };
     match tool_id {
+        "biome" | "eslint" => {
+            let mut scripts = Vec::with_capacity(files.len());
+            for file in files {
+                if qml_script_preflight::check_script(bytes_of(&file)?).is_none() {
+                    scripts.push(file);
+                }
+            }
+            Ok(Facts {
+                documents: Vec::new(),
+                spawns: !scripts.is_empty(),
+                files: scripts,
+            })
+        }
         "cfn_lint" => {
             let mut linted = Vec::with_capacity(files.len());
             for file in files {
@@ -69,7 +87,14 @@ pub(super) fn facts(
         "shellcheck" | "shfmt" => {
             let mut scripts = Vec::with_capacity(files.len());
             for file in files {
-                if shell_preflight::check_script(&file, bytes_of(&file)?).is_none() {
+                let bytes = bytes_of(&file)?;
+                let runs = if tool_id == "shfmt" {
+                    shell_preflight::check_format(&file, bytes, subject.unwrap_or_default())
+                        .is_empty()
+                } else {
+                    shell_preflight::check_script(&file, bytes).is_none()
+                };
+                if runs {
                     scripts.push(file);
                 }
             }
@@ -91,6 +116,20 @@ pub(super) fn facts(
                 spawns: !documents.is_empty(),
                 documents,
                 files,
+            })
+        }
+        "lychee" => {
+            let mut pages = Vec::new();
+            for file in files.iter().filter(|file| page_links::lists_links(file)) {
+                pages.push(page_links::page(
+                    file,
+                    &String::from_utf8_lossy(bytes_of(file)?),
+                ));
+            }
+            Ok(Facts {
+                documents: pages,
+                files,
+                spawns: true,
             })
         }
         "notebook_outputs" | "ruff" | "ty" => {

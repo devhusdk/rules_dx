@@ -18,7 +18,11 @@
 				"tag": "lock",
 				"hub": "gems",
 				"resolver": "@rules_dx//ruby/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["Gemfile", "gems.rb"],
+					"tool": "@rules_dx//ruby/private/tools/import"
+				}
 			}
 		]
 	},
@@ -50,8 +54,7 @@
 	],
 	"quality": {
 		"bzl": "ruby/private/quality:ruby.bzl",
-		"file_extensions": [".rb", ".rbs"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".rb", ".rbs"]
 	},
 	"docs": {
 		"bzl": "tools/docs/ruby:aspect.bzl"

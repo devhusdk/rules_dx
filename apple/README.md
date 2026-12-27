@@ -63,7 +63,14 @@ To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-ty
 Each app also declares its checks as targets: `<name>.format`, `<name>.lint` and
 `<name>.typecheck`. An `apple_ios_app_test` with `srcs` declares them as
 `<name>_sources.format`, `<name>_sources.lint` and `<name>_sources.typecheck`.
-`dx lint //...` runs them too, unless you tag the test `manual`.
+An `apple_ios_xcframework` with `hdrs` declares them as `<name>_headers.format`,
+`<name>_headers.lint` and `<name>_headers.typecheck`.
+`dx lint //...` runs them too, unless you tag the target `manual`.
+
+The checks run on a Mac only. The sources of `entry` belong to the library you name there, so
+its own checks cover them and the app does not check them again. If that library builds only for
+iOS, give it `target_compatible_with = ["@platforms//os:ios"]`. The checks of a
+`swift_library` or `cc_objc_library` with that line build for the iOS simulator.
 
 These names are reserved. If your `BUILD` file already has a target with one of
 them, Bazel stops with an error that the name is already used. Rename your
@@ -249,41 +256,28 @@ keychain, even when `signing_certificate_name` is set. The build fails
 when the profile has expired, does not cover `bundle_id`, or does not
 allow an entitlement.
 
-#### Simulator operations
+#### Run on a simulator
 
-Boot, install, and launch are launchers: targets that do their work
-only when you `bazel run` them.
-
-```python
-load(
-    "@rules_dx//apple:defs.bzl",
-    "apple_simulator_boot",
-    "apple_simulator_install",
-    "apple_simulator_launch",
-)
-
-apple_simulator_boot(name = "boot", simulator = "iPhone 16")
-
-apple_simulator_install(name = "install", app = ":ledger_app", simulator = "iPhone 16")
-
-apple_simulator_launch(name = "launch", bundle_id = "com.example.ledger", simulator = "iPhone 16")
-```
+Install the app on a simulator and open it:
 
 ```sh
-bazel run //:boot
-bazel run //:install
-bazel run //:launch
+dx run //:ledger_app
 ```
 
-`simulator` is an available simulator's name or UDID. A non-empty
-`DX_SIMCTL_DEVICE` in the environment replaces it. Each launcher
-exits with:
+dx uses the simulator that is running. If none is, it starts an iPhone with
+the newest iOS you have. To pick one, pass its name or UDID:
 
-- `0` when `xcrun simctl` succeeds;
-- `2` when no available simulator matches, a name matches several, or
-  an input is missing;
-- `127` when the selected Xcode or `xcrun` is missing;
-- `simctl`'s own code when it fails.
+```sh
+dx run //:ledger_app -- --device "iPhone 16"
+```
+
+- `--log` follows the app's log until you press Ctrl-C.
+- `--no-install` opens the copy that is already on the simulator.
+- `--no-open` installs the app and does not open it.
+- Arguments after a second `--` go to the app itself.
+
+See [Run a phone app](../docs/cli/commands/run.md#run-a-phone-app) for the
+exit codes.
 
 #### Export a signed IPA
 

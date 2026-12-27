@@ -1,5 +1,6 @@
 """Covers the runfiles fallback that keeps the pinned wheels importable."""
 
+import json
 import os
 import pathlib
 import sys
@@ -9,7 +10,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
 import pytest
 from link_directory import link_directory
-from tool_bootstrap import import_tool, site_packages
+from tool_bootstrap import import_module, site_packages
 
 PROBE = "dx_bootstrap_probe"
 
@@ -140,13 +141,13 @@ class TestSitePackages(TestBootstrap):
         assert site_packages() == [nested]
 
 
-class TestImportTool(TestBootstrap):
+class TestImportModule(TestBootstrap):
     """Checks when the fallback runs and what it leaves behind."""
 
     def test_importable_module_leaves_the_import_path_alone(self) -> None:
         """The fallback only pays for itself when the graph is missing."""
         before = list(sys.path)
-        assert import_tool("json", "dumps") is __import__("json").dumps
+        assert import_module("json") is json
         assert sys.path == before
 
     def test_missing_graph_is_retried_through_the_manifest(self) -> None:
@@ -154,10 +155,10 @@ class TestImportTool(TestBootstrap):
         site = self.site_packages_dir()
         (site / (PROBE + ".py")).write_text("VALUE = 'wired'\n", encoding="utf-8")
         self.manifest([f"wheels/probe {site}/{PROBE}.py"])
-        assert import_tool(PROBE, "VALUE") == "wired"
+        assert import_module(PROBE).VALUE == "wired"
         assert sys.path[0] == str(site)
 
     def test_missing_graph_without_a_manifest_still_raises(self) -> None:
         """Nothing to wire in means the original error stands."""
         with pytest.raises(ModuleNotFoundError):
-            import_tool(PROBE, "VALUE")
+            import_module(PROBE)

@@ -507,7 +507,7 @@ const RUNS: &[Run] = &[
     },
     Run {
         tool: "eslint",
-        parse: Parse::Stdout(parse_eslint),
+        parse: Parse::Stdout(|stdout, code, files| parse_eslint(stdout, code, files, None)),
         code: 1,
         files: &["/s/a.js"],
         stdout: r#"[{"filePath":"/s/a.js","messages":[{"ruleId":"no-undef","severity":2,"message":"m","line":1,"column":17,"endLine":1,"endColumn":27}]}]"#,

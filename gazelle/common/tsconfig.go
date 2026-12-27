@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +15,12 @@ import (
 	"github.com/tailscale/hujson"
 )
 
-const tsPathsKey = "_dx_tsconfig"
+const (
+	tsConfigName = "tsconfig.json"
+	tsPathsKey   = "_dx_tsconfig"
+
+	astroClientTypes = "astro/client"
+)
 
 type TSPaths struct {
 	Config  string
@@ -23,6 +29,8 @@ type TSPaths struct {
 	exact   map[string][]string
 	wild    []tsPattern
 	missing []string
+	types   []string
+	astro   bool
 }
 
 type tsPattern struct {
@@ -70,6 +78,32 @@ type tsRawOptions struct {
 	paths    map[string][]string
 	pathsDir string
 	missing  []string
+	modes    tsModes
+	types    []string
+	astro    bool
+}
+
+type tsModes struct {
+	isolatedDeclarations *bool
+	jsx                  *string
+}
+
+type TSModes struct {
+	IsolatedDeclarations bool
+	PreserveJSX          bool
+}
+
+func NearestTSModes(c *config.Config, rel string) (TSModes, error) {
+	dir, ok := NearestDir(c, rel, tsConfigName)
+	if !ok {
+		return TSModes{}, nil
+	}
+	raw, err := loadTSConfig(c, filepath.Join(c.RepoRoot, filepath.FromSlash(dir), tsConfigName), map[string]bool{})
+	if err != nil {
+		return TSModes{}, fmt.Errorf("tsconfig: //%s: %w", path.Join(dir, tsConfigName), err)
+	}
+	isolated, jsx := raw.modes.isolatedDeclarations, raw.modes.jsx
+	return TSModes{IsolatedDeclarations: isolated != nil && *isolated, PreserveJSX: jsx != nil && strings.EqualFold(*jsx, "preserve")}, nil
 }
 
 func (o *tsRawOptions) merge(from tsRawOptions) {
@@ -80,12 +114,18 @@ func (o *tsRawOptions) merge(from tsRawOptions) {
 		o.hasPaths, o.paths, o.pathsDir, o.missing = true, from.paths, from.pathsDir, nil
 	}
 	o.missing = append(o.missing, from.missing...)
+	if from.types != nil {
+		o.types = from.types
+	}
+	o.astro = o.astro || from.astro
+	o.modes.isolatedDeclarations = cmp.Or(from.modes.isolatedDeclarations, o.modes.isolatedDeclarations)
+	o.modes.jsx = cmp.Or(from.modes.jsx, o.modes.jsx)
 }
 
 func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
 	dir := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
 	var file string
-	for _, name := range []string{"tsconfig.json", "jsconfig.json"} {
+	for _, name := range []string{tsConfigName, "jsconfig.json"} {
 		if IsFile(c, path.Join(rel, name)) {
 			file = filepath.Join(dir, name)
 			break
@@ -106,6 +146,9 @@ type tsConfigFile struct {
 	extends []string
 	baseURL *string
 	paths   map[string][]string
+	modes   tsModes
+	types   []string
+	astro   bool
 }
 
 func readTSConfig(c *config.Config, file string) (tsConfigFile, error) {
@@ -127,15 +170,21 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 	}
 	var doc struct {
 		Extends         json.RawMessage `json:"extends"`
+		Include         []string        `json:"include"`
+		Files           []string        `json:"files"`
 		CompilerOptions struct {
-			BaseURL *string             `json:"baseUrl"`
-			Paths   map[string][]string `json:"paths"`
+			BaseURL              *string             `json:"baseUrl"`
+			Paths                map[string][]string `json:"paths"`
+			IsolatedDeclarations *bool               `json:"isolatedDeclarations"`
+			JSX                  *string             `json:"jsx"`
+			Types                []string            `json:"types"`
 		} `json:"compilerOptions"`
 	}
 	if unmarshalErr := UnmarshalJSONC(data, &doc); unmarshalErr != nil {
 		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), unmarshalErr)
 	}
-	out := tsConfigFile{baseURL: doc.CompilerOptions.BaseURL, paths: doc.CompilerOptions.Paths}
+	options := doc.CompilerOptions
+	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX}, types: options.Types}
 	if len(doc.Extends) > 0 && string(doc.Extends) != "null" {
 		var one string
 		if unmarshalErr := json.Unmarshal(doc.Extends, &one); unmarshalErr == nil {
@@ -144,6 +193,10 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 			return tsConfigFile{}, fmt.Errorf("%s: extends must be a string or an array of strings", relDisplay(repoRoot, file))
 		}
 	}
+	out.astro = slices.ContainsFunc(out.extends, func(ext string) bool { return strings.HasPrefix(ext, "astro/tsconfigs/") }) ||
+		slices.ContainsFunc(slices.Concat(doc.Include, doc.Files), func(entry string) bool {
+			return slices.Contains(strings.Split(entry, "/"), ".astro")
+		})
 	return out, nil
 }
 
@@ -180,7 +233,7 @@ func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOp
 		}
 		out.merge(opts)
 	}
-	var own tsRawOptions
+	own := tsRawOptions{modes: doc.modes, types: doc.types, astro: doc.astro}
 	if doc.baseURL != nil {
 		own.hasBase, own.base, own.baseDir = true, *doc.baseURL, dir
 	}
@@ -206,7 +259,7 @@ func ungeneratedConfig(c *config.Config, dir, ext string) (tsRawOptions, bool, e
 	}
 	out := tsRawOptions{missing: []string{relDisplay(c.RepoRoot, file)}}
 	configDir, name := filepath.Split(file)
-	if filepath.Base(configDir) == ".svelte-kit" && name == "tsconfig.json" {
+	if filepath.Base(configDir) == ".svelte-kit" && name == tsConfigName {
 		out.hasPaths, out.pathsDir = true, configDir
 		out.paths = map[string][]string{"$lib": {"../src/lib"}, "$lib/*": {"../src/lib/*"}}
 	}
@@ -264,7 +317,7 @@ func existingConfigFile(base string) (string, bool, error) {
 	if !strings.HasSuffix(base, ".json") {
 		candidates = append(candidates, base+".json")
 	}
-	for _, file := range append(candidates, filepath.Join(base, "tsconfig.json")) {
+	for _, file := range append(candidates, filepath.Join(base, tsConfigName)) {
 		exists, dir, err := statKind(file)
 		if err != nil {
 			return "", false, fmt.Errorf("could not read %s: %w", filepath.Base(file), pathCause(err))
@@ -303,7 +356,7 @@ func resolveTSPath(repoRoot, dir, leafDir, p string) (string, bool) {
 }
 
 func buildTSPaths(repoRoot, leafDir string, raw tsRawOptions, display string) *TSPaths {
-	out := &TSPaths{Config: strings.TrimPrefix(display, "//"), exact: map[string][]string{}, missing: raw.missing}
+	out := &TSPaths{Config: strings.TrimPrefix(display, "//"), exact: map[string][]string{}, missing: raw.missing, types: raw.types, astro: raw.astro}
 	pathsDir := raw.pathsDir
 	if raw.hasBase {
 		if base, ok := resolveTSPath(repoRoot, raw.baseDir, leafDir, raw.base); ok {
@@ -384,6 +437,24 @@ func (t *TSPaths) Candidates(spec string) []string {
 		out = append(out, r)
 	}
 	return out
+}
+
+func (t *TSPaths) typeNames() []string {
+	if t == nil {
+		return nil
+	}
+	return t.types
+}
+
+func AmbientTSTypes(c *config.Config) []string {
+	t := tsPathsFor(c)
+	if t == nil || !t.astro || slices.Contains(t.types, astroClientTypes) {
+		return nil
+	}
+	if labels, _ := ExternalLabels(c, "npm", astroClientTypes); len(labels) == 0 {
+		return nil
+	}
+	return append(slices.Clone(t.types), astroClientTypes)
 }
 
 func (t *TSPaths) missingHint() string {

@@ -5,47 +5,153 @@ The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html)
 
 ## Dependencies
 
-### CMake dependencies
+### Packages
 
-`cmake_library` from `@rules_dx//cmake:defs.bzl` only formats and lints CMake
-files. It never builds them.
-
-To build a CMake project, use the `cmake` rule from rules_foreign_cc. Add
-`rules_foreign_cc` as a `bazel_dep` and pin cmake and ninja in your
-`MODULE.bazel`. `tools.explicit()` turns off the fallback to a cmake
-installed on the host:
+Look for a library in the [Bazel Central Registry](https://registry.bazel.build),
+Bazel's public index of ready-made modules. Add it to `MODULE.bazel`:
 
 ```starlark
-tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools")
-tools.explicit()
-tools.cmake(mode = "binary", version = "4.0.7")
-tools.ninja(mode = "binary", version = "1.13.2")
+bazel_dep(name = "fmt", version = "11.0.2")
 ```
 
-Then build the project and link it like any other library. `lib_source` is a
-filegroup with the project's sources:
+Then list it in `deps`. dx does not add these labels for you. The page of the
+module in the registry links to its targets:
+
+```starlark
+cc_binary(
+    name = "app",
+    srcs = ["main.cpp"],
+    deps = ["@fmt//:fmt"],
+)
+```
+
+If you come from Conan or vcpkg, `dx init --apply` adds your packages to
+`MODULE.bazel`, see
+[Conan and vcpkg packages](../docs/cli/commands/init.md#conan-and-vcpkg-packages).
+
+### CMake and Make projects
+
+If the registry does not have a library, let `cmake_library` build it from its
+own CMake files. You don't install or pin CMake or Ninja, rules_dx brings both.
+
+Download the source in `MODULE.bazel`:
+
+```starlark
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "zlib",
+    build_file = "//third_party:zlib.BUILD.bazel",
+    sha256 = "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
+    strip_prefix = "zlib-1.4",
+    urls = ["https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz"],
+)
+```
+
+Give its files a name in `third_party/zlib.BUILD.bazel`:
+
+```starlark
+filegroup(
+    name = "all_srcs",
+    srcs = glob(["**"]),
+    visibility = ["//visibility:public"],
+)
+```
+
+Then build the project in `third_party/BUILD.bazel`:
+
+```starlark
+load("@rules_dx//cmake:defs.bzl", "cmake_library")
+
+cmake_library(
+    name = "zlib",
+    cache_entries = {
+        "ZLIB_BUILD_SHARED": "OFF",
+        "ZLIB_BUILD_TESTING": "OFF",
+    },
+    lib_source = "@zlib//:all_srcs",
+    out_static_libs = select({
+        "@platforms//os:windows": ["libzs.lib"],
+        "//conditions:default": ["libz.a"],
+    }),
+    visibility = ["//visibility:public"],
+)
+```
+
+Use it like any other library:
 
 ```starlark
 load("@rules_dx//cc:defs.bzl", "cc_binary")
-load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
-
-cmake(
-    name = "zlib_static",
-    generate_args = ["-GNinja"],
-    lib_source = "@zlib//:all_srcs",
-    out_static_libs = ["libz.a"],
-)
 
 cc_binary(
     name = "app",
     srcs = ["main.c"],
-    deps = [":zlib_static"],
+    deps = ["//third_party:zlib"],
 )
 ```
 
-This works on Linux x86_64 with LLVM or GCC, from Linux x86_64 to Linux arm64
-with LLVM, and on Windows x64 with MSVC through the Ninja generator. On Linux
-the host needs only `bash`.
+These attributes cover most projects:
+
+| Attribute                            | What you put in it                                                  |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| `lib_source`                         | The filegroup of the project's files.                               |
+| `cache_entries`                      | The project's options, as you pass them to CMake with `-D`.         |
+| `out_static_libs`, `out_shared_libs` | The names of the library files that the install step puts in `lib`. |
+| `out_interface_libs`                 | On Windows, the `.lib` file that belongs to a `.dll`.               |
+| `out_headers_only`                   | `True` for a library that is only headers.                          |
+| `deps`                               | Other libraries the project needs.                                  |
+| `srcs`                               | Your own CMake files that `dx format` and `dx lint` check.          |
+
+If the build fails, Bazel prints the end of the CMake log and the path of the
+whole log. If it says an output was not created, the library file has another
+name than the one you gave.
+
+`make_library` from `@rules_dx//make:defs.bzl` does the same for a project with
+a Makefile. It runs `make`, then `make install PREFIX=<output directory>`:
+
+```starlark
+load("@rules_dx//make:defs.bzl", "make_library")
+
+make_library(
+    name = "greet",
+    lib_source = "@greet//:all_srcs",
+    out_static_libs = ["libgreet.a"],
+)
+```
+
+`cmake_library` works on Linux, macOS and Windows, and from Linux x86_64 to
+Linux arm64. `make_library` works on Linux and macOS. Both need `bash`, which
+Git for Windows includes.
+
+## Protobuf and gRPC
+
+`dx generate` writes a `cc_proto_library` for each `protobuf_library` when
+`MODULE.bazel` has `bazel_dep(name = "rules_cc")`. For a service it also writes a
+`cc_grpc_library`, once you add `bazel_dep(name = "grpc")`.
+
+```starlark
+load("@rules_dx//cc:grpc.bzl", "cc_grpc_library")
+load("@rules_dx//cc:proto.bzl", "cc_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "greeter_proto",
+    srcs = ["greeter.proto"],
+)
+
+cc_proto_library(
+    name = "greeter_cc_proto",
+    proto = ":greeter_proto",
+)
+
+cc_grpc_library(
+    name = "greeter_cc_grpc",
+    cc_proto = ":greeter_cc_proto",
+    proto = ":greeter_proto",
+)
+```
+
+Include the stubs as `greeter.grpc.pb.h`, with the path that the `.proto` file is imported by.
 
 ## Quality
 
@@ -57,7 +163,10 @@ To run one check of one target, name both:
 dx lint //hello:hello
 ```
 
-Use `dx format` or `dx typecheck` for the other checks.
+Use `dx format` or `dx typecheck` for the other checks. `clang_format` formats,
+`clang_tidy` and `typos` lint, and `clang_syntax` typechecks: it reruns your compile
+commands without writing objects. On Objective-C, `clang_tidy` and `clang_syntax`
+run on macOS only.
 
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 
@@ -103,6 +212,37 @@ each language through `/clang:`. MSVC gets `/permissive-`, `/Wall` and
 `/external:W0`, `/external:anglebrackets` and `/external:env:INCLUDE`, with `/wd4514`, `/wd4668`, `/wd4710`, `/wd4711`, `/wd4820` and
 `/wd5045` switched off.
 
+## Shared libraries
+
+`cc_shared_library` links your libraries into one `.so`, `.dylib` or `.dll`:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
+
+cc_library(
+    name = "greet",
+    srcs = ["greet.cc"],
+    hdrs = ["greet.h"],
+)
+
+cc_shared_library(
+    name = "greet_shared",
+    deps = [":greet"],
+)
+
+cc_binary(
+    name = "app",
+    srcs = ["app.cc"],
+    dynamic_deps = [":greet_shared"],
+    deps = [":greet"],
+)
+```
+
+The program lists the library in `deps` for its headers and the shared library
+in `dynamic_deps` to link against it. `greet_shared` builds `libgreet_shared.so`
+on Linux, `libgreet_shared.dylib` on macOS and `greet_shared.dll` on Windows. Set
+`shared_lib_name` for another file name.
+
 ## Tests
 
 A `cc_test` that links GoogleTest and has no test case fails. A filter that
@@ -115,6 +255,58 @@ passes when it returns 0.
 GCC coverage runs on Linux x86_64 with the gcov that ships with the toolchain.
 It fails when gcov reports a version, stamp or profile mismatch, corrupt data
 or a missing notes file. MSVC builds get no coverage.
+
+## Debug symbols
+
+Ship a small binary and keep its debug symbols, so you can turn the addresses
+of a crash report into file names and lines. Every `cc_binary` has a
+`<name>.debug_symbols` target. Compile with `-g`, and keep Bazel from stripping
+the symbols:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "app",
+    srcs = ["app.cc"],
+    copts = ["-g"],
+    features = ["-strip_debug_symbols"],
+)
+```
+
+Build the symbols:
+
+```sh
+bazel build //pkg:app.debug_symbols
+```
+
+Bazel prints the path of each file. The platform you build for decides which
+files you get:
+
+| Platform | Binary          | Debug symbols | Manifest                                                           |
+| -------- | --------------- | ------------- | ------------------------------------------------------------------ |
+| Linux    | `app`, stripped | `app.debug`   | `app.symbols.json`: build ID, `llvm-objcopy` version               |
+| macOS    | `app`           | `app.dSYM`    | `app.dsym.json`: UUID, DWARF path, `dsymutil` version              |
+| Windows  | `app.exe`       | `app.pdb`     | `app.pdb.json`: GUID, age, PDB name, CodeView path, linker version |
+
+Each manifest also holds the architecture and the sha256 of the binary. Ship
+this binary, and store the other two files.
+
+To build one part, use `--output_groups=binary` or `--output_groups=symbols`.
+
+The build fails when the binary has no debug symbols, or when the symbols belong
+to another binary. A build of `//...` skips the target.
+Turn the target off with the tag `no-debug_symbols`.
+
+Look up an address with `llvm-symbolizer`:
+
+```sh
+llvm-symbolizer --obj=app.debug 0x401136
+llvm-symbolizer --obj=app.dSYM/Contents/Resources/DWARF/app 0x100003f40
+llvm-symbolizer --obj=app.exe --pdb=app.pdb --relative-address 0x1000
+```
+
+The lines are for Linux, macOS and Windows, in that order.
 
 ## Bench and fuzz
 
@@ -139,16 +331,19 @@ unit the benchmark reports.
 
 ## API docs
 
-`dx docs` documents the public `hdrs` of each `cc_library` with the pinned
-Doxygen. You need no setup. To set the package name, declare a shard:
+`dx docs` documents the public `hdrs` of each `cc_library` and
+`cc_objc_library` with the pinned Doxygen. You need no setup. To build the
+docs of one library, run
+`bazel build //path:lib.docs`. To set the package name of a
+`cc_library`, set `docs_package`:
 
 ```starlark
-load("@rules_dx//cc:defs.bzl", "cc_doc_shard")
+load("@rules_dx//cc:defs.bzl", "cc_library")
 
-cc_doc_shard(
-    name = "docs",
-    lib = ":lib",
-    package = "mylib",
+cc_library(
+    name = "lib",
+    hdrs = ["lib.h"],
+    docs_package = "mylib",
 )
 ```
 

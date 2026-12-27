@@ -2,8 +2,6 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 cc_binary(
     name = "with_args",
     testonly = True,

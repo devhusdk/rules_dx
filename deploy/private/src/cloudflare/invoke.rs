@@ -41,9 +41,22 @@ pub(crate) fn cloudflare_pages_main(env: &Env, launch: &PagesLaunch<'_>, argv: &
 
 fn pages_site(
     launch: &PagesLaunch<'_>,
+    args: &[String],
+    vars: &dyn Fn(&str) -> Option<OsString>,
     resolve: &dyn Fn(&str) -> io::Result<PathBuf>,
 ) -> io::Result<PathBuf> {
-    resolve(launch.site_rloc)
+    match (launch.site_rloc, args) {
+        ("", [folder]) if !folder.is_empty() && !folder.starts_with('-') => {
+            Ok(dx_host_env::caller_dir(vars).join(folder))
+        }
+        ("", _) => Err(io::Error::other(
+            "this deploy target sets no site, so it takes one argument, the folder to publish: dx deploy <target> -- <folder>",
+        )),
+        (rloc, []) => resolve(rloc),
+        _ => Err(io::Error::other(
+            "this deploy target takes no arguments; the site, project and branch are pinned at analysis time",
+        )),
+    }
 }
 
 pub(super) fn pages_main_with(
@@ -55,13 +68,10 @@ pub(super) fn pages_main_with(
     err: &mut dyn io::Write,
 ) -> i32 {
     let name = launch.deploy_name;
-    if argv.len() > 1 {
-        return pages_fail(
-            err,
-            name,
-            "this deploy target takes no arguments; the site, project and branch are pinned at analysis time",
-        );
-    }
+    let site = match pages_site(launch, argv.get(1..).unwrap_or_default(), vars, resolve) {
+        Ok(site) => site,
+        Err(error) => return pages_fail(err, name, &error.to_string()),
+    };
     let text = |key: &str| {
         let value = vars(key)?;
         value.into_string().ok()
@@ -74,16 +84,12 @@ pub(super) fn pages_main_with(
             return 1;
         }
     } else {
-        let site = match pages_site(launch, resolve) {
-            Ok(site) => site,
-            Err(error) => return pages_fail(err, name, &error.to_string()),
-        };
         let account_id = text("CLOUDFLARE_ACCOUNT_ID");
         return pages_check_run(launch, &site, account_id.as_deref(), &build_mode, out, err);
     }
-    let (site, wrangler) = match (pages_site(launch, resolve), resolve(launch.wrangler_rloc)) {
-        (Ok(site), Ok(wrangler)) => (site, wrangler),
-        (Err(error), _) | (_, Err(error)) => return pages_fail(err, name, &error.to_string()),
+    let wrangler = match resolve(launch.wrangler_rloc) {
+        Ok(wrangler) => wrangler,
+        Err(error) => return pages_fail(err, name, &error.to_string()),
     };
     let mut passthrough: Vec<(String, String)> = PASSTHROUGH_ENV
         .iter()

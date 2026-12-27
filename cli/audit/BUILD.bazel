@@ -1,5 +1,5 @@
 load("@dx_crates//dx_audit:data.bzl", "all_crate_deps")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -36,7 +36,6 @@ rust_library(
         "src/locks_licenses.rs",
         "src/locks_maven.rs",
         "src/locks_opam.rs",
-        "src/locks_paket.rs",
         "src/locks_pnpm.rs",
         "src/locks_pub.rs",
         "src/locks_ruby.rs",
@@ -123,7 +122,6 @@ rust_test(
         "src/locks_licenses.rs",
         "src/locks_maven.rs",
         "src/locks_opam.rs",
-        "src/locks_paket.rs",
         "src/locks_pnpm.rs",
         "src/locks_pub.rs",
         "src/locks_ruby.rs",
@@ -176,8 +174,6 @@ rust_test(
         "//d/tests/fixtures/dub:dub.selections.json",
         "//dart/private/deps:pubspec.lock",
         "//deploy/private/sbom_demo:go.mod",
-        "//dotnet/private/deps:paket.lock",
-        "//haskell/tests/fixtures/stack:stack.yaml.lock",
         "//javascript/tests/fixtures/node_app:pnpm-lock.yaml",
         "//julia/tests/fixtures/julia_app/third_party:Manifest.toml",
         "//ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked",
@@ -196,10 +192,8 @@ rust_test(
         "JULIA_MANIFEST": "$(rootpath //julia/tests/fixtures/julia_app/third_party:Manifest.toml)",
         "OPAM_LOCKED": "$(rootpath //ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked)",
         "PACKAGE_RESOLVED": "$(rootpath //swift/tests/fixtures/swift_app:Package.resolved)",
-        "PAKET_LOCK": "$(rootpath //dotnet/private/deps:paket.lock)",
         "PNPM_LOCK": "$(rootpath //javascript/tests/fixtures/node_app:pnpm-lock.yaml)",
         "PUBSPEC_LOCK": "$(rootpath //dart/private/deps:pubspec.lock)",
-        "STACK_LOCK": "$(rootpath //haskell/tests/fixtures/stack:stack.yaml.lock)",
         "UV_LOCK": "$(rootpath //python/tests/fixtures/hello:uv.lock)",
     },
     visibility = VIS_CLI + [
@@ -240,15 +234,18 @@ rust_binary(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
         "Cargo.toml",
         "base/licenses.toml",
         "base/security.toml",
     ],
 )
-
-module_srcs(name = "module_srcs")

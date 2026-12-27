@@ -105,7 +105,7 @@ kotlin_library(
 			"Extra.kt": "package demo.extra\n\nclass Extra\n",
 		},
 		Resolved: build,
-		Notices:  []string{`kotlin: //pkg/demo:ui: unresolved import "nowhere.Gone"; no maven_install.json is in scope; for a package from libs.versions.toml, declare maven_install.json in MODULE.bazel with a from_toml tag of @rules_dx//java:extensions.bzl, and run dx generate --apply; add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import kotlin nowhere.Gone" to pkg/demo/BUILD.bazel`},
+		Notices:  []string{`kotlin: //pkg/demo:ui: unresolved import "nowhere.Gone"; no maven_install.json is in scope; for a package from gradle/libs.versions.toml, declare maven_install.json in MODULE.bazel with a from_toml tag of @rules_dx//java:extensions.bzl, and run dx generate --apply; add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import kotlin nowhere.Gone" to pkg/demo/BUILD.bazel`},
 	})
 }
 
@@ -350,7 +350,7 @@ func TestOnlyAnAttributeTheCompileReadsReplacesADep(t *testing.T) {
 		{name: "kotlin", provided: "kt", attr: "srcs", ext: "kt", core: "package demo.core\n\nclass Core\n", app: "package demo.ui\n\nimport demo.core.Core\n\nclass App(val core: Core)\n", compiled: []string{"associates"}},
 		{name: "scala", provided: "scala", attr: "srcs", ext: "scala", core: "package demo.core\n\nclass Core\n", app: "package demo.ui\n\nimport demo.core.Core\n\nclass App(core: Core)\n"},
 		{name: "swift", provided: "swift", attr: "srcs", ext: "swift", core: "public struct Core {}\n", app: "import Core\n\nlet core = Core()\n", compiled: []string{"private_deps"}},
-		{name: "haskell", provided: "hs", attr: "srcs", ext: "hs", core: "module Core where\n", app: "module App where\n\nimport Core\n", implicit: "@dx_haskell_toolchains//lib:base", compiled: []string{"exports", "narrowed_deps"}},
+		{name: "haskell", provided: "hs", attr: "srcs", ext: "hs", core: "module Core where\n", app: "module App where\n\nimport Core\n", implicit: "@rules_dx//haskell/lib:base", compiled: []string{"exports", "narrowed_deps"}},
 		{name: "cc", provided: "h", attr: "hdrs", ext: "cc", core: "int core();\n", app: "#include \"Core.h\"\n", compiled: []string{"implementation_deps"}},
 	} {
 		deps := func(items ...string) string {

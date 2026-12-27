@@ -1,22 +1,17 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_dx//asciidoc:defs.bzl", "asciidoc_library")
+load("@rules_dx//core:defs.bzl", "html_library", "markdown_library", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//rst:defs.bzl", "rst_library")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
 load("//core/quality:tools.bzl", "TOOLS")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test", "testdata_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//visibility:private",
-    ],
-)
 
 LOCK_SETS = {"DX_GENERATE_LOCK_SETS": json.encode([
     {
@@ -63,11 +58,15 @@ go_library(
     name = "ownership",
     srcs = [
         "doc.go",
+        "file_groups.go",
         "lang.go",
         "leftovers.go",
         "links.go",
         "lockcheck.go",
+        "markup_links.go",
+        "references.go",
         "schemas.go",
+        "terraform.go",
     ],
     embedsrcs = [
         ":shells",
@@ -80,7 +79,11 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/treesitter",
         "@com_github_bazelbuild_buildtools//build",
+        "@com_github_odvcencio_gotreesitter//:gotreesitter",
+        "@com_github_odvcencio_gotreesitter//grammars/hcl",
+        "@com_github_odvcencio_gotreesitter//grammars/pkl",
         "@com_github_pelletier_go_toml_v2//:go-toml",
         "@com_github_yuin_goldmark//ast",
         "@com_github_yuin_goldmark//parser",
@@ -88,8 +91,6 @@ go_library(
         "@com_github_yuin_goldmark//util",
         "@gazelle//config",
         "@gazelle//language",
-        "@gazelle//repo",
-        "@gazelle//resolve",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
         "@in_yaml_go_yaml_v3//:yaml",
@@ -100,12 +101,19 @@ go_library(
 language_generation_test(
     name = "generation_test",
     broken = [
+        "testdata/html_links/configured/index.html",
+        "testdata/html_links/no_root/index.html",
+        "testdata/html_links/site/guide/index.html",
+        "testdata/html_links/site/index.html",
         "testdata/linked_files/README.md",
         "testdata/linked_files/docs/guide.md",
         "testdata/linked_files/stale/README.md",
+        "testdata/markup_links/docs/guide.adoc",
+        "testdata/markup_links/docs/index.rst",
     ],
     by_content = {
         "html_template": [
+            "testdata/html_links/no_root/mail.html",
             "testdata/web_files/became_page/mail.html",
             "testdata/web_files/became_template/index.html",
             "testdata/web_files/plain/legacy.html",
@@ -118,12 +126,39 @@ language_generation_test(
         "testdata/leftover_files/app/one.schema.json",
         "testdata/leftover_files/app/shared/s.json",
         "testdata/leftover_files/app/sub/two.schema.json",
+        "testdata/schema_groups/common/name.json",
+        "testdata/schema_groups/schemas/config.json",
+        "testdata/schema_groups/schemas/local.json",
+        "testdata/schema_groups/taken/s.json",
     ],
 )
 
-real_source_target(
-    name = "linked_files_pages",
-    markdown_srcs = [
+asciidoc_library(
+    name = "linked_asciidoc_pages",
+    srcs = ["testdata/markup_links/docs/guide.adoc"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+html_library(
+    name = "linked_html_pages",
+    srcs = [
+        "testdata/html_links/configured/index.html",
+        "testdata/html_links/no_root/index.html",
+        "testdata/html_links/site/guide/index.html",
+        "testdata/html_links/site/index.html",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+markdown_library(
+    name = "linked_markdown_pages",
+    srcs = [
         "testdata/linked_files/README.md",
         "testdata/linked_files/docs/guide.md",
         "testdata/linked_files/stale/README.md",
@@ -132,6 +167,21 @@ real_source_target(
         "negative-fixture",
         "no-lint",
     ],
+)
+
+rst_library(
+    name = "linked_rst_pages",
+    srcs = ["testdata/markup_links/docs/index.rst"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+    ],
+)
+
+javascript_library(
+    name = "listed_script",
+    srcs = ["testdata/web_files/listed/app.js"],
 )
 
 second_run_test(
@@ -173,9 +223,11 @@ go_test(
     name = "ownership_test",
     size = "small",
     srcs = [
+        "file_groups_test.go",
         "lang_symlink_test.go",
         "lang_test.go",
         "links_test.go",
+        "markup_links_test.go",
         "schemas_test.go",
     ],
     data = ["schema_testdata/cases.json"],
@@ -184,72 +236,13 @@ go_test(
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
         "@gazelle//merger",
+        "@gazelle//resolve",
     ],
 )
 
 module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    css_srcs = [
-        "testdata/web_files/listed/app.css",
-        "testdata/web_files/listed/free.css",
-        "testdata/web_files/listed/theme.css",
-        "testdata/web_files/plain/site.css",
-        "testdata/web_files_in_corpus/site/site.css",
-    ],
-    graphql_srcs = [
-        "testdata/web_files/listed/app.graphql",
-        "testdata/web_files/plain/schema.graphql",
-        "testdata/web_files/plain/sub/hello.gql",
-    ],
-    html_srcs = [
-        "testdata/by_name/leftovers_alone/index.html",
-        "testdata/leftover_owners/checked/index.html",
-        "testdata/leftover_owners/published/index.html",
-        "testdata/web_files/became_page/index.html",
-        "testdata/web_files/listed/index.html",
-        "testdata/web_files/listed/footer.html",
-        "testdata/web_files/listed/page.html",
-        "testdata/web_files/plain/about.htm",
-        "testdata/web_files/plain/index.html",
-        "testdata/web_files_in_corpus/site/index.html",
-    ],
-    html_template_srcs = [
-        "testdata/by_name/core_sources/page.html.j2",
-        "testdata/web_files/became_page/mail.html",
-        "testdata/web_files/became_template/index.html",
-        "testdata/web_files/plain/legacy.html",
-        "testdata/web_files/plain/list.htm",
-        "testdata/web_files/plain/mail.html",
-    ],
-    javascript_srcs = ["testdata/web_files/listed/app.js"],
-    json5_srcs = [
-        "testdata/web_files/listed/app.json5",
-        "testdata/web_files/plain/app.json5",
-    ],
-    markdown_srcs = [
-        "testdata/leftover_files/app/README.md",
-        "testdata/leftover_files/app/ignored/a.md",
-        "testdata/leftover_files/app/inner/inner.md",
-        "testdata/leftover_files/app/sub/deep/notes.md",
-        "testdata/leftover_owners/published/README.md",
-        "testdata/leftover_owners/taken/README.md",
-        "testdata/leftover_owners/theirs/README.md",
-        "testdata/corpus_off/notes.md",
-    ],
-    starlark_srcs = [
-        "testdata/families/nested_workspace/nested/MODULE.bazel",
-        "testdata/families/nested_workspace_listed/nested/MODULE.bazel",
-        "testdata/leftover_files/app/sub/defs.bzl",
-        "testdata/corpus_off/listed/defs.bzl",
-        "testdata/linked_files/nested/MODULE.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = [
-        "testdata/leftover_files/app/sub/conf.toml",
-        "testdata/corpus_off/sub/conf.toml",
-        "testdata/bound_configs/app/strict.toml",
-        "testdata/bound_configs/app/words.toml",
-    ],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,0 +1,72 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//ruby:defs.bzl", "ruby_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":driver.bzl", "ruby_driver")
+
+ruby_library(
+    name = "import_rb",
+    srcs = ["import.rb"],
+)
+
+ruby_driver(
+    name = "driver",
+    driver = "import.rb",
+)
+
+rust_library(
+    name = "ruby_import_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "ruby_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = [
+        "//cli/gemfile:dx_gemfile",
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+    ],
+)
+
+rust_binary(
+    name = "ruby_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ruby_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {"--ruby": ":driver"},
+    subcommand = "ruby_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    data = [":driver"],
+    env = {"DRIVER": "$(rootpath :driver)"},
+    tags = ["block-network"],
+    deps = [
+        ":ruby_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "driver.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

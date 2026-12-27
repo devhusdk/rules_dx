@@ -1,12 +1,8 @@
-# gazelle:ignore
-load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
 load("//core/tests:entry_point.bzl", "entry_point_test")
-load("//typescript:defs.bzl", "typescript_binary")
+load("//typescript:defs.bzl", "typescript_binary", "typescript_config")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 typescript_binary(
     name = "greeter",
@@ -30,7 +26,8 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["tsconfig.json"],
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

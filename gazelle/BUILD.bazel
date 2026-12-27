@@ -1,14 +1,8 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":generation.bzl", "gazelle_without_coverage")
 
-# gazelle:map_kind go_library go_library @rules_go//go:def.bzl
-# gazelle:map_kind go_test go_test @rules_go//go:def.bzl
-# gazelle:resolve_regexp go ^github\.com/bazelbuild/bazel-gazelle/(.+)$ @gazelle//$1
-# gazelle:resolve_regexp go ^github\.com/bazel-contrib/bazel-gazelle/(v2/.+)$ @gazelle//$1
-# gazelle:resolve go github.com/odvcencio/gotreesitter @com_github_odvcencio_gotreesitter//:gotreesitter
-# gazelle:resolve_regexp go ^github\.com/odvcencio/gotreesitter/(.+)$ @com_github_odvcencio_gotreesitter//$1
 # gazelle:exclude */testdata
 
 write_file(
@@ -28,14 +22,14 @@ gazelle_without_coverage(
     visibility = ["//gazelle:__subpackages__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "generation.bzl",
         "languages.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )
-
-module_srcs(name = "module_srcs")

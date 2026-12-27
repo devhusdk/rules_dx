@@ -112,6 +112,8 @@ pub struct ManifestPathTool {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestStage {
+    #[serde(default)]
+    pub check_only: Vec<String>,
     pub classes: Vec<String>,
     pub sources: Vec<String>,
     pub tool: String,
@@ -188,6 +190,7 @@ struct RequestPathTool {
 
 #[derive(serde::Serialize)]
 struct RequestStage<'a> {
+    check_only: &'a [String],
     classes: &'a [String],
     sources: &'a [String],
     tool: &'a str,
@@ -326,6 +329,7 @@ pub fn build_request(
             .stages
             .iter()
             .map(|stage| RequestStage {
+                check_only: &stage.check_only,
                 classes: &stage.classes,
                 sources: &stage.sources,
                 tool: &stage.tool,

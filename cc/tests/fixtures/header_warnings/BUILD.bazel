@@ -1,10 +1,7 @@
 load("//core:defs.bzl", "starlark_library")
 load(":defs.bzl", "header_warning_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 header_warning_tests(name = "header_warnings")
 
@@ -13,5 +10,21 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+    ],
+)
+
+filegroup(
+    name = "sources",
+    srcs = [
+        "own.cc",
+        "prefixed.cc",
+        "quoted.cc",
+        "warning.h",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
     ],
 )

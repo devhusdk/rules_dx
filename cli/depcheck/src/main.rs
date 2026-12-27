@@ -18,14 +18,6 @@ enum Command {
         lock: PathBuf,
     },
     Locks(Box<LockPaths>),
-    Usage {
-        #[arg(long, value_parser = dx_depcheck::language_named)]
-        ecosystem: Language,
-        #[arg(long)]
-        manifest: PathBuf,
-        #[arg(long)]
-        sources: PathBuf,
-    },
 }
 
 #[derive(Args)]
@@ -51,9 +43,9 @@ struct LockPaths {
     #[arg(long)]
     maven_lock: PathBuf,
     #[arg(long)]
-    paket_manifest: PathBuf,
+    nuget_manifest: PathBuf,
     #[arg(long)]
-    paket_lock: PathBuf,
+    nuget_lock: PathBuf,
     #[arg(long)]
     ruby_manifest: PathBuf,
     #[arg(long)]
@@ -101,17 +93,6 @@ where
             emit(&out, &err);
             result
         }
-        Command::Usage {
-            ecosystem,
-            manifest,
-            sources,
-        } => {
-            let mut out = String::new();
-            let mut err = String::new();
-            let result = dx_depcheck::cmd_usage(ecosystem, &manifest, &sources, &mut out, &mut err);
-            emit(&out, &err);
-            result
-        }
         Command::Locks(paths) => {
             let mut out = String::new();
             let mut err = String::new();
@@ -127,8 +108,8 @@ where
                     go_lock: &paths.go_lock,
                     maven_artifacts: &paths.maven_artifacts,
                     maven_lock: &paths.maven_lock,
-                    paket_manifest: &paths.paket_manifest,
-                    paket_lock: &paths.paket_lock,
+                    nuget_manifest: &paths.nuget_manifest,
+                    nuget_lock: &paths.nuget_lock,
                     ruby_manifest: &paths.ruby_manifest,
                     ruby_lock: &paths.ruby_lock,
                 },
@@ -264,8 +245,8 @@ mod tests {
             "go-lock",
             "maven-artifacts",
             "maven-lock",
-            "paket-manifest",
-            "paket-lock",
+            "nuget-manifest",
+            "nuget-lock",
             "ruby-manifest",
             "ruby-lock",
         ] {
@@ -273,22 +254,6 @@ mod tests {
             args.push(format!("/nonexistent/{name}"));
         }
         args
-    }
-
-    #[test]
-    fn usage_dispatch_reports_a_missing_manifest() {
-        let err = run_from([
-            "depcheck".to_owned(),
-            "usage".to_owned(),
-            "--ecosystem=rust".to_owned(),
-            format!(
-                "--manifest=/nonexistent/{}",
-                Ecosystem::Cargo.manifest_name()
-            ),
-            "--sources=/nonexistent/sources".to_owned(),
-        ])
-        .expect_err("missing manifest");
-        assert_eq!(err.kind(), ErrorKind::Usage);
     }
 
     #[test]

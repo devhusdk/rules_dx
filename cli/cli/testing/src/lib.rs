@@ -2,11 +2,10 @@ extern crate alloc;
 
 mod delivery_sink;
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use alloc::rc::Rc;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use core::cell::{Cell, RefCell};
-use core::fmt::Write as _;
 use core::marker::PhantomData;
 #[cfg(unix)]
 use core::time::Duration;
@@ -17,6 +16,7 @@ use dx_exec_quality_testing as quality;
 pub use dx_exec_quality_testing::{LAST_EVENT, failing_writes};
 #[cfg(unix)]
 use dx_os_sys::fd;
+use dx_path::pattern::pattern_covers;
 use dx_path::state;
 use dx_plan::args;
 use dx_plan::args::Invocation;
@@ -65,9 +65,8 @@ pub const RENDERED_E0308: &str =
 
 \u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror\u{1b}[0m\u{1b}[1m: aborting due to 1 previous error\u{1b}[0m
 ";
-pub const FORMAT_ASPECT: &str = "@@+dx_quality+dx_quality//:bundles.bzl%format";
-pub const LINT_ASPECT: &str = "@@+dx_quality+dx_quality//:bundles.bzl%lint";
-pub const TYPECHECK_ASPECT: &str = "@@+dx_quality+dx_quality//:bundles.bzl%typecheck";
+const CORPUS: &str = "//test:corpus";
+pub const CHECK_KINDS: [&str; 3] = ["format", "lint", "typecheck"];
 
 pub type SeenEnv = Rc<RefCell<Vec<Vec<(String, String)>>>>;
 
@@ -133,6 +132,7 @@ pub struct ScriptQuery {
     pub info_calls: RefCell<Vec<Vec<String>>>,
     pub output_base: PathBuf,
     pub outputs: RefCell<Vec<QueryResult>>,
+    pub repo_definitions: RefCell<BTreeMap<String, String>>,
     pub repo_mapping: RefCell<BTreeMap<String, String>>,
     pub rules: RefCell<Vec<u8>>,
     pub standing_inputs: RefCell<BTreeMap<String, Vec<String>>>,
@@ -212,19 +212,17 @@ impl ScriptQuery {
         );
     }
 
+    pub fn stand_checks(&self, owners: &[&str]) {
+        *self.rules.borrow_mut() = owners
+            .iter()
+            .flat_map(|owner| owner_rules(owner, &[], &CHECK_KINDS, false))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .into_bytes();
+    }
+
     pub fn stand_checked(&self, labels: &[&str]) {
-        *self.rules.borrow_mut() = serde_json::json!({
-            "type": "RULE",
-            "rule": {
-                "name": "//:checked_files",
-                "ruleClass": "starlark_library",
-                "attribute": [
-                    {"name": "srcs", "type": "LABEL_LIST", "stringListValue": labels},
-                ],
-            },
-        })
-        .to_string()
-        .into_bytes();
+        *self.rules.borrow_mut() = checked_files(labels);
     }
 
     pub fn stand_rules(&self, code: i32, rules: &[String]) {
@@ -242,19 +240,37 @@ impl ScriptQuery {
             .collect();
     }
 
-    pub fn stand_sources(&self, code: i32, labels: &[&str]) {
+    pub fn stand_repo_definition(&self, canonical: &str, attributes: &serde_json::Value) {
+        let definition = serde_json::json!({"canonicalName": canonical, "attribute": attributes});
+        let _previous = self
+            .repo_definitions
+            .borrow_mut()
+            .insert(format!("@@{canonical}"), definition.to_string());
+    }
+
+    pub fn stand_records(&self, code: i32, records: &[String]) {
         *self.standing_sources.borrow_mut() = Some(QueryResult {
             code: Some(code),
             stderr: Vec::new(),
-            stdout: labels
-                .iter()
-                .fold(String::new(), |mut out, label| {
-                    writeln!(out, "{label}").unwrap_or_default();
-                    out
-                })
-                .into_bytes(),
+            stdout: records.join("\n").into_bytes(),
         });
     }
+
+    pub fn stand_sources(&self, code: i32, labels: &[&str]) {
+        let records: Vec<String> = labels
+            .iter()
+            .map(|name| {
+                serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": name}}).to_string()
+            })
+            .collect();
+        self.stand_records(code, &records);
+    }
+}
+
+fn checked_files(labels: &[&str]) -> Vec<u8> {
+    owner_rules(CORPUS, labels, &CHECK_KINDS, false)
+        .join("\n")
+        .into_bytes()
 }
 
 impl QueryRunner for ScriptQuery {
@@ -351,21 +367,42 @@ impl QueryRunner for ScriptQuery {
             return Ok(outputs.remove(0));
         }
         if let Some(sources) = self.standing_sources.borrow().as_ref()
-            && argv.iter().any(|arg| arg == "--output=streamed_jsonproto")
-            && expression.starts_with("set(")
+            && let Some(scopes) = source_scopes(argv, &expression)
         {
-            let records = String::from_utf8_lossy(&sources.stdout)
+            let rules = self.rules.borrow();
+            let records = String::from_utf8_lossy(&rules)
                 .lines()
-                .map(|name| {
-                    serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": name}})
-                        .to_string()
-                })
+                .filter(|rule| in_scopes(rule, &scopes))
+                .chain(String::from_utf8_lossy(&sources.stdout).lines())
                 .collect::<Vec<_>>()
                 .join("\n");
             return Ok(QueryResult {
                 code: sources.code,
                 stderr: Vec::new(),
                 stdout: records.into_bytes(),
+            });
+        }
+        if argv.iter().any(|arg| arg == "dump_repo_mapping")
+            && (self.outputs.borrow().is_empty() || !self.repo_mapping.borrow().is_empty())
+        {
+            return Ok(QueryResult {
+                code: Some(0),
+                stderr: Vec::new(),
+                stdout: serde_json::to_vec(&*self.repo_mapping.borrow())
+                    .map_err(io::Error::other)?,
+            });
+        }
+        if argv.iter().any(|arg| arg == "show_repo") {
+            let definitions = self.repo_definitions.borrow();
+            let shown: Option<Vec<&str>> = argv
+                .iter()
+                .filter(|arg| arg.starts_with("@@"))
+                .map(|name| definitions.get(name).map(String::as_str))
+                .collect();
+            return Ok(QueryResult {
+                code: Some(i32::from(shown.is_none())),
+                stderr: Vec::new(),
+                stdout: shown.unwrap_or_default().join("\n").into_bytes(),
             });
         }
         let mut outputs = self.outputs.borrow_mut();
@@ -376,14 +413,6 @@ impl QueryRunner for ScriptQuery {
                     stderr: Vec::new(),
                     stdout: Vec::new(),
                 }));
-            }
-            if argv.iter().any(|arg| arg == "dump_repo_mapping") {
-                return Ok(QueryResult {
-                    code: Some(0),
-                    stderr: Vec::new(),
-                    stdout: serde_json::to_vec(&*self.repo_mapping.borrow())
-                        .map_err(io::Error::other)?,
-                });
             }
             if argv.iter().any(|arg| {
                 arg.starts_with("--starlark:expr=") && arg.contains("IncompatiblePlatformProvider")
@@ -409,6 +438,35 @@ impl QueryRunner for ScriptQuery {
         }
         Ok(outputs.remove(0))
     }
+}
+
+fn source_scopes(argv: &[String], expression: &str) -> Option<Vec<String>> {
+    if !argv.iter().any(|arg| arg == "--output=streamed_jsonproto")
+        || argv
+            .iter()
+            .any(|arg| arg.starts_with("--proto:output_rule_attrs="))
+    {
+        return None;
+    }
+    let labels = expression
+        .strip_prefix("kind('rule', ")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .unwrap_or(expression)
+        .strip_prefix("set(")?
+        .strip_suffix(')')?;
+    Some(
+        labels
+            .split_whitespace()
+            .map(|label| label.trim_matches('"').to_owned())
+            .collect(),
+    )
+}
+
+fn in_scopes(rule: &str, scopes: &[String]) -> bool {
+    let record: serde_json::Value = serde_json::from_str(rule).unwrap_or_default();
+    record["rule"]["name"]
+        .as_str()
+        .is_some_and(|name| scopes.iter().any(|scope| pattern_covers(scope, name)))
 }
 
 fn offline_graph_scopes(argv: &[String]) -> Option<&str> {
@@ -587,9 +645,10 @@ impl<C: Cli> Harness<C> {
                 info_calls: RefCell::new(Vec::new()),
                 output_base,
                 outputs: RefCell::new(Vec::new()),
-                rules: RefCell::new(Vec::new()),
+                rules: RefCell::new(checked_files(&["//src:a.py"])),
                 standing_inputs: RefCell::new(BTreeMap::new()),
                 standing_rules: RefCell::new(None),
+                repo_definitions: RefCell::new(BTreeMap::new()),
                 repo_mapping: RefCell::new(BTreeMap::new()),
                 standing_sources: RefCell::new(None),
                 test_support_expressions: RefCell::new(Vec::new()),
@@ -876,17 +935,21 @@ impl<C: Cli> Harness<C> {
             "MODULE.bazel",
             &format!(
                 "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//php:{lock}\")\n",
-                e = hub.ecosystem,
+                e = hub.extension_name(),
                 x = hub.extension,
                 tag = hub.tag.as_deref().expect("tag"),
                 lock = hub.lock.as_deref().expect("lock"),
             ),
         );
         harness.write_source("BUILD.bazel", "");
+        harness.write_source("php/BUILD.bazel", "");
         let manifest = format!("//php:{}", hub.manifest);
-        harness
-            .query
-            .stand_checked(&["//:BUILD.bazel", "//:MODULE.bazel", &manifest]);
+        harness.query.stand_checked(&[
+            "//:BUILD.bazel",
+            "//:MODULE.bazel",
+            "//php:BUILD.bazel",
+            &manifest,
+        ]);
         harness.intended = Some(intended_witness("check", true, "", ""));
         harness.generate_code = Some(0i32);
         (harness, hub)
@@ -962,6 +1025,7 @@ impl<C: Cli> Harness<C> {
         let mut harness = Self::new(name);
         harness.write_source("src/a.py", "x = 1\n");
         harness.write_source("src/b.py", "a = 1\n");
+        harness.query.stand_checked(&["//src:a.py", "//src:b.py"]);
         let changes = vec![
             harness.replacement_in("src/a.py", b"y"),
             harness.replacement_in("src/b.py", b"b"),
@@ -1208,30 +1272,22 @@ impl ManagedStageFixture {
 }
 
 #[derive(Debug)]
-pub struct AspectRunner<R> {
+pub struct CheckRunner<R> {
     pub builds: RefCell<Vec<Vec<String>>>,
-    pub events: Vec<(Option<&'static str>, String)>,
+    pub events: Vec<String>,
     pub inner: R,
 }
 
-impl<R: Runner> Runner for AspectRunner<R> {
+impl<R: Runner> Runner for CheckRunner<R> {
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)
     }
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        let aspects = argv.iter().find_map(|arg| arg.strip_prefix("--aspects="));
-        let Some(aspects_2) = aspects else {
+        if !builds_checks(argv) {
             return self.inner.run(argv, cwd, env);
-        };
+        }
         self.builds.borrow_mut().push(argv.to_vec());
-        let passed: BTreeSet<String> = aspects_2
-            .split(',')
-            .map(|label| {
-                plan::bundle_event_key(label)
-                    .unwrap_or_else(|| dx_bep::aspect_key(label).to_owned())
-            })
-            .collect();
         let scope = build_labels(argv);
         let built = |line: &str| {
             let event: serde_json::Value = serde_json::from_str(line).expect("event line");
@@ -1241,15 +1297,17 @@ impl<R: Runner> Runner for AspectRunner<R> {
             scope.is_empty()
                 || label.is_none_or(|wanted| {
                     scope.iter().any(|arg| {
-                        dx_bep::target_key(arg)
-                            .is_none_or(|key| Some(key) == dx_bep::target_key(wanted))
+                        dx_bep::target_key(arg).map_or_else(
+                            || check_kind(wanted).is_none(),
+                            |key| Some(key) == dx_bep::target_key(wanted),
+                        )
                     })
                 })
         };
         let mut lines = Vec::new();
         let mut failed = false;
-        for &(owner, ref line) in &self.events {
-            if owner.is_none_or(|name| passed.contains(dx_bep::aspect_key(name))) && built(line) {
+        for line in &self.events {
+            if built(line) {
                 failed |= line.contains(r#""success":false"#);
                 lines.push(line.clone());
             }
@@ -1801,30 +1859,40 @@ pub fn result_groups(sets: &[&str]) -> Vec<serde_json::Value> {
         .to_vec()
 }
 
-pub fn aspect_events<C: Cli>(
-    harness: &Harness<C>,
-    aspect: &'static str,
-    finding: &str,
-    success: bool,
-) -> Vec<(Option<&'static str>, String)> {
-    target_aspect_events(harness, "//test:corpus", aspect, finding, success)
+#[must_use]
+pub fn mixed_findings<C: Cli>(name: &str, lint_succeeds: bool) -> (Harness<C>, Vec<String>) {
+    let harness = Harness::umbrella_clean(name);
+    let events = [
+        check_events(&harness, "format", "format finding", true),
+        check_events(&harness, "lint", "lint finding", lint_succeeds),
+        check_events(&harness, "typecheck", "", true),
+    ]
+    .concat();
+    (harness, events)
+}
+
+pub fn clean_check_events<C: Cli>(harness: &Harness<C>) -> Vec<String> {
+    CHECK_KINDS
+        .into_iter()
+        .flat_map(|kind| check_events(harness, kind, "", true))
+        .collect()
 }
 
 #[must_use]
-pub fn mixed_findings<C: Cli>(
-    name: &str,
-    lint_succeeds: bool,
-) -> (Harness<C>, Vec<(Option<&'static str>, String)>) {
-    let harness = Harness::umbrella_clean(name);
-    let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
-    events.extend(aspect_events(
-        &harness,
-        LINT_ASPECT,
-        "lint finding",
-        lint_succeeds,
-    ));
-    events.extend(aspect_events(&harness, TYPECHECK_ASPECT, "", true));
-    (harness, events)
+pub fn builds_checks(argv: &[String]) -> bool {
+    argv.iter()
+        .filter_map(|arg| arg.strip_prefix("--output_groups="))
+        .any(|groups| {
+            groups
+                .split(',')
+                .any(|group| group == plan::SKIP_OUTPUT_GROUP)
+        })
+}
+
+#[must_use]
+pub fn check_kind(label: &str) -> Option<&'static str> {
+    let (_, suffix) = label.rsplit_once('.')?;
+    CHECK_KINDS.into_iter().find(|kind| *kind == suffix)
 }
 
 pub fn umbrella_invocation<C: Cli>(harness: &Harness<C>, words: &[&str]) -> Invocation {
@@ -1832,53 +1900,43 @@ pub fn umbrella_invocation<C: Cli>(harness: &Harness<C>, words: &[&str]) -> Invo
     args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
 }
 
-pub fn target_aspect_events<C: Cli>(
+pub fn check_events<C: Cli>(
     harness: &Harness<C>,
-    label: &str,
-    aspect: &'static str,
+    kind: &str,
     finding: &str,
     success: bool,
-) -> Vec<(Option<&'static str>, String)> {
-    let tool = dx_bep::aspect_key(aspect)
-        .rsplit('%')
-        .next()
-        .expect("aspect name");
-    let slug: String = label
-        .chars()
-        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
-        .collect();
-    let name = format!("{tool}{slug}");
-    let name_2 = name.as_str();
+) -> Vec<String> {
+    let label = format!("{CORPUS}.{kind}");
     let result = if finding.is_empty() {
         harness.valid_result(vec![], vec![])
     } else {
         harness.valid_result(vec![quality::diagnostic(finding, false)], vec![])
     };
-    let result_uri = write_bep_artifact(harness, &format!("{name_2}.pb"), &result);
-    let note = format!("{tool}-tool: skipped, not pinned for this platform\n");
-    let skip_uri = write_bep_artifact(harness, &format!("{name_2}.skip"), note.as_bytes());
+    let result_uri = write_bep_artifact(harness, &format!("{kind}.pb"), &result);
+    let note = format!("{kind}-tool: skipped, not pinned for this platform\n");
+    let skip_uri = write_bep_artifact(harness, &format!("{kind}.skip"), note.as_bytes());
     let set = |id: String, uri: &str| {
         serde_json::json!({"id": {"namedSet": {"id": id}}, "namedSetOfFiles": {"files": [{"uri": uri}]}})
             .to_string()
     };
-    let mut groups = result_groups(&[&format!("{name_2}-r")]);
+    let mut groups = result_groups(&[&format!("{kind}-r")]);
     groups.push(serde_json::json!({
-        "name": "dx_skips", "fileSets": [{"id": format!("{name_2}-s")}],
+        "name": plan::SKIP_OUTPUT_GROUP, "fileSets": [{"id": format!("{kind}-s")}],
     }));
     let completed = serde_json::json!({
-        "id": {"targetCompleted": {"label": label, "aspect": aspect}},
+        "id": {"targetCompleted": {"label": label}},
         "completed": {"success": success, "outputGroup": groups},
     })
     .to_string();
     let mut events = vec![
-        set(format!("{name_2}-r"), &result_uri),
-        set(format!("{name_2}-s"), &skip_uri),
+        set(format!("{kind}-r"), &result_uri),
+        set(format!("{kind}-s"), &skip_uri),
         completed,
     ];
     if !success {
-        let stderr = stderr_file(harness, name_2, "error: the tool failed\n");
+        let stderr = stderr_file(harness, kind, "error: the tool failed\n");
         events.push(failed_action(
-            label,
+            &label,
             "c1",
             "Lint",
             "out/corpus.lint",
@@ -1886,18 +1944,16 @@ pub fn target_aspect_events<C: Cli>(
         ));
     }
     events
-        .into_iter()
-        .map(|line| (Some(aspect), line))
-        .collect()
 }
 
-fn check_rule(name: &str, tags: &[&str], attributes: &[(&str, &str)]) -> String {
-    let mut attribute = vec![serde_json::json!({"name": "tags", "stringListValue": tags})];
-    attribute.extend(
-        attributes
-            .iter()
-            .map(|entry| serde_json::json!({"name": entry.0, "stringValue": entry.1})),
-    );
+fn check_rule(name: &str, tags: &[&str], srcs: &[&str], attributes: &[(&str, &str)]) -> String {
+    let mut attribute = vec![
+        serde_json::json!({"name": "tags", "type": "STRING_LIST", "stringListValue": tags}),
+        serde_json::json!({"name": "srcs", "type": "LABEL_LIST", "stringListValue": srcs}),
+    ];
+    attribute.extend(attributes.iter().map(
+        |entry| serde_json::json!({"name": entry.0, "type": "STRING", "stringValue": entry.1}),
+    ));
     serde_json::json!({
         "type": "RULE",
         "rule": {"name": name, "ruleClass": "rust_library", "attribute": attribute},
@@ -1905,29 +1961,37 @@ fn check_rule(name: &str, tags: &[&str], attributes: &[(&str, &str)]) -> String 
     .to_string()
 }
 
-#[must_use]
-pub fn check_target_rules(kinds: &[&str]) -> Vec<u8> {
-    let mut rules = vec![
-        check_rule("//p:x", &["dx-has-checks"], &[]),
-        check_rule("//p:hand", &["dx-has-checks", "manual"], &[]),
-    ];
-    let mut quiet = vec!["dx-has-checks".to_owned()];
+fn owner_rules(owner: &str, srcs: &[&str], kinds: &[&str], manual: bool) -> Vec<String> {
+    let mut owner_tags = vec!["dx-has-checks"];
+    if manual {
+        owner_tags.push("manual");
+    }
+    let mut rules = vec![check_rule(owner, &owner_tags, srcs, &[])];
+    let name = owner.rsplit(':').next().unwrap_or(owner);
     for kind in kinds {
         let tag = format!("dx-{kind}");
-        for (owner, tags) in [
-            ("x", &["dx-check", &tag][..]),
-            ("hand", &["dx-check", &tag, "dx-manual-owner"]),
-        ] {
-            rules.push(check_rule(
-                &format!("//p:{owner}.{kind}"),
-                tags,
-                &[("owner", owner), ("target", &format!("//p:{owner}"))],
-            ));
+        let mut tags = vec!["dx-check", &tag];
+        if manual {
+            tags.push("dx-manual-owner");
         }
-        quiet.push(format!("no-{kind}"));
+        rules.push(check_rule(
+            &format!("{owner}.{kind}"),
+            &tags,
+            &[],
+            &[("owner", name), ("target", owner)],
+        ));
     }
+    rules
+}
+
+#[must_use]
+pub fn check_target_rules(kinds: &[&str]) -> Vec<u8> {
+    let mut rules = owner_rules("//p:x", &[], kinds, false);
+    rules.extend(owner_rules("//p:hand", &[], kinds, true));
+    let mut quiet = vec!["dx-has-checks".to_owned()];
+    quiet.extend(kinds.iter().map(|kind| format!("no-{kind}")));
     let quiet: Vec<&str> = quiet.iter().map(String::as_str).collect();
-    rules.push(check_rule("//p:quiet", &quiet, &[]));
+    rules.push(check_rule("//p:quiet", &quiet, &[], &[]));
     rules.join("\n").into_bytes()
 }
 
@@ -1935,7 +1999,7 @@ pub fn check_target_events<C: Cli>(
     harness: &Harness<C>,
     label: &str,
     diagnostics: Vec<proto::Diagnostic>,
-) -> Vec<(Option<&'static str>, String)> {
+) -> Vec<String> {
     let set = label.replace(['/', ':'], "_");
     let uri = write_bep_artifact(
         harness,
@@ -1952,14 +2016,14 @@ pub fn check_target_events<C: Cli>(
             "completed": {"success": true, "outputGroup": result_groups(&[&set])},
         }),
     ]
-    .map(|event| (None, event.to_string()))
+    .map(|event| event.to_string())
     .into()
 }
 
 #[must_use]
-pub fn failed_target(label: &str, aspect: &str) -> String {
+pub fn failed_target(label: &str) -> String {
     serde_json::json!({
-        "id": {"targetCompleted": {"label": label, "aspect": aspect}},
+        "id": {"targetCompleted": {"label": label}},
         "completed": {"success": false},
     })
     .to_string()

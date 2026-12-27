@@ -5,10 +5,12 @@ javascript_library(
     name = "data",
     testonly = True,
     srcs = ["data.js"],
+    visibility = ["//visibility:public"],
 )
 
 starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -39,15 +39,18 @@ type LocalName struct {
 }
 
 type FileFacts struct {
+	Binaries     []string
 	Modules      []ModuleDecl
 	Uses         []UseDecl
 	Externs      []ExternCrate
 	Locals       []LocalName
+	Macros       []string
 	PathRefs     []UseDecl
 	Includes     []IncludeRef
 	HasTests     bool
 	HasExpansion bool
 	InnerCfgTest bool
+	TestFeature  bool
 	CfgTest      bool
 	TestOnly     bool
 	Parent       string
@@ -79,11 +82,21 @@ func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	if checkErr := w.checkSyntax(); checkErr != nil {
 		return nil, checkErr
 	}
-	facts := &FileFacts{}
+	facts := &FileFacts{Binaries: namedBinaries(content)}
 	if itemsErr := w.items(tree.root, false, false, facts); itemsErr != nil {
 		return nil, itemsErr
 	}
 	return facts, nil
+}
+
+var namedBinary = regexp.MustCompile(`"CARGO_BIN_EXE_([^"]+)"|\bcargo_bin\w*!?\s*\(\s*"([^"]+)"`)
+
+func namedBinaries(content []byte) []string {
+	var names []string
+	for _, match := range namedBinary.FindAllSubmatch(content, -1) {
+		names = append(names, string(match[1])+string(match[2]))
+	}
+	return names
 }
 
 type walker struct {
@@ -216,6 +229,9 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 			if !inFn && parent.n == w.tree.root.n && isCfgTestAttr(child.attribute()) {
 				facts.InnerCfgTest = true
 			}
+			if parent.n == w.tree.root.n && enablesTestCrate(child.attribute()) {
+				facts.TestFeature = true
+			}
 			w.attributeIncludes(child.attribute(), testScope, facts)
 			continue
 		}
@@ -231,7 +247,11 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 			w.attributeIncludes(a.attribute(), itemTest, facts)
 		}
 		switch child.kind() {
-		case "token_tree", "macro_definition":
+		case "token_tree":
+		case "macro_definition":
+			if name := child.field("name"); name.valid() {
+				facts.Macros = append(facts.Macros, name.text())
+			}
 		case "macro_invocation":
 			if m := child.field("macro"); isScopedPath(m) {
 				w.pathRef(m, itemTest, facts)
@@ -469,6 +489,7 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	facts.Uses = append(facts.Uses, sub.Uses...)
 	facts.Externs = append(facts.Externs, sub.Externs...)
 	facts.Locals = append(facts.Locals, sub.Locals...)
+	facts.Macros = append(facts.Macros, sub.Macros...)
 	facts.PathRefs = append(facts.PathRefs, sub.PathRefs...)
 	facts.Includes = append(facts.Includes, sub.Includes...)
 	facts.HasTests = facts.HasTests || sub.HasTests
@@ -626,6 +647,11 @@ func isTestAttr(attr syntaxNode) bool {
 func isTestMacro(attr syntaxNode) bool {
 	kids := attr.children()
 	return len(kids) > 0 && isScopedPath(kids[0]) && kids[0].field("name").text() == "test"
+}
+
+// enablesTestCrate reports #![feature(test)], which gives the crate the compiler's own test crate.
+func enablesTestCrate(attr syntaxNode) bool {
+	return attr.valid() && attr.firstToken() == "feature" && slices.Contains(attr.tokens()[1:], testCrate)
 }
 
 func isCfgAttr(attr syntaxNode) bool {

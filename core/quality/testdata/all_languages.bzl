@@ -1,7 +1,6 @@
 """Target-scoped real capability aspects over real adapters; refresh the GENERATED blocks with `bazel run //core/modules:update_lang_projections`."""
 
 # BEGIN GENERATED LANG ASPECT LOADS
-load("//android/private/quality:android_sdk.bzl", _ANDROID_SDK_MEMBER = "MEMBER", _android_sdk_aspect = "android_sdk_aspect")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_MEMBER = "MEMBER", _real_ansible_format_aspect = "real_ansible_format_aspect", _real_ansible_lint_aspect = "real_ansible_lint_aspect")
 load("//avro/private/quality:avro.bzl", _AVRO_MEMBER = "MEMBER", _real_avro_lint_aspect = "real_avro_lint_aspect", _real_avro_typecheck_aspect = "real_avro_typecheck_aspect")
 load("//bicep/private/quality:bicep.bzl", _BICEP_MEMBER = "MEMBER", _real_bicep_format_aspect = "real_bicep_format_aspect", _real_bicep_lint_aspect = "real_bicep_lint_aspect")
@@ -89,8 +88,63 @@ load("//zig/private/quality:zig.bzl", _ZIG_MEMBER = "MEMBER", _real_zig_format_a
 
 visibility(["//core/..."])
 
-# BEGIN GENERATED LANG ASPECT EXPORTS
-android_sdk_aspect = _android_sdk_aspect
+# BEGIN GENERATED DOCS ASPECT EXPORTS
+real_avro_docs_aspect = _real_avro_docs_aspect
+
+real_beam_docs_aspect = _real_beam_docs_aspect
+
+real_cc_docs_aspect = _real_cc_docs_aspect
+
+real_components_docs_aspect = _real_components_docs_aspect
+
+real_d_docs_aspect = _real_d_docs_aspect
+
+real_dart_docs_aspect = _real_dart_docs_aspect
+
+real_dotnet_docs_aspect = _real_dotnet_docs_aspect
+
+real_fortran_docs_aspect = _real_fortran_docs_aspect
+
+real_go_docs_aspect = _real_go_docs_aspect
+
+real_haskell_docs_aspect = _real_haskell_docs_aspect
+
+real_javascript_docs_aspect = _real_javascript_docs_aspect
+
+real_julia_docs_aspect = _real_julia_docs_aspect
+
+real_jvm_docs_aspect = _real_jvm_docs_aspect
+
+real_kotlin_docs_aspect = _real_kotlin_docs_aspect
+
+real_lua_docs_aspect = _real_lua_docs_aspect
+
+real_ocaml_docs_aspect = _real_ocaml_docs_aspect
+
+real_perl_docs_aspect = _real_perl_docs_aspect
+
+real_php_docs_aspect = _real_php_docs_aspect
+
+real_powershell_docs_aspect = _real_powershell_docs_aspect
+
+real_protobuf_docs_aspect = _real_protobuf_docs_aspect
+
+real_python_docs_aspect = _real_python_docs_aspect
+
+real_ruby_docs_aspect = _real_ruby_docs_aspect
+
+real_rust_docs_aspect = _real_rust_docs_aspect
+
+real_scala_docs_aspect = _real_scala_docs_aspect
+
+real_swift_docs_aspect = _real_swift_docs_aspect
+
+real_typescript_docs_aspect = _real_typescript_docs_aspect
+
+real_zig_docs_aspect = _real_zig_docs_aspect
+
+real_docs_aspect = _real_docs_aspect
+# END GENERATED DOCS ASPECT EXPORTS
 
 real_ansible_format_aspect = _real_ansible_format_aspect
 
@@ -360,72 +414,14 @@ real_thrift_lint_aspect = _real_thrift_lint_aspect
 
 real_thrift_typecheck_aspect = _real_thrift_typecheck_aspect
 
-real_avro_docs_aspect = _real_avro_docs_aspect
-
-real_beam_docs_aspect = _real_beam_docs_aspect
-
-real_cc_docs_aspect = _real_cc_docs_aspect
-
-real_components_docs_aspect = _real_components_docs_aspect
-
-real_d_docs_aspect = _real_d_docs_aspect
-
-real_dart_docs_aspect = _real_dart_docs_aspect
-
-real_dotnet_docs_aspect = _real_dotnet_docs_aspect
-
-real_fortran_docs_aspect = _real_fortran_docs_aspect
-
-real_go_docs_aspect = _real_go_docs_aspect
-
-real_haskell_docs_aspect = _real_haskell_docs_aspect
-
-real_javascript_docs_aspect = _real_javascript_docs_aspect
-
-real_julia_docs_aspect = _real_julia_docs_aspect
-
-real_jvm_docs_aspect = _real_jvm_docs_aspect
-
-real_kotlin_docs_aspect = _real_kotlin_docs_aspect
-
-real_lua_docs_aspect = _real_lua_docs_aspect
-
-real_ocaml_docs_aspect = _real_ocaml_docs_aspect
-
-real_perl_docs_aspect = _real_perl_docs_aspect
-
-real_php_docs_aspect = _real_php_docs_aspect
-
-real_powershell_docs_aspect = _real_powershell_docs_aspect
-
-real_protobuf_docs_aspect = _real_protobuf_docs_aspect
-
-real_python_docs_aspect = _real_python_docs_aspect
-
-real_ruby_docs_aspect = _real_ruby_docs_aspect
-
-real_rust_docs_aspect = _real_rust_docs_aspect
-
-real_scala_docs_aspect = _real_scala_docs_aspect
-
-real_swift_docs_aspect = _real_swift_docs_aspect
-
-real_typescript_docs_aspect = _real_typescript_docs_aspect
-
-real_zig_docs_aspect = _real_zig_docs_aspect
-
-real_docs_aspect = _real_docs_aspect
-
 real_zig_format_aspect = _real_zig_format_aspect
 
 real_zig_lint_aspect = _real_zig_lint_aspect
 
 real_zig_typecheck_aspect = _real_zig_typecheck_aspect
-# END GENERATED LANG ASPECT EXPORTS
 
 # BEGIN GENERATED FAMILY TABLES
 FAMILY_MEMBERS = {
-    "@rules_dx//android/private/quality:android_sdk.bzl": _ANDROID_SDK_MEMBER,
     "@rules_dx//ansible/private/quality:ansible.bzl": _ANSIBLE_MEMBER,
     "@rules_dx//avro/private/quality:avro.bzl": _AVRO_MEMBER,
     "@rules_dx//bicep/private/quality:bicep.bzl": _BICEP_MEMBER,
@@ -554,8 +550,7 @@ real_docs_aspects = [
     real_zig_docs_aspect,
 ]
 
-# BEGIN GENERATED LANG SHARD ASPECTS
-_SHARD_ASPECTS = {
+SHARD_ASPECTS = {
     "real_ansible_format": _real_ansible_format_aspect,
     "real_ansible_lint": _real_ansible_lint_aspect,
     "real_asciidoctor_lint": _real_asciidoctor_lint_aspect,
@@ -694,9 +689,8 @@ _SHARD_ASPECTS = {
     "real_zig_lint": _real_zig_lint_aspect,
     "real_zig_typecheck": _real_zig_typecheck_aspect,
 }
-# END GENERATED LANG SHARD ASPECTS
 
 REAL_ASPECTS_BY_RESULT = {
-    stem.removeprefix("real-"): _SHARD_ASPECTS[shard]
+    stem.removeprefix("real-"): SHARD_ASPECTS[shard]
     for stem, shard in real_shard_result_stems().items()
 }

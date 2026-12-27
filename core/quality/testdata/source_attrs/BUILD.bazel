@@ -1,0 +1,91 @@
+load("//cc:defs.bzl", "cc_library")
+load("//core:defs.bzl", "starlark_library")
+load("//fortran:defs.bzl", "fortran_library")
+load("//haskell:defs.bzl", "haskell_library")
+load("//javascript:defs.bzl", "javascript_library")
+load("//mdx:defs.bzl", "mdx_library")
+load("//swift:defs.bzl", "swift_library")
+load("//typescript:defs.bzl", "typescript_library")
+load("//zig:defs.bzl", "zig_library", "zig_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+cc_library(
+    name = "stamped",
+    srcs = ["stamped.cc"],
+    hdrs = ["stamped.h"],
+    linkstamp = "stamp.cc",
+)
+
+fortran_library(
+    name = "limits",
+    srcs = ["limits.F90"],
+    hdrs = ["limits.inc"],
+)
+
+haskell_library(
+    name = "table",
+    srcs = ["Table.hs"],
+    extra_srcs = ["Rows.hs"],
+    deps = [
+        "//haskell/lib:base",
+        "//haskell/lib:template-haskell",
+    ],
+)
+
+javascript_library(
+    name = "area",
+    srcs = ["area.js"],
+    types = ["area.d.ts"],
+)
+
+mdx_library(
+    name = "page",
+    srcs = ["page.mdx"],
+    types = ["page.d.ts"],
+)
+
+swift_library(
+    name = "counter",
+    srcs = ["counter.swift"],
+    hdrs = ["counter.h"],
+)
+
+typescript_library(
+    name = "shape",
+    declaration_srcs = ["shape.d.ts"],
+    tsconfig = "//typescript/tests/fixtures/declarations:tsconfig",
+)
+
+zig_library(
+    name = "embedded",
+    srcs = [],
+    extra_srcs = [
+        "embedded_part.zig",
+        "embedded_table.c",
+    ],
+    main = "embedded.zig",
+)
+
+zig_test(
+    name = "embedded_test",
+    extra_srcs = [
+        "embedded_part.zig",
+        "embedded_table.c",
+    ],
+    main = "embedded.zig",
+)
+
+zig_test(
+    name = "runner_test",
+    main = "runner_test.zig",
+    test_runner = "runner.zig",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

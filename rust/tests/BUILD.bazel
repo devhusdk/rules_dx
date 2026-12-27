@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@dx_crates//dx_http:data.bzl", http_crate_deps = "all_crate_deps")
 load("@dx_crates//dx_shim:data.bzl", shim_crate_deps = "all_crate_deps")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_rs//rs:rules_rust_bindgen.bzl", "rust_bindgen")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
@@ -10,6 +10,7 @@ load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load(":browser_pins_tests.bzl", "browser_pins_tests")
 load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw_build_script_prefix_map_test")
 load(":crate_directories_tests.bzl", "crate_directories_test")
 load(":cross_link_tests.bzl", "cross_link_tests", "crt_link_tests", "pdb_link_tests")
@@ -29,42 +30,11 @@ load(":rustfmt_platform_tests.bzl", "rustfmt_platform_tests")
 load(":toolchain_tests.bzl", "toolchain_identity_tests")
 load(":unwind_table_tests.bzl", "unwind_table_tests")
 
-# gazelle:exclude fixtures
-
 toolchain_identity_subject(
     name = "identity_under_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "crate_build_script_tests.bzl",
-        "crate_directories_tests.bzl",
-        "cross_link_tests.bzl",
-        "fuzz_crt_tests.bzl",
-        "fuzz_link_tests.bzl",
-        "defs_tests.bzl",
-        "dep_srcs_tests.bzl",
-        "identity_subject.bzl",
-        "linkopts_tests.bzl",
-        "member_crates.bzl",
-        "musl_toolchain_tests.bzl",
-        "path_mapping_tests.bzl",
-        "proc_macro_exec_tests.bzl",
-        "rust_clippy_tests.bzl",
-        "rust_rustc_tests.bzl",
-        "toolchain_tests.bzl",
-        "unstable_features_tests.bzl",
-        "rustfmt_platform_tests.bzl",
-        "cross_lint_fixtures.bzl",
-        "raw_crt_link_tests.bzl",
-        "macos_minimum_tests.bzl",
-        "unwind_table_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
+browser_pins_tests(name = "browser_pins_test")
 
 ide_acquisition_test(
     name = "ide_acquisition_test",
@@ -498,6 +468,7 @@ test_suite(
         "//rust/tests/fixtures/cxx_identity:bridge_test",
         "//rust/tests/fixtures/cxx_identity:cxx_identity_test",
         "//rust/tests/fixtures/path_dep/app:app_test",
+        "//rust/tests/fixtures/toolchain_selection:undeclared_toolchain_test",
         "//rust/tests/fixtures/wasi_guest:compile_failures_test",
         "//rust/tests/fixtures/wasi_guest:wasi_guest_analysis_test",
         "//rust/tests/fixtures/wasi_guest:wasi_guest_test",
@@ -508,4 +479,35 @@ rust_test(
     name = "wasi_run_unit_test",
     crate = "//rust:wasi_run",
     tags = ["row:wasi"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "browser_pins_tests.bzl",
+        "crate_build_script_tests.bzl",
+        "crate_directories_tests.bzl",
+        "cross_link_tests.bzl",
+        "cross_lint_fixtures.bzl",
+        "defs_tests.bzl",
+        "dep_srcs_tests.bzl",
+        "fuzz_crt_tests.bzl",
+        "fuzz_link_tests.bzl",
+        "identity_subject.bzl",
+        "linkopts_tests.bzl",
+        "macos_minimum_tests.bzl",
+        "member_crates.bzl",
+        "musl_toolchain_tests.bzl",
+        "path_mapping_tests.bzl",
+        "proc_macro_exec_tests.bzl",
+        "raw_crt_link_tests.bzl",
+        "rust_clippy_tests.bzl",
+        "rust_rustc_tests.bzl",
+        "rustfmt_platform_tests.bzl",
+        "toolchain_tests.bzl",
+        "unstable_features_tests.bzl",
+        "unwind_table_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

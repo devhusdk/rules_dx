@@ -9,6 +9,7 @@ filegroup(
 typescript_library(
     name = "main",
     srcs = ["main.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 

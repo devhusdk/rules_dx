@@ -9,7 +9,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load(
     "//core:wrapper.bzl",
-    "dx_declare_checked",
+    "dx_declare_library",
     "dx_forward_data_attr",
     "dx_forwarded_runtime_providers",
     "dx_lcov_merger_attr",
@@ -17,6 +17,7 @@ load(
     "dx_quality_sources",
     "dx_run_env_attrs",
     "dx_run_environment",
+    "dx_split_output_kwargs",
     "dx_symlink_default_info",
     "dx_test_cpu_attr",
     "dx_test_cpu_execution_info",
@@ -28,9 +29,10 @@ load(
     "dx_wrap_test",
 )
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
-load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS")
+load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS", "qt_library_checks")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
 load(":coverage.bzl", "qt_coverage_failure")
 load(":generate.bzl", _qt_generate = "qt_generate")
@@ -53,7 +55,7 @@ _CC_SRCS = [".c", ".cc", ".cpp", ".cxx"]
 _QML_MODULES = ["qml", "quick", "quick_test"]
 
 def _quality_files(ctx):
-    return ctx.files.srcs + ctx.files.hdrs + ctx.files.moc_hdrs + ctx.files.qml_srcs
+    return ctx.files.srcs + ctx.files.hdrs + ctx.files.moc_hdrs + ctx.files.textual_hdrs + ctx.files.additional_compiler_inputs + ctx.files.qml_srcs
 
 def _qt_library_forward_impl(ctx):
     upstream = ctx.attr.upstream
@@ -70,18 +72,20 @@ def _qt_library_forward_impl(ctx):
     ]
 
 _SOURCE_ATTRS = {
+    "additional_compiler_inputs": attr.label_list(allow_files = True, doc = "Owned files the compile actions read."),
     "deps": attr.label_list(doc = "Dependencies the QML import context walks."),
     "hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Owned headers."),
     "moc_hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Owned headers moc reads."),
     "qml_srcs": attr.label_list(allow_files = QT_QML_SRCS, doc = "Owned QML sources."),
     "srcs": attr.label_list(allow_files = _CC_SRCS + QT_CC_HDRS, doc = "Owned C++ sources."),
+    "textual_hdrs": attr.label_list(allow_files = True, doc = "Owned files that other sources include as text."),
 }
 
 _qt_library_forward = rule(
     implementation = _qt_library_forward_impl,
     doc = "Forwards a Qt library and owns only its hand-written sources.",
     provides = [CcInfo, DefaultInfo, InstrumentedFilesInfo, QtInfo, QualitySourcesInfo],
-    attrs = dict(_SOURCE_ATTRS, **{
+    attrs = dict(_SOURCE_ATTRS | CC_DOCS_ATTRS, **{
         "generated": attr.label(mandatory = True, providers = [QtInfo], doc = "Qt code generation target."),
         "upstream": attr.label(mandatory = True, providers = [CcInfo], doc = "Private rules_cc library."),
     }),
@@ -329,6 +333,8 @@ def _system_headers(kwargs):
     kwargs["features"] = kwargs.get("features", []) + ["external_include_paths"]
 
 def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True):
+    outputs = {"docs": cc_library_docs} if owned else {}
+    options, kwargs = dx_split_output_kwargs(outputs, kwargs)
     _gate(kwargs)
     _system_headers(kwargs)
     _tidy_profile(kwargs, "test" in modules)
@@ -351,19 +357,22 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         visibility = ["//visibility:private"],
         **dx_without_platform_kwargs(kwargs),
     )
-    dx_declare_checked(
+    dx_declare_library(
         _qt_library_forward,
         name = name,
-        checks = QT_CHECKS,
+        checks = qt_library_checks(qml_srcs),
+        outputs = outputs,
         srcs = srcs if owned else [],
         hdrs = hdrs if owned else [],
         moc_hdrs = moc_hdrs if owned else [],
+        textual_hdrs = kwargs.get("textual_hdrs") if owned else [],
+        additional_compiler_inputs = kwargs.get("additional_compiler_inputs") if owned else [],
         qml_srcs = qml_srcs,
         deps = deps,
         generated = ":" + name + "_qt",
         upstream = ":" + name + "_upstream",
         visibility = visibility,
-        **dx_wrap_forward_kwargs(dict(kwargs, tags = tags)),
+        **(dx_wrap_forward_kwargs(dict(kwargs, tags = tags)) | options),
     )
 
 def qt_cc_library(
@@ -427,11 +436,9 @@ def _windows_console(test, modules):
         return []
     return on_windows([_WINDOWS_TEST_CONSOLE], [])
 
-_TEST_MODULES = ["quick_test", "test"]
-
 def _count_tests(test, qt, modules):
-    """Returns the library that fails a Qt Test or Qt Quick Test program without a test function."""
-    return [qt + "//:count_tests"] if test and [module for module in modules if module in _TEST_MODULES] else []
+    """Returns the library that fails a Qt Test program without a test function. The `quick_test` module does the same itself, so a test that gets Qt Quick Test through a dependency is covered too."""
+    return [qt + "//:count_tests"] if test and "test" in modules else []
 
 def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)
@@ -471,6 +478,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
         extra_forward_kwargs = {
             "hdrs": hdrs,
             "moc_hdrs": moc_hdrs,
+            "additional_compiler_inputs": kwargs.get("additional_compiler_inputs"),
             "deps": deps,
             "fonts": qt + "//:fonts",
             "platform_plugins": qt + "//:platforms",

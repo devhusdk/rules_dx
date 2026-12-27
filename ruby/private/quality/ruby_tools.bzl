@@ -25,14 +25,14 @@ TOOLS = [
                 capability = "lint",
                 classes = ["ruby"],
                 family = "ruby",
-                fix = "check_only",
+                fix = "supported",
             ),
         ],
         unsafe_fixes = True,
     ),
     tool(
         id = "sorbet",
-        suppressions = own_guard("Sorbet/StrictSigil"),
+        suppressions = own_guard("Sorbet/ValidSigil"),
         adapters = {"typecheck": ["ruby"]},
         support = [
             row(

@@ -4,8 +4,6 @@ load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
 load(":fake_cc_toolchain.bzl", "fake_cc_toolchain")
 load(":toolchain_tests.bzl", "external_toolchain_tests")
 
-package(default_visibility = ["//:__subpackages__"])
-
 _TOOLCHAINS = {
     "clang_cl": "clang-cl",
     "clang_msvc": "clang",

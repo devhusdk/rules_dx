@@ -1,5 +1,5 @@
 load("@dx_crates//quality_preflight:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
@@ -35,11 +35,17 @@ rust_library(
     name = "quality_preflight",
     srcs = [
         "src/api_spec_preflight.rs",
+        "src/asciidoc_links.rs",
         "src/buf_preflight.rs",
         "src/cloudformation_preflight.rs",
         "src/lib.rs",
+        "src/page_links.rs",
+        "src/qml_script_preflight.rs",
         "src/regal_preflight.rs",
+        "src/rst_links.rs",
         "src/shell_preflight.rs",
+        "src/shell_subscripts.rs",
+        "src/shfmt_styles.rs",
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
     ],
@@ -76,12 +82,14 @@ exports_files(
     visibility = ["//gazelle/ownership:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//tools/ci:__pkg__"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

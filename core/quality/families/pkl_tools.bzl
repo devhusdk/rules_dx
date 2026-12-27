@@ -12,6 +12,7 @@ TOOLS = [
             "format": ["pkl"],
             "typecheck": ["pkl"],
         },
+        severity = severity(categories = {"not-checked": "info"}),
         support = [
             row(
                 capability = "format",

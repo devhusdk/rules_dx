@@ -22,18 +22,18 @@ is_deeply(
     'units.csv loads from runfiles'
 );
 is( Report::quantity( $table, 2, 'dozen' ), TWO_DOZEN, 'two dozen is 24' );
-is( Report::quantity( $table, THREE, undef ),   THREE, 'a bare count means each' );
+is( Report::quantity( $table, THREE, undef ),
+    THREE, 'a bare count means each' );
 
 my $crate_lived = eval { Report::quantity( $table, 2, 'crate' ); 1 };
-is( $crate_lived ? q{} : $EVAL_ERROR, "error: unknown unit: crate\n", 'unknown units fail' );
-
-is(
-    Report::render( [ 'pears', TWO_DOZEN ] ),
-    "name,units\npears,24\n",
-    'render writes a header and rows'
+is( $crate_lived ? q{} : $EVAL_ERROR,
+    "error: unknown unit: crate\n",
+    'unknown units fail'
 );
-is(
-    Report::render( [ 'figs, dried', 2 ] ),
+
+is( Report::render( [ 'pears', TWO_DOZEN ] ),
+    "name,units\npears,24\n", 'render writes a header and rows' );
+is( Report::render( [ 'figs, dried', 2 ] ),
     qq{name,units\n"figs, dried",2\n},
     'render quotes commas'
 );

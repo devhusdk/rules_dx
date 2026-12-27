@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:defs.bzl", "yaml_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//helm:defs.bzl", "helm_library")
 load("//kubernetes:defs.bzl", "kubernetes_schemas")
 
@@ -35,25 +35,6 @@ helm_library(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-filegroup(
-    name = "broken_files",
-    testonly = True,
-    srcs = ["dep/templates/configmap.yaml"],
-    tags = [
-        "negative-fixture",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
-)
-
 yaml_library(
     name = "yaml_sources",
     testonly = True,
@@ -63,4 +44,16 @@ yaml_library(
         "templates/configmap.yaml",
         "values.yaml",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["dep/templates/configmap.yaml"],
+    visibility = ["//visibility:public"],
 )

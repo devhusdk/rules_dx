@@ -4,8 +4,12 @@ load("@rules_dx//typescript:defs.bzl", "typescript_binary")
 typescript_binary(
     name = "main_bin",
     srcs = ["main.ts"],
+    isolated_typecheck = False,
     main = "main.ts",
-    deps = ["//:node_modules/react"],
+    deps = [
+        "//:node_modules/react",
+        "//react:index",
+    ],
 )
 
 starlark_library(

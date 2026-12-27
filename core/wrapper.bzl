@@ -9,7 +9,7 @@ load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", 
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
-load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "quality_sources_info", "single_target", "spec_source_files")
+load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "quality_sources_info", "single_target", "site_root_error", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -327,11 +327,11 @@ def _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs = No
         if InstrumentedFilesInfo in upstream and not instrument_srcs:
             out.append(upstream[InstrumentedFilesInfo])
         else:
-            src_attrs = ["srcs"] + (list(extra_quality_attrs) if extra_quality_attrs else [])
+            src_attrs = ["srcs"] + ([] if instrument_srcs else list(extra_quality_attrs or []))
             out.append(coverage_common.instrumented_files_info(
                 ctx,
                 source_attributes = src_attrs if getattr(ctx.attr, "instrument_coverage", True) else [],
-                dependency_attributes = ["upstream"],
+                dependency_attributes = [name for name in ["upstream", "deps"] if hasattr(ctx.attr, name)],
             ))
         if OutputGroupInfo in upstream:
             out.append(upstream[OutputGroupInfo])
@@ -809,6 +809,24 @@ def dx_owner_tags_error(name, tags):
         return name + ": remove the tag " + HAS_CHECKS_TAG + "; only a macro that declares check targets sets it"
     return None
 
+def dx_output_tags(kind, owner_tags):
+    """Returns the tags of an output target, or None when the owner has the tag no-<kind>. They make it manual, dx leaves it out of every scope as it does a check target, and dx-output says that no command selects it."""
+    if "no-" + kind in (owner_tags or []):
+        return None
+    return [tag for tag in owner_tags or [] if tag not in _CHECK_OWN_TAGS] + [DX_UPSTREAM_TAG, "dx-check", "dx-output"]
+
+def _declare_outputs(owner, target, outputs, kwargs):
+    """Declares the <name>.<kind> target of each output rule. Each is manual, so only a build that names it makes the output, and a no-<kind> tag turns it off."""
+    for kind, output_rule in (outputs or {}).items():
+        tags = dx_output_tags(kind, kwargs.get("tags"))
+        if tags != None:
+            output_rule(
+                name = owner + "." + kind,
+                target = ":" + target,
+                tags = tags,
+                **dx_pick_kwargs(kwargs, ("testonly", "visibility")),
+            )
+
 def _checked_owner_kwargs(name, checks, kwargs):
     """Returns the kwargs of an owner, tagged when it has checks."""
     error = dx_owner_tags_error(name, kwargs.get("tags"))
@@ -828,6 +846,7 @@ def _declare_checks(owner, target, checks, kwargs, compatible_with = None):
             checks[kind](
                 name = owner + "." + kind,
                 owner = owner,
+                owner_compatible_with = kwargs.get("target_compatible_with"),
                 target = ":" + target,
                 tags = _check_tags(kind, tags),
                 target_compatible_with = compatible_with,
@@ -863,8 +882,8 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
 
 DX_NO_COVERAGE_COLLECTOR_TAG = "dx-no-coverage-collector"
 
-def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, checks = None, **kwargs):
-    """Instantiates one private upstream test plus its public forwarder."""
+def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, checks = None, checked_target = None, **kwargs):
+    """Instantiates one private upstream test plus its public forwarder. checked_target is that of dx_declare_checked."""
     base = dict(upstream_kwargs) if upstream_kwargs != None else dict(kwargs)
     effective = dx_test_upstream_kwargs(base, srcs = srcs, upstream_env = upstream_env)
     forward_srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else [])
@@ -881,6 +900,7 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         forward_rule,
         name = name,
         checks = checks,
+        checked_target = checked_target,
         testonly = True,
         upstream = name + "_upstream",
         srcs = forward_srcs,
@@ -888,30 +908,41 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         **forward_kwargs,
     )
 
-def dx_declare_library(forward_rule, name, checks = None, **kwargs):
-    """Declares the public target of a wrapped library. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //... and in the check targets."""
+def dx_declare_library(forward_rule, name, checks = None, outputs = None, checked_target = None, **kwargs):
+    """Declares the public target of a wrapped library, its check targets and, when outputs maps kinds such as docs to a rule, the <name>.<kind> targets that build more from it. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //... and in the targets next to it. checked_target is that of dx_declare_checked."""
     if "min_os" not in kwargs:
-        dx_declare_checked(forward_rule, name = name, checks = checks, **kwargs)
+        dx_declare_checked(forward_rule, name = name, checks = checks, checked_target = checked_target, **kwargs)
+        _declare_outputs(name, name, outputs, kwargs)
         return
     built = name + LIBRARY_MIN_OS_SUFFIX
     owner_kwargs = _checked_owner_kwargs(name, checks, kwargs)
-    forward_rule(name = built, sets_min_os = True, **(owner_kwargs | {"visibility": ["//visibility:private"]}))
+    forward_rule(name = built, sets_min_os = True, **((kwargs if checked_target else owner_kwargs) | {"visibility": ["//visibility:private"]}))
     forward_rule(name = name, **(owner_kwargs | {"tags": dx_with_tag(owner_kwargs.get("tags"), "manual")}))
-    _declare_checks(name, built, checks, kwargs)
+    _declare_checks(name, checked_target or built, checks, kwargs)
+    _declare_outputs(name, built, outputs, kwargs)
 
-def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, **kwargs):
-    """Instantiates one private upstream library target plus its public forwarder."""
+def dx_split_output_kwargs(outputs, kwargs):
+    """Returns the kwargs that set an option of an output, such as docs_package, and the other ones."""
+    prefixes = tuple([kind + "_" for kind in outputs or {}])
+    options = {key: value for key, value in kwargs.items() if key.startswith(prefixes)}
+    return options, {key: value for key, value in kwargs.items() if key not in options}
+
+def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, outputs = None, **kwargs):
+    """Instantiates one private upstream library target plus its public forwarder, which holds the options of the outputs."""
+    options, kwargs = dx_split_output_kwargs(outputs, kwargs)
+    _, effective = dx_split_output_kwargs(outputs, upstream_kwargs if upstream_kwargs != None else kwargs)
     upstream_rule(
         name = name + "_upstream",
-        **dx_wrap_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs),
+        **dx_wrap_upstream_kwargs(effective, srcs),
     )
-    forward_kwargs = dx_wrap_forward_kwargs(kwargs)
+    forward_kwargs = dx_wrap_forward_kwargs(kwargs) | options
     if extra_forward_kwargs:
         forward_kwargs.update(extra_forward_kwargs)
     dx_declare_library(
         forward_rule,
         name = name,
         checks = checks,
+        outputs = outputs,
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else []),
         visibility = visibility,
@@ -970,14 +1001,15 @@ def dx_args_label_error(name, args, visible_labels, upstream_only):
                 return "%s: args names %s, which is only in %s; add it to data" % (name, label, attr_name)
     return None
 
-def dx_source_library(language, extensions, noun, schemas = False, variants = {}, links = False, folders = {}):
-    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, variants maps further file classes to their extensions, links adds the attribute that lists the files the sources link to, and folders maps a file class to a folder, at any depth, whose files have that class instead."""
+def dx_source_library(language, extensions, noun, schemas = False, variants = {}, links = False, generated_links = False, folders = {}):
+    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, variants maps further file classes to their extensions, links adds the attributes for the files the sources link to, which generated_links lets a build make, and folders maps a file class to a folder, at any depth, whose files have that class instead."""
     specs = [(language, extensions)] + variants.items()
     allowed = ["." + ext for _, exts in specs for ext in exts]
 
     def _impl(ctx):
         if links:
-            error = links_error(language + "_library " + str(ctx.label), ctx.files.links, ctx.files.srcs, "srcs")
+            what = language + "_library " + str(ctx.label)
+            error = links_error(what, ctx.files.links, ctx.files.srcs, "srcs", generated_links) or site_root_error(what, ctx.attr.site_root)
             if error != "":
                 fail(error)
         by_folder = {folder: [] for folder in folders.values()}

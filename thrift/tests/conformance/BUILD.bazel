@@ -1,13 +1,8 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-# gazelle:exclude lint_dirty.thrift
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 thrift_library(
     name = "conformance",
@@ -86,13 +81,6 @@ dx_typecheck_error_test(
     target = ":lint_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 thrift_cc_library(
     name = "conformance_cc",
     testonly = True,
@@ -112,4 +100,9 @@ thrift_rust_library(
     testonly = True,
     library = ":conformance",
     visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

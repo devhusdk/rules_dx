@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//julia:__subpackages__"])
@@ -7,9 +7,17 @@ exports_files([
     "defs.bzl",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"] + glob([
+        "*.bzl",
+        "*.BUILD.bazel",
+    ]),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "julia_src.BUILD.bazel",
@@ -23,13 +31,4 @@ real_source_target(
         "utf8proc.BUILD.bazel",
         "zstd.BUILD.bazel",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = ["BUILD.bazel"] + glob([
-        "*.bzl",
-        "*.BUILD.bazel",
-    ]),
 )

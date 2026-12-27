@@ -16,15 +16,6 @@
 		"packages": {
 			"type": "array",
 			"items": { "$ref": "#/$defs/package" }
-		},
-		"groups": {
-			"type": "object",
-			"minProperties": 1,
-			"propertyNames": { "pattern": "^[A-Za-z0-9_.-]+$" },
-			"additionalProperties": {
-				"type": "array",
-				"items": { "$ref": "#/$defs/package" }
-			}
 		}
 	},
 	"$defs": {
@@ -121,6 +112,10 @@
 					}
 				},
 				"cabal_tools": { "$ref": "#/$defs/strings" },
+				"fpm_branch": { "type": "string", "minLength": 1 },
+				"fpm_defines": { "$ref": "#/$defs/strings" },
+				"fpm_include_dirs": { "$ref": "#/$defs/strings" },
+				"fpm_preprocess": { "const": true },
 				"fpm_source_dir": { "type": "string", "minLength": 1 },
 				"zig_main": { "type": "string", "minLength": 1 },
 				"gem_deps": {
@@ -131,11 +126,34 @@
 				"d_library": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["imports", "srcs"],
 					"properties": {
+						"configurable": { "const": true },
+						"exclude": { "$ref": "#/$defs/strings" },
 						"imports": { "$ref": "#/$defs/strings" },
+						"linkopts": { "$ref": "#/$defs/strings" },
 						"srcs": { "$ref": "#/$defs/strings" },
-						"string_imports": { "$ref": "#/$defs/strings" }
+						"string_imports": { "$ref": "#/$defs/strings" },
+						"versions": { "$ref": "#/$defs/strings" },
+						"settings": {
+							"type": "array",
+							"minItems": 1,
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"required": ["platforms"],
+								"minProperties": 2,
+								"properties": {
+									"deps": { "$ref": "#/$defs/strings" },
+									"exclude": { "$ref": "#/$defs/strings" },
+									"imports": { "$ref": "#/$defs/strings" },
+									"linkopts": { "$ref": "#/$defs/strings" },
+									"srcs": { "$ref": "#/$defs/strings" },
+									"string_imports": { "$ref": "#/$defs/strings" },
+									"versions": { "$ref": "#/$defs/strings" },
+									"platforms": { "$ref": "#/$defs/strings" }
+								}
+							}
+						}
 					}
 				},
 				"nuget_sha512": {

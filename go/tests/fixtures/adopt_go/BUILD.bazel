@@ -1,7 +1,5 @@
 load("//core:defs.bzl", "go_module_library", "markdown_library", "starlark_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "go.mod",
     "go.sum",

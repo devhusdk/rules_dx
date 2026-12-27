@@ -1,8 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app")
 load("@rules_dx//erlang/tests:beam_deps_tests.bzl", "erlang_beam_deps_test")
-
-package(default_visibility = ["//:__subpackages__"])
 
 erlang_app(
     name = "store_user",
@@ -33,14 +31,15 @@ erlang_beam_deps_test(
     target = ":store_user",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "thoas.BUILD.bazel",
     ],
-    tags = ["corpus"],
-    visibility = ["//visibility:public"],
 )

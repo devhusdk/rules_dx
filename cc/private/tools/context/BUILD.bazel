@@ -1,25 +1,12 @@
 load("@dx_crates//cc_context:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//cc/private/tools/context:identity.bzl", "cc_compiler_banner", "cc_context_exec_identity", "cc_context_identity")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "BUILD.bazel",
 ])
-
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "identity.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
 
 alias(
     name = "clangd",
@@ -105,3 +92,21 @@ rust_test(
 )
 
 module_srcs(name = "module_srcs")
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "identity.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

@@ -1,13 +1,8 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
-
-# gazelle:ignore
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 java_library(
     name = "impl",
@@ -27,7 +22,7 @@ dx_direct_sources_test(
 
 java_library(
     name = "tests",
-    srcs = ["AllTests.java"],
+    srcs = ["TestSuite.java"],
     deps = [
         ":impl",
         "@maven//:junit_junit",
@@ -36,7 +31,7 @@ java_library(
 
 java_test(
     name = "AllTests",
-    test_class = "no_srcs.AllTests",
+    test_class = "no_srcs.TestSuite",
     runtime_deps = [":tests"],
 )
 
@@ -50,4 +45,11 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+java_test(
+    name = "test_suite",
+    srcs = ["TestSuite.java"],
+    test_class = "no_srcs.TestSuite",
+    deps = [":impl"],
 )

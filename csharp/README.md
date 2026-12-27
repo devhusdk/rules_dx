@@ -7,7 +7,24 @@ The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) sh
 
 ### NuGet packages
 
-List your packages in a `paket.dependencies` file. Then:
+List your packages in `Directory.Packages.props`, NuGet's file for package
+versions:
+
+```xml
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <PackageVersion Include="Newtonsoft.Json" Version="[13.0.3]" />
+  </ItemGroup>
+</Project>
+```
+
+A plain version such as `3.37.1` is the lowest one you accept. A version in
+brackets, such as `[13.0.3]`, allows only that one. `nuget.lock.json` holds
+the exact version of every package. Then:
 
 1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
@@ -23,12 +40,16 @@ List your packages in a `paket.dependencies` file. Then:
    `@nuget` is a hub: one Bazel repository that holds a target for every
    locked package.
 
-2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
-   beside `paket.dependencies`.
+2. Run `dx generate --apply`. It writes `nuget.lock.json` beside
+   `Directory.Packages.props`.
 3. Depend on a package as `@nuget//<lowercase package id>`.
 
-`csharp_proto_library` needs Google.Protobuf. Add
-`nuget Google.Protobuf 3.37.1` to `paket.dependencies` and put
+If two projects need different versions of one package, give one of them its
+own directory with its own `Directory.Packages.props`. Declare its lock with a
+second `nuget.lock` tag, named after the directory: `nuget_legacy` for
+`legacy/`. Code uses the nearest `Directory.Packages.props` at or above it.
+
+`csharp_proto_library` needs Google.Protobuf. List it as shown above and put
 `@nuget//google.protobuf` in `deps`.
 
 ## Null checks
@@ -45,11 +66,32 @@ To turn this off for one target, set `nullable = "disable"` on it.
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
 targets from your `.cs` files and their `using` directives. A file with a
 `Main` method or top-level statements gets its own `csharp_binary` that
-depends on the library of the directory. The library lists the binary and its
+depends on the library of its folder. The library lists the binary and its
 tests in `internals_visible_to`, so they can use its `internal` types. A
 `using` of a namespace that a local library declares resolves to that library.
-Any other namespace resolves to the package in `nuget.lock.json` named after
-it, so `Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
+Any other namespace resolves to the package in `nuget.lock.json` whose name, or
+whose assembly name, starts it, so `Newtonsoft.Json.Linq` resolves to
+`newtonsoft.json`. A version at the end of a package name does not count, so
+`Xunit` resolves to `xunit.v3`. A target that lists packages of another major
+version, such as `xunit.assert`, keeps those.
+
+A folder with a `.csproj` file gets one library, as in MSBuild: the sources in
+its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
+keeps its own targets, and `bin` and `obj` are left out. A folder that is in no
+project gets a library of its own.
+
+When a source of the project has a test method, such as one with `[Test]`,
+`[Fact]` or `[TestMethod]`, the whole project becomes one `csharp_test` in place
+of the library. It keeps the settings of the library, such as `defines`. Sources
+that a `csharp_test` of yours lists stay in that target.
+
+The F# core namespaces, such as `Microsoft.FSharp.Core`, resolve to
+`fsharp.core`. A `using System.…` inside an `#if` that matches nothing is
+skipped, because the framework or an old target framework provides it.
+
+A target can use every package that its packages depend on, so list `xunit.v3`
+and not the packages behind it. A library in `deps` does not pass its own
+packages on: list each one that your code uses.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 
@@ -114,6 +156,28 @@ target with one of them, Bazel stops with an error that the name is already used
 Rename your target, or turn that check off with its tag.
 
 ## Tests
+
+A file whose name ends in `Test` or `Tests`, such as `ParserTests.cs`, gets its own
+`csharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
+the runner's package to `deps` when your lock has it:
+
+| `runner`     | Tests    | Package                |
+| ------------ | -------- | ---------------------- |
+| `"nunit"`    | NUnit    | `NUnitLite`            |
+| `"xunit"`    | xUnit v3 | `xunit.v3`             |
+| `"xunit_v2"` | xUnit v2 | `xunit.runner.utility` |
+
+Add a missing package, then generate again:
+
+```sh
+dx add --apply nuget:NUnitLite <version>
+dx generate --apply
+```
+
+A test with its own `Main` method starts itself and sets no `runner`, as does a
+test of MSTest. When a file uses both NUnit and xUnit
+and your lock has both packages, choose the `runner` yourself. `dx generate` then
+adds its package.
 
 A `csharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails.
 So does one that runs MSTest: its own runner reports this. A filter that matches

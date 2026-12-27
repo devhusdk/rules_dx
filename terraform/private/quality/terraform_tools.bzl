@@ -12,6 +12,7 @@ TOOLS = [
             "format": ["terraform"],
             "typecheck": ["terraform"],
         },
+        severity = severity(categories = {"not-checked": "info"}),
         support = [
             row(
                 capability = "format",
@@ -27,6 +28,7 @@ TOOLS = [
                 context = "target_coupled",
                 family = "terraform",
                 fix = "check_only",
+                state = "qualified",
                 transport = "single",
             ),
         ],

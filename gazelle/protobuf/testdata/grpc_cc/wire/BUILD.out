@@ -1,0 +1,27 @@
+load("@rules_dx//cc:grpc.bzl", "cc_grpc_library")
+load("@rules_dx//cc:proto.bzl", "cc_proto_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "wire_proto",
+    srcs = ["src/v1/ping.proto"],
+    strip_import_prefix = "src",
+)
+
+cc_proto_library(
+    name = "wire_cc_proto",
+    proto = ":wire_proto",
+)
+
+cc_grpc_library(
+    name = "wire_cc_grpc",
+    cc_proto = ":wire_cc_proto",
+    proto = ":wire_proto",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

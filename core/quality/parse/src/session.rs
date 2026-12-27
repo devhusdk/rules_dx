@@ -4,7 +4,7 @@ use crate::outcome::{assemble, stage_subset, validate_request};
 use crate::{Failure, delegated, diagnose};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
-use core::{mem, str};
+use core::mem;
 use quality_exec_schema::schema::{ParsePlan, ParseStage, Run, UpstreamReports};
 use quality_exec_schema::scratch::Scratch;
 use quality_plan_types::outcome::{FileInput, RunnerError, StageSpec, cleaned, execution};
@@ -25,8 +25,8 @@ pub struct StageCall<'call> {
     pub files: &'call BTreeMap<String, String>,
     pub index: usize,
     pub recheck: bool,
-    pub resolve: &'call BTreeMap<String, String>,
-    pub siblings: &'call BTreeMap<String, String>,
+    pub resolve: &'call BTreeMap<&'call str, &'call [u8]>,
+    pub siblings: &'call BTreeMap<&'call str, &'call [u8]>,
     pub stage: &'call StageSpec,
 }
 
@@ -129,7 +129,12 @@ impl<'plan> ParseSession<'plan> {
             )
         })?;
         let scratch = self.fresh_scratch(tool_id)?;
-        let around: BTreeMap<&String, &String> = call.siblings.iter().chain(call.resolve).collect();
+        let around: BTreeMap<&str, &[u8]> = call
+            .siblings
+            .iter()
+            .chain(call.resolve)
+            .map(|(rel, bytes)| (*rel, *bytes))
+            .collect();
         let diagnostics = diagnose(stage, runs, call.files, &around, &scratch, execroot).map_err(
             |parse_failed| {
                 *self.last_stderr.borrow_mut() = parse_failed.stderr;
@@ -200,6 +205,7 @@ impl<'plan> ParseSession<'plan> {
             .stages
             .iter()
             .map(|stage| StageSpec {
+                check_only: Vec::new(),
                 class_ids: stage.classes.clone(),
                 source_paths: stage.files.clone(),
                 tool_id: stage.tool.clone(),
@@ -255,6 +261,24 @@ impl<'plan> ParseSession<'plan> {
     }
 }
 
+fn context_bytes<'file>(
+    files: &'file [FileInput],
+    known: &mut BTreeSet<String>,
+) -> Result<BTreeMap<&'file str, &'file [u8]>, RunnerError> {
+    files
+        .iter()
+        .map(|file| {
+            if known.insert(file.path.clone()) {
+                Ok((file.path.as_str(), file.bytes.as_slice()))
+            } else {
+                Err(RunnerError::DuplicateFile {
+                    path: file.path.clone(),
+                })
+            }
+        })
+        .collect()
+}
+
 #[inline]
 pub fn run_stages_with(
     producer: &str,
@@ -271,35 +295,9 @@ pub fn run_stages_with(
     let (files, siblings, resolve) = inputs;
     let (capability_value, initial) =
         validate_request(producer, capability, stages, files, supported)?;
-    let mut sibling_texts = BTreeMap::new();
-    for sibling in siblings {
-        if initial.contains_key(&sibling.path) || sibling_texts.contains_key(&sibling.path) {
-            return Err(RunnerError::DuplicateFile {
-                path: sibling.path.clone(),
-            });
-        }
-        let text = str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
-            path: sibling.path.clone(),
-            reason: error.to_string(),
-        })?;
-        let _unused = sibling_texts.insert(sibling.path.clone(), text.to_owned());
-    }
-    let mut resolve_texts = BTreeMap::new();
-    for item in resolve {
-        if initial.contains_key(&item.path)
-            || sibling_texts.contains_key(&item.path)
-            || resolve_texts.contains_key(&item.path)
-        {
-            return Err(RunnerError::DuplicateFile {
-                path: item.path.clone(),
-            });
-        }
-        let text = str::from_utf8(&item.bytes).map_err(|error| RunnerError::InvalidUtf8 {
-            path: item.path.clone(),
-            reason: error.to_string(),
-        })?;
-        let _unused = resolve_texts.insert(item.path.clone(), text.to_owned());
-    }
+    let mut known: BTreeSet<String> = initial.keys().cloned().collect();
+    let siblings = context_bytes(siblings, &mut known)?;
+    let resolve = context_bytes(resolve, &mut known)?;
     let diagnosed = |texts: &BTreeMap<String, String>, recheck: bool| {
         let mut diagnostics = Vec::new();
         for (index, stage) in stages.iter().enumerate() {
@@ -307,20 +305,14 @@ pub fn run_stages_with(
                 files: &stage_subset(stage, texts)?,
                 index,
                 recheck,
-                resolve: &resolve_texts,
-                siblings: &sibling_texts,
+                resolve: &resolve,
+                siblings: &siblings,
                 stage,
             })?);
         }
         Ok::<_, RunnerError>(diagnostics)
     };
     let initial_diagnostics = diagnosed(&initial, false)?;
-    let known: BTreeSet<String> = resolve_texts
-        .keys()
-        .chain(sibling_texts.keys())
-        .chain(initial.keys())
-        .cloned()
-        .collect();
     let (terminal, completed_rounds, convergence) = converge(&initial, &known)?;
     let terminal_diagnostics = if terminal == initial {
         initial_diagnostics.clone()

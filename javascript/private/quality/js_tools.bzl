@@ -31,6 +31,7 @@ TOOLS = [
             "lint/security": "error",
             "lint/style": "warning",
             "lint/suspicious": "warning",
+            "qml-script-directive": "info",
         }, floor = "info"),
         support = [
             row(
@@ -76,6 +77,7 @@ TOOLS = [
         id = "eslint",
         suppressions = markers(["eslint-disable"], [".astro", ".cjs", ".cts", ".js", ".jsx", ".mdx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"]),
         adapters = {"lint": ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]},
+        concerns = {"lint": "biome_gaps"},
         config = config(
             suffixes = [".js", ".mjs", ".cjs"],
             files = [
@@ -95,43 +97,43 @@ TOOLS = [
             family = "js",
             ships_config = True,
         ),
-        severity = severity(default = "warning", categories = {"security/": "error"}),
+        severity = severity(default = "warning", categories = {"not-checked": "info", "qml-script-directive": "info", "security/": "error"}),
         support = [
             row(
                 capability = "lint",
                 classes = ["javascript", "jsx"],
                 family = "javascript",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["tsx", "typescript"],
                 family = "typescript",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["astro"],
                 family = "astro",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["svelte"],
                 family = "svelte",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["vue"],
                 family = "vue",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "lint",
                 classes = ["mdx"],
                 family = "mdx",
-                fix = "check_only",
+                fix = "supported",
             ),
         ],
     ),

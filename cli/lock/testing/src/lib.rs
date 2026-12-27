@@ -1,6 +1,6 @@
 use std::sync::{Mutex, PoisonError};
 
-use dx_lock::{Args, Error, Fetch, Outcome, Resolver, Spec, run};
+use dx_lock::{Args, Download, Error, Fetch, Outcome, Resolver, Spec, run};
 pub use dx_test_scratch::TempDir;
 use std::fs;
 use std::path::Path;
@@ -12,6 +12,7 @@ pub fn args(dir: &Path, check: bool) -> Args {
         check,
         dir: dir.to_owned(),
         upgrade: Vec::new(),
+        upgrade_all: false,
     }
 }
 
@@ -57,20 +58,6 @@ impl FixtureFetch {
             .clone()
     }
 
-    #[inline]
-    pub fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.asked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(url.to_owned());
-        let env = self
-            .fixtures
-            .iter()
-            .find(|entry| url.ends_with(entry.0.as_str()))
-            .map(|entry| &entry.1)
-            .ok_or_else(|| Error::new(format!("unexpected download of {url}")))?;
-        fs::read(dx_testing::env_file(env)).map_err(|error| Error::new(error.to_string()))
-    }
     #[must_use]
     #[inline]
     pub fn new(fixtures: &[(&str, &str)]) -> Self {
@@ -84,6 +71,23 @@ impl FixtureFetch {
     }
 }
 
+impl Download for FixtureFetch {
+    #[inline]
+    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(url.to_owned());
+        let env = self
+            .fixtures
+            .iter()
+            .find(|entry| url.ends_with(entry.0.as_str()))
+            .map(|entry| &entry.1)
+            .ok_or_else(|| Error::new(format!("unexpected download of {url}")))?;
+        fs::read(dx_testing::env_file(env)).map_err(|error| Error::new(error.to_string()))
+    }
+}
+
 impl Fetch for FixtureFetch {
     #[inline]
     fn sha256(&self, url: &str) -> Result<String, Error> {
@@ -93,6 +97,13 @@ impl Fetch for FixtureFetch {
 
 #[derive(Clone, Copy, Debug)]
 pub struct NoFetch;
+
+impl Download for NoFetch {
+    #[inline]
+    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+        Err(Error::new(format!("unexpected download of {url}")))
+    }
+}
 
 impl Fetch for NoFetch {
     #[inline]

@@ -22,8 +22,7 @@
             "source"
           ],
           "srcs": [
-            "source/**/*.d",
-            "source/**/*.di"
+            "source/**/*.d"
           ]
         }
       },

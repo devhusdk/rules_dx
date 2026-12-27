@@ -1,10 +1,7 @@
 load("//cc:defs.bzl", "cc_objc_library")
 load("//core:defs.bzl", "starlark_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_objc_library(
     name = "objc_library_fixture",

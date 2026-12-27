@@ -3,20 +3,11 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
 load("@rules_scala//scala:scala_import.bzl", "scala_import")
 
-# gazelle:ignore
-
-package(default_visibility = ["//:__subpackages__"])
-
-java_library(
-    name = "answer",
-    srcs = ["Answer.java"],
-)
-
 java_binary(
     name = "bundle",
+    srcs = ["Answer.java"],
     deploy_manifest_lines = ["Class-Path: missing.jar"],
     main_class = "manifest_class_path.Answer",
-    runtime_deps = [":answer"],
 )
 
 scala_import(

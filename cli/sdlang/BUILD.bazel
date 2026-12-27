@@ -1,0 +1,36 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
+
+package(default_visibility = VIS_CLI_TOOLS + ["//d/private/tools/import:__pkg__"])
+
+rust_library(
+    name = "dx_sdlang",
+    srcs = ["src/lib.rs"],
+    deps = [],
+)
+
+rust_test(
+    name = "dx_sdlang_test",
+    size = "small",
+    srcs = [
+        "src/lib.rs",
+        "src/tests.rs",
+    ],
+    coverage_lib = ":dx_sdlang",
+    crate_name = "dx_sdlang",
+    deps = [],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

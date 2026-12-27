@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -47,7 +48,11 @@ var upstreamRules = sync.OnceValue(func() map[upstreamFile]map[string]bool {
 	return rules
 })
 
-var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig"}
+var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig", "csrcs"}
+
+var uncheckedTags = []string{"no-format", "no-lint", "no-typecheck"}
+
+const filegroupKind = "filegroup"
 
 var checkedAttrs = []string{"html", "refs", "values"}
 
@@ -66,14 +71,17 @@ const (
 	ourRule
 	thirdPartyRule
 	externalRule
+	uncheckedGroup
+	checkedElsewhere
 	unreadableCall
 	localMacro
 )
 
 const (
-	reasonForeignSchema = "foreign_schema"
-	reasonThirdParty    = "third_party"
-	reasonUnreadable    = "unreadable"
+	reasonForeignSchema    = "foreign_schema"
+	reasonThirdParty       = "third_party"
+	reasonUnreadable       = "unreadable"
+	reasonUnreadableTarget = "unreadable_target"
 )
 
 type Owner struct {
@@ -88,6 +96,8 @@ type Owner struct {
 }
 
 func (o Owner) Ours() bool { return o.class == ourRule && !o.macro }
+
+func (o Owner) LeavesOut() bool { return o.class == uncheckedGroup || o.class == checkedElsewhere }
 
 func (o Owner) Covers(kind, name string) bool {
 	return !o.Ours() && (o.Name == name || o.target == name || o.rule == kind && o.class != externalRule)
@@ -123,6 +133,7 @@ type Owners struct {
 	crates map[string][]Owner
 	unread []Owner
 	beyond []Owner
+	others map[label.Label]Owner
 }
 
 func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Owners {
@@ -134,7 +145,55 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 		f := newOwnerFinder(args, kinds)
 		in := starlarkScope{file: newStarlarkFile(args.Rel, args.File.File), vars: make(map[string]starlarkValue), top: true}
 		f.run(args.File.File.Stmt, in)
+		f.claimElsewhere(in)
 		return f.owners
+	})
+}
+
+func (f *ownerFinder) claimElsewhere(in starlarkScope) {
+	for _, stmt := range f.args.File.File.Stmt {
+		call, ok := stmt.(*build.CallExpr)
+		if !ok || !in.file.builtin(call, "exports_files") {
+			continue
+		}
+		written := f.dict(call, in).keys
+		exported := written["srcs"]
+		if len(call.List) > 0 {
+			if key, value := keyword(call.List[0]); key == "" {
+				exported = f.eval(value, in)
+			}
+		}
+		for _, visible := range written["visibility"].items {
+			reader, err := label.Parse(visible)
+			if err != nil || reader.Name != "__pkg__" || f.external(reader) || reader.Pkg == f.args.Rel {
+				continue
+			}
+			others := f.sourcesFrom(reader.Pkg)
+			for _, item := range exported.items {
+				name, local := LocalSource(f.args.Rel, item)
+				owner, listed := others[label.New("", f.args.Rel, name)]
+				if local && listed && !slices.ContainsFunc(f.owners.files[name], Owner.Ours) {
+					f.owners.files[name] = append(f.owners.files[name], owner)
+				}
+			}
+		}
+	}
+}
+
+func (f *ownerFinder) sourcesFrom(pkg string) map[label.Label]Owner {
+	c := f.args.Config
+	return Cached(c, "sources of other packages", strings.Join(append([]string{pkg}, slices.Sorted(maps.Keys(f.kinds))...), "\x00"), func() map[label.Label]Owner {
+		dir := absPath(c, pkg)
+		for _, name := range c.ValidBuildFileNames {
+			file, err := rule.LoadFile(filepath.Join(dir, name), pkg)
+			if err != nil {
+				continue
+			}
+			other := newOwnerFinder(language.GenerateArgs{Config: c, Dir: dir, File: file, Rel: pkg}, f.kinds)
+			other.run(file.File.Stmt, starlarkScope{file: newStarlarkFile(pkg, file.File), vars: make(map[string]starlarkValue), top: true})
+			return other.owners.others
+		}
+		return nil
 	})
 }
 
@@ -370,7 +429,7 @@ type ownerFinder struct {
 }
 
 func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) *ownerFinder {
-	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner), taken: make(map[string]bool), embeds: make(map[string][]Owner), crates: make(map[string][]Owner)}}
+	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner), taken: make(map[string]bool), embeds: make(map[string][]Owner), crates: make(map[string][]Owner), others: make(map[label.Label]Owner)}}
 	maps.Copy(f.original, writtenKinds(args.Config, kinds))
 	f.starlarkRunner = &starlarkRunner{starlarkReader{args, kinds}, f.visitCall}
 	return f
@@ -581,11 +640,17 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		if slices.Contains(pureFunctions, fn.Name) && in.file.builtin(call, fn.Name) {
 			return ownerSymbol{}, fn.Name
 		}
+		if in.file.builtin(call, filegroupKind) && f.tagsUnchecked(call, in) {
+			return ownerSymbol{class: uncheckedGroup, kind: filegroupKind}, fn.Name
+		}
 		return f.resolve(fn.Name, in.file, in.top), fn.Name
 	case *build.DotExpr:
 		if owner, ok := fn.X.(*build.Ident); ok && owner.Name == "native" {
 			if f.languageKind(fn.Name) {
 				return ownerSymbol{class: ourRule, kind: fn.Name}, fn.Name
+			}
+			if fn.Name == filegroupKind && f.tagsUnchecked(call, in) {
+				return ownerSymbol{class: uncheckedGroup, kind: filegroupKind}, fn.Name
 			}
 			return ownerSymbol{}, fn.Name
 		}
@@ -595,6 +660,11 @@ func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbo
 		return ownerSymbol{class: unreadableCall}, build.FormatString(fn)
 	}
 	return ownerSymbol{class: unreadableCall}, build.FormatString(call.X)
+}
+
+func (f *ownerFinder) tagsUnchecked(call *build.CallExpr, in starlarkScope) bool {
+	tags := f.dict(call, in).keys["tags"].items
+	return !slices.ContainsFunc(uncheckedTags, func(tag string) bool { return !slices.Contains(tags, tag) })
 }
 
 func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
@@ -743,6 +813,7 @@ func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
 		name, local := LocalSource(f.args.Rel, item)
 		if name = path.Clean(name); !local || name == "." {
 			f.owners.beyond = append(f.owners.beyond, owner)
+			f.claimOther(item, owner)
 			continue
 		}
 		if slices.Contains(f.owners.files[name], owner) {
@@ -750,6 +821,15 @@ func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
 		}
 		f.owners.files[name] = append(f.owners.files[name], owner)
 	}
+}
+
+func (f *ownerFinder) claimOther(item string, owner Owner) {
+	source := CanonicalLabel(label.New(f.args.Config.RepoName, f.args.Rel, ""), item)
+	if owner.class != ourRule || source.Repo != "" {
+		return
+	}
+	target := label.New("", f.args.Rel, owner.target).String()
+	f.owners.others[source] = Owner{Kind: owner.Kind, Name: target, class: checkedElsewhere}
 }
 
 func (f *ownerFinder) claimCrate(value starlarkValue, owner Owner) {
@@ -799,7 +879,7 @@ func HeldFiles(args language.GenerateArgs, listing func(kind, name string) bool)
 		_, ours := kinds[o.Kind]
 		return ours && args.File != nil && ExistingRule(args.File, o.Kind, o.Name) != nil
 	}
-	maps.Copy(held, FileOwners(args, kinds).Where(func(o Owner) bool { return o.Ours() && !readable(o) }))
+	maps.Copy(held, FileOwners(args, kinds).Where(func(o Owner) bool { return o.LeavesOut() || o.Ours() && !readable(o) && !isWebBuild(o.Kind) }))
 	return held
 }
 
@@ -826,9 +906,11 @@ type UncheckedFile struct {
 func (f UncheckedFile) Message() string {
 	switch f.Reason {
 	case reasonForeignSchema:
-		return fmt.Sprintf("%s names the schema %s, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package", f.Path, f.Rule)
+		return fmt.Sprintf("%s names the schema %s, but dx cannot list that schema in its package; dx does not check the file. Run dx generate on the package of the schema too. If Git, Bazel or dx ignores the schema, list the file in a target with that label in schemas", f.Path, f.Rule)
 	case reasonThirdParty:
 		return fmt.Sprintf("%s is in %s, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx", f.Path, f.Rule)
+	case reasonUnreadableTarget:
+		return fmt.Sprintf("%s: dx cannot read which sources %s builds; write them as a list, constant, glob or select", f.Path, f.Rule)
 	}
 	return fmt.Sprintf("%s: dx cannot read which sources %s builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly", f.Path, f.Rule)
 }
@@ -855,7 +937,7 @@ func (o Owner) unchecked(file string) (UncheckedFile, bool) {
 		return UncheckedFile{file, reasonThirdParty, o.label()}, true
 	case unreadableCall:
 		return UncheckedFile{file, reasonUnreadable, o.label()}, true
-	case notOwner, ourRule, localMacro:
+	case notOwner, ourRule, uncheckedGroup, checkedElsewhere, localMacro:
 	}
 	return UncheckedFile{}, false
 }
@@ -864,6 +946,9 @@ func Placeable(args language.GenerateArgs, kinds map[string]rule.KindInfo, files
 	owners := FileOwners(args, kinds)
 	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
 		found := owners.Of(file)
+		if slices.ContainsFunc(found, Owner.LeavesOut) {
+			return true
+		}
 		if slices.ContainsFunc(found, Owner.Ours) {
 			return false
 		}
@@ -907,8 +992,8 @@ func NoticeUncheckedFiles(args language.GenerateArgs) {
 		}
 	}
 	for _, owner := range FileOwners(args, nil).unread {
-		if slices.ContainsFunc(rules, func(r *rule.Rule) bool { return r.Name() == owner.Name }) {
-			uncheckedFiles.add(UncheckedFile{fileBuildPath(args.File), reasonUnreadable, owner.label()})
+		if owner.Name == "" || slices.ContainsFunc(rules, func(r *rule.Rule) bool { return r.Name() == owner.Name }) {
+			uncheckedFiles.add(UncheckedFile{fileBuildPath(args.File), reasonUnreadableTarget, owner.label()})
 		}
 	}
 }

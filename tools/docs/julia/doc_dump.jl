@@ -15,7 +15,8 @@ function parse_args(argv)
     while i <= length(argv)
         flag = argv[i]
         flag in flags || fail_with("unknown argument '$flag'\n$USAGE")
-        (i < length(argv) && !isempty(argv[i+1])) || fail_with("$flag needs a value\n$USAGE")
+        (i < length(argv) && !isempty(argv[i+1])) ||
+            fail_with("$flag needs a value\n$USAGE")
         haskey(options, flag) && fail_with("$flag given more than once")
         options[flag] = argv[i+1]
         i += 2
@@ -118,7 +119,8 @@ function collect_objects!(objects, seen, mod::Module, path::String, owns)
 end
 
 function add_object!(objects, mod::Module, name::Symbol, value, path::String, owns)
-    binding = value isa Module ? Base.Docs.Binding(value, name) : Base.Docs.Binding(mod, name)
+    binding =
+        value isa Module ? Base.Docs.Binding(value, name) : Base.Docs.Binding(mod, name)
     docs = Documenter.DocSystem.getdocs(binding)
     kind = kind_of(mod, name, value)
     texts = String[]
@@ -141,17 +143,20 @@ function add_object!(objects, mod::Module, name::Symbol, value, path::String, ow
         file = sort!(collect(values(owns)); by = o -> o.rel)[1]
     end
     full = "$path.$name"
-    push!(objects, (
-        path = full,
-        name = string(name),
-        parent = path,
-        kind = kind,
-        signatures = signatures,
-        doc = join(texts, "\n\n"),
-        file = file.rel,
-        generated = file.generated,
-        line = line,
-    ))
+    push!(
+        objects,
+        (
+            path = full,
+            name = string(name),
+            parent = path,
+            kind = kind,
+            signatures = signatures,
+            doc = join(texts, "\n\n"),
+            file = file.rel,
+            generated = file.generated,
+            line = line,
+        ),
+    )
 end
 
 function parentmodule_of(value, fallback)
@@ -212,7 +217,8 @@ function main()
     objects = NamedTuple[]
     seen = Set{Module}()
     add_object!(objects, mod, name, mod, "", owns)
-    isempty(objects) && fail_with("module $name has no documentation from the library's own files")
+    isempty(objects) &&
+        fail_with("module $name has no documentation from the library's own files")
     objects[1] = merge(objects[1], (path = string(name), parent = ""))
     collect_objects!(objects, seen, mod, string(name), owns)
     write_json(options["--out"], objects)

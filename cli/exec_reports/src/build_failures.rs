@@ -21,6 +21,7 @@ const DIAGNOSTIC_LIMIT: usize = 50;
 const STDERR_LIMIT: u64 = 8 * 1024 * 1024;
 const LINK_PREFIX: &str = "linking with";
 const NOT_BUILT: &str = "target_not_built";
+const UPSTREAM_SUFFIX: &str = "_upstream";
 
 const TARGETS_LISTED: usize = 20;
 
@@ -95,8 +96,9 @@ impl fmt::Display for Described<'_> {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReportedFailures {
+    pub broken_files: BTreeSet<String>,
     pub build_stage: bool,
     pub compile_only: bool,
     pub count: usize,
@@ -382,6 +384,20 @@ pub fn read_build_failures(bep: &Path) -> Option<BuildFailures> {
     Some(collect_build_failures(BufReader::new(file)))
 }
 
+fn follows_checked_target(
+    failure: &BuildFailure,
+    foreign: &Foreign,
+    explained: &BTreeSet<&str>,
+) -> bool {
+    failure.category == NOT_BUILT
+        && failure.target.as_deref().is_some_and(|check| {
+            let owner = foreign.owner_of(check);
+            owner != check
+                && (explained.contains(owner)
+                    || explained.contains(format!("{owner}{UPSTREAM_SUFFIX}").as_str()))
+        })
+}
+
 #[inline]
 pub fn report_collected(
     collected: &BuildFailures,
@@ -390,10 +406,17 @@ pub fn report_collected(
     (out, err): (&mut dyn Write, &mut dyn Write),
     printed: &mut BTreeSet<String>,
 ) -> Result<ReportedFailures, i32> {
+    let explained: BTreeSet<&str> = collected
+        .failures
+        .iter()
+        .filter(|failure| failure.category != NOT_BUILT)
+        .filter_map(|failure| failure.target.as_deref())
+        .collect();
     let mut events: Vec<BuildFailureEvent> = collected
         .failures
         .iter()
         .filter(|failure| !foreign.covers_target(failure.target.as_deref()))
+        .filter(|failure| !follows_checked_target(failure, foreign, &explained))
         .map(to_event)
         .collect();
     for event in &mut events {
@@ -427,6 +450,12 @@ pub fn report_collected(
     }
     let compiling = |event: &BuildFailureEvent| event.stage == FailureStage::Compilation.name();
     Ok(ReportedFailures {
+        broken_files: deduped
+            .iter()
+            .flat_map(|event| &event.diagnostics)
+            .filter(|diagnostic| diagnostic.severity == "error")
+            .filter_map(|diagnostic| diagnostic.path.clone())
+            .collect(),
         count: deduped.len(),
         build_stage: deduped.iter().any(|event| {
             event.stage != FailureStage::Analysis.name() && event.category != NOT_BUILT

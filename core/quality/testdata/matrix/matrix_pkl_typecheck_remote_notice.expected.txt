@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_pkl_typecheck_remote_notice
+capability TYPECHECK
+stages 1
+stage pkl classes=pkl sources=matrix/pkl_tc_remote.pkl
+completed_rounds 1
+convergence STABLE
+initial 1
+initial INFO pkl not-checked matrix/pkl_tc_remote.pkl 0 0 fixable=false "not checked, because dx evaluates Pkl without the network and without a project: Refusing to load module `https://example.com/Remote.pkl` because it does not match any entry in the module allowlist (`--allowed-modules`)."
+terminal 1
+terminal INFO pkl not-checked matrix/pkl_tc_remote.pkl 0 0 fixable=false "not checked, because dx evaluates Pkl without the network and without a project: Refusing to load module `https://example.com/Remote.pkl` because it does not match any entry in the module allowlist (`--allowed-modules`)."
+replacements 0

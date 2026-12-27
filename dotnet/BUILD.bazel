@@ -1,16 +1,14 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
+write_file(
+    name = "target_framework_file",
+    out = "target_framework",
+    content = [DOTNET_FRAMEWORK],
+    visibility = ["//visibility:public"],
 )
 
 toolchain_type(
@@ -40,5 +38,20 @@ module_srcs(
 
 json_library(
     name = "json_files",
-    srcs = ["pins.json"],
+    srcs = [
+        "lang.json",
+        "pins.json",
+    ],
+    schemas = ["//core/modules:schema_linked_files"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

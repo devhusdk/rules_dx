@@ -30,29 +30,6 @@ func TestIsTestFile(t *testing.T) {
 	}
 }
 
-func TestTargetName(t *testing.T) {
-	cases := []struct {
-		name string
-		want string
-	}{
-		{"demo.js", "demo"},
-		{"pkg/my-mod.jsx", "my_mod"},
-		{"helper_test.mjs", "helper_test"},
-		{"hello.test.js", "hello_test"},
-		{"helper.spec.jsx", "helper_test"},
-		{"entry.cjs", "entry"},
-		{"plain", "plain"},
-	}
-	for _, tc := range cases {
-		if got, err := TargetName(tc.name); err != nil || got != tc.want {
-			t.Errorf("TargetName(%q) = %q, %v; want %q", tc.name, got, err, tc.want)
-		}
-	}
-	if _, err := TargetName("---.js"); err == nil {
-		t.Error("TargetName(---.js) succeeded, want error")
-	}
-}
-
 func TestModuleName(t *testing.T) {
 	cases := []struct {
 		name string

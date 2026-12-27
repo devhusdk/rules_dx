@@ -5,8 +5,8 @@
 	"family": "core",
 	"ecosystems": ["nuget"],
 	"semver": false,
-	"manifests": ["paket.dependencies"],
-	"lockfiles": ["paket.lock"],
+	"manifests": ["Directory.Packages.props"],
+	"lockfiles": ["nuget.lock.json"],
 	"commands": {
 		"dotnet_tool": "@rules_dx//fsharp/private/ide:dotnet_tool"
 	},
@@ -26,12 +26,7 @@
 	],
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
-		"defaults": {
-			"format": ["fantomas"],
-			"lint": ["fsharplint", "typos"],
-			"typecheck": ["fsc"]
-		},
-		"file_extensions": [".fs", ".fsproj", ".fsx"]
+		"file_extensions": [".fs", ".fsx"]
 	},
 	"docs": {
 		"bzl": "tools/docs/dotnet:aspect.bzl",

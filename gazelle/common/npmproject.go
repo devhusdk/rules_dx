@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
@@ -26,10 +28,15 @@ func NpmMissingHint(c *config.Config, pkg, name string) string {
 	if owner == "" {
 		owner = npmManifestFile
 	}
+	if manifest, err := readPackageJSON(c, owner); err == nil && manifest.Name != "" && manifest.Name == NpmPackageName(name) {
+		return owner + " has this name, but no \"exports\" entry that leads to a source file for this import"
+	}
 	return tsPathsFor(c).missingHint() + "add \"" + NpmPackageName(name) + "\" to " + owner + " dependencies"
 }
 
 type packageJSON struct {
+	Name            string                     `json:"name"`
+	Exports         json.RawMessage            `json:"exports"`
 	Type            string                     `json:"type"`
 	Dependencies    map[string]json.RawMessage `json:"dependencies"`
 	DevDependencies map[string]json.RawMessage `json:"devDependencies"`
@@ -99,7 +106,7 @@ func JestConfig(c *config.Config, pkg string) string {
 
 const (
 	RootNodeModules = "//:node_modules"
-	RootPackageJSON = "//:package_json"
+	RootPackageJSON = "//:" + PackageJSONName
 	RootTSConfig    = "//:tsconfig"
 )
 
@@ -133,7 +140,7 @@ func (s *JestSetup) Apply(r *rule.Rule) {
 }
 
 func NearestTSConfig(c *config.Config, rel string) string {
-	dir, ok := NearestDir(c, rel, "tsconfig.json")
+	dir, ok := NearestDir(c, rel, tsConfigName)
 	switch {
 	case !ok:
 		return ""
@@ -145,49 +152,71 @@ func NearestTSConfig(c *config.Config, rel string) string {
 	return "//" + dir + ":tsconfig"
 }
 
-func TSConfigParents(c *config.Config, rel string) ([]string, error) {
-	repoRoot, configDir := c.RepoRoot, filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
-	doc, err := readTSConfig(c, filepath.Join(configDir, "tsconfig.json"))
-	if err != nil {
+func TSConfigDeps(c *config.Config, rel string) ([]string, error) {
+	var out []string
+	file := filepath.Join(c.RepoRoot, filepath.FromSlash(rel), tsConfigName)
+	if err := addTSConfigParents(c, rel, file, map[string]bool{file: true}, &out); err != nil {
 		return nil, err
 	}
-	var out []string
+	for _, name := range slices.Concat(tsPathsFor(c).typeNames(), AmbientTSTypes(c)) {
+		for _, pkg := range []string{typesPackage(name), name} {
+			labels, _ := ExternalLabels(c, "npm", pkg)
+			for _, l := range labels {
+				if dep := l.Rel(c.RepoName, rel).String(); !slices.Contains(out, dep) {
+					out = append(out, dep)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+func addTSConfigParents(c *config.Config, rel, file string, seen map[string]bool, out *[]string) error {
+	doc, err := readTSConfig(c, file)
+	if err != nil {
+		return err
+	}
+	add := func(l label.Label) {
+		if name := l.Rel(c.RepoName, rel).String(); !slices.Contains(*out, name) {
+			*out = append(*out, name)
+		}
+	}
 	for _, ext := range doc.extends {
-		base, ok := pathExtendsBase(configDir, ext)
+		base, ok := pathExtendsBase(filepath.Dir(file), ext)
 		if !ok {
+			packages, _ := ExternalLabels(c, "npm", ext)
+			for _, l := range packages {
+				add(l)
+			}
 			continue
 		}
 		abs, ok, readErr := existingConfigFile(base)
 		if readErr != nil {
-			return nil, fmt.Errorf("extends %q: %w", ext, readErr)
+			return fmt.Errorf("extends %q: %w", ext, readErr)
 		}
 		if !ok {
 			continue
 		}
 		ignored, ignoreErr := gitIgnoredConfig(c, abs)
 		if ignoreErr != nil {
-			return nil, ignoreErr
+			return ignoreErr
 		}
 		if ignored {
 			continue
 		}
-		file, ok := workspaceRel(repoRoot, abs)
-		if !ok {
+		parent, ok := workspaceRel(c.RepoRoot, abs)
+		if !ok || seen[abs] {
 			continue
 		}
-		dir, base := path.Dir(file), path.Base(file)
-		if dir == "." {
-			dir = ""
+		seen[abs] = true
+		if path.Base(parent) == tsConfigName {
+			add(label.New("", packageDir(parent), "tsconfig"))
+			continue
 		}
-		name := base
-		if base == "tsconfig.json" {
-			name = "tsconfig"
-		}
-		if dir == rel {
-			out = append(out, ":"+name)
-		} else {
-			out = append(out, "//"+dir+":"+name)
+		add(label.New("", packageDir(parent), path.Base(parent)))
+		if parentErr := addTSConfigParents(c, rel, abs, seen, out); parentErr != nil {
+			return parentErr
 		}
 	}
-	return out, nil
+	return nil
 }

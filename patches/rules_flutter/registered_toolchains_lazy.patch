@@ -1,10 +1,19 @@
-Upstream: none (rules_dx only: rules_dx owns the flutter toolchain types and registers the default SDK toolchains through //flutter/private/toolchain)
-Why: rules_flutter registers `@flutter_toolchains//:all` only as a dev dependency and its toolchain types are aliases to `@rules_dx//flutter/private/toolchain`, which registers the toolchains of the default SDK, gated on `@rules_flutter//flutter:sdk`, an alias of the flag in `@rules_dx//flutter/private/toolchain`; a build without Flutter targets does not fetch the rules_flutter archive. A build that names another SDK with the flag fails and names `register_toolchains` unless the root module registers `@flutter_toolchains//:all`; so does a root module that chooses another SDK with `flutter.use_sdk`, because the hub then makes the `default.`-prefixed targets the wrappers name fail instead of serving the release. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
+Upstream: none (rules_dx only: rules_dx owns the flutter toolchain types and registers the SDK toolchains through //flutter/private/toolchain)
+Why: rules_flutter registers `@flutter_toolchains//:all` only as a dev dependency and its toolchain types and `sdk` flag are aliases to `@rules_dx//flutter/private/toolchain`, so a build without Flutter targets does not fetch the rules_flutter archive. The hub gives each host and target pair one `current.`-prefixed target, which is that of the SDK the build uses: the one the flag names, or else the one `flutter.use_sdk` chooses. A name no tag declares gives the error listing the declared ones, and an SDK that does not run on the chosen host gives an error saying where it runs. Bazel takes an extension loaded from another file for a second one, with SDKs of its own. The one a build uses is that of `@rules_dx//flutter:extensions.bzl`, so rules_flutter uses its own only for its own development and names SDK repositories with `flutter_label`, which resolves them in rules_dx. rules_dx imports the plugin data repositories of its own `pub` extension, so the extension declares them even when no module has a Flutter lock. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
-diff --git a/MODULE.bazel b/MODULE.bazel
+diff -ruN a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -163,7 +163,10 @@ flutter_outline.toolchain(
+@@ -146,7 +146,7 @@
+     path = "flutter/tests/fetched_fixtures",
+ )
+ 
+-flutter = use_extension("//flutter:extensions.bzl", "flutter")
++flutter = use_extension("//flutter:extensions.bzl", "flutter", dev_dependency = True)
+ flutter.toolchain(flutter_version = "3.50.2")
+ use_repo(flutter, "flutter_android_emulator_darwin_aarch64", "flutter_android_emulator_linux_x64", "flutter_android_engine_arm", "flutter_android_engine_arm64", "flutter_android_engine_x64", "flutter_android_system_image_arm64_v8a", "flutter_android_system_image_x86_64", "flutter_chrome_for_testing_linux64", "flutter_chrome_for_testing_linux_arm64", "flutter_chrome_for_testing_mac_arm64", "flutter_chrome_for_testing_mac_x64", "flutter_chrome_for_testing_win64", "flutter_dev_root", "flutter_ios_engine", "flutter_ios_engine_profile", "flutter_ios_usb", "flutter_linux_runtime_amd64", "flutter_linux_runtime_arm64", "flutter_macos_engine", "flutter_outline_tool", "flutter_sdks", "flutter_sky_engine", "flutter_toolchains", "flutter_version_pin", "flutter_web_sdk", "flutter_web_test_fonts")
+ 
+@@ -163,7 +163,10 @@
  flutter_pub = use_extension("//flutter/pub:extensions.bzl", "pub")
  use_repo(flutter_pub, "flutter_gen_l10n", "flutter_pub_android_maven", "flutter_pub_apple_app_settings")
  
@@ -16,10 +25,10 @@ diff --git a/MODULE.bazel b/MODULE.bazel
  
  # AndroidX dependencies the Flutter Android embedding (flutter.jar) requires
  # at runtime, mirroring the dependency list of Flutter's official
-diff --git a/flutter/BUILD.bazel b/flutter/BUILD.bazel
+diff -ruN a/flutter/BUILD.bazel b/flutter/BUILD.bazel
 --- a/flutter/BUILD.bazel
 +++ b/flutter/BUILD.bazel
-@@ -15,8 +15,9 @@ package(default_package_metadata = [])
+@@ -15,8 +15,9 @@
  # This is the target rule authors should put in their "toolchains"
  # attribute in order to get a runtime for the correct platform.
  # See https://docs.bazel.build/versions/main/toolchains.html#writing-rules-that-use-toolchains
@@ -30,7 +39,7 @@ diff --git a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -26,8 +27,9 @@ toolchain_type(
+@@ -26,8 +27,9 @@
  # constrain only the execution platform, so an action that resolves it can run
  # on any host the SDK ships for. Actions that use it run in the `portable`
  # execution group; see flutter/private/exec_groups.bzl.
@@ -41,7 +50,7 @@ diff --git a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -36,16 +38,18 @@ toolchain_type(
+@@ -36,16 +38,18 @@
  # those two constraints, not the whole target platform: an app's platform may
  # carry others (Apple's, say) that no execution platform has. Its toolchains,
  # one per host Flutter ships flutter_tester for, are `@flutter_toolchains`'s.
@@ -62,7 +71,7 @@ diff --git a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -55,12 +59,9 @@ toolchain_type(
+@@ -55,12 +59,9 @@
  #   bazel build -c opt --@rules_flutter//flutter:profile //app
  #
  # `flutter_bazel run --profile` sets both.
@@ -77,7 +86,7 @@ diff --git a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -112,13 +113,9 @@ string_flag(
+@@ -112,13 +113,9 @@
  #   bazel build --@rules_flutter//flutter:sdk=local //app
  #
  # A name that no tag declares fails the build, listing the declared names.
@@ -93,10 +102,478 @@ diff --git a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-diff --git a/flutter/private/flutter_sdk_toolchains_repo.bzl b/flutter/private/flutter_sdk_toolchains_repo.bzl
+diff -ruN a/flutter/android.bzl b/flutter/android.bzl
+--- a/flutter/android.bzl
++++ b/flutter/android.bzl
+@@ -116,6 +116,7 @@
+     --release` shrinks; give your own binary the same to match it.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+ load("@bazel_skylib//rules:write_file.bzl", "write_file")
+ load("@rules_android//android:rules.bzl", _android_application = "android_application", _android_binary = "android_binary", _android_library = "android_library")
+@@ -336,9 +337,9 @@
+ # `bazel query` and the tooling built on it load them all; a build resolves
+ # only the one it takes.
+ _ENGINE_FOR_CPU = {
+-    "@rules_flutter//flutter/private:android_arm": [Label("@flutter_android_engine_arm//:stripped")],
+-    "@rules_flutter//flutter/private:android_arm64": [Label("@flutter_android_engine_arm64//:stripped")],
+-    "@rules_flutter//flutter/private:android_x64": [Label("@flutter_android_engine_x64//:stripped")],
++    "@rules_flutter//flutter/private:android_arm": [flutter_label("@flutter_android_engine_arm//:stripped")],
++    "@rules_flutter//flutter/private:android_arm64": [flutter_label("@flutter_android_engine_arm64//:stripped")],
++    "@rules_flutter//flutter/private:android_x64": [flutter_label("@flutter_android_engine_x64//:stripped")],
+ }
+ 
+ _NO_ENGINE_FOR_PLATFORM = (
+@@ -404,7 +405,7 @@
+     # built for. That keeps a plugin library buildable on its own, with no
+     # Android platform.
+     if neverlink:
+-        engine = [Label("@flutter_android_engine_arm64//:stripped")]
++        engine = [flutter_label("@flutter_android_engine_arm64//:stripped")]
+     else:
+         engine = select(_ENGINE_FOR_CPU, no_match_error = _NO_ENGINE_FOR_PLATFORM)
+ 
+@@ -971,7 +972,7 @@
+     # application depends on are linked once, for the registrant and the
+     # APK alike.
+     # The Maven data of every pub package of the build, whichever hub lists it.
+-    maven = Label("@flutter_pub_android_maven//:requirements")
++    maven = flutter_label("@flutter_pub_android_maven//:requirements")
+     _flutter_android_plugin_libs(
+         name = "__%s_plugin_libs" % name,
+         deps = [application],
+@@ -1341,7 +1342,7 @@
+ 
+     # The registrant, compiled against the plugins' libraries and an engine it
+     # does not package: the host's engine comes from the module's POM.
+-    maven = Label("@flutter_pub_android_maven//:requirements")
++    maven = flutter_label("@flutter_pub_android_maven//:requirements")
+     _flutter_android_plugin_libs(
+         name = "__%s_plugin_libs" % name,
+         deps = [application],
+diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
+--- a/flutter/extensions.bzl
++++ b/flutter/extensions.bzl
+@@ -298,10 +298,10 @@
+             if not toolchain.flutter_version:
+                 continue
+ 
+-            # rules_flutter's own tag, below a root that is not rules_flutter,
+-            # is the default for a root that pins none: rules_flutter builds
+-            # any version it supports, so it is no minimum for the root's pin.
+-            if mod.name == "rules_flutter" and not mod.is_root:
++            # A rule set's own tag, below another root, is the default for a
++            # root that pins none: rules_flutter builds any version it
++            # supports, so it is no minimum for the root's pin.
++            if mod.name in ["rules_dx", "rules_flutter"] and not mod.is_root:
+                 defaults[toolchain.name] = toolchain.flutter_version
+             else:
+                 requests[toolchain.name].append((mod.name, toolchain.flutter_version))
+diff -ruN a/flutter/integration_test/BUILD.bazel b/flutter/integration_test/BUILD.bazel
+--- a/flutter/integration_test/BUILD.bazel
++++ b/flutter/integration_test/BUILD.bazel
+@@ -1,3 +1,4 @@
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+ load("//flutter/private:flutter_integration_test.bzl", "flutter_chrome_runner", "flutter_desktop_runner", "flutter_ios_simulator_runner")
+ load("//flutter/private:flutter_web_test_fonts.bzl", "flutter_web_test_fonts")
+@@ -11,8 +12,8 @@
+ flutter_desktop_runner(
+     name = "desktop",
+     linux_runtime = select({
+-        ":linux_arm64": "@flutter_linux_runtime_arm64//:runtime",
+-        ":linux_x64": "@flutter_linux_runtime_amd64//:runtime",
++        ":linux_arm64": flutter_label("@flutter_linux_runtime_arm64//:runtime"),
++        ":linux_x64": flutter_label("@flutter_linux_runtime_amd64//:runtime"),
+         "//conditions:default": None,
+     }),
+     visibility = ["//visibility:public"],
+@@ -35,16 +36,16 @@
+ flutter_chrome_runner(
+     name = "chrome",
+     chrome = select({
+-        ":linux_arm64": "@flutter_chrome_for_testing_linux_arm64//:chrome",
+-        ":linux_x64": "@flutter_chrome_for_testing_linux64//:chrome",
+-        ":macos_arm64": "@flutter_chrome_for_testing_mac_arm64//:chrome",
+-        ":macos_x64": "@flutter_chrome_for_testing_mac_x64//:chrome",
+-        ":windows_x64": "@flutter_chrome_for_testing_win64//:chrome",
++        ":linux_arm64": flutter_label("@flutter_chrome_for_testing_linux_arm64//:chrome"),
++        ":linux_x64": flutter_label("@flutter_chrome_for_testing_linux64//:chrome"),
++        ":macos_arm64": flutter_label("@flutter_chrome_for_testing_mac_arm64//:chrome"),
++        ":macos_x64": flutter_label("@flutter_chrome_for_testing_mac_x64//:chrome"),
++        ":windows_x64": flutter_label("@flutter_chrome_for_testing_win64//:chrome"),
+         "//conditions:default": "@platforms//:incompatible",
+     }),
+     linux_runtime = select({
+-        ":linux_arm64": "@flutter_linux_runtime_arm64//:runtime",
+-        ":linux_x64": "@flutter_linux_runtime_amd64//:runtime",
++        ":linux_arm64": flutter_label("@flutter_linux_runtime_arm64//:runtime"),
++        ":linux_x64": flutter_label("@flutter_linux_runtime_amd64//:runtime"),
+         "//conditions:default": None,
+     }),
+     visibility = ["//visibility:public"],
+@@ -65,8 +66,8 @@
+ flutter_web_test_fonts(
+     name = "web_fonts",
+     testonly = True,
+-    fallback_fonts = "@flutter_web_test_fonts//:fallback_fonts",
+-    roboto = "@flutter_web_test_fonts//:roboto",
++    fallback_fonts = flutter_label("@flutter_web_test_fonts//:fallback_fonts"),
++    roboto = flutter_label("@flutter_web_test_fonts//:roboto"),
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -158,8 +159,8 @@
+ alias(
+     name = "android_emulator",
+     actual = select({
+-        ":linux_x64": "@flutter_android_emulator_linux_x64//:emulator",
+-        ":macos_arm64": "@flutter_android_emulator_darwin_aarch64//:emulator",
++        ":linux_x64": flutter_label("@flutter_android_emulator_linux_x64//:emulator"),
++        ":macos_arm64": flutter_label("@flutter_android_emulator_darwin_aarch64//:emulator"),
+         "//conditions:default": ":no_pinned_emulator",
+     }),
+     visibility = ["//visibility:public"],
+@@ -170,8 +171,8 @@
+ alias(
+     name = "android_system_image",
+     actual = select({
+-        ":linux_x64": "@flutter_android_system_image_x86_64//:system_image",
+-        ":macos_arm64": "@flutter_android_system_image_arm64_v8a//:system_image",
++        ":linux_x64": flutter_label("@flutter_android_system_image_x86_64//:system_image"),
++        ":macos_arm64": flutter_label("@flutter_android_system_image_arm64_v8a//:system_image"),
+         "//conditions:default": ":no_pinned_emulator",
+     }),
+     visibility = ["//visibility:public"],
+diff -ruN a/flutter/integration_test.bzl b/flutter/integration_test.bzl
+--- a/flutter/integration_test.bzl
++++ b/flutter/integration_test.bzl
+@@ -38,6 +38,7 @@
+ - `flutter_ios_simulator_runner`: which simulator that is.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("//flutter:android.bzl", "flutter_android_app")
+ load("//flutter:ios.bzl", "flutter_ios_app")
+ load("//flutter:linux.bzl", "flutter_linux_app")
+@@ -819,7 +820,7 @@
+             # On Linux the emulator loads the X client libraries it links from
+             # the pinned runtime, as a Linux test's app does.
+             linux_runtime = select({
+-                Label("//flutter/integration_test:linux_x64"): Label("@flutter_linux_runtime_amd64//:runtime"),
++                Label("//flutter/integration_test:linux_x64"): flutter_label("@flutter_linux_runtime_amd64//:runtime"),
+                 "//conditions:default": None,
+             }),
+             **private
+diff -ruN a/flutter/private/BUILD.bazel b/flutter/private/BUILD.bazel
+--- a/flutter/private/BUILD.bazel
++++ b/flutter/private/BUILD.bazel
+@@ -1,3 +1,4 @@
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+ load("@bazel_skylib//rules:common_settings.bzl", "string_list_flag")
+ load("@rules_java//java:java_library.bzl", "java_library")
+@@ -116,7 +117,7 @@
+     xcframework = select({
+         ":dbg": None,
+         ":profile": None,
+-        "//conditions:default": "@flutter_macos_engine//:xcframework",
++        "//conditions:default": flutter_label("@flutter_macos_engine//:xcframework"),
+     }),
+ )
+ 
+@@ -157,9 +158,9 @@
+ alias(
+     name = "aar_engine",
+     actual = select({
+-        ":android_arm": "@flutter_android_engine_arm//:aar_engine",
+-        ":android_arm64": "@flutter_android_engine_arm64//:aar_engine",
+-        ":android_x64": "@flutter_android_engine_x64//:aar_engine",
++        ":android_arm": flutter_label("@flutter_android_engine_arm//:aar_engine"),
++        ":android_arm64": flutter_label("@flutter_android_engine_arm64//:aar_engine"),
++        ":android_x64": flutter_label("@flutter_android_engine_x64//:aar_engine"),
+         "//conditions:default": ":no_aar_engine",
+     }),
+ )
+@@ -251,7 +252,7 @@
+ flutter_web_sdk_record(
+     name = "web_sdk_record",
+     visibility = ["//flutter:__subpackages__"],
+-    web_sdk = "@flutter_web_sdk//:sdk",
++    web_sdk = flutter_label("@flutter_web_sdk//:sdk"),
+ )
+ 
+ # The Flutter SDK as `flutter_module_aspect` compiles kernel modules against it.
+@@ -259,7 +260,7 @@
+     name = "flutter_kernel_sdk",
+     # Unset when the flag is off, so the SDK source it builds from is not fetched.
+     outline_tool = select({
+-        "@rules_dart//dart:is_outline_kernel": "@flutter_outline_tool//:outline_tool",
++        "@rules_dart//dart:is_outline_kernel": flutter_label("@flutter_outline_tool//:outline_tool"),
+         "//conditions:default": None,
+     }),
+     visibility = ["//visibility:public"],
+diff -ruN a/flutter/private/apple_engine.bzl b/flutter/private/apple_engine.bzl
+--- a/flutter/private/apple_engine.bzl
++++ b/flutter/private/apple_engine.bzl
+@@ -9,6 +9,7 @@
+ `use_repo`.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+ load("//flutter:engine.bzl", "FlutterEngineInfo")
+@@ -17,7 +18,7 @@
+ 
+ # FlutterMacOS.framework of the build mode, as `framework_imports` of an
+ # apple_dynamic_framework_import.
+-MACOS_ENGINE_FRAMEWORK = [Label("@flutter_macos_engine//:engine_library")]
++MACOS_ENGINE_FRAMEWORK = [flutter_label("@flutter_macos_engine//:engine_library")]
+ 
+ # The engine's dSYM, as `dsym_imports` of that apple_dynamic_framework_import,
+ # so it reaches the app's `dsyms` output group. Only with
+@@ -32,7 +33,7 @@
+ # Flutter.xcframework of the build mode, as `xcframework_imports` of an
+ # apple_dynamic_xcframework_import. Debug (-c dbg) is the JIT engine
+ # (simulator); profile and release are AOT engines (device).
+-IOS_ENGINE_XCFRAMEWORK = [Label("@flutter_ios_engine//:Flutter_xcframework")]
++IOS_ENGINE_XCFRAMEWORK = [flutter_label("@flutter_ios_engine//:Flutter_xcframework")]
+ 
+ def _flutter_engine_module_maps_impl(ctx):
+     module_maps = [f for f in ctx.files.framework if f.extension == "modulemap"]
+diff -ruN a/flutter/private/flutter_android_aar.bzl b/flutter/private/flutter_android_aar.bzl
+--- a/flutter/private/flutter_android_aar.bzl
++++ b/flutter/private/flutter_android_aar.bzl
+@@ -23,6 +23,7 @@
+   artifact; `bazel run` of it adds the repository to the one on disk.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@rules_android//providers:providers.bzl", "AndroidNativeLibsInfo", "StarlarkAndroidResourcesInfo")
+ load("@rules_dart//dart:utils.bzl", "PATH_MAPPING", "runfiles_path")
+ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
+@@ -648,7 +649,7 @@
+         name,
+         application,
+         abis = DEFAULT_AAR_ABIS,
+-        maven = Label("@flutter_pub_android_maven//:requirements"),
++        maven = flutter_label("@flutter_pub_android_maven//:requirements"),
+         **kwargs):
+     """An AAR for each plugin with Android code that `application` depends on.
+ 
+diff -ruN a/flutter/private/flutter_apple_registrant.bzl b/flutter/private/flutter_apple_registrant.bzl
+--- a/flutter/private/flutter_apple_registrant.bzl
++++ b/flutter/private/flutter_apple_registrant.bzl
+@@ -12,6 +12,7 @@
+ its framework holds only the registrant (no plugin code).
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@bazel_skylib//lib:dicts.bzl", "dicts")
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("@rules_dart//dart:utils.bzl", "PATH_MAPPING")
+@@ -255,7 +256,7 @@
+                 cfg = SLICES_TRANSITION["ios"],
+             ),
+             "_engine": attr.label(
+-                default = "@flutter_ios_engine//:Flutter_xcframework",
++                default = flutter_label("@flutter_ios_engine//:Flutter_xcframework"),
+                 allow_files = True,
+                 cfg = SLICES_TRANSITION["ios"],
+             ),
+diff -ruN a/flutter/private/flutter_apple_xcframeworks.bzl b/flutter/private/flutter_apple_xcframeworks.bzl
+--- a/flutter/private/flutter_apple_xcframeworks.bzl
++++ b/flutter/private/flutter_apple_xcframeworks.bzl
+@@ -8,6 +8,7 @@
+ of its configuration (see `apple_add_to_app.bzl` for the slices).
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@bazel_skylib//lib:dicts.bzl", "dicts")
+ load("@rules_dart//dart:utils.bzl", "PATH_MAPPING")
+ load("//flutter:providers.bzl", "FlutterApplicationInfo", "FlutterSdkRecordInfo")
+@@ -188,11 +189,11 @@
+ 
+ _ENGINE = {
+     "ios": struct(
+-        label = "@flutter_ios_engine//:Flutter_xcframework",
++        label = flutter_label("@flutter_ios_engine//:Flutter_xcframework"),
+         name = "Flutter",
+     ),
+     "macos": struct(
+-        label = "@flutter_macos_engine//:xcframework",
++        label = flutter_label("@flutter_macos_engine//:xcframework"),
+         name = "FlutterMacOS",
+     ),
+ }
+diff -ruN a/flutter/private/flutter_face_repo.bzl b/flutter/private/flutter_face_repo.bzl
+--- a/flutter/private/flutter_face_repo.bzl
++++ b/flutter/private/flutter_face_repo.bzl
+@@ -2,11 +2,13 @@
+ 
+ rules_flutter's own code, and users, name a few repositories by a fixed name
+ (`@flutter_macos_engine`, `@flutter_dev_root`, `@flutter_gen_l10n`). Each is a
+-face: targets that are aliases chosen by `--@rules_flutter//flutter:sdk`, into
++face: targets that are aliases chosen by `--@rules_dx//flutter:sdk`, into
+ the repository of the SDK's own source. A name the flag does not declare
+ fails at the first `select()`, listing the declared names.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
++
+ visibility("//flutter/...")
+ 
+ def face_build_content(sdks, targets, extra = ""):
+@@ -26,8 +28,8 @@
+     declared = ", ".join(sorted(sdks.keys()))
+     for name, template in sorted(targets.items()):
+         branches = "".join([
+-            '            "@flutter_toolchains//:sdk_{sdk}": "{label}",\n'.format(
+-                sdk = sdk,
++            '            "{setting}": "{label}",\n'.format(
++                setting = flutter_label("@flutter_toolchains//:sdk_" + sdk),
+                 label = template.format(prefix = prefix),
+             )
+             for sdk, prefix in sorted(sdks.items())
+@@ -38,7 +40,7 @@
+     actual = select(
+         {{
+ {branches}        }},
+-        no_match_error = "No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: {declared}.",
++        no_match_error = "No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: {declared}.",
+     ),
+     visibility = ["//visibility:public"],
+ )
+@@ -190,12 +192,12 @@
+ )
+ """.format(sdk = sdk)
+     branches = "".join([
+-        '            "@flutter_toolchains//:sdk_{sdk}": ":{sdk}_stripped",\n'.format(sdk = sdk)
++        '            "{setting}": ":{sdk}_stripped",\n'.format(setting = flutter_label("@flutter_toolchains//:sdk_" + sdk), sdk = sdk)
+         for sdk in sorted(sdks.keys())
+     ])
+     aar_branches = "".join([
+-        '            "@flutter_toolchains//:sdk_{sdk}": ":{target}",\n'.format(
+-            sdk = sdk,
++        '            "{setting}": ":{target}",\n'.format(
++            setting = flutter_label("@flutter_toolchains//:sdk_" + sdk),
+             target = sdk + "_stripped" if sdk in custom else "no_aar_engine",
+         )
+         for sdk in sorted(sdks.keys())
+@@ -208,7 +210,7 @@
+     actual = select(
+         {{
+ {branches}        }},
+-        no_match_error = "No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: {declared}.",
++        no_match_error = "No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: {declared}.",
+     ),
+     visibility = ["//visibility:public"],
+ )
+@@ -224,7 +226,7 @@
+     actual = select(
+         {{
+ {aar_branches}        }},
+-        no_match_error = "No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: {declared}.",
++        no_match_error = "No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: {declared}.",
+     ),
+     visibility = ["//visibility:public"],
+ )
+diff -ruN a/flutter/private/flutter_library.bzl b/flutter/private/flutter_library.bzl
+--- a/flutter/private/flutter_library.bzl
++++ b/flutter/private/flutter_library.bzl
+@@ -1,5 +1,6 @@
+ """Implementation of the flutter_library rule."""
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@rules_dart//dart:providers.bzl", "DartInfo", "DartUsedWithoutImportInfo")
+ load("@rules_dart//dart:utils.bzl", "COPY_TO_DIRECTORY_TOOLCHAINS", "LIBRARY_IMPORT_CHECKER_ATTRS", "PORTABLE_EXEC_GROUPS", "RUNTIME_INDEPENDENT_ATTR", "SUMMARY_ATTRS", "dart_analyzable_info", "dart_info", "dart_info_no_package", "data_runfiles", "derive_package_root", "library_import_check", "library_package", "package_identity_attrs", "runtime_reset_when_independent")
+ load("//flutter:providers.bzl", "FlutterFontFamilyInfo", "FlutterInfo")
+@@ -364,7 +365,7 @@
+ # compile action's inputs change.
+ SKY_ENGINE_ATTR = attr.label(
+     doc = "Analysis-only: supplies `lib/_embedder.yaml`, the only way the analyzer resolves `dart:ui`.",
+-    default = Label("@flutter_sky_engine//:sky_engine"),
++    default = flutter_label("@flutter_sky_engine//:sky_engine"),
+     providers = [DartInfo],
+ )
+ 
+diff -ruN a/flutter/private/flutter_pub.bzl b/flutter/private/flutter_pub.bzl
+--- a/flutter/private/flutter_pub.bzl
++++ b/flutter/private/flutter_pub.bzl
+@@ -25,6 +25,7 @@
+ from the build graph instead, so that file has no consumer here.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@rules_dart//dart:utils.bzl", "dart_compile_action", "runfiles_path")
+ load("//flutter/private:host_platform_transition.bzl", "host_platform_transition")
+ 
+@@ -93,13 +94,13 @@
+         "dev_root": attr.label(
+             doc = "The FLUTTER_ROOT-shaped tree pub resolves `sdk: flutter` " +
+                   "dependencies against.",
+-            default = Label("@flutter_dev_root//:dev_root"),
++            default = flutter_label("@flutter_dev_root//:dev_root"),
+         ),
+         "version_manifest": attr.label(
+             doc = "`bin/cache/flutter.version.json` within `dev_root`. Named " +
+                   "separately because it is both an input pub requires and the " +
+                   "anchor the runner derives FLUTTER_ROOT from.",
+-            default = Label("@flutter_dev_root//:version_manifest"),
++            default = flutter_label("@flutter_dev_root//:version_manifest"),
+             allow_single_file = True,
+         ),
+         "_os_windows": attr.label(default = "@platforms//os:windows"),
+diff -ruN a/flutter/private/flutter_pub_lock_hub.bzl b/flutter/private/flutter_pub_lock_hub.bzl
+--- a/flutter/private/flutter_pub_lock_hub.bzl
++++ b/flutter/private/flutter_pub_lock_hub.bzl
+@@ -25,6 +25,7 @@
+ `pub.pub()` (in non-Flutter modules) keeps using `pub_lock_hub`.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("//flutter/private:apple_plugin_repo.bzl", "apple_repo")
+ load("//flutter/private:flutter_pub_index.bzl", "ANDROID_MAVEN_REPO", "GOLDENS_REPO", "library_repo", "source_repo")
+ 
+@@ -43,7 +44,7 @@
+     if not [labels for labels in by_sdk.values() if labels]:
+         return repr(fixed)
+     branches = "".join([
+-        '        "@flutter_toolchains//:sdk_{}": {},\n'.format(sdk, repr(labels))
++        '        "{}": {},\n'.format(flutter_label("@flutter_toolchains//:sdk_" + sdk), repr(labels))
+         for sdk, labels in sorted(by_sdk.items())
+     ])
+     return "{} + select({{\n{}    }})".format(repr(fixed), branches)
+@@ -56,10 +57,10 @@
+     for pkg in ctx.attr.packages:
+         if pkg in sdk_packages and multi:
+             # A Flutter SDK package is the package of the selected SDK's
+-            # framework: `--@rules_flutter//flutter:sdk` chooses among them.
++            # framework: `--@rules_dx//flutter:sdk` chooses among them.
+             branches = "".join([
+-                '        "@flutter_toolchains//:sdk_{sdk}": "@{repo}//:{pkg}",\n'.format(
+-                    sdk = sdk,
++                '        "{setting}": "@{repo}//:{pkg}",\n'.format(
++                    setting = flutter_label("@flutter_toolchains//:sdk_" + sdk),
+                     pkg = pkg,
+                     repo = library_repo(pkg, prefix) if pkg in built else source_repo(pkg, prefix),
+                 )
+@@ -71,7 +72,7 @@
+     actual = select(
+         {{
+ {branches}        }},
+-        no_match_error = "No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: {declared}.",
++        no_match_error = "No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: {declared}.",
+     ),
+     visibility = ["//visibility:public"],
+ )""".format(pkg = pkg, branches = branches.replace("        \"@", "            \"@"), declared = ", ".join(sorted(ctx.attr.sdk_prefixes.keys()))))
+diff -ruN a/flutter/private/flutter_sdk_toolchains_repo.bzl b/flutter/private/flutter_sdk_toolchains_repo.bzl
 --- a/flutter/private/flutter_sdk_toolchains_repo.bzl
 +++ b/flutter/private/flutter_sdk_toolchains_repo.bzl
-@@ -73,6 +73,9 @@ def sdk_toolchains_build_content(engine, sdk, version, engine_revision, material
+@@ -73,6 +73,9 @@
      """
      content = """# Generated by flutter_sdk_toolchains_repo.bzl
  load("@rules_flutter//flutter:toolchain.bzl", "flutter_exec_tools", "flutter_toolchain")
@@ -106,53 +583,397 @@ diff --git a/flutter/private/flutter_sdk_toolchains_repo.bzl b/flutter/private/f
  """
  
      framework = '    framework_json = "{}",\n'.format(framework_json) if framework_json else ""
-diff --git a/flutter/private/toolchains_repo.bzl b/flutter/private/toolchains_repo.bzl
+diff -ruN a/flutter/private/flutter_web_application.bzl b/flutter/private/flutter_web_application.bzl
+--- a/flutter/private/flutter_web_application.bzl
++++ b/flutter/private/flutter_web_application.bzl
+@@ -31,6 +31,7 @@
+ staging target each compiler's inputs come from, over the application.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+ load("@rules_dart//dart:utils.bzl", "PATH_MAPPING", "PROGRAM_ASSETS_TOOLCHAINS", "generate_dev_package_config", "import_check_output_groups", "program_assets_attrs")
+ load("//flutter:providers.bzl", "FlutterNativeLibraryInfo", "FlutterSdkRecordInfo")
+@@ -1831,35 +1832,35 @@
+         ),
+         "_wasm_opt_cpus": attr.label(default = Label("//flutter:wasm_opt_cpus")),
+         "_dart2wasm_platform_dill": attr.label(
+-            default = Label("@flutter_web_sdk//:web-sdk/kernel/dart2wasm_platform.dill"),
++            default = flutter_label("@flutter_web_sdk//:web-sdk/kernel/dart2wasm_platform.dill"),
+             allow_single_file = True,
+         ),
+         "_dart2js_platform_dill": attr.label(
+-            default = Label("@flutter_web_sdk//:web-sdk/kernel/dart2js_platform.dill"),
++            default = flutter_label("@flutter_web_sdk//:web-sdk/kernel/dart2js_platform.dill"),
+             allow_single_file = True,
+         ),
+         "_ddc_outline_dill": attr.label(
+-            default = Label("@flutter_web_sdk//:web-sdk/kernel/ddc_outline.dill"),
++            default = flutter_label("@flutter_web_sdk//:web-sdk/kernel/ddc_outline.dill"),
+             allow_single_file = True,
+         ),
+         "_ddc_libraries_spec": attr.label(
+-            default = Label("@flutter_web_sdk//:web-sdk/libraries.json"),
++            default = flutter_label("@flutter_web_sdk//:web-sdk/libraries.json"),
+             allow_single_file = True,
+         ),
+         "_ddc_dart_sdk_js": attr.label(
+-            default = Label("@flutter_web_sdk//:web-sdk/kernel/ddc/canary/dart_sdk.js"),
++            default = flutter_label("@flutter_web_sdk//:web-sdk/kernel/ddc/canary/dart_sdk.js"),
+             allow_single_file = True,
+         ),
+         "_ddc_module_loader_js": attr.label(
+-            default = Label("@flutter_web_sdk//:dart-sdk/lib/dev_compiler/ddc/ddc_module_loader.js"),
++            default = flutter_label("@flutter_web_sdk//:dart-sdk/lib/dev_compiler/ddc/ddc_module_loader.js"),
+             allow_single_file = True,
+         ),
+         "_ddc_stack_trace_mapper_js": attr.label(
+-            default = Label("@flutter_web_sdk//:dart-sdk/lib/dev_compiler/web/dart_stack_trace_mapper.js"),
++            default = flutter_label("@flutter_web_sdk//:dart-sdk/lib/dev_compiler/web/dart_stack_trace_mapper.js"),
+             allow_single_file = True,
+         ),
+         "_web_sdk": attr.label(
+-            default = Label("@flutter_web_sdk//:web_sdk"),
++            default = flutter_label("@flutter_web_sdk//:web_sdk"),
+         ),
+         "_sdk_record": attr.label(
+             default = Label("//flutter/private:web_sdk_record"),
+diff -ruN a/flutter/private/framework_source.bzl b/flutter/private/framework_source.bzl
+--- a/flutter/private/framework_source.bzl
++++ b/flutter/private/framework_source.bzl
+@@ -156,7 +156,7 @@
+     """
+     commands = []
+     for sdk in sdks:
+-        flag = "--@rules_flutter//flutter:sdk={} ".format(sdk)
++        flag = "--@rules_dx//flutter:sdk={} ".format(sdk)
+         for lock in locks:
+             lock_dir = lock_directory(Label(lock))
+             args = verb + (" --directory=" + lock_dir if lock_dir else "")
+diff -ruN a/flutter/private/notices.bzl b/flutter/private/notices.bzl
+--- a/flutter/private/notices.bzl
++++ b/flutter/private/notices.bzl
+@@ -8,6 +8,7 @@
+ the costly part of bundling.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@rules_dart//dart:providers.bzl", "DartInfo")
+ load("@rules_dart//dart:utils.bzl", "PATH_MAPPING", "collect_packages", "package_license_file")
+ load("//flutter:providers.bzl", "FlutterInfo")
+@@ -29,7 +30,7 @@
+         allow_single_file = True,
+     ),
+     "_engine_license": attr.label(
+-        default = Label("@flutter_sky_engine//:LICENSE"),
++        default = flutter_label("@flutter_sky_engine//:LICENSE"),
+         allow_single_file = True,
+     ),
+ }
+diff -ruN a/flutter/private/program_analysis.bzl b/flutter/private/program_analysis.bzl
+--- a/flutter/private/program_analysis.bzl
++++ b/flutter/private/program_analysis.bzl
+@@ -7,6 +7,7 @@
+ that stages copies of source files into a program names the sources.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartInfo")
+ load("@rules_dart//dart:utils.bzl", "dart_analyzable_info", "package_info_from_metadata", "package_lib_prefix")
+ 
+@@ -84,7 +85,7 @@
+       An `attr.label`.
+     """
+     return attr.label(
+-        default = Label("@flutter_sky_engine//:sky_engine"),
++        default = flutter_label("@flutter_sky_engine//:sky_engine"),
+         providers = [DartInfo],
+         cfg = cfg,
+     )
+diff -ruN a/flutter/private/pub_extension.bzl b/flutter/private/pub_extension.bzl
+--- a/flutter/private/pub_extension.bzl
++++ b/flutter/private/pub_extension.bzl
+@@ -10,6 +10,7 @@
+ extension is identified by the file that defines it and its name.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@rules_dart//dart/ext:registry.bzl", "curated_code_assets")
+ load("@rules_dart//dart/pub:pub_cycle_plan.bzl", "module_cycles", "plan_cycles")
+ load("@rules_dart//dart/pub:pub_lock_package.bzl", "plan_pub_locks", "pub_archive_files", "pub_files_label", "pub_git_files", "pub_lock_resolved_pubspec", "root_only_settings")
+@@ -47,7 +48,7 @@
+ PUB_RUNNER = "@rules_flutter//flutter/pub"
+ 
+ # The SDKs the `flutter` extension declared, as `flutter_sdks_repo` writes them.
+-_SDKS = Label("@flutter_sdks//:" + SDKS_FILE)
++_SDKS = flutter_label("@flutter_sdks//:" + SDKS_FILE)
+ 
+ def framework_json(framework):
+     """The label of `flutter_framework.json` in a framework source."""
+@@ -493,6 +494,7 @@
+         planned = plan_cycles(cycles, built = {}, declare = DECLARE, from_lock = FROM_LOCK)
+         if planned.error:
+             fail(planned.error)
++        _declare_plugin_data(sdks)
+     else:
+         _declare_pub_packages(module_ctx, tags, settings, annotations.by_package, sdks, user_overlay_roots, cycles)
+         declare_swift_packages(module_ctx, [t.tag.swift_package_resolved for t in tags if t.tag.swift_package_resolved])
+@@ -503,6 +505,61 @@
+     """A hub that lists a package: its alias follows the selected SDK."""
+     return [h for h in sorted(hub_packages.keys()) if package in hub_packages[h]][0]
+ 
++def _declare_plugin_data(sdks, built = {}, apple_packages = {}, sdk_packages = []):
++    """Declares the fixed repositories that Android and Apple builds read about the build's plugins.
++
++    A module can import them without a lock in the build, so they exist then too.
++
++    Args:
++        sdks: The declared SDKs, by name.
++        built: The packages with a library repository, by name.
++        apple_packages: The packages with an Apple repository, by name.
++        sdk_packages: The names of the Flutter SDK packages.
++    """
++    prefixes = _framework_variants(sdks)
++    multi = len({p: True for p in prefixes.values()}) > 1
++
++    # The build's Android Maven data: what every built spoke's Gradle build
++    # declares, against what `@rules_flutter_maven` resolved. An Android app's
++    # `flutter_android_plugin_libs` checks the part its plugins need, and a
++    # spoke's `android/` package reads what resolved, so only Android builds
++    # fetch it. The Flutter SDK packages are those of the selected SDK's
++    # framework, so there is a set of requirements per framework, and a build
++    # reads only its own.
++    #
++    # Likewise the build's Apple plugins whose Package.swift decides its
++    # defines from the app, which an Apple app builds for itself.
++    for prefix in _framework_representatives(sdks, prefixes):
++        flutter_android_maven_requirements_repo(
++            name = android_maven_requirements_repo(prefix),
++            spokes = [
++                "@{}//:{}".format(source_repo(name, prefix if name in sdk_packages else SPOKE_PREFIX), MAVEN_DEPS_FILE)
++                for name in sorted(built.keys())
++            ],
++        )
++        owners = {name: prefix if name in sdk_packages else SPOKE_PREFIX for name in apple_packages}
++        flutter_apple_app_libraries(
++            name = apple_app_libraries_repo(prefix),
++            packages = owners,
++            sources = {name: repo_label(source_repo(name, owner)) for name, owner in owners.items()},
++        )
++    flutter_android_maven(
++        name = ANDROID_MAVEN_REPO,
++        sdks = {sdk: android_maven_requirements_repo(prefix) for sdk, prefix in prefixes.items()},
++    )
++
++    # Whether any library reads the app is one value for every SDK (a
++    # transition reads it). Under one framework it is exact; under several,
++    # the Flutter SDK packages with Apple code are taken to, rather than read
++    # every framework's.
++    flutter_apple_app_settings(
++        name = APPLE_APP_SETTINGS_REPO,
++        sdks = {sdk: apple_app_libraries_repo(prefix) for sdk, prefix in prefixes.items()},
++        packages = {name: SPOKE_PREFIX for name in apple_packages if not multi or name not in sdk_packages},
++        sources = {name: repo_label(source_repo(name)) for name in apple_packages if not multi or name not in sdk_packages},
++        assume_any = multi and bool([name for name in apple_packages if name in sdk_packages]),
++    )
++
+ def _declare_pub_packages(module_ctx, tags, settings, annotations, sdks, user_overlay_roots, cycles):
+     """Declares the repositories of every `flutter_pub.from_lock()` tag: one per package.
+ 
+@@ -872,46 +929,7 @@
+                 libraries = annotations.get(name, {}).get("libraries", {}),
+             )
+ 
+-    # The build's Android Maven data: what every built spoke's Gradle build
+-    # declares, against what `@rules_flutter_maven` resolved. An Android app's
+-    # `flutter_android_plugin_libs` checks the part its plugins need, and a
+-    # spoke's `android/` package reads what resolved, so only Android builds
+-    # fetch it. The Flutter SDK packages are those of the selected SDK's
+-    # framework, so there is a set of requirements per framework, and a build
+-    # reads only its own.
+-    #
+-    # Likewise the build's Apple plugins whose Package.swift decides its
+-    # defines from the app, which an Apple app builds for itself.
+-    for prefix in reps:
+-        flutter_android_maven_requirements_repo(
+-            name = android_maven_requirements_repo(prefix),
+-            spokes = [
+-                "@{}//:{}".format(source_repo(name, prefix if name in sdk_packages else SPOKE_PREFIX), MAVEN_DEPS_FILE)
+-                for name in sorted(built.keys())
+-            ],
+-        )
+-        owners = {name: prefix if name in sdk_packages else SPOKE_PREFIX for name in apple_packages}
+-        flutter_apple_app_libraries(
+-            name = apple_app_libraries_repo(prefix),
+-            packages = owners,
+-            sources = {name: repo_label(source_repo(name, owner)) for name, owner in owners.items()},
+-        )
+-    flutter_android_maven(
+-        name = ANDROID_MAVEN_REPO,
+-        sdks = {sdk: android_maven_requirements_repo(prefix) for sdk, prefix in prefixes.items()},
+-    )
+-
+-    # Whether any library reads the app is one value for every SDK (a
+-    # transition reads it). Under one framework it is exact; under several,
+-    # the Flutter SDK packages with Apple code are taken to, rather than read
+-    # every framework's.
+-    flutter_apple_app_settings(
+-        name = APPLE_APP_SETTINGS_REPO,
+-        sdks = {sdk: apple_app_libraries_repo(prefix) for sdk, prefix in prefixes.items()},
+-        packages = {name: SPOKE_PREFIX for name in apple_packages if not multi or name not in sdk_packages},
+-        sources = {name: repo_label(source_repo(name)) for name in apple_packages if not multi or name not in sdk_packages},
+-        assume_any = multi and bool([name for name in apple_packages if name in sdk_packages]),
+-    )
++    _declare_plugin_data(sdks, built, apple_packages, sdk_packages)
+ 
+     if "flutter_test" in built:
+         flutter_pub_goldens(name = GOLDENS_REPO)
+diff -ruN a/flutter/private/swiftpm_app_settings.bzl b/flutter/private/swiftpm_app_settings.bzl
+--- a/flutter/private/swiftpm_app_settings.bzl
++++ b/flutter/private/swiftpm_app_settings.bzl
+@@ -49,6 +49,7 @@
+ `swift_package_environment` (`apple_add_to_app.bzl`), as an app's does.
+ """
+ 
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+ load("@rules_apple//apple:providers.bzl", "AppleResourceInfo")
+ 
+@@ -73,7 +74,7 @@
+ _NO_APP_INFO_PLIST = Label("//flutter/private:swiftpm_no_app_Info.plist")
+ 
+ # The build's libraries of such plugins (`flutter_apple_app_settings_repo`).
+-SWIFTPM_APP_LIBRARIES = Label("@flutter_pub_apple_app_settings//:libraries")
++SWIFTPM_APP_LIBRARIES = flutter_label("@flutter_pub_apple_app_settings//:libraries")
+ 
+ # What `swift_package_environment` may not set: what the evaluation sets itself.
+ _RESERVED_ENVIRONMENT = ("HOME", "PWD", "TMPDIR")
+@@ -96,7 +97,7 @@
+     return problems
+ 
+ # Whether the build has any such library (`flutter_apple_app_settings_repo`).
+-SWIFTPM_APP_LIBRARIES_ANY = Label("@flutter_pub_apple_app_settings//:any")
++SWIFTPM_APP_LIBRARIES_ANY = flutter_label("@flutter_pub_apple_app_settings//:any")
+ 
+ # What a transition into an app's configuration reads and sets
+ # (`swiftpm_app_settings`).
+diff -ruN a/flutter/private/toolchains_repo.bzl b/flutter/private/toolchains_repo.bzl
 --- a/flutter/private/toolchains_repo.bzl
 +++ b/flutter/private/toolchains_repo.bzl
-@@ -285,6 +285,35 @@ toolchain(
+@@ -234,7 +234,7 @@
+     )
+     missing = _missing_slice(
+         "undeclared_sdk",
+-        "--@rules_flutter//flutter:sdk names no Flutter SDK the root module declares. " +
++        "--@rules_dx//flutter:sdk names no Flutter SDK the root module declares. " +
+         "The declared SDKs are: {}.".format(", ".join(sorted(sdks))),
+     )
+     for toolchain_type in ["toolchain_type", "exec_tools_toolchain_type"]:
+@@ -285,6 +285,61 @@
          )
      return struct(root = root, missing = _missing_slice(sdk + "_unknown_machine", message))
  
-+def _default_sdk_targets(content, default_sdk):
-+    """The `default.`-prefixed targets that `@rules_dx//flutter/private/toolchain` names: the release's, or an error when the root module chose another default SDK.
++def _current_sdk_targets(sdks, default_sdk, hosts, unknown_machine):
++    """The targets `@rules_dx//flutter/private/toolchain` registers: each is that of the SDK the build uses.
++
++    Args:
++        sdks: The names of the declared SDKs.
++        default_sdk: The SDK a build without the flag uses.
++        hosts: The `hosts` of `toolchains_build_content`.
++        unknown_machine: The `unknown_machine` of `toolchains_build_content`.
 +
 +    Returns:
-+        A struct of the `root` package's text, and the `missing` package's, which holds the failing target.
++        A struct of the `root` package's text, and the `missing` package's,
++        which holds the targets that fail for a host an SDK does not serve.
 +    """
-+    declaration = '    toolchain = "@{}//:'.format(sdk_repo_name(DEFAULT_SDK))
-+    names = [line[len(declaration):-2] for line in content.splitlines() if line.startswith(declaration)]
++    slots = {}
++    for platform in HOST_PLATFORMS:
++        slots[platform + "_toolchain"] = platform
++        slots[platform + "_exec_tools_toolchain"] = platform
++    for host, targets in CROSS_COMPILATION_PAIRS.items():
++        for target in targets:
++            slots["{}_to_{}_toolchain".format(host, target)] = host
++    for host, targets in DESKTOP_CROSS_PAIRS.items():
++        for target in targets:
++            slots["{}_to_{}_desktop_toolchain".format(host, target)] = host
++
++    undeclared = _MISSING + ":undeclared_sdk"
 +    root = ""
-+    missing = ""
-+    actual = None
-+    if default_sdk != DEFAULT_SDK:
-+        actual = _MISSING + ":default.sdk_changed"
-+        missing = _missing_slice(
-+            "default.sdk_changed",
-+            "The root module chooses the Flutter SDK \"{}\" with flutter.use_sdk, and no registered toolchain serves it. ".format(default_sdk) +
-+            "rules_dx registers the toolchains of the default SDK only. " +
-+            "Add to your MODULE.bazel: use_repo(flutter, \"flutter_toolchains\") and register_toolchains(\"@flutter_toolchains//:all\").",
-+        )
-+    for name in names:
++    for name, host in slots.items():
++        labels = {}
++        for sdk in sdks:
++            if sdk not in hosts or host in hosts[sdk]:
++                labels[sdk] = "@{}//:{}".format(sdk_repo_name(sdk), name)
++            elif sdk in unknown_machine:
++                labels[sdk] = "{}:{}_unknown_machine".format(_MISSING, sdk)
++            else:
++                labels[sdk] = "{}:{}_unserved_host".format(_MISSING, sdk)
++        choices = {":flag_is_" + sdk: label for sdk, label in labels.items()}
++        choices[":flag_unset"] = labels.get(default_sdk, undeclared)
++        choices["//conditions:default"] = undeclared
 +        root += """
 +alias(
-+    name = "default.{name}",
-+    actual = "{actual}",
++    name = "current.{name}",
++    actual = select({choices}),
 +    visibility = ["//visibility:public"],
 +)
-+""".format(name = name, actual = actual or "@{}//:{}".format(sdk_repo_name(DEFAULT_SDK), name))
++""".format(name = name, choices = json.encode(choices))
++    missing = "".join([
++        _missing_slice(
++            sdk + "_unserved_host",
++            "The Flutter SDK \"{}\" runs on {} alone, and Bazel chose another execution platform.".format(sdk, ", ".join(sdk_hosts)),
++        )
++        for sdk, sdk_hosts in hosts.items()
++        if sdk in sdks and sdk not in unknown_machine
++    ])
 +    return struct(root = root, missing = missing)
 +
  def toolchains_build_content(sdks, default_sdk, hosts = {}, unknown_machine = {}):
      """The BUILD file of the registry: every SDK's toolchains, and which SDK the build uses.
  
-@@ -418,6 +447,10 @@ toolchain(
+@@ -418,6 +473,10 @@
                      HOST_PLATFORMS[target_platform].compatible_with,
                  )
  
-+    default_targets = _default_sdk_targets(content, default_sdk)
-+    content += default_targets.root
-+    missing += default_targets.missing
++    current = _current_sdk_targets(sdks, default_sdk, hosts, unknown_machine)
++    content += current.root
++    missing += current.missing
 +
      undeclared = _undeclared_sdk(sdks)
      content += undeclared.root
      missing += undeclared.missing
+diff -ruN a/tools/dev_tool/BUILD.bazel b/tools/dev_tool/BUILD.bazel
+--- a/tools/dev_tool/BUILD.bazel
++++ b/tools/dev_tool/BUILD.bazel
+@@ -1,3 +1,4 @@
++load("@@//flutter/private:repo_label.bzl", "flutter_label")
+ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+ load("@rules_dart//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata", "dart_test")
+ load("//tools/bzl_deps_guard:inputs.bzl", "bzl_library_inputs")
+@@ -51,7 +52,7 @@
+         "@platforms//os:macos": [
+             "//tools/macos_screenshot:screenshot",
+             # Forwards a wired iPhone's VM service: Flutter's own iproxy.
+-            "@flutter_ios_usb//:iproxy",
++            flutter_label("@flutter_ios_usb//:iproxy"),
+         ],
+         "@platforms//os:windows": [
+             "//tools/windows_screenshot:screenshot",
+@@ -583,14 +584,14 @@
+ dart_binary(
+     name = "e2e",
+     args = [
+-        "--flutter-version-manifest=$(rlocationpath @flutter_dev_root//:version_manifest)",
++        "--flutter-version-manifest=$(rlocationpath {})".format(flutter_label("@flutter_dev_root//:version_manifest")),
+         "--adb=$(rlocationpath //tools/dev_tool/android_sdk:adb)",
+     ],
+     compile_mode = "kernel",
+     data = [
+         "//tools/dev_tool/android_sdk:adb",
+-        "@flutter_dev_root//:dev_root",
+-        "@flutter_dev_root//:version_manifest",
++        flutter_label("@flutter_dev_root//:dev_root"),
++        flutter_label("@flutter_dev_root//:version_manifest"),
+         "@rules_dart//dart",
+     ],
+     main = "tool/e2e.dart",

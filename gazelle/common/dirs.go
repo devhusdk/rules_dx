@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 const dirCacheKey = "dx_dir_cache"
@@ -94,6 +95,20 @@ func readDir(c *config.Config, rel string) ([]fs.DirEntry, error) {
 		return dirListing{entries, err}
 	})
 	return listing.entries, listing.err
+}
+
+func Folders(c *config.Config, rel string) []string {
+	entries, err := readDir(c, rel)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if _, dir, kindErr := pathKind(c, path.Join(rel, entry.Name())); kindErr == nil && dir {
+			names = append(names, entry.Name())
+		}
+	}
+	return names
 }
 
 func pathKind(c *config.Config, rel string) (exists, dir bool, err error) {
@@ -219,4 +234,16 @@ func walkDir(c *config.Config, rel string, d fs.DirEntry, fn fs.WalkDirFunc) err
 		}
 	}
 	return nil
+}
+
+func OwnsFile(args language.GenerateArgs, file string) bool {
+	if !IsFile(args.Config, path.Join(args.Rel, file)) {
+		return false
+	}
+	for dir := path.Dir(file); dir != "."; dir = path.Dir(dir) {
+		if dir == ".." || HasBuildFile(args.Config, path.Join(args.Rel, dir)) {
+			return false
+		}
+	}
+	return true
 }

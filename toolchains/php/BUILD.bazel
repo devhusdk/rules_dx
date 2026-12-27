@@ -4,10 +4,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/modules:__pkg__",
-    ],
+    visibility = ["//core/modules:__pkg__"],
 )
 
 filegroup(

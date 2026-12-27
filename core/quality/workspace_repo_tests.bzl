@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -16,6 +16,7 @@ _DEFAULTS = {
 }
 
 _BUILD = """load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
+load("@rules_dx//core/quality:go_versions.bzl", "go_versions")
 load("@rules_dx//core/quality:unbound_reference.bzl", "unbound_reference")
 
 package(default_visibility = ["//visibility:public"])
@@ -63,6 +64,14 @@ filegroup(
         ":@b/.clippy.toml",
         "a/clippy.toml",
     ],
+)
+
+go_versions(
+    name = "go_versions",
+    versions = {
+        "": "1.15",
+        "a": "1.22.3",
+    },
 )
 
 dx_generated_policy(
@@ -136,6 +145,11 @@ def workspace_repo_unit_tests(name):
                 "every tool flag names tools of the table or is never off",
                 [flag for flag in TOOL_DEFAULTS if [tool for tool in flag_tools(flag) or [] if tool not in ids]],
                 [],
+            ),
+            expect_equal(
+                "the Go version of a go.mod is the one of its go line, and 1.16 without one",
+                [go_line_version(text) for text in ["module a\n\ngo 1.15\n", "go 1.22.3 // lowest\r\ntoolchain go1.26.0\r\n", "// go 1.10\nmodule go\n"]],
+                ["1.15", "1.22.3", "1.16"],
             ),
             expect_equal(
                 "a detected family runs its default tools",
@@ -284,6 +298,7 @@ def workspace_repo_unit_tests(name):
                     {"families": {"python": {"lint": ["ruff"]}}},
                     "clippy.toml",
                     ["@b/.clippy.toml", "a/clippy.toml"],
+                    {"": "1.15", "a": "1.22.3"},
                 ),
                 _BUILD,
             ),

@@ -1,0 +1,61 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":defs.bzl", "absent_tool", "built_tool", "shell_commands")
+
+package(default_visibility = ["//visibility:public"])
+
+[shell_commands(
+    name = "shell_" + os,
+    os = os,
+) for os in [
+    "linux",
+    "macos",
+    "windows",
+]]
+
+[absent_tool(
+    name = "m4_" + os,
+    variable = "M4",
+) for os in [
+    "linux",
+    "macos",
+    "windows",
+]]
+
+[built_tool(
+    name = "make_" + os,
+    target = "@make",
+    variable = "MAKE",
+) for os in [
+    "linux",
+    "macos",
+]]
+
+absent_tool(
+    name = "make_windows",
+    variable = "MAKE",
+)
+
+[built_tool(
+    name = "pkgconfig_" + os,
+    target = "@pkgconf//:pkg-config",
+    variable = "PKG_CONFIG",
+) for os in [
+    "linux",
+    "macos",
+]]
+
+absent_tool(
+    name = "pkgconfig_windows",
+    variable = "PKG_CONFIG",
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+)

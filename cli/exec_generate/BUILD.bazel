@@ -1,5 +1,5 @@
 load("@dx_crates//dx_exec_generate:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -13,16 +13,20 @@ rust_library(
         "src/lib.rs",
         "src/locks.rs",
         "src/targets.rs",
+        "src/wheel_imports.rs",
         "src/wiring.rs",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/http:dx_http",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
@@ -50,17 +54,23 @@ rust_test(
         "src/tests/lock_wiring.rs",
         "src/tests/mod.rs",
         "src/tests/targets.rs",
+        "src/tests/wheel_imports.rs",
+        "src/wheel_imports.rs",
         "src/wiring.rs",
     ],
     coverage_lib = ":dx_exec_generate",
     crate_name = "dx_exec_generate",
     data = ["@dx_gazelle//:gazelle"],
-    env = {"DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)"},
+    env = {
+        "DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)",
+        "HTTPS_PROXY": "http://proxy.invalid:3128",
+    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli/testing:dx_cli_testing",
         "//cli/digest:dx_digest",
@@ -68,6 +78,8 @@ rust_test(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/http:dx_http",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
@@ -84,12 +96,14 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//tools/ci:__pkg__"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

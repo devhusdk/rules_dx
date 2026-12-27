@@ -2,8 +2,8 @@ use super::parse;
 use crate::ModuleError;
 use crate::Str;
 use crate::Value;
-use crate::load_labels;
 use crate::loaded_calls;
+use crate::{build_labels, load_labels};
 use alloc::collections::BTreeSet;
 
 #[test]
@@ -79,81 +79,6 @@ fn a_repository_name_is_found_whatever_defines_it() {
 }
 
 #[test]
-fn maven_artifacts_follow_the_rules_jvm_external_extension() {
-    let source = "bazel_dep(name = \"rules_jvm_external\", version = \"7.1\", repo_name = \"jvm\")\n\nmvn = use_extension(\n    \"@jvm//:extensions.bzl\",\n    \"maven\",\n)\nmvn.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",  # \"fake:dep:1.0\"\n        'org.example:demo:jar:tests:1.0.0',\n    ],\n    repositories = [\"https://repo1.maven.org/maven2\"],\n)\nmvn.install(name = \"other\")\nother = use_extension(\"@other//:extensions.bzl\", \"maven\")\nother.install(artifacts = [\"no:no:1\"])\nmaven.install(artifacts = [\"no:no:2\"])\n";
-    let file = parse(source);
-    let artifacts = file.maven_artifacts().expect("artifacts");
-    let values: Vec<&str> = artifacts
-        .iter()
-        .map(|left_value| left_value.value.as_str())
-        .collect();
-    assert_eq!(
-        values,
-        ["junit:junit:4.13.2", "org.example:demo:jar:tests:1.0.0"]
-    );
-    let edited = file
-        .replace(artifacts[1], "org.example:demo:jar:tests:2.0.0")
-        .expect("edit");
-    assert_eq!(
-        edited,
-        source.replace(
-            "'org.example:demo:jar:tests:1.0.0'",
-            "'org.example:demo:jar:tests:2.0.0'"
-        )
-    );
-    let keyword = parse(
-        "maven = use_extension(extension_bzl_file = \"@rules_jvm_external//:extensions.bzl\", extension_name = \"maven\")\nmaven.install(artifacts = [\"a:b:1\"])\n",
-    );
-    assert_eq!(
-        keyword.maven_artifacts().expect("keyword")[0].value,
-        "a:b:1"
-    );
-    for (text, line) in [
-        (
-            "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = ARTIFACTS)\n",
-            2,
-        ),
-        (
-            "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n\nmaven.install(artifacts = [\"a:b:\" + V])\n",
-            3,
-        ),
-        (
-            "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(**KW)\n",
-            2,
-        ),
-    ] {
-        assert_eq!(
-            parse(text).maven_artifacts(),
-            Err(ModuleError::ComputedArtifacts { line }),
-            "{text}"
-        );
-    }
-}
-
-#[test]
-fn maven_artifacts_of_returns_only_the_named_install() {
-    let source = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = [\"junit:junit:4.13.2\"])\nmaven.install(name = \"other\", artifacts = [\"junit:junit:4.12\", \"a:b:1\"])\n";
-    let file = parse(source);
-    let values = |name: &str| -> Vec<String> {
-        file.maven_artifacts_of(name)
-            .expect("artifacts")
-            .iter()
-            .map(|left_value| left_value.value.clone())
-            .collect()
-    };
-    assert_eq!(values("maven"), ["junit:junit:4.13.2"]);
-    assert_eq!(values("other"), ["junit:junit:4.12", "a:b:1"]);
-    assert_eq!(values("missing"), Vec::<String>::new());
-    let computed = parse(
-        "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = NAME, artifacts = [\"a:b:1\"])\n",
-    );
-    assert_eq!(
-        computed.maven_artifacts_of("maven"),
-        Err(ModuleError::ComputedMavenHub { line: 2 })
-    );
-}
-
-#[test]
 fn load_labels_lists_plain_and_relative_loads_in_order() {
     let source = "load(\"//tools:defs.bzl\", \"x\")\nload(\":local.bzl\", y = \"z\")\n\ndef f(*, a):\n    return a\n\nload(\"@rules_cc//cc:defs.bzl\", \"cc_library\")\n";
     assert_eq!(
@@ -163,6 +88,17 @@ fn load_labels_lists_plain_and_relative_loads_in_order() {
     assert_eq!(
         load_labels("x = 1\n").expect("no loads"),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn build_labels_keep_loads_apart_from_the_labels_in_strings() {
+    let source = "load(\"@rules_cc//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"a\",\n    copts = [\"-I//x\", \"@args\"],\n    deps = [\":b\"] + select({\"@platforms//os:linux\": [\"@protobuf//:any_proto\"]}),\n)\n";
+    let labels = build_labels(source).expect("parses");
+    assert_eq!(labels.loads, ["@rules_cc//cc:defs.bzl"]);
+    assert_eq!(
+        labels.named,
+        ["@platforms//os:linux", "@protobuf//:any_proto"]
     );
 }
 
@@ -265,6 +201,10 @@ fn files_of_the_main_repository_are_found_in_every_literal() {
     assert_eq!(
         file.main_repo_files(file.own_repo_name(), &|path| path == "f/7"),
         BTreeSet::from(["a/1", "b/2", "c/sub/3", "d/4", "5", "f/7"].map(str::to_owned))
+    );
+    assert_eq!(
+        file.main_repo_packages(file.own_repo_name()),
+        BTreeSet::from(["", "a", "b", "c", "d"].map(str::to_owned))
     );
 }
 

@@ -34,7 +34,7 @@ use dx_plan::resolve::ResolveError;
 use dx_process::{
     Runner, broken_pipe_code, operational_code, pre_exec_code, stderr_tail, stdout_io_code,
 };
-use dx_process_core::{capture, interrupted};
+use dx_process_core::{NETWORK_ENV, capture, interrupted};
 use std::collections::BTreeSet;
 use std::env;
 use std::ffi::OsString;
@@ -64,6 +64,8 @@ pub const REASON_INCOMPLETE_COLLECTION: &str = "incomplete_collection";
 pub const REASON_CONFLICTING_DIGESTS: &str = "conflicting_digests";
 
 pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
+
+pub const REASON_BREAKS_BUILD: &str = "breaks_build";
 
 pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
 
@@ -518,23 +520,12 @@ pub const fn windows_env_keys(os: Os) -> &'static [&'static str] {
     }
 }
 
-const NETWORK_ENV_NAMES: [&str; 8] = [
-    "HTTPS_PROXY",
-    "HTTP_PROXY",
-    "NO_PROXY",
-    "https_proxy",
-    "http_proxy",
-    "no_proxy",
-    "SSL_CERT_FILE",
-    "SSL_CERT_DIR",
-];
-
 const NETWORK_ENV_PREFIXES: [&str; 2] = ["CARGO_HTTP_", "CARGO_NET_"];
 
 #[inline]
 #[must_use]
 pub fn is_network_env(key: &str) -> bool {
-    NETWORK_ENV_NAMES.contains(&key)
+    NETWORK_ENV.contains(&key)
         || NETWORK_ENV_PREFIXES
             .iter()
             .any(|prefix| key.starts_with(prefix))

@@ -2,7 +2,7 @@
 mod tests {
     use core::time::Duration;
     use dx_testing::{read_json, shell_script, write};
-    use outside_repos::{Repo, Runner, UserStep, count_repos, parse_list, select};
+    use outside_repos::{ExpectFindings, Repo, Runner, UserStep, count_repos, parse_list, select};
     use serde_json::{Value, json};
     use std::fs;
     use std::path::Path;
@@ -49,9 +49,15 @@ echo "repository_cache: $HOME/cache"
             &format!(
                 r#"[ -z "${{CARGO_MANIFEST_DIR-}}${{TEST_TMPDIR-}}" ] || exit 90
 [ -f greeter.py ] || exit 91
-case "$1" in
-  init) echo 'module(name = "my_project")' > MODULE.bazel ;;
+case "$*" in
+  "init --apply --no-generate") echo 'module(name = "my_project")' > MODULE.bazel ;;
   *)
+    if [ "$1" = init ]; then
+      [ ! -f "$HOME/imported" ] || exit 93
+      : > "$HOME/imported"
+      set -- generate --apply
+    fi
+    [ -f "$HOME/imported" ] || exit 94
     case "$(cat MODULE.bazel)" in
       *'path = "{}"'*) ;;
       *) exit 92 ;;
@@ -83,6 +89,13 @@ esac
                 repo_timeout: outside_repos::REPO_TIMEOUT,
             },
             _scratch: scratch,
+        }
+    }
+
+    fn expect(reason: &str) -> ExpectFindings {
+        ExpectFindings {
+            tools: ["ruff".to_owned()].into(),
+            reason: reason.to_owned(),
         }
     }
 
@@ -157,13 +170,13 @@ esac
     #[test]
     fn expected_findings_in_the_own_files_pass() {
         let mut fixture = fixture("outside-known", &only("check", &[FINDING, LINT, RED], 1));
-        fixture.repo.expect_findings = Some("ruff | finds an import".to_owned());
+        fixture.repo.expect_findings = Some(expect("finds | an import"));
         let report = report_of(&fixture);
         assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
         assert_eq!(step_of(&report, "baseline"), step("baseline"));
         assert_eq!(step_of(&report, "check"), rerun_step("check"));
         let summary = dx_testing::read(&fixture.runner.out.join("report.md"));
-        assert!(summary.contains("finds an import"), "{summary}");
+        assert!(summary.contains("ruff: finds \\| an import"), "{summary}");
         assert_eq!(
             columns(&summary, "| [greeter]"),
             columns(&summary, "| Repo "),
@@ -187,6 +200,7 @@ esac
         let changed = r#"{"event":"diagnostic","severity":"warning","tool":"ruff","message":"bad","path":"setup.cfg"}"#;
         let homeless =
             r#"{"event":"diagnostic","severity":"error","tool":"bazel","message":"restarted"}"#;
+        let unnamed = FINDING.replace("ruff", "mypy");
         let note = r#"{"event":"diagnostic","severity":"info","tool":"ruff","message":"note","path":"greeter.py"}"#;
         let wiring =
             r#"{"event":"notice","code":"wiring_failed","message":"cannot edit MODULE.bazel"}"#;
@@ -236,6 +250,11 @@ esac
             (vec![FINDING, written, RED], 1, "(MODULE.bazel)"),
             (vec![FINDING, changed, RED], 1, "(setup.cfg)"),
             (vec![FINDING, homeless, RED], 1, "(no file)"),
+            (
+                vec![FINDING, &unnamed, LINT, RED],
+                1,
+                "does not name the tool of a finding (greeter.py): mypy",
+            ),
             (vec![note, LINT, RED], 1, "phase lint fails"),
             (vec![FINISHED], 0, "remove expect_findings"),
         ] {
@@ -247,7 +266,7 @@ esac
                         .replace("= check ]", "= check ] && [ \"$2\" = --apply ]")
                 ),
             );
-            fixture.repo.expect_findings = Some("ruff".to_owned());
+            fixture.repo.expect_findings = Some(expect("finds an import"));
             assert_fails(&report_of(&fixture), "check", want);
         }
     }
@@ -261,9 +280,14 @@ esac
                 Some("(greeter.py): ruff: unused import"),
             ),
             (
-                reported.replace("unused import", "long line"),
+                reported.replace("ruff", "mypy"),
                 Some("(greeter.py): ruff: unused import"),
             ),
+            (
+                reported.replace("warning", "error"),
+                Some("(greeter.py): ruff: unused import"),
+            ),
+            (reported.replace("unused import", "long line"), None),
             (reported.clone(), None),
         ] {
             let red = i32::from(baseline != FINISHED);
@@ -274,7 +298,7 @@ esac
                     only("check", &[&reported], 1)
                 ),
             );
-            fixture.repo.expect_findings = Some("ruff".to_owned());
+            fixture.repo.expect_findings = Some(expect("finds an import"));
             let report = report_of(&fixture);
             match want {
                 Some(want) => assert_fails(&report, "check", want),
@@ -300,7 +324,7 @@ esac
             ),
         ] {
             let mut fixture = fixture("outside-baseline", &only("check", &lines, exit));
-            fixture.repo.expect_findings = Some("ruff".to_owned());
+            fixture.repo.expect_findings = Some(expect("finds an import"));
             assert_fails(&report_of(&fixture), "baseline", want);
         }
     }
@@ -430,6 +454,16 @@ esac
         .to_string()
     }
 
+    fn unplaced(path: &str, directive: &str) -> String {
+        json!({
+            "event": "notice",
+            "code": "dep_notice",
+            "message": format!("unresolved import; add \"{directive}\""),
+            "fix": {"path": path, "directive": directive},
+        })
+        .to_string()
+    }
+
     fn with_user_step(name: &str, dx: &str) -> Fixture {
         let mut fixture = fixture(name, dx);
         fixture.repo.user_steps = vec![UserStep {
@@ -442,8 +476,18 @@ esac
 
     #[test]
     fn a_user_step_that_dx_asks_for_is_added() {
-        let asks = only("generate", &[&unresolved("BUILD.bazel", DIRECTIVE), RED], 1);
-        for existing in ["", "echo 'exports_files([\"greeter.py\"])' > BUILD.bazel\n"] {
+        let failed = only("generate", &[&unresolved("BUILD.bazel", DIRECTIVE), RED], 1);
+        let listed = only(
+            "generate",
+            &[&unplaced("BUILD.bazel", DIRECTIVE), FINISHED],
+            0,
+        );
+        let existing_build = "echo 'exports_files([\"greeter.py\"])' > BUILD.bazel\n";
+        for (asks, existing) in [
+            (&failed, ""),
+            (&failed, existing_build),
+            (&listed, existing_build),
+        ] {
             let fixture = with_user_step(
                 "outside-step",
                 &format!(
@@ -479,6 +523,51 @@ esac
             let fixture = with_user_step("outside-stale-step", &only("generate", &lines, exit));
             let report = report_of(&fixture);
             assert_fails(&report, "user_steps", "dx does not ask for the user step");
+        }
+    }
+
+    #[test]
+    fn a_bazel_flag_that_a_failed_build_asks_for_is_added_before_the_build() {
+        let flag = "common --@rules_dx//config:warnings_as_errors=false";
+        let asks = |line: &str| {
+            json!({
+                "event": "error",
+                "code": "warnings_as_errors",
+                "message": "bazel failed",
+                "next": format!("fix it, or add `{line}` to .bazelrc"),
+            })
+            .to_string()
+        };
+        let failure =
+            r#"{"event":"build_failure","target":"//:greeter","message":"compile failed"}"#;
+        for (line, want) in [
+            (flag, None),
+            (
+                "common --color=yes",
+                Some("dx does not ask for the user step"),
+            ),
+        ] {
+            let mut fixture = fixture(
+                "outside-flag",
+                &format!(
+                    "if ! grep -qxF '{flag}' .bazelrc 2>/dev/null; then\n{}fi\n",
+                    only("build", &[&asks(line), failure, RED], 1)
+                ),
+            );
+            fixture.repo.user_steps = vec![UserStep {
+                path: ".bazelrc".to_owned(),
+                line: flag.to_owned(),
+                reason: "greeter has warnings".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            if let Some(want) = want {
+                assert_fails(&report, "user_flags", want);
+                assert_fails(&report, "build", "bazel failed");
+            } else {
+                assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
+                assert_eq!(step_of(&report, "user_flags"), step("user_flags"));
+                assert_eq!(step_of(&report, "build"), rerun_step("build"));
+            }
         }
     }
 
@@ -683,7 +772,10 @@ esac
             assert!(error.contains(want), "{error}");
         }
         let step = json!([{"path": "BUILD.bazel", "line": DIRECTIVE, "reason": " "}]);
-        for (key, value) in [("expect_findings", json!("")), ("user_steps", step)] {
+        for (key, value) in [
+            ("expect_findings", json!({"tools": ["ruff"], "reason": ""})),
+            ("user_steps", step),
+        ] {
             let mut unexplained = entry(COMMIT, &["go"]);
             unexplained[key] = value;
             let error = parse_list(&json!([unexplained]).to_string()).expect_err(key);

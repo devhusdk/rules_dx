@@ -1,12 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_library(
     name = "elixir_lock_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/modules.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "elixir_lock",
     visibility = [
@@ -14,9 +17,11 @@ rust_library(
         "//cli/lock_tools:__pkg__",
     ],
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
     ],
 )
 
@@ -32,6 +37,7 @@ rust_binary(
 
 dx_subcommand(
     name = "lock",
+    path_args = {"--mix": "//elixir/private/tools:mix"},
     subcommand = "elixir_lock",
     visibility = ["//:__subpackages__"],
 )
@@ -41,27 +47,35 @@ rust_test(
     size = "small",
     srcs = ["resolve_test.rs"],
     data = [
+        "testdata/benchee.tar",
+        "testdata/deep_merge.tar",
         "testdata/mix.lock.json",
-        "testdata/rebar.lock.json",
+        "testdata/statistex.tar",
     ],
     env = {
+        "BENCHEE": "$(rootpath testdata/benchee.tar)",
+        "DEEP_MERGE": "$(rootpath testdata/deep_merge.tar)",
         "MIX_GOLDEN": "$(rootpath testdata/mix.lock.json)",
-        "REBAR_GOLDEN": "$(rootpath testdata/rebar.lock.json)",
+        "STATISTEX": "$(rootpath testdata/statistex.tar)",
     },
     tags = ["block-network"],
     deps = [
         ":elixir_lock_lib",
+        "//cli/archive:dx_archive",
+        "//cli/archive/testing:dx_archive_testing",
+        "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock/testing:dx_lock_testing",
+        "//cli/test_scratch:dx_test_scratch",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+rust_test(
+    name = "elixir_lock_test",
+    size = "small",
+    crate = ":elixir_lock_lib",
+    deps = [],
 )
 
 module_srcs(name = "module_srcs")
@@ -70,6 +84,18 @@ json_library(
     name = "json_files",
     srcs = [
         "testdata/mix.lock.json",
-        "testdata/rebar.lock.json",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

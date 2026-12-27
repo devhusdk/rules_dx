@@ -1,0 +1,8 @@
+load("@rules_dx//swift:defs.bzl", "swift_library")
+
+swift_library(
+    name = "books",
+    srcs = ["Books.swift"],
+    visibility = ["//visibility:public"],
+    deps = ["//pkg/ledger"],
+)

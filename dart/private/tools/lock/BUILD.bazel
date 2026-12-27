@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -10,12 +10,7 @@ rust_library(
     clippy_config = "//cli:clippy.toml",
     crate_name = "dart_lock",
     visibility = ["//cli/lock_tools:__pkg__"],
-    deps = [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/digest:dx_digest",
-        "//cli/families:dx_families",
-        "//cli/lock:dx_lock",
-    ],
+    deps = ["//cli/lock:dx_lock"],
 )
 
 rust_binary(
@@ -52,18 +47,22 @@ rust_test(
     deps = [
         ":dart_lock_lib",
         "//cli/digest:dx_digest",
-        "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock/testing:dx_lock_testing",
         "//tools/testing:dx_testing",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

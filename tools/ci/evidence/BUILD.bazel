@@ -1,13 +1,9 @@
-load("@rules_dx//core:defs.bzl", "shell_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_binary")
 load("//python:defs.bzl", "python_library", "python_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
-
-# gazelle:resolve python link_directory //core/quality/tools/python:link_directory
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
 package(default_visibility = VIS_TOOLS)
 
@@ -96,12 +92,6 @@ shell_library(
     srcs = glob(["**/*.sh"]),
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
 
 python_binary(
@@ -109,4 +99,9 @@ python_binary(
     imports = ["."],
     main = "collect_test_logs.py",
     deps = [":collect_test_logs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

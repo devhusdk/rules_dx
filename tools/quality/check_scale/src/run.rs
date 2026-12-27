@@ -4,9 +4,8 @@ use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_adopt::SourceTree;
-use dx_plan::plan::quality::{QUALITY_COMMANDS, plan_shared_build};
-use dx_plan::plan::{Consumer, Selection};
+use dx_plan::plan::QUALITY_COMMANDS;
+use dx_plan::plan::quality::{Selection, plan_shared_build};
 use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope, ScopedSources, exclude_inert};
 use dx_process::{Scope, WORKFLOW_STARTUP_OPTS};
 use dx_process_core::{capture, lifecycle};
@@ -128,11 +127,6 @@ impl Runner {
         let widened = ScopedSources::default()
             .widen(&targets, workspace, self, startup)
             .map_err(|error| error.to_string())?;
-        let mut marks =
-            dx_adopt::consumer_quality_marks(&SourceTree::settled(workspace), &widened.scopes)
-                .map_err(|error| error.to_string())?
-                .found;
-        marks.extend(widened.rule_kind_marks());
         let resolved = ResolvedScope {
             excluded: Vec::new(),
             kept: Vec::new(),
@@ -148,7 +142,6 @@ impl Runner {
             checks.extend(selected.labels());
         }
         let mut argv = plan_shared_build(
-            &QUALITY_COMMANDS,
             &exclude_inert(resolved, &widened.inert),
             bazel_options,
             bep.to_str()
@@ -156,7 +149,6 @@ impl Runner {
             startup,
             Selection {
                 checks: &checks,
-                consumer: Some(Consumer { extensions: &marks }),
                 ..Selection::default()
             },
         )
@@ -395,13 +387,7 @@ exit "$(cat "$dir/code")"
             "{query}"
         );
         assert_eq!(shutdown, &format!("{startup} shutdown"));
-        for wanted in [
-            "--aspects=",
-            "--nobuild",
-            "--memory_profile=",
-            "//...",
-            "//a:a.lint",
-        ] {
+        for wanted in ["--nobuild", "--memory_profile=", "//...", "//a:a.lint"] {
             assert!(options.contains(wanted), "{wanted}: {options}");
         }
     }

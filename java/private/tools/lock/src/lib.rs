@@ -1,10 +1,46 @@
+mod portal;
+
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use dx_lock::{RESOLVER_TIMEOUT, Scratch};
+use dx_lock::{Download, HttpFetch, RESOLVER_TIMEOUT, Scratch};
+use portal::Portal;
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, Write as _};
 
+const CENTRAL: [&str; 2] = [
+    "https://maven-central.storage-download.googleapis.com/maven2/",
+    "https://repo1.maven.org/maven2/",
+];
+const GOOGLE: &str = "https://maven.google.com/";
+const GOOGLE_GROUPS: [&str; 4] = [
+    "androidx",
+    "com.android",
+    "com.google.android",
+    "com.google.firebase",
+];
+const GRADLE_PLUGINS: &str = "https://plugins.gradle.org/m2/";
+const JUPITER_API: &str = "org.junit.jupiter:junit-jupiter-api";
+const JUNIT_RUNNER: [(&str, &str, &str); 2] = [
+    (JUPITER_API, "org.junit.jupiter", "junit-jupiter-engine"),
+    (
+        "org.junit.platform:junit-platform-commons",
+        "org.junit.platform",
+        "junit-platform-launcher",
+    ),
+];
+const JUNIT4: &str = "junit:junit";
+const KOTLIN: &str = "org.jetbrains.kotlin";
+const KOTLIN_TEST: &str = "kotlin-test";
+const KOTLIN_TEST_JUNIT4: &str = "kotlin-test-junit";
+const KOTLIN_TEST_JUPITER: &str = "kotlin-test-junit5";
+const KOTLIN_TEST_FRAMEWORKS: [&str; 3] = [
+    KOTLIN_TEST_JUNIT4,
+    KOTLIN_TEST_JUPITER,
+    "kotlin-test-testing",
+];
+const RUNNER_ROUNDS: usize = 2;
 pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
 
 #[derive(Debug)]
@@ -19,7 +55,26 @@ pub struct Request {
     pub dir: PathBuf,
     pub lock: String,
     pub manifest: String,
-    pub repositories: Vec<String>,
+    pub repositories: Repositories,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Repositories {
+    Own(Vec<String>),
+    Public {
+        central: Vec<String>,
+        gradle_plugins: String,
+    },
+}
+
+impl Default for Repositories {
+    #[inline]
+    fn default() -> Self {
+        Self::Public {
+            central: CENTRAL.map(str::to_owned).to_vec(),
+            gradle_plugins: GRADLE_PLUGINS.to_owned(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,14 +85,47 @@ pub enum Outcome {
     Written,
 }
 
+struct JvmVariant {
+    module: String,
+    root: String,
+    version: String,
+}
+
+struct Index {
+    packages: BTreeMap<String, BTreeSet<String>>,
+    split_package_classes: BTreeMap<String, BTreeMap<String, BTreeSet<String>>>,
+}
+
 fn text<'table>(table: &'table toml::Table, key: &str) -> Option<&'table str> {
     table.get(key).and_then(toml::Value::as_str)
+}
+
+fn flag(table: &toml::Table, key: &str) -> bool {
+    text(table, key).is_some_and(|flag| flag.eq_ignore_ascii_case("true"))
+        || table.get(key).and_then(toml::Value::as_bool) == Some(true)
+}
+
+fn exclusions(value: &toml::Value) -> Option<Vec<String>> {
+    let names: Vec<String> = if let Some(listed) = value.as_str() {
+        serde_json::from_str(&listed.replace('\'', "\"")).ok()?
+    } else {
+        value
+            .as_array()?
+            .iter()
+            .map(|name| name.as_str().map(str::to_owned))
+            .collect::<Option<_>>()?
+    };
+    names
+        .iter()
+        .all(|name| name.split(':').count() == 2)
+        .then_some(names)
 }
 
 fn coordinates(
     alias: &str,
     value: &toml::Value,
     versions: &toml::Table,
+    any_bom: bool,
 ) -> Result<(String, Value), String> {
     let table = match *value {
         toml::Value::String(ref coords) => {
@@ -74,43 +162,74 @@ fn coordinates(
         (None, Some(group), Some(name)) => (group, name),
         _ => return Err(format!("library {alias} needs module, or group and name")),
     };
-    let no_version = || format!("library {alias} has no version");
-    let Some(entry) = table.get("version") else {
-        return Err(no_version());
-    };
-    let version = match *entry {
-        toml::Value::String(ref version) => version.as_str(),
-        toml::Value::Table(ref version) => {
-            let reference = text(version, "ref")
+    let is_bom = flag(table, "is_bom");
+    let version = match table.get("version") {
+        Some(toml::Value::String(version)) => Some(version.as_str()),
+        Some(toml::Value::Table(pointer)) => {
+            let reference = text(pointer, "ref")
                 .ok_or_else(|| format!("library {alias}: version has no ref"))?;
-            versions
+            let shared = versions
                 .get(reference)
                 .and_then(toml::Value::as_str)
-                .ok_or_else(|| format!("library {alias}: no version {reference}"))?
+                .ok_or_else(|| format!("library {alias}: no version {reference}"))?;
+            Some(shared)
         }
-        toml::Value::Integer(_)
-        | toml::Value::Float(_)
-        | toml::Value::Boolean(_)
-        | toml::Value::Datetime(_)
-        | toml::Value::Array(_) => return Err(no_version()),
+        Some(_) => return Err(format!("library {alias}: version is not a string")),
+        None if is_bom => return Err(format!("library {alias} is a BOM and has no version")),
+        None if any_bom => None,
+        None => {
+            return Err(format!(
+                "library {alias} has no version, and no library has is_bom = \"true\": give {alias} a version, or add the BOM that holds it"
+            ));
+        }
     };
-    let mut artifact_json = json!({"group": group, "artifact": artifact, "version": version});
+    let mut artifact_json = json!({"group": group, "artifact": artifact});
+    if let Some(version) = version
+        && let Some(object) = artifact_json.as_object_mut()
+    {
+        drop(object.insert("version".to_owned(), json!(version)));
+    }
     if let Some(packaging) = text(table, "package").or_else(|| text(table, "packaging"))
         && packaging != "jar"
         && let Some(object) = artifact_json.as_object_mut()
     {
         drop(object.insert("packaging".to_owned(), json!(packaging)));
     }
-    let bom = text(table, "is_bom").is_some_and(|flag| flag.eq_ignore_ascii_case("true"))
-        || table.get("is_bom").and_then(toml::Value::as_bool) == Some(true);
-    if bom && let Some(object) = artifact_json.as_object_mut() {
-        drop(object.insert("bom".to_owned(), json!(true)));
+    if let Some(object) = artifact_json.as_object_mut() {
+        if is_bom {
+            drop(object.insert("bom".to_owned(), json!(true)));
+        }
+        if flag(table, "force_version") {
+            drop(object.insert("force_version".to_owned(), json!(true)));
+        }
+        if let Some(classifier) = text(table, "classifier") {
+            drop(object.insert("classifier".to_owned(), json!(classifier)));
+        }
+        if let Some(listed) = table.get("exclusions") {
+            let exclusions = exclusions(listed).ok_or_else(|| {
+                format!("library {alias}: exclusions is not a list of group:artifact")
+            })?;
+            drop(object.insert("exclusions".to_owned(), json!(exclusions)));
+        }
     }
     Ok((format!("{group}:{artifact}"), artifact_json))
 }
 
+fn is_on_google(module: &str) -> bool {
+    let group = module.split(':').next().unwrap_or_default();
+    GOOGLE_GROUPS.iter().any(|known| {
+        group
+            .strip_prefix(known)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    })
+}
+
+fn is_gradle_plugin(artifact: &str) -> bool {
+    artifact.split(['-', '.', '_']).any(|word| word == "gradle")
+}
+
 #[inline]
-pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String> {
+pub fn config(manifest: &str, repositories: &Repositories) -> Result<String, String> {
     let parsed: toml::Table = manifest
         .parse()
         .map_err(|error| format!("version catalog: {error}"))?;
@@ -140,11 +259,19 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
         .unwrap_or_default();
     let mut artifacts = Vec::new();
     let mut boms = Vec::new();
+    let any_bom = libraries
+        .values()
+        .filter_map(toml::Value::as_table)
+        .any(|table| flag(table, "is_bom"));
     let mut entries = libraries
         .iter()
-        .map(|(alias, value)| coordinates(alias, value, versions))
+        .map(|(alias, value)| coordinates(alias, value, versions, any_bom))
         .collect::<Result<Vec<_>, _>>()?;
     entries.sort_by(|left, right| left.0.cmp(&right.0));
+    let google = entries
+        .iter()
+        .any(|entry| is_on_google(&entry.0))
+        .then(|| GOOGLE.to_owned());
     for (_, mut entry) in entries {
         let bom = entry
             .as_object_mut()
@@ -156,10 +283,9 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
             artifacts.push(entry);
         }
     }
-    let urls = if repositories.is_empty() {
-        vec!["https://repo1.maven.org/maven2/".to_owned()]
-    } else {
-        repositories.to_vec()
+    let urls: Vec<String> = match *repositories {
+        Repositories::Own(ref urls) => urls.clone(),
+        Repositories::Public { ref central, .. } => central.iter().cloned().chain(google).collect(),
     };
     let config = json!({
         "repositories": urls,
@@ -173,40 +299,337 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
 }
 
 #[inline]
-pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
+pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Result<Outcome, String> {
     let manifest_path = request.dir.join(&request.manifest);
     let manifest = fs::read_to_string(&manifest_path)
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
     let digest = dx_digest::sha256_hex(manifest.as_bytes());
     let lock_path = request.dir.join(&request.lock);
-    let current = fs::read(&lock_path).ok();
-    if current
-        .as_deref()
-        .and_then(dx_lock::check::maven_recorded)
-        .as_deref()
-        == Some(digest.as_str())
+    let mut config = config(&manifest, &request.repositories)?;
+    if let Ok(current) = fs::read(&lock_path)
+        && dx_lock::check::maven_recorded(&current).as_deref() == Some(digest.as_str())
+        && with_junit_runner(&config, &current)?.is_none()
     {
         return Ok(Outcome::Fresh);
     }
     if request.check {
         return Ok(Outcome::Stale);
     }
-    let config = config(&manifest, &request.repositories)?;
-    let resolved = resolve(tools, &config)?;
+    let mut portal = match request.repositories {
+        Repositories::Own(_) => None,
+        Repositories::Public {
+            ref gradle_plugins, ..
+        } => Portal::new(gradle_plugins, &config, is_gradle_plugin, downloads)?,
+    };
+    let mut resolve = |wanted: &str| resolve_all(tools, wanted, portal.as_mut());
+    let (mut resolved, mut index) = resolve(&config)?;
+    let mut variants = Vec::new();
+    let mut asked = BTreeSet::new();
+    loop {
+        let found = jvm_variants(&resolved, &index, &mut asked, downloads)?;
+        if found.is_empty() {
+            break;
+        }
+        config = with_artifacts(&config, &found)?;
+        variants.extend(found);
+        (resolved, index) = resolve(&config)?;
+    }
+    for _ in 0..RUNNER_ROUNDS {
+        let Some(extended) = with_junit_runner(&config, &resolved)? else {
+            break;
+        };
+        config = extended;
+        (resolved, index) = resolve(&config)?;
+    }
+    resolved = with_variant_dependencies(resolved, &variants)?;
     let Some(body) = resolved.strip_prefix(b"{\n") else {
         return Err("the maven resolver output does not start with {".to_owned());
     };
-    let mut marked = format!("{{\n  \"{MARKER}\": \"{digest}\",\n").into_bytes();
+    let mut marked = format!(
+        "{{\n  \"{MARKER}\": \"{digest}\",\n{}",
+        class_entries(index)?
+    )
+    .into_bytes();
     marked.extend_from_slice(body);
     dx_atomic_fs::write_atomic(&lock_path, &marked)
         .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }
 
-fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
+#[inline]
+pub fn with_junit_runner(config: &str, resolved: &[u8]) -> Result<Option<String>, String> {
+    let resolved = parse_resolved(resolved)?;
+    let version = |module: &str| resolved.get("artifacts")?.get(module)?.get("version");
+    let mut config: Value = serde_json::from_str(config).map_err(|error| error.to_string())?;
+    let listed = config
+        .get_mut("artifacts")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| "the maven resolver config has no artifacts".to_owned())?;
+    let mut missing = Vec::new();
+    if version(JUPITER_API).is_some() {
+        missing.extend(
+            JUNIT_RUNNER
+                .into_iter()
+                .filter_map(|(api, group, artifact)| {
+                    version(&format!("{group}:{artifact}"))
+                        .is_none()
+                        .then_some((group, artifact, version(api)?))
+                }),
+        );
+    }
+    let is_kotlin_test = |entry: &Value| {
+        entry.get("group").and_then(Value::as_str) == Some(KOTLIN)
+            && entry.get("artifact").and_then(Value::as_str) == Some(KOTLIN_TEST)
+    };
+    if listed.iter().any(is_kotlin_test)
+        && let Some(kotlin) = version(&format!("{KOTLIN}:{KOTLIN_TEST}"))
+        && KOTLIN_TEST_FRAMEWORKS
+            .into_iter()
+            .all(|artifact| version(&format!("{KOTLIN}:{artifact}")).is_none())
+    {
+        let framework = if version(JUPITER_API).is_none() && version(JUNIT4).is_some() {
+            KOTLIN_TEST_JUNIT4
+        } else {
+            KOTLIN_TEST_JUPITER
+        };
+        missing.push((KOTLIN, framework, kotlin));
+    }
+    if missing.is_empty() {
+        return Ok(None);
+    }
+    listed.extend(
+        missing.into_iter().map(|(group, artifact, pinned)| {
+            json!({"group": group, "artifact": artifact, "version": pinned})
+        }),
+    );
+    serde_json::to_string_pretty(&config)
+        .map(Some)
+        .map_err(|error| error.to_string())
+}
+
+fn jvm_variants(
+    resolved: &[u8],
+    index: &Index,
+    asked: &mut BTreeSet<String>,
+    downloads: &dyn Download,
+) -> Result<Vec<JvmVariant>, String> {
+    let resolved = parse_resolved(resolved)?;
+    let mut found = Vec::new();
+    for (root, artifact) in entries(&resolved, "artifacts") {
+        let (Some((group, name)), Some(version)) = (
+            root.split_once(':').filter(|parts| !parts.1.contains(':')),
+            artifact.get("version").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        let has_classes = index.split_package_classes.contains_key(root)
+            || index
+                .packages
+                .get(root)
+                .is_some_and(|packages| !packages.is_empty());
+        if has_classes || !asked.insert(root.clone()) {
+            continue;
+        }
+        let Some((repository, _)) = entries(&resolved, "repositories").find(|entry| {
+            entry
+                .1
+                .as_array()
+                .is_some_and(|listed| listed.iter().any(|module| module == root))
+        }) else {
+            continue;
+        };
+        let url = format!(
+            "{}/{}/{name}/{version}/{name}-{version}.module",
+            repository.trim_end_matches('/'),
+            group.replace('.', "/"),
+        );
+        let metadata = match downloads.bytes(&url) {
+            Ok(metadata) => metadata,
+            Err(error) if error.is_missing() => continue,
+            Err(error) => return Err(format!("{url}: {error}")),
+        };
+        let metadata: Value =
+            serde_json::from_slice(&metadata).map_err(|error| format!("{url}: {error}"))?;
+        if let Some((module, pinned)) = jvm_module(&metadata).filter(|target| target.0 != *root) {
+            found.push(JvmVariant {
+                module,
+                root: root.clone(),
+                version: pinned,
+            });
+        }
+    }
+    Ok(found)
+}
+
+fn jvm_module(metadata: &Value) -> Option<(String, String)> {
+    let targets: BTreeSet<(String, String)> = metadata
+        .get("variants")?
+        .as_array()?
+        .iter()
+        .filter(|variant| {
+            variant
+                .get("attributes")
+                .and_then(|attributes| attributes.get("org.jetbrains.kotlin.platform.type"))
+                .and_then(Value::as_str)
+                == Some("jvm")
+        })
+        .filter_map(|variant| {
+            let target = variant.get("available-at")?;
+            let field = |name: &str| target.get(name).and_then(Value::as_str);
+            Some((
+                format!("{}:{}", field("group")?, field("module")?),
+                field("version")?.to_owned(),
+            ))
+        })
+        .collect();
+    let mut targets = targets.into_iter();
+    targets.next().filter(|_| targets.next().is_none())
+}
+
+fn with_artifacts(config: &str, variants: &[JvmVariant]) -> Result<String, String> {
+    let mut config: Value = serde_json::from_str(config).map_err(|error| error.to_string())?;
+    if let Some(listed) = config.get_mut("artifacts").and_then(Value::as_array_mut) {
+        for variant in variants {
+            let Some((group, artifact)) = variant.module.split_once(':') else {
+                continue;
+            };
+            let is_listed = listed.iter().any(|entry| {
+                entry.get("group").and_then(Value::as_str) == Some(group)
+                    && entry.get("artifact").and_then(Value::as_str) == Some(artifact)
+            });
+            if !is_listed {
+                listed.push(
+                    json!({"group": group, "artifact": artifact, "version": variant.version}),
+                );
+            }
+        }
+    }
+    serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
+}
+
+fn with_variant_dependencies(
+    resolved: Vec<u8>,
+    variants: &[JvmVariant],
+) -> Result<Vec<u8>, String> {
+    if variants.is_empty() {
+        return Ok(resolved);
+    }
+    let mut parsed = parse_resolved(&resolved)?;
+    let mut dependencies: BTreeMap<String, BTreeSet<String>> = parsed
+        .get("dependencies")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|error| format!("the maven resolver output: {error}"))?
+        .unwrap_or_default();
+    for variant in variants {
+        let is_locked = parsed
+            .get("artifacts")
+            .is_some_and(|artifacts| artifacts.get(&variant.module).is_some());
+        if is_locked && !needs(&dependencies, &variant.module, &variant.root) {
+            let listed = dependencies.entry(variant.root.clone()).or_default();
+            drop(listed.replace(variant.module.clone()));
+        }
+    }
+    if let Some(object) = parsed.as_object_mut() {
+        drop(object.insert("dependencies".to_owned(), json!(dependencies)));
+    }
+    serde_json::to_vec_pretty(&parsed)
+        .map(|mut body| {
+            body.push(b'\n');
+            body
+        })
+        .map_err(|error| error.to_string())
+}
+
+fn needs(dependencies: &BTreeMap<String, BTreeSet<String>>, from: &str, wanted: &str) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut queue = vec![from];
+    while let Some(module) = queue.pop() {
+        if module == wanted {
+            return true;
+        }
+        if seen.insert(module) {
+            queue.extend(
+                dependencies
+                    .get(module)
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str),
+            );
+        }
+    }
+    false
+}
+
+fn entries<'json>(
+    resolved: &'json Value,
+    name: &str,
+) -> impl Iterator<Item = (&'json String, &'json Value)> {
+    resolved
+        .get(name)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+}
+
+fn parse_resolved(resolved: &[u8]) -> Result<Value, String> {
+    serde_json::from_slice(resolved).map_err(|error| format!("the maven resolver output: {error}"))
+}
+
+fn parse_index(content: &[u8]) -> serde_json::Result<Index> {
+    let mut index: BTreeMap<String, Value> = serde_json::from_slice(content)?;
+    let mut entry = |name: &str| index.remove(name).unwrap_or_default();
+    Ok(Index {
+        packages: serde_json::from_value(entry("packages"))?,
+        split_package_classes: serde_json::from_value(entry("split_package_classes"))?,
+    })
+}
+
+fn class_entries(index: Index) -> Result<String, String> {
+    let mut packages = index.packages;
+    for (artifact, classes) in &index.split_package_classes {
+        packages
+            .entry(artifact.clone())
+            .or_default()
+            .extend(classes.keys().cloned());
+    }
+    let entries = serde_json::to_string_pretty(&json!({
+        "packages": packages,
+        "split_package_classes": index.split_package_classes,
+    }))
+    .map_err(|error| error.to_string())?;
+    entries
+        .strip_prefix("{\n")
+        .and_then(|entries| entries.strip_suffix("\n}"))
+        .map(|entries| format!("{entries},\n"))
+        .ok_or_else(|| "the class entries of the lock are not an object".to_owned())
+}
+
+fn resolve_all(
+    tools: &Tools,
+    config: &str,
+    portal: Option<&mut Portal<'_>>,
+) -> Result<(Vec<u8>, Index), String> {
+    let Some(portal) = portal else {
+        return resolve(tools, config);
+    };
+    loop {
+        let error = match resolve(tools, &portal.with_copies(config)?) {
+            Ok((lock, index)) => return Ok((portal.with_portal_url(lock)?, index)),
+            Err(error) => error,
+        };
+        if !portal.copy_missing(&error)? {
+            return Err(error);
+        }
+    }
+}
+
+fn resolve(tools: &Tools, config: &str) -> Result<(Vec<u8>, Index), String> {
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
     let config_path = scratch.set().join("config.json");
     let output = scratch.set().join("lock.json");
+    let index_path = scratch.set().join("index.json");
     dx_atomic_fs::write_scratch(&config_path, config.as_bytes())
         .map_err(|error| error.to_string())?;
     let mut command = scratch.command(&tools.java);
@@ -219,12 +642,19 @@ fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
         .arg("--argsfile")
         .arg(&config_path)
         .arg("--use_isolated_cache")
+        .arg("--dependency-index-output")
+        .arg(&index_path)
         .arg("--output")
         .arg(&output);
     Scratch::run(configured, RESOLVER_TIMEOUT)
         .map(drop)
         .map_err(|error| format!("the maven resolver failed: {error}"))?;
-    fs::read(&output).map_err(|error| format!("{}: {error}", output.display()))
+    let lock = fs::read(&output).map_err(|error| format!("{}: {error}", output.display()))?;
+    let index =
+        fs::read(&index_path).map_err(|error| format!("{}: {error}", index_path.display()))?;
+    let index =
+        parse_index(&index).map_err(|error| format!("{}: {error}", index_path.display()))?;
+    Ok((lock, index))
 }
 
 fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {
@@ -256,9 +686,9 @@ pub fn run_process(args: &[String]) -> i32 {
         dir: parsed.dir,
         lock: hub.lock.clone().unwrap_or_default(),
         manifest: hub.manifest.clone(),
-        repositories: Vec::new(),
+        repositories: Repositories::default(),
     };
-    match lock(&tools, &request) {
+    match lock(&tools, &request, &HttpFetch::new()) {
         Ok(Outcome::Fresh | Outcome::Written) => 0,
         Ok(Outcome::Stale) => {
             writeln!(

@@ -12,28 +12,24 @@ func TestNamedLockResolvesImports(t *testing.T) {
 		unknown, manifest   string
 	}{
 		{
-			name:     "hex",
-			eco:      "hex",
-			lockText: `{"ecosystem": "hex", "packages": [{"name": "jason", "provides": ["jason"]}, {"name": "phoenix_live_view", "provides": ["phoenix_live_view"]}], "schema": 1}`,
+			name: "hex",
+			eco:  "hex",
+			lockText: `{"ecosystem": "hex", "packages": [
+				{"name": "cowlib", "provides": ["app:cowlib", "cow_http", "cow_qs"]},
+				{"name": "phoenix", "provides": ["Phoenix", "Phoenix.Channel", "app:phoenix"]},
+				{"name": "phoenix_live_view", "provides": ["Phoenix.LiveView", "app:phoenix_live_view"]},
+				{"name": "uuid_erl", "provides": ["app:uuid", "uuid"]}
+			]}`,
 			imports: map[string]string{
-				"Jason":                   "@hex//jason",
-				"Jason.Encoder":           "@hex//jason",
-				"Phoenix.LiveView.Router": "@hex//phoenix_live_view",
+				"Phoenix.Channel":        "@hex//phoenix",
+				"Phoenix.Endpoint":       "@hex//phoenix",
+				"Phoenix.LiveView.Route": "@hex//phoenix_live_view",
+				"cow_http":               "@hex//cowlib",
+				"uuid":                   "@hex//uuid_erl",
+				ErlangAppImport + "uuid": "@hex//uuid_erl",
 			},
-			unknown:  "Local",
+			unknown:  "cow_unknown",
 			manifest: ManifestName("hex"),
-		},
-		{
-			name:     "hex from rebar",
-			eco:      "hex",
-			lockText: `{"ecosystem": "hex", "inputs": {"rebar.config": "0", "rebar.lock": "0"}, "packages": [{"name": "cowboy"}, {"name": "cowlib"}]}`,
-			imports: map[string]string{
-				"cowboy":                   "@hex//cowboy",
-				"cowboy_req":               "@hex//cowboy",
-				ErlangAppImport + "cowlib": "@hex//cowlib",
-			},
-			unknown:  "cow_http",
-			manifest: RebarConfig,
 		},
 		{
 			name:     "julia",
@@ -45,19 +41,6 @@ func TestNamedLockResolvesImports(t *testing.T) {
 			},
 			unknown:  "Ordered",
 			manifest: ManifestName("julia"),
-		},
-		{
-			name:     "nuget",
-			eco:      "nuget",
-			lockText: `{"ecosystem": "nuget", "groups": {"main": [{"name": "Newtonsoft.Json"}, {"name": "Azure.Core"}], "docs": [{"name": "Newtonsoft.Json"}, {"name": "Docfx.Common"}]}, "schema": 1}`,
-			imports: map[string]string{
-				"Newtonsoft.Json":      "@nuget//newtonsoft.json",
-				"Newtonsoft.Json.Linq": "@nuget//newtonsoft.json",
-				"Azure.Core":           "@nuget//azure.core",
-				"Docfx.Common":         "@nuget.docs//docfx.common",
-			},
-			unknown:  "Missing.Namespace",
-			manifest: ManifestName("nuget"),
 		},
 	}
 	for _, tc := range cases {

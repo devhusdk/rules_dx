@@ -1,4 +1,4 @@
-# gazelle:ignore
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library")
 load("//core:defs.bzl", "starlark_library")
 load("//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
 
@@ -13,7 +13,8 @@ thrift_rust_library(
     name = "ids_rs",
     crate_name = "identifiers",
     library = ":ids",
-    deps = ["@dx_crates//serde_json"],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_thrift_crates//byteorder"],
 )
 
 thrift_library(
@@ -29,7 +30,7 @@ thrift_rust_library(
     deps = [
         ":ids_rs",
         "//rust/tests/fixtures/proc_macro_exec:upstream_macro",
-        "@dx_crates//serde_json",
+        "@dx_thrift_crates//byteorder",
     ],
 )
 
@@ -78,4 +79,16 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+thrift_cc_library(
+    name = "ids_cc",
+    visibility = ["//visibility:public"],
+    deps = [":ids"],
+)
+
+thrift_java_library(
+    name = "ids_java",
+    visibility = ["//visibility:public"],
+    deps = [":ids"],
 )

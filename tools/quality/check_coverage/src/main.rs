@@ -6,7 +6,6 @@ mod results;
 
 use alloc::collections::BTreeMap;
 use core::iter::once;
-use core::time::Duration;
 use std::env;
 use std::env::consts::{ARCH, OS};
 use std::fs;
@@ -14,17 +13,13 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_adopt::SourceTree;
 use dx_module_bazel::IgnoredDirs;
-use dx_plan::plan::quality::{QUALITY_COMMANDS, plan_shared_build};
-use dx_plan::plan::{Consumer, Selection};
+use dx_plan::plan::quality::{Selection, plan_shared_build};
 use dx_process_core::{capture, lifecycle};
 
 use finder::{Bazel, check_targets, resolved};
 use list::{List, Scope, changes, never_built, not_covered};
 use results::{Failures, Results, read_results};
-
-const QUERY_TIMEOUT: Duration = Duration::from_secs(3600);
 
 const USAGE: &str = "\
 usage: check_coverage --record LIST [DIR]...
@@ -176,16 +171,8 @@ fn record(target: &Path, dirs: &[&str]) -> Result<String, String> {
     dx_plan::plan::set_pattern_dir(scratch.path());
     let bep = scratch.path().join("build.bep");
     let converted = check_targets(&scopes, &workspace, &Bazel)?;
-    let bazel_build = |targets: &[String], checks, failures| {
-        build(&workspace, &bep, &scopes, targets, checks, failures)
-    };
-    let found = bazel_build(&scopes, &converted.usual, Failures::Fatal)?;
-    let manual = manual_targets(&workspace, &scopes)?;
-    let by_label = if manual.is_empty() && converted.manual.is_empty() {
-        Results::default()
-    } else {
-        bazel_build(&manual, &converted.manual, Failures::Listed)?
-    };
+    let found = build(&workspace, &bep, &converted.usual, Failures::Fatal)?;
+    let by_label = build(&workspace, &bep, &converted.manual, Failures::Listed)?;
     let files = tracked_files(&workspace, &dirs)?;
     let list = List::new(scope, found, by_label, &files)?;
     dx_atomic_fs::write_atomic(target, list.to_string().as_bytes())
@@ -204,26 +191,19 @@ fn scopes(dirs: &[&str]) -> Vec<String> {
 fn build(
     workspace: &Path,
     bep: &Path,
-    scopes: &[String],
-    targets: &[String],
     checks: &BTreeMap<String, String>,
     failures: Failures,
 ) -> Result<Results, String> {
-    let mut marks = dx_adopt::consumer_quality_marks(&SourceTree::settled(workspace), scopes)
-        .map_err(|error| error.to_string())?
-        .found;
-    marks.extend(dx_families::rule_kind_marks());
-    let labels: Vec<String> = targets.iter().chain(checks.keys()).cloned().collect();
+    if checks.is_empty() {
+        return Ok(Results::default());
+    }
+    let labels: Vec<String> = checks.keys().cloned().collect();
     let argv = plan_shared_build(
-        &QUALITY_COMMANDS,
         &resolved(&labels),
         &[],
         bep.to_str().ok_or("the list needs a UTF-8 path")?,
         &[],
-        Selection {
-            consumer: Some(Consumer { extensions: &marks }),
-            ..Selection::default()
-        },
+        Selection::default(),
     )
     .map_err(|error| error.to_string())?
     .argv;
@@ -232,27 +212,6 @@ fn build(
         lifecycle::run_command_streamed(Command::new(program).args(options).current_dir(workspace))
             .map_err(|error| format!("bazel cannot start: {error}"))?;
     read_results(bep, workspace, checks, exit.code(), failures)
-}
-
-fn manual_query(scopes: &[String]) -> [String; 3] {
-    let scopes = scopes.join(" + ");
-    let tagged = |tag: &str| format!(r#"attr(tags, "[\[ ]{tag}[,\]]", {scopes})"#);
-    [
-        "query".to_owned(),
-        "--output=label".to_owned(),
-        format!("{} except {}", tagged("manual"), tagged("dx-check")),
-    ]
-}
-
-fn manual_targets(workspace: &Path, scopes: &[String]) -> Result<Vec<String>, String> {
-    let found = capture::run_checked(
-        Command::new(dx_process_core::launcher_argv0())
-            .args(manual_query(scopes))
-            .current_dir(workspace),
-        QUERY_TIMEOUT,
-    )
-    .map_err(|error| format!("cannot list the manual targets: {error}"))?;
-    Ok(found.stdout_text().lines().map(str::to_owned).collect())
 }
 
 fn tracked_files(workspace: &Path, dirs: &[&str]) -> Result<Vec<String>, String> {
@@ -278,7 +237,7 @@ fn is_checkable(path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{compare, is_checkable, manual_query};
+    use super::{compare, is_checkable};
     use std::fs;
     use std::path::PathBuf;
 
@@ -572,18 +531,6 @@ mod tests {
         let missing = PathBuf::from("no-such-list");
         let said = compare(&[missing.clone(), missing], &mut Vec::new());
         assert!(said.is_err(), "{said:?}");
-    }
-
-    #[test]
-    fn manual_targets_of_every_rule_kind_except_checks_are_asked_for() {
-        assert_eq!(
-            manual_query(&["//a/...".to_owned(), "//b/...".to_owned()]),
-            [
-                "query",
-                "--output=label",
-                r#"attr(tags, "[\[ ]manual[,\]]", //a/... + //b/...) except attr(tags, "[\[ ]dx-check[,\]]", //a/... + //b/...)"#,
-            ]
-        );
     }
 
     #[test]

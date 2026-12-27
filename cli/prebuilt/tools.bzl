@@ -47,19 +47,19 @@ def _library(name, file, source, ext = ".dll", role = "exec", platforms = ["wind
 _PYTHON_SOURCE = "@rules_dx//core/quality/tools/python:"
 
 PYTHON_BUNDLE_TOOLS = {
-    "ansible_lint_tool": struct(launcher = "ansible_lint", source = _PYTHON_SOURCE + "ansible_lint_tool", missing = ["windows_arm64"]),
-    "cfn_lint": struct(launcher = "cfn_lint", source = _PYTHON_SOURCE + "cfn_lint", missing = []),
-    "cmakelint": struct(launcher = "cmakelint", source = _PYTHON_SOURCE + "cmakelint", missing = []),
-    "djlint": struct(launcher = "djlint", source = _PYTHON_SOURCE + "djlint", missing = []),
-    "docstrfmt": struct(launcher = "docstrfmt", source = _PYTHON_SOURCE + "docstrfmt", missing = []),
-    "mbake": struct(launcher = "mbake", source = _PYTHON_SOURCE + "mbake", missing = []),
-    "sqlfluff": struct(launcher = "sqlfluff", source = _PYTHON_SOURCE + "sqlfluff", missing = []),
-    "yamllint": struct(launcher = "yamllint", source = _PYTHON_SOURCE + "yamllint", missing = []),
+    "ansible_lint_tool": struct(launcher = "ansible_lint", source = _PYTHON_SOURCE + "ansible_lint_tool"),
+    "cfn_lint": struct(launcher = "cfn_lint", source = _PYTHON_SOURCE + "cfn_lint"),
+    "cmakelint": struct(launcher = "cmakelint", source = _PYTHON_SOURCE + "cmakelint"),
+    "djlint": struct(launcher = "djlint", source = _PYTHON_SOURCE + "djlint"),
+    "docstrfmt": struct(launcher = "docstrfmt", source = _PYTHON_SOURCE + "docstrfmt"),
+    "mbake": struct(launcher = "mbake", source = _PYTHON_SOURCE + "mbake"),
+    "sqlfluff": struct(launcher = "sqlfluff", source = _PYTHON_SOURCE + "sqlfluff"),
+    "yamllint": struct(launcher = "yamllint", source = _PYTHON_SOURCE + "yamllint"),
 }
 
 def _python(name, tool):
     """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS and for PYTHON_VERSION only, so the asset names both; a consumer gets an unavailable stub elsewhere."""
-    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing], fallbacks = {}, job = "python")
+    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", platforms = _PYTHON_BUNDLE_HOSTS, fallbacks = {}, job = "python")
 
 _DOCS_SUBCOMMANDS = {
     "avro_extract": "@rules_dx//tools/docs/avro/extract:avro_extract",
@@ -112,6 +112,7 @@ DX_SUBCOMMANDS = {
     "compile_check": "@rules_dx//cli/compile_check:compile_check",
     "deploy_tool": "@rules_dx//deploy/private:deploy_tool",
     "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
+    "haskell_cabal_paths": "@rules_dx//haskell/private/tools/cabal_paths:haskell_cabal_paths",
     "hasher": "@rules_dx//deploy/private:hasher",
     "lock_check": "@rules_dx//cli/lock:lock_check",
     "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",
@@ -171,6 +172,7 @@ TOOLS = {
     "javadoc_extract": _jar("javadoc_extract", "@rules_dx//tools/docs/jvm/javadoc:javadoc_extract", "dx.docs.javadoc.JavadocExtract"),
     "jvm_host": _jar("jvm_host", "@rules_dx//java/private/quality/tools/jvm_host", "dx.quality.host.HostMain", JVM_HOST_FLAGS),
     "jmh_generate": _jar("jmh_generate", "@rules_dx//java/private/jmh:jmh_generate", "dx.bench.JmhGenerate"),
+    "maven_projects": _jar("maven_projects", "@rules_dx//java/private/tools/import:maven_projects", "dx.java.maven.MavenProjects"),
     "maven_resolver": _jar("maven_resolver", "@rules_dx//java/private/tools/lock:resolver", "com.github.bazelbuild.rules_jvm_external.resolver.maven.MavenMain", prebuilt = True),
     "kotlinc_check": _jar("kotlinc_check", "@rules_dx//java/private/quality/tools/kotlinc_check", "dx.quality.kotlinc.KotlincMain", JVM_CHECK_HEAP_FLAGS),
     "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.ScalacMain", JVM_CHECK_HEAP_FLAGS),

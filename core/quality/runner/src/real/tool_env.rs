@@ -293,7 +293,7 @@ pub(super) fn resolved_args(tool_id: &str, tool: &RealTool) -> Vec<String> {
 }
 
 pub(super) fn short_tmp(tool_id: &str) -> bool {
-    matches!(tool_id, "terraform" | "tflint")
+    matches!(tool_id, "docstrfmt" | "terraform" | "tflint")
 }
 
 pub(super) fn subcommand(argv: &[OsString]) -> &str {
@@ -397,7 +397,7 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
 }
 
 pub(super) fn sort_json(tool_id: &str) -> bool {
-    matches!(tool_id, "luals" | "lychee")
+    matches!(tool_id, "luals" | "lychee" | "terraform")
 }
 
 pub(super) fn scrub(tool_id: &str) -> Vec<String> {

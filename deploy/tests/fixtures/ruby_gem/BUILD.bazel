@@ -1,4 +1,5 @@
 load("//core:defs.bzl", "starlark_library")
+load("//ruby:defs.bzl", "ruby_library")
 
 filegroup(
     name = "rubygems_demo_gem",
@@ -9,8 +10,15 @@ filegroup(
     visibility = ["//deploy/private:__pkg__"],
 )
 
+ruby_library(
+    name = "rubygems_demo",
+    testonly = True,
+    srcs = ["lib/rubygems_demo.rb"],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

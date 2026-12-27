@@ -2,6 +2,8 @@
 
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("@rules_dx//core/exec:defs.bzl", "exec_only")
+load("//apple/private/xcode:launcher.bzl", "XCODE_ATTRS", "apple_ops_launcher")
+load("//cli/launcher:defs.bzl", "EXEC_RUNTIME_LAUNCHER_ATTRS")
 load("//platforms:defs.bzl", "platform_select")
 load(":validate.bzl", "IOS_PLATFORMS")
 
@@ -15,22 +17,31 @@ def ios_platform(platform):
     """Returns the apple_common platform of one IOS_PLATFORMS row."""
     return apple_common.platform.ios_simulator if platform.variant == "simulator" else apple_common.platform.ios_device
 
-def simulator_app_providers(ctx, bundle):
-    """Returns the providers that forward one simulator app bundle, with its runner linked under the target's name."""
-    source = bundle[DefaultInfo].files_to_run.executable
-    default_info = DefaultInfo(
-        files = bundle[DefaultInfo].files,
-        runfiles = bundle[DefaultInfo].default_runfiles,
+SIMULATOR_RUN_ATTRS = XCODE_ATTRS | EXEC_RUNTIME_LAUNCHER_ATTRS
+
+def simulator_app_rule(implementation, doc, cfg, attrs):
+    """Returns a rule that builds one simulator app and that `dx run` installs and opens."""
+    return rule(
+        implementation = implementation,
+        doc = doc,
+        cfg = cfg,
+        attrs = attrs | SIMULATOR_RUN_ATTRS,
+        exec_compatible_with = ["@platforms//os:macos"],
+        executable = True,
+        fragments = ["apple"],
     )
-    if source != None:
-        runner = ctx.actions.declare_file(ctx.label.name)
-        ctx.actions.symlink(output = runner, target_file = source, is_executable = True)
-        default_info = DefaultInfo(
-            files = depset([runner], transitive = [bundle[DefaultInfo].files]),
-            runfiles = ctx.runfiles(files = [runner]).merge(bundle[DefaultInfo].default_runfiles),
-            executable = runner,
-        )
-    providers = [default_info, bundle[AppleBundleInfo]]
+
+def simulator_run_info(ctx, bundle_id, archive, files):
+    """Returns the DefaultInfo of a target that builds `files` and whose app `dx run` installs and opens."""
+    return apple_ops_launcher(ctx, ["simctl", "--bundle-id=" + bundle_id, "--app", archive], files = files)
+
+def simulator_app_providers(ctx, bundle):
+    """Returns the providers that forward one simulator app bundle, with the launcher that opens it."""
+    info = bundle[AppleBundleInfo]
+    providers = [
+        simulator_run_info(ctx, info.bundle_id, info.archive, bundle[DefaultInfo].files),
+        info,
+    ]
     if OutputGroupInfo in bundle:
         providers.append(bundle[OutputGroupInfo])
     return providers

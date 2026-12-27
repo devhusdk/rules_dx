@@ -3,7 +3,6 @@ use dx_ecosystems::Language;
 use dx_error::line_at;
 use std::io::Error as IoError;
 use std::path::Path;
-use std::path::PathBuf;
 use toml::de::Error as TomlError;
 
 pub type LockVersions = BTreeMap<String, Vec<String>>;
@@ -12,8 +11,6 @@ pub type LockVersions = BTreeMap<String, Vec<String>>;
 pub enum DepcheckError {
     #[error("cc dep entry without name")]
     CcEntry,
-    #[error("jvm dep entry without group/artifact")]
-    JvmEntry,
     #[error("unreadable lock: {0}")]
     LockFile(#[source] dx_lockfiles::Error),
     #[error("unreadable lock: {0}")]
@@ -42,14 +39,6 @@ pub enum DepcheckError {
     },
     #[error("unreadable manifest: no maven coordinates")]
     NoMavenCoords,
-    #[error("unreadable sources: {}: {source}", path.display())]
-    SourcesIo {
-        path: PathBuf,
-        #[source]
-        source: IoError,
-    },
-    #[error("unreadable sources: {0}")]
-    SourcesRegex(#[source] regex::Error),
     #[error("unknown ecosystem: {0}")]
     UnknownEcosystem(String),
 }
@@ -66,13 +55,6 @@ pub struct DepInfo {
     pub spec: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Usage {
-    pub build: bool,
-    pub src: bool,
-    pub test: bool,
-}
-
 #[derive(Debug)]
 pub struct WorkspaceLocks<'a> {
     pub cargo_lock: &'a Path,
@@ -81,8 +63,8 @@ pub struct WorkspaceLocks<'a> {
     pub go_manifest: &'a Path,
     pub maven_artifacts: &'a Path,
     pub maven_lock: &'a Path,
-    pub paket_lock: &'a Path,
-    pub paket_manifest: &'a Path,
+    pub nuget_lock: &'a Path,
+    pub nuget_manifest: &'a Path,
     pub pnpm_lock: &'a Path,
     pub pnpm_manifest: &'a Path,
     pub ruby_lock: &'a Path,
@@ -133,7 +115,6 @@ impl From<DepcheckError> for dx_error::DxError {
             DepcheckError::ManifestIo(ref source) | DepcheckError::LockIo(ref source) => {
                 Self::from_io(error.to_string(), source)
             }
-            DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),
             DepcheckError::ManifestToml { .. }
             | DepcheckError::Manifest(_)
             | DepcheckError::ManifestFile(_)
@@ -143,8 +124,6 @@ impl From<DepcheckError> for dx_error::DxError {
             | DepcheckError::LockFile(_)
             | DepcheckError::LockJson(_)
             | DepcheckError::LockParse(_)
-            | DepcheckError::SourcesRegex(_)
-            | DepcheckError::JvmEntry
             | DepcheckError::CcEntry
             | DepcheckError::NoMavenCoords => Self::failure(error.to_string()),
         }

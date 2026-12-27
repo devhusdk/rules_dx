@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//erlang/private:app.bzl", "erlang_app")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt", "dialyzer_tool", "otp_tool_binary")
@@ -6,8 +6,6 @@ load("//erlang/private:escript.bzl", "escript_archive")
 load("//erlang/private:kwargs.bzl", "PLATFORM_SUPPORT")
 load("//erlang/private/toolchain:pins.bzl", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
 
 alias(
     name = "elvis",
@@ -34,13 +32,6 @@ otp_tool_binary(
 alias(
     name = "escript_or_stub",
     actual = select({setting: ":escript_bin" for setting in PLATFORM_SUPPORT.settings} | {"//conditions:default": "@dx_prebuilt//dx:capture"}),
-)
-
-otp_tool_binary(
-    name = "rebar3",
-    script = "@dx_rebar3//file",
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    tool = "escript",
 )
 
 dialyzer_plt(
@@ -89,10 +80,9 @@ escript_archive(
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

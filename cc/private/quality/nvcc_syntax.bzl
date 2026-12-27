@@ -3,7 +3,7 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits")
+load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
 
 visibility(["//cc/..."])
 
@@ -18,6 +18,7 @@ NvccSyntaxInfo = provider(
 )
 
 _MNEMONICS = ["CudaCompile"]
+_HEADERS_ONLY_SOURCE = Label("//cuda/private/toolchain:empty_cu")
 
 _PHASES = ["-dc", "-dw", "-E", "-cuda", "-ptx", "-cubin", "-fatbin", "-dlink", "-lib", "-link", "-run", "--device-c", "--device-w", "--preprocess", "--ptx", "--cubin", "--fatbin", "--device-link", "--lib", "--link", "--run", "--cuda", "--compile"]
 _NULL_DEVICE = {"nvcc": "/dev/null", "nvcc.exe": "NUL"}
@@ -97,15 +98,18 @@ def nvcc_syntax_select(argvs):
             chosen[src] = i
     return [chosen[src] for src in order]
 
-def _compile_actions(target):
-    actions = getattr(target, "actions", None)
-    if actions == None:
-        return []
-    return [action for action in actions if action.mnemonic in _MNEMONICS]
+def _compile_actions(target, srcs):
+    """Returns the CUDA compiles of the target, without the empty source a library of only headers compiles on Windows."""
+    placeholders = [f.path for f in srcs if f.owner == _HEADERS_ONLY_SOURCE]
+    return [
+        action
+        for action in getattr(target, "actions", None) or []
+        if action.mnemonic in _MNEMONICS and nvcc_syntax_source(list(action.argv or [])) not in placeholders
+    ]
 
 def _nvcc_syntax_impl(target, ctx):
     attrs = ctx.rule.attr
-    actions = _compile_actions(target)
+    actions = _compile_actions(target, getattr(ctx.rule.files, "srcs", []))
     if len(actions) == 0:
         upstream = forwarded_upstream(attrs, NvccSyntaxInfo)
         if upstream == None:
@@ -157,7 +161,7 @@ nvcc_syntax_aspect = aspect(
     implementation = _nvcc_syntax_impl,
     doc = "Replays the CudaCompile actions of a CUDA target up to nvcc's -cuda stage.",
     attr_aspects = ["upstream"],
-    propagation_predicate = quality_helper_admits("cc"),
+    propagation_predicate = language_helper_admits("cc"),
     attrs = {
         "_capture": helper_attr("capture"),
     },

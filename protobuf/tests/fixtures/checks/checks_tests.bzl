@@ -4,12 +4,11 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//core/testing:check_targets.bzl", "check_results_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 visibility(["//protobuf/tests/fixtures/checks"])
 
-_SHARDS = {"format": ["protobuf"], "lint": ["protobuf", "text"], "typecheck": []}
+_SHARDS = {"format": ["protobuf"], "lint": ["protobuf", "text"], "typecheck": ["protobuf"]}
 
 def _sources_impl(env, target):
     asserts.equals(env, env.ctx.attr.sources, sorted([f.basename for f in target[ProtoInfo].transitive_sources.to_list()]))
@@ -17,13 +16,8 @@ def _sources_impl(env, target):
 _sources_test = target_test(_sources_impl, attrs = {"sources": attr.string_list(doc = "The sources of the target and its deps.")})
 
 def protobuf_checks_tests(name):
-    """Declares libraries and tests the ProtoInfo and the check targets that they give."""
+    """Tests the ProtoInfo and the check targets of the libraries of the package."""
     library = name + "_proto"
-    protobuf_library(name = library, srcs = ["v1/greet.proto"], tags = ["requires-network"])
-    protobuf_library(name = name + "_user_proto", srcs = ["v1/user.proto"], deps = [":" + library])
-    protobuf_library(name = name + "_no_lint_proto", srcs = ["v1/greet.proto"], tags = ["negative-fixture", "no-lint"])
-    protobuf_library(name = name + "_typecheck_dirty_proto", srcs = ["v1/typecheck_dirty.proto"], tags = ["manual"])
-
     tests = []
     for owner in [library, name + "_user_proto"]:
         tests += check_results_tests(name = owner, families = _SHARDS)

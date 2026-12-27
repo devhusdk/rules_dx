@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load(":patch_tests.bzl", "applied_patch_passes_test", "binary_entry_fails_test", "deletion_without_hunk_fails_test")
 
 applied_patch_passes_test(
@@ -16,12 +16,11 @@ deletion_without_hunk_fails_test(
     size = "small",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "patch_tests.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

@@ -24,6 +24,7 @@ ruby_library(
     name = "dirty",
     testonly = True,
     srcs = ["dirty.rb"],
+    tags = ["manual"],
 )
 
 starlark_library(

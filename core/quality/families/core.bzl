@@ -2,7 +2,7 @@
 
 load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:pipeline.bzl", "restrict_pipeline_classes")
+load("//core/quality:pipeline.bzl", "real_request_tool_env", "restrict_pipeline_classes")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_target_tool")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
@@ -168,6 +168,14 @@ def _taplo_hook(_target, ctx, _resolved, capability, _what, _shared):
     stage(tool_files, inputs, _TAPLO_LINT_SCHEMA, ctx.file._taplo_lint_schema)
     return real_context(tool_files = tool_files, inputs = inputs)
 
+def _schema_lists(ctx):
+    return [real_resolve_list(depset(getattr(ctx.rule.files, "schemas", [])), ["json"])]
+
+def _tombi_hook(_target, ctx, _resolved, capability, _what, _shared):
+    if capability != "lint":
+        return real_context()
+    return real_context(resolve_lists = _schema_lists(ctx))
+
 def _is_helm_data(path, chart):
     """Whether a chart file is plain YAML or JSON. Files under the chart's templates hold Go template text."""
     if path.rpartition(".")[2] not in ["json", "yaml", "yml"]:
@@ -185,15 +193,40 @@ def _schema_check_hook(target, ctx, resolved, _capability, _what, shared):
                 continue
             stage = dict(stage, sources = sources)
         kept.append(stage)
-    schemas = getattr(ctx.rule.files, "schemas", [])
-    return real_context(resolved = kept, resolve_lists = [real_resolve_list(depset(schemas), ["json"])])
+    return real_context(resolved = kept, resolve_lists = _schema_lists(ctx))
 
-HOOK_ORDER = ["actionlint", "schema_check", "taplo", "vale"]
+_LINKS_LIBRARIES = {
+    "asciidoc": "asciidoc_library from @rules_dx//asciidoc:defs.bzl",
+    "html": "html_library from @rules_dx//core:defs.bzl",
+    "mdx": "mdx_library from @rules_dx//mdx:defs.bzl",
+    "rst": "rst_library from @rules_dx//rst:defs.bzl",
+}
+
+def _lychee_hook(_target, ctx, resolved, _capability, _what, shared):
+    site_root = getattr(ctx.rule.attr, "site_root", "")
+    classes = [class_id for stage in resolved if stage["tool"] == "lychee" for class_id in stage["classes"]]
+    needs_root = [class_id for class_id in classes if class_id in _LINKS_LIBRARIES]
+    if not needs_root:
+        return real_context(env = [real_request_tool_env("DX_SITE_ROOT", site_root)] if site_root else [])
+    if hasattr(ctx.rule.attr, "links"):
+        return real_context(env = [real_request_tool_env("DX_SITE_ROOT", site_root)])
+    direct_paths = {class_id: [f.short_path for f in files] for class_id, files in shared.direct_files.items()}
+    return real_context(
+        resolved = restrict_pipeline_classes(resolved, {"lychee": [class_id for class_id in classes if class_id not in needs_root]}, direct_paths),
+        notes = [
+            "lychee on " + " ".join(direct_paths[class_id]) + ": skipped, this rule cannot list the files a page links to; own them with " + _LINKS_LIBRARIES[class_id] + " to check their links"
+            for class_id in needs_root
+        ],
+    )
+
+HOOK_ORDER = ["actionlint", "lychee", "schema_check", "taplo", "tombi", "vale"]
 
 HOOKS = {
     "actionlint": _actionlint_hook,
+    "lychee": _lychee_hook,
     "schema_check": _schema_check_hook,
     "taplo": _taplo_hook,
+    "tombi": _tombi_hook,
     "vale": _vale_hook,
 }
 
@@ -222,6 +255,8 @@ LINT_MEMBER = real_member(_CFG, ["real_lint"])
 LYCHEE_MEMBER = real_member(real_config(
     tools = {"lychee": TOOLS["lychee"]},
     shard_specs = {"real_lychee_lint": {"capability": "lint", "shard": "core", "suffix": ""}},
+    hook_order = ["lychee"],
+    context_hooks = {"lychee": _lychee_hook},
     every_language = True,
 ))
 

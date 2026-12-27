@@ -1,8 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//lua:defs.bzl", "lua_library")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
-load("//tools/docs/lua:defs.bzl", "lua_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -16,26 +15,20 @@ lua_library(
     strip_import_prefix = "/tools/docs/lua/fixture/src",
 )
 
-lua_doc_shard(
-    name = "shapes_docs",
-    lib = ":shapes",
-)
-
 dx_extract_test(
     name = "shapes_docs_dx_extract_test",
     size = "small",
     mnemonic = "DxDocsLuaExtract",
     subcommand = "lua_extract",
-    target_under_test = ":shapes_docs",
+    target_under_test = ":shapes.docs",
 )
 
 build_test(
     name = "shards_build_test",
-    targets = [":shapes_docs"],
+    targets = [":shapes.docs"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

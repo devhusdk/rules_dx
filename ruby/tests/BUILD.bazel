@@ -1,6 +1,7 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/pins:dx_ruby.bzl", "DATA")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//ruby/private:gems.bzl", "native_gem_problems")
 load("//ruby/private:gems_repo.bzl", "executable_names", "has_native_extension")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -63,6 +64,68 @@ starlark_test(
                 "rspec",
             ],
         ),
+    ],
+    mode = "unit",
+)
+
+starlark_test(
+    name = "native_gem_problems_test",
+    size = "small",
+    checks = [
+        expect_equal(
+            message,
+            native_gem_problems(
+                gem,
+                libs,
+                options,
+                ["pg"],
+            ),
+            problems,
+        )
+        for message, gem, libs, options, problems in [
+            (
+                "a library is enough",
+                "pg",
+                {"pq": "//:pq"},
+                [],
+                [],
+            ),
+            (
+                "an option is enough",
+                "pg",
+                {},
+                ["--with-gssapi=no"],
+                [],
+            ),
+            (
+                "a tag that sets nothing",
+                "pg",
+                {},
+                [],
+                ["set libs or options"],
+            ),
+            (
+                "a gem the lock does not hold",
+                "mysql2",
+                {"mysqlclient": "//:mysql"},
+                [],
+                ["the lock of the hub has no gem \"mysql2\""],
+            ),
+            (
+                "two options in one word",
+                "pg",
+                {},
+                ["--a --b"],
+                ["option \"--a --b\" is not one word that starts with --"],
+            ),
+            (
+                "a compiler flag",
+                "pg",
+                {},
+                ["-O2"],
+                ["option \"-O2\" is not one word that starts with --"],
+            ),
+        ]
     ],
     mode = "unit",
 )
@@ -175,14 +238,11 @@ test_suite(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
-        "toolchain_tests.bzl",
         "defs_tests.bzl",
+        "toolchain_tests.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )

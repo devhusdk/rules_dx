@@ -1,0 +1,2 @@
+# This repo keeps its own packages open to itself.
+repo(default_visibility = ["//:__subpackages__"])

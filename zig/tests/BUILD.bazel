@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_zig//zig:toolchain.bzl", "zig_toolchain")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
@@ -9,7 +9,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/coverage/kcov:kcov_tests.bzl", "dx_sancov_env_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-load("//zig/private:defs.bzl", "zig_import_name")
+load("//zig/private:defs.bzl", "zig_import_name", "zig_test_module_rejection")
 load(":hub_tests.bzl", "zig_hub_tests")
 load(":mode_tests.bzl", "zig_macos_links_tests", "zig_mode_test", "zig_release_fast_failure_test", "zig_shared_configuration_test", "zig_zigopts_failure_test")
 load(":opt_files.bzl", "opt_files")
@@ -52,6 +52,29 @@ dx_wrapper_contract_tests(
             "root-module binaries own no direct sources",
             dx_entry_quality_srcs(None, None),
             [],
+        ),
+        expect_equal(
+            "a test of a module rejects sources of its own",
+            zig_test_module_rejection(
+                "t",
+                {
+                    "main": "a.zig",
+                    "srcs": None,
+                    "deps": [":b"],
+                },
+            ),
+            "zig_test //zig/tests:t takes its sources and deps from module; remove main, deps.",
+        ),
+        expect_equal(
+            "a test of only a module is accepted",
+            zig_test_module_rejection(
+                "t",
+                {
+                    "main": None,
+                    "deps": [],
+                },
+            ),
+            None,
         ),
         expect_equal(
             "import name defaults to the public target name",
@@ -306,18 +329,16 @@ typecheck_outputs(
     visibility = ["//cli/exec_quality:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
-        "skip_notes_tests.bzl",
         "hub_tests.bzl",
         "mode_tests.bzl",
         "opt_files.bzl",
         "resolution_tests.bzl",
+        "skip_notes_tests.bzl",
         "translate_c_tests.bzl",
         "typecheck_outputs.bzl",
     ],
-    tags = ["corpus"],
 )

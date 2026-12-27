@@ -8,7 +8,7 @@ load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "upstream_files"
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 load("//julia/private:source_specs.bzl", "JULIA_SOURCE_SPECS")
 
-visibility(["//core/quality/testdata", "//julia/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//julia/tests", "//tools/testing/conformance"])
 
 _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 

@@ -76,6 +76,73 @@ func TestFilesInRulesOfOthersStayUnchecked(t *testing.T) {
 	}
 }
 
+func TestAFileInAnUncheckedFilegroupGetsNoTarget(t *testing.T) {
+	type files = map[string]string
+	for _, tc := range []struct {
+		lang, file, content, target string
+	}{
+		{"cc", "a.cc", "int a() { return 1; }\n", "demo"},
+		{"flatbuffers", "a.fbs", "table A {}\n", "demo"},
+		{"go", "a.go", "package demo\n", "demo"},
+		{"java", "A.java", "package demo;\n\nclass A {}\n", "demo"},
+		{"ownership", "a.json", "{}\n", "json_files"},
+		{"ownership", "a.pkl", "a = 1\n", "pkl"},
+		{"python", "a.py", "A = 1\n", "a"},
+		{"rust", "src/lib.rs", "pub fn a() {}\n", "demo"},
+	} {
+		for _, call := range []string{"filegroup", "native.filegroup"} {
+			group := func(tags string) string {
+				return call + "(\n    name = \"group\",\n    srcs = [\"" + tc.file + "\"],\n    tags = [" + tags + "],\n)\n"
+			}
+			t.Run(tc.file+" "+call, func(t *testing.T) {
+				fixture.Rerun(t, composedByName()[tc.lang], group(`"no-format", "no-lint", "no-typecheck"`),
+					fixture.Step{Write: files{tc.file: tc.content}, Want: files{tc.target: ""}})
+			})
+			t.Run(tc.file+" "+call+" that keeps a check", func(t *testing.T) {
+				fixture.Rerun(t, composedByName()[tc.lang], group(`"no-format", "no-lint"`),
+					fixture.Step{Write: files{tc.file: tc.content}, Want: files{tc.target + ".srcs": `["` + tc.file + `"]`}})
+			})
+		}
+	}
+}
+
+func TestThePagesOfAWebBuildGetATarget(t *testing.T) {
+	type files = map[string]string
+	for _, framework := range []string{"astro", "mdx", "svelte", "vue"} {
+		t.Run(framework, func(t *testing.T) {
+			kind := framework + "_build"
+			fixture.Rerun(t, composedByName()["ownership"], "load(\"@rules_dx//"+framework+":defs.bzl\", \""+kind+"\")\n\n"+kind+"(\n    name = \"site\",\n    srcs = glob([\"src/**\"]) + [\"index.html\"],\n)\n",
+				fixture.Step{
+					Write: files{"index.html": "<p>hi</p>\n", "src/site.css": "p { color: red; }\n"},
+					Want:  files{"site": kind, "html_files.srcs": `["index.html"]`, "css_files.srcs": `["src/site.css"]`},
+				})
+		})
+	}
+}
+
+func TestAFileThatMovesToAnUncheckedFilegroupLeavesItsTarget(t *testing.T) {
+	type files = map[string]string
+	for _, tc := range []struct {
+		lang, target, moved string
+		write               files
+		before, left        string
+	}{
+		{"java", "demo", "A.java", files{"A.java": "package demo;\n\nclass A {}\n", "B.java": "package demo;\n\nclass B {}\n"}, `["A.java","B.java"]`, `["B.java"]`},
+		{"ownership", "pkl", "A.pkl", files{"A.pkl": "a = 1\n"}, `["A.pkl"]`, ""},
+		{"ownership", "json_files", "A.json", files{"A.json": "{}\n", "b.json": "{}\n"}, `["A.json","b.json"]`, `["b.json"]`},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			after := files{tc.target: ""}
+			if tc.left != "" {
+				after = files{tc.target + ".srcs": tc.left}
+			}
+			fixture.Rerun(t, composedByName()[tc.lang], "filegroup(\n    name = \"group\",\n    srcs = [],\n    tags = [\"no-format\", \"no-lint\", \"no-typecheck\"],\n)\n",
+				fixture.Step{Write: tc.write, Want: files{tc.target + ".srcs": tc.before}},
+				fixture.Step{Replace: "srcs = [],", New: "srcs = [\"" + tc.moved + "\"],", Want: after})
+		})
+	}
+}
+
 func TestAFileOfOursStaysWhenAnotherProjectListsIt(t *testing.T) {
 	const ours = "kotlin_library(\n    name = \"demo\",\n    srcs = [\n        \"A.kt\",\n        \"B.kt\",\n    ],\n)\n"
 	sources := map[string]string{"A.kt": "package demo\n\nclass A\n", "B.kt": "package demo\n\nclass B\n"}
@@ -146,5 +213,47 @@ func TestAFileAnotherLanguagePlacesIsChecked(t *testing.T) {
 		if got := common.TakeUncheckedFiles(); len(got) != tc.want {
 			t.Errorf("%d generated rules: unchecked = %q, want %d", len(tc.gen), got, tc.want)
 		}
+	}
+}
+
+func TestAFileExportedToThePackageThatChecksItGetsNoTarget(t *testing.T) {
+	type files = map[string]string
+	const reader = "../reader/BUILD.bazel"
+	for _, tc := range []struct {
+		lang, module, file, content, target, kind string
+	}{
+		{"javascript", "javascript", "tool.mjs", "export const a = 1;\n", "tool", "javascript_library"},
+		{"ownership", "core", "a.json", "{}\n", "json_files", "json_library"},
+		{"python", "python", "a.py", "A = 1\n", "a", "python_library"},
+		{"rust", "rust", "src/lib.rs", "pub fn a() {}\n", "demo", "rust_library"},
+	} {
+		lists := func(load, label string) string {
+			return "load(\"" + load + "\", \"" + tc.kind + "\")\n\nFILES = [\"" + label + "\"]\n\n" + tc.kind + "(\n    name = \"checks\",\n    srcs = FILES,\n)\n"
+		}
+		ours, own := "@rules_dx//"+tc.module+":defs.bzl", "//pkg/demo:"+tc.file
+		exports := func(visibility string) string {
+			return "exports_files(\n    [\"" + tc.file + "\"],\n    visibility = [\"" + visibility + "\"],\n)\n"
+		}
+		srcs := files{tc.target + ".srcs": `["` + tc.file + `"]`}
+		for _, step := range []struct {
+			name, build, other string
+			want               files
+		}{
+			{"checked there", exports("//pkg/reader:__pkg__"), lists(ours, own), files{tc.target: ""}},
+			{"exported to everyone", exports("//visibility:public"), lists(ours, own), srcs},
+			{"another file checked there", exports("//pkg/reader:__pkg__"), lists(ours, own+".old"), srcs},
+			{"only a filegroup there", exports("//pkg/reader:__pkg__"), "filegroup(\n    name = \"group\",\n    srcs = [\"" + own + "\"],\n)\n", srcs},
+			{"no such package", exports("//pkg/gone:__pkg__"), lists(ours, own), srcs},
+		} {
+			t.Run(tc.file+" "+step.name, func(t *testing.T) {
+				fixture.Rerun(t, composedByName()[tc.lang], step.build,
+					fixture.Step{Write: files{tc.file: tc.content, reader: step.other}, Want: step.want})
+			})
+		}
+		t.Run(tc.file+" in a target here", func(t *testing.T) {
+			fixture.Rerun(t, composedByName()[tc.lang], exports("//pkg/reader:__pkg__"),
+				fixture.Step{Write: files{tc.file: tc.content}, Want: srcs},
+				fixture.Step{Write: files{reader: lists(ours, own)}, Want: srcs})
+		})
 	}
 }

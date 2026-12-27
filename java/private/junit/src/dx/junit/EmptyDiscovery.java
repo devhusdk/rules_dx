@@ -36,7 +36,7 @@ public final class EmptyDiscovery implements LauncherDiscoveryListener, PostDisc
 
   @Override
   public void launcherDiscoveryFinished(LauncherDiscoveryRequest request) {
-    if (request == FIRST.get() && !FOUND.get() && !holdsTests(request)) {
+    if (request.equals(FIRST.get()) && !FOUND.get() && !holdsTests(request)) {
       throw new JUnitException(
           System.getenv("TEST_TARGET") + " contains no tests. Add one, or remove the target.");
     }

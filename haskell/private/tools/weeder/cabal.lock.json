@@ -45,7 +45,10 @@
         }
       },
       "name": "Glob",
-      "provides": [],
+      "provides": [
+        "System.FilePath.Glob",
+        "System.FilePath.Glob.Primitive"
+      ],
       "version": "0.10.2"
     },
     {
@@ -74,7 +77,11 @@
         }
       },
       "name": "OneTuple",
-      "provides": [],
+      "provides": [
+        "Data.Tuple.OneTuple",
+        "Data.Tuple.Solo",
+        "Data.Tuple.Solo.TH"
+      ],
       "version": "0.4.3"
     },
     {
@@ -103,7 +110,9 @@
         }
       },
       "name": "StateVar",
-      "provides": [],
+      "provides": [
+        "Data.StateVar"
+      ],
       "version": "1.2.2"
     },
     {
@@ -146,7 +155,19 @@
         }
       },
       "name": "adjunctions",
-      "provides": [],
+      "provides": [
+        "Control.Comonad.Representable.Store",
+        "Control.Comonad.Trans.Adjoint",
+        "Control.Monad.Representable.Reader",
+        "Control.Monad.Representable.State",
+        "Control.Monad.Trans.Adjoint",
+        "Control.Monad.Trans.Contravariant.Adjoint",
+        "Control.Monad.Trans.Conts",
+        "Data.Functor.Adjunction",
+        "Data.Functor.Contravariant.Adjunction",
+        "Data.Functor.Contravariant.Rep",
+        "Data.Functor.Rep"
+      ],
       "version": "4.4.4"
     },
     {
@@ -177,7 +198,37 @@
         }
       },
       "name": "algebraic-graphs",
-      "provides": [],
+      "provides": [
+        "Algebra.Graph",
+        "Algebra.Graph.Acyclic.AdjacencyMap",
+        "Algebra.Graph.AdjacencyIntMap",
+        "Algebra.Graph.AdjacencyIntMap.Algorithm",
+        "Algebra.Graph.AdjacencyMap",
+        "Algebra.Graph.AdjacencyMap.Algorithm",
+        "Algebra.Graph.Bipartite.AdjacencyMap",
+        "Algebra.Graph.Bipartite.AdjacencyMap.Algorithm",
+        "Algebra.Graph.Class",
+        "Algebra.Graph.Example.Todo",
+        "Algebra.Graph.Export",
+        "Algebra.Graph.Export.Dot",
+        "Algebra.Graph.HigherKinded.Class",
+        "Algebra.Graph.Internal",
+        "Algebra.Graph.Label",
+        "Algebra.Graph.Labelled",
+        "Algebra.Graph.Labelled.AdjacencyMap",
+        "Algebra.Graph.Labelled.Example.Automaton",
+        "Algebra.Graph.Labelled.Example.Network",
+        "Algebra.Graph.NonEmpty",
+        "Algebra.Graph.NonEmpty.AdjacencyMap",
+        "Algebra.Graph.Relation",
+        "Algebra.Graph.Relation.Preorder",
+        "Algebra.Graph.Relation.Reflexive",
+        "Algebra.Graph.Relation.Symmetric",
+        "Algebra.Graph.Relation.Transitive",
+        "Algebra.Graph.ToGraph",
+        "Algebra.Graph.Undirected",
+        "Data.Graph.Typed"
+      ],
       "version": "0.8"
     },
     {
@@ -209,7 +260,9 @@
         }
       },
       "name": "ansi-terminal",
-      "provides": [],
+      "provides": [
+        "System.Console.ANSI"
+      ],
       "version": "1.1.5"
     },
     {
@@ -239,7 +292,10 @@
         }
       },
       "name": "ansi-terminal-types",
-      "provides": [],
+      "provides": [
+        "System.Console.ANSI.Codes",
+        "System.Console.ANSI.Types"
+      ],
       "version": "1.1.3"
     },
     {
@@ -266,7 +322,10 @@
         }
       },
       "name": "assoc",
-      "provides": [],
+      "provides": [
+        "Data.Bifunctor.Assoc",
+        "Data.Bifunctor.Swap"
+      ],
       "version": "1.1.1"
     },
     {
@@ -299,7 +358,12 @@
         }
       },
       "name": "async",
-      "provides": [],
+      "provides": [
+        "Control.Concurrent.Async",
+        "Control.Concurrent.Async.Internal",
+        "Control.Concurrent.Async.Warden",
+        "Control.Concurrent.Stream"
+      ],
       "version": "2.2.6"
     },
     {
@@ -326,7 +390,9 @@
         }
       },
       "name": "base-orphans",
-      "provides": [],
+      "provides": [
+        "Data.Orphans"
+      ],
       "version": "0.9.4"
     },
     {
@@ -364,7 +430,22 @@
         }
       },
       "name": "bifunctors",
-      "provides": [],
+      "provides": [
+        "Data.Biapplicative",
+        "Data.Bifunctor.Biap",
+        "Data.Bifunctor.Biff",
+        "Data.Bifunctor.Clown",
+        "Data.Bifunctor.Fix",
+        "Data.Bifunctor.Flip",
+        "Data.Bifunctor.Functor",
+        "Data.Bifunctor.Join",
+        "Data.Bifunctor.Joker",
+        "Data.Bifunctor.Product",
+        "Data.Bifunctor.Sum",
+        "Data.Bifunctor.TH",
+        "Data.Bifunctor.Tannen",
+        "Data.Bifunctor.Wrapped"
+      ],
       "version": "5.6.3"
     },
     {
@@ -396,7 +477,9 @@
         }
       },
       "name": "call-stack",
-      "provides": [],
+      "provides": [
+        "Data.CallStack"
+      ],
       "version": "0.4.0"
     },
     {
@@ -429,7 +512,10 @@
         }
       },
       "name": "case-insensitive",
-      "provides": [],
+      "provides": [
+        "Data.CaseInsensitive",
+        "Data.CaseInsensitive.Unsafe"
+      ],
       "version": "1.2.1.0"
     },
     {
@@ -456,7 +542,18 @@
         }
       },
       "name": "colour",
-      "provides": [],
+      "provides": [
+        "Data.Colour",
+        "Data.Colour.CIE",
+        "Data.Colour.CIE.Illuminant",
+        "Data.Colour.Names",
+        "Data.Colour.Ok",
+        "Data.Colour.RGBSpace",
+        "Data.Colour.RGBSpace.HSL",
+        "Data.Colour.RGBSpace.HSV",
+        "Data.Colour.SRGB",
+        "Data.Colour.SRGB.Linear"
+      ],
       "version": "2.3.7"
     },
     {
@@ -492,7 +589,23 @@
         }
       },
       "name": "comonad",
-      "provides": [],
+      "provides": [
+        "Control.Comonad",
+        "Control.Comonad.Env",
+        "Control.Comonad.Env.Class",
+        "Control.Comonad.Hoist.Class",
+        "Control.Comonad.Identity",
+        "Control.Comonad.Store",
+        "Control.Comonad.Store.Class",
+        "Control.Comonad.Traced",
+        "Control.Comonad.Traced.Class",
+        "Control.Comonad.Trans.Class",
+        "Control.Comonad.Trans.Env",
+        "Control.Comonad.Trans.Identity",
+        "Control.Comonad.Trans.Store",
+        "Control.Comonad.Trans.Traced",
+        "Data.Functor.Composition"
+      ],
       "version": "5.0.10"
     },
     {
@@ -523,7 +636,12 @@
         }
       },
       "name": "contravariant",
-      "provides": [],
+      "provides": [
+        "Data.Functor.Contravariant",
+        "Data.Functor.Contravariant.Compose",
+        "Data.Functor.Contravariant.Divisible",
+        "Data.Functor.Contravariant.Generic"
+      ],
       "version": "1.5.6"
     },
     {
@@ -554,7 +672,10 @@
         }
       },
       "name": "distributive",
-      "provides": [],
+      "provides": [
+        "Data.Distributive",
+        "Data.Distributive.Generic"
+      ],
       "version": "0.6.3"
     },
     {
@@ -582,7 +703,11 @@
         }
       },
       "name": "dlist",
-      "provides": [],
+      "provides": [
+        "Data.DList",
+        "Data.DList.DNonEmpty",
+        "Data.DList.Unsafe"
+      ],
       "version": "1.0"
     },
     {
@@ -629,7 +754,27 @@
         }
       },
       "name": "free",
-      "provides": [],
+      "provides": [
+        "Control.Alternative.Free",
+        "Control.Alternative.Free.Final",
+        "Control.Applicative.Free",
+        "Control.Applicative.Free.Fast",
+        "Control.Applicative.Free.Final",
+        "Control.Applicative.Trans.Free",
+        "Control.Comonad.Cofree",
+        "Control.Comonad.Cofree.Class",
+        "Control.Comonad.Trans.Cofree",
+        "Control.Comonad.Trans.Coiter",
+        "Control.Monad.Free",
+        "Control.Monad.Free.Ap",
+        "Control.Monad.Free.Church",
+        "Control.Monad.Free.Class",
+        "Control.Monad.Free.TH",
+        "Control.Monad.Trans.Free",
+        "Control.Monad.Trans.Free.Ap",
+        "Control.Monad.Trans.Free.Church",
+        "Control.Monad.Trans.Iter"
+      ],
       "version": "5.2"
     },
     {
@@ -661,7 +806,28 @@
         }
       },
       "name": "generic-lens",
-      "provides": [],
+      "provides": [
+        "Data.Generics.Internal.VL",
+        "Data.Generics.Internal.VL.Iso",
+        "Data.Generics.Internal.VL.Lens",
+        "Data.Generics.Internal.VL.Prism",
+        "Data.Generics.Labels",
+        "Data.Generics.Product",
+        "Data.Generics.Product.Any",
+        "Data.Generics.Product.Fields",
+        "Data.Generics.Product.HList",
+        "Data.Generics.Product.Param",
+        "Data.Generics.Product.Positions",
+        "Data.Generics.Product.Subtype",
+        "Data.Generics.Product.Typed",
+        "Data.Generics.Product.Types",
+        "Data.Generics.Sum",
+        "Data.Generics.Sum.Any",
+        "Data.Generics.Sum.Constructors",
+        "Data.Generics.Sum.Subtype",
+        "Data.Generics.Sum.Typed",
+        "Data.Generics.Wrapped"
+      ],
       "version": "2.3.0.0"
     },
     {
@@ -692,7 +858,32 @@
         }
       },
       "name": "generic-lens-core",
-      "provides": [],
+      "provides": [
+        "Data.GenericLens.Internal",
+        "Data.Generics.Internal.Errors",
+        "Data.Generics.Internal.Families",
+        "Data.Generics.Internal.Families.Changing",
+        "Data.Generics.Internal.Families.Collect",
+        "Data.Generics.Internal.Families.Has",
+        "Data.Generics.Internal.GenericN",
+        "Data.Generics.Internal.Profunctor.Iso",
+        "Data.Generics.Internal.Profunctor.Lens",
+        "Data.Generics.Internal.Profunctor.Prism",
+        "Data.Generics.Internal.VL.Traversal",
+        "Data.Generics.Internal.Void",
+        "Data.Generics.Internal.Wrapped",
+        "Data.Generics.Product.Internal.Fields",
+        "Data.Generics.Product.Internal.GLens",
+        "Data.Generics.Product.Internal.HList",
+        "Data.Generics.Product.Internal.Param",
+        "Data.Generics.Product.Internal.Positions",
+        "Data.Generics.Product.Internal.Subtype",
+        "Data.Generics.Product.Internal.Typed",
+        "Data.Generics.Product.Internal.Types",
+        "Data.Generics.Sum.Internal.Constructors",
+        "Data.Generics.Sum.Internal.Subtype",
+        "Data.Generics.Sum.Internal.Typed"
+      ],
       "version": "2.3.0.0"
     },
     {
@@ -725,7 +916,11 @@
         }
       },
       "name": "hashable",
-      "provides": [],
+      "provides": [
+        "Data.Hashable",
+        "Data.Hashable.Generic",
+        "Data.Hashable.Lifted"
+      ],
       "version": "1.5.1.0"
     },
     {
@@ -752,7 +947,9 @@
         }
       },
       "name": "indexed-profunctors",
-      "provides": [],
+      "provides": [
+        "Data.Profunctor.Indexed"
+      ],
       "version": "0.1.1.1"
     },
     {
@@ -782,7 +979,12 @@
         }
       },
       "name": "indexed-traversable",
-      "provides": [],
+      "provides": [
+        "Data.Foldable.WithIndex",
+        "Data.Foldable1.WithIndex",
+        "Data.Functor.WithIndex",
+        "Data.Traversable.WithIndex"
+      ],
       "version": "0.1.5"
     },
     {
@@ -820,7 +1022,9 @@
         }
       },
       "name": "indexed-traversable-instances",
-      "provides": [],
+      "provides": [
+        "Data.Functor.WithIndex.Instances"
+      ],
       "version": "0.1.2.1"
     },
     {
@@ -848,7 +1052,12 @@
         }
       },
       "name": "integer-logarithms",
-      "provides": [],
+      "provides": [
+        "GHC.Integer.Logarithms.Compat",
+        "Math.NumberTheory.Logarithms",
+        "Math.NumberTheory.Powers.Integer",
+        "Math.NumberTheory.Powers.Natural"
+      ],
       "version": "1.0.5"
     },
     {
@@ -897,7 +1106,10 @@
         }
       },
       "name": "invariant",
-      "provides": [],
+      "provides": [
+        "Data.Functor.Invariant",
+        "Data.Functor.Invariant.TH"
+      ],
       "version": "0.6.5"
     },
     {
@@ -944,7 +1156,21 @@
         }
       },
       "name": "kan-extensions",
-      "provides": [],
+      "provides": [
+        "Control.Comonad.Density",
+        "Control.Monad.Co",
+        "Control.Monad.Codensity",
+        "Data.Functor.Contravariant.Coyoneda",
+        "Data.Functor.Contravariant.Day",
+        "Data.Functor.Contravariant.Yoneda",
+        "Data.Functor.Coyoneda",
+        "Data.Functor.Day",
+        "Data.Functor.Day.Curried",
+        "Data.Functor.Invariant.Day",
+        "Data.Functor.Kan.Lan",
+        "Data.Functor.Kan.Ran",
+        "Data.Functor.Yoneda"
+      ],
       "version": "5.2.8"
     },
     {
@@ -1025,7 +1251,92 @@
         }
       },
       "name": "lens",
-      "provides": [],
+      "provides": [
+        "Control.Exception.Lens",
+        "Control.Lens",
+        "Control.Lens.At",
+        "Control.Lens.Combinators",
+        "Control.Lens.Cons",
+        "Control.Lens.Each",
+        "Control.Lens.Empty",
+        "Control.Lens.Equality",
+        "Control.Lens.Extras",
+        "Control.Lens.Fold",
+        "Control.Lens.Getter",
+        "Control.Lens.Indexed",
+        "Control.Lens.Internal",
+        "Control.Lens.Internal.Bazaar",
+        "Control.Lens.Internal.ByteString",
+        "Control.Lens.Internal.CTypes",
+        "Control.Lens.Internal.Context",
+        "Control.Lens.Internal.Deque",
+        "Control.Lens.Internal.Doctest",
+        "Control.Lens.Internal.Exception",
+        "Control.Lens.Internal.FieldTH",
+        "Control.Lens.Internal.Fold",
+        "Control.Lens.Internal.Getter",
+        "Control.Lens.Internal.Indexed",
+        "Control.Lens.Internal.Instances",
+        "Control.Lens.Internal.Iso",
+        "Control.Lens.Internal.Level",
+        "Control.Lens.Internal.List",
+        "Control.Lens.Internal.Magma",
+        "Control.Lens.Internal.Prism",
+        "Control.Lens.Internal.PrismTH",
+        "Control.Lens.Internal.Profunctor",
+        "Control.Lens.Internal.Review",
+        "Control.Lens.Internal.Setter",
+        "Control.Lens.Internal.TH",
+        "Control.Lens.Internal.Zoom",
+        "Control.Lens.Iso",
+        "Control.Lens.Lens",
+        "Control.Lens.Level",
+        "Control.Lens.Operators",
+        "Control.Lens.Plated",
+        "Control.Lens.Prism",
+        "Control.Lens.Profunctor",
+        "Control.Lens.Reified",
+        "Control.Lens.Review",
+        "Control.Lens.Setter",
+        "Control.Lens.TH",
+        "Control.Lens.Traversal",
+        "Control.Lens.Tuple",
+        "Control.Lens.Type",
+        "Control.Lens.Unsound",
+        "Control.Lens.Wrapped",
+        "Control.Lens.Zoom",
+        "Control.Monad.Error.Lens",
+        "Control.Parallel.Strategies.Lens",
+        "Control.Seq.Lens",
+        "Data.Array.Lens",
+        "Data.Bits.Lens",
+        "Data.ByteString.Lazy.Lens",
+        "Data.ByteString.Lens",
+        "Data.ByteString.Strict.Lens",
+        "Data.Complex.Lens",
+        "Data.Data.Lens",
+        "Data.Dynamic.Lens",
+        "Data.HashSet.Lens",
+        "Data.IntSet.Lens",
+        "Data.List.Lens",
+        "Data.Map.Lens",
+        "Data.Sequence.Lens",
+        "Data.Set.Lens",
+        "Data.Text.Lazy.Lens",
+        "Data.Text.Lens",
+        "Data.Text.Strict.Lens",
+        "Data.Tree.Lens",
+        "Data.Typeable.Lens",
+        "Data.Vector.Generic.Lens",
+        "Data.Vector.Lens",
+        "GHC.Generics.Lens",
+        "Language.Haskell.TH.Lens",
+        "Numeric.Lens",
+        "Numeric.Natural.Lens",
+        "System.Exit.Lens",
+        "System.FilePath.Lens",
+        "System.IO.Error.Lens"
+      ],
       "version": "5.3.6"
     },
     {
@@ -1066,7 +1377,22 @@
         }
       },
       "name": "megaparsec",
-      "provides": [],
+      "provides": [
+        "Text.Megaparsec",
+        "Text.Megaparsec.Byte",
+        "Text.Megaparsec.Byte.Binary",
+        "Text.Megaparsec.Byte.Lexer",
+        "Text.Megaparsec.Char",
+        "Text.Megaparsec.Char.Lexer",
+        "Text.Megaparsec.Debug",
+        "Text.Megaparsec.Error",
+        "Text.Megaparsec.Error.Builder",
+        "Text.Megaparsec.Internal",
+        "Text.Megaparsec.Pos",
+        "Text.Megaparsec.State",
+        "Text.Megaparsec.Stream",
+        "Text.Megaparsec.Unicode"
+      ],
       "version": "9.8.3"
     },
     {
@@ -1101,7 +1427,25 @@
         }
       },
       "name": "optparse-applicative",
-      "provides": [],
+      "provides": [
+        "Options.Applicative",
+        "Options.Applicative.Arrows",
+        "Options.Applicative.BashCompletion",
+        "Options.Applicative.Builder",
+        "Options.Applicative.Builder.Completer",
+        "Options.Applicative.Builder.Internal",
+        "Options.Applicative.Common",
+        "Options.Applicative.Extra",
+        "Options.Applicative.Help",
+        "Options.Applicative.Help.Chunk",
+        "Options.Applicative.Help.Core",
+        "Options.Applicative.Help.Levenshtein",
+        "Options.Applicative.Help.Pretty",
+        "Options.Applicative.Help.Types",
+        "Options.Applicative.Internal",
+        "Options.Applicative.NonEmpty",
+        "Options.Applicative.Types"
+      ],
       "version": "0.19.0.0"
     },
     {
@@ -1131,7 +1475,11 @@
         }
       },
       "name": "parallel",
-      "provides": [],
+      "provides": [
+        "Control.Parallel",
+        "Control.Parallel.Strategies",
+        "Control.Seq"
+      ],
       "version": "3.3.0.0"
     },
     {
@@ -1158,7 +1506,15 @@
         }
       },
       "name": "parser-combinators",
-      "provides": [],
+      "provides": [
+        "Control.Applicative.Combinators",
+        "Control.Applicative.Combinators.NonEmpty",
+        "Control.Applicative.Permutations",
+        "Control.Monad.Combinators",
+        "Control.Monad.Combinators.Expr",
+        "Control.Monad.Combinators.NonEmpty",
+        "Control.Monad.Permutations"
+      ],
       "version": "1.3.1"
     },
     {
@@ -1186,7 +1542,36 @@
         }
       },
       "name": "prettyprinter",
-      "provides": [],
+      "provides": [
+        "Data.Text.Prettyprint.Doc",
+        "Data.Text.Prettyprint.Doc.Internal",
+        "Data.Text.Prettyprint.Doc.Internal.Debug",
+        "Data.Text.Prettyprint.Doc.Internal.Type",
+        "Data.Text.Prettyprint.Doc.Render.String",
+        "Data.Text.Prettyprint.Doc.Render.Text",
+        "Data.Text.Prettyprint.Doc.Render.Tutorials.StackMachineTutorial",
+        "Data.Text.Prettyprint.Doc.Render.Tutorials.TreeRenderingTutorial",
+        "Data.Text.Prettyprint.Doc.Render.Util.Panic",
+        "Data.Text.Prettyprint.Doc.Render.Util.SimpleDocTree",
+        "Data.Text.Prettyprint.Doc.Render.Util.StackMachine",
+        "Data.Text.Prettyprint.Doc.Symbols.Ascii",
+        "Data.Text.Prettyprint.Doc.Symbols.Unicode",
+        "Data.Text.Prettyprint.Doc.Util",
+        "Prettyprinter",
+        "Prettyprinter.Internal",
+        "Prettyprinter.Internal.Debug",
+        "Prettyprinter.Internal.Type",
+        "Prettyprinter.Render.String",
+        "Prettyprinter.Render.Text",
+        "Prettyprinter.Render.Tutorials.StackMachineTutorial",
+        "Prettyprinter.Render.Tutorials.TreeRenderingTutorial",
+        "Prettyprinter.Render.Util.Panic",
+        "Prettyprinter.Render.Util.SimpleDocTree",
+        "Prettyprinter.Render.Util.StackMachine",
+        "Prettyprinter.Symbols.Ascii",
+        "Prettyprinter.Symbols.Unicode",
+        "Prettyprinter.Util"
+      ],
       "version": "1.7.2"
     },
     {
@@ -1219,7 +1604,12 @@
         }
       },
       "name": "prettyprinter-ansi-terminal",
-      "provides": [],
+      "provides": [
+        "Data.Text.Prettyprint.Doc.Render.Terminal",
+        "Data.Text.Prettyprint.Doc.Render.Terminal.Internal",
+        "Prettyprinter.Render.Terminal",
+        "Prettyprinter.Render.Terminal.Internal"
+      ],
       "version": "1.1.4"
     },
     {
@@ -1249,7 +1639,20 @@
         }
       },
       "name": "primitive",
-      "provides": [],
+      "provides": [
+        "Control.Monad.Primitive",
+        "Data.Primitive",
+        "Data.Primitive.Array",
+        "Data.Primitive.ByteArray",
+        "Data.Primitive.MVar",
+        "Data.Primitive.MachDeps",
+        "Data.Primitive.MutVar",
+        "Data.Primitive.PrimArray",
+        "Data.Primitive.PrimVar",
+        "Data.Primitive.Ptr",
+        "Data.Primitive.SmallArray",
+        "Data.Primitive.Types"
+      ],
       "version": "0.9.1.0"
     },
     {
@@ -1290,7 +1693,24 @@
         }
       },
       "name": "profunctors",
-      "provides": [],
+      "provides": [
+        "Data.Profunctor",
+        "Data.Profunctor.Adjunction",
+        "Data.Profunctor.Cayley",
+        "Data.Profunctor.Choice",
+        "Data.Profunctor.Closed",
+        "Data.Profunctor.Composition",
+        "Data.Profunctor.Mapping",
+        "Data.Profunctor.Monad",
+        "Data.Profunctor.Ran",
+        "Data.Profunctor.Rep",
+        "Data.Profunctor.Sieve",
+        "Data.Profunctor.Strong",
+        "Data.Profunctor.Traversing",
+        "Data.Profunctor.Types",
+        "Data.Profunctor.Unsafe",
+        "Data.Profunctor.Yoneda"
+      ],
       "version": "5.6.3"
     },
     {
@@ -1324,7 +1744,11 @@
         }
       },
       "name": "random",
-      "provides": [],
+      "provides": [
+        "System.Random",
+        "System.Random.Internal",
+        "System.Random.Stateful"
+      ],
       "version": "1.3.1"
     },
     {
@@ -1352,7 +1776,9 @@
         }
       },
       "name": "reflection",
-      "provides": [],
+      "provides": [
+        "Data.Reflection"
+      ],
       "version": "2.1.9"
     },
     {
@@ -1383,7 +1809,12 @@
         }
       },
       "name": "regex-base",
-      "provides": [],
+      "provides": [
+        "Text.Regex.Base",
+        "Text.Regex.Base.Context",
+        "Text.Regex.Base.Impl",
+        "Text.Regex.Base.RegexLike"
+      ],
       "version": "0.94.0.3"
     },
     {
@@ -1419,7 +1850,32 @@
         }
       },
       "name": "regex-tdfa",
-      "provides": [],
+      "provides": [
+        "Data.IntMap.CharMap2",
+        "Data.IntMap.EnumMap2",
+        "Data.IntSet.EnumSet2",
+        "Text.Regex.TDFA",
+        "Text.Regex.TDFA.ByteString",
+        "Text.Regex.TDFA.ByteString.Lazy",
+        "Text.Regex.TDFA.Common",
+        "Text.Regex.TDFA.CorePattern",
+        "Text.Regex.TDFA.IntArrTrieSet",
+        "Text.Regex.TDFA.NewDFA.Engine",
+        "Text.Regex.TDFA.NewDFA.Engine_FA",
+        "Text.Regex.TDFA.NewDFA.Engine_NC",
+        "Text.Regex.TDFA.NewDFA.Engine_NC_FA",
+        "Text.Regex.TDFA.NewDFA.MakeTest",
+        "Text.Regex.TDFA.NewDFA.Tester",
+        "Text.Regex.TDFA.NewDFA.Uncons",
+        "Text.Regex.TDFA.Pattern",
+        "Text.Regex.TDFA.ReadRegex",
+        "Text.Regex.TDFA.Sequence",
+        "Text.Regex.TDFA.String",
+        "Text.Regex.TDFA.TDFA",
+        "Text.Regex.TDFA.TNFA",
+        "Text.Regex.TDFA.Text",
+        "Text.Regex.TDFA.Text.Lazy"
+      ],
       "version": "1.3.2.6"
     },
     {
@@ -1459,7 +1915,11 @@
         }
       },
       "name": "scientific",
-      "provides": [],
+      "provides": [
+        "Data.ByteString.Builder.Scientific",
+        "Data.Scientific",
+        "Data.Text.Lazy.Builder.Scientific"
+      ],
       "version": "0.3.10.0"
     },
     {
@@ -1506,7 +1966,34 @@
         }
       },
       "name": "semigroupoids",
-      "provides": [],
+      "provides": [
+        "Data.Bifunctor.Apply",
+        "Data.Functor.Alt",
+        "Data.Functor.Apply",
+        "Data.Functor.Bind",
+        "Data.Functor.Bind.Class",
+        "Data.Functor.Bind.Trans",
+        "Data.Functor.Contravariant.Conclude",
+        "Data.Functor.Contravariant.Decide",
+        "Data.Functor.Contravariant.Divise",
+        "Data.Functor.Extend",
+        "Data.Functor.Plus",
+        "Data.Groupoid",
+        "Data.Isomorphism",
+        "Data.Semigroup.Bifoldable",
+        "Data.Semigroup.Bitraversable",
+        "Data.Semigroup.Foldable",
+        "Data.Semigroup.Foldable.Class",
+        "Data.Semigroup.Traversable",
+        "Data.Semigroup.Traversable.Class",
+        "Data.Semigroupoid",
+        "Data.Semigroupoid.Categorical",
+        "Data.Semigroupoid.Dual",
+        "Data.Semigroupoid.Ob",
+        "Data.Semigroupoid.Static",
+        "Data.Traversable.Instances",
+        "Semigroupoids.Do"
+      ],
       "version": "6.0.2"
     },
     {
@@ -1534,7 +2021,10 @@
         }
       },
       "name": "splitmix",
-      "provides": [],
+      "provides": [
+        "System.Random.SplitMix",
+        "System.Random.SplitMix32"
+      ],
       "version": "0.1.3.2"
     },
     {
@@ -1574,7 +2064,15 @@
         }
       },
       "name": "strict",
-      "provides": [],
+      "provides": [
+        "Data.Strict",
+        "Data.Strict.Classes",
+        "Data.Strict.Either",
+        "Data.Strict.Maybe",
+        "Data.Strict.These",
+        "Data.Strict.Tuple",
+        "System.IO.Strict"
+      ],
       "version": "0.5.1"
     },
     {
@@ -1603,7 +2101,10 @@
         }
       },
       "name": "tagged",
-      "provides": [],
+      "provides": [
+        "Data.Proxy.TH",
+        "Data.Tagged"
+      ],
       "version": "0.8.11"
     },
     {
@@ -1651,7 +2152,20 @@
         }
       },
       "name": "tasty",
-      "provides": [],
+      "provides": [
+        "Test.Tasty",
+        "Test.Tasty.Ingredients",
+        "Test.Tasty.Ingredients.Basic",
+        "Test.Tasty.Ingredients.ConsoleReporter",
+        "Test.Tasty.Options",
+        "Test.Tasty.Patterns.Eval",
+        "Test.Tasty.Patterns.Parser",
+        "Test.Tasty.Patterns.Printer",
+        "Test.Tasty.Patterns.Types",
+        "Test.Tasty.Providers",
+        "Test.Tasty.Providers.ConsoleFormat",
+        "Test.Tasty.Runners"
+      ],
       "version": "1.5.4"
     },
     {
@@ -1680,7 +2194,10 @@
         }
       },
       "name": "th-abstraction",
-      "provides": [],
+      "provides": [
+        "Language.Haskell.TH.Datatype",
+        "Language.Haskell.TH.Datatype.TyVarBndr"
+      ],
       "version": "0.7.2.0"
     },
     {
@@ -1714,7 +2231,11 @@
         }
       },
       "name": "these",
-      "provides": [],
+      "provides": [
+        "Data.Functor.These",
+        "Data.These",
+        "Data.These.Combinators"
+      ],
       "version": "1.2.1"
     },
     {
@@ -1749,7 +2270,15 @@
         }
       },
       "name": "toml-reader",
-      "provides": [],
+      "provides": [
+        "TOML",
+        "TOML.Decode",
+        "TOML.Error",
+        "TOML.Parser",
+        "TOML.Utils.Map",
+        "TOML.Utils.NonEmpty",
+        "TOML.Value"
+      ],
       "version": "0.3.0.0"
     },
     {
@@ -1783,7 +2312,9 @@
         }
       },
       "name": "transformers-base",
-      "provides": [],
+      "provides": [
+        "Control.Monad.Base"
+      ],
       "version": "0.4.6.1"
     },
     {
@@ -1811,7 +2342,13 @@
         }
       },
       "name": "transformers-compat",
-      "provides": [],
+      "provides": [
+        "Control.Monad.Trans.Accum",
+        "Control.Monad.Trans.Instances",
+        "Control.Monad.Trans.Select",
+        "Data.Functor.Classes.Generic",
+        "Data.Functor.Classes.Generic.Internal"
+      ],
       "version": "0.8"
     },
     {
@@ -1843,7 +2380,18 @@
         }
       },
       "name": "unordered-containers",
-      "provides": [],
+      "provides": [
+        "Data.HashMap.Internal",
+        "Data.HashMap.Internal.Array",
+        "Data.HashMap.Internal.Debug",
+        "Data.HashMap.Internal.List",
+        "Data.HashMap.Internal.ST",
+        "Data.HashMap.Internal.Strict",
+        "Data.HashMap.Lazy",
+        "Data.HashMap.Strict",
+        "Data.HashSet",
+        "Data.HashSet.Internal"
+      ],
       "version": "0.2.21.1"
     },
     {
@@ -1881,7 +2429,31 @@
         }
       },
       "name": "vector",
-      "provides": [],
+      "provides": [
+        "Data.Vector",
+        "Data.Vector.Fusion.Bundle",
+        "Data.Vector.Fusion.Bundle.Monadic",
+        "Data.Vector.Fusion.Bundle.Size",
+        "Data.Vector.Fusion.Stream.Monadic",
+        "Data.Vector.Fusion.Util",
+        "Data.Vector.Generic",
+        "Data.Vector.Generic.Base",
+        "Data.Vector.Generic.Mutable",
+        "Data.Vector.Generic.Mutable.Base",
+        "Data.Vector.Generic.New",
+        "Data.Vector.Internal.Check",
+        "Data.Vector.Mutable",
+        "Data.Vector.Primitive",
+        "Data.Vector.Primitive.Mutable",
+        "Data.Vector.Storable",
+        "Data.Vector.Storable.Internal",
+        "Data.Vector.Storable.Mutable",
+        "Data.Vector.Strict",
+        "Data.Vector.Strict.Mutable",
+        "Data.Vector.Unboxed",
+        "Data.Vector.Unboxed.Base",
+        "Data.Vector.Unboxed.Mutable"
+      ],
       "version": "0.13.2.0"
     },
     {
@@ -1909,7 +2481,9 @@
         }
       },
       "name": "vector-stream",
-      "provides": [],
+      "provides": [
+        "Data.Stream.Monadic"
+      ],
       "version": "0.1.0.1"
     },
     {
@@ -1964,7 +2538,12 @@
         }
       },
       "name": "weeder",
-      "provides": [],
+      "provides": [
+        "Weeder",
+        "Weeder.Config",
+        "Weeder.Main",
+        "Weeder.Run"
+      ],
       "version": "2.11.0"
     }
   ],

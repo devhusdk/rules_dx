@@ -14,7 +14,7 @@ UNPROVEN_CLAIMS = {
         (["github_workflow"], _NOT_LINUX_X86_64),
     ],
     "bicep:format": [
-        (["bicep"], _EVERY_PLATFORM),
+        (["bicep"], _NOT_LINUX_X86_64),
     ],
     "biome:format": [
         (["javascript", "jsonc", "jsx", "tsx"], _NOT_LINUX_X86_64),
@@ -30,9 +30,6 @@ UNPROVEN_CLAIMS = {
     ],
     "buildifier:lint": [
         (["starlark"], ["windows_arm64"]),
-    ],
-    "clang_format:format": [
-        (["cpp"], _EVERY_PLATFORM),
     ],
     "container_structure_test:typecheck": [
         (["oci_image"], _NOT_LINUX_X86_64),
@@ -68,8 +65,7 @@ UNPROVEN_CLAIMS = {
         (["kotlin"], _NOT_LINUX_X86_64),
     ],
     "lychee:lint": [
-        (["asciidoc", "rst"], _NOT_LINUX_X86_64),
-        (["html"], _EVERY_PLATFORM),
+        (["asciidoc", "html", "rst"], _NOT_LINUX_X86_64),
     ],
     "roslyn:lint": [
         (["csharp"], _NOT_LINUX_X86_64),
@@ -124,8 +120,8 @@ UNPROVEN_CLAIMS = {
         (["oci_image"], _NOT_LINUX_X86_64),
     ],
     "typos:lint": [
-        (["html_template", "jsonnet", "latex", "nix", "pkl", "toml", "typst"], _NOT_LINUX_X86_64),
-        (["ansible", "api_spec", "asciidoc", "astro", "avro", "bicep", "c", "capnp", "cloudformation", "cmake", "cpp", "csharp", "css", "cuda", "d", "dart", "dockerfile", "elixir", "erlang", "flatbuffers", "fortran", "fsharp", "gherkin", "go_module", "graphql", "haskell", "helm", "html", "java", "javascript", "jsx", "julia", "kotlin", "kubernetes", "less", "lua", "make", "markdown", "mdx", "objc", "objcpp", "ocaml", "perl", "php", "powershell", "protobuf", "python", "python_stub", "qml", "rego", "rst", "ruby", "scala", "scss", "shell", "sql", "starlark", "svelte", "swift", "terraform", "thrift", "tsx", "typescript", "vue", "xml", "yaml", "zig"], _EVERY_PLATFORM),
+        (["api_spec_ref", "cue", "gherkin", "github_workflow", "html_template", "json5", "jsonc", "jsonnet", "jupyter", "latex", "nix", "pkl", "ruby", "sql", "toml", "typst", "yaml"], _NOT_LINUX_X86_64),
+        (["ansible", "api_spec", "asciidoc", "astro", "avro", "bicep", "c", "capnp", "cloudformation", "cmake", "cpp", "csharp", "css", "cuda", "d", "dart", "dockerfile", "elixir", "erlang", "flatbuffers", "fortran", "fsharp", "go_module", "graphql", "haskell", "helm", "html", "java", "javascript", "jsx", "julia", "kotlin", "kubernetes", "less", "lua", "make", "markdown", "mdx", "objc", "objcpp", "ocaml", "perl", "powershell", "protobuf", "python", "python_stub", "qml", "rego", "rst", "scala", "scss", "shell", "starlark", "svelte", "swift", "terraform", "thrift", "tsx", "typescript", "vue", "xml", "zig"], _EVERY_PLATFORM),
     ],
     "weeder:lint": [
         (["haskell"], ["linux_arm64", "macos_arm64"]),
@@ -134,6 +130,6 @@ UNPROVEN_CLAIMS = {
         (["zig"], _NOT_LINUX_X86_64),
     ],
     "zizmor:lint": [
-        (["github_workflow"], _EVERY_PLATFORM),
+        (["github_workflow"], _NOT_LINUX_X86_64),
     ],
 }

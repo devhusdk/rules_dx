@@ -11,6 +11,8 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
+const isolatedConfig = "{\"compilerOptions\": {\"isolatedDeclarations\": true}}\n"
+
 func TestNodeTests(t *testing.T) {
 	type files = map[string]string
 	const (
@@ -87,7 +89,7 @@ func TestNodeTests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			build := "typescript_test(\n    name = \"a_test\",\n    srcs = [\"a.test.ts\"],\n    main = \"a.test.js\",\n    runner = \"node\",\n" + tc.deps + ")\n"
 			step := fixture.Step{
-				Write:    files{"../../tsconfig.json": "{}\n", "package.json": tc.manifest, "pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "a.test.ts": nodeTest},
+				Write:    files{"../../tsconfig.json": isolatedConfig, "package.json": tc.manifest, "pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "a.test.ts": nodeTest},
 				Resolved: build,
 			}
 			fixture.Rerun(t, composedByName()["typescript"], "", step)
@@ -107,7 +109,7 @@ func TestVitestConfigNodeTypes(t *testing.T) {
 			build := "typescript_library(\n    name = \"vitest_config\",\n    srcs = [\"vitest.config.ts\"],\n    visibility = [\"//visibility:public\"],\n    deps = [" + tc.deps + "],\n)\n"
 			step := fixture.Step{
 				Write: map[string]string{
-					"../../tsconfig.json": "{}\n",
+					"../../tsconfig.json": isolatedConfig,
 					"package.json":        tc.manifest,
 					"pnpm-lock.yaml":      "lockfileVersion: '9.0'\n",
 					"vitest.config.ts":    "import { defineConfig } from '" + tc.module + "';\n\nexport default defineConfig({});\n",
@@ -284,7 +286,7 @@ func TestJavaScriptAndTypeScriptTargetsWithTheirOwnNames(t *testing.T) {
 		javascript = `load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test", "npm_package")
 
 `
-		typescript = `load("@rules_dx//typescript:defs.bzl", "npm_package", "typescript_binary", "typescript_library", "typescript_test")
+		typescript = `load("@rules_dx//typescript:defs.bzl", "npm_package", "typescript_bench", "typescript_binary", "typescript_library", "typescript_test")
 
 `
 	)
@@ -370,6 +372,27 @@ func TestJavaScriptAndTypeScriptTargetsWithTheirOwnNames(t *testing.T) {
 			},
 		},
 		{
+			name: "another target of ours holds the name of the file it lists", lang: "typescript",
+			build: typescript + target("typescript_bench", "tool", `srcs = ["tool.ts"]`),
+			steps: []fixture.Step{
+				{Write: files{tsconfig: "{}\n", workspace: jest, "tool.ts": "export {};\n", "other.ts": "export {};\n"}, Want: files{"tool": "typescript_bench", "tool.srcs": `["tool.ts"]`, "other": "typescript_library"}},
+			},
+		},
+		{
+			name: "a test of a web framework keeps its file", lang: "javascript",
+			build: "load(\"@rules_dx//vue:defs.bzl\", \"vue_test\")\n\n" + target("vue_test", "greets", `srcs = ["Hello.test.js"], node_modules = "//:node_modules"`),
+			steps: []fixture.Step{
+				{Write: files{workspace: jest, "Hello.test.js": "test(\"greets\", () => {});\n", "other.js": "export {};\n"}, Want: files{"greets": "vue_test", "Hello_test": "", "other": "javascript_library"}},
+			},
+		},
+		{
+			name: "a declaration that a rule builds needs no dep", lang: "typescript",
+			build: "genrule(\n    name = \"made\",\n    outs = [\"made.d.ts\"],\n)\n\n" + typescript + target("typescript_library", "app", `srcs = ["app.ts"], declaration_srcs = [":made"]`),
+			steps: []fixture.Step{
+				{Write: files{tsconfig: "{}\n", "app.ts": "import type { A } from \"./made\";\nexport type B = A;\n"}, Want: files{"app": "typescript_library", "app.deps": ""}},
+			},
+		},
+		{
 			name: "a library keeps its declarations", lang: "typescript",
 			build: typescript + target("typescript_library", "types", `declaration_srcs = ["a.d.ts", "b.d.ts"]`),
 			steps: []fixture.Step{
@@ -446,7 +469,7 @@ typescript_library(
 	jsLibrary := javascript + "javascript" + strings.ReplaceAll(library, "%s", "js")
 	tsLibrary := typescript + "typescript" + strings.ReplaceAll(library, "%s", "ts")
 	jsFiles := map[string]string{"core.js": "export {};\n", "extra.js": "export {};\n", "a.js": "import \"./b.js\";\nimport \"./core.js\";\n", "b.js": "export {};\n"}
-	tsFiles := map[string]string{"../../tsconfig.json": "{}\n", "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./b\";\nimport \"./core\";\n", "b.ts": "export {};\n"}
+	tsFiles := map[string]string{"../../tsconfig.json": isolatedConfig, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./b\";\nimport \"./core\";\n", "b.ts": "export {};\n"}
 	testFiles := map[string]string{"../../package.json": `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`, "core.js": "export {};\n", "extra.js": "export {};\n", "a.test.js": "import \"./core.js\";\n", "b.test.js": "test();\n"}
 	type depsCase struct {
 		name, lang, build, deps string
@@ -481,7 +504,7 @@ typescript_library(
 			},
 			depsCase{
 				name: "named by " + name, lang: "typescript", build: tsLibrary, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"typescript" + unneeded},
-				files: map[string]string{"../../tsconfig.json": "{}\n", "jsconfig.json": aliases, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
+				files: map[string]string{"../../tsconfig.json": isolatedConfig, "jsconfig.json": aliases, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
 			})
 	}
 	for _, source := range []string{
@@ -501,7 +524,7 @@ typescript_library(
 	} {
 		cases = append(cases, depsCase{
 			name: "computed by " + strings.TrimSpace(source), lang: "typescript", build: tsLibrary, deps: two("deps"), want: two("deps"), dropped: two("deps"),
-			files: map[string]string{"../../tsconfig.json": "{}\n", "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
+			files: map[string]string{"../../tsconfig.json": isolatedConfig, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
 		})
 	}
 	holder := func(lang, ext string) string {
@@ -522,7 +545,7 @@ typescript_library(
 		},
 		depsCase{
 			name: "a library that holds a file of this one", lang: "typescript", build: typescript + holder("typescript", "ts") + "typescript" + strings.ReplaceAll(library, "%s", "ts"),
-			files: map[string]string{"../../tsconfig.json": "{}\n", "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./core\";\n", "b.ts": "export {};\n"}, deps: held, want: both, dropped: both,
+			files: map[string]string{"../../tsconfig.json": isolatedConfig, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./core\";\n", "b.ts": "export {};\n"}, deps: held, want: both, dropped: both,
 		},
 		depsCase{
 			name: "missing beside the synced base", lang: "javascript", build: eslint, want: one("deps"), dropped: one("deps"),
@@ -543,7 +566,7 @@ typescript_library(
 		depsCase{
 			name: "unresolved beside the config that sync writes", lang: "javascript", build: eslint, deps: one("deps"), want: one("deps"), dropped: one("deps"),
 			files:   configured("import \"../../eslint.config.mjs\";\nimport \"./core.js\";\nimport \"./gone.js\";\n"),
-			refused: []string{`javascript: //pkg/demo:ui: unresolved import "pkg/demo/gone"; add a local one-source library or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index); or add "# gazelle:dx_ignore_import javascript pkg/demo/gone" to pkg/demo/BUILD.bazel`},
+			refused: []string{`javascript: //pkg/demo:ui: unresolved import "pkg/demo/gone"; add a local one-source library or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index, and also search TypeScript targets); or add "# gazelle:dx_ignore_import javascript pkg/demo/gone" to pkg/demo/BUILD.bazel`},
 		},
 	)
 	for _, tc := range cases {
@@ -564,6 +587,46 @@ typescript_library(
 			})
 		}
 	}
+}
+
+func TestJavaScriptTestKeepsTheDataItReads(t *testing.T) {
+	library := func(name string) string {
+		return "javascript_library(\n    name = \"" + name + "\",\n    srcs = [\"" + name + ".js\"],\n    visibility = [\"//visibility:public\"],\n)\n\n"
+	}
+	build := `load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+
+genrule(
+    name = "site",
+    outs = ["site.html"],
+    cmd = "touch $@",
+)
+
+` + library("used") + library("old") + `javascript_test(
+    name = "app_test",
+    srcs = ["app.test.js"],
+    data = [
+`
+	fixture.Rerun(t, composedByName()["javascript"], build+`        "golden.json",
+        "gone.json",
+        ":old",
+        ":site",
+        "//:node_modules/gone",
+        "//:node_modules/jest-junit",
+    ],
+)
+`, fixture.Step{
+		Write: map[string]string{
+			"../../package.json": `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`,
+			"golden.json":        "{}\n", "used.js": "export {};\n", "old.js": "export {};\n", "app.test.js": "import \"./used.js\";\n",
+		},
+		Resolved: build + `        "golden.json",
+        ":site",
+        ":used",
+        "//:node_modules/jest-junit",
+    ],
+)
+`,
+	})
 }
 
 func TestProgramInTwoLibrariesOfOtherNames(t *testing.T) {

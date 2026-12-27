@@ -9,7 +9,7 @@ ocaml_module(
     deps = [
         "//lib:greet",
         "//lib:shape",
-        "@dx_ocaml_toolchains//:unix",
+        "@rules_dx//ocaml:unix",
     ],
 )
 

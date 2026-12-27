@@ -36,6 +36,7 @@ pub use dx_exec_core::failure::{
 };
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
 
+const INIT_ATTRIBUTES_PHASE: &str = "attributes";
 const INIT_FILES_PHASE: &str = "files";
 
 const INIT_IMPORT_PHASE: &str = "import";
@@ -377,6 +378,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
     let changed_tree = SourceTree::changing(&root);
+    let mut attributes = dx_import::Attributes::new();
     let imported = match dx_exec_check::relay_command(
         (init, INIT_IMPORT_PHASE),
         output,
@@ -386,6 +388,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             dx_exec_adopt::execute_import(
                 invocation,
                 ImportEnv {
+                    attributes: &mut attributes,
                     err: phase_err,
                     out: phase_out,
                     query_runner,
@@ -398,40 +401,67 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(code) => code,
         Err(exit) => return exit,
     };
-    let mut generate = invocation.clone();
-    generate.command = Command::Generate;
-    generate.targets = Vec::new();
-    let generated = dx_exec_check::relay_command(
-        (init, Command::Generate.name()),
-        output,
-        out,
-        err,
-        &mut |phase_out, phase_err| {
-            dx_exec_generate::execute_generate(
-                &generate,
-                Env {
-                    workspace: &root,
-                    runner,
-                    query_runner,
-                    temp_dir,
-                    tree: &changed_tree,
-                    pid,
-                    nonce,
-                    out: phase_out,
-                    err: phase_err,
-                    ci,
-                    audit_today,
-                    actions,
-                    proc_root,
-                    edit_commit_json,
-                },
-            )
-        },
-    );
-    match generated {
+    let generate = invocation.init_generate_request();
+    let run_generate = |sink: &mut dyn Write, errors: &mut dyn Write| {
+        dx_exec_check::relay_command(
+            (init, Command::Generate.name()),
+            output,
+            sink,
+            errors,
+            &mut |phase_out, phase_err| {
+                dx_exec_generate::execute_generate_request(
+                    &generate,
+                    Env {
+                        workspace: &root,
+                        runner,
+                        query_runner,
+                        temp_dir,
+                        tree: &changed_tree,
+                        pid,
+                        nonce,
+                        out: phase_out,
+                        err: phase_err,
+                        ci,
+                        audit_today,
+                        actions,
+                        proc_root,
+                        edit_commit_json,
+                    },
+                )
+            },
+        )
+    };
+    match run_generate(out, err) {
         Ok(0) => {}
         Ok(code) => return finish(out, code),
         Err(exit) => return exit,
+    }
+    if !attributes.is_empty() {
+        let copied = dx_exec_check::relay_command(
+            (init, INIT_ATTRIBUTES_PHASE),
+            output,
+            out,
+            err,
+            &mut |phase_out, phase_err| {
+                dx_exec_adopt::execute_attributes(
+                    invocation,
+                    &root,
+                    &attributes,
+                    phase_out,
+                    phase_err,
+                )
+            },
+        );
+        match copied {
+            Ok(0) => {}
+            Ok(code) => return finish(out, code),
+            Err(exit) => return exit,
+        }
+        match run_generate(out, err) {
+            Ok(0) => {}
+            Ok(code) => return finish(out, code),
+            Err(exit) => return exit,
+        }
     }
     match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
         dx_adopt::detected(&changed_tree)
@@ -483,7 +513,9 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             dx_exec_security::execute_verify(invocation, env)
         }
         Command::Security | Command::License => dx_exec_audit::execute_audit(invocation, env),
-        Command::Update => dx_exec_update::execute_update(invocation, env, &dispatch_inner),
+        Command::Add | Command::Remove | Command::Update => {
+            dx_exec_update::execute_update(invocation, env, &dispatch_inner)
+        }
         Command::Docs => dx_exec_docs::execute_docs(invocation, env),
         Command::Lint | Command::Typecheck | Command::Format => {
             dx_exec_quality::execute_quality(invocation, env)
@@ -533,7 +565,9 @@ mod tests {
         (Command::Deploy, &["deploy", "//app:bin"]),
     ];
 
-    const NO_BAZEL_BUILD: [Command; 12] = [
+    const NO_BAZEL_BUILD: [Command; 14] = [
+        Command::Add,
+        Command::Remove,
         Command::Init,
         Command::Security,
         Command::License,
@@ -548,6 +582,8 @@ mod tests {
         Command::Fuzz,
     ];
 
+    const RULES_GO_LOAD: &str = "load(\"@rules_go//go:def.bzl\", \"go_library\")\n";
+
     #[test]
     fn a_generate_reads_the_build_files_once_whether_or_not_it_applies() {
         for words in [&["generate"][..], &["generate", "--apply"]] {
@@ -555,17 +591,17 @@ mod tests {
             dx_test_scratch::write(root.path(), "MODULE.bazel", "module(name = \"app\")\n")
                 .unwrap();
             let tree = source_tree(&invocation(words), root.path());
-            let edits = || dx_adopt::plan_avro_cpp(&tree).expect("plan").edits.len();
-            assert_eq!(edits(), 0, "{words:?}");
-            dx_test_scratch::write(
-                root.path(),
-                "svc/BUILD.bazel",
-                "avro_cc_library(\n    name = \"user_cc\",\n)\n",
-            )
-            .unwrap();
-            assert_eq!(edits(), 0, "{words:?}");
+            let edits = || {
+                dx_adopt::plan_loaded_deps(&tree)
+                    .expect("plan")
+                    .edit
+                    .is_some()
+            };
+            assert!(!edits(), "{words:?}");
+            dx_test_scratch::write(root.path(), "svc/BUILD.bazel", RULES_GO_LOAD).unwrap();
+            assert!(!edits(), "{words:?}");
             tree.forget();
-            assert!(edits() > 0, "{words:?}");
+            assert!(edits(), "{words:?}");
         }
     }
 
@@ -573,17 +609,19 @@ mod tests {
     fn a_lint_apply_leaves_the_settled_tree_reading_what_it_wrote() {
         let mut harness = Harness::new("lint-apply-settled-tree");
         harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
-        harness.write_source(
-            "svc/BUILD.bazel",
-            "_vro_cc_library(\n    name = \"user_cc\",\n)\n",
-        );
-        let fix = harness.replacement_in("svc/BUILD.bazel", b"a");
+        harness.write_source("svc/BUILD.bazel", &RULES_GO_LOAD.replacen('l', "#", 1));
+        let fix = harness.replacement_in("svc/BUILD.bazel", b"l");
         let result = harness.paths_result(&["svc/BUILD.bazel"], vec![fix]);
         drop(harness.results.insert("//test:corpus".to_owned(), result));
         let inv = invocation(&["lint", "--apply", "--output=text"]);
         let tree = source_tree(&inv, &harness.workspace);
-        let edits = || dx_adopt::plan_avro_cpp(&tree).expect("plan").edits.len();
-        assert_eq!(edits(), 0);
+        let edits = || {
+            dx_adopt::plan_loaded_deps(&tree)
+                .expect("plan")
+                .edit
+                .is_some()
+        };
+        assert!(!edits());
         let runner = harness.runner();
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         let code = execute(
@@ -598,13 +636,12 @@ mod tests {
             String::from_utf8_lossy(&stdout),
             String::from_utf8_lossy(&stderr)
         );
-        assert!(
-            fs::read_to_string(harness.workspace.join("svc/BUILD.bazel"))
-                .expect("build file")
-                .starts_with("avro_cc_library("),
+        assert_eq!(
+            fs::read_to_string(harness.workspace.join("svc/BUILD.bazel")).expect("build file"),
+            RULES_GO_LOAD,
             "{said}"
         );
-        assert!(edits() > 0, "{said}");
+        assert!(edits(), "{said}");
     }
 
     #[test]
@@ -766,7 +803,7 @@ mod tests {
             let lock = Ecosystem::Maven.lockfiles()[0].as_str();
             harness.write_source(
                 "MODULE.bazel",
-                &format!("bazel_dep(name = \"rules_jvm_external\", version = \"7.1\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", lock_file = \"//third_party/jvm:{lock}\")\n"),
+                &format!("bazel_dep(name = \"rules_jvm_external\", version = \"7.1\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.from_toml(name = \"maven\", libs_versions_toml = \"//third_party/jvm:gradle/libs.versions.toml\")\nmaven.install(name = \"maven\", lock_file = \"//third_party/jvm:{lock}\")\n"),
             );
             harness.write_source(&format!("third_party/jvm/{lock}"), r#"{"artifacts": {}}"#);
             harness.query.outputs.borrow_mut().push(QueryResult {

@@ -267,12 +267,12 @@ def clang_syntax_unit_tests(name, **kwargs):
             ),
             expect_equal(
                 "clang-tidy names a CUDA MSVC host compiler flag",
-                cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "/MD", "-c", "a.cu"], "a.cu").error,
+                cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "/MD", "-c", "a.cu"], "a.cu").unsupported,
                 "clang-tidy does not support nvcc with an MSVC host compiler (flag /MD)",
             ),
             expect_equal(
                 "clang-tidy names a CUDA cl.exe host compiler",
-                cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-ccbin", "C:\\vs\\cl.exe", "-c", "a.cu"], "a.cu").error,
+                cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-ccbin", "C:\\vs\\cl.exe", "-c", "a.cu"], "a.cu").unsupported,
                 "clang-tidy does not support nvcc with an MSVC host compiler (flag -ccbin C:\\vs\\cl.exe)",
             ),
             expect_equal(

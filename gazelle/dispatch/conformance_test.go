@@ -742,8 +742,8 @@ func missingImport(t *testing.T, lang language.Language, name, root string) stri
 
 func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 	type lockHint struct {
-		ecosystem, manifest, declares string
-		create, unread                bool
+		ecosystem, declares string
+		create              bool
 	}
 	hints := map[string]lockHint{
 		"ansible":    {ecosystem: "ansible"},
@@ -752,20 +752,21 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 		"d":          {ecosystem: "dub"},
 		"dart":       {ecosystem: "pub"},
 		"elixir":     {ecosystem: "hex"},
-		"erlang":     {ecosystem: "hex", manifest: common.RebarConfig},
+		"erlang":     {ecosystem: "hex"},
 		"fortran":    {ecosystem: "fpm"},
 		"fsharp":     {ecosystem: "nuget"},
 		"go":         {ecosystem: "go", declares: "go.mod", create: true},
-		"haskell":    {ecosystem: "cabal", unread: true},
+		"haskell":    {ecosystem: "cabal"},
 		"java":       {ecosystem: "maven"},
 		"javascript": {ecosystem: "npm", create: true},
-		"julia":      {ecosystem: "julia", create: true},
+		"julia":      {ecosystem: "julia"},
 		"kotlin":     {ecosystem: "maven"},
 		"lua":        {ecosystem: "luarocks"},
 		"mdx":        {ecosystem: "npm", create: true},
-		"ocaml":      {ecosystem: "opam", unread: true},
+		"ocaml":      {ecosystem: "opam"},
 		"perl":       {ecosystem: "cpan"},
 		"php":        {ecosystem: "composer"},
+		"powershell": {ecosystem: "powershell"},
 		"python":     {ecosystem: "uv", create: true},
 		"ruby":       {ecosystem: "ruby"},
 		"scala":      {ecosystem: "maven"},
@@ -779,7 +780,7 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lang := newLang()
 			hint, listed := hints[name]
-			if looksUp := slices.Contains(lang.KnownDirectives(), common.ExternalDirective); looksUp != (listed && !hint.unread) {
+			if looksUp := slices.Contains(lang.KnownDirectives(), common.ExternalDirective); looksUp != listed {
 				t.Fatalf("looks up locks: %v, but the table has %+v", looksUp, hint)
 			}
 			if !listed {
@@ -788,48 +789,16 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 			got := missingImport(t, lang, name, t.TempDir())
 			lock := cmp.Or(hint.declares, common.LockName(hint.ecosystem))
 			for text, want := range map[string]bool{
-				"for a package from " + cmp.Or(hint.manifest, common.ManifestName(hint.ecosystem)) + ", ": hint.declares == "",
-				"declare " + lock + " in MODULE.bazel with a ":                                            true,
-				"create " + lock + ", ":   hint.create,
-				"run dx generate --apply": true,
-				"dx does not find modules in that lock yet, so also add a mapping": hint.unread,
-				"go.sum": false,
+				"for a package from " + common.ManifestName(hint.ecosystem) + ", ": hint.declares == "",
+				"declare " + lock + " in MODULE.bazel with a ":                     true,
+				"create " + lock + ", ":                                            hint.create,
+				"run dx generate --apply":                                          true,
+				"go.sum":                                                           false,
 			} {
 				if strings.Contains(got, text) != want {
 					t.Errorf("message has %q: %v, want %v\n%s", text, !want, want, got)
 				}
 			}
 		})
-	}
-}
-
-func TestUnresolvedImportSaysWhetherTheUnreadLockIsDeclared(t *testing.T) {
-	const (
-		declare  = "declare %s in MODULE.bazel"
-		declared = "dx does not find modules in %s yet, so a package from it needs a mapping; add "
-	)
-	for _, lang := range []struct{ name, extension, lock string }{
-		{"haskell", "cabal", "cabal.lock.json"},
-		{"ocaml", "opam", "opam.lock.json"},
-	} {
-		use := fmt.Sprintf("bazel_dep(name = \"rules_dx\")\nlocks = use_extension(\"@rules_dx//%s:extensions.bzl\", %q)\n", lang.name, lang.extension)
-		for _, tc := range []struct{ name, module, want, absent string }{
-			{"no module file", "", declare, declared},
-			{"another lock", "bazel_dep(name = \"rules_dx\")\nlocks = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nlocks.lock(name = \"gems\", lock = \"//:ruby.lock.json\")\n", declare, declared},
-			{"declared", use + fmt.Sprintf("locks.lock(name = \"hub\", lock = \"//:%s\")\n", lang.lock), declared, declare},
-			{"computed", use + "locks.lock(name = \"hub\", lock = LOCK)\n", "MODULE.bazel:3: cannot read lock of ", declare},
-		} {
-			t.Run(lang.name+", "+tc.name, func(t *testing.T) {
-				root := t.TempDir()
-				if tc.module != "" {
-					fixture.Write(t, root, "MODULE.bazel", tc.module)
-				}
-				got := missingImport(t, composedByName()[lang.name](), lang.name, root)
-				text := func(format string) string { return strings.ReplaceAll(format, "%s", lang.lock) }
-				if !strings.Contains(got, text(tc.want)) || strings.Contains(got, text(tc.absent)) {
-					t.Errorf("message = %s\nwant %q and not %q", got, text(tc.want), text(tc.absent))
-				}
-			})
-		}
 	}
 }

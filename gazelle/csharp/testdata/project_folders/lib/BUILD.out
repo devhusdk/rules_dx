@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
+
+csharp_library(
+    name = "lib",
+    srcs = [
+        "Api.cs",
+        "linq/Token.cs",
+        "linq/deep/Deep.cs",
+    ],
+    internals_visible_to = ["linq_token_test"],
+    visibility = ["//visibility:public"],
+)
+
+csharp_test(
+    name = "linq_token_test",
+    srcs = ["linq/TokenTest.cs"],
+    deps = [":lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["Lib.csproj"],
+    visibility = ["//visibility:public"],
+)

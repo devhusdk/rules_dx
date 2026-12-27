@@ -16,7 +16,6 @@ use dx_families::DX;
 use dx_output::defaults::{DX_OUTPUT_ENV, env_string};
 use dx_output::{OutputError, write_event};
 use dx_path::host::Os;
-use dx_path::state::{quality_set_option, quality_set_path, read_quality_set};
 use dx_process::rc::{self, BazelRcPolicy};
 use dx_process::slot_pool::{Lane, worktree_lane};
 use dx_worktree::pool::lease_for_dir;
@@ -314,27 +313,14 @@ fn startup_args(
     dx_process::startup_args(&policy, &[])
 }
 
-fn quality_options(workspace: &Path) -> Vec<String> {
-    read_quality_set(&quality_set_path(workspace))
-        .map(|families| quality_set_option(&families))
-        .into_iter()
-        .collect()
-}
-
 fn dx_label(workspace: &Path) -> Result<String, LaunchError> {
     dx_module_bazel::workspace_label(workspace, DX)
         .map_err(|error| LaunchError::failure(error.to_string()))
 }
 
-fn source_argv(
-    startup: Vec<String>,
-    options: Vec<String>,
-    label: String,
-    args: Vec<OsString>,
-) -> Vec<OsString> {
+fn source_argv(startup: Vec<String>, label: String, args: Vec<OsString>) -> Vec<OsString> {
     let mut full: Vec<OsString> = startup.into_iter().map(OsString::from).collect();
     full.push(OsString::from("run"));
-    full.extend(options.into_iter().map(OsString::from));
     full.extend([label.into(), "--".into()]);
     full.extend(args);
     full
@@ -350,12 +336,7 @@ fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, 
     let startup = startup_args(&env_get, workspace, &rc::read_file, lane);
     exec(
         Path::new("bazel"),
-        source_argv(
-            startup,
-            quality_options(workspace),
-            dx_label(workspace)?,
-            args,
-        ),
+        source_argv(startup, dx_label(workspace)?, args),
     )
 }
 
@@ -424,7 +405,6 @@ mod tests {
             );
             let shim = source_argv(
                 startup_args(&env, workspace, &none, lane),
-                Vec::new(),
                 DX.to_owned(),
                 Vec::new(),
             );
@@ -433,27 +413,6 @@ mod tests {
             assert_eq!(shim[..verb - 1], want[..]);
             assert_eq!(shim[verb - 1], "run");
         }
-    }
-
-    #[test]
-    fn the_shim_runs_dx_with_the_quality_set_dx_last_built() {
-        let scratch = dx_test_scratch::tempdir("dx-shim-quality-");
-        let workspace = scratch.path();
-        assert_eq!(quality_options(workspace), Vec::<String>::new());
-        let set = quality_set_path(workspace);
-        std::fs::create_dir_all(set.parent().expect("local dir")).expect("local dir");
-        std::fs::write(&set, "rust,text\n").expect("set");
-        let options = quality_options(workspace);
-        let flag = OsString::from(quality_set_option("rust,text"));
-        let run = source_argv(
-            Vec::new(),
-            options,
-            DX.to_owned(),
-            vec![OsString::from("check")],
-        );
-        let verb = run.iter().position(|arg| arg == "run").expect("run verb");
-        let dashes = run.iter().position(|arg| arg == "--").expect("dashes");
-        assert!(run[verb..dashes].contains(&flag), "{run:?}");
     }
 
     #[test]

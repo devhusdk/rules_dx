@@ -1,14 +1,9 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-
-# gazelle:ignore
 load("//csharp:defs.bzl", "csharp_bench")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_bench(
     name = "sum_bench",

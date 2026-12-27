@@ -74,7 +74,7 @@ fn a_lock_covers_the_members_its_workspace_lists() {
             members: &["jl/test/Project.toml"],
             module: tag(
                 "julia",
-                "julia",
+                "julia_pkg",
                 "from_manifest(name = \"set\", lockfile = \"//jl:Manifest.bazel.json\")",
             ),
         },
@@ -194,7 +194,7 @@ fn a_file_that_lists_members_covers_nothing_only_when_it_is_absent() {
         (
             tag(
                 "julia",
-                "julia",
+                "julia_pkg",
                 "from_manifest(name = \"set\", lockfile = \"//app:Manifest.bazel.json\")",
             ),
             "app/Project.toml",

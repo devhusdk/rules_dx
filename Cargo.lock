@@ -204,6 +204,9 @@ dependencies = [
 [[package]]
 name = "appimage_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "argon2"
@@ -528,6 +531,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "bzip2"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3a53fac24f34a81bc9954b5d6cfce0c21e18ec6959f44f56e8e90e4bb7c346c"
+dependencies = [
+ "libbz2-rs-sys",
+]
+
+[[package]]
 name = "cabal_lock"
 version = "0.0.0"
 dependencies = [
@@ -600,6 +612,14 @@ version = "0.0.0"
 dependencies = [
  "quick-xml",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "cc_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1086,6 +1106,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "csharp_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "csharp_roslyn_fixture"
 version = "0.0.0"
 dependencies = [
@@ -1314,6 +1343,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "d_import"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -1658,6 +1694,7 @@ dependencies = [
 name = "dx_archive"
 version = "0.0.0"
 dependencies = [
+ "bzip2",
  "flate2",
  "tar",
  "zip",
@@ -1737,6 +1774,13 @@ dependencies = [
  "serde_json",
  "sevenz-rust2",
  "tracing",
+]
+
+[[package]]
+name = "dx_code_manifests"
+version = "0.0.0"
+dependencies = [
+ "toml_edit",
 ]
 
 [[package]]
@@ -2108,6 +2152,7 @@ version = "0.0.0"
 dependencies = [
  "cargo-lock",
  "nodejs-semver",
+ "quick-xml",
  "serde",
  "serde_json",
  "toml",
@@ -2125,6 +2170,7 @@ dependencies = [
 name = "dx_manifest"
 version = "0.0.0"
 dependencies = [
+ "saphyr-parser",
  "serde_json",
  "toml_edit",
 ]
@@ -2251,6 +2297,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_psd1"
+version = "0.0.0"
+
+[[package]]
 name = "dx_rc"
 version = "0.0.0"
 
@@ -2298,6 +2348,10 @@ dependencies = [
  "serde_json",
  "spdx",
 ]
+
+[[package]]
+name = "dx_sdlang"
+version = "0.0.0"
 
 [[package]]
 name = "dx_semver"
@@ -2761,6 +2815,7 @@ dependencies = [
 name = "fpm_lock"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
  "toml",
 ]
 
@@ -2974,10 +3029,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "haskell_cabal_paths"
+version = "0.0.0"
+
+[[package]]
 name = "haskell_extract"
 version = "0.0.0"
 dependencies = [
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "haskell_import"
+version = "0.0.0"
+dependencies = [
+ "chrono",
 ]
 
 [[package]]
@@ -3417,6 +3483,7 @@ version = "0.34.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ecded084f9b9a718d39668a42657c32253663d1f6afb3fbb9134f0305f73f48"
 dependencies = [
+ "serde",
  "serde_json",
 ]
 
@@ -3497,6 +3564,10 @@ version = "0.0.0"
 
 [[package]]
 name = "julia_lint"
+version = "0.0.0"
+
+[[package]]
+name = "julia_lock"
 version = "0.0.0"
 
 [[package]]
@@ -3598,6 +3669,12 @@ checksum = "4dab4f1d99e0dd8008da0d3452bb71ce08e1645465c2accc124bcb599c6b3143"
 dependencies = [
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "libbz2-rs-sys"
+version = "0.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d7ec35daa100c021d93d843dffb47767f7a042751403fccb254424fb4ba9252"
 
 [[package]]
 name = "libc"
@@ -3757,6 +3834,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "maven_import"
+version = "0.0.0"
+dependencies = [
+ "mvn_version",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3920,6 +4006,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "npm_import"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "jsonc-parser",
+ "serde",
+ "serde_json",
+ "toml",
+ "yaml_serde",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3933,6 +4031,8 @@ name = "nuget_lock"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "quick-xml",
+ "serde",
  "serde_json",
 ]
 
@@ -4049,6 +4149,10 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "ocaml_import"
+version = "0.0.0"
 
 [[package]]
 name = "ocb3"
@@ -4421,6 +4525,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "powershell_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+]
+
+[[package]]
 name = "powershell_lock"
 version = "0.0.0"
 
@@ -4557,6 +4668,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "python_import"
+version = "0.0.0"
+dependencies = [
+ "toml_edit",
+]
+
+[[package]]
 name = "qt-build-utils"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4592,6 +4710,9 @@ dependencies = [
 [[package]]
 name = "qt_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "quality_adapter"
@@ -5580,6 +5701,7 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.20",
+ "toml",
 ]
 
 [[package]]
@@ -5822,6 +5944,14 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "swift_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

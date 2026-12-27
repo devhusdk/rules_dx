@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+
+package(default_testonly = True)
+
+rust_binary(
+    name = "greet",
+    srcs = ["src/main.rs"],
+)
+
+rust_test(
+    name = "cli_test",
+    size = "small",
+    srcs = ["tests/cli.rs"],
+    cargo_binaries = {
+        "greet-user": ":greet",
+    },
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

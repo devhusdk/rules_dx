@@ -1,0 +1,18 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//qt:defs.bzl", "qt_qml_module")
+
+qt_qml_module(
+    name = "ui",
+    qml_srcs = [
+        "Page.qml",
+        "library.js",
+        "old.js",
+    ],
+    uri = "Demo.Ui",
+)
+
+javascript_library(
+    name = "old",
+    srcs = ["old.js"],
+    visibility = ["//visibility:public"],
+)

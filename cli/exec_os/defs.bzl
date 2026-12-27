@@ -2,7 +2,7 @@
 
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 
-visibility(["//csharp/private", "//python/private", "//tools/docs/protobuf", "//typescript/private", "//typescript/tests/fixtures/proto"])
+visibility(["//cc/private", "//csharp/private", "//java/private", "//python/private", "//tools/docs/protobuf", "//typescript/private", "//typescript/tests/fixtures/proto"])
 
 ExecOsInfo = provider(
     doc = "Operating system of the platform a target is built for.",

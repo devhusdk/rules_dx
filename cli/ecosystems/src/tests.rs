@@ -114,20 +114,14 @@ fn every_language_row_is_complete() {
 }
 
 #[test]
-fn language_of_ecosystem_prefers_the_hint_when_it_claims_the_ecosystem() {
-    assert_eq!(
-        Language::of_ecosystem(Ecosystem::Hex, None),
-        Some(Language::Elixir)
-    );
-    assert_eq!(
-        Language::of_ecosystem(Ecosystem::Hex, Some(Language::Erlang)),
-        Some(Language::Erlang)
-    );
-    assert_eq!(
-        Language::of_ecosystem(Ecosystem::Cargo, Some(Language::Erlang)),
-        Some(Language::Rust)
-    );
-    assert_eq!(Language::of_ecosystem(Ecosystem::Bazel, None), None);
+fn an_ecosystem_is_read_by_the_first_language_that_claims_it() {
+    for (ecosystem, language) in [
+        (Ecosystem::Hex, Some(Language::Elixir)),
+        (Ecosystem::Cargo, Some(Language::Rust)),
+        (Ecosystem::Bazel, None),
+    ] {
+        assert_eq!(Language::of_ecosystem(ecosystem), language, "{ecosystem:?}");
+    }
 }
 
 #[test]
@@ -141,8 +135,6 @@ fn backend_columns_name_a_module_or_the_resolver() {
             );
         }
     }
-    assert!(Ecosystem::Maven.graph_only() && Ecosystem::Nuget.graph_only());
-    assert!(!Ecosystem::Cargo.graph_only());
 }
 
 #[test]
@@ -204,7 +196,7 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
         ("stack.yaml.lock", Some("hackage"), &[], None),
         ("vcpkg.json", None, &[], Some("vcpkg")),
         ("app.opam", None, &[Ecosystem::Opam], None),
-        ("rebar.config", None, &[Ecosystem::Hex], None),
+        ("mix.exs", None, &[Ecosystem::Hex], None),
         ("requirements-dev.txt", None, &[], Some("pypi")),
         ("requirements.md", None, &[], None),
         ("demo.cabal", None, &[], Some("hackage")),
@@ -243,5 +235,21 @@ fn a_file_name_says_whether_a_generated_target_can_hold_it() {
         ("photo.png", false),
     ] {
         assert_eq!(is_generated_source_name(name), wanted, "{name}");
+    }
+}
+
+#[test]
+fn a_set_lives_in_the_folder_above_the_folder_its_manifest_name_holds() {
+    let catalog = "gradle/libs.versions.toml";
+    for (path, matches, folder) in [
+        ("gradle/libs.versions.toml", true, ""),
+        ("jvm/app/gradle/libs.versions.toml", true, "jvm/app"),
+        ("libs.versions.toml", false, ""),
+        ("jvm/libs.versions.toml", false, "jvm"),
+        ("mygradle/libs.versions.toml", false, "mygradle"),
+        ("web/package.json", false, "web"),
+    ] {
+        assert_eq!(is_manifest_path(catalog, path), matches, "{path}");
+        assert_eq!(set_folder(path), folder, "{path}");
     }
 }

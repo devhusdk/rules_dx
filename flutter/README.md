@@ -7,33 +7,16 @@ The [Flutter page](https://devhusdk.github.io/rules_dx/docs/languages/flutter.ht
 
 ### Setup
 
-rules_dx depends on rules_flutter and registers its toolchains, so you need no
-Flutter, Dart or Android SDK on your machine. Start a project:
+rules_dx registers the Flutter toolchains, so you need no Flutter, Dart or
+Android SDK on your machine. Start a project:
 
 ```sh
 dx init --apply demo-app
 ```
 
-Your `MODULE.bazel` needs only `bazel_dep(name = "rules_dx")`. You add no
-`rules_flutter` `bazel_dep`, no `flutter.toolchain` tag and no engine
-`use_repo`. [`tests/consumer`](https://github.com/devhusdk/rules_dx/blob/main/flutter/tests/consumer) is a minimal project.
-
-To use another Flutter SDK, add a `bazel_dep` on `rules_flutter`, declare the
-SDK with a `flutter` tag and register the SDK toolchains yourself:
-
-```python
-flutter = use_extension("@rules_flutter//flutter:extensions.bzl", "flutter")
-use_repo(flutter, "flutter_toolchains")
-
-register_toolchains("@flutter_toolchains//:all")
-```
-
-Choose the SDK with `flutter.use_sdk` or with
-`--@rules_flutter//flutter:sdk=<name>`. If the flag names an SDK and you did
-not register those toolchains, the build fails and names
-`register_toolchains`. The same holds when `flutter.use_sdk` chooses another
-SDK and you do not register the toolchains: the build fails instead of using
-the default SDK.
+Your `MODULE.bazel` needs only `bazel_dep(name = "rules_dx")`.
+[`tests/consumer`](https://github.com/devhusdk/rules_dx/blob/main/flutter/tests/consumer) is a minimal project.
+To use another Flutter version, see [Toolchain](#toolchain).
 
 When your code imports pub packages, add a `pubspec.lock` and declare a hub
 with the `pub` extension. A hub is a Bazel repository that holds one target
@@ -52,7 +35,7 @@ To write or refresh `pubspec.lock` for a package directory, run `pub get`
 from the pinned Flutter SDK:
 
 ```sh
-bazel run @rules_flutter//flutter/pub -- get --directory <dir>
+bazel run @rules_dx//flutter:pub -- get --directory <dir>
 ```
 
 ## Quality
@@ -79,13 +62,33 @@ name is already used. Rename your target, or turn that check off with its tag.
 ## API docs
 
 `dx docs` runs the pinned `dart doc` on every `flutter_library` with a `lib/`
-source. To declare a docs target yourself, use `dart_doc_shard` from
-`@rules_dx//dart:defs.bzl`. `dart doc` is not available on
-`windows_arm64`, where rules_flutter ships no SDK.
+source. To build the docs of one library, run `bazel build //path:name.docs`.
+The docs use the Dart package name. Set `docs_package` on the library to use
+another one. `dart doc` is not available on `windows_arm64`, where
+there is no Flutter SDK.
 
 ## Packaging
 
 ### Apps
+
+`dx generate` writes the libraries and tests of a Flutter package. Write the
+app by hand: one `flutter_app`, and a target for each platform.
+
+```python
+load("@rules_dx//flutter:defs.bzl", "flutter_app", "flutter_web_app")
+
+flutter_app(
+    name = "shop",
+    main = "lib/main.dart",
+    package = ":pubspec-metadata",
+    deps = ["@my_flutter_deps//:flutter"],
+)
+
+flutter_web_app(
+    name = "web",
+    app = ":shop",
+)
+```
 
 - `flutter_web_app` builds the web bundle.
 - `flutter_android_app` builds an Android app with `android_binary`, so no
@@ -98,8 +101,53 @@ source. To declare a docs target yourself, use `dart_doc_shard` from
   native code or to attach `flutter_bazel`. Other builds leave out what these
   need.
 
+Run either app on a device:
+
+```sh
+dx run //app:apk
+dx run //app:ios_app -- --device "iPhone 16"
+```
+
+It installs the app and opens it. See
+[Run a phone app](../docs/cli/commands/run.md#run-a-phone-app) for the flags.
+
+An Android app `apk` also declares `:apk_unsigned_file`, the package to give
+to [`android_sign`](../android/README.md#release-signing), and
+`:apk_check_test`, which checks that package when you run `dx test`.
+
 ### Profile builds
 
-To build a `flutter_application` in profile mode, write a transition that
+To build a `flutter_app` in profile mode, write a transition that
 sets `@rules_dx//flutter:profile` to `True` and `//command_line_option:compilation_mode`
 to `opt`, and apply it to the app's label attribute.
+
+## Toolchain
+
+rules_dx registers the Flutter toolchains, so you need no setup to use the
+pinned SDK. To pick another version, add this to `MODULE.bazel`:
+
+```python
+flutter = use_extension("@rules_dx//flutter:extensions.bzl", "flutter")
+flutter.toolchain(flutter_version = "3.50.2")
+```
+
+You can declare more SDKs beside it. Give each one a `name`:
+
+| Tag                        | Declares                                                         |
+| -------------------------- | ---------------------------------------------------------------- |
+| `flutter.toolchain`        | A release with checksums that rules_dx knows                     |
+| `flutter.custom_framework` | A framework from another repository, with a release's engine     |
+| `flutter.custom_engine`    | An engine from another repository, with a release's framework    |
+| `flutter.custom_sdk`       | A framework and an engine that both come from other repositories |
+| `flutter.checkout`         | A flutter/flutter checkout and the engine you built in it        |
+
+Builds use the SDK named `flutter`. To use another one for every build, name it
+with `flutter.use_sdk`:
+
+```python
+flutter.toolchain(name = "next", flutter_version = "3.50.2")
+flutter.use_sdk(name = "next")
+```
+
+To use it for one build, pass `--@rules_dx//flutter:sdk=next`. If you name an
+SDK that you did not declare, the build fails and lists the names you can use.

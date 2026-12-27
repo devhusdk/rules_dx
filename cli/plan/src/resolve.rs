@@ -28,7 +28,7 @@ pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, files_graph, no_owner_error, parse_owners,
 };
 pub use codegen_expand::expand_codegen_roots;
-pub use config_scope::{ScopedSources, Widened, bound_config_files, unchecked_files};
+pub use config_scope::{ScopedSources, Widened, bound_config_files, named_files, unchecked_files};
 pub use dx_tree_digest::digest_table::Table;
 pub use entry::{
     exclude_test_support, resolve, resolve_for_check, resolve_for_generate, resolve_for_test,
@@ -49,9 +49,9 @@ pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
 pub use rule_graph::{
-    OfflineScope, PlatformRound, RuleGraph, UsedRepositories, UsedRepositoriesError, Visit,
-    direct_inputs, is_pattern, languages_in_scope, platform_rounds, resolve_offline,
-    used_repositories,
+    LinkedRule, OfflineScope, PlatformRound, RuleGraph, UsedRepositories, UsedRepositoriesError,
+    Visit, direct_inputs, is_pattern, languages_in_scope, linked_rules, platform_rounds,
+    resolve_offline, used_repositories,
 };
 pub use run_deploy::{
     DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,

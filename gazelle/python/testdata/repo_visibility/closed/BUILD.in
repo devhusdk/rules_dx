@@ -1,0 +1,2 @@
+# Only this package may use it.
+package(default_visibility = ["//visibility:private"])  # own choice

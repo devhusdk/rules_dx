@@ -12,6 +12,10 @@
 	},
 	"setup": {
 		"cc_toolchains": true,
+		"import": {
+			"files": ["conanfile.py", "conanfile.txt", "vcpkg.json"],
+			"tool": "@rules_dx//cc/private/tools/import"
+		},
 		"licenses": [
 			{
 				"id": "visual-studio-build-tools",
@@ -38,28 +42,6 @@
 			"platforms": ["linux_arm64", "linux_x86_64"],
 			"evidence": { "vendor": "https://github.com/f0rmiga/gcc-builds" },
 			"reason": "the pinned GCC runs on and builds for glibc Linux on x86_64 and arm64 only"
-		},
-		"cc_split_debug_info": {
-			"title": "split_debug_info",
-			"platforms": ["linux_arm64", "linux_x86_64"],
-			"evidence": { "vendor": "https://gcc.gnu.org/wiki/DebugFission" },
-			"reason": "it splits the debug info of Linux programs; use dsym on macOS and pdb on Windows"
-		},
-		"cc_dsym": {
-			"title": "dsym",
-			"platforms": ["macos_arm64"],
-			"evidence": {
-				"vendor": "https://developer.apple.com/documentation/xcode/building-your-app-to-include-debugging-information"
-			},
-			"reason": "it keeps the dSYM bundle of macOS programs; use split_debug_info on Linux and pdb on Windows"
-		},
-		"cc_pdb": {
-			"title": "pdb",
-			"platforms": ["windows_arm64", "windows_x86_64"],
-			"evidence": {
-				"vendor": "https://learn.microsoft.com/en-us/cpp/build/reference/pdb-use-program-database"
-			},
-			"reason": "it keeps the PDB file of Windows programs; use split_debug_info on Linux and dsym on macOS"
 		},
 		"cc_doxygen": {
 			"title": "Doxygen (C, C++ and CUDA API docs)",
@@ -92,11 +74,6 @@
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
 		"classes": ["c", "cpp"],
-		"defaults": {
-			"format": ["clang_format"],
-			"lint": ["clang_tidy", "typos"],
-			"typecheck": []
-		},
 		"file_extensions": [
 			".c",
 			".cc",
@@ -112,8 +89,7 @@
 			".ipp",
 			".m",
 			".mm"
-		],
-		"capabilities": ["format", "lint", "typecheck"]
+		]
 	},
 	"docs": {
 		"bzl": "tools/docs/cc:aspect.bzl"

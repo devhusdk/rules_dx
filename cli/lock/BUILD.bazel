@@ -1,6 +1,6 @@
 load("@dx_crates//dx_lock:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
@@ -18,6 +18,7 @@ rust_library(
         "src/check.rs",
         "src/http.rs",
         "src/lib.rs",
+        "src/marked.rs",
         "src/model.rs",
         "src/scratch.rs",
     ],
@@ -28,6 +29,8 @@ rust_library(
         "//cli/families:dx_families",
         "//cli/http:dx_http",
         "//cli/lock/conflict:dx_conflict",
+        "//cli/lockfiles:dx_lockfiles",
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//core/modules:dx_platforms",
     ],
@@ -51,6 +54,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/http:dx_http",
         "//cli/lock/conflict:dx_conflict",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
@@ -89,6 +93,7 @@ rust_test(
     env = {
         "FIXTURE_RESOLVER": "$(rootpath :fixture_resolver)",
         "GOLDEN": "$(rootpath testdata/golden/fixture.lock.json)",
+        "HTTPS_PROXY": "http://proxy.test:3128",
         "LOCK_SCHEMA": "$(rootpath //core/modules:lock.schema.json)",
         "MANIFEST": "$(rootpath testdata/set/fixture.json)",
         "REGISTRY_INDEX": "$(rootpath testdata/registry/index.json)",
@@ -103,13 +108,6 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(name = "module_srcs")
 
 json_library(
@@ -119,4 +117,14 @@ json_library(
         "testdata/registry/index.json",
         "testdata/set/fixture.json",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

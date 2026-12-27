@@ -1,5 +1,5 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "yaml_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -8,12 +8,6 @@ exports_files([
     "pubspec.lock",
     "pubspec.yaml",
 ])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
 
 dx_lock_check(
     name = "dx_dart_deps_lock_check",
@@ -26,4 +20,9 @@ module_srcs(name = "module_srcs")
 yaml_library(
     name = "yaml_files",
     srcs = ["pubspec.yaml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

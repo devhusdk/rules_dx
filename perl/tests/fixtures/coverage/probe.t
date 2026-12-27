@@ -21,7 +21,8 @@ sub slurp {
 }
 
 if ( !$ENV{COVERAGE} ) {
-    ok( !$INC{'Devel/DxLcov.pm'}, 'the collector stays unloaded outside coverage' );
+    ok( !$INC{'Devel/DxLcov.pm'},
+        'the collector stays unloaded outside coverage' );
     done_testing;
     exit 0;
 }
@@ -34,17 +35,19 @@ sub run_covered {
     mkdir $dir or die "reports: $OS_ERROR\n";
     open my $fh, '>', $manifest or die "manifest: $OS_ERROR\n";
     print {$fh} "$sf\n" or die "manifest: $OS_ERROR\n";
-    close $fh or die "manifest: $OS_ERROR\n";
+    close $fh           or die "manifest: $OS_ERROR\n";
 
-    my $script =
-      File::Spec->rel2abs( File::Spec->catfile( dirname(__FILE__), $name ) );
+    my $script = File::Spec->rel2abs(
+        File::Spec->catfile( dirname(__FILE__), $name ) );
     local $ENV{COVERAGE_MANIFEST} = $manifest;
     local $ENV{COVERAGE_DIR}      = $dir;
     is( system( $EXECUTABLE_NAME, $script ), 0, "$name passes" );
     my $lcov = join q{}, map { slurp($_) } glob "$dir/*.dat";
-    like( $lcov, qr{^SF:\Q$sf\E$}msx, "LCOV names $name by its workspace path" );
+    like( $lcov, qr{^SF:\Q$sf\E$}msx,
+        "LCOV names $name by its workspace path" );
     my @source = split /\n/msx, slurp($script);
     my %count;
+
     while ( $lcov =~ m{^DA:(\d+),(\d+)$}gmsx ) {
         my ( $line, $runs ) = ( $1, $2 );
         if ( $source[ $line - 1 ] =~ $pattern ) {

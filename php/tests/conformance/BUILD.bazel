@@ -1,16 +1,10 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests")
 load("//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite")
 load(":quality.bzl", "php_format_subject")
 
-# gazelle:exclude bin
-# gazelle:exclude test/IssueTest.php
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _PHPUNIT_ISSUES = [
     "deprecation",
@@ -160,24 +154,25 @@ dx_conformance_suite(
     check_results_tests(
         name = owner,
         families = {
-            "format": [],
-            "lint": [],
-            "typecheck": [],
+            "format": ["prettier"],
+            "lint": [
+                "php",
+                "text",
+            ],
+            "typecheck": typecheck,
         },
     )
-    for owner in [
-        "conformance",
-        "hello",
-        "pass_subject_test",
-    ]
+    for owner, typecheck in {
+        "conformance": ["php"],
+        "hello": ["php"],
+        "pass_subject_test": ["php"],
+    }.items()
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "quality.bzl",
     ],
-    tags = ["corpus"],
 )

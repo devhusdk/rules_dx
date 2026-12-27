@@ -4,17 +4,16 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
-load("//core:defs.bzl", "json_library")
+load("@rules_dx//core:defs.bzl", "toml_library")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core:platform.bzl", "PLATFORM_LABELS", "PLATFORM_LABEL_PREFIXES")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":lang_data_tests.bzl", "lang_data_tests")
+load(":toolchain_files.bzl", "TOOLCHAIN_FILES")
 load(":versions_rs.bzl", "versions_rs")
 load(":versions_tests.bzl", "versions_contract_tests")
-
-package(default_visibility = ["//:__subpackages__"])
 
 versions_contract_tests(name = "versions_contract")
 
@@ -76,7 +75,7 @@ rust_test(
     data = [
         "//:MODULE.bazel",
         "//:MODULE.bazel.lock",
-        "//dotnet/private/deps:paket.lock",
+        "//dotnet/private/deps:nuget.lock.json",
         "//go/private/deps:go.sum",
         "@dx_consumer_fixtures//:e2e.json",
     ],
@@ -110,10 +109,9 @@ rust_test(
     ],
 )
 
-json_library(
-    name = "lang_json",
+filegroup(
+    name = "lang_json_files",
     srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
-    schemas = ["lang.schema.json"],
 )
 
 TOOLCHAINS = sorted([
@@ -248,7 +246,6 @@ run_binary(
         "@dx_langs//:lock_files.json",
     ],
     outs = [
-        "generated/conformance_quality.bzl",
         "generated/ecosystems_languages.json",
         "generated/families_languages.json",
         "generated/lock_registry.bzl",
@@ -257,10 +254,10 @@ run_binary(
         "generated/platforms.bzl",
         "generated/platforms.rs",
         "generated/quality_members.bzl",
+        "generated/toolchain_files.bzl",
         "generated/typos_config.toml",
     ] + ["generated/toolchains_{}.BUILD.bazel".format(name) for name in TOOLCHAINS],
     args = [
-        "conformance_quality.bzl=$(execpath generated/conformance_quality.bzl)",
         "core_aspects=$(execpath //core/quality:core_aspects.json)",
         "ecosystems_languages.json=$(execpath generated/ecosystems_languages.json)",
         "families_languages.json=$(execpath generated/families_languages.json)",
@@ -273,6 +270,7 @@ run_binary(
         "platforms.bzl=$(execpath generated/platforms.bzl)",
         "platforms.rs=$(execpath generated/platforms.rs)",
         "platforms_json=$(execpath //platforms:platforms.json)",
+        "toolchain_files.bzl=$(execpath generated/toolchain_files.bzl)",
         "typos_config.toml=$(execpath generated/typos_config.toml)",
         "typos_config_src=$(execpath //core/quality/configs/typos:config.toml)",
     ] + ["toolchains/{0}=$(execpath generated/toolchains_{0}.BUILD.bazel)".format(name) for name in TOOLCHAINS],
@@ -292,7 +290,6 @@ PINS_DATA_NAMES = [
     "dx_doxygen",
     "dx_elixir",
     "dx_erlang",
-    "dx_firefox",
     "dx_fortran",
     "dx_haskell",
     "dx_jammy",
@@ -305,6 +302,7 @@ PINS_DATA_NAMES = [
     "dx_python",
     "dx_qt",
     "dx_ruby",
+    "dx_rust",
     "dx_sbom",
     "dx_seven_zip",
 ]
@@ -313,11 +311,14 @@ PINS_DATA_INPUTS = [
     "//android:pins.json",
     "//appimage:pins.json",
     "//apple:pins.json",
+    "//avro:pins.json",
     "//capnproto:pins.json",
     "//cc:pins.json",
     "//cli/bep/proto:pins.json",
     "//cli/sbom/schema:pins.json",
+    "//cmake:pins.json",
     "//core/coreutils:pins.json",
+    "//core/foreign_cc:pins.json",
     "//core/git:pins.json",
     "//core/jammy:pins.json",
     "//core/msys2:pins.json",
@@ -353,7 +354,6 @@ PINS_DATA_INPUTS = [
     "//thrift:pins.json",
     "//tools/coverage/kcov:pins.json",
     "//tools/docs/cc:pins.json",
-    "//tools/docs/site/browser:pins.json",
     "//typescript:pins.json",
     "//zig:pins.json",
 ]
@@ -412,13 +412,13 @@ write_source_files(
         "//core/quality/testdata:update_all_languages",
         "//core/quality/testdata:update_prebuilt_guard",
         ":update_toolchains",
-        "//tools/testing/conformance:update_quality",
     ],
     files = {
         "lock_registry.bzl": "generated/lock_registry.bzl",
         "quality_members.bzl": "generated/quality_members.bzl",
         "platform_keys.bzl": "generated/platform_keys.bzl",
         "platforms.bzl": "generated/platforms.bzl",
+        "toolchain_files.bzl": "generated/toolchain_files.bzl",
     },
     visibility = ["//visibility:private"],
 )
@@ -432,6 +432,7 @@ write_source_files(
         "//core/quality:tools_registry",
         "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",
+        "//patches/rules_py:update_pbs_index",
         "//python/tests:update_stdlib_bytecode",
         "//tools/ci/maintenance:update",
     ] + select({
@@ -439,6 +440,9 @@ write_source_files(
         "//conditions:default": [],
     }) + select({
         "//core/platforms:ocaml": ["//gazelle/ocaml:update_stdlib_modules"],
+        "//conditions:default": [],
+    }) + select({
+        "@platforms//os:linux": ["//gazelle/haskell:update_boot_modules"],
         "//conditions:default": [],
     }),
     visibility = ["//visibility:private"],
@@ -497,6 +501,11 @@ rust_test(
     ],
 )
 
+starlark_library(
+    name = "toolchain_files",
+    srcs = TOOLCHAIN_FILES,
+)
+
 write_source_files(
     name = "update_toolchains",
     check_that_out_file_exists = False,
@@ -506,13 +515,22 @@ write_source_files(
 
 exports_files([
     "lock.schema.json",
-    "toolchain_indexes.bzl",
     "versions.bzl",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "lang.schema.json",
+        "lock.schema.json",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "cuda.bzl",
         "extensions.bzl",
@@ -525,21 +543,20 @@ real_source_target(
         "platform_keys.bzl",
         "platforms.bzl",
         "quality_members.bzl",
-        "toolchain_indexes.bzl",
+        "toolchain_files.bzl",
         "versions.bzl",
         "versions_rs.bzl",
         "versions_tests.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
 
-json_library(
-    name = "json_files",
-    srcs = [
-        "lang.schema.json",
-        "lock.schema.json",
-    ],
+filegroup(
+    name = "schema_linked_files",
+    srcs = ["lang.schema.json"],
+    visibility = ["//visibility:public"],
 )

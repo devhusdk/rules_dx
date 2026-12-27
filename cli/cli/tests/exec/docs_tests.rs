@@ -139,31 +139,53 @@ fn shards_bep(harness: &Harness, with_site: bool) -> Vec<String> {
     group_bep(harness, &groups)
 }
 
-#[test]
-fn docs_without_a_site_aggregates_every_shard_in_scope() {
-    let mut harness = Harness::new("docs-index");
-    harness.raw_bep = Some(shards_bep(&harness, false));
-    let (code, out, err) = harness.run(&["docs", "--output=text"]);
+fn site_failure(harness: &Harness, words: &[&str]) -> String {
+    let (code, out, err) = harness.run(words);
     assert_eq!(code, 1i32, "{out}{err}");
     let err_3 = dx_path::posix_str(&err);
-    let message = format!(
-        "site_aggregate: shard '{}' is not a valid DocIr shard: failed to decode Protobuf message: invalid wire type value: 6",
-        dx_path::posix(&harness.workspace.join("bazel-bin/a/a.shard"))
-    );
-    assert_eq!(
-        stderr_diagnostics(&err_3),
-        [("docs_index_failed", message.as_str())],
-        "{err_3}"
-    );
+    let [(kind, message)] = stderr_diagnostics(&err_3)[..] else {
+        panic!("one diagnostic: {err_3}");
+    };
+    assert_eq!(kind, "docs_site_failed", "{err_3}");
+    message.replace(&dx_path::posix(&harness.workspace), "")
 }
 
 #[test]
-fn docs_with_a_site_writes_no_index() {
-    let mut harness = Harness::new("docs-index-site");
-    harness.raw_bep = Some(shards_bep(&harness, true));
+fn docs_aggregates_every_shard_in_scope() {
+    for with_site in [false, true] {
+        let mut harness = Harness::new("docs-shards");
+        harness.raw_bep = Some(shards_bep(&harness, with_site));
+        assert_eq!(
+            site_failure(&harness, &["docs", "--output=text"]),
+            "site_aggregate: shard '/bazel-bin/a/a.shard' is not a valid DocIr shard: failed to decode Protobuf message: invalid wire type value: 6"
+        );
+    }
+}
+
+fn tools_bep(harness: &Harness) -> Vec<String> {
+    harness.write_source(
+        "bazel-bin/tools.dx_docs_tools",
+        "mdbook\tbazel-bin/mdbook\n",
+    );
+    group_bep(
+        harness,
+        &[("dx_docs_tools", &["bazel-bin/tools.dx_docs_tools"])],
+    )
+}
+
+#[test]
+fn docs_reads_the_book_of_its_scope() {
+    let mut harness = Harness::new("docs-book");
+    harness.write_source("lib/BUILD.bazel", "");
+    harness.write_source("lib/docs/book.toml", "[book\n");
+    harness.raw_bep = Some(tools_bep(&harness));
+    let message = site_failure(&harness, &["docs", "lib", "--output=text"]);
+    assert!(
+        message.starts_with("site_build: cannot read '/lib/docs/book.toml'"),
+        "{message}"
+    );
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!harness.workspace.join(".cache/dx/docs").exists());
 }
 
 #[test]

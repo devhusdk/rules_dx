@@ -10,7 +10,8 @@
 # settings of the toolchains that rules_dx registers in every build.
 apple_support *  # every build fetches it
 aspect_rules_jest build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # the test rule of these languages runs Jest
-aspect_rules_js build:astro build:mdx build:svelte build:typescript build:vue check:astro check:mdx check:svelte check:typescript check:vue docs:astro docs:mdx docs:svelte docs:typescript docs:vue  # their targets are JavaScript libraries
+aspect_rules_js build:astro build:mdx build:qt build:svelte build:typescript build:vue check:astro check:mdx check:svelte check:typescript check:vue docs:astro docs:mdx docs:svelte docs:typescript docs:vue  # their targets are JavaScript libraries, and Qt lints the scripts next to QML files
+bazel_lib build:astro build:javascript build:mdx build:svelte build:typescript build:vue docs:astro docs:javascript docs:mdx docs:svelte docs:typescript docs:vue  # aspect_rules_js loads it itself
 bazel_skylib *  # every build fetches it
 bazel_tools *  # part of Bazel
 dx_apple_xcode build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
@@ -23,9 +24,11 @@ rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
 rules_cc *  # every build fetches it
 rules_dart build:flutter docs:flutter  # Flutter is Dart
 rules_dotnet build:csharp build:fsharp check:csharp check:fsharp docs:csharp docs:fsharp  # the rule set of both languages
+rules_foreign_cc build:cmake build:make  # it runs the CMake or Make build of the project
 rules_java build:android build:avro build:capnproto build:flatbuffers build:kotlin build:scala build:thrift check:kotlin check:scala docs:kotlin docs:scala  # these languages compile for the JVM or generate Java code
 rules_kotlin build:android  # android_library compiles Kotlin sources
 rules_powershell build:msix  # msix_package runs a PowerShell script
-rules_py build:api_spec build:astro build:javascript build:mdx build:svelte build:typescript build:vue @rules_dx//core/quality/artifacts:gitleaks @rules_dx//core/quality/artifacts:trivy  # api_spec generates Python code, and the others load //python:defs.bzl for a Python program
+rules_py build:api_spec build:astro build:javascript build:mdx build:svelte build:typescript build:vue @rules_dx//core/quality/artifacts:gitleaks @rules_dx//core/quality/artifacts:trivy @rules_dx//core/quality/artifacts:uv  # api_spec generates Python code, and the others load //python:defs.bzl for a Python program
+rules_python build:astro build:javascript build:mdx build:svelte build:typescript build:vue @rules_dx//core/quality/artifacts:gitleaks @rules_dx//core/quality/artifacts:trivy @rules_dx//core/quality/artifacts:uv  # rules_py loads it itself
 rules_rust build:capnproto build:flatbuffers build:qt build:thrift  # these rules generate or build Rust code
 rules_rust_wasm_bindgen build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # these rules take wasm_bindgen targets

@@ -1,0 +1,125 @@
+load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "shell_test", "starlark_library", "text_library")
+load("//core:failure_test.bzl", "failure_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//rust:defs.bzl", "rust_binary")
+load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
+load(":lazy_tests.bzl", "lazy_tests")
+
+package(default_testonly = True)
+
+shell_library(
+    name = "expect",
+    srcs = ["lib/expect.sh"],
+)
+
+shell_binary(
+    name = "show_args_bin",
+    srcs = ["show_args"],
+)
+
+shell_test(
+    name = "runs_test",
+    size = "small",
+    srcs = ["runs_test.sh"],
+    args = [
+        "first",
+        "'two words'",
+        "$(rootpath :show_args_bin)",
+    ],
+    data = [
+        "greeting.txt",
+        ":show_args_bin",
+    ],
+    env = {"GREETING": "from env"},
+    deps = [":expect"],
+)
+
+rust_binary(
+    name = "program",
+    srcs = ["program.rs"],
+)
+
+shell_test(
+    name = "program_test",
+    size = "small",
+    srcs = ["program_test.sh"],
+    data = [":program"],
+    env = {"PROGRAM": "$(rootpath :program)"},
+)
+
+dx_coverage_test(
+    name = "program_coverage_test",
+    covered_source = "program.rs",
+    subject = ":program_test",
+)
+
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": ["shell"],
+            "lint": [
+                "shell",
+                "text",
+            ],
+            "typecheck": [],
+        },
+        owner = owner,
+        target = owner + "_sources",
+    )
+    for owner in [
+        "runs_test",
+        "show_args_bin",
+    ]
+]
+
+lazy_tests(
+    name = "lazy",
+    scripts = {
+        "runs_test": "runs_test.sh",
+        "show_args_bin": "show_args",
+    },
+)
+
+shell_binary(
+    name = "two_scripts",
+    srcs = [
+        "program_test.sh",
+        "runs_test.sh",
+    ],
+    tags = ["manual"],
+)
+
+shell_test(
+    name = "text_as_script_test",
+    srcs = ["greeting.txt"],
+    tags = ["manual"],
+)
+
+failure_tests(
+    name = "failures",
+    cases = {
+        "text_as_script_fails": (
+            ":text_as_script_test",
+            "'greeting.txt' is not a shell file name",
+        ),
+        "two_scripts_fails": (
+            ":two_scripts",
+            "srcs must hold the one script to run, got 2 files",
+        ),
+    },
+)
+
+text_library(
+    name = "text_files",
+    srcs = ["greeting.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "lazy_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

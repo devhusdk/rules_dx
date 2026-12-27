@@ -2,10 +2,7 @@ load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_binary(
     name = "consumer_cc",

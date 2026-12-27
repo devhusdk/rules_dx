@@ -5,7 +5,7 @@ use warnings FATAL => 'all';
 
 our $VERSION = '0.01';
 
-use English qw(-no_match_vars);
+use English    qw(-no_match_vars);
 use Test2::API qw(intercept);
 use Test::More;
 

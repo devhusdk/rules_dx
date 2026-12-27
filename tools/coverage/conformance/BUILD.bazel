@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", upstream_sh_binary = "sh_binary")
 load("@rules_shell//shell:sh_library.bzl", upstream_sh_library = "sh_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -6,10 +6,7 @@ load("//tools/coverage:sh_test.bzl", "sh_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files(
     [
@@ -73,10 +70,26 @@ check_results_tests(
     owner = "conformance",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+module_srcs(name = "module_srcs")
+
+shell_library(
+    name = "shell_files",
+    srcs = ["clean.sh"],
 )
 
-module_srcs(name = "module_srcs")
+shell_library(
+    name = "dirty_shell_files",
+    srcs = [
+        "extensionless_dirty",
+        "lint_dirty.sh",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

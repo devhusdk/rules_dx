@@ -1,11 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "xml_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing/conformance:defs.bzl", "dx_family_lint_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 xml_library(
     name = "conformance",
@@ -28,13 +25,6 @@ dx_family_lint_tests(
     lint_source = "lint_dirty.xml",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 filegroup(
     name = "broken_files",
     srcs = ["lint_dirty.xml"],
@@ -44,4 +34,9 @@ filegroup(
         "no-lint",
         "no-typecheck",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

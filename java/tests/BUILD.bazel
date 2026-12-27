@@ -1,17 +1,13 @@
-# gazelle:exclude two_unused.pkl
-# gazelle:exclude unused.pkl
-
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//quality_tools_jvm:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "pkl_library")
+load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library", "toml_library")
 load("@rules_java//java:defs.bzl", "java_binary")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "SHORT_RUN_JVM_FLAGS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
-load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "jvm_platforms_name_android")
+load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
@@ -109,6 +105,7 @@ check_logs(
         ":old_guava",
         ":option_processor",
         "//core/quality/configs/errorprone:config.flags",
+        "//java/tests/fixtures/modules/text/src/main/java",
         "@dx_error_prone//jar",
         "@dx_error_prone_dataflow//jar",
     ],
@@ -626,24 +623,6 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "check_log.bzl",
-        "compiler_cases.bzl",
-        "jmh_tests.bzl",
-        "jvm_checks_tests.bzl",
-        "jvm_compile_tests.bzl",
-        "unused_deps_map_test.bzl",
-        "jvm_aspects.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 module_srcs(name = "module_srcs")
 
 _ON = {"warnings_as_errors": True}
@@ -952,6 +931,45 @@ dx_wrapper_contract_tests(
             "foo.FooTest",
         ),
         expect_equal(
+            "a test without a runner keeps its attributes",
+            junit_runner_kwargs(
+                "java_test",
+                "t",
+                {"main_class": "a.B"},
+            ),
+            (
+                {"main_class": "a.B"},
+                None,
+            ),
+        ),
+        expect_equal(
+            "an unknown runner is rejected",
+            junit_runner_kwargs(
+                "java_test",
+                "t",
+                {"runner": "testing"},
+            )[1],
+            "java_test //java/tests:t runner must be \"junit_platform\", got \"testing\".",
+        ),
+        expect_equal(
+            "a runner beside another main class is rejected",
+            [
+                junit_runner_kwargs(
+                    "java_test",
+                    "t",
+                    dict(
+                        other,
+                        runner = "junit_platform",
+                    ),
+                )[1]
+                for other in [
+                    {"main_class": "a.B"},
+                    {"use_testrunner": False},
+                ]
+            ],
+            ["java_test //java/tests:t runner sets the main class; remove runner, or remove main_class and use_testrunner."] * 2,
+        ),
+        expect_equal(
             "test gains inferred class",
             java_entry_kwargs(
                 "FooTest",
@@ -1141,4 +1159,25 @@ filegroup(
         "no-lint",
         "no-typecheck",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "check_log.bzl",
+        "compiler_cases.bzl",
+        "jmh_tests.bzl",
+        "jvm_aspects.bzl",
+        "jvm_checks_tests.bzl",
+        "jvm_compile_tests.bzl",
+        "unused_deps_map_test.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

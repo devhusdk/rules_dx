@@ -146,6 +146,81 @@ mod tests {
         assert!(!compiled.exists(), "{}", compiled.display());
     }
 
+    fn library_findings(source: &str) -> String {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let dir = scratch.path();
+        let library = dir.join("dx-jet/rf/lib");
+        fs::create_dir_all(&library).unwrap();
+        fs::write(
+            library.join("Helper.jl"),
+            concat!(
+                "module Helper\n",
+                "always_broken(path::String) = isempty(path) ? missing_in_helper : path\n",
+                "first_letter(text) = match(r\"[a-z]\", text)[1]\n",
+                "double(x) = x * 2\n",
+                "end\n"
+            ),
+        )
+        .unwrap();
+        let (mut command, report) = jet(dir, &["lib"], &[("source.jl", source)]);
+        let out = command.run_output().unwrap();
+        assert_exit_code(&out, 0);
+        fs::read_to_string(report).unwrap()
+    }
+
+    #[test]
+    fn an_error_a_library_has_for_every_caller_is_not_reported() {
+        let body = library_findings(concat!(
+            "module Source\n",
+            "using Helper\n",
+            "broken(path) = Helper.always_broken(path)\n",
+            "letter(text::String) = Helper.first_letter(text)\n",
+            "end\n"
+        ));
+        assert_eq!(body, "");
+    }
+
+    #[test]
+    fn a_wrong_call_that_fails_inside_a_library_is_reported() {
+        let body = library_findings(concat!(
+            "module Source\n",
+            "using Helper\n",
+            "in_base() = sum([\"a\"])\n",
+            "in_package() = Helper.double(\"a\" => 1)\n",
+            "in_union(x::Union{Int,Nothing}) = Helper.double(x)\n",
+            "end\n"
+        ));
+        for call in [
+            "`+(::String, ::String)`",
+            "`*(::Pair{String, Int64}, ::Int64)`",
+            "`*(::Nothing, ::Int64)`",
+        ] {
+            assert!(body.contains(call), "{call}: {body}");
+        }
+    }
+
+    #[test]
+    fn an_error_that_only_a_guess_at_an_untyped_argument_gives_is_not_reported() {
+        let body = library_findings(concat!(
+            "module Source\n",
+            "find(cart, name) = findfirst(item -> item.name == name, cart.items)\n",
+            "is_all(name) = name == :all ? 1 : 2\n",
+            "end\n",
+            "got = Source.is_all(:all)\n",
+            "got == 1 || println(got)\n"
+        ));
+        assert_eq!(body, "");
+    }
+
+    #[test]
+    fn a_function_that_is_written_to_throw_is_not_reported() {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let source = "module Source\nreject(x) = throw(ArgumentError(string(x)))\nend\n";
+        let (out, report) = run(scratch.path(), source);
+        assert_exit_code(&out, 0);
+        assert_eq!(fs::read_to_string(report).unwrap(), "");
+    }
+
     #[test]
     fn missing_arguments_are_a_tool_failure() {
         let bin = env_file("JULIA_JET");

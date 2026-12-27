@@ -1,7 +1,7 @@
-# gazelle:ignore
-
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_transition_filegroup")
 load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@dx_crates//qt_tests:data.bzl", "all_crate_deps")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
@@ -95,6 +95,24 @@ cc_toolchain_binary(
     platforms = ["//qt:qt_windows_arm64"],
     tags = ["manual"],
     target_compatible_with = _WINDOWS_ARM64,
+)
+
+platform_transition_filegroup(
+    name = "docs_linux_x86_64",
+    srcs = [
+        "//qt/tests/fixtures/qt_rust/model:model.docs",
+        "//qt/tests/fixtures/qt_tasks/catalog:catalog.docs",
+        "//qt/tests/fixtures/qt_tasks/store:store.docs",
+    ],
+    tags = ["manual"],
+    target_compatible_with = _LINUX_X86_64,
+    target_platform = "//qt:qt_linux_x86_64",
+)
+
+build_test(
+    name = "docs_build_test",
+    size = "small",
+    targets = [":docs_linux_x86_64"],
 )
 
 alias(
@@ -239,14 +257,16 @@ rust_test(
         ":msvc_windows_x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ] + on_os(
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + on_os(
         [],
         macos = ["//tools/testing:dx_testing_artifacts"],
-    ),
+    ) + [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(
@@ -276,10 +296,31 @@ rust_test(
         "@dx_qt//:linux_x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
+)
+
+qt_cc_library(
+    name = "count_quick_tests",
+    srcs = ["//qt/private:count_tests.cc"],
+    modules = [
+        "core",
+        "quick_test",
+        "test",
     ],
+    deps = ["@dx_qt//:quick_test_private_headers"],
+)
+
+qt_cc_library(
+    name = "count_tests",
+    srcs = ["//qt/private:count_tests.cc"],
+    modules = [
+        "core",
+        "test",
+    ],
+    deps = ["@dx_qt//:test_private_headers"],
 )
 
 qt_cc_library(
@@ -431,6 +472,21 @@ qt_cc_library(
         "//conditions:default": ["-DDX_QT_SELECTED=1"],
     }),
     moc_hdrs = ["fixtures/widgets/ticker.h"],
+    tags = ["manual"],
+)
+
+qt_cc_library(
+    name = "included",
+    srcs = ["fixtures/widgets/selected.cc"],
+    tags = ["manual"],
+    textual_hdrs = ["fixtures/widgets/ticker.h"],
+    deps = [":selected"],
+)
+
+qt_cc_binary(
+    name = "included_app",
+    srcs = ["fixtures/widgets/app.cc"],
+    additional_compiler_inputs = ["fixtures/widgets/ticker.h"],
     tags = ["manual"],
 )
 
@@ -634,12 +690,13 @@ dx_wrapper_contract_tests(
     size = "small",
     extra_checks = [
         expect_equal(
-            "qt rules own c, cpp and qml sources",
+            "qt rules own c, cpp, qml and script sources",
             [file_class for file_class, _ in QT_SOURCE_SPECS],
             [
                 "c",
                 "cpp",
                 "qml",
+                "javascript",
             ],
         ),
         expect_equal(
@@ -674,10 +731,12 @@ starlark_library(
         "rules_tests.bzl",
         "toolchain_tests.bzl",
     ],
+    visibility = ["//visibility:public"],
 )
 
 toml_library(
     name = "toml_files",
     testonly = True,
     srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

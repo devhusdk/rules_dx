@@ -1,4 +1,4 @@
-"""A rule that lists source files through every shape of label attribute, for the tests of unrecognized rules."""
+"""A rule that lists source files through every shape of label attribute, for the tests of the checks of a rule that dx does not know."""
 
 visibility(["//core/quality/testdata"])
 

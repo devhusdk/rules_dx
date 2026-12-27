@@ -1,4 +1,4 @@
-# gazelle:ignore
+load("@rules_dx//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_rust_library")
 load("//capnproto:defs.bzl", "capnproto_library")
 load("//core:defs.bzl", "starlark_library")
 
@@ -13,4 +13,22 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+capnproto_cc_library(
+    name = "base_cc",
+    visibility = ["//visibility:public"],
+    deps = [":base"],
+)
+
+capnproto_java_library(
+    name = "base_java",
+    visibility = ["//visibility:public"],
+    deps = [":base"],
+)
+
+capnproto_rust_library(
+    name = "base_rust",
+    library = ":base",
+    visibility = ["//visibility:public"],
 )

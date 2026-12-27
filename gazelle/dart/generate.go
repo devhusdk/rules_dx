@@ -16,6 +16,11 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
+const (
+	appKind         = "flutter_app"
+	applicationMain = "lib/main.dart"
+)
+
 var pubManifestFile = common.ManifestName("pub")
 
 func dartFiles(args language.GenerateArgs, root string) ([]string, error) {
@@ -258,24 +263,29 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
+	declared := false
 	for _, e := range entries {
 		if yielded[e] {
 			continue
 		}
-		if e.kind == libKind {
-			if len(e.srcs) == 0 && common.ExistingRule(args.File, MetadataKind, MetadataName) == nil {
-				continue
-			}
+		emptyLibrary := e.kind == libKind && len(e.srcs) == 0
+		if emptyLibrary && common.ExistingRule(args.File, MetadataKind, MetadataName) == nil {
+			continue
+		}
+		inPackage := e.kind == libKind || e.kind == FlutterTestKind && !namesApp(args.File, e.name)
+		if inPackage && !declared {
 			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
-			if len(e.srcs) == 0 {
-				continue
-			}
+			declared = true
+		}
+		if emptyLibrary {
+			continue
 		}
 		r := rule.NewRule(e.kind, e.name)
-		if e.kind == libKind {
+		if inPackage {
 			r.SetAttr("package", ":"+MetadataName)
-		} else {
+		}
+		if e.kind != libKind {
 			r.SetAttr("main", e.main)
 		}
 		if len(e.srcs) > 0 {
@@ -284,11 +294,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, wrapRefs(e.imports))
 	}
-	noticeUnreached(left, kinds, entries, yielded, slices.DeleteFunc(slices.Concat(bin, test), func(file string) bool { return adopt.placed[file] }))
+	if spec.Flutter && libFiles[applicationMain] && !hasApp(args.File) {
+		common.NoticeSkippedFile(path.Join(args.Rel, applicationMain), "is in no "+appKind+", and dx does not write one; add it by hand, with a flutter_web_app, flutter_android_app or flutter_ios_app that names it")
+	}
+	noticeUnreached(left, kinds, entries, yielded, adopt.refused, slices.DeleteFunc(slices.Concat(bin, test), func(file string) bool { return adopt.placed[file] || handNamed[file] }))
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
 }
 
-func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo, entries []*entry, yielded map[*entry]bool, files []string) {
+func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo, entries []*entry, yielded map[*entry]bool, refused map[string]string, files []string) {
 	placed := make(map[string]bool)
 	stranded := make(map[string]string)
 	for _, e := range entries {
@@ -318,11 +331,22 @@ func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			continue
 		}
 		cause := "no program, test or library of this package imports it; import it or delete it"
-		if program := stranded[file]; program != "" {
+		if target := refused[file]; target != "" {
+			cause = target + " needs it, and dx leaves the srcs of that target as written; add it there"
+		} else if program := stranded[file]; program != "" {
 			cause = fmt.Sprintf("only %s imports it, and that gets no target", program)
 		}
 		common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: "+cause)
 	}
+}
+
+func hasApp(file *rule.File) bool {
+	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool { return r.Kind() == appKind })
+}
+
+func namesApp(file *rule.File, name string) bool {
+	existing := common.ExistingRule(file, FlutterTestKind, name)
+	return existing != nil && existing.Attr("app") != nil
 }
 
 func newMetadata(name string) *rule.Rule {

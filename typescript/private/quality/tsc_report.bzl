@@ -2,10 +2,9 @@
 
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core/testing:defs.bzl", "starlark_test")
-load("//javascript:defs.bzl", "javascript_library")
 load("//javascript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
-visibility(["//astro/tests/fixtures/typecheck", "//javascript/tests/fixtures/typecheck", "//mdx/tests/fixtures/typecheck", "//svelte/tests/fixtures/typecheck", "//typescript/tests/fixtures/dict_tsconfig", "//typescript/tests/fixtures/typecheck_config", "//vue/tests/fixtures/typecheck"])
+visibility(["//astro/tests/fixtures/client_types", "//astro/tests/fixtures/typecheck", "//javascript/tests/fixtures/typecheck", "//mdx/tests/fixtures/typecheck", "//svelte/tests/fixtures/typecheck", "//typescript/tests/fixtures/dict_tsconfig", "//typescript/tests/fixtures/typecheck_config", "//vue/tests/fixtures/typecheck"])
 
 def _tsc_report_impl(ctx):
     info = ctx.attr.target[TscInfo]
@@ -44,31 +43,18 @@ def tsc_stdout_test(name, report, expected, diagnostics = "", size = "small"):
         testonly = True,
     )
 
-def tsc_framework_cases(name, library_rule, lib, srcs, exit_expected, stdout_expected = {}, deps = [], diagnostics = {}):
-    """Declares a lib library and one library per case of a framework with their tsc reports and tests."""
-    for case in srcs:
+def tsc_framework_cases(name, libraries, exit_expected, stdout_expected = {}, diagnostics = {}):
+    """Declares the tsc reports and tests of each case of a framework for the library of that case."""
+    for case, library in libraries.items():
         if case not in exit_expected:
             fail("tsc_framework_cases case %r has no exit_expected file" % case)
         if (case in stdout_expected) == (case in diagnostics):
             fail("tsc_framework_cases case %r needs exactly one of stdout_expected or diagnostics" % case)
-    javascript_library(
-        name = name,
-        srcs = [lib],
-        testonly = True,
-    )
-    for case, src in srcs.items():
-        library_rule(
-            name = case,
-            srcs = [src],
-            deps = [":" + name] + deps,
-            tags = ["manual"] if case in diagnostics else [],
-            testonly = True,
-        )
         for kind in ["stdout", "exit"]:
             tsc_report(
                 name = "%s_%s_report" % (case, kind),
                 kind = kind,
-                target = ":" + case,
+                target = library,
                 testonly = True,
             )
         tsc_stdout_test(

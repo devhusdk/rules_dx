@@ -10,6 +10,7 @@ use std::path::Path;
 
 const MODULE: &str = r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
 maven.install(name = "loose")
 use_repo(maven, "loose", "maven")
@@ -155,7 +156,7 @@ fn a_target_scope_names_its_lock_files_and_every_gap() {
 fn a_scope_without_an_answer_is_refused() {
     let registry = sets();
     let none = Registry { sets: Vec::new() };
-    let hint = no_dependency_sets();
+    let hint = no_dependency_sets("rules_dx");
     let cases = [
         (
             &registry,

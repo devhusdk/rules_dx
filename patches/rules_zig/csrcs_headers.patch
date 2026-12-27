@@ -1,0 +1,12 @@
+Upstream: held (hermeticbuild/rules_zig)
+Why: `csrcs` accepts `.h` files, but each one went on the command line, where Zig precompiles it and gives the result to the linker, which stops with "unknown file type"
+
+diff --git a/zig/private/common/csrcs.bzl b/zig/private/common/csrcs.bzl
+--- a/zig/private/common/csrcs.bzl
++++ b/zig/private/common/csrcs.bzl
+@@ -14,4 +14,4 @@
+     """
+     inputs.extend(csrcs)
+     args.add_all("-cflags", copts, terminate_with = "--")
+-    args.add_all(csrcs)
++    args.add_all([src for src in csrcs if src.extension != "h"])

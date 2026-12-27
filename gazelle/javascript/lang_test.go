@@ -851,6 +851,20 @@ func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 	}
 }
 
+func TestGenerateLinksOnlyLocksOfAHub(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:pnpm-lock.yaml")
+`)
+	for rel, want := range map[string]int{"web": 1, "sample": 0} {
+		fixture.Write(t, root, rel+"/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+		result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, rel), Rel: rel})
+		if len(result.Gen) != want {
+			t.Errorf("%s: generated %v, want %d rules", rel, result.Gen, want)
+		}
+	}
+}
+
 func TestGenerateLinksNpmPackagesAtLockDirectory(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
@@ -916,7 +930,7 @@ func TestGenerateRootPackageJSONLibrary(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "package.json", "{}\n")
 	result := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, Rel: ""})
-	if len(result.Gen) != 1 || result.Gen[0].Kind() != libraryKind || result.Gen[0].Name() != packageJSONName {
+	if len(result.Gen) != 1 || result.Gen[0].Kind() != libraryKind || result.Gen[0].Name() != common.PackageJSONName {
 		t.Fatalf("generated %v, want javascript_library(package_json)", result.Gen)
 	}
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "package.json" {

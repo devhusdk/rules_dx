@@ -1,0 +1,11 @@
+{
+  "version": "2",
+  "packages": {
+    "io.grpc:grpc-protobuf": [
+      "io.grpc.protobuf"
+    ],
+    "io.grpc:grpc-stub": [
+      "io.grpc.stub"
+    ]
+  }
+}

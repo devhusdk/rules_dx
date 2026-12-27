@@ -13,6 +13,7 @@ sql_library(
     name = "sql",
     srcs = ["dirty.sql"],
     dialect = "sqlite",
+    tags = ["manual"],
 )
 
 julia_library(
@@ -27,10 +28,17 @@ yaml_library(
     tags = ["manual"],
 )
 
+yaml_library(
+    name = "workflow",
+    srcs = [".github/workflows/dirty.yaml"],
+    tags = ["manual"],
+)
+
 sql_library(
     name = "sql_strict",
     srcs = ["dirty_strict.sql"],
     dialect = "sqlite",
+    tags = ["manual"],
 )
 
 starlark_library(
@@ -42,7 +50,12 @@ starlark_library(
 filegroup(
     name = "broken_files",
     testonly = True,
-    srcs = ["dirty.yaml"],
+    srcs = [
+        ".github/workflows/dirty.yaml",
+        "dirty.sql",
+        "dirty.yaml",
+        "dirty_strict.sql",
+    ],
     tags = [
         "negative-fixture",
         "no-format",

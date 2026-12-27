@@ -1,0 +1,27 @@
+load("@rules_dx//api_spec:defs.bzl", "api_spec_library", "api_spec_python_client")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+api_spec_library(
+    name = "api",
+    srcs = ["store.yaml"],
+    visibility = ["//visibility:public"],
+)
+
+api_spec_python_client(
+    name = "store_client",
+    spec = ":api",
+    visibility = ["//visibility:public"],
+)
+
+api_spec_python_client(
+    name = "renamed_client",
+    out = "store_v2",
+    spec = ":api",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

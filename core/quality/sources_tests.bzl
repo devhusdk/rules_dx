@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
 load(":families/core.bzl", "real_typecheck_aspect")
 load(":source_libraries.bzl", "shell_name_error")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "single_target", "site_root_error", "sources_schema_error", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -74,15 +74,9 @@ _INERT_KINDS = [
     _kind(Label("//platforms/tests:subject.bzl"), "platform_subject"),
 ]
 
-_UNREGISTERED_KINDS = [
+_UNKNOWN_KINDS = [
     _kind(Label("//newlang/private:rules.bzl"), "newlang_library"),
     _kind(Label("//core/quality:sources_tests.bzl"), "_subject"),
-]
-
-_UNREGISTERED_UPSTREAM = _kind(Label("//newlang/private:rules.bzl"), "newlang_library", "//pkg:lib_upstream")
-
-_SOURCE_FIXTURE_KINDS = [
-    _kind(Label("//core/quality:fixtures.bzl"), "_real_source_target"),
 ]
 
 _RUST_KINDS = [
@@ -123,16 +117,6 @@ def sources_registry_tests(name):
                 "",
             ),
             expect_equal(
-                "helper aspects visit every rule kind not known to own no sources",
-                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS if not helper_admits(k)],
-                [],
-            ),
-            expect_equal(
-                "helper aspects skip native and harness kinds that own no sources",
-                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS + _SOURCE_FIXTURE_KINDS if helper_admits(k)],
-                [],
-            ),
-            expect_equal(
                 "a language helper visits its own language's rule kinds and every kind of no known language",
                 [k.rule.qualified_kind.rule_name for k in _RUST_KINDS + _ADMITTED_KINDS if not language_helper_admits("rust")(k)],
                 [],
@@ -156,12 +140,12 @@ def sources_registry_tests(name):
             ),
             expect_equal(
                 "a language helper skips native and harness kinds that own no sources",
-                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS + _SOURCE_FIXTURE_KINDS if language_helper_admits("rust")(k)],
+                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS if language_helper_admits("rust")(k)],
                 [],
             ),
             expect_equal(
                 "bundle aspects visit every rule kind that may carry sources",
-                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _SOURCE_FIXTURE_KINDS if not quality_admits(k)],
+                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _UNKNOWN_KINDS if not quality_admits(k)],
                 [],
             ),
             expect_equal(
@@ -170,28 +154,8 @@ def sources_registry_tests(name):
                 [],
             ),
             expect_equal(
-                "bundle and quality helper aspects skip rules_dx kinds that no registry lists, and the guard aspect visits them",
-                [k.rule.qualified_kind.rule_name for k in _UNREGISTERED_KINDS if quality_admits(k) or quality_helper_admits("rust")(k) or not unregistered_kind(k)],
-                [],
-            ),
-            expect_equal(
-                "the guard aspect leaves out registered, inert and other repositories' kinds",
-                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _INERT_KINDS + _SOURCE_FIXTURE_KINDS + _RUST_KINDS + _CC_INFO_KINDS + _NO_CC_INFO_KINDS if unregistered_kind(k)],
-                [],
-            ),
-            expect_equal(
-                "a quality helper visits what its language helper does among the registered and foreign kinds",
-                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _INERT_KINDS + _RUST_KINDS + _OTHER_LANGUAGE_KINDS if quality_helper_admits("rust")(k) != language_helper_admits("rust")(k)],
-                [],
-            ),
-            expect_equal(
-                "a quality helper still visits the upstream target of a forwarder",
-                quality_helper_admits("rust")(_UNREGISTERED_UPSTREAM),
-                True,
-            ),
-            expect_equal(
-                "docs aspects still visit unregistered kinds",
-                [k.rule.qualified_kind.rule_name for k in _UNREGISTERED_KINDS if not language_helper_admits("rust")(k)],
+                "a language helper visits rules_dx kinds that it does not know",
+                [k.rule.qualified_kind.rule_name for k in _UNKNOWN_KINDS if not language_helper_admits("rust")(k)],
                 [],
             ),
             expect_equal(
@@ -308,8 +272,8 @@ def links_unit_tests(name):
         checks = [
             expect_equal(
                 "links without markdown sources are rejected",
-                links_error("real_source_target //q:docs", [_link("q/doc.proto")], [], "markdown_srcs"),
-                "real_source_target //q:docs: links needs markdown_srcs; links are the targets of links in checked markdown, never sources",
+                links_error("markdown_library //q:docs", [_link("q/doc.proto")], [], "srcs"),
+                "markdown_library //q:docs: links needs srcs; links are the targets of links in checked pages, never sources",
             ),
             expect_equal(
                 "generated links are rejected",
@@ -324,6 +288,16 @@ def links_unit_tests(name):
                     links_error("markdown_library //q:docs", [], [], "srcs"),
                 ],
                 ["", "", ""],
+            ),
+            expect_equal(
+                "a page may link to a file that a build makes when its rule says so",
+                links_error("html_library //q:site", [_link("q/app.js", is_source = False)], ["index.html"], "srcs", generated_links = True),
+                "",
+            ),
+            expect_equal(
+                "a site root is a clean path from the workspace root",
+                [site_root for site_root in ["", ".", "docs/site", "/docs", "docs/", "../site", "docs/./site", "docs\\site"] if site_root_error("html_library //q:site", site_root) == ""],
+                ["", ".", "docs/site"],
             ),
         ],
     )

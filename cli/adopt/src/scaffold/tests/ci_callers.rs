@@ -123,7 +123,7 @@ fn before_a_graph_exists_a_loaded_deployment_call_brings_the_release_caller() {
             true,
         ),
         (
-            "load(\"@rules_dx//deploy:defs.bzl\", \"consumer_archive\", \"sbom\")\n\nconsumer_archive(name = \"a\")\n\nsbom(name = \"b\")\n",
+            "load(\"@rules_dx//deploy:defs.bzl\", \"consumer_archive\", \"resources\")\n\nconsumer_archive(name = \"a\")\n\nresources(name = \"b\")\n",
             false,
         ),
         (

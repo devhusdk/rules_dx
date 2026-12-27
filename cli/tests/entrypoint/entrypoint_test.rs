@@ -38,6 +38,14 @@ fn read(key: &str) -> Result<String, Failure> {
     Ok(text)
 }
 
+fn launch_error_of_a_missing_program() -> std::io::Error {
+    let error = std::process::Command::new("dx-no-such-program")
+        .spawn()
+        .expect_err("dx-no-such-program must not exist");
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound, "{error}");
+    error
+}
+
 fn release() -> String {
     read("DX_PREBUILT_PINS")
         .unwrap()
@@ -356,11 +364,15 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         Some((0.into(), true.into())),
         "{license}"
     );
+    let not_found = launch_error_of_a_missing_program();
+    let composer = format!(
+        "failed to refresh vendor:acme/other: failed to launch `bazel run @rules_dx//php/private/tools/lock`: {not_found} (add kept in apps/php/composer.json; run `dx update --apply vendor:acme/other` to lock it)"
+    );
     for (key, code, message, exit) in [
         (
             "DX_SETS_EDIT",
             "invalid_arguments",
-            "update needs one package, not a whole set: \"pypi-frontend\" selects the set; use `pypi-frontend:<package> <version>`",
+            "give one package, not a whole set: \"pypi-frontend\" selects the set; use `pypi-frontend:<package>`",
             2i32,
         ),
         (
@@ -372,13 +384,13 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         (
             "DX_SETS_EDIT_PINNED",
             "update_widen_failed",
-            "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile",
+            "failed to widen gems:rack: no declared requirement for \"rack\" in apps/rb/Gemfile (nothing widened)",
             1i32,
         ),
         (
             "DX_SETS_EDIT_CARGO",
             "update_widen_failed",
-            "update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml",
+            "failed to widen crates:serde: no declared requirement for \"serde\" in any manifest of set crates (nothing widened)",
             1i32,
         ),
         (
@@ -389,14 +401,14 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         ),
         (
             "DX_SETS_EDIT_COMPOSER",
-            "update_widen_failed",
-            "failed to add vendor:acme/other: unsupported manifest shape in apps/php/composer.json: expected exact semver (nothing added)",
+            "update_failed",
+            composer.as_str(),
             1i32,
         ),
         (
             "DX_SETS_EDIT_OPAM",
-            "update_widen_failed",
-            "failed to add ocaml_app:lwt: unsupported manifest shape in apps/ml/ocaml_app.opam: expected exact semver (nothing added)",
+            "update_failed",
+            "no_cache_dir: cannot run opam for ocaml_app: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory",
             1i32,
         ),
         (

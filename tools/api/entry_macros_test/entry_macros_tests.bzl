@@ -6,11 +6,13 @@ load("//api_spec:defs.bzl", "api_spec_library")
 load("//appimage:defs.bzl", "appimage_package")
 load("//apple:defs.bzl", "apple_ios_app_test")
 load("//asciidoc:defs.bzl", "asciidoc_library")
-load("//astro:defs.bzl", "astro_build", "astro_doc_shard", "astro_library", "astro_test")
+load("//astro:defs.bzl", "astro_build", "astro_library", "astro_test")
 load("//avro:defs.bzl", "avro_library")
 load("//bicep:defs.bzl", "bicep_library")
 load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
-load("//cc:defs.bzl", "cc_bench", "cc_binary", "cc_fuzz_test", "cc_library", "cc_objc_library", "cc_test")
+load("//cc:defs.bzl", "cc_bench", "cc_binary", "cc_fuzz_test", "cc_library", "cc_objc_library", "cc_shared_library", "cc_test")
+load("//cc:grpc.bzl", "cc_grpc_library")
+load("//cc:proto.bzl", "cc_proto_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//cmake:defs.bzl", "cmake_library")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "starlark_test")
@@ -23,42 +25,47 @@ load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_library", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library", "flatbuffers_rust_library")
-load("//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
+load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
 load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_bench", "fsharp_binary", "fsharp_fuzz_test", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
-load("//haskell:defs.bzl", "haskell_bench", "haskell_binary", "haskell_library", "haskell_test")
+load("//go:proto.bzl", "go_proto_library")
+load("//haskell:defs.bzl", "haskell_bench", "haskell_binary", "haskell_cabal_paths", "haskell_library", "haskell_test")
 load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
-load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_doc_shard", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle")
-load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_pkg_resolve", "julia_pkg_resolve_test", "julia_standalone_binary", "julia_test")
+load("//java:grpc.bzl", "java_grpc_library")
+load("//java:proto.bzl", "java_proto_library")
+load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle")
+load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kubernetes:defs.bzl", "kubernetes_library")
 load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_library", "lua_test")
 load("//make:defs.bzl", "make_library")
-load("//mdx:defs.bzl", "mdx_build", "mdx_doc_shard", "mdx_library", "mdx_test")
+load("//mdx:defs.bzl", "mdx_build", "mdx_library", "mdx_test")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
 load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test")
 load("//php:defs.bzl", "php_bench", "php_binary", "php_library", "php_test")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//protobuf:defs.bzl", "protobuf_library")
-load("//python:defs.bzl", "python_bench", "python_binary", "python_fuzz_test", "python_library", "python_test")
+load("//python:defs.bzl", "python_bench", "python_binary", "python_extension", "python_fuzz_test", "python_library", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
+load("//python:proto.bzl", "python_proto_library")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module", "qt_rust_cc_library", "qt_rust_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rst:defs.bzl", "rst_library")
 load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
+load("//rust:proto.bzl", "rust_proto_library", "rust_proto_transform")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
 load("//scala:defs.bzl", "scala_bench", "scala_binary", "scala_fuzz_test", "scala_library", "scala_test")
 load("//sql:defs.bzl", "sql_library")
-load("//svelte:defs.bzl", "svelte_build", "svelte_doc_shard", "svelte_library", "svelte_test")
+load("//svelte:defs.bzl", "svelte_build", "svelte_library", "svelte_test")
 load("//swift:defs.bzl", "swift_bench", "swift_binary", "swift_fuzz_test", "swift_library", "swift_test")
 load("//terraform:defs.bzl", "terraform_library")
 load("//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
-load("//typescript:defs.bzl", "typescript_bench", "typescript_binary", "typescript_config", "typescript_doc_shard", "typescript_fuzz_test", "typescript_library", "typescript_playwright_test", "typescript_test")
-load("//vue:defs.bzl", "vue_build", "vue_doc_shard", "vue_library", "vue_test")
+load("//typescript:defs.bzl", "typescript_bench", "typescript_binary", "typescript_config", "typescript_fuzz_test", "typescript_library", "typescript_playwright_test", "typescript_test")
+load("//vue:defs.bzl", "vue_build", "vue_library", "vue_test")
 load("//zig:defs.bzl", "zig_bench", "zig_binary", "zig_library", "zig_test")
 
 visibility("private")
@@ -98,18 +105,20 @@ ENTRY_MACROS = {
     "apple_ios_app_test": _refuses(apple_ios_app_test, app = ":a", device_type = "iPhone 16", os_version = "18.5", deps = [":a_tests"]),
     "asciidoc_library": _wraps(asciidoc_library, srcs = [":a.adoc"], deps = [":b"]),
     "astro_build": _refuses(astro_build, srcs = ["a.astro"], config = "a.config.mjs", node_modules = "//:node_modules"),
-    "astro_doc_shard": _refuses(astro_doc_shard, srcs = ["a.astro"], entry_points = ["a.astro"], node_modules = "//:node_modules", package = "a", tsconfig = "tsconfig.json"),
     "astro_library": _takes(astro_library, srcs = ["a.astro"]),
     "astro_test": _takes(astro_test, srcs = ["a.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"),
     "avro_library": _wraps(avro_library, srcs = [":a.avsc"], cc_namespace = "a"),
     "bicep_library": _wraps(bicep_library, srcs = [":a.bicep"], data = [":a.json"]),
     "capnproto_library": _wraps(capnproto_library, srcs = [":a.capnp"], deps = [":b"]),
     "capnproto_rust_library": _refuses(capnproto_rust_library, library = ":a"),
-    "cc_bench": _takes(cc_bench, on = "_bin", srcs = ["a.cc"]),
-    "cc_binary": _takes(cc_binary, srcs = ["a.cc"]),
-    "cc_fuzz_test": _takes(cc_fuzz_test, on = "_bin", srcs = ["a.cc"]),
+    "cc_bench": _takes(cc_bench, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.cc"]),
+    "cc_binary": _takes(cc_binary, variants = [".debug_symbols"], srcs = ["a.cc"]),
+    "cc_fuzz_test": _takes(cc_fuzz_test, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.cc"]),
+    "cc_grpc_library": _refuses(cc_grpc_library, proto = ":a_proto", cc_proto = ":a_cc_proto"),
     "cc_library": _takes(cc_library, srcs = ["a.cc"]),
     "cc_objc_library": _refuses(cc_objc_library, srcs = ["a.m"]),
+    "cc_proto_library": _refuses(cc_proto_library, proto = ":a_proto"),
+    "cc_shared_library": _takes(cc_shared_library, deps = [":b"]),
     "cc_test": _takes(cc_test, srcs = ["a.cc"]),
     "cloudformation_library": _wraps(cloudformation_library, srcs = [":a.yaml"], deps = [":b"]),
     "cmake_library": _wraps(cmake_library, srcs = [":a.cmake"], deps = [":b"]),
@@ -119,7 +128,7 @@ ENTRY_MACROS = {
     "csharp_library": _takes(csharp_library, srcs = ["A.cs"]),
     "csharp_proto_library": _takes(csharp_proto_library, proto = ":a_proto", deps = [":a"]),
     "csharp_test": _takes(csharp_test, srcs = ["A.cs"]),
-    "cuda_binary": _takes(cuda_binary, srcs = ["a.cc"], gpu_archs = ["sm_89"]),
+    "cuda_binary": _takes(cuda_binary, variants = [".debug_symbols"], srcs = ["a.cc"], gpu_archs = ["sm_89"]),
     "cuda_library": _takes(cuda_library, srcs = ["a.cu"], gpu_archs = ["sm_89"]),
     "cuda_objects": _takes(cuda_objects, srcs = ["a.cu"], gpu_archs = ["sm_89"]),
     "cuda_test": _takes(cuda_test, srcs = ["a.cc"], gpu_archs = ["sm_89"]),
@@ -147,14 +156,14 @@ ENTRY_MACROS = {
     "flatbuffers_conform_test": _refuses(flatbuffers_conform_test, baseline = ":a", library = ":b"),
     "flatbuffers_library": _wraps(flatbuffers_library, srcs = [":a.fbs"], deps = [":b"]),
     "flatbuffers_rust_library": _refuses(flatbuffers_rust_library, library = ":a"),
-    "flutter_android_app": _refuses(flutter_android_app, app_id = "a.b", application = ":a"),
-    "flutter_application": _takes(flutter_application, main = "lib/a.dart", package = ":a"),
-    "flutter_ios_app": _refuses(flutter_ios_app, application = ":flutter_application", bundle_id = "a.b", launch_storyboard = "a.storyboard"),
+    "flutter_android_app": _refuses(flutter_android_app, app_id = "a.b", app = ":a"),
+    "flutter_app": _takes(flutter_app, main = "lib/a.dart", package = ":a"),
+    "flutter_ios_app": _refuses(flutter_ios_app, app = ":flutter_app", bundle_id = "a.b", launch_storyboard = "a.storyboard"),
     "flutter_library": _takes(flutter_library, srcs = ["lib/a.dart"], package = ":a"),
     "flutter_test": _takes(flutter_test, main = "a.dart", package = ":a"),
-    "flutter_web_app": _takes(flutter_web_app, application = ":a"),
-    "flutter_web_bundle": _refuses(flutter_web_bundle, application = ":a"),
-    "fortran_binary": _takes(fortran_binary, srcs = ["a.f90"]),
+    "flutter_web_app": _takes(flutter_web_app, app = ":a"),
+    "flutter_web_bundle": _refuses(flutter_web_bundle, app = ":a"),
+    "fortran_binary": _takes(fortran_binary, variants = [".debug_symbols"], srcs = ["a.f90"]),
     "fortran_library": _takes(fortran_library, srcs = ["a.f90"]),
     "fortran_test": _takes(fortran_test, srcs = ["a.f90"]),
     "fsharp_bench": _takes(fsharp_bench, srcs = ["A.fs"]),
@@ -166,20 +175,23 @@ ENTRY_MACROS = {
     "go_binary": _takes(go_binary, srcs = ["a.go"]),
     "go_fuzz_test": _takes(go_fuzz_test, on = "_bin", srcs = ["a_test.go"], embed = [":a"]),
     "go_library": _takes(go_library, srcs = ["a.go"], importpath = "a"),
+    "go_proto_library": _refuses(go_proto_library, proto = ":a_proto", importpath = "example.com/a"),
     "go_test": _takes(go_test, srcs = ["a_test.go"]),
     "haskell_bench": _takes(haskell_bench, on = "_bin", srcs = ["A.hs"]),
     "haskell_binary": _takes(haskell_binary, srcs = ["A.hs"]),
+    "haskell_cabal_paths": _takes(haskell_cabal_paths, src = "a.cabal"),
     "haskell_library": _takes(haskell_library, srcs = ["A.hs"]),
     "haskell_test": _takes(haskell_test, srcs = ["A.hs"]),
     "helm_library": _wraps(helm_library, srcs = [":Chart.yaml"], release_name = "a"),
     "java_bench": _takes(java_bench, on = "_bin", srcs = ["A.java"]),
     "java_binary": _takes(java_binary, srcs = ["A.java"], main_class = "a.A"),
     "java_fuzz_test": _takes(java_fuzz_test, on = "_bin", srcs = ["A.java"], target_class = "a.A"),
+    "java_grpc_library": _refuses(java_grpc_library, proto = ":a_proto", java_proto = ":a_java_proto"),
     "java_library": _takes(java_library, srcs = ["A.java"]),
+    "java_proto_library": _refuses(java_proto_library, proto = ":a_proto"),
     "java_test": _takes(java_test, srcs = ["A.java"], test_class = "a.A"),
     "javascript_bench": _takes(javascript_bench, srcs = ["a.mjs"]),
     "javascript_binary": _takes(javascript_binary, srcs = ["a.js"], main = "a.js"),
-    "javascript_doc_shard": _refuses(javascript_doc_shard, srcs = ["a.js"], entry_points = ["a.js"], package = "a", tsconfig = "tsconfig.json"),
     "javascript_fuzz_test": _takes(javascript_fuzz_test, on = "_bin", srcs = ["a.cjs"]),
     "javascript_library": _takes(javascript_library, srcs = ["a.js"]),
     "javascript_test": _takes(javascript_test, main = "a.mjs", runner = "node"),
@@ -189,9 +201,7 @@ ENTRY_MACROS = {
     "julia_bench": _takes(julia_bench, srcs = ["a.jl"]),
     "julia_binary": _takes(julia_binary, srcs = ["a.jl"]),
     "julia_library": _takes(julia_library, srcs = ["A.jl"]),
-    "julia_package_test": _takes(julia_package_test, lib = ":a"),
-    "julia_pkg_resolve": _refuses(julia_pkg_resolve, manifest_bazel_json = "Manifest.bazel.json", manifests = {"Manifest.toml": "1.13"}, project_toml = "Project.toml"),
-    "julia_pkg_resolve_test": _refuses(julia_pkg_resolve_test, resolver = ":a"),
+    "julia_package_test": _takes(julia_package_test, library = ":a"),
     "julia_standalone_binary": _refuses(julia_standalone_binary, binary = ":a"),
     "julia_test": _takes(julia_test, srcs = ["a.jl"]),
     "kotlin_bench": _takes(kotlin_bench, on = "_bin", srcs = ["A.kt"]),
@@ -206,7 +216,6 @@ ENTRY_MACROS = {
     "lua_test": _takes(lua_test, main = "a.lua"),
     "make_library": _wraps(make_library, srcs = [":Makefile"], deps = [":b"]),
     "mdx_build": _refuses(mdx_build, srcs = ["a.mdx"], config = "a.config.mjs", node_modules = "//:node_modules"),
-    "mdx_doc_shard": _refuses(mdx_doc_shard, srcs = ["a.mdx"], entry_points = ["a.mdx"], package = "a", tsconfig = "tsconfig.json"),
     "mdx_library": _takes(mdx_library, srcs = ["a.mdx"]),
     "mdx_test": _takes(mdx_test, srcs = ["a.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"),
     "msix_package": _refuses(msix_package, binary = ":a", identity_name = "A", logo = "a.png", notice = ["NOTICE.txt"], publisher = "CN=A", version = "1.0.0.0"),
@@ -234,9 +243,11 @@ ENTRY_MACROS = {
     "protobuf_library": _refuses(protobuf_library, srcs = ["a.proto"]),
     "python_bench": _takes(python_bench, srcs = ["a.py"]),
     "python_binary": _takes(python_binary, srcs = ["a.py"], main = "a.py"),
+    "python_extension": _takes(python_extension, srcs = ["a.cc"]),
     "python_fuzz_test": _takes(python_fuzz_test, on = "_bin", srcs = ["a.py"], main = "a.py"),
     "python_grpc_library": _takes(python_grpc_library, proto = ":a_proto", py_proto = ":a_py_proto"),
     "python_library": _takes(python_library, srcs = ["a.py"]),
+    "python_proto_library": _refuses(python_proto_library, proto = ":a_proto"),
     "python_test": _takes(python_test, srcs = ["a.py"], main = "a.py", runner = "plain"),
     "qt_bundle": _refuses(qt_bundle, binary = ":a"),
     "qt_cc_binary": _refuses(qt_cc_binary, srcs = ["a.cc"]),
@@ -253,7 +264,7 @@ ENTRY_MACROS = {
     "ruby_library": _takes(ruby_library, srcs = ["a.rb"]),
     "ruby_test": _takes(ruby_test, srcs = ["a.rb"]),
     "rust_bench": _takes(rust_bench, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs"),
-    "rust_binary": _takes(rust_binary, srcs = ["a.rs"]),
+    "rust_binary": _takes(rust_binary, variants = [".debug_symbols"], srcs = ["a.rs"]),
     "rust_build_script": _refuses(rust_build_script, srcs = ["build.rs"], crate_name = "build_script_a", crate_root = "build.rs", edition = "2021", pkg_name = "a", version = "0.1.0"),
     "rust_fuzz_test": _takes(rust_fuzz_test, on = "_bin", variants = ["_bin_crate"], srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_library": _takes(rust_library, srcs = ["a.rs"]),
@@ -261,6 +272,8 @@ ENTRY_MACROS = {
     "rust_shared_library": _takes(rust_shared_library, srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_static_library": _takes(rust_static_library, srcs = ["a.rs"]),
     "rust_test": _takes(rust_test, crate = ":a"),
+    "rust_proto_library": _refuses(rust_proto_library, proto = ":a_proto"),
+    "rust_proto_transform": _refuses(rust_proto_transform),
     "rust_wasm_bindgen_binary": _refuses(rust_wasm_bindgen_binary, srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_wasm_bindgen_test": _refuses(rust_wasm_bindgen_test, crate = ":a"),
     "scala_bench": _takes(scala_bench, on = "_bin", srcs = ["A.scala"]),
@@ -270,7 +283,6 @@ ENTRY_MACROS = {
     "scala_test": _takes(scala_test, srcs = ["ATest.scala"]),
     "sql_library": _wraps(sql_library, srcs = [":a.sql"], dialect = "postgresql"),
     "svelte_build": _refuses(svelte_build, srcs = ["a.svelte"], config = "a.config.mjs", node_modules = "//:node_modules"),
-    "svelte_doc_shard": _refuses(svelte_doc_shard, srcs = ["a.svelte"], entry_points = ["a.svelte"], node_modules = "//:node_modules", package = "a", tsconfig = "tsconfig.json"),
     "svelte_library": _takes(svelte_library, srcs = ["a.svelte"]),
     "svelte_test": _takes(svelte_test, srcs = ["a.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"),
     "swift_bench": _takes(swift_bench, on = "_bin", srcs = ["a.swift"]),
@@ -284,13 +296,11 @@ ENTRY_MACROS = {
     "typescript_bench": _takes(typescript_bench, srcs = ["bench.ts"], package_json = "//:package_json", tsconfig = "tsconfig.json"),
     "typescript_binary": _takes(typescript_binary, srcs = ["binary.ts"], tsconfig = "tsconfig.json"),
     "typescript_config": _refuses(typescript_config, src = "tsconfig.json"),
-    "typescript_doc_shard": _refuses(typescript_doc_shard, srcs = ["a.ts"], entry_points = ["a.ts"], package = "a", tsconfig = "tsconfig.json"),
     "typescript_fuzz_test": _takes(typescript_fuzz_test, on = "_bin", srcs = ["fuzz.ts"], tsconfig = "tsconfig.json"),
     "typescript_library": _takes(typescript_library, srcs = ["library.ts"], tsconfig = "tsconfig.json"),
     "typescript_playwright_test": _takes(typescript_playwright_test, srcs = ["a.spec.ts"], app = ":a", config = "playwright.config.ts", package_json = "//:package_json"),
     "typescript_test": _takes(typescript_test, srcs = ["test.ts"], main = "test.js", runner = "node", tsconfig = "tsconfig.json"),
     "vue_build": _refuses(vue_build, srcs = ["a.vue"], ssr_entry = "a.js", config = "a.config.mjs", node_modules = "//:node_modules"),
-    "vue_doc_shard": _refuses(vue_doc_shard, srcs = ["a.vue"], entry_points = ["a.vue"], node_modules = "//:node_modules", package = "a", tsconfig = "tsconfig.json"),
     "vue_library": _takes(vue_library, srcs = ["a.vue"]),
     "vue_test": _takes(vue_test, srcs = ["a.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"),
     "zig_bench": _takes(zig_bench, on = "_bin_unoptimized", main = "a.zig"),

@@ -6,6 +6,4 @@ namespace Conformance\Tests;
 
 use PHPUnit\Framework\TestCase;
 
-final class EmptyTest extends TestCase
-{
-}
+final class EmptyTest extends TestCase {}

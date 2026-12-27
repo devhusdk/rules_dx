@@ -463,6 +463,14 @@ def _module_test_impl(ctx):
 
 _module_test = _host_test(_module_test_impl)
 
+def _owned_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    sources = analysistest.target_under_test(env)[QualitySourcesInfo].direct_sources
+    asserts.equals(env, ctx.attr.owned, _basenames([f for files in sources.values() for f in files.to_list()]))
+    return analysistest.end(env)
+
+_owned_test = _host_test(_owned_test_impl, attrs = {"owned": attr.string_list(doc = "The names of the files the target checks.")})
+
 def _platforms_test_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.equals(env, sorted(QT_PLATFORMS.values()), sorted([str(p.label) for p in ctx.attr._qt_platforms]))
@@ -725,6 +733,14 @@ def qt_rules_tests(name):
         target_under_test = "//qt/tests/fixtures/qt_app/tally",
         target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
+    for target, owned in {"included": ["selected.cc", "ticker.h"], "included_app": ["app.cc", "ticker.h"]}.items():
+        _owned_test(
+            name = name + "_owned_" + target,
+            size = "small",
+            owned = owned,
+            target_under_test = ":" + target,
+            target_compatible_with = _HOST_COMPATIBLE_WITH,
+        )
     _platforms_test(
         name = name + "_platforms",
         size = "small",

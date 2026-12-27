@@ -1,6 +1,8 @@
 package kotlin
 
 import (
+	"strings"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -16,8 +18,13 @@ const TestKind = "kotlin_test"
 
 var SupportedExts = []string{".kt"}
 
+var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}}
+
+var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testNames, Parse)
+
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
+		Projects:       sourceRoots,
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,
@@ -26,7 +33,8 @@ func NewLanguage() language.Language {
 		DefsPackage:    "kotlin:defs.bzl",
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
-		TestSuffixes:   []string{"Test"},
+		TestNames:      testNames,
+		SourceSets:     common.KotlinSourceSets(),
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
@@ -44,6 +52,11 @@ func NewLanguage() language.Language {
 	})
 }
 
-func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
+func TestTargetName(src string) (string, error) {
+	return common.SnakeName(strings.ReplaceAll(src, "/", "_"), SupportedExts)
+}
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

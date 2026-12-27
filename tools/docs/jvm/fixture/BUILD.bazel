@@ -3,7 +3,6 @@ load("//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 load("//java:defs.bzl", "java_library")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//scala:defs.bzl", "scala_library")
-load("//tools/docs/jvm:defs.bzl", "java_doc_shard", "kotlin_doc_shard", "scala_doc_shard")
 load("//tools/docs/site:site.bzl", "docs_site")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -37,26 +36,15 @@ java_library(
 java_library(
     name = "paint",
     srcs = ["java/dx/fixture/paint/Square.java"],
+    docs_deps = [":shapes"],
     deps = [":shapes"],
 )
 
-java_doc_shard(
-    name = "shapes_docs",
-    lib = ":shapes",
-    package = "shapes",
-)
-
-java_doc_shard(
-    name = "paint_docs",
-    lib = ":paint",
-    package = "paint",
-    deps = [":shapes_docs"],
-)
-
-java_doc_shard(
-    name = "paint_nodep_docs",
-    lib = ":paint",
-    package = "paint",
+java_library(
+    name = "paint_nodep",
+    srcs = ["java/dx/fixture/paint/Square.java"],
+    docs_package = "paint",
+    deps = [":shapes"],
 )
 
 write_file(
@@ -73,12 +61,6 @@ write_file(
 java_library(
     name = "empty",
     srcs = [":empty_src"],
-)
-
-java_doc_shard(
-    name = "empty_docs",
-    lib = ":empty",
-    tags = ["manual"],
 )
 
 write_file(
@@ -105,12 +87,6 @@ java_library(
     deps = [":shapes"],
 )
 
-java_doc_shard(
-    name = "reexport_docs",
-    lib = ":reexport",
-    package = "reexport",
-)
-
 kotlin_library(
     name = "kotlin_shapes",
     srcs = [
@@ -118,31 +94,22 @@ kotlin_library(
         "kotlin/dx/fixture/shapes/Extras.kt",
         "kotlin/dx/fixture/shapes/Shape.kt",
     ],
+    docs_package = "shapes",
 )
 
 kotlin_library(
     name = "kotlin_paint",
     srcs = ["kotlin/dx/fixture/paint/Square.kt"],
+    docs_deps = [":kotlin_shapes"],
+    docs_package = "paint",
     deps = [":kotlin_shapes"],
 )
 
-kotlin_doc_shard(
-    name = "kotlin_shapes_docs",
-    lib = ":kotlin_shapes",
-    package = "shapes",
-)
-
-kotlin_doc_shard(
-    name = "kotlin_paint_docs",
-    lib = ":kotlin_paint",
-    package = "paint",
-    deps = [":kotlin_shapes_docs"],
-)
-
-kotlin_doc_shard(
-    name = "kotlin_paint_nodep_docs",
-    lib = ":kotlin_paint",
-    package = "paint",
+kotlin_library(
+    name = "kotlin_paint_nodep",
+    srcs = ["kotlin/dx/fixture/paint/Square.kt"],
+    docs_package = "paint",
+    deps = [":kotlin_shapes"],
 )
 
 scala_library(
@@ -152,43 +119,34 @@ scala_library(
         "scala/dx/fixture/shapes/Scaling.scala",
         "scala/dx/fixture/shapes/Shape.scala",
     ],
+    docs_package = "shapes",
 )
 
 scala_library(
     name = "scala_paint",
     srcs = ["scala/dx/fixture/paint/Square.scala"],
+    docs_deps = [":scala_shapes"],
+    docs_package = "paint",
     deps = [":scala_shapes"],
 )
 
-scala_doc_shard(
-    name = "scala_shapes_docs",
-    lib = ":scala_shapes",
-    package = "shapes",
-)
-
-scala_doc_shard(
-    name = "scala_paint_docs",
-    lib = ":scala_paint",
-    package = "paint",
-    deps = [":scala_shapes_docs"],
-)
-
-scala_doc_shard(
-    name = "scala_paint_nodep_docs",
-    lib = ":scala_paint",
-    package = "paint",
+scala_library(
+    name = "scala_paint_nodep",
+    srcs = ["scala/dx/fixture/paint/Square.scala"],
+    docs_package = "paint",
+    deps = [":scala_shapes"],
 )
 
 docs_site(
     name = "jvm_site",
     book_toml = "book.toml",
     libraries = [
-        ":kotlin_paint_docs",
-        ":kotlin_shapes_docs",
-        ":paint_docs",
-        ":scala_paint_docs",
-        ":scala_shapes_docs",
-        ":shapes_docs",
+        ":kotlin_paint.docs",
+        ":kotlin_shapes.docs",
+        ":paint.docs",
+        ":scala_paint.docs",
+        ":scala_shapes.docs",
+        ":shapes.docs",
     ],
     prose = ["jvm_prose.md"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",

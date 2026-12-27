@@ -1,13 +1,10 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//api_spec:defs.bzl", "api_spec_library")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 api_spec_library(
     name = "conformance",
@@ -88,13 +85,6 @@ dx_typecheck_error_test(
     target = ":typecheck_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 filegroup(
     name = "broken_files",
     srcs = [
@@ -108,4 +98,9 @@ filegroup(
         "no-lint",
         "no-typecheck",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

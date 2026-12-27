@@ -1,18 +1,18 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
 load("//core:tag_probe.bzl", "tag_subject")
 load("//core/testing:defs.bzl", "starlark_test")
-load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
-load("//typescript:defs.bzl", "typescript_library", "typescript_test")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_binary(
     name = "tagged_bin",
-    data = ["shared.js"],
+    data = [
+        "shared.js",
+        ":shared",
+    ],
     main = "main.js",
     tags = [
         "negative-fixture",
@@ -23,7 +23,10 @@ javascript_binary(
 javascript_test(
     name = "plain_test",
     srcs = ["plain_test.js"],
-    data = ["shared.js"],
+    data = [
+        "shared.js",
+        ":shared",
+    ],
     main = "plain_test.js",
     runner = "node",
 )
@@ -88,7 +91,19 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["tsconfig.json"],
+javascript_library(
+    name = "main",
+    srcs = ["main.js"],
+    deps = [":shared"],
+)
+
+javascript_library(
+    name = "shared",
+    srcs = ["shared.js"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

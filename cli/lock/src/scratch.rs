@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Error;
-use dx_process_core::capture;
+use dx_http::github::encode_path;
 use dx_process_core::owned_dir::OwnedDir;
+use dx_process_core::{NETWORK_ENV, capture};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
@@ -18,6 +19,10 @@ const DIRS: [(&str, &[&str]); 4] = [
     ("config", &["XDG_CONFIG_HOME", "APPDATA"]),
     ("tmp", &["TMPDIR", "TEMP", "TMP"]),
 ];
+
+const RESOLVER_NETWORK: [&str; 3] = ["ALL_PROXY", "JAVA_TOOL_OPTIONS", "all_proxy"];
+
+const RUNFILES: [&str; 2] = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE"];
 
 #[derive(Debug)]
 pub struct Scratch {
@@ -37,6 +42,15 @@ impl Scratch {
         for (dir, variables) in DIRS {
             for variable in variables {
                 configured = configured.env(variable, self.root.path().join(dir));
+            }
+        }
+        for variable in NETWORK_ENV
+            .into_iter()
+            .chain(RESOLVER_NETWORK)
+            .chain(RUNFILES)
+        {
+            if let Some(value) = env::var_os(variable) {
+                configured = configured.env(variable, value);
             }
         }
         if cfg!(windows)
@@ -86,6 +100,13 @@ impl Scratch {
     #[inline]
     pub fn set(&self) -> &Path {
         &self.set
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn set_url(&self) -> String {
+        let path = dx_path::posix(&dx_path::without_verbatim(&self.set));
+        format!("file:/{}/", encode_path(path.trim_start_matches('/')))
     }
 
     #[must_use]

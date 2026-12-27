@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//haskell:defs.bzl", "haskell_binary")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 
@@ -12,14 +12,12 @@ haskell_binary(
     srcs = ["LockHello.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
         "@haskell_app_hackage//:split",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

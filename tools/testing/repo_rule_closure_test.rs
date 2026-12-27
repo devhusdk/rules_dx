@@ -68,11 +68,6 @@ mod tests {
             "copies files of other repositories, which are its inputs but not its key",
         ),
         (
-            "core/quality/bundle_repo.bzl",
-            "dx_quality_repo",
-            "reads DX_QUALITY_SET from the environment",
-        ),
-        (
             "core/quality/workspace_repo.bzl",
             "dx_workspace_repo",
             "reads the tool configs of the workspace that DX_CONFIGS lists and DX_FAMILIES",
@@ -93,8 +88,8 @@ mod tests {
             "writes the platform name of the host",
         ),
         (
-            "ruby/private/seven_zip.bzl",
-            "ruby_seven_zip",
+            "core/seven_zip_host.bzl",
+            "seven_zip_host",
             "fetches the 7-Zip extractor of the host",
         ),
         (

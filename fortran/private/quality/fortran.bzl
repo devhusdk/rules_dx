@@ -1,9 +1,10 @@
 """Fortran real quality aspects."""
 
-load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:family_hooks.bzl", "included_hook")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
 TOOLS = {
     "flang": {
@@ -19,7 +20,6 @@ TOOLS = {
 SHARD_SPECS = {
     "real_fortran_typecheck": {
         "doc": "Additive Fortran typecheck family aspect (flang replay of the compile action).",
-        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
 }
@@ -28,8 +28,8 @@ _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
     shard = "fortran",
-    hook_order = ["flang"],
-    context_hooks = {"flang": compile_check_hook("flang")},
+    hook_order = ["flang", "fortitude"],
+    context_hooks = {"flang": compile_check_hook("flang", included = "hdrs"), "fortitude": included_hook("fortitude", "hdrs")},
 )
 
 MEMBER = real_member(_CFG)

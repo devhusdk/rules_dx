@@ -1,8 +1,7 @@
+load("@rules_dx//core:defs.bzl", "shell_library")
 load("//core:defs.bzl", "markdown_library", "starlark_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "README.md",
@@ -131,4 +130,15 @@ markdown_library(
     name = "markdown_files",
     testonly = True,
     srcs = ["README.md"],
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = ["check_lifecycle.sh"],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
 )

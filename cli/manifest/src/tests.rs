@@ -1,5 +1,17 @@
-use crate::{CargoToml, DEV, Error, Format, GoMod, NORMAL, New, PackageJson, Pyproject};
+use crate::{
+    Cabal, CargoToml, ComposerJson, DEV, Error, Format, GoMod, JuliaProject, NORMAL, New, Opam,
+    PackageJson, PackagesProps, Pubspec, Pyproject, VersionCatalog,
+};
 
+const CABAL: &str = "name: demo
+library
+  build-depends:
+      base >=4 && <5
+    , aeson ^>=2.2 -- json
+    , text
+
+test-suite spec
+  build-depends: base, hspec ==2.*";
 const CARGO: &str = r#"[package]
 name = "demo"
 
@@ -20,6 +32,16 @@ features = ["json"]
 libc = "0.2"
 "#;
 const GO: &str = "module example.com/demo\n\ngo 1.24\n\nrequire (\n\texample.com/a v1.0.0 // indirect\n\texample.com/b v1.2.0\n)\n";
+const JULIA: &str = r#"name = "Demo"
+
+[deps]
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[compat]
+JSON = "0.21" # data
+julia = "1.10"
+"#;
 const NPM: &str = r#"{
   "name": "demo",
   "dependencies": {
@@ -29,6 +51,48 @@ const NPM: &str = r#"{
   "devDependencies": { "react": "19", "vitest": "1" },
   "type": "module"
 }
+"#;
+const NUGET: &str = r#"<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <XunitVersion>4.0.4</XunitVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="xunit.v3" Version="$(XunitVersion)" />
+    <PackageVersion Include="NUnit" Version="[5.0.0]" /> <!-- why -->
+  </ItemGroup>
+</Project>
+"#;
+const COMPOSER: &str = r#"{
+    "name": "acme/demo",
+    "require": {
+        "php": ">=8.2",
+        "psr/log": "^1.1"
+    },
+    "require-dev": { "phpunit/phpunit": "~10.0.1" }
+}
+"#;
+const OPAM: &str = r#"opam-version: "2.0"
+depends: [
+  "ocaml"
+  "fmt" {>= "0.9"} # print
+  "alcotest" {with-test & >= "1.7"}
+  "lwt" {>= "5" & < "6"}
+]
+build: ["dune" "build"]
+"#;
+const PUB: &str = r#"name: demo
+dependencies:
+  # keep me
+  args: ^2.4.0 # flags
+  flutter:
+    sdk: flutter
+  http:
+    hosted: https://pub.example.com
+    version: '>=1.0.0 <2.0.0'
+
+dev_dependencies:
+  test: "1.25.0"
 "#;
 const PY: &str = r#"[project]
 name = "demo"
@@ -43,13 +107,37 @@ web = ["flask==3.0.0"]
 [dependency-groups]
 dev = ["pytest==8.0.0", "ruff>=0.1"]
 "#;
+const CATALOG: &str = r#"[versions]
+# shared
+junit = "5.11.0"
+kotlin = "2.0.0"
 
-fn formats() -> [(&'static dyn Format, &'static str); 4] {
+[libraries]
+guava = "com.google.guava:guava:33.0.0-jre"
+junit-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
+kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlin" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version = "2.0.0", classifier = "x" } # logs
+
+[bundles]
+test = ["junit-api", "guava"]
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+"#;
+
+fn formats() -> [(&'static dyn Format, &'static str); 11] {
     [
+        (&Cabal, CABAL),
         (&CargoToml, CARGO),
+        (&ComposerJson, COMPOSER),
         (&GoMod, GO),
+        (&JuliaProject, JULIA),
+        (&Opam, OPAM),
         (&PackageJson, NPM),
+        (&PackagesProps, NUGET),
+        (&Pubspec, PUB),
         (&Pyproject, PY),
+        (&VersionCatalog, CATALOG),
     ]
 }
 
@@ -63,7 +151,46 @@ type EditCase = (
 
 #[test]
 fn reads_group_name_requirement_and_line() {
-    let cases: [(&dyn Format, &str, &[&str]); 4] = [
+    let cases: [(&dyn Format, &str, &[&str]); 11] = [
+        (
+            &Cabal,
+            CABAL,
+            &[
+                "4||base|>=4 && <5|",
+                "5||aeson|^>=2.2|",
+                "6||text||",
+                "9|dev|base||",
+                "9|dev|hspec|==2.*|",
+            ],
+        ),
+        (
+            &JuliaProject,
+            JULIA,
+            &[
+                "4||JSON|0.21|682c06a0-de6a-54ab-a142-c8b1cf79cde6",
+                "5||Test||8dfed614-e22c-5e08-85e1-65c5234f0b40",
+            ],
+        ),
+        (
+            &Opam,
+            OPAM,
+            &[
+                "3||ocaml||",
+                "4||fmt|>= 0.9|",
+                "5|dev|alcotest|>= 1.7|with-test & >= \"1.7\"",
+                "6||lwt|>= 5 < 6|>= \"5\" & < \"6\"",
+            ],
+        ),
+        (
+            &Pubspec,
+            PUB,
+            &[
+                "4||args|^2.4.0|",
+                "5||flutter||sdk: flutter",
+                "7||http|>=1.0.0 <2.0.0|hosted: https://pub.example.com",
+                "12|dev|test|1.25.0|",
+            ],
+        ),
         (
             &CargoToml,
             CARGO,
@@ -74,6 +201,15 @@ fn reads_group_name_requirement_and_line() {
                 "11|dev|serde|1.0|",
                 "13|dev|insta|1|features = [\"json\"]",
                 "18||libc|0.2|target = cfg(unix)",
+            ],
+        ),
+        (
+            &ComposerJson,
+            COMPOSER,
+            &[
+                "4||php|>=8.2|",
+                "5||psr/log|^1.1|",
+                "7|dev|phpunit/phpunit|~10.0.1|",
             ],
         ),
         (
@@ -95,6 +231,11 @@ fn reads_group_name_requirement_and_line() {
             ],
         ),
         (
+            &PackagesProps,
+            NUGET,
+            &["7||xunit.v3|4.0.4|", "8||NUnit|[5.0.0]|"],
+        ),
+        (
             &Pyproject,
             PY,
             &[
@@ -103,6 +244,16 @@ fn reads_group_name_requirement_and_line() {
                 "9|extra:web|flask|==3.0.0|",
                 "12|dev|pytest|==8.0.0|",
                 "12|dev|ruff|>=0.1|",
+            ],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            &[
+                "7||com.google.guava:guava|33.0.0-jre|",
+                "8||org.junit.jupiter:junit-jupiter-api|5.11.0|",
+                "9||org.jetbrains.kotlin:kotlin-stdlib|2.0.0|",
+                "10||org.slf4j:slf4j-api|2.0.0|classifier = \"x\"",
             ],
         ),
     ];
@@ -134,6 +285,7 @@ fn edits_change_only_the_named_package() {
                 text,
                 &New {
                     group,
+                    id: "uuid",
                     name,
                     requirement,
                 },
@@ -145,6 +297,189 @@ fn edits_change_only_the_named_package() {
         move |format: &dyn Format, text: &str| format.set_requirement(text, name, requirement)
     };
     let cases: Vec<EditCase> = vec![
+        (
+            &Cabal,
+            CABAL,
+            Box::new(add(NORMAL, "lens", "^>=5.3")),
+            vec![("    , text\n", "    , text\n    , lens ^>=5.3\n")],
+        ),
+        (
+            &Cabal,
+            CABAL,
+            Box::new(add(DEV, "lens", "^>=5.3")),
+            vec![("==2.*", "==2.*, lens ^>=5.3")],
+        ),
+        (
+            &Cabal,
+            CABAL,
+            Box::new(add(NORMAL, "aeson", "^>=2.3")),
+            vec![("^>=2.2", "^>=2.3")],
+        ),
+        (
+            &Cabal,
+            "library\n  build-depends:\n    base,\n    text -- why\n",
+            Box::new(add(NORMAL, "lens", ">=5")),
+            vec![("text -- why\n", "text, -- why\n    lens >=5\n")],
+        ),
+        (
+            &Cabal,
+            CABAL,
+            Box::new(remove("aeson")),
+            vec![("    , aeson ^>=2.2 -- json\n", "")],
+        ),
+        (
+            &Cabal,
+            CABAL,
+            Box::new(remove("base")),
+            vec![("base >=4 && <5\n    , ", ""), ("base, ", "")],
+        ),
+        (
+            &Cabal,
+            "library\n  build-depends:\n    base, -- why\n    text\n",
+            Box::new(remove("text")),
+            vec![("base, -- why\n    text\n", "base -- why\n")],
+        ),
+        (
+            &Cabal,
+            "library\n  build-depends: base\n  ghc-options: -Wall\n",
+            Box::new(remove("base")),
+            vec![("  build-depends: base\n", "")],
+        ),
+        (
+            &Cabal,
+            CABAL,
+            Box::new(set("text", ">=2")),
+            vec![(", text\n", ", text >=2\n")],
+        ),
+        (
+            &JuliaProject,
+            JULIA,
+            Box::new(add(NORMAL, "CSV", "0.10")),
+            vec![
+                ("[deps]\n", "[deps]\nCSV = \"uuid\"\n"),
+                ("[compat]\n", "[compat]\nCSV = \"0.10\"\n"),
+            ],
+        ),
+        (
+            &JuliaProject,
+            "name = \"Demo\"\n",
+            Box::new(add(NORMAL, "CSV", "0.10")),
+            vec![(
+                "Demo\"\n",
+                "Demo\"\n\n[deps]\nCSV = \"uuid\"\n\n[compat]\nCSV = \"0.10\"\n",
+            )],
+        ),
+        (
+            &JuliaProject,
+            JULIA,
+            Box::new(remove("JSON")),
+            vec![
+                ("JSON = \"682c06a0-de6a-54ab-a142-c8b1cf79cde6\"\n", ""),
+                ("JSON = \"0.21\" # data\n", ""),
+            ],
+        ),
+        (
+            &JuliaProject,
+            JULIA,
+            Box::new(set("JSON", "0.22")),
+            vec![("\"0.21\" # data", "\"0.22\" # data")],
+        ),
+        (
+            &Opam,
+            OPAM,
+            Box::new(add(NORMAL, "dune", ">= 3.0")),
+            vec![("< \"6\"}\n", "< \"6\"}\n  \"dune\" {>= \"3.0\"}\n")],
+        ),
+        (
+            &Opam,
+            OPAM,
+            Box::new(add(DEV, "dune", ">= 3.0")),
+            vec![(
+                "< \"6\"}\n",
+                "< \"6\"}\n  \"dune\" {with-test & >= \"3.0\"}\n",
+            )],
+        ),
+        (
+            &Opam,
+            "depends: [\"a\" \"b\" {= \"1\"}]\n",
+            Box::new(add(NORMAL, "c", ">= 3")),
+            vec![("\"1\"}]", "\"1\"} \"c\" {>= \"3\"}]")],
+        ),
+        (
+            &Opam,
+            "depends: [\"a\" \"b\" {= \"1\"}]\n",
+            Box::new(remove("a")),
+            vec![("\"a\" ", "")],
+        ),
+        (
+            &Opam,
+            "depends: \"a\"\n",
+            Box::new(remove("a")),
+            vec![("\"a\"", "[]")],
+        ),
+        (
+            &Opam,
+            "synopsis: \"a\"\n",
+            Box::new(add(NORMAL, "c", ">= 3")),
+            vec![("\"a\"\n", "\"a\"\ndepends: [\n  \"c\" {>= \"3\"}\n]\n")],
+        ),
+        (
+            &Opam,
+            OPAM,
+            Box::new(remove("fmt")),
+            vec![("  \"fmt\" {>= \"0.9\"} # print\n", "")],
+        ),
+        (
+            &Opam,
+            OPAM,
+            Box::new(set("alcotest", "= 1.8")),
+            vec![(">= \"1.7\"", "= \"1.8\"")],
+        ),
+        (
+            &Opam,
+            OPAM,
+            Box::new(set("ocaml", ">= 5")),
+            vec![("\"ocaml\"", "\"ocaml\" {>= \"5\"}")],
+        ),
+        (
+            &Pubspec,
+            PUB,
+            Box::new(add(NORMAL, "collection", "^1.19.0")),
+            vec![("# flags\n", "# flags\n  collection: ^1.19.0\n")],
+        ),
+        (
+            &Pubspec,
+            PUB,
+            Box::new(add(DEV, "test", "^1.26.0")),
+            vec![("\"1.25.0\"", "\"^1.26.0\"")],
+        ),
+        (
+            &Pubspec,
+            "name: demo\ndependencies:\n",
+            Box::new(add(NORMAL, "a", ">=1.0.0 <2.0.0")),
+            vec![("dependencies:\n", "dependencies:\n  a: '>=1.0.0 <2.0.0'\n")],
+        ),
+        (
+            &Pubspec,
+            "name: demo\n",
+            Box::new(add(DEV, "a", "^1.0.0")),
+            vec![("demo\n", "demo\n\ndev_dependencies:\n  a: ^1.0.0\n")],
+        ),
+        (
+            &Pubspec,
+            PUB,
+            Box::new(remove("http")),
+            vec![(
+                "  http:\n    hosted: https://pub.example.com\n    version: '>=1.0.0 <2.0.0'\n",
+                "",
+            )],
+        ),
+        (
+            &Pubspec,
+            PUB,
+            Box::new(set("http", "^1.2.0")),
+            vec![("'>=1.0.0 <2.0.0'", "'^1.2.0'")],
+        ),
         (
             &CargoToml,
             CARGO,
@@ -195,6 +530,18 @@ fn edits_change_only_the_named_package() {
                 ("version = \"1.0\"", "version = \"2.0\""),
                 ("serde = \"1.0\"", "serde = \"2.0\""),
             ],
+        ),
+        (
+            &ComposerJson,
+            COMPOSER,
+            Box::new(add(NORMAL, "acme/a", "^1.2.0")),
+            vec![("\"^1.1\"\n", "\"^1.1\",\n        \"acme/a\": \"^1.2.0\"\n")],
+        ),
+        (
+            &ComposerJson,
+            COMPOSER,
+            Box::new(remove("psr/log")),
+            vec![(",\n        \"psr/log\": \"^1.1\"", "")],
         ),
         (
             &GoMod,
@@ -269,6 +616,54 @@ fn edits_change_only_the_named_package() {
             vec![("\"^19.0.0\"", "\"20\""), ("\"19\"", "\"20\"")],
         ),
         (
+            &PackagesProps,
+            NUGET,
+            Box::new(add(NORMAL, "Moq", "4.20.72")),
+            vec![(
+                "\"[5.0.0]\" />",
+                "\"[5.0.0]\" />\n    <PackageVersion Include=\"Moq\" Version=\"4.20.72\" />",
+            )],
+        ),
+        (
+            &PackagesProps,
+            "<Project>\n</Project>\n",
+            Box::new(add(NORMAL, "Moq", "4.20.72")),
+            vec![(
+                "<Project>\n",
+                "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Moq\" Version=\"4.20.72\" />\n  </ItemGroup>\n",
+            )],
+        ),
+        (
+            &PackagesProps,
+            NUGET,
+            Box::new(add(NORMAL, "nunit", "5.1.0")),
+            vec![("[5.0.0]", "[5.1.0]")],
+        ),
+        (
+            &PackagesProps,
+            NUGET,
+            Box::new(set("xunit.v3", "4.1.0")),
+            vec![("4.0.4", "4.1.0")],
+        ),
+        (
+            &PackagesProps,
+            NUGET,
+            Box::new(remove("XUnit.v3")),
+            vec![(
+                "    <PackageVersion Include=\"xunit.v3\" Version=\"$(XunitVersion)\" />\n",
+                "",
+            )],
+        ),
+        (
+            &PackagesProps,
+            NUGET,
+            Box::new(remove("NUnit")),
+            vec![(
+                "<PackageVersion Include=\"NUnit\" Version=\"[5.0.0]\" />",
+                "",
+            )],
+        ),
+        (
             &Pyproject,
             PY,
             Box::new(add(NORMAL, "attrs", ">=25")),
@@ -319,6 +714,73 @@ fn edits_change_only_the_named_package() {
             Box::new(set("typing.extensions", ">=4.9")),
             vec![("[extra] >=4.0, <5 ;", "[extra]>=4.9 ;")],
         ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(add(NORMAL, "commons-io:commons-io", "2.22.0")),
+            vec![(
+                "[libraries]\n",
+                "[libraries]\ncommons-io = { module = \"commons-io:commons-io\", version = \"2.22.0\" }\n",
+            )],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(add(NORMAL, "a.b:Guava", "1")),
+            vec![(
+                "[libraries]\n",
+                "[libraries]\na-b-guava = { module = \"a.b:Guava\", version = \"1\" }\n",
+            )],
+        ),
+        (
+            &VersionCatalog,
+            "",
+            Box::new(add(NORMAL, "org.example:plugins", "1")),
+            vec![(
+                "",
+                "[libraries]\norg-example-plugins = { module = \"org.example:plugins\", version = \"1\" }\n",
+            )],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(add(NORMAL, "org.slf4j:slf4j-api", "2.1.0")),
+            vec![("2.0.0\", classifier", "2.1.0\", classifier")],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(set("com.google.guava:guava", "34.0.0-jre")),
+            vec![("33.0.0", "34.0.0")],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(set("org.junit.jupiter:junit-jupiter-api", "5.12.0")),
+            vec![("5.11.0", "5.12.0")],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(remove("org.junit.jupiter:junit-jupiter-api")),
+            vec![
+                ("junit = \"5.11.0\"\n", ""),
+                (
+                    "junit-api = { module = \"org.junit.jupiter:junit-jupiter-api\", version.ref = \"junit\" }\n",
+                    "",
+                ),
+                ("\"junit-api\", ", ""),
+            ],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(remove("org.jetbrains.kotlin:kotlin-stdlib")),
+            vec![(
+                "kotlin-stdlib = { group = \"org.jetbrains.kotlin\", name = \"kotlin-stdlib\", version.ref = \"kotlin\" }\n",
+                "",
+            )],
+        ),
     ];
     for (format, text, edit, changes) in cases {
         let expected = changes
@@ -353,18 +815,49 @@ fn an_absent_package_and_a_broken_manifest_are_errors() {
 fn what_a_format_cannot_hold_is_refused() {
     let new = New {
         group: "nope",
+        id: "",
         name: "a",
         requirement: "1",
     };
-    let cases: [(&str, Result<String, Error>); 6] = [
+    let cases: [(&str, Result<String, Error>); 20] = [
         (
             "use one of: dev, build, workspace",
             CargoToml.add(CARGO, &new),
+        ),
+        ("use one of: dev", Cabal.add(CABAL, &new)),
+        ("use one of: dev", ComposerJson.add(COMPOSER, &new)),
+        ("no dependency groups", JuliaProject.add(JULIA, &new)),
+        ("use one of: dev", Opam.add(OPAM, &new)),
+        ("use one of: dev", Pubspec.add(PUB, &new)),
+        (
+            "line 6: \"lwt\" has more than one version",
+            Opam.set_requirement(OPAM, "lwt", ">= 6"),
+        ),
+        (
+            "line 5: \"flutter\" has no version to change",
+            Pubspec.set_requirement(PUB, "flutter", "^1.0.0"),
+        ),
+        (
+            "line 1: the packages are in braces",
+            Pubspec.remove("dependencies: {a: ^1.0.0}\n", "a"),
         ),
         ("no dependency groups", GoMod.add(GO, &new)),
         (
             "use one of: dev, peer, optional",
             PackageJson.add(NPM, &new),
+        ),
+        ("no dependency groups", PackagesProps.add(NUGET, &new)),
+        (
+            "on line 9",
+            PackagesProps.add(
+                NUGET,
+                &New {
+                    group: NORMAL,
+                    id: "",
+                    name: "a\"b",
+                    requirement: "1.0.0",
+                },
+            ),
         ),
         (
             "inherits the workspace version",
@@ -382,9 +875,80 @@ fn what_a_format_cannot_hold_is_refused() {
             "requirement is not a string",
             PackageJson.set_requirement("{\"dependencies\": {\"a\": 1}}", "a", "1"),
         ),
+        ("no dependency groups", VersionCatalog.add(CATALOG, &new)),
+        (
+            "\"a\" is not group:artifact",
+            VersionCatalog.add(
+                CATALOG,
+                &New {
+                    group: NORMAL,
+                    ..new
+                },
+            ),
+        ),
+        (
+            "\"a:b\" has no single version to change",
+            VersionCatalog.set_requirement(
+                "[libraries]\nab = { module = \"a:b\", version.strictly = \"1\" }\n",
+                "a:b",
+                "2",
+            ),
+        ),
+        (
+            "\"a-b-guava\" already names another library",
+            VersionCatalog.add(
+                "[libraries]\nguava = \"x:guava:1\"\na_b_guava = \"x:y:1\"\n",
+                &New {
+                    group: NORMAL,
+                    id: "",
+                    name: "a.b:guava",
+                    requirement: "1",
+                },
+            ),
+        ),
     ];
     for (expected, result) in cases {
         let error = result.expect_err(expected).to_string();
         assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn a_new_version_keeps_the_operator() {
+    let cases: [(&dyn Format, &str, &str, Option<&str>); 22] = [
+        (&Cabal, "^>=2.2", "2.3.1", Some("^>=2.3.1")),
+        (&Cabal, "==2.2.*", "2.3.1", Some("==2.3.*")),
+        (
+            &Cabal,
+            ">=4.18 && <4.21",
+            "4.22.0.0",
+            Some(">=4.18 && <4.23"),
+        ),
+        (&Cabal, ">=4 && <5", "5", Some(">=4 && <6")),
+        (&Cabal, ">=4 && <=5", "5", None),
+        (&Cabal, "", "5", None),
+        (&JuliaProject, "", "1.2.3", Some("1.2.3")),
+        (&JuliaProject, "^1", "1.2.3", Some("1.2.3")),
+        (&JuliaProject, "~1", "1.2.3", Some("~1.2.3")),
+        (&JuliaProject, "=1", "1.2.3", Some("=1.2.3")),
+        (&JuliaProject, "1, 2", "1.2.3", None),
+        (&JuliaProject, ">1", "1.2.3", None),
+        (&Opam, ">= 1.7", "1.8", Some(">= 1.8")),
+        (&Opam, "= v0.16", "v0.17", Some("= v0.17")),
+        (&Opam, ">= 5 < 6", "7", None),
+        (&Opam, "", "7", None),
+        (&Pubspec, "^1.0.0", "2.0.0", Some("^2.0.0")),
+        (&Pubspec, "1.0.0", "2.0.0", Some("2.0.0")),
+        (&Pubspec, ">=1.0.0", "2.0.0", Some(">=2.0.0")),
+        (&Pubspec, ">=1.0.0 <3.0.0", "2.0.0", Some(">=2.0.0 <3.0.0")),
+        (&Pubspec, "any", "2.0.0", None),
+        (&Pubspec, "", "2.0.0", None),
+    ];
+    for (format, requirement, version, expected) in cases {
+        assert_eq!(
+            format.moved(requirement, version).as_deref(),
+            expected,
+            "{requirement}"
+        );
     }
 }

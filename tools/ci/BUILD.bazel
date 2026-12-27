@@ -1,6 +1,5 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "yaml_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "starlark_library", "toml_library", "yaml_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -86,6 +85,12 @@ E2E_ANALYSIS_DATA = [
     "//tools/testing/consumer:guard_placeholder",
 ]
 
+E2E_GAZELLE_DATA = ["@dx_gazelle//:gazelle"]
+
+E2E_GAZELLE_ENV = {
+    "DX_E2E_GAZELLE": "$(rlocationpath @dx_gazelle//:gazelle)",
+}
+
 E2E_CONSUMER_ENV = {
     "DX_E2E_JSON": "$(rlocationpath @dx_consumer_fixtures//:e2e.json)",
 }
@@ -98,17 +103,15 @@ E2E_RELEASE_TOOLS = [
     "quality_exec",
 ]
 
-E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + [
+E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + E2E_GAZELLE_DATA + [
     "//cli/cli:dx",
     "//cli/prebuilt:go_hub_targets",
     "//tools/testing/consumer:generated/linter_classes.json",
     "//tools/testing/consumer:generated/linters.json",
     "@dx_consumer_fixtures//:e2e.json",
-    "@dx_gazelle//:gazelle",
 ] + ["@dx_prebuilt//:" + tool for tool in E2E_RELEASE_TOOLS]
 
-E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | {
-    "DX_E2E_GAZELLE": "$(rlocationpath @dx_gazelle//:gazelle)",
+E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | E2E_GAZELLE_ENV | {
     "DX_E2E_RELEASE_TOOLS": " ".join([
         "{0}=$(rlocationpath @dx_prebuilt//:{0})".format(tool)
         for tool in E2E_RELEASE_TOOLS
@@ -141,12 +144,39 @@ nested_bazel_test(
     args = [
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
-        "tests::schemas_are_checked_without_a_setting",
-        "tests::a_failed_validation_keeps_the_findings_and_fails_the_lint",
     ] + select({
         "@platforms//os:windows": ["tests::a_windows_link_drops_the_build_directory"],
         "//conditions:default": [],
     }),
+    crate = ":e2e_consumer_test_crate",
+    data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
+    env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "e2e_phases_test",
+    size = "enormous",
+    args = [
+        "--exact",
+        "tests::schemas_are_checked_without_a_setting",
+        "tests::check_apply_settles_a_file_that_two_toml_tools_lay_out_differently",
+        "tests::a_failed_validation_keeps_the_findings_and_fails_the_lint",
+        "tests::an_edit_reruns_only_the_checks_of_the_file_and_of_its_dependents",
+    ],
+    crate = ":e2e_consumer_test_crate",
+    data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
+    env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "e2e_generate_test",
+    timeout = "long",
+    args = [
+        "--exact",
+        "tests::generate_with_a_gazelle_from_source_changes_no_kept_file",
+    ],
     crate = ":e2e_consumer_test_crate",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
@@ -235,7 +265,10 @@ genquery(
 rust_test(
     name = "release_archive_test",
     srcs = ["release_archive_test.rs"],
-    data = [":release_archive_targets"],
+    data = [
+        ":release_archive_targets",
+        "//:MODULE.bazel",
+    ],
     env = {"DX_RELEASE_ARCHIVE_TARGETS": "$(rlocationpath :release_archive_targets)"},
     deps = [
         "//deploy/private/release:dx_release_tools",
@@ -581,28 +614,16 @@ rust_test(
     data = [
         "tool_policy.json",
         "@dx_test_tags_sources//:files.json",
+        "@dx_test_tags_sources//:sources.json",
     ],
-    env = {"DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)"},
+    env = {
+        "DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
+    },
     deps = [
         "//core/modules:dx_platforms",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
-    ],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "foreign_repos.bzl",
-        "repos.bzl",
-        "repos_tests.bzl",
-        "test_tags_sources.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = [
-        "Cargo.toml",
-        "deny.toml",
     ],
 )
 
@@ -786,4 +807,23 @@ json_library(
 yaml_library(
     name = "yaml_sources",
     srcs = ["actionlint_fixtures/.github/workflows/reusable.yml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "foreign_repos.bzl",
+        "repos.bzl",
+        "repos_tests.bzl",
+        "test_tags_sources.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "Cargo.toml",
+        "deny.toml",
+    ],
 )

@@ -1,24 +1,17 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-# gazelle:exclude FormatDirty.hs
-# gazelle:exclude LintDirty.hs
-# gazelle:exclude TypecheckDirty.hs
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 haskell_library(
     name = "conformance",
     testonly = True,
     srcs = ["Greet.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
@@ -26,7 +19,7 @@ haskell_library(
     srcs = ["LintDirty.hs"],
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
@@ -34,7 +27,7 @@ haskell_library(
     srcs = ["FormatDirty.hs"],
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_library(
@@ -43,7 +36,7 @@ haskell_library(
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     warnings_as_errors = False,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    deps = ["//haskell/lib:base"],
 )
 
 haskell_binary(
@@ -54,7 +47,7 @@ haskell_binary(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":conformance",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 
@@ -65,7 +58,7 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":conformance",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 
@@ -76,7 +69,7 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":conformance",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 
@@ -156,9 +149,7 @@ dx_typecheck_error_test(
     target = ":typecheck_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

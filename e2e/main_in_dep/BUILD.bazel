@@ -1,4 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 cc_library(
     name = "main_lib",
@@ -9,4 +10,10 @@ cc_library(
 cc_binary(
     name = "main_in_dep",
     deps = [":main_lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

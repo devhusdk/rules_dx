@@ -1,7 +1,7 @@
 use super::fixtures::{
-    Fixture, Request, RequestDoc, Tool, Upstream, batch_args, batched_fixture, capture, check_argv,
-    delegated_request, edited, parsed, plan, plan_fixture, planned_from, request_flags, run,
-    scratch_path, stable, tool_request, tool_staged_args,
+    Fixture, Request, RequestDoc, Tool, Upstream, batch_args, batched_fixture, batched_request,
+    capture, check_argv, delegated_request, edited, parsed, plan, plan_fixture, planned_from,
+    request_flags, run, scratch_path, stable, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
 use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
@@ -388,6 +388,31 @@ fn the_planned_rubocop_crash_patterns_find_what_the_check_parser_finds() {
             String::from_utf8_lossy(sample)
         );
     }
+}
+
+#[test]
+fn a_fix_leaves_out_the_files_the_tool_only_checks() {
+    let planned = |check_only: &[&str]| {
+        let (_dir, root, request) =
+            batched_request(&TYPOS, "lint", &[("a.md", "the\n"), ("b.php", "the\n")]);
+        edited(&request, |doc| {
+            doc["stages"][0]["check_only"] = json!(check_only);
+        });
+        let fix = planned_from(&root, &request).1.stages.remove(0).fix;
+        fix.map(|found| {
+            found
+                .groups
+                .into_iter()
+                .map(|group| (group.command == found.command, group.files))
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(planned(&[]), Some(Vec::new()));
+    assert_eq!(
+        planned(&["b.php"]),
+        Some(vec![(true, vec!["a.md".to_owned()])])
+    );
+    assert_eq!(planned(&["a.md", "b.php"]), None);
 }
 
 #[test]

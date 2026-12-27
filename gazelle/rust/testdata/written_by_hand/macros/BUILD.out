@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_proc_macro")
+
+rust_proc_macro(
+    name = "quote",
+    srcs = ["quote.rs"],
+)
+
+rust_library(
+    name = "macros",
+    srcs = ["src/lib.rs"],
+    crate_root = "src/lib.rs",
+    proc_macro_deps = [":quote"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

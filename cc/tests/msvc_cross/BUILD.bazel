@@ -1,9 +1,8 @@
-load("@rules_cc//cc:defs.bzl", "cc_shared_library")
-load("//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
 load("//cc/tests:action_tests.bzl", "cc_msvc_arm64_action_tests")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing/conformance:defs.bzl", "dx_cross_case")
 
 package(default_testonly = True)
@@ -95,9 +94,8 @@ cc_msvc_arm64_action_tests(
     link_target = ":app_upstream",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

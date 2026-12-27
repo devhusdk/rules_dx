@@ -1,7 +1,6 @@
 use super::parse;
 use crate::ExtensionImports;
 use crate::GoModFile;
-use crate::GoPin;
 use crate::GoRepoName;
 use crate::LoadError;
 use crate::ModuleError;
@@ -170,8 +169,8 @@ cabal.lock(name = "hackage", lock = "//app:cabal.lock.json")
         ),
         (
             |file| pairs(file.julia_manifests(), |entry| (entry.name, entry.lockfile)),
-            r#"julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
-julia.from_manifest(name = "deps", lockfile = "//julia:Manifest.bazel.json")
+            r#"julia_pkg = use_extension("@rules_dx//julia:extensions.bzl", "julia_pkg")
+julia_pkg.from_manifest(name = "deps", lockfile = "//julia:Manifest.bazel.json")
 "#,
             &[("deps", "//julia:Manifest.bazel.json")],
         ),
@@ -351,7 +350,7 @@ fn uv_projects_follow_the_rules_py_extension() {
 #[test]
 fn uv_projects_follow_every_rules_dx_uv_extension() {
     let file = parse(
-        "q = use_extension(\"@rules_dx//python:extensions.bzl\", \"quality_uv\")\nq.project(hub_name = \"tools\", lock = \"//q:uv.lock\", pyproject = \"//q:pyproject.toml\")\ng = use_extension(\"//python:extensions.bzl\", \"grpc_uv\")\ng.project(hub_name = \"grpc\", lock = \"//g:uv.lock\", pyproject = \"//g:pyproject.toml\")\n",
+        "q = use_extension(\"@rules_dx//python/private:extensions.bzl\", \"quality_uv\")\nq.project(hub_name = \"tools\", lock = \"//q:uv.lock\", pyproject = \"//q:pyproject.toml\")\ng = use_extension(\"//python/private:extensions.bzl\", \"grpc_uv\")\ng.project(hub_name = \"grpc\", lock = \"//g:uv.lock\", pyproject = \"//g:pyproject.toml\")\n",
     );
     let hubs: Vec<&str> = file
         .uv_projects()
@@ -369,8 +368,8 @@ fn go_deps_files_follow_the_gazelle_and_rules_dx_extensions() {
 go_deps.from_file(go_mod = "//third_party/go:go.mod")
 go_deps.from_file(go_work = "//:go.work")
 "#,
-        r#"go = use_extension("@rules_dx//go:extensions.bzl", "go")
-go.from_file(go_mod = "//third_party/go:go.mod")
+        r#"go_deps = use_extension("@rules_dx//go:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//third_party/go:go.mod")
 "#,
     ] {
         assert_eq!(
@@ -415,19 +414,11 @@ fn go_deps_env_reads_set_and_inherited_names_and_refuses_computed_ones() {
 }
 
 #[test]
-fn packages_pinned_beside_a_lock_file_are_read_and_computed_ones_refused() {
+fn names_of_repositories_beside_a_lock_file_are_read_and_computed_ones_refused() {
     let go = "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n";
     let file = parse(&format!(
-        "{go}go_deps.module(path = \"a.com/b\", sum = \"h1:x=\", version = \"v1.0.0\")\ngo_deps.module_override(path = \"a.com/b\", repo_name = \"b\")\ngo_deps.module_override(path = \"a.com/c\")\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_import(name = \"left\", package = \"left-pad\", version = \"1.3.0\")\n"
+        "{go}go_deps.module_override(path = \"a.com/b\", repo_name = \"b\")\ngo_deps.module_override(path = \"a.com/c\")\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_import(name = \"left\", package = \"left-pad\", version = \"1.3.0\")\n"
     ));
-    assert_eq!(
-        file.go_deps_pins(),
-        Ok(vec![GoPin {
-            isolated: None,
-            path: "a.com/b",
-            version: "v1.0.0",
-        }])
-    );
     assert_eq!(
         file.go_deps_repo_names(),
         Ok(vec![GoRepoName {
@@ -438,13 +429,13 @@ fn packages_pinned_beside_a_lock_file_are_read_and_computed_ones_refused() {
     );
     assert_eq!(file.npm_imports(), Ok(vec!["left"]));
     let computed = parse(&format!(
-        "{go}go_deps.module(path = OWN, version = \"v1.0.0\")\n"
+        "{go}go_deps.module_override(path = OWN, repo_name = \"b\")\n"
     ));
     assert_eq!(
-        computed.go_deps_pins(),
+        computed.go_deps_repo_names(),
         Err(ModuleError::ComputedHub {
             line: 2,
-            tag: "go_deps.module",
+            tag: "go_deps.module_override",
         })
     );
 }
@@ -544,7 +535,7 @@ fn extension_imports_join_every_binding_file_and_spelling() {
 fn an_isolated_use_keeps_its_own_tags_and_repositories() {
     let go = |binding: &str, isolate: &str| {
         format!(
-            "{binding} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\"{isolate})\n{binding}.from_file(go_mod = \"//{binding}:go.mod\")\n{binding}.module(path = \"a.com/b\", version = \"v1.0.0\")\n{binding}.module_override(path = \"a.com/b\", repo_name = \"b\")\nuse_repo({binding}, {binding}_b = \"b\")\n"
+            "{binding} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\"{isolate})\n{binding}.from_file(go_mod = \"//{binding}:go.mod\")\n{binding}.module(path = \"a.com/b\", version = \"v1.0.0\")\n{binding}.module_override(path = \"a.com/b\", repo_name = \"b\")\nuse_repo({binding}, {binding}_b = \"b\")\n"
         )
     };
     let file = parse(&format!(
@@ -566,12 +557,7 @@ fn an_isolated_use_keeps_its_own_tags_and_repositories() {
             ("//svc:go.mod", uses[2]),
         ]
     );
-    let pins = file.go_deps_pins().expect("pins");
     let names = file.go_deps_repo_names().expect("names");
-    assert_eq!(
-        pins.iter().map(|pin| pin.isolated).collect::<Vec<_>>(),
-        uses
-    );
     assert_eq!(
         names.iter().map(|name| name.isolated).collect::<Vec<_>>(),
         uses

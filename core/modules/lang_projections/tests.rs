@@ -1,11 +1,11 @@
 use crate::aspects::{
-    EXPORTS_BEGIN, EXPORTS_END, LOADS_BEGIN, LOADS_END, SHARDS_BEGIN, SHARDS_END, TABLES_BEGIN,
-    TABLES_END, all_languages_bzl, aspect_names, load_lines, parse_loads, splice, table_symbols,
+    EXPORTS_BEGIN, EXPORTS_END, LOADS_BEGIN, LOADS_END, TABLES_BEGIN, TABLES_END,
+    all_languages_bzl, load_lines, parse_loads, splice, table_symbols,
 };
 use crate::platforms::{
     PLATFORMS_REFRESH, platform_keys_bzl, platform_table, platforms_bzl, platforms_rs,
 };
-use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
+use crate::quality::quality_members_bzl;
 use crate::registries::{
     LOCK_FILES_BEGIN, LOCK_FILES_END, REFRESH, ecosystems_languages_json, families_languages_json,
     lock_registry_bzl, lock_registry_entries, lock_registry_json, typos_config_toml,
@@ -31,10 +31,7 @@ fn sample() -> BTreeMap<String, Value> {
             "lockfiles": ["uv.lock"],
             "pins": ["pins.json"],
             "rule_files": ["@rules_py//py/private:py_library.bzl"],
-            "quality": {
-                "bzl": "py/private/quality:py.bzl",
-                "aspects": {"format": ["real_py_format_aspect"], "lint": ["real_py_lint_aspect"]},
-            },
+            "quality": {"bzl": "py/private/quality:py.bzl"},
             "docs": {"bzl": "py/private/docs:docs.bzl", "aspects": ["real_py_docs_aspect"]},
             "commands": {"python_interpreter": "@rules_dx//py:python"},
             "setup": {"hubs": [
@@ -48,7 +45,7 @@ fn sample() -> BTreeMap<String, Value> {
 }
 
 fn no_core() -> Value {
-    serde_json::json!({"attr_aspects": {}, "carriers": [], "languages_without_defs": [], "inert": {"kinds": [], "rule_files": []}, "quality": [], "docs": []})
+    serde_json::json!({"attr_aspects": {}, "inert": {"kinds": [], "rule_files": []}, "quality": [], "docs": []})
 }
 
 fn without(mut value: Value, keys: &[&str]) -> Value {
@@ -81,25 +78,16 @@ fn json_decodes(text: &str) -> (String, BTreeMap<String, Value>) {
 }
 
 #[test]
-fn quality_members_name_each_family_with_its_bzl_and_capabilities() {
-    let core = serde_json::json!({"quality": [
-        {"bzl": "core/quality:families/core.bzl", "family": "core",
-         "aspects": {"format": ["real_format_aspect"], "lint": ["real_lint_aspect"]}},
-        {"bzl": "core/quality:families/core.bzl", "family": "toml"},
-        {"bzl": "core/quality:families/core.bzl",
-         "aspects": {"typecheck": ["real_x_typecheck_aspect"]}},
-    ], "docs": [], "attr_aspects": {"bundle": ["aspect_hints"], "follows_crate": ["crate"]},
-        "carriers": ["//core/x:rule.bzl"], "languages_without_defs": ["py"], "inert": {"kinds": ["filegroup"], "rule_files": ["@bazel_lib//lib:transitions.bzl"]}});
+fn quality_members_list_the_followed_attributes_and_the_inert_rules() {
+    let core = serde_json::json!({
+        "attr_aspects": {"bundle": ["aspect_hints"], "follows_crate": ["crate"]},
+        "inert": {"kinds": ["filegroup"], "rule_files": ["@bazel_lib//lib:transitions.bzl"]},
+    });
     assert_eq!(
-        quality_members_bzl(&sample(), &core).unwrap(),
+        quality_members_bzl(&core).unwrap(),
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
              visibility([\"//core/...\"])\n\n\
-             QUALITY_MEMBERS = {{\n    \
-             \"core\": {{\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]}},\n    \
-             \"py\": {{\"bzl\": \"@rules_dx//py/private/quality:py.bzl\", \"capabilities\": [\"format\", \"lint\"]}},\n    \
-             \"toml\": {{\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]}},\n\
-             }}\n\n\
              QUALITY_ATTR_ASPECTS = {{\n    \
              \"bundle\": [\"aspect_hints\"],\n    \
              \"follows_crate\": [\"crate\"],\n\
@@ -111,111 +99,8 @@ fn quality_members_name_each_family_with_its_bzl_and_capabilities() {
              \"rule_files\": [\n        \
              \"@bazel_lib//lib:transitions.bzl\",\n    \
              ],\n\
-             }}\n\n\
-             QUALITY_CARRIERS = [\n    \
-             \"//bare/private:defs.bzl\",\n    \
-             \"//core/x:rule.bzl\",\n\
-             ]\n"
+             }}\n"
         )
-    );
-}
-
-#[test]
-fn a_language_without_defs_must_have_a_manifest() {
-    let mut core = no_core();
-    core["languages_without_defs"] = serde_json::json!(["gone"]);
-    assert_eq!(
-        quality_members_bzl(&sample(), &core).unwrap_err(),
-        "core_aspects languages_without_defs: no lang.json names gone"
-    );
-}
-
-#[test]
-fn a_core_tool_row_is_a_member_of_its_own() {
-    let core = serde_json::json!({"quality": [
-        {"bzl": "core/quality:families/core.bzl", "family": "core",
-         "aspects": {"lint": ["real_lint_aspect"]}},
-        {"bzl": "core/quality:families/core.bzl", "tools": ["biome"],
-         "aspects": {"format": ["real_biome_format_aspect"], "lint": ["real_biome_lint_aspect"]}},
-    ], "docs": []});
-    let bzl = "@rules_dx//core/quality:families/core.bzl".to_owned();
-    let caps = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
-    assert_eq!(
-        quality_rows(&BTreeMap::new(), &core).unwrap(),
-        [
-            QualityMember {
-                id: "core".to_owned(),
-                bzl: bzl.clone(),
-                member: "MEMBER".to_owned(),
-                capabilities: caps(&["lint"]),
-            },
-            QualityMember {
-                id: "biome".to_owned(),
-                bzl,
-                member: "BIOME_MEMBER".to_owned(),
-                capabilities: caps(&["format", "lint"]),
-            },
-        ]
-    );
-}
-
-#[test]
-fn quality_members_list_a_family_override_beside_the_language_name() {
-    let mut manifests = BTreeMap::new();
-    let _unused = manifests.insert(
-        "qt".to_owned(),
-        serde_json::json!({"name": "qt", "quality": {
-            "bzl": "cc/private/quality:cc.bzl", "family": "qml",
-            "aspects": {"lint": ["real_cc_lint_aspect"]}}}),
-    );
-    assert_eq!(
-        quality_members_bzl(&manifests, &no_core()).unwrap(),
-        format!(
-            "\"\"\"{REFRESH}\"\"\"\n\n\
-             visibility([\"//core/...\"])\n\n\
-             QUALITY_MEMBERS = {{\n    \
-             \"qml\": {{\"bzl\": \"@rules_dx//cc/private/quality:cc.bzl\", \"capabilities\": [\"lint\"]}},\n    \
-             \"qt\": {{\"bzl\": \"@rules_dx//cc/private/quality:cc.bzl\", \"capabilities\": [\"lint\"]}},\n\
-             }}\n\n\
-             QUALITY_ATTR_ASPECTS = {{\n}}\n\n\
-             QUALITY_INERT = {{\n    \"kinds\": [\n    ],\n    \"rule_files\": [\n    ],\n}}\n\n\
-             QUALITY_CARRIERS = [\n    \"//qt/private:defs.bzl\",\n]\n"
-        )
-    );
-}
-
-#[test]
-fn quality_members_count_only_shard_aspects_as_capabilities() {
-    let mut manifests = BTreeMap::new();
-    let _unused = manifests.insert(
-        "sdk".to_owned(),
-        serde_json::json!({"name": "sdk", "quality": {
-            "bzl": "sdk/private/quality:sdk.bzl",
-            "aspects": {"lint": ["sdk_aspect", "real_sdk_lint_aspect"], "typecheck": ["sdk_aspect"]}}}),
-    );
-    assert_eq!(
-        quality_members_bzl(&manifests, &no_core()).unwrap(),
-        format!(
-            "\"\"\"{REFRESH}\"\"\"\n\n\
-             visibility([\"//core/...\"])\n\n\
-             QUALITY_MEMBERS = {{\n    \
-             \"sdk\": {{\"bzl\": \"@rules_dx//sdk/private/quality:sdk.bzl\", \"capabilities\": [\"lint\"]}},\n\
-             }}\n\n\
-             QUALITY_ATTR_ASPECTS = {{\n}}\n\n\
-             QUALITY_INERT = {{\n    \"kinds\": [\n    ],\n    \"rule_files\": [\n    ],\n}}\n\n\
-             QUALITY_CARRIERS = [\n    \"//sdk/private:defs.bzl\",\n]\n"
-        )
-    );
-}
-
-#[test]
-fn quality_members_reject_a_family_in_two_bzl_files() {
-    let core = serde_json::json!({"quality": [
-        {"bzl": "core/quality:families/a.bzl", "family": "py"},
-    ], "docs": []});
-    assert_eq!(
-        quality_members_bzl(&sample(), &core).unwrap_err(),
-        "quality family py names both @rules_dx//py/private/quality:py.bzl and @rules_dx//core/quality:families/a.bzl"
     );
 }
 
@@ -300,10 +185,10 @@ fn languages_tables_keep_only_languages_with_entries() {
 fn all_languages_bzl_rewrites_only_the_generated_blocks() {
     let current = format!(
         "\"\"\"Hand header.\"\"\"\n\n{LOADS_BEGIN}\
-         load(\"//gone/private/quality:gone.bzl\", _GONE_MEMBER = \"MEMBER\", _real_gone_lint_aspect = \"real_gone_lint_aspect\")\n\
-         load(\"//py/private/quality:py.bzl\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_stale_aspect = \"real_py_stale_aspect\")\n\
+         load(\"//gone/private/quality:gone.bzl\", _GONE_MEMBER = \"MEMBER\", _real_gone_docs_aspect = \"real_gone_docs_aspect\")\n\
+         load(\"//py/private/quality:py.bzl\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
          load(\"//core/quality:real_core.bzl\", _real_skip = \"real_skip\", \"real_config\")\n\
-         {LOADS_END}\nkeep = 1\n\n{EXPORTS_BEGIN}{EXPORTS_END}\n{TABLES_BEGIN}{TABLES_END}\n{SHARDS_BEGIN}{SHARDS_END}"
+         {LOADS_END}\nkeep = 1\n\n{EXPORTS_BEGIN}{EXPORTS_END}\n{TABLES_BEGIN}{TABLES_END}"
     );
     assert_eq!(
         all_languages_bzl(&sample(), &no_core(), &current).unwrap(),
@@ -311,92 +196,15 @@ fn all_languages_bzl_rewrites_only_the_generated_blocks() {
             "\"\"\"Hand header.\"\"\"\n\n{LOADS_BEGIN}\
              load(\"//core/quality:real_core.bzl\", \"real_config\", _real_skip = \"real_skip\")\n\
              load(\"//py/private/docs:docs.bzl\", _real_py_docs_aspect = \"real_py_docs_aspect\")\n\
-             load(\"//py/private/quality:py.bzl\", _PY_MEMBER = \"MEMBER\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
+             load(\"//py/private/quality:py.bzl\", _PY_MEMBER = \"MEMBER\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
              {LOADS_END}\nkeep = 1\n\n{EXPORTS_BEGIN}\
-             real_py_docs_aspect = _real_py_docs_aspect\n\n\
-             real_py_format_aspect = _real_py_format_aspect\n\n\
-             real_py_lint_aspect = _real_py_lint_aspect\n\
+             real_py_docs_aspect = _real_py_docs_aspect\n\
              {EXPORTS_END}\n{TABLES_BEGIN}\
              FAMILY_MEMBERS = {{\n    \
              \"@rules_dx//py/private/quality:py.bzl\": _PY_MEMBER,\n\
              }}\n\
-             {TABLES_END}\n{SHARDS_BEGIN}\
-             _SHARD_ASPECTS = {{\n    \
-             \"real_py_format\": _real_py_format_aspect,\n    \
-             \"real_py_lint\": _real_py_lint_aspect,\n\
-             }}\n\
-             {SHARDS_END}"
+             {TABLES_END}"
         )
-    );
-}
-
-#[test]
-fn helper_aspects_get_no_shard_and_no_conformance_subject() {
-    let mut manifests = BTreeMap::new();
-    let _unused = manifests.insert(
-        "sdk".to_owned(),
-        serde_json::json!({
-            "name": "sdk",
-            "quality": {
-                "bzl": "sdk/private/quality:sdk.bzl",
-                "file_extensions": [],
-                "licenses": ["sdk-eula"],
-                "aspects": {"lint": ["sdk_aspect"], "typecheck": ["sdk_aspect"]}
-            }
-        }),
-    );
-    let current = format!(
-        "{LOADS_BEGIN}{LOADS_END}{EXPORTS_BEGIN}{EXPORTS_END}{TABLES_BEGIN}{TABLES_END}{SHARDS_BEGIN}{SHARDS_END}"
-    );
-    assert_eq!(
-        all_languages_bzl(&manifests, &no_core(), &current).unwrap(),
-        format!(
-            "{LOADS_BEGIN}\
-             load(\"//sdk/private/quality:sdk.bzl\", _SDK_MEMBER = \"MEMBER\", _sdk_aspect = \"sdk_aspect\")\n\
-             {LOADS_END}{EXPORTS_BEGIN}\
-             sdk_aspect = _sdk_aspect\n\
-             {EXPORTS_END}{TABLES_BEGIN}\
-             FAMILY_MEMBERS = {{\n    \
-             \"@rules_dx//sdk/private/quality:sdk.bzl\": _SDK_MEMBER,\n\
-             }}\n\
-             {TABLES_END}{SHARDS_BEGIN}\
-             _SHARD_ASPECTS = {{\n}}\n\
-             {SHARDS_END}"
-        )
-    );
-    assert_eq!(
-        conformance_quality_bzl(&manifests).unwrap(),
-        format!(
-            "\"\"\"{REFRESH}\"\"\"\n\n\
-             load(\"//core/testing:config_subject.bzl\", \"config_subject_rule\")\n\n\
-             visibility([\"//...\"])\n\n\
-             QUALITY_SUBJECTS = {{\n}}\n"
-        )
-    );
-}
-
-#[test]
-fn aspect_names_read_a_list_or_groups_and_reject_other_shapes() {
-    assert_eq!(aspect_names(&Value::Null).unwrap(), Vec::<String>::new());
-    assert_eq!(
-        aspect_names(&serde_json::json!(["a", "b"])).unwrap(),
-        ["a", "b"]
-    );
-    assert_eq!(
-        aspect_names(&serde_json::json!({"format": ["a"], "lint": ["b"]})).unwrap(),
-        ["a", "b"]
-    );
-    assert_eq!(
-        aspect_names(&serde_json::json!("real_x_lint")).unwrap_err(),
-        "aspects is \"real_x_lint\", not a list of aspect names or an object of lists"
-    );
-    assert_eq!(
-        aspect_names(&serde_json::json!({"lint": "real_x_lint"})).unwrap_err(),
-        "aspects.lint is not a list of aspect names"
-    );
-    assert_eq!(
-        aspect_names(&serde_json::json!([1])).unwrap_err(),
-        "aspect is not a string"
     );
 }
 
@@ -404,39 +212,29 @@ fn aspect_names_read_a_list_or_groups_and_reject_other_shapes() {
 fn core_rows_join_the_generated_blocks() {
     let core = serde_json::json!({
         "quality": [
-            {"bzl": "core/quality:families/core.bzl", "aspects": {"lint": ["real_lint_aspect"]}},
+            {"bzl": "core/quality:families/core.bzl"},
         ],
         "docs": [{"bzl": "tools/docs:aspect.bzl", "aspects": ["real_docs_aspect"]}],
     });
-    let current = format!(
-        "{LOADS_BEGIN}{LOADS_END}{EXPORTS_BEGIN}{EXPORTS_END}{TABLES_BEGIN}{TABLES_END}{SHARDS_BEGIN}{SHARDS_END}"
-    );
+    let current =
+        format!("{LOADS_BEGIN}{LOADS_END}{EXPORTS_BEGIN}{EXPORTS_END}{TABLES_BEGIN}{TABLES_END}");
     assert_eq!(
         all_languages_bzl(&sample(), &core, &current).unwrap(),
         format!(
             "{LOADS_BEGIN}\
-             load(\"//core/quality:families/core.bzl\", _CORE_MEMBER = \"MEMBER\", _real_lint_aspect = \"real_lint_aspect\")\n\
+             load(\"//core/quality:families/core.bzl\", _CORE_MEMBER = \"MEMBER\")\n\
              load(\"//py/private/docs:docs.bzl\", _real_py_docs_aspect = \"real_py_docs_aspect\")\n\
-             load(\"//py/private/quality:py.bzl\", _PY_MEMBER = \"MEMBER\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
+             load(\"//py/private/quality:py.bzl\", _PY_MEMBER = \"MEMBER\")\n\
              load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")\n\
              {LOADS_END}{EXPORTS_BEGIN}\
-             real_lint_aspect = _real_lint_aspect\n\n\
              real_py_docs_aspect = _real_py_docs_aspect\n\n\
-             real_py_format_aspect = _real_py_format_aspect\n\n\
-             real_py_lint_aspect = _real_py_lint_aspect\n\n\
              real_docs_aspect = _real_docs_aspect\n\
              {EXPORTS_END}{TABLES_BEGIN}\
              FAMILY_MEMBERS = {{\n    \
              \"@rules_dx//core/quality:families/core.bzl\": _CORE_MEMBER,\n    \
              \"@rules_dx//py/private/quality:py.bzl\": _PY_MEMBER,\n\
              }}\n\
-             {TABLES_END}{SHARDS_BEGIN}\
-             _SHARD_ASPECTS = {{\n    \
-             \"real_lint\": _real_lint_aspect,\n    \
-             \"real_py_format\": _real_py_format_aspect,\n    \
-             \"real_py_lint\": _real_py_lint_aspect,\n\
-             }}\n\
-             {SHARDS_END}"
+             {TABLES_END}"
         )
     );
     let families = families_languages_json(&sample(), &core).unwrap();
@@ -484,36 +282,16 @@ fn splice_fails_without_markers() {
 }
 
 #[test]
-fn conformance_quality_bzl_lists_format_and_lint_subjects() {
-    assert_eq!(
-        conformance_quality_bzl(&sample()).unwrap(),
-        format!(
-            "\"\"\"{REFRESH}\"\"\"\n\n\
-             load(\"//core/testing:config_subject.bzl\", \"config_subject_rule\")\n\
-             load(\"//py/private/quality:py.bzl\", \"real_py_format_aspect\", \"real_py_lint_aspect\")\n\n\
-             visibility([\"//...\"])\n\n\
-             py_format_subject = config_subject_rule([real_py_format_aspect])\n\n\
-             py_lint_subject = config_subject_rule([real_py_lint_aspect])\n\n\
-             QUALITY_SUBJECTS = {{\n    \
-             \"py\": {{\n        \
-             \"format\": py_format_subject,\n        \
-             \"lint\": py_lint_subject,\n    \
-             }},\n\
-             }}\n"
-        )
-    );
-}
-
-#[test]
 fn parse_rejects_unknown_kinds() {
     let args: Vec<OsString> = ["nope=x"].map(OsString::from).to_vec();
     assert_eq!(
         parse(&args).unwrap_err(),
         "nope=x: expected <kind>=<path>, kind one of all_languages.bzl, all_languages_src, \
-         conformance_quality.bzl, core_aspects, ecosystems_languages.json, \
+         core_aspects, ecosystems_languages.json, \
          families_languages.json, languages_json, lock_files_json, lock_registry.bzl, \
          lock_registry.json, quality_members.bzl, platform_keys.bzl, platforms.bzl, \
-         platforms.rs, platforms_json, typos_config.toml, typos_config_src or \
+         platforms.rs, platforms_json, toolchain_files.bzl, typos_config.toml, \
+         typos_config_src or \
          toolchains/<lang>"
     );
     let twice: Vec<OsString> = ["platforms.bzl=a", "platforms.bzl=b"]

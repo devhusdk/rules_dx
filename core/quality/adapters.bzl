@@ -11,6 +11,21 @@ REAL_ADAPTERS = {tool.id: tool.adapters for tool in TOOLS}
 
 REAL_CLASS_TO_FAMILY = CLASS_TO_FAMILY
 
+def check_only_classes(tools):
+    """Maps each tool to the classes it checks and never fixes, per capability."""
+    found = {}
+    for tool in tools:
+        for capability in tool.adapters:
+            classes = []
+            for record in tool.support:
+                if record["capability"] == capability and record["fix"] == "check_only":
+                    classes.extend(record["classes"])
+            if classes:
+                found.setdefault(tool.id, {})[capability] = classes
+    return found
+
+CHECK_ONLY_CLASSES = check_only_classes(TOOLS)
+
 UNSAFE_FIX_TOOLS = [tool.id for tool in TOOLS if tool.unsafe_fixes]
 
 def family_tools(adapters, class_to_family):
@@ -38,9 +53,6 @@ def uncovered_tools(capability, families, runs):
     ]
 
 NOT_APPLICABLE = {
-    "lint": {
-        "cue": "cue vet is the only CUE analysis and it is already the typecheck capability; the pinned cue binary has no separate linter",
-    },
     "format": {
         "asciidoc": "markup; no maintained AsciiDoc formatter exists, asciidoctor only lints and converts",
         "capnp": "schema IDL; no maintained .capnp formatter exists, capnp only validates",

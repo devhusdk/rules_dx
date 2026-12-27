@@ -1,32 +1,11 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
-# gazelle:exclude Hello.test.js
-# gazelle:exclude helper.js
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
-
-vue_library(
-    name = "hello_lib",
-    testonly = True,
-    srcs = [
-        "HelloGreeting.vue",
-        "OptionsGreeting.vue",
-        "StaticGreeting.vue",
-        "TypedGreeting.vue",
-    ],
-    deps = [
-        ":helper_lib",
-        "//:node_modules/vue",
-    ],
-)
+package(default_testonly = True)
 
 javascript_library(
-    name = "helper_lib",
+    name = "helper",
     srcs = ["helper.js"],
 )
 
@@ -38,23 +17,16 @@ vue_test(
         ":OptionsGreeting.vue",
         ":StaticGreeting.vue",
         ":TypedGreeting.vue",
-        ":helper_lib",
+        ":helper",
     ],
     node_modules = "//:node_modules",
     package_json = "//:package_json",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 vue_library(
     name = "HelloGreeting",
     srcs = ["HelloGreeting.vue"],
-    deps = [":helper_lib"],
+    deps = [":helper"],
 )
 
 vue_library(
@@ -72,4 +44,9 @@ vue_library(
     name = "TypedGreeting",
     srcs = ["TypedGreeting.vue"],
     deps = ["//:node_modules/vue"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

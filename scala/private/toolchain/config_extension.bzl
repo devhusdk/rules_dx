@@ -132,7 +132,7 @@ _toolchain = tag_class(
     doc = "Chooses the Scala versions; only the root module's tag counts.",
     attrs = {
         "scala_version": attr.string(default = SCALA_VERSION, doc = "The default Scala version."),
-        "scala_versions": attr.string_list(doc = "More Scala versions that targets select with `@rules_scala_config//:scala_version`."),
+        "scala_versions": attr.string_list(doc = "More Scala versions that targets select with `scala_version`."),
     },
 )
 

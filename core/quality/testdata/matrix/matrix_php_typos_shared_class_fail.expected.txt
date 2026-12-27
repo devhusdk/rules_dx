@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_php_typos_shared_class_fail
+capability LINT
+stages 1
+stage typos classes=php sources=matrix/ReceiveTest.php,matrix/typos_uses_class.php
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING typos - matrix/ReceiveTest.php 12 12 fixable=false
+initial WARNING typos - matrix/typos_uses_class.php 18 18 fixable=false
+terminal 2
+terminal WARNING typos - matrix/ReceiveTest.php 12 12 fixable=false
+terminal WARNING typos - matrix/typos_uses_class.php 18 18 fixable=false
+replacements 0

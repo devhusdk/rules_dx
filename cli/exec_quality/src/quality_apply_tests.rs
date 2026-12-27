@@ -1,8 +1,8 @@
 use super::apply_collected_changes;
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::{
-    FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_STALE_SOURCE,
-    REASON_WRITE_FAILED,
+    FileChange, REASON_BREAKS_BUILD, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS,
+    REASON_STALE_SOURCE, REASON_WRITE_FAILED,
 };
 use dx_exec_quality_testing::failing_writes;
 use std::fs;
@@ -251,4 +251,24 @@ fn invalid_edits_rejected_without_write() {
         outcome.not_applied,
         vec![("src/a.rs".to_owned(), REASON_INVALID_EDITS)]
     );
+}
+
+#[test]
+fn put_back_restores_what_dx_wrote_and_leaves_newer_text() {
+    let files: [(&str, &[u8]); 2] = [("src/a.rs", b"BAD\n"), ("src/b.rs", b"BAD\n")];
+    let workspace = write_workspace("apply-put-back", &files);
+    let changes = files.map(|(path, original)| full_replace(path, original, "GOOD\n"));
+    let fs = &dx_atomic_fs::write_atomic;
+    let mut outcome = apply_collected_changes(fs, workspace.path(), true, true, &changes);
+    assert!(outcome.wrote());
+    fs::write(workspace.path().join("src/b.rs"), "NEWER\n").expect("edit");
+    assert!(!outcome.put_back(fs, workspace.path(), &changes, REASON_BREAKS_BUILD));
+    let read = |path: &str| fs::read_to_string(workspace.path().join(path)).expect("read back");
+    assert_eq!(read("src/a.rs"), "BAD\n");
+    assert_eq!(read("src/b.rs"), "NEWER\n");
+    assert_eq!(
+        outcome.not_applied,
+        [("src/a.rs".to_owned(), REASON_BREAKS_BUILD)]
+    );
+    assert_eq!(outcome.kept, ["src/b.rs"]);
 }

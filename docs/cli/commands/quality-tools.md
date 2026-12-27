@@ -19,7 +19,7 @@ dx config override taplo
 
 This writes `.taplo.toml` in the workspace root. Edit it and run `dx lint` again.
 
-Not every tool runs by default. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the defaults of each language. To pick others, see [Choose tools](quality.md#choose-tools).
+Every tool runs by default for each language it supports, except the few that [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists with the reason. To pick others, see [Choose tools](quality.md#choose-tools).
 
 ## Change a rule
 
@@ -112,8 +112,9 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ### C, C++, CUDA and Objective-C
 
-- `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. To turn one on, set `typecheck = ["clang_syntax"]` for `cc` or `typecheck = ["nvcc_syntax"]` for `cuda` in a [`dx.tools` tag](config.md#dxtools). `nvcc_syntax` still compiles the device code, so it is slow.
-- For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them.
+- `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. `nvcc_syntax` still compiles the device code, so it is slow. To turn one off, set `typecheck = []` for `cc` or `cuda` in a [`dx.tools` tag](config.md#dxtools).
+- `nvcc_syntax` skips a `cuda_library` with only headers. It checks them through the sources that include them.
+- For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them. A library with only `.inc`, `.inl`, `.ipp` or `.tcc` files is skipped with a note, because those files need not parse on their own.
 - `clang_tidy` drops warnings in headers from external repos and in generated headers. A compile error there still fails.
 - `clang_tidy` fails on a compiler flag it can't model and names the flag.
 
@@ -246,8 +247,9 @@ The lint check of `dart` also fails on these comments:
 
 ### Shell
 
-- `shellcheck` follows `source` lines and reports its findings as warnings.
+- `shellcheck` follows `source` lines into the scripts of `srcs` and `deps`, and reports its findings as warnings.
 - `shfmt` indents with two spaces. To simplify code too, set `simplify = true` in your own config. It then writes `"\$PATH"` as `'$PATH'`, which `shellcheck` reports as `SC2016`.
+- Put the key of an associative array in quotes, as in `${given["a-b"]}`. `shfmt` reads an unquoted `a-b` as a subtraction and would write `a - b`, which is another key. `dx format` reports such a key and leaves the file as it is. For an indexed array that the file does not declare, write `${list[i - 1]}` with the spaces. With `minify = true` in your own config, write `${list[i-1]}` without them.
 
 ### Erlang
 
@@ -266,9 +268,19 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `remark`         | Format MDX                                                          |        |
 | `djlint`         | Format and lint HTML templates                                      |        |
 
+### MDX
+
+When your own ESLint config has no entry for `.mdx` files, `eslint` does not check them. Each gets an `info` finding, `not-checked`, that does not fail the run. To check them, add the config of `eslint-plugin-mdx` to yours:
+
+```js
+import * as mdx from "eslint-plugin-mdx";
+
+export default [mdx.flat];
+```
+
 ### GraphQL
 
-`graphql_eslint` runs in the lint check by default. The shipped config names no schema, so it runs only the rules that need none, such as naming and duplicate fields. A file with type definitions gets the schema rules, and any other file gets the operation rules.
+`graphql_eslint` runs in the lint and typecheck checks. The shipped config names no schema, so the lint check runs only the rules that need none, such as naming and duplicate fields. A file with type definitions gets the schema rules, and any other file gets the operation rules.
 
 To check queries against your schema, name it in a `graphql_eslint` config, with a path from the workspace root:
 
@@ -276,56 +288,56 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 { "schema": "api/schema.graphql" }
 ```
 
-[Bind the config](#change-a-rule) with a `dx_tool_config` that lists the schema in `data`. The rules that need a schema then run too. The typecheck of `graphql_eslint` is off by default because it always needs a schema.
+[Bind the config](#change-a-rule) with a `dx_tool_config` that lists the schema in `data`. The rules that need a schema then run too. The typecheck of `graphql_eslint` checks the schema and your queries against it. Without a schema it checks nothing, and each file gets an `info` finding, `not-checked`, that does not fail the run.
 
 ## Config, data and build files
 
-| Tool                         | Checks                                                                                                                                                           | Not on                            |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `tombi`                      | Format and lint TOML                                                                                                                                             |                                   |
-| `schema_check`               | [Check JSON, YAML and TOML against the schema a file names](#json-yaml-and-toml-schemas)                                                                         |                                   |
-| `taplo`                      | Format and lint TOML                                                                                                                                             |                                   |
-| `yamlfmt`                    | Format YAML, Ansible, Kubernetes manifests, GitHub workflows                                                                                                     |                                   |
-| `yamllint`                   | Lint YAML                                                                                                                                                        |                                   |
-| `xml_check`                  | Check XML is well-formed                                                                                                                                         |                                   |
-| `prettier`                   | Format XML, Dockerfiles, Gherkin, PHP, Markdown, Avro, CloudFormation, Helm charts, API specs                                                                    |                                   |
-| `sqlfluff`                   | Format and lint SQL                                                                                                                                              |                                   |
-| `buildifier`                 | Format and lint Starlark                                                                                                                                         |                                   |
-| `cmakelint`, `gersemi`       | Lint and format CMake                                                                                                                                            |                                   |
-| `checkmake`, `mbake`         | Lint and format Make                                                                                                                                             |                                   |
-| `docstrfmt`                  | Format reStructuredText                                                                                                                                          |                                   |
-| `asciidoctor`                | Lint the structure of AsciiDoc                                                                                                                                   |                                   |
-| `hadolint`                   | Lint Dockerfiles                                                                                                                                                 |                                   |
-| `actionlint`                 | Lint GitHub workflows                                                                                                                                            |                                   |
-| `zizmor`                     | Lint GitHub workflows                                                                                                                                            |                                   |
-| `ansible_lint`               | Lint Ansible                                                                                                                                                     | `windows_x86_64`, `windows_arm64` |
-| `kubeconform`                | Validate Kubernetes manifests                                                                                                                                    |                                   |
-| `helm`                       | Lint Helm charts and validate rendered manifests                                                                                                                 |                                   |
-| `terraform`                  | Format and typecheck Terraform                                                                                                                                   |                                   |
-| `tflint`                     | Lint Terraform                                                                                                                                                   |                                   |
-| `bicep`                      | Format and lint Bicep                                                                                                                                            |                                   |
-| `cfn_lint`                   | Lint CloudFormation                                                                                                                                              |                                   |
-| `trivy_config`               | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep for misconfigurations                                                             |                                   |
-| `trivy_image_config`         | Lint the config of an `oci_image_from_binary` image                                                                                                              |                                   |
-| `container_structure_test`   | Typecheck an `oci_image_from_binary` image against its `structure_tests`, without a container runtime                                                            |                                   |
-| `nixfmt`                     | Format Nix                                                                                                                                                       | `windows_x86_64`, `windows_arm64` |
-| `deadnix`                    | Lint Nix                                                                                                                                                         | `windows_arm64`                   |
-| `opa`                        | Format and typecheck Rego                                                                                                                                        |                                   |
-| `regal`                      | Lint Rego                                                                                                                                                        |                                   |
-| `cue`                        | Format and typecheck CUE                                                                                                                                         |                                   |
-| `pkl`                        | Format and typecheck Pkl                                                                                                                                         |                                   |
-| `pkl_lsp`                    | Lint Pkl                                                                                                                                                         |                                   |
-| `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet                                                                                                                                          |                                   |
-| `redocly`                    | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel`                                                                             |                                   |
-| `gplint`                     | Lint Gherkin                                                                                                                                                     |                                   |
-| `notebook_outputs`           | Lint Jupyter notebooks for stored outputs                                                                                                                        |                                   |
-| `ast_grep`                   | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. On by default for some languages. See [Block lint suppressions](../../ast-grep.md) |                                   |
-| `keep_sorted`                | Lint `keep-sorted` blocks in text                                                                                                                                |                                   |
-| `typos`                      | Spell check source, docs and text, file names included                                                                                                           |                                   |
+| Tool                         | Checks                                                                                                                         | Not on                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| `tombi`                      | Format and lint TOML                                                                                                           |                                   |
+| `schema_check`               | [Check JSON, YAML and TOML against the schema a file names](#json-yaml-and-toml-schemas)                                       |                                   |
+| `taplo`                      | Format and lint TOML                                                                                                           |                                   |
+| `yamlfmt`                    | Format YAML, Ansible, Kubernetes manifests, GitHub workflows                                                                   |                                   |
+| `yamllint`                   | Lint YAML                                                                                                                      |                                   |
+| `xml_check`                  | Check XML is well-formed                                                                                                       |                                   |
+| `prettier`                   | Format XML, Dockerfiles, Gherkin, PHP, Markdown, Avro, CloudFormation, Helm charts, API specs                                  |                                   |
+| `sqlfluff`                   | Format and lint SQL                                                                                                            |                                   |
+| `buildifier`                 | Format and lint Starlark                                                                                                       |                                   |
+| `cmakelint`, `gersemi`       | Lint and format CMake                                                                                                          |                                   |
+| `checkmake`, `mbake`         | Lint and format Make                                                                                                           |                                   |
+| `docstrfmt`                  | Format reStructuredText                                                                                                        |                                   |
+| `asciidoctor`                | Lint the structure of AsciiDoc                                                                                                 |                                   |
+| `hadolint`                   | Lint Dockerfiles                                                                                                               |                                   |
+| `actionlint`                 | Lint GitHub workflows                                                                                                          |                                   |
+| `zizmor`                     | Lint GitHub workflows                                                                                                          |                                   |
+| `ansible_lint`               | Lint Ansible                                                                                                                   |                                   |
+| `kubeconform`                | Validate Kubernetes manifests                                                                                                  |                                   |
+| `helm`                       | Lint Helm charts and validate rendered manifests                                                                               |                                   |
+| `terraform`                  | Format and typecheck Terraform                                                                                                 |                                   |
+| `tflint`                     | Lint Terraform                                                                                                                 |                                   |
+| `bicep`                      | Format and lint Bicep                                                                                                          |                                   |
+| `cfn_lint`                   | Lint CloudFormation                                                                                                            |                                   |
+| `trivy_config`               | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep for misconfigurations                           |                                   |
+| `trivy_image_config`         | Lint the config of an `oci_image` or `oci_image_from_binary` image                                                             |                                   |
+| `container_structure_test`   | Typecheck an `oci_image` or `oci_image_from_binary` image against its `structure_tests`, without a container runtime           |                                   |
+| `nixfmt`                     | Format Nix                                                                                                                     | `windows_x86_64`, `windows_arm64` |
+| `deadnix`                    | Lint Nix                                                                                                                       | `windows_arm64`                   |
+| `opa`                        | Format and typecheck Rego                                                                                                      |                                   |
+| `regal`                      | Lint Rego                                                                                                                      |                                   |
+| `cue`                        | Format and typecheck CUE                                                                                                       |                                   |
+| `pkl`                        | Format and typecheck Pkl                                                                                                       |                                   |
+| `pkl_lsp`                    | Lint Pkl                                                                                                                       |                                   |
+| `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet                                                                                                        |                                   |
+| `redocly`                    | Lint OpenAPI and AsyncAPI.                                                                                                     |                                   |
+| `gplint`                     | Lint Gherkin                                                                                                                   |                                   |
+| `notebook_outputs`           | Lint Jupyter notebooks for stored outputs                                                                                      |                                   |
+| `ast_grep`                   | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. See [Block lint suppressions](../../ast-grep.md) |                                   |
+| `keep_sorted`                | Lint `keep-sorted` blocks in text                                                                                              |                                   |
+| `typos`                      | Spell check source, config, docs and text, file names included                                                                 |                                   |
 
 ### Spelling
 
-`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes text but does not rename files.
+`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes the spelling in Markdown, reStructuredText, AsciiDoc and `.txt` files. In all other files, and in file names, a misspelled word can be a name that another file uses, so `typos` only reports it.
 
 ### JSON, YAML and TOML schemas
 
@@ -341,7 +353,7 @@ Files under the `templates/` directory of a Helm chart are not checked, because 
 
 A file that names a schema by a web address gets a warning, because dx downloads no schema.
 
-The schema is a file of your repo, named by its path relative to the file. `dx generate --apply` lists both in one library target when they are in the same package:
+The schema is a file of your repo, named by its path relative to the file. `dx generate --apply` lists both in one library target:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
@@ -366,6 +378,8 @@ yaml_library(
 ```
 
 `ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.json` and `*.jsonc` files in their `srcs`.
+
+When the schema is in another package, `dx generate` adds a public `filegroup` named `schema_linked_files` to that package and lists it in `schemas`, such as `//config:schema_linked_files`.
 
 `dx generate` lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
 
@@ -413,6 +427,20 @@ Manifests and rendered charts are checked against schemas once the target names 
 `trivy_config` and `terraform` typecheck follow local modules only. A `module` whose `source` is not a plain `./` or `../` path to files of the target gets a `dx/terraform-module-source` error, and the tools skip its directory. Copy the module into your repo and point `source` at it.
 
 A problem in a file of a dependency shows up on one of your files and names the other file.
+
+`terraform` typecheck reads only the `providers` of the target. [`dx generate`](generate.md#files-that-are-only-checked) adds those that `terraform.lock.json` has. In these cases it checks nothing and gives an `info` finding, `not-checked`, that does not fail the run:
+
+- A provider is missing from `providers`.
+- `terraform.lock.json` has no archive of a provider for your platform.
+- The module takes a provider configuration from its caller, with `configuration_aliases`. The typecheck of the caller covers it.
+
+### Pkl
+
+`dx typecheck` evaluates each module. A module that names another one in `import`, `amends` or `extends` needs the target of that module in `deps`. [`dx generate`](generate.md#files-that-are-only-checked) adds it.
+
+- In a module that amends another one, each property needs a value.
+- Any other module can leave a typed property without a value, for the modules that amend it. The properties with a value are checked. A value you forgot in such a module gets no finding.
+- A module that imports or reads `https://`, `package://` or `@dependency/` gets an `info` finding, `not-checked`, because dx evaluates without the network. It does not fail the run.
 
 ## Schema languages
 
@@ -468,4 +496,29 @@ flatbuffers_conform_test(
 
 `vale` reads AsciiDoc only in an `asciidoc_library` and reStructuredText only in an `rst_library`. In any other target `dx lint` prints which files it skipped.
 
-In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO`, placeholders and filler words.
+`lychee` never uses the network in `dx lint` and `dx check`: it checks links to files in the repository and leaves out links to other sites. The file a page links to must be in `srcs` or `links` of the same target. [`dx generate`](generate.md#files-that-are-only-checked) fills `links`.
+
+A link in any page but Markdown that starts with `/`, such as `/img/logo.svg`, is relative to the root of the site. Name that folder in the library that lists the page, as a path from the workspace root:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "html_library")
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+    links = ["img/logo.svg"],
+    site_root = "docs/site",
+)
+```
+
+`dx generate` keeps the `site_root` you write. You can also set `root_dir = "docs/site"` in `lychee.toml`, for every page that uses this config. Without either, `dx lint` prints an `info` finding, `no-site-root`, for each such link. It does not fail the run. In Markdown such a link is relative to the workspace root, unless the `markdown_library` sets `site_root`.
+
+`lychee` skips a page that a JavaScript rule lists, such as the `html` of a `javascript_web_app`, because these rules have no `links`. `dx lint` prints which pages it skipped.
+
+In reStructuredText and AsciiDoc, `lychee` checks links, images and included files. A link to `install.html` or `install` is also right when `install.rst` or `install.adoc` exists. If you set `fallback_extensions` in `lychee.toml`, your list is used instead. `lychee` does not check:
+
+- links that depend on a tool: Sphinx roles and `toctree` entries, and AsciiDoc links with an attribute such as `{url}`
+- `#` fragments
+- in an AsciiDoc file without a document title, or in an Antora `pages` or `partials` folder: relative links other than `include`
+
+In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It can also report filler words such as `leverage`: add `Dx.Filler = YES` below `[*]` in `.vale.ini`.

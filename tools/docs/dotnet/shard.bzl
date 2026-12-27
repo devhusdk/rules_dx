@@ -1,4 +1,4 @@
-"""Shared C# and F# API shard action, used by the doc shard rules and the docs aspect."""
+"""Shared C# and F# API shard action, used by the docs aspect and its declared-inputs test."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "DotnetTargetingPackInfo")
@@ -100,18 +100,9 @@ def _context_json(info, language, refs_file):
         "srcs": sorted([src.path for src in info.srcs]),
     }
 
-def dotnet_docs_problem(info, language):
-    """Returns why a library cannot get a shard in the given language, or None."""
-    label = {"csharp": "C#", "fsharp": "F#"}[language]
-    if info.language != language:
-        return "{}_doc_shard needs a {}_library".format(language, language)
-    if language == "fsharp" and not info.xml_docs:
-        return "fsharp_doc_shard reads the XML documentation file; set generate_documentation_file = True"
-    if not info.srcs:
-        return "the library has no {} sources".format(label)
-    if info.ref_count != 1:
-        return "a doc shard needs exactly one reference assembly"
-    return None
+def dotnet_docs_supported(info):
+    """Whether a library has the sources, reference assembly and XML documentation its API reference is read from."""
+    return bool(info.srcs) and info.ref_count == 1 and (info.language != "fsharp" or info.xml_docs != None)
 
 def dotnet_shard_action(ctx, info, package, stem, driver, extract):
     """Declares the actions that turn one library into a DocIr shard."""

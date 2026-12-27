@@ -7,7 +7,6 @@ _PUBLIC_NAMES = [
     "extensions.bzl",
     "grpc.bzl",
     "proto.bzl",
-    "repositories.bzl",
     "wasm_bindgen.bzl",
 ]
 

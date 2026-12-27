@@ -1,18 +1,9 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/quality:native_config.bzl", "dx_tool_config")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 
-# gazelle:exclude GreeterTest.scala
-# gazelle:exclude Scala2.scala
-# gazelle:exclude Scala3.scala
-# gazelle:exclude Shared.scala
-# gazelle:exclude Source3.scala
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 [
     scala_test(
@@ -45,11 +36,7 @@ package(
         name = "syntax" + version_suffix(version),
         srcs = ["Scala3.scala"],
         scala_version = version,
-        tags = [
-            "issue-20551",
-            "manual",
-            "no-lint",
-        ],
+        tags = ["manual"],
     )
     for version in SCALA_RELEASES
     if version.startswith("3.")
@@ -60,11 +47,7 @@ scala_library(
     srcs = ["Source3.scala"],
     scala_version = "2.13.18",
     scalacopts = ["-Xsource:3"],
-    tags = [
-        "issue-20551",
-        "manual",
-        "no-lint",
-    ],
+    tags = ["manual"],
 )
 
 [
@@ -86,11 +69,7 @@ scala_library(
     srcs = ["Scala3.scala"],
     aspect_hints = [":braces_config"],
     scala_version = [version for version in SCALA_RELEASES if version.startswith("3.")][-1],
-    tags = [
-        "issue-20551",
-        "manual",
-        "no-lint",
-    ],
+    tags = ["manual"],
 )
 
 [
@@ -105,16 +84,7 @@ scala_library(
     ]
 ]
 
-real_source_target(
-    name = "sources",
-    testonly = True,
-    scala_srcs = ["Scala2.scala"],
-    tags = ["manual"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

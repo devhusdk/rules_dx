@@ -15,3 +15,6 @@ path = "qt_test.rs"
 [[test]]
 name = "needs_test"
 path = "needs_test.rs"
+
+[dev-dependencies]
+serde_json = "1"

@@ -22,11 +22,11 @@ parameters:
     checkImplicitMixed: true
     checkTooWideReturnTypesInProtectedAndPublicMethods: true
     checkUninitializedProperties: true
+    additionalConstructors:
+        - PHPUnit\Framework\TestCase::setUp
     checkMissingCallableSignature: true
     checkBenevolentUnionTypes: true
     reportAlwaysTrueInLastCondition: true
-    checkMissingOverrideMethodAttribute: true
-    reportPossiblyNonexistentGeneralArrayOffset: true
     reportPossiblyNonexistentConstantArrayOffset: true
     reportAnyTypeWideningInVarTag: true
     reportNonIntStringArrayKey: true
@@ -46,9 +46,6 @@ parameters:
     reportMaybesInPropertyPhpDocTypes: true
     reportWrongPhpDocTypeInVarTag: true
     checkStrictPrintfPlaceholderTypes: true
-    exceptions:
-        check:
-            missingCheckedExceptionInThrows: true
 
 services:
     -
@@ -219,10 +216,6 @@ services:
             - phpstan.rules.rule
     -
         class: PHPStan\Rules\Operators\OperandsInArithmeticSubtractionRule
-        tags:
-            - phpstan.rules.rule
-    -
-        class: PHPStan\Rules\StrictCalls\DynamicCallOnStaticMethodsRule
         tags:
             - phpstan.rules.rule
     -

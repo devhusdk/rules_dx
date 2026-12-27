@@ -8,6 +8,7 @@ load("//lua/private:lua.bzl", "write_entry", _core_lua_binary = "lua_binary", _c
 load("//lua/private:providers.bzl", "LUA_COVERAGE_MODULE", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
 load("//lua/private:source_specs.bzl", "LUA_SOURCE_SPECS")
 load("//lua/private/quality:checks.bzl", "LUA_CHECKS")
+load("//tools/docs/lua:aspect.bzl", "LUA_DOCS_ATTRS", "lua_library_docs")
 
 visibility(["//lua", "//lua/tests"])
 
@@ -38,6 +39,7 @@ _lua_library_forward = dx_library_forward_rule(
         provides = [LuaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(LuaInfo, "LuaInfo")],
         upstream_providers = [[LuaInfo]],
+        extra_attrs = LUA_DOCS_ATTRS,
         runtime = "mandatory",
     ),
 )
@@ -69,7 +71,7 @@ _lua_forward_test = dx_executable_forward_rule(
 
 def lua_library(name, srcs = None, visibility = None, **kwargs):
     """Lua modules other Lua targets can require."""
-    dx_wrap(name, _core_lua_library, _lua_library_forward, srcs or [], checks = LUA_CHECKS, visibility = visibility, **kwargs)
+    dx_wrap(name, _core_lua_library, _lua_library_forward, srcs or [], checks = LUA_CHECKS, outputs = {"docs": lua_library_docs}, visibility = visibility, **kwargs)
 
 def lua_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """A Lua program that bazel run starts through the shared launcher. main is name.lua, else the single src."""

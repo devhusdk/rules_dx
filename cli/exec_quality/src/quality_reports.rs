@@ -283,7 +283,7 @@ mod tests {
             quiet: BTreeSet::new(),
             skip_notes: BTreeMap::new(),
             skipped: Vec::new(),
-            unrecognized: BTreeMap::new(),
+            unfit: Vec::new(),
         }
     }
 

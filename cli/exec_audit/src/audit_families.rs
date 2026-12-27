@@ -112,6 +112,8 @@ pub(crate) const fn audit_family_of(command: Command) -> Option<dx_audit::AuditF
         | Command::Check
         | Command::Clean
         | Command::Lock
+        | Command::Add
+        | Command::Remove
         | Command::Update
         | Command::Sync
         | Command::Init

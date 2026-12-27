@@ -1,7 +1,5 @@
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "platform_settings")
-# gazelle:ignore
-
 load("//core/quality:tool_defs.bzl", "QUALITY_CRATES_UNSUPPORTED")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -11,6 +9,7 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "BUILD.bazel",
     "Cargo.lock",
+    "Cargo.toml",
 ])
 
 alias(
@@ -138,6 +137,11 @@ alias(
 ]
 
 module_srcs(name = "module_srcs")
+
+exports_files(
+    ["src/lib.rs"],
+    visibility = ["//rust/tests/crate_carriers:__pkg__"],
+)
 
 starlark_library(
     name = "starlark_files",

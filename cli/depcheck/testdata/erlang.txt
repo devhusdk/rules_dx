@@ -41,18 +41,19 @@
     }
   ]
 }
--- erlang/mixed/rebar.config --
-{erl_opts, [debug_info]}.
-{deps, [
-    jsx,
-    {cowlib, "2.12.1"},
-    {hackney, {git, "https://github.com/benoitc/hackney.git", {tag, "1.20.1"}}}
-]}.
--- erlang/mixed/src/mixed.erl --
--module(mixed).
--include_lib("cowlib/include/cow_inets.hrl").
--export([start/0]).
+-- erlang/mixed/mix.exs --
+defmodule Mixed.MixProject do
+  use Mix.Project
 
-start() ->
-    ranch:start_listener(mixed, ranch_tcp, #{}, mixed_protocol, []),
-    jsx:encode(#{}).
+  def project do
+    [app: :mixed, version: "0.1.0", language: :erlang, deps: deps()]
+  end
+
+  defp deps do
+    [
+      {:jsx, "~> 3.1"},
+      {:cowlib, "2.12.1"},
+      {:hackney, git: "https://github.com/benoitc/hackney.git", tag: "1.20.1"}
+    ]
+  end
+end

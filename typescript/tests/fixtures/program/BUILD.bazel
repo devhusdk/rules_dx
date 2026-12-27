@@ -1,10 +1,7 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 genrule(
     name = "printed",
@@ -27,13 +24,6 @@ typescript_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
@@ -50,4 +40,9 @@ typescript_library(
     name = "greet",
     srcs = ["greet.ts"],
     tsconfig = ":tsconfig",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

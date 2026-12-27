@@ -62,7 +62,7 @@ const FIX_SPECS: &[FixSpec] = &[
     FixSpec::optional("djlint", commands::djlint_format_fix)
         .accept(&[0i32, 1i32])
         .format_only(),
-    FixSpec::required("docstrfmt", commands::docstrfmt_fix),
+    FixSpec::required("docstrfmt", commands::docstrfmt_fix).accept(&[0i32, 1i32]),
     FixSpec::plain("erlfmt", commands::erlfmt_fix).quiet_stderr(),
     FixSpec::custom("eslint", |fix| {
         let CheckInput {
@@ -358,7 +358,13 @@ fn biome(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
     let mut invocation = if fix.formats() {
         commands::biome_format_fix(&tool.binary, refs, &config_dir)
     } else {
-        commands::biome_lint_fix(&tool.binary, refs, &config_dir, fix.unsafe_fixes)
+        commands::biome_lint_fix(
+            &tool.binary,
+            refs,
+            &config_dir,
+            &tool.args,
+            fix.unsafe_fixes,
+        )
     };
     invocation.cwd_rel = RealBackend::cwd_rel("biome", tool.config_rel.as_deref());
     Ok(invocation)
@@ -405,6 +411,7 @@ fn scalafix(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
     let classpath = super::staging::scalafix_classpath(check.staged, check.scratch_root).classpath;
     let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
     let context = commands::ScalafixContext {
+        args: &check.tool.args,
         config,
         sourceroot: check.scratch_root,
         classpath: &jars,

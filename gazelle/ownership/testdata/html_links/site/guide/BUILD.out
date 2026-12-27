@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "html_library", "starlark_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+    links = [
+        "//site:markdown_linked_files",
+        "poster.txt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["index.html"],
+    visibility = ["//visibility:public"],
+)

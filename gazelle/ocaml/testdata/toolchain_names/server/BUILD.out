@@ -5,14 +5,14 @@ ocaml_module(
     name = "written",
     src = "written.ml",
     visibility = ["//visibility:public"],
-    deps = ["@dx_ocaml_toolchains//:threads"],
+    deps = ["@rules_dx//ocaml:threads"],
 )
 
 ocaml_module(
     name = "server",
     src = "server.ml",
     visibility = ["//visibility:public"],
-    deps = ["@dx_ocaml_toolchains//:threads"],
+    deps = ["@rules_dx//ocaml:threads"],
 )
 
 starlark_library(

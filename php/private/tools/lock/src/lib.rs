@@ -184,6 +184,7 @@ impl<'download> Php<'download> {
             kind: "zip".to_owned(),
             platform: String::new(),
             sha256: dx_digest::sha256_hex(&bytes),
+            sha512: String::new(),
             strip_prefix: dx_archive::top_dir(&names).unwrap_or_default().to_owned(),
             urls: vec![url.to_owned()],
         };
@@ -574,10 +575,7 @@ impl Resolver for Php<'_> {
             to_php_json(&state).as_bytes(),
         )
         .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 
     #[inline]

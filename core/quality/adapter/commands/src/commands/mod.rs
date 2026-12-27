@@ -54,6 +54,7 @@ pub struct Invocation {
 
 #[derive(Debug)]
 pub struct ScalafixContext<'a> {
+    pub args: &'a [String],
     pub classpath: &'a [&'a Path],
     pub config: &'a Path,
     pub sourceroot: &'a Path,

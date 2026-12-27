@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const eslint = path.join(here, "../private/quality/bin/eslint.mjs");
+const eslintRules = path.join(here, "../private/quality/bin/eslint_rules.mjs");
 const biome = path.resolve(process.env.BIOME);
 const shipped = path.join(here, "shipped_eslint");
 const config = path.join(shipped, "config.mjs");
@@ -38,16 +38,20 @@ const run = (command, args, cwd) => {
 	return result.stdout;
 };
 
+const SCRIPTS = ["a.js", "a.jsx", "a.ts", "a.tsx"];
+const BLOCKS = ["a.mdx/1.js", "a.mdx/1.jsx", "a.mdx/1.ts", "a.mdx/1.tsx"];
+const effective = JSON.parse(
+	run(
+		process.execPath,
+		[eslintRules, config, ...SCRIPTS, ...BLOCKS],
+		scratch(),
+	),
+);
+
 const rulesOn = (files) =>
 	new Set(
 		files.flatMap((file) => {
-			const { rules } = JSON.parse(
-				run(
-					process.execPath,
-					[eslint, "-c", config, "--print-config", file],
-					scratch(),
-				),
-			);
+			const rules = effective[file];
 			return Object.keys(rules).filter((rule) => rules[rule][0] !== 0);
 		}),
 	);
@@ -86,13 +90,8 @@ const counterparts = (rules) => {
 	);
 };
 
-const scripts = rulesOn(["a.js", "a.jsx", "a.ts", "a.tsx"]);
-const blocks = rulesOn([
-	"a.mdx/1.js",
-	"a.mdx/1.jsx",
-	"a.mdx/1.ts",
-	"a.mdx/1.tsx",
-]);
+const scripts = rulesOn(SCRIPTS);
+const blocks = rulesOn(BLOCKS);
 const mapped = counterparts(new Set([...scripts, ...blocks]));
 const biomeOn = new Set(
 	namesOn(JSON.parse(fs.readFileSync(biomeConfig, "utf8")).linter.rules),

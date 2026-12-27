@@ -35,6 +35,7 @@ func (q *noticeQueue[T]) take(compare func(a, b T) int) []T {
 type BuildNotice struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
+	Fix     Fix    `json:"fix,omitzero"`
 }
 
 func compareBuildNotices(a, b BuildNotice) int {
@@ -53,6 +54,16 @@ func TakeSkippedFiles() []BuildNotice { return skippedSources.take(compareBuildN
 
 func NoticeSkippedFile(file, cause string) {
 	skippedSources.add(BuildNotice{Path: file, Message: file + " " + cause})
+}
+
+func NoticeUnplacedImports(entries []GenerationError) bool {
+	if slices.ContainsFunc(entries, func(e GenerationError) bool { return !e.IsUnplacedImport() }) {
+		return false
+	}
+	for _, e := range entries {
+		noticeUnplaced(e)
+	}
+	return true
 }
 
 func NoticeMissingDep(file *rule.File, r *rule.Rule, dep, cause string) {

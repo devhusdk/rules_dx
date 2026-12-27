@@ -1,7 +1,5 @@
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "Cargo.lock",
     "Cargo.toml",

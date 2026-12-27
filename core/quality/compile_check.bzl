@@ -1,11 +1,11 @@
 """Replays the compile actions of a Fortran, D, Haskell, OCaml, Swift or Zig target in a check-only form."""
 
 load("//core:resources.bzl", "dx_syntax_resources")
-load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "included_reason", "runs", "stage", "without", "without_attributes")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
-load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 
 visibility(["//core/...", "//d/...", "//fortran/...", "//haskell/...", "//ocaml/...", "//swift/...", "//zig/..."])
 
@@ -13,6 +13,8 @@ CompileCheckInfo = provider(
     doc = "Check-only replays of the compile actions of one target.",
     fields = {
         "diagnostics": "list of File: compiler stderr, one per replayed compile action.",
+        "hidden_modules": "list of string: the modules of a Haskell library that no other target can import; empty for other targets.",
+        "main_function": "string: the entry point of a Haskell binary or test; empty for other targets.",
         "scratch": "list of File: the directory each replayed Haskell action wrote its .hie files to; empty for other tools.",
         "skipped": "string: why nothing was replayed and what to change, empty when something was.",
         "sources": "list of string: the first source path (execroot relative) per replayed action.",
@@ -280,8 +282,6 @@ _SPECS = {
 
 COMPILE_CHECK_TOOLS = sorted({spec.tool: True for spec in _SPECS.values()}.keys())
 
-COMPILE_CHECK_MNEMONICS = _SPECS.keys()
-
 _LINKED_FORTRAN_KINDS = ["cc_binary", "cc_test"]
 
 def _forwarded(info):
@@ -296,7 +296,7 @@ def _compile_check_impl(target, ctx):
     ppx = getattr(attrs, "ppx", None)
     if ppx != None and any([_SPECS[a.mnemonic].tool == "ocaml" for a in actions]):
         reason = "the check cannot run the ppx rewriter %s; move code that does not need it to a module without ppx" % str(ppx.label).replace("@@//", "//")
-        return [CompileCheckInfo(diagnostics = [], scratch = [], skipped = reason, sources = [], statuses = [], tool = "ocaml")]
+        return [CompileCheckInfo(diagnostics = [], hidden_modules = [], main_function = "", scratch = [], skipped = reason, sources = [], statuses = [], tool = "ocaml")]
     if len(actions) == 0:
         upstream = None
         if hasattr(attrs, "checked_upstream"):
@@ -368,7 +368,16 @@ def _compile_check_impl(target, ctx):
         diagnostics.append(log)
         statuses.append(status)
         sources.append(source)
-    return _forwarded(CompileCheckInfo(diagnostics = diagnostics, skipped = "", sources = sources, scratch = scratch_dirs, statuses = statuses, tool = tool))
+    return _forwarded(CompileCheckInfo(
+        diagnostics = diagnostics,
+        hidden_modules = getattr(attrs, "hidden_modules", []),
+        main_function = getattr(attrs, "main_function", ""),
+        skipped = "",
+        sources = sources,
+        scratch = scratch_dirs,
+        statuses = statuses,
+        tool = tool,
+    ))
 
 def _compile_check_edges(ctx):
     """Follows deps only from the cc_binary or cc_test that links a fortran_binary or fortran_test library."""
@@ -376,7 +385,7 @@ def _compile_check_edges(ctx):
         return ["upstream", "deps"]
     return ["checked_upstream", "upstream"]
 
-_cc_admits = quality_helper_admits("cc")
+_cc_admits = language_helper_admits("cc")
 
 def _admits(ctx):
     return real_in_main_repo(ctx) and _cc_admits(ctx)
@@ -391,21 +400,26 @@ compile_check_aspect = aspect(
     },
 )
 
-def compile_check_hook(tool, unchecked = LISTED_ONLY):
-    """Returns the context hook that hands the replay logs of the tool to the runner; unchecked is the reason a target without a replay gives."""
+def compile_check_hook(tool, unchecked = LISTED_ONLY, included = None):
+    """Returns the context hook that hands the replay logs of the tool to the runner; unchecked is the reason a target without a replay gives, included the attribute whose files the replay reads but does not compile."""
 
-    def _hook(target, _ctx, resolved, _capability, _what, _shared):
+    def _hook(target, ctx, resolved, _capability, _what, _shared):
+        notes = []
+        if included != None:
+            resolved, notes = without_attributes(ctx.rule.files, resolved, tool, [included], ["srcs"], included_reason(included))
+            if not runs(resolved, tool):
+                return real_context(resolved = resolved, notes = notes)
         if CompileCheckInfo not in target or target[CompileCheckInfo].tool != tool:
-            return without(resolved, tool, unchecked)
+            return without(resolved, tool, unchecked, notes)
         info = target[CompileCheckInfo]
         if info.skipped:
-            return without(resolved, tool, info.skipped)
+            return without(resolved, tool, info.skipped, notes)
         tool_files = []
         inputs = []
         for i in range(len(info.diagnostics)):
             inputs.append(info.diagnostics[i])
             stem = info.diagnostics[i].basename.rpartition(".")[0]
             stage(tool_files, inputs, "dx-compile-check/" + stem + "/exit", info.statuses[i])
-        return real_context(upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
+        return real_context(resolved = resolved, notes = notes, upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
 
     return _hook

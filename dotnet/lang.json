@@ -4,8 +4,8 @@
 	"title": ".NET",
 	"family": "core",
 	"ecosystems": ["nuget"],
-	"manifests": ["paket.dependencies"],
-	"lockfiles": ["paket.lock"],
+	"manifests": ["Directory.Packages.props"],
+	"lockfiles": ["nuget.lock.json"],
 	"tools": [],
 	"platforms": [
 		"linux_arm64",
@@ -45,7 +45,6 @@
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
 		"classes": [],
-		"file_extensions": [],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": []
 	}
 }

@@ -1,24 +1,10 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-package(default_visibility = ["//:__subpackages__"])
 
 toolchain_type(
     name = "toolchain_type",
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-        "repositories.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 exports_files([
@@ -27,7 +13,6 @@ exports_files([
     "extensions.bzl",
     "lang.json",
     "pins.json",
-    "repositories.bzl",
 ])
 
 module_srcs(
@@ -42,5 +27,23 @@ module_srcs(
 
 json_library(
     name = "json_files",
-    srcs = ["pins.json"],
+    srcs = [
+        "lang.json",
+        "pins.json",
+    ],
+    schemas = ["//core/modules:schema_linked_files"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
 )

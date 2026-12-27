@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn accepted_inputs_become_normalized_step_outputs() {
         type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
-        let cases: [Case<'_>; 15] = [
+        let cases: [Case<'_>; 16] = [
             (&[], ["//a:t", "test", "", "false"]),
             (
                 &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
@@ -298,14 +298,22 @@ mod tests {
                 &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_mixed")],
                 ["//...", "check_scale_mixed", "", "false"],
             ),
+            (
+                &[
+                    ("DX_SCOPE", "//..."),
+                    ("DX_TASK", "check_scale_mixed_files"),
+                ],
+                ["//...", "check_scale_mixed_files", "", "false"],
+            ),
         ];
         for (inputs, [scope, name, flags, relocate]) in cases {
             let harness = Harness::new("bazel", PASS);
             dx_testing::assert_success(&validate(&harness, inputs));
+            let simulator = matches!(name, "test" | "coverage");
             assert_eq!(
                 harness.read("output"),
                 format!(
-                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\nsimulator_runtime=\n"
+                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\nsimulator={simulator}\nsimulator_runtime=\n"
                 )
             );
             assert!(harness.calls().is_empty(), "{inputs:?}");
@@ -313,12 +321,18 @@ mod tests {
     }
 
     #[test]
-    fn the_declared_simulator_runtime_is_a_step_output() {
-        let harness = Harness::new("bazel", PASS);
-        let flags = "--config=ci --//apple:simulator_runtime=18.5 --//cc:compiler=msvc";
-        dx_testing::assert_success(&validate(&harness, &[("DX_FLAGS", flags)]));
-        let outputs = harness.read("output");
-        assert!(outputs.ends_with("\nsimulator_runtime=18.5\n"), "{outputs}");
+    fn a_simulator_runtime_in_the_flags_is_the_one_that_boots() {
+        let flags = "--config=ci --//apple:simulator_runtime=17.5 --//cc:compiler=msvc";
+        for task in ["test", "build"] {
+            let harness = Harness::new("bazel", PASS);
+            let inputs = [("DX_FLAGS", flags), ("DX_TASK", task)];
+            dx_testing::assert_success(&validate(&harness, &inputs));
+            let outputs = harness.read("output");
+            assert!(
+                outputs.ends_with("\nsimulator=true\nsimulator_runtime=17.5\n"),
+                "{task}: {outputs}"
+            );
+        }
     }
 
     #[test]
@@ -565,6 +579,7 @@ mod tests {
             ("check_scale_50000", "50000 go 8192 -- --nobuild"),
             ("check_scale_go", "200 go 8192"),
             ("check_scale_mixed", "200 mixed 8192"),
+            ("check_scale_mixed_files", "200 mixed_files 8192"),
         ] {
             let harness = Harness::new("bazel", RECORDS);
             dx_testing::assert_success(&task(

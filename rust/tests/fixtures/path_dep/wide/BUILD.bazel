@@ -1,15 +1,12 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_library(
     name = "wide",
     srcs = ["src/lib.rs"],
-    edition = "2024",
+    deps = [],
 )
 
 starlark_library(

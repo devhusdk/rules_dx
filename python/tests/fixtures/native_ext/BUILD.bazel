@@ -1,20 +1,22 @@
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
-load("@rules_python//python/cc:py_extension.bzl", "py_extension")
+load("@rules_cc//cc:cc_library.bzl", upstream_cc_library = "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//cc:defs.bzl", "cc_library", "cc_shared_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:platform_key.bzl", "on_windows", "only_on", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//python:defs.bzl", "python_library", "python_test")
+load("//python:defs.bzl", "python_extension", "python_library", "python_test")
 load(":rejected_tests.bzl", "rejected_compiler_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
-py_extension(
+python_extension(
     name = "dxnative",
     srcs = ["dxnative.cc"],
+    imports = ["."],
+)
+
+python_extension(
+    name = "dxplain",
+    srcs = ["dxplain.c"],
     imports = ["."],
 )
 
@@ -28,7 +30,7 @@ cc_shared_library(
     deps = [":dxhelper"],
 )
 
-py_extension(
+python_extension(
     name = "dxlinked",
     srcs = ["dxlinked.cc"],
     dynamic_deps = [":dxhelper_shared"],
@@ -42,11 +44,13 @@ python_library(
     srcs = [
         "dxlinked.pyi",
         "dxnative.pyi",
+        "dxplain.pyi",
     ],
     imports = ["."],
     deps = [
         ":dxlinked",
         ":dxnative",
+        ":dxplain",
     ],
 )
 
@@ -95,29 +99,21 @@ cc_toolchain_test(
     test = ":native_ext_test",
 )
 
-rejected_compiler_tests(
-    name = "rejected",
-    target_under_test = ":dxnative",
+upstream_cc_library(
+    name = "rejected_library",
+    srcs = ["dxhelper.cc"],
+    tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+rejected_compiler_tests(
+    name = "rejected",
+    target_under_test = ":rejected_library",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "rejected_tests.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
-)
-
-cc_library(
-    name = "native_ext",
-    testonly = True,
-    srcs = [
-        "dxhelper.cc",
-        "dxlinked.cc",
-        "dxnative.cc",
-    ],
-    deps = ["@rules_python//python/cc:current_py_cc_headers"],
 )

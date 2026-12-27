@@ -1,25 +1,24 @@
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(
-    ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//visibility:private",
-    ],
-)
-
 go_library(
     name = "haskell",
     srcs = [
+        "boot.go",
+        "cabal_paths.go",
         "doc.go",
+        "imported.go",
         "lang.go",
         "naming.go",
         "parser.go",
     ],
+    embedsrcs = ["boot_modules.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/haskell",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -27,9 +26,34 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//repo",
+        "@gazelle//resolve",
+        "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
+)
+
+run_binary(
+    name = "boot_modules_generated",
+    srcs = [
+        "//haskell:ghc_exe",
+        "//haskell:ghc_files",
+    ],
+    outs = ["generated/boot_modules.txt"],
+    args = [
+        "$(execpath //haskell:ghc_exe)",
+        "$(execpath generated/boot_modules.txt)",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    tool = "//gazelle/haskell/boot_modules",
+)
+
+write_source_files(
+    name = "update_boot_modules",
+    files = {"boot_modules.txt": "generated/boot_modules.txt"},
+    visibility = ["//core/modules:__pkg__"],
 )
 
 language_generation_test(name = "generation_test")
@@ -45,8 +69,12 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
-        "@gazelle//config",
     ],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

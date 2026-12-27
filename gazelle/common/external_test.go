@@ -2,7 +2,9 @@ package common
 
 import (
 	"context"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -286,14 +288,109 @@ func TestExternalElsewhereNamesTheDirective(t *testing.T) {
 		t.Fatalf("labels = %v, want none outside third_party", got)
 	}
 	want := `third_party/maven_install.json provides it; add "# gazelle:dx_external maven third_party/maven_install.json maven" to BUILD.bazel`
-	if got := ExternalElsewhere(app, "java", "maven", "com.google.common.base.Joiner"); got != want {
+	if got := ExternalElsewhere(app, "maven", "com.google.common.base.Joiner"); got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}
-	if got := ExternalElsewhere(app, "java", "maven", "com.example.Nothing"); got != "" {
+	if got := ExternalElsewhere(app, "maven", "com.example.Nothing"); got != "" {
 		t.Errorf("hint for an unknown import = %q, want none", got)
 	}
-	if got := ExternalElsewhere(lock, "java", "maven", "com.google.common.base.Joiner"); got != "" {
+	if got := ExternalElsewhere(lock, "maven", "com.google.common.base.Joiner"); got != "" {
 		t.Errorf("hint where the lock is in effect = %q, want none", got)
+	}
+}
+
+func TestExternalMavenSharedPackages(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "maven_install.json", `{
+  "packages": {
+    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.members", "org.shared"], "a:right": ["org.members", "org.shared"], "a:alone": ["org.alone"]
+  },
+  "split_package_classes": {
+    "a:direct": {"org.shared": ["Twice"]},
+    "a:other": {"org.shared": ["Once", "Twice", "topLevel"]},
+    "a:left": {"org.members": ["Named", "package"], "org.shared": ["Both"]},
+    "a:right": {"org.members": ["Other"], "org.shared": ["Both"]}
+  }
+}`)
+	dotFile(t, root, "gradle/libs.versions.toml", "[libraries]\ndirect = \"a:direct:1\"\nleft = \"a:left:1\"\nright = \"a:right:1\"\n")
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	const listed = "@maven//:a_direct,@maven//:a_left,@maven//:a_right"
+	for _, tc := range []struct{ imp, want string }{
+		{"org.shared.Once", "@maven//:a_other"},
+		{"org.shared.Once.Inner", "@maven//:a_other"},
+		{"org.shared.topLevel", "@maven//:a_other"},
+		{"org.shared.Twice", "@maven//:a_direct"},
+		{"org.shared.Both", "@maven//:a_left,@maven//:a_right"},
+		{"org.shared.Unlisted", listed},
+		{"org.shared.*", listed},
+		{"org.members.Other", "@maven//:a_right"},
+		{"org.members.inThePackageObject", "@maven//:a_left"},
+		{"org.members.*", "@maven//:a_left"},
+		{"org.alone.Any", "@maven//:a_alone"},
+	} {
+		if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
+			t.Errorf("%s: labels = %q, want %q", tc.imp, labelStrings(got), tc.want)
+		}
+	}
+}
+
+func TestKotlinTestAnnotationsComeFromTheFramework(t *testing.T) {
+	const jupiter, junit = "@maven//:k_jupiter", "@maven//:k_junit"
+	for _, tc := range []struct{ name, frameworks, imp, want string }{
+		{"Jupiter", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.Test", jupiter},
+		{"JUnit 4", `"k:junit": ["kotlin.test.junit"]`, "kotlin.test.BeforeTest", junit},
+		{"both", `"k:junit": ["kotlin.test.junit"], "k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.Test", jupiter},
+		{"wildcard", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.*", jupiter},
+		{"assertion", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.assertEquals", "@maven//:k_test"},
+		{"none", `"k:other": ["other"]`, "kotlin.test.Test", "@maven//:k_test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			dotFile(t, root, "maven_install.json", `{"packages": {"k:test": ["kotlin.test"], `+tc.frameworks+`}}`)
+			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
+				t.Errorf("labels = %q, want %q", labelStrings(got), tc.want)
+			}
+		})
+	}
+}
+
+func TestCatalogSettlesSharedPackages(t *testing.T) {
+	for _, tc := range []struct{ name, catalog, want, unread string }{
+		{"table module", "[libraries]\none = { module = \"com.split:one\", version = \"1\" }\n", "@maven//:com_split_one", ""},
+		{"group and name", "[libraries]\none = { group = \"com.split\", name = \"two-x\" }\n", "@maven//:com_split_two_x", ""},
+		{"short form", "[libraries]\none = \"com.split:one:1\"\n", "@maven//:com_split_one", ""},
+		{"neither", "[libraries]\nguava = \"com.google.guava:guava:1\"\n", "@maven//:com_split_one,@maven//:com_split_two_x", ""},
+		{"both", "[libraries]\none = \"com.split:one:1\"\ntwo = \"com.split:two-x:1\"\n", "@maven//:com_split_one,@maven//:com_split_two_x", ""},
+		{"broken", "[libraries\n", "", "third_party/gradle/libs.versions.toml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dotFile(t, root, "third_party/maven_install.json", testMavenLock)
+			dotFile(t, root, "third_party/gradle/libs.versions.toml", tc.catalog)
+			manifest, err := loadExternal(externalParsers["maven"], filepath.Join(root, "third_party", "maven_install.json"), "third_party/maven_install.json")
+			if tc.unread != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.unread) {
+					t.Fatalf("err = %v, want one about %s", err, tc.unread)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			labels, _ := manifest.Lookup("maven", "com.split.shared.X")
+			var got []string
+			for _, l := range labels {
+				got = append(got, l.String())
+			}
+			if strings.Join(got, ",") != tc.want {
+				t.Errorf("got %v, want %s", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -422,6 +519,39 @@ func TestExternalNpmWorkspaceImporters(t *testing.T) {
 	}
 }
 
+func TestExternalNpmTypesOfParentFolders(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "package.json", `{"dependencies":{"react":"1"},"devDependencies":{"@types/react":"1","@types/semver":"1"}}`)
+	dotFile(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	dotFile(t, root, "pnpm-workspace.yaml", "packages:\n  - 'libs/*'\n")
+	dotFile(t, root, "libs/ui/package.json", `{"dependencies":{"semver":"1"},"devDependencies":{"@types/semver":"2"}}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	at := func(rel, build string) *config.Config {
+		t.Helper()
+		c := cfg.Clone()
+		if errs := ConfigureExternal(c, rel, directiveFile(t, rel, build)); errs != nil {
+			t.Fatal(errs)
+		}
+		return c
+	}
+	ui := at("libs/ui", "")
+	for name, want := range map[string]string{
+		"@types/semver": "//libs/ui:node_modules/@types/semver",
+		"@types/react":  "//:node_modules/@types/react",
+		"@types/vue":    "",
+		"react":         "",
+	} {
+		if got, _ := ExternalLabels(ui, "npm", name); labelStrings(got) != want {
+			t.Errorf("%s: got %v, want %q", name, got, want)
+		}
+	}
+	if got, _ := ExternalLabels(at("off", "# gazelle:dx_external npm off\n"), "npm", "@types/react"); got != nil {
+		t.Errorf("npm off: got %v", got)
+	}
+}
+
 func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 	for _, tc := range []struct {
 		name, yaml string
@@ -489,6 +619,11 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.25.0"
+  flutter:
+    dependency: "direct main"
+    description: flutter
+    source: sdk
+    version: "0.0.0"
   meta:
     dependency: transitive
     description:
@@ -512,7 +647,7 @@ func TestPubLockLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"collection", "test"} {
+	for _, name := range []string{"collection", "flutter", "test"} {
 		got, hint := m.Lookup("pub_deps", name)
 		if len(got) != 1 || got[0].String() != "@pub_deps//:"+name || hint != "" {
 			t.Errorf("%s: got %v %q", name, got, hint)
@@ -727,16 +862,16 @@ func TestTaggedLockResolution(t *testing.T) {
 			imp:    "org.joda.time.DateTime", want: "@spark//:joda_time_joda_time,@flink//:joda_time_joda_time",
 		},
 		{
-			name:   "default hub wins over a nearer lock",
+			name:   "nearer lock wins over the default hub",
 			module: testMavenModule + `maven.install(lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//app:two.json")` + "\nuse_repo(maven, \"maven\", \"spark\")\n",
 			files:  map[string]string{"deps/one.json": guava, "app/two.json": guava},
-			imp:    "com.google.common.collect.Lists", want: "@maven//:com_google_guava_guava",
+			imp:    "com.google.common.collect.Lists", want: "@spark//:com_google_guava_guava",
 		},
 		{
 			name:   "nearest lock does not have the import",
 			module: testMavenModule + `maven.install(lock_file = "//app:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//third_party:spark.json")` + "\nuse_repo(maven, \"maven\", \"spark\")\n",
 			files:  map[string]string{"app/one.json": guava, "third_party/spark.json": joda},
-			imp:    "org.joda.time.DateTime", want: "@spark//:joda_time_joda_time",
+			imp:    "org.joda.time.DateTime", want: "",
 		},
 		{
 			name:   "tag through a second name of the extension",
@@ -1007,7 +1142,7 @@ func TestDefaultHubWithoutAReadableLock(t *testing.T) {
 	}
 }
 
-func TestNearestUVLockDoesNotHideOtherHubs(t *testing.T) {
+func TestNearestUVLockHidesOtherLocks(t *testing.T) {
 	cfg := taggedConfig(t, map[string]string{
 		"MODULE.bazel": `uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
 uv.project(hub_name = "py", lock = "//app:uv.lock")
@@ -1023,13 +1158,18 @@ use_repo(uv, "py", "tools")
 	if errs := ConfigureExternal(app, "app", nil); errs != nil {
 		t.Fatal(errs)
 	}
-	for imp, want := range map[string]string{"attrs": "@py//attrs", "black": "@tools//black", "idna": ""} {
+	for imp, want := range map[string]string{"attrs": "@py//attrs", "black": "", "idna": ""} {
 		if got, _ := ExternalLabels(app, "python", imp); labelStrings(got) != want {
 			t.Errorf("%s = %q, want %q", imp, labelStrings(got), want)
 		}
 	}
-	if got := ExternalElsewhere(app, "python", "python", "idna"); got != "" {
-		t.Errorf("hint = %q, want none for a lock of the same hub", got)
+	for imp, want := range map[string]string{
+		"black": "tools/uv.lock provides it, but this package uses app/uv.lock; add the dependency there",
+		"idna":  "",
+	} {
+		if got := ExternalElsewhere(app, "python", imp); got != want {
+			t.Errorf("hint for %s = %q, want %q", imp, got, want)
+		}
 	}
 }
 
@@ -1045,7 +1185,7 @@ func TestUnresolvedHintKeepsTheLocksInUse(t *testing.T) {
 	app := cfg.Clone()
 	l.Configure(app, "app", nil)
 	l.Resolve(app, resolverIndex(l), nil, rule.NewRule(dotKind, "app"), WrapImportSet([]string{"org.joda.time.DateTime"}), label.New("", "app", "app"))
-	const want = `third_party/maven_install.json provides it; add "# gazelle:resolve dot org.joda.time.DateTime @maven//:joda_time_joda_time" to BUILD.bazel`
+	const want = `third_party/maven_install.json provides it, but this package uses app/maven_install.json; add the dependency there`
 	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, want) || strings.Contains(l.errors[0].Message, "# gazelle:dx_external") {
 		t.Errorf("errors = %v, want one with %q", l.errors, want)
 	}
@@ -1081,5 +1221,30 @@ func TestUnresolvedHintNamesTheLockWhenNoneIsInScope(t *testing.T) {
 				t.Errorf("errors = %v, want one with %q and without %q", l.errors, tc.want, tc.absent)
 			}
 		})
+	}
+}
+
+func TestEveryLockTagOfThisRepositoryIsRead(t *testing.T) {
+	module, err := os.ReadFile(filepath.Join(os.Getenv("TEST_SRCDIR"), filepath.FromSlash(os.Getenv("MODULE_FILE"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	dotFile(t, root, "MODULE.bazel", string(module))
+	for eco, parser := range externalParsers {
+		if parser.Tag == nil {
+			continue
+		}
+		read := map[string]bool{}
+		for _, lock := range readHubLocks(root, *parser.Tag).locks {
+			read[lock.path] = true
+		}
+		for _, tag := range ModuleTags(root) {
+			lock, _ := tag.String(parser.Tag.Lock)
+			file, local := tag.LocalFile(lock)
+			if local && path.Base(file) == parser.Discover && !read[file] {
+				t.Errorf("%s: %s.%s of %v names %s, which the %s reader leaves out", tag.Position(), tag.Proxy, tag.Class, tag.Extension, file, eco)
+			}
+		}
 	}
 }

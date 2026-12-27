@@ -176,6 +176,47 @@ fn scalafmt_reads_the_dialect_of_the_user_then_of_the_target_then_of_the_shipped
 }
 
 #[test]
+fn scalafix_drops_the_scala_2_rule_from_the_shipped_config_on_scala_3() {
+    const USER: &str = "cfg/.scalafix.conf";
+    const SHIPPED: &str = "core/quality/configs/scalafix/config.conf";
+    const FETCHED: &str = "_external/rules_dx+/core/quality/configs/scalafix/config.conf";
+    const RULES: &str = "rules = [\n  RemoveUnused\n  ExplicitResultTypes\n]\n";
+    const SCALA3: [&str; 2] = ["--scala-version", "3.3.9"];
+    const SOURCE3: [&str; 2] = ["--scalac-options", "-Xsource:3"];
+    for (rel, args, dropped) in [
+        (SHIPPED, SCALA3, true),
+        (FETCHED, SCALA3, true),
+        (USER, SCALA3, false),
+        (SHIPPED, SOURCE3, false),
+    ] {
+        let planned = Shard {
+            class: "scala",
+            config: Some((rel, RULES)),
+            files: &[("a.scala", "object A\n")],
+            id: "scalafix",
+            ..LINT
+        }
+        .planned_with(|_, doc| {
+            doc["tools"]["scalafix"]["args"] = json!(args);
+        });
+        for command in [planned.check(), &planned.fix().command] {
+            assert!(
+                command.argv.windows(2).any(|pair| pair == args),
+                "{rel}: {:?}",
+                command.argv
+            );
+            if dropped {
+                assert_eq!(
+                    made_file(command, &format!("{SCRATCH}/{rel}")),
+                    "rules = [\n  RemoveUnused\n]\n"
+                );
+            }
+        }
+        assert_eq!(planned.tool_files().contains(&rel), !dropped, "{rel}");
+    }
+}
+
+#[test]
 fn selene_reads_the_shipped_std_unless_the_user_ships_one() {
     assert_eq!(
         SELENE.planned().tool_files(),
@@ -305,6 +346,74 @@ fn lychee_goes_online_only_when_the_request_sets_the_env() {
         doc["tools"]["lychee"]["env"] = json!([{"key": "DX_LINT_ONLINE", "value": "1"}]);
     });
     assert!(!arguments(online.check()).contains(&offline));
+}
+
+#[test]
+fn lychee_resolves_from_the_site_root_that_the_request_names() {
+    let shard = Shard {
+        class: "html",
+        files: &[("site/a.html", "fine\n")],
+        id: "lychee",
+        ..LINT
+    };
+    let rooted = |root: &str| {
+        let planned = shard.planned_with(|_, doc| {
+            doc["tools"]["lychee"]["env"] = json!([{"key": "DX_SITE_ROOT", "value": root}]);
+        });
+        let found = arguments(planned.check());
+        found
+            .iter()
+            .position(|arg| arg == "--root-dir")
+            .map(|flag| found[flag + 1].clone())
+    };
+    assert_eq!(rooted("site"), Some("${scratch}/site".to_owned()));
+    assert_eq!(rooted("."), Some("${scratch}".to_owned()));
+    assert_eq!(rooted(""), None);
+}
+
+#[test]
+fn lychee_reads_a_made_page_for_rst_and_asciidoc() {
+    let shard = Shard {
+        class: "rst",
+        files: &[
+            ("docs/a.rst", "`x <gone.rst>`_\n"),
+            ("docs/b.adoc", "= B\n\nlink:gone.pdf[]\n"),
+            ("docs/c.md", "[x](gone.md)\n"),
+        ],
+        id: "lychee",
+        ..LINT
+    };
+    let planned = shard.planned();
+    let check = planned.check();
+    let made = |path: &str, text: &str| (format!("${{scratch}}/{path}"), text.to_owned());
+    let planned_files: Vec<_> = check
+        .make_files
+        .iter()
+        .map(|(path, text)| (slashed(path), text.clone()))
+        .collect();
+    assert_eq!(
+        planned_files,
+        [
+            made("docs/a.rst.dx-links.html", "<a href=\"gone.rst\"></a>\n"),
+            made("docs/b.adoc.dx-links.html", "<a href=\"gone.pdf\"></a>\n"),
+            made(
+                "dx-lychee-files.txt",
+                "${scratch}/docs/a.rst.dx-links.html\n${scratch}/docs/b.adoc.dx-links.html\n${scratch}/docs/c.md\n",
+            ),
+        ]
+    );
+    let args = arguments(check);
+    assert!(!args.contains(&"${files}".to_owned()), "{args:?}");
+    assert!(
+        args.contains(&"--fallback-extensions".to_owned()),
+        "{args:?}"
+    );
+    let own = Shard {
+        config: Some(("lychee.toml", "fallback_extensions = [\"md\"]\n")),
+        ..shard
+    }
+    .planned();
+    assert!(!arguments(own.check()).contains(&"--fallback-extensions".to_owned()));
 }
 
 #[test]

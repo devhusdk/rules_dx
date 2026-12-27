@@ -4,6 +4,7 @@ load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library")
+load(":checks_tests.bzl", "xcframework_checks_tests")
 
 _MACOS_ARM64 = platform_constraints("macos_arm64")
 
@@ -37,8 +38,17 @@ build_test(
     targets = [":share"],
 )
 
+xcframework_checks_tests(
+    name = "checks_test",
+    framework = "share",
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "checks_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

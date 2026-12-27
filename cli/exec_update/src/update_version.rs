@@ -1,5 +1,4 @@
 use super::dep_edit;
-use super::update_version_add;
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
@@ -33,6 +32,7 @@ const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
     notice_code: NoticeCode::UpdateWidened,
     failure_code: ErrorCode::UpdateWidenFailed,
     noop_note: "pinned module lock; no-op success",
+    whole_set: false,
 };
 
 enum WidenFailure {
@@ -79,16 +79,12 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         Ok(request) => request,
         Err(exit) => return exit,
     };
-    let request_summary = match request.summary() {
-        Ok(summary) => summary,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
-    };
-    let summary = offline_summary(request_summary, invocation.offline);
+    let summary = offline_summary(request.summary(), invocation.offline);
     let verbose = invocation.chatty();
     if !invocation.applies() {
         return check_edit(
             invocation,
-            update_version_add::Io {
+            dep_edit::EditIo {
                 err,
                 out,
                 query_runner,
@@ -106,7 +102,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
     } else if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{summary}")) {
         return exit;
     }
-    widen_or_add(
+    widen(
         invocation,
         dep_edit::EditIo {
             err,
@@ -120,7 +116,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
     )
 }
 
-fn widen_or_add(
+fn widen(
     invocation: &Invocation,
     io: dep_edit::EditIo<'_>,
     request: &UpdateRequest,
@@ -136,14 +132,7 @@ fn widen_or_add(
     let planned = match plan_widens(request, workspace) {
         Ok(planned) => planned,
         Err(WidenFailure::Missing(message)) => {
-            let missing_io = update_version_add::Io {
-                err,
-                out,
-                query_runner,
-                runner,
-                workspace,
-            };
-            return update_version_add::add_missing(invocation, missing_io, request, &message);
+            return report_missing(invocation, out, err, request, &message);
         }
         Err(WidenFailure::Failed(error)) => {
             return report_dx_error(
@@ -412,16 +401,15 @@ fn configured_request(
 
 fn check_edit(
     invocation: &Invocation,
-    io: update_version_add::Io<'_>,
+    io: dep_edit::EditIo<'_>,
     request: &UpdateRequest,
     verbose: bool,
 ) -> i32 {
-    let update_version_add::Io {
+    let dep_edit::EditIo {
         workspace,
-        runner,
-        query_runner,
         out,
         err,
+        ..
     } = io;
     if invocation.output == OutputMode::Json
         && let Err(exit) = emit_built(out, command_started(invocation.command.name(), "check"))
@@ -431,14 +419,7 @@ fn check_edit(
     let planned = match plan_widens(request, workspace) {
         Ok(planned) => planned,
         Err(WidenFailure::Missing(message)) => {
-            let io_next = update_version_add::Io {
-                err,
-                out,
-                query_runner,
-                runner,
-                workspace,
-            };
-            return update_version_add::add_missing(invocation, io_next, request, &message);
+            return report_missing(invocation, out, err, request, &message);
         }
         Err(WidenFailure::Failed(error)) => {
             return report_dx_error(
@@ -502,7 +483,35 @@ fn check_edit(
     report_pending(invocation, out, err, &message, request.selector(), &version)
 }
 
-pub(super) fn report_pending(
+fn report_missing(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    request: &UpdateRequest,
+    message: &str,
+) -> i32 {
+    let failure = Failure::new(
+        ErrorCode::UpdateWidenFailed,
+        message,
+        dx_process::operational_code(),
+    );
+    report_failure(
+        invocation.output,
+        out,
+        err,
+        &if request.set() == UpdateSet::GithubActions {
+            failure
+        } else {
+            failure.with_next(format!(
+                "run `dx add {} {} --apply`.",
+                request.selector(),
+                request.version().display()
+            ))
+        },
+    )
+}
+
+fn report_pending(
     invocation: &Invocation,
     out: &mut dyn Write,
     err: &mut dyn Write,

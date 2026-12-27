@@ -1,14 +1,7 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library")
 
 package(default_visibility = ["//gazelle:__subpackages__"])
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//gazelle:__subpackages__",
-    ],
-)
 
 go_library(
     name = "fixture",
@@ -32,4 +25,9 @@ go_library(
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

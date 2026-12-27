@@ -1,6 +1,7 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/docs/cc:defs.bzl", "cc_doc_shard")
+load("//core:platform_key.bzl", "on_windows")
 load("//tools/docs/cc:unsupported_host_tests.bzl", "cc_docs_unsupported_host_tests")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -9,13 +10,18 @@ package(default_visibility = VIS_TOOLS)
 cc_library(
     name = "shapes",
     hdrs = ["include/shapes.h"],
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     features = ["parse_headers"],
     includes = ["include"],
 )
 
-cc_doc_shard(
-    name = "shapes_docs",
-    lib = ":shapes",
+build_test(
+    name = "docs_build_test",
+    size = "small",
+    targets = [":shapes.docs"],
 )
 
 cc_docs_unsupported_host_tests(
@@ -24,8 +30,7 @@ cc_docs_unsupported_host_tests(
     target = ":shapes",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

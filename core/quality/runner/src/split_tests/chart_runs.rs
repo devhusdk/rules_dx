@@ -51,8 +51,24 @@ const WEEDER: Shard = Shard {
         "module Weeds (unused) where\n\n\n\nunused :: Int\nunused = 1\n",
     )],
     id: "weeder",
-    tool_files: &[("weeder.hie/0/Weeds.hie", "hie")],
+    tool_files: &[
+        ("weeder.hie/0/App/Weeds.hie", "hie"),
+        ("weeder.hie/0/Weeds.hie", "hie"),
+    ],
 };
+
+fn weeder(roots: &[&str]) -> Planned {
+    WEEDER.planned_with(|_, doc| doc["tools"]["weeder"]["args"] = json!(roots))
+}
+
+fn root_modules(roots: &[&str]) -> String {
+    let planned = weeder(roots);
+    let [(_, text)] = planned.check().make_files.as_slice() else {
+        panic!("one weeder.toml: {:?}", planned.check().make_files);
+    };
+    let line = text.lines().find(|line| line.starts_with("root-modules"));
+    line.unwrap().to_owned()
+}
 
 fn with_kubeconform(_: &Path, doc: &mut Value) {
     doc["tools"]["helm"]["path_tools"] =
@@ -272,7 +288,7 @@ fn helm_without_all_it_needs_or_with_an_unknown_exit_is_never_clean() {
 
 #[test]
 fn weeder_reads_the_directory_of_the_staged_hie_files() {
-    let planned = WEEDER.planned();
+    let planned = weeder(&["library"]);
     let args = &planned.steps()[0];
     let [.., flag, directory] = args.as_slice() else {
         panic!("{args:?}");
@@ -301,6 +317,31 @@ fn weeder_reads_the_directory_of_the_staged_hie_files() {
     }
     .refused();
     assert!(error.contains("compile replay"), "{error}");
+}
+
+#[test]
+fn weeder_keeps_what_other_code_can_reach() {
+    let app = r"^App\\.Weeds$";
+    assert_eq!(
+        root_modules(&["library"]),
+        format!(r#"root-modules = ["{app}", "^Weeds$"]"#)
+    );
+    assert_eq!(
+        root_modules(&["library", "Weeds"]),
+        format!(r#"root-modules = ["{app}"]"#)
+    );
+    for (main, module) in [
+        ("Main.main", "^Main$"),
+        ("run", "^Main$"),
+        ("App.Weeds.run", app),
+        ("App.Weeds", app),
+    ] {
+        assert_eq!(
+            root_modules(&["main", main]),
+            format!(r#"root-modules = ["{module}"]"#),
+            "{main}"
+        );
+    }
 }
 
 #[test]

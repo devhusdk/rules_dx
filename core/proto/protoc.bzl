@@ -4,7 +4,7 @@ load("//core:platform_key.bzl", "path_list_separator")
 load("//core:rlocation.bzl", "file_path")
 load(":paths.bzl", "proto_import_paths")
 
-visibility(["//csharp/private", "//python/private", "//typescript/private"])
+visibility(["//cc/private", "//csharp/private", "//java/private", "//python/private", "//typescript/private"])
 
 def declare_beside_protos(actions, info, suffix):
     """Declares one output beside each direct source of a ProtoInfo, with suffix in place of .proto."""

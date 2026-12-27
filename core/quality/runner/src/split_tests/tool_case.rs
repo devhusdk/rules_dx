@@ -31,7 +31,14 @@ pub(super) fn arguments(command: &Command) -> Vec<String> {
         .argv
         .iter()
         .skip(1)
-        .map(|arg| slashed(arg))
+        .map(|arg| {
+            let is_program = arg.contains('\n');
+            if is_program {
+                arg.clone()
+            } else {
+                slashed(arg)
+            }
+        })
         .collect()
 }
 

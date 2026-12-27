@@ -1,4 +1,4 @@
-use super::update_unused::{Source, Unused, maven_artifacts};
+use super::update_unused::Unused;
 use alloc::collections::BTreeMap;
 use dx_depcheck::{Removal, entry_lines, remove_entry};
 use dx_ecosystems::Language;
@@ -25,7 +25,7 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Pruned, DxErr
         let mut text = before.clone();
         let mut refused = Vec::new();
         for item in items {
-            match removal(&path, &text, item) {
+            match removal(&path, &text, &item.name, item.language) {
                 Removal::Absent => {}
                 Removal::Refused => refused.push(item),
                 Removal::Removed(left) => {
@@ -51,29 +51,19 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Pruned, DxErr
     Ok(pruned)
 }
 
-fn removal(path: &Path, text: &str, item: &Unused) -> Removal {
-    match item.source {
-        Source::Manifest(language) => remove_entry(text, &item.name, language, &|changed| {
-            declared(path, changed, language)
-        }),
-        Source::Maven(ref repository) => {
-            remove_entry(text, &item.name, Language::Java, &|changed| {
-                maven_artifacts(changed, repository)
-            })
-        }
-    }
+pub(super) fn removal(path: &Path, text: &str, name: &str, language: Language) -> Removal {
+    remove_entry(text, name, language, &|changed| {
+        declared(path, changed, language)
+    })
 }
 
 fn current_line(path: &Path, text: &str, item: &Unused) -> usize {
-    let lines = match item.source {
-        Source::Manifest(language) => entry_lines(text, &item.name, &|changed| {
-            declared(path, changed, language)
-        }),
-        Source::Maven(ref repository) => entry_lines(text, &item.name, &|changed| {
-            maven_artifacts(changed, repository)
-        }),
-    };
-    lines.first().copied().unwrap_or(item.line)
+    entry_lines(text, &item.name, &|changed| {
+        declared(path, changed, item.language)
+    })
+    .first()
+    .copied()
+    .unwrap_or(item.line)
 }
 
 fn declared(
@@ -102,7 +92,7 @@ mod tests {
             name: name.to_owned(),
             manifest: manifest.to_owned(),
             line,
-            source: Source::Manifest(Language::of_ecosystem(ecosystem, None).unwrap()),
+            language: Language::of_ecosystem(ecosystem).unwrap(),
         }
     }
 
@@ -110,7 +100,13 @@ mod tests {
 
     #[test]
     fn prune_deletes_the_entry_itself_or_nothing() {
-        let cases: [Exact<'_>; 4] = [
+        let cases: [Exact<'_>; 5] = [
+            (
+                Ecosystem::Maven,
+                "com.google.guava:guava",
+                "[libraries]\nguava-testlib = \"com.google.guava:guava-testlib:33.0.0\"\nguava = \"com.google.guava:guava:33.0.0\"\n",
+                Some("[libraries]\nguava-testlib = \"com.google.guava:guava-testlib:33.0.0\"\n"),
+            ),
             (
                 Ecosystem::Npm,
                 "semver",
@@ -142,8 +138,8 @@ mod tests {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");
             let manifest = ecosystem.manifest_name();
             let path = dir.path().join(manifest);
-            fs::write(&path, before).unwrap();
-            let language = Language::of_ecosystem(ecosystem, None).unwrap();
+            dx_test_scratch::write_file(dir.path(), manifest, before);
+            let language = Language::of_ecosystem(ecosystem).unwrap();
             let line = dx_depcheck::declared(language, &path)
                 .unwrap()
                 .into_iter()
@@ -247,45 +243,6 @@ mod tests {
                 "{after}"
             );
             assert_eq!(fs::read_to_string(root.join(manifest)).unwrap(), after);
-        }
-    }
-
-    #[test]
-    fn a_maven_artifact_is_pruned_from_its_own_repository() {
-        let install = |name: &str, artifacts: &str| {
-            format!(
-                "maven.install(\n    name = \"{name}\",\n    artifacts = [\n{artifacts}    ],\n)\n"
-            )
-        };
-        let head = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
-        let guava = "        \"com.google.guava:guava:33.0.0\",\n";
-        let testlib = "        \"com.google.guava:guava-testlib:33.0.0\",\n";
-        let both = [testlib, guava].concat();
-        let dir = dx_test_scratch::tempdir("dx-exec-update-");
-        let path = dir.path().join("MODULE.bazel");
-        let unused = Unused {
-            source: Source::Maven("tools".to_owned()),
-            ..item(
-                Ecosystem::Maven,
-                "com.google.guava:guava",
-                "MODULE.bazel",
-                1,
-            )
-        };
-        for (before, after) in [
-            (
-                [head, &install("app", &both), &install("tools", &both)].concat(),
-                [head, &install("app", &both), &install("tools", testlib)].concat(),
-            ),
-            (
-                [head, &install("app", &both), &install("tools", testlib)].concat(),
-                [head, &install("app", &both), &install("tools", testlib)].concat(),
-            ),
-        ] {
-            fs::write(&path, &before).unwrap();
-            let pruned = prune(dir.path(), slice::from_ref(&unused)).unwrap();
-            assert!(pruned.refused.is_empty(), "{pruned:?}");
-            assert_eq!(fs::read_to_string(&path).unwrap(), after);
         }
     }
 

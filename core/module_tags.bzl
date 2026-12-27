@@ -28,6 +28,22 @@ def unique_tags(modules, extension, name, key):
 def _module_tags(modules, name, owner):
     return [tag for module in modules if module.name == owner for tag in getattr(module.tags, name)]
 
+def hub_annotations(modules, extension):
+    """Returns the `annotation` tags by package of each `lock` tag's hub, by hub name: the root module's, and for a hub of a dependency also that module's own."""
+    root = {tag.package: tag for tag in unique_tags(modules, extension, "annotation", lambda tag: tag.package)}
+    return {
+        lock.name: {tag.package: tag for tag in module.tags.annotation} | root
+        for module in modules
+        for lock in module.tags.lock
+    }
+
+def unlocked_annotation(modules, extension, packages):
+    """Returns the arguments of a `fail` call that shows the root module's first `annotation` tag whose package is not in `packages`, or []."""
+    for tag in root_tags(modules, "annotation"):
+        if tag.package not in packages:
+            return ["{}.annotation names {}, which no {} lock holds; found".format(extension, tag.package, extension), tag]
+    return []
+
 def owner_tags(modules, extension, name, owner, key):
     """Returns the `name` tags of the module `owner`, the only one that may set them; fails when the root is another module that has one, or when two have one `key`."""
     owned = _module_tags(modules, name, owner)

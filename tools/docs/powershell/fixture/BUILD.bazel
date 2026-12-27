@@ -1,7 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_library")
-load("//tools/docs/powershell:defs.bzl", "powershell_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -29,47 +28,32 @@ filegroup(
     srcs = glob(["bad/*"]),
 )
 
-powershell_doc_shard(
-    name = "ledger_docs",
-    srcs = [":ledger_srcs"],
-)
-
-powershell_doc_shard(
-    name = "tally_docs",
-    srcs = [":tally_srcs"],
-    package = "Tally",
-)
-
-powershell_doc_shard(
-    name = "scoped_docs",
-    srcs = [":scoped_srcs"],
-    package = "Scoped",
-)
-
 powershell_library(
-    name = "tally_library",
-    srcs = ["Tally/Tally.psm1"],
+    name = "ledger",
+    srcs = glob(["Ledger/**"]),
     tags = [
         "negative-fixture",
         "no-lint",
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+powershell_library(
+    name = "scoped",
+    srcs = ["Scoped/Scoped.psm1"],
+    docs_package = "Scoped",
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
-powershell_source_library(
-    name = "powershell_files",
-    srcs = [
-        "Ledger/Ledger.psm1",
-        "Ledger/Private/Format-LedgerAmount.ps1",
-        "Ledger/Public/Add-LedgerEntry.ps1",
-        "Ledger/Public/Clear-LedgerEntry.ps1",
-        "Ledger/Public/Get-LedgerBalance.ps1",
-        "Ledger/Public/Test-LedgerBalance.ps1",
+powershell_library(
+    name = "tally_library",
+    srcs = ["Tally/Tally.psm1"],
+    docs_package = "Tally",
+    tags = [
+        "negative-fixture",
+        "no-lint",
     ],
 )
 
@@ -103,4 +87,9 @@ powershell_source_library(
         "no-format",
         "no-lint",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

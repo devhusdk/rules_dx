@@ -22,6 +22,7 @@ ocaml_module(
     name = "greet",
     src = "greet.ml",
     sig = ":greet_sig",
+    visibility = ["//visibility:public"],
     deps = [":shout"],
 )
 
@@ -81,7 +82,7 @@ ocaml_test(
     name = "threads_test",
     size = "small",
     visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
-    deps = ["@dx_ocaml_toolchains//:threads"],
+    deps = ["//ocaml:threads"],
 )
 
 ocaml_binary(
@@ -299,4 +300,5 @@ starlark_library(
         "cmt_check.bzl",
         "compile_outputs.bzl",
     ],
+    visibility = ["//visibility:public"],
 )

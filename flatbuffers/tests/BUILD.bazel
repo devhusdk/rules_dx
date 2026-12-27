@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
@@ -81,7 +80,6 @@ flatbuffers_rust_library(
 
 flatbuffers_library(
     name = "points",
-    visibility = ["//flatbuffers/tests/fixtures/track:__pkg__"],
     deps = ["//flatbuffers/tests/fixtures/base"],
 )
 
@@ -91,9 +89,15 @@ flatbuffers_rust_library(
     deps = [":base_rs"],
 )
 
+flatbuffers_library(
+    name = "track",
+    srcs = ["fixtures/track/track.fbs"],
+    deps = [":points"],
+)
+
 flatbuffers_rust_library(
     name = "track_rs",
-    library = "//flatbuffers/tests/fixtures/track",
+    library = ":track",
     deps = [
         ":points_rs",
         "@dx_crates//serde_json",
@@ -253,15 +257,40 @@ path_mapped_actions_test(
     target_under_test = ":conform_added_field_test_conform",
 )
 
+flatbuffers_library(
+    name = "lost",
+    srcs = ["fixtures/lost/lost.fbs"],
+    tags = ["manual"],
+)
+
+flatbuffers_rust_library(
+    name = "lost_rs",
+    library = ":lost",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = ["fixtures/lost/hidden.fbs"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 flatbuffers_undeclared_rust_test(
     name = "undeclared_rs_test",
     size = "small",
-    target_under_test = "//flatbuffers/tests/fixtures/lost:lost_rs_generated",
+    target_under_test = ":lost_rs_generated",
 )
 
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
+    crate_name = "rs_roundtrip_test",
     visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [
         ":base_rs",
@@ -303,6 +332,7 @@ rust_test(
         "//flatbuffers/tests/fixtures/same/a/v1:v1_rust": "same_a",
         "//flatbuffers/tests/fixtures/same/b/v1:v1_rust": "same_b",
     },
+    crate_name = "rs_shared_types_test",
     deps = [
         ":base_rs",
         ":chain_a_rs",
@@ -342,7 +372,6 @@ flatbuffers_chain_stage_test(
 flatbuffers_library(
     name = "chain_a_again",
     srcs = ["fixtures/chain/a.fbs"],
-    deps = ["//flatbuffers/tests/fixtures/base"],
 )
 
 flatbuffers_cc_library(

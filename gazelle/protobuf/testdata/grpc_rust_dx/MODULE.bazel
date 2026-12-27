@@ -1,5 +1,9 @@
 bazel_dep(name = "rules_dx", version = "0.0.0")
-bazel_dep(name = "rules_rs", version = "0.2.7")
 
-rules_rust_prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
-use_repo(rules_rust_prost, "rules_rust_prost")
+cargo = use_extension("@rules_dx//rust:extensions.bzl", "cargo")
+cargo.from_cargo(
+    name = "crates",
+    cargo_lock = "//:Cargo.lock",
+    cargo_toml = "//:Cargo.toml",
+)
+use_repo(cargo, "crates")

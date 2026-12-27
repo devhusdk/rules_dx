@@ -18,7 +18,7 @@ mod tests {
     const BUILD: &str = r#"load("@rules_dx//cc:defs.bzl", "cc_binary")
 load("@rules_dx//csharp:defs.bzl", "csharp_library")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
-load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_library")
+load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_library")
 load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
 load("@rules_dx//qt:defs.bzl", "qt_cc_binary")
 load("@rules_dx//swift:defs.bzl", "swift_library")
@@ -71,7 +71,7 @@ flutter_library(
     package = ":pubspec-metadata",
 )
 
-flutter_application(
+flutter_app(
     name = "flutter_app",
     main = "lib/main.dart",
     package = ":pubspec-metadata",
@@ -81,7 +81,7 @@ flutter_application(
 flutter_android_app(
     name = "flutter_apk",
     app_id = "dk.devhus.hostindependent",
-    application = ":flutter_app",
+    app = ":flutter_app",
 )
 "#;
 

@@ -1,23 +1,14 @@
-load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_macos_app")
-
-# gazelle:exclude format_dirty.m
-# gazelle:exclude greet.rs
-# gazelle:exclude lint_dirty.m
-# gazelle:exclude main.m
-# gazelle:exclude test_dirty.m
-# gazelle:exclude test_typecheck_dirty.m
-# gazelle:exclude typecheck_dirty.m
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_ios_xcframework", "apple_macos_app")
+load("//cc:defs.bzl", "cc_objc_library")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_static_library")
+load("//swift:defs.bzl", "swift_library")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_format_error_test", "dx_lint_error_test", "dx_quality_error_tests", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "cc_format_subject", "cc_lint_subject")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_static_library(
     name = "greet",
@@ -71,6 +62,7 @@ dx_conformance_suite(
         "compiles": ["ObjcCompile"],
         "given_toolchains": [
             "cc",
+            "launcher",
             "rust",
         ],
         "rule": apple_rebuilt_identical_test,
@@ -200,9 +192,102 @@ dx_typecheck_error_test(
     target = ":ios_test_typecheck_dirty_sources.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+[
+    apple_ios_xcframework(
+        name = dirty,
+        hdrs = [dirty + ".h"],
+        bundle_id = "com.example.dxconformance",
+        library = ":ios_greet",
+        platforms = [
+            "ios_arm64",
+            "ios_sim_arm64",
+        ],
+        tags = ["manual"],
+        version = "1.0",
+    )
+    for dirty in [
+        "header_format_dirty",
+        "header_lint_dirty",
+    ]
+]
+
+dx_format_error_test(
+    name = "ios_xcframework_format_error_test",
+    lang = "apple",
+    source = "header_format_dirty.h",
+    target = ":header_format_dirty_headers.format",
+)
+
+dx_lint_error_test(
+    name = "ios_xcframework_lint_error_test",
+    lang = "apple",
+    line = 6,
+    rule = "readability-else-after-return",
+    source = "header_lint_dirty.h",
+    target = ":header_lint_dirty_headers.lint",
+)
+
+swift_library(
+    name = "phone_lint_dirty",
+    srcs = ["PhoneLintDirty.swift"],
+    module_name = "PhoneLintDirty",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:ios"],
+)
+
+swift_library(
+    name = "phone_type_dirty",
+    srcs = ["PhoneTypeDirty.swift"],
+    module_name = "PhoneTypeDirty",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:ios"],
+)
+
+apple_ios_app(
+    name = "phone_app",
+    bundle_id = "com.example.dxconformance.phone",
+    entry = ":phone_lint_dirty",
+    library = ":ios_greet",
+    platforms = ["ios_sim_arm64"],
+    tags = ["manual"],
+    version = "1.0",
+)
+
+cc_objc_library(
+    name = "phone_typecheck_dirty",
+    srcs = ["phone_typecheck_dirty.m"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:ios"],
+)
+
+dx_lint_error_test(
+    name = "ios_only_entry_lint_error_test",
+    lang = "swift",
+    line = 6,
+    rule = "identical_operands",
+    source = "PhoneLintDirty.swift",
+    target = ":phone_lint_dirty.lint",
+)
+
+dx_typecheck_error_test(
+    name = "ios_only_swift_typecheck_error_test",
+    lang = "swift",
+    line = 6,
+    rule = "",
+    source = "PhoneTypeDirty.swift",
+    target = ":phone_type_dirty.typecheck",
+)
+
+dx_typecheck_error_test(
+    name = "ios_only_objc_typecheck_error_test",
+    lang = "apple",
+    line = 5,
+    rule = "",
+    source = "phone_typecheck_dirty.m",
+    target = ":phone_typecheck_dirty.typecheck",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

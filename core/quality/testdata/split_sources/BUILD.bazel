@@ -1,7 +1,7 @@
 load("//core:defs.bzl", "go_module_library", "html_template_library", "latex_library", "starlark_library", "toml_library", "typst_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/testdata:joined_sources.bzl", "joined_sources")
+load("//haskell:defs.bzl", "haskell_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -96,6 +96,10 @@ toml_library(
 toml_library(
     name = "toml_dirty",
     srcs = ["dirty.toml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+    ],
 )
 
 dx_tool_config(
@@ -131,74 +135,11 @@ go_module_library(
     tags = ["manual"],
 )
 
-quality_family(
-    name = "tombi_family",
-    disabled = ["typecheck"],
-    family_id = "toml",
-    format = ["tombi"],
-    lint = ["tombi"],
-)
-
-quality_family(
-    name = "terraform_trivy_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
-    family_id = "terraform",
-    lint = ["trivy_config"],
-)
-
-[quality_family(
-    name = family + "_prettier_family",
-    disabled = [
-        "lint",
-        "typecheck",
-    ],
-    family_id = family,
-    format = ["prettier"],
-) for family in [
-    "cloudformation",
-    "dockerfile",
-    "helm",
-]]
-
-[quality_family(
-    name = family + "_lychee_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
-    family_id = family,
-    lint = ["lychee"],
-) for family in [
-    "asciidoc",
-    "rst",
-]]
-
-quality_family(
-    name = "javascript_tsc_family",
-    disabled = [
-        "format",
-        "lint",
-    ],
-    family_id = "javascript",
-    typecheck = ["tsc"],
-)
-
-workspace_policy(
-    name = "opt_in_policy",
-    extends = "//core/quality/testdata/steady_sources:policy",
-    families = [
-        ":asciidoc_lychee_family",
-        ":cloudformation_prettier_family",
-        ":dockerfile_prettier_family",
-        ":helm_prettier_family",
-        ":javascript_tsc_family",
-        ":rst_lychee_family",
-        ":terraform_trivy_family",
-        ":tombi_family",
-    ],
+haskell_library(
+    name = "haskell_files",
+    testonly = True,
+    srcs = ["Clean.hs"],
+    deps = ["//haskell/lib:base"],
 )
 
 starlark_library(

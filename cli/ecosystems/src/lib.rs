@@ -115,7 +115,6 @@ struct Row {
     audit: bool,
     check: bool,
     check_backend: String,
-    graph_only: bool,
     #[serde(skip)]
     id: Option<Ecosystem>,
     lock_required: bool,
@@ -128,7 +127,6 @@ struct Row {
     native_lock: bool,
     osv_source: Option<String>,
     plan_backend: String,
-    shared_manifest: bool,
     update: bool,
     uses_repository: bool,
 }
@@ -190,16 +188,10 @@ impl Language {
 
     #[must_use]
     #[inline]
-    pub fn of_ecosystem(ecosystem: Ecosystem, prefer: Option<Self>) -> Option<Self> {
-        let reads = |row: &&LanguageRow| row.ecosystems.contains(&ecosystem);
-        let rows = language_rows();
-        prefer
-            .and_then(|language| {
-                rows.iter()
-                    .filter(reads)
-                    .find(|row| row.id == Some(language))
-            })
-            .or_else(|| rows.iter().find(reads))?
+    pub fn of_ecosystem(ecosystem: Ecosystem) -> Option<Self> {
+        language_rows()
+            .iter()
+            .find(|row| row.ecosystems.contains(&ecosystem))?
             .id
     }
 
@@ -331,12 +323,6 @@ impl Ecosystem {
 
     #[must_use]
     #[inline]
-    pub fn graph_only(self) -> bool {
-        self.row().is_some_and(|row| row.graph_only)
-    }
-
-    #[must_use]
-    #[inline]
     pub fn is_audited(self) -> bool {
         self.row().is_some_and(|row| row.audit)
     }
@@ -427,12 +413,6 @@ impl Ecosystem {
 
     #[must_use]
     #[inline]
-    pub fn shared_manifest(self) -> bool {
-        self.row().is_some_and(|row| row.shared_manifest)
-    }
-
-    #[must_use]
-    #[inline]
     pub fn supported_audit(self) -> &'static str {
         self.operation(|row| row.audit, "audit")
     }
@@ -499,13 +479,42 @@ pub fn osv_source_of_family(family: &str) -> Option<&'static str> {
 #[must_use]
 #[inline]
 pub fn name_matches(pattern: &str, name: &str) -> bool {
-    pattern.split_once('*').map_or_else(
-        || pattern == name,
+    let file = pattern.rsplit('/').next().unwrap_or(pattern);
+    file.split_once('*').map_or_else(
+        || file == name,
         |(prefix, suffix)| {
             name.strip_prefix(prefix)
                 .is_some_and(|rest| rest.ends_with(suffix))
         },
     )
+}
+
+#[must_use]
+#[inline]
+pub fn is_manifest_path(pattern: &str, path: &str) -> bool {
+    let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let Some((inner, _)) = pattern.rsplit_once('/') else {
+        return name_matches(pattern, name);
+    };
+    name_matches(pattern, name)
+        && folder
+            .strip_suffix(inner)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('/'))
+}
+
+#[must_use]
+#[inline]
+pub fn set_folder(path: &str) -> &str {
+    let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    Ecosystem::ALL
+        .into_iter()
+        .map(Ecosystem::manifest_pattern)
+        .filter(|pattern| is_manifest_path(pattern, path))
+        .find_map(|pattern| {
+            let (inner, _) = pattern.rsplit_once('/')?;
+            Some(folder.strip_suffix(inner)?.trim_end_matches('/'))
+        })
+        .unwrap_or(folder)
 }
 
 #[must_use]

@@ -1,0 +1,267 @@
+Upstream: held (hermeticbuild/rules_rs)
+Why: A path dependency outside the Cargo workspace may have path dependencies of its own and may inherit fields and dependencies from its own workspace. rules_rs fails on the first with "could not determine its path from Cargo.toml" and reads neither from the other workspace
+diff --git a/rs/extensions.bzl b/rs/extensions.bzl
+--- a/rs/extensions.bzl
++++ b/rs/extensions.bzl
+@@ -221,6 +221,16 @@ def _watch_files(mctx, files):
+         for file in files:
+             mctx.watch(file)
+ 
++def _read_cargo_metadata(mctx, cargo_path, hub, manifest):
++    result = mctx.execute(
++        [cargo_path, "metadata", "--manifest-path", manifest, "--no-deps", "--locked", "--format-version=1", "--quiet"] +
++        (["--config", str(mctx.path(hub.cargo_config))] if hub.cargo_config else []),
++        working_directory = str(manifest.dirname),
++    )
++    if result.return_code != 0:
++        fail(result.stdout + "\n" + result.stderr)
++    return json.decode(result.stdout)
++
+ def _resolve_hub(mctx, hub, platforms, cargo_path, facts):
+     cfg = hub.cfg
+     hub_name = cfg.name
+@@ -229,14 +239,7 @@ def _resolve_hub(mctx, hub, platforms, cargo_path, facts):
+     # Keep metadata paths under external/<repo> so mctx.watch can track files
+     # even when the repository is symlinked into the repository contents cache.
+     manifest = mctx.path(cfg.cargo_toml)
+-    result = mctx.execute(
+-        [cargo_path, "metadata", "--manifest-path", manifest, "--no-deps", "--locked", "--format-version=1", "--quiet"] +
+-        (["--config", str(mctx.path(hub.cargo_config))] if hub.cargo_config else []),
+-        working_directory = str(manifest.dirname),
+-    )
+-    if result.return_code != 0:
+-        fail(result.stdout + "\n" + result.stderr)
+-    cargo_metadata = json.decode(result.stdout)
++    cargo_metadata = _read_cargo_metadata(mctx, cargo_path, hub, manifest)
+ 
+     existing_facts = getattr(mctx, "facts", {}) or {}
+ 
+@@ -246,6 +249,7 @@ def _resolve_hub(mctx, hub, platforms, cargo_path, facts):
+         cargo_metadata,
+         workspace_cargo_toml_json,
+         hub.packages,
++        read_metadata = lambda package_dir: _read_cargo_metadata(mctx, cargo_path, hub, mctx.path(package_dir + "/Cargo.toml")),
+     )
+     packages = split_packages.packages
+     workspace_members = split_packages.workspace_members
+@@ -262,7 +266,10 @@ def _resolve_hub(mctx, hub, platforms, cargo_path, facts):
+         version = package["version"]
+         git_source = package.get("git_source")
+         if package["source"].startswith("path+"):
+-            fact = cargo_toml_fact(toml.decode_file(mctx, package["manifest_path"]))
++            fact = cargo_toml_fact(
++                toml.decode_file(mctx, package["manifest_path"]),
++                toml.decode_file(mctx, package["workspace_manifest_path"]),
++            )
+         else:
+             key = package["fact_key"]
+             encoded_fact = existing_facts.get(key)
+@@ -595,6 +602,7 @@ crate.annotation(
+             local_crate_repository(
+                 name = repo_name,
+                 path = package["local_path"],
++                workspace_manifest_path = package["workspace_manifest_path"],
+                 **kwargs
+             )
+ 
+diff --git a/rs/private/cargo_workspace_graph.bzl b/rs/private/cargo_workspace_graph.bzl
+--- a/rs/private/cargo_workspace_graph.bzl
++++ b/rs/private/cargo_workspace_graph.bzl
+@@ -304,17 +304,66 @@ def _cargo_toml_patch_paths_by_name(workspace_cargo_toml, workspace_root, worksp
+ 
+     return package_dirs
+ 
++def _path_dependencies(package, *, include_dev):
++    return [
++        normalize_path(dep["path"])
++        for dep in package.get("dependencies", [])
++        if dep.get("path") and (include_dev or dep.get("kind") != "dev")
++    ]
++
++def _reached_path_packages(cargo_metadata, patch_dirs, max_depth, read_metadata):
++    """Follows path dependencies through manifests outside the workspace.
++
++    Returns, by package directory, each package reached with the root manifest of its own workspace.
++    """
++    known = {}
++
++    def add_workspace(metadata):
++        for package in metadata["packages"]:
++            package_dir = paths.dirname(normalize_path(package["manifest_path"]))
++            known[package_dir] = struct(
++                package = package,
++                workspace_manifest_path = paths.join(normalize_path(metadata["workspace_root"]), "Cargo.toml"),
++            )
++
++    add_workspace(cargo_metadata)
++    pending = patch_dirs + [
++        path
++        for package in cargo_metadata["packages"]
++        for path in _path_dependencies(package, include_dev = True)
++    ]
++    reached = {}
++    for _ in range(max_depth):
++        found = []
++        for package_dir in pending:
++            if package_dir in reached:
++                continue
++            if package_dir not in known:
++                add_workspace(read_metadata(package_dir))
++            reached[package_dir] = known[package_dir]
++            found.extend(_path_dependencies(known[package_dir].package, include_dev = False))
++        pending = found
++    return reached
++
+ def _workspace_member_keys(cargo_metadata):
+     return set([(package["name"], package["version"]) for package in cargo_metadata["packages"]])
+ 
+-def split_lockfile_packages(hub_name, cargo_metadata, workspace_cargo_toml, all_packages, repo_root = None, workspace_package_dir = ""):
++def split_lockfile_packages(hub_name, cargo_metadata, workspace_cargo_toml, all_packages, repo_root = None, workspace_package_dir = "", read_metadata = None):
+     if repo_root == None:
+         repo_root = cargo_metadata["workspace_root"]
+     repo_root = normalize_path(repo_root)
+ 
+     workspace_member_keys = _workspace_member_keys(cargo_metadata)
+-    dep_paths_by_name = _cargo_metadata_dep_paths_by_name(cargo_metadata["packages"], repo_root)
+     patch_paths_by_name = _cargo_toml_patch_paths_by_name(workspace_cargo_toml, repo_root, workspace_package_dir)
++    local_keys = [(package["name"], package["version"]) for package in all_packages if not package.get("source")]
++    reached = {}
++    if read_metadata and any([key not in workspace_member_keys for key in local_keys]):
++        patch_dirs = [normalize_path(paths.normalize(paths.join(repo_root, path))) for path in patch_paths_by_name.values()]
++        reached = _reached_path_packages(cargo_metadata, patch_dirs, len(local_keys) + 1, read_metadata)
++    dep_paths_by_name = _cargo_metadata_dep_paths_by_name(
++        [found.package for found in reached.values()] + cargo_metadata["packages"],
++        repo_root,
++    )
+     manifest_paths = [member["manifest_path"] for member in cargo_metadata["packages"]]
+     workspace_members = []
+     packages = []
+@@ -343,6 +392,11 @@ def split_lockfile_packages(hub_name, cargo_metadata, workspace_cargo_toml, all_
+         pkg["local_path"] = local_path
+         pkg["manifest_path"] = paths.join(local_path, "Cargo.toml")
+         manifest_paths.append(pkg["manifest_path"])
++        found = reached.get(normalize_path(paths.normalize(local_path)))
++        if found:
++            pkg["workspace_manifest_path"] = found.workspace_manifest_path
++            if found.workspace_manifest_path not in manifest_paths:
++                manifest_paths.append(found.workspace_manifest_path)
+         packages.append(pkg)
+ 
+     return struct(
+diff --git a/rs/private/cargo_workspace_graph_test.bzl b/rs/private/cargo_workspace_graph_test.bzl
+--- a/rs/private/cargo_workspace_graph_test.bzl
++++ b/rs/private/cargo_workspace_graph_test.bzl
+@@ -239,6 +239,71 @@ def _split_lockfile_packages_finds_local_package_paths_impl(ctx):
+ 
+ split_lockfile_packages_finds_local_package_paths_test = unittest.make(_split_lockfile_packages_finds_local_package_paths_impl)
+ 
++def _split_lockfile_packages_follows_path_dependencies_impl(ctx):
++    env = unittest.begin(ctx)
++    lib_workspace = {
++        "packages": [
++            {
++                "dependencies": [
++                    {"name": "inner", "path": "/repo/lib/inner"},
++                    {"kind": "dev", "name": "unread", "path": "/repo/unread"},
++                ],
++                "manifest_path": "/repo/lib/Cargo.toml",
++                "name": "outer",
++                "version": "1.0.0",
++            },
++            {
++                "dependencies": [],
++                "manifest_path": "/repo/lib/inner/Cargo.toml",
++                "name": "inner",
++                "version": "2.0.0",
++            },
++        ],
++        "workspace_root": "/repo/lib",
++    }
++
++    got = split_lockfile_packages(
++        hub_name = "hub",
++        cargo_metadata = {
++            "packages": [
++                {
++                    "dependencies": [{"name": "outer", "path": "/repo/lib"}],
++                    "manifest_path": "/repo/bindings/Cargo.toml",
++                    "name": "bindings",
++                    "version": "0.1.0",
++                },
++            ],
++            "workspace_root": "/repo/bindings",
++        },
++        all_packages = [
++            {"name": "bindings", "version": "0.1.0"},
++            {"name": "inner", "version": "2.0.0"},
++            {"name": "outer", "version": "1.0.0"},
++        ],
++        read_metadata = {"/repo/lib": lib_workspace}.get,
++        workspace_cargo_toml = {},
++    )
++
++    asserts.equals(env, [
++        "/repo/bindings/Cargo.toml",
++        "/repo/bindings/../lib/inner/Cargo.toml",
++        "/repo/lib/Cargo.toml",
++        "/repo/bindings/../lib/Cargo.toml",
++    ], got.manifest_paths)
++    asserts.equals(
++        env,
++        [("inner", "path+hub/../lib/inner"), ("outer", "path+hub/../lib")],
++        [(package["name"], package["source"]) for package in got.packages],
++    )
++    asserts.equals(
++        env,
++        ["/repo/lib/Cargo.toml", "/repo/lib/Cargo.toml"],
++        [package["workspace_manifest_path"] for package in got.packages],
++    )
++    return unittest.end(env)
++
++split_lockfile_packages_follows_path_dependencies_test = unittest.make(_split_lockfile_packages_follows_path_dependencies_impl)
++
+ def _resolve_package_facts_attaches_feature_resolutions_impl(ctx):
+     env = unittest.begin(ctx)
+ 
+@@ -552,5 +617,6 @@ def cargo_workspace_graph_tests():
+         select_dependency_version_uses_package_name_test,
+         select_dependency_version_uses_req_for_duplicate_versions_test,
+         split_lockfile_packages_finds_local_package_paths_test,
++        split_lockfile_packages_follows_path_dependencies_test,
+         optional_dependency_features_test,
+     )
+diff --git a/rs/private/crate_repository.bzl b/rs/private/crate_repository.bzl
+--- a/rs/private/crate_repository.bzl
++++ b/rs/private/crate_repository.bzl
+@@ -4,7 +4,7 @@ load("@toml2json//toml:defs.bzl", "toml")
+ load(":cargo_credentials.bzl", "repository_registry_auth_headers")
+ load(":cargo_toml_utils.bzl", "is_removed_dependency", "removed_dependencies")
+ load(":registry_utils.bzl", "registry_download_url_from_template")
+-load(":repository_utils.bzl", "cargo_build_file_values", "common_attrs", "crate_exports_macros", "package_version", "render_build_file_content")
++load(":repository_utils.bzl", "cargo_build_file_values", "common_attrs", "crate_exports_macros", "inherit_workspace_package_fields", "package_version", "render_build_file_content")
+ 
+ def _cargo_purl(package_name, version, qualifiers = {}):
+     purl = "pkg:cargo/{}@{}".format(package_name, version)
+@@ -106,6 +106,15 @@ def _local_crate_repository_impl(rctx):
+         rctx.symlink(entry, entry.basename)
+ 
+     cargo_toml, attrs = _patched_cargo_toml(rctx)
++    workspace_manifest = rctx.path(rctx.attr.workspace_manifest_path)
++    cargo_toml = inherit_workspace_package_fields(
++        rctx,
++        cargo_toml,
++        toml.decode_file(rctx, workspace_manifest),
++        workspace_manifest.dirname,
++        rctx.path("."),
++        source_root = workspace_manifest.dirname,
++    )
+ 
+     rctx.file("BUILD.bazel", _generate_build_file(rctx, attrs, cargo_toml))
+ 
+@@ -122,5 +131,6 @@ local_crate_repository = repository_rule(
+     implementation = _local_crate_repository_impl,
+     attrs = {
+         "path": attr.string(mandatory = True),
++        "workspace_manifest_path": attr.string(mandatory = True),
+     } | common_attrs,
+ )

@@ -103,6 +103,13 @@ def support_record_error(record):
             return "support: platform '" + platform + "' is both supported and unsupported for tool '" + tool + "'"
         if type(reason) != "string" or reason == "" or "\n" in reason:
             return "support: tool '" + tool + "' needs 'unsupported' to map each platform to a one-line reason"
+    if "collides_with" in record and "off" in record:
+        return "support: tool '" + tool + "' needs one of 'collides_with' and 'off', got both"
+    if "collides_with" in record and (record["collides_with"] == tool or record["collides_with"] not in REAL_ADAPTERS):
+        return "support: tool '" + tool + "' needs 'collides_with' to name another tool, got '" + str(record["collides_with"]) + "'"
+    off = record.get("off", "why")
+    if type(off) != "string" or off == "" or "\n" in off:
+        return "support: tool '" + tool + "' needs 'off' to be a one-line reason"
     if record["state"] not in ["known", "qualified", "supported"]:
         return "support: tool '" + tool + "' needs state 'known', 'supported' or 'qualified', got '" + str(record["state"]) + "'"
     if record["artifact"] not in ["missing", "pinned"]:

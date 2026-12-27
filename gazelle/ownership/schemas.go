@@ -22,54 +22,55 @@ import (
 
 const schemaKey = "$schema"
 
-type schemaPlan struct {
-	srcs    []string
-	schemas []string
-	owns    common.EntryOwner
+var schemaTargets = func() map[string]string {
+	targets := make(map[string]string)
+	for _, f := range leftoverFamilies {
+		if f.schemas {
+			targets[f.kind] = f.target
+		}
+	}
+	return targets
+}()
+
+func canNameSchema(base string) bool {
+	return !common.IsLockFile(base) && slices.ContainsFunc(leftoverFamilies, func(f family) bool { return f.schemas && f.isSource(base) })
 }
 
-func (l *leftovers) planSchemas(f family, entries *common.Entries, srcs []string) schemaPlan {
-	from := label.New(l.args.Config.RepoName, l.args.Rel, "")
-	listed, named := map[string]bool{}, map[label.Label]bool{}
-	known := true
-	if existing := common.ExistingRule(l.args.File, f.kind, f.target); existing != nil {
+func isSchema(base string) bool { return path.Ext(base) == ".json" }
+
+func (l *leftovers) planSchemas(f family, entries *common.Entries, srcs []string) (plan *groupPlan, checked []string) {
+	existing := common.ExistingRule(l.args.File, f.kind, f.target)
+	plan = l.newGroupPlan(schemaFiles, entries, existing)
+	listed, labelled := map[string]bool{}, map[string]bool{}
+	if existing != nil {
 		for _, name := range common.ListedFiles(l.args, existing, "srcs") {
 			listed[name] = true
 		}
 		for _, entry := range existing.AttrStrings("schemas") {
-			named[common.CanonicalLabel(from, entry)] = true
+			if target := common.CanonicalLabel(plan.from, entry); target.Repo == "" {
+				labelled[path.Join(target.Pkg, target.Name)] = true
+			}
 		}
-		known = onlyFiles(entries, existing.Attr("srcs"))
 	}
-	plan := schemaPlan{}
 	needed := map[string]bool{}
 	take := func(name string) bool {
-		found, err := l.schemasOf(path.Join(l.args.Rel, name))
-		if err != nil {
-			common.NoteSkipped(languageName, path.Join(l.args.Rel, name), err)
-			known = false
-		}
-		var own []string
-		for _, schema := range found {
-			pkg := l.packageOf(schema)
-			local := strings.TrimPrefix(strings.TrimPrefix(schema, pkg), "/")
-			target := label.New("", pkg, local)
-			switch {
-			case pkg == l.args.Rel:
-				own = append(own, local)
-			case !named[target] && !listed[name]:
-				common.NoticeForeignSchema(path.Join(l.args.Rel, name), target.String())
+		file := path.Join(l.args.Rel, name)
+		named := l.schemasOf(file)
+		plan.known = plan.known && named.complete
+		for _, schema := range named.files {
+			if pkg := l.packageOf(schema); pkg != l.args.Rel && !labelled[schema] && !plan.byHand[schema] && !listed[name] && !l.canGroup(schemaFiles, schema) {
+				common.NoticeForeignSchema(file, label.New("", pkg, nameIn(pkg, schema)).String())
 				return false
 			}
 		}
-		for _, schema := range own {
+		for _, schema := range named.files {
 			needed[schema] = true
 		}
 		return true
 	}
 	for _, name := range srcs {
 		if take(name) {
-			plan.srcs = append(plan.srcs, name)
+			checked = append(checked, name)
 		}
 	}
 	for name := range listed {
@@ -77,15 +78,13 @@ func (l *leftovers) planSchemas(f family, entries *common.Entries, srcs []string
 			take(name)
 		}
 	}
-	for schema := range needed {
-		plan.schemas = append(plan.schemas, schema)
-	}
-	slices.Sort(plan.schemas)
-	plan.owns = func(entry string, kind common.EntryKind) bool {
-		name, local := common.LocalSource(l.args.Rel, entry)
-		return known && (kind == common.MissingEntry || kind == common.FileEntry && local && path.Ext(name) == ".json")
-	}
-	return plan
+	plan.list(needed)
+	return plan, checked
+}
+
+func (l *leftovers) groupableSchemasOf(file string) namedFiles {
+	named := l.schemasOf(file)
+	return namedFiles{slices.DeleteFunc(slices.Clone(named.files), func(schema string) bool { return !l.groupable(schema) }), named.complete}
 }
 
 func onlyFiles(entries *common.Entries, srcs build.Expr) bool {
@@ -112,7 +111,17 @@ func (l *leftovers) packageOf(file string) string {
 	return ""
 }
 
-func (l *leftovers) schemasOf(file string) ([]string, error) {
+func (l *leftovers) schemasOf(file string) namedFiles {
+	return common.Cached(l.args.Config, "schemas of", file, func() namedFiles {
+		files, err := l.readSchemas(file)
+		if err != nil {
+			common.NoteSkipped(languageName, file, err)
+		}
+		return namedFiles{files, err == nil}
+	})
+}
+
+func (l *leftovers) readSchemas(file string) ([]string, error) {
 	data, err := common.ReadOptional(filepath.Join(l.args.Config.RepoRoot, filepath.FromSlash(file)))
 	if err != nil {
 		return nil, err
@@ -123,7 +132,7 @@ func (l *leftovers) schemasOf(file string) ([]string, error) {
 	follow = func(from string, refs []string) error {
 		for _, ref := range refs {
 			schema, inside := schemaPath(from, ref)
-			if !inside || seen[schema] || path.Ext(schema) != ".json" || !common.IsFile(l.args.Config, schema) {
+			if !inside || seen[schema] || !isSchema(schema) || !common.IsFile(l.args.Config, schema) {
 				continue
 			}
 			seen[schema] = true

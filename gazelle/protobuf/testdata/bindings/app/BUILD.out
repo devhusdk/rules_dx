@@ -1,9 +1,9 @@
-load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
-load("@protobuf//bazel:java_proto_library.bzl", "java_proto_library")
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//cc:proto.bzl", "cc_proto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:proto.bzl", "go_proto_library")
+load("@rules_dx//java:proto.bzl", "java_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
-load("@rules_go//proto:def.bzl", "go_proto_library")
+load("@rules_dx//python:proto.bzl", "python_proto_library")
 
 protobuf_library(
     name = "app_proto",
@@ -21,22 +21,22 @@ go_proto_library(
     deps = ["//api:api_go_proto"],
 )
 
-py_proto_library(
+python_proto_library(
     name = "app_py_proto",
+    proto = ":app_proto",
     visibility = ["//visibility:public"],
-    deps = [":app_proto"],
 )
 
 java_proto_library(
     name = "app_java_proto",
+    proto = ":app_proto",
     visibility = ["//visibility:public"],
-    deps = [":app_proto"],
 )
 
 cc_proto_library(
     name = "app_cc_proto",
+    proto = ":app_proto",
     visibility = ["//visibility:public"],
-    deps = [":app_proto"],
 )
 
 starlark_library(

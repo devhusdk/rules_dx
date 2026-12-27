@@ -1,8 +1,10 @@
 use std::io::Write;
 use std::path::Path;
 
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
+use dx_code_manifests::Content;
+use dx_ecosystems::name_matches;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -10,23 +12,27 @@ use dx_exec_core::common::{
     check_stdout_write, emit_built, emit_event, emit_started, report_dx_error,
 };
 use dx_exec_reports::lock_tools::{self, Resolver};
-use dx_families::Hub;
-use dx_import::Imported;
+use dx_families::{Hub, Import, Unlocked};
+use dx_import::{Attributes, Imported};
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile, RULES_DX, compare_module_versions};
 use dx_output::{
     FileWrite, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
     write_stderr, written_value,
 };
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
-use dx_process::Runner;
+use dx_process::{Runner, redact_url_credentials};
 use dx_process_core::owned_dir::OwnedDir;
 use dx_update::backend;
+use serde_json::Value;
 use std::env;
 use std::fs;
+use std::io;
 
 use super::summaries_suppressed;
 
 pub struct ImportEnv<'input> {
+    pub attributes: &'input mut Attributes,
     pub err: &'input mut dyn Write,
     pub out: &'input mut dyn Write,
     pub query_runner: &'input dyn QueryRunner,
@@ -42,55 +48,291 @@ impl std::fmt::Debug for ImportEnv<'_> {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Adapters<'lang> {
+    hubs: &'lang [Hub],
+    modules: &'lang [Import],
+}
+
+impl Adapters<'static> {
+    pub(super) fn shipped() -> Self {
+        Self {
+            hubs: dx_families::hubs(),
+            modules: dx_families::module_imports(),
+        }
+    }
+}
+
 struct Found<'hub> {
     files: Vec<String>,
-    manifest: &'hub str,
+    lock: Option<&'hub str>,
+    manifest: String,
+    renamed: Vec<String>,
     tool: &'hub str,
 }
 
-#[derive(Default)]
-struct Done {
-    failures: Vec<String>,
-    notes: Vec<String>,
-    wrote: Vec<String>,
+impl Found<'_> {
+    fn target(&self) -> &str {
+        self.lock.unwrap_or(&self.manifest)
+    }
 }
 
-fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxError> {
+fn base(path: &str) -> &str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
+}
+
+fn kept_as(file: &str) -> String {
+    format!("{file}.old")
+}
+
+fn free_to_keep(root: &Path, files: &[String]) -> Result<(), String> {
+    files
+        .iter()
+        .map(|file| kept_as(file))
+        .find(|kept| fs::symlink_metadata(root.join(kept)).is_ok())
+        .map_or(Ok(()), |kept| {
+            Err(format!("{kept} exists; move or delete it first"))
+        })
+}
+
+fn read_file(root: &Path, file: &str) -> Result<Vec<u8>, DxError> {
+    fs::read(root.join(file))
+        .map_err(|error| DxError::infra(format!("could not read {file}: {error}")))
+}
+
+fn content(root: &Path, hub: &Hub, file: &str) -> Result<Content, DxError> {
+    Ok(dx_code_manifests::content(
+        &hub.ecosystem,
+        &read_file(root, file)?,
+    ))
+}
+
+fn names_dependencies(root: &Path, hub: &Hub, file: &str) -> Result<bool, DxError> {
+    Ok(hub.ecosystem != "powershell" || dx_psd1::names_dependencies(file, &read_file(root, file)?))
+}
+
+fn is_below(file: &str, manifest: &str) -> bool {
+    file.strip_suffix(base(file)).is_some_and(|dir| {
+        manifest
+            .strip_suffix(base(manifest))
+            .is_some_and(|owned| dir.starts_with(owned))
+    })
+}
+
+fn folder(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn has_manifest(root: &Path, hub: &Hub, lock: &str) -> Result<bool, DxError> {
+    let manifest = root.join(folder(lock)).join(base(&hub.manifest));
+    manifest
+        .try_exists()
+        .map_err(|error| DxError::infra(format!("could not read {}: {error}", manifest.display())))
+}
+
+fn lists_workspaces(root: &Path, unlocked: &Unlocked, file: &str) -> Result<bool, DxError> {
+    if root.join(folder(file)).join(&unlocked.not_beside).is_file() {
+        return Ok(false);
+    }
+    let text = read_file(root, file)?;
+    let text = text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&text);
+    Ok(serde_json::from_slice::<Value>(text)
+        .is_ok_and(|manifest| manifest.get(&unlocked.key).is_some()))
+}
+
+fn root_manifests(root: &Path, manifest: &str) -> Result<Vec<String>, DxError> {
+    if !manifest.contains('*') {
+        let there = root.join(manifest).exists();
+        return Ok(there.then(|| manifest.to_owned()).into_iter().collect());
+    }
+    let failed = |error: io::Error| DxError::infra(format!("could not list the root: {error}"));
+    let mut names = Vec::new();
+    for entry in fs::read_dir(root).map_err(failed)? {
+        let name = entry.map_err(failed)?.file_name();
+        names.extend(
+            name.to_str()
+                .filter(|name| name_matches(manifest, name))
+                .map(str::to_owned),
+        );
+    }
+    names.sort();
+    Ok(names)
+}
+
+#[derive(Default)]
+pub(crate) struct Done {
+    attributes: Attributes,
+    pub(crate) failures: Vec<String>,
+    pub(crate) notes: Vec<String>,
+    pub(crate) wrote: Vec<(String, FileWrite)>,
+}
+
+fn found<'lang>(root: &Path, adapters: &Adapters<'lang>) -> Result<Vec<Found<'lang>>, DxError> {
     let tree = SourceTree::settled(root);
+    let mut all = found_hubs(root, &tree, adapters.hubs)?;
+    all.extend(found_modules(&tree, adapters.modules)?);
+    Ok(all)
+}
+
+fn module_versions(module: &ModuleFile) -> BTreeMap<String, String> {
+    module
+        .calls_named("bazel_dep")
+        .filter_map(|call| {
+            Some((
+                call.str("name")?.to_owned(),
+                call.str("version")?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
+fn found_modules<'lang>(
+    tree: &SourceTree,
+    imports: &'lang [Import],
+) -> Result<Vec<Found<'lang>>, DxError> {
+    let mut all = Vec::new();
+    for import in imports {
+        let files = dx_adopt::old_formats(tree, &import.files, true)
+            .map_err(|error| DxError::infra(error.to_string()))?;
+        if files.is_empty() {
+            continue;
+        }
+        all.push(Found {
+            files,
+            lock: None,
+            manifest: MODULE_BAZEL.to_owned(),
+            renamed: Vec::new(),
+            tool: &import.tool,
+        });
+    }
+    Ok(all)
+}
+
+fn found_hubs<'hub>(
+    root: &Path,
+    tree: &SourceTree,
+    hubs: &'hub [Hub],
+) -> Result<Vec<Found<'hub>>, DxError> {
     let mut all = Vec::new();
     for hub in hubs {
         let Some(import) = &hub.import else {
             continue;
         };
-        if root.join(&hub.manifest).exists() {
+        let lock = hub.lock.as_deref().filter(|_| import.locks);
+        if lock.is_some_and(|lock| root.join(lock).exists()) {
             continue;
         }
-        let files = dx_adopt::old_formats(&tree, &import.files)
-            .map_err(|error| DxError::infra(error.to_string()))?;
-        if !files.is_empty() {
-            all.push(Found {
-                files,
-                manifest: &hub.manifest,
-                tool: &import.tool,
-            });
+        let mut files = Vec::new();
+        let mut manifests = BTreeSet::new();
+        let mut plain = Vec::new();
+        let mut renamed = Vec::new();
+        let mut settings = None;
+        for file in dx_adopt::old_formats(tree, &import.files, import.together)
+            .map_err(|error| DxError::infra(error.to_string()))?
+        {
+            if !name_matches(base(&hub.manifest), base(&file)) {
+                if names_dependencies(root, hub, &file)?
+                    && (lock.is_none() || has_manifest(root, hub, &file)?)
+                {
+                    files.push(file);
+                }
+                continue;
+            }
+            if let Some(unlocked) = &import.unlocked {
+                if lists_workspaces(root, unlocked, &file)? {
+                    let _new = manifests.insert(file.clone());
+                    files.push(file);
+                }
+                continue;
+            }
+            match content(root, hub, &file)? {
+                Content::Code => {
+                    renamed.push(file.clone());
+                    files.push(file);
+                }
+                Content::Plain => plain.push(file),
+                Content::Settings if file == hub.manifest => settings = Some(file),
+                Content::Settings => {}
+            }
         }
+        files.retain(|file| !plain.iter().any(|manifest| is_below(file, manifest)));
+        renamed.retain(|file| files.contains(file));
+        if files.is_empty() {
+            continue;
+        }
+        if let Some(file) = settings {
+            renamed.push(file.clone());
+            files.push(file);
+            files.sort();
+        }
+        let all_files = files.clone();
+        files.retain(|file| {
+            !manifests.contains(file)
+                || !all_files
+                    .iter()
+                    .any(|other| file != other && is_below(file, other))
+        });
+        let there = root_manifests(root, &hub.manifest)?;
+        for name in &there {
+            let is_old = import
+                .files
+                .iter()
+                .any(|pattern| name_matches(pattern, name));
+            if is_old && !renamed.contains(name) && content(root, hub, name)? == Content::Code {
+                renamed.push(name.clone());
+                files.push(name.clone());
+                files.sort();
+            }
+        }
+        if lock.is_none() && there.iter().any(|name| !renamed.contains(name)) {
+            continue;
+        }
+        let Some(first) = files.first() else {
+            continue;
+        };
+        let manifest = if hub.manifest.contains('*') {
+            there
+                .first()
+                .map(String::as_str)
+                .or_else(|| Some(base(first)).filter(|name| name_matches(&hub.manifest, name)))
+                .unwrap_or(&hub.manifest)
+        } else {
+            &hub.manifest
+        };
+        all.push(Found {
+            manifest: manifest.to_owned(),
+            files,
+            lock,
+            renamed,
+            tool: &import.tool,
+        });
     }
     Ok(all)
 }
 
-pub(super) fn planned(root: &Path, prefix: &str, hubs: &[Hub]) -> Result<Vec<String>, DxError> {
+pub(super) fn planned(
+    root: &Path,
+    prefix: &str,
+    adapters: &Adapters<'_>,
+) -> Result<Vec<String>, DxError> {
     if !root.is_dir() {
         return Ok(Vec::new());
     }
     let named = |path: &str| format!("{prefix}{path}");
-    Ok(found(root, hubs)?
+    Ok(found(root, adapters)?
         .iter()
         .map(|import| {
             let files: Vec<String> = import.files.iter().map(|file| named(file)).collect();
+            let renamed: Vec<String> = import
+                .renamed
+                .iter()
+                .map(|file| format!("; {} becomes {}", named(file), named(&kept_as(file))))
+                .collect();
             format!(
-                "would import {} into {}",
+                "would import {} into {}{}",
                 files.join(", "),
-                named(import.manifest)
+                named(import.target()),
+                renamed.concat()
             )
         })
         .collect())
@@ -98,11 +340,12 @@ pub(super) fn planned(root: &Path, prefix: &str, hubs: &[Hub]) -> Result<Vec<Str
 
 #[must_use]
 pub fn execute_import(invocation: &Invocation, env: ImportEnv<'_>) -> i32 {
-    import_with(invocation, env, dx_families::hubs())
+    import_with(invocation, env, &Adapters::shipped())
 }
 
-fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32 {
+fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<'_>) -> i32 {
     let ImportEnv {
+        attributes,
         err,
         out,
         query_runner,
@@ -113,21 +356,162 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let imports = match found(root, hubs) {
+    let imports = match found(root, adapters) {
         Ok(imports) => imports,
         Err(error) => {
             return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
         }
     };
     let mut done = Done::default();
-    if !imports.is_empty() {
-        done.run(invocation, root, runner, query_runner, &imports);
+    let head = invocation.bazel_head().with_options(Vec::new());
+    let graph = Graph {
+        head: &head,
+        query_runner,
+    };
+    match done.raise_modules(root, &graph) {
+        Ok(()) if imports.is_empty() => {}
+        Ok(()) => done.run(invocation, root, runner, &graph, &imports),
+        Err(error) => done.failures.push(error),
     }
+    attributes.append(&mut done.attributes);
     done.report(invocation, out, err)
 }
 
 impl Done {
-    fn keep(&mut self, root: &Path, manifest: &str, imported: &Imported) -> Result<(), String> {
+    fn keep(
+        &mut self,
+        root: &Path,
+        found: &Found<'_>,
+        imported: &Imported,
+        graph: &Graph<'_>,
+    ) -> Result<(), String> {
+        if !(imported.manifest.is_empty() && imported.extra.is_empty()) {
+            self.place(root, found, imported)?;
+        }
+        if !imported.modules.is_empty() {
+            self.add_modules(root, graph, &imported.modules)?;
+        }
+        self.attributes.extend(imported.attributes.clone());
+        self.notes.extend(
+            imported
+                .unmoved
+                .iter()
+                .map(|note| redact_url_credentials(&note.to_string())),
+        );
+        Ok(())
+    }
+
+    fn add_modules(
+        &mut self,
+        root: &Path,
+        graph: &Graph<'_>,
+        wanted: &BTreeMap<String, String>,
+    ) -> Result<(), String> {
+        let path = root.join(MODULE_BAZEL);
+        let failed = |error: String| format!("{MODULE_BAZEL}: {error}");
+        let before = fs::read_to_string(&path).map_err(|error| failed(error.to_string()))?;
+        let edited = |module: Result<String, dx_module_bazel::ModuleError>| {
+            module
+                .and_then(|text| ModuleFile::parse(&text))
+                .map_err(|error| failed(error.to_string()))
+        };
+        let write = |text: &str| {
+            dx_atomic_fs::write_atomic(&path, text.as_bytes())
+                .map_err(|error| failed(error.to_string()))
+        };
+        let mut module = edited(Ok(before.clone()))?;
+        let own = module_versions(&module);
+        for (name, version) in wanted {
+            if module.bazel_dep(name).is_err() {
+                module = edited(module.insert_bazel_dep(name, version))?;
+            } else if let Some(kept) = own
+                .get(name)
+                .filter(|kept| compare_module_versions(kept, version).is_lt())
+            {
+                self.notes.push(format!(
+                    "{MODULE_BAZEL}: {name} stays at {kept}; your packages ask for {version}"
+                ));
+            }
+        }
+        if module.source() == before {
+            return Ok(());
+        }
+        write(module.source())?;
+        if let Err(error) = self.raise_modules(root, graph) {
+            write(&before)?;
+            return Err(error);
+        }
+        self.wrote_modules();
+        Ok(())
+    }
+
+    fn raise_modules(&mut self, root: &Path, graph: &Graph<'_>) -> Result<(), String> {
+        let path = root.join(MODULE_BAZEL);
+        let failed = |error: String| format!("{MODULE_BAZEL}: {error}");
+        let before = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(failed(error.to_string())),
+        };
+        let edited = |module: Result<String, dx_module_bazel::ModuleError>| {
+            module
+                .and_then(|text| ModuleFile::parse(&text))
+                .map_err(|error| failed(error.to_string()))
+        };
+        let mut module = edited(Ok(before.clone()))?;
+        let own = module_versions(&module);
+        if own.keys().all(|name| name == RULES_DX) {
+            return Ok(());
+        }
+        let resolved = graph.versions(root)?;
+        let mut notes = Vec::new();
+        for (name, version) in own {
+            if let Some(needed) = resolved
+                .get(&name)
+                .filter(|needed| !needed.is_empty() && **needed != version)
+            {
+                module = edited(module.set_bazel_dep_version(&name, needed))?;
+                notes.push(format!(
+                    "{MODULE_BAZEL}: {name} is {needed}, not {version}; the build needs that version"
+                ));
+            }
+        }
+        if module.source() != before {
+            dx_atomic_fs::write_atomic(&path, module.source().as_bytes())
+                .map_err(|error| failed(error.to_string()))?;
+            self.wrote_modules();
+        }
+        self.notes.append(&mut notes);
+        Ok(())
+    }
+
+    fn wrote_modules(&mut self) {
+        if !self.wrote.iter().any(|(path, _)| path == MODULE_BAZEL) {
+            self.wrote
+                .push((MODULE_BAZEL.to_owned(), FileWrite::Modify));
+        }
+    }
+
+    fn place(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
+        let manifest = found.manifest.as_str();
+        let root_manifest = root.join(manifest);
+        let is_same = found.lock.is_some()
+            && root_manifest.exists()
+            && fs::read(&root_manifest).map_err(|error| format!("{manifest}: {error}"))?
+                == imported.manifest.as_bytes();
+        let mut renamed = found.renamed.clone();
+        if found.lock.is_some() && root_manifest.exists() && !is_same {
+            renamed.push(manifest.to_owned());
+        }
+        free_to_keep(root, &renamed)?;
+        for file in &renamed {
+            let kept = kept_as(file);
+            fs::rename(root.join(file), root.join(&kept))
+                .map_err(|error| format!("{file} could not become {kept}: {error}"))?;
+            self.notes.push(format!(
+                "{file} is now {kept}; delete it when you no longer need it"
+            ));
+        }
         let folder = manifest
             .rsplit_once('/')
             .map_or(String::new(), |(dir, _)| format!("{dir}/"));
@@ -135,7 +519,10 @@ impl Done {
             let rel = format!("{folder}{name}");
             (rel, text)
         });
-        for (rel, text) in extras.chain([(manifest.to_owned(), &imported.manifest)]) {
+        for (rel, text) in extras.chain(
+            (!is_same && !imported.manifest.is_empty())
+                .then(|| (manifest.to_owned(), &imported.manifest)),
+        ) {
             let path = root.join(&rel);
             if path.exists() {
                 self.notes.push(format!(
@@ -147,22 +534,30 @@ impl Done {
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| dx_atomic_fs::write_atomic(&path, text.as_bytes()))
                 .map_err(|error| format!("{rel}: {error}"))?;
-            self.wrote.push(rel);
+            self.wrote.push((rel, FileWrite::Create));
         }
-        self.notes
-            .extend(imported.unmoved.iter().map(ToString::to_string));
         Ok(())
     }
 
-    fn report(self, invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    pub(crate) fn report(
+        self,
+        invocation: &Invocation,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+    ) -> i32 {
         match self.print(invocation, out, err) {
             Err(exit) => exit,
             Ok(()) if self.failures.is_empty() => {
                 if invocation.output == OutputMode::Json {
-                    let created = u64::try_from(self.wrote.len()).unwrap_or(u64::MAX);
+                    let count = |created: bool| {
+                        let kinds = self.wrote.iter().map(|&(_, kind)| kind);
+                        let counted = kinds.filter(|&kind| (kind == FileWrite::Create) == created);
+                        u64::try_from(counted.count()).unwrap_or(u64::MAX)
+                    };
+                    let changes = [count(true), count(false)];
                     let counts = FinishedCounts {
-                        changes: Some([created, 0]),
-                        effects: Some([created, 0]),
+                        changes: Some(changes),
+                        effects: Some([changes.iter().sum(), 0]),
                         ..FinishedCounts::default()
                     };
                     return emit_event(out, &command_finished(0, &counts))
@@ -187,8 +582,8 @@ impl Done {
         err: &mut dyn Write,
     ) -> Result<(), i32> {
         if invocation.output == OutputMode::Json {
-            for path in &self.wrote {
-                emit_event(out, &written_value(path, FileWrite::Create))?;
+            for &(ref path, kind) in &self.wrote {
+                emit_event(out, &written_value(path, kind))?;
             }
             for note in &self.notes {
                 let notice = NoticeEvent::info(NoticeCode::InitImport, note.clone());
@@ -200,7 +595,7 @@ impl Done {
             write_stderr(err, format_args!("dx: {note}\n"));
         }
         if !summaries_suppressed(invocation) {
-            for path in &self.wrote {
+            for (path, _) in &self.wrote {
                 check_stdout_write(writeln!(out, "wrote {path}"))?;
             }
         }
@@ -212,7 +607,7 @@ impl Done {
         invocation: &Invocation,
         root: &Path,
         runner: &dyn Runner,
-        query_runner: &dyn QueryRunner,
+        graph: &Graph<'_>,
         imports: &[Found<'_>],
     ) {
         let head = lock_tools::keep_analysis_state(invocation.bazel_head());
@@ -223,40 +618,81 @@ impl Done {
             .collect();
         let tools: BTreeSet<&str> = imports.iter().map(|import| import.tool).collect();
         let tools: Vec<&str> = tools.into_iter().collect();
-        let ready = lock_tools::ready(query_runner, runner, root, &head, &run_env, &tools);
+        let ready = lock_tools::ready(graph.query_runner, runner, root, &head, &run_env, &tools);
         for import in imports {
-            let imported = match ready.get(import.tool) {
-                Some(&Resolver::Incompatible) => Err(format!(
-                    "{} is incompatible with this platform",
-                    import.tool
-                )),
-                Some(Resolver::Unbuilt(detail)) => Err(detail.clone()),
-                Some(Resolver::Built(launcher)) => {
-                    let program = Program {
-                        head: &head,
-                        launcher: launcher.as_deref(),
-                        run_env: &run_env,
-                    };
-                    program.run(root, runner, import)
-                }
-                None => Err(format!("{} was not built", import.tool)),
-            };
-            if let Err(detail) =
-                imported.and_then(|result| self.keep(root, import.manifest, &result))
+            let imported =
+                free_to_keep(root, &import.renamed).and_then(|()| match ready.get(import.tool) {
+                    Some(&Resolver::Incompatible) => Err(format!(
+                        "{} is incompatible with this platform",
+                        import.tool
+                    )),
+                    Some(Resolver::Unbuilt(detail)) => Err(detail.clone()),
+                    Some(&Resolver::Built(_)) => {
+                        let program = Program {
+                            head: &head,
+                            run_env: &run_env,
+                        };
+                        program.run(root, runner, import)
+                    }
+                    None => Err(format!("{} was not built", import.tool)),
+                });
+            if let Err(detail) = imported.and_then(|result| self.keep(root, import, &result, graph))
             {
                 self.failures.push(format!(
                     "{} not imported into {}: {detail}",
                     import.files.join(", "),
-                    import.manifest
+                    import.target()
                 ));
             }
         }
     }
 }
 
+struct Graph<'run> {
+    head: &'run dx_process::BazelHead,
+    query_runner: &'run dyn QueryRunner,
+}
+
+impl Graph<'_> {
+    fn versions(&self, root: &Path) -> Result<BTreeMap<String, String>, String> {
+        let mut argv = self.head.argv("mod");
+        argv.extend(
+            [
+                "graph",
+                "--depth=1",
+                "--output=json",
+                "--check_direct_dependencies=off",
+            ]
+            .map(str::to_owned),
+        );
+        let failed = |detail: String| format!("`bazel mod graph` failed: {detail}");
+        let ran = self
+            .query_runner
+            .run_query(&argv, root)
+            .map_err(|error| failed(error.to_string()))?;
+        if ran.code != Some(0i32) {
+            return Err(failed(
+                String::from_utf8_lossy(&ran.stderr).trim().to_owned(),
+            ));
+        }
+        let graph: Value =
+            serde_json::from_slice(&ran.stdout).map_err(|error| failed(error.to_string()))?;
+        let modules = graph
+            .get("dependencies")
+            .and_then(Value::as_array)
+            .ok_or_else(|| failed("it lists no dependencies".to_owned()))?;
+        Ok(modules
+            .iter()
+            .filter_map(|module| {
+                let text = |key| module.get(key).and_then(Value::as_str).map(str::to_owned);
+                Some((text("name")?, text("version")?))
+            })
+            .collect())
+    }
+}
+
 struct Program<'run> {
     head: &'run dx_process::BazelHead,
-    launcher: Option<&'run str>,
     run_env: &'run [(&'run str, &'run str)],
 }
 
@@ -277,12 +713,8 @@ impl Program<'_> {
         for file in &import.files {
             words.extend(["--file", file]);
         }
-        let argv = lock_tools::run_argv(self.head, import.tool, self.launcher, &words);
-        let mut run_env = self.run_env.to_vec();
-        if self.launcher.is_some() {
-            run_env.extend(lock_tools::launcher_env(workspace));
-        }
-        match runner.run_quietly(&argv, root, &run_env) {
+        let argv = backend::resolver_run_argv(self.head, import.tool, &words);
+        match runner.run_quietly(&argv, root, self.run_env) {
             Ok(status) if status.code == Some(0i32) => {
                 Imported::read(&result).map_err(|error| error.to_string())
             }
@@ -298,10 +730,13 @@ impl Program<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Hub, ImportEnv, import_with, planned};
+    use super::{Adapters, Hub, ImportEnv, import_with};
+    use crate::import;
     use crate::test_support::{events_of_kind, invocation, json_events};
-    use dx_families::Import;
-    use dx_import::{Imported, Unmoved};
+    use dx_error::DxError;
+    use dx_families::{Import, Unlocked};
+    use dx_import::{Attributes, Imported, Unmoved};
+    use dx_module_bazel::ModuleFile;
     use dx_plan::resolve::{QueryResult, QueryRunner};
     use dx_process::{ChildStatus, Runner};
     use dx_test_scratch::{TempDir, tempdir, write};
@@ -309,16 +744,30 @@ mod tests {
     use std::io;
     use std::path::Path;
 
+    const BUILD_ONLY: [&str; 2] = ["--discard_analysis_cache", "--nodiscard_analysis_cache"];
+
+    #[derive(Clone, Copy, Default)]
     struct Adapter {
+        empty: bool,
+        extra_only: bool,
         fails: &'static str,
+        graph: &'static str,
+        modules: &'static [(&'static str, &'static str)],
     }
 
     impl QueryRunner for Adapter {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            let is_graph = argv.iter().any(|arg| arg == "graph");
+            let refused =
+                self.graph.is_empty() || argv.iter().any(|arg| BUILD_ONLY.contains(&arg.as_str()));
             Ok(QueryResult {
-                code: Some(0),
-                stderr: Vec::new(),
-                stdout: Vec::new(),
+                code: Some(i32::from(is_graph && refused)),
+                stderr: b"no such module".to_vec(),
+                stdout: if is_graph {
+                    self.graph.as_bytes().to_vec()
+                } else {
+                    Vec::new()
+                },
             })
         }
     }
@@ -342,13 +791,26 @@ mod tests {
                 .filter_map(|(flag, value)| (flag == "--file").then_some(value.as_str()))
                 .collect();
             Imported {
-                extra: [("notes.txt".to_owned(), "extra\n".to_owned())].into(),
-                manifest: files.join("\n"),
+                attributes: [("app".to_owned(), Vec::new())].into(),
+                extra: (!self.empty)
+                    .then(|| ("notes.txt".to_owned(), "extra\n".to_owned()))
+                    .into_iter()
+                    .collect(),
+                manifest: if self.empty || self.extra_only {
+                    String::new()
+                } else {
+                    files.join("\n")
+                },
+                modules: self
+                    .modules
+                    .iter()
+                    .map(|&(name, version)| (name.to_owned(), version.to_owned()))
+                    .collect(),
                 unmoved: vec![Unmoved {
                     file: files[0].to_owned(),
                     line: Some(4),
                     next: "write it by hand".to_owned(),
-                    what: "a plugin".to_owned(),
+                    what: "a plugin from https://me:token@example.invalid/x".to_owned(),
                 }],
             }
             .write(Path::new(&argv[at + 1]))
@@ -357,14 +819,45 @@ mod tests {
         }
     }
 
+    fn planned(root: &Path, prefix: &str, hubs: &[Hub]) -> Result<Vec<String>, DxError> {
+        import::planned(root, prefix, &Adapters { hubs, modules: &[] })
+    }
+
+    fn pyprojects() -> Vec<Hub> {
+        let mut python = hub(
+            "pyproject.toml",
+            &["pyproject.toml", "setup.py", "requirements*.txt"],
+            "//python:import",
+        );
+        python.ecosystem = "uv".to_owned();
+        python.import.as_mut().unwrap().together = true;
+        vec![python]
+    }
+
     fn hub(manifest: &str, files: &[&str], tool: &str) -> Hub {
         let mut hub = Hub::default();
         hub.manifest = manifest.to_owned();
         hub.import = Some(Import {
             files: files.iter().map(|file| (*file).to_owned()).collect(),
+            locks: false,
             tool: tool.to_owned(),
+            ..Import::default()
         });
         hub
+    }
+
+    fn gemfiles() -> Vec<Hub> {
+        let mut ruby = hub("Gemfile", &["Gemfile", "gems.rb"], "//ruby:import");
+        ruby.ecosystem = "ruby".to_owned();
+        let mut lua = hub("*.rockspec", &["*.rockspec"], "//lua:import");
+        lua.ecosystem = "luarocks".to_owned();
+        let mut nuget = hub(
+            "Directory.Packages.props",
+            &["*.csproj", "Directory.Packages.props"],
+            "//csharp:import",
+        );
+        nuget.ecosystem = "nuget".to_owned();
+        vec![ruby, lua, nuget]
     }
 
     fn hubs() -> Vec<Hub> {
@@ -391,24 +884,81 @@ mod tests {
     }
 
     fn import(root: &Path, words: &[&str], fails: &'static str) -> (i32, String, String) {
-        let adapter = Adapter { fails };
+        import_hubs(root, words, fails, &hubs())
+    }
+
+    fn import_hubs(
+        root: &Path,
+        words: &[&str],
+        fails: &'static str,
+        hubs: &[Hub],
+    ) -> (i32, String, String) {
+        let adapter = Adapter {
+            fails,
+            ..Adapter::default()
+        };
+        import_as(adapter, root, words, hubs)
+    }
+
+    fn import_as(
+        adapter: Adapter,
+        root: &Path,
+        words: &[&str],
+        hubs: &[Hub],
+    ) -> (i32, String, String) {
+        import_from(adapter, root, words, &Adapters { hubs, modules: &[] })
+    }
+
+    fn import_from(
+        adapter: Adapter,
+        root: &Path,
+        words: &[&str],
+        adapters: &Adapters<'_>,
+    ) -> (i32, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut attributes = Attributes::new();
         let code = import_with(
             &invocation(words),
             ImportEnv {
+                attributes: &mut attributes,
                 err: &mut err,
                 out: &mut out,
                 query_runner: &adapter,
                 root,
                 runner: &adapter,
             },
-            &hubs(),
+            adapters,
         );
         (
             code,
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),
         )
+    }
+
+    #[test]
+    fn the_settings_an_import_found_are_handed_back() {
+        let dir = project("dx-import-settings-");
+        let adapter = Adapter::default();
+        let mut attributes = Attributes::new();
+        let hubs = hubs();
+        let code = import_with(
+            &invocation(&["init", "--apply"]),
+            ImportEnv {
+                attributes: &mut attributes,
+                err: &mut Vec::new(),
+                out: &mut Vec::new(),
+                query_runner: &adapter,
+                root: dir.path(),
+                runner: &adapter,
+            },
+            &Adapters {
+                hubs: &hubs,
+                modules: &[],
+            },
+        );
+        assert_eq!(code, 0);
+        assert!(attributes.contains_key("app"));
     }
 
     #[test]
@@ -436,7 +986,7 @@ mod tests {
         );
         assert_eq!(
             err,
-            "dx: lib/one.old:4: a plugin; write it by hand\ndx: two.new:4: a plugin; write it by hand\n"
+            "dx: lib/one.old:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\ndx: two.new:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
         );
         for (rel, text) in [
             ("deps/one.toml", "lib/one.old\none.old"),
@@ -464,5 +1014,479 @@ mod tests {
         assert_eq!(events_of_kind(&events, "change").len(), 2);
         assert_eq!(events_of_kind(&events, "notice").len(), 1);
         assert_eq!(events_of_kind(&events, "error").len(), 1);
+    }
+
+    #[test]
+    fn a_manifest_with_code_is_imported_and_a_plain_one_is_left_alone() {
+        const CODE: &str = "gem \"rack\" if ENV[\"X\"]\n";
+        const PLAIN: &str = "source \"https://rubygems.org\"\n\ngem \"rack\"\n";
+        for (files, planned_lines) in [
+            (
+                &[
+                    ("Gemfile", CODE),
+                    ("api/Gemfile", CODE),
+                    ("web/Gemfile", PLAIN),
+                ][..],
+                &[
+                    "would import Gemfile, api/Gemfile into Gemfile; Gemfile becomes Gemfile.old; api/Gemfile becomes api/Gemfile.old",
+                ][..],
+            ),
+            (&[("Gemfile", PLAIN), ("api/Gemfile", CODE)], &[]),
+            (&[("web/Gemfile", PLAIN)], &[]),
+            (&[("gems.rb", CODE)], &["would import gems.rb into Gemfile"]),
+            (
+                &[("app.csproj", CODE), ("Directory.Packages.props", CODE)],
+                &[
+                    "would import Directory.Packages.props, app.csproj into Directory.Packages.props; Directory.Packages.props becomes Directory.Packages.props.old",
+                ],
+            ),
+            (
+                &[
+                    ("app.csproj", CODE),
+                    ("Directory.Packages.props", "<Project />\n"),
+                ],
+                &[],
+            ),
+            (
+                &[("lib/a-1.rockspec", "x = f()\n")],
+                &[
+                    "would import lib/a-1.rockspec into a-1.rockspec; lib/a-1.rockspec becomes lib/a-1.rockspec.old",
+                ],
+            ),
+        ] {
+            let dir = tempdir("dx-import-code-");
+            for (rel, text) in files {
+                write(dir.path(), rel, text).unwrap();
+            }
+            assert_eq!(planned(dir.path(), "", &gemfiles()).unwrap(), planned_lines);
+        }
+    }
+
+    #[test]
+    fn a_powershell_manifest_is_imported_only_when_it_names_dependencies() {
+        const PLAIN: &str = "@{ ModuleVersion = '1.0.0' }\n";
+        const NAMES: &str = "@{ RequiredModules = @('Pester') }\n";
+        let mut powershell = hub(
+            "powershell.requirements.psd1",
+            &["*.psd1"],
+            "//powershell:import",
+        );
+        powershell.ecosystem = "powershell".to_owned();
+        let hubs = [powershell];
+        for (text, planned_lines) in [
+            (PLAIN, &[][..]),
+            (
+                NAMES,
+                &["would import Greet.psd1 into powershell.requirements.psd1"][..],
+            ),
+        ] {
+            let dir = tempdir("dx-import-powershell-");
+            write(dir.path(), "Greet.psd1", text).unwrap();
+            assert_eq!(planned(dir.path(), "", &hubs).unwrap(), planned_lines);
+        }
+    }
+
+    #[test]
+    fn a_manifest_with_only_tool_settings_joins_an_import_at_the_root() {
+        const PLAIN: &str = "[project]\nname = \"a\"\n";
+        const POETRY: &str = "[tool.poetry]\nname = \"a\"\n";
+        const SETTINGS: &str = "[tool.ruff]\n";
+        for (files, planned_lines) in [
+            (
+                &[
+                    ("pyproject.toml", SETTINGS),
+                    ("requirements.txt", ""),
+                    ("requirements-dev.txt", ""),
+                    ("lib/pyproject.toml", SETTINGS),
+                    ("lib/setup.py", ""),
+                ][..],
+                &[
+                    "would import lib/setup.py, pyproject.toml, requirements-dev.txt, requirements.txt into pyproject.toml; pyproject.toml becomes pyproject.toml.old",
+                ][..],
+            ),
+            (&[("pyproject.toml", SETTINGS)], &[]),
+            (&[("pyproject.toml", PLAIN), ("lib/setup.py", "")], &[]),
+            (
+                &[
+                    ("lib/pyproject.toml", PLAIN),
+                    ("lib/setup.py", ""),
+                    ("lib/docs/requirements.txt", ""),
+                    ("app/pyproject.toml", POETRY),
+                ],
+                &[
+                    "would import app/pyproject.toml into pyproject.toml; app/pyproject.toml becomes app/pyproject.toml.old",
+                ],
+            ),
+        ] {
+            let dir = tempdir("dx-import-settings-");
+            for (rel, text) in files {
+                write(dir.path(), rel, text).unwrap();
+            }
+            assert_eq!(
+                planned(dir.path(), "", &pyprojects()).unwrap(),
+                planned_lines
+            );
+        }
+    }
+
+    #[test]
+    fn an_adapter_that_finds_nothing_leaves_every_file_alone() {
+        let dir = tempdir("dx-import-empty-");
+        let root = dir.path();
+        write(root, "pyproject.toml", "[tool.ruff]\n").unwrap();
+        write(root, "setup.py", "").unwrap();
+        let adapter = Adapter {
+            empty: true,
+            ..Adapter::default()
+        };
+        let (code, out, err) = import_as(adapter, root, &["init", "--apply"], &pyprojects());
+        assert_eq!((code, out.as_str()), (0i32, ""));
+        assert_eq!(
+            err,
+            "dx: pyproject.toml:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
+        );
+        assert!(root.join("pyproject.toml").exists());
+    }
+
+    #[test]
+    fn an_adapter_can_name_the_manifests_itself() {
+        let dir = tempdir("dx-import-named-");
+        let root = dir.path();
+        write(root, "dune-project", "old\n").unwrap();
+        let hubs = [hub("*.opam", &["dune-project"], "//ocaml:import")];
+        assert_eq!(
+            planned(root, "", &hubs).unwrap(),
+            ["would import dune-project into *.opam"]
+        );
+        let adapter = Adapter {
+            extra_only: true,
+            ..Adapter::default()
+        };
+        let (code, out, _) = import_as(adapter, root, &["init", "--apply"], &hubs);
+        assert_eq!((code, out.as_str()), (0i32, "wrote notes.txt\n"));
+        assert!(!root.join("*.opam").exists());
+    }
+
+    #[test]
+    fn an_imported_manifest_stays_beside_the_new_one_under_another_name() {
+        let dir = tempdir("dx-import-kept-");
+        let root = dir.path();
+        let text = "gem \"rack\" if ENV[\"X\"]\n";
+        write(root, "Gemfile", text).unwrap();
+        write(root, "Gemfile.old", "older\n").unwrap();
+        let apply = ["init", "--apply"];
+        let read = |rel: &str| fs::read_to_string(root.join(rel)).unwrap();
+        let taken = import_hubs(root, &apply, "", &gemfiles());
+        assert_eq!(taken.0, 1i32);
+        assert!(
+            taken.2.contains(
+                "Gemfile not imported into Gemfile: Gemfile.old exists; move or delete it first"
+            ),
+            "{}",
+            taken.2
+        );
+        assert_eq!(
+            (read("Gemfile"), read("Gemfile.old")),
+            (text.to_owned(), "older\n".to_owned())
+        );
+        fs::remove_file(root.join("Gemfile.old")).unwrap();
+        let (code, out, err) = import_hubs(root, &apply, "", &gemfiles());
+        assert_eq!(
+            (code, out.as_str()),
+            (0i32, "wrote notes.txt\nwrote Gemfile\n")
+        );
+        assert!(
+            err.starts_with(
+                "dx: Gemfile is now Gemfile.old; delete it when you no longer need it\n"
+            ),
+            "{err}"
+        );
+        assert_eq!(
+            (read("Gemfile"), read("Gemfile.old")),
+            ("Gemfile".to_owned(), text.to_owned())
+        );
+    }
+
+    #[test]
+    fn a_manifest_without_a_lock_is_imported_when_it_lists_workspaces() {
+        const LISTS: &str = "\u{feff}{\"workspaces\": [\"packages/*\"]}";
+        let mut npm = hub(
+            "package.json",
+            &["yarn.lock", "package.json"],
+            "//javascript:import",
+        );
+        npm.lock = Some("pnpm-lock.yaml".to_owned());
+        let import = npm.import.as_mut().unwrap();
+        import.locks = true;
+        import.unlocked = Some(Unlocked {
+            key: "workspaces".to_owned(),
+            not_beside: "pnpm-workspace.yaml".to_owned(),
+        });
+        let hubs = [npm];
+        for (files, want) in [
+            (
+                &[("package.json", LISTS), ("packages/a/package.json", LISTS)][..],
+                Some("package.json"),
+            ),
+            (
+                &[
+                    ("package.json", "{}"),
+                    ("web/package.json", LISTS),
+                    ("web2/package.json", LISTS),
+                    ("web/a/package.json", LISTS),
+                ],
+                Some("web/package.json, web2/package.json"),
+            ),
+            (
+                &[
+                    ("app/package.json", LISTS),
+                    ("app/yarn.lock", ""),
+                    ("web/package.json", LISTS),
+                ],
+                Some("app/yarn.lock, web/package.json"),
+            ),
+            (&[("kotlin-js-store/yarn.lock", "")], None),
+            (
+                &[
+                    ("app/package.json", "{}"),
+                    ("app/yarn.lock", ""),
+                    ("kotlin-js-store/yarn.lock", ""),
+                    ("yarn.lock", ""),
+                ],
+                Some("app/yarn.lock"),
+            ),
+            (
+                &[("package.json", LISTS), ("pnpm-workspace.yaml", "")],
+                None,
+            ),
+            (&[("package.json", LISTS), ("pnpm-lock.yaml", "")], None),
+            (
+                &[("package.json", "{}"), ("web/package.json", "{{x}}")],
+                None,
+            ),
+        ] {
+            let dir = tempdir("dx-import-unlocked-");
+            for (rel, text) in files {
+                write(dir.path(), rel, text).unwrap();
+            }
+            let want: Vec<String> = want
+                .map(|listed| format!("would import {listed} into pnpm-lock.yaml"))
+                .into_iter()
+                .collect();
+            assert_eq!(planned(dir.path(), "", &hubs).unwrap(), want, "{files:?}");
+        }
+    }
+
+    #[test]
+    fn a_lock_is_imported_beside_a_manifest_that_changes_only_when_it_must() {
+        let mut locks = hub("package.json", &["yarn.lock"], "//javascript:import");
+        locks.lock = Some("notes.txt".to_owned());
+        locks.import.as_mut().unwrap().locks = true;
+        let locks = [locks];
+        let apply = ["init", "--apply"];
+        for (manifest, wrote, kept) in [
+            ("yarn.lock", "wrote notes.txt\n", None),
+            ("{}", "wrote notes.txt\nwrote package.json\n", Some("{}")),
+        ] {
+            let dir = tempdir("dx-import-locks-");
+            let root = dir.path();
+            write(root, "yarn.lock", "old\n").unwrap();
+            write(root, "package.json", manifest).unwrap();
+            assert_eq!(
+                planned(root, "", &locks).unwrap(),
+                ["would import yarn.lock into notes.txt"]
+            );
+            let (code, out, err) = import_hubs(root, &apply, "", &locks);
+            assert_eq!((code, out.as_str()), (0i32, wrote), "{err}");
+            assert_eq!(
+                fs::read_to_string(root.join("package.json")).unwrap(),
+                "yarn.lock"
+            );
+            assert_eq!(
+                fs::read_to_string(root.join("package.json.old"))
+                    .ok()
+                    .as_deref(),
+                kept
+            );
+            assert_eq!(planned(root, "", &locks).unwrap(), Vec::<String>::new());
+        }
+        let dir = tempdir("dx-import-locks-taken-");
+        let root = dir.path();
+        for name in ["yarn.lock", "package.json", "package.json.old"] {
+            write(root, name, "{}").unwrap();
+        }
+        let (code, _, err) = import_hubs(root, &apply, "", &locks);
+        assert_eq!(code, 1i32);
+        assert!(
+            err.contains(
+                "yarn.lock not imported into notes.txt: package.json.old exists; move or delete it first"
+            ),
+            "{err}"
+        );
+        assert!(!root.join("notes.txt").exists());
+    }
+
+    const OWN: &str =
+        "module(name = \"shop\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
+    const FMT: Adapter = Adapter {
+        empty: true,
+        extra_only: false,
+        fails: "",
+        graph: r#"{"dependencies":[{"name":"rules_dx","version":""},{"name":"fmt","version":"11.0.2"},{"name":"zlib","version":"1.3"}]}"#,
+        modules: &[("fmt", "10.0.0"), ("zlib", "1.3")],
+    };
+
+    const UNMOVED: &str = "dx: lib/vcpkg.json:4: a plugin from https://(credentials)@example.invalid/x; write it by hand";
+
+    fn packages() -> [Import; 1] {
+        [Import {
+            files: vec!["vcpkg.json".to_owned()],
+            tool: "//cc:import".to_owned(),
+            ..Import::default()
+        }]
+    }
+
+    fn packages_project(module: &str) -> TempDir {
+        let dir = tempdir("dx-import-modules-");
+        write(dir.path(), "MODULE.bazel", module).unwrap();
+        write(dir.path(), "lib/vcpkg.json", "{}").unwrap();
+        dir
+    }
+
+    #[test]
+    fn packages_become_modules_at_the_version_the_build_resolves() {
+        let modules = packages();
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &modules,
+        };
+        let dir = packages_project(OWN);
+        let root = dir.path();
+        assert_eq!(
+            import::planned(root, "", &adapters).unwrap(),
+            ["would import lib/vcpkg.json into MODULE.bazel"]
+        );
+        let apply = ["init", "--apply"];
+        let (code, out, err) = import_from(FMT, root, &apply, &adapters);
+        assert_eq!(
+            (code, out.as_str()),
+            (0i32, "wrote MODULE.bazel\n"),
+            "{err}"
+        );
+        assert_eq!(
+            err,
+            format!(
+                "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\n{UNMOVED}\n"
+            )
+        );
+        let module = ModuleFile::parse(&read(root)).unwrap();
+        for (name, version) in [("rules_dx", "1.0.0"), ("fmt", "11.0.2"), ("zlib", "1.3")] {
+            let call = module.bazel_dep(name).unwrap();
+            assert_eq!(call.str("version"), Some(version), "{name}");
+        }
+        assert_eq!(
+            import_from(FMT, root, &apply, &adapters),
+            (0i32, String::new(), format!("{UNMOVED}\n"))
+        );
+    }
+
+    #[test]
+    fn a_module_file_stays_as_it_was_when_the_packages_do_not_resolve() {
+        let modules = packages();
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &modules,
+        };
+        for graph in ["", "{", "{}"] {
+            let dir = packages_project(OWN);
+            let adapter = Adapter { graph, ..FMT };
+            let (code, _, err) = import_from(adapter, dir.path(), &["init", "--apply"], &adapters);
+            assert_eq!(code, 1i32, "{err}");
+            assert!(
+                err.contains(
+                    "lib/vcpkg.json not imported into MODULE.bazel: `bazel mod graph` failed"
+                ),
+                "{err}"
+            );
+            assert_eq!(read(dir.path()), OWN);
+        }
+    }
+
+    #[test]
+    fn a_module_file_with_its_own_dependencies_gets_the_missing_ones() {
+        let modules = packages();
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &modules,
+        };
+        let dep = |name: &str, version: &str| {
+            format!("bazel_dep(name = \"{name}\", version = \"{version}\")\n")
+        };
+        let older = r#"{"dependencies":[{"name":"fmt","version":"9.1.0"},{"name":"zlib","version":"1.4"}]}"#;
+        for (own, graph, versions, notes) in [
+            (
+                dep("zlib", "1.3"),
+                FMT.graph,
+                [("fmt", "11.0.2"), ("zlib", "1.3")],
+                "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\n",
+            ),
+            (
+                dep("fmt", "10.0.0"),
+                FMT.graph,
+                [("fmt", "11.0.2"), ("zlib", "1.3")],
+                "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\n",
+            ),
+            (
+                [dep("fmt", "9.1.0"), dep("zlib", "1.4")].concat(),
+                older,
+                [("fmt", "9.1.0"), ("zlib", "1.4")],
+                "dx: MODULE.bazel: fmt stays at 9.1.0; your packages ask for 10.0.0\n",
+            ),
+        ] {
+            let dir = packages_project(&format!("{OWN}{own}"));
+            let adapter = Adapter { graph, ..FMT };
+            let (code, _, err) = import_from(adapter, dir.path(), &["init", "--apply"], &adapters);
+            assert_eq!((code, err), (0i32, format!("{notes}{UNMOVED}\n")), "{own}");
+            let module = ModuleFile::parse(&read(dir.path())).unwrap();
+            for (name, version) in versions {
+                let call = module.bazel_dep(name).unwrap();
+                assert_eq!(call.str("version"), Some(version), "{name} in {own}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_module_the_build_needs_newer_is_raised_without_old_package_files() {
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &[],
+        };
+        let apply = ["init", "--apply"];
+        let own = format!("{OWN}bazel_dep(name = \"fmt\", version = \"9.1.0\")\n");
+        let dir = tempdir("dx-import-raise-");
+        write(dir.path(), "MODULE.bazel", &own).unwrap();
+        let unresolved = Adapter { graph: "", ..FMT };
+        let (code, _, err) = import_from(unresolved, dir.path(), &apply, &adapters);
+        assert_eq!(code, 1i32, "{err}");
+        assert!(err.contains("`bazel mod graph` failed"), "{err}");
+        assert_eq!(read(dir.path()), own);
+        assert_eq!(
+            import_from(FMT, dir.path(), &apply, &adapters),
+            (
+                0i32,
+                "wrote MODULE.bazel\n".to_owned(),
+                "dx: MODULE.bazel: fmt is 11.0.2, not 9.1.0; the build needs that version\n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(read(dir.path()), own.replace("9.1.0", "11.0.2"));
+        assert_eq!(
+            import_from(FMT, dir.path(), &apply, &adapters),
+            (0i32, String::new(), String::new())
+        );
+    }
+
+    fn read(root: &Path) -> String {
+        fs::read_to_string(root.join("MODULE.bazel")).unwrap()
     }
 }

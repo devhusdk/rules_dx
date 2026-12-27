@@ -1,12 +1,34 @@
 load("//core:defs.bzl", "starlark_library")
+load("//protobuf:defs.bzl", "protobuf_library")
 load(":checks_tests.bzl", "protobuf_checks_tests")
 
-# gazelle:exclude v1
-# gazelle:ignore
+package(default_testonly = True)
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
+protobuf_library(
+    name = "checks_proto",
+    srcs = ["v1/greet.proto"],
+    tags = ["requires-network"],
+)
+
+protobuf_library(
+    name = "checks_user_proto",
+    srcs = ["v1/user.proto"],
+    deps = [":checks_proto"],
+)
+
+protobuf_library(
+    name = "checks_no_lint_proto",
+    srcs = ["v1/greet.proto"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+protobuf_library(
+    name = "checks_typecheck_dirty_proto",
+    srcs = ["v1/typecheck_dirty.proto"],
+    tags = ["manual"],
 )
 
 protobuf_checks_tests(name = "checks")

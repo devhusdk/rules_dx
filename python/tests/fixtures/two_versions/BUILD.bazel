@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+dx_hello_output_test(
+    name = "one_test",
+    binary = "//python/tests/fixtures/two_versions/one:show_one_bin",
+    expected = "2.3.0",
+)
+
+dx_hello_output_test(
+    name = "two_test",
+    binary = "//python/tests/fixtures/two_versions/two:show_two_bin",
+    expected = "2.3.1",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

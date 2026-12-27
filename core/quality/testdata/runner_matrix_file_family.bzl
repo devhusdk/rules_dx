@@ -890,7 +890,40 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:pkl",
         source_class = "pkl",
         generated = {
-            "matrix/pkl_tc_template.pkl": "abstract module template\n\nname: String\nretries: Int = 3\n",
+            "matrix/pkl_tc_abstract.pkl": "abstract module template\n\nname: String\nretries: Int = 3\n",
+            "matrix/pkl_tc_template.pkl": "module template\n\nname: String\nretries: Int = 3\ndb: Db\n\nclass Db {\n  host: String\n  port: Int = 5432\n}\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_pkl_typecheck_template_fail",
+        capability = "typecheck",
+        tool = "pkl",
+        binary = "@dx_tools//:pkl",
+        source_class = "pkl",
+        generated = {
+            "matrix/pkl_tc_abstract_bad.pkl": "abstract module template\n\nname: String\nretries: Int = \"three\"\n",
+            "matrix/pkl_tc_template_bad.pkl": "module template\n\nname: String\nretries: Int = \"three\"\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_pkl_typecheck_unset_fail",
+        capability = "typecheck",
+        tool = "pkl",
+        binary = "@dx_tools//:pkl",
+        source_class = "pkl",
+        generated = {
+            "matrix/pkl_tc_unset/app.pkl": "amends \"base.pkl\"\n\nretries = 5\n",
+            "matrix/pkl_tc_unset/base.pkl": "module base\n\nname: String\nretries: Int = 3\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_pkl_typecheck_remote_notice",
+        capability = "typecheck",
+        tool = "pkl",
+        binary = "@dx_tools//:pkl",
+        source_class = "pkl",
+        generated = {
+            "matrix/pkl_tc_remote.pkl": "import \"https://example.com/Remote.pkl\"\n\nname = Remote.name\n",
         },
     ),
     matrix_case(
@@ -1058,7 +1091,7 @@ FILE_FAMILY_CASES = [
         tool_env = _TERRAFORM_ENV,
     ),
     matrix_case(
-        name = "matrix_terraform_typecheck_missing_provider",
+        name = "matrix_terraform_typecheck_missing_provider_notice",
         capability = "typecheck",
         tool = "terraform",
         binary = "@dx_tools//:terraform",
@@ -1070,7 +1103,6 @@ FILE_FAMILY_CASES = [
             "matrix/terraform_tc_missing_provider.tf": "resource \"null_resource\" \"sample\" {}\n",
         },
         tool_env = _TERRAFORM_ENV,
-        runner_failure = True,
     ),
     matrix_case(
         name = "matrix_terraform_format_module_syntax_error",
@@ -1696,7 +1728,7 @@ FILE_FAMILY_CASES = [
         binary = "//javascript/private/quality/bin:gplint",
         source_class = "gherkin",
         generated = {
-            "matrix/gplint_clean.feature": "Feature: sample\n\n  Scenario: hello\n    Given a greeting\n",
+            "matrix/gplint_clean.feature": "Feature: sample\n\n  Scenario: hello\n    Given a greeting\n\n  Scenario Outline: pay\n    Given card <ID>\n\n    Examples:\n      | ID   |\n      | 4000 |\n",
         },
     ),
     matrix_case(
@@ -1770,7 +1802,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_profile_strict.rb": "puts 1 + 2\n",
@@ -1786,7 +1818,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_clean",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_clean_strict.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n    'hello'\n  end\nend\n",
@@ -1802,7 +1834,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_leaves_layout_to_format",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_layout.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n      'hello'\n  end\nend\n",
@@ -1818,7 +1850,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_metrics",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_metrics.rb": "# frozen_string_literal: true\n# typed: strict\n\ndef busy?(day)\n  day.a? && day.b? && day.c? && day.d? && day.e? && day.f? && day.g? && day.h? && day.i? && day.j? && day.k?\nend\n\n[[1, 2, 3, 4, 5, 6]].each { |a, b, c, d, e, f| puts(a, b, c, d, e, f) }\n\nday = 1\nif day.a?\n  if day.b?\n    if day.c?\n      if day.d?\n        puts(day)\n      end\n    end\n  end\nend\n",
@@ -1834,7 +1866,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_guards",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_guard_debugger.rb": "# frozen_string_literal: true\n# typed: strict\n\nbinding.pry\n",
@@ -2197,7 +2229,7 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_clean/playbooks/site.yml": "---\n- name: Clean play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - name: Report readiness\n      ansible.builtin.debug:\n        msg: ready\n",
             "matrix/ansible_clean/roles/web/tasks/main.yml": "---\n- name: Report readiness\n  ansible.builtin.debug:\n    msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fail",
@@ -2209,7 +2241,7 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_dirty/playbooks/site.yml": "---\n- name: Dirty play\n  hosts: all\n  tasks:\n    - shell: echo hi\n",
             "matrix/ansible_dirty/roles/web/tasks/main.yml": "---\n- debug:\n    msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_syntax_error",
@@ -2220,7 +2252,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_broken/playbooks/site.yml": "---\n- name: Broken play\n  hosts: all\n  bogus_key: true\n  tasks:\n    - name: Report\n      ansible.builtin.debug:\n        msg: ready\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fix",
@@ -2231,7 +2263,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_fix/playbooks/site.yml": "---\n- name: Fixable play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: ready\n      name: Report readiness\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_config",
@@ -2242,7 +2274,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_config/playbooks/site.yml": "---\n- name: Dirty play\n  hosts: all\n  tasks:\n    - shell: echo hi\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = ":ansible_lint_cfg/ansible_lint.yml",
     ),
     matrix_case(
@@ -2254,7 +2286,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_profile_strict/playbooks/site.yml": "---\n- name: Profile play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: ready\n      name: Report readiness\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = "//core/quality/configs/ansible_lint:config.yaml",
     ),
     matrix_case(
@@ -2539,7 +2571,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_lint_collections/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.tiny.hello:\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",
@@ -2563,7 +2595,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/ansible_lint_collections_missing/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.absent.hello:\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",
@@ -2803,6 +2835,7 @@ FILE_FAMILY_CASES = [
         source_class = "rst",
         generated = {
             "matrix/rst_format_clean/index.rst": "Title\n=====\n\nSome text.\n\nPart\n----\n\nMore text.\n",
+            "matrix/rst_format_clean/more.rst": "More\n====\n\nSome text.\n",
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
@@ -2818,6 +2851,17 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
+    ),
+    matrix_case(
+        name = "matrix_make_format_fail",
+        capability = "format",
+        tool = "mbake",
+        binary = "//core/quality/tools/python:mbake",
+        source_class = "make",
+        generated = {
+            "matrix/make_format_dirty/Makefile": "NAME=dx\n\nbuild :\n\t@echo $(NAME)\n",
+        },
+        config = "//core/quality/configs/mbake:config.toml",
     ),
     matrix_case(
         name = "matrix_make_format_defaults_pass",
@@ -3048,6 +3092,18 @@ FILE_FAMILY_CASES = [
         source_class = "rust",
         generated = {
             "matrix/typos_dirty.rs": "// receive the word\n".replace("ei", "ie"),
+        },
+        drop_messages = True,
+    ),
+    matrix_case(
+        name = "matrix_php_typos_shared_class_fail",
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = "php",
+        generated = {
+            "matrix/ReceiveTest.php": "<?php\nclass ReceiveTest {}\n".replace("ei", "ie"),
+            "matrix/typos_uses_class.php": "<?php\n$test = new ReceiveTest();\n".replace("ei", "ie"),
         },
         drop_messages = True,
     ),

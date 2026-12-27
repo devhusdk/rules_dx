@@ -1,6 +1,11 @@
 package fortran
 
-import "github.com/devhusdk/rules_dx/gazelle/common"
+import (
+	"slices"
+	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+)
 
 const (
 	LibraryKind = "fortran_library"
@@ -20,4 +25,16 @@ func isFixedForm(name string) bool { return common.HasExt(name, fixedFormExts) }
 
 func IsTestSource(name string) bool {
 	return isSupported(name) && common.IsTestSource(name, SupportedExts, []string{"_test"})
+}
+
+func inTestDir(rel string) bool {
+	return slices.Contains(strings.Split(rel, "/"), "test")
+}
+
+func testName(src string) (string, error) {
+	name, err := common.SnakeName(src, SupportedExts)
+	if err != nil || strings.HasSuffix(name, "_test") {
+		return name, err
+	}
+	return common.UnitTestName(name), nil
 }

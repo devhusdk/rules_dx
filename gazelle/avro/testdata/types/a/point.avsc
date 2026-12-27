@@ -1,0 +1,6 @@
+{
+  "type": "record",
+  "name": "Point",
+  "namespace": "geo",
+  "fields": [{ "name": "x", "type": "int" }]
+}

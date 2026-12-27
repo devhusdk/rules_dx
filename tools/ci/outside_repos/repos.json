@@ -3,7 +3,17 @@
 		"url": "https://github.com/antirez/kilo",
 		"commit": "323d93b29bd89a2cb446de90c4ed4fea1764176e",
 		"languages": ["cc", "make"],
-		"expect_findings": "clang-tidy, typos and checkmake report problems in kilo.c and the Makefile"
+		"expect_findings": {
+			"tools": ["checkmake", "clang_syntax", "clang_tidy", "typos"],
+			"reason": "problems in kilo.c and the Makefile"
+		},
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "kilo.c has compiler warnings, and the Makefile of kilo allows them"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/apple/swift-argument-parser",
@@ -41,7 +51,10 @@
 		"url": "https://github.com/felangel/equatable",
 		"commit": "832990678125b10103b26500ce8ce7188d775925",
 		"languages": ["dart"],
-		"expect_findings": "zizmor, yamllint, markdown_check, lychee and dart report problems in the workflow, the issue and pull request templates, the documents and the tests"
+		"expect_findings": {
+			"tools": ["dart", "lychee", "markdown_check", "yamllint", "zizmor"],
+			"reason": "problems in the workflow, the issue and pull request templates, the documents and the tests"
+		}
 	},
 	{
 		"url": "https://github.com/google/gson",
@@ -66,7 +79,11 @@
 	{
 		"url": "https://github.com/Hejsil/zig-clap",
 		"commit": "dd42665b94763d5b50c0e59fd7818a31ee365b7c",
-		"languages": ["zig"]
+		"languages": ["zig"],
+		"expect_findings": {
+			"tools": ["markdown_check", "typos", "zig_ast_check", "zizmor"],
+			"reason": "problems in the workflows, README.md and a comment in clap/streaming.zig, and casts without a SAFETY comment, catch unreachable and std.debug.print in the Zig files"
+		}
 	},
 	{
 		"url": "https://github.com/huggingface/tokenizers",
@@ -89,7 +106,10 @@
 		"url": "https://github.com/JuliaLang/Example.jl",
 		"commit": "82d1224c32990c0105898fa44009864f5648e98d",
 		"languages": ["julia"],
-		"expect_findings": "zizmor, yamllint, markdown_check and julialint report problems in the workflows, the issue templates and the tests"
+		"expect_findings": {
+			"tools": ["julialint", "markdown_check", "yamllint", "zizmor"],
+			"reason": "problems in the workflows, the issue templates and the tests"
+		}
 	},
 	{
 		"url": "https://github.com/kikito/middleclass",
@@ -112,7 +132,21 @@
 				"reason": "lib/Mojo/Reactor/EV.pm uses the optional module EV, which Makefile.PL does not declare"
 			}
 		],
-		"expect_findings": "two templates in t/mojolicious are not valid JSON and YAML, and biome, perlcritic, typos, zizmor, actionlint, yamllint and markdown_check report problems in the vendored scripts, the Perl files, the workflows and the documents"
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"biome",
+				"eslint",
+				"markdown_check",
+				"perlcritic",
+				"stylelint",
+				"typos",
+				"yamlfmt",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "two templates in t/mojolicious are not valid JSON and YAML, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/ninenines/cowboy",
@@ -122,7 +156,39 @@
 	{
 		"url": "https://github.com/pallets/flask",
 		"commit": "49943b5a94413a530761350f04e896f76e8d620e",
-		"languages": ["python"]
+		"languages": ["python"],
+		"user_steps": [
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python config_module_app",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python config_package_app",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python installed_package",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python namespace",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python site_app",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			},
+			{
+				"path": "tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import python site_package",
+				"reason": "tests/test_instance_config.py writes this module into a temporary folder and imports it from there"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/satnaing/astro-paper",
@@ -138,7 +204,19 @@
 		"url": "https://github.com/sharkdp/fd",
 		"commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
 		"languages": ["rust"],
-		"expect_findings": "zizmor, actionlint, yamllint, yamlfmt, shellcheck, shfmt, tombi, checkmake, markdown_check and typos report problems in the workflow, the issue template, the shell scripts, Cargo.toml, the Makefile and the documents"
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"checkmake",
+				"clippy",
+				"markdown_check",
+				"shellcheck",
+				"typos",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Rust code, the workflow, the issue template, the shell scripts, the Makefile and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/sinatra/sinatra",
@@ -153,7 +231,21 @@
 	{
 		"url": "https://github.com/spf13/cobra",
 		"commit": "7e347144575b042e329f09a3d14110197f6d293a",
-		"languages": ["go"]
+		"languages": ["go"],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"checkmake",
+				"errcheck",
+				"govet",
+				"markdown_check",
+				"staticcheck",
+				"typos",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Go code, the workflows, the YAML files, the Makefile and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/square/okio",

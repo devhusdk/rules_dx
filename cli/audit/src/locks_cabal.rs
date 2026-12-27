@@ -1,40 +1,12 @@
 use crate::locks::sort_unique;
-use crate::vuln::{LockedPackage, PackageSource};
+use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use dx_lockfiles::stack::{self, Origin};
 use dx_lockfiles::{Error, cabal_freeze};
 
 #[inline]
 pub fn parse_cabal_freeze(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     let pins = cabal_freeze::pins(text).map_err(|error| invalid(&error))?;
     Ok(locked(pins.into_iter().map(|pin| (pin.name, pin.version))))
-}
-
-#[inline]
-pub fn parse_stack_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let lock = stack::lock(text).map_err(|error| invalid(&error))?;
-    let mut out = locked(
-        lock.packages
-            .into_iter()
-            .map(|package| (package.name, package.version)),
-    );
-    out.extend(lock.others.into_iter().map(|package| {
-        let source = match package.origin {
-            Origin::File(path) => PackageSource::Archive(path),
-            Origin::Git(url) => PackageSource::Git(url),
-            Origin::Url(url) => PackageSource::Url(url),
-        };
-        let name = package
-            .name
-            .unwrap_or_else(|| source.without_query().address());
-        LockedPackage {
-            revision: package.revision,
-            source,
-            ..LockedPackage::new("hackage", name, package.version.unwrap_or_default())
-        }
-    }));
-    sort_unique(&mut out);
-    Ok(out)
 }
 
 fn invalid(error: &Error) -> DxError {

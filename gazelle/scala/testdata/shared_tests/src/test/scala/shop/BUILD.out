@@ -1,0 +1,29 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
+
+scala_library(
+    name = "shop",
+    srcs = [
+        "CartSpec.scala",
+        "TestData.scala",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+scala_test(
+    name = "cart_spec",
+    srcs = ["CartSpec.scala"],
+    deps = [":shop"],
+)
+
+scala_test(
+    name = "test_order",
+    srcs = ["TestOrder.scala"],
+    deps = [":shop"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

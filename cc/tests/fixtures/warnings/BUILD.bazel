@@ -1,11 +1,20 @@
 load("//core:defs.bzl", "starlark_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files(["warn.c"])
+
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = ["warn.c"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
 
 starlark_library(
     name = "starlark_files",

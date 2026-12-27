@@ -1,17 +1,33 @@
+extern crate alloc;
+
+mod cabal;
 mod cargo;
+mod composer_json;
 mod go_mod;
 mod json;
+mod julia_project;
 mod list;
+mod opam;
 mod package_json;
+mod packages_props;
+mod pubspec;
 mod pyproject;
 #[cfg(test)]
 mod tests;
+mod version_catalog;
 
+pub use cabal::Cabal;
 pub use cargo::CargoToml;
+pub use composer_json::ComposerJson;
 pub use go_mod::GoMod;
 pub use json::JsonScan;
+pub use julia_project::JuliaProject;
+pub use opam::Opam;
 pub use package_json::PackageJson;
+pub use packages_props::PackagesProps;
+pub use pubspec::Pubspec;
 pub use pyproject::Pyproject;
+pub use version_catalog::{VersionCatalog, catalog_words, is_catalog_alias, long_catalog_alias};
 
 pub const DEV: &str = "dev";
 pub const NORMAL: &str = "";
@@ -33,6 +49,7 @@ pub struct Dependency {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct New<'a> {
     pub group: &'a str,
+    pub id: &'a str,
     pub name: &'a str,
     pub requirement: &'a str,
 }
@@ -81,8 +98,23 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
+#[inline]
+#[must_use]
+pub fn keep_operator(requirement: &str, version: &str) -> Option<String> {
+    let number = requirement.trim_start_matches(['^', '~', '>', '<', '=', ' ']);
+    let operator = requirement.strip_suffix(number)?;
+    let digits = number.strip_prefix('v').unwrap_or(number);
+    let single = digits.starts_with(|ch: char| ch.is_ascii_digit()) && !digits.contains([' ', ',']);
+    single.then(|| format!("{operator}{version}"))
+}
+
 pub trait Format: Sync {
     fn add(&self, text: &str, new: &New<'_>) -> Result<String, Error>;
+
+    #[inline]
+    fn moved(&self, _requirement: &str, version: &str) -> Option<String> {
+        Some(self.requirement(version))
+    }
 
     fn read(&self, text: &str) -> Result<Manifest, Error>;
 

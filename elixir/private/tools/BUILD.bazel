@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:compile.bzl", "elixir_stdlib")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//elixir/private:kwargs.bzl", "PLATFORM_SUPPORT")
@@ -7,8 +7,6 @@ load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":driver.bzl", "elixir_driver")
 load(":mix_format.bzl", "mix_format")
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["elixir_driver.exs"])
 
@@ -68,17 +66,6 @@ dialyzer_plt(
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "driver.bzl",
-        "launcher.bzl",
-        "mix_format.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
 
 elixir_library(
@@ -86,5 +73,15 @@ elixir_library(
     srcs = [
         "credo_driver.exs",
         "elixir_driver.exs",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "driver.bzl",
+        "launcher.bzl",
+        "mix_format.bzl",
     ],
 )

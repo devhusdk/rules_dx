@@ -1,14 +1,14 @@
 """C, C++, Objective-C, CUDA and QML real quality aspects."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:clang_syntax.bzl", "CLANG_SYNTAX_MNEMONICS", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
+load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "TEXTUAL_EXTENSIONS", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:family_hooks.bzl", "runs", "stage", "without", "without_attributes")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
-load("//core/quality:sources.bzl", "quality_helper_admits")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
-visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//swift/private/quality", "//tools/testing/conformance", "//zig/private/quality"])
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
@@ -42,7 +42,7 @@ _qml_context_aspect = aspect(
     implementation = _qml_context_impl,
     doc = "Collects QML import context files through deps.",
     attr_aspects = ["deps"],
-    propagation_predicate = quality_helper_admits("cc"),
+    propagation_predicate = language_helper_admits("cc"),
     provides = [QmlContextInfo],
 )
 
@@ -64,7 +64,7 @@ TOOLS = {
         "resources": "heavy",
     },
     "qmlformat": {
-        "fallback": "@rules_dx//config:tool_qmlformat_fallback",
+        "fallback": "@rules_dx//config:tool_qmlformat_default",
         "kind": "setting",
         "resources": "light",
     },
@@ -77,7 +77,6 @@ TOOLS = {
 
 SHARD_SPECS = {
     "real_cc_lint": {
-        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
         "tool_requires": {
             "clang_tidy": [clang_syntax_aspect],
             "qmllint": [_qml_context_aspect],
@@ -85,7 +84,6 @@ SHARD_SPECS = {
     },
     "real_cc_typecheck": {
         "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
-        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
         "tool_requires": {
             "clang_syntax": [clang_syntax_aspect],
             "nvcc_syntax": [nvcc_syntax_aspect],
@@ -96,31 +94,58 @@ SHARD_SPECS = {
 
 _NO_COMPILE = "the target has no C or C++ compile command; put them in a cc_library, which a Go target lists in cdeps, to check them"
 
-def _clang_info(target, what):
-    if ClangSyntaxInfo not in target:
-        if CcInfo not in target:
-            return None
-        fail(what + ": clang_syntax and clang_tidy need a cc_*, objc_* or cuda_* target with compile actions or workspace headers")
-    return target[ClangSyntaxInfo]
+_INCLUDED_ATTRS = ["textual_hdrs", "additional_compiler_inputs"]
 
-def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
-    info = _clang_info(target, what)
-    if info == None:
-        return without(resolved, "clang_tidy", _NO_COMPILE)
+_INCLUDED = "a file in " + " or ".join(_INCLUDED_ATTRS) + " does not compile by itself; it is checked in the sources that include it"
+
+_COMPILED_ATTRS = ["srcs", "hdrs", "moc_hdrs", "non_arc_srcs"]
+
+_LINKSTAMP = "a linkstamp compiles only when a binary is linked"
+
+_ONLY_TEXTUAL = "the target has only files that other files include as text; they are checked in the targets that include them"
+
+def _unchecked_reason(target, resolved, tool, what):
+    """Returns why the target has nothing for a clang tool to check, or an empty string when it has."""
+    if ClangSyntaxInfo in target:
+        return ""
+    if CcInfo not in target:
+        return _NO_COMPILE
+    if all([path.rpartition(".")[2] in TEXTUAL_EXTENSIONS for stage in resolved if stage["tool"] == tool for path in stage["sources"]]):
+        return _ONLY_TEXTUAL
+    fail(what + ": clang_syntax and clang_tidy need a cc_*, objc_* or cuda_* target with compile actions or workspace headers")
+
+def _without_uncompiled(rule_files, resolved, tool):
+    """Returns the stages without the files that the target does not compile by themselves, and the notes that name them."""
+    resolved, included = without_attributes(rule_files, resolved, tool, _INCLUDED_ATTRS, _COMPILED_ATTRS, _INCLUDED)
+    resolved, stamps = without_attributes(rule_files, resolved, tool, ["linkstamp"], _COMPILED_ATTRS, _LINKSTAMP)
+    return resolved, included + stamps
+
+def _clang_tidy_hook(target, ctx, resolved, _capability, what, shared):
+    resolved, notes = _without_uncompiled(ctx.rule.files, resolved, "clang_tidy")
+    if not runs(resolved, "clang_tidy"):
+        return real_context(resolved = resolved, notes = notes)
+    unchecked = _unchecked_reason(target, resolved, "clang_tidy", what)
+    if unchecked:
+        return without(resolved, "clang_tidy", unchecked, notes)
+    info = target[ClangSyntaxInfo]
     if info.tidy_error:
         fail(info.tidy_error)
     staged = [path for stage in resolved if stage["tool"] == "clang_tidy" for path in stage["sources"]]
     logs = staged_tidy_diagnostics(info, staged, shared.path_to_file)
     if not logs:
-        return without(resolved, "clang_tidy", "no source of the target runs clang_tidy; set lint = [\"+clang_tidy\"] for the language of the sources, such as objc, in a dx.tools tag to check them")
-    return real_context(upstream = logs, late_inputs = logs)
+        return without(resolved, "clang_tidy", info.tidy_unsupported or "no source of the target runs clang_tidy; set lint = [\"+clang_tidy\"] for the language of the sources, such as objc, in a dx.tools tag to check them", notes)
+    return real_context(resolved = resolved, notes = notes, upstream = logs, late_inputs = logs)
 
-def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
-    info = _clang_info(target, what)
-    if info == None:
-        return without(resolved, "clang_syntax", _NO_COMPILE)
+def _clang_syntax_hook(target, ctx, resolved, _capability, what, _shared):
+    resolved, notes = _without_uncompiled(ctx.rule.files, resolved, "clang_syntax")
+    if not runs(resolved, "clang_syntax"):
+        return real_context(resolved = resolved, notes = notes)
+    unchecked = _unchecked_reason(target, resolved, "clang_syntax", what)
+    if unchecked:
+        return without(resolved, "clang_syntax", unchecked, notes)
+    info = target[ClangSyntaxInfo]
     if not info.diagnostics:
-        return without(resolved, "clang_syntax", "the target compiles only CUDA sources, which nvcc_syntax checks")
+        return without(resolved, "clang_syntax", "the target compiles only CUDA sources, which nvcc_syntax checks", notes)
     tool_files = []
     inputs = []
     for i in range(len(info.diagnostics)):
@@ -128,11 +153,11 @@ def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
         stem = info.diagnostics[i].basename.rpartition(".")[0]
         stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/exit", info.statuses[i])
         stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/driver", info.driver)
-    return real_context(upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
+    return real_context(resolved = resolved, notes = notes, upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
 
-def _nvcc_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
+def _nvcc_syntax_hook(target, _ctx, resolved, _capability, _what, _shared):
     if NvccSyntaxInfo not in target:
-        fail(what + ": nvcc_syntax needs a cuda_library or cuda_objects target with a CudaCompile action (a header-only library has none)")
+        return without(resolved, "nvcc_syntax", "the target compiles no CUDA source; its headers are checked in the targets that include them")
     info = target[NvccSyntaxInfo]
     if info.skipped:
         return without(resolved, "nvcc_syntax", info.skipped)
@@ -160,6 +185,9 @@ def _qmllint_hook(target, _ctx, _resolved, _capability, _what, _shared):
 
 def _cc_sources(target, ctx):
     srcs = getattr(ctx.rule.files, "srcs", None)
+    csrcs = getattr(ctx.rule.files, "csrcs", None)
+    if csrcs:
+        return struct(files = csrcs, error = "")
     if CcInfo not in target:
         return struct(files = srcs, error = "") if srcs != None and getattr(ctx.rule.attr, "cgo", False) else None
     hdrs = getattr(ctx.rule.files, "hdrs", None)
@@ -169,7 +197,7 @@ def _cc_sources(target, ctx):
             return struct(files = windows_resource_files(ctx.rule.files), error = "")
         return struct(files = [], error = "upstream cc target has no readable srcs, hdrs or non_arc_srcs; unsupported ownership is unchecked, not clean")
     files = []
-    for group in [srcs, hdrs, non_arc_srcs]:
+    for group in [srcs, hdrs, non_arc_srcs] + [getattr(ctx.rule.files, name, None) for name in _INCLUDED_ATTRS + ["linkstamp"]]:
         if group != None:
             files.extend(group)
     return struct(files = files, error = "")

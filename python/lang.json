@@ -31,7 +31,26 @@
 				"tag": "project",
 				"hub": "pypi",
 				"resolver": null,
-				"imports": "name"
+				"imports": "name",
+				"import": {
+					"files": [
+						"pyproject.toml",
+						"Pipfile",
+						"setup.py",
+						"setup.cfg",
+						"requirements*.txt",
+						"requirements*.in",
+						"*requirements.txt",
+						"*requirements.in",
+						"requirements/*.txt",
+						"requirements/*.in",
+						"pixi.toml",
+						"environment.yml",
+						"environment.yaml"
+					],
+					"together": true,
+					"tool": "@rules_dx//python/private/tools/import"
+				}
 			}
 		]
 	},
@@ -111,13 +130,7 @@
 	"quality": {
 		"bzl": "python/private/quality:python.bzl",
 		"classes": ["python", "python_stub"],
-		"defaults": {
-			"format": ["ruff"],
-			"lint": ["ast_grep", "pydoclint", "ruff", "typos"],
-			"typecheck": ["ty"]
-		},
-		"file_extensions": [".py", ".pyi"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".py", ".pyi"]
 	},
 	"docs": {
 		"bzl": "tools/docs/python:aspect.bzl"

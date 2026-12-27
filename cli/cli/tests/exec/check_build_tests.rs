@@ -4,9 +4,7 @@ use dx_exec_core::common::{PhaseKind, PhaseRun};
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::execute_quality_phase;
 use dx_plan::args::Command;
-use dx_plan::plan;
-use dx_plan::plan::{LINK_REQUEST_OUTPUT_GROUP, SKIP_OUTPUT_GROUP, UNRECOGNIZED_OUTPUT_GROUP};
-use dx_plan::resolve::RepositoryOptionsQuery;
+use dx_plan::plan::{LINK_REQUEST_OUTPUT_GROUP, SKIP_OUTPUT_GROUP};
 use dx_process::{ChildStatus, Runner};
 use serde_json::Value;
 use std::ffi::OsString;
@@ -17,7 +15,7 @@ use std::path::Path;
 const ANALYSIS_KEEPING_HEAP: &str = "64000MB\n";
 const SMALL_HEAP: &str = "4294MB\n";
 
-type Events = Vec<(Option<&'static str>, String)>;
+type Events = Vec<String>;
 
 type BothWays = ([Vec<(PhaseRun, String, String)>; 2], [Vec<Vec<String>>; 2]);
 
@@ -29,7 +27,7 @@ struct EndedSharedBuild<R> {
 
 impl<R: Runner> Runner for EndedSharedBuild<R> {
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        let shared = argv.iter().any(|arg| arg.starts_with("--aspects="));
+        let shared = builds_checks(argv);
         let ended = ChildStatus::new(self.code, None);
         if shared && !self.writes_events {
             return Ok(ended);
@@ -51,7 +49,7 @@ fn both_ways(setup: impl Fn() -> (Harness, Events), words: &[&str]) -> BothWays 
         let inv = umbrella_invocation(&harness, words);
         let request = inv.umbrella_request().expect("umbrella request");
         let mut shared = shares.then(|| UmbrellaChecks::new(&request));
-        let runner = AspectRunner {
+        let runner = CheckRunner {
             inner: harness.runner(),
             events,
             builds: RefCell::new(Vec::new()),
@@ -142,15 +140,15 @@ fn unsafe_reports_the_unsafe_results_alone_and_within_a_check() {
         harness.write_source("src/a.py", "x = 1\n");
         let result = harness.valid_result(vec![], vec![harness.replacement(b"unsafe_fix")]);
         let uri = write_bep_artifact(&harness, "lint-unsafe.pb", &result);
-        for (_, line) in &mut events {
+        for line in &mut events {
             let mut event: Value = serde_json::from_str(line).expect("event");
-            if event["id"]["targetCompleted"]["aspect"] == LINT_ASPECT {
+            if event["id"]["targetCompleted"]["label"] == "//test:corpus.lint" {
                 event["completed"]["outputGroup"][1]["fileSets"][0]["id"] = "lint-unsafe".into();
                 *line = event.to_string();
             }
         }
         let set = serde_json::json!({"id": {"namedSet": {"id": "lint-unsafe"}}, "namedSetOfFiles": {"files": [{"uri": uri}]}});
-        events.insert(0, (Some(LINT_ASPECT), set.to_string()));
+        events.insert(0, set.to_string());
         (harness, events)
     };
     let words = ["check", "//test:corpus", "--diff", "--unsafe"];
@@ -165,68 +163,6 @@ fn unsafe_reports_the_unsafe_results_alone_and_within_a_check() {
             "{flags:?}: {out}{err}"
         );
     }
-}
-
-#[test]
-fn the_files_of_a_rule_dx_does_not_know_are_named_once_in_a_check() {
-    let setup = || {
-        let harness = Harness::umbrella_clean("unrecognized-rule");
-        let mut events = Vec::new();
-        for (index, aspect) in [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
-            .into_iter()
-            .enumerate()
-        {
-            events.extend(aspect_events(&harness, aspect, "", true));
-            let id = format!("unrecognized-{index}");
-            let uri = write_bep_artifact(
-                &harness,
-                &id,
-                b"perl_binary\ttools/a.pl\nperl_binary\tsrc/a.py\n",
-            );
-            events.push((
-                Some(aspect),
-                serde_json::json!({"id": {"namedSet": {"id": id}}, "namedSetOfFiles": {"files": [{"uri": uri}]}})
-                    .to_string(),
-            ));
-            events.push((
-                Some(aspect),
-                serde_json::json!({
-                    "id": {"targetCompleted": {"label": "//test:perl", "aspect": aspect}},
-                    "completed": {"success": true, "outputGroup": [{"name": "dx_unrecognized", "fileSets": [{"id": id}]}]},
-                })
-                .to_string(),
-            ));
-        }
-        (harness, events)
-    };
-    let (runs, _) = both_ways(
-        setup,
-        &["check", "//test:corpus", "//test:perl", "--output=json"],
-    );
-    let unchecked: Vec<Value> = runs[1]
-        .iter()
-        .flat_map(|run| json_events(&run.1))
-        .filter(|event| event["code"] == "files_unchecked")
-        .collect();
-    assert_eq!(unchecked.len(), 1, "{runs:?}");
-    assert_eq!(
-        unchecked[0]["scope"],
-        serde_json::json!(["tools/a.pl"]),
-        "a file that a result covers is not named: {unchecked:?}"
-    );
-    assert!(
-        unchecked[0]["message"]
-            .as_str()
-            .is_some_and(|message| message.contains("the rule perl_binary")),
-        "{unchecked:?}"
-    );
-    let (text, _) = both_ways(setup, &["check", "//test:corpus", "//test:perl"]);
-    assert!(
-        text[1][0].2.contains(
-            "dx: files_unchecked: dx did not check these files, because it does not know how the rule perl_binary uses them: tools/a.pl\nnext: declare these files"
-        ),
-        "{text:?}"
-    );
 }
 
 #[test]
@@ -260,35 +196,15 @@ fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
 }
 
 #[test]
-fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
+fn check_runs_generate_and_one_quality_build_with_the_checks_of_every_command() {
     let harness = Harness::umbrella_clean("shared-two-builds");
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
     let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let aspects_of = |argv: &[String]| -> Vec<String> {
-        argv.iter()
-            .find_map(|arg| arg.strip_prefix("--aspects="))
-            .expect("aspects")
-            .split(',')
-            .map(|passed| dx_bep::aspect_key(passed).to_owned())
-            .collect()
-    };
     let builds = harness.build_argv.borrow();
     assert_eq!(builds.len(), 2, "{builds:?}");
-    let passed = aspects_of(&builds[1]);
-    for command in [Command::Format, Command::Lint, Command::Typecheck] {
-        for aspect in plan::bundles(&[command], None).aspects {
-            assert!(
-                passed.iter().any(|name| name == aspect),
-                "{aspect} missing from {passed:?}"
-            );
-        }
-    }
-    let sets = builds[1]
-        .iter()
-        .filter(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
-        .count();
-    assert_eq!(sets, 1, "{builds:?}");
+    let checks = CHECK_KINDS.map(|kind| format!("//test:corpus.{kind}"));
+    expect_args_contain(&builds[1], &checks.each_ref().map(String::as_str));
     let phases = json_events(&out)
         .into_iter()
         .filter(|event| event["event"] == "phase_finished")
@@ -333,7 +249,7 @@ fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
         let builds = harness.build_argv.borrow();
         let quality = builds
             .iter()
-            .find(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
+            .find(|argv| builds_checks(argv))
             .expect("quality build");
         let scope = quality
             .iter()
@@ -354,86 +270,10 @@ fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
     }
 }
 
-fn quality_set(argv: &[String]) -> Option<&str> {
-    argv.iter()
-        .rev()
-        .find_map(|arg| arg.strip_prefix("--repo_env=DX_QUALITY_SET="))
-}
-
-#[test]
-fn a_check_rerun_carries_the_last_quality_set_on_every_bazel_command() {
-    let harness = Harness::umbrella_clean("rerun-quality-set");
-    harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
-    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
-    assert_eq!(code, 0i32, "{out}{err}");
-    let last = harness
-        .build_argv
-        .borrow()
-        .iter()
-        .find(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
-        .and_then(|argv| quality_set(argv).map(str::to_owned))
-        .expect("shared build set");
-    harness.write_source("src/a.py", "x = 2\n");
-    harness.build_argv.borrow_mut().clear();
-    harness.query.calls.borrow_mut().clear();
-    let mut invocation =
-        umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
-    dx_exec_quality::quality_set::carry_remembered(&mut invocation, &harness.workspace);
-    let query = RepositoryOptionsQuery::new(&harness.query, invocation.raw_bazel_options());
-    let runner = harness.runner();
-    let (mut rerun_out, mut rerun_err) = (Vec::new(), Vec::new());
-    let mut env = harness.env(&runner, &mut rerun_out, &mut rerun_err);
-    env.query_runner = &query;
-    let rerun = dx_cli::execute(&invocation, env);
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&rerun_out),
-        String::from_utf8_lossy(&rerun_err)
-    );
-    assert_eq!(rerun, 0i32, "{output}");
-    let launched = harness.build_argv.borrow();
-    let queried = harness.query.calls.borrow();
-    assert!(
-        launched
-            .iter()
-            .any(|argv| argv.iter().any(|arg| arg.starts_with("--aspects="))),
-        "{output}"
-    );
-    for argv in launched.iter().chain(queried.iter()) {
-        assert_eq!(quality_set(argv), Some(last.as_str()), "{argv:?}");
-    }
-}
-
-#[test]
-fn every_command_carries_the_quality_set_the_last_check_built() {
-    let harness = Harness::umbrella_clean("remembered-set-commands");
-    harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
-    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
-    assert_eq!(code, 0i32, "{out}{err}");
-    let built = quality_set(harness.build_argv.borrow().last().expect("check build"))
-        .expect("check build set")
-        .to_owned();
-    for words in [
-        &["check"][..],
-        &["lint", "//a:x"][..],
-        &["test", "//a:x"][..],
-        &["build", "//a:x"][..],
-        &["generate"][..],
-    ] {
-        let mut invocation = umbrella_invocation(&harness, words);
-        dx_exec_quality::quality_set::carry_remembered(&mut invocation, &harness.workspace);
-        assert_eq!(
-            quality_set(invocation.raw_bazel_options()),
-            Some(built.as_str()),
-            "{words:?}"
-        );
-    }
-}
-
 #[test]
 fn a_lint_failure_fails_only_lint_in_the_umbrella() {
     let (harness, events) = mixed_findings("shared-umbrella-lint-fails", false);
-    let runner = AspectRunner {
+    let runner = CheckRunner {
         inner: harness.runner(),
         events,
         builds: RefCell::new(Vec::new()),
@@ -519,7 +359,7 @@ fn check_ended_by(
 ) -> Checked {
     let runner = EndedSharedBuild {
         code,
-        inner: AspectRunner {
+        inner: CheckRunner {
             inner: harness.runner(),
             events,
             builds: RefCell::new(Vec::new()),
@@ -543,7 +383,7 @@ fn check_ended_by(
 }
 
 fn without_typecheck((harness, mut events): (Harness, Events)) -> (Harness, Events) {
-    events.retain(|&(aspect, _)| aspect != Some(TYPECHECK_ASPECT));
+    events.retain(|line| !line.contains("//test:corpus.typecheck"));
     (harness, events)
 }
 
@@ -680,7 +520,7 @@ fn a_stopped_shared_build_without_events_skips_the_later_phases() {
 #[test]
 fn a_shared_build_that_ends_without_usable_events_finishes_the_phase_once() {
     let unusable = serde_json::json!({
-        "id": {"targetCompleted": {"label": "//test:corpus", "aspect": FORMAT_ASPECT}},
+        "id": {"targetCompleted": {"label": "//test:corpus.format"}},
         "completed": {
             "success": true,
             "outputGroup": [{"name": "dx_results", "fileSets": [{"id": "absent"}]}],
@@ -724,7 +564,7 @@ fn a_shared_build_that_ends_without_usable_events_finishes_the_phase_once() {
         let harness = Harness::umbrella_clean("shared-build-unusable-events");
         let ran = check_ended_by(
             ended,
-            (harness, vec![(Some(FORMAT_ASPECT), unusable.to_string())]),
+            (harness, vec![unusable.to_string()]),
             &["check", "//test:corpus", "--output=json"],
             writes_events,
         );
@@ -781,7 +621,7 @@ fn test_target(label: &str, builds: bool) -> Events {
             })
         },
     ]
-    .map(|event| (None, event.to_string()))
+    .map(|event| event.to_string())
     .into()
 }
 
@@ -806,28 +646,22 @@ fn finished_test(harness: &Harness, label: &str, passes: bool, lcov: Option<&str
     }
     let mut events = test_target(label, true);
     events.extend([
-        (
-            None,
-            test_result_full_line(&TestResultArgs {
-                attempt: 1,
-                cached: None,
-                configuration: None,
-                duration_millis: None,
-                entries: &entries,
-                label,
-                run: 1,
-                shard: 1,
-                status,
-            }),
-        ),
-        (
-            None,
-            serde_json::json!({
-                "id": {"testSummary": {"label": label}},
-                "testSummary": {"overallStatus": status},
-            })
-            .to_string(),
-        ),
+        test_result_full_line(&TestResultArgs {
+            attempt: 1,
+            cached: None,
+            configuration: None,
+            duration_millis: None,
+            entries: &entries,
+            label,
+            run: 1,
+            shard: 1,
+            status,
+        }),
+        serde_json::json!({
+            "id": {"testSummary": {"label": label}},
+            "testSummary": {"overallStatus": status},
+        })
+        .to_string(),
     ]);
     events
 }
@@ -969,16 +803,10 @@ fn a_quality_failure_in_the_joined_build_fails_no_test() {
 #[test]
 fn a_test_that_does_not_build_fails_only_the_test_phase() {
     let harness = Harness::umbrella_clean("joined-test-unbuilt");
-    let mut events: Events = [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
-        .into_iter()
-        .flat_map(|aspect| aspect_events(&harness, aspect, "", true))
-        .collect();
+    let mut events = clean_check_events(&harness);
     events.extend(test_target(FAILING, false));
     let stderr = stderr_file(&harness, "unbuilt", "error: no such name\n");
-    events.push((
-        None,
-        failed_action(FAILING, "c1", "Rustc", "out/fails", &stderr),
-    ));
+    events.push(failed_action(FAILING, "c1", "Rustc", "out/fails", &stderr));
     let ran = check_ended_by(
         Some(1),
         tests_beside((harness, events), &[(PASSING, true)]),
@@ -1058,10 +886,7 @@ fn every_host_that_drops_the_analysis_joins_the_tests_whatever_its_heap() {
             panic!("generate and one joined command: {heap:?} {ci} {builds:?} {out}{err}");
         };
         expect_args_contain(joined, &["test", "//..."]);
-        assert!(
-            joined.iter().any(|arg| arg.starts_with("--aspects=")),
-            "{heap:?} {ci} {joined:?}"
-        );
+        assert!(builds_checks(joined), "{heap:?} {ci} {joined:?}");
     }
 }
 
@@ -1075,10 +900,7 @@ fn the_tests_keep_their_own_command_where_a_joined_one_would_not_fit() {
         } else {
             harness.query.script_stdout("");
         }
-        let events: Events = [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
-            .into_iter()
-            .flat_map(|aspect| aspect_events(&harness, aspect, "", true))
-            .collect();
+        let events = clean_check_events(&harness);
         let ran = check_ended_by(Some(0), (harness, events), words, true);
         let context = format!("{words:?}: {}{}", ran.out, ran.err);
         let [quality] = ran.quality.as_slice() else {
@@ -1099,10 +921,7 @@ fn sources_manifest(harness: &Harness, label: &str, set: &str, path: &str) -> Ev
     let manifest = format!("v2 cell linux_x86_64\nprod source {path}\n");
     write_manifest_sources(harness, &manifest);
     let uri = write_bep_artifact(harness, &format!("{set}.txt"), manifest.as_bytes());
-    vec![
-        (None, sources_set(set, &uri)),
-        (None, sources_completed(label, true, set)),
-    ]
+    vec![sources_set(set, &uri), sources_completed(label, true, set)]
 }
 
 #[test]
@@ -1225,14 +1044,11 @@ fn what_only_coverage_finds_fails_only_the_coverage_phase() {
         if advisory {
             args.push("--no-coverage-min");
         }
-        let mut events: Events = [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
-            .into_iter()
-            .flat_map(|aspect| aspect_events(&harness, aspect, "", true))
-            .collect();
+        let mut events = clean_check_events(&harness);
         if let Some(path) = owned {
             events.extend(sources_manifest(&harness, "//a:lib", "s1", path));
         } else {
-            events.push((None, sources_completed("//a:lib", false, "s1")));
+            events.push(sources_completed("//a:lib", false, "s1"));
         }
         events.extend(finished_test(
             &harness,
@@ -1277,11 +1093,7 @@ fn what_only_coverage_finds_fails_only_the_coverage_phase() {
 
 #[test]
 fn a_listed_file_that_is_missing_fails_the_check_and_is_named() {
-    for group in [
-        SKIP_OUTPUT_GROUP,
-        UNRECOGNIZED_OUTPUT_GROUP,
-        LINK_REQUEST_OUTPUT_GROUP,
-    ] {
+    for group in [SKIP_OUTPUT_GROUP, LINK_REQUEST_OUTPUT_GROUP] {
         let mut harness = Harness::new(group);
         let missing = harness.temp.join("not-downloaded.txt");
         harness.raw_bep = Some(vec![

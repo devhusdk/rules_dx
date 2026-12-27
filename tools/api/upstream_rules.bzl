@@ -11,7 +11,7 @@ load("@aspect_rules_ts//ts:defs.bzl", _ts_project = "ts_project")
 load("@protobuf//bazel/private:proto_library_rule.bzl", _proto_library = "proto_library")
 load("@rules_android//rules/android_library:rule.bzl", _android_library = "android_library")
 load("@rules_apple//apple:ios.bzl", _ios_unit_test = "ios_unit_test")
-load("@rules_cc//cc:defs.bzl", _cc_library = "cc_library")
+load("@rules_cc//cc:defs.bzl", _cc_library = "cc_library", _cc_shared_library = "cc_shared_library")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/private/rules_impl:cc_binary.bzl", _cc_binary = "cc_binary")
 load("@rules_cc//cc/private/rules_impl:cc_test.bzl", _cc_test = "cc_test")
@@ -49,6 +49,7 @@ visibility("private")
 android_library = _android_library
 cc_binary = _cc_binary
 cc_library = _cc_library
+cc_shared_library = _cc_shared_library
 cc_test = _cc_test
 csharp_binary = _csharp_binary
 csharp_library = _csharp_library

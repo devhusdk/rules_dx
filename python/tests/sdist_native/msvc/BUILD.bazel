@@ -1,9 +1,9 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_py//py/private/toolchain:tools.bzl", "dummy_toolchain")
 load("@rules_python//python:py_runtime.bzl", "py_runtime")
 load("@rules_python//python:py_runtime_pair.bzl", "py_runtime_pair")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_test")
 load(":msvc_sdist_tests.bzl", "msvc_sdist_tests")
 
@@ -91,6 +91,7 @@ python_test(
         "@rules_py//uv/private/pep517_whl/tools:build_helper.py",
         "@rules_rust//cargo:current_cargo_toolchain",
     ],
+    dep_group = "sdist-native",
     env = {
         "BUILD_HELPER": "$(rootpath @rules_py//uv/private/pep517_whl/tools:build_helper.py)",
         "CARGO": "$(rootpath @rules_rust//cargo:current_cargo_toolchain)",
@@ -100,13 +101,10 @@ python_test(
     runner = "plain",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "msvc_sdist_tests.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
 )

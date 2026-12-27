@@ -12,6 +12,7 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//d/private/quality:checks.bzl", "D_CHECKS", "D_SOURCE_SPECS")
+load("//tools/docs/d:aspect.bzl", "D_DOCS_ATTRS", "d_library_docs")
 load(":kwargs.bzl", "d_kwargs", _D_COMPATIBLE_WITH = "D_COMPATIBLE_WITH")
 
 visibility(["//d", "//d/private/fuzz", "//d/tests", "//d/tests/conformance", "//d/tests/fixtures/bench", "//d/tests/fixtures/cc_interop", "//d/tests/fixtures/coverage", "//d/tests/fixtures/d_app/diagnostics", "//d/tests/fixtures/fuzz", "//d/tests/fixtures/hello", "//tools/docs/d/fixture"])
@@ -30,6 +31,7 @@ _d_library_forward = dx_library_forward_rule(
         provides = [DInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(DInfo, "DInfo")],
         upstream_providers = [[DInfo]],
+        extra_attrs = D_DOCS_ATTRS,
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -79,6 +81,8 @@ _d_forward_test = dx_executable_forward_rule(
 def d_quality_srcs(srcs, string_srcs = None):
     """Returns the hand-written D sources a target owns: srcs without any string import file."""
     excluded = string_srcs or []
+    if "select" in [type(srcs), type(excluded)]:
+        return srcs
     return [s for s in (srcs or []) if s not in excluded]
 
 def _cover(kwargs):
@@ -93,7 +97,7 @@ def d_library(name, srcs = None, visibility = None, **kwargs):
     kwargs = d_kwargs("d_library", name, kwargs)
     kwargs = _cover(kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
-    dx_wrap(name, _d_library, _d_library_forward, srcs, visibility = visibility, checks = D_CHECKS, quality_srcs = quality_srcs, **kwargs)
+    dx_wrap(name, _d_library, _d_library_forward, srcs, visibility = visibility, checks = D_CHECKS, outputs = {"docs": d_library_docs}, quality_srcs = quality_srcs, **kwargs)
 
 def d_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_d d_binary rule."""

@@ -1,14 +1,9 @@
 load("//core:defs.bzl", "starlark_library")
-
-# gazelle:ignore
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_binary")
-load("//typescript:defs.bzl", "typescript_playwright_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_playwright_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_binary(
     name = "server",
@@ -50,4 +45,19 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/@types/node"],
+)
+
+typescript_library(
+    name = "playwright_config",
+    srcs = ["playwright.config.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    deps = ["//:node_modules/@playwright/test"],
 )

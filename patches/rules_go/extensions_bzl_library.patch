@@ -1,0 +1,42 @@
+Upstream: held (bazel-contrib/rules_go)
+Why: `go/extensions.bzl` has a `bzl_library`, so the documentation of a module that loads `go_sdk` can be built
+--- a/go/BUILD.bazel
++++ b/go/BUILD.bazel
+@@ -72,6 +72,15 @@
+ )
+ 
+ bzl_library(
++    name = "extensions",
++    srcs = ["extensions.bzl"],
++    visibility = ["//visibility:public"],
++    deps = [
++        "//go/private:extensions",
++    ],
++)
++
++bzl_library(
+     name = "go_binary",
+     srcs = ["go_binary.bzl"],
+     visibility = ["//visibility:public"],
+--- a/go/private/BUILD.bazel
++++ b/go/private/BUILD.bazel
+@@ -129,6 +129,19 @@
+ )
+ 
+ bzl_library(
++    name = "extensions",
++    srcs = [
++        "extensions.bzl",
++        "go_mod.bzl",
++    ],
++    visibility = ["//go:__subpackages__"],
++    deps = [
++        ":nogo",
++        ":sdk",
++    ],
++)
++
++bzl_library(
+     name = "common",
+     srcs = ["common.bzl"],
+     visibility = ["//go:__subpackages__"],

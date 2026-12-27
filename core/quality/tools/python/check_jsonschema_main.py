@@ -1,6 +1,5 @@
 """check-jsonschema entry point."""
 
-import importlib
 import json
 import pathlib
 import sys
@@ -10,7 +9,7 @@ from typing import Never
 
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
-from tool_bootstrap import Dynamic, import_tool
+from tool_bootstrap import Dynamic, import_module
 
 REF_MAP_FLAG = "--dx-ref-map"
 
@@ -83,9 +82,9 @@ def _retrieve_factory(
         Replacement for create_retrieve_callable.
 
     """
-    resource = import_tool("referencing", "Resource")
-    unretrievable = import_tool("referencing.exceptions", "Unretrievable")
-    draft = import_tool("referencing.jsonschema", "DRAFT202012")
+    resource = import_module("referencing").Resource
+    unretrievable = import_module("referencing.exceptions").Unretrievable
+    draft = import_module("referencing.jsonschema").DRAFT202012
 
     def create_retrieve_callable(
         parser_set: object,
@@ -127,17 +126,19 @@ def install_offline_retrieval(mapping: Mapping[str, str]) -> None:
 
     """
     resolver = "check_jsonschema.schema_loader.resolver"
-    original = import_tool(resolver, "create_retrieve_callable")
-    importlib.import_module(resolver).__dict__.update(
-        create_retrieve_callable=_retrieve_factory(mapping, original)
+    module = import_module(resolver)
+    module.__dict__.update(
+        create_retrieve_callable=_retrieve_factory(
+            mapping, module.create_retrieve_callable
+        )
     )
     block_network()
 
 
 def block_network() -> None:
     """Make `requests` refuse to connect."""
-    connection_error = import_tool("requests.exceptions", "ConnectionError")
-    adapter = import_tool("requests.adapters", "HTTPAdapter")
+    connection_error = import_module("requests.exceptions").ConnectionError
+    adapter = import_module("requests.adapters").HTTPAdapter
 
     def refuse(
         _self: object, request: Dynamic, *_args: object, **_kwargs: object
@@ -158,7 +159,7 @@ def main() -> int:
 
     """
     map_path = pop_ref_map(sys.argv)
-    tool = import_tool("check_jsonschema", "main")
+    tool = import_module("check_jsonschema").main
     if map_path is not None:
         install_offline_retrieval(load_ref_map(map_path))
     return int(tool())

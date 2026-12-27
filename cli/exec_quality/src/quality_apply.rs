@@ -1,9 +1,9 @@
 use crate::WriteAtomic;
 use alloc::collections::BTreeMap;
 use dx_exec_core::common::{
-    FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_WORKSPACE,
-    REASON_STALE_SOURCE, REASON_UNREADABLE_SOURCE, REASON_WRITE_FAILED, SourceRead, apply_to_bytes,
-    read_verified,
+    FileChange, REASON_BREAKS_BUILD, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS,
+    REASON_OUTSIDE_WORKSPACE, REASON_STALE_SOURCE, REASON_UNREADABLE_SOURCE, REASON_WRITE_FAILED,
+    SourceRead, apply_to_bytes, read_verified,
 };
 use dx_output::{DiagnosticEvent, Threshold, meets_threshold};
 use dx_path_resolve::workspace;
@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) struct ApplyOutcome {
     pub applied: BTreeMap<String, bool>,
+    pub kept: Vec<String>,
     pub not_applied: Vec<(String, &'static str)>,
     pub sources: BTreeMap<String, SourceRead>,
 }
@@ -90,8 +91,61 @@ pub(crate) fn apply_collected_changes(
     }
     ApplyOutcome {
         applied,
+        kept: Vec::new(),
         not_applied,
         sources,
+    }
+}
+
+impl ApplyOutcome {
+    pub(crate) fn wrote(&self) -> bool {
+        self.applied.values().any(|written| *written)
+    }
+
+    pub(crate) fn broke_build(&self) -> Vec<&str> {
+        self.not_applied
+            .iter()
+            .filter(|(_, reason)| *reason == REASON_BREAKS_BUILD)
+            .map(|(path, _)| path.as_str())
+            .collect()
+    }
+
+    pub(crate) fn put_back<'changes>(
+        &mut self,
+        fs: &WriteAtomic,
+        workspace: &Path,
+        changes: impl IntoIterator<Item = &'changes FileChange>,
+        reason: &'static str,
+    ) -> bool {
+        let before = self.not_applied.len();
+        for change in changes {
+            if self.applied.get(&change.path) != Some(&true) || self.kept.contains(&change.path) {
+                continue;
+            }
+            if self.restore(fs, workspace, change) {
+                let _written = self.applied.insert(change.path.clone(), false);
+                self.not_applied.push((change.path.clone(), reason));
+            } else {
+                self.kept.push(change.path.clone());
+            }
+        }
+        self.kept.is_empty() && self.not_applied.len() > before
+    }
+
+    fn restore(&self, fs: &WriteAtomic, workspace: &Path, change: &FileChange) -> bool {
+        let Some(SourceRead::Bytes(original)) = self.sources.get(&change.path) else {
+            return false;
+        };
+        let (Ok(file), Some(written)) = (
+            resolve_source(workspace, &change.path),
+            apply_to_bytes(original, &change.edits),
+        ) else {
+            return false;
+        };
+        matches!(
+            read_verified(&file, &dx_digest::blake3(&written)),
+            SourceRead::Bytes(_)
+        ) && fs(&file, original).is_ok()
     }
 }
 

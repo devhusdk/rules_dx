@@ -11,6 +11,7 @@ typescript_binary(
 typescript_library(
     name = "app",
     srcs = ["app.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 

@@ -1,0 +1,30 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:grpc.bzl", "java_grpc_library")
+load("@rules_dx//java:proto.bzl", "java_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "api_proto",
+    srcs = ["greeter.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+java_proto_library(
+    name = "api_java_proto",
+    proto = ":api_proto",
+    visibility = ["//visibility:public"],
+)
+
+java_grpc_library(
+    name = "api_java_grpc",
+    java_proto = ":api_java_proto",
+    proto = ":api_proto",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

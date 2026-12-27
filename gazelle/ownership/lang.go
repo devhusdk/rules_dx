@@ -18,12 +18,9 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/bazel-gazelle/repo"
-	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 const languageName = "ownership"
@@ -42,12 +39,6 @@ const (
 	msixManifest = "Package.appxmanifest"
 )
 
-const (
-	ociImageKind     = "oci_image"
-	ociQualityKind   = "oci_image_quality"
-	ociQualitySuffix = "_quality"
-)
-
 type family struct {
 	kind           string
 	target         string
@@ -58,9 +49,11 @@ type family struct {
 	sniffAll       bool
 	schemas        bool
 	besideUpstream bool
-	topOfCorpus    bool
 	leavesOut      func(c *config.Config, dir string) bool
 	depsByHand     bool
+	references     referencesFunc
+	plan           func(args language.GenerateArgs, r *rule.Rule, files []common.SourceFile)
+	resolved       []string
 	config         string
 }
 
@@ -77,12 +70,12 @@ var dedicatedFamilies = []family{
 	{kind: "dockerfile_library", target: "dockerfile", defs: "dockerfile:defs.bzl", isSource: isDockerfile},
 	{kind: "cmake_library", target: "cmake", defs: "cmake:defs.bzl", isSource: isCMake},
 	{kind: "bicep_library", target: "bicep", defs: "bicep:defs.bzl", isSource: isBicep},
-	{kind: "asciidoc_library", target: "asciidoc", defs: "asciidoc:defs.bzl", isSource: isAsciiDoc},
+	{kind: asciidocKind, target: asciidocName, defs: "asciidoc:defs.bzl", isSource: isAsciiDoc},
 	{kind: "cloudformation_library", target: "cloudformation", defs: "cloudformation:defs.bzl", isSource: isYAML, sniff: isCloudFormation},
-	{kind: "rst_library", target: "rst", defs: "rst:defs.bzl", isSource: isRst},
+	{kind: rstKind, target: rstName, defs: "rst:defs.bzl", isSource: isRst},
 	{kind: "sql_library", target: "sql", defs: "sql:defs.bzl", isSource: isSQL},
 	{kind: "make_library", target: "make", defs: "make:defs.bzl", isSource: isMake},
-	{kind: "terraform_library", target: "terraform", defs: "terraform:defs.bzl", isSource: isTerraform},
+	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}},
 	{kind: "kubernetes_library", target: "kubernetes", defs: "kubernetes:defs.bzl", isSource: isYAML, sniff: isKubernetes},
 	{kind: "api_spec_library", target: "api_spec", defs: "api_spec:defs.bzl", isSource: isYAML, sniff: isAPISpec},
 	{kind: "helm_library", target: "helm", defs: "helm:defs.bzl", isSource: isHelmChart},
@@ -107,11 +100,12 @@ var sourceExtensions = func() (declared struct {
 var families = slices.Concat(dedicatedFamilies, sourceFamilies())
 
 func sourceFamilies() []family {
+	references := map[string]referencesFunc{"pkl": pklReferences}
 	var out []family
 	for _, language := range slices.Sorted(maps.Keys(sourceExtensions.Languages)) {
 		kind := language + "_library"
 		if !slices.ContainsFunc(leftoverFamilies, func(f family) bool { return f.kind == kind }) {
-			out = append(out, family{kind: kind, target: language, defs: "core:defs.bzl", isSource: hasExtension(language)})
+			out = append(out, family{kind: kind, target: language, defs: "core:defs.bzl", isSource: hasExtension(language), references: references[language]})
 		}
 	}
 	return out
@@ -258,10 +252,13 @@ func kinds() map[string]rule.KindInfo {
 	for _, f := range slices.Concat(families, leftoverFamilies) {
 		info := common.LibraryKindInfo()
 		if f.schemas {
-			info = common.LibraryKindInfo("schemas")
+			info.ResolveAttrs["schemas"] = true
 		}
-		if f.kind == markdownKind {
+		if pageTargets[f.kind] != "" {
 			info.ResolveAttrs["links"] = true
+		}
+		for _, attr := range f.resolved {
+			info.ResolveAttrs[attr] = true
 		}
 		if f.depsByHand {
 			delete(info.MergeableAttrs, "deps")
@@ -280,11 +277,6 @@ func kinds() map[string]rule.KindInfo {
 		MergeableAttrs: map[string]bool{"binary": true, "display_name": true, "identity_name": true, "logo": true, "notice": true, "publisher": true, "version": true},
 	}
 	out[lockCheckKind] = lockCheckKindInfo()
-	out[ociQualityKind] = rule.KindInfo{
-		MatchAttrs:     []string{"image"},
-		NonEmptyAttrs:  map[string]bool{"image": true},
-		MergeableAttrs: map[string]bool{"image": true, "build_files": true},
-	}
 	return out
 }
 
@@ -294,10 +286,11 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	heads := newHeadCache(args, rep)
 	entries := common.NewEntries(args, kinds)
 	owners := common.FileOwners(args, kinds)
+	adoptReferences(args, rep)
 	owns := func(f family, entry string) bool { return f.couldWrite(args, entry) }
 	for _, f := range families {
 		listed := owners.Where(func(o common.Owner) bool {
-			return o.Ours() && o.Kind == f.kind && o.Name != f.target && o.Attr == "srcs"
+			return o.LeavesOut() || o.Ours() && o.Kind == f.kind && o.Name != f.target && o.Attr == "srcs"
 		})
 		var srcs []string
 		for _, name := range args.RegularFiles {
@@ -310,7 +303,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			continue
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, nil)
+		result.Imports = append(result.Imports, f.imports(args, r, rep))
 		claimants = append(claimants, f.claims(args.Rel, srcs)...)
 	}
 	if args.File == nil && len(result.Gen) > 0 {
@@ -318,14 +311,6 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			common.NoticeAncestorOwned(args.Rel, owner)
 			return language.GenerateResult{}
 		}
-	}
-	images := ociImageNames(args.File)
-	for _, image := range images {
-		r := rule.NewRule(ociQualityKind, image+ociQualitySuffix)
-		r.SetAttr("build_files", []string{":" + filepath.Base(args.File.Path)})
-		r.SetAttr("image", ":"+image)
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, nil)
 	}
 	locks, authoritative := lockChecks(args, rep)
 	result.Gen = append(result.Gen, locks...)
@@ -337,7 +322,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		return language.GenerateResult{}
 	}
 	result = common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
-		return generatedBy(families, existing) || ociStale(existing, images) || lockCheckStale(existing, authoritative)
+		return generatedBy(families, existing) || lockCheckStale(existing, authoritative)
 	})
 	return dropExcluded(args, result, entries, families, func(f family, entry string) bool {
 		name, _ := common.LocalSource(args.Rel, entry)
@@ -423,7 +408,12 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	})
 	listed = dropExcluded(args, listed, entries, left.families, left.dropped)
 	merged.OtherGen, merged.OtherEmpty = slices.Concat(merged.OtherGen, listed.Gen), slices.Concat(merged.OtherEmpty, listed.Empty)
-	listed = left.addLinkedFiles(merged, entries, listed)
+	for _, r := range args.OtherGen {
+		if r.Kind() == mdxKind || r.Name() == pageTargets[r.Kind()] && (r.Kind() == asciidocKind || r.Kind() == rstKind) {
+			left.planLinks(r, r.AttrStrings("srcs"))
+		}
+	}
+	listed = left.addFileGroups(merged, entries, listed)
 	return language.GenerateResult{
 		Gen:     slices.Concat(result.Gen, listed.Gen),
 		Imports: slices.Concat(result.Imports, listed.Imports),
@@ -640,41 +630,12 @@ func lostFiles(args language.GenerateArgs, kinds map[string]rule.KindInfo, binar
 	}
 }
 
-func ociImageNames(file *rule.File) []string {
-	if file == nil {
-		return nil
-	}
-	var names []string
-	for _, r := range file.Rules {
-		if r.Kind() == ociImageKind && r.Name() != "" {
-			names = append(names, r.Name())
-		}
-	}
-	sort.Strings(names)
-	return names
-}
-
-func ociStale(existing *rule.Rule, images []string) bool {
-	if existing.Kind() != ociQualityKind || !strings.HasSuffix(existing.Name(), ociQualitySuffix) {
-		return false
-	}
-	image := strings.TrimSuffix(existing.Name(), ociQualitySuffix)
-	return existing.AttrString("image") == ":"+image && !slices.Contains(images, image)
-}
-
 type ownershipLang struct {
 	*common.SingleLang
 }
 
 func (l *ownershipLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
 	return l.Finish(args, finish)
-}
-
-func (l *ownershipLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
-	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
-	if plan := common.As[*linkPlan](r.PrivateAttr(linkPlanKey)); plan != nil {
-		plan.resolve(c, r)
-	}
 }
 
 func NewLanguage() language.Language {
@@ -687,9 +648,8 @@ func NewLanguage() language.Language {
 	}
 	kindDefs[appimageKind] = "appimage:defs.bzl"
 	kindDefs[msixKind] = "msix:defs.bzl"
-	kindDefs[ociQualityKind] = "deploy:defs.bzl"
-	kindDefs[lockCheckKind] = "core:defs.bzl"
-	extra = append(extra, appimageKind, msixKind, ociQualityKind, lockCheckKind)
+	kindDefs[lockCheckKind] = "core:lock_check.bzl"
+	extra = append(extra, appimageKind, msixKind, lockCheckKind)
 	return &ownershipLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    families[0].kind,
@@ -699,10 +659,17 @@ func NewLanguage() language.Language {
 		KindDefs:       kindDefs,
 		IndexKinds:     index[1:],
 		ImportAttr:     "srcs",
+		Identity:       func(name string) string { return name },
+		PathIdentity:   true,
 		IsImportSource: func(string) bool { return true },
 		Places:         func(string) bool { return false },
-		UnresolvedHint: "ownership rules have no dependencies",
+		UnresolvedHint: "add a library with that file in srcs or an exact # gazelle:resolve ownership mapping",
 		Generate:       generate,
+		ConfigureExt: func(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
+			for _, failure := range common.ConfigureExternal(c, rel, f) {
+				rep.Fail(failure.Package, "%s", failure.Message)
+			}
+		},
 	})}
 }
 
@@ -711,5 +678,7 @@ func init() {
 	for _, f := range leftoverFamilies {
 		common.RegisterFileLibrary(f.kind, f.target)
 	}
-	common.RegisterFileLibrary(linkedFilesKind, linkedFilesName)
+	for _, group := range fileGroups {
+		common.RegisterFileLibrary(fileGroupKind, group.name)
+	}
 }

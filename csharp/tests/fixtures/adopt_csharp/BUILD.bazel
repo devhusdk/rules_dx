@@ -1,17 +1,18 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "xml_library")
 
-package(default_visibility = ["//:__subpackages__"])
+# gazelle:resolve csharp Xunit @nuget//xunit.v3.assert
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    markdown_srcs = ["README.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
 )
 
-filegroup(
-    name = "project",
-    testonly = True,
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+xml_library(
+    name = "xml_files",
     srcs = ["adopt-csharp.csproj"],
 )

@@ -4,19 +4,25 @@ load("//elixir/private:hex.bzl", "hex_extract")
 
 visibility(["//elixir/..."])
 
+_APP = "app:"
+
 _DEFS = {
     "elixir": str(Label("//elixir/private:defs.bzl")),
     "erlang": str(Label("//erlang/private:defs.bzl")),
 }
 
+_ELIXIR_DATA = '    data = glob(["**"], exclude = ["BUILD.bazel", "lib/**/*.ex", "priv/**"], allow_empty = True),'
+
 def build_file(package, lang = "elixir"):
     """Returns the BUILD file text of a decoded lock package built by the `lang` rules."""
     name = package["name"]
+    apps = [entry.removeprefix(_APP) for entry in package.get("provides", []) if entry.startswith(_APP)]
     return "\n".join([
         'load("%s", "%s_COMPATIBLE_WITH", "%s_app")' % (_DEFS[lang], lang.upper(), lang),
         "",
         "%s_app(" % lang,
         '    name = "%s",' % name,
+    ] + ['    app_name = "%s",' % app for app in apps if app != name] + ([_ELIXIR_DATA] if lang == "elixir" else []) + [
         '    app_version = "%s",' % package["version"],
         "    target_compatible_with = %s_COMPATIBLE_WITH," % lang.upper(),
         '    visibility = ["//visibility:public"],',
@@ -37,14 +43,16 @@ def _hex_repo_impl(rctx):
     ) for package in packages for archive in package["archives"]])
     for package in packages:
         name = package["name"]
+        annotated = rctx.attr.build_files.get(name)
         lang = "elixir" if rctx.path(name + "/" + rctx.attr.manifest).exists else "erlang"
-        rctx.file(name + "/BUILD.bazel", build_file(package, lang))
+        rctx.file(name + "/BUILD.bazel", rctx.read(annotated) if annotated else build_file(package, lang))
     rctx.file("BUILD.bazel", "")
     return rctx.repo_metadata(reproducible = True)
 
 hex_repo = repository_rule(
     implementation = _hex_repo_impl,
     attrs = {
+        "build_files": attr.string_keyed_label_dict(allow_files = True, doc = "The BUILD files that replace the written ones, by package name."),
         "lock": attr.string(mandatory = True, doc = "The decoded dx lock as JSON text."),
         "manifest": attr.string(mandatory = True, doc = "The hex manifest file name that marks an Elixir package."),
     },

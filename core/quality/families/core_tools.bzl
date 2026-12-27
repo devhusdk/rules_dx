@@ -5,9 +5,7 @@ load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "mar
 
 visibility(["//tools/..."])
 
-_TYPOS_EXCLUDED_FAMILIES = ["core", "cue", "json", "jupyter", "oci_image"]
-
-_TYPOS_EXCLUDED_CLASSES = ["api_spec_ref"]
+_TYPOS_FIXED_FAMILIES = ["asciidoc", "markdown", "rst", "text"]
 
 _AST_GREP_CLASSES = {
     family: TAXONOMY[family]
@@ -59,10 +57,11 @@ _AST_GREP_CLASSES = {
     ]
 } | {"core": ["github_workflow"], "json": ["json", "jsonc"]}
 
+# Why: an image is a tar of layers, so it has no text to spell check.
 _TYPOS_FAMILY_CLASSES = {
-    family: [class_id for class_id in classes if class_id not in _TYPOS_EXCLUDED_CLASSES]
+    family: classes
     for family, classes in TAXONOMY.items()
-    if family not in _TYPOS_EXCLUDED_FAMILIES
+    if family != "oci_image"
 }
 
 TOOLS = [
@@ -195,7 +194,7 @@ TOOLS = [
                 capability = "lint",
                 classes = ["starlark"],
                 family = "starlark",
-                fix = "check_only",
+                fix = "supported",
             ),
             row(
                 capability = "format",
@@ -272,6 +271,7 @@ TOOLS = [
             "typecheck": ["graphql"],
         },
         config = config(suffixes = [".json"], ships_config = True),
+        severity = severity(categories = {"not-checked": "info"}),
         support = [
             row(
                 capability = "lint",
@@ -299,7 +299,7 @@ TOOLS = [
             comment = "#",
             ships_config = True,
         ),
-        severity = severity(default = "warning"),
+        severity = severity(default = "warning", categories = {"no-site-root": "info"}),
         support = [
             row(
                 capability = "lint",
@@ -555,6 +555,7 @@ TOOLS = [
             row(
                 capability = "format",
                 classes = ["toml"],
+                collides_with = "tombi",
                 family = "toml",
                 fix = "supported",
             ),
@@ -681,7 +682,7 @@ TOOLS = [
                 capability = "lint",
                 classes = classes,
                 family = family,
-                fix = "supported",
+                fix = "supported" if family in _TYPOS_FIXED_FAMILIES else "check_only",
                 state = "qualified" if family == "text" else "supported",
             )
             for family, classes in sorted(_TYPOS_FAMILY_CLASSES.items())

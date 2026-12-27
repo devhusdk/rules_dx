@@ -10,15 +10,15 @@ mod quality_patch;
 mod quality_reconcile;
 mod quality_reports;
 mod quality_security;
-pub mod quality_set;
 mod results;
-mod unrecognized;
 
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
 use crate::check_build::{Notified, ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
-use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
+use crate::quality_apply::{
+    ApplyOutcome, apply_collected_changes, project_status, terminal_on_disk,
+};
 use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings, not_applied_hint};
 use crate::quality_patch::render_diff_patch;
 use crate::quality_reports::{
@@ -36,18 +36,18 @@ use dx_error::notice::NoticeCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BazelEnd, BuildReadout, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind,
-    PhaseRun, SourceRead, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write,
-    emit_built, emit_event, error_event_of, findings_summary, host_failed, operational_output,
-    own_account, pre_exec, preset_rewritten, read_build_metrics, read_output_events,
-    remove_scratch, report_dx_error, report_failure, resolve_failed, run_bazel_to_end,
-    stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
+    PhaseRun, REASON_BREAKS_BUILD, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
+    bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event, error_event_of,
+    findings_summary, host_failed, operational_output, own_account, pre_exec, preset_rewritten,
+    read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
+    resolve_failed, run_bazel_to_end, stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
 use dx_exec_core::repo_mapping::RepoMapping;
 use dx_exec_reports::build_failures::{report_collected, report_unseen};
 use dx_exec_reports::pinned_tool::QueryBazel;
-use dx_exec_reports::skipped_targets::skipped_notice;
+use dx_exec_reports::skipped_targets::{gap_reason, skipped_notice};
 use dx_output::{
     ActionCounts, DiagnosticEvent, FindingCounts, FinishedCounts, NoticeEvent, OutputMode,
     Severity, command_finished, meets_threshold, notice_event, quality_started,
@@ -56,7 +56,7 @@ use dx_path::host::Os;
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
-    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, results_group,
+    BuildPlan, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, results_group,
     rules_dx_label,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
@@ -64,8 +64,11 @@ use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
     Checks, Inert, MemoizedGraphQuery, Placed, QueryRunner, ResolveError, ResolvedScope,
     ScopedSources, SelectedChecks, Unplaced, bound_config_files, exclude, exclude_inert,
-    opt_out_tag, unchecked_files, unplaced_files,
+    named_files, opt_out_tag, unchecked_files, unplaced_files,
 };
+use dx_process::interrupted_code;
+use dx_process::runner::StopHold;
+use dx_process_core::interrupted;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -97,6 +100,7 @@ impl BepRead {
 }
 
 struct BuildFailure {
+    broken_files: BTreeSet<String>,
     build_stage: bool,
     code: i32,
     compile_only: bool,
@@ -128,7 +132,6 @@ struct Round<'round> {
     bep: &'round Path,
     bep_text: &'round str,
     checks: SelectedChecks,
-    consumer: Option<Consumer<'round>>,
     inert_free: ResolvedScope,
     printed: RefCell<BTreeSet<String>>,
     resolved: &'round ResolvedScope,
@@ -141,7 +144,6 @@ struct Notices<'run> {
     notified: &'run mut Notified,
     unchecked: &'run [String],
     unplaced: &'run Unplaced,
-    unread: &'run BTreeMap<String, String>,
 }
 
 struct Slot<'slot> {
@@ -164,8 +166,15 @@ impl Notices<'_> {
         if !self.unplaced.files.is_empty() {
             notify_unplaced_files(request, env, self.unplaced)?;
         }
-        self.notified
-            .warn_unread(request.common.output, env.out, env.err, self.unread)
+        if !self.unplaced.unsourced.is_empty() {
+            notify_unsourced_files(request, env, &self.unplaced.unsourced)?;
+        }
+        self.notified.warn_unread(
+            request.common.output,
+            env.out,
+            env.err,
+            &self.unplaced.unread,
+        )
     }
 }
 
@@ -472,6 +481,10 @@ fn notify_left_out(
         "without a {} check, whose package has errors",
         request.command.name()
     );
+    let unchecked = format!(
+        "with source files that no selected {} check covers",
+        request.command.name()
+    );
     let groups = [
         (
             "tagged manual",
@@ -483,6 +496,11 @@ fn notify_left_out(
             unsure.as_str(),
             &checks.unsure,
             "; fix the package to check them",
+        ),
+        (
+            unchecked.as_str(),
+            &checks.unchecked,
+            "; check a library target that lists the files",
         ),
     ];
     for group in groups {
@@ -538,6 +556,85 @@ fn notify_incompatible(
     Ok(())
 }
 
+fn incompatible_files(
+    files: BTreeSet<String>,
+    owners: &BTreeMap<String, BTreeSet<String>>,
+    collected: &Collected,
+    hosts: usize,
+) -> Vec<(String, Vec<String>)> {
+    let mut skipped: BTreeMap<&str, BTreeSet<Option<&str>>> = BTreeMap::new();
+    for (host, gap) in &collected.unfit {
+        if let Some(label) = &gap.label {
+            let _new = skipped.entry(label).or_default().insert(host.as_deref());
+        }
+    }
+    files
+        .into_iter()
+        .filter(|file| !collected.original_digests.contains_key(file))
+        .filter_map(|file| {
+            let labels = owners.get(&file)?;
+            labels
+                .iter()
+                .all(|label| {
+                    skipped
+                        .get(label.as_str())
+                        .is_some_and(|on| on.len() >= hosts.max(1))
+                })
+                .then(|| (file, labels.iter().cloned().collect()))
+        })
+        .collect()
+}
+
+fn notify_incompatible_files(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    files: Vec<(String, Vec<String>)>,
+    skipped: &[(Option<String>, dx_bep::EventGap)],
+    notified: &mut BTreeSet<(String, String)>,
+) -> Result<(), i32> {
+    for (file, labels) in files {
+        if !notified.insert(("incompatible file".to_owned(), file.clone())) {
+            continue;
+        }
+        let reasons: BTreeSet<String> = skipped
+            .iter()
+            .filter(|(_, gap)| {
+                gap.label
+                    .as_ref()
+                    .is_some_and(|label| labels.contains(label))
+            })
+            .map(|(host, gap)| {
+                gap_reason(gap, host.as_deref()).unwrap_or_else(|| {
+                    format!(
+                        "incompatible with {}",
+                        host.as_deref().unwrap_or("this platform")
+                    )
+                })
+            })
+            .collect();
+        let message = format!(
+            "dx did not check {file}, because no target that lists it fits the platform: {}: {}",
+            labels.join(" "),
+            reasons.into_iter().collect::<Vec<_>>().join("; ")
+        );
+        if request.common.output == OutputMode::Json {
+            let notice = NoticeEvent {
+                labels: Some(labels),
+                related_command: Some(request.command.name().to_owned()),
+                scope: Some(vec![file]),
+                ..NoticeEvent::warning(NoticeCode::FilesUnchecked, message)
+            };
+            emit_built(env.out, notice_event(&notice))?;
+        } else {
+            dx_output::write_stderr(
+                env.err,
+                format_args!("dx: {}: {message}\n", NoticeCode::FilesUnchecked.name()),
+            );
+        }
+    }
+    Ok(())
+}
+
 fn notify_unchecked_files(
     request: &QualityRequest,
     env: &mut Env<'_>,
@@ -574,19 +671,15 @@ fn find_unplaced(
     let Some(placed) = marked.placed.as_ref().filter(|_| !notified.unplaced) else {
         return Ok(Unplaced::default());
     };
-    let mut unplaced = unplaced_files(
+    let unplaced = unplaced_files(
         env.tree,
         resolved,
         placed,
         env.query_runner,
         &request.bazel_startup_options,
     )?;
-    unplaced
-        .files
-        .retain(|file| !marked.unread.contains_key(file));
     notified.unplaced = true;
-    notified.unplaced_fails = !unplaced.is_uncertain
-        && !unplaced.files.is_empty()
+    notified.unplaced_fails = unplaced.is_failing
         && dx_adopt::root_loads_rules_dx(env.tree).map_err(|error| ResolveError::adopt(&error))?;
     Ok(unplaced)
 }
@@ -596,7 +689,7 @@ fn notify_unplaced_files(
     env: &mut Env<'_>,
     unplaced: &Unplaced,
 ) -> Result<(), i32> {
-    const PLACE: &str = "run `dx generate --apply`, or list the folder of the file under `ignore_directories` in REPO.bazel";
+    const PLACE: &str = "run `dx generate --apply`. If that adds the file to no target, list it in a rule of its language, or its folder under `ignore_directories` in REPO.bazel";
     const LOAD: &str = "fix the packages that Bazel cannot load, and run dx again";
     let (problem, next) = if unplaced.is_uncertain {
         (
@@ -624,6 +717,44 @@ fn notify_unplaced_files(
         );
     }
     dx_output::write_next_step(env.err, next);
+    Ok(())
+}
+
+fn notify_unsourced_files(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    unsourced: &BTreeMap<String, Vec<String>>,
+) -> Result<(), i32> {
+    const NAMED: usize = 3;
+    const NEXT: &str = "run `dx generate --apply`. If that adds the file to no target, list it in a rule of its language. To leave it out, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`";
+    for (target, files) in unsourced {
+        let named: Vec<&str> = files.iter().take(NAMED).map(String::as_str).collect();
+        let more = match files.len().saturating_sub(NAMED) {
+            0 => String::new(),
+            count => format!(" and {count} more"),
+        };
+        let message = format!(
+            "{target} uses files that no target checks: {}{more}",
+            named.join(" ")
+        );
+        if request.common.output == OutputMode::Json {
+            let notice = NoticeEvent {
+                labels: Some(vec![target.clone()]),
+                related_command: Some(request.command.name().to_owned()),
+                scope: Some(files.clone()),
+                ..NoticeEvent::warning(NoticeCode::FilesUnchecked, format!("{message}; {NEXT}"))
+            };
+            emit_built(env.out, notice_event(&notice))?;
+        } else {
+            dx_output::write_stderr(
+                env.err,
+                format_args!("dx: {}: {message}\n", NoticeCode::FilesUnchecked.name()),
+            );
+        }
+    }
+    if request.common.output != OutputMode::Json {
+        dx_output::write_next_step(env.err, NEXT);
+    }
     Ok(())
 }
 
@@ -682,7 +813,7 @@ fn run_quality_request(
                 env.tree,
                 env.query_runner,
             )?;
-            let checks = marked.select(&resolved, request.command)?;
+            let checks = marked.select_noted(&resolved, request, env.workspace)?;
             Ok((resolved, marked, checks))
         });
     let (resolved, marked, checks) = match looked_up {
@@ -711,16 +842,11 @@ fn run_quality_request(
         notified: &mut *notified,
         unchecked: &unchecked,
         unplaced: &unplaced,
-        unread: &marked.unread,
     };
-    let consumer = Some(Consumer {
-        extensions: &marked.extensions,
-    });
     let round = Round {
         inert_free: exclude_inert(resolved.clone(), &marked.inert),
         resolved: &resolved,
         checks: checks.clone(),
-        consumer,
         printed: RefCell::new(BTreeSet::new()),
         bep: &bep,
         bep_text,
@@ -734,6 +860,21 @@ fn run_quality_request(
     if let Err(exit) =
         notify_incompatible(request, &mut env, &collected.skipped, &mut notified.skipped)
     {
+        return exit;
+    }
+    let files = incompatible_files(
+        named_files(&request.targets, env.workspace),
+        &marked.owners,
+        &collected,
+        request.hosts.len(),
+    );
+    if let Err(exit) = notify_incompatible_files(
+        request,
+        &mut env,
+        files,
+        &collected.unfit,
+        &mut notified.skipped,
+    ) {
         return exit;
     }
     let left_out = format!(
@@ -752,24 +893,47 @@ fn run_quality_request(
     if let Err(exit) = report_bazel_failure(request, &mut env, &build_run) {
         return exit;
     }
-    let bazel_code = build_run.code();
+    let mut bazel_code = build_run.code();
     let compile_only = build_run.compile_only();
-    let stopped = build_run.stopped();
+    let mut stopped = build_run.stopped();
     let explained = build_run.explained() && collected.only_follow_on();
     let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
-    if collected.complete {
-        let unnamed = unrecognized::unnamed(
-            &collected.unrecognized,
-            &collected.original_digests,
-            &mut notified.unrecognized,
-        );
-        if let Err(exit) = unrecognized::notify(request, &mut env, &unnamed) {
-            return exit;
+    let apply = request.applies();
+    collected
+        .changes
+        .sort_by(|first, second| first.path.as_bytes().cmp(second.path.as_bytes()));
+    let mut outcome = apply_collected_changes(
+        fs,
+        env.workspace,
+        apply,
+        collected.complete,
+        &collected.changes,
+    );
+    if outcome.wrote() {
+        env.tree.forget();
+        if request.command == Command::Lint {
+            let _hold = StopHold::start();
+            let checked = check_fixes(
+                request,
+                &mut env,
+                &round,
+                (fs, &collected.changes),
+                &mut outcome,
+            );
+            if checked != FixCheck::Passed
+                && let Err(exit) = report_put_back(request, &mut env, &outcome, checked)
+            {
+                return exit;
+            }
+            if let FixCheck::Stopped(signo) = checked {
+                stopped = true;
+                collected.complete = false;
+                bazel_code = interrupted_code(signo);
+            }
         }
     }
-    let apply = request.applies();
-    let settled = settle_changes(request, &env, fs, &mut collected, effects);
+    let settled = settle_changes(request, &env, outcome, &mut collected, effects);
     let (emit_counts, reports_ok) = match emit_results(
         request,
         &mut env,
@@ -830,6 +994,12 @@ fn platform_option(key: &str) -> String {
     )
 }
 
+fn hosted(request: &QualityRequest, key: &str) -> QualityRequest {
+    let mut hosted = request.clone();
+    hosted.bazel_options.push(platform_option(key));
+    hosted
+}
+
 fn run_rounds(
     request: &QualityRequest,
     raw: &QualityRequest,
@@ -847,28 +1017,184 @@ fn run_rounds(
         return run_round(request, raw, env, kind, round, slot);
     };
     dx_process_core::state_loss::expect_switch("--platforms");
-    let hosted = |key: &String| {
-        let mut hosted = request.clone();
-        hosted.bazel_options.push(platform_option(key));
-        hosted
-    };
     let first = Slot {
         shared: None,
         announce: Some(notices),
         host: Some(head.as_str()),
     };
-    let (mut collected, mut run) = run_round(&hosted(head), raw, env, kind, round, first)?;
+    let (mut collected, mut run) = run_round(&hosted(request, head), raw, env, kind, round, first)?;
     for key in tail {
         let slot = Slot {
             shared: None,
             announce: None,
             host: Some(key.as_str()),
         };
-        let (next, next_run) = run_round(&hosted(key), raw, env, kind, round, slot)?;
+        let (next, next_run) = run_round(&hosted(request, key), raw, env, kind, round, slot)?;
         collected.absorb(next);
         run = run.absorb(next_run);
     }
     Ok((collected, run))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FixCheck {
+    Broken,
+    Passed,
+    Stopped(i32),
+}
+
+fn check_fixes(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    round: &Round<'_>,
+    (fs, changes): (&WriteAtomic, &[FileChange]),
+    outcome: &mut ApplyOutcome,
+) -> FixCheck {
+    let mut checked = FixCheck::Passed;
+    while outcome.wrote() {
+        let Err(broken) = still_builds(request, env, round) else {
+            break;
+        };
+        if let Some(signo) = interrupted() {
+            let _all = outcome.put_back(fs, env.workspace, changes, REASON_INCOMPLETE_COLLECTION);
+            env.tree.forget();
+            return FixCheck::Stopped(signo);
+        }
+        checked = FixCheck::Broken;
+        let named = outcome.put_back(
+            fs,
+            env.workspace,
+            changes
+                .iter()
+                .filter(|change| broken.contains(&change.path)),
+            REASON_BREAKS_BUILD,
+        );
+        env.tree.forget();
+        if !named {
+            let _all = outcome.put_back(fs, env.workspace, changes, REASON_BREAKS_BUILD);
+            break;
+        }
+    }
+    checked
+}
+
+fn still_builds(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    round: &Round<'_>,
+) -> Result<(), BTreeSet<String>> {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut quiet = Env {
+        actions: env.actions,
+        audit_today: env.audit_today,
+        ci: env.ci,
+        edit_commit_json: env.edit_commit_json,
+        err: &mut err,
+        nonce: env.nonce,
+        out: &mut out,
+        pid: env.pid,
+        proc_root: env.proc_root,
+        query_runner: env.query_runner,
+        runner: env.runner,
+        temp_dir: env.temp_dir,
+        tree: env.tree,
+        workspace: env.workspace,
+    };
+    let offline = QualityRequest {
+        online: false,
+        ..request.clone()
+    };
+    let builds = build_again(&offline, &mut quiet, round);
+    if builds.is_err() {
+        let _shown = env
+            .out
+            .write_all(&out)
+            .and_then(|()| env.err.write_all(&err));
+    }
+    builds
+}
+
+fn build_again(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    round: &Round<'_>,
+) -> Result<(), BTreeSet<String>> {
+    let kind = &mut PhaseKind::Selection;
+    let ran = plan_quality_build(
+        request,
+        env,
+        kind,
+        (&round.inert_free, &round.checks),
+        round.bep_text,
+    )
+    .and_then(|build| {
+        run_quality_build(
+            request,
+            env,
+            kind,
+            (&build, &round.checks),
+            (round.bep, None, &round.printed),
+        )
+    });
+    remove_scratch(round.bep);
+    match ran {
+        Ok((run, _, _)) if run.code() == 0i32 => Ok(()),
+        Ok((run, _, _)) => Err(run
+            .failures
+            .into_iter()
+            .flat_map(|failure| failure.broken_files)
+            .collect()),
+        Err(_) => Err(BTreeSet::new()),
+    }
+}
+
+fn report_put_back(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    outcome: &ApplyOutcome,
+    checked: FixCheck,
+) -> Result<(), i32> {
+    let stopped = matches!(checked, FixCheck::Stopped(_));
+    let (problem, retry) = if stopped {
+        (
+            "dx stopped before it could build with these lint fixes",
+            "run `dx lint --apply` again",
+        )
+    } else {
+        (
+            "dx could not build with these lint fixes",
+            "run `dx lint --apply <file>` for one file at a time to keep the fixes that build",
+        )
+    };
+    let (message, next) = if !outcome.kept.is_empty() {
+        (
+            format!(
+                "{problem}, and it could not put back {}",
+                outcome.kept.join(" ")
+            ),
+            retry,
+        )
+    } else if outcome.wrote() {
+        (
+            format!(
+                "dx could not build with the lint fixes of these files, so it put them back: {}",
+                outcome.broke_build().join(" ")
+            ),
+            "fix the findings in these files by hand",
+        )
+    } else {
+        (format!("{problem}, so it put every file back"), retry)
+    };
+    let code = ErrorCode::VerificationFailed;
+    if request.common.output == OutputMode::Json {
+        return emit_built(
+            env.out,
+            dx_output::error_event(code, &message, None, None, None),
+        );
+    }
+    dx_output::write_stderr(env.err, format_args!("dx: {}: {message}\n", code.name()));
+    dx_output::write_next_step(env.err, next);
+    Ok(())
 }
 
 fn emit_skip_notes(
@@ -899,7 +1225,7 @@ fn run_round(
         request,
         env,
         kind,
-        (round.resolved, round.consumer, &round.checks),
+        (round.resolved, &round.checks),
         round.bep_text,
     )?;
     let Slot {
@@ -936,7 +1262,7 @@ fn run_round(
             request,
             env,
             kind,
-            (&round.inert_free, round.consumer, &round.checks),
+            (&round.inert_free, &round.checks),
             round.bep_text,
         )?;
         let (run, foreign, events) = run_quality_build(
@@ -961,7 +1287,7 @@ fn run_round(
         checks.finish_read();
     }
     let mut collected = collected?;
-    for (on, _) in &mut collected.skipped {
+    for (on, _) in collected.skipped.iter_mut().chain(&mut collected.unfit) {
         *on = host.map(str::to_owned);
     }
     Ok((collected, build_run))
@@ -991,6 +1317,7 @@ fn run_quality_build(
             &mut printed.borrow_mut(),
         ) {
             Ok(reported) => vec![BuildFailure {
+                broken_files: reported.broken_files,
                 build_stage: reported.build_stage,
                 code: bazel_code,
                 compile_only: reported.compile_only,
@@ -1015,11 +1342,10 @@ fn run_quality_build(
 pub(crate) struct Marked {
     checks: Checks,
     excludes: Vec<String>,
-    pub(crate) extensions: BTreeSet<String>,
     pub(crate) inert: Inert,
     pub(crate) owned_files: Option<Vec<String>>,
+    owners: BTreeMap<String, BTreeSet<String>>,
     placed: Option<Placed>,
-    pub(crate) unread: BTreeMap<String, String>,
 }
 
 impl Marked {
@@ -1030,30 +1356,39 @@ impl Marked {
     ) -> Result<SelectedChecks, ResolveError> {
         self.checks.select(resolved, &self.excludes, command)
     }
+
+    fn select_noted(
+        &self,
+        resolved: &ResolvedScope,
+        request: &QualityRequest,
+        workspace: &Path,
+    ) -> Result<SelectedChecks, ResolveError> {
+        let files = named_files(&request.targets, workspace);
+        self.checks.select_for_files(
+            resolved,
+            &self.excludes,
+            request.command,
+            (&request.targets, &files),
+        )
+    }
 }
 
-pub(crate) fn quality_marks(
+pub(crate) fn mark_scope(
     sources: &mut ScopedSources,
     targets: &[String],
     startup: &[String],
     tree: &SourceTree,
     runner: &dyn QueryRunner,
 ) -> Result<Marked, ResolveError> {
-    let widened = sources.widen(targets, tree.root(), runner, startup)?;
-    let marks = match &widened.owned_files {
-        Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
-        None => dx_adopt::consumer_quality_marks(tree, &widened.scopes),
-    };
-    let mut marks = marks.map_err(|error| ResolveError::adopt(&error))?;
-    marks.found.extend(widened.rule_kind_marks());
+    let mut widened = sources.widen(targets, tree.root(), runner, startup)?;
+    widened.checks.keep_unchecked_sources(tree)?;
     Ok(Marked {
         checks: widened.checks,
         excludes: exclude::load(tree)?,
-        extensions: marks.found,
         inert: widened.inert,
         owned_files: widened.owned_files,
+        owners: widened.owners,
         placed: widened.placed,
-        unread: marks.unread,
     })
 }
 
@@ -1072,9 +1407,6 @@ pub(crate) fn launch_build(
         argv,
         &[],
     );
-    if matches!(ran, Ok(BazelEnd::Exited(_))) {
-        quality_set::remember(env.workspace, argv);
-    }
     (ran, read_build_metrics(bep, env.actions))
 }
 
@@ -1123,6 +1455,7 @@ fn shared_build_run(
             ),
         }?;
         vec![BuildFailure {
+            broken_files: BTreeSet::new(),
             build_stage: reported.build_stage,
             code: read.code,
             compile_only: reported.compile_only,
@@ -1225,7 +1558,7 @@ fn plan_quality_build(
     request: &QualityRequest,
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
-    (resolved, consumer, checks): (&ResolvedScope, Option<Consumer<'_>>, &SelectedChecks),
+    (resolved, checks): (&ResolvedScope, &SelectedChecks),
     bep_text: &str,
 ) -> Result<BuildPlan, i32> {
     let build = match plan_build_with(
@@ -1236,7 +1569,6 @@ fn plan_quality_build(
         &request.bazel_startup_options,
         Selection {
             checks: &checks.labels(),
-            consumer,
             unsafe_fixes: request.unsafe_fixes,
             online: request.online,
         },
@@ -1279,7 +1611,6 @@ fn collect_run(
         let mut done = collect_results(&stream, foreign, group, workspace, &repo_mapping)?;
         done.skip_notes =
             unchecked_notes(read_skip_notes(&stream, foreign, workspace)?, &done.checked);
-        done.unrecognized = unrecognized::read(&stream, foreign, workspace)?;
         let link_requests = if request.online {
             link_check::read_requests(&stream, foreign, workspace)?
         } else {
@@ -1438,23 +1769,20 @@ fn report_host_failure(
 fn settle_changes(
     request: &QualityRequest,
     env: &Env<'_>,
-    fs: &WriteAtomic,
+    outcome: ApplyOutcome,
     collected: &mut Collected,
     effects: &mut PhaseEffects,
 ) -> Settled {
     let (workspace, query_runner, audit_today) = (env.workspace, env.query_runner, env.audit_today);
     let apply = request.applies();
+    let ApplyOutcome {
+        mut applied,
+        kept,
+        mut not_applied,
+        sources,
+    } = outcome;
     dx_output::sort_diagnostics(&mut collected.initial);
     dx_output::sort_diagnostics(&mut collected.terminal);
-    collected
-        .changes
-        .sort_by(|first, second| first.path.as_bytes().cmp(second.path.as_bytes()));
-
-    let applied_outcome =
-        apply_collected_changes(fs, workspace, apply, collected.complete, &collected.changes);
-    let sources = applied_outcome.sources;
-    let mut applied = applied_outcome.applied;
-    let mut not_applied = applied_outcome.not_applied;
     if apply {
         for conflict in &collected.conflicts {
             let _unused1 = applied.insert(conflict.path.clone(), false);
@@ -1466,9 +1794,6 @@ fn settle_changes(
         applied: applied.values().filter(|written| **written).count() as u64,
         not_applied: not_applied.len() as u64,
     };
-    if effects.applied > 0 {
-        env.tree.forget();
-    }
     let on_disk = terminal_on_disk(
         &applied,
         &collected.original_digests,
@@ -1492,6 +1817,7 @@ fn settle_changes(
     }
     let failed = (!apply && !collected.changes.is_empty())
         || !not_applied.is_empty()
+        || !kept.is_empty()
         || !collected.conflicts.is_empty()
         || !collected.unstable.is_empty()
         || status
@@ -1531,7 +1857,11 @@ fn emit_results(
             .changes
             .iter()
             .filter(|change| {
-                !apply || matches!(sources.get(&change.path), Some(SourceRead::Bytes(_)))
+                !apply
+                    || matches!(sources.get(&change.path), Some(SourceRead::Bytes(_)))
+                        && !not_applied.iter().any(|(path, reason)| {
+                            *path == change.path && *reason == REASON_BREAKS_BUILD
+                        })
             })
             .cloned()
             .collect();

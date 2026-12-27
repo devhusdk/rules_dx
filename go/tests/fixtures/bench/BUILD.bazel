@@ -1,11 +1,8 @@
 load("//core:defs.bzl", "starlark_library")
-load("//go:defs.bzl", "go_bench", "go_library")
+load("//go:defs.bzl", "go_bench", "go_library", "go_test")
 load("//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 go_library(
     name = "parse",
@@ -45,4 +42,10 @@ dx_bench_output_test(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+go_test(
+    name = "bench_test",
+    srcs = ["parse_test.go"],
+    embed = [":parse"],
 )

@@ -18,15 +18,21 @@ const BinaryKind = "java_binary"
 
 var SupportedExts = []string{".java"}
 
+var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}}
+
+var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testNames, Parse)
+
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
+		Projects:       sourceRoots,
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,
 		DefsPackage:    "java:defs.bzl",
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
-		TestSuffixes:   []string{"Test"},
+		TestNames:      testNames,
+		SourceSets:     common.KotlinSourceSets(),
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
@@ -36,16 +42,19 @@ func NewLanguage() language.Language {
 		Android:        true,
 		External:       "maven",
 		Tests: &common.TestSpec{
-			Kind:       TestKind,
-			Name:       TestTargetName,
-			IsImplicit: IsTestImplicit,
+			PackageNames: []string{"package-info"},
+			Kind:         TestKind,
+			Name:         TestTargetName,
+			IsImplicit:   IsTestImplicit,
 		},
 		TestClass: true,
 		Binary:    true,
 	})
 }
 
-func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
+func TestTargetName(src string) (string, error) {
+	return common.SnakeName(strings.ReplaceAll(src, "/", "_"), SupportedExts)
+}
 
 func IsTestImplicit(imp string) bool {
 	if strings.HasPrefix(imp, "org.junit.jupiter.") || strings.HasPrefix(imp, "org.junit.platform.") {
@@ -54,4 +63,7 @@ func IsTestImplicit(imp string) bool {
 	return imp == "org.junit" || strings.HasPrefix(imp, "org.junit.")
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

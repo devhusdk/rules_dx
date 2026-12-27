@@ -2,9 +2,11 @@
 mod update_consumer;
 use super::chosen::choose;
 use super::guard::{ApplyGuard, Rollback};
+use super::update_graph::Graph;
 use super::{step, update_add_missing, update_outdated, update_prune, update_unused};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, ResolvedTarget};
+use dx_adopt::{SourceTree, UnlockedManifest};
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, ErrorKind, Location};
@@ -112,7 +114,7 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     let registry = match dependency_sets::load(env.workspace) {
         Ok(Some(registry)) => registry,
         Ok(None) => {
-            let failure = no_sets(env.workspace);
+            let failure = no_sets(env.tree);
             return report_failure(invocation.output, env.out, env.err, &failure);
         }
         Err(error) => {
@@ -190,6 +192,7 @@ type Generated<'input> = &'input dyn Fn(&mut dyn Write) -> Result<(), DxError>;
 fn check_request(invocation: &Invocation) -> GenerateRequest {
     GenerateRequest {
         drop_deps: false,
+        list_unresolved: false,
         bazel_options: invocation.quiet_bazel_options(),
         bazel_startup_options: invocation.bazel_startup_options.clone(),
         common: CommonOptions {
@@ -233,31 +236,18 @@ fn edit_manifests(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
+    let graph = Graph::new(
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+        targets,
+    );
     if invocation.prune {
-        prune_unused(
-            invocation,
-            workspace,
-            query_runner,
-            targets,
-            generated,
-            out,
-            err,
-        )?;
+        prune_unused(invocation, &graph, targets, generated, out, err)?;
     }
     let fetch = update_outdated::registry_fetch(workspace, &invocation.bazel_head());
     if invocation.add_missing {
-        add_missing(
-            invocation,
-            workspace,
-            query_runner,
-            targets,
-            &fetch,
-            out,
-            err,
-        )?;
-    }
-    if !invocation.offline {
-        add_named(invocation, workspace, targets, &fetch, out, err)?;
+        add_missing(invocation, &graph, targets, &fetch, out, err)?;
     }
     Ok(())
 }
@@ -268,9 +258,13 @@ fn report_restored(err: &mut dyn Write, rollback: &Rollback) {
     }
 }
 
-pub(super) fn no_sets(workspace: &Path) -> Failure {
-    let unlocked = match dx_adopt::unlocked_manifests(workspace) {
-        Ok(unlocked) => unlocked,
+pub(super) fn no_sets(tree: &SourceTree) -> Failure {
+    let unlocked: Vec<String> = match dx_adopt::unlocked_manifests(tree) {
+        Ok(unlocked) => unlocked
+            .manifests
+            .iter()
+            .map(UnlockedManifest::path)
+            .collect(),
         Err(error) => {
             let message = format!("lock hubs not read: {error}");
             return Failure {
@@ -291,20 +285,13 @@ pub(super) fn no_sets(workspace: &Path) -> Failure {
 
 fn prune_unused(
     invocation: &Invocation,
-    workspace: &Path,
-    query_runner: &dyn QueryRunner,
+    graph: &Graph<'_>,
     targets: &[ResolvedTarget],
     generated: Generated<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let pruned = update_unused::find(
-        workspace,
-        targets,
-        query_runner,
-        &invocation.bazel_startup_options,
-    )
-    .and_then(|found| {
+    let pruned = update_unused::find(graph, targets).and_then(|found| {
         for item in &found.unchecked {
             dx_output::write_stderr(err, format_args!("dx: update_unchecked: {item}\n"));
         }
@@ -312,7 +299,7 @@ fn prune_unused(
             return Ok(update_prune::Pruned::default());
         }
         generated(err)?;
-        update_prune::prune(workspace, &found.unused)
+        update_prune::prune(graph.workspace(), &found.unused)
     });
     match pruned {
         Ok(update_prune::Pruned { refused, removed }) => {
@@ -352,8 +339,7 @@ fn prune_unused(
 
 fn add_missing(
     invocation: &Invocation,
-    workspace: &Path,
-    query_runner: &dyn QueryRunner,
+    graph: &Graph<'_>,
     targets: &[ResolvedTarget],
     fetch: &dyn Fetch,
     out: &mut dyn Write,
@@ -361,29 +347,7 @@ fn add_missing(
 ) -> Result<(), i32> {
     report_added(
         invocation,
-        update_add_missing::add_missing(
-            workspace,
-            targets,
-            fetch,
-            query_runner,
-            &invocation.bazel_startup_options,
-        ),
-        out,
-        err,
-    )
-}
-
-fn add_named(
-    invocation: &Invocation,
-    workspace: &Path,
-    targets: &[ResolvedTarget],
-    fetch: &dyn Fetch,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Result<(), i32> {
-    report_added(
-        invocation,
-        update_add_missing::add_named(workspace, targets, fetch),
+        update_add_missing::add_missing(graph, targets, fetch, &invocation.bazel_startup_options),
         out,
         err,
     )
@@ -820,26 +784,23 @@ mod update_check;
 mod tests {
     use super::*;
     use crate::test_env::{
-        CannotStart, Content, ExitZero, GraphRules, HUBS, Hub, LAUNCH_ERRORS, NoBazel, TestEnv,
-        UNUSABLE_MANIFESTS, UV,
+        CARGO_AND_NPM, CannotStart, Content, ExitZero, GraphRules, HUBS, Hub, LAUNCH_ERRORS,
+        NoBazel, TestEnv, UNUSABLE_MANIFESTS, UV,
     };
-    use core::sync::atomic::{AtomicBool, Ordering};
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem, RepoHub, ResolvedSet, Selection};
     use dx_exec_core::common::PhaseEffects;
     use dx_plan::args::parse;
-    use dx_plan::resolve::QueryResult;
     use dx_process::{BazelHead, ChildStatus, Runner};
     use std::fs;
     #[cfg(unix)]
     use std::fs::Permissions;
 
-    fn workspace(manifest: &str, source: &str) -> (dx_test_scratch::TempDir, Vec<ResolvedTarget>) {
+    fn workspace(manifest: &str) -> (dx_test_scratch::TempDir, Vec<ResolvedTarget>) {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         fs::create_dir_all(dir.path().join("web")).unwrap();
         let manifest_path = format!("web/{}", Ecosystem::Npm.manifest_name());
         let lock_path = format!("web/{}", Ecosystem::Npm.lockfiles()[0]);
         fs::write(dir.path().join(&manifest_path), manifest).unwrap();
-        fs::write(dir.path().join("web/index.js"), source).unwrap();
         fs::write(
             dir.path().join(&lock_path),
             "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      left-pad: {specifier: 1.3.0, version: 1.3.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n\nsnapshots:\n\n  left-pad@1.3.0: {}\n\n  react@18.0.0: {}\n",
@@ -875,7 +836,6 @@ mod tests {
     );
 
     const UNUSED_PAD: GraphRules<'_> = GraphRules {
-        hub: "",
         rules: &[
             ("//web:bin", &["//web:node_modules/react"]),
             ("//web:node_modules/left-pad", &[]),
@@ -906,17 +866,21 @@ mod tests {
 
     #[test]
     fn a_failed_add_missing_is_a_runtime_error_on_stdout() {
-        let (dir, targets) = workspace(
-            "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
-            "import pad from 'left-pad';\nimport React from 'react';\n",
-        );
+        let (dir, targets) =
+            workspace("{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n");
+        dx_test_scratch::write_file(dir.path(), "MODULE.bazel", CARGO_AND_NPM);
+        let query = GraphRules {
+            rules: &[
+                ("//web:bin", &["//web:node_modules/left-pad"]),
+                ("//web:node_modules/left-pad", &[]),
+            ],
+        };
         let fetch =
             |url: &str| -> Result<String, DxError> { Err(DxError::failure(format!("404 {url}"))) };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = add_missing(
             &json_invocation("--add-missing"),
-            dir.path(),
-            &NoBazel,
+            &Graph::new(dir.path(), &query, &[], &targets),
             &targets,
             &fetch,
             &mut out,
@@ -932,7 +896,7 @@ mod tests {
             (false, dx_error::EXIT_FAILURE),
             (true, dx_error::EXIT_INFRA),
         ] {
-            let (dir, targets) = workspace("{", "");
+            let (dir, targets) = workspace("{");
             if unreadable {
                 let manifest = dir.path().join(&targets[0].set.manifests[0]);
                 fs::remove_file(&manifest).unwrap();
@@ -941,8 +905,7 @@ mod tests {
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let code = prune_unused(
                 &json_invocation("--prune"),
-                dir.path(),
-                &NoBazel,
+                &Graph::new(dir.path(), &NoBazel, &[], &targets),
                 &targets,
                 &|_| Ok(()),
                 &mut out,
@@ -1064,7 +1027,6 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let (dir, targets) = workspace(
             "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
-            "import React from 'react';\n",
         );
         let manifest = dir
             .path()
@@ -1075,8 +1037,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = prune_unused(
             &json_invocation("--prune"),
-            dir.path(),
-            &UNUSED_PAD,
+            &Graph::new(dir.path(), &UNUSED_PAD, &[], &targets),
             &targets,
             &|_| Ok(()),
             &mut out,
@@ -1090,7 +1051,6 @@ mod tests {
     #[test]
     fn a_manifest_changes_only_when_the_graph_is_complete() {
         const NO_TARGETS: GraphRules<'_> = GraphRules {
-            hub: "",
             rules: &[("//web:node_modules/left-pad", &[])],
         };
         let pending = |_: &mut dyn Write| Err(DxError::failure("dx generate has pending changes"));
@@ -1126,7 +1086,7 @@ mod tests {
                 "version = 4\n",
             );
             let before = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
-            let (dir, mut targets) = workspace(before, "");
+            let (dir, mut targets) = workspace(before);
             let rust = dependency_sets::load(&test.workspace)
                 .expect("sets")
                 .expect("cargo set");
@@ -1247,7 +1207,7 @@ mod tests {
                 "{{\n  \"name\": \"web\",\n  \"devDependencies\": {{\n    \"react\": \"18.0.0\",\n    \"ui\": \"1.0.0\"\n  }},\n  \"{section}\": {{\n    \"react-dom\": \"18.0.0\"\n  }}\n}}\n"
             );
             let root = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
-            let (dir, mut targets) = workspace("{}", "");
+            let (dir, mut targets) = workspace("{}");
             let lock = format!(
                 "lockfileVersion: '9.0'\n{recorded}\nimporters:\n  .:\n    dependencies:\n      left-pad: {{specifier: 1.0.0, version: 1.0.0}}\n      react: {{specifier: 18.0.0, version: 18.0.0}}\n  dom: {{}}\n  web:\n    devDependencies:\n      react: {{specifier: 18.0.0, version: 18.0.0}}\n      ui: {{specifier: 1.0.0, version: 1.0.0}}\npackages:\n  left-pad@1.0.0: {{}}\n  react@18.0.0: {{}}\n  ui@1.0.0:\n    peerDependencies: {{react-dom: '*'}}\nsnapshots:\n  left-pad@1.0.0: {{}}\n  react@18.0.0: {{}}\n  ui@1.0.0: {{}}\n"
             );
@@ -1271,10 +1231,7 @@ mod tests {
             let done = edit_manifests(
                 &json_invocation("--prune"),
                 dir.path(),
-                &GraphRules {
-                    hub: "",
-                    rules: &rules,
-                },
+                &GraphRules { rules: &rules },
                 &targets,
                 &|_| Ok(()),
                 &mut out,
@@ -1303,27 +1260,15 @@ mod tests {
         }
     }
 
-    struct GraphOnce(AtomicBool);
-
-    impl QueryRunner for GraphOnce {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            let read = argv.iter().any(|arg| arg == "--output=streamed_jsonproto");
-            if read && self.0.swap(true, Ordering::Relaxed) {
-                return NoBazel.run_query(argv, cwd);
-            }
-            UNUSED_PAD.run_query(argv, cwd)
-        }
-    }
-
     #[test]
     fn a_failed_addition_undoes_the_prune_before_it() {
         const BEFORE: &str = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
         let test = TestEnv::new("prune-then-add");
         test.cargo_set(
             &Content::Bytes(b"[package]\nname = \"x\"\n"),
-            "version = 4\n",
+            "version = 4\n\n[[package]]\nname = \"own-crate\"\nversion = \"1.5.0\"\nsource = \"sparse+https://own.example.com/index/\"\n",
         );
-        let (dir, mut targets) = workspace(BEFORE, "");
+        let (dir, mut targets) = workspace(BEFORE);
         let rust = dependency_sets::load(&test.workspace)
             .expect("sets")
             .expect("cargo set");
@@ -1341,11 +1286,13 @@ mod tests {
             "--add-missing",
         ];
         let invocation = parse(&dx_testing::cli::strings(&args)).expect("parse");
+        let mut rules = UNUSED_PAD.rules.to_vec();
+        rules.push(("//rs:lib", &["@dx_crates//own-crate-1.5.0"]));
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = edit_or_restore(
             &invocation,
             dir.path(),
-            &GraphOnce(AtomicBool::new(false)),
+            &GraphRules { rules: &rules },
             &targets,
             &|_| Ok(()),
             &mut out,

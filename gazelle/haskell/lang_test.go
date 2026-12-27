@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
@@ -134,6 +135,21 @@ func TestGenerateMainImportedBySibling(t *testing.T) {
 			fixture.Rerun(t, NewLanguage, "",
 				fixture.Step{Write: map[string]string{"App.hs": main, tc.file: "module " + strings.TrimSuffix(tc.file, ".hs") + " where\n\nimport App\n"}, Want: map[string]string{"demo.srcs": tc.srcs, "App.srcs": `["App.hs"]`, "App.main_function": `"App.main"`}},
 			)
+		})
+	}
+}
+
+func TestImportsResolveThroughTheLockAndTheBootPackages(t *testing.T) {
+	for repo, apparentName := range fixture.RulesDxNames() {
+		fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+			ApparentName: apparentName,
+			Kind:         LibraryKind,
+			Lock:         common.LockName(ecosystem),
+			Content: `{"ecosystem": "cabal", "packages": [
+				{"name": "aeson", "provides": ["Data.Aeson"]},
+				{"name": "text", "provides": ["Data.Text"]}]}`,
+			Imports: common.WrapImportSet([]string{"Control.Monad.State", "Data.Aeson", "Data.List", "Data.Map", "Data.Text"}),
+			Deps:    strings.ReplaceAll("@REPO//haskell/lib:base,@REPO//haskell/lib:containers,@REPO//haskell/lib:mtl,@hackage//:aeson,@hackage//:text", "REPO", repo),
 		})
 	}
 }

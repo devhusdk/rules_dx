@@ -213,6 +213,16 @@ func (s *dirSources) declaredModules(into map[string]string) {
 	}
 }
 
+func writtenTestSources(args language.GenerateArgs) map[string]bool {
+	owners := common.FileOwners(args, dKinds)
+	libraries := owners.Where(func(o common.Owner) bool { return o.Kind == LibraryKind })
+	written := owners.Where(func(o common.Owner) bool { return o.Ours() && o.Kind == TestKind })
+	maps.DeleteFunc(written, func(src string, _ bool) bool {
+		return libraries[src] || !common.IsTestSource(src, SupportedExts, []string{"_test"})
+	})
+	return written
+}
+
 func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	dub := dubOf(args.Config)
 	if dub != nil && dub.err != nil && slices.ContainsFunc(args.RegularFiles, isSupported) {
@@ -321,6 +331,7 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 	root := "."
 	dub := dubOf(args.Config)
 	dubRoot, underDub := dub.importRootOf(args.Rel)
+	tests := writtenTestSources(args)
 	executable := dubRoot == args.Rel && underDub && dub.project.TargetType == "executable"
 	isBinary := false
 	var binaries *common.BinarySpec
@@ -344,7 +355,7 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
-			if !isSupported(file) {
+			if !isSupported(file) || tests[file] {
 				return false
 			}
 			content, err := srcs.read(file)

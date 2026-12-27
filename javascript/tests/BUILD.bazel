@@ -1,9 +1,9 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//rust:defs.bzl", "rust_test")
@@ -14,8 +14,6 @@ load(":launcher_tests.bzl", "native_js_binary", "source_launcher_toolchains", "w
 load(":libc_tests.bzl", "libc_select_tests")
 load(":platform_store_tests.bzl", "platform_store_tests")
 load(":runfiles_tests.bzl", "js_runfiles_probe")
-
-# gazelle:exclude fixtures
 
 package(default_visibility = ["//visibility:private"])
 
@@ -103,8 +101,8 @@ javascript_test(
         ":shipped_biome_config",
         ":shipped_eslint_config",
         ":shipped_eslint_overlap",
-        "//javascript/private/quality/bin:eslint_mjs",
         "//javascript/private/quality/bin:eslint_packages",
+        "//javascript/private/quality/bin:eslint_rules_mjs",
     ],
     env = {"BIOME": "$(rootpath :biome)"},
     main = "eslint_biome_overlap_test.mjs",
@@ -129,8 +127,8 @@ javascript_test(
     data = [
         ":shipped_eslint_config",
         ":shipped_eslint_excluded",
-        "//javascript/private/quality/bin:eslint_mjs",
         "//javascript/private/quality/bin:eslint_packages",
+        "//javascript/private/quality/bin:eslint_rules_mjs",
     ],
     main = "eslint_excluded_test.mjs",
     runner = "node",
@@ -360,24 +358,21 @@ check_results_tests(
     owner = "with_jsonc",
 )
 
-real_source_target(
-    name = "corpus_sources",
+javascript_library(
+    name = "late_rival",
     testonly = True,
-    starlark_srcs = [
+    srcs = ["late_rival.cjs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
-        "dev_hub_tests.bzl",
         "defs_tests.bzl",
+        "dev_hub_tests.bzl",
         "launcher_tests.bzl",
         "libc_tests.bzl",
         "platform_store_tests.bzl",
         "runfiles_tests.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-javascript_library(
-    name = "late_rival",
-    testonly = True,
-    srcs = ["late_rival.cjs"],
 )

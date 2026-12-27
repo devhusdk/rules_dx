@@ -1,9 +1,12 @@
+use alloc::collections::BTreeSet;
 use core::ops::Range;
 
 use crate::cabal_fields::{Item, Items, field, is_name, lines};
 use crate::{Error, checked, version_range};
 
 const DEPENDS: &str = "build-depends";
+
+const MODULES: &str = "exposed-modules";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Package {
@@ -16,51 +19,135 @@ pub struct Depend {
     pub bound: Range<usize>,
     pub constraint: String,
     pub dev: bool,
+    pub field: usize,
+    pub item: Range<usize>,
     pub name: String,
+}
+
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+enum Stanza {
+    Dev,
+    #[default]
+    Library,
+    Other,
+}
+
+struct Field<'text> {
+    at: usize,
+    items: Items<'text>,
+    stanza: Stanza,
 }
 
 #[inline]
 pub fn package(text: &str) -> Result<Package, Error> {
     let body = checked(text)?;
     let skipped = text.len().saturating_sub(body.len());
-    let mut name = String::new();
-    let mut dev = false;
+    let mut depends = Vec::new();
+    for field in &fields(body, DEPENDS) {
+        for item in field.items.iter() {
+            depends.push(depend(item, skipped, field).ok_or_else(|| item.unreadable(DEPENDS))?);
+        }
+    }
+    let name = top_level(body, "name").unwrap_or_default();
+    Ok(Package {
+        depends,
+        name: name.to_owned(),
+    })
+}
+
+#[inline]
+pub fn version(text: &str) -> Result<Vec<u64>, Error> {
+    top_level(checked(text)?, "version")
+        .and_then(|version| version.split('.').map(|part| part.parse().ok()).collect())
+        .ok_or_else(|| Error::new("no version field with a number such as 1.2.3"))
+}
+
+fn top_level<'text>(body: &'text str, name: &str) -> Option<&'text str> {
+    lines(body)
+        .filter(|line| line.indent == 0)
+        .filter_map(|line| field(line.code, name))
+        .last()
+        .map(str::trim)
+}
+
+#[inline]
+pub fn exposed_modules(text: &str) -> Result<BTreeSet<String>, Error> {
+    let mut modules = BTreeSet::new();
+    for field in fields(checked(text)?, MODULES) {
+        if field.stanza != Stanza::Library {
+            continue;
+        }
+        for item in field.items.iter() {
+            for module in item.text().split_whitespace() {
+                if !module.split('.').all(is_module_part) {
+                    return Err(item.unreadable(MODULES));
+                }
+                let _new = modules.insert(module.to_owned());
+            }
+        }
+    }
+    Ok(modules)
+}
+
+fn is_module_part(text: &str) -> bool {
+    text.starts_with(char::is_uppercase)
+        && text
+            .chars()
+            .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '\''))
+}
+
+fn stanza(code: &str) -> Option<Stanza> {
+    let head = code.split('{').next().unwrap_or_default();
+    if head.contains(':') {
+        return None;
+    }
+    let mut words = head.split_whitespace();
+    let kind = words.next()?;
+    let is_kind = |name: &str| kind.eq_ignore_ascii_case(name);
+    Some(if is_kind("test-suite") || is_kind("benchmark") {
+        Stanza::Dev
+    } else if is_kind("library") && words.next().is_none() {
+        Stanza::Library
+    } else {
+        Stanza::Other
+    })
+}
+
+fn fields<'text>(body: &'text str, name: &str) -> Vec<Field<'text>> {
+    let mut within = Stanza::default();
     let mut open = None;
-    let mut fields: Vec<(bool, Items<'_>)> = Vec::new();
+    let mut fields: Vec<Field<'_>> = Vec::new();
     for line in lines(body).filter(|line| !line.code.is_empty()) {
         if open.is_some_and(|indent| line.indent > indent) {
-            if let Some((_, items)) = fields.last_mut() {
-                items.extend(&line, line.code);
+            if let Some(last) = fields.last_mut() {
+                last.items.extend(&line, line.code);
             }
             continue;
         }
         open = None;
         if line.indent == 0 {
-            if let Some(value) = field(line.code, "name") {
-                value.trim().clone_into(&mut name);
-            }
-            let stanza = line.code.split_whitespace().next().unwrap_or_default();
-            dev = ["test-suite", "benchmark"]
-                .iter()
-                .any(|kind| stanza.eq_ignore_ascii_case(kind));
+            within = stanza(line.code).unwrap_or(within);
         }
-        if let Some(value) = field(line.code, DEPENDS) {
+        if let Some(value) = field(line.code, name) {
             open = Some(line.indent);
             let mut items = Items::default();
             items.extend(&line, value);
-            fields.push((dev, items));
+            let head = line.code.strip_suffix(value).unwrap_or_default();
+            let key = head.rfind('{').map_or(head, |brace| {
+                head.get(brace.saturating_add(1)..).unwrap_or_default()
+            });
+            let start = head.len().saturating_sub(key.trim_start().len());
+            fields.push(Field {
+                at: line.offset.saturating_add(start),
+                items,
+                stanza: within,
+            });
         }
     }
-    let mut depends = Vec::new();
-    for (dev_only, items) in &fields {
-        for item in items.iter() {
-            depends.push(depend(item, skipped, *dev_only).ok_or_else(|| item.unreadable(DEPENDS))?);
-        }
-    }
-    Ok(Package { depends, name })
+    fields
 }
 
-fn depend(item: &Item<'_>, skipped: usize, dev: bool) -> Option<Depend> {
+fn depend(item: &Item<'_>, skipped: usize, field: &Field<'_>) -> Option<Depend> {
     let text = item.text();
     let (name, rest) = split_name(&text);
     let bound = match rest.strip_prefix(':') {
@@ -72,10 +159,13 @@ fn depend(item: &Item<'_>, skipped: usize, dev: bool) -> Option<Depend> {
         return None;
     }
     let start = item.offset(text.len().saturating_sub(constraint.len()));
+    let end = item.end().saturating_add(skipped);
     Some(Depend {
-        bound: start.saturating_add(skipped)..item.end().saturating_add(skipped),
+        bound: start.saturating_add(skipped)..end,
         constraint: constraint.to_owned(),
-        dev,
+        dev: field.stanza == Stanza::Dev,
+        field: field.at.saturating_add(skipped),
+        item: item.offset(0).saturating_add(skipped)..end,
         name: name.to_owned(),
     })
 }
@@ -170,6 +260,9 @@ mod tests {
             for item in &found {
                 let bound: Vec<_> = text[item.bound.clone()].split_whitespace().collect();
                 assert_eq!(bound.join(" "), item.constraint, "{text}");
+                assert!(text[item.item.clone()].starts_with(&item.name), "{text}");
+                let field = &text[item.field..];
+                assert!(field.to_ascii_lowercase().starts_with(DEPENDS), "{field}");
             }
         }
     }
@@ -178,6 +271,55 @@ mod tests {
     fn the_package_is_named_by_its_top_level_field() {
         let text = "Name:   hello\nlibrary\n  name: other\n";
         assert_eq!(package(text).expect(text).name, "hello");
+    }
+
+    #[test]
+    fn the_version_is_the_numbers_of_its_top_level_field() {
+        for (text, want) in [
+            ("name: x\nVersion:  1.20.3 -- new\n", Some(vec![1, 20, 3])),
+            ("version: 2\nflag f\n  version: 9\n", Some(vec![2])),
+            ("name: x\n", None),
+            ("version: 1.x\n", None),
+        ] {
+            assert_eq!(version(text).ok(), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_exposed_modules_are_those_of_the_main_library() {
+        let cases: &[(&str, &[&str])] = &[
+            ("name: x\nexecutable y\n  main-is: Main.hs\n", &[]),
+            (
+                "library\n  Exposed-Modules : Data.B, Data.A\n    Data.C -- text\n  other-modules: Data.D\n",
+                &["Data.A", "Data.B", "Data.C"],
+            ),
+            (
+                "library\n  exposed-modules:\n      A\n    , B'\n\n  if os(windows)\n    exposed-modules: C.D_1\n  else\n    exposed-modules: E\n",
+                &["A", "B'", "C.D_1", "E"],
+            ),
+            (
+                "library {\n  exposed-modules: A\n    B }\nlibrary inner {\n  exposed-modules: C }\n",
+                &["A", "B"],
+            ),
+            (
+                "library inner\n  exposed-modules: Inner\ntest-suite t\n  exposed-modules: Test\nlibrary\n  exposed-modules: Outer\n",
+                &["Outer"],
+            ),
+            (
+                "name: old\nexposed-modules: Old.A, Old.B\nbuild-depends: base\n",
+                &["Old.A", "Old.B"],
+            ),
+        ];
+        for &(text, want) in cases {
+            let found = exposed_modules(text).expect(text);
+            assert_eq!(found.iter().collect::<Vec<_>>(), want, "{text}");
+        }
+        let error = exposed_modules("library\n  exposed-modules: A, b\n").expect_err("lower case");
+        assert_eq!(
+            error.to_string(),
+            "cannot read the exposed-modules entry \"b\" on line 2"
+        );
+        assert_eq!(error.line(), Some(2));
     }
 
     #[test]

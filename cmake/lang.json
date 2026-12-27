@@ -14,16 +14,10 @@
 		"windows_arm64",
 		"windows_x86_64"
 	],
-	"pins": [],
+	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "cmake/private/quality:cmake.bzl",
-		"defaults": {
-			"format": ["gersemi"],
-			"lint": ["cmakelint", "typos"],
-			"typecheck": []
-		},
 		"file_extensions": [".cmake"],
-		"file_names": ["CMakeLists.txt"],
-		"capabilities": ["format", "lint"]
+		"file_names": ["CMakeLists.txt"]
 	}
 }

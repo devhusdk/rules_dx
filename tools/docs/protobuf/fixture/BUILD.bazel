@@ -1,6 +1,5 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//protobuf:defs.bzl", "protobuf_library")
-load("//tools/docs/protobuf:defs.bzl", "api_spec_protobuf_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -17,15 +16,13 @@ protobuf_library(
     deps = [":common_proto"],
 )
 
-api_spec_protobuf_doc_shard(
-    name = "shop_docs",
-    testonly = True,
-    lib = ":shop_proto",
-    package = "shop",
+protobuf_library(
+    name = "shop",
+    srcs = ["shop/v1/shop.proto"],
+    deps = [":common_proto"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

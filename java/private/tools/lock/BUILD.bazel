@@ -1,8 +1,8 @@
 load("@dx_crates//maven_lock:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_java//java:java_binary.bzl", "java_binary")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:platform_key.bzl", "except_on")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -19,7 +19,10 @@ java_binary(
 
 rust_library(
     name = "java_lock_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/portal.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "java_lock",
     visibility = ["//cli/lock_tools:__pkg__"],
@@ -86,11 +89,16 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//erlang/tests/fixtures/negative:negative_tests.bzl", "erlang_undeclared_dep_test")
 
 erlang_undeclared_dep_test(
@@ -7,9 +7,8 @@ erlang_undeclared_dep_test(
     file = "base_dep.hrl",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

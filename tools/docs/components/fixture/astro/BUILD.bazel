@@ -1,30 +1,17 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//astro:defs.bzl", "astro_library")
 load("//core:defs.bzl", "starlark_library")
-load("//tools/docs/components:defs.bzl", "astro_doc_shard")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-astro_doc_shard(
-    name = "ui_docs",
-    srcs = glob(["src/*.astro"]) + ["astro.config.mjs"],
-    entry_points = [
-        "src/Hero.astro",
-        "src/Note.astro",
-    ],
-    node_modules = "//:node_modules",
-    package = "ui",
-    tsconfig = "tsconfig.json",
-)
-
-js_library(
+javascript_library(
     name = "tsconfig",
     srcs = ["tsconfig.json"],
 )
 
 astro_library(
-    name = "ui_library",
+    name = "ui",
     testonly = True,
     srcs = glob(["src/*.astro"]),
     deps = [
@@ -47,4 +34,9 @@ filegroup(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "astro_config",
+    srcs = ["astro.config.mjs"],
 )

@@ -4,7 +4,7 @@ load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo", "RubyFilesInfo")
 load("//core:rlocation.bzl", "external_path")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
 TOOLS = {
     "sorbet": {

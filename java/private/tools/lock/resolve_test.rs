@@ -1,16 +1,32 @@
 #[cfg(test)]
 mod tests {
+    use core::cell::RefCell;
     use std::fs;
     use std::path::Path;
 
-    use dx_lock as _;
-    use java_lock::{MARKER, Outcome, Request, Tools, config, lock, run_process};
+    use dx_lock::{Download, Error};
+    use java_lock::{
+        MARKER, Outcome, Repositories, Request, Tools, config, lock, run_process, with_junit_runner,
+    };
     use serde_json::{Value, from_str, json};
     use toml as _;
 
     const MANIFEST: &str = "[versions]\nlib = \"2.0\"\n\n[libraries]\napp = \"com.example:app:1.0\"\nlib = { module = \"com.example:lib\", version.ref = \"lib\" }\n";
 
     const CANONICAL: &str = "https://repo.example/maven2/";
+
+    const EMPTY_JAR: [u8; 22] = [
+        b'P', b'K', 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+
+    struct Files;
+
+    impl Download for Files {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            let path = url.strip_prefix("file:").expect("a file URL");
+            fs::read(path).map_err(|_error| Error::missing("no such file"))
+        }
+    }
 
     fn repository() -> String {
         let marker = dx_testing::env_file("REPO");
@@ -29,7 +45,7 @@ mod tests {
             dir: dir.to_owned(),
             lock: hub.lock.clone().expect("lock"),
             manifest: hub.manifest.clone(),
-            repositories: vec![repository()],
+            repositories: Repositories::Own(vec![repository()]),
         }
     }
 
@@ -46,7 +62,7 @@ mod tests {
             jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
             java: dx_testing::env_file("DX_MAVEN_JAVA"),
         };
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Written));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Written));
         let lock_path = dir.path().join(&request.lock);
         let written = fs::read_to_string(&lock_path).expect("lock");
         let canonical = dir.path().join("canonical.json");
@@ -57,9 +73,426 @@ mod tests {
             "java/tests/fixtures/maven_lock/golden.lock.json",
         );
         assert_eq!(
-            lock(&tools, &set_request(dir.path(), true)),
+            lock(&tools, &set_request(dir.path(), true), &Files),
             Ok(Outcome::Fresh)
         );
+    }
+
+    #[test]
+    fn artifacts_that_depend_on_each_other_get_a_lock_without_a_cycle() {
+        let jar = dx_testing::env_file("REPO").with_extension("jar");
+        for (requested, want) in [
+            (
+                &["a"][..],
+                json!({"com.example:a": ["com.example:b"], "com.example:b": ["com.example:c"]}),
+            ),
+            (
+                &["c"][..],
+                json!({"com.example:a": ["com.example:b"], "com.example:c": ["com.example:a"]}),
+            ),
+            (
+                &["c", "a"][..],
+                json!({"com.example:a": ["com.example:b"], "com.example:b": ["com.example:c"]}),
+            ),
+        ] {
+            let hub = dx_families::hub("maven").expect("maven is registered");
+            let libraries = requested
+                .iter()
+                .map(|name| format!("{name} = \"com.example:{name}:1.0\""))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let dir = dx_lock_testing::dir_with(&[(
+                &hub.manifest,
+                &format!("[libraries]\n{libraries}\n"),
+            )]);
+            let root = dir.path().join("maven");
+            for (name, needs) in [("a", "b"), ("b", "c"), ("c", "a")] {
+                let version = root.join(format!("com/example/{name}/1.0"));
+                fs::create_dir_all(&version).expect("version directory");
+                let copied = fs::copy(&jar, version.join(format!("{name}-1.0.jar"))).expect("jar");
+                assert!(copied > 0, "{name}");
+                fs::write(
+                    version.join(format!("{name}-1.0.pom")),
+                    format!("<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>{name}</artifactId><version>1.0</version><dependencies><dependency><groupId>com.example</groupId><artifactId>{needs}</artifactId><version>1.0</version></dependency></dependencies></project>"),
+                )
+                .expect("pom");
+            }
+            let url = dx_path::posix(&root);
+            let request = Request {
+                repositories: Repositories::Own(vec![format!(
+                    "file:/{}/",
+                    url.trim_start_matches('/')
+                )]),
+                ..set_request(dir.path(), false)
+            };
+            let tools = Tools {
+                jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+                java: dx_testing::env_file("DX_MAVEN_JAVA"),
+            };
+            assert_eq!(
+                lock(&tools, &request, &Files),
+                Ok(Outcome::Written),
+                "{requested:?}"
+            );
+            let written = fs::read_to_string(dir.path().join(&request.lock)).expect("lock");
+            let parsed: Value = from_str(&written).expect("json");
+            assert_eq!(parsed["dependencies"], want, "{requested:?}");
+        }
+    }
+
+    #[test]
+    fn a_multiplatform_library_brings_the_jar_for_the_jvm() {
+        let variant = |platform: &str, module: &str| {
+            json!({
+                "attributes": {"org.jetbrains.kotlin.platform.type": platform},
+                "available-at": {"group": "com.example", "module": module, "version": "1.0"},
+            })
+        };
+        let both = json!([
+            variant("js", "lib-js"),
+            variant("jvm", "lib-jvm"),
+            variant("jvm", "lib-jvm")
+        ]);
+        for (name, metadata, jvm_needs, want) in [
+            (
+                "the metadata names the jvm module",
+                Some(json!({"variants": both})),
+                "",
+                Some(json!({"com.example:lib": ["com.example:lib-jvm"]})),
+            ),
+            (
+                "the jvm module needs the library",
+                Some(json!({"variants": both})),
+                "lib",
+                Some(json!({"com.example:lib-jvm": ["com.example:lib"]})),
+            ),
+            (
+                "two jvm modules",
+                Some(json!({"variants": [variant("jvm", "lib-jvm"), variant("jvm", "lib-other")]})),
+                "",
+                None,
+            ),
+            (
+                "android only",
+                Some(json!({"variants": [variant("androidJvm", "lib-jvm")]})),
+                "",
+                None,
+            ),
+            ("no metadata", None, "", None),
+        ] {
+            let hub = dx_families::hub("maven").expect("maven is registered");
+            let dir = dx_lock_testing::dir_with(&[(
+                &hub.manifest,
+                "[libraries]\nlib = \"com.example:lib:1.0\"\n",
+            )]);
+            let root = dir.path().join("maven");
+            let classes =
+                fs::read(dx_testing::env_file("REPO").with_extension("jar")).expect("jar");
+            for (artifact, jar, needs) in [
+                ("lib", EMPTY_JAR.as_slice(), ""),
+                ("lib-jvm", classes.as_slice(), jvm_needs),
+            ] {
+                let version = root.join(format!("com/example/{artifact}/1.0"));
+                fs::create_dir_all(&version).expect("version directory");
+                fs::write(version.join(format!("{artifact}-1.0.jar")), jar).expect("jar");
+                let dependency = if needs.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        "<dependencies><dependency><groupId>com.example</groupId><artifactId>{needs}</artifactId><version>1.0</version></dependency></dependencies>"
+                    )
+                };
+                fs::write(
+                    version.join(format!("{artifact}-1.0.pom")),
+                    format!("<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>{artifact}</artifactId><version>1.0</version>{dependency}</project>"),
+                )
+                .expect("pom");
+            }
+            if let Some(metadata) = metadata {
+                fs::write(
+                    root.join("com/example/lib/1.0/lib-1.0.module"),
+                    metadata.to_string(),
+                )
+                .expect("module metadata");
+            }
+            let url = dx_path::posix(&root);
+            let request = Request {
+                repositories: Repositories::Own(vec![format!(
+                    "file:/{}/",
+                    url.trim_start_matches('/')
+                )]),
+                ..set_request(dir.path(), false)
+            };
+            let tools = Tools {
+                jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+                java: dx_testing::env_file("DX_MAVEN_JAVA"),
+            };
+            assert_eq!(
+                lock(&tools, &request, &Files),
+                Ok(Outcome::Written),
+                "{name}"
+            );
+            let written = fs::read_to_string(dir.path().join(&request.lock)).expect("lock");
+            let parsed: Value = from_str(&written).expect("json");
+            assert_eq!(
+                parsed["packages"].get("com.example:lib-jvm"),
+                want.is_some().then_some(&json!(["com.example.lib"])),
+                "{name}"
+            );
+            assert_eq!(
+                parsed["dependencies"],
+                want.unwrap_or_else(|| json!({})),
+                "{name}"
+            );
+        }
+    }
+
+    struct Asked {
+        broken: Option<String>,
+        urls: RefCell<Vec<String>>,
+    }
+
+    impl Download for Asked {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            self.urls.borrow_mut().push(url.to_owned());
+            if self
+                .broken
+                .as_ref()
+                .is_some_and(|broken| url.starts_with(broken))
+            {
+                return Err(Error::new("HTTP 503"));
+            }
+            Files.bytes(url)
+        }
+    }
+
+    fn publish(root: &Path, name: &str, jar: Option<&[u8]>, body: &str) {
+        let version = root.join(format!("com/example/{name}/1.0"));
+        fs::create_dir_all(&version).expect("version directory");
+        fs::write(
+            version.join(format!("{name}-1.0.pom")),
+            format!("<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>{name}</artifactId><version>1.0</version>{body}</project>"),
+        )
+        .expect("pom");
+        if let Some(jar) = jar {
+            fs::write(version.join(format!("{name}-1.0.jar")), jar).expect("jar");
+        }
+    }
+
+    fn needs(names: &[&str]) -> String {
+        let listed = names.join("</artifactId><version>1.0</version></dependency><dependency><groupId>com.example</groupId><artifactId>");
+        format!(
+            "<dependencies><dependency><groupId>com.example</groupId><artifactId>{listed}</artifactId><version>1.0</version></dependency></dependencies>"
+        )
+    }
+
+    struct Hosts {
+        central: String,
+        dir: dx_lock_testing::TempDir,
+        portal: String,
+    }
+
+    impl Hosts {
+        fn new(library: &str) -> Self {
+            let hub = dx_families::hub("maven").expect("maven is registered");
+            let dir = dx_lock_testing::dir_with(&[(
+                &hub.manifest,
+                &format!("[libraries]\nown = \"com.example:{library}:1.0\"\n"),
+            )]);
+            let central = dir.path().join("central");
+            let portal = dir.path().join("portal");
+            let jar = fs::read(dx_testing::env_file("REPO").with_extension("jar")).expect("jar");
+            let other = EMPTY_JAR.as_slice();
+            publish(&central, "lib", Some(&jar), "");
+            publish(
+                &central,
+                "central-gradle-plugin",
+                Some(&jar),
+                &needs(&["lib"]),
+            );
+            publish(&portal, "lib", Some(other), "");
+            publish(&portal, "central-gradle-plugin", Some(other), "");
+            publish(
+                &portal,
+                "own-gradle-plugin",
+                Some(&jar),
+                "<parent><groupId>com.example</groupId><artifactId>parent</artifactId><version>1.0</version></parent>",
+            );
+            publish(
+                &portal,
+                "parent",
+                None,
+                &format!("<packaging>pom</packaging>{}", needs(&["lib", "helper"])),
+            );
+            publish(&portal, "helper", Some(&jar), "");
+            publish(&portal, "upgradle", Some(&jar), "");
+            let url =
+                |root: &Path| format!("file:/{}/", dx_path::posix(root).trim_start_matches('/'));
+            Self {
+                central: url(&central),
+                portal: url(&portal),
+                dir,
+            }
+        }
+
+        fn public(&self) -> Repositories {
+            Repositories::Public {
+                central: vec![self.central.clone()],
+                gradle_plugins: self.portal.clone(),
+            }
+        }
+
+        fn lock(
+            &self,
+            repositories: Repositories,
+            broken: Option<&String>,
+        ) -> (Result<Value, String>, Vec<String>) {
+            let request = Request {
+                repositories,
+                ..set_request(self.dir.path(), false)
+            };
+            let tools = Tools {
+                jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+                java: dx_testing::env_file("DX_MAVEN_JAVA"),
+            };
+            let downloads = Asked {
+                broken: broken.cloned(),
+                urls: RefCell::default(),
+            };
+            let written = lock(&tools, &request, &downloads).map(|outcome| {
+                assert_eq!(outcome, Outcome::Written);
+                let lock = fs::read_to_string(self.dir.path().join(&request.lock)).expect("lock");
+                from_str(&lock).expect("json")
+            });
+            let mut asked = downloads.urls.into_inner();
+            asked.retain(|url| url.starts_with(&self.portal));
+            (written, asked)
+        }
+    }
+
+    #[test]
+    fn the_plugin_portal_serves_only_what_no_other_repository_has() {
+        let hosts = Hosts::new("own-gradle-plugin");
+        let (written, asked) = hosts.lock(hosts.public(), None);
+        let written = written.expect("lock");
+        let jar = fs::read(dx_testing::env_file("REPO").with_extension("jar")).expect("jar");
+        let checksum = json!(dx_digest::sha256_hex(&jar));
+        for module in ["lib", "helper", "own-gradle-plugin"] {
+            assert_eq!(
+                written["artifacts"][format!("com.example:{module}")]["shasums"]["jar"],
+                checksum,
+                "{module}"
+            );
+        }
+        assert_eq!(
+            written["repositories"],
+            json!({
+                hosts.central.as_str(): ["com.example:lib"],
+                hosts.portal.as_str(): ["com.example:helper", "com.example:own-gradle-plugin"],
+            })
+        );
+        assert_eq!(
+            written["dependencies"],
+            json!({"com.example:own-gradle-plugin": ["com.example:helper", "com.example:lib"]})
+        );
+        assert!(!asked.iter().any(|url| url.contains("/lib/")), "{asked:?}");
+    }
+
+    #[test]
+    fn the_plugin_portal_serves_a_classifier_that_no_other_repository_has() {
+        let hosts = Hosts::new("own-gradle-plugin");
+        let portal = hosts.dir.path().join("portal");
+        let hub = dx_families::hub("maven").expect("maven is registered");
+        fs::write(
+            hosts.dir.path().join(&hub.manifest),
+            "[libraries]\nown = { module = \"com.example:own-gradle-plugin\", version = \"1.0\", classifier = \"all\" }\nshared = { module = \"com.example:central-gradle-plugin\", version = \"1.0\", classifier = \"all\" }\n",
+        )
+        .expect("catalog");
+        let jar = fs::read(dx_testing::env_file("REPO").with_extension("jar")).expect("jar");
+        for (root, name) in [
+            (&portal, "own-gradle-plugin"),
+            (&portal, "central-gradle-plugin"),
+            (&portal, "helper"),
+        ] {
+            fs::write(
+                root.join(format!("com/example/{name}/1.0/{name}-1.0-all.jar")),
+                &jar,
+            )
+            .expect("classifier jar");
+        }
+        publish(
+            &portal,
+            "parent",
+            None,
+            "<packaging>pom</packaging><dependencies><dependency><groupId>com.example</groupId><artifactId>helper</artifactId><version>1.0</version><classifier>all</classifier></dependency></dependencies>",
+        );
+        let (written, _) = hosts.lock(hosts.public(), None);
+        let written = written.expect("lock");
+        let checksum = json!(dx_digest::sha256_hex(&jar));
+        for module in ["own-gradle-plugin", "central-gradle-plugin", "helper"] {
+            assert_eq!(
+                written["artifacts"][format!("com.example:{module}")]["shasums"]["all"],
+                checksum,
+                "{module}: {written:#}"
+            );
+            assert!(
+                written["repositories"][hosts.portal.as_str()]
+                    .as_array()
+                    .is_some_and(
+                        |listed| listed.contains(&json!(format!("com.example:{module}:jar:all")))
+                    ),
+                "{module}: {written:#}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_lock_that_needs_no_plugin_portal_does_not_ask_it() {
+        let hosts = Hosts::new("central-gradle-plugin");
+        let (written, asked) = hosts.lock(hosts.public(), Some(&hosts.portal));
+        assert_eq!(
+            written.expect("lock")["repositories"],
+            json!({hosts.central.as_str(): ["com.example:central-gradle-plugin", "com.example:lib"]})
+        );
+        assert_eq!(asked, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_missing_artifact_fails_the_lock_without_the_plugin_portal() {
+        for (library, own) in [("upgradle", false), ("own-gradle-plugin", true)] {
+            let hosts = Hosts::new(library);
+            let repositories = if own {
+                Repositories::Own(vec![hosts.central.clone()])
+            } else {
+                hosts.public()
+            };
+            let (written, asked) = hosts.lock(repositories, None);
+            let error = written.expect_err(library);
+            assert!(
+                error.contains(&format!("Could not find artifact com.example:{library}")),
+                "{error}"
+            );
+            assert_eq!(asked, Vec::<String>::new(), "{library}");
+        }
+    }
+
+    #[test]
+    fn a_repository_that_cannot_be_read_does_not_count_as_one_without_the_artifact() {
+        for is_central in [true, false] {
+            let hosts = Hosts::new("own-gradle-plugin");
+            let broken = if is_central {
+                &hosts.central
+            } else {
+                &hosts.portal
+            };
+            let (written, _) = hosts.lock(hosts.public(), Some(broken));
+            assert_eq!(
+                written,
+                Err(format!(
+                    "{broken}com/example/own-gradle-plugin/1.0/own-gradle-plugin-1.0.pom: HTTP 503"
+                ))
+            );
+        }
     }
 
     #[test]
@@ -77,7 +510,7 @@ mod tests {
 
     #[test]
     fn version_refs_and_strings_become_artifacts() {
-        let rendered = config(MANIFEST, &[]).expect("config");
+        let rendered = config(MANIFEST, &Repositories::default()).expect("config");
         let parsed: Value = from_str(&rendered).expect("json");
         assert_eq!(
             parsed["artifacts"],
@@ -85,10 +518,6 @@ mod tests {
                 {"group": "com.example", "artifact": "app", "version": "1.0"},
                 {"group": "com.example", "artifact": "lib", "version": "2.0"},
             ])
-        );
-        assert_eq!(
-            parsed["repositories"],
-            json!(["https://repo1.maven.org/maven2/"])
         );
     }
 
@@ -108,11 +537,23 @@ mod tests {
                 json!({"group": "a", "artifact": "b", "version": "1", "packaging": "pom"}),
             ),
             (
+                "{ module = \"a:b\", version = \"1\", classifier = \"c\", force_version = \"true\" }",
+                json!({"group": "a", "artifact": "b", "version": "1", "classifier": "c", "force_version": true}),
+            ),
+            (
+                "{ module = \"a:b\", version = \"1\", exclusions = \"['x:y', 'z:*']\" }",
+                json!({"group": "a", "artifact": "b", "version": "1", "exclusions": ["x:y", "z:*"]}),
+            ),
+            (
                 "{ module = \"a:b\", version = \"1\", package = \"jar\" }",
                 json!({"group": "a", "artifact": "b", "version": "1"}),
             ),
         ] {
-            let rendered = config(&format!("[libraries]\nx = {library}\n"), &[]).expect(library);
+            let rendered = config(
+                &format!("[libraries]\nx = {library}\n"),
+                &Repositories::default(),
+            )
+            .expect(library);
             let parsed: Value = from_str(&rendered).expect("json");
             assert_eq!(parsed["artifacts"], json!([want]), "{library}");
             assert_eq!(parsed["boms"], json!([]), "{library}");
@@ -120,12 +561,14 @@ mod tests {
     }
 
     #[test]
-    fn a_bom_is_no_artifact() {
+    fn a_bom_is_no_artifact_and_gives_versions() {
         for flag in ["true", "\"true\"", "\"True\""] {
             let manifest = format!(
-                "[libraries]\nall = {{ module = \"a:bom\", version = \"1\", is_bom = {flag} }}\nlib = \"a:lib:1\"\n"
+                "[libraries]\nall = {{ module = \"a:bom\", version = \"1\", is_bom = {flag} }}\nlib = {{ module = \"a:lib\" }}\n"
             );
-            let parsed: Value = from_str(&config(&manifest, &[]).expect("config")).expect("json");
+            let parsed: Value =
+                from_str(&config(&manifest, &Repositories::default()).expect("config"))
+                    .expect("json");
             assert_eq!(
                 parsed["boms"],
                 json!([{"group": "a", "artifact": "bom", "version": "1"}]),
@@ -133,7 +576,7 @@ mod tests {
             );
             assert_eq!(
                 parsed["artifacts"],
-                json!([{"group": "a", "artifact": "lib", "version": "1"}]),
+                json!([{"group": "a", "artifact": "lib"}]),
                 "{flag}"
             );
         }
@@ -144,11 +587,15 @@ mod tests {
         for (manifest, want) in [
             (
                 "[libraries]\nx = { module = \"a:b\" }\n",
-                "library x has no version",
+                "library x has no version, and no library has is_bom = \"true\": give x a version, or add the BOM that holds it",
+            ),
+            (
+                "[libraries]\nx = { module = \"a:b\", is_bom = \"true\" }\n",
+                "library x is a BOM and has no version",
             ),
             (
                 "[libraries]\nx = { module = \"a:b\", version = 1 }\n",
-                "library x has no version",
+                "library x: version is not a string",
             ),
             (
                 "[libraries]\nx = { module = \"a:b\", version = { strictly = \"1\" } }\n",
@@ -183,9 +630,13 @@ mod tests {
                 "excluded_artifacts holds only group:artifact strings",
             ),
         ] {
-            assert_eq!(config(manifest, &[]), Err(want.to_owned()), "{manifest}");
+            assert_eq!(
+                config(manifest, &Repositories::default()),
+                Err(want.to_owned()),
+                "{manifest}"
+            );
         }
-        let error = config("[libraries\n", &[]).expect_err("no catalog");
+        let error = config("[libraries\n", &Repositories::default()).expect_err("no catalog");
         assert!(error.starts_with("version catalog: "), "{error}");
     }
 
@@ -197,7 +648,7 @@ mod tests {
             dir: dir.path().to_owned(),
             lock: "maven.lock.json".to_owned(),
             manifest: dx_families::hub("maven").expect("maven").manifest.clone(),
-            repositories: Vec::new(),
+            repositories: Repositories::default(),
         };
         let lock_path = dir.path().join(&request.lock);
         fs::write(&lock_path, "{\n  \"artifacts\": {}\n}\n").expect("lock");
@@ -205,7 +656,7 @@ mod tests {
             jar: dir.path().join("resolver.jar"),
             java: dir.path().join("java"),
         };
-        let error = lock(&tools, &request).expect_err("no java");
+        let error = lock(&tools, &request, &Files).expect_err("no java");
         assert!(error.starts_with("the maven resolver failed: "), "{error}");
         assert_eq!(
             fs::read_to_string(&lock_path).expect("lock"),
@@ -216,9 +667,99 @@ mod tests {
     #[test]
     fn excluded_artifacts_become_global_exclusions() {
         let manifest = format!("excluded_artifacts = [\"org.example:skip\"]\n\n{MANIFEST}");
-        let rendered = config(&manifest, &[]).expect("config");
+        let rendered = config(&manifest, &Repositories::default()).expect("config");
         let parsed: Value = from_str(&rendered).expect("json");
         assert_eq!(parsed["globalExclusions"], json!(["org.example:skip"]));
+    }
+
+    #[test]
+    fn google_is_asked_only_for_its_own_libraries() {
+        for (library, asked) in [
+            ("androidx.test:runner:1.7.0", true),
+            ("com.android.tools.build:gradle:9.5.3", true),
+            ("com.google.firebase:firebase-common:22.0.0", true),
+            ("com.google.guava:guava:33.4.0-jre", false),
+            ("androidxtra:lib:1.0", false),
+        ] {
+            let manifest = format!("{MANIFEST}own = \"{library}\"\n");
+            let rendered = config(&manifest, &Repositories::default()).expect("config");
+            let parsed: Value = from_str(&rendered).expect("json");
+            let urls = parsed["repositories"].as_array().expect("repositories");
+            assert_eq!(
+                urls.iter()
+                    .position(|url| url == "https://maven.google.com/"),
+                asked.then_some(2),
+                "{library}"
+            );
+        }
+    }
+
+    #[test]
+    fn jupiter_tests_get_their_engine_and_launcher() {
+        let api = json!({"version": "5.14.4"});
+        let commons = json!({"version": "1.14.4"});
+        let engine = json!({"group": "org.junit.jupiter", "artifact": "junit-jupiter-engine", "version": "5.14.4"});
+        let launcher = json!({"group": "org.junit.platform", "artifact": "junit-platform-launcher", "version": "1.14.4"});
+        for (artifacts, want) in [
+            (
+                json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.platform:junit-platform-commons": commons}),
+                Some(json!([{"group": "a"}, engine, launcher])),
+            ),
+            (
+                json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.jupiter:junit-jupiter-engine": api, "org.junit.platform:junit-platform-commons": commons}),
+                Some(json!([{"group": "a"}, launcher])),
+            ),
+            (
+                json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.jupiter:junit-jupiter-engine": api, "org.junit.platform:junit-platform-commons": commons, "org.junit.platform:junit-platform-launcher": commons}),
+                None,
+            ),
+            (
+                json!({"org.junit.platform:junit-platform-commons": commons}),
+                None,
+            ),
+            (json!({"junit:junit": {"version": "4.13.2"}}), None),
+        ] {
+            let resolved = json!({"artifacts": artifacts}).to_string();
+            let added =
+                with_junit_runner("{\"artifacts\": [{\"group\": \"a\"}]}", resolved.as_bytes())
+                    .expect(&resolved)
+                    .map(|config| from_str::<Value>(&config).expect("json")["artifacts"].clone());
+            assert_eq!(added, want, "{resolved}");
+        }
+        assert_eq!(with_junit_runner("{}", b"").map_err(drop), Err(()));
+    }
+
+    #[test]
+    fn kotlin_test_gets_the_junit_of_the_lock() {
+        let kotlin = json!({"version": "2.2.0"});
+        let jupiter = json!({"org.junit.jupiter:junit-jupiter-api": {"version": "5.14.4"}, "org.junit.jupiter:junit-jupiter-engine": {"version": "5.14.4"}});
+        for (listed, others, want) in [
+            ("kotlin-test", json!({}), Some("kotlin-test-junit5")),
+            ("kotlin-test", jupiter, Some("kotlin-test-junit5")),
+            (
+                "kotlin-test",
+                json!({"junit:junit": {"version": "4.13.2"}}),
+                Some("kotlin-test-junit"),
+            ),
+            (
+                "kotlin-test",
+                json!({"org.jetbrains.kotlin:kotlin-test-testing": kotlin}),
+                None,
+            ),
+            ("kotlin-stdlib", json!({}), None),
+        ] {
+            let mut resolved = json!({"artifacts": others});
+            resolved["artifacts"]["org.jetbrains.kotlin:kotlin-test"] = kotlin.clone();
+            let library = json!({"group": "org.jetbrains.kotlin", "artifact": listed});
+            let config = json!({"artifacts": [library]}).to_string();
+            let added = with_junit_runner(&config, resolved.to_string().as_bytes())
+                .expect(listed)
+                .map(|config| from_str::<Value>(&config).expect("json")["artifacts"][1].clone());
+            let want = want.map(
+                |artifact| json!({"group": "org.jetbrains.kotlin", "artifact": artifact, "version": "2.2.0"}),
+            );
+            assert_eq!(added, want, "{listed} {resolved}");
+        }
     }
 
     #[test]
@@ -229,20 +770,24 @@ mod tests {
             jar: "/nonexistent/resolver.jar".into(),
             java: "/nonexistent/java".into(),
         };
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Stale));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
         let lock_path = dir.path().join(&request.lock);
         fs::write(&lock_path, "{\n  \"artifacts\": {}\n}\n").expect("lock");
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Stale));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
         let digest = dx_digest::sha256_hex(MANIFEST.as_bytes());
         let fresh = format!("{{\n  \"{MARKER}\": \"{digest}\",\n  \"artifacts\": {{}}\n}}\n");
         fs::write(&lock_path, &fresh).expect("lock");
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Fresh));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Fresh));
         assert_eq!(
-            lock(&tools, &set_request(dir.path(), false)),
+            lock(&tools, &set_request(dir.path(), false), &Files),
             Ok(Outcome::Fresh)
         );
+        let runnerless = json!({MARKER: digest, "artifacts": {"org.junit.jupiter:junit-jupiter-api": {"version": "5.14.4"}, "org.junit.platform:junit-platform-commons": {"version": "1.14.4"}}});
+        fs::write(&lock_path, runnerless.to_string()).expect("lock");
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
+        fs::write(&lock_path, &fresh).expect("lock");
         fs::write(dir.path().join(&request.manifest), format!("{MANIFEST}\n")).expect("edit");
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Stale));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
         assert_eq!(fs::read_to_string(&lock_path).expect("lock"), fresh);
     }
 }

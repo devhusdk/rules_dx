@@ -513,15 +513,14 @@ fn a_skipped_check_is_kept_under_its_owner_and_other_skips_are_not() {
     let lines = [
         skipped("//a:x.lint"),
         skipped("//a:other"),
+        skipped("//a:moved"),
         LAST_EVENT.to_owned(),
     ];
     fs::write(&bep, encode(&lines)).expect("bep");
     let mut foreign = dx_bep::Foreign::default();
-    drop(
-        foreign
-            .owners
-            .insert("//a:x.lint".to_owned(), "//a:x".to_owned()),
-    );
+    foreign
+        .owners
+        .extend(["//a:x", "//a:moved"].map(|owner| (format!("{owner}.lint"), owner.to_owned())));
     let collected = collect_results(
         &events(&bep),
         &foreign,
@@ -530,12 +529,13 @@ fn a_skipped_check_is_kept_under_its_owner_and_other_skips_are_not() {
         &|| None,
     )
     .expect("collected");
-    let labels: Vec<Option<&str>> = collected
-        .skipped
-        .iter()
-        .map(|(_, gap)| gap.label.as_deref())
-        .collect();
-    assert_eq!(labels, [Some("//a:x")]);
+    let labels = |gaps: &[(Option<String>, dx_bep::EventGap)]| -> Vec<String> {
+        gaps.iter()
+            .filter_map(|(_, gap)| gap.label.clone())
+            .collect()
+    };
+    assert_eq!(labels(&collected.skipped), ["//a:x"]);
+    assert_eq!(labels(&collected.unfit), ["//a:other", "//a:x"]);
 }
 
 #[test]
@@ -1063,4 +1063,43 @@ fn editor_and_observer_artifacts_of_one_target_do_not_conflict() {
     assert!(collected.conflicts.is_empty());
     assert_eq!(collected.changes.len(), 1);
     assert_eq!(collected.terminal_digests["src/App.vue"], fixed.as_slice());
+}
+
+#[test]
+fn only_a_settled_formatter_that_finds_a_file_clean_conflicts_with_a_change() {
+    use proto::{Capability, Convergence};
+
+    let harness = QualityWorkspace::new("clean-in-one-target");
+    harness.write_source("src/a.py", "ab\n");
+    let snapshot = |text: &[u8]| proto::FileSnapshot {
+        path: "src/a.py".to_owned(),
+        digest: dx_digest::blake3(text).to_vec(),
+    };
+    for (capability, convergence, conflicts) in [
+        (Capability::Format, Convergence::Stable, 1),
+        (Capability::Format, Convergence::Oscillation, 0),
+        (Capability::Lint, Convergence::Stable, 0),
+    ] {
+        let result = |replacements, terminal, ended: Convergence| {
+            let bytes = result_full(vec![], vec![], replacements, vec![snapshot(b"ab\n")]);
+            let mut decoded = decode_validated(&bytes).expect("result");
+            decoded.capability = capability.into();
+            decoded.convergence = ended.into();
+            decoded.terminal_snapshot = vec![snapshot(terminal)];
+            encode_validated(&decoded).expect("encode")
+        };
+        let change = harness.replacement_in("src/a.py", b"X");
+        let collected = collect_artifacts(
+            &harness,
+            &[
+                (
+                    "//a:three",
+                    result(vec![change], b"Xb\n", Convergence::Stable),
+                ),
+                ("//a:two", result(vec![], b"ab\n", convergence)),
+            ],
+        );
+        assert_eq!(collected.conflicts.len(), conflicts);
+        assert_eq!(collected.changes.len(), 1 - conflicts);
+    }
 }

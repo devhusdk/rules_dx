@@ -3,6 +3,8 @@ package common
 import (
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
@@ -31,6 +33,7 @@ type failedImport struct {
 	name      string
 	hint      string
 	providers string
+	unread    bool
 }
 
 func explained(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, name string, failed map[string]bool) bool {
@@ -50,4 +53,45 @@ func insideDefinition(c *config.Config, ix *resolve.RuleIndex, lang string, orig
 		}
 	}
 	return false
+}
+
+type Unqualified struct {
+	Packages []string
+	Names    []string
+}
+
+func UnqualifiedNames(packages, names, imports []string) []Unqualified {
+	imported := make(map[string]bool, len(imports))
+	for _, name := range imports {
+		imported[name[strings.LastIndexByte(name, '.')+1:]] = true
+	}
+	names = slices.DeleteFunc(names, func(name string) bool { return imported[name] })
+	if len(packages) == 0 || len(names) == 0 {
+		return nil
+	}
+	return []Unqualified{{Packages: packages, Names: names}}
+}
+
+func StartsLower(name string) bool {
+	first, _ := utf8.DecodeRuneInString(name)
+	return !unicode.IsUpper(first)
+}
+
+type ImportScope struct {
+	Origins     map[string][]ImportOrigin
+	Conditional map[string]bool
+	Unqualified []Unqualified
+}
+
+func (s *ImportScope) merge(parsed ParsedSource, seen func(name string) bool) {
+	if s.Origins == nil {
+		s.Origins, s.Conditional = make(map[string][]ImportOrigin), make(map[string]bool)
+	}
+	for name, more := range parsed.Origins {
+		s.Origins[name] = MergeOrigins(s.Origins[name], more...)
+	}
+	for _, name := range parsed.Imports {
+		s.Conditional[name] = parsed.Conditional[name] && (s.Conditional[name] || !seen(name))
+	}
+	s.Unqualified = append(s.Unqualified, parsed.Unqualified...)
 }

@@ -1,6 +1,6 @@
 use alloc::collections::BTreeSet;
 
-use crate::includes::label_path;
+use crate::includes::{label_path, workspace_label_parts};
 use crate::parse::{extension_arg, required};
 use crate::types::{Call, ModuleError, Str, Value};
 use crate::{ModuleFile, RUBY_MODULE, UPSTREAM_HUBS};
@@ -24,7 +24,11 @@ fn collect_strings<'value>(value: &'value Value, found: &mut Vec<&'value str>) {
 }
 
 fn main_repo_path(text: &str, own: Option<&str>) -> Option<String> {
-    let label = if let Some(named) = text.strip_prefix('@') {
+    label_path(&main_repo_label(text, own)?).ok()
+}
+
+fn main_repo_label(text: &str, own: Option<&str>) -> Option<String> {
+    Some(if let Some(named) = text.strip_prefix('@') {
         let (repo, rest) = named.split_once("//")?;
         if !matches!(repo, "" | "@") && Some(repo) != own {
             return None;
@@ -34,8 +38,7 @@ fn main_repo_path(text: &str, own: Option<&str>) -> Option<String> {
         text.to_owned()
     } else {
         format!("//:{}", text.strip_prefix(':').unwrap_or(text))
-    };
-    label_path(&label).ok()
+    })
 }
 
 fn is_marked_label(text: &str) -> bool {
@@ -139,6 +142,31 @@ impl ModuleFile {
         own: Option<&str>,
         is_file: &dyn Fn(&str) -> bool,
     ) -> BTreeSet<String> {
+        self.strings()
+            .into_iter()
+            .filter_map(|text| {
+                main_repo_path(text, own).filter(|path| is_marked_label(text) || is_file(path))
+            })
+            .collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn main_repo_packages(&self, own: Option<&str>) -> BTreeSet<String> {
+        self.strings()
+            .into_iter()
+            .filter(|text| is_marked_label(text))
+            .filter_map(|text| {
+                let label = main_repo_label(text, own)?;
+                let (package, _) = workspace_label_parts(&label)?.ok()?;
+                Some(package.to_owned())
+            })
+            .collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn strings(&self) -> Vec<&str> {
         let mut texts = Vec::new();
         for call in &self.calls {
             for value in &call.positional {
@@ -149,11 +177,6 @@ impl ModuleFile {
             }
         }
         texts
-            .into_iter()
-            .filter_map(|text| {
-                main_repo_path(text, own).filter(|path| is_marked_label(text) || is_file(path))
-            })
-            .collect()
     }
 
     #[must_use]

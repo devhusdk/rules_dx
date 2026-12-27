@@ -1,17 +1,13 @@
-# gazelle:ignore
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_test")
 load("//protobuf:defs.bzl", "protobuf_library")
-load("//typescript:defs.bzl", "typescript_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_test")
 load("//typescript:proto.bzl", "typescript_proto_library")
 load(":commonjs_srcs.bzl", "commonjs_srcs")
 load(":proto_args_tests.bzl", "proto_args_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 protobuf_library(
     name = "user_proto",
@@ -101,7 +97,10 @@ commonjs_srcs(
 javascript_test(
     name = "commonjs_test",
     srcs = ["commonjs_test.cjs"],
-    data = [":event_proto_commonjs"],
+    data = [
+        ":event_proto_commonjs",
+        "//:node_modules/@bufbuild/protobuf",
+    ],
     main = "commonjs_test.cjs",
     runner = "node",
 )
@@ -154,7 +153,8 @@ starlark_library(
     ],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["tsconfig.json"],
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

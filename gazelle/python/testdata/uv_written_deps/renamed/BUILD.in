@@ -1,0 +1,21 @@
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "docs",
+    srcs = ["docs.py"],
+    imports = ["."],
+    deps = ["@pypi//griffelib"],
+)
+
+python_library(
+    name = "fast_stubs",
+    srcs = ["_fast.pyi"],
+    imports = ["."],
+)
+
+python_library(
+    name = "quick",
+    srcs = ["quick.py"],
+    imports = ["."],
+    deps = ["@pypi//python_fast"],
+)

@@ -2,14 +2,16 @@ package common
 
 import (
 	"cmp"
+	"path"
 	"path/filepath"
+	"slices"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 type ClassLangSpec struct {
+	MixedPackages  bool
 	LanguageName   string
 	LibraryKind    string
 	MainRule       string
@@ -17,7 +19,7 @@ type ClassLangSpec struct {
 	DefsPackage    string
 	UnresolvedHint string
 	Exts           []string
-	TestSuffixes   []string
+	TestNames      TestNames
 	ClassIDs       bool
 	PackageIDs     bool
 	Parse          func(content []byte) ParsedSource
@@ -35,14 +37,23 @@ type ClassLangSpec struct {
 	Peers          []string
 	CompileDeps    []string
 	DefaultImport  func(name string) string
-	SourceSets     func(from label.Label, providers, imported, depended []label.Label) []label.Label
+	SourceSets     SourceSetPicker
 	FileClass      func(stem string) string
+	Projects       *ProjectFolders
+	Dotnet         bool
+	Mask           func(content []byte) []byte
+	Runtime        string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
-	isTest := func(name string) bool { return IsTestSource(name, s.Exts, s.TestSuffixes) }
-	identity := func(name string) string { return ClassIdentity(name, s.Exts) }
+	isTest := func(name string) bool { return s.TestNames.match(name, s.Exts) }
+	parse := s.Parse
+	if s.Projects != nil && s.Projects.circles != nil {
+		parse = s.Projects.circles.take
+	}
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource)}
+	identity := func(name string) string { return ClassIdentity(path.Base(name), s.Exts) }
 	var parsed map[string]ParsedSource
 	if s.PackageIDs {
 		parsed = make(map[string]ParsedSource)
@@ -51,7 +62,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Tests != nil {
 		t := *s.Tests
 		if t.IsSource == nil {
-			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) }
+			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) && !helpers.in(name) }
 		}
 		if s.TestClass {
 			t.Make = func(name, src string, _ []byte, parsed ParsedSource) (*rule.Rule, error) {
@@ -64,7 +75,8 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 				r := rule.NewRule(t.Kind, name)
 				r.SetAttr("srcs", []string{src})
-				r.SetAttr("test_class", class)
+				r.SetAttr(testClassAttr, class)
+				r.SetPrivateAttr(junitKey, junitOf(parsed))
 				return r, nil
 			}
 		}
@@ -82,6 +94,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		ImportAttr:     "srcs",
 		IsImportSource: isSource,
 		IsTestSource:   isTest,
+		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
@@ -92,29 +105,120 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		SourceSets:     s.SourceSets,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
-			return GenerateSingleDir(args, kinds, SingleDirSpec{
-				LanguageName: s.LanguageName,
-				LibraryKind:  s.LibraryKind,
-				IsSource:     func(name string) bool { return isSource(name) && !isTest(name) },
-				DirName:      DirTargetName,
-				Parse:        s.Parse,
-				MainRule:     s.MainRule,
-				IsStdLib:     s.IsStdLib,
-				Candidates:   s.Candidates,
-				OrderSrcs:    s.OrderSrcs,
-				MakeRule:     s.MakeRule,
-				Android:      s.Android,
-				Wrap:         WrapImportSet,
-				Tests:        tests,
-				Binaries:     binaries,
-				Parsed:       parsed,
-				Friends:      s.Friends,
-			}, rep)
+			mixed := s.MixedPackages
+			if s.Projects != nil {
+				joined, together, ok := s.Projects.Join(args, kinds, s.LanguageName, rep)
+				if args, mixed = joined, mixed || together; !ok {
+					return language.GenerateResult{}
+				}
+			}
+			helpers.start(args, s.Projects)
+			parseFile := helpers.take
+			if s.Dotnet {
+				seen := make(map[string]ParsedSource)
+				parseFile = func(content []byte) ParsedSource {
+					src, ok := seen[string(content)]
+					if !ok {
+						src = helpers.take(content)
+						seen[string(content)] = src
+					}
+					return src
+				}
+			}
+			dir := SingleDirSpec{
+				MixedPackages: mixed,
+				LanguageName:  s.LanguageName,
+				LibraryKind:   s.LibraryKind,
+				IsSource: func(name string) bool {
+					return isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
+				},
+				DirName:     DirTargetName,
+				NameSuffix:  s.nameSuffix(args),
+				Parse:       parseFile,
+				MainRule:    s.MainRule,
+				IsStdLib:    s.IsStdLib,
+				Candidates:  s.Candidates,
+				OrderSrcs:   s.OrderSrcs,
+				MakeRule:    s.MakeRule,
+				Android:     s.Android,
+				Wrap:        WrapImportSet,
+				Tests:       tests,
+				SharedTests: helpers.shared,
+				Binaries:    binaries,
+				Parsed:      parsed,
+				Friends:     s.Friends,
+			}
+			if !s.Dotnet {
+				result := GenerateSingleDir(args, kinds, dir, rep)
+				for _, r := range result.Gen {
+					if s.TestClass && r.Kind() == tests.Kind {
+						setJVMRunner(args, r)
+					}
+				}
+				return result
+			}
+			project := false
+			var references []projectReference
+			var testProjects []string
+			if s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) {
+				var file string
+				var readErr error
+				if references, file, readErr = s.Projects.references(args); readErr != nil {
+					FailRead(rep.Fail, s.LanguageName, args.Rel, file, readErr)
+					return language.GenerateResult{}
+				}
+				files, all := s.projectParsed(args, kinds, tests, parseFile)
+				project = slices.ContainsFunc(all, ParsedSource.hasTests)
+				testProjects = s.testProjects(args, kinds, tests, references)
+				switch {
+				case project:
+					args.RegularFiles = files
+					dir = dir.asProjectTest(tests, isSource)
+				case !slices.ContainsFunc(all, ParsedSource.mayTest):
+					dir.IsSource, dir.Tests = isSource, nil
+				}
+			}
+			result := GenerateSingleDir(args, kinds, dir, rep)
+			for i, r := range result.Gen {
+				set, ok := result.Imports[i].(ImportSet)
+				if !ok {
+					continue
+				}
+				sources := readParsed(args, r.AttrStrings("srcs"), parseFile)
+				enclosing := enclosingNamespaces(sources)
+				if r.Kind() == s.LibraryKind {
+					enclosing = slices.DeleteFunc(enclosing, func(name string) bool {
+						return !slices.ContainsFunc(references, func(reference projectReference) bool { return reference.name == name })
+					})
+				}
+				set = set.withOptional(enclosing...)
+				set.Qualified = qualifiedNames(args, r.AttrStrings("srcs"), s.Mask)
+				if s.Runtime != "" {
+					set.Qualified = append(set.Qualified, s.Runtime)
+				}
+				set.Projects = testProjects
+				if len(testProjects) > 0 && r.Kind() != tests.Kind {
+					r.SetAttr("testonly", true)
+				}
+				if r.Kind() == tests.Kind {
+					if project {
+						keepLibrarySettings(args, r, s.LibraryKind)
+						if ShouldSetVisibility(args) {
+							r.SetAttr("visibility", []string{"//visibility:public"})
+						}
+					}
+					set = setDotnetRunner(args, r, set, sources)
+				}
+				result.Imports[i] = set
+			}
+			return result
 		},
 	}
 	if tests != nil {
 		if s.TestClass {
-			spec.Kinds[tests.Kind] = LibraryKindInfo("test_class")
+			spec.Kinds[tests.Kind] = LibraryKindInfo(testClassAttr, runnerAttr)
+		} else if s.Dotnet {
+			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr)
 		} else {
 			spec.Kinds[tests.Kind] = LibraryKindInfo()
 		}
@@ -148,12 +252,19 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = s.Parse(content)
+				src = helpers.take(content).in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil
 			}
-			ids := []string{src.Package, src.Package + "." + identity(filepath.Base(path))}
+			packages := src.Packages
+			if len(packages) == 0 {
+				packages = []string{src.Package}
+			}
+			ids := make([]string, 0, 2*len(packages))
+			for _, pkg := range packages {
+				ids = append(ids, pkg, pkg+"."+identity(filepath.Base(path)))
+			}
 			if src.Facade {
 				ids = append(ids, src.Package+"."+cmp.Or(src.FacadeName, s.FileClass(stemOf(filepath.Base(path)))))
 			}
@@ -164,6 +275,21 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		}
 	}
 	return spec
+}
+
+func (s ClassLangSpec) nameSuffix(args language.GenerateArgs) string {
+	name, err := PackageTargetName(args)
+	if err != nil {
+		return ""
+	}
+	holds := func(r *rule.Rule) bool {
+		return r.Name() == name && slices.ContainsFunc(s.Peers, func(peer string) bool { return r.Kind() == peer+"_library" })
+	}
+	if slices.ContainsFunc(args.OtherGen, holds) ||
+		args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return holds(r) && HasSourceOnDisk(args, r) }) {
+		return "_" + s.LanguageName
+	}
+	return ""
 }
 
 func NewClassLang(s ClassLangSpec) *SingleLang { return NewSingleLang(s.Spec()) }

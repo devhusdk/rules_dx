@@ -55,6 +55,15 @@
 					}
 				},
 				"flags": { "$ref": "#/$defs/strings" },
+				"import": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["files", "tool"],
+					"properties": {
+						"files": { "$ref": "#/$defs/strings" },
+						"tool": { "type": "string", "minLength": 1 }
+					}
+				},
 				"hubs": {
 					"type": "array",
 					"items": {
@@ -80,6 +89,7 @@
 							"sources": { "$ref": "#/$defs/strings" },
 							"toolchain_inputs": { "$ref": "#/$defs/strings" },
 							"extension": { "type": "string", "minLength": 1 },
+							"extension_name": { "type": "string", "minLength": 1 },
 							"tag": { "type": ["string", "null"], "minLength": 1 },
 							"hub": { "type": "string", "minLength": 1 },
 							"resolver": { "type": ["string", "null"], "minLength": 1 },
@@ -90,7 +100,18 @@
 								"required": ["files", "tool"],
 								"properties": {
 									"files": { "$ref": "#/$defs/strings" },
-									"tool": { "type": "string", "minLength": 1 }
+									"locks": { "const": true },
+									"together": { "const": true },
+									"tool": { "type": "string", "minLength": 1 },
+									"unlocked": {
+										"type": "object",
+										"additionalProperties": false,
+										"required": ["key", "not_beside"],
+										"properties": {
+											"key": { "type": "string", "minLength": 1 },
+											"not_beside": { "type": "string", "minLength": 1 }
+										}
+									}
 								}
 							}
 						}
@@ -165,31 +186,13 @@
 				"bzl": { "type": "string", "minLength": 1 },
 				"family": { "type": "string", "minLength": 1 },
 				"classes": { "$ref": "#/$defs/strings" },
-				"defaults": {
-					"type": "object",
-					"additionalProperties": false,
-					"required": ["format", "lint", "typecheck"],
-					"properties": {
-						"format": { "$ref": "#/$defs/strings" },
-						"lint": { "$ref": "#/$defs/strings" },
-						"typecheck": { "$ref": "#/$defs/strings" }
-					}
-				},
 				"file_extensions": { "$ref": "#/$defs/strings" },
 				"file_names": { "$ref": "#/$defs/strings" },
-				"aspect_yaml_keys": { "$ref": "#/$defs/strings" },
 				"source_edges": {
 					"type": "object",
 					"minProperties": 1,
 					"additionalProperties": { "$ref": "#/$defs/strings" }
-				},
-				"licenses": { "$ref": "#/$defs/strings" },
-				"capabilities": {
-					"type": "array",
-					"uniqueItems": true,
-					"items": { "enum": ["format", "lint", "typecheck"] }
-				},
-				"aspects": { "$ref": "#/$defs/commands" }
+				}
 			}
 		},
 		"toolchains": {

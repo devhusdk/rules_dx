@@ -36,7 +36,7 @@ STEADY_FAMILIES = {
 }
 
 STEADY_CASES = [
-    {"config": "opt_in", "target": "//core/quality/testdata/steady_sources:%s_dirty" % family, "tool": tool}
+    {"config": "steady", "target": "//core/quality/testdata/steady_sources:%s_dirty" % family, "tool": tool}
     for family, row in STEADY_FAMILIES.items()
     for tools in row.tools.values()
     for tool in tools

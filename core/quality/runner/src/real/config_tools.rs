@@ -9,7 +9,7 @@ use super::split::{CheckInput, SplitCheck};
 use super::staging::ZIZMOR_CONFIG_REL;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, deadnix_reports, execution, lines_of,
-    lychee_online, yamlfmt_document_start,
+    yamlfmt_document_start,
 };
 
 pub(super) const ZIZMOR_DEFAULTS: &str = include_str!("../../../configs/zizmor/config.txt");
@@ -137,20 +137,6 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: false,
         id: "keep_sorted",
         invocation: Some(|input| Ok(commands::keep_sorted_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "lychee",
-        invocation: Some(|input| {
-            Ok(commands::lychee_check(
-                &input.tool.binary,
-                input.refs,
-                input.scratch_root,
-                lychee_online(input.tool),
-                input.config,
-            ))
-        }),
         per_file_on_failure: |_| false,
     },
     SplitCheck {

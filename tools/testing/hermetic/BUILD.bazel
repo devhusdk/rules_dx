@@ -1,5 +1,5 @@
 load("@dx_crates//hermetic:data.bzl", "all_crate_deps")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV")
@@ -7,8 +7,6 @@ load("//tools/testing/hermetic:compile_log_tests.bzl", "compile_log_tests")
 load("//tools/testing/hermetic:compilers.bzl", "compiler_fixture", "starter_sources")
 load("//tools/testing/hermetic:defs.bzl", "MSVC_C_PRODUCER")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST")
-
-# gazelle:exclude consumers/cc_fixture
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
@@ -84,11 +82,11 @@ compile_log_tests(
 starter_sources(
     name = "c_starter",
     files = {
-        "accepted": "c_only.c",
+        "accepted": "consumers/cc_fixture/c_only.c",
         "hdr": "hello.h",
         "lib": "hello.c",
         "main": "main.c",
-        "rejected": "cxx_in_c.c",
+        "rejected": "consumers/cc_fixture/cxx_in_c.c",
         "test": "hello_test.c",
     },
     language = "c",
@@ -97,11 +95,11 @@ starter_sources(
 starter_sources(
     name = "cpp_starter",
     files = {
-        "accepted": "cxx_only.cc",
+        "accepted": "consumers/cc_fixture/cxx_only.cc",
         "hdr": "hello.h",
         "lib": "hello.cc",
         "main": "main.cc",
-        "rejected": "c_in_cxx.cc",
+        "rejected": "consumers/cc_fixture/c_in_cxx.cc",
         "test": "hello_test.cc",
     },
     language = "cpp",
@@ -156,17 +154,20 @@ compiler_fixture(
     target_compatible_with = WINDOWS,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "compile_log.bzl",
         "compile_log_tests.bzl",
         "compilers.bzl",
         "defs.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

@@ -1,25 +1,16 @@
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
-
-exports_files(
-    [
-        "BUILD.bazel",
-        "testdata/bindings/MODULE.bazel",
-    ],
-    visibility = [
-        "//:__pkg__",
-        "//visibility:private",
-    ],
-)
 
 go_library(
     name = "avro",
     srcs = [
         "doc.go",
         "lang.go",
+        "types.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/avro",
     visibility = [
@@ -37,8 +28,16 @@ language_generation_test(name = "generation_test")
 go_test(
     name = "avro_test",
     size = "small",
-    srcs = ["lang_test.go"],
+    srcs = [
+        "lang_test.go",
+        "types_test.go",
+    ],
     embed = [":avro"],
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -1,23 +1,13 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 load("//zig:defs.bzl", "zig_binary", "zig_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 dx_hello_output_test(
     name = "output_test",
     binary = ":tool",
     expected = "hello folders",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 zig_library(
@@ -34,4 +24,9 @@ zig_binary(
     name = "tool",
     main = "tool.zig",
     deps = [":folders"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

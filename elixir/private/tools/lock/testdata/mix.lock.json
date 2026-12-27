@@ -20,7 +20,53 @@
       ],
       "name": "benchee",
       "provides": [
-        "benchee"
+        "Benchee",
+        "Benchee.Benchmark",
+        "Benchee.Benchmark.BenchmarkConfig",
+        "Benchee.Benchmark.Collect",
+        "Benchee.Benchmark.Collect.Memory",
+        "Benchee.Benchmark.Collect.Reductions",
+        "Benchee.Benchmark.Collect.Time",
+        "Benchee.Benchmark.FunctionCallOverhead",
+        "Benchee.Benchmark.Hooks",
+        "Benchee.Benchmark.RepeatedMeasurement",
+        "Benchee.Benchmark.Runner",
+        "Benchee.Benchmark.ScenarioContext",
+        "Benchee.CollectionData",
+        "Benchee.Configuration",
+        "Benchee.Conversion",
+        "Benchee.Conversion.Count",
+        "Benchee.Conversion.DeviationPercent",
+        "Benchee.Conversion.Duration",
+        "Benchee.Conversion.Format",
+        "Benchee.Conversion.Memory",
+        "Benchee.Conversion.Scale",
+        "Benchee.Conversion.Unit",
+        "Benchee.Formatter",
+        "Benchee.Formatters.Console",
+        "Benchee.Formatters.Console.Helpers",
+        "Benchee.Formatters.Console.Memory",
+        "Benchee.Formatters.Console.Reductions",
+        "Benchee.Formatters.Console.RunTime",
+        "Benchee.Formatters.TaggedSave",
+        "Benchee.Output.BenchmarkPrinter",
+        "Benchee.Output.ProfilePrinter",
+        "Benchee.Output.ProgressPrinter",
+        "Benchee.PreCheckError",
+        "Benchee.Profile",
+        "Benchee.RelativeStatistics",
+        "Benchee.Scenario",
+        "Benchee.ScenarioLoader",
+        "Benchee.Statistics",
+        "Benchee.Suite",
+        "Benchee.System",
+        "Benchee.UnknownProfilerError",
+        "Benchee.Utility.DeepConvert",
+        "Benchee.Utility.ErlangVersion",
+        "Benchee.Utility.FileCreation",
+        "Benchee.Utility.Parallel",
+        "Benchee.Utility.RepeatN",
+        "app:benchee"
       ],
       "version": "1.5.1"
     },
@@ -36,7 +82,9 @@
       "deps": [],
       "name": "deep_merge",
       "provides": [
-        "deep_merge"
+        "DeepMerge",
+        "DeepMerge.Resolver",
+        "app:deep_merge"
       ],
       "version": "1.0.2"
     },
@@ -52,7 +100,11 @@
       "deps": [],
       "name": "statistex",
       "provides": [
-        "statistex"
+        "Statistex",
+        "Statistex.Helper",
+        "Statistex.Mode",
+        "Statistex.Percentile",
+        "app:statistex"
       ],
       "version": "1.1.1"
     }

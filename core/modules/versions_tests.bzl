@@ -7,7 +7,7 @@ load("//core:pins_data.bzl", _ARCHIVES = "ARCHIVES", _DATA = "DATA", _PINS = "PI
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":cuda.bzl", _CUDA_CELLS = "CUDA_CELLS", _CUDA_REDIST_VERSION = "CUDA_REDIST_VERSION")
 load(":lock_registry.bzl", _LOCK_REGISTRY = "LOCK_REGISTRY")
-load(":versions.bzl", _APPLE_SUPPORT_VERSION = "TESTED_APPLE_SUPPORT", _ASPECT_RULES_JS_VERSION = "ASPECT_RULES_JS_VERSION", _ASPECT_RULES_TS_VERSION = "ASPECT_RULES_TS_VERSION", _AVRO_CPP_VERSION = "AVRO_CPP_VERSION", _DOTNET_VERSION = "DOTNET_VERSION", _FMT_VERSION = "FMT_VERSION", _GO_SDK_VERSION = "GO_SDK_VERSION", _JAVA_MAJOR = "JAVA_MAJOR", _JULIA_VERSION = "JULIA_VERSION", _LLVM_VERSION = "LLVM_VERSION", _PYTHON_VERSION = "PYTHON_VERSION", _RULES_CC_VERSION = "RULES_CC_VERSION", _RULES_DART_VERSION = "RULES_DART_VERSION", _RULES_PY_VERSION = "RULES_PY_VERSION", _RULES_RS_VERSION = "RULES_RS_VERSION", _RUST_VERSION = "RUST_VERSION", _SCALA_VERSION = "SCALA_VERSION", _TYPESCRIPT_VERSION = "TYPESCRIPT_VERSION", _VUE_COMPONENT_META_VERSION = "VUE_COMPONENT_META_VERSION")
+load(":versions.bzl", _APPLE_SUPPORT_VERSION = "TESTED_APPLE_SUPPORT", _ASPECT_RULES_JS_VERSION = "ASPECT_RULES_JS_VERSION", _ASPECT_RULES_TS_VERSION = "ASPECT_RULES_TS_VERSION", _DOTNET_VERSION = "DOTNET_VERSION", _GO_SDK_VERSION = "GO_SDK_VERSION", _JAVA_MAJOR = "JAVA_MAJOR", _JULIA_VERSION = "JULIA_VERSION", _LLVM_VERSION = "LLVM_VERSION", _PYTHON_VERSION = "PYTHON_VERSION", _RULES_CC_VERSION = "RULES_CC_VERSION", _RULES_DART_VERSION = "RULES_DART_VERSION", _RULES_PY_VERSION = "RULES_PY_VERSION", _RULES_RS_VERSION = "RULES_RS_VERSION", _RUST_VERSION = "RUST_VERSION", _SCALA_VERSION = "SCALA_VERSION", _TYPESCRIPT_VERSION = "TYPESCRIPT_VERSION", _VUE_COMPONENT_META_VERSION = "VUE_COMPONENT_META_VERSION")
 
 visibility("private")
 
@@ -76,8 +76,6 @@ def versions_contract_tests(name):
                                "name = \"llvm\", version = \"" + _LLVM_VERSION + "\"\n" +
                                "name = \"apple_support\", version = \"" + _APPLE_SUPPORT_VERSION + "\"\n" +
                                "name = \"rules_dart\", version = \"" + _RULES_DART_VERSION + "\"\n" +
-                               "name = \"avro-cpp\", version = \"" + _AVRO_CPP_VERSION + "\"\n" +
-                               "bazel_dep(name = \"fmt\", version = \"" + _FMT_VERSION + "\", dev_dependency = True)\n" +
                                "name = \"rules_py\", version = \"" + _RULES_PY_VERSION + "\"\n" +
                                "name = \"aspect_rules_js\", version = \"" + _ASPECT_RULES_JS_VERSION + "\"\n" +
                                "name = \"aspect_rules_ts\", version = \"" + _ASPECT_RULES_TS_VERSION + "\"\n" +

@@ -1250,6 +1250,14 @@ ARCHIVES = {
         ],
         "version": "13.4.2",
     },
+    "dx_avro_cpp": {
+        "sha256": "449722c442ec9514d8e6933f9c7ccf2e0544cb75c951c25b804ea1d8e73d12bb",
+        "strip_prefix": "avro-src-1.12.2/lang/c++",
+        "urls": [
+            "https://archive.apache.org/dist/avro/avro-1.12.2/avro-src-1.12.2.tar.gz",
+        ],
+        "version": "1.12.2",
+    },
     "dx_capnproto": {
         "sha256": "b293b30426b0cb7cf528a24c118ba484aaf9fbed887b723aded02ce4f369bfa2",
         "strip_prefix": "capnproto-1.6.1/c++",

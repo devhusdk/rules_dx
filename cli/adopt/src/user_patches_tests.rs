@@ -76,7 +76,7 @@ const INCLUDING: &str = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\"
 
 const FOO_INCLUDE: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\nsingle_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party/rules_dx:foo.fix.patch\"],\n    version = \"2.0.0\",\n)\n";
 
-const DEV_ONLY: [&str; 1] = ["avro-cpp"];
+const DEV_ONLY: [&str; 1] = ["grpc"];
 
 fn plan_for(module: &str, modules: &[Module]) -> (dx_test_scratch::TempDir, UserPatches) {
     let dir = tempdir("user_patches");

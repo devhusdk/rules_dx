@@ -39,6 +39,7 @@
 			"archives/runtime_aarch64",
 			"archives/runtime_x86_64"
 		],
+		"avro/pins.json": ["archives/dx_avro_cpp"],
 		"capnproto/pins.json": [
 			"archives/dx_capnproto",
 			"archives/dx_capnproto_java",

@@ -1,6 +1,5 @@
 extern crate alloc;
 
-pub mod avro_cpp;
 pub mod build_output;
 pub mod build_scripts;
 pub mod cargo_members;
@@ -34,7 +33,6 @@ pub mod user_patches;
 pub mod version;
 pub mod watch;
 
-pub use avro_cpp::plan_avro_cpp;
 pub use build_scripts::build_scripts;
 pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
 pub use configs::{detected, old_formats, selected_tools};

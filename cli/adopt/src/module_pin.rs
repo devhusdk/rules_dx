@@ -236,7 +236,6 @@ mod tests {
     use dx_test_scratch::{TempDir, tempdir, write};
 
     use super::*;
-    use crate::avro_cpp::{AvroCpp, plan_avro_cpp};
     use crate::loaded_deps::plan_loaded_deps;
     use crate::lock_hubs::{LockHubs, plan_lock_hubs};
     use crate::source_tree::SourceTree;
@@ -244,10 +243,7 @@ mod tests {
 
     type PlansNothing = fn(&SourceTree) -> Result<bool, AdoptError>;
 
-    const PLANNERS: [(&str, PlansNothing); 4] = [
-        ("avro_cpp", |tree| {
-            plan_avro_cpp(tree).map(|plan| plan == AvroCpp::default())
-        }),
+    const PLANNERS: [(&str, PlansNothing); 3] = [
         ("loaded_deps", |tree| {
             plan_loaded_deps(tree).map(|plan| plan == LockHubs::default())
         }),

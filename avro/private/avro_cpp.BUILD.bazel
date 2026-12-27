@@ -1,0 +1,40 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "avro_cpp",
+    srcs = glob(
+        [
+            "impl/**/*.cc",
+            "impl/**/*.hh",
+        ],
+        exclude = ["impl/avrogencpp.cc"],
+    ),
+    hdrs = glob(["include/**/*.hh"]),
+    copts = select({
+        "@rules_cc//cc/compiler:clang-cl": ["/EHa"],
+        "@rules_cc//cc/compiler:msvc-cl": ["/EHa"],
+        "//conditions:default": [],
+    }),
+    includes = [
+        "include",
+        "include/avro",
+    ],
+    local_defines = ["AVRO_SOURCE"] + select({
+        "@platforms//os:windows": ["NOMINMAX"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "@fmt",
+        "@zlib",
+    ],
+)
+
+cc_binary(
+    name = "avrogencpp",
+    srcs = ["impl/avrogencpp.cc"],
+    local_defines = ["AVRO_VERSION=\\\"{version}\\\""],
+    deps = [":avro_cpp"],
+)

@@ -142,26 +142,6 @@ single_version_override(
     version = "0.39.0",
 )
 
-# floor: equals tested; dev only, consumers opt in through the avro_cc extension
-bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1", dev_dependency = True)
-single_version_override(
-    module_name = "avro-cpp",
-    patch_strip = 1,
-    patches = [
-        "//patches/avro-cpp:iterator.patch",
-        "//patches/avro-cpp:imported_schemas.patch",
-        "//patches/avro-cpp:json_unused_variable.patch",
-    ],
-    version = "1.12.0.bcr.1",
-)
-
-single_version_override(
-    module_name = "boost.filesystem",
-    patch_strip = 1,
-    patches = ["//patches/boost.filesystem:posix_symloop_max.patch"],
-    version = "1.87.0",
-)
-
 single_version_override(
     module_name = "zstd",
     patch_strip = 1,
@@ -169,9 +149,8 @@ single_version_override(
     version = "1.5.7.bcr.1",
 )
 
-# Why: Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #20158
-# floor: equals tested; dev only, avro-cpp builds with fmt 12
-bazel_dep(name = "fmt", version = "12.2.0.bcr.1", dev_dependency = True)
+# floor: equals tested
+bazel_dep(name = "fmt", version = "12.2.0.bcr.1")
 
 _GCC_PATCHES = [
     "//patches/gcc_toolchain:sanitizer_spec.patch",
@@ -348,8 +327,8 @@ single_version_override(
     version = "0.3.2",
 )
 
-# floor: equals tested; dev only, the Git and kcov source builds link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
-bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
+# floor: equals tested; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
+bazel_dep(name = "zlib", version = "1.4")
 
 # floor: equals tested
 bazel_dep(name = "rules_go", version = "0.66.0")
@@ -4261,14 +4240,6 @@ _android_ndk_toolchain_repo(
 
 register_toolchains("//android/private/toolchain:all")
 
-avro_cc = use_extension("//avro:extensions.bzl", "avro_cc")
-use_repo(avro_cc, "dx_avro_cpp")
-
-override_repo(
-    avro_cc,
-    dx_avro_cpp = "avro-cpp",
-)
-
 android = use_extension("//android:extensions.bzl", "android")
 android.toolchain(extra_packages = ["platform-tools"])
 use_repo(
@@ -4401,6 +4372,16 @@ dx_pins.archive(
     pins = "//flatbuffers:pins.json",
 )
 dx_pins.archive(
+    name = "dx_avro_cpp",
+    build = "//avro/private:avro_cpp.BUILD.bazel",
+    license = "Apache-2.0",
+    patches = [
+        "//patches/avro-cpp:includes.patch",
+        "//patches/avro-cpp:imported_schemas.patch",
+    ],
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
     name = "dx_capnproto",
     build = "//capnproto/private:root.BUILD.bazel",
     license = "MIT",
@@ -4432,6 +4413,7 @@ dx_pins.archive(
 )
 use_repo(
     dx_pins,
+    "dx_avro_cpp",
     "dx_capnproto",
     "dx_capnproto_java",
     "dx_capnproto_rust",

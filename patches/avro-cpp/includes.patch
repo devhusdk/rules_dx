@@ -1,0 +1,39 @@
+Upstream: apache/avro#3788, apache/avro#4076, apache/avro#4077
+Why: `Layout.hh` and `BufferDetail.hh` include the standard headers they use, which libc++ needs, and `Exception.hh` includes `fmt/format.h` for fmt 12. Upstream merged this without fmt; drop it with avro 1.13
+
+diff -ruN a/include/avro/Exception.hh b/include/avro/Exception.hh
+--- a/include/avro/Exception.hh
++++ b/include/avro/Exception.hh
+@@ -20,7 +20,7 @@
+ #define avro_Exception_hh__
+ 
+ #include "Config.hh"
+-#include <fmt/core.h>
++#include <fmt/format.h>
+ #include <stdexcept>
+ 
+ namespace avro {
+diff -ruN a/include/avro/Layout.hh b/include/avro/Layout.hh
+--- a/include/avro/Layout.hh
++++ b/include/avro/Layout.hh
+@@ -21,7 +21,9 @@
+ 
+ #include "Config.hh"
+ 
++#include <memory>
+ #include <stddef.h>
++#include <vector>
+ 
+ /// \file Layout.hh
+ ///
+diff -ruN a/include/avro/buffer/detail/BufferDetail.hh b/include/avro/buffer/detail/BufferDetail.hh
+--- a/include/avro/buffer/detail/BufferDetail.hh
++++ b/include/avro/buffer/detail/BufferDetail.hh
+@@ -27,6 +27,7 @@
+ #include <deque>
+ #include <exception>
+ #include <functional>
++#include <iterator>
+ #include <memory>
+ #include <utility>
+ 

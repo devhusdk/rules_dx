@@ -161,10 +161,22 @@ failure_tests(
     },
 )
 
+capnproto_library(
+    name = "lost",
+    srcs = ["fixtures/lost/lost.capnp"],
+    tags = ["manual"],
+)
+
+capnproto_rust_library(
+    name = "lost_rs",
+    library = ":lost",
+    tags = ["manual"],
+)
+
 capnp_undeclared_rust_test(
     name = "undeclared_rs_test",
     size = "small",
-    target_under_test = "//capnproto/tests/fixtures/lost:lost_rs_generated",
+    target_under_test = ":lost_rs_generated",
 )
 
 rust_test(

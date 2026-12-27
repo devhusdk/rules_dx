@@ -9,6 +9,13 @@ const CENTRAL: [&str; 2] = [
     "https://maven-central.storage-download.googleapis.com/maven2/",
     "https://repo1.maven.org/maven2/",
 ];
+const GOOGLE: &str = "https://maven.google.com/";
+const GOOGLE_GROUPS: [&str; 4] = [
+    "androidx",
+    "com.android",
+    "com.google.android",
+    "com.google.firebase",
+];
 pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
 
 #[derive(Debug)]
@@ -146,6 +153,15 @@ fn coordinates(
     Ok((format!("{group}:{artifact}"), artifact_json))
 }
 
+fn is_on_google(module: &str) -> bool {
+    let group = module.split(':').next().unwrap_or_default();
+    GOOGLE_GROUPS.iter().any(|known| {
+        group
+            .strip_prefix(known)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    })
+}
+
 #[inline]
 pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String> {
     let parsed: toml::Table = manifest
@@ -182,6 +198,10 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
         .map(|(alias, value)| coordinates(alias, value, versions))
         .collect::<Result<Vec<_>, _>>()?;
     entries.sort_by(|left, right| left.0.cmp(&right.0));
+    let google = entries
+        .iter()
+        .any(|entry| is_on_google(&entry.0))
+        .then_some(GOOGLE);
     for (_, mut entry) in entries {
         let bom = entry
             .as_object_mut()
@@ -194,7 +214,11 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
         }
     }
     let urls = if repositories.is_empty() {
-        CENTRAL.map(str::to_owned).to_vec()
+        CENTRAL
+            .into_iter()
+            .chain(google)
+            .map(str::to_owned)
+            .collect()
     } else {
         repositories.to_vec()
     };

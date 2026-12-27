@@ -226,6 +226,28 @@ mod tests {
     }
 
     #[test]
+    fn google_is_asked_only_for_its_own_libraries() {
+        for (library, asked) in [
+            ("androidx.test:runner:1.7.0", true),
+            ("com.android.tools.build:gradle:9.5.3", true),
+            ("com.google.firebase:firebase-common:22.0.0", true),
+            ("com.google.guava:guava:33.4.0-jre", false),
+            ("androidxtra:lib:1.0", false),
+        ] {
+            let manifest = format!("{MANIFEST}own = \"{library}\"\n");
+            let rendered = config(&manifest, &[]).expect("config");
+            let parsed: Value = from_str(&rendered).expect("json");
+            let urls = parsed["repositories"].as_array().expect("repositories");
+            assert_eq!(
+                urls.iter()
+                    .position(|url| url == "https://maven.google.com/"),
+                asked.then_some(2),
+                "{library}"
+            );
+        }
+    }
+
+    #[test]
     fn check_reads_only_the_marker_without_running_java() {
         let dir = manifest_dir();
         let request = set_request(dir.path(), true);

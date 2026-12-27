@@ -9,7 +9,7 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 package(default_visibility = VIS_TOOLS)
 
 fsharp_binary(
-    name = "fsharp_api_upstream",
+    name = "fsharp_api",
     srcs = ["Program.fs"],
     target_frameworks = [DOTNET_FRAMEWORK],
     visibility = ["//tools/docs/dotnet:__pkg__"],

@@ -163,7 +163,7 @@ fn root_manifests(root: &Path, manifest: &str) -> Result<Vec<String>, DxError> {
 pub(crate) struct Done {
     attributes: Attributes,
     pub(crate) failures: Vec<String>,
-    notes: Vec<String>,
+    pub(crate) notes: Vec<String>,
     pub(crate) wrote: Vec<(String, FileWrite)>,
 }
 

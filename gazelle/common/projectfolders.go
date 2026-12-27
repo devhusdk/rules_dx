@@ -51,7 +51,9 @@ func NewProjectFolders(fileExt string, exts, outputs []string) *ProjectFolders {
 	}
 }
 
-func (p *ProjectFolders) references(args language.GenerateArgs) (names []string, file string, err error) {
+type projectReference struct{ name, dir string }
+
+func (p *ProjectFolders) references(args language.GenerateArgs) (found []projectReference, file string, err error) {
 	for _, file = range args.RegularFiles {
 		if strings.Contains(file, "/") || !strings.HasSuffix(file, p.fileExt) {
 			continue
@@ -72,11 +74,12 @@ func (p *ProjectFolders) references(args language.GenerateArgs) (names []string,
 		}
 		for _, item := range project.Items {
 			for _, reference := range item.References {
-				names = append(names, strings.TrimSuffix(path.Base(strings.ReplaceAll(reference.Include, "\\", "/")), p.fileExt))
+				target := path.Join(args.Rel, strings.ReplaceAll(reference.Include, "\\", "/"))
+				found = append(found, projectReference{name: strings.TrimSuffix(path.Base(target), p.fileExt), dir: strings.TrimPrefix(path.Dir(target), ".")})
 			}
 		}
 	}
-	return names, "", nil
+	return found, "", nil
 }
 
 func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
@@ -124,6 +127,21 @@ func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
 		})
 		return found
 	})
+}
+
+func (p *ProjectFolders) argsOf(c *config.Config, root string) (language.GenerateArgs, bool) {
+	entries, err := readDir(c, root)
+	sources := p.sources(c, root)
+	if err != nil || sources.err != nil || Excluded(c, root) || !p.IsRoot(c, root) {
+		return language.GenerateArgs{}, false
+	}
+	files := slices.Clone(sources.files)
+	for _, entry := range entries {
+		if !entry.IsDir() && !Excluded(c, path.Join(root, entry.Name())) {
+			files = append(files, entry.Name())
+		}
+	}
+	return language.GenerateArgs{Config: c, Dir: absPath(c, root), Rel: root, File: BuildFile(c, root), RegularFiles: files}, true
 }
 
 func ProjectLibraryName(args language.GenerateArgs) (string, error) {

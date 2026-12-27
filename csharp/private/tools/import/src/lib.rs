@@ -1,6 +1,7 @@
 extern crate alloc;
 
 mod evaluate;
+mod files;
 mod paket;
 mod settings;
 mod xml;
@@ -18,7 +19,7 @@ use dx_manifest::PackagesProps;
 use dx_version_order::NugetVersion;
 use evaluate::{Evaluation, Evaluator, Item};
 use serde::Deserialize;
-use settings::{MSTEST, Settings, is_csharp};
+use settings::{Finished, MSTEST, Settings};
 
 const CONFIG: &str = "packages.config";
 const EXCLUDE: &str = "to leave out a folder, write `# dx:exclude` in its BUILD.bazel";
@@ -380,10 +381,10 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
                 for evaluation in &all {
                     found.evaluated(&source, evaluation);
                 }
-                if is_csharp(&file) {
+                if is_project(&file) {
                     let elements = xml::elements(&read(root, &file)?)
                         .map_err(|error| Error::new(format!("{file}: {error}")))?;
-                    settings.project(&file, framework, &all, &elements);
+                    settings.project(root, &file, framework, &all, &elements);
                 }
             }
             Some(Err(error)) if is_old => found.left(
@@ -417,7 +418,11 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
             );
         }
     }
-    let (attributes, manual) = settings.finished();
+    let Finished {
+        attributes,
+        extra,
+        left: manual,
+    } = settings.finished(root)?;
     for (file, left) in manual {
         found.project(&file, |project| project.unmoved.push(left));
     }
@@ -425,6 +430,7 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
     let (manifest, unmoved) = found.finished(framework, is_central)?;
     Ok(Imported {
         attributes,
+        extra,
         manifest,
         unmoved,
         ..Imported::default()

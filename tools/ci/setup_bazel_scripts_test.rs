@@ -490,18 +490,21 @@ mod tests {
             &work.join("bin/xcrun"),
             "echo \"$*\" >> calls\ncase \"$2\" in\n  create) echo UDID-1 ;;\n  bootstatus) exit \"$BOOT\" ;;\nesac\n",
         );
-        let boot = |code: &str| run("DX_BOOT_SIMULATOR_SH", &["18.5"], work, &[("BOOT", code)]);
-        assert_eq!(boot("5").status.code(), Some(5));
+        let boot = |runtime: &str, code: &str| {
+            run("DX_BOOT_SIMULATOR_SH", &[runtime], work, &[("BOOT", code)])
+        };
+        assert_eq!(boot("17.5", "5").status.code(), Some(5));
         assert!(!work.join("user.bazelrc").exists());
         fs::remove_file(work.join("calls")).expect("forget the failed boot");
-        dx_testing::assert_success(&boot("0"));
+        dx_testing::assert_success(&boot("17.5", "0"));
+        dx_testing::assert_success(&boot("", "0"));
         assert_eq!(
             dx_testing::read(&work.join("calls")),
-            "simctl create dx-template iPhone 16 iOS 18.5 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-18-5\nsimctl bootstatus UDID-1 -b\n"
+            "simctl create dx-template iPhone 16 iOS 17.5 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-17-5\nsimctl bootstatus UDID-1 -b\nsimctl create dx-template iPhone 16 iOS 18.5 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-18-5\nsimctl bootstatus UDID-1 -b\n"
         );
         assert_eq!(
             dx_testing::read(&work.join("user.bazelrc")),
-            "common --@rules_dx//apple:simulator_runtime=18.5\n"
+            "common --@rules_dx//apple:simulator_runtime=17.5\ncommon --@rules_dx//apple:simulator_runtime=18.5\n"
         );
     }
 

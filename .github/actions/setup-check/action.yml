@@ -11,8 +11,6 @@ runs:
     # Why: the runtime is set before the dx build, because dx check keeps the analysis of that build.
     - if: ${{ runner.os == 'macOS' }}
       uses: ./.github/actions/ios-simulator
-      with:
-        runtime: "18.5"
     - env:
         DX_REMOTE_CACHE_ARG: ${{ env.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
       uses: ./.github/actions/setup-bazel

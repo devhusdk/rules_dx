@@ -93,8 +93,10 @@ _CUDA_TIDY_MSVC_CASES = {
 _WEB_APP_PAGE = "javascript/tests/fixtures/web_app/index.html"
 
 _LYCHEE_CASES = {
+    "asciidoc_without_links": dict(target = ":fixture_real_asciidoc_no_converter", tool = "lychee", skipped = ["lychee on core/quality/testdata/real_clean.adoc"], fix = "asciidoc_library"),
     "page_in_html_library": dict(target = "//core/quality/testdata/html_links:no_root", tool = "lychee", checked = ["core/quality/testdata/html_links/site/about/index.html", "core/quality/testdata/html_links/site/index.html"]),
     "page_in_web_app": dict(target = "//javascript/tests/fixtures/web_app:app", tool = "lychee", skipped = ["lychee on " + _WEB_APP_PAGE], fix = "html_library"),
+    "rst_without_links": dict(target = ":fixture_real_rst_no_converter", tool = "lychee", skipped = ["lychee on core/quality/testdata/real_clean.rst"], fix = "rst_library"),
 }
 
 _NVCC_CASES = {

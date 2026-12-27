@@ -1097,6 +1097,43 @@ fn lychee_messages_drop_the_scratch_file_url() {
 }
 
 #[test]
+fn lychee_findings_of_a_made_page_have_the_place_in_the_source() {
+    let staged = staged();
+    let files = texts(&[("docs/a.rst", "Title\n\n`x <b.rst>`_ and `y <gone.rst>`_\n")]);
+    let page = staged
+        .scratch
+        .resolve(Path::new("docs/a.rst.dx-links.html"))
+        .unwrap();
+    let report = |line: u64| Run {
+        batch: batch(&["docs/a.rst"]),
+        code: Some(2),
+        stdout: serde_json::json!({
+            "error_map": {
+                page.to_str().unwrap(): [{
+                    "url": "gone.rst",
+                    "status": {"text": "Cannot find file"},
+                    "span": {"line": line, "column": 1},
+                }],
+            },
+        })
+        .to_string()
+        .into_bytes(),
+        ..Run::default()
+    };
+    assert_eq!(
+        staged.diagnosed(&["lychee"], &[report(2)], &files).unwrap(),
+        [(
+            "docs/a.rst".to_owned(),
+            Some(28),
+            "gone.rst: Cannot find file".to_owned()
+        )]
+    );
+    let _missing = staged
+        .diagnosed(&["lychee"], &[report(3)], &files)
+        .unwrap_err();
+}
+
+#[test]
 fn preflight_findings_land_beside_the_findings_of_the_runs_over_the_rest() {
     let staged = staged();
     let template = "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      Bogus: x\n";

@@ -1,0 +1,39 @@
+load("@rules_dx//asciidoc:defs.bzl", "asciidoc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rst:defs.bzl", "rst_library")
+
+rst_library(
+    name = "rst",
+    srcs = ["index.rst"],
+    links = [
+        "//other:markdown_linked_files",
+        "code.txt",
+        "guide.adoc",
+        "img/logo.svg",
+        "named.txt",
+        "near.txt",
+        "root.txt",
+        "target.txt",
+    ],
+    site_root = "docs",
+    visibility = ["//visibility:public"],
+)
+
+asciidoc_library(
+    name = "asciidoc",
+    srcs = ["guide.adoc"],
+    links = [
+        "//other:markdown_linked_files",
+        "code.txt",
+        "img/logo.svg",
+        "index.rst",
+        "near.txt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

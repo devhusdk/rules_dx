@@ -61,6 +61,7 @@ go_library(
         "leftovers.go",
         "links.go",
         "lockcheck.go",
+        "markup_links.go",
         "references.go",
         "schemas.go",
     ],
@@ -103,6 +104,8 @@ language_generation_test(
         "testdata/linked_files/README.md",
         "testdata/linked_files/docs/guide.md",
         "testdata/linked_files/stale/README.md",
+        "testdata/markup_links/docs/guide.adoc",
+        "testdata/markup_links/docs/index.rst",
     ],
     by_content = {
         "html_template": [
@@ -124,6 +127,7 @@ language_generation_test(
 
 real_source_target(
     name = "linked_files_pages",
+    asciidoc_srcs = ["testdata/markup_links/docs/guide.adoc"],
     html_srcs = [
         "testdata/html_links/configured/index.html",
         "testdata/html_links/no_root/index.html",
@@ -135,6 +139,7 @@ real_source_target(
         "testdata/linked_files/docs/guide.md",
         "testdata/linked_files/stale/README.md",
     ],
+    rst_srcs = ["testdata/markup_links/docs/index.rst"],
     tags = [
         "negative-fixture",
         "no-lint",
@@ -188,6 +193,7 @@ go_test(
         "lang_symlink_test.go",
         "lang_test.go",
         "links_test.go",
+        "markup_links_test.go",
         "schemas_test.go",
     ],
     data = ["schema_testdata/cases.json"],

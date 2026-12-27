@@ -1,6 +1,6 @@
 use super::{BIN, FILE, argv_strings};
 use crate::commands::{
-    FsharplintContext, Invocation, RuffConfig, ScalafixContext, biome_format_check,
+    FsharplintContext, Invocation, LycheeFiles, RuffConfig, ScalafixContext, biome_format_check,
     biome_format_fix, biome_lint_check, biome_lint_fix, buildifier_check, buildifier_fix,
     clang_format_check, clang_format_fix, csharpier_check, csharpier_fix, detekt_check,
     eslint_check, eslint_fix, fantomas_check, fantomas_fix, fsharplint_check, gofumpt_check,
@@ -120,20 +120,45 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "lychee offline",
-            lychee_check(bin, &[file], Some(Path::new("/scratch")), false, None),
+            lychee_check(
+                bin,
+                &LycheeFiles::Named(&[file]),
+                Some(Path::new("/scratch")),
+                false,
+                None,
+            ),
         ),
         (
             "lychee online",
-            lychee_check(bin, &[file], Some(Path::new("/scratch")), true, None),
+            lychee_check(
+                bin,
+                &LycheeFiles::Named(&[file]),
+                Some(Path::new("/scratch")),
+                true,
+                None,
+            ),
         ),
         (
             "lychee with a config and no root",
             lychee_check(
                 bin,
-                &[file],
+                &LycheeFiles::Named(&[file]),
                 None,
                 false,
                 Some(Path::new("/scratch/lychee.toml")),
+            ),
+        ),
+        (
+            "lychee with a list",
+            lychee_check(
+                bin,
+                &LycheeFiles::Listed {
+                    fallback: true,
+                    list: Path::new("/scratch/list.txt"),
+                },
+                None,
+                false,
+                None,
             ),
         ),
         ("perltidy check", perltidy_check(bin, pm, perltidyrc)),
@@ -631,6 +656,23 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "--include-fragments",
                 "--no-ignore",
                 FILE,
+            ],
+            "",
+        ),
+        (
+            "lychee with a list",
+            vec![
+                BIN,
+                "--offline",
+                "--format",
+                "json",
+                "--no-progress",
+                "--include-fragments",
+                "--no-ignore",
+                "--fallback-extensions",
+                "rst,rest,adoc,asciidoc,asc",
+                "--files-from",
+                "/scratch/list.txt",
             ],
             "",
         ),

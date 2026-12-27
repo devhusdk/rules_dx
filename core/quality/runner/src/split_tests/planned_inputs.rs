@@ -372,6 +372,46 @@ fn lychee_resolves_from_the_site_root_that_the_request_names() {
 }
 
 #[test]
+fn lychee_reads_a_made_page_for_rst_and_asciidoc() {
+    let shard = Shard {
+        class: "rst",
+        files: &[
+            ("docs/a.rst", "`x <gone.rst>`_\n"),
+            ("docs/b.adoc", "= B\n\nlink:gone.pdf[]\n"),
+            ("docs/c.md", "[x](gone.md)\n"),
+        ],
+        id: "lychee",
+        ..LINT
+    };
+    let planned = shard.planned();
+    let check = planned.check();
+    let made = |path: &str, text: &str| (format!("${{scratch}}/{path}"), text.to_owned());
+    assert_eq!(
+        check.make_files,
+        [
+            made("docs/a.rst.dx-links.html", "<a href=\"gone.rst\"></a>\n"),
+            made("docs/b.adoc.dx-links.html", "<a href=\"gone.pdf\"></a>\n"),
+            made(
+                "dx-lychee-files.txt",
+                "${scratch}/docs/a.rst.dx-links.html\n${scratch}/docs/b.adoc.dx-links.html\n${scratch}/docs/c.md\n",
+            ),
+        ]
+    );
+    let args = arguments(check);
+    assert!(!args.contains(&"${files}".to_owned()), "{args:?}");
+    assert!(
+        args.contains(&"--fallback-extensions".to_owned()),
+        "{args:?}"
+    );
+    let own = Shard {
+        config: Some(("lychee.toml", "fallback_extensions = [\"md\"]\n")),
+        ..shard
+    }
+    .planned();
+    assert!(!arguments(own.check()).contains(&"--fallback-extensions".to_owned()));
+}
+
+#[test]
 fn a_fix_is_unsafe_only_when_the_request_asks_for_it() {
     let rubocop = Shard {
         class: "ruby",

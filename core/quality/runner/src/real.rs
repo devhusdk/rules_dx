@@ -8,6 +8,7 @@ mod explicit_steps;
 mod helm;
 mod jvm;
 mod kubeconform;
+mod lychee;
 mod native;
 mod python;
 mod read_sources;
@@ -137,25 +138,6 @@ fn deadnix_reports(tool: &RealTool) -> Result<(bool, bool), RunnerError> {
     };
     let reports = |name: &str| text.lines().map(str::trim).any(|line| line == name);
     Ok((reports("lambda-arg"), reports("lambda-pattern-names")))
-}
-
-fn lychee_online(tool: &RealTool) -> bool {
-    tool.extra_env
-        .iter()
-        .any(|entry| entry.0 == "DX_LINT_ONLINE" && entry.1 == "1")
-}
-
-fn lychee_root(tool: &RealTool, workspace: &Path) -> Option<PathBuf> {
-    match tool
-        .extra_env
-        .iter()
-        .find(|entry| entry.0 == "DX_SITE_ROOT")
-    {
-        None => Some(workspace.to_owned()),
-        Some((_, root)) if root.is_empty() => None,
-        Some((_, root)) if root == "." => Some(workspace.to_owned()),
-        Some((_, root)) => Some(workspace.join(root)),
-    }
 }
 
 fn yamlfmt_document_start(tool: &RealTool) -> bool {

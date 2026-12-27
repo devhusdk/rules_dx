@@ -34,6 +34,12 @@ const (
 
 	mdxKind = "mdx_library"
 
+	asciidocKind = "asciidoc_library"
+	asciidocName = "asciidoc"
+
+	rstKind = "rst_library"
+	rstName = "rst"
+
 	siteRootAttr  = "site_root"
 	lycheeConfig  = "lychee.toml"
 	directoryPage = "index.html"
@@ -48,11 +54,18 @@ var isMarkdown = isLeftover("markdown")
 
 func isMDX(name string) bool { return common.HasExt(name, []string{".mdx"}) }
 
-func isPage(name string) bool { return isMarkdown(name) || isHTML(name) || isMDX(name) }
+var pageTargets = map[string]string{asciidocKind: asciidocName, htmlKind: htmlName, markdownKind: markdownName, rstKind: rstName}
 
-var pageTargets = map[string]string{htmlKind: htmlName, markdownKind: markdownName}
+var pageKinds = map[string]func(string) bool{asciidocKind: isAsciiDoc, htmlKind: isHTML, markdownKind: isMarkdown, mdxKind: isMDX, rstKind: isRst}
 
-func listsPages(kind string) bool { return pageTargets[kind] != "" || kind == mdxKind }
+func isPage(name string) bool {
+	for _, lists := range pageKinds {
+		if lists(name) {
+			return true
+		}
+	}
+	return false
+}
 
 func linkedGroups(c *config.Config) map[string][]string {
 	return common.Cached(c, "markdown linked files", "", func() map[string][]string { return make(map[string][]string) })
@@ -301,8 +314,14 @@ func (l *leftovers) linksOf(page string) []string {
 			return nil
 		}
 		var links []string
+		name := path.Base(page)
+		isMarkup := isAsciiDoc(name) || isRst(name)
 		switch {
-		case !isHTML(path.Base(page)):
+		case isAsciiDoc(name):
+			links = asciidocLinks(string(data))
+		case isRst(name):
+			links = rstLinks(string(data))
+		case !isHTML(name):
 			links = markdownLinks(data)
 		case !hasTemplateTag(data):
 			links = htmlLinks(data)
@@ -311,8 +330,11 @@ func (l *leftovers) linksOf(page string) []string {
 		root := siteRoot(c, page)
 		for _, link := range links {
 			file, inside := linkedPath(page, link, root)
-			if index := path.Join(file, directoryPage); inside && isHTML(path.Base(page)) && common.IsFile(c, index) {
+			if index := path.Join(file, directoryPage); inside && isHTML(name) && common.IsFile(c, index) {
 				file = index
+			}
+			if inside && isMarkup && !common.IsFile(c, file) {
+				file = sourceOf(c, file)
 			}
 			if inside && !slices.Contains(files, file) && common.IsFile(c, file) && !l.gitIgnored(file, false) && !l.bazelIgnored(file) {
 				files = append(files, file)
@@ -356,10 +378,10 @@ func declaredSiteRoot(c *config.Config, page string) string {
 	var declared string
 	for _, r := range file.Rules {
 		switch {
-		case !listsPages(r.Kind()):
+		case pageKinds[r.Kind()] == nil:
 		case slices.Contains(common.LocalSources(file, r, "srcs"), name):
 			return r.AttrString(siteRootAttr)
-		case r.Name() == pageTargets[r.Kind()] && isLeftover(strings.TrimSuffix(r.Kind(), "_library"))(path.Base(page)):
+		case r.Name() == pageTargets[r.Kind()] && pageKinds[r.Kind()](path.Base(page)):
 			declared = r.AttrString(siteRootAttr)
 		}
 	}

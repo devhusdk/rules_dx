@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
 load(":families/core.bzl", "real_typecheck_aspect")
 load(":source_libraries.bzl", "shell_name_error")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "single_target", "site_root_error", "sources_schema_error", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "single_target", "site_root_error", "sources_schema_error", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -79,10 +79,6 @@ _UNKNOWN_KINDS = [
     _kind(Label("//core/quality:sources_tests.bzl"), "_subject"),
 ]
 
-_SOURCE_FIXTURE_KINDS = [
-    _kind(Label("//core/quality:fixtures.bzl"), "_real_source_target"),
-]
-
 _RUST_KINDS = [
     _kind(Label("@rules_rust//rust/private:rust.bzl"), "rust_library"),
     _kind(Label("//rust/private:defs.bzl"), "_rust_forward_test"),
@@ -121,16 +117,6 @@ def sources_registry_tests(name):
                 "",
             ),
             expect_equal(
-                "helper aspects visit every rule kind not known to own no sources",
-                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS if not helper_admits(k)],
-                [],
-            ),
-            expect_equal(
-                "helper aspects skip native and harness kinds that own no sources",
-                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS + _SOURCE_FIXTURE_KINDS if helper_admits(k)],
-                [],
-            ),
-            expect_equal(
                 "a language helper visits its own language's rule kinds and every kind of no known language",
                 [k.rule.qualified_kind.rule_name for k in _RUST_KINDS + _ADMITTED_KINDS if not language_helper_admits("rust")(k)],
                 [],
@@ -154,12 +140,12 @@ def sources_registry_tests(name):
             ),
             expect_equal(
                 "a language helper skips native and harness kinds that own no sources",
-                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS + _SOURCE_FIXTURE_KINDS if language_helper_admits("rust")(k)],
+                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS if language_helper_admits("rust")(k)],
                 [],
             ),
             expect_equal(
                 "bundle aspects visit every rule kind that may carry sources",
-                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _SOURCE_FIXTURE_KINDS + _UNKNOWN_KINDS if not quality_admits(k)],
+                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _UNKNOWN_KINDS if not quality_admits(k)],
                 [],
             ),
             expect_equal(
@@ -286,8 +272,8 @@ def links_unit_tests(name):
         checks = [
             expect_equal(
                 "links without markdown sources are rejected",
-                links_error("real_source_target //q:docs", [_link("q/doc.proto")], [], "markdown_srcs"),
-                "real_source_target //q:docs: links needs markdown_srcs; links are the targets of links in checked pages, never sources",
+                links_error("markdown_library //q:docs", [_link("q/doc.proto")], [], "srcs"),
+                "markdown_library //q:docs: links needs srcs; links are the targets of links in checked pages, never sources",
             ),
             expect_equal(
                 "generated links are rejected",

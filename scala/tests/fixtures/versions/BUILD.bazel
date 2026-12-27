@@ -1,5 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/quality:native_config.bzl", "dx_tool_config")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
@@ -84,13 +83,6 @@ scala_library(
         "dialect",
     ]
 ]
-
-real_source_target(
-    name = "sources",
-    testonly = True,
-    scala_srcs = ["Scala2.scala"],
-    tags = ["manual"],
-)
 
 starlark_library(
     name = "starlark_files",

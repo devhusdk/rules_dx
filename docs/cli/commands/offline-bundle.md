@@ -61,7 +61,7 @@ bootstrap_offline --bundle DIR [--advisory DIR] [--install-dir DIR] [--workspace
 | `--bundle DIR`      | Bundle tree. Required.                                                                                                                                 |
 | `--advisory DIR`    | A fetched `.cache/dx/advisory/<YYYY-MM-DD>` directory. Copied whole to the same path under the workspace.                                              |
 | `--install-dir DIR` | Where `bazel` (`bazel.exe` on Windows) is installed. Default `$HOME/.local/bin`, or `%USERPROFILE%\.local\bin`. Required when neither variable is set. |
-| `--workspace DIR`   | Workspace that receives `.cache/dx/advisory`. Pass it under `bazel run`. Default the current directory.                                                                         |
+| `--workspace DIR`   | Workspace that receives `.cache/dx/advisory`. Pass it under `bazel run`. Default the current directory.                                                |
 | `-h`, `--help`      | Prints the usage line and exits `0`.                                                                                                                   |
 
 It checks `bazelisk/SHA256SUMS`, installs the launcher for the host, and copies the `--advisory` day when given.

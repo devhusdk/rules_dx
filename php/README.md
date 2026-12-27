@@ -223,14 +223,24 @@ release asset, built from source on a platform without a pin.
 
 ## API docs
 
-`php_docs` from `@rules_dx//php:defs.bzl` documents the public
-API of a `php_library`. The pinned phpDocumentor 3.10.0
-phar reads the library's own `srcs` on the pinned PHP.
+`dx docs` documents the public API of every `php_library`. The pinned
+phpDocumentor phar reads the library's own `srcs` on the pinned PHP.
 
 - Public classes, interfaces, traits, enums, functions, methods, properties
   and constants are documented.
 - `@internal` and `@ignore` elements are left out.
 - Platforms with no pinned PHP are skipped.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set this option on the `php_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
 
 ## Platforms
 

@@ -40,7 +40,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "aspect.bzl",
-        "defs.bzl",
         "min_os_tests.bzl",
         "shard.bzl",
     ],

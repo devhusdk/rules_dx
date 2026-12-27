@@ -125,9 +125,20 @@ become LCOV.
 ## API docs
 
 `dx docs` documents every `d_library` in scope with the pinned LDC. Nothing
-needs to be installed. `ldc2 -D -X` reads the ddoc comments, and
-`d_docs` from `@rules_dx//d:defs.bzl` turns them into the
+needs to be installed. `ldc2 -D -X` reads the ddoc comments for the
 API reference.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set these options on the `d_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is an extra configuration name recorded on every symbol.
 
 ## Platforms
 

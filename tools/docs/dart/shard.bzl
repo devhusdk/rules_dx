@@ -1,12 +1,11 @@
 """Dart API reference shards built with the pinned `dart doc`."""
 
-load("@rules_dart//dart:providers.bzl", "DartInfo")
 load("//core:resources.bzl", "dx_dart_doc_resources")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "scratch_path")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "scratch_path")
 
-visibility(["//..."])
+visibility("private")
 
-_DART_TOOLCHAIN = "@rules_dart//dart:exec_tools_toolchain_type"
+DART_TOOLCHAIN = "@rules_dart//dart:exec_tools_toolchain_type"
 
 def _package_row(pkg):
     return pkg.package_name + "\t" + pkg.package_root
@@ -16,8 +15,8 @@ def _source_row(file):
 
 def dart_shard_action(ctx, info, package, stem, doc_tool, extract_tool):
     """Runs `dart doc` from the pinned Dart SDK and the extractor for one library."""
-    sdk = ctx.toolchains[_DART_TOOLCHAIN].dart_sdk_info
-    own = info.packages[0].package_name if info.packages else package
+    sdk = ctx.toolchains[DART_TOOLCHAIN].dart_sdk_info
+    own = info.packages[0].package_name
     packages = ctx.actions.declare_file(stem + ".packages.txt")
     rows = ctx.actions.args()
     rows.set_param_file_format("multiline")
@@ -47,7 +46,7 @@ def dart_shard_action(ctx, info, package, stem, doc_tool, extract_tool):
         outputs = [html],
         mnemonic = "DxDocsDartDoc",
         resource_set = dx_dart_doc_resources,
-        toolchain = _DART_TOOLCHAIN,
+        toolchain = DART_TOOLCHAIN,
         progress_message = "Running dart doc for %{label}",
         use_default_shell_env = False,
         env = {
@@ -56,38 +55,3 @@ def dart_shard_action(ctx, info, package, stem, doc_tool, extract_tool):
     )
     shard = extract_shard_action(ctx, extract_tool, stem, "dart_extract", "Dart", [("--index", html.path + "/index.json"), ("--package", package)], [html])
     return struct(shard = shard, html = html)
-
-def _dart_docs_impl(ctx):
-    info = ctx.attr.library[DartInfo]
-    package = ctx.attr.package or info.packages[0].package_name
-    action = dart_shard_action(ctx, info, package, ctx.label.name, ctx.executable._doc, ctx.executable._extract)
-    return [
-        DefaultInfo(files = depset([action.shard])),
-        OutputGroupInfo(dartdoc_html = depset([action.html])),
-        DocsShardInfo(package = package, shard = action.shard),
-    ]
-
-dart_docs = rule(
-    doc = "Converts one dart_library public API into a DocIr shard with the pinned `dart doc`.",
-    implementation = _dart_docs_impl,
-    attrs = {
-        "library": attr.label(
-            mandatory = True,
-            providers = [DartInfo],
-            doc = "The documented dart_library.",
-        ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the Dart package name of library."),
-        "_doc": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:dart_doc"),
-            executable = True,
-        ),
-        "_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:dart_extract"),
-            executable = True,
-        ),
-    },
-    provides = [DocsShardInfo],
-    toolchains = [_DART_TOOLCHAIN],
-)

@@ -18,19 +18,19 @@ rust_test(
     name = "extract_test",
     srcs = ["extract_test.rs"],
     data = [
-        "//tools/docs/powershell/fixture:ledger_docs",
+        "//tools/docs/powershell/fixture:ledger.docs",
         "//tools/docs/powershell/fixture:ledger_srcs",
-        "//tools/docs/powershell/fixture:scoped_docs",
+        "//tools/docs/powershell/fixture:scoped.docs",
         "//tools/docs/powershell/fixture:scoped_srcs",
-        "//tools/docs/powershell/fixture:tally_docs",
+        "//tools/docs/powershell/fixture:tally_library.docs",
         "//tools/docs/powershell/fixture:tally_srcs",
         "@dx_prebuilt//dx:powershell_extract",
     ],
     env = {
-        "DX_LEDGER_SHARD": "$(rootpath //tools/docs/powershell/fixture:ledger_docs)",
+        "DX_LEDGER_SHARD": "$(rootpath //tools/docs/powershell/fixture:ledger.docs)",
         "DX_POWERSHELL_EXTRACT": "$(rootpath @dx_prebuilt//dx:powershell_extract)",
-        "DX_SCOPED_SHARD": "$(rootpath //tools/docs/powershell/fixture:scoped_docs)",
-        "DX_TALLY_SHARD": "$(rootpath //tools/docs/powershell/fixture:tally_docs)",
+        "DX_SCOPED_SHARD": "$(rootpath //tools/docs/powershell/fixture:scoped.docs)",
+        "DX_TALLY_SHARD": "$(rootpath //tools/docs/powershell/fixture:tally_library.docs)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -75,7 +75,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "aspect.bzl",
-        "defs.bzl",
+        "shard.bzl",
     ],
 )
 

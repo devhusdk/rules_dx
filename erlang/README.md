@@ -199,12 +199,22 @@ There is no `erlang_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `erlang_app` with `erlang_docs(name, library, package)`
-from `@rules_dx//erlang:defs.bzl`. It runs `edoc` from the pinned
+`dx docs` documents every `erlang_app`. It runs `edoc` from the pinned
 OTP over the app's `srcs`.
 
 - Functions that are not exported are left out.
 - It does not run on Windows execution platforms.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set this option on the `erlang_app` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  app name.
 
 ## Toolchain
 

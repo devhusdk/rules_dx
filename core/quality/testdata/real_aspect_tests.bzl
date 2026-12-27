@@ -210,10 +210,10 @@ def real_aspect_fixture_tests(name, subjects):
 
 EXPECTED_DOCS_OBSERVATIONS = """subject //core/quality/testdata:docs_astro_library_subject
 field docs_shard_count=1
-field docs_shards=tools/docs/components/fixture/astro/_dx_docs/ui_library.ir.pb
+field docs_shards=tools/docs/components/fixture/astro/_dx_docs/ui.ir.pb
 field dx_docs_sites=(none)
-field dx_results=ui_library.ir.pb
-field label=//tools/docs/components/fixture/astro:ui_library
+field dx_results=ui.ir.pb
+field label=//tools/docs/components/fixture/astro:ui
 subject //core/quality/testdata:docs_avro_library_subject
 field docs_shard_count=1
 field docs_shards=tools/docs/avro/fixture/_dx_docs/shop_avro.ir.pb
@@ -276,10 +276,10 @@ field dx_results=shapes.ir.pb
 field label=//tools/docs/jvm/fixture:shapes
 subject //core/quality/testdata:docs_javascript_library_subject
 field docs_shard_count=1
-field docs_shards=tools/docs/javascript/fixture/_dx_docs/greeting_library.ir.pb
+field docs_shards=tools/docs/javascript/fixture/_dx_docs/greeting.ir.pb
 field dx_docs_sites=(none)
-field dx_results=greeting_library.ir.pb
-field label=//tools/docs/javascript/fixture:greeting_library
+field dx_results=greeting.ir.pb
+field label=//tools/docs/javascript/fixture:greeting
 subject //core/quality/testdata:docs_kotlin_library_subject
 field docs_shard_count=1
 field docs_shards=tools/docs/jvm/fixture/_dx_docs/kotlin_shapes.ir.pb
@@ -288,10 +288,10 @@ field dx_results=kotlin_shapes.ir.pb
 field label=//tools/docs/jvm/fixture:kotlin_shapes
 subject //core/quality/testdata:docs_mdx_library_subject
 field docs_shard_count=1
-field docs_shards=tools/docs/components/fixture/mdx/_dx_docs/ui_library.ir.pb
+field docs_shards=tools/docs/components/fixture/mdx/_dx_docs/ui.ir.pb
 field dx_docs_sites=(none)
-field dx_results=ui_library.ir.pb
-field label=//tools/docs/components/fixture/mdx:ui_library
+field dx_results=ui.ir.pb
+field label=//tools/docs/components/fixture/mdx:ui
 subject //core/quality/testdata:docs_php_library_subject
 field docs_shard_count=1
 field docs_shards=tools/docs/php/fixture/_dx_docs/geometry.ir.pb
@@ -360,22 +360,22 @@ field dx_results=scala_shapes.ir.pb
 field label=//tools/docs/jvm/fixture:scala_shapes
 subject //core/quality/testdata:docs_svelte_library_subject
 field docs_shard_count=1
-field docs_shards=tools/docs/components/fixture/svelte/_dx_docs/ui_library.ir.pb
+field docs_shards=tools/docs/components/fixture/svelte/_dx_docs/ui.ir.pb
 field dx_docs_sites=(none)
-field dx_results=ui_library.ir.pb
-field label=//tools/docs/components/fixture/svelte:ui_library
+field dx_results=ui.ir.pb
+field label=//tools/docs/components/fixture/svelte:ui
 subject //core/quality/testdata:docs_typescript_library_subject
 field docs_shard_count=1
-field docs_shards=tools/docs/typescript/fixture/_dx_docs/geometry_library.ir.pb
+field docs_shards=tools/docs/typescript/fixture/_dx_docs/geometry.ir.pb
 field dx_docs_sites=(none)
-field dx_results=geometry_library.ir.pb
-field label=//tools/docs/typescript/fixture:geometry_library
+field dx_results=geometry.ir.pb
+field label=//tools/docs/typescript/fixture:geometry
 subject //core/quality/testdata:docs_vue_library_subject
 field docs_shard_count=1
-field docs_shards=tools/docs/components/fixture/vue/_dx_docs/ui_library.ir.pb
+field docs_shards=tools/docs/components/fixture/vue/_dx_docs/ui.ir.pb
 field dx_docs_sites=(none)
-field dx_results=ui_library.ir.pb
-field label=//tools/docs/components/fixture/vue:ui_library"""
+field dx_results=ui.ir.pb
+field label=//tools/docs/components/fixture/vue:ui"""
 
 def real_docs_tests(name, subjects):
     starlark_test(

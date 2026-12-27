@@ -15,7 +15,7 @@ elixir_driver(
 
 module_srcs(
     name = "module_srcs",
-    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+    srcs = ["BUILD.bazel"],
 )
 
 elixir_library(
@@ -27,6 +27,5 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
-        "defs.bzl",
     ],
 )

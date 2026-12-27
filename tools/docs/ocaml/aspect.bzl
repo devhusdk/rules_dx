@@ -2,12 +2,12 @@
 
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//ocaml/private:providers.bzl", _OCamlCmtInfo = "OCamlCmtInfo")
-load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
-load("//tools/docs/ocaml:defs.bzl", "ODOC_CONFIG", "ocaml_odoc_available", "ocaml_shard_action", "ocaml_typed_trees")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_package", "docs_rule", "docs_shard_groups")
+load("//tools/docs/ocaml:shard.bzl", "ODOC_CONFIG", "ocaml_odoc_available", "ocaml_shard_action", "ocaml_typed_trees")
 
 visibility(["//core/quality/testdata", "//ocaml/private"])
 
-OCAML_DOCS_ATTRS = DOCS_ATTRS
+OCAML_DOCS_ATTRS = DOCS_ATTRS | {"docs_config": attr.string(doc = "Configuration identity recorded on every symbol of the API reference; defaults to the odoc version.")}
 
 def _ocaml_docs_shard(target, ctx):
     if _OCamlCmtInfo not in target or DocsShardInfo in target:
@@ -19,10 +19,11 @@ def _ocaml_docs_shard(target, ctx):
     trees = ocaml_typed_trees(target[_OCamlCmtInfo])
     if not trees:
         return None
-    return ocaml_shard_action(ctx, trees, docs_package(ctx), ODOC_CONFIG, "_dx_docs/" + ctx.label.name, ctx.executable._odoc, ctx.executable._ocaml_extract).shard
+    return ocaml_shard_action(ctx, trees, docs_package(ctx), docs_option(ctx, "config", ODOC_CONFIG), "_dx_docs/" + ctx.label.name, ctx.executable._odoc, ctx.executable._ocaml_extract)
 
 def _real_ocaml_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(ctx, _ocaml_docs_shard(target, ctx))
+    action = _ocaml_docs_shard(target, ctx)
+    return docs_shard_groups(ctx, action.shard, groups = action.groups) if action else []
 
 real_ocaml_docs_aspect = aspect(
     implementation = _real_ocaml_docs_aspect_impl,

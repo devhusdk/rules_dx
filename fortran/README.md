@@ -116,16 +116,16 @@ name is already used. Rename your target, or turn that check off with its tag.
 no setup. FORD parses the public modules, types and procedures on the pinned
 Python toolchain. Nothing is compiled and no host tool runs.
 
-To build the shard yourself, declare one:
+Build the API reference of one library:
 
-```python
-load("@rules_dx//fortran:defs.bzl", "fortran_docs")
-
-fortran_docs(
-    name = "units_docs",
-    library = ":units",
-)
+```sh
+bazel build :units.docs
 ```
+
+Set this option on the `fortran_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
 
 ## Toolchain
 

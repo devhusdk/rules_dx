@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ -z ${RUNFILES_DIR:-}${RUNFILES_MANIFEST_FILE:-} && -d $0.runfiles ]]; then
+  RUNFILES_DIR="$(cd "$0.runfiles" && pwd)"
+  export RUNFILES_DIR
+fi
 set +e
 f=bazel_tools/tools/bash/runfiles/runfiles.bash
 manifest_entry="$(grep -sm1 "^${f} " "${RUNFILES_MANIFEST_FILE:-/dev/null}" || true)"

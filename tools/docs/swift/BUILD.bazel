@@ -9,8 +9,8 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 rust_test(
     name = "shard_test",
     srcs = ["shard_test.rs"],
-    data = ["//tools/docs/swift/fixture:shapes_docs"],
-    env = {"DX_FIXTURE_SHARD": "$(rootpath //tools/docs/swift/fixture:shapes_docs)"},
+    data = ["//tools/docs/swift/fixture:shapes.docs"],
+    env = {"DX_FIXTURE_SHARD": "$(rootpath //tools/docs/swift/fixture:shapes.docs)"},
     target_compatible_with = only_on([
         "@platforms//os:linux",
         "@platforms//os:macos",
@@ -34,7 +34,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "aspect.bzl",
-        "defs.bzl",
+        "shard.bzl",
     ],
 )
 

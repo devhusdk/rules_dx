@@ -147,7 +147,7 @@ dx_conformance_suite(
         ],
         "rule": typescript_rebuilt_identical_test,
         "targets": [
-            "//tools/docs/typescript/fixture:geometry_docs",
+            "//tools/docs/typescript/fixture:geometry.docs",
             "//typescript/tests/fixtures/declarations:main_bin",
             "//typescript/tests/fixtures/declarations:shapes",
             "//typescript/tests/fixtures/proto:event_proto_ts",

@@ -43,7 +43,7 @@ impl fmt::Display for ExecError {
 type Texts = BTreeMap<String, String>;
 
 struct Engine<'plan> {
-    context: Texts,
+    context: BTreeMap<String, Vec<u8>>,
     exec_root: PathBuf,
     host: Option<&'plan dyn Host>,
     os: Os,
@@ -865,8 +865,8 @@ impl Engine<'_> {
     }
 
     fn stage_context(&self, scratch: &Scratch, tool: &str) -> Result<(), ExecError> {
-        for (path, text) in &self.context {
-            let _staged = Self::write(scratch, tool, path, text.as_bytes())?;
+        for (path, bytes) in &self.context {
+            let _staged = Self::write(scratch, tool, path, bytes)?;
         }
         Ok(())
     }
@@ -1139,16 +1139,29 @@ fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {
     Ok(out)
 }
 
-fn read_texts(mappings: &BTreeMap<String, String>, role: &str) -> Result<Texts, ExecError> {
-    let mut texts = Texts::new();
-    for (rel, exec) in mappings {
-        let bytes =
-            fs::read(exec).map_err(|err| ExecError(format!("cannot read {role}{rel:?}: {err}")))?;
-        let text = String::from_utf8(bytes)
-            .map_err(|err| ExecError(format!("{role}{rel:?} is not UTF-8: {err}")))?;
-        let _unused = texts.insert(rel.clone(), text);
-    }
-    Ok(texts)
+fn read_files(
+    mappings: &BTreeMap<String, String>,
+    role: &str,
+) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
+    mappings
+        .iter()
+        .map(|(rel, exec)| {
+            let bytes = fs::read(exec)
+                .map_err(|err| ExecError(format!("cannot read {role}{rel:?}: {err}")))?;
+            Ok((rel.clone(), bytes))
+        })
+        .collect()
+}
+
+fn read_texts(mappings: &BTreeMap<String, String>) -> Result<Texts, ExecError> {
+    read_files(mappings, "")?
+        .into_iter()
+        .map(|(rel, bytes)| {
+            let text = String::from_utf8(bytes)
+                .map_err(|err| ExecError(format!("{rel:?} is not UTF-8: {err}")))?;
+            Ok((rel, text))
+        })
+        .collect()
 }
 
 #[inline]
@@ -1170,9 +1183,9 @@ pub(crate) fn execute_on(
     timeout: Duration,
     host: Option<&dyn Host>,
 ) -> Result<Capture, ExecError> {
-    let initial = read_texts(&plan.sources, "")?;
+    let initial = read_texts(&plan.sources)?;
     let engine = Engine {
-        context: read_texts(&plan.context, "context ")?,
+        context: read_files(&plan.context, "context ")?,
         exec_root: exec_root.to_path_buf(),
         host,
         os,

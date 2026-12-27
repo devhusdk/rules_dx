@@ -165,6 +165,9 @@ dx.tools(language = "csharp", format = ["-csharpier"])
 The [config reference](../docs/cli/commands/config.md#dxtools) covers
 `dx.tools`.
 
+`csharpier` reads your `.csharpierrc` when it is in the root of the workspace.
+See [Configs of csharpier, latexindent and prettier](../docs/cli/commands/config.md#configs-of-csharpier-latexindent-and-prettier).
+
 `roslyn` analyzes every framework in a `target_frameworks` list, for the host
 runtime only. A finding that only some frameworks report ends with those
 frameworks, such as `[net8.0]`. When `target_frameworks` is a `select()`,

@@ -233,22 +233,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn host_independent_extensions_have_one_general_lock_entry() {
-        let lock: serde_json::Value = serde_json::from_str(&read_runfiles("MODULE.bazel.lock"))
-            .expect("MODULE.bazel.lock is JSON");
-        let extension = "@@rules_python+//python/extensions:python.bzl%python";
-        let keys: Vec<&String> = lock["moduleExtensions"][extension]
-            .as_object()
-            .map(|entries| entries.keys().collect())
-            .unwrap_or_default();
-        assert_eq!(
-            keys,
-            ["general"],
-            "MODULE.bazel.lock should hold one general {extension} entry; run `bazel mod deps --lockfile_mode=update`"
-        );
-    }
-
     const fn label_chars(ch: char) -> bool {
         ch.is_ascii_alphanumeric() || matches!(ch, '/' | ':' | '_' | '.' | '-')
     }

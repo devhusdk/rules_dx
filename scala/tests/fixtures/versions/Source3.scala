@@ -1,6 +1,6 @@
 package versions
 
-import scala.collection.immutable.{Vector as Row}
+import scala.collection.immutable.Vector as Row
 
 object Numbers {
   val Most: Int = 1_000_000

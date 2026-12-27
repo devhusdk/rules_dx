@@ -40,11 +40,7 @@ package(
         name = "syntax" + version_suffix(version),
         srcs = ["Scala3.scala"],
         scala_version = version,
-        tags = [
-            "issue-20551",
-            "manual",
-            "no-lint",
-        ],
+        tags = ["manual"],
     )
     for version in SCALA_RELEASES
     if version.startswith("3.")
@@ -55,11 +51,7 @@ scala_library(
     srcs = ["Source3.scala"],
     scala_version = "2.13.18",
     scalacopts = ["-Xsource:3"],
-    tags = [
-        "issue-20551",
-        "manual",
-        "no-lint",
-    ],
+    tags = ["manual"],
 )
 
 [
@@ -81,11 +73,7 @@ scala_library(
     srcs = ["Scala3.scala"],
     aspect_hints = [":braces_config"],
     scala_version = [version for version in SCALA_RELEASES if version.startswith("3.")][-1],
-    tags = [
-        "issue-20551",
-        "manual",
-        "no-lint",
-    ],
+    tags = ["manual"],
 )
 
 [

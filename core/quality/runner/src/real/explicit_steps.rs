@@ -1041,6 +1041,7 @@ fn scalafix_steps(
     made.extracts = scalafix_extracts(input.staged, input.scratch_root, root)?;
     let jars: Vec<&Path> = found.classpath.iter().map(PathBuf::as_path).collect();
     let context = commands::ScalafixContext {
+        args: &input.tool.args,
         config: required(TOOL, input)?,
         sourceroot: input.scratch_root,
         classpath: &jars,

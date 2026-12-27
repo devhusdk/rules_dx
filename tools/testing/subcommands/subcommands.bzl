@@ -32,6 +32,8 @@ _STDERR = {
     "lua_import": "--lua is missing",
     "npm_packer": "usage: npm_pack",
     "oapi_codegen": "usage: dx oapi_codegen",
+    "ocaml_import": "--dune is missing",
+    "ocaml_lock": "--opam is missing",
     "perl_import": "--perl is missing",
     "php_lock": "--php-version is missing",
     "python_import": "--driver is missing",

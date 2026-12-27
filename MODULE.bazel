@@ -3193,7 +3193,6 @@ opam_dev.lock(
 opam_dev.annotation(
     build_file = "//ocaml/tests/fixtures/ocaml_app:astring.BUILD.bazel",
     package = "astring",
-    strip_prefix = "astring-0.8.5",
 )
 opam_dev.lock(
     name = "ocaml_fuzz",

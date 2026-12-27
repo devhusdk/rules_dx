@@ -1,6 +1,6 @@
 use super::folders::folders_with;
 use super::lookup::{hub_of, lock_of, manifest_of, state_of};
-use super::paths::{in_dir, root_match};
+use super::paths::{in_dir, root_match, root_matches};
 use super::resolvers::sets_refused;
 use super::{MODULE_FILE, RESOLVER_LOCKS};
 use crate::AdoptError;
@@ -141,18 +141,22 @@ fn unlocked_at_root(root: &Path) -> Result<Vec<&'static str>, AdoptError> {
         out.push(manifest_of("npm")?);
     }
     for ecosystem in RESOLVER_LOCKS {
-        let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
-            Ok(Some(manifest)) => match ecosystem {
+        let needs_lock = match root_matches(root, manifest_of(ecosystem)?) {
+            Ok(manifests) if manifests.is_empty() => false,
+            Ok(manifests) => match ecosystem {
                 "cabal" => !binds_extension(root, ecosystem)?,
                 "hex" => wants_hex_lock(root)?,
-                "fpm" | "powershell" | "zig" => {
-                    may_declare_dependency(ecosystem, &root.join(manifest))
+                "fpm" | "opam" | "powershell" | "zig" => {
+                    manifests
+                        .iter()
+                        .any(|manifest| may_declare_dependency(ecosystem, &root.join(manifest)))
                         && !binds_extension(root, ecosystem)?
                 }
-                "pub" => pubspec_declares_dependency(&root.join(manifest)),
+                "pub" => manifests
+                    .iter()
+                    .any(|manifest| pubspec_declares_dependency(&root.join(manifest))),
                 _ => true,
             },
-            Ok(None) => false,
             Err(_) => true,
         };
         if needs_lock && matches!(root_match(root, lock_of(ecosystem)?), Ok(None)) {

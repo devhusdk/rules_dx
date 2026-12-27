@@ -27,11 +27,8 @@ def _declare_packages(mctx, tag, annotations):
     builds = {}
     for package in lock["packages"]:
         annotation = pick_annotation(package["name"], annotations)
-        if annotation and annotation.strip_prefix:
-            for archive in package["archives"]:
-                archive["strip_prefix"] = annotation.strip_prefix
         builds[package["name"]] = _package_build(mctx, tag, package, annotation)
-    lock_repo(name = tag.name, lock = json.encode(lock), builds = builds)
+    lock_repo(name = tag.name, lock = json.encode(lock), builds = builds, strip_components = 1)
 
 def _ocaml_impl(mctx):
     for name, cell in sorted(OCAML_CELLS.items()):
@@ -77,7 +74,6 @@ opam = module_extension(
                 "build_file": attr.label(allow_single_file = True, doc = "BUILD file placed in the package repository, for a package not built with dune. `{hub}` in it becomes the name of the hub the package is declared for."),
                 "library": attr.string(doc = "The dune library name when it differs from the package name with - and . as _."),
                 "package": attr.string(mandatory = True, doc = "Opam package name."),
-                "strip_prefix": attr.string(doc = "Archive directory prefix to strip."),
             },
         ),
         "lock": lock_tag,

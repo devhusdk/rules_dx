@@ -20,7 +20,7 @@ use dx_output::{
 };
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
-use dx_process::Runner;
+use dx_process::{Runner, redact_url_credentials};
 use dx_process_core::owned_dir::OwnedDir;
 use dx_update::backend;
 use serde_json::Value;
@@ -209,7 +209,11 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
             continue;
         };
         let manifest = if hub.manifest.contains('*') {
-            there.first().map_or_else(|| base(first), String::as_str)
+            there
+                .first()
+                .map(String::as_str)
+                .or_else(|| Some(base(first)).filter(|name| name_matches(&hub.manifest, name)))
+                .unwrap_or(&hub.manifest)
         } else {
             &hub.manifest
         };
@@ -280,11 +284,15 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32
 
 impl Done {
     fn keep(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
-        if !imported.manifest.is_empty() {
+        if !(imported.manifest.is_empty() && imported.extra.is_empty()) {
             self.place(root, found, imported)?;
         }
-        self.notes
-            .extend(imported.unmoved.iter().map(ToString::to_string));
+        self.notes.extend(
+            imported
+                .unmoved
+                .iter()
+                .map(|note| redact_url_credentials(&note.to_string())),
+        );
         Ok(())
     }
 
@@ -315,9 +323,10 @@ impl Done {
             let rel = format!("{folder}{name}");
             (rel, text)
         });
-        for (rel, text) in
-            extras.chain((!is_same).then(|| (manifest.to_owned(), &imported.manifest)))
-        {
+        for (rel, text) in extras.chain(
+            (!is_same && !imported.manifest.is_empty())
+                .then(|| (manifest.to_owned(), &imported.manifest)),
+        ) {
             let path = root.join(&rel);
             if path.exists() {
                 self.notes.push(format!(
@@ -485,6 +494,7 @@ mod tests {
     #[derive(Clone, Copy, Default)]
     struct Adapter {
         empty: bool,
+        extra_only: bool,
         fails: &'static str,
     }
 
@@ -517,8 +527,11 @@ mod tests {
                 .filter_map(|(flag, value)| (flag == "--file").then_some(value.as_str()))
                 .collect();
             Imported {
-                extra: [("notes.txt".to_owned(), "extra\n".to_owned())].into(),
-                manifest: if self.empty {
+                extra: (!self.empty)
+                    .then(|| ("notes.txt".to_owned(), "extra\n".to_owned()))
+                    .into_iter()
+                    .collect(),
+                manifest: if self.empty || self.extra_only {
                     String::new()
                 } else {
                     files.join("\n")
@@ -527,7 +540,7 @@ mod tests {
                     file: files[0].to_owned(),
                     line: Some(4),
                     next: "write it by hand".to_owned(),
-                    what: "a plugin".to_owned(),
+                    what: "a plugin from https://me:token@example.invalid/x".to_owned(),
                 }],
             }
             .write(Path::new(&argv[at + 1]))
@@ -663,7 +676,7 @@ mod tests {
         );
         assert_eq!(
             err,
-            "dx: lib/one.old:4: a plugin; write it by hand\ndx: two.new:4: a plugin; write it by hand\n"
+            "dx: lib/one.old:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\ndx: two.new:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
         );
         for (rel, text) in [
             ("deps/one.toml", "lib/one.old\none.old"),
@@ -794,8 +807,30 @@ mod tests {
         };
         let (code, out, err) = import_as(adapter, root, &["init", "--apply"], &pyprojects());
         assert_eq!((code, out.as_str()), (0i32, ""));
-        assert_eq!(err, "dx: pyproject.toml:4: a plugin; write it by hand\n");
+        assert_eq!(
+            err,
+            "dx: pyproject.toml:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
+        );
         assert!(root.join("pyproject.toml").exists());
+    }
+
+    #[test]
+    fn an_adapter_can_name_the_manifests_itself() {
+        let dir = tempdir("dx-import-named-");
+        let root = dir.path();
+        write(root, "dune-project", "old\n").unwrap();
+        let hubs = [hub("*.opam", &["dune-project"], "//ocaml:import")];
+        assert_eq!(
+            planned(root, "", &hubs).unwrap(),
+            ["would import dune-project into *.opam"]
+        );
+        let adapter = Adapter {
+            extra_only: true,
+            ..Adapter::default()
+        };
+        let (code, out, _) = import_as(adapter, root, &["init", "--apply"], &hubs);
+        assert_eq!((code, out.as_str()), (0i32, "wrote notes.txt\n"));
+        assert!(!root.join("*.opam").exists());
     }
 
     #[test]

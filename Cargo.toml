@@ -185,6 +185,7 @@ members = [
   "csharp/private/tools/import",
   "csharp/private/tools/lock",
   "tools/docs/ocaml/extract",
+  "ocaml/private/tools/import",
   "ocaml/private/tools/lock",
   "api_spec/private/codegen",
   "tools/docs/perl/extract",

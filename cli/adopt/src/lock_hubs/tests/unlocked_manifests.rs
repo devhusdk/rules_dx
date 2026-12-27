@@ -210,6 +210,11 @@ fn a_manifest_of_a_resolver_language_is_unlocked_while_it_declares_a_package() {
             "name = \"app\"\n[dependencies]\nstdlib = \"*\"\n",
             "name = \"app\"\n",
         ),
+        (
+            "opam",
+            "depends: [ \"ocaml\" \"fmt\" ]\n",
+            "depends: [ \"ocaml\" \"dune\" {>= \"3.0\"} ]\n",
+        ),
         ("powershell", "@{\n  Pester = '5.7.1'\n}\n", "@{\n}\n"),
         (
             "zig",
@@ -217,11 +222,14 @@ fn a_manifest_of_a_resolver_language_is_unlocked_while_it_declares_a_package() {
             ".{ .name = .app, .dependencies = .{} }\n",
         ),
     ] {
-        let manifest = manifest_of(ecosystem).expect("hub");
+        let pattern = manifest_of(ecosystem).expect("hub");
+        let named = |name: &str| pattern.replace('*', name);
+        let (manifest, other) = (&named("app"), &named("a"));
         let lock = lock_of(ecosystem).expect("hub");
         let nested = format!("{MODULE}{}", lock_stanza(ecosystem, ecosystem, "nested"));
         for (files, wanted) in [
-            (vec![(manifest, packages)], vec![manifest]),
+            (vec![(manifest.as_str(), packages)], vec![pattern]),
+            (vec![(other, none), (manifest, packages)], vec![pattern]),
             (vec![(manifest, none)], vec![]),
             (vec![(manifest, packages), (lock, "")], vec![]),
             (

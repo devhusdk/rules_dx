@@ -13,7 +13,7 @@ This page fixes how `dx init` moves the packages of an existing project into the
 - `dx init` finds the old formats of every registered adapter. It skips an ecosystem whose manifest exists at the root, unless that file is a code manifest or holds only the settings of tools. An ecosystem whose adapter imports locks is skipped when its dx lock exists there instead.
 - A manifest with only settings goes to the adapter as a base. The adapter keeps its text and adds the packages.
 - With `together`, a plain manifest below the root owns its folder and everything below. The adapter gets no file from there.
-- An adapter that finds no package returns an empty manifest, and dx writes nothing.
+- An adapter that finds no package returns an empty manifest and no `extra`, and dx writes nothing.
 - Without `--apply` it names each file it would import and the manifest it would write. It starts no adapter.
 - With `--apply` it writes its own files and the patches a tool needs to build, runs the adapters, writes the manifests, and then runs `dx generate --apply`, which makes the locks.
 - An adapter reads all projects of the repository in one run, so they share one manifest.
@@ -36,6 +36,7 @@ This page fixes how `dx init` moves the packages of an existing project into the
 - dx runs `bazel run <tool> -- --root <workspace> --out <file> --file <path>...`, with one `--file` for each old file, sorted, relative to the workspace.
 - The adapter writes one JSON object to the `--out` file: `manifest`, the full text of the new file, and `unmoved`, a sorted list of `file`, optional `line`, `what` and `next`. It writes nothing in the workspace.
 - `extra`, an optional map from name to text, holds further files that belong to the manifest, such as a lock with the old versions. dx writes them beside the manifest and never over an existing file.
+- When the manifest is a pattern such as `*.opam` and the old format has no such name, the adapter names each manifest: it puts them in `extra` and leaves `manifest` empty.
 - The crate `dx_import` holds the flags, the output and the errors. An adapter is one function from the found files to that result.
 - Every adapter runs with stdin closed. dx shows its log only when the adapter fails.
 

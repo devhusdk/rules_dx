@@ -24,7 +24,7 @@ const MODULE_FILE: &str = "MODULE.bazel";
 
 pub const PNPM_SETTINGS: &str = "---\npackages:\n  - .\nallowBuilds: {}\n";
 
-pub const RESOLVER_LOCKS: [&str; 10] = [
+pub const RESOLVER_LOCKS: [&str; 11] = [
     "cabal",
     "composer",
     "dub",
@@ -32,6 +32,7 @@ pub const RESOLVER_LOCKS: [&str; 10] = [
     "hex",
     "luarocks",
     "maven",
+    "opam",
     "powershell",
     "pub",
     "zig",

@@ -51,6 +51,12 @@ mod tests {
         }
     }
 
+    impl Download for Counting {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            Ok(url.as_bytes().to_vec())
+        }
+    }
+
     impl Fetch for Counting {
         fn sha256(&self, url: &str) -> Result<String, Error> {
             {
@@ -339,6 +345,38 @@ mod tests {
     }
 
     #[test]
+    fn a_download_counts_only_with_the_sha512_of_its_package() {
+        let mirror = "https://example.com/mirror";
+        let filled = |urls: &[&str]| {
+            let mut wanted = package("a", mirror);
+            wanted.archives = vec![Archive {
+                sha512: dx_digest::sha512_hex(mirror.as_bytes()),
+                urls: strings(urls),
+                ..Archive::default()
+            }];
+            let mut lock = lock_of(vec![wanted]);
+            fill_all_digests(&mut lock, None, &Counting::default())
+                .map(|()| lock.packages.swap_remove(0).archives.swap_remove(0))
+        };
+        let urls = ["https://example.com/busy", mirror];
+        assert_eq!(
+            filled(&urls),
+            Ok(Archive {
+                sha256: dx_digest::sha256_hex(mirror.as_bytes()),
+                urls: strings(&urls),
+                ..Archive::default()
+            })
+        );
+        assert_eq!(
+            filled(&urls[..1]).map_err(|error| error.to_string()),
+            Err(
+                "package a 1.0.0 has no archive to read:\nhttps://example.com/busy: the download does not have the sha512 that the package names"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
     fn the_same_urls_in_two_packages_are_fetched_once() {
         let shared = "https://example.com/shared";
         let mut lock = lock_of(vec![package("a", shared), package("b", shared)]);
@@ -399,6 +437,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::error;
 use core::fmt;
 use core::iter::repeat_n;
+use core::mem;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::path::{Path, PathBuf};
 
@@ -521,7 +560,7 @@ pub trait Download {
     fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
-pub trait Fetch: Sync {
+pub trait Fetch: Download + Sync {
     fn sha256(&self, url: &str) -> Result<String, Error>;
 }
 
@@ -630,6 +669,7 @@ impl Inputs {
 
 struct Job {
     name: String,
+    sha512: String,
     urls: Vec<String>,
     version: String,
 }
@@ -739,6 +779,7 @@ fn queue_missing(
             .copied()
             .unwrap_or_default();
         for wanted in archives {
+            let sha512 = mem::take(&mut wanted.sha512);
             if !wanted.sha256.is_empty() {
                 continue;
             }
@@ -746,6 +787,7 @@ fn queue_missing(
                 Some(archive) => archive.sha256.clone_into(&mut wanted.sha256),
                 None if queued.insert(wanted.urls.clone()) => jobs.push(Job {
                     name: name.clone(),
+                    sha512,
                     urls: wanted.urls.clone(),
                     version: version.clone(),
                 }),
@@ -828,10 +870,24 @@ fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, 
     }
 }
 
+fn digest(fetch: &dyn Fetch, url: &str, sha512: &str) -> Result<String, Error> {
+    if sha512.is_empty() {
+        return fetch.sha256(url);
+    }
+    let body = fetch.bytes(url)?;
+    if dx_digest::sha512_hex(&body) == sha512 {
+        Ok(dx_digest::sha256_hex(&body))
+    } else {
+        Err(Error::new(
+            "the download does not have the sha512 that the package names",
+        ))
+    }
+}
+
 fn fetched(fetch: &dyn Fetch, job: &Job) -> Result<String, Error> {
     let mut failures = Vec::new();
     for url in &job.urls {
-        match fetch.sha256(url) {
+        match digest(fetch, url, &job.sha512) {
             Ok(digest) if dx_digest::is_sha256_hex(&digest) => return Ok(digest),
             Ok(digest) => failures.push(format!("{url}: got the digest {digest:?}")),
             Err(error) => failures.push(format!("{url}: {error}")),

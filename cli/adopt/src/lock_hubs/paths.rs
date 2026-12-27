@@ -150,14 +150,20 @@ pub(super) fn root_label(file: &str) -> String {
 }
 
 pub(crate) fn root_match(root: &Path, pattern: &str) -> io::Result<Option<String>> {
+    Ok(root_matches(root, pattern)?.into_iter().min())
+}
+
+pub(crate) fn root_matches(root: &Path, pattern: &str) -> io::Result<Vec<String>> {
     let Some(suffix) = pattern.strip_prefix('*') else {
         let found = if_exists(fs::metadata(root.join(pattern)))?;
         return Ok(found
             .is_some_and(|meta| meta.is_file())
-            .then(|| pattern.to_owned()));
+            .then(|| pattern.to_owned())
+            .into_iter()
+            .collect());
     };
     let Some(entries) = if_exists(fs::read_dir(root))? else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     let mut names = Vec::new();
     for listed in entries {
@@ -167,5 +173,5 @@ pub(crate) fn root_match(root: &Path, pattern: &str) -> io::Result<Option<String
             names.push(name);
         }
     }
-    Ok(names.into_iter().min())
+    Ok(names)
 }

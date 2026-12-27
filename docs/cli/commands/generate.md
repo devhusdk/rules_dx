@@ -204,14 +204,15 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `fpm.toml` | `fpm.lock.json` | `@fpm` |
 | `PSGallery.requirements.psd1` | `powershell.lock.json` | `@psgallery` |
 | `cabal.project` | `cabal.lock.json` | `@hackage` |
+| `*.opam` | `opam.lock.json` | `@opam` |
 | `go.mod` | `go.sum`, which `go mod tidy` writes | one repository per module |
 
 - `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A lock of npm, Yarn or Bun beside it stops that; [`dx init --apply`](init.md#npm-yarn-and-bun-locks) imports those.
 - A `pyproject.toml` that uses Poetry or PDM gets no lock. [`dx init --apply`](init.md#import) moves such a project to the standard form.
 - `hex.lock.json` is made from `mix.lock`. Without a `mix.lock`, run `mix deps.get` first. When `mix.lock` has an entry that is not from `hexpm`, such as a `:git` dependency, dx prints a note that names it, writes no lock and does not fail. When `MODULE.bazel` already uses the `hex` extension, for example for a lock in another directory, dx writes no lock at the root.
 - For any other manifest, such as `Gemfile`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
-- `build.zig.zon`, `fpm.toml` and `PSGallery.requirements.psd1` get a lock only when they list a package.
-- When `MODULE.bazel` already uses the extension of `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1` or `cabal.project`, for example for a lock in another directory, dx writes no lock at the root.
+- `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1` and `*.opam` files get a lock only when they list a package. The OCaml compiler and dune do not count as one.
+- When `MODULE.bazel` already uses the extension of `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1`, `cabal.project` or the `*.opam` files, for example for a lock in another directory, dx writes no lock at the root.
 - A `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
 - A `pyproject.toml` or `package.json` in another directory gets its first lock by the same rules, beside the manifest. A member of a uv or pnpm workspace gets none, because it uses the lock of the workspace. When dx can't read such a manifest, it prints why and goes on.
 - In another directory, `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.

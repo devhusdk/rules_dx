@@ -46,6 +46,8 @@ TOOLS = [
                 pattern = "(?i:noqa) *:",
                 reason = " *[A-Z]+[0-9]+\\b([ ,]+[A-Z]+[0-9]+\\b)*",
                 template = "# noqa: {rules} {reason}",
+                place = "line_end",
+                never = ["invalid-syntax"],
             ),
             ignore(
                 ["ruff: ignore", "ruff: disable", "ruff: file-ignore"],
@@ -129,6 +131,8 @@ TOOLS = [
                 pattern = "\\bty *: *ignore *\\[",
                 reason = "[^\\]]*\\]",
                 template = "# ty: ignore[{rules}] {reason}",
+                place = "line_end",
+                never = ["invalid-syntax"],
             ),
             ignore(
                 ["type: ignore[ty:"],

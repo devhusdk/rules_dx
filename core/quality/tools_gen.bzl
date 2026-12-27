@@ -261,3 +261,28 @@ def suppression_guard_gen(name, out):
         out = out,
         content = (_SUPPRESSION_HEADER + "".join(rows) + "];").splitlines() + [""],
     )
+
+_FORMS_HEADER = """// Generated from core/quality/tools.bzl.
+
+const ROWS: &[Row] = &[
+"""
+
+_PLACES = {"line_end": "Place::LineEnd"}
+
+def _form_row(tool, form):
+    fields = [
+        ("never", form.never),
+        ("place", _PLACES[form.place]),
+        ("template", _str(form.template)),
+        ("tool", _str(tool.id)),
+    ]
+    return "    Row {\n" + "".join([_field(name, value) for name, value in fields]) + "    },\n"
+
+def ignore_forms_gen(name, out):
+    """Declares the generated table of the ignores that dx check --accept-existing writes as a build output."""
+    rows = [_form_row(tool, form) for tool in TOOLS for form in tool.suppressions.ignores if form.place]
+    write_file(
+        name = name,
+        out = out,
+        content = (_FORMS_HEADER + "".join(rows) + "];").splitlines() + [""],
+    )

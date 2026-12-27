@@ -1,0 +1,62 @@
+load("@dx_crates//dx_ignore_insert:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//core/quality:tools_gen.bzl", "ignore_forms_gen")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+ignore_forms_gen(
+    name = "ignore_forms_gen",
+    out = "src/ignore_forms_gen.rs",
+)
+
+rust_library(
+    name = "dx_ignore_insert",
+    srcs = [
+        "src/form.rs",
+        "src/lib.rs",
+        "src/python.rs",
+        "src/table.rs",
+    ],
+    compile_data = [":ignore_forms_gen"],
+    rustc_env = {
+        "DX_IGNORE_FORMS_GEN": "$(execpath :ignore_forms_gen)",
+    },
+    deps = all_crate_deps(normal = True),
+)
+
+rust_test(
+    name = "dx_ignore_insert_test",
+    size = "small",
+    srcs = [
+        "src/form.rs",
+        "src/lib.rs",
+        "src/python.rs",
+        "src/table.rs",
+        "src/tests.rs",
+    ],
+    compile_data = [":ignore_forms_gen"],
+    coverage_lib = ":dx_ignore_insert",
+    crate_name = "dx_ignore_insert",
+    rustc_env = {
+        "DX_IGNORE_FORMS_GEN": "$(execpath :ignore_forms_gen)",
+    },
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

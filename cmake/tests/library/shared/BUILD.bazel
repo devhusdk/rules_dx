@@ -3,8 +3,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cmake:defs.bzl", "cmake_library")
 load("//core:platform_key.bzl", "on_os", "on_windows")
 
-# gazelle:resolve cc cmake_greet.h :greet
-
 cmake_library(
     name = "greet",
     lib_source = "//cmake/tests/library:sources",

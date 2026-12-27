@@ -1263,6 +1263,7 @@ type ResolveSpec struct {
 	NearestLocked       func(name string) []label.Label
 	MacroKinds          []string
 	UnnamedKinds        []string
+	ForeignKinds        []string
 	MacroUses           func(library label.Label, deps []label.Label) MacroUse
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
@@ -1453,6 +1454,10 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			return slices.Contains(locked, dep) || spec.StdLibKind != nil && spec.StdLibKind(name, graph.kinds[dep])
 		})
 	}
+	foreign := func(dep label.Label) bool { return slices.Contains(spec.ForeignKinds, graph.kinds[dep]) }
+	keepForeign := func(name string) bool {
+		return keepWritten(func(dep label.Label) bool { return foreign(dep) && graph.builtFrom(dep, name) })
+	}
 	for _, ref := range refs {
 		name := ref.Root
 		outside, relative := true, false
@@ -1501,6 +1506,9 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				continue
 			}
 			matches, peers = own.first, own.peers
+			if !slices.Contains(matchedLabels(matches), from) && keepForeign(name) {
+				continue
+			}
 		}
 		if len(matches) == 0 && asset {
 			placed = false
@@ -1588,7 +1596,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		if optional(ref) {
 			continue
 		}
-		failures = append(failures, failedImport{name: name, hint: hint})
+		failures = append(failures, failedImport{name: name, hint: hint, unread: !ref.Relative})
 	}
 	for _, scope := range spec.Unqualified {
 		for _, name := range scope.Names {
@@ -1614,7 +1622,12 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			return len(chosen) > 0
 		})
 	}
-	needed := func(dep label.Label) bool { return deps[dep.Rel(from.Repo, from.Pkg).String()] }
+	needed := func(dep label.Label) bool {
+		if dep.Repo == "" {
+			dep.Repo = from.Repo
+		}
+		return deps[dep.Rel(from.Repo, from.Pkg).String()]
+	}
 	var providers []label.Label
 	for _, imp := range ambiguous {
 		chosen, found := settleAmbiguous(r, spec, from, imp.matches, needed)
@@ -1647,6 +1660,12 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		providers = append(providers, chosen...)
 	}
+	if kept := spec.unreadDeps(r, from, foreign, needed); len(kept) > 0 {
+		for _, dep := range kept {
+			deps[dep] = true
+		}
+		failures = slices.DeleteFunc(failures, func(failure failedImport) bool { return failure.unread })
+	}
 	for _, failure := range failures {
 		failed[failure.name] = true
 	}
@@ -1670,6 +1689,16 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		addExternal(dep)
 	}
 	return importedDeps{deps: UnionLabels(from, slices.Sorted(maps.Keys(deps))), locked: locked, placed: placed}
+}
+
+// Why: no lock says which files a dep of another repository or of another build system provides, so a written one that no import accounts for stays and is taken for the import that is missing.
+func (spec ResolveSpec) unreadDeps(r *rule.Rule, from label.Label, foreign, needed func(label.Label) bool) []string {
+	if len(spec.ForeignKinds) == 0 {
+		return nil
+	}
+	written := maps.Clone(dependedIn(r, spec.Attr))
+	maps.DeleteFunc(written, func(dep label.Label, _ string) bool { return needed(dep) || dep.Repo == "" && !foreign(dep) })
+	return slices.Collect(maps.Values(written))
 }
 
 func dependedLabels(r *rule.Rule, attr string, from label.Label) []label.Label {

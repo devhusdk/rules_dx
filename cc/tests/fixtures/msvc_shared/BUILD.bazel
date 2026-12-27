@@ -111,7 +111,10 @@ cc_binary(
     name = "crt_mix",
     srcs = ["crt_mix.cc"],
     target_compatible_with = _MSVC_ONLY,
-    deps = [":static_crt_greet"],
+    deps = [
+        ":greet_api",
+        ":static_crt_greet",
+    ],
 )
 
 cc_msvc_action_tests(

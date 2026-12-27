@@ -33,6 +33,7 @@ type failedImport struct {
 	name      string
 	hint      string
 	providers string
+	unread    bool
 }
 
 func explained(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, name string, failed map[string]bool) bool {

@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_test")
+
+scala_test(
+    name = "cart_spec",
+    srcs = ["CartSpec.scala"],
+    runtime_deps = ["//src/test/resources:resource_files"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -184,8 +184,15 @@ pub(super) fn tool_config(tool: &str) -> Result<&'static ToolConfig, DxError> {
         .iter()
         .find(|config| config.id == tool && dx_generate::base_path(config).is_some())
         .ok_or_else(|| {
+            let flag = if TOOL_CONFIGS.iter().any(|config| config.id == tool) {
+                format!(
+                    "; set `--@rules_dx//config:config_{tool}` to a `dx_tool_config` target instead"
+                )
+            } else {
+                String::new()
+            };
             DxError::usage(format!(
-                "unknown tool {tool:?}: it has no dx-owned base to override"
+                "unknown tool {tool:?}: it has no dx-owned base to override{flag}"
             ))
         })
 }
@@ -408,6 +415,15 @@ mod tests {
         let mut err = Vec::new();
         let code = execute_adoption(&invocation(words), env(scratch, &mut Vec::new(), &mut err));
         (code, String::from_utf8(err).expect("utf8"))
+    }
+
+    #[test]
+    fn a_tool_without_a_base_names_its_config_flag_and_a_typo_does_not() {
+        let said = |tool: &str| tool_config(tool).err().map(|error| error.to_string());
+        let known = said("pmd").unwrap_or_default();
+        assert!(known.contains("config:config_pmd"), "{known}");
+        let typo = said("pmdd").unwrap_or_default();
+        assert!(!typo.contains("config_"), "{typo}");
     }
 
     #[test]

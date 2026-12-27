@@ -53,7 +53,7 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    libraryKind,
 		DefsPackage:    "scala:defs.bzl",
-		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
+		UnresolvedHint: "add a local library, a Maven artifact with dx add maven:<group>:<artifact> <version>, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           common.TwirlExts,
 		MixedPackages:  true,
 		Parse:          Parse,

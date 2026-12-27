@@ -1,5 +1,6 @@
 use super::guard::{FileGuard, Rollback, package_manifests};
 use super::step;
+use alloc::collections::BTreeSet;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
@@ -69,7 +70,6 @@ impl EditVerb {
 }
 
 pub(crate) struct ModulePin {
-    pub directory: PathBuf,
     pub module: String,
     pub version: String,
 }
@@ -78,18 +78,26 @@ impl ModulePin {
     pub(crate) fn of(target: &DepTarget, version: &str) -> Option<Self> {
         let is_bazel = target.is_configured_bazel()
             || (target.configured.is_none() && target.set == UpdateSet::Bazel);
-        let manifest = Path::new(target.target_manifest());
-        let name = manifest.file_name()?.to_str()?;
-        (is_bazel && name.ends_with(MODULE_BAZEL)).then(|| Self {
-            directory: manifest
-                .parent()
-                .filter(|_| name == MODULE_BAZEL)
-                .unwrap_or_else(|| Path::new(""))
-                .to_owned(),
+        is_bazel.then(|| Self {
             module: target.package.clone(),
             version: version.to_owned(),
         })
     }
+}
+
+fn module_roots(workspace: &Path, planned: &[(String, String)]) -> BTreeSet<PathBuf> {
+    planned
+        .iter()
+        .map(|(manifest, _)| Path::new(manifest))
+        .filter(|manifest| manifest.to_string_lossy().ends_with(MODULE_BAZEL))
+        .filter_map(|manifest| {
+            manifest
+                .ancestors()
+                .skip(1)
+                .find(|folder| workspace.join(folder).join(MODULE_BAZEL).is_file())
+                .map(Path::to_owned)
+        })
+        .collect()
 }
 
 pub(crate) struct DepEdit<'input> {
@@ -434,14 +442,21 @@ pub(crate) fn write_and_refresh(
     } else {
         None
     };
-    let module_guard = edit.pin.as_ref().map(|pin| {
-        let lock = pin.directory.join(MODULE_BAZEL_LOCK);
-        let manifests = planned.iter().map(|(manifest, _)| manifest.as_str());
-        FileGuard::take(
-            workspace,
-            manifests.chain([lock.to_string_lossy().as_ref()]),
-        )
-    });
+    let checked = edit
+        .pin
+        .as_ref()
+        .filter(|_| !invocation.offline)
+        .map(|pin| {
+            let roots = module_roots(workspace, planned);
+            let locks: Vec<String> = roots
+                .iter()
+                .map(|root| root.join(MODULE_BAZEL_LOCK).to_string_lossy().into_owned())
+                .collect();
+            let manifests = planned.iter().map(|(manifest, _)| manifest.as_str());
+            let guard =
+                FileGuard::take(workspace, manifests.chain(locks.iter().map(String::as_str)));
+            (pin, roots, guard)
+        });
     if let Err((failed, error)) = dx_atomic_fs::write_atomic_all(&batch) {
         let manifest = targets
             .iter()
@@ -449,10 +464,18 @@ pub(crate) fn write_and_refresh(
             .map(|&(_, _, name)| name.as_str());
         return write_failure(invocation, out, err, edit, manifest, &error);
     }
-    if let (Some(pin), Some(guard)) = (&edit.pin, module_guard)
-        && let Err(problem) = graph_takes(pin, &invocation.bazel_head(), query_runner, workspace)
+    if let Some((pin, roots, guard)) = checked
+        && let Err(problem) = roots.iter().try_for_each(|root| {
+            graph_takes(
+                pin,
+                &invocation.bazel_head(),
+                query_runner,
+                &workspace.join(root),
+            )
+        })
     {
-        let failure = with_rollback(DxError::failure(problem), &guard.restore(workspace));
+        let rollback = guard.restore_written(workspace, planned);
+        let failure = with_rollback(DxError::failure(problem), &rollback);
         return report_dx_error(
             invocation.output,
             out,
@@ -552,17 +575,12 @@ fn graph_takes(
     pin: &ModulePin,
     head: &dx_process::BazelHead,
     query_runner: &dyn QueryRunner,
-    workspace: &Path,
+    root: &Path,
 ) -> Result<(), String> {
-    let ModulePin {
-        directory,
-        module,
-        version,
-    } = pin;
-    let root = workspace.join(directory);
-    match module_graph::versions(head, query_runner, &root)?.get(module) {
+    let ModulePin { module, version } = pin;
+    match module_graph::versions(head, query_runner, root)?.get(module) {
         Some(needed) if !needed.is_empty() && needed != version => Err(format!(
-            "the module graph needs {module} {needed}, not {version}; use {needed} or a newer version"
+            "the module graph uses {module} {needed}, not {version}; use {needed}, or change what asks for it"
         )),
         Some(_) | None => Ok(()),
     }
@@ -1173,6 +1191,68 @@ mod tests {
 
         struct Resolves(&'static str);
 
+        const ADDED: &str =
+            "module(name = \"m\")\nbazel_dep(name = \"fmt\", version = \"11.0.2\")\n";
+        const BEFORE: &str = "module(name = \"m\")\n";
+
+        struct Saves(&'static str);
+
+        impl QueryRunner for Saves {
+            fn run_query(&self, _argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+                fs::write(cwd.join(MODULE_BAZEL), self.0)?;
+                Ok(QueryResult {
+                    code: Some(1i32),
+                    stdout: Vec::new(),
+                    stderr: Vec::new(),
+                })
+            }
+        }
+
+        fn add_fmt(
+            env: &TestEnv,
+            manifest: &str,
+            query: &dyn QueryRunner,
+            extra: &[&str],
+        ) -> (i32, String) {
+            let mut words = vec!["add", "bazel:fmt", "11.0.2", "--apply"];
+            words.extend(extra);
+            let invocation = args::parse(&cli::strings(&words)).expect("parse");
+            let target = DepTarget {
+                set: UpdateSet::Bazel,
+                package: "fmt".to_owned(),
+                manifest: None,
+                configured: None,
+            };
+            let verb = EditVerb {
+                command: "add",
+                failure_code: ErrorCode::PackageEditFailed,
+                noop_note: "already declared",
+                notice_code: NoticeCode::AddDeclared,
+                noun: "add",
+                whole_set: false,
+            };
+            let edit = DepEdit {
+                digest_sources: DigestSources::default(),
+                edited: "added".to_owned(),
+                kept: "kept".to_owned(),
+                pin: ModulePin::of(&target, "11.0.2"),
+                selector: "bazel:fmt",
+                target: &target,
+                verb: &verb,
+            };
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let io = EditIo {
+                err: &mut err,
+                out: &mut out,
+                query_runner: query,
+                runner: &ExitZero,
+                workspace: &env.workspace,
+            };
+            let planned = [(manifest.to_owned(), ADDED.to_owned())];
+            let code = write_and_refresh(&edit, &invocation, io, &planned, false);
+            (code, String::from_utf8_lossy(&err).into_owned())
+        }
+
         impl QueryRunner for Resolves {
             fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
                 assert!(
@@ -1192,62 +1272,65 @@ mod tests {
 
         #[test]
         fn a_module_version_the_graph_overrules_leaves_the_files_as_they_were() {
-            let before = "module(name = \"m\")\n";
-            let added = "module(name = \"m\")\nbazel_dep(name = \"fmt\", version = \"11.0.2\")\n";
             for (needed, refusal) in [
                 ("11.0.2", None),
-                ("12.2.0", Some("needs fmt 12.2.0, not 11.0.2")),
+                ("12.2.0", Some("uses fmt 12.2.0, not 11.0.2")),
                 ("", Some("`bazel mod graph` failed")),
             ] {
                 let env = TestEnv::new("module-pin");
-                fs::write(env.workspace.join("MODULE.bazel"), before).unwrap();
-                let words = ["add", "bazel:fmt", "11.0.2", "--apply"];
-                let invocation = args::parse(&cli::strings(&words)).expect("parse");
-                let target = DepTarget {
-                    set: UpdateSet::Bazel,
-                    package: "fmt".to_owned(),
-                    manifest: None,
-                    configured: None,
-                };
-                let verb = EditVerb {
-                    command: "add",
-                    failure_code: ErrorCode::PackageEditFailed,
-                    noop_note: "already declared",
-                    notice_code: NoticeCode::AddDeclared,
-                    noun: "add",
-                    whole_set: false,
-                };
-                let edit = DepEdit {
-                    digest_sources: DigestSources::default(),
-                    edited: "added".to_owned(),
-                    kept: "kept".to_owned(),
-                    pin: ModulePin::of(&target, "11.0.2"),
-                    selector: "bazel:fmt",
-                    target: &target,
-                    verb: &verb,
-                };
-                let (mut out, mut err) = (Vec::new(), Vec::new());
-                let io = EditIo {
-                    err: &mut err,
-                    out: &mut out,
-                    query_runner: &Resolves(needed),
-                    runner: &ExitZero,
-                    workspace: &env.workspace,
-                };
-                let planned = [("MODULE.bazel".to_owned(), added.to_owned())];
-                let code = write_and_refresh(&edit, &invocation, io, &planned, false);
-                let said = String::from_utf8_lossy(&err);
-                let module = fs::read_to_string(env.workspace.join("MODULE.bazel")).unwrap();
+                fs::write(env.workspace.join(MODULE_BAZEL), BEFORE).unwrap();
+                let (code, said) = add_fmt(&env, MODULE_BAZEL, &Resolves(needed), &[]);
+                let module = fs::read_to_string(env.workspace.join(MODULE_BAZEL)).unwrap();
                 let has_lock = env.workspace.join(MODULE_BAZEL_LOCK).exists();
                 if let Some(refusal) = refusal {
                     assert_ne!(code, 0i32, "{needed}: {said}");
                     assert!(said.contains(refusal), "{needed}: {said}");
-                    assert_eq!((module.as_str(), has_lock), (before, false), "{needed}");
+                    assert_eq!((module.as_str(), has_lock), (BEFORE, false), "{needed}");
                 } else {
                     assert_eq!(code, 0i32, "{needed}: {said}");
-                    assert_eq!(module, added, "{needed}");
+                    assert_eq!(module, ADDED, "{needed}");
                 }
             }
+        }
+
+        #[test]
+        fn the_module_that_holds_the_edited_file_is_the_one_asked() {
+            let env = TestEnv::new("module-pin-nested");
+            for file in [
+                "MODULE.bazel",
+                "sub/MODULE.bazel",
+                "sub/deps/a.MODULE.bazel",
+            ] {
+                dx_test_scratch::write_file(&env.workspace, file, BEFORE);
+            }
+            let (code, said) = add_fmt(&env, "sub/deps/a.MODULE.bazel", &Resolves("12.2.0"), &[]);
+            assert_ne!(code, 0i32, "{said}");
+            assert!(
+                !env.workspace.join("sub").join(MODULE_BAZEL_LOCK).exists(),
+                "{said}"
+            );
+            assert!(said.contains("sub/deps/a.MODULE.bazel"), "{said}");
+        }
+
+        #[test]
+        fn a_file_saved_while_bazel_runs_is_not_overwritten() {
+            let env = TestEnv::new("module-pin-saved");
+            fs::write(env.workspace.join(MODULE_BAZEL), BEFORE).unwrap();
+            let (code, said) = add_fmt(&env, MODULE_BAZEL, &Saves("mine\n"), &[]);
+            assert_ne!(code, 0i32, "{said}");
+            assert!(said.contains("changed while dx ran"), "{said}");
+            let module = fs::read_to_string(env.workspace.join(MODULE_BAZEL)).unwrap();
+            assert_eq!(module, "mine\n");
+        }
+
+        #[test]
+        fn offline_keeps_the_edit_without_asking_bazel() {
+            let env = TestEnv::new("module-pin-offline");
+            fs::write(env.workspace.join(MODULE_BAZEL), BEFORE).unwrap();
+            let (code, said) = add_fmt(&env, MODULE_BAZEL, &Saves("mine\n"), &["--offline"]);
+            assert_eq!(code, 0i32, "{said}");
+            let module = fs::read_to_string(env.workspace.join(MODULE_BAZEL)).unwrap();
+            assert_eq!(module, ADDED);
         }
     }
 

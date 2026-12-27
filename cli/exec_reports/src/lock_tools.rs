@@ -288,6 +288,7 @@ mod tests {
     }
 }
 
+use core::iter;
 use dx_plan::plan::PROBE_EXPR;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{BazelHead, Runner};
@@ -401,11 +402,14 @@ pub fn run_argv(
     head: &BazelHead,
     resolver: &str,
     launcher: Option<&str>,
-    dir: &str,
+    args: &[&str],
 ) -> Vec<String> {
     match launcher {
-        Some(launcher) => vec![launcher.to_owned(), "--dir".to_owned(), dir.to_owned()],
-        None => backend::resolver_run_argv(head, resolver, dir),
+        Some(launcher) => iter::once(launcher)
+            .chain(args.iter().copied())
+            .map(str::to_owned)
+            .collect(),
+        None => backend::resolver_run_argv(head, resolver, args),
     }
 }
 

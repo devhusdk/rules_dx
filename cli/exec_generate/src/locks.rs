@@ -160,7 +160,7 @@ pub(super) fn lock_sets(
             );
             continue;
         };
-        let argv = lock_tools::run_argv(&head, &set.resolver, launcher, dir);
+        let argv = lock_tools::run_argv(&head, &set.resolver, launcher, &["--dir", dir]);
         let mut set_env = run_env_3.clone();
         if launcher.is_some() {
             set_env.extend(lock_tools::launcher_env(workspace));

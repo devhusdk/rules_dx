@@ -312,8 +312,6 @@ clang_cl_toolchains(name = "clang_cl_toolchains")
 
 module_srcs(name = "module_srcs")
 
-foreign_repos_tests(name = "foreign_repos")
-
 starlark_library(
     name = "starlark_files",
     srcs = [
@@ -323,3 +321,5 @@ starlark_library(
         "toolchains.bzl",
     ],
 )
+
+foreign_repos_tests(name = "foreign_repos")

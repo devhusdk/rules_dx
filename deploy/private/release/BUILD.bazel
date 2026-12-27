@@ -754,8 +754,6 @@ binary_exit_test(
 
 module_srcs(name = "module_srcs")
 
-foreign_repos_tests(name = "foreign_repos")
-
 json_library(
     name = "json_files",
     srcs = ["pins.json"],
@@ -788,3 +786,5 @@ toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
 )
+
+foreign_repos_tests(name = "foreign_repos")

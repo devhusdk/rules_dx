@@ -71,8 +71,6 @@ test_suite(
     ],
 )
 
-foreign_repos_tests(name = "foreign_repos")
-
 starlark_library(
     name = "starlark_files",
     srcs = [
@@ -81,3 +79,5 @@ starlark_library(
         "resolution_tests.bzl",
     ],
 )
+
+foreign_repos_tests(name = "foreign_repos")

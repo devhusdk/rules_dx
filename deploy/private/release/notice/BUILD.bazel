@@ -55,9 +55,9 @@ rust_test(
 
 module_srcs(name = "module_srcs")
 
-foreign_repos_tests(name = "foreign_repos")
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+foreign_repos_tests(name = "foreign_repos")

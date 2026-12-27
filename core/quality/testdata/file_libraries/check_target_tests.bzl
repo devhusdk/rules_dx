@@ -29,7 +29,7 @@ _LIBRARIES = {
     "jsonnet": struct(library = jsonnet_library, dirty = _STEADY + "dirty.jsonnet", tool = "jsonnetfmt", misspelled = "misspelled.jsonnet"),
     "jupyter": struct(library = jupyter_library, dirty = _TESTDATA + "jupyter/format_dirty.ipynb", tool = "ruff"),
     "latex": struct(library = latex_library, dirty = _SPLIT + "unformatted.tex", tool = "latexindent", misspelled = "misspelled.tex"),
-    "markdown": struct(library = markdown_library, dirty = "unformatted.md", tool = "prettier", config = "opt_in"),
+    "markdown": struct(library = markdown_library, dirty = "unformatted.md", tool = "prettier", config = "steady"),
     "nix": struct(library = nix_library, dirty = _STEADY + "dirty.nix", tool = "nixfmt", misspelled = "misspelled.nix"),
     "pkl": struct(library = pkl_library, dirty = "unformatted.pkl", tool = "pkl", misspelled = "misspelled.pkl"),
     "shell": struct(library = shell_library, dirty = _TESTDATA + "real_format_dirty.sh", tool = "shfmt"),

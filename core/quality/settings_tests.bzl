@@ -27,8 +27,8 @@ _POLICIES = {
     "a skipped tool": ([], [settings(skip_tools = ["typos"])], {"families": {"go": {"format": ["gofmt"], "lint": ["golint"]}}}),
     "an added and a removed tool": ([tools(language = "web", lint = ["+biome", "-eslint"])], [], {"families": {"web": {"format": ["prettier"], "lint": ["biome"], "typecheck": ["tsc"]}}}),
     "an empty list": ([tools(language = "web", typecheck = [])], [], {"families": {"web": {"format": ["prettier"], "lint": ["eslint"]}}}),
-    "an opt-in language": ([tools(language = "lua", format = ["stylua"])], [], {"families": {"lua": {"format": ["stylua"]}}}),
-    "an opt-in language without tools": ([tools(language = "lua")], [], {"families": {"lua": {}}}),
+    "a language without defaults": ([tools(language = "lua", format = ["stylua"])], [], {"families": {"lua": {"format": ["stylua"]}}}),
+    "a language without defaults or tools": ([tools(language = "lua")], [], {"families": {"lua": {}}}),
     "no tag": ([], [], {"families": {}}),
 }
 

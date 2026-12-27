@@ -2,8 +2,8 @@
 
 visibility("private")
 
-def _check_target_case(tool, capability, cls, target, path, finding = [], config = "opt_in"):
-    """Returns a case that reads the results of a check target; config defaults to the policy that turns on opt-in tools."""
+def _check_target_case(tool, capability, cls, target, path, config, finding = []):
+    """Returns a case that reads the results of a check target."""
     return {
         "name": "real_result_%s_%s_check_target" % (tool, cls),
         "target": target if ":" in target else ":%s.%s" % (target, capability),

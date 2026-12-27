@@ -86,11 +86,11 @@ TEST_CONFIGS = {
     "default_msvc": _config("//config:default_workspace_policy", compiler = "msvc"),
     "foreign_exec_tools": _config(_SHARED, tools = {"//config:" + tool["flag"]: _TESTDATA + name for name, tool in FOREIGN_EXEC_TOOLS.items()}),
     "generated": _config("//core/quality/tests/fixtures/generated_policy:policy"),
-    "opt_in": _config("//core/quality/testdata/split_sources:opt_in_policy"),
     "ruff_alternate": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff_tool"}),
     "ruff_empty": _config("//config:default_workspace_policy", tools = {"//config:tool_qmlformat": _TESTDATA + "no_ruff_tool", "//config:tool_ruff": _TESTDATA + "no_ruff_tool"}),
     "ruff_pair": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "two_ruffs_tool"}),
     "ruff_raw": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff"}),
+    "steady": _config("//core/quality/testdata/steady_sources:policy"),
     "tool_overrides": _config(_SHARED, clippy_flags = CLIPPY_FLAGS, tools = _TOOL_OVERRIDES, breaking_against = "//core/quality/tests/fixtures/buf_breaking:base.binpb"),
     "workspace": _config("@dx_workspace//:policy", configs = {"//config:config_biome": "@dx_workspace//:biome"}),
 }

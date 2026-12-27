@@ -22,8 +22,6 @@ def _mix_env(home):
         "MIX_HOME": home,
     }
 
-MIX_FORMAT_ENV = _mix_env(MIX_HOME)
-
 def launcher_key(ctx, version_file):
     """Returns the runfiles key of one toolchain version file."""
     return runfiles_path(ctx.workspace_name, version_file.short_path)

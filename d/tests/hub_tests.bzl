@@ -46,6 +46,15 @@ _SETTINGS = build_file({
     "version": "1.0.0",
 })
 
+def _links(layout):
+    """Returns the BUILD file of a package with `layout` in a hub that knows only the library ssl."""
+    return build_file(
+        {"deps": ["base"], "extra": {"d_library": layout}, "name": "tls", "version": "1.0.0"},
+        libs = {"ssl": Label("//third_party/ssl")},
+    )
+
+_SSL = str(Label("//third_party/ssl"))
+
 def _case(platform, value):
     return '"%s": %s' % (str(Label("//d/private/toolchain:cell_" + platform)), value)
 
@@ -66,6 +75,10 @@ def _checks():
         expect_contains("a platform has its own link options", _SETTINGS, _case("linux_arm64", '["-ldl"]')),
         expect_contains("a platform without the field has none", _SETTINGS, _case("macos_arm64", "[]")),
         expect_contains("a platform has its own dependencies", _SETTINGS, _case("windows_x86_64", '["//base", "//winapi"]')),
+        expect_contains("a named library is a dependency", _links({"libs": ["ssl", "crypto"]}), 'deps = ["//base"] + ["%s"],' % _SSL),
+        expect_contains("a library without a label is left out", _links({"libs": ["crypto"]}), 'deps = ["//base"],'),
+        expect_contains("a platform has its own libraries", _links({"settings": [{"libs": ["ssl"], "platforms": ["linux_x86_64"]}]}), _case("linux_x86_64", '["%s"]' % _SSL)),
+        expect_contains("another platform has none", _links({"settings": [{"libs": ["ssl"], "platforms": ["linux_x86_64"]}]}), _case("macos_arm64", "[]")),
         expect_equal("the load is the d defs", _PLAIN.split("\n")[0], 'load("%s", "d_library")' % str(Label("//d:defs.bzl"))),
     ]
 

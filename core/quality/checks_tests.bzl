@@ -21,7 +21,7 @@ visibility(["//core/quality/..."])
 
 _MEMBERS = [_CORE_MEMBER, _RUST_MEMBER, _TEXT_MEMBER]
 
-_format_check_aspect, _lint_check_aspect, _typecheck_check_aspect = dx_check_aspects(_MEMBERS, ["javascript", "rust"])
+_format_check_aspect, _lint_check_aspect, _typecheck_check_aspect = dx_check_aspects(_MEMBERS, ["javascript", "rust", "toml"])
 _format_check, _lint_check, _typecheck_check = dx_check_rules([_format_check_aspect, _lint_check_aspect, _typecheck_check_aspect])
 
 _CHECKS = {"format": _format_check, "lint": _lint_check, "typecheck": _typecheck_check}
@@ -44,6 +44,8 @@ _dockerfile_aspect = dx_check_aspect("lint", [_DOCKERFILE_MEMBER, _TEXT_MEMBER],
 _dockerfile_check = dx_check_rule("lint", _dockerfile_aspect)
 
 _SPLIT_SETTINGS = {str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:shared_policy"))}
+
+_FORMAT_OFF_SETTINGS = {str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:format_off_policy"))}
 
 _default_failure_test = failure_test_rule()
 _opted_in_failure_test = failure_test_rule(_SPLIT_SETTINGS)
@@ -99,6 +101,7 @@ _EMBEDS = "checks_analysis_embeds"
 _TEST = "checks_analysis_test"
 _VALIDATED = "checks_analysis_validated"
 _YAMLFMT = "checks_analysis_yamlfmt"
+_TOML = "checks_analysis_toml"
 
 _LINT_RESULTS = [_OWNER + "-real-lint-rust.pb", _OWNER + "-real-lint-text.pb"]
 
@@ -110,6 +113,9 @@ _crate_format_test = _results_test([_CRATE + "-real-format-rust.pb"])
 _test_format_test = _results_test([_TEST + "-real-format-rust.pb"])
 _empty_test = _results_test([])
 _split_test = _results_test([_YAMLFMT + "-real-format-ansible.pb", _YAMLFMT + "-real-format-yaml.pb"], config_settings = _SPLIT_SETTINGS)
+_toml_format_test = _results_test([_TOML + "-real-format.pb"])
+_toml_format_off_test = _results_test([], config_settings = _FORMAT_OFF_SETTINGS)
+_toml_format_off_lint_test = _results_test([_TOML + "-real-lint.pb"], config_settings = _FORMAT_OFF_SETTINGS)
 _validated_owner_test = _validations_test([_VALIDATED + ".stamp"])
 _validated_check_test = _validations_test([])
 _bundle_skips_test = _results_test([], groups = [], extra_target_under_test_aspects = [_LINT_BUNDLE])
@@ -122,6 +128,7 @@ def checks_analysis_tests(name):
     if [name + "_owner", name + "_crate"] != [_OWNER, _CRATE]:
         fail("checks_analysis_tests: the expected result files are those of the name checks_analysis")
     dx_declare_checked(joined_sources, name = _OWNER, checks = _CHECKS, tags = ["manual"], targets = ["//core/quality/testdata:fixture_real_rust"])
+    dx_declare_checked(joined_sources, name = _TOML, checks = _CHECKS, tags = ["manual"], targets = ["//core/quality/testdata:fixture_real_toml"])
     dx_declare_checked(_validated, name = _VALIDATED, checks = _CHECKS, tags = ["manual"])
     dx_declare_checked(rust_library, name = _CRATE, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
     dx_declare_checked(rust_library, name = _EMBEDS, checks = _CHECKS, srcs = sources, compile_data = ["//core/quality/testdata:real_clean.js"], edition = "2021", tags = ["manual"])
@@ -171,6 +178,9 @@ def checks_analysis_tests(name):
         "owner_typecheck": (_owner_typecheck_test, _OWNER + ".typecheck"),
         "split_format": (_split_test, name + "_split_check"),
         "test_format": (_test_format_test, _TEST + ".format"),
+        "toml_format": (_toml_format_test, _TOML + ".format"),
+        "toml_format_off": (_toml_format_off_test, _TOML + ".format"),
+        "toml_format_off_lint": (_toml_format_off_lint_test, _TOML + ".lint"),
         "validated_check": (_validated_check_test, _VALIDATED + ".typecheck"),
         "validated_owner": (_validated_owner_test, _VALIDATED),
     }

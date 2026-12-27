@@ -63,7 +63,7 @@ A scope is a Bazel target, a pattern, a file or a directory. A target is somethi
 
 - A file checks the targets in its own package that use it, and the targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports the findings of all these targets in all of their files, and `--apply` fixes them too.
 - When none of these targets checks the file, dx warns with `files_unchecked` and names `dx check //...`.
-- With `//...`, `//pkg/...` or a directory, dx prints a `files_unchecked` line for each file in that tree that is in the table of [Files that are only checked](generate.md#files-that-are-only-checked) and that no target checks. The exit code does not change. [`dx check`](check.md#scopes) fails on these files.
+- With `//...`, `//pkg/...` or a directory, dx prints a `files_unchecked` line for each file in that tree that is in the table of [Files that are only checked](generate.md#files-that-are-only-checked) and that no target checks, and for each source file of another language that no target lists. The exit code does not change. [`dx check`](check.md#scopes) fails on these files.
 - When dx does not know how the rule of a selected target uses a source file, and no other target checks that file, dx warns with `files_unchecked` and names the rule and the files. It does not warn about files that such a target lists only through a `filegroup`.
 - A file that no target uses exits `2`.
 - Targets that do not fit the target platform are skipped.

@@ -596,7 +596,7 @@ fn notify_unplaced_files(
     env: &mut Env<'_>,
     unplaced: &Unplaced,
 ) -> Result<(), i32> {
-    const PLACE: &str = "run `dx generate --apply`, or list the folder of the file under `ignore_directories` in REPO.bazel";
+    const PLACE: &str = "run `dx generate --apply`. If that adds the file to no target, list it in a rule of its language, or its folder under `ignore_directories` in REPO.bazel";
     const LOAD: &str = "fix the packages that Bazel cannot load, and run dx again";
     let (problem, next) = if unplaced.is_uncertain {
         (

@@ -1,0 +1,26 @@
+load("//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/astro"],
+)
+
+typescript_library(
+    name = "greet",
+    srcs = ["greet.ts"],
+    tsconfig = ":tsconfig",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

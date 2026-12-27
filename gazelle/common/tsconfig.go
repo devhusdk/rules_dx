@@ -14,7 +14,10 @@ import (
 	"github.com/tailscale/hujson"
 )
 
-const tsPathsKey = "_dx_tsconfig"
+const (
+	tsConfigName = "tsconfig.json"
+	tsPathsKey   = "_dx_tsconfig"
+)
 
 type TSPaths struct {
 	Config  string
@@ -85,7 +88,7 @@ func (o *tsRawOptions) merge(from tsRawOptions) {
 func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
 	dir := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
 	var file string
-	for _, name := range []string{"tsconfig.json", "jsconfig.json"} {
+	for _, name := range []string{tsConfigName, "jsconfig.json"} {
 		if IsFile(c, path.Join(rel, name)) {
 			file = filepath.Join(dir, name)
 			break
@@ -206,7 +209,7 @@ func ungeneratedConfig(c *config.Config, dir, ext string) (tsRawOptions, bool, e
 	}
 	out := tsRawOptions{missing: []string{relDisplay(c.RepoRoot, file)}}
 	configDir, name := filepath.Split(file)
-	if filepath.Base(configDir) == ".svelte-kit" && name == "tsconfig.json" {
+	if filepath.Base(configDir) == ".svelte-kit" && name == tsConfigName {
 		out.hasPaths, out.pathsDir = true, configDir
 		out.paths = map[string][]string{"$lib": {"../src/lib"}, "$lib/*": {"../src/lib/*"}}
 	}
@@ -264,7 +267,7 @@ func existingConfigFile(base string) (string, bool, error) {
 	if !strings.HasSuffix(base, ".json") {
 		candidates = append(candidates, base+".json")
 	}
-	for _, file := range append(candidates, filepath.Join(base, "tsconfig.json")) {
+	for _, file := range append(candidates, filepath.Join(base, tsConfigName)) {
 		exists, dir, err := statKind(file)
 		if err != nil {
 			return "", false, fmt.Errorf("could not read %s: %w", filepath.Base(file), pathCause(err))

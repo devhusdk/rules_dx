@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH", "d_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude fuzz_driver.d
-
 d_library(
     name = "fuzz_driver",
     testonly = True,

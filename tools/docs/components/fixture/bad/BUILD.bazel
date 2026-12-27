@@ -7,6 +7,11 @@ filegroup(
     name = "project",
     testonly = True,
     srcs = glob(["src/*"]) + ["tsconfig.json"],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 starlark_library(

@@ -8,7 +8,7 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 filegroup(
     name = "fixture_godoc_json",
     testonly = True,
-    srcs = ["//tools/docs/go/fixture:money_docs"],
+    srcs = ["//tools/docs/go/fixture:money.docs"],
     output_group = "godoc_json",
 )
 
@@ -17,17 +17,17 @@ rust_test(
     srcs = ["extract_test.rs"],
     data = [
         ":fixture_godoc_json",
-        "//tools/docs/go/fixture:money_changed_docs",
-        "//tools/docs/go/fixture:money_docs",
-        "//tools/docs/go/fixture:money_windows_docs",
+        "//tools/docs/go/fixture:money.docs",
+        "//tools/docs/go/fixture:money_changed.docs",
+        "//tools/docs/go/fixture:money_windows.docs",
         "@dx_prebuilt//:dx_godoc_json",
         "@dx_prebuilt//dx:go_extract",
     ],
     env = {
-        "DX_FIXTURE_CHANGED_SHARD": "$(rootpath //tools/docs/go/fixture:money_changed_docs)",
+        "DX_FIXTURE_CHANGED_SHARD": "$(rootpath //tools/docs/go/fixture:money_changed.docs)",
         "DX_FIXTURE_JSON": "$(rootpath :fixture_godoc_json)",
-        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/go/fixture:money_docs)",
-        "DX_FIXTURE_WINDOWS_SHARD": "$(rootpath //tools/docs/go/fixture:money_windows_docs)",
+        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/go/fixture:money.docs)",
+        "DX_FIXTURE_WINDOWS_SHARD": "$(rootpath //tools/docs/go/fixture:money_windows.docs)",
         "DX_GO_EXTRACT": "$(rootpath @dx_prebuilt//dx:go_extract)",
         "DX_GODOC_JSON": "$(rootpath @dx_prebuilt//:dx_godoc_json)",
     },
@@ -52,7 +52,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "aspect.bzl",
-        "defs.bzl",
+        "shard.bzl",
     ],
 )
 

@@ -95,32 +95,55 @@ Reports: none.
 
 ## One library
 
-Every library has a target named after it with `.docs` at the end. It builds the API reference data of that library, and you can list it in `docs_site`:
+Every library has a target named after it with `.docs` at the end. It builds the API reference data of that library:
 
 ```sh
 bazel build //lib:mylib.docs
 ```
 
-A plain `bazel build //...` or `bazel test //...` does not build it. Set `docs_package` on the library to use another package name in its API reference. A `python_library` also takes `docs_style` (`google`, `numpy` or `sphinx`). Tag a library `no-docs` to leave it out.
+A plain `bazel build //...` or `bazel test //...` does not build it. Tag a library `no-docs` to leave it out.
 
-## Docs rules
+## Options
 
-Declare a docs site when you want your own pages beside the API reference. Each language has one `<language>_docs` rule that reads the API of one library. List those targets in `docs_site`. Both go in a `BUILD.bazel` file, the file in each package directory that declares its targets:
+You set the options of the API reference on the library itself. Every one has a default, so most libraries need none:
+
+```starlark
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "mylib",
+    srcs = ["mylib.py"],
+    docs_style = "numpy",
+)
+```
+
+| Attribute | Languages | What it does |
+| --- | --- | --- |
+| `docs_package` | All but Protobuf | The package name in the ids of the API reference. Defaults to the name of the library. |
+| `docs_build_tags` | Go | Build tags that choose the files to document. |
+| `docs_config` | D, Haskell, OCaml, PowerShell, Swift, Zig | A configuration name recorded on every symbol. |
+| `docs_data` | Astro, JavaScript, MDX, Svelte, TypeScript, Vue | More files the docs tool reads, such as `README.md`, `package.json`, or a file `docs_tsconfig` extends. |
+| `docs_deps` | Java, Kotlin, Ruby, Scala | Libraries to link to. For a library in another JVM language, name its `.docs` target. |
+| `docs_entry_points` | Astro, JavaScript, MDX, Svelte, TypeScript, Vue | The files whose exports are documented. Defaults to every source that is no test. |
+| `docs_goos`, `docs_goarch` | Go | The platform the docs are for. Default `linux` and `amd64`. |
+| `docs_manifest` | PowerShell | The module manifest. Defaults to the one `.psd1` file in `srcs`. |
+| `docs_module` | Julia | The root module. Defaults to the name of the library. |
+| `docs_options` | JavaScript, TypeScript | More TypeDoc options, such as `--includeVersion`. |
+| `docs_style` | Python | The docstring style: `google`, `numpy` or `sphinx`. Default `google`. |
+| `docs_tsconfig` | Astro, JavaScript, MDX, Svelte, TypeScript, Vue | The `tsconfig.json` the docs tool reads. Defaults to the one the library uses. |
+
+## Your own pages
+
+Declare a docs site when you want your own pages beside the API reference. List the `.docs` targets of your libraries in it. It goes in a `BUILD.bazel` file, the file in each package directory that declares its targets:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "docs_site")
-load("@rules_dx//rust:defs.bzl", "rust_docs")
-
-rust_docs(
-    name = "mylib_docs",
-    library = ":mylib",
-)
 
 docs_site(
     name = "site",
     book_toml = "book.toml",
     prose = ["guide.md"],
-    libraries = [":mylib_docs"],
+    libraries = [":mylib.docs"],
     source_url = "https://github.com/me/mylib/blob/main/",
 )
 ```
@@ -133,55 +156,17 @@ dx docs //lib:site
 
 A site can mix languages.
 
-| Language | Load | Rule | Attributes |
-| --- | --- | --- | --- |
-| Rust | `@rules_dx//rust:defs.bzl` | `rust_docs` | `library` |
-| TypeScript | `@rules_dx//typescript:defs.bzl` | `typescript_docs` | `srcs`, `entry_points`, `package`, `tsconfig`, `options` |
-| JavaScript | `@rules_dx//javascript:defs.bzl` | `javascript_docs` | `srcs`, `entry_points`, `package`, `tsconfig` (sets `allowJs`), `options` |
-| Vue | `@rules_dx//vue:defs.bzl` | `vue_docs` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
-| Svelte | `@rules_dx//svelte:defs.bzl` | `svelte_docs` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
-| Astro | `@rules_dx//astro:defs.bzl` | `astro_docs` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
-| MDX | `@rules_dx//mdx:defs.bzl` | `mdx_docs` | `srcs`, `entry_points`, `package`, `tsconfig` |
-| Go | `@rules_dx//go:defs.bzl` | `go_docs` | `library`, `package`, `goos`, `goarch`, `build_tags` |
-| Ruby | `@rules_dx//ruby:defs.bzl` | `ruby_docs` | `library`, `package`, `deps` |
-| OCaml | `@rules_dx//ocaml:defs.bzl` | `ocaml_docs` | `library`, `package`, `config` |
-| Perl | `@rules_dx//perl:defs.bzl` | `perl_docs` | `library`, `package` |
-| Julia | `@rules_dx//julia:defs.bzl` | `julia_docs` | `library`, `module`, `package` |
-| Fortran | `@rules_dx//fortran:defs.bzl` | `fortran_docs` | `library`, `package` |
-| PHP | `@rules_dx//php:defs.bzl` | `php_docs` | `library`, `package` |
-| Lua | `@rules_dx//lua:defs.bzl` | `lua_docs` | `library`, `package` |
-| Elixir | `@rules_dx//elixir:defs.bzl` | `elixir_docs` | `library`, `package` |
-| Erlang | `@rules_dx//erlang:defs.bzl` | `erlang_docs` | `library`, `package` |
-| Python | `@rules_dx//python:defs.bzl` | `python_docs` | `library`, `package`, `docstyle` (`google`, `numpy` or `sphinx`) |
-| C and C++ | `@rules_dx//cc:defs.bzl` | `cc_docs` | `library`, `package` |
-| CUDA | `@rules_dx//cuda:defs.bzl` | `cuda_docs` | `library`, `package` |
-| Java | `@rules_dx//java:defs.bzl` | `java_docs` | `library`, `package`, `deps` |
-| Kotlin | `@rules_dx//kotlin:defs.bzl` | `kotlin_docs` | `library`, `package`, `deps` |
-| Scala | `@rules_dx//scala:defs.bzl` | `scala_docs` | `library`, `package`, `deps` |
-| D | `@rules_dx//d:defs.bzl` | `d_docs` | `library`, `package`, `config` |
-| Haskell | `@rules_dx//haskell:defs.bzl` | `haskell_docs` | `library`, `package`, `config` |
-| Swift | `@rules_dx//swift:defs.bzl` | `swift_docs` | `library`, `package`, `config` |
-| Zig | `@rules_dx//zig:defs.bzl` | `zig_docs` | `library`, `package`, `config` |
-| PowerShell | `@rules_dx//powershell:defs.bzl` | `powershell_docs` | `srcs`, `manifest`, `package`, `config` |
-| Dart | `@rules_dx//dart:defs.bzl` | `dart_docs` | `library`, `package` |
-| C# | `@rules_dx//csharp:defs.bzl` | `csharp_docs` | `library`, `package` |
-| F# | `@rules_dx//fsharp:defs.bzl` | `fsharp_docs` | `library`, `package` |
-| Protobuf | `@rules_dx//protobuf:defs.bzl` | `protobuf_docs` | `library`, `package` |
-| Avro | `@rules_dx//avro:defs.bzl` | `avro_docs` | `library`, `package` |
+## What gets documented
 
-### Libraries documented without a rule
+The libraries of every language with an API doc tool in the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) are documented. Some need a little more:
 
-`dx docs` documents these libraries in scope even when you declare no docs target:
+- F# libraries need `generate_documentation_file = True`.
+- A `javascript_library` of `.js`, `.mjs`, `.cjs` or `.jsx` files needs a `tsconfig.json` with `allowJs`. Set `docs_tsconfig`, or have exactly one target in its direct `deps` that gives one from the same package.
+- A `vue_library`, `svelte_library`, `astro_library` or `mdx_library` needs a `tsconfig.json` in the same way.
+- An `elixir_app` or `erlang_app` needs its sources listed in `srcs`.
+- A PowerShell library with several `.psd1` files needs `docs_manifest`.
 
-- Rust, Go, Python, C, C++, CUDA, C#, Fortran, Java, Kotlin, Scala, D, Haskell, Swift, Zig, Dart, Perl and PHP libraries.
-- F# libraries with `generate_documentation_file = True`. Others are skipped.
-- A `javascript_library` of `.js`, `.mjs`, `.cjs` or `.jsx` files, when exactly one target in its direct `deps` gives a `tsconfig.json` with `allowJs` from the same package.
-- A `vue_library`, `svelte_library`, `astro_library` or `mdx_library`, when exactly one target in its direct `deps` gives a `tsconfig.json` from the same package.
-- An `elixir_app` or `erlang_app` that lists its sources in `srcs`.
-- A `protobuf_library` or `proto_library`.
-- An `avro_library`.
-
-dx reads the languages in scope from the rules of your targets, also when your own macro makes them. A file that no target lists adds no language. A target of a rule you wrote yourself in Starlark has no language, so declare its docs target yourself. If Bazel cannot read the targets in scope, `dx docs` fails and names the reason.
+dx reads the languages in scope from the rules of your targets, also when your own macro makes them. A file that no target lists adds no language. A target of a rule you wrote yourself in Starlark has no language and gets no API docs. If Bazel cannot read the targets in scope, `dx docs` fails and names the reason.
 
 ### Language notes
 

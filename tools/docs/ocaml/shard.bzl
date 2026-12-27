@@ -2,10 +2,9 @@
 
 load("//core:quality_pins.bzl", "ODOC_VERSION")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
-load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action")
 
-visibility(["//..."])
+visibility(["//tools/docs/ocaml"])
 
 ODOC_CONFIG = "odoc=" + ODOC_VERSION
 
@@ -27,8 +26,6 @@ def ocaml_odoc_available(tool):
 
 def ocaml_shard_action(ctx, trees, package, config, stem, odoc, extract_tool):
     """Runs odoc compile, link and html-generate and the DocIr extractor for typed trees."""
-    if not trees:
-        fail("ocaml_docs " + str(ctx.label) + ": no .cmti or .cmt files")
     compiled = []
     for tree in trees:
         name = tree.basename[:-len("." + tree.extension)]
@@ -70,49 +67,4 @@ def ocaml_shard_action(ctx, trees, package, config, stem, odoc, extract_tool):
 
     flags = [("--html", pages.path) for pages in html] + [("--package", package)] + ([("--config", config)] if config else [])
     shard = extract_shard_action(ctx, extract_tool, stem, "ocaml_extract", "OCaml", flags, html)
-    return struct(shard = shard, html = html)
-
-def _ocaml_docs_impl(ctx):
-    lib = ctx.attr.library
-    if not ocaml_odoc_available(ctx.attr._odoc):
-        fail("ocaml_docs " + str(ctx.label) + ": odoc has no build for this execution platform")
-    package = ctx.attr.package or lib.label.name
-    action = ocaml_shard_action(
-        ctx,
-        ocaml_typed_trees(lib[OCamlCmtInfo]),
-        package,
-        ctx.attr.config,
-        ctx.label.name,
-        ctx.executable._odoc,
-        ctx.executable._extract,
-    )
-    return [
-        DefaultInfo(files = depset([action.shard])),
-        OutputGroupInfo(html = depset(action.html)),
-        DocsShardInfo(package = package, shard = action.shard),
-    ]
-
-ocaml_docs = rule(
-    doc = "Converts the public API of one OCaml module or signature into a DocIr shard with odoc.",
-    implementation = _ocaml_docs_impl,
-    attrs = {
-        "library": attr.label(
-            mandatory = True,
-            providers = [OCamlCmtInfo],
-            doc = "The documented ocaml_module, ocaml_signature or ocaml_library; the .cmti, or its .cmt without an interface, is read.",
-        ),
-        "config": attr.string(doc = "Configuration identity recorded on every symbol.", default = ODOC_CONFIG),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
-        "_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:ocaml_extract"),
-            executable = True,
-        ),
-        "_odoc": attr.label(
-            cfg = "exec",
-            default = Label("//tools/docs/ocaml:odoc_tool"),
-            executable = True,
-        ),
-    },
-    provides = [DocsShardInfo],
-)
+    return struct(groups = {"html": depset(html)}, shard = shard)

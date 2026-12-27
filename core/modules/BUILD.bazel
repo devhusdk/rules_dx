@@ -504,9 +504,14 @@ rust_test(
     ],
 )
 
+filegroup(
+    name = "toolchain_build_files",
+    srcs = ["//toolchains/{}:BUILD.bazel".format(name) for name in TOOLCHAINS],
+)
+
 starlark_library(
     name = "toolchain_files",
-    srcs = ["//toolchains/{}:BUILD.bazel".format(name) for name in TOOLCHAINS],
+    srcs = [":toolchain_build_files"],
 )
 
 write_source_files(

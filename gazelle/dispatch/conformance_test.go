@@ -766,6 +766,7 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 		"ocaml":      {ecosystem: "opam", unread: true},
 		"perl":       {ecosystem: "cpan"},
 		"php":        {ecosystem: "composer"},
+		"powershell": {ecosystem: "powershell"},
 		"python":     {ecosystem: "uv", create: true},
 		"ruby":       {ecosystem: "ruby"},
 		"scala":      {ecosystem: "maven"},

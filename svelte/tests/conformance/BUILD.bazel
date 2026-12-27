@@ -100,7 +100,7 @@ dx_conformance_suite(
             "//svelte/tests/fixtures/app:serve",
             "//svelte/tests/fixtures/app:site",
             "//svelte/tests/fixtures/app:site_ssr",
-            "//tools/docs/components/fixture/svelte:ui_docs",
+            "//tools/docs/components/fixture/svelte:ui.docs",
         ],
     },
     lang = "svelte",

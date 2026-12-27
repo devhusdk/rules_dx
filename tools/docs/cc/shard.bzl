@@ -1,10 +1,9 @@
 """C, C++ and CUDA API reference shards parsed from public headers by the pinned Doxygen."""
 
-load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//tools/docs/cc:repos.bzl", "UNSUPPORTED_MARKER")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest")
 
-visibility(["//..."])
+visibility("private")
 
 _DOXYFILE = [
     "ALPHABETICAL_INDEX = NO",
@@ -35,9 +34,6 @@ _PREDEFINED = {
     "cuda": ["__cplusplus", "__CUDACC__", "__host__=", "__device__=", "__global__=", "__forceinline__=", "__managed__=", "__constant__=", "__shared__="],
 }
 
-def _where(ctx):
-    return ctx.attr._language + "_docs " + str(ctx.label)
-
 def _quote(value):
     return "\"" + value.replace("\"", "\\\"") + "\""
 
@@ -48,8 +44,6 @@ def doxygen_available(doxygen):
 def cc_shard_action(ctx, language, headers, package, stem, doxygen, doxygen_files, extract_tool):
     """Runs Doxygen over the public headers of one library, then the extractor."""
     headers = sorted({f.path: f for f in headers}.values(), key = lambda f: f.path)
-    if not headers:
-        fail(_where(ctx) + ": library lists no public headers")
     manifest = srcs_manifest(ctx, stem, headers)
 
     tree = ctx.actions.declare_directory(stem + ".doxygen")
@@ -80,50 +74,3 @@ def cc_shard_action(ctx, language, headers, package, stem, doxygen, doxygen_file
     ]
     shard = extract_shard_action(ctx, extract_tool, stem, "cc_extract", language, flags, [tree, manifest])
     return struct(shard = shard, xml = tree, manifest = manifest)
-
-def _shard_impl(ctx):
-    package = ctx.attr.package or ctx.attr.library.label.name
-    headers = ctx.attr.library[CcInfo].compilation_context.direct_public_headers
-    action = cc_shard_action(ctx, ctx.attr._language, headers, package, ctx.label.name, ctx.file._doxygen_binary, ctx.attr._doxygen[DefaultInfo].files, ctx.executable._extract)
-    return [
-        DefaultInfo(files = depset([action.shard])),
-        OutputGroupInfo(
-            doxygen_xml = depset([action.xml]),
-            srcs_manifest = depset([action.manifest]),
-        ),
-        DocsShardInfo(package = package, shard = action.shard),
-    ]
-
-def _cc_shard_rule(language, what):
-    return rule(
-        doc = "Converts one " + what + " library's public headers into a DocIr shard with Doxygen.",
-        implementation = _shard_impl,
-        attrs = {
-            "library": attr.label(
-                mandatory = True,
-                providers = [CcInfo],
-                doc = "The documented library; its public hdrs are documented.",
-            ),
-            "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
-            "_doxygen": attr.label(
-                cfg = "exec",
-                default = Label("@dx_doxygen//:tool"),
-            ),
-            "_doxygen_binary": attr.label(
-                allow_single_file = True,
-                cfg = "exec",
-                default = Label("@dx_doxygen//:binary"),
-            ),
-            "_extract": attr.label(
-                cfg = "exec",
-                default = Label("@dx_prebuilt//dx:cc_extract"),
-                executable = True,
-            ),
-            "_language": attr.string(default = language),
-        },
-        provides = [DocsShardInfo],
-    )
-
-cc_docs = _cc_shard_rule("cc", "C or C++")
-
-cuda_docs = _cc_shard_rule("cuda", "CUDA")

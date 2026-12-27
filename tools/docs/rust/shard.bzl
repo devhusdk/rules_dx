@@ -45,8 +45,6 @@ rust_doc_inputs_aspect = aspect(
 
 def _rule_like(ctx):
     """Returns a context whose attr has the `name` that rules_rust reads from a rule."""
-    if hasattr(ctx.attr, "name"):
-        return ctx
     attrs = {key: getattr(ctx.attr, key) for key in dir(ctx.attr)}
     attrs["name"] = ctx.label.name
     return struct(
@@ -109,13 +107,11 @@ def _out_dir_line(dep):
         return None
     return srcs_manifest_line(out_dir.path + "/", repo_relative_path(out_dir.short_path) + "/", True).rstrip("\n")
 
-def rust_shard_action(ctx, target, package, stem = None):
+def rust_shard_action(ctx, target, package, stem):
     """Runs stable rustdoc JSON and the extractor for one Rust crate target."""
     crate_info = target[rust_common.crate_info]
     package = package or crate_info.name
-    stem = stem or ctx.label.name
     inputs = target[RustDocInputsInfo]
-    features = [] if hasattr(ctx.attr, "crate_features") else inputs.crate_features
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
     lines = ctx.actions.args()
     lines.set_param_file_format("multiline")
@@ -123,7 +119,7 @@ def rust_shard_action(ctx, target, package, stem = None):
     lines.add_all(crate_info.deps, map_each = _out_dir_line)
     ctx.actions.write(manifest, lines)
     rustdoc_dir = ctx.actions.declare_directory(stem + ".rustdoc")
-    _rustdoc_json(ctx, crate_info, target[LintsInfo] if LintsInfo in target else None, rustdoc_dir, features)
+    _rustdoc_json(ctx, crate_info, target[LintsInfo] if LintsInfo in target else None, rustdoc_dir, inputs.crate_features)
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     args = ctx.actions.args()
     args.add("rust_extract")

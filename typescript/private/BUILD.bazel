@@ -1,5 +1,3 @@
-# gazelle:ignore
-
 load("//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

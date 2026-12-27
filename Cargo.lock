@@ -2276,6 +2276,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_psd1"
+version = "0.0.0"
+
+[[package]]
 name = "dx_rc"
 version = "0.0.0"
 
@@ -4477,6 +4481,13 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "powershell_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
 ]
 
 [[package]]

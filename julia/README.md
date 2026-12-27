@@ -201,10 +201,21 @@ is not named after its module. The test fails on:
 under the pinned Julia and reads the docstrings of the exported and `public`
 names through the pinned Documenter.jl 1.20.0.
 
-- The library is named after its root module.
+- Name the library after its root module, or set `docs_module`.
 - Its dependencies must be `julia_library` targets in the same workspace.
-- To declare a docs target yourself, use `julia_docs(name, library, module, package)`
-  from `@rules_dx//julia:defs.bzl`.
+
+Build the API reference of one library:
+
+```sh
+bazel build :Shapes.docs
+```
+
+Set these options on the `julia_library` to change it:
+
+- `docs_module` is the root module to document. It defaults to the library
+  name.
+- `docs_package` is the package name in the API reference. It defaults to the
+  root module.
 
 ## Platforms
 

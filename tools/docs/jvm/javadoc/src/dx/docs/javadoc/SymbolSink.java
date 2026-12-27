@@ -1,14 +1,11 @@
 package dx.docs.javadoc;
 
-import com.google.common.collect.ImmutableMap;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.util.DocTrees;
 import com.sun.source.util.TreePath;
 import dx.docs.jvm.ApiRecordWriter;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.TypeElement;
 import javax.tools.Diagnostic;
@@ -25,8 +22,8 @@ final class SymbolSink {
   /** Collects the non-signature parts of an entry. */
   private final SymbolDetails details;
 
-  /** The srcs manifest: absolute source path to the path the record names. */
-  private final ImmutableMap<Path, String> files;
+  /** The path the record names for each source. */
+  private final SrcsManifest files;
 
   /** Where problems are reported. */
   private final Reporter reporter;
@@ -41,12 +38,12 @@ final class SymbolSink {
       final DocTrees trees,
       final DocResolver docs,
       final SymbolDetails details,
-      final Map<Path, String> files,
+      final SrcsManifest files,
       final Reporter reporter) {
     this.trees = trees;
     this.docs = docs;
     this.details = details;
-    this.files = ImmutableMap.copyOf(files);
+    this.files = files;
     this.reporter = reporter;
   }
 
@@ -80,7 +77,7 @@ final class SymbolSink {
   }
 
   private SourceSpot locate(final CompilationUnitTree unit, final TreePath path) {
-    final String file = files.get(SourceFacts.absolutePath(unit));
+    final String file = files.recorded(SourceFacts.absolutePath(unit));
     final long line = SourceFacts.lineOf(trees, unit, path);
     return file == null || line < 1 ? null : new SourceSpot(file, (int) line);
   }

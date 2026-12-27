@@ -146,7 +146,7 @@ pub fn developer_dir(
     {
         return Ok(preset);
     }
-    app_bundles(applications)
+    app_bundles(applications)?
         .into_iter()
         .map(|app| app.join("Contents/Developer"))
         .find(|dir| installed(dir, version))

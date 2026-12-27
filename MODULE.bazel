@@ -2415,6 +2415,7 @@ dx_pins.archive(
         "//patches/julia:nested_preserve_lifetime.patch",
         "//patches/julia:deterministic_codegen_order.patch",
         "//patches/julia:nonnull_for_analyzer.patch",
+        "//patches/julia:ordered_type_cache.patch",
     ],
     pins = "//julia:pins.json",
 )

@@ -1,0 +1,34 @@
+Upstream: none (rules_dx only: JuliaLang/julia has no proposal for the order of a pruned type cache)
+Why: Rebuilds the hash table of cached types in the order the image stores them. Types that the image drops had moved the others to later slots, so two builds with other dropped types wrote other bytes.
+--- a/src/staticdata.c
++++ b/src/staticdata.c
+@@ -2391,6 +2391,13 @@
+     }
+ }
+ 
++static int compare_serialization_order(const void *a, const void *b) JL_NOTSAFEPOINT
++{
++    size_t x = from_seroder_entry(ptrhash_get(&serialization_order, *(void**)a));
++    size_t y = from_seroder_entry(ptrhash_get(&serialization_order, *(void**)b));
++    return (x > y) - (x < y);
++}
++
+ // Code below helps slim down the images by
+ // removing cached types not referenced in the stream
+ static jl_svec_t *jl_prune_type_cache_hash(jl_svec_t *cache) JL_GC_DISABLED
+@@ -2403,11 +2410,11 @@
+         jl_value_t *ti = jl_svecref(cache, i);
+         if (ti == jl_nothing)
+             continue;
+-        if (ptrhash_get(&serialization_order, ti) == HT_NOTFOUND)
+-            jl_svecset(cache, i, jl_nothing);
+-        else
+-            sz += 1;
++        jl_svecset(cache, i, jl_nothing);
++        if (ptrhash_get(&serialization_order, ti) != HT_NOTFOUND)
++            jl_svecset(cache, sz++, ti);
+     }
++    qsort(jl_svec_data(cache), sz, sizeof(void*), compare_serialization_order);
+     if (sz < HT_N_INLINE)
+         sz = HT_N_INLINE;
+ 

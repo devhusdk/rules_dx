@@ -67,10 +67,10 @@ type Edits = Vec<(u64, u64, String)>;
 fn union(original: &[u8], mut edits: Edits) -> Option<(Edits, Vec<u8>)> {
     edits.sort();
     edits.dedup();
-    let rival_insertions = edits.windows(2).any(|pair| {
-        matches!(pair, [first, second] if first.0 == first.1 && first.0 == second.0 && second.0 == second.1)
+    let insertion_touches_edit = edits.windows(2).any(|pair| {
+        matches!(pair, [first, second] if first.1 == second.0 && (first.0 == first.1 || second.0 == second.1))
     });
-    if rival_insertions {
+    if insertion_touches_edit {
         return None;
     }
     let candidate = apply_to_bytes(original, &edits)?;
@@ -437,6 +437,16 @@ mod tests {
             (
                 "one\nleft\ntwo\nthree\nfour\n",
                 "one\nright\ntwo\nthree\nfour\n",
+                None,
+            ),
+            (
+                "one\nnew\ntwo\nthree\nfour\n",
+                "one\nnew\nTWO\nthree\nfour\n",
+                None,
+            ),
+            (
+                "one\ntwo\nnew\nthree\nfour\n",
+                "one\nTWO\nnew\nthree\nfour\n",
                 None,
             ),
         ] {

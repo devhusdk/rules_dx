@@ -968,10 +968,10 @@ fn report_put_back(
     const NEXT: &str =
         "run `dx lint --apply <file>` for one file at a time to keep the fixes that build";
     let message = if outcome.kept.is_empty() {
-        "the build fails with these lint fixes, so dx put every file back".to_owned()
+        "dx could not build with these lint fixes, so it put every file back".to_owned()
     } else {
         format!(
-            "the build fails with these lint fixes, and dx could not put back {}",
+            "dx could not build with these lint fixes, and it could not put back {}",
             outcome.kept.join(" ")
         )
     };

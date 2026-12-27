@@ -7,6 +7,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common", _rust_library =
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:cells.bzl", "unsupported")
+load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
@@ -21,6 +22,7 @@ load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_dec
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
+load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_lint_tests", "rust_target_lint", "with_lint_hosts")
@@ -356,6 +358,8 @@ def rust_binary(
         **kwargs):
     """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
     _declare_binary(name, srcs = srcs, crate_name = crate_name, edition = edition, visibility = visibility, runtime_dlls = runtime_dlls, allow_unsafe_code = allow_unsafe_code, **kwargs)
+    dx_debug_symbols(name, kwargs, visibility = visibility)
+    dx_sbom(name, [":" + name], kwargs, visibility = visibility)
 
 _TEST_HARNESS = Label("//rust/private/tools/test_harness")
 

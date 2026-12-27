@@ -82,6 +82,34 @@ fn clippy_suggestions_become_edits_and_hide_the_findings_they_fix() {
 }
 
 #[test]
+fn a_path_below_the_scratch_root_is_shown_relative_with_forward_slashes() {
+    for (root, message, shown) in [
+        (
+            r"D:\s\dx-a",
+            r"D:\s\dx-a\pkg\sub\c.tsx:5:3",
+            "pkg/sub/c.tsx:5:3",
+        ),
+        (
+            r"D:\s\dx-a",
+            r"'D:\s\dx-a\pkg\c.ts' matches \d+, not D:\s\dx-a\b\d.ts",
+            r"'pkg/c.ts' matches \d+, not b/d.ts",
+        ),
+        (
+            r"D:\s\dx-a",
+            r"in D:\s\dx-a and D:\s\dx-ab\c.ts",
+            r"in . and D:\s\dx-ab\c.ts",
+        ),
+        (
+            "/s/dx-a",
+            r"/s/dx-a/pkg/c.ts matches \d+",
+            r"pkg/c.ts matches \d+",
+        ),
+    ] {
+        assert_eq!(without_scratch_roots(message, &owned(&[root])), shown);
+    }
+}
+
+#[test]
 fn a_request_without_readable_upstream_diagnostics_is_refused() {
     let dir = workspace("fn main() {}\n", "");
     let root = dir.path();

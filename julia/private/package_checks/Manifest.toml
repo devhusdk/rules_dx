@@ -1,4 +1,5 @@
 # This file is machine-generated - editing it directly is not advised
+# dx inputs sha256: 57c6f1312bb314caea96d9e9dca423b9580b280ac7181edd110f3e474187e231
 
 julia_version = "1.13.5"
 manifest_format = "2.1"

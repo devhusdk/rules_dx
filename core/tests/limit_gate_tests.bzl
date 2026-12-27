@@ -25,7 +25,7 @@ _TESTS = {
 }
 
 _SYSTEMS = {
-    "cc_dsym": ["macos"],
+    "cc_gcc": ["linux"],
     "dotnet_fuzz": ["linux", "macos"],
 }
 

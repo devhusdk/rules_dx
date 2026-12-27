@@ -1,7 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_go//go:def.bzl", "go_library")
-load("//tools/docs/go:defs.bzl", "go_docs")
+load("//go:defs.bzl", "go_library")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -19,28 +18,22 @@ go_library(
 )
 
 go_library(
+    name = "money_windows",
+    srcs = [
+        "money.go",
+        "windows.go",
+    ],
+    docs_goos = "windows",
+    importpath = "example.com/ledger/money",
+)
+
+go_library(
     name = "money_changed",
     srcs = [
         "money_changed.go",
         "windows.go",
     ],
     importpath = "example.com/ledger/money",
-)
-
-go_docs(
-    name = "money_docs",
-    library = ":money",
-)
-
-go_docs(
-    name = "money_windows_docs",
-    goos = "windows",
-    library = ":money",
-)
-
-go_docs(
-    name = "money_changed_docs",
-    library = ":money_changed",
 )
 
 write_file(
@@ -60,12 +53,6 @@ go_library(
     tags = ["manual"],
 )
 
-go_docs(
-    name = "broken_docs",
-    library = ":broken",
-    tags = ["manual"],
-)
-
 write_file(
     name = "empty_src",
     out = "empty/empty.go",
@@ -80,12 +67,6 @@ go_library(
     name = "empty",
     srcs = ["empty/empty.go"],
     importpath = "example.com/ledger/empty",
-)
-
-go_docs(
-    name = "empty_docs",
-    library = ":empty",
-    tags = ["manual"],
 )
 
 starlark_library(

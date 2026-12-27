@@ -3,7 +3,7 @@
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_rule", "docs_shard_groups")
-load("//tools/docs/rust:defs.bzl", "RUSTDOC_TOOLCHAIN_TYPE", "rust_doc_inputs_aspect", "rust_shard_action")
+load(":shard.bzl", "RUSTDOC_TOOLCHAIN_TYPE", "rust_doc_inputs_aspect", "rust_shard_action")
 
 visibility(["//core/quality/testdata", "//rust/private"])
 
@@ -20,7 +20,7 @@ def _rust_docs_shard(target, ctx):
         return None
     if not all([ctx.toolchains[t] for t in [_RUST_DOCS_TOOLCHAIN, _CC_DOCS_TOOLCHAIN]]):
         return None
-    return rust_shard_action(ctx, target, docs_option(ctx, "package", ""), stem = "_dx_docs/" + ctx.label.name)
+    return rust_shard_action(ctx, target, docs_option(ctx, "package", ""), "_dx_docs/" + ctx.label.name)
 
 def _real_rust_docs_aspect_impl(target, ctx):
     shard = _rust_docs_shard(target, ctx)

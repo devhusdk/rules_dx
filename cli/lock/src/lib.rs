@@ -1,5 +1,6 @@
 pub mod check;
 mod http;
+mod marked;
 mod model;
 mod scratch;
 
@@ -448,6 +449,7 @@ pub use dx_conflict::is_conflict_marker;
 use dx_error::stdio;
 use dx_families::Hub;
 pub use http::HttpFetch;
+pub use marked::{INPUTS_MARKER, MarkedSet, recorded, run_marked};
 pub use model::{Archive, Lock, Package, Resolution, SCHEMA};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
 use std::fs;

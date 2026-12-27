@@ -152,7 +152,7 @@ def stage(
             continue
         if rel in originals:
             msg = (
-                f"python_docs {target.label}: "
+                f"docs of {target.label}: "
                 f"{originals[rel]} and {path} both stage as {rel}"
             )
             raise StageError(msg)
@@ -160,7 +160,7 @@ def stage(
         lines.append(f"{rel}\t{_repo_relative_path(short_path)}\t{generated}\n")
     if not originals:
         msg = (
-            f"python_docs {target.label}: library {target.library} "
+            f"docs of {target.label}: library {target.library} "
             f"has no Python source for package '{package}'"
         )
         raise StageError(msg)

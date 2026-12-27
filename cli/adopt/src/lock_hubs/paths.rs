@@ -150,10 +150,10 @@ pub(super) fn root_label(file: &str) -> String {
 }
 
 pub(crate) fn root_match(root: &Path, pattern: &str) -> io::Result<Option<String>> {
-    Ok(root_matches(root, pattern)?.into_iter().min())
+    Ok(root_matches(root, pattern)?.into_iter().next())
 }
 
-pub(crate) fn root_matches(root: &Path, pattern: &str) -> io::Result<Vec<String>> {
+pub(super) fn root_matches(root: &Path, pattern: &str) -> io::Result<Vec<String>> {
     let Some(suffix) = pattern.strip_prefix('*') else {
         let found = if_exists(fs::metadata(root.join(pattern)))?;
         return Ok(found
@@ -173,5 +173,6 @@ pub(crate) fn root_matches(root: &Path, pattern: &str) -> io::Result<Vec<String>
             names.push(name);
         }
     }
+    names.sort();
     Ok(names)
 }

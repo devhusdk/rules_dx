@@ -8,14 +8,14 @@ visibility("private")
 OCI_IMAGE = "oci_image"
 
 def _oci_image_quality_impl(ctx):
-    who = "oci_image_quality " + str(ctx.label) + ": "
+    who = "oci_image " + str(ctx.attr.image.label) + ": "
     layouts = ctx.attr.image[DefaultInfo].files.to_list()
     if len(layouts) != 1 or not layouts[0].is_directory:
-        fail(who + "image must be an OCI layout directory, got " + str(ctx.attr.image.label))
+        fail(who + "image must be an OCI layout directory")
     if len(ctx.files.build_files) == 0:
-        fail(who + "build_files must name the BUILD file of the package")
+        fail(who + "the package must have a BUILD file named BUILD or BUILD.bazel")
     direct_sources = {OCI_IMAGE: depset(ctx.files.build_files)}
-    check_direct_sources(direct_sources, str(ctx.label))
+    check_direct_sources(direct_sources, str(ctx.attr.image.label))
     return [
         DefaultInfo(),
         QualitySourcesInfo(direct_sources = direct_sources),

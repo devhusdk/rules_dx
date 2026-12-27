@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_code_manifests::Content;
 use dx_ecosystems::name_matches;
@@ -12,8 +12,9 @@ use dx_exec_core::common::{
     check_stdout_write, emit_built, emit_event, emit_started, report_dx_error,
 };
 use dx_exec_reports::lock_tools::{self, Resolver};
-use dx_families::{Hub, Unlocked};
+use dx_families::{Hub, Import, Unlocked};
 use dx_import::Imported;
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile, RULES_DX};
 use dx_output::{
     FileWrite, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
     write_stderr, written_value,
@@ -43,6 +44,21 @@ impl std::fmt::Debug for ImportEnv<'_> {
         f.debug_struct("ImportEnv")
             .field("root", &self.root)
             .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Adapters<'lang> {
+    hubs: &'lang [Hub],
+    modules: &'lang [Import],
+}
+
+impl Adapters<'static> {
+    pub(super) fn shipped() -> Self {
+        Self {
+            hubs: dx_families::hubs(),
+            modules: dx_families::module_imports(),
+        }
     }
 }
 
@@ -130,11 +146,54 @@ fn root_manifests(root: &Path, manifest: &str) -> Result<Vec<String>, DxError> {
 struct Done {
     failures: Vec<String>,
     notes: Vec<String>,
-    wrote: Vec<String>,
+    wrote: Vec<(String, FileWrite)>,
 }
 
-fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxError> {
+fn found<'lang>(root: &Path, adapters: &Adapters<'lang>) -> Result<Vec<Found<'lang>>, DxError> {
     let tree = SourceTree::settled(root);
+    let mut all = found_hubs(root, &tree, adapters.hubs)?;
+    all.extend(found_modules(root, &tree, adapters.modules)?);
+    Ok(all)
+}
+
+fn has_modules(root: &Path) -> Result<bool, DxError> {
+    let failed = |error: String| DxError::infra(format!("{MODULE_BAZEL}: {error}"));
+    let text = dx_module_bazel::read_module(&root.join(MODULE_BAZEL))
+        .map_err(|error| failed(error.to_string()))?;
+    let module = ModuleFile::parse(&text).map_err(|error| failed(error.to_string()))?;
+    Ok(module
+        .calls_named("bazel_dep")
+        .any(|call| call.str("name") != Some(RULES_DX)))
+}
+
+fn found_modules<'lang>(
+    root: &Path,
+    tree: &SourceTree,
+    imports: &'lang [Import],
+) -> Result<Vec<Found<'lang>>, DxError> {
+    let mut all = Vec::new();
+    for import in imports {
+        let files = dx_adopt::old_formats(tree, &import.files, true)
+            .map_err(|error| DxError::infra(error.to_string()))?;
+        if files.is_empty() || has_modules(root)? {
+            continue;
+        }
+        all.push(Found {
+            files,
+            lock: None,
+            manifest: MODULE_BAZEL.to_owned(),
+            renamed: Vec::new(),
+            tool: &import.tool,
+        });
+    }
+    Ok(all)
+}
+
+fn found_hubs<'hub>(
+    root: &Path,
+    tree: &SourceTree,
+    hubs: &'hub [Hub],
+) -> Result<Vec<Found<'hub>>, DxError> {
     let mut all = Vec::new();
     for hub in hubs {
         let Some(import) = &hub.import else {
@@ -149,7 +208,7 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
         let mut plain = Vec::new();
         let mut renamed = Vec::new();
         let mut settings = None;
-        for file in dx_adopt::old_formats(&tree, &import.files, import.together)
+        for file in dx_adopt::old_formats(tree, &import.files, import.together)
             .map_err(|error| DxError::infra(error.to_string()))?
         {
             if !name_matches(base(&hub.manifest), base(&file)) {
@@ -228,12 +287,16 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
     Ok(all)
 }
 
-pub(super) fn planned(root: &Path, prefix: &str, hubs: &[Hub]) -> Result<Vec<String>, DxError> {
+pub(super) fn planned(
+    root: &Path,
+    prefix: &str,
+    adapters: &Adapters<'_>,
+) -> Result<Vec<String>, DxError> {
     if !root.is_dir() {
         return Ok(Vec::new());
     }
     let named = |path: &str| format!("{prefix}{path}");
-    Ok(found(root, hubs)?
+    Ok(found(root, adapters)?
         .iter()
         .map(|import| {
             let files: Vec<String> = import.files.iter().map(|file| named(file)).collect();
@@ -254,10 +317,10 @@ pub(super) fn planned(root: &Path, prefix: &str, hubs: &[Hub]) -> Result<Vec<Str
 
 #[must_use]
 pub fn execute_import(invocation: &Invocation, env: ImportEnv<'_>) -> i32 {
-    import_with(invocation, env, dx_families::hubs())
+    import_with(invocation, env, &Adapters::shipped())
 }
 
-fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32 {
+fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<'_>) -> i32 {
     let ImportEnv {
         err,
         out,
@@ -269,7 +332,7 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let imports = match found(root, hubs) {
+    let imports = match found(root, adapters) {
         Ok(imports) => imports,
         Err(error) => {
             return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
@@ -283,9 +346,18 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32
 }
 
 impl Done {
-    fn keep(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
+    fn keep(
+        &mut self,
+        root: &Path,
+        found: &Found<'_>,
+        imported: &Imported,
+        graph: &Graph<'_>,
+    ) -> Result<(), String> {
         if !(imported.manifest.is_empty() && imported.extra.is_empty()) {
             self.place(root, found, imported)?;
+        }
+        if !imported.modules.is_empty() {
+            self.add_modules(root, graph, &imported.modules)?;
         }
         self.notes.extend(
             imported
@@ -293,6 +365,55 @@ impl Done {
                 .iter()
                 .map(|note| redact_url_credentials(&note.to_string())),
         );
+        Ok(())
+    }
+
+    fn add_modules(
+        &mut self,
+        root: &Path,
+        graph: &Graph<'_>,
+        wanted: &BTreeMap<String, String>,
+    ) -> Result<(), String> {
+        let path = root.join(MODULE_BAZEL);
+        let failed = |error: String| format!("{MODULE_BAZEL}: {error}");
+        let before = fs::read_to_string(&path).map_err(|error| failed(error.to_string()))?;
+        let edited = |module: Result<String, dx_module_bazel::ModuleError>| {
+            module
+                .and_then(|text| ModuleFile::parse(&text))
+                .map_err(|error| failed(error.to_string()))
+        };
+        let write = |text: &str| {
+            dx_atomic_fs::write_atomic(&path, text.as_bytes())
+                .map_err(|error| failed(error.to_string()))
+        };
+        let mut module = edited(Ok(before.clone()))?;
+        for (name, version) in wanted {
+            if module.bazel_dep(name).is_err() {
+                module = edited(module.insert_bazel_dep(name, version))?;
+            }
+        }
+        write(module.source())?;
+        let resolved = match graph.versions(root) {
+            Ok(resolved) => resolved,
+            Err(error) => {
+                write(&before)?;
+                return Err(error);
+            }
+        };
+        for (name, version) in wanted {
+            if let Some(needed) = resolved
+                .get(name)
+                .filter(|needed| !needed.is_empty() && *needed != version)
+            {
+                module = edited(module.set_bazel_dep_version(name, needed))?;
+                self.notes.push(format!(
+                    "{MODULE_BAZEL}: {name} is {needed}, not {version}; the build needs that version"
+                ));
+            }
+        }
+        write(module.source())?;
+        self.wrote
+            .push((MODULE_BAZEL.to_owned(), FileWrite::Modify));
         Ok(())
     }
 
@@ -338,7 +459,7 @@ impl Done {
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| dx_atomic_fs::write_atomic(&path, text.as_bytes()))
                 .map_err(|error| format!("{rel}: {error}"))?;
-            self.wrote.push(rel);
+            self.wrote.push((rel, FileWrite::Create));
         }
         Ok(())
     }
@@ -348,10 +469,15 @@ impl Done {
             Err(exit) => exit,
             Ok(()) if self.failures.is_empty() => {
                 if invocation.output == OutputMode::Json {
-                    let created = u64::try_from(self.wrote.len()).unwrap_or(u64::MAX);
+                    let count = |created: bool| {
+                        let kinds = self.wrote.iter().map(|&(_, kind)| kind);
+                        let counted = kinds.filter(|&kind| (kind == FileWrite::Create) == created);
+                        u64::try_from(counted.count()).unwrap_or(u64::MAX)
+                    };
+                    let changes = [count(true), count(false)];
                     let counts = FinishedCounts {
-                        changes: Some([created, 0]),
-                        effects: Some([created, 0]),
+                        changes: Some(changes),
+                        effects: Some([changes.iter().sum(), 0]),
                         ..FinishedCounts::default()
                     };
                     return emit_event(out, &command_finished(0, &counts))
@@ -376,8 +502,8 @@ impl Done {
         err: &mut dyn Write,
     ) -> Result<(), i32> {
         if invocation.output == OutputMode::Json {
-            for path in &self.wrote {
-                emit_event(out, &written_value(path, FileWrite::Create))?;
+            for &(ref path, kind) in &self.wrote {
+                emit_event(out, &written_value(path, kind))?;
             }
             for note in &self.notes {
                 let notice = NoticeEvent::info(NoticeCode::InitImport, note.clone());
@@ -389,7 +515,7 @@ impl Done {
             write_stderr(err, format_args!("dx: {note}\n"));
         }
         if !summaries_suppressed(invocation) {
-            for path in &self.wrote {
+            for (path, _) in &self.wrote {
                 check_stdout_write(writeln!(out, "wrote {path}"))?;
             }
         }
@@ -413,6 +539,11 @@ impl Done {
         let tools: BTreeSet<&str> = imports.iter().map(|import| import.tool).collect();
         let tools: Vec<&str> = tools.into_iter().collect();
         let ready = lock_tools::ready(query_runner, runner, root, &head, &run_env, &tools);
+        let mod_head = invocation.bazel_head().with_options(Vec::new());
+        let graph = Graph {
+            head: &mod_head,
+            query_runner,
+        };
         for import in imports {
             let imported =
                 free_to_keep(root, &import.renamed).and_then(|()| match ready.get(import.tool) {
@@ -430,7 +561,9 @@ impl Done {
                     }
                     None => Err(format!("{} was not built", import.tool)),
                 });
-            if let Err(detail) = imported.and_then(|result| self.keep(root, import, &result)) {
+            if let Err(detail) =
+                imported.and_then(|result| self.keep(root, import, &result, &graph))
+            {
                 self.failures.push(format!(
                     "{} not imported into {}: {detail}",
                     import.files.join(", "),
@@ -438,6 +571,49 @@ impl Done {
                 ));
             }
         }
+    }
+}
+
+struct Graph<'run> {
+    head: &'run dx_process::BazelHead,
+    query_runner: &'run dyn QueryRunner,
+}
+
+impl Graph<'_> {
+    fn versions(&self, root: &Path) -> Result<BTreeMap<String, String>, String> {
+        let mut argv = self.head.argv("mod");
+        argv.extend(
+            [
+                "graph",
+                "--depth=1",
+                "--output=json",
+                "--check_direct_dependencies=off",
+            ]
+            .map(str::to_owned),
+        );
+        let failed = |detail: String| format!("`bazel mod graph` failed: {detail}");
+        let ran = self
+            .query_runner
+            .run_query(&argv, root)
+            .map_err(|error| failed(error.to_string()))?;
+        if ran.code != Some(0i32) {
+            return Err(failed(
+                String::from_utf8_lossy(&ran.stderr).trim().to_owned(),
+            ));
+        }
+        let graph: Value =
+            serde_json::from_slice(&ran.stdout).map_err(|error| failed(error.to_string()))?;
+        let modules = graph
+            .get("dependencies")
+            .and_then(Value::as_array)
+            .ok_or_else(|| failed("it lists no dependencies".to_owned()))?;
+        Ok(modules
+            .iter()
+            .filter_map(|module| {
+                let text = |key| module.get(key).and_then(Value::as_str).map(str::to_owned);
+                Some((text("name")?, text("version")?))
+            })
+            .collect())
     }
 }
 
@@ -480,10 +656,13 @@ impl Program<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Hub, ImportEnv, import_with, planned};
+    use super::{Adapters, Hub, ImportEnv, import_with};
+    use crate::import;
     use crate::test_support::{events_of_kind, invocation, json_events};
+    use dx_error::DxError;
     use dx_families::{Import, Unlocked};
     use dx_import::{Imported, Unmoved};
+    use dx_module_bazel::ModuleFile;
     use dx_plan::resolve::{QueryResult, QueryRunner};
     use dx_process::{ChildStatus, Runner};
     use dx_test_scratch::{TempDir, tempdir, write};
@@ -491,19 +670,30 @@ mod tests {
     use std::io;
     use std::path::Path;
 
+    const BUILD_ONLY: [&str; 2] = ["--discard_analysis_cache", "--nodiscard_analysis_cache"];
+
     #[derive(Clone, Copy, Default)]
     struct Adapter {
         empty: bool,
         extra_only: bool,
         fails: &'static str,
+        graph: &'static str,
+        modules: &'static [(&'static str, &'static str)],
     }
 
     impl QueryRunner for Adapter {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            let is_graph = argv.iter().any(|arg| arg == "graph");
+            let refused =
+                self.graph.is_empty() || argv.iter().any(|arg| BUILD_ONLY.contains(&arg.as_str()));
             Ok(QueryResult {
-                code: Some(0),
-                stderr: Vec::new(),
-                stdout: Vec::new(),
+                code: Some(i32::from(is_graph && refused)),
+                stderr: b"no such module".to_vec(),
+                stdout: if is_graph {
+                    self.graph.as_bytes().to_vec()
+                } else {
+                    Vec::new()
+                },
             })
         }
     }
@@ -536,6 +726,11 @@ mod tests {
                 } else {
                     files.join("\n")
                 },
+                modules: self
+                    .modules
+                    .iter()
+                    .map(|&(name, version)| (name.to_owned(), version.to_owned()))
+                    .collect(),
                 unmoved: vec![Unmoved {
                     file: files[0].to_owned(),
                     line: Some(4),
@@ -547,6 +742,10 @@ mod tests {
             .unwrap();
             Ok(ChildStatus::exited(0))
         }
+    }
+
+    fn planned(root: &Path, prefix: &str, hubs: &[Hub]) -> Result<Vec<String>, DxError> {
+        import::planned(root, prefix, &Adapters { hubs, modules: &[] })
     }
 
     fn pyprojects() -> Vec<Hub> {
@@ -632,6 +831,15 @@ mod tests {
         words: &[&str],
         hubs: &[Hub],
     ) -> (i32, String, String) {
+        import_from(adapter, root, words, &Adapters { hubs, modules: &[] })
+    }
+
+    fn import_from(
+        adapter: Adapter,
+        root: &Path,
+        words: &[&str],
+        adapters: &Adapters<'_>,
+    ) -> (i32, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = import_with(
             &invocation(words),
@@ -642,7 +850,7 @@ mod tests {
                 root,
                 runner: &adapter,
             },
-            hubs,
+            adapters,
         );
         (
             code,
@@ -987,5 +1195,107 @@ mod tests {
             "{err}"
         );
         assert!(!root.join("notes.txt").exists());
+    }
+
+    const OWN: &str =
+        "module(name = \"shop\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
+    const FMT: Adapter = Adapter {
+        empty: true,
+        extra_only: false,
+        fails: "",
+        graph: r#"{"dependencies":[{"name":"rules_dx","version":""},{"name":"fmt","version":"11.0.2"},{"name":"zlib","version":"1.3"}]}"#,
+        modules: &[("fmt", "10.0.0"), ("zlib", "1.3")],
+    };
+
+    fn packages() -> [Import; 1] {
+        [Import {
+            files: vec!["vcpkg.json".to_owned()],
+            tool: "//cc:import".to_owned(),
+            ..Import::default()
+        }]
+    }
+
+    fn packages_project(module: &str) -> TempDir {
+        let dir = tempdir("dx-import-modules-");
+        write(dir.path(), "MODULE.bazel", module).unwrap();
+        write(dir.path(), "lib/vcpkg.json", "{}").unwrap();
+        dir
+    }
+
+    #[test]
+    fn packages_become_modules_at_the_version_the_build_resolves() {
+        let modules = packages();
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &modules,
+        };
+        let dir = packages_project(OWN);
+        let root = dir.path();
+        assert_eq!(
+            import::planned(root, "", &adapters).unwrap(),
+            ["would import lib/vcpkg.json into MODULE.bazel"]
+        );
+        let apply = ["init", "--apply"];
+        let (code, out, err) = import_from(FMT, root, &apply, &adapters);
+        assert_eq!(
+            (code, out.as_str()),
+            (0i32, "wrote MODULE.bazel\n"),
+            "{err}"
+        );
+        assert_eq!(
+            err,
+            "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\ndx: lib/vcpkg.json:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
+        );
+        let module = ModuleFile::parse(&read(root)).unwrap();
+        for (name, version) in [("rules_dx", "1.0.0"), ("fmt", "11.0.2"), ("zlib", "1.3")] {
+            let call = module.bazel_dep(name).unwrap();
+            assert_eq!(call.str("version"), Some(version), "{name}");
+        }
+        assert_eq!(
+            import_from(FMT, root, &apply, &adapters),
+            (0i32, String::new(), String::new())
+        );
+    }
+
+    #[test]
+    fn a_module_file_stays_as_it_was_when_the_packages_do_not_resolve() {
+        let modules = packages();
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &modules,
+        };
+        for graph in ["", "{", "{}"] {
+            let dir = packages_project(OWN);
+            let adapter = Adapter { graph, ..FMT };
+            let (code, _, err) = import_from(adapter, dir.path(), &["init", "--apply"], &adapters);
+            assert_eq!(code, 1i32, "{err}");
+            assert!(
+                err.contains(
+                    "lib/vcpkg.json not imported into MODULE.bazel: `bazel mod graph` failed"
+                ),
+                "{err}"
+            );
+            assert_eq!(read(dir.path()), OWN);
+        }
+    }
+
+    #[test]
+    fn a_module_file_with_its_own_dependencies_is_left_alone() {
+        let modules = packages();
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &modules,
+        };
+        let dir = packages_project(&format!(
+            "{OWN}bazel_dep(name = \"zlib\", version = \"1.3\")\n"
+        ));
+        assert_eq!(
+            import::planned(dir.path(), "", &adapters).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    fn read(root: &Path) -> String {
+        fs::read_to_string(root.join("MODULE.bazel")).unwrap()
     }
 }

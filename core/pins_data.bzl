@@ -12,7 +12,6 @@ load("//core/pins:dx_deploy.bzl", _dx_deploy = "DATA")
 load("//core/pins:dx_doxygen.bzl", _dx_doxygen = "DATA")
 load("//core/pins:dx_elixir.bzl", _dx_elixir = "DATA")
 load("//core/pins:dx_erlang.bzl", _dx_erlang = "DATA")
-load("//core/pins:dx_firefox.bzl", _dx_firefox = "DATA")
 load("//core/pins:dx_fortran.bzl", _dx_fortran = "DATA")
 load("//core/pins:dx_haskell.bzl", _dx_haskell = "DATA")
 load("//core/pins:dx_jammy.bzl", _dx_jammy = "DATA")
@@ -25,6 +24,7 @@ load("//core/pins:dx_portable_git.bzl", _dx_portable_git = "DATA")
 load("//core/pins:dx_python.bzl", _dx_python = "DATA")
 load("//core/pins:dx_qt.bzl", _dx_qt = "DATA")
 load("//core/pins:dx_ruby.bzl", _dx_ruby = "DATA")
+load("//core/pins:dx_rust.bzl", _dx_rust = "DATA")
 load("//core/pins:dx_sbom.bzl", _dx_sbom = "DATA")
 load("//core/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
 
@@ -197,6 +197,22 @@ PINS = {
                     "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/3.41.0-eisop1/dataflow-errorprone-3.41.0-eisop1.jar",
                 ],
                 "version": "3.41.0-eisop1",
+            },
+            "dx_gradle": {
+                "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
+                "type": "file",
+                "urls": [
+                    "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+                ],
+                "version": "9.9.4",
+            },
+            "dx_gradle_wrapper": {
+                "sha256": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8",
+                "type": "jar",
+                "urls": [
+                    "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradle/wrapper/gradle-wrapper.jar",
+                ],
+                "version": "9.9.4",
             },
             "dx_java17_classes_linux_arm64": {
                 "sha256": "aa21c1ce1ae19bd95538f94c177cd0392c697687c669a21bdd32b151fba58a80",
@@ -384,6 +400,14 @@ PINS = {
                     "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar",
                 ],
                 "version": "6.1.3",
+            },
+            "dx_sbt_launch": {
+                "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar",
+                ],
+                "version": "2.1.4",
             },
             "dx_thrift_commons_lang3": {
                 "sha256": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720",
@@ -1016,7 +1040,6 @@ DATA = {
     "dx_doxygen": _dx_doxygen,
     "dx_elixir": _dx_elixir,
     "dx_erlang": _dx_erlang,
-    "dx_firefox": _dx_firefox,
     "dx_fortran": _dx_fortran,
     "dx_haskell": _dx_haskell,
     "dx_jammy": _dx_jammy,
@@ -1029,6 +1052,7 @@ DATA = {
     "dx_python": _dx_python,
     "dx_qt": _dx_qt,
     "dx_ruby": _dx_ruby,
+    "dx_rust": _dx_rust,
     "dx_sbom": _dx_sbom,
     "dx_seven_zip": _dx_seven_zip,
 }
@@ -1411,6 +1435,22 @@ ARCHIVES = {
         ],
         "version": "0.13.0",
     },
+    "dx_gradle": {
+        "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
+        "type": "file",
+        "urls": [
+            "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+        ],
+        "version": "9.9.4",
+    },
+    "dx_gradle_wrapper": {
+        "sha256": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8",
+        "type": "jar",
+        "urls": [
+            "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradle/wrapper/gradle-wrapper.jar",
+        ],
+        "version": "9.9.4",
+    },
     "dx_hermetic_launcher": {
         "sha256": "b97f9c83015530e7146f9dc3f1f4098f6e2ebccf68380f9bb2a548d962d04ef0",
         "strip_prefix": "hermetic-launcher-0dc01c7a8a4656afb921fd99e1d1014e24daf104",
@@ -1696,6 +1736,14 @@ ARCHIVES = {
             "https://github.com/erlang/rebar3/releases/download/3.28.0/rebar3",
         ],
         "version": "3.28.0",
+    },
+    "dx_sbt_launch": {
+        "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar",
+        ],
+        "version": "2.1.4",
     },
     "dx_selene_src": {
         "sha256": "cd208a4b3bae38decc9c7bb797c19615caaecf67606b3e593ca60b64d3416cd5",

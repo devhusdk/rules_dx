@@ -5,7 +5,7 @@ load("//core:resources.bzl", "dx_check_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
 load(":config.bzl", "DEPLOY_TOOL", "DxDeployConfigInfo", "DxRegistryArtifactsInfo", "deployment_budget")
-load(":sbom.bzl", "DxSbomFileInfo")
+load(":sbom.bzl", "DxSbomFileInfo", "deploy_sbom", "dx_sbom")
 load(":validate.bzl", "parse_size_budget", "size_budget_error")
 
 visibility(["//deploy/private/release", "//deploy/private/sbom_demo"])
@@ -163,7 +163,7 @@ deployment = rule(
             cfg = "target",
             mandatory = False,
             providers = [DxSbomFileInfo],
-            doc = "sbom target whose SPDX document is staged with the deployment and counted by a dx deploy check.",
+            doc = "SBOM staged with the deployment and counted by a dx deploy check.",
         ),
         "size_budget": attr.string(
             doc = "Largest total size of artifacts, such as 25MB (decimal B, KB, MB or GB). Empty means no budget.",
@@ -182,12 +182,13 @@ deployment = rule(
 )
 
 def tool_deployment(name, artifacts, build_mode, sbom, size_budget, attrs, **kwargs):
-    """Declares the deployment that runs the shared deploy tool on the config target `<name>_config`."""
+    """Declares the deployment that runs the shared deploy tool on the config target `<name>_config`, and its `<name>.sbom`."""
+    dx_sbom(name, artifacts, attrs, options = sbom, visibility = attrs.get("visibility"))
     deployment(
         name = name,
         build_mode = build_mode,
         config = ":" + name + "_config",
         deploy = DEPLOY_TOOL,
-        sbom = sbom,
+        sbom = deploy_sbom(name, artifacts, attrs.get("tags")),
         **(deployment_budget(name, size_budget, artifacts) | attrs | kwargs),
     )

@@ -1,8 +1,6 @@
 use super::{MODULE, expand, lock_stanza, paths, plan, unlocked};
 use crate::AdoptError;
-#[cfg(unix)]
-use crate::lock_hubs::lock_of;
-use crate::lock_hubs::{MODULE_FILE, manifest_of, state_of, unlocked_manifests};
+use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, state_of, unlocked_manifests};
 use crate::source_tree::SourceTree;
 use dx_test_scratch::{tempdir, write};
 use std::fs;
@@ -141,15 +139,27 @@ fn a_pubspec_without_its_lock_is_unlocked() {
 
 #[test]
 fn a_rockspec_without_its_lock_is_unlocked() {
-    assert_eq!(
-        unlocked(&[("app-1.0-1.rockspec", "")]),
-        [manifest_of("luarocks").expect("hub")]
-    );
-    assert_eq!(
-        unlocked(&[("app-1.0-1.rockspec", ""), (expand("<luarocks:lock>"), "")]),
-        Vec::<&str>::new()
-    );
-    assert_eq!(unlocked(&[(".rockspec", "")]), Vec::<&str>::new());
+    let needs = "package = \"app\"\nversion = \"1.0-1\"\ndependencies = { \"lpeg >= 1.0\" }\n";
+    let bare = "package = \"app\"\nversion = \"1.0-1\"\n";
+    let glob = manifest_of("luarocks").expect("hub");
+    for (files, wanted) in [
+        (vec![("app-1.0-1.rockspec", needs)], vec![glob]),
+        (
+            vec![("a-1.0-1.rockspec", bare), ("b-1.0-1.rockspec", needs)],
+            vec![glob],
+        ),
+        (vec![("a-1.0-1.rockspec", bare)], vec![]),
+        (
+            vec![
+                ("app-1.0-1.rockspec", needs),
+                (expand("<luarocks:lock>"), ""),
+            ],
+            vec![],
+        ),
+        (vec![(".rockspec", needs)], vec![]),
+    ] {
+        assert_eq!(unlocked(&files), wanted, "{files:?}");
+    }
 }
 
 #[test]
@@ -161,23 +171,22 @@ fn an_unparsable_pubspec_is_unlocked_so_the_resolver_reports_it() {
 }
 
 #[test]
-fn composer_and_dub_manifests_without_their_lock_are_unlocked() {
-    assert_eq!(
-        unlocked(&[
-            (expand("<composer:manifest>"), "{}"),
-            (expand("<dub:manifest>"), "{}")
-        ]),
-        [expand("<composer:manifest>"), expand("<dub:manifest>")]
-    );
-    assert_eq!(
-        unlocked(&[
-            (expand("<composer:manifest>"), "{}"),
-            (expand("<composer:lock>"), ""),
-            (expand("<dub:manifest>"), "{}"),
-            (expand("<dub:lock>"), "")
-        ]),
-        Vec::<&str>::new()
-    );
+fn a_manifest_that_declares_nothing_is_unlocked_beside_its_state_file() {
+    for ecosystem in ["cpan", "opam"] {
+        let manifest = manifest_of(ecosystem).expect("hub").replace('*', "app");
+        let state = state_of(ecosystem).expect("hub").replace('*', "app");
+        let wanted = manifest_of(ecosystem).expect("hub");
+        assert_eq!(
+            unlocked(&[(manifest.as_str(), "")]),
+            Vec::<&str>::new(),
+            "{ecosystem}"
+        );
+        assert_eq!(
+            unlocked(&[(manifest.as_str(), ""), (state.as_str(), "")]),
+            [wanted],
+            "{ecosystem}"
+        );
+    }
 }
 
 #[test]
@@ -205,6 +214,31 @@ fn a_cabal_project_is_unlocked_until_a_module_file_binds_the_extension() {
 #[test]
 fn a_manifest_of_a_resolver_language_is_unlocked_while_it_declares_a_package() {
     for (ecosystem, packages, none) in [
+        (
+            "ansible",
+            "collections:\n  - name: community.general\n    version: 10.0.0\n",
+            "roles:\n  - name: geerlingguy.docker\n",
+        ),
+        (
+            "composer",
+            "{\"require\": {\"monolog/monolog\": \"^3.0\"}}",
+            "{\"require\": {\"php\": \">=8.2\"}}",
+        ),
+        (
+            "dub",
+            "{\"name\": \"app\", \"dependencies\": {\"mir-core\": \"~>1.7.0\"}}",
+            "{\"name\": \"app\"}",
+        ),
+        (
+            "nuget",
+            "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Serilog\" Version=\"4.0.0\" />\n  </ItemGroup>\n</Project>\n",
+            "<Project>\n</Project>\n",
+        ),
+        (
+            "ruby",
+            "source \"https://rubygems.org\"\ngem \"rake\", \"13.2.1\"\n",
+            "source \"https://rubygems.org\"\n",
+        ),
         (
             "fpm",
             "name = \"app\"\n[dependencies]\nstdlib = \"*\"\n",
@@ -243,6 +277,41 @@ fn a_manifest_of_a_resolver_language_is_unlocked_while_it_declares_a_package() {
     for ecosystem in ["fpm", "zig"] {
         let manifest = manifest_of(ecosystem).expect("hub");
         assert_eq!(unlocked(&[(manifest, "{ [ (")]), [manifest], "{ecosystem}");
+    }
+}
+
+#[test]
+fn a_terraform_project_is_unlocked_while_a_file_of_it_requires_a_provider() {
+    let glob = manifest_of("terraform").expect("hub");
+    let bare = "terraform {\n  required_version = \">= 1.0\"\n}\n";
+    let needs = "terraform {\n  required_providers {\n    null = \"~> 3.0\"\n  }\n}\n";
+    let json = "{\"terraform\": {\"required_providers\": {\"null\": \"~> 3.0\"}}}";
+    let nested = format!(
+        "{MODULE}{}",
+        lock_stanza("terraform", "terraform", "nested")
+    );
+    for (files, wanted) in [
+        (vec![("main.tf", bare)], vec![]),
+        (vec![("main.tf", needs)], vec![glob]),
+        (vec![("main.tf", bare), ("versions.tf", needs)], vec![glob]),
+        (
+            vec![("main.tf", bare), ("versions.tf.json", json)],
+            vec![glob],
+        ),
+        (
+            vec![("main.tf", bare), ("versions.tf.json", "{")],
+            vec![glob],
+        ),
+        (
+            vec![("main.tf", needs), (lock_of("terraform").expect("hub"), "")],
+            vec![],
+        ),
+        (
+            vec![("main.tf", needs), (MODULE_FILE, nested.as_str())],
+            vec![],
+        ),
+    ] {
+        assert_eq!(unlocked(&files), wanted, "{files:?}");
     }
 }
 

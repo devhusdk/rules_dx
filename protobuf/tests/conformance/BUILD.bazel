@@ -2,8 +2,6 @@ load("//core:defs.bzl", "starlark_library")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-# gazelle:ignore
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

@@ -1,4 +1,5 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "markdown_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])

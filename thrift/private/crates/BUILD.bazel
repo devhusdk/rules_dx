@@ -12,6 +12,12 @@ exports_files([
 filegroup(
     name = "crate_carrier",
     srcs = ["src/lib.rs"],
+    tags = [
+        "issue-20864",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 module_srcs(name = "module_srcs")

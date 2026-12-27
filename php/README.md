@@ -177,23 +177,14 @@ own rules: the current namespace and the `use` aliases.
 
 ## Quality
 
-No tool checks PHP until you turn it on in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "php",
-    format = ["prettier"],
-    lint = ["phpcs", "typos"],
-    typecheck = ["phpstan"],
-)
-```
+These tools check PHP by default:
 
 | Tool | What it does | Override flag |
 | --- | --- | --- |
 | `prettier` | formats with `@prettier/plugin-php` | |
-| `phpcs` | PHP_CodeSniffer 4.0.4 lints against PSR12 or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
-| `phpstan` | PHPStan 2.3.5 type checks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+| `phpcs` | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
+| `phpstan` | PHPStan 2.3.5 type checks `php_library` and `php_binary` sources; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+| `typos` | reports spelling mistakes | `--@rules_dx//config:tool_typos` |
 
 Wrap another binary in a `dx_quality_tool` and pass that to the override flag,
 for example:
@@ -232,14 +223,24 @@ release asset, built from source on a platform without a pin.
 
 ## API docs
 
-`php_docs` from `@rules_dx//php:defs.bzl` documents the public
-API of a `php_library`. The pinned phpDocumentor 3.10.0
-phar reads the library's own `srcs` on the pinned PHP.
+`dx docs` documents the public API of every `php_library`. The pinned
+phpDocumentor phar reads the library's own `srcs` on the pinned PHP.
 
 - Public classes, interfaces, traits, enums, functions, methods, properties
   and constants are documented.
 - `@internal` and `@ignore` elements are left out.
 - Platforms with no pinned PHP are skipped.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set this option on the `php_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
 
 ## Platforms
 

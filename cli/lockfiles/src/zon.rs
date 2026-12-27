@@ -1,7 +1,7 @@
 use alloc::collections::BTreeMap;
 use core::mem::take;
 
-use crate::scan::string_end;
+use crate::scan::Cursor;
 use crate::{Error, checked};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -32,89 +32,42 @@ enum Token<'text> {
     Word(&'text str),
 }
 
-struct Tokens<'text> {
-    at: usize,
-    text: &'text str,
-}
-
-impl<'text> Tokens<'text> {
-    fn error(&self, what: &str) -> Error {
-        let before = self.text.get(..self.at).unwrap_or(self.text);
-        let line = before.matches('\n').count().saturating_add(1);
-        Error {
-            line: Some(line),
-            message: format!("{what} on line {line}"),
-        }
-    }
-
-    fn next(&mut self) -> Result<Option<Token<'text>>, Error> {
-        loop {
-            let rest = self.rest();
-            let Some(first) = rest.chars().next() else {
-                return Ok(None);
-            };
-            if first.is_whitespace() {
-                let _space = self.skip(first.len_utf8());
-            } else if rest.starts_with("//") {
-                let _comment = self.rest_of_line();
-            } else if rest.starts_with(r"\\") {
-                return Ok(Some(Token::Text(self.rest_of_line())));
-            } else if first == '"' || first == '\'' {
-                return self.quoted(first).map(|text| Some(Token::Text(text)));
-            } else if rest.starts_with("@\"") {
-                let _at = self.skip(1);
-                return self.quoted('"').map(|name| Some(Token::Name(name)));
+fn next_token<'text>(cursor: &mut Cursor<'text>) -> Result<Option<Token<'text>>, Error> {
+    while let Some(first) = cursor.peek() {
+        let rest = cursor.rest();
+        if first.is_whitespace() {
+            let _space = cursor.skip(first.len_utf8());
+        } else if rest.starts_with("//") {
+            let _comment = cursor.rest_of_line();
+        } else if rest.starts_with(r"\\") {
+            return Ok(Some(Token::Text(cursor.rest_of_line())));
+        } else if first == '"' || first == '\'' {
+            return cursor.quoted(first).map(|text| Some(Token::Text(text)));
+        } else if rest.starts_with("@\"") {
+            let _at = cursor.skip(1);
+            return cursor.quoted('"').map(|name| Some(Token::Name(name)));
+        } else {
+            let word = cursor.until(|ch| !ch.is_alphanumeric() && ch != '_');
+            return Ok(Some(if word.is_empty() {
+                let _punct = cursor.skip(first.len_utf8());
+                Token::Punct(first)
             } else {
-                let len = rest
-                    .find(|ch: char| !ch.is_alphanumeric() && ch != '_')
-                    .unwrap_or(rest.len());
-                return Ok(Some(if len == 0 {
-                    let _punct = self.skip(first.len_utf8());
-                    Token::Punct(first)
-                } else {
-                    Token::Word(self.skip(len))
-                }));
-            }
+                Token::Word(word)
+            }));
         }
     }
-
-    fn quoted(&mut self, quote: char) -> Result<&'text str, Error> {
-        let unclosed = self.error("unclosed string");
-        let _open = self.skip(1);
-        let end = string_end(self.rest(), quote).ok_or(unclosed)?;
-        let value = self.skip(end);
-        let _close = self.skip(1);
-        Ok(value)
-    }
-
-    fn rest(&self) -> &'text str {
-        self.text.get(self.at..).unwrap_or_default()
-    }
-
-    fn rest_of_line(&mut self) -> &'text str {
-        let rest = self.rest();
-        self.skip(rest.find('\n').unwrap_or(rest.len()))
-    }
-
-    fn skip(&mut self, len: usize) -> &'text str {
-        let skipped = self.rest().get(..len).unwrap_or_default();
-        self.at = self.at.saturating_add(skipped.len());
-        skipped
-    }
+    Ok(None)
 }
 
 #[inline]
 pub fn dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Error> {
-    let mut tokens = Tokens {
-        at: 0,
-        text: checked(text)?,
-    };
+    let mut cursor = Cursor::new(checked(text)?);
     let mut found: BTreeMap<String, Dependency> = BTreeMap::new();
     let mut open: Vec<&str> = Vec::new();
     let mut name = "";
     let mut field = "";
     let mut after_dot = false;
-    while let Some(token) = tokens.next()? {
+    while let Some(token) = next_token(&mut cursor)? {
         match token {
             Token::Name(word) | Token::Word(word) if after_dot => name = word,
             Token::Punct('=') => field = take(&mut name),
@@ -128,7 +81,7 @@ pub fn dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Error> {
             Token::Punct('}') => {
                 field = "";
                 if open.pop().is_none() {
-                    return Err(tokens.error("unmatched }"));
+                    return Err(cursor.error("unmatched }"));
                 }
             }
             Token::Name(_) | Token::Punct(_) => {}
@@ -145,7 +98,7 @@ pub fn dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Error> {
     if open.is_empty() {
         Ok(found)
     } else {
-        Err(tokens.error("missing } at the end of the file"))
+        Err(cursor.error("missing } at the end of the file"))
     }
 }
 

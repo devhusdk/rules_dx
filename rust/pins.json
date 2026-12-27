@@ -17,5 +17,111 @@
         "https://static.crates.io/crates/adler2/adler2-2.0.1.crate"
       ]
     }
+  },
+  "firefox": {
+    "cells": {
+      "linux_arm64": {
+        "binary": "firefox/firefox",
+        "sha256": "73fc3d6f6f4d3fcdeee59db90156568af9959405120ad686e535f572995074d0",
+        "type": "tar.xz",
+        "urls": [
+          "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/linux-aarch64/en-US/firefox-157.0.tar.xz"
+        ]
+      },
+      "linux_x86_64": {
+        "binary": "firefox/firefox",
+        "sha256": "42f2c62a562316982ef5a796738c57602bf84a984f5c616e80bcff4627f78fff",
+        "type": "tar.xz",
+        "urls": [
+          "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/linux-x86_64/en-US/firefox-157.0.tar.xz"
+        ]
+      },
+      "macos_arm64": {
+        "binary": "Firefox.app/Contents/MacOS/firefox",
+        "sha256": "df6d8c79b6126bcf24cb70ebab9371916a662028e2d706e462d432e78fdf396c",
+        "type": "dmg",
+        "urls": [
+          "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/mac/en-US/Firefox%20157.0.dmg"
+        ]
+      },
+      "macos_x86_64": {
+        "binary": "Firefox.app/Contents/MacOS/firefox",
+        "sha256": "df6d8c79b6126bcf24cb70ebab9371916a662028e2d706e462d432e78fdf396c",
+        "type": "dmg",
+        "urls": [
+          "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/mac/en-US/Firefox%20157.0.dmg"
+        ]
+      },
+      "windows_arm64": {
+        "binary": "core/firefox.exe",
+        "sha256": "511f539825c249db351eb0616db8c7860c49dbd39499264105081e7536fcf670",
+        "type": "exe",
+        "urls": [
+          "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/win64-aarch64/en-US/Firefox%20Setup%20157.0.exe"
+        ]
+      },
+      "windows_x86_64": {
+        "binary": "core/firefox.exe",
+        "sha256": "58c90afab6e4b9a6b34d2958fe06d1a143dd9226ea8834377e5cd45e815936d7",
+        "type": "exe",
+        "urls": [
+          "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/win64/en-US/Firefox%20Setup%20157.0.exe"
+        ]
+      }
+    },
+    "version": "157.0"
+  },
+  "geckodriver": {
+    "cells": {
+      "linux_arm64": {
+        "binary": "geckodriver",
+        "sha256": "8fd90b951422fbad5b56539fb344dff66eb3f986d615d8d6fde9f1f62dad610c",
+        "type": "tar.gz",
+        "urls": [
+          "https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-linux-aarch64.tar.gz"
+        ]
+      },
+      "linux_x86_64": {
+        "binary": "geckodriver",
+        "sha256": "e815130ea95983e162ae91843b48d3a3ce991735635fce83a647afde21e09f7e",
+        "type": "tar.gz",
+        "urls": [
+          "https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-linux64.tar.gz"
+        ]
+      },
+      "macos_arm64": {
+        "binary": "geckodriver",
+        "sha256": "d02b3f7003f999caf90974a2ef5da0286c05d01cee19112c86846d759fdba4f5",
+        "type": "tar.gz",
+        "urls": [
+          "https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-macos-aarch64.tar.gz"
+        ]
+      },
+      "macos_x86_64": {
+        "binary": "geckodriver",
+        "sha256": "d02b3f7003f999caf90974a2ef5da0286c05d01cee19112c86846d759fdba4f5",
+        "type": "tar.gz",
+        "urls": [
+          "https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-macos.tar.gz"
+        ]
+      },
+      "windows_arm64": {
+        "binary": "geckodriver.exe",
+        "sha256": "30889cca635b794b327a59664ac9657bc338e62e1c66d01e40a8c422ff524057",
+        "type": "zip",
+        "urls": [
+          "https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-win-aarch64.zip"
+        ]
+      },
+      "windows_x86_64": {
+        "binary": "geckodriver.exe",
+        "sha256": "dfed9315abe8d2fbc1b6161a2ee8002452e79cf05ee92fdc653a4e26bc35edd8",
+        "type": "zip",
+        "urls": [
+          "https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-win64.zip"
+        ]
+      }
+    },
+    "version": "0.37.1"
   }
 }

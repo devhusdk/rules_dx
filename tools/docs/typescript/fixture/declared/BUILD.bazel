@@ -1,8 +1,9 @@
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
-load("//tools/docs/typescript:defs.bzl", "typedoc_inputs", "typescript_docs")
+load("//tools/docs/typescript:shard.bzl", "typedoc_inputs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load("//typescript:defs.bzl", "typescript_library")
 load(":uncopied.bzl", "uncopied_library")
 
 package(
@@ -21,14 +22,14 @@ uncopied_library(
     src = "src/uncopied.js",
 )
 
-typescript_docs(
-    name = "declared_docs",
-    srcs = ["src/index.ts"] + _BESIDE,
-    entry_points = ["src/index.ts"],
-    options = ["--includeVersion"],
-    package = "declared",
+typescript_library(
+    name = "declared",
+    srcs = ["src/index.ts"],
+    docs_data = _BESIDE + [":uncopied"],
+    docs_options = ["--includeVersion"],
+    isolated_typecheck = False,
+    no_emit = True,
     tsconfig = "tsconfig.json",
-    deps = [":uncopied"],
 )
 
 js_run_binary(
@@ -211,4 +212,11 @@ starlark_library(
 json_library(
     name = "json_files",
     srcs = ["packages/two/package.json"],
+)
+
+filegroup(
+    name = "declared_typedoc",
+    testonly = True,
+    srcs = [":declared.docs"],
+    output_group = "typedoc_json",
 )

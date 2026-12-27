@@ -1,6 +1,6 @@
 use d_lock::Range;
 use dx_import::code::{self, Left, Listed, Package, Project};
-use dx_import::{Imported, Request, Unmoved};
+use dx_import::{Imported, Request, Unmoved, without_login};
 use dx_lock::Error;
 use dx_sdlang::Tag;
 use serde_json::{Map, Value};
@@ -27,6 +27,7 @@ pub fn import(request: &Request) -> Result<Imported, Error> {
         extra: code::state(request, |_| Some(STATE), STATE)?,
         manifest,
         unmoved,
+        ..Imported::default()
     })
 }
 
@@ -151,15 +152,6 @@ fn packages(tags: &[Tag], own: &BTreeSet<&str>, project: &mut Project) {
             what,
         });
     }
-}
-
-fn without_login(url: &str) -> String {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return url.to_owned();
-    };
-    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
-    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
-    format!("{scheme}://{host}/{path}")
 }
 
 #[must_use]

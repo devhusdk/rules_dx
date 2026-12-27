@@ -1,4 +1,4 @@
-"""The Python API reference shard action shared by the rule and the docs aspect."""
+"""The Python API reference shard action of the docs aspect."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//core:rlocation.bzl", "repo_relative_path")
@@ -56,7 +56,7 @@ def python_owns_package(srcs, roots, package):
 def python_shard_action(ctx, info, package, docstyle, stem, driver_tool, extract_tool, library):
     """Runs griffe and the extractor for one Python library."""
     if not python_package_name_ok(package):
-        fail("python_docs " + str(ctx.label) + ": '" + package + "' is not a Python package name; set package")
+        fail("Python docs of " + str(ctx.label) + ": '" + package + "' is not a Python package name; set docs_package")
     sources = ctx.actions.declare_file(stem + ".sources.txt")
     rows = ctx.actions.args()
     rows.set_param_file_format("multiline")

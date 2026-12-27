@@ -1377,7 +1377,9 @@ fn lint_names_a_file_that_no_target_checks_and_keeps_its_exit_code() {
         "load(\"@rules_dx//core:defs.bzl\", \"yaml_library\")\n",
     );
     harness.write_source("a.yaml", "a: 1\n");
-    harness.query.stand_checked(&["//:BUILD.bazel"]);
+    harness
+        .query
+        .stand_checked(&["//:BUILD.bazel", "//src:a.py"]);
     let (code, out, err) = harness.run(&["lint", "//...", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(

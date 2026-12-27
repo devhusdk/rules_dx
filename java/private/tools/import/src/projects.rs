@@ -5,7 +5,6 @@ use serde::Deserialize;
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Output {
     pub(crate) projects: Vec<Project>,
-    pub(crate) versions: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -13,14 +12,19 @@ pub(crate) struct Output {
 pub(crate) struct Project {
     pub(crate) boms: Vec<Library>,
     pub(crate) error: Option<String>,
+    pub(crate) excluded: Vec<String>,
     pub(crate) file: String,
+    pub(crate) jars: Vec<String>,
     pub(crate) libraries: Vec<Library>,
     pub(crate) listed: bool,
+    pub(crate) makes_plugins: bool,
     pub(crate) managed: Vec<String>,
+    pub(crate) module: Option<String>,
     pub(crate) plugins: Vec<String>,
     pub(crate) profiles: BTreeMap<String, Vec<String>>,
     pub(crate) repositories: Vec<String>,
     pub(crate) system: Vec<Library>,
+    pub(crate) unused: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

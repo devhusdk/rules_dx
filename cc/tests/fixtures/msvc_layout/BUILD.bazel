@@ -45,6 +45,18 @@ msvc_cc_toolchain(
     target_cpu = "x64",
 )
 
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = glob(["sysroot/**/*.h"]),
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

@@ -1,13 +1,13 @@
 """Analysis test for the PATH of the Elixir and Erlang docs dump actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//tools/docs/ir:dx_extract_test.bzl", "docs_actions_aspect", "docs_actions_with_mnemonic")
 
 visibility(["//tools/docs/elixir/fixture", "//tools/docs/erlang/fixture"])
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
-    actions = actions_with_mnemonic(env, ctx.attr.mnemonic)
+    actions = docs_actions_with_mnemonic(env, ctx.attr.mnemonic)
     asserts.equals(env, 1, len(actions), ctx.attr.mnemonic + " actions")
     for action in actions:
         path = action.env.get("PATH", "")
@@ -19,6 +19,7 @@ def _impl(ctx):
 _beam_shard_path_test = analysistest.make(
     _impl,
     attrs = {"mnemonic": attr.string(mandatory = True)},
+    extra_target_under_test_aspects = [docs_actions_aspect],
 )
 
 def beam_shard_path_test(name, target, language, **kwargs):

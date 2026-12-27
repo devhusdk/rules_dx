@@ -2,16 +2,32 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
-load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
-visibility(["//tools/docs/avro/fixture", "//tools/docs/d/fixture", "//tools/docs/dart/fixture", "//tools/docs/fortran/fixture", "//tools/docs/lua/fixture", "//tools/docs/perl/fixture", "//tools/docs/site", "//tools/docs/zig/fixture"])
+visibility(["//tools/docs/avro/fixture", "//tools/docs/beam", "//tools/docs/d/fixture", "//tools/docs/dart/fixture", "//tools/docs/fortran/fixture", "//tools/docs/lua/fixture", "//tools/docs/perl/fixture", "//tools/docs/site", "//tools/docs/zig/fixture"])
+
+_DocsActionsInfo = provider(
+    doc = "The actions behind one docs target.",
+    fields = {"actions": "List[Action]: those of the documented library for a <name>.docs target, else those of the target itself."},
+)
+
+def _docs_actions_aspect_impl(target, ctx):
+    return [_DocsActionsInfo(actions = getattr(ctx.rule.attr, "_target", target).actions)]
+
+docs_actions_aspect = aspect(
+    doc = "Collects the actions behind a docs target.",
+    implementation = _docs_actions_aspect_impl,
+)
+
+def docs_actions_with_mnemonic(env, mnemonic):
+    """Returns the actions with the mnemonic behind the docs target under test. The test needs docs_actions_aspect."""
+    return [a for a in analysistest.target_under_test(env)[_DocsActionsInfo].actions if a.mnemonic == mnemonic]
 
 def _is_shim(arg, subcommand):
     return strip_exe(arg).endswith("/" + subcommand)
 
 def _dx_extract_test_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = actions_with_mnemonic(env, ctx.attr.mnemonic)
+    actions = docs_actions_with_mnemonic(env, ctx.attr.mnemonic)
     asserts.equals(env, 1, len(actions), "actions with mnemonic " + ctx.attr.mnemonic)
     if actions:
         argv = actions[0].argv
@@ -30,4 +46,5 @@ dx_extract_test = analysistest.make(
         "skip": attr.int(doc = "Arguments between the shim and the subcommand."),
         "subcommand": attr.string(mandatory = True, doc = "dx subcommand the action runs."),
     },
+    extra_target_under_test_aspects = [docs_actions_aspect],
 )

@@ -214,6 +214,22 @@ rust_test(
 `env!` gives a path from the folder where the test starts. To run the program
 from another folder, read the full path with `std::env::var`.
 
+## Debug symbols and SBOM
+
+Every `rust_binary` also has two targets that are built only when you name
+them:
+
+```sh
+bazel build //pkg:app.debug_symbols
+bazel build //pkg:app.sbom
+```
+
+- `<name>.debug_symbols`: the binary to ship and its
+  [debug symbols](../cc/README.md#debug-symbols) in a separate file. Compile
+  the binary with `rustc_flags = ["-Cdebuginfo=2", "-Cstrip=none"]`.
+- `<name>.sbom`: an SPDX [list of the crates](../deploy/README.md#sbom) in the
+  binary. Turn it off with the tag `no-sbom`.
+
 ## Bench and fuzz
 
 `rust_bench` runs a criterion benchmark for `dx bench`:
@@ -470,9 +486,8 @@ The file becomes `crate_root`. `deps`, `proc_macro_deps` and `crate_root` go
 to the test crate. To run the cases of an existing browser binary instead, set
 `crate = ":tool_web"` in place of `srcs`.
 
-Browser tests run in a Firefox that Bazel fetches, on Linux x86_64 only, and
-never remotely. The host needs GTK 3. Other platforms skip them as
-incompatible.
+Browser tests run in a Firefox that Bazel fetches, on every platform Rust
+supports, and never remotely. A Linux host needs GTK 3.
 
 For `nodejs` output, wasm-bindgen flags or your own toolchain, load
 `rust_wasm_bindgen` from `@rules_rust_wasm_bindgen//:defs.bzl`. To import that

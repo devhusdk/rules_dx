@@ -603,6 +603,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cc_tests"
 version = "0.0.0"
 dependencies = [
@@ -2276,6 +2284,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_psd1"
+version = "0.0.0"
+
+[[package]]
 name = "dx_rc"
 version = "0.0.0"
 
@@ -3537,6 +3549,10 @@ name = "julia_lint"
 version = "0.0.0"
 
 [[package]]
+name = "julia_lock"
+version = "0.0.0"
+
+[[package]]
 name = "julia_tools"
 version = "0.0.0"
 
@@ -3800,6 +3816,7 @@ dependencies = [
 name = "maven_import"
 version = "0.0.0"
 dependencies = [
+ "mvn_version",
  "serde",
  "serde_json",
 ]
@@ -4481,6 +4498,13 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "powershell_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
 ]
 
 [[package]]
@@ -5650,6 +5674,7 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.20",
+ "toml",
 ]
 
 [[package]]

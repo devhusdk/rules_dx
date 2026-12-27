@@ -22,6 +22,11 @@ pub fn manifest_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
     Ok(&registry(ecosystem)?.manifest)
 }
 
+#[inline]
+pub fn sources_of(ecosystem: &str) -> Result<&'static [String], AdoptError> {
+    Ok(&registry(ecosystem)?.sources)
+}
+
 pub(super) fn refuse(detail: impl fmt::Display) -> AdoptError {
     refuse_at(DxError::failure(detail.to_string()))
 }

@@ -11,6 +11,7 @@ type SourceSetPicker func(from label.Label, providers, imported, depended []labe
 
 const (
 	mainSourceSet   = "main"
+	testSourceSet   = "test"
 	commonPlatform  = "common"
 	jvmPlatform     = "jvm"
 	androidPlatform = "android"
@@ -28,10 +29,11 @@ func mavenModule(pkg string) (module, set string, ok bool) {
 	dirs := strings.Split(pkg, "/")
 	found := -1
 	for i, dir := range dirs {
-		if dir != "src" || i+2 >= len(dirs) {
+		below := dirs[i+1:]
+		if dir != "src" || len(below) == 0 || len(below) == 1 && !isSourceSet(below[0]) {
 			continue
 		}
-		if isLanguageFolder(dirs[i+2]) {
+		if len(below) == 1 || isLanguageFolder(below[1]) {
 			found = i
 			break
 		}
@@ -43,6 +45,10 @@ func mavenModule(pkg string) (module, set string, ok bool) {
 		return "", "", false
 	}
 	return strings.Join(dirs[:found], "/"), dirs[found+1], true
+}
+
+func isSourceSet(dir string) bool {
+	return dir == mainSourceSet || dir == testSourceSet || strings.HasSuffix(dir, "Main") || strings.HasSuffix(dir, "Test")
 }
 
 func isLanguageFolder(dir string) bool {
@@ -65,6 +71,17 @@ func ofModule(from label.Label, providers []label.Label) []label.Label {
 }
 
 func MavenSourceSets(pick SourceSetPicker) SourceSetPicker {
+	pickVisible := func(from label.Label, providers, imported, depended []label.Label) []label.Label {
+		if pick != nil {
+			if picked := pick(from, providers, imported, depended); len(picked) > 0 {
+				return picked
+			}
+		}
+		if own := ofModule(from, providers); len(own) == 1 {
+			return own
+		}
+		return nil
+	}
 	return func(from label.Label, providers, imported, depended []label.Label) []label.Label {
 		module, set := mavenSourceSet(from.Pkg)
 		var main, own []label.Label
@@ -76,14 +93,10 @@ func MavenSourceSets(pick SourceSetPicker) SourceSetPicker {
 				own = append(own, provider)
 			}
 		}
-		main = ofModule(from, main)
 		var out []label.Label
 		for _, visible := range [][]label.Label{main, own} {
 			if len(visible) > 1 {
-				if pick == nil {
-					return nil
-				}
-				if visible = pick(from, visible, imported, depended); len(visible) == 0 {
+				if visible = pickVisible(from, visible, imported, depended); len(visible) == 0 {
 					return nil
 				}
 			}

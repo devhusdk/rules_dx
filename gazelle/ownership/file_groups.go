@@ -248,30 +248,40 @@ func (l *leftovers) namedInRepository(group fileGroup) repositoryNames {
 	c := l.args.Config
 	return common.Cached(c, "named in repository", group.name, func() repositoryNames {
 		found := repositoryNames{users: make(map[string][]string), complete: true}
-		err := common.WalkDir(c, "", func(rel string, d fs.DirEntry, err error) error {
-			switch {
-			case err != nil:
-				common.NoteSkipped(languageName, rel, err)
-				found.complete = false
-			case d.IsDir():
-				if rel != "" && (l.closed(rel) || common.Excluded(c, rel) || l.gitIgnored(rel, true)) {
-					return fs.SkipDir
-				}
-			case d.Type().IsRegular() && group.names(d.Name()) && !common.LeftAlone(rel) && !common.Excluded(c, rel) && !l.gitIgnored(rel, false):
-				named := group.named(l, rel)
-				found.complete = found.complete && named.complete
-				for _, file := range named.files {
-					found.users[file] = append(found.users[file], rel)
-				}
+		walked := l.walkRepository(group.names, func(rel string) {
+			named := group.named(l, rel)
+			found.complete = found.complete && named.complete
+			for _, file := range named.files {
+				found.users[file] = append(found.users[file], rel)
 			}
-			return nil
 		})
-		if err != nil {
-			common.NoteSkipped(languageName, "", err)
-			found.complete = false
-		}
+		found.complete = found.complete && walked
 		return found
 	})
+}
+
+func (l *leftovers) walkRepository(names func(base string) bool, visit func(rel string)) (complete bool) {
+	c := l.args.Config
+	complete = true
+	err := common.WalkDir(c, "", func(rel string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			common.NoteSkipped(languageName, rel, err)
+			complete = false
+		case d.IsDir():
+			if rel != "" && (l.closed(rel) || common.Excluded(c, rel) || l.gitIgnored(rel, true)) {
+				return fs.SkipDir
+			}
+		case d.Type().IsRegular() && names(d.Name()) && !common.LeftAlone(rel) && !common.Excluded(c, rel) && !l.gitIgnored(rel, false):
+			visit(rel)
+		}
+		return nil
+	})
+	if err != nil {
+		common.NoteSkipped(languageName, "", err)
+		complete = false
+	}
+	return complete
 }
 
 func (l *leftovers) canGroup(group fileGroup, file string) bool {

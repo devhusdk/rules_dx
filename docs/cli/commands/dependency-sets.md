@@ -54,6 +54,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `cabal.lock` of `@rules_dx//haskell:extensions.bzl` | `name` | `cabal.project` beside the lock | `lock` and `cabal.project.freeze` beside it |
 | `ansible.lock` of `@rules_dx//ansible:extensions.bzl` | `name` | `requirements.yml` beside the lock | `lock` |
 | `bicep.lock` of `@rules_dx//bicep:extensions.bzl` | `name` | `*.bicep` beside the lock | `lock` |
+| `terraform.lock` of `@rules_dx//terraform:extensions.bzl` | `name` | `*.tf` and `*.tf.json` beside the lock | `lock` |
 | `powershell.lock` of `@rules_dx//powershell:extensions.bzl` | `name` | `PSGallery.requirements.psd1` beside the lock | `lock` |
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
@@ -500,6 +501,21 @@ use_repo(bicep, "bicep")
 - To move a module, edit the tag in the `.bicep` file and run `dx generate --apply` or `dx update --apply <set>`. dx never picks a registry tag.
 - A locked module is `@<set>//HOST/PATH`, for example `@bicep//mcr.microsoft.com/bicep/avm/res/storage/storage-account`.
 - `dx security` has no advisory source for bicep, so it reports the set as not checked.
+
+## terraform
+
+```starlark
+terraform = use_extension("@rules_dx//terraform:extensions.bzl", "terraform")
+terraform.lock(
+    name = "providers",
+    lock = "//infra:terraform.lock.json",
+)
+use_repo(terraform, "providers")
+```
+
+- The manifests are the `*.tf` and `*.tf.json` files beside `terraform.lock.json`. The lock holds the version and archives of each provider that their `required_providers` blocks name. A check fails when a manifest or the `.terraform.lock.hcl` beside the lock changed after dx wrote it.
+- To move a provider, edit its `version` constraint and run `dx generate --apply` or `dx update --apply <set>`.
+- `dx security` matches providers from `registry.terraform.io` and `registry.opentofu.org` against the `go` advisories of their source module, such as `github.com/hashicorp/terraform-provider-vault`. A provider from another registry is reported as not assessed.
 
 ## powershell
 

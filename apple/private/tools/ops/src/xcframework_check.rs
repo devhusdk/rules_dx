@@ -58,8 +58,12 @@ impl Check<'_> {
                 "library {identifier} has no {path}/Modules/module.modulemap"
             )));
         }
-        let module_text =
-            String::from_utf8_lossy(&fs::read(&modulemap).unwrap_or_default()).into_owned();
+        let bytes = fs::read(&modulemap).map_err(|error| {
+            reject(format!(
+                "cannot read {identifier}/{path}/Modules/module.modulemap: {error}"
+            ))
+        })?;
+        let module_text = String::from_utf8_lossy(&bytes);
         if !module_text.contains(&format!("framework module {name} ")) {
             return Err(reject(format!(
                 "{identifier}/{path}/Modules/module.modulemap declares no framework module {name}"

@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -41,4 +41,19 @@ module_srcs(name = "module_srcs")
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+shell_binary(
+    name = "pin_base_bin",
+    srcs = ["pin_base.sh"],
+)
+
+shell_binary(
+    name = "server_logs_bin",
+    srcs = ["server_logs.sh"],
+)
+
+shell_binary(
+    name = "test_logs_bin",
+    srcs = ["test_logs.sh"],
 )

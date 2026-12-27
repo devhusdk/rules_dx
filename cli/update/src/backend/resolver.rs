@@ -37,6 +37,7 @@ fn upgrade_flags<'input>(
             Ecosystem::Ansible
             | Ecosystem::Bazel
             | Ecosystem::Bicep
+            | Ecosystem::Terraform
             | Ecosystem::Cabal
             | Ecosystem::Cargo
             | Ecosystem::Composer
@@ -67,6 +68,7 @@ fn upgrade_flags<'input>(
             Ecosystem::Ansible
             | Ecosystem::Bazel
             | Ecosystem::Bicep
+            | Ecosystem::Terraform
             | Ecosystem::Cabal
             | Ecosystem::Cargo
             | Ecosystem::Composer

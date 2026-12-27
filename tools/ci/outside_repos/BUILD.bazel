@@ -1,5 +1,5 @@
 load("@dx_crates//ci_outside_repos:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "starlark_library", "toml_library")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_binary", "shell_library", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -77,4 +77,14 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+)
+
+shell_binary(
+    name = "bundle_bin",
+    srcs = ["bundle.sh"],
+)
+
+shell_binary(
+    name = "run_bin",
+    srcs = ["run.sh"],
 )

@@ -1,7 +1,7 @@
 use crate::DepcheckError;
 use crate::consistency;
 use crate::ecosystem::{
-    ansible, bicep, cc, go, haskell, js, jvm, manifest_json, manifest_text, rust,
+    ansible, bicep, cc, go, haskell, js, jvm, manifest_json, manifest_text, rust, terraform,
 };
 use crate::entry::entry_lines;
 use alloc::collections::BTreeMap;
@@ -73,6 +73,7 @@ pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, Depch
     match ecosystem {
         Ecosystem::Bicep => return bicep::declares(manifest),
         Ecosystem::Cargo => return rust::declares(manifest),
+        Ecosystem::Terraform => return terraform::declares(manifest),
         Ecosystem::Maven => return jvm::declares(manifest),
         Ecosystem::Ansible if ansible::declares_roles(manifest)? => return Ok(true),
         _ => {}

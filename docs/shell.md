@@ -22,7 +22,9 @@ set -euo pipefail
 test "$("$1" again)" = "hello world again"
 ```
 
-`scripts/names.sh` holds the function `default_name`. Name the scripts in `scripts/BUILD.bazel`:
+`scripts/names.sh` holds the function `default_name`. Run `dx generate --apply` to write the targets. A `*_test.sh` script gets a `shell_test`, another script whose first line names `bash` or `sh` gets a `shell_binary` named `<file>_bin`, and a script that others source goes into a `shell_library`.
+
+You can also write them yourself, with your own names. This `scripts/BUILD.bazel` names the program `greet`:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "shell_test")

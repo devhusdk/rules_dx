@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+
+shell_library(
+    name = "shell_files",
+    srcs = ["common.sh"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

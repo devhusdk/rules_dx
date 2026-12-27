@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,6 +17,9 @@ import (
 func (p *ProjectFolders) sharedTestsIn(c *config.Config, rel string) map[string]bool {
 	if p == nil || p.circles == nil {
 		return nil
+	}
+	if m := p.mixtureOfSet(c, rel); m != nil {
+		return p.sharedTestsAt(c, rel, setRoots(c, rel, m.into))
 	}
 	for root := range Ancestors(rel) {
 		if !p.IsRoot(c, root) {
@@ -30,6 +34,19 @@ func (p *ProjectFolders) sharedTestsIn(c *config.Config, rel string) map[string]
 		return shared
 	}
 	return p.sharedTests(c, rel)
+}
+
+func (p *ProjectFolders) sharedTestsAt(c *config.Config, dir string, roots []string) map[string]bool {
+	shared := maps.Clone(p.sharedTests(c, dir))
+	for _, root := range roots {
+		for name := range p.sharedTests(c, path.Join(dir, root)) {
+			if shared == nil {
+				shared = make(map[string]bool)
+			}
+			shared[path.Join(root, name)] = true
+		}
+	}
+	return shared
 }
 
 func (p *ProjectFolders) sharedTests(c *config.Config, root string) map[string]bool {

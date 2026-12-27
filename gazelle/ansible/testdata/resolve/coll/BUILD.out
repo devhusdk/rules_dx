@@ -1,5 +1,5 @@
 load("@rules_dx//ansible:defs.bzl", "ansible_library")
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "shell_binary", "starlark_library")
 
 ansible_library(
     name = "ansible",
@@ -7,14 +7,13 @@ ansible_library(
     visibility = ["//visibility:public"],
 )
 
-shell_library(
-    name = "shell_files",
-    srcs = ["plugins/modules/report.sh"],
-    visibility = ["//visibility:public"],
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
+)
+
+shell_binary(
+    name = "plugins_modules_report_bin",
+    srcs = ["plugins/modules/report.sh"],
 )

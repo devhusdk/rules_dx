@@ -291,22 +291,29 @@ mod tests {
     }
 
     #[test]
-    fn google_is_asked_only_for_its_own_libraries() {
+    fn a_repository_beside_central_is_asked_only_for_its_own_libraries() {
+        const GOOGLE: &str = "https://maven.google.com/";
+        const PLUGINS: &str = "https://plugins.gradle.org/m2/";
         for (library, asked) in [
-            ("androidx.test:runner:1.7.0", true),
-            ("com.android.tools.build:gradle:9.5.3", true),
-            ("com.google.firebase:firebase-common:22.0.0", true),
-            ("com.google.guava:guava:33.4.0-jre", false),
-            ("androidxtra:lib:1.0", false),
+            ("androidx.test:runner:1.7.0", vec![GOOGLE]),
+            (
+                "com.android.tools.build:gradle:9.5.3",
+                vec![GOOGLE, PLUGINS],
+            ),
+            ("com.google.firebase:firebase-common:22.0.0", vec![GOOGLE]),
+            ("com.google.guava:guava:33.4.0-jre", vec![]),
+            ("androidxtra:lib:1.0", vec![]),
+            ("me.champeau.jmh:jmh-gradle-plugin:0.7.4", vec![PLUGINS]),
+            ("org.example:org.example.gradle.plugin:1.0", vec![PLUGINS]),
+            ("org.gradle:upgradle:1.0", vec![]),
         ] {
             let manifest = format!("{MANIFEST}own = \"{library}\"\n");
             let rendered = config(&manifest, &[]).expect("config");
             let parsed: Value = from_str(&rendered).expect("json");
             let urls = parsed["repositories"].as_array().expect("repositories");
             assert_eq!(
-                urls.iter()
-                    .position(|url| url == "https://maven.google.com/"),
-                asked.then_some(2),
+                urls.get(2..),
+                Some(json!(asked).as_array().expect("list").as_slice()),
                 "{library}"
             );
         }

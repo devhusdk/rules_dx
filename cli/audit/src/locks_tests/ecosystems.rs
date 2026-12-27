@@ -600,6 +600,7 @@ fn a_maven_artifact_comes_from_each_repository_that_lists_it() {
     let own = "https://maven.example.com/own/";
     let central = "https://repo1.maven.org/maven2/";
     let google = "https://maven.google.com/";
+    let gradle_plugins = "https://plugins.gradle.org/m2/";
     let maven = |repositories: &str| {
         sources_of(parse_maven_install(&format!(
             r#"{{"artifacts": {{"g:a": {{"version": "1.0"}}}}{repositories}}}"#
@@ -615,6 +616,10 @@ fn a_maven_artifact_comes_from_each_repository_that_lists_it() {
     for (found, want) in [
         (listed(&[(central, "g:a")]), vec![PackageSource::Registry]),
         (listed(&[(google, "g:a")]), vec![PackageSource::Registry]),
+        (
+            listed(&[(gradle_plugins, "g:a")]),
+            vec![PackageSource::Registry],
+        ),
         (listed(&[(own, "g:a")]), vec![private(own)]),
         (
             listed(&[(own, "g:a:jar:linux"), (central, "g:a")]),

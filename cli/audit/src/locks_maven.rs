@@ -6,10 +6,11 @@ use crate::vuln::LockedPackage;
 use dx_error::DxError;
 use serde_json::Value;
 
-const MAVEN_PUBLIC: [&str; 5] = [
+const MAVEN_PUBLIC: [&str; 6] = [
     "https://dl.google.com/dl/android/maven2",
     "https://maven-central.storage-download.googleapis.com/maven2",
     "https://maven.google.com",
+    "https://plugins.gradle.org/m2",
     "https://repo.maven.apache.org/maven2",
     "https://repo1.maven.org/maven2",
 ];

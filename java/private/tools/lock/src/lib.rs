@@ -17,6 +17,7 @@ const GOOGLE_GROUPS: [&str; 4] = [
     "com.google.android",
     "com.google.firebase",
 ];
+const GRADLE_PLUGINS: &str = "https://plugins.gradle.org/m2/";
 const JUPITER_API: &str = "org.junit.jupiter:junit-jupiter-api";
 const JUNIT_RUNNER: [(&str, &str, &str); 2] = [
     (JUPITER_API, "org.junit.jupiter", "junit-jupiter-engine"),
@@ -195,6 +196,13 @@ fn is_on_google(module: &str) -> bool {
     })
 }
 
+fn is_gradle_plugin(module: &str) -> bool {
+    module
+        .split(':')
+        .nth(1)
+        .is_some_and(|artifact| artifact.split(['-', '.', '_']).any(|word| word == "gradle"))
+}
+
 #[inline]
 pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String> {
     let parsed: toml::Table = manifest
@@ -235,10 +243,9 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
         .map(|(alias, value)| coordinates(alias, value, versions, any_bom))
         .collect::<Result<Vec<_>, _>>()?;
     entries.sort_by(|left, right| left.0.cmp(&right.0));
-    let google = entries
-        .iter()
-        .any(|entry| is_on_google(&entry.0))
-        .then_some(GOOGLE);
+    let has = |wanted: fn(&str) -> bool| entries.iter().any(|entry| wanted(&entry.0));
+    let google = has(is_on_google).then_some(GOOGLE);
+    let gradle_plugins = has(is_gradle_plugin).then_some(GRADLE_PLUGINS);
     for (_, mut entry) in entries {
         let bom = entry
             .as_object_mut()
@@ -254,6 +261,7 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
         CENTRAL
             .into_iter()
             .chain(google)
+            .chain(gradle_plugins)
             .map(str::to_owned)
             .collect()
     } else {

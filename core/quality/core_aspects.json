@@ -424,6 +424,10 @@
       "classes": [
         "oci_image"
       ],
+      "rules": [
+        "oci_image",
+        "oci_image_from_binary"
+      ],
       "aspect_rule_kinds": [
         "oci_image"
       ],
@@ -664,6 +668,9 @@
       "family": "jupyter",
       "classes": [
         "jupyter"
+      ],
+      "file_extensions": [
+        ".ipynb"
       ]
     },
     {

@@ -318,7 +318,7 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 | `pkl` | Format and typecheck Pkl | |
 | `pkl_lsp` | Lint Pkl | |
 | `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet | |
-| `redocly` | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel` | |
+| `redocly` | Lint OpenAPI and AsyncAPI. | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
 | `ast_grep` | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. See [Block lint suppressions](../../ast-grep.md) | |

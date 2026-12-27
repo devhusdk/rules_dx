@@ -21,7 +21,7 @@ use crate::{
     render, selected_configs,
 };
 
-type Detect<'run> = dyn FnMut() -> Result<Detected, PathIoError> + 'run;
+type Detect<'run> = dyn FnMut() -> Result<Detected, SyncError> + 'run;
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 

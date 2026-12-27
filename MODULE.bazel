@@ -1137,10 +1137,6 @@ dx.settings(
         "//core/modules:update_all",
     ],
 )
-dx.tools(language = "api_spec")
-dx.tools(language = "jupyter")
-dx.tools(language = "oci_image")
-dx.tools(language = "xml")
 use_repo(dx, "dx_workspace")
 
 apple = use_extension("//apple:extensions.bzl", "apple")

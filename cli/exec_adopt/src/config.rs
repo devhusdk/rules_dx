@@ -105,10 +105,7 @@ fn entry(
 fn selected(workspace: &Path) -> Result<Vec<Entry>, DxError> {
     let settings = dx_settings::load(workspace)?;
     let families = dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace))
-        .map_err(|error| {
-            DxError::failure(error.to_string())
-                .with_location(Some(Location::within(workspace, error.path())))
-        })?;
+        .map_err(|error| error.in_workspace(workspace))?;
     let root_files = root_names(workspace)?;
     let tools = dx_generate::selected_configs(&settings, &families);
     let mut entries: Vec<Entry> = tools

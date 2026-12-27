@@ -196,7 +196,7 @@ Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools`
 
 [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each language. Every tool runs by default, except the few that the page lists with the reason.
 
-dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `lint = []` to that tag.
+dx finds a language by its files. It finds a language without a file name of its own, such as `kubernetes`, by the rules that your `BUILD` files load from rules_dx. When only a macro in a `.bzl` file of yours loads them, the targets skip tools and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`.
 
 ## Lint for other hosts
 

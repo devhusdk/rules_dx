@@ -76,9 +76,7 @@
 			"windows_x86_64"
 		],
 		"target": "@rust_toolchains//:{release}_rust",
-		"target_settings": [
-			"@rules_dx//config:toolchains_on"
-		],
+		"target_settings": ["@rules_dx//config:toolchains_on"],
 		"extra": [
 			{
 				"name": "bindgen",

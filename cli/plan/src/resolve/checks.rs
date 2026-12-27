@@ -6,6 +6,7 @@ use dx_adopt::SourceTree;
 use dx_path::label::Label;
 use dx_path::pattern::pattern_covers;
 
+use super::config_scope::without_file_owners;
 use super::exclude::covered;
 use super::placed::Holders;
 use super::query::run_partial_query_file;
@@ -43,6 +44,7 @@ pub(super) struct Noted<'rule> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Unchecked {
     pub(super) files: BTreeSet<String>,
+    pub(super) in_patterns: BTreeSet<String>,
     pub(super) opted_out: BTreeSet<String>,
 }
 
@@ -124,6 +126,11 @@ impl Checks {
 
     #[inline]
     pub fn keep_unchecked_sources(&mut self, tree: &SourceTree) -> Result<(), ResolveError> {
+        for check in self.found.values() {
+            if let Some(target) = self.unchecked.remove(&check.target) {
+                self.files.extend(target.files);
+            }
+        }
         for target in self.unchecked.values_mut() {
             target.files.retain(|file| !self.files.contains(file));
         }
@@ -139,9 +146,17 @@ impl Checks {
             .collect();
         let sources = dx_adopt::placeable_files(tree, &|path| held.contains(path))
             .map_err(|error| ResolveError::adopt(&error))?;
-        let sources = [sources.generated, sources.programs].concat();
-        self.unchecked
-            .retain(|_, target| sources.iter().any(|file| target.files.contains(file)));
+        let sources: BTreeSet<String> = [sources.generated, sources.programs]
+            .concat()
+            .into_iter()
+            .collect();
+        for target in self.unchecked.values_mut() {
+            target.files.retain(|file| sources.contains(file));
+            target
+                .in_patterns
+                .retain(|file| target.files.contains(file));
+        }
+        self.unchecked.retain(|_, target| !target.files.is_empty());
         Ok(())
     }
 
@@ -242,9 +257,14 @@ impl Checks {
             .get(name)
             .into_iter()
             .flatten()
+            .filter(|owner| self.opt_outs.contains_key(*owner))
             .chain(own)
             .cloned()
             .collect()
+    }
+
+    pub(super) fn is_unchecked(&self, name: &str) -> bool {
+        self.unchecked.contains_key(name)
     }
 
     pub(super) fn reach(&mut self, name: &str, owner: &str) {
@@ -255,6 +275,30 @@ impl Checks {
                 .or_default()
                 .insert(owner.to_owned());
         }
+    }
+
+    #[inline]
+    pub fn select_for_files(
+        &self,
+        resolved: &ResolvedScope,
+        excludes: &[String],
+        command: Command,
+        (scopes, files): (&[String], &BTreeSet<String>),
+    ) -> Result<SelectedChecks, ResolveError> {
+        let mut selected = self.select(resolved, excludes, command)?;
+        if !files.is_empty() {
+            let named_otherwise = self
+                .select(&without_file_owners(resolved, scopes), excludes, command)?
+                .unchecked;
+            selected.unchecked.retain(|name| {
+                named_otherwise.contains(name)
+                    || self
+                        .unchecked
+                        .get(name)
+                        .is_some_and(|target| !target.files.is_disjoint(files))
+            });
+        }
+        Ok(selected)
     }
 
     #[inline]
@@ -300,7 +344,8 @@ impl Checks {
             .unchecked
             .iter()
             .filter(|(name, target)| {
-                !target.opted_out.contains(&tag) && (named(name) || in_patterns(name))
+                !target.opted_out.contains(&tag)
+                    && (named(name) || (!target.in_patterns.is_empty() && in_patterns(name)))
             })
             .map(|(name, _)| name.clone())
             .collect();

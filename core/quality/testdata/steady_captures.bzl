@@ -1,6 +1,5 @@
 """Tests that every quality tool writes the same capture each time it runs."""
 
-load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
@@ -40,7 +39,7 @@ _tools_aspect = aspect(
     } | {"_" + name: attr.label(default = "//config:" + name) for name in TOOL_DEFAULTS},
 )
 
-_replay_aspect = replay_aspect_requiring(android_sdk_aspect, real_asciidoctor_lint_aspect, real_rust_typecheck_aspect, attr_aspects = [], *REAL_ASPECTS)
+_replay_aspect = replay_aspect_requiring(real_asciidoctor_lint_aspect, real_rust_typecheck_aspect, attr_aspects = [], *REAL_ASPECTS)
 
 def _captures_impl(ctx):
     target = ctx.attr.target[0]

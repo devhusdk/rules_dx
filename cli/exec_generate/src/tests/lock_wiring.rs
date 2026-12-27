@@ -198,7 +198,7 @@ fn a_clean_check_of_one_request_does_not_stand_for_another() {
 }
 
 #[test]
-fn a_piped_check_with_a_remembered_set_replays_the_clean_check_of_a_terminal() {
+fn a_piped_check_replays_the_clean_check_of_a_terminal() {
     let harness = module_lock_workspace("generate-clean-piped", "check", "{}\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");
     let launches = || harness.build_argv.borrow().len();
@@ -207,9 +207,6 @@ fn a_piped_check_with_a_remembered_set_replays_the_clean_check_of_a_terminal() {
     let first = launches();
     let mut piped = harness.parse_words(&["generate"], false).expect("parse");
     piped.piped = true;
-    piped
-        .bazel_options
-        .insert(0, dx_path::state::quality_set_option("rust"));
     let runner = harness.runner();
     let (mut piped_out, mut piped_err) = (Vec::new(), Vec::new());
     let piped_code = harness.run_streams(&piped, &runner, &mut piped_out, &mut piped_err);

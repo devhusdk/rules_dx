@@ -1,5 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(
     ":platforms_tests.bzl",
     "check_platform_unit_tests",
@@ -63,8 +62,6 @@ min_os_library_tests(
     name = "min_os_library",
     size = "small",
 )
-
-module_srcs(name = "module_srcs")
 
 starlark_library(
     name = "starlark_files",

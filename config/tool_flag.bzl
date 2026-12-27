@@ -34,7 +34,7 @@ def quality_tool_flag(name, hosted_jars = None):
     native.label_flag(name = name, build_setting_default = tool_flag_default(name), scope = "target")
 
 def quality_helper(name):
-    """Declares the target name that check aspects reach the HELPER_DEFAULTS target of the same name through."""
+    """Declares the target name that checks reach the HELPER_DEFAULTS target of the same name through."""
     check_helper(name = name + "_shipped", binary = HELPER_DEFAULTS[name])
     TOOL_RESOLVERS[name](name = name)
 

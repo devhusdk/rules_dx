@@ -37,15 +37,5 @@
 		"@rules_android//rules/android_binary:rule.bzl",
 		"@rules_android//rules/android_library:rule.bzl"
 	],
-	"quality": {
-		"bzl": "android/private/quality:android_sdk.bzl",
-		"classes": [],
-		"file_extensions": [],
-		"licenses": ["android-sdk-license"],
-		"aspects": {
-			"lint": ["android_sdk_aspect"],
-			"typecheck": ["android_sdk_aspect"]
-		}
-	},
 	"pins": ["pins.json"]
 }

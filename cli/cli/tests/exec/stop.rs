@@ -26,7 +26,7 @@ impl<R: Runner> Runner for StoppedDuringBuild<R> {
             return Ok(ChildStatus::signalled(None));
         }
         let status = self.inner.run(argv, cwd, env)?;
-        if argv.iter().any(|arg| arg.starts_with("--aspects=")) {
+        if builds_checks(argv) {
             (self.stop)();
             return Ok(ChildStatus::signalled(None));
         }
@@ -77,11 +77,11 @@ fn pass_deadline() {
 }
 
 fn expect_stopped(name: &str, stop: fn(), phases: &[&str], findings: &[&str]) {
-    let (harness, aspects): (Harness, _) = mixed_findings(name, true);
+    let (harness, events): (Harness, _) = mixed_findings(name, true);
     let runner = StoppedDuringBuild {
-        inner: AspectRunner {
+        inner: CheckRunner {
             inner: harness.runner(),
-            events: aspects,
+            events,
             builds: RefCell::new(Vec::new()),
         },
         late: RefCell::new(Vec::new()),
@@ -100,14 +100,14 @@ fn expect_stopped(name: &str, stop: fn(), phases: &[&str], findings: &[&str]) {
         Vec::<Vec<String>>::new(),
         "nothing starts after the stop"
     );
-    let events = json_events(&out);
+    let reported = json_events(&out);
     let texts = |kind: &str, field: &str| -> Vec<String> {
-        events_of_kind(&events, kind)
+        events_of_kind(&reported, kind)
             .iter()
             .map(|event| event[field].as_str().unwrap_or_default().to_owned())
             .collect()
     };
-    let finished = events.last().expect("last event");
+    let finished = reported.last().expect("last event");
     assert_eq!(finished["results_complete"], Value::Bool(false), "{out}");
     assert_eq!(texts("phase_finished", "phase"), phases, "{out}");
     assert_eq!(texts("diagnostic", "message"), findings, "{out}");

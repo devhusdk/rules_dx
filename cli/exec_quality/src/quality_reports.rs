@@ -284,7 +284,6 @@ mod tests {
             skip_notes: BTreeMap::new(),
             skipped: Vec::new(),
             unfit: Vec::new(),
-            unrecognized: BTreeMap::new(),
         }
     }
 

@@ -5,7 +5,7 @@ load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member", "real_target_tool")
 load("//perl/private:source_specs.bzl", "PERL_PROGRAM_SPECS", "PERL_SOURCE_SPECS")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
 TOOLS = {
     "perlcritic": {

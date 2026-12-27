@@ -609,14 +609,24 @@ fn a_file_is_uncertain_when_a_package_of_the_workspace_does_not_load() {
 
 #[cfg(unix)]
 #[test]
-fn a_script_that_cannot_be_read_is_an_error() {
+fn only_a_tracked_script_that_cannot_be_read_is_an_error() {
     use std::os::unix::fs::PermissionsExt as _;
     dx_test_scratch::obey_permissions();
     let scratch = workspace("app");
     let root = scratch.path();
     write_file(root, "run", "#!/bin/sh\n");
     let script = root.join("run");
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+    dx_test_git::init_main(root, root);
+    let lock = |mode| {
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(mode)).expect("chmod");
+    };
+    lock(0o000);
+    let found = unplaced_below(root, &["//..."], &[], &answer(&[])).expect("untracked");
+    assert_eq!(Vec::from_iter(found.unread.keys()), ["run"]);
+    assert!(!found.files.contains(&"run".to_owned()), "{found:?}");
+    lock(0o755);
+    dx_test_git::commit_all(root, root, "init");
+    lock(0o000);
     let error = unplaced_below(root, &["//..."], &[], &answer(&[])).expect_err("unreadable");
     assert_eq!(
         error.location().map(dx_error::Location::file),
@@ -664,7 +674,7 @@ fn a_partial_answer_keeps_what_it_knows_and_says_that_it_is_partial() {
 }
 
 #[test]
-fn a_rules_dx_target_whose_sources_no_check_covers_is_named() {
+fn a_target_whose_sources_no_check_covers_is_named() {
     let scratch = workspace("app");
     let root = scratch.path();
     write_file(root, "app/BUILD.bazel", "");
@@ -720,6 +730,7 @@ fn a_rules_dx_target_whose_sources_no_check_covers_is_named() {
             &[],
         ),
         holder("local", "//:defs.bzl%local_library", bare, &[]),
+        holding("//app:script", "genrule", bare, &[]),
     ];
     let unchecked = |targets: &[&str], excluded: &[&str]| {
         let resolved = ResolvedScope {
@@ -738,11 +749,24 @@ fn a_rules_dx_target_whose_sources_no_check_covers_is_named() {
             .expect("select");
         Vec::from_iter(selected.unchecked)
     };
-    let both = strings(&["//app:bare", "//app:through_a_filegroup"]);
-    assert_eq!(unchecked(&["//..."], &[]), both);
-    assert_eq!(unchecked(&["//app:all"], &[]), both);
-    assert_eq!(unchecked(&["//app:bare"], &[]), both[..1]);
+    let named = strings(&[
+        "//app:bare",
+        "//app:local",
+        "//app:third_party",
+        "//app:through_a_filegroup",
+    ]);
+    assert_eq!(unchecked(&["//..."], &[]), named);
+    assert_eq!(unchecked(&["//app:all"], &[]), named);
+    assert_eq!(unchecked(&["//app:bare"], &[]), named[..1]);
     assert_eq!(unchecked(&["//..."], &["//app/..."]), [""; 0]);
+    let covered = ["//app:lib", "//app:no_lint", "//app:no_source"];
+    for name in covered {
+        assert_eq!(unchecked(&[name], &[]), [""; 0], "{name}");
+    }
+    for name in ["//app:by_hand", "//app:more", "//app:script"] {
+        assert_eq!(unchecked(&[name], &[]), [name]);
+        assert!(unchecked(&["//...", name], &[]).contains(&name.to_owned()));
+    }
 }
 
 fn with_inputs(mut rule: serde_json::Value, inputs: &[&str]) -> serde_json::Value {

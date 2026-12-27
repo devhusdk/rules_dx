@@ -10,9 +10,7 @@ mod quality_patch;
 mod quality_reconcile;
 mod quality_reports;
 mod quality_security;
-pub mod quality_set;
 mod results;
-mod unrecognized;
 
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
@@ -58,7 +56,7 @@ use dx_path::host::Os;
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
-    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, results_group,
+    BuildPlan, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, results_group,
     rules_dx_label,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
@@ -130,7 +128,6 @@ struct Round<'round> {
     bep: &'round Path,
     bep_text: &'round str,
     checks: SelectedChecks,
-    consumer: Option<Consumer<'round>>,
     inert_free: ResolvedScope,
     printed: RefCell<BTreeSet<String>>,
     resolved: &'round ResolvedScope,
@@ -143,7 +140,6 @@ struct Notices<'run> {
     notified: &'run mut Notified,
     unchecked: &'run [String],
     unplaced: &'run Unplaced,
-    unread: &'run BTreeMap<String, String>,
 }
 
 struct Slot<'slot> {
@@ -166,8 +162,12 @@ impl Notices<'_> {
         if !self.unplaced.files.is_empty() {
             notify_unplaced_files(request, env, self.unplaced)?;
         }
-        self.notified
-            .warn_unread(request.common.output, env.out, env.err, self.unread)
+        self.notified.warn_unread(
+            request.common.output,
+            env.out,
+            env.err,
+            &self.unplaced.unread,
+        )
     }
 }
 
@@ -475,7 +475,7 @@ fn notify_left_out(
         request.command.name()
     );
     let unchecked = format!(
-        "with source files that no {} check covers",
+        "with source files that no selected {} check covers",
         request.command.name()
     );
     let groups = [
@@ -493,7 +493,7 @@ fn notify_left_out(
         (
             unchecked.as_str(),
             &checks.unchecked,
-            "; list the files in a library target to check them",
+            "; check a library target that lists the files",
         ),
     ];
     for group in groups {
@@ -664,16 +664,13 @@ fn find_unplaced(
     let Some(placed) = marked.placed.as_ref().filter(|_| !notified.unplaced) else {
         return Ok(Unplaced::default());
     };
-    let mut unplaced = unplaced_files(
+    let unplaced = unplaced_files(
         env.tree,
         resolved,
         placed,
         env.query_runner,
         &request.bazel_startup_options,
     )?;
-    unplaced
-        .files
-        .retain(|file| !marked.unread.contains_key(file));
     notified.unplaced = true;
     notified.unplaced_fails = !unplaced.is_uncertain
         && !unplaced.files.is_empty()
@@ -772,7 +769,7 @@ fn run_quality_request(
                 env.tree,
                 env.query_runner,
             )?;
-            let checks = marked.select(&resolved, request.command)?;
+            let checks = marked.select_noted(&resolved, request, env.workspace)?;
             Ok((resolved, marked, checks))
         });
     let (resolved, marked, checks) = match looked_up {
@@ -801,16 +798,11 @@ fn run_quality_request(
         notified: &mut *notified,
         unchecked: &unchecked,
         unplaced: &unplaced,
-        unread: &marked.unread,
     };
-    let consumer = Some(Consumer {
-        extensions: &marked.extensions,
-    });
     let round = Round {
         inert_free: exclude_inert(resolved.clone(), &marked.inert),
         resolved: &resolved,
         checks: checks.clone(),
-        consumer,
         printed: RefCell::new(BTreeSet::new()),
         bep: &bep,
         bep_text,
@@ -863,16 +855,6 @@ fn run_quality_request(
     let explained = build_run.explained() && collected.only_follow_on();
     let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
-    if collected.complete {
-        let unnamed = unrecognized::unnamed(
-            &collected.unrecognized,
-            &collected.original_digests,
-            &mut notified.unrecognized,
-        );
-        if let Err(exit) = unrecognized::notify(request, &mut env, &unnamed) {
-            return exit;
-        }
-    }
     let apply = request.applies();
     collected
         .changes
@@ -1047,7 +1029,7 @@ fn host_builds(
         request,
         env,
         kind,
-        (&round.inert_free, round.consumer, &round.checks),
+        (&round.inert_free, &round.checks),
         round.bep_text,
     )
     .and_then(|build| {
@@ -1118,7 +1100,7 @@ fn run_round(
         request,
         env,
         kind,
-        (round.resolved, round.consumer, &round.checks),
+        (round.resolved, &round.checks),
         round.bep_text,
     )?;
     let Slot {
@@ -1155,7 +1137,7 @@ fn run_round(
             request,
             env,
             kind,
-            (&round.inert_free, round.consumer, &round.checks),
+            (&round.inert_free, &round.checks),
             round.bep_text,
         )?;
         let (run, foreign, events) = run_quality_build(
@@ -1234,12 +1216,10 @@ fn run_quality_build(
 pub(crate) struct Marked {
     checks: Checks,
     excludes: Vec<String>,
-    pub(crate) extensions: BTreeSet<String>,
     pub(crate) inert: Inert,
     pub(crate) owned_files: Option<Vec<String>>,
     owners: BTreeMap<String, BTreeSet<String>>,
     placed: Option<Placed>,
-    pub(crate) unread: BTreeMap<String, String>,
 }
 
 impl Marked {
@@ -1250,9 +1230,24 @@ impl Marked {
     ) -> Result<SelectedChecks, ResolveError> {
         self.checks.select(resolved, &self.excludes, command)
     }
+
+    fn select_noted(
+        &self,
+        resolved: &ResolvedScope,
+        request: &QualityRequest,
+        workspace: &Path,
+    ) -> Result<SelectedChecks, ResolveError> {
+        let files = named_files(&request.targets, workspace);
+        self.checks.select_for_files(
+            resolved,
+            &self.excludes,
+            request.command,
+            (&request.targets, &files),
+        )
+    }
 }
 
-pub(crate) fn quality_marks(
+pub(crate) fn mark_scope(
     sources: &mut ScopedSources,
     targets: &[String],
     startup: &[String],
@@ -1261,21 +1256,13 @@ pub(crate) fn quality_marks(
 ) -> Result<Marked, ResolveError> {
     let mut widened = sources.widen(targets, tree.root(), runner, startup)?;
     widened.checks.keep_unchecked_sources(tree)?;
-    let marks = match &widened.owned_files {
-        Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
-        None => dx_adopt::consumer_quality_marks(tree, &widened.scopes),
-    };
-    let mut marks = marks.map_err(|error| ResolveError::adopt(&error))?;
-    marks.found.extend(widened.rule_kind_marks());
     Ok(Marked {
         checks: widened.checks,
         excludes: exclude::load(tree)?,
-        extensions: marks.found,
         inert: widened.inert,
         owned_files: widened.owned_files,
         owners: widened.owners,
         placed: widened.placed,
-        unread: marks.unread,
     })
 }
 
@@ -1294,9 +1281,6 @@ pub(crate) fn launch_build(
         argv,
         &[],
     );
-    if matches!(ran, Ok(BazelEnd::Exited(_))) {
-        quality_set::remember(env.workspace, argv);
-    }
     (ran, read_build_metrics(bep, env.actions))
 }
 
@@ -1447,7 +1431,7 @@ fn plan_quality_build(
     request: &QualityRequest,
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
-    (resolved, consumer, checks): (&ResolvedScope, Option<Consumer<'_>>, &SelectedChecks),
+    (resolved, checks): (&ResolvedScope, &SelectedChecks),
     bep_text: &str,
 ) -> Result<BuildPlan, i32> {
     let build = match plan_build_with(
@@ -1458,7 +1442,6 @@ fn plan_quality_build(
         &request.bazel_startup_options,
         Selection {
             checks: &checks.labels(),
-            consumer,
             unsafe_fixes: request.unsafe_fixes,
             online: request.online,
         },
@@ -1501,7 +1484,6 @@ fn collect_run(
         let mut done = collect_results(&stream, foreign, group, workspace, &repo_mapping)?;
         done.skip_notes =
             unchecked_notes(read_skip_notes(&stream, foreign, workspace)?, &done.checked);
-        done.unrecognized = unrecognized::read(&stream, foreign, workspace)?;
         let link_requests = if request.online {
             link_check::read_requests(&stream, foreign, workspace)?
         } else {

@@ -19,7 +19,6 @@ rust_binary(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/exec_core:dx_exec_core",
-        "//cli/families:dx_families",
         "//cli/host_env:dx_host_env",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/plan:dx_plan",

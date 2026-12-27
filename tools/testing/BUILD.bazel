@@ -269,29 +269,6 @@ rust_test(
 )
 
 rust_test(
-    name = "quality_carriers_test",
-    size = "small",
-    srcs = ["quality_carriers_test.rs"],
-    data = [
-        "//cc/tests:module_srcs",
-        "//core/quality/testdata:module_srcs",
-        "//core/quality/testdata/config_files:module_srcs",
-        "//core/quality/tests/testdata/scalafix_aux:module_srcs",
-        "//core/quality/tests/testdata/spotbugs_owned:module_srcs",
-        "//core/tests:module_srcs",
-        "//platforms/tests:module_srcs",
-        "//rust/tests/fixtures/native_call:build_script_tests.bzl",
-        "//rust/tests/fixtures/wasm_bindgen:js_parity.bzl",
-        "//tools/testing/consumer:guard_module_srcs",
-    ],
-    deps = [
-        ":dx_testing",
-        "//tools/testing/starlark_source:dx_starlark_source",
-        "@dx_crates//starlark_syntax",
-    ],
-)
-
-rust_test(
     name = "repo_watch_test",
     size = "small",
     srcs = ["repo_watch_test.rs"],

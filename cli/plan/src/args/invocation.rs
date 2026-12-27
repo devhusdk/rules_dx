@@ -28,14 +28,11 @@ pub const DISCARD_ANALYSIS_FLAGS: [&str; 3] = [
 #[must_use]
 #[inline]
 pub fn stamp_options(options: &[String]) -> Vec<String> {
-    let remembered = dx_path::state::quality_set_option("");
     options
         .iter()
         .filter(|option| {
             let option = option.as_str();
-            !AGENT_QUIET_FLAGS.contains(&option)
-                && !DISCARD_ANALYSIS_FLAGS.contains(&option)
-                && !option.starts_with(&remembered)
+            !AGENT_QUIET_FLAGS.contains(&option) && !DISCARD_ANALYSIS_FLAGS.contains(&option)
         })
         .cloned()
         .collect()
@@ -1344,9 +1341,7 @@ mod tests {
 
     #[test]
     fn stamp_options_leave_the_callers_options() {
-        let remembered = dx_path::state::quality_set_option("rust");
         let mut session = agent(&["build", "--output=json", "--", "--jobs=4"]);
-        session.bazel_options.insert(0, remembered);
         session.discard_analysis_state();
         assert_eq!(
             stamp_options(&session.quiet_bazel_options()),

@@ -6,7 +6,7 @@ load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//terraform/private:providers.bzl", "TerraformModuleInfo")
 
-visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance"])
 
 TOOLS = {
     "terraform": {

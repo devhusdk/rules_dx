@@ -68,11 +68,6 @@ mod tests {
             "copies files of other repositories, which are its inputs but not its key",
         ),
         (
-            "core/quality/bundle_repo.bzl",
-            "dx_quality_repo",
-            "reads DX_QUALITY_SET from the environment",
-        ),
-        (
             "core/quality/workspace_repo.bzl",
             "dx_workspace_repo",
             "reads the tool configs of the workspace that DX_CONFIGS lists and DX_FAMILIES",

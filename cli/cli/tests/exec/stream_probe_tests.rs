@@ -35,7 +35,10 @@ const GATED_BAZEL: &str = r#"#!/bin/sh
 case " $* " in
   *" build "*|*" run "*) ;;
   *"--proto:output_rule_attrs=owner,tags,target,tests,"*)
-    echo '{"type":"RULE","rule":{"name":"//:starlark_files","ruleClass":"starlark_library","attribute":[{"name":"srcs","type":"LABEL_LIST","stringListValue":["//:BUILD.bazel","//:MODULE.bazel","//:a.py","//pkg:BUILD.bazel","//pkg:a.py"]}]}}'
+    echo '{"type":"RULE","rule":{"name":"//:starlark_files","ruleClass":"starlark_library","attribute":[{"name":"tags","stringListValue":["dx-has-checks"]},{"name":"srcs","type":"LABEL_LIST","stringListValue":["//:BUILD.bazel","//:MODULE.bazel","//:a.py","//pkg:BUILD.bazel","//pkg:a.py"]}]}}'
+    echo '{"type":"RULE","rule":{"name":"//:starlark_files.format","ruleClass":"check","attribute":[{"name":"tags","stringListValue":["dx-check","dx-format"]},{"name":"owner","stringValue":"starlark_files"},{"name":"target","stringValue":"//:starlark_files"}]}}'
+    echo '{"type":"RULE","rule":{"name":"//:starlark_files.lint","ruleClass":"check","attribute":[{"name":"tags","stringListValue":["dx-check","dx-lint"]},{"name":"owner","stringValue":"starlark_files"},{"name":"target","stringValue":"//:starlark_files"}]}}'
+    echo '{"type":"RULE","rule":{"name":"//:starlark_files.typecheck","ruleClass":"check","attribute":[{"name":"tags","stringListValue":["dx-check","dx-typecheck"]},{"name":"owner","stringValue":"starlark_files"},{"name":"target","stringValue":"//:starlark_files"}]}}'
     exit 0 ;;
   *) exit 0 ;;
 esac

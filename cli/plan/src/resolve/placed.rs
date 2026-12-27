@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::iter;
 use std::sync::OnceLock;
 
 use dx_adopt::SourceTree;
@@ -9,7 +10,7 @@ use crate::plan::QUALITY_COMMANDS;
 use super::checks::{OWNER_TAG, Unchecked, opt_out_tag, opt_outs};
 use super::config_scope::EVERYTHING;
 use super::exclude::covered;
-use super::inert::{query_inert, query_listed, rule_file};
+use super::inert::{query_inert, query_listed};
 use super::{QueryRunner, ResolveError, ResolvedScope};
 
 const TREE_WILDCARD: &str = "/...";
@@ -59,10 +60,8 @@ pub(super) fn read_attributes() -> impl Iterator<Item = &'static str> {
 
 pub(super) struct Holder<'rule> {
     pub(super) class: &'rule str,
-    pub(super) class_key: &'rule str,
     pub(super) inert: bool,
     pub(super) name: &'rule str,
-    pub(super) rules_dx_root: bool,
     pub(super) tags: &'rule BTreeSet<&'rule str>,
 }
 
@@ -73,13 +72,6 @@ impl Holder<'_> {
         } else {
             holding_attributes().contains(attribute)
         }
-    }
-
-    fn has_rules_dx_rule(&self) -> bool {
-        self.class_key
-            .split_once('%')
-            .and_then(|(file, _)| rule_file(file, self.rules_dx_root))
-            .is_some_and(|file| file.starts_with("//"))
     }
 
     fn lists(&self) -> bool {
@@ -114,6 +106,7 @@ pub struct Placed {
 pub struct Unplaced {
     pub files: Vec<String>,
     pub is_uncertain: bool,
+    pub unread: BTreeMap<String, String>,
 }
 
 #[inline]
@@ -148,6 +141,7 @@ pub fn unplaced_files(
         Unplaced {
             is_uncertain: !found.generated.is_empty() && !placed.complete,
             files: found.generated,
+            unread: BTreeMap::new(),
         }
     } else {
         let near = |package: &str| !covered(&trees, package);
@@ -163,6 +157,7 @@ pub fn unplaced_files(
     Ok(Unplaced {
         files,
         is_uncertain: generated.is_uncertain || programs.is_uncertain,
+        unread: found.unread,
     })
 }
 
@@ -191,6 +186,7 @@ fn without_owners(
     Ok(Unplaced {
         is_uncertain: !files.is_empty() && !everywhere.complete,
         files,
+        unread: BTreeMap::new(),
     })
 }
 
@@ -201,6 +197,13 @@ fn file_paths<'label>(
         .into_iter()
         .filter_map(|label| Label::parse(label))
         .map(|label| label.file_path())
+}
+
+fn local<'label>(labels: impl Iterator<Item = &'label str>) -> BTreeSet<String> {
+    labels
+        .filter(|label| label.starts_with("//"))
+        .map(str::to_owned)
+        .collect()
 }
 
 #[derive(Debug, Default)]
@@ -242,6 +245,7 @@ impl Holders {
             .map(|(name, found)| {
                 let unchecked = Unchecked {
                     files: self.files(&found.files),
+                    in_patterns: self.files(&found.in_patterns),
                     opted_out: found.opted_out.clone(),
                 };
                 (name.clone(), unchecked)
@@ -264,8 +268,9 @@ impl Holders {
         &mut self,
         holder: &Holder<'_>,
         held: impl Iterator<Item = &'held str>,
+        inputs: impl Iterator<Item = &'held str>,
     ) {
-        self.hold(holder, holder.places(), held);
+        self.hold(holder, holder.places(), held, inputs);
     }
 
     pub(super) fn note_listed<'held>(
@@ -277,7 +282,12 @@ impl Holders {
         if holder.lists() {
             self.listed.extend(inputs.map(str::to_owned));
         }
-        self.hold(holder, holder.lists() && holder.carries(), held);
+        self.hold(
+            holder,
+            holder.lists() && holder.carries(),
+            held,
+            iter::empty(),
+        );
     }
 
     fn hold<'held>(
@@ -285,19 +295,22 @@ impl Holders {
         holder: &Holder<'_>,
         places: bool,
         held: impl Iterator<Item = &'held str>,
+        inputs: impl Iterator<Item = &'held str>,
     ) {
-        let held: BTreeSet<String> = held
-            .filter(|label| label.starts_with("//"))
-            .map(str::to_owned)
-            .collect();
+        let held = local(held);
         if places {
             self.placing.extend(held.iter().cloned());
         }
         if holder.tags.contains(OWNER_TAG) {
             self.checked.extend(held.iter().cloned());
-        } else if holder.places() && holder.has_rules_dx_rule() {
+        } else {
             let unchecked = Unchecked {
-                files: held.clone(),
+                files: held.iter().cloned().chain(local(inputs)).collect(),
+                in_patterns: if holder.places() {
+                    held.clone()
+                } else {
+                    BTreeSet::new()
+                },
                 opted_out: opt_outs(holder.tags),
             };
             drop(self.unchecked.insert(holder.name.to_owned(), unchecked));

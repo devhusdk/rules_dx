@@ -175,9 +175,9 @@ def real_pipeline_unit_tests(name):
                     _merged_groups([{"other": ["x"]}]),
                 ],
                 [
-                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["own.pb", "crate.pb"], "dx_results_unsafe": ["own.pb", "crate-unsafe.pb"], "dx_skips": ["own.txt"], "dx_unrecognized": []},
-                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["crate.pb"], "dx_results_unsafe": [], "dx_skips": ["own.txt", "crate.txt"], "dx_unrecognized": []},
-                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": [], "dx_results_unsafe": [], "dx_skips": [], "dx_unrecognized": []},
+                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["own.pb", "crate.pb"], "dx_results_unsafe": ["own.pb", "crate-unsafe.pb"], "dx_skips": ["own.txt"]},
+                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": ["crate.pb"], "dx_results_unsafe": [], "dx_skips": ["own.txt", "crate.txt"]},
+                    {"dx_inputs": [], "dx_link_requests": [], "dx_results": [], "dx_results_unsafe": [], "dx_skips": []},
                 ],
             ),
             expect_equal(

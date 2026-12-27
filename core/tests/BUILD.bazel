@@ -6,7 +6,6 @@ load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group", "config_leaf")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
 load(":binary_check_tests.bzl", "binary_check_tests")
@@ -358,8 +357,6 @@ cc_test(
     env = {"LCOV_MERGER": "merger"},
     tags = ["manual"],
 )
-
-module_srcs(name = "module_srcs")
 
 text_library(
     name = "text_files",

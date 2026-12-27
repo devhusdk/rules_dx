@@ -54,10 +54,6 @@
 		"reason": "The rules_dx tests run a pinned Git, so using the one of the host must fail. A user's action may need its own Git."
 	},
 	{
-		"flags": ["common --repo_env=DX_QUALITY_SET=rust,text"],
-		"reason": "The tests of the quality bundles load these two families. For users, dx passes the families it needs."
-	},
-	{
 		"flags": [
 			"common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io"
 		],

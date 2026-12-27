@@ -16,6 +16,7 @@ use core::cell::Cell;
 use dx_cli_testing::RENDERED_E0308;
 use dx_cli_testing::applied_change;
 use dx_cli_testing::change_effects;
+use dx_cli_testing::check_kind;
 use dx_cli_testing::event;
 use dx_cli_testing::event_codes;
 use dx_cli_testing::events_of_kind;
@@ -215,6 +216,7 @@ fn check_apply_on_a_workspace_config_runs_every_phase_on_its_owners() {
     for _phase in ["format", "lint", "typecheck"] {
         harness.query.script_graph(core::slice::from_ref(&owner));
     }
+    harness.query.stand_checks(&["//tools/workspace:lib"]);
     harness
         .query
         .stand_sources(0, &["//tools/workspace:clippy.toml"]);
@@ -287,14 +289,14 @@ fn check_apply_unsafe_reaches_the_quality_phases() {
         .iter()
         .filter(|argv| {
             argv.iter()
-                .any(|arg| arg == "--output_groups=dx_results_unsafe,dx_skips,dx_unrecognized")
+                .any(|arg| arg == "--output_groups=dx_results_unsafe,dx_skips")
         })
         .collect();
     assert_eq!(unsafe_builds.len(), 2, "{builds:?}");
     assert!(
         unsafe_builds
             .iter()
-            .all(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
+            .all(|argv| argv.iter().any(|arg| check_kind(arg).is_some()))
     );
 }
 

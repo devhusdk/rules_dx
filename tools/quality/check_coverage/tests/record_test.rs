@@ -24,6 +24,7 @@ mod tests {
             .env("BUILD_WORKING_DIRECTORY", &workspace)
             .env("FAKE_BEPS", scratch.path())
             .env("FAKE_LOG", &log)
+            .env("FAKE_QUERY", "checked")
             .env("PATH", dx_testing::path_prepended([&bin]))
             .run_output()
             .expect("run check_coverage");

@@ -551,14 +551,12 @@ pub fn unrecognized_linters(
         .map(|(tool, _)| tool)
         .collect();
     if hub_linters.is_empty() {
-        return vec![format!("the check aspects reach no linter of {TOOLS_HUB}")];
+        return vec![format!("the checks reach no linter of {TOOLS_HUB}")];
     }
     hub_linters
         .into_iter()
         .filter(|tool| !found.contains_key(*tool))
-        .map(|tool| {
-            format!("the check aspects reach {tool}, but no fetched repository has its name")
-        })
+        .map(|tool| format!("the checks reach {tool}, but no fetched repository has its name"))
         .collect()
 }
 
@@ -1369,11 +1367,11 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
         );
         assert_eq!(
             unrecognized_linters(reached, &some_linters(), &BTreeMap::new()),
-            ["the check aspects reach typos, but no fetched repository has its name"]
+            ["the checks reach typos, but no fetched repository has its name"]
         );
         assert_eq!(
             unrecognized_linters("", &some_linters(), &found),
-            ["the check aspects reach no linter of @dx_tools//:"]
+            ["the checks reach no linter of @dx_tools//:"]
         );
     }
 

@@ -8,7 +8,7 @@ load("//erlang/private/quality:erlc.bzl", "merged_logs")
 
 visibility(["//erlang/..."])
 
-ELIXIRC_KINDS = ["elixir_bytecode"]
+_ELIXIRC_KINDS = ["elixir_bytecode"]
 
 _TOOLCHAIN = Label("//erlang:exec_toolchain_type")
 
@@ -29,7 +29,7 @@ def _targets(attrs, name):
 
 def _elixirc_impl(target, ctx):
     attrs = ctx.rule.attr
-    if ctx.rule.kind not in ELIXIRC_KINDS:
+    if ctx.rule.kind not in _ELIXIRC_KINDS:
         infos = [t[ElixircInfo] for name in ["upstream", "beam"] for t in _targets(attrs, name) if ElixircInfo in t]
         return merged_logs(ElixircInfo, infos)
 

@@ -40,10 +40,7 @@ pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
 pub use configs::{detected, old_formats, selected_tools};
 pub use error::AdoptError;
 pub use exclude::{excluded_scopes, packages_in};
-pub use families::{
-    FileSnapshot, QualityMarks, SnapshotHandle, consumer_quality_marks, detected_families,
-    families_of, file_extensions, owned_quality_marks, project_quality_marks, quality_marks,
-};
+pub use families::{FileSnapshot, SnapshotHandle, detected_families, families_of};
 pub use git_changes::{
     ChangeKind, GitChange, dedupe_changes, dx_config_git_ignored, is_dx_state,
     nearest_package_pattern, parse_name_status_nul,

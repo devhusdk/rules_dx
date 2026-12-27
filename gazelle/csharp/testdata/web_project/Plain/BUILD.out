@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+
+csharp_library(
+    name = "Plain",
+    srcs = ["Plain.cs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@nuget//acme.redis",
+        "@nuget//microsoft.extensions.dependencyinjection",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["Plain.csproj"],
+    visibility = ["//visibility:public"],
+)

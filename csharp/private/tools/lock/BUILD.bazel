@@ -13,6 +13,7 @@ rust_library(
     name = "csharp_lock_lib",
     srcs = [
         "src/lib.rs",
+        "src/metadata.rs",
         "src/restore.rs",
     ],
     clippy_config = "//cli:clippy.toml",
@@ -58,9 +59,11 @@ rust_test(
     srcs = ["resolve_test.rs"],
     data = [
         "testdata/golden.lock.json",
+        "//csharp/private/tools/lock/testdata/assembly",
         _SDK + "//:runtime",
     ],
     env = {
+        "ASSEMBLY": "$(rootpath //csharp/private/tools/lock/testdata/assembly)",
         "DOTNET": "$(rootpath " + _SDK + "//:runtime)",
         "GOLDEN": "$(rootpath testdata/golden.lock.json)",
     },

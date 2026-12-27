@@ -30,10 +30,29 @@
       },
       "name": "FSharp.Compiler.Service",
       "provides": [
+        "FSharp.Compiler",
+        "FSharp.Compiler.AbstractIL",
+        "FSharp.Compiler.Caches",
+        "FSharp.Compiler.CodeAnalysis",
+        "FSharp.Compiler.CodeAnalysis.TransparentCompiler",
+        "FSharp.Compiler.CodeAnalysis.Workspace",
+        "FSharp.Compiler.DependencyManager",
+        "FSharp.Compiler.Diagnostics",
+        "FSharp.Compiler.EditorServices",
+        "FSharp.Compiler.IO",
+        "FSharp.Compiler.Interactive",
         "FSharp.Compiler.Service",
         "FSharp.Compiler.Service.resources",
+        "FSharp.Compiler.Symbols",
+        "FSharp.Compiler.Syntax",
+        "FSharp.Compiler.SyntaxTrivia",
+        "FSharp.Compiler.Text",
+        "FSharp.Compiler.Tokenization",
+        "FSharp.Compiler.Xml",
         "FSharp.DependencyManager.Nuget",
-        "FSharp.DependencyManager.Nuget.resources"
+        "FSharp.DependencyManager.Nuget.resources",
+        "Internal.Utilities.Collections",
+        "Internal.Utilities.Library"
       ],
       "version": "43.12.204"
     },
@@ -54,7 +73,19 @@
       "name": "FSharp.Core",
       "provides": [
         "FSharp.Core",
-        "FSharp.Core.resources"
+        "FSharp.Core.resources",
+        "Microsoft.FSharp.Collections",
+        "Microsoft.FSharp.Control",
+        "Microsoft.FSharp.Control.TaskBuilderExtensions",
+        "Microsoft.FSharp.Core",
+        "Microsoft.FSharp.Core.CompilerServices",
+        "Microsoft.FSharp.Data.UnitSystems.SI.UnitNames",
+        "Microsoft.FSharp.Linq",
+        "Microsoft.FSharp.Linq.QueryRunExtensions",
+        "Microsoft.FSharp.Linq.RuntimeHelpers",
+        "Microsoft.FSharp.NativeInterop",
+        "Microsoft.FSharp.Quotations",
+        "Microsoft.FSharp.Reflection"
       ],
       "version": "10.1.204"
     },
@@ -82,7 +113,9 @@
         "FSharp.Formatting.CodeFormat",
         "FSharp.Formatting.Common",
         "FSharp.Formatting.Literate",
-        "FSharp.Formatting.Markdown"
+        "FSharp.Formatting.Literate.Evaluation",
+        "FSharp.Formatting.Markdown",
+        "FSharp.Formatting.Templating"
       ],
       "version": "22.2.0"
     },
@@ -122,7 +155,10 @@
       },
       "name": "System.Collections.Immutable",
       "provides": [
-        "System.Collections.Immutable"
+        "System.Collections.Frozen",
+        "System.Collections.Immutable",
+        "System.Linq",
+        "System.Runtime.InteropServices"
       ],
       "version": "9.0.0"
     },
@@ -142,7 +178,9 @@
       },
       "name": "System.Diagnostics.DiagnosticSource",
       "provides": [
-        "System.Diagnostics.DiagnosticSource"
+        "System.Diagnostics",
+        "System.Diagnostics.DiagnosticSource",
+        "System.Diagnostics.Metrics"
       ],
       "version": "9.0.0"
     },
@@ -162,7 +200,12 @@
       },
       "name": "System.Memory",
       "provides": [
-        "System.Memory"
+        "System",
+        "System.Buffers",
+        "System.Buffers.Binary",
+        "System.Buffers.Text",
+        "System.Memory",
+        "System.Runtime.InteropServices"
       ],
       "version": "4.6.0"
     },
@@ -202,7 +245,10 @@
       },
       "name": "System.Reflection.Metadata",
       "provides": [
-        "System.Reflection.Metadata"
+        "System.Reflection",
+        "System.Reflection.Metadata",
+        "System.Reflection.Metadata.Ecma335",
+        "System.Reflection.PortableExecutable"
       ],
       "version": "9.0.0"
     },
@@ -222,6 +268,7 @@
       },
       "name": "System.Runtime.CompilerServices.Unsafe",
       "provides": [
+        "System.Runtime.CompilerServices",
         "System.Runtime.CompilerServices.Unsafe"
       ],
       "version": "6.1.0"

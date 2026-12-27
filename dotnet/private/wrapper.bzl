@@ -71,6 +71,13 @@ def dotnet_with_defaults(kwargs):
         rest = rest | {"internals_visible_to": friends + upstream}
     return dx_setdefaults(rest, {"target_frameworks": [DOTNET_FRAMEWORK], "treat_warnings_as_errors": warnings_as_errors})
 
+def dotnet_content_root(kwargs):
+    """Returns kwargs with DOTNET_CONTENTROOT in env, so a binary with content_files finds them beside its assembly from any working directory; the caller's own value wins."""
+    env = kwargs.get("env") or {}
+    if not kwargs.get("content_files") or type(env) != "dict":
+        return kwargs
+    return kwargs | {"env": {"DOTNET_CONTENTROOT": "."} | env}
+
 def dotnet_test_with_defaults(kwargs):
     """Returns dotnet_with_defaults(kwargs) with the startup hook that fails an xUnit or NUnit test without a test case."""
     return dx_setdefaults(dotnet_with_defaults(kwargs), {"startup_hook": Label("//dotnet/private/empty_test_hook:dx_empty_test_hook")})

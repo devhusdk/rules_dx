@@ -20,7 +20,9 @@ type TestSpec struct {
 	IsImplicit func(imp string) bool
 
 	PackageNames []string
-	DepsRunners  []string
+
+	globals     map[string]ParsedSource
+	DepsRunners []string
 }
 
 func (t *TestSpec) scope(parsed ParsedSource) ImportScope {
@@ -60,6 +62,7 @@ func (t *TestSpec) generatedTest(r *rule.Rule) bool {
 	if r.Attr("srcs") == nil {
 		srcs = []string{r.AttrString("main")}
 	}
+	srcs = withoutGlobals(srcs, t.globals)
 	if len(srcs) != 1 || srcs[0] == "" || strings.ContainsAny(srcs[0], ":\\@") || !t.IsSource(srcs[0]) {
 		return false
 	}

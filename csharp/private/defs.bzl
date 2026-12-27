@@ -6,7 +6,7 @@ load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_language_spec", "dx_library_forward_rule", "dx_setdefaults", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET")
 load("//dotnet/private:sharpfuzz.bzl", "sharpfuzz_fuzz")
-load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_test_main", "dotnet_test_with_defaults", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
+load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_content_root", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_test_main", "dotnet_test_with_defaults", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
 load("//tools/docs/dotnet:aspect.bzl", "DOTNET_DOCS_ATTRS", "dotnet_library_docs")
 load(":checks.bzl", "CSHARP_CHECKS", "CSHARP_SOURCE_SPECS")
 
@@ -38,6 +38,7 @@ def csharp_library(name, srcs = None, visibility = None, **kwargs):
 
 def csharp_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Binary with target_frameworks net10.0 and nullable enable; warnings as errors follow the repo config."""
+    kwargs = dotnet_content_root(kwargs)
     upstream = _with_defaults(kwargs)
     dx_wrap_binary(name, _csharp_binary, _csharp_binary_forward, srcs, checks = CSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 

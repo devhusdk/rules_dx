@@ -9,6 +9,8 @@ use std::path::Path;
 
 pub const ANY_LANG: &str = "*";
 
+const NO_LANG: &str = "none";
+
 pub const COMPILED: &[&str] = &[
     "cc_", "gazelle_", "go_", "haskell_", "java_", "kt_jvm_", "rust_", "scala_",
 ];
@@ -274,10 +276,13 @@ pub fn eager_repos(
                 && !langs.iter().any(|lang| only.contains(*lang))
         })
         .map(|(repo, only)| {
-            format!(
-                "fetches @@{repo}, which lazy_repos.txt lets only {} consumers fetch",
-                only.iter().cloned().collect::<Vec<_>>().join(" or ")
-            )
+            let allowed = if only.contains(NO_LANG) {
+                "no build".to_owned()
+            } else {
+                let named: Vec<&str> = only.iter().map(String::as_str).collect();
+                format!("only {} consumers", named.join(" or "))
+            };
+            format!("fetches @@{repo}, which lazy_repos.txt lets {allowed} fetch")
         })
         .collect()
 }

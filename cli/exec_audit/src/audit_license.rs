@@ -201,6 +201,7 @@ impl Collected {
             }
             Ecosystem::Uv
             | Ecosystem::Npm
+            | Ecosystem::Apt
             | Ecosystem::Bazel
             | Ecosystem::Ruby
             | Ecosystem::PowerShell

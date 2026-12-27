@@ -336,6 +336,7 @@ pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), Depen
         }
         Ecosystem::Uv
         | Ecosystem::Npm
+        | Ecosystem::Apt
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell

@@ -1327,6 +1327,12 @@ func matchedLabels(matches []resolve.FindResult) []label.Label {
 	return labels
 }
 
+func (spec *ResolveSpec) silence() {
+	spec.FailConflict = func(label.Label, string) {}
+	spec.FailUnresolved = func(label.Label, string, string) {}
+	spec.FailAmbiguous = func(label.Label, string, string) {}
+}
+
 func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw any, from label.Label, spec ResolveSpec) {
 	refs, ok := unwrapRefs(raw, spec)
 	if !ok || r.Kind() != spec.WantKind {
@@ -1335,9 +1341,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	graph := buildGraphOf(c)
 	graph.runPending(ix)
 	if graph.dropping {
-		spec.FailConflict = func(label.Label, string) {}
-		spec.FailUnresolved = func(label.Label, string, string) {}
-		spec.FailAmbiguous = func(label.Label, string, string) {}
+		spec.silence()
 	}
 	defer KeepComputed(r, from)
 	imported := lookupImports(c, ix, r, refs, from, spec)

@@ -1,3 +1,4 @@
+mod apt;
 mod bazel;
 mod cabal;
 mod cargo;
@@ -501,6 +502,7 @@ pub fn host_env_refusal(
         Ecosystem::Uv => uv::host_env_refusal(set, lookup),
         Ecosystem::Maven => maven::host_env_refusal(set, check, lookup),
         Ecosystem::Npm
+        | Ecosystem::Apt
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -798,6 +800,7 @@ pub fn check_configured(request: &Request<'_>) -> Result<CheckPlan, BackendError
 
 fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
     Some(match name {
+        "apt" => (apt::plan, apt::check),
         "bazel" => (bazel::plan, bazel::check),
         "cabal" => (cabal::plan, cabal::check),
         "cargo" => (cargo::plan, cargo::check),

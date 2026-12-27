@@ -11,6 +11,7 @@ rust_library(
         "src/composer.rs",
         "src/composer_constraint.rs",
         "src/cpan.rs",
+        "src/debian.rs",
         "src/lib.rs",
         "src/nuget.rs",
         "src/numbers.rs",

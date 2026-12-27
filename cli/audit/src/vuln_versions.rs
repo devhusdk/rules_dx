@@ -1,7 +1,7 @@
 use super::VersionScope;
 use crate::terraform_provider;
 use core::cmp::Ordering;
-use dx_version_order::{ComposerVersion, CpanVersion, Numbers, OpamVersion};
+use dx_version_order::{ComposerVersion, CpanVersion, DebianVersion, Numbers, OpamVersion};
 
 pub(crate) const VERSION_FAMILIES: &[&str] = &[
     "hex",
@@ -12,6 +12,7 @@ pub(crate) const VERSION_FAMILIES: &[&str] = &[
     "julia",
     "opam",
     "cran",
+    "ubuntu",
 ];
 
 #[must_use]
@@ -32,6 +33,7 @@ pub(crate) fn family_assess(set: &str, scope: &str, version: &str) -> VersionSco
             }
         }),
         "hackage" | "cran" => assess_with(scope, version, |text| Numbers::parse(text, &['.', '-'])),
+        "ubuntu" => assess_with(scope, version, |text| Some(DebianVersion::new(text))),
         "opam" => assess_with(scope, version, |text| Some(OpamVersion::new(text))),
         "cpan" => match assess_with(scope, version, CpanVersion::parse) {
             VersionScope::Unaffected => assess_with(

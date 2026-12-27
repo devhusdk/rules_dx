@@ -32,6 +32,7 @@ use dx_audit::exception::SecurityPolicy;
 use dx_audit::exception::{ExceptionTarget, RiskException};
 use dx_audit::locks;
 use dx_audit::outcome::FamilyStatus;
+use dx_audit::ubuntu;
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
 use dx_audit::vuln::AdvisoryKind;
@@ -237,8 +238,18 @@ fn collect_target(
     let LockedSet {
         lock_paths,
         mut packages,
-        ..
+        texts,
     } = read_locked(workspace, target).map_err(|error| (ErrorCode::AuditFailed, error))?;
+    let family = if set.ecosystem == Ecosystem::Apt {
+        ubuntu::advisory_family(texts.iter().map(|entry| entry.1.as_str())).map_err(|error| {
+            (
+                ErrorCode::AuditFailed,
+                error.with_context(format!("failed to assess {label}")),
+            )
+        })?
+    } else {
+        family.to_owned()
+    };
     let mirrored = resolve_mirrors(policy, &mut packages);
     let fail = |load_error: AdvisoryLoadError| {
         let error = AuditError::from(load_error);
@@ -250,10 +261,12 @@ fn collect_target(
     let source = advisory::source_base();
     let base = source.as_deref();
     let mut advisories =
-        load_advisories(workspace, family, &label, today, offline, base).map_err(fail)?;
+        load_advisories(workspace, &family, &label, today, offline, base).map_err(fail)?;
     advisories.append(
-        &mut advisory_live::load_yanked(workspace, family, &label, &packages, today, offline, base)
-            .map_err(fail)?,
+        &mut advisory_live::load_yanked(
+            workspace, &family, &label, &packages, today, offline, base,
+        )
+        .map_err(fail)?,
     );
     Ok(Assessable {
         advisories,

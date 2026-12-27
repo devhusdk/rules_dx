@@ -8,6 +8,7 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::locks;
 use dx_audit::locks::{BazelInventory, GoBuilds};
+use dx_audit::ubuntu;
 use dx_audit::vuln::LockedPackage;
 use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
@@ -81,6 +82,7 @@ fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
         Ecosystem::Uv
         | Ecosystem::Npm
         | Ecosystem::Nuget
+        | Ecosystem::Apt
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -162,6 +164,7 @@ pub(crate) fn parse_one_lock(
         Ecosystem::Terraform => locks::parse_terraform_lock(text),
         Ecosystem::Hex => locks::parse_hex_lock(text),
         Ecosystem::Nuget => locks::parse_nuget_lock(text),
+        Ecosystem::Apt => ubuntu::parse_apt_lock(text),
         Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {

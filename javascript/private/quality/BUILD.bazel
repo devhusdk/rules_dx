@@ -2,8 +2,6 @@ load("@dx_npm_tools//:defs.bzl", "npm_link_all_packages")
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "yaml_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude bin
-
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([

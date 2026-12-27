@@ -1,7 +1,6 @@
-# gazelle:ignore
-load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
-load("//typescript:defs.bzl", "typescript_bench")
+load("//typescript:defs.bzl", "typescript_bench", "typescript_config")
 
 package(
     default_testonly = True,
@@ -35,7 +34,8 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["tsconfig.json"],
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

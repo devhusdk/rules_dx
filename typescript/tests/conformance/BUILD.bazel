@@ -1,10 +1,9 @@
 load("@aspect_rules_js//js:defs.bzl", upstream_js_library = "js_library")
-load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:typescript_rebuilt_identical.bzl", "typescript_rebuilt_identical_test")
-
-# gazelle:ignore
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test")
-load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
+load("//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
 load("//typescript/private:defs.bzl", "dx_ts_project")
 
 package(
@@ -203,7 +202,13 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["tsconfig.json"],
+javascript_library(
+    name = "jest_config",
+    srcs = ["jest.config.cjs"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

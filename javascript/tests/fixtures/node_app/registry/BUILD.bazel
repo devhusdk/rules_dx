@@ -2,7 +2,7 @@ load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@npm_node_app//:defs.bzl", "npm_link_all_packages")
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
-load("//typescript:defs.bzl", "typescript_library", "typescript_test")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
 
 package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"])
 
@@ -36,8 +36,8 @@ typescript_library(
     tsconfig = "tsconfig.json",
     visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"],
     deps = [
-        ":node_modules/semver",
         "//javascript/tests/fixtures/node_app:node_modules/@types/semver",
+        "//javascript/tests/fixtures/node_app/registry:node_modules/semver",
     ],
 )
 
@@ -92,13 +92,25 @@ json_library(
         "malformed/bad_version.json",
         "malformed/duplicate.json",
         "malformed/not_array.json",
-        "package.json",
         "packages.json",
-        "tsconfig.json",
     ],
 )
 
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "package_json",
+    testonly = True,
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

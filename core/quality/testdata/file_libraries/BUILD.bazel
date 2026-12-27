@@ -63,7 +63,6 @@ css_library(
     name = "css_tailwind",
     testonly = True,
     srcs = ["tailwind.css"],
-    tags = ["manual"],
 )
 
 graphql_library(
@@ -269,6 +268,16 @@ filegroup(
     name = "broken_files",
     testonly = True,
     srcs = [
+        "lint_dirty.css",
+        "lint_dirty.graphql",
+        "lint_dirty.less",
+        "lint_dirty.scss",
+        "misspelled.jinja",
+        "misspelled.jsonnet",
+        "misspelled.nix",
+        "misspelled.pkl",
+        "misspelled.tex",
+        "misspelled.typ",
         "unformatted.bzl",
         "unformatted.css",
         "unformatted.cue",

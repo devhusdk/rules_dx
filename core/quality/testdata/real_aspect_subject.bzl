@@ -385,6 +385,7 @@ REAL_SUBJECT_BY_CLASS = {
     "objc": real_cc_aspect_subject,
     "objcpp": real_cc_aspect_subject,
     "oci_image": _real_aspect_subject,
+    "nix": _real_aspect_subject,
     "ocaml": real_ocaml_aspect_subject,
     "perl": _real_aspect_subject,
     "php": _real_aspect_subject,

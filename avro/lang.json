@@ -17,8 +17,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "avro/private/quality:avro.bzl",
-		"file_extensions": [".avdl", ".avsc"],
-		"capabilities": ["lint", "typecheck"]
+		"file_extensions": [".avdl", ".avsc"]
 	},
 	"docs": {
 		"bzl": "tools/docs/avro:aspect.bzl"

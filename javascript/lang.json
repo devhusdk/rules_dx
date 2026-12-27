@@ -96,23 +96,7 @@
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"classes": ["javascript", "jsx"],
-		"file_extensions": [".cjs", ".js", ".jsx", ".mjs"],
-		"aspects": {
-			"format": [
-				"real_js_prettier_format_aspect",
-				"real_js_remark_format_aspect"
-			],
-			"lint": [
-				"real_js_eslint_lint_aspect",
-				"real_js_graphql_eslint_lint_aspect",
-				"real_js_redocly_lint_aspect",
-				"real_js_stylelint_lint_aspect"
-			],
-			"typecheck": [
-				"real_js_graphql_eslint_typecheck_aspect",
-				"real_js_typecheck_aspect"
-			]
-		}
+		"file_extensions": [".cjs", ".js", ".jsx", ".mjs"]
 	},
 	"docs": {
 		"bzl": "tools/docs/javascript:aspect.bzl"

@@ -42,8 +42,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "lua/private/quality:lua.bzl",
-		"file_extensions": [".lua"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".lua"]
 	},
 	"docs": {
 		"bzl": "tools/docs/lua:aspect.bzl"

@@ -191,13 +191,7 @@
 					"type": "object",
 					"minProperties": 1,
 					"additionalProperties": { "$ref": "#/$defs/strings" }
-				},
-				"capabilities": {
-					"type": "array",
-					"uniqueItems": true,
-					"items": { "enum": ["format", "lint", "typecheck"] }
-				},
-				"aspects": { "$ref": "#/$defs/commands" }
+				}
 			}
 		},
 		"toolchains": {

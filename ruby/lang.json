@@ -54,8 +54,7 @@
 	],
 	"quality": {
 		"bzl": "ruby/private/quality:ruby.bzl",
-		"file_extensions": [".rb", ".rbs"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".rb", ".rbs"]
 	},
 	"docs": {
 		"bzl": "tools/docs/ruby:aspect.bzl"

@@ -51,8 +51,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "erlang/private/quality:beam.bzl",
-		"file_extensions": [".ex", ".exs"],
-		"capabilities": ["format", "lint"]
+		"file_extensions": [".ex", ".exs"]
 	},
 	"docs": {
 		"bzl": "tools/docs/beam:aspect.bzl",

@@ -53,8 +53,7 @@
 	],
 	"quality": {
 		"bzl": "fortran/private/quality:fortran.bzl",
-		"file_extensions": [".f", ".f03", ".f08", ".f90", ".f95"],
-		"capabilities": ["lint", "typecheck"]
+		"file_extensions": [".f", ".f03", ".f08", ".f90", ".f95"]
 	},
 	"docs": {
 		"bzl": "tools/docs/fortran:aspect.bzl"

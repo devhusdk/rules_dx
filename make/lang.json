@@ -18,7 +18,6 @@
 	"quality": {
 		"bzl": "make/private/quality:make.bzl",
 		"file_extensions": [".mk"],
-		"file_names": ["GNUmakefile", "Makefile", "makefile"],
-		"capabilities": ["format", "lint"]
+		"file_names": ["GNUmakefile", "Makefile", "makefile"]
 	}
 }

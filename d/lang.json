@@ -67,8 +67,7 @@
 	],
 	"quality": {
 		"bzl": "d/private/quality:d.bzl",
-		"file_extensions": [".d"],
-		"capabilities": ["lint", "typecheck"]
+		"file_extensions": [".d"]
 	},
 	"docs": {
 		"bzl": "tools/docs/d:aspect.bzl"

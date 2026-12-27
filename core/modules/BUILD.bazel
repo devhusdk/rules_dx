@@ -251,7 +251,6 @@ run_binary(
         "@dx_langs//:lock_files.json",
     ],
     outs = [
-        "generated/conformance_quality.bzl",
         "generated/ecosystems_languages.json",
         "generated/families_languages.json",
         "generated/lock_registry.bzl",
@@ -263,7 +262,6 @@ run_binary(
         "generated/typos_config.toml",
     ] + ["generated/toolchains_{}.BUILD.bazel".format(name) for name in TOOLCHAINS],
     args = [
-        "conformance_quality.bzl=$(execpath generated/conformance_quality.bzl)",
         "core_aspects=$(execpath //core/quality:core_aspects.json)",
         "ecosystems_languages.json=$(execpath generated/ecosystems_languages.json)",
         "families_languages.json=$(execpath generated/families_languages.json)",
@@ -417,7 +415,6 @@ write_source_files(
         "//core/quality/testdata:update_all_languages",
         "//core/quality/testdata:update_prebuilt_guard",
         ":update_toolchains",
-        "//tools/testing/conformance:update_quality",
     ],
     files = {
         "lock_registry.bzl": "generated/lock_registry.bzl",

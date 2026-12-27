@@ -35,8 +35,7 @@
 	"rule_files": ["@rules_julia//julia/private:julia.bzl"],
 	"quality": {
 		"bzl": "julia/private/quality:julia.bzl",
-		"file_extensions": [".jl"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".jl"]
 	},
 	"docs": {
 		"bzl": "tools/docs/julia:aspect.bzl"

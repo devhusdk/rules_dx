@@ -96,8 +96,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "ocaml/private/quality:ocaml.bzl",
-		"file_extensions": [".ml", ".mli"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".ml", ".mli"]
 	},
 	"docs": {
 		"bzl": "tools/docs/ocaml:aspect.bzl"

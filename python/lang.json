@@ -130,8 +130,7 @@
 	"quality": {
 		"bzl": "python/private/quality:python.bzl",
 		"classes": ["python", "python_stub"],
-		"file_extensions": [".py", ".pyi"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".py", ".pyi"]
 	},
 	"docs": {
 		"bzl": "tools/docs/python:aspect.bzl"

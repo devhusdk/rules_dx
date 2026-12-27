@@ -35,7 +35,7 @@ _LANGS_VISIBILITY = [
 ]
 
 def with_defaults(manifest):
-    """Returns the manifest with the quality and docs entries it leaves out, and capabilities turned into aspects."""
+    """Returns the manifest with the quality and docs entries it leaves out."""
     filled = dict(manifest)
     quality = manifest.get("quality")
     docs = manifest.get("docs")
@@ -43,12 +43,7 @@ def with_defaults(manifest):
         filled["docs"] = {"aspects": ["real_{}_docs_aspect".format(manifest["name"])]} | docs
     if quality != None:
         family = quality.get("family", manifest["name"])
-        filled_quality = {"classes": [family]} | quality
-        capabilities = filled_quality.pop("capabilities", None)
-        if capabilities != None:
-            aspects = {name: ["real_{}_{}_aspect".format(family, name)] for name in capabilities}
-            filled_quality["aspects"] = aspects | quality.get("aspects", {})
-        filled["quality"] = filled_quality
+        filled["quality"] = {"classes": [family]} | quality
     return filled
 
 def names_error(manifests):
@@ -74,11 +69,7 @@ def core_families_error(core):
     for row in core["quality"]:
         family = row.get("family")
         if family == None:
-            if not row.get("aspects"):
-                return "core_aspects row {} names no family or aspects".format(row["bzl"])
-            if not row.get("file_extensions") and not row.get("file_names"):
-                return "core_aspects row {} names no family or file marks".format(row["bzl"])
-            continue
+            return "core_aspects row {} names no family".format(row["bzl"])
         if "classes" not in row:
             return "core_aspects family {} needs classes".format(family)
         if family in seen:
@@ -91,7 +82,6 @@ def core_families(core):
     return {
         row["family"]: {key: row[key] for key in _CORE_FAMILY_KEYS if key in row}
         for row in core["quality"]
-        if "family" in row
     }
 
 def lock_files(manifests):

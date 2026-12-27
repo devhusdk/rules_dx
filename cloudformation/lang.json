@@ -17,7 +17,6 @@
 	"pins": [],
 	"quality": {
 		"bzl": "cloudformation/private/quality:cloudformation.bzl",
-		"file_extensions": [".yaml", ".yml", ".json", ".template"],
-		"capabilities": ["lint"]
+		"file_extensions": [".yaml", ".yml", ".json", ".template"]
 	}
 }

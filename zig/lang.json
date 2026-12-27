@@ -117,8 +117,7 @@
 	],
 	"quality": {
 		"bzl": "zig/private/quality:zig.bzl",
-		"file_extensions": [".zig"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".zig"]
 	},
 	"docs": {
 		"bzl": "tools/docs/zig:aspect.bzl"

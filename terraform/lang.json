@@ -33,7 +33,6 @@
 	"pins": [],
 	"quality": {
 		"bzl": "terraform/private/quality:terraform.bzl",
-		"file_extensions": [".tf", ".tfvars"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".tf", ".tfvars"]
 	}
 }

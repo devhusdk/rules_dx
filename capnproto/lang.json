@@ -18,7 +18,6 @@
 	"quality": {
 		"bzl": "capnproto/private/quality:capnproto.bzl",
 		"family": "capnp",
-		"file_extensions": [".capnp"],
-		"capabilities": ["lint", "typecheck"]
+		"file_extensions": [".capnp"]
 	}
 }

@@ -427,7 +427,7 @@ def _quality_kinds(lang, quality, not_applicable):
         if not any(runs):
             continue
         if kind not in _CORE_QUALITY_SUBJECTS.get(lang, QUALITY_SUBJECTS.get(lang, {})) and kind + "_subject" not in quality:
-            fail("%s: %s tests need a lang.json quality.aspects %s entry, a quality %s_subject rule, or a not_applicable entry" % (lang, kind, kind, kind))
+            fail("%s: %s tests need a %s entry in QUALITY_SUBJECTS of quality.bzl, a quality %s_subject rule, or a not_applicable entry" % (lang, kind, kind, kind))
         for key in _QUALITY_KEYS[kind]:
             if key not in quality:
                 fail("%s: quality needs %r" % (lang, key))

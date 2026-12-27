@@ -26,8 +26,7 @@
 	],
 	"quality": {
 		"bzl": "scala/private/quality:scala.bzl",
-		"file_extensions": [".sc", ".scala"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".sc", ".scala"]
 	},
 	"docs": {
 		"bzl": "tools/docs/scala:aspect.bzl"

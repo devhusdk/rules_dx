@@ -655,7 +655,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::gemfile::gems,
+                |text| dx_gemfile::parse(text).map(|contents| contents.gems),
             );
             acc.found.merge(ruby::outdated(
                 name,
@@ -673,7 +673,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::cpanfile::requirements,
+                |text| dx_cpanfile::parse(text).map(|contents| contents.modules),
             );
             acc.found.merge(cpan::outdated(
                 name,

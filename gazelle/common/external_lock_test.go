@@ -114,9 +114,12 @@ func TestLockLookupNugetNamespaces(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "nuget.lock.json", `{"ecosystem": "nuget", "packages": [
 		{"name": "Azure.Core", "provides": ["Azure.Core"]},
+		{"name": "FSharp.Core", "provides": ["FSharp.Core"]},
 		{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]},
 		{"name": "NUnit", "provides": ["nunit.framework"]},
+		{"name": "Polly.v8", "provides": []},
 		{"name": "xunit", "provides": []},
+		{"name": "xunit.v3", "provides": []},
 		{"name": "xunit.runner", "provides": ["Xunit", "xunit.runner"]}]}`)
 	dotFile(t, root, "legacy/nuget.lock.json", `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`)
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
@@ -137,7 +140,10 @@ func TestLockLookupNugetNamespaces(t *testing.T) {
 		{"exact", "Azure.Core", "@nuget//azure.core", cfg},
 		{"namespace below the package", "Newtonsoft.Json.Linq", "@nuget//newtonsoft.json", cfg},
 		{"assembly named unlike its package", "NUnit.Framework.Constraints", "@nuget//nunit", cfg},
+		{"F# core module", "Microsoft.FSharp.Reflection", "@nuget//fsharp.core", cfg},
+		{"F# core without its package", "Microsoft.FSharp.Reflection", "", legacy},
 		{"package name before an assembly", "Xunit", "@nuget//xunit", cfg},
+		{"package named after its major version", "Polly.Retry", "@nuget//polly.v8", cfg},
 		{"namespace above every package", "Azure", "", cfg},
 		{"second set", "Newtonsoft.Json", "@nuget_legacy//newtonsoft.json", legacy},
 		{"directory below the second set", "Newtonsoft.Json", "@nuget_legacy//newtonsoft.json", below},

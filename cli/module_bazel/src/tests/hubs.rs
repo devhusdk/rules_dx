@@ -119,7 +119,10 @@ fn cargo_hub_visible_name() {
 
 #[test]
 fn maven_installs_follow_the_rules_dx_quality_extension() {
-    for label in ["//java:extensions.bzl", "@rules_dx//java:extensions.bzl"] {
+    for label in [
+        "//java/private/quality:extensions.bzl",
+        "@rules_dx//java/private/quality:extensions.bzl",
+    ] {
         let file = parse(&format!(
             "tools = use_extension(\"{label}\", \"quality_maven\")\ntools.from_toml(name = \"pmd\", libs_versions_toml = \"//p:libs.versions.toml\")\ntools.install(name = \"pmd\", lock_file = \"//p:maven_install.json\")\n"
         ));

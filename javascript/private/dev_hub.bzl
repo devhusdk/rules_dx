@@ -1,6 +1,6 @@
 """Forwards a dev-only npm hub's link macro, or stubs it out for consumers."""
 
-visibility(["//..."])
+visibility(["//javascript/tests"])
 
 def dev_hub_defs(hub, forward):
     """Returns the defs.bzl text for the shim repo."""

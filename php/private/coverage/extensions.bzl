@@ -3,7 +3,7 @@
 load("//core:pinned_archive.bzl", "pinned_archive")
 load(":repos.bzl", "COVERAGE_PREFIX", "php_coverage_runtime")
 
-visibility(["//php"])
+visibility("private")
 
 HEADERS_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_library")
 

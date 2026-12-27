@@ -115,10 +115,13 @@ impl ModuleFile {
         let extensions = [
             (format!("@{repo}//:extensions.bzl"), "maven"),
             (
-                format!("@{dx_repo}//java:extensions.bzl"),
+                format!("@{dx_repo}//java/private/quality:extensions.bzl"),
                 DX_MAVEN_EXTENSION,
             ),
-            ("//java:extensions.bzl".to_owned(), DX_MAVEN_EXTENSION),
+            (
+                "//java/private/quality:extensions.bzl".to_owned(),
+                DX_MAVEN_EXTENSION,
+            ),
         ];
         self.calls_named("use_extension")
             .filter(|call| {

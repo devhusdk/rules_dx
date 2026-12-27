@@ -21,6 +21,7 @@ starlark_library(
         "BUILD.bazel",
         "codegen.bzl",
         "defs.bzl",
+        "extensions.bzl",
         "library.bzl",
         "missing.bzl",
         "providers.bzl",

@@ -1,5 +1,5 @@
 Upstream: held (hermeticbuild/rules_rs)
-Why: A path dependency outside the Cargo workspace may have path dependencies of its own and may inherit fields and dependencies from its own workspace. rules_rs fails on the first with "could not determine its path from Cargo.toml" and reads neither from the other workspace
+Why: A path dependency outside the Cargo workspace may have path dependencies of its own and may inherit fields and dependencies from its own workspace. rules_rs fails on the first with "could not determine its path from Cargo.toml" and reads neither from the other workspace. A local crate may inherit a readme or license file from any folder, as Cargo allows
 diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 --- a/rs/extensions.bzl
 +++ b/rs/extensions.bzl
@@ -253,7 +253,7 @@ diff --git a/rs/private/crate_repository.bzl b/rs/private/crate_repository.bzl
 +        toml.decode_file(rctx, workspace_manifest),
 +        workspace_manifest.dirname,
 +        rctx.path("."),
-+        source_root = workspace_manifest.dirname,
++        source_root = None,
 +    )
  
      rctx.file("BUILD.bazel", _generate_build_file(rctx, attrs, cargo_toml))
@@ -265,3 +265,16 @@ diff --git a/rs/private/crate_repository.bzl b/rs/private/crate_repository.bzl
 +        "workspace_manifest_path": attr.string(mandatory = True),
      } | common_attrs,
  )
+diff --git a/rs/private/repository_utils.bzl b/rs/private/repository_utils.bzl
+--- a/rs/private/repository_utils.bzl
++++ b/rs/private/repository_utils.bzl
+@@ -109,8 +109,7 @@ def inherit_workspace_package_fields(rctx, cargo_toml, workspace_cargo_toml, wor
+             continue
+ 
+         source = workspace_dir.get_child(inherited)
+-        root = rctx.path(source_root)
+-        if not _inside_source(source, root):
++        if source_root != None and not _inside_source(source, rctx.path(source_root)):
+             fail("workspace.package.%s resolves outside the source checkout: %s" % (field, inherited))
+         if field == "readme" and not source.exists:
+             # Cargo exposes an explicitly named README even if it is missing.

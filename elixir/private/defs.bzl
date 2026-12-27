@@ -144,7 +144,7 @@ def elixir_app(name, app_name = None, visibility = None, testonly = False, **kwa
 
 def elixir_library(name, **kwargs):
     """Owns the Elixir files of one package that no elixir_app or elixir_test holds, such as mix.exs, for dx format and dx lint. It compiles nothing, so dx typecheck finds nothing in it."""
-    dx_declare_checked(_elixir_library, name = name, checks = ELIXIR_CHECKS, **kwargs)
+    dx_declare_checked(_elixir_library, name = name, checks = ELIXIR_CHECKS, **elixir_kwargs(kwargs))
 
 def helper_first(srcs):
     """Returns test srcs with test_helper.exs files required first."""

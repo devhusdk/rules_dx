@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_binary")
 load("//core:cells.bzl", "unsupported")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:gate_test.bzl", "gate_probe")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//msix/private:defs.bzl", "WINDOWS_ONLY")
@@ -677,15 +677,13 @@ msix_metadata_tests(
     size = "small",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "cell_tests.bzl",
         "toolchain_tests.bzl",
         "transition.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ["//visibility:public"],
 )

@@ -1,6 +1,7 @@
 load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//dotnet/private/deps:framework.bzl", "DOTNET_TOOL_FRAMEWORK", "framework_pinned")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
+load("//dotnet/private/deps:framework.bzl", "framework_pinned")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -9,7 +10,7 @@ csharp_binary(
     name = "roslyn_worker",
     srcs = ["Program.cs"],
     nullable = "enable",
-    target_frameworks = [DOTNET_TOOL_FRAMEWORK],
+    target_frameworks = [DOTNET_FRAMEWORK],
 )
 
 framework_pinned(
@@ -17,10 +18,9 @@ framework_pinned(
     actual = ":roslyn_worker",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

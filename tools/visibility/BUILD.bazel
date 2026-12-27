@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [":tools_repo"])
@@ -83,13 +83,12 @@ failure_tests(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "visibility.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

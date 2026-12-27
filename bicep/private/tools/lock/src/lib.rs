@@ -147,10 +147,7 @@ impl Resolver for Bicep<'_> {
                 None => self.package(&reference)?,
             });
         }
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 }
 

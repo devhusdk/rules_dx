@@ -1,6 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_dx//core:defs.bzl", "yaml_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 
 exports_files([
     "pubspec.lock",
@@ -13,15 +12,14 @@ build_test(
     targets = ["@dx_flutter_padded_archive//:nested"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 yaml_library(
     name = "yaml_files",
     srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

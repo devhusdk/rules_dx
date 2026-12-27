@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -18,16 +18,19 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(name = "module_srcs")
 
 json_library(
     name = "json_files",
     srcs = ["devcontainer.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

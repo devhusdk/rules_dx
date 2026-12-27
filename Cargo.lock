@@ -2112,6 +2112,7 @@ version = "0.0.0"
 dependencies = [
  "cargo-lock",
  "nodejs-semver",
+ "quick-xml",
  "serde",
  "serde_json",
  "toml",
@@ -3959,6 +3960,8 @@ name = "nuget_lock"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "quick-xml",
+ "serde",
  "serde_json",
 ]
 

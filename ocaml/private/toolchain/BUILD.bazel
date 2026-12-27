@@ -1,8 +1,8 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:cells.bzl", "cell_settings")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/platforms:limits.bzl", "LIMITS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cells.bzl", "OCAML_PLATFORM_CELLS")
@@ -43,21 +43,6 @@ config_setting(
     flag_values = {":emitter": "vm"},
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "archives.bzl",
-        "cells.bzl",
-        "extensions.bzl",
-        "ocaml.bzl",
-        "pins.bzl",
-        "repos.bzl",
-        "opam.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 filegroup(name = "no_msvc_files")
 
 filegroup(
@@ -91,4 +76,18 @@ module_srcs(
     srcs = glob([
         "*.bzl",
     ]) + ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "archives.bzl",
+        "cells.bzl",
+        "extensions.bzl",
+        "ocaml.bzl",
+        "opam.bzl",
+        "pins.bzl",
+        "repos.bzl",
+    ],
 )

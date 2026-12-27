@@ -62,17 +62,12 @@ An ecosystem is upstream class when all three hold, else dx class.
 ## dx lock schema
 
 - `core/modules/lock.schema.json` is the schema of each `<ecosystem>.lock.json`.
-- `inputs` maps the manifest, state and source files to their sha256, and each file of the hub's `toolchain_inputs` too. The cabal hub names `@rules_dx//haskell:ghc_version`, written from `haskell/pins.json`: the GHC version, and the target triple and boot packages of the GHC of each platform, because they fix what the solve takes. A GHC bump or a new platform therefore makes every cabal lock stale. The composer hub names `@rules_dx//php:php_version`, the pinned PHP version, because the solve only takes releases that run on it.
+- `inputs` maps the manifest, state and source files to their sha256, and each file of the hub's `toolchain_inputs` too. The cabal hub names `@rules_dx//haskell:ghc_version`, written from `haskell/pins.json`: the GHC version, and the target triple and boot packages of the GHC of each platform, because they fix what the solve takes. A GHC bump or a new platform therefore makes every cabal lock stale. The composer hub names `@rules_dx//php:php_version`, the pinned PHP version, because the solve only takes releases that run on it. The nuget hub names `@rules_dx//dotnet:target_framework`, the framework the solve uses when the manifest names none.
 - A cabal lock is solved once per platform that has a GHC, in one run on any host. The lock tool gives cabal the target triple and the boot packages of the platform from `haskell/pins.json`, and each solve starts from the versions the earlier ones chose. A CPAN lock is read from `cpanfile.snapshot`, so it is the same on every host, but the snapshot holds the prerequisites `carton install` found on one platform: a distribution's `Makefile.PL` can choose them by running Perl code.
 - A swiftpm lock is also stale when a package has no `swift_c_standard` or `swift_cxx_standard`. Both are `null` for a package that declares none. The hub refuses such a lock, and the lock step resolves the package again.
 - An fpm lock is stale in the same way when a package has no `fpm_source_dir`, the `source-dir` of the `[library]` table in its `fpm.toml` or `src`. `provides` names the modules that the sources in that directory declare.
 - `provides` lists a package's import names. `dev` marks a development-only package. `extra` holds other ecosystem data.
 - `packages` is sorted by `name` and keys are sorted: the same inputs and registry state give the same bytes.
-
-## Groups
-
-- In a `nuget.lock.json`, `groups` maps each Paket group to its exact-version closure; `packages` is empty.
-- Each group is its own hub: the `main` group is the set's hub name, another group is `<hub>.<group>`.
 
 ## Extension
 
@@ -90,7 +85,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 - The default hub name is the `hub` value. Another set is `<hub>_<dir>`, with `/` written as `.`.
 - A set path with a character besides letters, digits, `_`, `-` and `/` fails generation.
 - A `*` ecosystem has no hub name; `use_repo` lists the names its resolver prints with `--repos`.
-- A dx class package is `@<hub>//<name>`, named as the ecosystem writes it. BUILD files never name a package repository.
+- A dx class package is `@<hub>//<name>`, named as the ecosystem writes it; a NuGet name is lowercase. BUILD files never name a package repository.
 
 ## Stanza
 
@@ -116,7 +111,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 - Extension tags in `MODULE.bazel` name locks and hubs. An import resolves through the nearest lock at or above it and no other. Without one, it resolves through the extension's default hub, then the other hubs. Two hubs at one step fail, as does a default hub without a lock when another has the import.
 - `# gazelle:dx_external` chooses a lock or turns an ecosystem off.
-- `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
+- `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. NuGet names match in any case, and a package name wins over an assembly name. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
 - `imports` is `name` otherwise, and the language's Gazelle code maps an import to a package name.
 - `cabal` is `name` without a mapping, because a solver plan has no module names. A Hackage import needs `# gazelle:resolve haskell`.
 - No Gazelle language reads the `terraform` or `opam` lock: `provides` holds provider addresses and findlib names, not modules.

@@ -7,16 +7,15 @@ use super::gha::WORKFLOW_DIR;
 use super::version::{self, VersionError, WidenVersion};
 use crate::pins;
 use crate::pins::{DigestSources, Rewritten};
-use dx_adopt::lock_hubs;
 use dx_ecosystems::UpdateSet;
 use dx_manifest::{
-    Cabal, CargoToml, ComposerJson, Format, GoMod, JuliaProject, Opam, PackageJson, Pubspec,
-    Pyproject,
+    Cabal, CargoToml, ComposerJson, Format, GoMod, JuliaProject, Opam, PackageJson, PackagesProps,
+    Pubspec, Pyproject,
 };
 use format::plan_requirement;
 use plans::{
     is_target_shape, plan_bazelversion, plan_github_workflow, plan_maven_module_bazel,
-    plan_module_bazel, plan_oci_pull, plan_paket_dependencies, validate_package,
+    plan_module_bazel, plan_oci_pull, validate_package,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -197,26 +196,6 @@ impl DepTarget {
         })
     }
 
-    #[inline]
-    pub fn follow_up(&self) -> Result<Option<String>, EditError> {
-        let Some(set) = self.configured.as_ref() else {
-            return Ok(None);
-        };
-        if set.kind != ConfiguredKind::Nuget {
-            return Ok(None);
-        }
-        let dir = set
-            .manifests
-            .first()
-            .and_then(|manifest| manifest.rsplit_once('/'))
-            .map_or(".", |(dir, _)| dir);
-        Ok(Some(format!(
-            "{} is not re-resolved: run `paket update` in {dir}, then `dx update --apply {}`",
-            lock_hubs::state_of("nuget")?,
-            set.name
-        )))
-    }
-
     #[must_use]
     #[inline]
     pub fn is_configured_bazel(&self) -> bool {
@@ -231,10 +210,7 @@ impl DepTarget {
     #[must_use]
     #[inline]
     pub fn needs_update_refresh(&self) -> bool {
-        self.configured.as_ref().map_or_else(
-            || self.set.needs_update_refresh(),
-            |set| set.kind != ConfiguredKind::Nuget,
-        )
+        self.configured.is_some() || self.set.needs_update_refresh()
     }
 
     #[must_use]
@@ -450,6 +426,7 @@ impl UpdateRequest {
             | UpdateSet::Hex
             | UpdateSet::Julia
             | UpdateSet::Npm
+            | UpdateSet::NuGet
             | UpdateSet::Opam
             | UpdateSet::Pub
             | UpdateSet::Ruby
@@ -466,9 +443,6 @@ impl UpdateRequest {
                     .as_ref()
                     .and_then(|set| set.repository.as_deref()),
             ),
-            UpdateSet::NuGet => {
-                plan_paket_dependencies(manifest, content, &self.package, &self.version)
-            }
             UpdateSet::GithubActions => plan_github_workflow(
                 content,
                 &self.package,
@@ -498,18 +472,17 @@ impl UpdateRequest {
         self.target().refresh_selector()
     }
 
+    #[must_use]
     #[inline]
-    pub fn summary(&self) -> Result<String, EditError> {
-        let through = self.target().follow_up()?.unwrap_or_else(|| {
-            if self.needs_update_refresh() {
-                format!(
-                    "then refresh via `{}` automatically",
-                    self.target().refresh_command()
-                )
-            } else {
-                "then preset flag-diff review plus `bazel build //...`".to_owned()
-            }
-        });
+    pub fn summary(&self) -> String {
+        let through = if self.needs_update_refresh() {
+            format!(
+                "then refresh via `{}` automatically",
+                self.target().refresh_command()
+            )
+        } else {
+            "then preset flag-diff review plus `bazel build //...`".to_owned()
+        };
         let place = self
             .configured
             .as_ref()
@@ -524,11 +497,11 @@ impl UpdateRequest {
                 },
                 |set| format!("every manifest of set {} that declares the crate", set.name),
             );
-        Ok(format!(
+        format!(
             "Widen {} to {} in {place} ({through})",
             self.selector,
             self.version.display(),
-        ))
+        )
     }
 
     #[must_use]
@@ -597,6 +570,7 @@ fn format_of(set: UpdateSet, configured: Option<&ConfiguredSet>) -> Option<&'sta
         UpdateSet::Go => Some(&GoMod),
         UpdateSet::Julia => Some(&JuliaProject),
         UpdateSet::Npm => Some(&PackageJson),
+        UpdateSet::NuGet => Some(&PackagesProps),
         UpdateSet::Opam => Some(&Opam),
         UpdateSet::Pub => Some(&Pubspec),
         UpdateSet::Cpan | UpdateSet::Hex | UpdateSet::Ruby | UpdateSet::SwiftPm => {
@@ -606,7 +580,6 @@ fn format_of(set: UpdateSet, configured: Option<&ConfiguredSet>) -> Option<&'sta
         | UpdateSet::Containers
         | UpdateSet::GithubActions
         | UpdateSet::Maven
-        | UpdateSet::NuGet
         | UpdateSet::Pins => None,
     }
 }

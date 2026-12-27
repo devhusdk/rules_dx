@@ -1,0 +1,1243 @@
+{
+  "ecosystem": "nuget",
+  "inputs": {
+    "Directory.Packages.props": "08518ea27d6f2a41c56e77bea05bbcf94e7114cac8c23b91d390e425270d22f6",
+    "target_framework": "41544e8938ce7eb635fa1731589a902a6973d75c2697673878ec73024881459b"
+  },
+  "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "e8d3178ad6534b3aaf026907e7343a5390b8962acbd2ac14e400b617da4bea94",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/docfx.common/2.82.0/docfx.common.2.82.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Docfx.Plugins",
+        "Docfx.YamlSerialization",
+        "Spectre.Console"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-P1lvTnsnIQs3XDhB6sKExK8KKIdjsNFR9clgLPGk8dL15Er93MZyDshZmqzlLWqjVhKL2cNfB/isJ4/tEoDx9g=="
+      },
+      "name": "Docfx.Common",
+      "provides": [
+        "Docfx.Common"
+      ],
+      "version": "2.82.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "3512f7a90dde58ccfb3e52cdd06a8cb58555ad565e5785c2087f64ce8a1b7ff0",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/docfx.datacontracts.common/2.82.0/docfx.datacontracts.common.2.82.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Docfx.Common",
+        "Spectre.Console"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-hPYjCUlPeCrNlCaWglPVgCQDTGoDHu9ALV4zIkBFhVXA200tA4nJvcufMSiGtRUQEL1sQ4EScOb1rJ2oTX6B5w=="
+      },
+      "name": "Docfx.DataContracts.Common",
+      "provides": [
+        "Docfx.DataContracts.Common"
+      ],
+      "version": "2.82.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "3f2eeb071a671a02c0163a6b782945d3fcb4d5f952329d2c9a6ce2326fa792f5",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/docfx.dotnet/2.82.0/docfx.dotnet.2.82.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Docfx.Common",
+        "Docfx.DataContracts.Common",
+        "Docfx.Glob",
+        "Docfx.Plugins",
+        "Docfx.YamlSerialization",
+        "HtmlAgilityPack",
+        "ICSharpCode.Decompiler",
+        "Markdig",
+        "Microsoft.Build",
+        "Microsoft.CodeAnalysis",
+        "Microsoft.CodeAnalysis.CSharp",
+        "Microsoft.CodeAnalysis.CSharp.Workspaces",
+        "Microsoft.CodeAnalysis.Common",
+        "Microsoft.CodeAnalysis.VisualBasic",
+        "Microsoft.CodeAnalysis.VisualBasic.Workspaces",
+        "Microsoft.CodeAnalysis.Workspaces.Common",
+        "Microsoft.CodeAnalysis.Workspaces.MSBuild",
+        "OneOf"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-nSHTUap+g91mqz2B3j4nJJEzyWeDsmmx/GAAkOKAwlH8sUdDk7VwEzgJfEGHvJbxbtz92ksWoDSxq3m5eFVjyg=="
+      },
+      "name": "Docfx.Dotnet",
+      "provides": [
+        "Docfx.Dotnet"
+      ],
+      "version": "2.82.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "6118568ecab1149b0709ea84551f71eaa3beda2920a43c438aa0b6f3ffde1efe",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/docfx.glob/2.82.0/docfx.glob.2.82.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Docfx.Common",
+        "Spectre.Console"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-gSDR+Eqnab8UGc9m1wOH5eraLVQjAi7fODqSZYBBCnVKYiD+ZCTe5NKgtUh69goJnLfUXHJO7VFzQqP7CJp9sg=="
+      },
+      "name": "Docfx.Glob",
+      "provides": [
+        "Docfx.Glob"
+      ],
+      "version": "2.82.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "20108c45e5a51b1e5860705aa17bbce23289b84941e19691dc306f4c553bf82d",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/docfx.plugins/2.82.0/docfx.plugins.2.82.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Newtonsoft.Json"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-o2fkg8Ytbluc4PxKAh9uTAXUOORLlq1yhGg/yH/AEEMRFATFpN5Ny/W/YKGAoES+FtlDD6z12IFGYt4e3tZhqw=="
+      },
+      "name": "Docfx.Plugins",
+      "provides": [
+        "Docfx.Plugins"
+      ],
+      "version": "2.82.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "5ae8c0f07e5f06138e077cef8519874bf79824b6225e9698fdc7c5e8f2160ecd",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/docfx.yamlserialization/2.82.0/docfx.yamlserialization.2.82.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "YamlDotNet"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-jY8g+WZ/gFAY2pWNfF7h1g7r454NJk/0/FNd27t1ZOqAD5vUun1SvRecXmfJt7vKZlwJkASLmn33iD4UaiR1cA=="
+      },
+      "name": "Docfx.YamlSerialization",
+      "provides": [
+        "Docfx.YamlSerialization"
+      ],
+      "version": "2.82.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "fc3f549e1c86eff1ee6e7ad872a7c0f5ac21cee093d0f606f8270b3e937afcce",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/htmlagilitypack/1.13.1/htmlagilitypack.1.13.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-1HTfFgii/+VNi3YpqwpGOR60ILJ34h387PLiZwMHBP4EkfteQzHN2ku4K1gvQGmzr2I/f1rTKmZoo2MusouECg=="
+      },
+      "name": "HtmlAgilityPack",
+      "provides": [
+        "HtmlAgilityPack"
+      ],
+      "version": "1.13.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "117be88dd74fbbef492a0386f4d4908144df5aad51a4e630eda7710cf28327aa",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/humanizer.core/2.14.1/humanizer.core.2.14.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-yzqGU/HKNLZ9Uvr6kvSc3wYV/S5O/IvklIUW5WF7MuivGLY8wS5IZnLPkt7D1KW8Et2Enl0I3Lzg2vGWM24Xsw=="
+      },
+      "name": "Humanizer.Core",
+      "provides": [
+        "Humanizer"
+      ],
+      "version": "2.14.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "e29000428db534f834bb074b795a178ef21dece652505f1d05d4310ca5f48b3b",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/icsharpcode.decompiler/11.2.0.10050/icsharpcode.decompiler.11.2.0.10050.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "System.Collections.Immutable",
+        "System.Reflection.Metadata"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-mVtVUmZ/m+4f7bF/ip87H+qq51bhoEW7+pzcewtnP3Oabv6YV1L6AV+DgN9/zTeYp0216S66cr9a1EcL6kEWGQ=="
+      },
+      "name": "ICSharpCode.Decompiler",
+      "provides": [
+        "ICSharpCode.Decompiler"
+      ],
+      "version": "11.2.0.10050"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "5a41668881b286aa531ad37b5c9d4c88bf68da5df1cec9f128f4fce08e510bb2",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/markdig/1.6.0/markdig.1.6.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-i4g3Zgq4EAzPSolGRQdZT7fIf0rAiaYvsNmNUEuZ7FTTsuG/W2WPZmIH0N8QqGEgPsq+Vg1AtfTjHDQQ8nCpiA=="
+      },
+      "name": "Markdig",
+      "provides": [
+        "Markdig"
+      ],
+      "version": "1.6.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "687a2c9511a6028b7fcf51820aa4b38c0c53fe196dc4e388675fe8b62e166c66",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.bcl.asyncinterfaces/10.0.1/microsoft.bcl.asyncinterfaces.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-2SbGOdcRb04XU0XDlYH3o3a2Xu9w2kgkS5SXXru/YVvdpbLymqgen+JcYsPzf9IzLO4hFiZhKpBTJRe7fB885A=="
+      },
+      "name": "Microsoft.Bcl.AsyncInterfaces",
+      "provides": [
+        "Microsoft.Bcl.AsyncInterfaces"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "8ddf7d69dfd904fbc31d139f1cea53453ead4a4336627facce2deaf3ae9bbc95",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.build/18.9.6/microsoft.build.18.9.6.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Microsoft.Build.Framework",
+        "System.Configuration.ConfigurationManager",
+        "System.Diagnostics.EventLog",
+        "System.Reflection.MetadataLoadContext",
+        "System.Security.Cryptography.ProtectedData"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-RFkvcSYHbgZuHt7fKQiDJIBhrC95Km/dADULJclCtGxPgGz8jRXjrCfuKzLKg3VG4vGUp6Km/UuHZs0UPMu0eg=="
+      },
+      "name": "Microsoft.Build",
+      "provides": [
+        "Microsoft.Build"
+      ],
+      "version": "18.9.6"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "49f23ba1b973485f868136eda394061bb89d427c1af912a0fffa0c96072e609d",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.build.framework/18.9.6/microsoft.build.framework.18.9.6.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Microsoft.NET.StringTools"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-F+eN+lwW7zTn3iUBe67HuIH4Kt3zESTayBxLZ25FyAB9I2JFooucF9pO+JXovOPy8geJMqJrc8/NeHpZFSxRVQ=="
+      },
+      "name": "Microsoft.Build.Framework",
+      "provides": [
+        "Microsoft.Build.Framework"
+      ],
+      "version": "18.9.6"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "66599a97e71b9263b1a8e2166768b30c61cb9aff8d2c1424df693d5b67a29146",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis/5.9.0/microsoft.codeanalysis.5.9.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Humanizer.Core",
+        "Microsoft.Bcl.AsyncInterfaces",
+        "Microsoft.CodeAnalysis.Analyzers",
+        "Microsoft.CodeAnalysis.CSharp.Workspaces",
+        "Microsoft.CodeAnalysis.VisualBasic.Workspaces",
+        "System.Buffers",
+        "System.Collections.Immutable",
+        "System.Composition",
+        "System.IO.Pipelines",
+        "System.Memory",
+        "System.Numerics.Vectors",
+        "System.Reflection.Metadata",
+        "System.Runtime.CompilerServices.Unsafe",
+        "System.Text.Encoding.CodePages",
+        "System.Threading.Channels",
+        "System.Threading.Tasks.Extensions"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-Qnbotnv25on8glf7gQqft1/VrLAXM/s7Ac2wndlDKIu6jirIBKuHv7cqelqRVUqxK5V0uHQY+oiGHfDVxe1GfQ=="
+      },
+      "name": "Microsoft.CodeAnalysis",
+      "provides": [],
+      "version": "5.9.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "a7ef4c9b2cf403bf54e4b52eb8fb89e946a286894f148ecbe7515d81c7b0f612",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.analyzers/5.9.0-1.26328.17/microsoft.codeanalysis.analyzers.5.9.0-1.26328.17.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-i6S7Z6J2u5NSiyrjyeCyFB6QiJykwMMbtf8wupHIsVkybOW48Rc7XZO7jDXl8FhyKcW0PkD9k4CCXW6Q2WUW8w=="
+      },
+      "name": "Microsoft.CodeAnalysis.Analyzers",
+      "provides": [],
+      "version": "5.9.0-1.26328.17"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "7602c3dbaa122268f3b26c6cc0dd02eb9224dea9442ed27af5c3fe56d643993f",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.csharp/5.9.0/microsoft.codeanalysis.csharp.5.9.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Microsoft.CodeAnalysis.Analyzers",
+        "Microsoft.CodeAnalysis.Common"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-pjIhVe62OXX1os6tkUW0lJ3eTmveLnq0YojCJoztOjEpE3ho6UFAm8gaHpM/tTLPutoWh6OQyDg52zAUalN2IQ=="
+      },
+      "name": "Microsoft.CodeAnalysis.CSharp",
+      "provides": [
+        "Microsoft.CodeAnalysis.CSharp",
+        "Microsoft.CodeAnalysis.CSharp.resources"
+      ],
+      "version": "5.9.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "f568b37cdd24377194ff20e517968dae87f9adc0308f5924a63bc59a2fc86daf",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.csharp.workspaces/5.9.0/microsoft.codeanalysis.csharp.workspaces.5.9.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Humanizer.Core",
+        "Microsoft.CodeAnalysis.Analyzers",
+        "Microsoft.CodeAnalysis.CSharp",
+        "Microsoft.CodeAnalysis.Common",
+        "Microsoft.CodeAnalysis.Workspaces.Common",
+        "System.Composition"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-AuK941gtF5rQIr76H1523fERaxLgHkviF7xOloVAIfiOrOhzS6gigDA47g4aOdC5Z55BqDNWrciEYFScKX2Lzg=="
+      },
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces",
+      "provides": [
+        "Microsoft.CodeAnalysis.CSharp.Workspaces",
+        "Microsoft.CodeAnalysis.CSharp.Workspaces.resources"
+      ],
+      "version": "5.9.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "77efd4715c24c8cd6b36f9b92980a2f5a86e4a7b53648d4f1ca3b79a3933a429",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.common/5.9.0/microsoft.codeanalysis.common.5.9.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Microsoft.CodeAnalysis.Analyzers"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-zJKrcLzk55lrfCwd/VNpMitaxQqPuip674vavVni5EfVnrsiqupS7xBqltKi37VF9zPd4gZ6LcgUuoBwQp6fRw=="
+      },
+      "name": "Microsoft.CodeAnalysis.Common",
+      "provides": [
+        "Microsoft.CodeAnalysis",
+        "Microsoft.CodeAnalysis.resources"
+      ],
+      "version": "5.9.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "99d250903d2ee9dd27c18ebafc67aabefb3adf875f72ca8327d5ca2f885f27a0",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.visualbasic/5.9.0/microsoft.codeanalysis.visualbasic.5.9.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Microsoft.CodeAnalysis.Analyzers",
+        "Microsoft.CodeAnalysis.Common"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-ecASEtMrKfluChzNbmITBgqmEM6mnJUpFOUr5S/RPpWAvatgu5ffy4FvHWs35B7ehsOmD46WedAuYlHrl3cN+w=="
+      },
+      "name": "Microsoft.CodeAnalysis.VisualBasic",
+      "provides": [
+        "Microsoft.CodeAnalysis.VisualBasic",
+        "Microsoft.CodeAnalysis.VisualBasic.resources"
+      ],
+      "version": "5.9.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "faf74373a85bd34ccbb55ffef1e04262aee84f247617b503bfb49cb8f8ad6d40",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.visualbasic.workspaces/5.9.0/microsoft.codeanalysis.visualbasic.workspaces.5.9.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Humanizer.Core",
+        "Microsoft.CodeAnalysis.Analyzers",
+        "Microsoft.CodeAnalysis.Common",
+        "Microsoft.CodeAnalysis.VisualBasic",
+        "Microsoft.CodeAnalysis.Workspaces.Common",
+        "System.Composition"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-nWtiQrmt7F6dux38+YYZBSUhQDJadfjZ/o3UQbVXUCuD/FPjdNDOpzrQBsLhMO/NVqcGDPE12LXbWmt7US9BuA=="
+      },
+      "name": "Microsoft.CodeAnalysis.VisualBasic.Workspaces",
+      "provides": [
+        "Microsoft.CodeAnalysis.VisualBasic.Workspaces",
+        "Microsoft.CodeAnalysis.VisualBasic.Workspaces.resources"
+      ],
+      "version": "5.9.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "f87f124f57d177b34ca3168e12bf1781050048cfde84ea0e9e3207dfc1d5921e",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.workspaces.common/5.9.0/microsoft.codeanalysis.workspaces.common.5.9.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Humanizer.Core",
+        "Microsoft.CodeAnalysis.Analyzers",
+        "Microsoft.CodeAnalysis.Common",
+        "System.Composition"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-J3v7QCm9H6WsJhlZvoIghdEqWfWDkG1rMHU1qGTHVWhNXtfK0L82401asfzN60rFV7rsT4AjQKHE+LJ5XA+qlA=="
+      },
+      "name": "Microsoft.CodeAnalysis.Workspaces.Common",
+      "provides": [
+        "Microsoft.CodeAnalysis.Workspaces",
+        "Microsoft.CodeAnalysis.Workspaces.resources"
+      ],
+      "version": "5.9.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "2f8cb42826f48e33dc0e18c1aea4ccd7ef0c9a20844bfdda3665a762c449ef11",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.workspaces.msbuild/5.9.0/microsoft.codeanalysis.workspaces.msbuild.5.9.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Humanizer.Core",
+        "Microsoft.Build.Framework",
+        "Microsoft.CodeAnalysis.Analyzers",
+        "Microsoft.CodeAnalysis.Workspaces.Common",
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Logging",
+        "Microsoft.Extensions.Logging.Abstractions",
+        "Microsoft.Extensions.Options",
+        "Microsoft.Extensions.Primitives",
+        "Microsoft.VisualStudio.SolutionPersistence",
+        "System.Composition"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-PKdiaZ9K7VzKWUt9IEqI4cXqSHhbdbTQCzGpCOcVjeJ+6BrWj8A0WgUndXbdWroueevR9fPfbjzPfCNU7X+QiQ=="
+      },
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild",
+      "provides": [
+        "Microsoft.CodeAnalysis.ExternalAccess.RazorCompiler",
+        "Microsoft.CodeAnalysis.Workspaces.MSBuild",
+        "Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts",
+        "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources"
+      ],
+      "version": "5.9.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "44a381fb33ebb503546c963fd63479e2b28e33c2873e0ca73c4c71ba092edc8f",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.dependencyinjection/10.0.1/microsoft.extensions.dependencyinjection.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Microsoft.Extensions.DependencyInjection.Abstractions"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-p/MJbDUYv22TorXVAAdGXb6/VfPtSEi6cECFzlraL8/PWlYZzVb5KBO7xDYQsXCQIL6ly0PItX2KxQKIkNZbww=="
+      },
+      "name": "Microsoft.Extensions.DependencyInjection",
+      "provides": [
+        "Microsoft.Extensions.DependencyInjection"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "ccd5296aee7576cee241369251316dc931c85288a761cd76f56e740a7b9f31d4",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.dependencyinjection.abstractions/10.0.1/microsoft.extensions.dependencyinjection.abstractions.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-kfp2PewVx1osORw2pNx9z47zd4bbWfxl63B56JyWe1mVhpsIngVbe0B0MMi6pQf7aiamQPBJ2+Ot4HEwFlk7eQ=="
+      },
+      "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+      "provides": [
+        "Microsoft.Extensions.DependencyInjection.Abstractions"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "cee2cfdd2229093a0c3a520f384bf72aaf32fe68a779c77c93c192931168d771",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging/10.0.1/microsoft.extensions.logging.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.Logging.Abstractions",
+        "Microsoft.Extensions.Options"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-pjXoxkBHsroyIqFWBW8+T6yD/aULGvrFF5tHe9TPskXlFmSd3S7N8O9uc+9NzpcUpateFtxRNLXA9wBh6yaKUA=="
+      },
+      "name": "Microsoft.Extensions.Logging",
+      "provides": [
+        "Microsoft.Extensions.Logging"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "3519347de344d5f822fe1c8ed005436d21894114fef72b5ee8ba66e07cffd81b",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging.abstractions/10.0.1/microsoft.extensions.logging.abstractions.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Microsoft.Extensions.DependencyInjection.Abstractions"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-VR3aDyBOVul6R+dOSLOAnaWk4TibdTNRD1+qIdeWMJkYj5Si2UGP/OzMz7/7Dnjr6dYkV1tV06PCMNriRRnnNA=="
+      },
+      "name": "Microsoft.Extensions.Logging.Abstractions",
+      "provides": [
+        "Microsoft.Extensions.Logging.Abstractions"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "bc18924b5bea002ede0eba49353e07dc0f6a2e29024807a99cd45baf2d262a79",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.options/10.0.1/microsoft.extensions.options.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Microsoft.Extensions.DependencyInjection.Abstractions",
+        "Microsoft.Extensions.Primitives"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-fy6nuc0dKYAmd9Fqma5hFJDzdJbgC+QZ29HNwubX9DhgD5BbE+OnhbINUmNb+G5wy/gB4VYcBTU3e2yJq/zpww=="
+      },
+      "name": "Microsoft.Extensions.Options",
+      "provides": [
+        "Microsoft.Extensions.Options"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "1179ae92ad3d7ab4f8b3e9a2429052632dc86381f1c4a97010f2f8dff2a8c847",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.primitives/10.0.1/microsoft.extensions.primitives.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-NFL2QgcSVGYilx9qUeGsZ266QQoaNBTyZijT6gGMumpycSjy+/VmV0teK6rKMDIRh7I4J+dvLnEHgn2gs8y69A=="
+      },
+      "name": "Microsoft.Extensions.Primitives",
+      "provides": [
+        "Microsoft.Extensions.Primitives"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "47f748612d2333230b24336786f6cacf72a798568d9ac0e2130fcc21495379fe",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.net.stringtools/18.9.6/microsoft.net.stringtools.18.9.6.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-FFgZCUYJjhweXyVI+FC65Ql+xdQFLVQwKzpDg1tgkN8gIXMeogVXTmxcAFOg0gNAknn/wjmzCmzoQJpZACwFUQ=="
+      },
+      "name": "Microsoft.NET.StringTools",
+      "provides": [
+        "Microsoft.NET.StringTools"
+      ],
+      "version": "18.9.6"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "29918fb4e5dee87bfc46b91cb20a0b29347268249c2294046b6361341de2397c",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.visualstudio.solutionpersistence/1.0.52/microsoft.visualstudio.solutionpersistence.1.0.52.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-lHyMm5j5wRwVaC3vlCWrFH2FGy2SpFUZqLvYhzwf1cEUIQCUChU960h8kteFSf01ZkLSgJwrznmspwjW8kPtrA=="
+      },
+      "name": "Microsoft.VisualStudio.SolutionPersistence",
+      "provides": [
+        "Microsoft.VisualStudio.SolutionPersistence"
+      ],
+      "version": "1.0.52"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "f09081d457405baf35a973fa0c50d6bf272ed683f2568c5a620a49da952f6529",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/newtonsoft.json/13.0.4/newtonsoft.json.13.0.4.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-bR+v+E/yJ6g7GV2uXw2OrUSjYYfjLkOLC8JD4kCS23msLapnKtdJPBJA75fwHH++ErIffeIqzYITLxAur4KAXA=="
+      },
+      "name": "Newtonsoft.Json",
+      "provides": [
+        "Newtonsoft.Json"
+      ],
+      "version": "13.0.4"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "b455b2f0983f5d525f54e75d8d7782022ceafc05258c9aeae89f0f17a02b6125",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/oneof/3.0.271/oneof.3.0.271.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-7RDmnFKnYfVkxojbb1UTZhaCcRf7KQYFV6T1Z3t5gNF+vaPr5xcHmnzvzHEao3UOg016G/BEZnHvIK8ag4UlUQ=="
+      },
+      "name": "OneOf",
+      "provides": [
+        "OneOf"
+      ],
+      "version": "3.0.271"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "3912dae8d5646ac922d1760fe0c83e06dc4eee4b8864d38e1851b5b891ebc30c",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/spectre.console/0.57.2/spectre.console.0.57.2.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "Spectre.Console.Ansi"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-kMSmL1BZn5ikX74rSvNDA4zP2YV6GJFAU8dhAzCOTkvl2tosq4D3YX+HygbQGzNR0cG5NW1B+SdqUUAIPvde0g=="
+      },
+      "name": "Spectre.Console",
+      "provides": [
+        "Spectre.Console"
+      ],
+      "version": "0.57.2"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "a4bf214836d6d02cbd8e9afd1cab1f50fcd8d56bd63fb974567770a711d68c2c",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/spectre.console.ansi/0.57.2/spectre.console.ansi.0.57.2.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-pnSNAJ/G4M95ktegypSMnjRU7K6M9gJ/hgfY+N9IWgoJ0RrEGR8H6xDJ7QKAcPVToEUxwXnYfb8qaJBsEDBjRg=="
+      },
+      "name": "Spectre.Console.Ansi",
+      "provides": [
+        "Spectre.Console.Ansi"
+      ],
+      "version": "0.57.2"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "b00451e91d016fbec091ad1e361f3a7015e1d91d4047f7e48a74455b2a673d79",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.buffers/4.6.1/system.buffers.4.6.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-qve/dFwECwehSWlZmpkrrlIeATCvo/Hw2koyMrUVcDBy5gXAQrnwX8pHEoqgj8DgkrWuWW1DrQbFqoMbo+Fvrg=="
+      },
+      "name": "System.Buffers",
+      "provides": [
+        "System.Buffers"
+      ],
+      "version": "4.6.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "3836cd6220804071ef9449ca1eac814437d1fe0ecb8762df490fd96f87cd49e8",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.collections.immutable/10.0.1/system.collections.immutable.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-JdD3TbINwQPseS67IR4oTJHb0KGxwnaT/j3A/VWqoKhvBIqTBgWK08UhDn7mcKEozKIfeSUWspmpW9kE2EgsHQ=="
+      },
+      "name": "System.Collections.Immutable",
+      "provides": [
+        "System.Collections.Immutable"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "b7a87385d8c997c5c1200af2f5ab8e644cbc8e42b2d6a0d19ab6713be22c9974",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.composition/10.0.1/system.composition.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "System.Composition.AttributedModel",
+        "System.Composition.Convention",
+        "System.Composition.Hosting",
+        "System.Composition.Runtime",
+        "System.Composition.TypedParts"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-N6NIjCYQpESjd6TSFlaZwbNrV7ZuLZuVBv/5/UuyX2z2zI+zr9lmbCXMN9IEa6gKSu561gsGjveEXAPCY1u6Ug=="
+      },
+      "name": "System.Composition",
+      "provides": [],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "ee3c020b3ec08e6a63dba24f94cc54ed86f0831b881ee3ef861c1617637285dc",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.composition.attributedmodel/10.0.1/system.composition.attributedmodel.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-1YnM6Ly+qKW62DGTz9Ew+vaYpB7Y3d6R+oxaOgdJwp6vlHP9oUNsL7hD12+ugoGheWcg8Ld+X63wI8/XbLaUxA=="
+      },
+      "name": "System.Composition.AttributedModel",
+      "provides": [
+        "System.Composition.AttributedModel"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "796ad9d05bce9e185acb14f5f77aa3532d9fd1cc217f4d6325ace981f55bdc59",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.composition.convention/10.0.1/system.composition.convention.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "System.Composition.AttributedModel"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-/ugIOC1IAYV2+waaSutJXMvAe5cGG9bP+dKt9oGiXdAFJ3cUFqJdxwQJJSeDZ4OQ220aj6EYErDewWxUoo0QHQ=="
+      },
+      "name": "System.Composition.Convention",
+      "provides": [
+        "System.Composition.Convention"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "a651dd8c34bbbc261a3fb51ab27c7527d6ab3fd7730c5525f443de9588f47f44",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.composition.hosting/10.0.1/system.composition.hosting.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "System.Composition.Runtime"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-LVw0GhK+7IJLeIgggvNh7wu3I3MkOBdq+O3SUA378mQeLKjwR8ElsPvyq3rqaO+de38pVl0oFt0Fz/fU/Jox4A=="
+      },
+      "name": "System.Composition.Hosting",
+      "provides": [
+        "System.Composition.Hosting"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "98e41dc2e491f4092b6ef82ad148ebfae0cdfaf16335b3a2d6e70e52ca6f1215",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.composition.runtime/10.0.1/system.composition.runtime.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-HYfhfKira/soAn1h3e3pOctNx5WTAZMdGFbF5rO55oXXRzzFtBoujTEjGYCyJVj8jKezGZVvIZNr1N2bmqc3sQ=="
+      },
+      "name": "System.Composition.Runtime",
+      "provides": [
+        "System.Composition.Runtime"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "e6305cff9da6d8c431479f8091ab931068736b8b0d5ebf409f520f40d92f7df0",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.composition.typedparts/10.0.1/system.composition.typedparts.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "System.Composition.AttributedModel",
+        "System.Composition.Hosting",
+        "System.Composition.Runtime"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-AfgzCNetIffOWMnRo2szRGaeV6YZTpS0zrkZj5/6BWWaF2qgGllTtZOBBiZqA57tVDUoVUNf/LP1I6Lt1xkrAw=="
+      },
+      "name": "System.Composition.TypedParts",
+      "provides": [
+        "System.Composition.TypedParts"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "e8517f3863d17b0a9cde519e84a6cabebfe1ca488286d5dc80ebc902dd2183a9",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.configuration.configurationmanager/10.0.8/system.configuration.configurationmanager.10.0.8.nupkg"
+          ]
+        }
+      ],
+      "deps": [
+        "System.Diagnostics.EventLog",
+        "System.Security.Cryptography.ProtectedData"
+      ],
+      "extra": {
+        "nuget_sha512": "sha512-1Z/h32w5oEjve1mUU5w1aYY9p+wcuNtTxo0RG+cQl+I34XRkjx4iYK9kuz+WYzud9QpPePk6iyjvnay1mWj6/Q=="
+      },
+      "name": "System.Configuration.ConfigurationManager",
+      "provides": [
+        "System.Configuration.ConfigurationManager"
+      ],
+      "version": "10.0.8"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "6ce4aa2b31da66c273fa00db5856da27363c3ea2cacb010407195e149814cedc",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.diagnostics.eventlog/10.0.8/system.diagnostics.eventlog.10.0.8.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-ik2gdaGlYD5S+5wk4WLP43va4G9IW7g5QxW/C1/+DSEH2KNEGWuskgaVhURZxCkstF20I1iwgfMCB9k/5uUBFw=="
+      },
+      "name": "System.Diagnostics.EventLog",
+      "provides": [
+        "System.Diagnostics.EventLog"
+      ],
+      "version": "10.0.8"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "dcd1d08ef3b59923e8f07abdbcc33941e289792f7fcb7529ce789d7807f9a490",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.io.pipelines/10.0.1/system.io.pipelines.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-hiEzKxYthGSjhsrnW/D4jCxBbE+lDG01KvAf3Iv7cQjpNU9ZoVo25Ukedth0LRymKpWcsTs3Fuawu9O6+Gnr5g=="
+      },
+      "name": "System.IO.Pipelines",
+      "provides": [
+        "System.IO.Pipelines"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "26078aeb758c9ae985e8bf851f973026061da6a5eb4837204d0c2d2204c72955",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.memory/4.6.3/system.memory.4.6.3.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-NXcNYlWoXe5cz9sb8Huo6x2dCZVYkhwKtgE00n/MoI8V4ZI/7/t+EI5bOhQFlZfFjjqM8+U6prjU/aARt7H/tA=="
+      },
+      "name": "System.Memory",
+      "provides": [
+        "System.Memory"
+      ],
+      "version": "4.6.3"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "2bc500a86dcb02f2032d6d877f9e2d6e9e4a79080e57239b4198679d4031f2c7",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.numerics.vectors/4.6.1/system.numerics.vectors.4.6.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-/rkvpUeUPlCY/2qYVQKiUsj5IKaXZcy2+SQAGAfemAdyEF5AgIgYOFNSTMWDXo09JWFX9HB+wV1yCyi2Mwi3TA=="
+      },
+      "name": "System.Numerics.Vectors",
+      "provides": [
+        "System.Numerics.Vectors"
+      ],
+      "version": "4.6.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "c63032a103a356e4145d2a29f54cfbfe50479396fb8ae903ae21293293901538",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.reflection.metadata/10.0.1/system.reflection.metadata.10.0.1.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-wY+305y+G3F14m0ba1znntQaZZSGDeCkUYJu1MP4ms0yer0wjx1lDr9PV+3PPXF1FJaKZqynUPzh5S0Oud2OHg=="
+      },
+      "name": "System.Reflection.Metadata",
+      "provides": [
+        "System.Reflection.Metadata"
+      ],
+      "version": "10.0.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "69d1a2c1ec8a7dd487aeee3bd3edb5445539223793da62dfbf0ec91e869f83a0",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.reflection.metadataloadcontext/10.0.8/system.reflection.metadataloadcontext.10.0.8.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-YcFpYWsCdnD5vjpskco7E87TD9g6v6nxow1Qu3/XrBlUEulEZOUfTSV5EP7mSSKMYgT3+fJK7zrijCeg+z3w9g=="
+      },
+      "name": "System.Reflection.MetadataLoadContext",
+      "provides": [
+        "System.Reflection.MetadataLoadContext"
+      ],
+      "version": "10.0.8"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "5f6a7f53af3465f92beb6da873ebe0e496206c313313b98badee4355a6b25937",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.runtime.compilerservices.unsafe/6.1.2/system.runtime.compilerservices.unsafe.6.1.2.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-t2aXWJZBkAkRrTOnw31OBELKEVSDD5YvC3O5dXaHFsR66/nRTKm1y3Iq6NwFI5u5IlKrWYfdan66V+GKKkY8hQ=="
+      },
+      "name": "System.Runtime.CompilerServices.Unsafe",
+      "provides": [
+        "System.Runtime.CompilerServices.Unsafe"
+      ],
+      "version": "6.1.2"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "1984504a44670d6cad30841ca0dac055b25d6b99f37dbb60d4726ec11655c47d",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.security.cryptography.protecteddata/10.0.8/system.security.cryptography.protecteddata.10.0.8.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-LOVSTFOou3ekg+ou98m8tAC591BuTlTqEbSQv34UIjxcU0HvbZ7qLqCXSp/60Cx40Zd0YmeyXTGeARMgSXlWyg=="
+      },
+      "name": "System.Security.Cryptography.ProtectedData",
+      "provides": [
+        "System.Security.Cryptography.ProtectedData"
+      ],
+      "version": "10.0.8"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "7e308b41cd4f456d08c7921995d8345cabfe2750ea3d27eef698ccc8d069edd1",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.text.encoding.codepages/8.0.0/system.text.encoding.codepages.8.0.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-d9rfaxpz7u+1BQem129eOiDgrn0/VQw0kmWuTg1V8K5PDvG0G+CN2BB5io4B27p04sqsdGtRWLjiPXIlI9Rz7Q=="
+      },
+      "name": "System.Text.Encoding.CodePages",
+      "provides": [
+        "System.Text.Encoding.CodePages"
+      ],
+      "version": "8.0.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "7394d8a0b3570cbae82c83e795fc8c1e4ee767bd1001c91cfdced5d7df580a18",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.threading.channels/8.0.0/system.threading.channels.8.0.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-M1s365f1lOc6s2585/ATW+KRRFFnaI6JvSSdE14n9ZKgvWnZHoJGoccqV41XvtRDrHMCMRNlwWFgt9yXTu3xQQ=="
+      },
+      "name": "System.Threading.Channels",
+      "provides": [
+        "System.Threading.Channels"
+      ],
+      "version": "8.0.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "1abc92c7517a021ead7e79d0b7f3c70be75bce0fac7cfe3b38e157d32245ff1a",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/system.threading.tasks.extensions/4.6.3/system.threading.tasks.extensions.4.6.3.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-zWRHXIBnbfzQE1SamNoW9X5NjEcW/JNAtvVxGKd3bcg71wQVmoI3pDq+WUa2A+temXSNCm7707hmAFwwcYlK0A=="
+      },
+      "name": "System.Threading.Tasks.Extensions",
+      "provides": [
+        "System.Threading.Tasks.Extensions"
+      ],
+      "version": "4.6.3"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "96eaebf79675b8a13e6c4add85e1fa1e327adae950aceedcc008fd46d70d33cf",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/yamldotnet/18.1.2/yamldotnet.18.1.2.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-lR1zX7HbKlNMyjGXZ83oNhqdIBh7GsGw7TZi0O6SSmUty/AESi+xWmUeTKryX03ZWA+mlwm0+aPs/nc46/JURQ=="
+      },
+      "name": "YamlDotNet",
+      "provides": [
+        "YamlDotNet"
+      ],
+      "version": "18.1.2"
+    }
+  ],
+  "schema": 1
+}

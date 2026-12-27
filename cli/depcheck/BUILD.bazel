@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -206,8 +206,8 @@ rust_test(
         ":depcheck",
         "//:package.json",
         "//:pnpm-lock.yaml",
-        "//dotnet/private/deps:paket.dependencies",
-        "//dotnet/private/deps:paket.lock",
+        "//dotnet/private/deps:Directory.Packages.props",
+        "//dotnet/private/deps:nuget.lock.json",
         "//go/private/deps:go.mod",
         "//go/private/deps:go.sum",
         "//java/private/deps:libs.versions.toml",
@@ -227,8 +227,8 @@ rust_test(
         "DX_GO_MANIFEST": "$(rootpath //go/private/deps:go.mod)",
         "DX_MAVEN_LOCK": "$(rootpath //java/private/deps:maven_install.json)",
         "DX_MAVEN_MANIFEST": "$(rootpath //java/private/deps:libs.versions.toml)",
-        "DX_PAKET_LOCK": "$(rootpath //dotnet/private/deps:paket.lock)",
-        "DX_PAKET_MANIFEST": "$(rootpath //dotnet/private/deps:paket.dependencies)",
+        "DX_NUGET_LOCK": "$(rootpath //dotnet/private/deps:nuget.lock.json)",
+        "DX_NUGET_MANIFEST": "$(rootpath //dotnet/private/deps:Directory.Packages.props)",
         "DX_PNPM_LOCK": "$(rootpath //:pnpm-lock.yaml)",
         "DX_PNPM_MANIFEST": "$(rootpath //:package.json)",
         "DX_RUBY_LOCK": "$(rootpath //ruby/private/deps:Gemfile.lock)",
@@ -285,11 +285,14 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

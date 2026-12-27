@@ -1,174 +1,11 @@
 use super::VersionScope;
 use core::cmp::Ordering;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-enum NugetPrereleaseLabel {
-    Alpha(String),
-    Numeric(String),
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct NugetVersion {
-    parts: [String; 4],
-    prerelease: Option<Vec<NugetPrereleaseLabel>>,
-}
-
-fn compare_nuget_numeric(left: &str, right: &str) -> Ordering {
-    if left.len() != right.len() {
-        return left.len().cmp(&right.len());
-    }
-    left.cmp(right)
-}
-
-fn parse_nuget_version(version: &str) -> Option<NugetVersion> {
-    let trimmed = version.trim();
-    if trimmed.is_empty() || trimmed.len() > 256 {
-        return None;
-    }
-    if trimmed.contains('*') {
-        return None;
-    }
-    let (without_metadata, _) = match trimmed.split_once('+') {
-        Some((before, _)) => (before, true),
-        None => (trimmed, false),
-    };
-    let without_metadata_trimmed = without_metadata.trim();
-    if without_metadata_trimmed.is_empty() {
-        return None;
-    }
-    let (core_str, pre_str) = match without_metadata_trimmed.split_once('-') {
-        Some((core, pre)) => (core.trim(), Some(pre.trim())),
-        None => (without_metadata_trimmed, None),
-    };
-    if core_str.is_empty() {
-        return None;
-    }
-    let raw_parts: Vec<&str> = core_str.split('.').collect();
-    if raw_parts.is_empty() || raw_parts.len() > 4 {
-        return None;
-    }
-    let mut normalized: Vec<String> = Vec::new();
-    for part in raw_parts {
-        let part_trimmed = part.trim();
-        if part_trimmed.is_empty() || !part_trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        let stripped = part_trimmed.trim_start_matches('0');
-        normalized.push(if stripped.is_empty() {
-            "0".to_owned()
-        } else {
-            stripped.to_owned()
-        });
-    }
-    while normalized.len() < 4 {
-        normalized.push("0".to_owned());
-    }
-    let mut padded = normalized.into_iter();
-    let parts: [String; 4] = [
-        padded.next()?,
-        padded.next()?,
-        padded.next()?,
-        padded.next()?,
-    ];
-    let prerelease = match pre_str {
-        None => None,
-        Some(pre) => {
-            if pre.is_empty() {
-                return None;
-            }
-            if pre.contains([
-                '[', ']', '(', ')', ',', ' ', '\t', '\n', '\r', '+', '>', '<', '=', '^', '~', '!',
-                '|', '&', ':', '/',
-            ]) {
-                return None;
-            }
-            let mut labels = Vec::new();
-            for label in pre.split('.') {
-                let label_trimmed = label.trim();
-                if label_trimmed.is_empty() {
-                    return None;
-                }
-                if !label_trimmed
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-                {
-                    return None;
-                }
-                if label_trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
-                    let stripped = label_trimmed.trim_start_matches('0');
-                    labels.push(NugetPrereleaseLabel::Numeric(if stripped.is_empty() {
-                        "0".to_owned()
-                    } else {
-                        stripped.to_owned()
-                    }));
-                } else {
-                    labels.push(NugetPrereleaseLabel::Alpha(
-                        label_trimmed.to_ascii_lowercase(),
-                    ));
-                }
-            }
-            if labels.is_empty() {
-                return None;
-            }
-            Some(labels)
-        }
-    };
-    Some(NugetVersion { parts, prerelease })
-}
+use dx_version_order::NugetVersion;
 
 #[must_use]
 pub(crate) fn nuget_compare(left: &str, right: &str) -> Ordering {
-    let left_parsed = parse_nuget_version(left);
-    let right_parsed = parse_nuget_version(right);
-    match (left_parsed, right_parsed) {
-        (Some(left_version), Some(right_version)) => {
-            for (left_part, right_part) in left_version.parts.iter().zip(&right_version.parts) {
-                match compare_nuget_numeric(left_part, right_part) {
-                    Ordering::Equal => {}
-                    other @ (Ordering::Less | Ordering::Greater) => {
-                        return other;
-                    }
-                }
-            }
-            match (left_version.prerelease, right_version.prerelease) {
-                (None, None) => Ordering::Equal,
-                (None, Some(_)) => Ordering::Greater,
-                (Some(_), None) => Ordering::Less,
-                (Some(left_labels), Some(right_labels)) => {
-                    for pair in left_labels.iter().zip(&right_labels) {
-                        match pair {
-                            (
-                                NugetPrereleaseLabel::Numeric(left_num),
-                                NugetPrereleaseLabel::Numeric(right_num),
-                            ) => match compare_nuget_numeric(left_num, right_num) {
-                                Ordering::Equal => {}
-                                other @ (Ordering::Less | Ordering::Greater) => return other,
-                            },
-                            (
-                                &NugetPrereleaseLabel::Numeric(_),
-                                &NugetPrereleaseLabel::Alpha(_),
-                            ) => {
-                                return Ordering::Less;
-                            }
-                            (
-                                &NugetPrereleaseLabel::Alpha(_),
-                                &NugetPrereleaseLabel::Numeric(_),
-                            ) => {
-                                return Ordering::Greater;
-                            }
-                            (
-                                NugetPrereleaseLabel::Alpha(left_text),
-                                NugetPrereleaseLabel::Alpha(right_text),
-                            ) => match left_text.cmp(right_text) {
-                                Ordering::Equal => {}
-                                other @ (Ordering::Less | Ordering::Greater) => return other,
-                            },
-                        }
-                    }
-                    left_labels.len().cmp(&right_labels.len())
-                }
-            }
-        }
+    match (NugetVersion::parse(left), NugetVersion::parse(right)) {
+        (Some(left_version), Some(right_version)) => left_version.cmp(&right_version),
         _ => Ordering::Equal,
     }
 }
@@ -184,7 +21,7 @@ pub fn nuget_version_eq(left: &str, right: &str) -> bool {
     if left_trimmed.len() > 256 || right_trimmed.len() > 256 {
         return false;
     }
-    if parse_nuget_version(left_trimmed).is_none() || parse_nuget_version(right_trimmed).is_none() {
+    if NugetVersion::parse(left_trimmed).is_none() || NugetVersion::parse(right_trimmed).is_none() {
         return false;
     }
     nuget_compare(left_trimmed, right_trimmed) == Ordering::Equal
@@ -206,7 +43,7 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     if scope_trimmed.contains('*') {
         return VersionScope::Incomplete;
     }
-    if parse_nuget_version(version_trimmed).is_none() {
+    if NugetVersion::parse(version_trimmed).is_none() {
         return VersionScope::Incomplete;
     }
     let has_brackets = scope_trimmed.contains('[')
@@ -214,7 +51,7 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
         || scope_trimmed.contains(']')
         || scope_trimmed.contains(')');
     if !has_brackets {
-        if parse_nuget_version(scope_trimmed).is_none() {
+        if NugetVersion::parse(scope_trimmed).is_none() {
             return VersionScope::Incomplete;
         }
         return scope_from(nuget_version_eq(scope_trimmed, version_trimmed));
@@ -245,7 +82,7 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
         if open != '[' || close != ']' {
             return VersionScope::Incomplete;
         }
-        if bound.len() > 256 || parse_nuget_version(bound).is_none() {
+        if bound.len() > 256 || NugetVersion::parse(bound).is_none() {
             return VersionScope::Incomplete;
         }
         return scope_from(nuget_version_eq(bound, version_trimmed));
@@ -261,10 +98,10 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     if lower_trimmed.len() > 256 || upper_trimmed.len() > 256 {
         return VersionScope::Incomplete;
     }
-    if !lower_trimmed.is_empty() && parse_nuget_version(&lower_trimmed).is_none() {
+    if !lower_trimmed.is_empty() && NugetVersion::parse(&lower_trimmed).is_none() {
         return VersionScope::Incomplete;
     }
-    if !upper_trimmed.is_empty() && parse_nuget_version(&upper_trimmed).is_none() {
+    if !upper_trimmed.is_empty() && NugetVersion::parse(&upper_trimmed).is_none() {
         return VersionScope::Incomplete;
     }
     if !lower_trimmed.is_empty() && !upper_trimmed.is_empty() {

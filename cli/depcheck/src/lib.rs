@@ -21,7 +21,7 @@ pub use ecosystem::dart::{
     lock_candidates as dart_lock_candidates, parse_dart_lock, parse_dart_manifest_packages,
 };
 pub use ecosystem::dlang::parse_d_lock;
-pub use ecosystem::dotnet::parse_paket_lock;
+pub use ecosystem::dotnet::parse_nuget_lock;
 pub use ecosystem::fortran::parse_fortran_lock;
 pub use ecosystem::go::parse_go_lock;
 pub use ecosystem::haskell::parse_haskell_lock;

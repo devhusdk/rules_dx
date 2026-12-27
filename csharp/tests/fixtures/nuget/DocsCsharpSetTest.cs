@@ -1,6 +1,6 @@
 using System;
 
-public static class DocsCsharpGroupTest
+public static class DocsCsharpSetTest
 {
     public static int Main()
     {

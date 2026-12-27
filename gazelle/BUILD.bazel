@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":generation.bzl", "gazelle_without_coverage")
 
@@ -28,14 +28,14 @@ gazelle_without_coverage(
     visibility = ["//gazelle:__subpackages__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "generation.bzl",
         "languages.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )
-
-module_srcs(name = "module_srcs")

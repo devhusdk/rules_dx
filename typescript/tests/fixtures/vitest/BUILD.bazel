@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_coverage_test")
 load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 
@@ -72,9 +72,7 @@ dx_conformance_fail_test(
     text = "expected 'got' to be 'want'",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

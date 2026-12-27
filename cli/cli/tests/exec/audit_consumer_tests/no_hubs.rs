@@ -138,7 +138,7 @@ fn a_lock_file_without_a_hub_is_an_error_when_module_bazel_uses_it() {
         ("pubspec.lock", "pub"),
         ("Gemfile.lock", "ruby"),
         ("mix.lock", "hex"),
-        ("paket.lock", "nuget"),
+        ("nuget.lock.json", "nuget"),
         ("app.opam.locked", "opam"),
         ("rebar.lock", "hex"),
         ("pdm.lock", "pypi"),
@@ -530,11 +530,15 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
             false,
         ),
         (
-            "paket.dependencies",
-            "source https://api.nuget.org/v3/index.json\nnuget Foo\n",
+            "Directory.Packages.props",
+            "<Project><ItemGroup><PackageVersion Include=\"Foo\" Version=\"1.0.0\" /></ItemGroup></Project>\n",
             true,
         ),
-        ("paket.dependencies", "nuget Foo // optional\n", true),
+        (
+            "Directory.Packages.props",
+            "<Project><ItemGroup><!-- <PackageVersion Include=\"Foo\" Version=\"1.0.0\" /> --></ItemGroup></Project>\n",
+            false,
+        ),
         (
             "PSGallery.requirements.psd1",
             "@{\n    # Exact versions are locked.\n    Pester = '5.7.1'\n}\n",

@@ -1,4 +1,4 @@
-module FsharplintGroupTest
+module FsharplintSetTest
 
 [<EntryPoint>]
 let main _ =

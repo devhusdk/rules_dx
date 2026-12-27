@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
@@ -14,9 +14,9 @@ module_srcs(
     ]) + ["BUILD.bazel"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "dx_android.bzl",
         "dx_appimage.bzl",
@@ -46,5 +46,4 @@ real_source_target(
         "dx_sbom.bzl",
         "dx_seven_zip.bzl",
     ],
-    tags = ["corpus"],
 )

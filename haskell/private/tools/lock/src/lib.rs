@@ -240,7 +240,6 @@ impl Resolver for Cabal {
             .map_err(|error| Error::new(format!("{}: {error}", index.display())))?;
         let found = revisions(file, &plans.values().flat_map(hackage_pairs).collect())?;
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages: packages(
                 &plans,
                 &platforms.keys().map(String::as_str).collect(),

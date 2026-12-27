@@ -333,10 +333,7 @@ impl Resolver for Swift<'_> {
             packages.push(package_of(entry, &owners)?);
         }
         packages.extend(kept);
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 }
 

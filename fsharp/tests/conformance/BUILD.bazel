@@ -1,5 +1,6 @@
 load("@rules_dotnet//dotnet:defs.bzl", upstream_fsharp_binary = "fsharp_binary", upstream_fsharp_library = "fsharp_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
@@ -209,10 +210,10 @@ dx_conformance_suite(
         "binary": ":lock_hello",
         "ecosystem": "fsharp",
         "expected": "hello lock",
-        "lockfile": "//dotnet/private/deps:paket.lock",
-        "manifest": "paket.dependencies",
+        "lockfile": "//dotnet/private/deps:nuget.lock.json",
+        "manifest": "Directory.Packages.props",
         "package": "Google.Protobuf",
-        "stale": "paket.stale.lock",
+        "stale": "nuget.stale.lock.json",
     },
     passing_test = ":pass_subject_test",
     quality = {
@@ -293,12 +294,15 @@ dx_typecheck_error_test(
     target = ":typecheck_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "fsc_platforms.bzl",
     ],
-    tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["nuget.stale.lock.json"],
 )

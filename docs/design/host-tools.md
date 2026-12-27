@@ -78,18 +78,18 @@ This page fixes how build actions, tests and launchers get a shell and POSIX too
 
 A build, a test or `dx` takes only Bazel, the kernel and these rows from the machine. A new host dependency needs a row here, with the reason.
 
-| What | Hosts | Used by | Why it stays |
-| --- | --- | --- | --- |
-| glibc | Linux | Downloaded programs, such as GHC, Swift and Erlang | A program finds its loader at a fixed system path. The language READMEs give the lowest version. |
-| The Visual C++ runtime | Windows | Erlang | The upstream build of OTP does not hold it. |
-| `/bin/sh`, `bash` and the programs of `/bin` and `/usr/bin` | Linux, macOS | Genrules, `run_shell` actions and scripts of upstream rules, and `shell_binary` and `shell_test` | rules_dx pins no shell for them. "Conversion order" removes the uses in rules_dx. |
-| The programs of the Windows system directories | Windows | Upstream rules that call `cmd` or PowerShell | They are part of Windows. |
-| Xcode and macOS programs such as `codesign` | macOS | Apple rules, signing and their tests | Apple does not allow redistribution. |
-| The `en_US.UTF-8` locale | macOS | npm extraction, packaging and Java compiles of upstream rules | Every macOS has it. |
-| `JAVA_HOME`, else `java` on `PATH` | All | Coursier, for a `maven.install` with no lock file and for a repin | A repository rule gets no toolchain. No action uses this Java. |
-| An installed clang | Linux, Windows | rules_cuda, when it writes its toolchain repository | Only `--@rules_cuda//cuda:compiler=clang` uses it, and rules_dx CUDA targets refuse that setting. |
-| `git` | Linux, macOS | `dx` | `dx` works on the user's checkout, with the user's Git. On Windows it uses the PortableGit pinned in `core/portable_git/pins.json`. |
-| `df`, `ps`, `awk`, `mkfifo` and similar programs | Linux, macOS | Tests of the scripts in `tools/ci` | The scripts run on a CI machine without Bazel. |
+| What                                                        | Hosts          | Used by                                                                                          | Why it stays                                                                                                                        |
+| ----------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| glibc                                                       | Linux          | Downloaded programs, such as GHC, Swift and Erlang                                               | A program finds its loader at a fixed system path. The language READMEs give the lowest version.                                    |
+| The Visual C++ runtime                                      | Windows        | Erlang                                                                                           | The upstream build of OTP does not hold it.                                                                                         |
+| `/bin/sh`, `bash` and the programs of `/bin` and `/usr/bin` | Linux, macOS   | Genrules, `run_shell` actions and scripts of upstream rules, and `shell_binary` and `shell_test` | rules_dx pins no shell for them. "Conversion order" removes the uses in rules_dx.                                                   |
+| The programs of the Windows system directories              | Windows        | Upstream rules that call `cmd` or PowerShell                                                     | They are part of Windows.                                                                                                           |
+| Xcode and macOS programs such as `codesign`                 | macOS          | Apple rules, signing and their tests                                                             | Apple does not allow redistribution.                                                                                                |
+| The `en_US.UTF-8` locale                                    | macOS          | npm extraction, packaging and Java compiles of upstream rules                                    | Every macOS has it.                                                                                                                 |
+| `JAVA_HOME`, else `java` on `PATH`                          | All            | Coursier, for a `maven.install` with no lock file and for a repin                                | A repository rule gets no toolchain. No action uses this Java.                                                                      |
+| An installed clang                                          | Linux, Windows | rules_cuda, when it writes its toolchain repository                                              | Only `--@rules_cuda//cuda:compiler=clang` uses it, and rules_dx CUDA targets refuse that setting.                                   |
+| `git`                                                       | Linux, macOS   | `dx`                                                                                             | `dx` works on the user's checkout, with the user's Git. On Windows it uses the PortableGit pinned in `core/portable_git/pins.json`. |
+| `df`, `ps`, `awk`, `mkfifo` and similar programs            | Linux, macOS   | Tests of the scripts in `tools/ci`                                                               | The scripts run on a CI machine without Bazel.                                                                                      |
 
 ## Checks
 
@@ -104,4 +104,4 @@ A build, a test or `dx` takes only Bazel, the kernel and these rows from the mac
 3. `run_shell` actions and `genrule` commands.
 4. `sh_test` targets and shell test helpers.
 5. Rust code that starts host programs by name.
-GitHub action logic that must run without Bazel is a node24 JavaScript action tested with `//core/env:node`.
+   GitHub action logic that must run without Bazel is a node24 JavaScript action tested with `//core/env:node`.

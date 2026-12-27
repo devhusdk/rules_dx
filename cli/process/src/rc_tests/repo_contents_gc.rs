@@ -5,7 +5,9 @@ use dx_path::host::Os;
 use std::path::PathBuf;
 
 const PRESET: &str = "common --repo_contents_cache_gc_max_size=80G\n\
-common --repo_contents_cache_gc_min_free_space=20G\n";
+common --repo_contents_cache_gc_min_free_space=20G\n\
+build --disk_cache_gc_max_size=40G\n\
+common --experimental_repository_cache_gc_max_size=30G\n";
 
 fn workspace(user_rc: &str) -> Machine {
     Machine::local()
@@ -235,6 +237,33 @@ fn the_cap_follows_the_filesystem_that_holds_the_contents() {
             cap(&policy, "build", &[]).is_some(),
             want.is_some(),
             "{user_rc}"
+        );
+    }
+}
+
+#[test]
+fn a_small_disk_shrinks_the_preset_disk_cache_and_downloads() {
+    for (total, disk_cache, downloads) in [
+        (72, Some("18G"), Some("9G")),
+        (200, None, Some("25G")),
+        (400, None, None),
+    ] {
+        let policy = on_disk(&workspace(""), 10, total);
+        assert_eq!(
+            gc_option(&policy, "build", &[], "--disk_cache_gc_max_size").as_deref(),
+            disk_cache,
+            "{total}"
+        );
+        assert_eq!(
+            gc_option(
+                &policy,
+                "build",
+                &[],
+                "--experimental_repository_cache_gc_max_size"
+            )
+            .as_deref(),
+            downloads,
+            "{total}"
         );
     }
 }

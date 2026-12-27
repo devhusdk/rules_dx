@@ -118,10 +118,11 @@ type evaluation struct {
 	include func(name string, active truth)
 	found   []Refs
 	silent  bool
+	sure    bool
 }
 
-func (e *evaluation) keep(refs Refs) {
-	if !e.silent {
+func (e *evaluation) keep(refs Refs, active truth) {
+	if !e.silent && (active == on || !e.sure) {
 		e.found = append(e.found, refs)
 	}
 }
@@ -139,7 +140,7 @@ func (e *evaluation) run(u unit, active truth) {
 	if !u.readable {
 		e.forget()
 		for _, d := range u.directives {
-			e.keep(d.refs)
+			e.keep(d.refs, unknown)
 		}
 		return
 	}
@@ -176,7 +177,7 @@ func (e *evaluation) run(u unit, active truth) {
 		if active == off {
 			continue
 		}
-		e.keep(d.refs)
+		e.keep(d.refs, active)
 		switch d.kind {
 		case "pp_define":
 			e.set(d.name, on, active)
@@ -196,9 +197,10 @@ func (e *evaluation) run(u unit, active truth) {
 type reader struct {
 	root  string
 	units map[string]unit
+	sure  bool
 }
 
-func newReader(root string) *reader { return &reader{root, map[string]unit{}} }
+func newReader(root string) *reader { return &reader{root: root, units: map[string]unit{}} }
 
 func (r *reader) unit(file string) (unit, error) {
 	if u, ok := r.units[file]; ok {
@@ -221,7 +223,7 @@ func (r *reader) refs(file string, own headerLookup, options macros) (Refs, erro
 	if err != nil {
 		return Refs{}, err
 	}
-	e := &evaluation{macros: options}
+	e := &evaluation{macros: options, sure: r.sure}
 	chain := []string{file}
 	e.include = func(name string, active truth) {
 		headers := own(chain[len(chain)-1], name)

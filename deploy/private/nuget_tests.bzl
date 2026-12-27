@@ -90,10 +90,11 @@ def nuget_unit_tests(name, size = "small"):
 
 def _config_content_test_impl(env, _actions):
     content = sole_file_write(env)
-    asserts.true(env, "\"api_compat\":\"fail\"" in content, "config must default api_compat to fail: " + content)
-    asserts.true(env, "\"api_baseline\":\"registry\"" in content, "config must default api_baseline to registry: " + content)
-    asserts.true(env, "Microsoft.DotNet.ApiCompat.Tool.dll" in content, "config must carry the ApiCompat dll: " + content)
-    asserts.true(env, "\"dotnet_rloc\":\"" in content and "\"dotnet_rloc\":\"\"" not in content, "config must carry the pinned dotnet: " + content)
+    config = json.decode(content)["config"]
+    asserts.equals(env, "fail", config["api_compat"], "config must default api_compat to fail")
+    asserts.equals(env, "registry", config["api_baseline"], "config must default api_baseline to registry")
+    asserts.true(env, any([str(value).endswith("Microsoft.DotNet.ApiCompat.Tool.dll") for value in config.values()]), "config must carry the ApiCompat dll: " + content)
+    asserts.true(env, config["dotnet_rloc"] != "", "config must carry the pinned dotnet: " + content)
 
 _config_content_test = actions_test(_config_content_test_impl)
 

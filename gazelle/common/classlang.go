@@ -216,6 +216,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					})
 				}
 				set = set.WithOptional(enclosing...)
+				if s.External == "nuget" {
+					set = set.WithOptional(slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return !isRuntimeExtension(name) })...)
+				}
 				set.Qualified = qualifiedNames(args, r.AttrStrings("srcs"), s.Mask)
 				if s.Runtime != "" {
 					set.Qualified = append(set.Qualified, s.Runtime)

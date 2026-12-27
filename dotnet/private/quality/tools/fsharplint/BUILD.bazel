@@ -25,7 +25,10 @@ framework_pinned(
 sh_binary(
     name = "fsharplint",
     srcs = ["fsharplint.sh"],
-    data = [":runner_pinned"],
+    data = [
+        ":runner_pinned",
+        "//dotnet:target_framework_file",
+    ],
     deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 

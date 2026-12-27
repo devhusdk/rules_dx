@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//haskell:defs.bzl", "haskell_library")
+
+haskell_library(
+    name = "Way",
+    srcs = ["Top.hs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//one/Way/Sub",
+        "@rules_dx//haskell/lib:base",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

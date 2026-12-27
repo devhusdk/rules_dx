@@ -35,6 +35,8 @@ pub struct Repo {
     pub commit: String,
     pub languages: Vec<String>,
     #[serde(default)]
+    pub expect_failed_tests: Vec<FailedTest>,
+    #[serde(default)]
     pub expect_findings: Option<ExpectFindings>,
     #[serde(default)]
     pub user_steps: Vec<UserStep>,
@@ -51,6 +53,20 @@ impl ExpectFindings {
     fn text(&self) -> String {
         let tools: Vec<&str> = self.tools.iter().map(String::as_str).collect();
         format!("{}: {}", tools.join(", "), self.reason)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FailedTest {
+    pub target: String,
+    pub case: String,
+    pub reason: String,
+}
+
+impl FailedTest {
+    fn text(&self) -> String {
+        format!("{} {}: {}", self.target, self.case, self.reason)
     }
 }
 
@@ -141,6 +157,8 @@ pub struct RepoResult {
     pub languages: Vec<String>,
     pub finished: bool,
     pub passed: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub expect_failed_tests: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expect_findings: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -181,6 +199,11 @@ struct Skipped {
 }
 
 #[derive(Deserialize)]
+struct FailingCase {
+    name: String,
+}
+
+#[derive(Deserialize)]
 struct Event {
     #[serde(rename = "event")]
     name: String,
@@ -193,6 +216,10 @@ struct Event {
     path: Option<String>,
     fix: Option<Fix>,
     target: Option<String>,
+    status: Option<String>,
+    cases_failed: Option<usize>,
+    #[serde(default)]
+    failing_cases: Vec<FailingCase>,
     category: Option<String>,
     effect: Option<String>,
     reason: Option<String>,
@@ -273,6 +300,7 @@ struct Judge<'run> {
 enum Rule<'run> {
     ExitCode,
     Events,
+    Tests(&'run [FailedTest]),
     UserFlags(&'run [UserStep]),
     UserSteps(&'run [UserStep]),
     Baseline,
@@ -285,6 +313,7 @@ impl Rule<'_> {
             Self::ExitCode | Self::Events => false,
             Self::UserFlags(_) | Self::UserSteps(_) | Self::Baseline => true,
             Self::Findings(judge) => judge.expected.is_some(),
+            Self::Tests(expected) => !expected.is_empty(),
         }
     }
 }
@@ -351,6 +380,7 @@ pub fn parse_list(text: &str) -> Result<Vec<Repo>, String> {
             .expect_findings
             .iter()
             .map(|expected| &expected.reason)
+            .chain(repo.expect_failed_tests.iter().map(|test| &test.reason))
             .chain(repo.user_steps.iter().map(|step| &step.reason))
             .any(|reason| reason.trim().is_empty())
         {
@@ -462,10 +492,19 @@ fn outcome(repo: &RepoResult) -> String {
             let last = repo.steps.last().map_or("nothing", |step| step.step.name());
             return format!("stopped after `{last}`");
         }
-        return repo.expect_findings.as_ref().map_or_else(
-            || "passes".to_owned(),
-            |reason| format!("passes with expected findings: {}", cell(reason)),
-        );
+        let findings = repo
+            .expect_findings
+            .iter()
+            .map(|findings| format!("expected findings: {}", cell(findings)));
+        let tests = repo
+            .expect_failed_tests
+            .iter()
+            .map(|test| format!("an expected test failure: {}", cell(test)));
+        let expected: Vec<String> = findings.chain(tests).collect();
+        if expected.is_empty() {
+            return "passes".to_owned();
+        }
+        return format!("passes with {}", expected.join("; "));
     };
     let failure = failed.failure.as_deref().unwrap_or("no message");
     format!("`{}` fails: {}", failed.step.name(), cell(failure))
@@ -622,7 +661,7 @@ impl Runner {
             (
                 Step::Test,
                 ["test", "--output=json"].as_slice(),
-                &Rule::Events,
+                &Rule::Tests(&repo.expect_failed_tests),
             ),
         ] {
             if step == Step::Build {
@@ -911,10 +950,13 @@ impl Runner {
         if let Rule::UserFlags(steps) = rule {
             return Ok(not_asked(steps, &events).or_else(|| cut_off(&events, status)));
         }
+        if let Rule::Tests(expected @ [_, ..]) = rule {
+            return Ok(other_failed_tests(expected, &events, status));
+        }
         if let Some(broken) = broken(&events, status) {
             return Ok(Some(broken));
         }
-        if matches!(rule, Rule::Events) {
+        if matches!(rule, Rule::Events | Rule::Tests(_)) {
             return Ok(None);
         }
         if let Some(incomplete) = incomplete(&events) {
@@ -1025,6 +1067,11 @@ fn repo_result(
         languages: repo.languages.clone(),
         finished,
         passed: finished && passed(&steps),
+        expect_failed_tests: repo
+            .expect_failed_tests
+            .iter()
+            .map(FailedTest::text)
+            .collect(),
         expect_findings: repo.expect_findings.as_ref().map(ExpectFindings::text),
         first_failing_step: steps.iter().find(|step| !step.passed).map(|step| step.step),
         steps,
@@ -1066,9 +1113,14 @@ fn unwired(events: &[Event]) -> Option<String> {
 }
 
 fn broken(events: &[Event], status: ExitStatus) -> Option<String> {
-    if let Some(event) = events.iter().find(|event| event.is_failure()) {
-        return Some(event.text());
-    }
+    events
+        .iter()
+        .find(|event| event.is_failure())
+        .map(Event::text)
+        .or_else(|| unfinished(events, status))
+}
+
+fn unfinished(events: &[Event], status: ExitStatus) -> Option<String> {
     if let Some(cut) = cut_off(events, status) {
         return Some(cut);
     }
@@ -1088,6 +1140,53 @@ fn broken(events: &[Event], status: ExitStatus) -> Option<String> {
         return Some(cut.text());
     }
     None
+}
+
+fn other_failed_tests(
+    expected: &[FailedTest],
+    events: &[Event],
+    status: ExitStatus,
+) -> Option<String> {
+    let other = events
+        .iter()
+        .find(|event| event.is_failure() && event.code.as_deref() != Some("tests_failed"))
+        .map(Event::text)
+        .or_else(|| unfinished(events, status));
+    if other.is_some() {
+        return other;
+    }
+    let mut failed = BTreeSet::new();
+    for event in events.iter().filter(|event| {
+        event.name == "test_outcome"
+            && !matches!(
+                event.status.as_deref(),
+                Some("passed" | "passed_after_retry" | "no_cases")
+            )
+    }) {
+        let target = event.target.as_deref().unwrap_or("an unknown target");
+        if event.failing_cases.is_empty() || event.cases_failed != Some(event.failing_cases.len()) {
+            return Some(format!("{target} does not name every case that failed"));
+        }
+        for case in &event.failing_cases {
+            let _new = failed.insert((target, case.name.as_str()));
+        }
+    }
+    if let Some((target, case)) = failed.iter().find(|&&(target, case)| {
+        !expected
+            .iter()
+            .any(|test| test.target == target && test.case == case)
+    }) {
+        return Some(format!("expect_failed_tests does not name {target} {case}"));
+    }
+    expected
+        .iter()
+        .find(|test| !failed.contains(&(test.target.as_str(), test.case.as_str())))
+        .map(|test| {
+            format!(
+                "{} {} does not fail; remove it from expect_failed_tests",
+                test.target, test.case
+            )
+        })
 }
 
 fn other_than_asked(steps: &[UserStep], events: &[Event], status: ExitStatus) -> Option<String> {

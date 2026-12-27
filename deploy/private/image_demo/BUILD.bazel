@@ -123,7 +123,6 @@ oci_image_from_binary(
 csharp_binary(
     name = "hello_dotnet",
     srcs = ["Hello.cs"],
-    target_frameworks = ["net10.0"],
 )
 
 oci_image_from_binary(

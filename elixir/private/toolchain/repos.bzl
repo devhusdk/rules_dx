@@ -54,6 +54,14 @@ elixir_toolchain(
     name = "toolchain",
     elixir = ":elixir_tree",
 )
+
+filegroup(
+    name = "stdlib_beams",
+    srcs = glob([
+        "lib/%s/ebin/Elixir.*.beam" % app
+        for app in ["eex", "elixir", "ex_unit", "iex", "logger", "mix"]
+    ]),
+)
 {dialyzer_beams}"""
 
 _DIALYZER_BEAMS = """

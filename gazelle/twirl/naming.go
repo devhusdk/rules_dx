@@ -95,5 +95,5 @@ func isTemplateRoot(c *config.Config, rel string) bool {
 	if root == 0 || folders[root-1] != languageName {
 		root = slices.Index(folders, viewsFolder) + 1
 	}
-	return root > 0 && (root == len(folders) || common.HoldsSource(c, rel, jvmExts))
+	return root > 0 && (root == len(folders) || slices.ContainsFunc(jvmExts, func(ext string) bool { return common.HasFileWithExt(c, rel, ext) }))
 }

@@ -33,6 +33,7 @@ func MergeOrigins(origins []ImportOrigin, more ...ImportOrigin) []ImportOrigin {
 
 type failedImport struct {
 	name      string
+	module    string
 	hint      string
 	providers string
 	unread    bool

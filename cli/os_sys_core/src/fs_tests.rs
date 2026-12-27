@@ -1,3 +1,5 @@
+#[cfg(unix)]
+use crate::fs::usable_blocks;
 use crate::fs::{
     empty_output_base, is_link, is_remote, link_dir, link_entry, remove_install_base,
     remove_install_base_after_open, space, try_lock_exclusive,
@@ -20,6 +22,13 @@ fn the_space_of_the_temp_dir_is_known() {
     let space = space(dir.path()).expect("statvfs");
     assert!(space.total > 0);
     assert!(space.free <= space.total);
+}
+
+#[cfg(unix)]
+#[test]
+fn blocks_that_only_root_can_use_are_not_part_of_the_disk() {
+    assert_eq!(usable_blocks(252, 236, 54), 70);
+    assert_eq!(usable_blocks(100, 40, 40), 100);
 }
 
 #[test]

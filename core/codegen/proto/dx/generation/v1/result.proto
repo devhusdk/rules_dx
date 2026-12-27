@@ -123,6 +123,8 @@ message GenerationError {
   optional string import = 5;
   // The directive that resolves the failure, when one exists.
   optional Fix fix = 6;
+  // Full names of the modules behind the import, when it is only their first part.
+  repeated string modules = 7;
 }
 
 // The directive that resolves a failure and the BUILD file that takes it.

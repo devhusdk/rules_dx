@@ -1,4 +1,4 @@
-use super::{note_lines, read_skip_notes, skip_notice, unchecked_notes};
+use super::{listed_labels, note_lines, read_skip_notes, skip_notice, unchecked_notes};
 use crate::results::{Checked, SkipNotes, collect_results};
 use dx_exec_core::common::read_output_events;
 use dx_exec_quality_testing::LAST_EVENT;
@@ -21,6 +21,24 @@ fn named_set(dir: &Path, set: &str, text: &str) -> String {
         "namedSetOfFiles": {"files": [{"uri": format!("file://{}", file.display())}]},
     })
     .to_string()
+}
+
+#[test]
+fn a_long_list_of_unchecked_targets_is_cut_short_and_counted() {
+    let labels: Vec<String> = (0..12).map(|number| format!("//p:t{number:02}")).collect();
+    for (count, expected) in [
+        (1, "//p:t00".to_owned()),
+        (10, labels[..10].join(" ")),
+        (
+            12,
+            format!(
+                "{} and 2 more (--output=json lists all)",
+                labels[..10].join(" ")
+            ),
+        ),
+    ] {
+        assert_eq!(listed_labels(&labels[..count]), expected, "{count}");
+    }
 }
 
 #[test]

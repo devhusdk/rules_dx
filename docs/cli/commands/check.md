@@ -39,28 +39,28 @@ Args after `--` go to Bazel.
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--offline` | Download nothing. Use only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the quality tools. Not with `--apply`, which can download packages to refresh lock files. |
-| `--apply` | Write fixes, then verify with a read-only check. |
-| `--diff` | Print the edits as a patch. |
-| `--unsafe` | With `--apply` or `--diff`, also include fixes the tools mark unsafe. Without either, exits `2`. The read-only check after `--apply` runs without it. |
-| `--here` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
-| `--coverage` | With the whole `//...` scope, run the tests under coverage, in a `coverage` phase instead of the `test` phase. With a narrower scope, `--here` or `--apply`, exits `2`. |
-| `--no-coverage-min` | With `--coverage`, report a miss of `coverage_min` without failing on it. The `coverage` event and the `sources` report still say `fail`. `coverage_min_changed_lines` still applies. Without `--coverage`, exits `2`. |
-| `--fail-on info\|warning\|error` | Fail on findings of this severity or worse. Applies to `format`, `lint` and `typecheck`. |
-| `--include-edits` | Add full edits to JSON change records. Needs `--output json`. |
-| `--max-findings <n>` | Print at most `n` findings per tool in JSON output. Default `50`. `0` means no limit. Needs `--output json`. |
-| `--report sarif=<dest>` | Merge the `lint` and `typecheck` findings into one SARIF file. Repeatable. `-` (stdout) is rejected. |
-| `--report lcov=<dest>` | With `--coverage`, write the lcov report of the coverage phase. Without `--coverage`, exits `2`. |
-| `--report sources=<dest>` | With `--coverage`, write the coverage sources report of the coverage phase. Without `--coverage`, exits `2`. |
-| `--report results=<dest>` | Write the test results of the `test` or `coverage` phase, with each test's time, shard, size and timeout. Not written when no tests run. `-` (stdout) is rejected. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-q, --quiet` | Hide summaries, phase lines and the BES results line. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                                                                                                                                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--offline`                      | Download nothing. Use only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the quality tools. Not with `--apply`, which can download packages to refresh lock files.           |
+| `--apply`                        | Write fixes, then verify with a read-only check.                                                                                                                                                                       |
+| `--diff`                         | Print the edits as a patch.                                                                                                                                                                                            |
+| `--unsafe`                       | With `--apply` or `--diff`, also include fixes the tools mark unsafe. Without either, exits `2`. The read-only check after `--apply` runs without it.                                                                  |
+| `--here`                         | Use the current directory tree: `//path/...`, or `//...` at the workspace root.                                                                                                                                        |
+| `--coverage`                     | With the whole `//...` scope, run the tests under coverage, in a `coverage` phase instead of the `test` phase. With a narrower scope, `--here` or `--apply`, exits `2`.                                                |
+| `--no-coverage-min`              | With `--coverage`, report a miss of `coverage_min` without failing on it. The `coverage` event and the `sources` report still say `fail`. `coverage_min_changed_lines` still applies. Without `--coverage`, exits `2`. |
+| `--fail-on info\|warning\|error` | Fail on findings of this severity or worse. Applies to `format`, `lint` and `typecheck`.                                                                                                                               |
+| `--include-edits`                | Add full edits to JSON change records. Needs `--output json`.                                                                                                                                                          |
+| `--max-findings <n>`             | Print at most `n` findings per tool in JSON output. Default `50`. `0` means no limit. Needs `--output json`.                                                                                                           |
+| `--report sarif=<dest>`          | Merge the `lint` and `typecheck` findings into one SARIF file. Repeatable. `-` (stdout) is rejected.                                                                                                                   |
+| `--report lcov=<dest>`           | With `--coverage`, write the lcov report of the coverage phase. Without `--coverage`, exits `2`.                                                                                                                       |
+| `--report sources=<dest>`        | With `--coverage`, write the coverage sources report of the coverage phase. Without `--coverage`, exits `2`.                                                                                                           |
+| `--report results=<dest>`        | Write the test results of the `test` or `coverage` phase, with each test's time, shard, size and timeout. Not written when no tests run. `-` (stdout) is rejected.                                                     |
+| `-o, --output text\|json`        | Choose the output format.                                                                                                                                                                                              |
+| `--workspace <dir>`              | Use this workspace directory.                                                                                                                                                                                          |
+| `-q, --quiet`                    | Hide summaries, phase lines and the BES results line.                                                                                                                                                                  |
+| `-v, --verbose`                  | Show more logs.                                                                                                                                                                                                        |
+| `--color auto\|always\|never`    | Set color output.                                                                                                                                                                                                      |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.                                                                                                                                                                             |
 
 `dx check` has no `--platform`, `--debug` or `--release`. The checks build for your machine in the `dx_build_dev` [build mode](build.md#build-modes), so `dx test` can reuse their work. To lint for other machines, use [`dx lint --hosts`](quality.md#lint-for-other-hosts).
 
@@ -181,15 +181,15 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, a program mixes two dependency sets of one language, no target checks a file in scope, the change adds build output or a large file, or a report could not be written. |
-| `2` | Usage or scope error. |
-| `3` | Tests failed. |
-| `4` | The scope selected no tests. |
-| `36` | `git` failed in the build output check, or dx could not read a path in the scope or create a temporary directory. |
-| Bazel's code | The phase that stopped the run keeps Bazel's code. |
+| Code         | Meaning                                                                                                                                                                                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`          | Success.                                                                                                                                                                                                                                                                  |
+| `1`          | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, a program mixes two dependency sets of one language, no target checks a file in scope, the change adds build output or a large file, or a report could not be written. |
+| `2`          | Usage or scope error.                                                                                                                                                                                                                                                     |
+| `3`          | Tests failed.                                                                                                                                                                                                                                                             |
+| `4`          | The scope selected no tests.                                                                                                                                                                                                                                              |
+| `36`         | `git` failed in the build output check, or dx could not read a path in the scope or create a temporary directory.                                                                                                                                                         |
+| Bazel's code | The phase that stopped the run keeps Bazel's code.                                                                                                                                                                                                                        |
 
 The `test` and `coverage` phases keep Bazel's code:
 

@@ -1,6 +1,7 @@
 """The checks on the zig hub BUILD file."""
 
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
+load("//core/testing:build_text.bzl", "build_targets", "parse_build")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//zig/private/lock:hub.bzl", "build_file")
 
 visibility("private")
@@ -18,15 +19,18 @@ _NO_DEPS = build_file({
     "version": "known-1",
 })
 
+def _target(text, name):
+    return build_targets(text)[name]
+
 def _checks():
     return [
-        expect_contains("a package is a zig_library of its name", _WITH_DEPS, 'zig_library(\n    name = "clap",'),
-        expect_contains("the main file is excluded from the sources", _WITH_DEPS, 'exclude = ["build.zig", "src/root.zig"]'),
-        expect_contains("the package name is the import name", _WITH_DEPS, '    import_name = "clap",\n    main = "src/root.zig",'),
-        expect_contains("a dependency is a label of the hub", _WITH_DEPS, 'deps = ["//xxhash", "//known"],'),
-        expect_contains("a package without dependencies has an empty list", _NO_DEPS, "    deps = [],"),
-        expect_contains("a package is public", _NO_DEPS, 'visibility = ["//visibility:public"],'),
-        expect_equal("the load is the zig defs", _NO_DEPS.split("\n")[0], 'load("%s", "zig_library")' % str(Label("//zig:defs.bzl"))),
+        expect_equal("a package is a zig_library of its name", _target(_WITH_DEPS, "clap").kind, "zig_library"),
+        expect_equal("the main file is excluded from the sources", _target(_WITH_DEPS, "clap").kwargs["srcs"].kwargs["exclude"], ["build.zig", "src/root.zig"]),
+        expect_equal("the package name is the import name", [_target(_WITH_DEPS, "clap").kwargs[key] for key in ["import_name", "main"]], ["clap", "src/root.zig"]),
+        expect_equal("a dependency is a label of the hub", _target(_WITH_DEPS, "clap").kwargs["deps"], ["//xxhash", "//known"]),
+        expect_equal("a package without dependencies has an empty list", _target(_NO_DEPS, "known").kwargs["deps"], []),
+        expect_equal("a package is public", _target(_NO_DEPS, "known").kwargs["visibility"], ["//visibility:public"]),
+        expect_equal("the load is the zig defs", parse_build(_NO_DEPS).calls[0].args, [str(Label("//zig:defs.bzl")), "zig_library"]),
     ]
 
 zig_hub_tests = load_tests(_checks)

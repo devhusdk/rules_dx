@@ -32,7 +32,7 @@ workspace:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Name != "demo" || p.Resolution != "workspace" {
+	if p.Name != "demo" {
 		t.Errorf("got %+v", p)
 	}
 	if got := keys(p.Deps); !reflect.DeepEqual(got, []string{"collection", "flutter", "local"}) {
@@ -41,33 +41,61 @@ workspace:
 	if got := keys(p.DevDeps); !reflect.DeepEqual(got, []string{"test"}) {
 		t.Errorf("dev deps = %v", got)
 	}
-	if !reflect.DeepEqual(p.Workspace, []string{"packages/a", "packages/b"}) {
-		t.Errorf("workspace = %v", p.Workspace)
-	}
 }
 
-func TestParsePubspecLists(t *testing.T) {
+func TestAFlutterPackageDependsOnTheSDK(t *testing.T) {
 	for name, tc := range map[string]struct {
-		src  string
-		want []string
+		source string
+		want   bool
 	}{
-		"indented":               {"workspace:\n  - packages/a\n  - 'packages/b' # note\n", []string{"packages/a", "packages/b"}},
-		"at the key's column":    {"workspace:\n- packages/a\n- packages/b\n", []string{"packages/a", "packages/b"}},
-		"inline":                 {"workspace: [packages/a, 'packages/b']\n", []string{"packages/a", "packages/b"}},
-		"empty inline":           {"workspace: []\n", nil},
-		"under an unread key":    {"topics:\n- cli\n- build\n", nil},
-		"a dash on its own line": {"screenshots:\n-\n  description: demo\n  path: a.png\n", nil},
-		"under two unread keys":  {"topics:\n- cli\nplatforms:\n  linux:\nworkspace:\n- packages/a\n", []string{"packages/a"}},
+		"block":           {"dependencies:\n  flutter:\n    sdk: flutter\n", true},
+		"inline":          {"dependencies:\n  flutter: {sdk: flutter}\n", true},
+		"another version": {"dependencies:\n  flutter: ^1.0.0\n", false},
+		"development":     {"dev_dependencies:\n  flutter:\n    sdk: flutter\n", false},
+		"nothing":         {"dependencies:\n", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p, err := ParsePubspec([]byte(tc.src + "name: demo\n"))
+			p, err := ParsePubspec([]byte("name: demo\n" + tc.source))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if p.Name != "demo" || !reflect.DeepEqual(p.Workspace, tc.want) {
-				t.Errorf("name = %q, workspace = %v, want demo and %v", p.Name, p.Workspace, tc.want)
+			if p.Flutter != tc.want {
+				t.Errorf("Flutter = %t, want %t", p.Flutter, tc.want)
 			}
 		})
+	}
+}
+
+func TestParsePubspecBundle(t *testing.T) {
+	p, err := ParsePubspec([]byte(`name: demo
+flutter:
+  uses-material-design: true
+  assets:
+    - images/
+    - path: images/logo.png
+    - path: images/paid.png
+      flavors: [paid]
+  shaders:
+    - shaders/wave.frag
+  fonts:
+    - family: Square
+      fonts:
+        - asset: fonts/Square.ttf
+        - asset: fonts/Square-Bold.ttf
+          weight: 700
+          style: italic
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Bundle{
+		Material: true,
+		Assets:   []BundledFile{{Path: "images/"}, {Path: "images/logo.png"}, {Path: "images/paid.png", Limited: true}},
+		Shaders:  []BundledFile{{Path: "shaders/wave.frag"}},
+		Families: []FontFamily{{Name: "Square", Fonts: []Font{{Asset: "fonts/Square.ttf"}, {Asset: "fonts/Square-Bold.ttf", Weight: 700, Style: "italic"}}}},
+	}
+	if !reflect.DeepEqual(p.Bundle, want) {
+		t.Errorf("bundle = %+v, want %+v", p.Bundle, want)
 	}
 }
 
@@ -77,12 +105,10 @@ func TestParsePubspecRejects(t *testing.T) {
 		"bad name":             {"name: Bad-Name\n", `"Bad-Name" is not a valid pub package name`},
 		"reserved":             {"name: class\n", `"class" is a Dart reserved word`},
 		"leading digit":        {"name: 1abc\n", `"1abc" is not a valid pub package name`},
-		"scalar deps":          {"name: a\ndependencies: foo\n", "line 2: dependencies must be a block mapping"},
-		"list deps":            {"name: a\ndev_dependencies:\n- foo\n", "line 3: expected a package name in dev_dependencies"},
-		"scalar workspace":     {"name: a\nworkspace: packages/a\n", "line 2: workspace must be a list"},
-		"mapping workspace":    {"name: a\nworkspace:\n  a: packages/a\n", "line 3: workspace must be a list of paths"},
-		"tab indentation":      {"name: a\ndependencies:\n\tfoo: any\n", "line 3: tab indentation"},
-		"line without a colon": {"name: a\nversion\n", "line 2: expected a top-level key"},
+		"scalar deps":          {"name: a\ndependencies: foo\n", "line 2: dependencies must map package names to versions"},
+		"list deps":            {"name: a\ndev_dependencies:\n- foo\n", "line 3: dev_dependencies must map package names to versions"},
+		"tab indentation":      {"name: a\ndependencies:\n\tfoo: any\n", "cannot start any token"},
+		"line without a colon": {"name: a\nversion\n", "could not find expected"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := ParsePubspec([]byte(tc.src))

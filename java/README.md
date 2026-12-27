@@ -49,6 +49,12 @@ sources and the package path. Set them to override. Without `srcs`, or with
 package path has no Java root, the build fails and asks you to set
 `main_class` or `test_class`.
 
+### Native methods
+
+A C or C++ library that includes `<jni.h>` needs
+`deps = ["@rules_dx//java:jni"]`. `dx generate` writes that too. The target
+uses the headers of your JDK, and those of the NDK on Android.
+
 ### Protobuf and gRPC
 
 `dx generate` writes a `java_proto_library` for each `protobuf_library`, and a
@@ -111,11 +117,11 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `google_java_format` |
-| Lint | `ast_grep`, `pmd`, `spotbugs`, `typos` |
-| Typecheck | `javac` |
+| Check     | Default tools                          |
+| --------- | -------------------------------------- |
+| Format    | `google_java_format`                   |
+| Lint      | `ast_grep`, `pmd`, `spotbugs`, `typos` |
+| Typecheck | `javac`                                |
 
 `pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
 ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
@@ -124,8 +130,8 @@ and assignments as info. See the
 
 ### Shipped config
 
-| `javac` | `pmd` | `spotbugs` |
-| --- | --- | --- |
+| `javac`                                                                                                                                                                                                   | `pmd`                                                                                                                                                                                                                                                                                                               | `spotbugs`                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `OnlyOneReturn` (forbids early returns), `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
 
 Error Prone leaves out the nullness annotation checks, checks that need an
@@ -155,6 +161,32 @@ java_library(
     name = "legacy",
     srcs = ["Legacy.java"],
     javacopts = ["-Xep:ThrowSpecificExceptions:OFF"],
+)
+```
+
+A `javac` warning is turned off the same way. `-Xlint:-restricted` allows
+`System.loadLibrary`, for code that calls native methods.
+
+`pmd` takes a ruleset for one target instead. Copy the shipped
+[`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml)
+to `pmd_jni.xml` next to your `BUILD.bazel`, delete the line of each rule you
+want off, such as `AvoidUsingNativeCode`, and list the ruleset in the
+`aspect_hints` of the target. Every other rule stays on:
+
+```python
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+dx_tool_config(
+    name = "pmd_jni",
+    src = "pmd_jni.xml",
+    tool = "pmd",
+)
+
+java_library(
+    name = "bridge",
+    srcs = ["NativeBridge.java"],
+    aspect_hints = [":pmd_jni"],
+    javacopts = ["-Xlint:-restricted"],
 )
 ```
 

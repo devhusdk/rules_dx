@@ -120,6 +120,7 @@ examples/   tested examples
   - `vendor`: a link to a page of the vendor that shows the limit.
 
   The `switched-off` workflow looks up the packages and the issues, and fails when a limit may be over. Nothing looks up a `vendor` link.
+
 - It drives quality registration, the dx ecosystem registry, `dx init`, the support matrix and the per-language docs.
 - Its `quality` entry names the `.bzl` file with its checks in `bzl`, the default tools of `format`, `lint` and `typecheck` in `defaults`, and the files of the language. A file belongs to the language when its extension is in `file_extensions`, or when a name in `file_names` is its whole name or the part before the first dot.
 - `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`. Without it, the one class is that key. An empty list means no row.

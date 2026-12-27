@@ -6,7 +6,10 @@ load("//core/testing:defs.bzl", "actions_test", "coverage_subject_settings")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
-visibility(["//julia/tests/fixtures/hello"])
+visibility([
+    "//julia/tests/fixtures/hello",
+    "//julia/tests/fixtures/julia_app/stats",
+])
 
 def _config_content(env):
     writes = file_writes_named(env, ".julia_coverage.cfg")
@@ -32,7 +35,7 @@ def _coverage_impl(ctx):
         flags = target[_JuliaFlagsInfo].flags
         for strict in ["--depwarn=error", "--warn-overwrite=yes"]:
             asserts.true(env, strict in flags, str(flags))
-        if ctx.attr.expect_runner:
+        if ctx.attr.expect_instrumented:
             asserts.true(env, "--code-coverage=user" in flags, str(flags))
         else:
             asserts.false(env, "--code-coverage=user" in flags, str(flags))
@@ -51,21 +54,21 @@ def _coverage_impl(ctx):
 
 _coverage_on_test = analysistest.make(
     _coverage_impl,
-    attrs = {"expect_runner": attr.bool(default = True), "source": attr.string()},
+    attrs = {"expect_instrumented": attr.bool(default = True), "expect_runner": attr.bool(default = True), "source": attr.string()},
     config_settings = coverage_subject_settings(),
     extra_target_under_test_aspects = [_julia_flags_aspect],
 )
 
 _coverage_off_test = analysistest.make(
     _coverage_impl,
-    attrs = {"expect_runner": attr.bool(default = False), "source": attr.string()},
+    attrs = {"expect_instrumented": attr.bool(default = False), "expect_runner": attr.bool(default = False), "source": attr.string()},
     config_settings = {"//command_line_option:collect_code_coverage": False},
     extra_target_under_test_aspects = [_julia_flags_aspect],
 )
 
-def julia_coverage_test(name, target, source):
-    """Asserts a Julia test gets the coverage config listing source under coverage, and only then."""
-    _coverage_on_test(name = name, size = "small", target_under_test = target, source = source)
+def julia_coverage_test(name, target, source, instrumented = True):
+    """Asserts a Julia test gets the coverage config listing source under coverage, and only then; instrumented says whether Julia also counts lines."""
+    _coverage_on_test(name = name, size = "small", target_under_test = target, source = source, expect_instrumented = instrumented)
     _coverage_off_test(name = name + "_off", size = "small", target_under_test = target)
 
 def _shared_directories_impl(env, actions):

@@ -50,7 +50,6 @@ _CASES = {
     "a skipped tool": [settings(skip_tools = ["typos"]), tools(language = "python", lint = ["ruff", "typos"])],
     "a skipped tool ends an overlap": [settings(skip_tools = ["taplo"]), tools(language = "toml", format = ["taplo", "tombi"])],
     "an empty list": [tools(language = "python", typecheck = [])],
-    "an opt-in language": [tools(language = "lua", format = ["stylua"])],
     "an unknown added tool": [tools(language = "rust", format = ["+rustfmtt"])],
     "an unknown language": [tools(language = "go"), tools(language = "pythn", lint = [])],
     "an unknown removed tool": [tools(language = "rust", lint = ["-yamllint"])],

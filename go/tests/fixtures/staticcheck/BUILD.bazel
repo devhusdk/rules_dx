@@ -33,15 +33,15 @@ go_library(
 )
 
 dx_tool_config(
-    name = "opt_in_config",
-    src = "opt_in/staticcheck.conf",
+    name = "added_check_config",
+    src = "added_check/staticcheck.conf",
     tool = "staticcheck",
 )
 
 go_library(
-    name = "initialisms_opt_in",
+    name = "initialisms_added_check",
     srcs = ["initialisms.go"],
-    aspect_hints = [":opt_in_config"],
+    aspect_hints = [":added_check_config"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
     tags = ["manual"],
 )

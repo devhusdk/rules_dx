@@ -128,7 +128,7 @@ SCRIPTING_CASES = [
     split_case("shellcheck", "lint", "shell", "path_collision_dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "shellcheck_path_collision"),
     split_case("rubocop", "lint", "ruby", "dirty", "//ruby/tests/conformance:lint_dirty", "ruby/tests/conformance/lib/lint_dirty.rb", "Style/FrozenStringLiteralComment", config = "default"),
     split_case("ast_grep", "lint", "ruby", "ruby_suppressed", "//core/quality/testdata/file_libraries:ruby_suppressed", "core/quality/testdata/file_libraries/suppressed.rb", "rubocop_suppression", config = "default"),
-    split_case("tsc", "typecheck", "javascript", "typecheck_dirty_dependency_clean", "//javascript/tests/fixtures/typecheck:dirty_dep", "javascript/tests/fixtures/typecheck/use_implicit_any.js", "TS7006", config = "opt_in") | {"typecheck_subject": True},
+    split_case("tsc", "typecheck", "javascript", "typecheck_dirty_dependency_clean", "//javascript/tests/fixtures/typecheck:dirty_dep", "javascript/tests/fixtures/typecheck/use_implicit_any.js", "TS7006", config = "default") | {"typecheck_subject": True},
 ] + [
     split_case("prettier", "format", lang, lang + "_unformatted", "//%s/tests/conformance:format_dirty" % lang, "%s/tests/conformance/%s" % (lang, file), "file is not formatted") | EVERY_PLATFORM
     for lang, file in {"astro": "format_dirty.astro", "vue": "FormatDirty.vue"}.items()
@@ -136,8 +136,8 @@ SCRIPTING_CASES = [
     split_case("tsc", "typecheck", cls, "typecheck_%s_dirty" % cls, "//%s/tests/fixtures/typecheck:%s" % (lang, target), "%s/tests/fixtures/typecheck/%s" % (lang, file), "TS2345", config = config) | EVERY_PLATFORM | {"typecheck_subject": True}
     for cls, lang, target, file, config in [
         ("astro", "astro", "bad", "bad.astro", "default"),
-        ("javascript", "javascript", "ts_dep", "use_typed.js", "opt_in"),
-        ("jsx", "javascript", "jsx_dirty", "ParsedJs.jsx", "opt_in"),
+        ("javascript", "javascript", "ts_dep", "use_typed.js", "default"),
+        ("jsx", "javascript", "jsx_dirty", "ParsedJs.jsx", "default"),
         ("mdx", "mdx", "bad", "bad.mdx", "default"),
         ("svelte", "svelte", "bad", "bad.svelte", "default"),
         ("tsx", "javascript", "tsx_dirty", "ParsedTs.tsx", "default"),

@@ -207,7 +207,7 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "notebook_outputs is opt-in: absent under a ruff-only family",
+                "a jupyter linter runs only when the family selects it",
                 [
                     pipeline_stages(
                         ["jupyter"],
@@ -272,7 +272,7 @@ def real_pipeline_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "pipeline_stages orders javascript lint opt-ins in registry order",
+                "pipeline_stages orders the javascript linters in registry order",
                 pipeline_stages(
                     ["javascript"],
                     "lint",

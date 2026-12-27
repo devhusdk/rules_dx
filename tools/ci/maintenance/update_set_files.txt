@@ -58,5 +58,7 @@ requirements.yml
 ruby.lock.json
 swiftpm.lock.json
 terraform.lock.json
+ubuntu22.04_amd64_sysroot.lock.json
+ubuntu22.04_arm64_sysroot.lock.json
 uv.lock
 zig.lock.json

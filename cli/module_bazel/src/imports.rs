@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 
 use crate::parse::extension_arg;
 use crate::types::{Call, Value};
-use crate::{GAZELLE_MODULE, ModuleFile};
+use crate::{APT_MODULE, GAZELLE_MODULE, ModuleFile};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RepoImport {
@@ -106,9 +106,11 @@ impl Call {
 impl ModuleFile {
     #[must_use]
     #[inline]
-    pub fn go_and_maven_bindings(&self) -> Vec<(&str, usize)> {
+    pub fn lock_extension_bindings(&self) -> Vec<(&str, usize)> {
         let gazelle = self.repo_name(GAZELLE_MODULE).unwrap_or(GAZELLE_MODULE);
         let mut found = self.extension_bindings(&format!("@{gazelle}//:extensions.bzl"), "go_deps");
+        let apt = self.repo_name(APT_MODULE).unwrap_or(APT_MODULE);
+        found.extend(self.extension_bindings(&format!("@{apt}//apt:extensions.bzl"), "apt"));
         let maven = self.maven_proxies();
         found.extend(
             self.calls_named("use_extension")

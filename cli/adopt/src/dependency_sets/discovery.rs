@@ -250,7 +250,7 @@ impl Module {
 
     fn lock_extension_imports(&self) -> Vec<RepoImport> {
         let file = &self.file;
-        let mut bindings = file.go_and_maven_bindings();
+        let mut bindings = file.lock_extension_bindings();
         for hub in dx_families::hubs() {
             bindings.extend(file.hub_bindings(&hub.extension, hub.extension_name()));
         }
@@ -638,6 +638,15 @@ fn infra_sets(
             Ecosystem::Bicep,
             matching(&dir, manifest_of("bicep")?, files)?,
             vec![lock],
+        )?);
+    }
+    for apt in module.file.apt_locks().map_err(hub)? {
+        sets.push(module.hub_set(
+            apt.line,
+            apt.name,
+            Ecosystem::Apt,
+            vec![Ecosystem::Apt.manifest_name().to_owned()],
+            vec![path(apt.lock)?],
         )?);
     }
     for terraform in module.file.terraform_locks().map_err(hub)? {

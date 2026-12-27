@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
-load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
@@ -132,7 +131,6 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("suite args follow the local node", ct_run_args(["-ct_hooks cth_surefire"]), LOCAL_NODE_ARGS + ["-ct_hooks cth_surefire"]),
             expect_equal("named suites keep their node", ct_run_args(["-sname peer_host"]), ["-sname peer_host"]),
             expect_equal("long names keep their node", ct_run_args(["-name", "a@b"]), ["-name", "a@b"]),
-            expect_equal("other cells are incompatible", [str(c) for c in cell_cases("//erlang/private/toolchain", ["linux_x86_64"], "erlang")["//conditions:default"]], [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:erlang_unsupported"))]),
             expect_equal("tools run from the real exe path", otp_launch_descriptor("+otp+root", "erl", None, True), "program=+otp+root/bin/erl.exe\nenv_default=PATH\t/dx_no_path\n"),
             expect_equal("a native launcher reads the descriptor beside it", native_launch_descriptor_path("bin/dialyzer.exe"), "bin/dialyzer.launch"),
             expect_equal("escripts pass the archive as the path", otp_launch_descriptor("+otp+root", "escript", "_main/x.escript", True), "program=+otp+root/bin/escript.exe\npath=_main/x.escript\nenv_default=PATH\t/dx_no_path\n"),

@@ -39,11 +39,11 @@ use repo_names::RepoNames;
 pub use repo_names::rules_dx_repo_in;
 pub use text::{local_rules_dx, starlark_string};
 pub use types::{
-    AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
-    ExtensionUse, FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages, JuliaManifest,
-    LuaRocksLock, MavenInstall, MixLock, ModuleError, NewTag, NpmLock, NugetLock, OpamPackages,
-    PowerShellLock, PubLock, RepinPolicy, RubyLock, Str, SwiftPmLock, TerraformLock, UvProject,
-    Value, ZigLock,
+    AnsibleCollections, AptLock, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall,
+    DubLock, ExtensionUse, FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages,
+    JuliaManifest, LuaRocksLock, MavenInstall, MixLock, ModuleError, NewTag, NpmLock, NugetLock,
+    OpamPackages, PowerShellLock, PubLock, RepinPolicy, RubyLock, Str, SwiftPmLock, TerraformLock,
+    UvProject, Value, ZigLock,
 };
 pub use version::compare_module_versions;
 
@@ -68,6 +68,8 @@ const DX_UV_EXTENSIONS: [(&str, &str); 3] = [
 ];
 
 const GAZELLE_MODULE: &str = "gazelle";
+
+const APT_MODULE: &str = "bazel_linux_packages";
 
 const RUBY_MODULE: &str = "rules_dx";
 
@@ -123,7 +125,8 @@ const UPSTREAM_HUBS: [UpstreamHub; 5] = [
     },
 ];
 
-const OTHER_LOCK_EXTENSIONS: [(&str, &str); 4] = [
+const OTHER_LOCK_EXTENSIONS: [(&str, &str); 5] = [
+    (APT_MODULE, "apt"),
     (FLUTTER_MODULE, "pub"),
     (GAZELLE_MODULE, "go_deps"),
     (JULIA_MODULE, "pkg"),

@@ -739,7 +739,8 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         Ecosystem::LuaRocks => collect_luarocks(acc, cx),
         Ecosystem::Pub => collect_pub_dev(acc, cx),
         Ecosystem::Hex => collect_hex(acc, cx),
-        Ecosystem::Bazel
+        Ecosystem::Apt
+        | Ecosystem::Bazel
         | Ecosystem::PowerShell
         | Ecosystem::Fpm
         | Ecosystem::Zig
@@ -2516,6 +2517,7 @@ pub(crate) mod tests {
             | Ecosystem::LuaRocks
             | Ecosystem::Ansible
             | Ecosystem::Bicep
+            | Ecosystem::Apt
             | Ecosystem::Terraform => return None,
         };
         Some(Listed {
@@ -3474,6 +3476,12 @@ pub(crate) mod tests {
                     ("main.tf", ""),
                 ],
                 broken: &[("terraform.lock.json", "{\n")],
+            }),
+            Ecosystem::Apt => Some(BrokenCase {
+                unread: &[("sysroot.lock.json", "--outdated does not cover apt")],
+                module: "apt = use_extension(\"@bazel_linux_packages//apt:extensions.bzl\", \"apt\")\napt.ubuntu(name = \"deps\", lockfile = \"//app:sysroot.lock.json\")\n",
+                files: &[("sysroot.lock.json", "{\"packages\": []}")],
+                broken: &[],
             }),
             Ecosystem::Fpm => Some(BrokenCase {
                 unread: &[],

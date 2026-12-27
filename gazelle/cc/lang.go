@@ -83,6 +83,8 @@ func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Report
 	}
 }
 
+var leafKinds = map[string]bool{TestKind: true, BinaryKind: true, QtTestKind: true, QtBinaryKind: true}
+
 var indexKinds = []string{CudaKind, QtLibraryKind, QtModuleKind, QtRustKind}
 
 type ccLang struct {
@@ -96,10 +98,19 @@ func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResu
 }
 
 func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	return append(slices.Clip(l.headerImports(c, r, f)), swiftModules(r, f)...)
+	return slices.Concat(l.headerImports(c, r, f), l.implementedHeaders(r, f), swiftModules(r, f))
 }
 
 func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if set, ok := raw.(common.ImportSet); ok && leafKinds[r.Kind()] && r.Attr("dynamic_deps") == nil {
+		set.Projects = slices.Clip(set.Projects)
+		for _, library := range implementations(c, ix, set.Names, from) {
+			if !slices.Contains(set.Projects, library) {
+				set.Projects = append(set.Projects, library)
+			}
+		}
+		raw = set
+	}
 	if set, ok := raw.(common.ImportSet); ok && r.PrivateAttr(needsMainKey) != nil && !common.DependsOn(r, "deps", hasMain) {
 		for _, include := range set.Names {
 			if library, found := declaredProvider(c, headerMains(), include); found && !slices.Contains(set.Projects, library) {
@@ -149,6 +160,10 @@ func (l *ccLang) headerImports(c *config.Config, r *rule.Rule, f *rule.File) []r
 		for _, spec := range l.SingleLang.Imports(c, headers, f) {
 			add(spec)
 		}
+	}
+	written := slices.Concat(common.LocalSources(f, r, "hdrs"), common.LocalSources(f, r, mocHdrs), generatedHeaders(f, r))
+	for _, include := range includePaths(f.Pkg, r, written) {
+		add(resolve.ImportSpec{Lang: languageName, Imp: include})
 	}
 	for _, header := range slices.Concat(producedHeaders(f, r), generatedHeaders(f, r)) {
 		add(resolve.ImportSpec{Lang: languageName, Imp: path.Join(f.Pkg, header)})
@@ -359,6 +374,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			if androidAttrs(r, parsed, contents) {
 				r.SetAttr("alwayslink", true)
 			}
+			setIncludeRoot(args.File, args.Rel, r)
 			if usesQt(parsed, contents) || common.ExistingRule(args.File, QtLibraryKind, r.Name()) != nil {
 				r.SetKind(QtLibraryKind)
 				setMocHeaders(r, parsed, contents)

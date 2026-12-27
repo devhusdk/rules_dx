@@ -42,6 +42,20 @@ If you come from Conan or vcpkg, `dx init --apply` adds your packages to
 `MODULE.bazel`, see
 [Conan and vcpkg packages](../docs/cli/commands/init.md#conan-and-vcpkg-packages).
 
+### Headers under `include/`
+
+You can keep headers in `include/` and sources in `src/`:
+
+```text
+include/geometry/shape.h
+src/shape.cpp
+tests/shape_test.cpp
+```
+
+`dx generate` sets `strip_include_prefix` on the library under `include/`, so
+`#include "geometry/shape.h"` works. A test or binary that includes a header also
+depends on the library whose source file has the same name as the header.
+
 ### CMake and Make projects
 
 If the registry does not have a library, let `cmake_library` build it from its

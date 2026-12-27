@@ -2,7 +2,8 @@ use std::io::Write;
 use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_adopt::SourceTree;
+use dx_adopt::{AdoptError, SourceTree};
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_code_manifests::Content;
 use dx_ecosystems::name_matches;
 use dx_error::DxError;
@@ -172,6 +173,18 @@ fn found<'lang>(root: &Path, adapters: &Adapters<'lang>) -> Result<Vec<Found<'la
     let mut all = found_hubs(root, &tree, adapters.hubs)?;
     all.extend(found_modules(&tree, adapters.modules)?);
     Ok(all)
+}
+
+fn resolves_a_graph(versions: &BTreeMap<String, String>) -> bool {
+    versions.keys().any(|name| name != RULES_DX)
+}
+
+pub(super) fn reads_the_module_graph(root: &Path) -> Result<bool, AdoptError> {
+    let text = read_to_string_if_exists(&root.join(MODULE_BAZEL))
+        .map_err(|error| AdoptError::path_io(root, &error))?;
+    Ok(text
+        .and_then(|text| ModuleFile::parse(&text).ok())
+        .is_some_and(|module| resolves_a_graph(&module_versions(&module))))
 }
 
 fn module_versions(module: &ModuleFile) -> BTreeMap<String, String> {
@@ -460,7 +473,7 @@ impl Done {
         };
         let mut module = edited(Ok(before.clone()))?;
         let own = module_versions(&module);
-        if own.keys().all(|name| name == RULES_DX) {
+        if !resolves_a_graph(&own) {
             return Ok(());
         }
         let resolved = graph.versions(root)?;

@@ -34,7 +34,7 @@ elseif command == "--dump" then
 else
 	local unit = catalog.get(units, arg[2])
 	if not unit then
-		fail(4, "units: no unit " .. arg[2])
+		return fail(4, "units: no unit " .. arg[2])
 	end
 	print(string.format("%s %d @ %d", unit.name, unit.qty, unit.price))
 end

@@ -19,7 +19,7 @@ TOOLS = {
     "dialyzer": {
         "fallback": "@rules_dx//config:tool_dialyzer_default",
         "kind": "setting",
-        "resources": "heavy",
+        "resources": "analyzer",
     },
     "elixirc": {
         "kind": "upstream",

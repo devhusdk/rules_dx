@@ -263,3 +263,29 @@ fn insert_extension_block_writes_an_isolated_use_and_renamed_repositories() {
         Err(ModuleError::NoInsertPoint { .. })
     ));
 }
+
+#[test]
+fn move_bazel_dep_above_only_moves_a_later_dep() {
+    let cc = "bazel_dep(name = \"rules_cc\", version = \"1\")\n";
+    let dx = "bazel_dep(name = \"rules_dx\", version = \"2\")\n";
+    let moved = |source: &str| {
+        ModuleFile::parse(source)
+            .expect("module")
+            .move_bazel_dep_above("rules_dx", "rules_cc")
+    };
+    for (before, after) in [
+        (
+            format!("module(name = \"m\")\n\n{cc}{dx}"),
+            Some(format!("module(name = \"m\")\n\n{dx}{cc}")),
+        ),
+        (
+            format!("{cc}# mine\n{}", dx.trim_end()),
+            Some(format!("{dx}{cc}# mine\n")),
+        ),
+        (format!("{dx}{cc}"), None),
+        (cc.to_owned(), None),
+        (dx.to_owned(), None),
+    ] {
+        assert_eq!(moved(&before), Ok(after), "{before}");
+    }
+}

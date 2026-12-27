@@ -404,6 +404,20 @@ To turn the check off for one target, give it the tag `no-typecheck`. For one la
 dx.tools(language = "json", typecheck = [])
 ```
 
+### SQL
+
+`dx generate` writes one `sql_library` per directory. It does not know which database you use, so `sqlfluff` reads the files as standard SQL. Syntax of one database, such as `ON CONFLICT` in PostgreSQL, is then an `Unable to lex` or `Found unparsable section` error. Set `dialect` on the target in its `BUILD.bazel`, and `dx generate` keeps it:
+
+```starlark
+sql_library(
+    name = "sql",
+    srcs = ["active_users.sql"],
+    dialect = "postgresql",
+)
+```
+
+For the names you can use, set a wrong one, such as `dialect = "postgres"`, and run `dx build`. The error lists them all: `invalid value in 'dialect' attribute: has to be one of ...`. You can also put the dialect in a file name, such as `users.mysql.sql`. When the target sets a `dialect` too, both must be the same.
+
 ### Dockerfiles
 
 The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` does not silence a finding. `hadolint` also fails on these patterns:

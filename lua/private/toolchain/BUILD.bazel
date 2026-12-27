@@ -12,6 +12,7 @@ exports_files([
 lua_toolchain(
     name = "lua",
     launcher = "//lua/private/runtime:launcher",
+    launcher_lib = "//lua/private/runtime:launcher_lib",
     luac = "@lua//:bin/luac",
     tags = ["manual"],
 )

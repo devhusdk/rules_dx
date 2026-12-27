@@ -12,6 +12,7 @@ elixir_app(
     name = "app",
     app_name = "dx_elixir_dep_user",
     app_version = "1.0.0",
+    tags = ["manual"],
     deps = ["//core/quality/testdata/dialyzer_dep/dep"],
 )
 

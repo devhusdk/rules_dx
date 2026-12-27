@@ -3,6 +3,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
 load("@rules_scala//scala:scala_import.bzl", "scala_import")
 
+# gazelle:resolve java manifest_class_path.Answer :imported
+
 package(default_visibility = ["//:__subpackages__"])
 
 java_library(

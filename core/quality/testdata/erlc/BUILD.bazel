@@ -12,6 +12,7 @@ erlang_app(
     name = "erlang_unused",
     app_name = "dx_erlc_unused",
     app_version = "1.0.0",
+    tags = ["manual"],
     warnings_as_errors = False,
 )
 

@@ -94,10 +94,20 @@ fn free_to_keep(root: &Path, files: &[String]) -> Result<(), String> {
         })
 }
 
+fn read_file(root: &Path, file: &str) -> Result<Vec<u8>, DxError> {
+    fs::read(root.join(file))
+        .map_err(|error| DxError::infra(format!("could not read {file}: {error}")))
+}
+
 fn content(root: &Path, hub: &Hub, file: &str) -> Result<Content, DxError> {
-    let text = fs::read(root.join(file))
-        .map_err(|error| DxError::infra(format!("could not read {file}: {error}")))?;
-    Ok(dx_code_manifests::content(&hub.ecosystem, &text))
+    Ok(dx_code_manifests::content(
+        &hub.ecosystem,
+        &read_file(root, file)?,
+    ))
+}
+
+fn names_dependencies(root: &Path, hub: &Hub, file: &str) -> Result<bool, DxError> {
+    Ok(hub.ecosystem != "powershell" || dx_psd1::names_dependencies(file, &read_file(root, file)?))
 }
 
 fn is_below(file: &str, manifest: &str) -> bool {
@@ -123,8 +133,7 @@ fn lists_workspaces(root: &Path, unlocked: &Unlocked, file: &str) -> Result<bool
     if root.join(folder(file)).join(&unlocked.not_beside).is_file() {
         return Ok(false);
     }
-    let text = fs::read(root.join(file))
-        .map_err(|error| DxError::infra(format!("could not read {file}: {error}")))?;
+    let text = read_file(root, file)?;
     let text = text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&text);
     Ok(serde_json::from_slice::<Value>(text)
         .is_ok_and(|manifest| manifest.get(&unlocked.key).is_some()))
@@ -219,7 +228,9 @@ fn found_hubs<'hub>(
             .map_err(|error| DxError::infra(error.to_string()))?
         {
             if !name_matches(base(&hub.manifest), base(&file)) {
-                if lock.is_none() || has_manifest(root, hub, &file)? {
+                if names_dependencies(root, hub, &file)?
+                    && (lock.is_none() || has_manifest(root, hub, &file)?)
+                {
                     files.push(file);
                 }
                 continue;
@@ -966,6 +977,30 @@ mod tests {
                 write(dir.path(), rel, text).unwrap();
             }
             assert_eq!(planned(dir.path(), "", &gemfiles()).unwrap(), planned_lines);
+        }
+    }
+
+    #[test]
+    fn a_powershell_manifest_is_imported_only_when_it_names_dependencies() {
+        const PLAIN: &str = "@{ ModuleVersion = '1.0.0' }\n";
+        const NAMES: &str = "@{ RequiredModules = @('Pester') }\n";
+        let mut powershell = hub(
+            "powershell.requirements.psd1",
+            &["*.psd1"],
+            "//powershell:import",
+        );
+        powershell.ecosystem = "powershell".to_owned();
+        let hubs = [powershell];
+        for (text, planned_lines) in [
+            (PLAIN, &[][..]),
+            (
+                NAMES,
+                &["would import Greet.psd1 into powershell.requirements.psd1"][..],
+            ),
+        ] {
+            let dir = tempdir("dx-import-powershell-");
+            write(dir.path(), "Greet.psd1", text).unwrap();
+            assert_eq!(planned(dir.path(), "", &hubs).unwrap(), planned_lines);
         }
     }
 

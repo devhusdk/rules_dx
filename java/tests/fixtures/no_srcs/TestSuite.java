@@ -5,8 +5,8 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
-/** The AllTests fixture. */
-public class AllTests {
+/** The TestSuite fixture. */
+public class TestSuite {
   /** Test case: test answer. */
   @Test
   public void answer() {

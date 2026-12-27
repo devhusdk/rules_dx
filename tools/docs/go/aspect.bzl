@@ -1,6 +1,7 @@
 """Go documentation shard aspect."""
 
 load("@rules_go//go:def.bzl", "GoInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_rule", "docs_shard_groups")
 load(":shard.bzl", "go_shard_action")
@@ -27,8 +28,8 @@ def _real_go_docs_aspect_impl(target, ctx):
         info,
         package,
         "_dx_docs/" + ctx.label.name,
-        ctx.executable._driver,
-        ctx.executable._go_extract,
+        helper_target(ctx.attr._driver).files_to_run,
+        helper_target(ctx.attr._go_extract).files_to_run,
         goos = docs_option(ctx, "goos", "linux"),
         goarch = docs_option(ctx, "goarch", "amd64"),
         tags = docs_option(ctx, "build_tags", []),
@@ -41,16 +42,8 @@ real_go_docs_aspect = aspect(
     doc = "Puts the Go docs shard of a target in dx_results and dx_docs_shards.",
     propagation_predicate = language_helper_admits("go"),
     attrs = {
-        "_driver": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//:dx_godoc_json"),
-            executable = True,
-        ),
-        "_go_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:go_extract"),
-            executable = True,
-        ),
+        "_driver": helper_attr("godoc_json"),
+        "_go_extract": helper_attr("go_extract"),
     },
     fragments = ["cpp"],
 )

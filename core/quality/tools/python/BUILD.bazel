@@ -367,6 +367,7 @@ py_binary(
     imports = ["."],
     main = "ford_dump.py",
     visibility = [
+        "//config:__pkg__",
         "//core/quality:__pkg__",
         "//tools/docs:__pkg__",
         "//tools/docs/fortran:__subpackages__",
@@ -384,6 +385,7 @@ py_binary(
     imports = ["."],
     main = "griffe_dump.py",
     visibility = [
+        "//config:__pkg__",
         "//core/quality:__pkg__",
         "//tools/docs:__pkg__",
         "//tools/docs/python:__subpackages__",

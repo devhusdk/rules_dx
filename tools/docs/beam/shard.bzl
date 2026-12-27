@@ -9,9 +9,6 @@ visibility(["//tools/docs/beam"])
 OTP_TOOLCHAIN = Label("//erlang:exec_toolchain_type")
 ELIXIR_TOOLCHAIN = Label("//elixir:toolchain_type")
 
-ESCRIPT_TOOL = Label("//erlang/private/tools:escript_bin")
-ELIXIR_DUMP_TOOL = Label("//tools/docs/elixir:elixir_dump")
-
 def _beam_sources(app, extensions):
     files = [f for f in app[ErlangAppInfo].srcs if f.extension in extensions and f.owner != None and f.owner.repo_name == ""]
     return sorted(files, key = lambda f: f.path)

@@ -1,6 +1,7 @@
 """C, C++ and CUDA documentation shard aspect."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
 load(":shard.bzl", "cc_shard_action", "doxygen_available")
@@ -18,9 +19,9 @@ def _real_cc_docs_aspect_impl(target, ctx):
     if not language:
         return []
     headers = target[CcInfo].compilation_context.direct_public_headers
-    if not headers or not doxygen_available(ctx.file._doxygen_binary):
+    if not headers or not doxygen_available(helper_target(ctx.attr._doxygen_binary).files.to_list()[0]):
         return []
-    action = cc_shard_action(ctx, language, headers, docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.file._doxygen_binary, ctx.attr._doxygen[DefaultInfo].files, ctx.attr._cc_extract[DefaultInfo].files_to_run)
+    action = cc_shard_action(ctx, language, headers, docs_package(ctx), "_dx_docs/" + ctx.label.name, helper_target(ctx.attr._doxygen_binary).files.to_list()[0], helper_target(ctx.attr._doxygen).files, helper_target(ctx.attr._cc_extract).files_to_run)
     groups = {"doxygen_xml": depset([action.xml]), "srcs_manifest": depset([action.manifest])}
     return docs_shard_groups(ctx, action.shard, groups)
 
@@ -29,19 +30,9 @@ real_cc_docs_aspect = aspect(
     doc = "Puts the C, C++ and CUDA docs shard of a target in dx_results and dx_docs_shards.",
     propagation_predicate = language_helper_admits("cc"),
     attrs = {
-        "_cc_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_doxygen//:extract_or_none"),
-        ),
-        "_doxygen": attr.label(
-            cfg = "exec",
-            default = Label("@dx_doxygen//:tool"),
-        ),
-        "_doxygen_binary": attr.label(
-            allow_single_file = True,
-            cfg = "exec",
-            default = Label("@dx_doxygen//:binary_or_marker"),
-        ),
+        "_cc_extract": helper_attr("cc_extract"),
+        "_doxygen": helper_attr("doxygen_files"),
+        "_doxygen_binary": helper_attr("doxygen"),
     },
     fragments = ["cpp"],
     toolchains = [

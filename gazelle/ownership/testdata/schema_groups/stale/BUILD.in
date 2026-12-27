@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "json_library")
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "plain.json",
+        "s.json",
+    ],
+    schemas = ["//schemas:schema_linked_files"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "schema_linked_files",
+    srcs = ["s.json"],
+    visibility = ["//visibility:public"],
+)

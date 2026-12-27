@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -27,4 +27,10 @@ starlark_library(
         "defs.bzl",
         "extensions.bzl",
     ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["lang.json"],
+    schemas = ["//core/modules:schema_linked_files"],
 )

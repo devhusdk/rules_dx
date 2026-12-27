@@ -6,7 +6,7 @@ nested_sources(
     name = "nested_sources",
     testonly = True,
     srcs = [
-        "//core/modules:lang_json",
+        "//core/modules:lang_json_files",
         "//core/quality:core_aspects.json",
         "//core/quality/configs/biome:config.json",
         "//core/quality/configs/eslint:config.mjs",

@@ -35,7 +35,7 @@ const runScopeKey = "dx_run_scope"
 
 func SetRunScope(c *config.Config, inRun func(rel string) bool) { c.Exts[runScopeKey] = inRun }
 
-func inRun(c *config.Config, rel string) bool {
+func InRun(c *config.Config, rel string) bool {
 	scope, limited := c.Exts[runScopeKey].(func(string) bool)
 	return !limited || scope(rel)
 }
@@ -50,7 +50,7 @@ func RegisterHeldEntries(byRule func(args language.GenerateArgs) map[string]Held
 
 func entriesHeld(c *config.Config, dir string, file *rule.File) map[string]HeldEntries {
 	held := make(map[string]HeldEntries)
-	if inRun(c, dir) {
+	if InRun(c, dir) {
 		for _, byRule := range heldEntries {
 			maps.Copy(held, byRule(language.GenerateArgs{Config: c, Dir: absPath(c, dir), Rel: dir, File: file}))
 		}
@@ -103,7 +103,7 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 	}
 	heldBy := entriesHeld(c, dir, file)
 	for _, r := range file.Rules {
-		if isFileLibrary(c, r) && inRun(c, dir) {
+		if isFileLibrary(c, r) && InRun(c, dir) {
 			continue
 		}
 		claim := func(src string) { claimFor(r.Name(), src) }

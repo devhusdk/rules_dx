@@ -114,12 +114,6 @@ filegroup(
     srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
 )
 
-json_library(
-    name = "lang_json",
-    srcs = [":lang_json_files"],
-    schemas = ["lang.schema.json"],
-)
-
 TOOLCHAINS = sorted([
     name
     for name, manifest in (LANGS | NON_LANGUAGES).items()
@@ -559,4 +553,10 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "schema_linked_files",
+    srcs = ["lang.schema.json"],
+    visibility = ["//visibility:public"],
 )

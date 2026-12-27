@@ -287,7 +287,7 @@ Tag a test `no-coverage` to skip it.
 `dx docs` documents every `lua_library`. It runs LDoc over the library's own
 sources. Nothing needs to be installed.
 
-Document modules with `@module` and functions with LDoc tags. Local
+Document modules with `@module` and functions with LDoc tags. A file without `@module` is listed under its require name. Local
 functions are left out.
 
 Build the API reference of one library:

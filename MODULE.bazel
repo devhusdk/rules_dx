@@ -32,6 +32,7 @@ single_version_override(
         "//patches/rules_rs:wasm_bindgen_test_runner_no_tests.patch",
         "//patches/rules_rs:clippy_toolchain.patch",
         "//patches/rules_rs:select_labels.patch",
+        "//patches/rules_rs:nested_path_dependencies.patch",
     ],
     version = "0.2.7",
 )

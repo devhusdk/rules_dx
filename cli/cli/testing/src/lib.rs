@@ -883,10 +883,14 @@ impl<C: Cli> Harness<C> {
             ),
         );
         harness.write_source("BUILD.bazel", "");
+        harness.write_source("php/BUILD.bazel", "");
         let manifest = format!("//php:{}", hub.manifest);
-        harness
-            .query
-            .stand_checked(&["//:BUILD.bazel", "//:MODULE.bazel", &manifest]);
+        harness.query.stand_checked(&[
+            "//:BUILD.bazel",
+            "//:MODULE.bazel",
+            "//php:BUILD.bazel",
+            &manifest,
+        ]);
         harness.intended = Some(intended_witness("check", true, "", ""));
         harness.generate_code = Some(0i32);
         (harness, hub)

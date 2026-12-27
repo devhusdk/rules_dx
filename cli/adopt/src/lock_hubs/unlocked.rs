@@ -203,9 +203,11 @@ fn binds_extension(root: &Path, ecosystem: &str) -> Result<bool, AdoptError> {
         return Ok(false);
     };
     let hub = hub_of(ecosystem)?;
-    Ok(included_modules(root, &text)?
-        .iter()
-        .any(|file| !file.hub_bindings(&hub.extension, &hub.ecosystem).is_empty()))
+    Ok(included_modules(root, &text)?.iter().any(|file| {
+        !file
+            .hub_bindings(&hub.extension, hub.extension_name())
+            .is_empty()
+    }))
 }
 
 pub(super) fn unsupported_mix_lock(root: &Path) -> Result<Option<String>, AdoptError> {

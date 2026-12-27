@@ -15,7 +15,6 @@ use crate::preflight::RULES_DX_DEPS;
 use crate::source_tree::SourceTree;
 
 const MODULE_FILE: &str = "MODULE.bazel";
-const JS_MODULE: &str = "aspect_rules_js";
 const TS_MODULE: &str = "aspect_rules_ts";
 const TS_COMPILER: &str = "npm_typescript";
 const TS_EXTENSION: &str = "typescript";
@@ -52,16 +51,6 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
         .collect();
     let modules = included_modules(root, &text)?;
     let mut notes = Vec::new();
-    let mut links_npm = false;
-    for module in &modules {
-        match module.npm_translate_locks() {
-            Ok(locks) => links_npm |= locks.iter().any(|lock| loaded.contains(lock.name)),
-            Err(error) if !declared.contains(JS_MODULE) => notes.push(format!(
-                "{error}; cannot tell whether {MODULE_FILE} needs bazel_dep {JS_MODULE}"
-            )),
-            Err(_) => {}
-        }
-    }
     let repo_of_module = |name: &'static str| {
         modules
             .iter()
@@ -73,9 +62,8 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
         loaded.contains(TS_MODULE) && !is_rules_dx_root(root)? && !defined(TS_COMPILER);
     let mut new = text.clone();
     for &(name, version) in RULES_DX_DEPS {
-        let needed = loaded.contains(name) || (name == JS_MODULE && links_npm);
         let label = named.contains(name) && !defined(name);
-        if !(needed || label) || declared.contains(name) {
+        if !(loaded.contains(name) || label) || declared.contains(name) {
             continue;
         }
         new = ModuleFile::parse(&new)
@@ -226,25 +214,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_computed_npm_lock_is_noted_only_when_it_decides_a_bazel_dep() {
-        let npm = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = NAME)\n";
-        let declared = format!("bazel_dep(name = \"{JS_MODULE}\", version = \"1.0.0\")\n");
-        for (module, noted) in [
-            (format!("{MODULE}{npm}"), true),
-            (format!("{MODULE}{declared}{npm}"), false),
-        ] {
-            let hubs = plan(&[("MODULE.bazel", module.as_str())]);
-            assert!(hubs.edit.is_none(), "{module}");
-            assert_eq!(
-                hubs.notes.iter().any(|note| note.contains(JS_MODULE)),
-                noted,
-                "{:?}",
-                hubs.notes
-            );
-        }
-    }
-
     fn ts_block() -> String {
         format!(
             "\nrules_ts = use_extension(\"@aspect_rules_ts//ts:extensions.bzl\", \"typescript\")\nrules_ts.deps(\n    integrity = \"{}\",\n    version = \"{}\",\n)\nuse_repo(rules_ts, \"npm_typescript\")\n",
@@ -308,36 +277,15 @@ mod tests {
     }
 
     #[test]
-    fn loads_from_an_npm_hub_get_aspect_rules_js() {
+    fn loads_from_an_npm_hub_need_no_module_lines() {
         let (name, block) = npm_hub();
-        let module = format!("{MODULE}include(\"//:js.MODULE.bazel\")\n");
+        let module = format!("{MODULE}{block}");
         let build = format!("load(\"@{name}//:defs.bzl\", \"npm_link_all_packages\")\n");
         let hubs = plan(&[
             ("MODULE.bazel", module.as_str()),
-            ("js.MODULE.bazel", block.as_str()),
             ("BUILD.bazel", build.as_str()),
         ]);
-        let edit = hubs.edit.expect("edit");
-        assert_eq!(
-            edit.new,
-            format!(
-                "{MODULE}bazel_dep(name = \"aspect_rules_js\", version = \"{}\")\ninclude(\"//:js.MODULE.bazel\")\n",
-                version("aspect_rules_js")
-            )
-        );
-    }
-
-    #[test]
-    fn an_npm_hub_nothing_loads_from_adds_no_dep() {
-        let module = format!("{MODULE}{}", npm_hub().1);
-        let hubs = plan(&[
-            ("MODULE.bazel", module.as_str()),
-            (
-                "BUILD.bazel",
-                "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n",
-            ),
-        ]);
-        assert_eq!(hubs.edit, None);
+        assert_eq!(hubs, LockHubs::default());
     }
 
     #[test]

@@ -58,7 +58,7 @@ rules_dx++dx_pins+dx_coreutils__linux_x86_64
 rules_dx++dx_pins+rules_cuda
 rules_dx++dx_prebuilt+dx_prebuilt
 rules_dx++dx_toolchains+dx_toolchains
-rules_dx++go_toolchain+go_toolchains
+rules_dx++go+go_toolchains
 rules_dx++python+dx_python_toolchains
 rules_dx++rust+cargo_linux_x86_64_1_99_1
 rules_dx++rust+default_rust_toolchains

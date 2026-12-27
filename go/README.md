@@ -12,8 +12,8 @@ To use a third-party module, add it to `go.mod`, run `go mod tidy` and then
 `dx generate --apply`. It loads `go.mod` in `MODULE.bazel`:
 
 ```starlark
-go = use_extension("@rules_dx//go:extensions.bzl", "go")
-go.from_file(go_mod = "//:go.mod")
+go_deps = use_extension("@rules_dx//go:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//:go.mod")
 ```
 
 If you copy these lines by hand, also run `bazel mod tidy`, which adds the
@@ -95,8 +95,8 @@ rules_dx fetches its own Go. To pick another version, name it in your
 `MODULE.bazel`:
 
 ```starlark
-go_toolchain = use_extension("@rules_dx//go:extensions.bzl", "go_toolchain")
-go_toolchain.download(version = "1.27.4")
+go = use_extension("@rules_dx//go:extensions.bzl", "go")
+go.download(version = "1.27.4")
 ```
 
 Building Gazelle from source needs Go 1.27 or later.
@@ -184,12 +184,12 @@ each. It measures no coverage.
 SDK. To use that file, give the SDK a name in your `MODULE.bazel`:
 
 ```starlark
-go_toolchain = use_extension("@rules_dx//go:extensions.bzl", "go_toolchain")
-go_toolchain.download(
+go = use_extension("@rules_dx//go:extensions.bzl", "go")
+go.download(
     name = "go_sdk",
     version = "1.27.4",
 )
-use_repo(go_toolchain, "go_sdk")
+use_repo(go, "go_sdk")
 ```
 
 The label is then `@go_sdk//:lib/wasm/wasm_exec.js`. No `go_test` runs in a

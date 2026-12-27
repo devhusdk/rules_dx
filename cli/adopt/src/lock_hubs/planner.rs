@@ -58,7 +58,7 @@ impl Planner<'_> {
         let file = ModuleFile::parse(&self.text).map_err(refuse)?;
         let extension = respell_rules_dx(&self.repo, &eco.extension);
         let binding = if let Some(shared) = file
-            .extension_bindings(&extension, &eco.ecosystem)
+            .extension_bindings(&extension, eco.extension_name())
             .iter()
             .find(|bound| !file.is_isolated(bound.0, bound.1))
         {
@@ -68,16 +68,16 @@ impl Planner<'_> {
                 .calls_named("use_extension")
                 .filter_map(|call| call.binding.as_deref())
                 .collect();
-            if taken.contains(&eco.ecosystem.as_str()) {
+            if taken.contains(&eco.extension_name()) {
                 (1u32..=u32::MAX)
                     .map(|number| match number {
-                        1 => format!("dx_{}", eco.ecosystem),
-                        other => format!("dx_{}_{other}", eco.ecosystem),
+                        1 => format!("dx_{}", eco.extension_name()),
+                        other => format!("dx_{}_{other}", eco.extension_name()),
                     })
                     .find(|name| !taken.contains(&name.as_str()))
                     .unwrap_or_default()
             } else {
-                eco.ecosystem.clone()
+                eco.extension_name().to_owned()
             }
         };
         let imported = file.repo_imports(&binding);
@@ -95,7 +95,7 @@ impl Planner<'_> {
             binding: &binding,
             bzl: &extension,
             isolate: false,
-            name: &eco.ecosystem,
+            name: eco.extension_name(),
         };
         let repos: Vec<RepoImport> = hubs.iter().map(|hub| RepoImport::unrenamed(hub)).collect();
         self.text = file
@@ -293,7 +293,7 @@ impl Planner<'_> {
         let folder = identifier(dir);
         let binding = wired.map_or_else(
             || {
-                hub_name(&go.ecosystem, &folder, &|name| {
+                hub_name(go.extension_name(), &folder, &|name| {
                     self.files
                         .iter()
                         .copied()
@@ -336,7 +336,7 @@ impl Planner<'_> {
             binding: &binding,
             bzl: &respell_rules_dx(&self.repo, &go.extension),
             isolate: true,
-            name: &go.ecosystem,
+            name: go.extension_name(),
         };
         self.text = file
             .insert_extension_block(used, &tags, &imports)
@@ -386,11 +386,11 @@ impl Planner<'_> {
         let (Some(lock_pattern), Some(tag_name)) = (eco.lock.as_deref(), eco.tag.as_deref()) else {
             return Ok(());
         };
-        if self
-            .files
-            .iter()
-            .any(|file| !file.hub_bindings(&eco.extension, &eco.ecosystem).is_empty())
-        {
+        if self.files.iter().any(|file| {
+            !file
+                .hub_bindings(&eco.extension, eco.extension_name())
+                .is_empty()
+        }) {
             return Ok(());
         }
         if self.root_file(&eco.manifest)?.is_none() {
@@ -426,7 +426,7 @@ impl Planner<'_> {
         }
         if self.files.iter().any(|file| {
             !file
-                .hub_bindings(&maven.extension, &maven.ecosystem)
+                .hub_bindings(&maven.extension, maven.extension_name())
                 .is_empty()
         }) {
             return Ok(());
@@ -544,7 +544,11 @@ impl Planner<'_> {
         let wired = self.files.iter().any(|file| {
             [pubs.extension.as_str(), FLUTTER_EXTENSION]
                 .iter()
-                .any(|extension| !file.hub_bindings(extension, &pubs.ecosystem).is_empty())
+                .any(|extension| {
+                    !file
+                        .hub_bindings(extension, pubs.extension_name())
+                        .is_empty()
+                })
         });
         if wired {
             return Ok(());
@@ -794,7 +798,7 @@ impl Planner<'_> {
 
 fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
     let bindings: Vec<&str> = file
-        .hub_bindings(&eco.extension, &eco.ecosystem)
+        .hub_bindings(&eco.extension, eco.extension_name())
         .into_iter()
         .map(|(name, _)| name)
         .collect();

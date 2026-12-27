@@ -206,7 +206,7 @@ index d1bd73e..ba599e0 100644
 +    deps, groups = data
 +    result = dict(deps) if deps or not groups else None
 +    for group in groups:
-+        branches = select({condition: dict(group_deps) for condition, group_deps in group} | {"//conditions:default": {}})
++        branches = select({Label(condition): dict(group_deps) for condition, group_deps in group} | {"//conditions:default": {}})
 +        result = branches if result == None else result | branches
 +    return result
 +

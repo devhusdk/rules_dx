@@ -15,7 +15,7 @@ pub const COMPILED: &[&str] = &[
 
 pub const DOCS_FOREIGN: &[(&str, &[&str])] = &[("java", &["scala", "dokka", "kotlin"])];
 
-pub const GO_SDK_REPOS: &str = "rules_dx++go_toolchain+";
+pub const GO_SDK_REPOS: &str = "rules_dx++go+";
 
 pub const PREBUILT_HUB_REPO: &str = "rules_dx++dx_prebuilt+dx_prebuilt";
 
@@ -1081,15 +1081,15 @@ mod tests {
     fn only_the_builder_of_the_go_sdk_is_upstream() {
         let found = compiled_binaries(
             "\
-go_tool_binary rule @@rules_dx++go_toolchain+rules_dx__download_0_linux_amd64//:builder (exec)
-go_binary rule @@rules_dx++go_toolchain+rules_dx__download_0_linux_amd64//:tool (exec)
+go_tool_binary rule @@rules_dx++go+rules_dx__download_0_linux_amd64//:builder (exec)
+go_binary rule @@rules_dx++go+rules_dx__download_0_linux_amd64//:tool (exec)
 go_tool_binary rule @@rules_dx+//go/private/tools:tool (exec)
 ",
         );
         assert_eq!(
             found.keys().cloned().collect::<Vec<_>>(),
             [
-                "@@rules_dx++go_toolchain+rules_dx__download_0_linux_amd64//:tool",
+                "@@rules_dx++go+rules_dx__download_0_linux_amd64//:tool",
                 "@@rules_dx+//go/private/tools:tool",
             ]
         );

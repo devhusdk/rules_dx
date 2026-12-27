@@ -35,7 +35,10 @@ impl<'input> UvTools<'input> {
         let (uv, uv_detail) = if let Some(done) = self.uv.take() {
             done
         } else {
-            let (path, detail) = self.resolve(be::UV_BIN_VAR, be::UV_LABEL);
+            let (path, detail) = match be::uv_label(self.workspace) {
+                Ok(label) => self.resolve(be::UV_BIN_VAR, &label),
+                Err(error) => (None, Some(error.to_string())),
+            };
             let usable = path.filter(|path| {
                 runner.tool_version(Path::new(path)).is_some_and(|line| {
                     let name_and_version: Vec<&str> = line.split_whitespace().take(2).collect();

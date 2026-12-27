@@ -3593,7 +3593,8 @@ use_repo(
 
 register_toolchains("//toolchains/javascript:all")
 
-pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+pnpm = use_extension("//javascript:extensions.bzl", "pnpm")
+pnpm.pnpm(name = "pnpm")
 use_repo(pnpm, "pnpm")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")

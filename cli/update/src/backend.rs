@@ -61,8 +61,6 @@ pub const UV_BIN_VAR: &str = "DX_UV_BIN";
 
 pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
 
-pub const UV_LABEL: &str = "@dx_tools//:uv";
-
 pub const CARGO_BIN_VAR: &str = "DX_CARGO_BIN";
 
 pub const RUSTC_BIN_VAR: &str = "DX_RUSTC_BIN";
@@ -76,7 +74,7 @@ pub const UV_VERSION_LINE: &str = concat!("uv ", env!("DX_UV_VERSION"));
 const UV_BIN_WHAT: &str = concat!(
     "the pinned uv ",
     env!("DX_UV_VERSION"),
-    " from @dx_tools//:uv"
+    " from @rules_dx//core/quality/artifacts:uv"
 );
 
 const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
@@ -407,6 +405,11 @@ fn resolution_suffix(detail: Option<&String>) -> String {
     detail
         .map(|reason| format!("; Bazel resolution failed: {reason}"))
         .unwrap_or_default()
+}
+
+#[inline]
+pub fn uv_label(workspace: &Path) -> Result<String, DxError> {
+    dx_module_bazel::workspace_label(workspace, dx_families::UV)
 }
 
 #[inline]

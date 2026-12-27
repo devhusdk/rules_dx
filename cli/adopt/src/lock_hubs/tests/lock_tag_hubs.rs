@@ -103,18 +103,13 @@ fn a_wired_lock_tag_ecosystem_is_left_alone() {
 }
 
 #[test]
-fn fixture_testdata_and_example_locks_are_ignored() {
+fn fixture_and_testdata_locks_are_ignored() {
     let hubs = plan(&[
         (expand("a/testdata/<uv:lock>"), ""),
         (expand("a/testdata/<uv:manifest>"), ""),
         (expand("fixtures/x/<npm:lock>"), ""),
         (
             expand("fixtures/x/<npm:manifest>"),
-            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-        ),
-        (expand("examples/app/<npm:lock>"), ""),
-        (
-            expand("examples/app/<npm:manifest>"),
             "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
         ),
     ]);

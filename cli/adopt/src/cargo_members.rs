@@ -155,7 +155,9 @@ fn missing(
             && !members.iter().any(|member| member == dir)
             && !globs.iter().any(|glob| glob.is_match(dir))
             && !kept_out.iter().any(|parent| under(dir, parent))
-            && !dir.split('/').any(skipped_dir)
+            && !dir
+                .split('/')
+                .any(|name| name == "examples" || skipped_dir(name))
             && !listing.in_nested_module(file)
             && !is_vendored(tree.root(), dir)
             && !excludes.covers(dir)?

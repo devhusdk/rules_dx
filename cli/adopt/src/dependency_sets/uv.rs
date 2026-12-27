@@ -1,5 +1,5 @@
 use super::MODULE_BAZEL;
-use super::file_checks::{toml_table, uv_workspace_root};
+use super::file_checks::{in_dir, parent_dirs, toml_table, uv_workspace_root};
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::manifest_of;
 use dx_path_resolve::workspace;
@@ -74,6 +74,16 @@ pub(super) fn check_uv_settings(
         }
     }
     uv_package_flags(workspace, set).map(|_flags| ())
+}
+
+pub(crate) fn below_uv_workspace(workspace: &Path, dir: &str) -> Result<bool, DependencySetsError> {
+    let manifest = manifest_of("uv")?;
+    for parent in parent_dirs(dir).into_iter().skip(1) {
+        if uv_workspace_root(workspace, &in_dir(parent, manifest))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn tool_uv(

@@ -14,6 +14,7 @@ pub const COMMAND_TARGETS: &[&str] = &[
     COSIGN,
     GITLEAKS,
     TRIVY,
+    UV,
     DX,
     ENV,
     CODEGEN,
@@ -29,6 +30,7 @@ pub const GITLEAKS: &str = "@rules_dx//core/quality/artifacts:gitleaks";
 const LANGUAGES: &str = include_str!("../languages.json");
 const QT_TRANSLATION_HEAD_BYTES: u64 = 512;
 pub const TRIVY: &str = "@rules_dx//core/quality/artifacts:trivy";
+pub const UV: &str = "@rules_dx//core/quality/artifacts:uv";
 
 #[derive(Default)]
 struct Core {

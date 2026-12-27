@@ -73,7 +73,7 @@ pub(crate) fn choose_beside_builtins(
     match dependency_sets::load(tree.root()) {
         Ok(Some(registry)) => choose(invocation, tree, query_runner, &registry, selectors),
         Ok(None) if selectors.is_empty() => Ok(Chosen::default()),
-        Ok(None) => Err(crate::update::no_sets(tree.root())),
+        Ok(None) => Err(crate::update::no_sets(tree)),
         Err(error) => Err(Failure::dependency_sets(&error)),
     }
 }

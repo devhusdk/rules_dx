@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -10,6 +11,15 @@ exports_files([
     "lang.json",
     "pins.json",
 ])
+
+cc_library(
+    name = "jni",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@platforms//os:android": [],
+        "//conditions:default": ["@rules_java//toolchains:jni"],
+    }),
+)
 
 module_srcs(name = "module_srcs")
 

@@ -24,6 +24,7 @@ pub struct Package {
     pub revision: Option<String>,
     pub source: Source,
     pub version: Option<String>,
+    pub wheels: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -60,6 +61,7 @@ struct Entry {
 #[derive(Deserialize)]
 struct Artifact {
     hash: Option<String>,
+    url: Option<String>,
 }
 
 impl Source {
@@ -111,6 +113,11 @@ fn package(text: &str, entry: Entry) -> Result<Package, Error> {
             let problem = format!("package `{name}` has an unknown source");
             spanned_error(text, &entry.source, &problem)
         })?;
+    let wheels = entry
+        .wheels
+        .iter()
+        .filter_map(|wheel| wheel.url.clone())
+        .collect();
     let revision = match source {
         Source::Git(ref url) => url.split_once('#').map(|(_, commit)| commit.to_owned()),
         Source::Path(_) | Source::Url(_) => entry
@@ -127,6 +134,7 @@ fn package(text: &str, entry: Entry) -> Result<Package, Error> {
         revision,
         source,
         version: entry.version,
+        wheels,
     })
 }
 
@@ -160,6 +168,7 @@ mod tests {
             revision: None,
             source,
             version: version.map(str::to_owned),
+            wheels: Vec::new(),
         }
     }
 
@@ -173,6 +182,7 @@ mod tests {
             entry("tree", "1.0", "{ directory = \"tree\" }"),
             entry("idna", "3.7", PYPI),
             entry("idna", "3.10", PYPI),
+            "sdist = { url = \"https://example.com/idna.tar.gz\" }\nwheels = [{ url = \"https://example.com/idna-1.whl\", hash = \"sha256:cc\" }, { path = \"idna-2.whl\" }]\n\n".to_owned(),
             entry("forked", "1!2.0rc1", "{ git = \"https://example.com/forked?rev=1#1\" }"),
             entry("wheel", "1.0", "{ path = \"wheel-1.0-py3-none-any.whl\" }"),
             "wheels = [{ filename = \"wheel-1.0-py3-none-any.whl\", hash = \"sha256:aa\" }]\n\n".to_owned(),
@@ -192,7 +202,10 @@ mod tests {
                 found("my-lib", None, Source::Editable("libs/lib".to_owned())),
                 found("tree", Some("1.0"), Source::Directory("tree".to_owned())),
                 found("idna", Some("3.7"), pypi()),
-                found("idna", Some("3.10"), pypi()),
+                Package {
+                    wheels: vec!["https://example.com/idna-1.whl".to_owned()],
+                    ..found("idna", Some("3.10"), pypi())
+                },
                 Package {
                     revision: Some("1".to_owned()),
                     ..found(

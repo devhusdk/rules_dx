@@ -7,6 +7,7 @@ mod targets;
 mod test_support;
 #[cfg(test)]
 mod tests;
+mod wheel_imports;
 mod wiring;
 
 use alloc::collections::BTreeSet;
@@ -45,7 +46,15 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use targets::run_targets;
+use wheel_imports::map_imports;
 use wiring::{Wiring, wire, wire_module};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Launch {
+    Again,
+    First,
+    Unchanged,
+}
 
 const CLEAN: &[u8] = b"clean\n";
 
@@ -279,6 +288,11 @@ fn run_generate_request(
     }
     let locks = locks_from..wiring.notices.len();
     let checked = sets.as_deref().and_then(lock_check_sets);
+    let launch = if unchanged {
+        Launch::Unchanged
+    } else {
+        Launch::First
+    };
     let Generated {
         bazel_code,
         mut projected,
@@ -288,15 +302,29 @@ fn run_generate_request(
         &mut env,
         kind,
         &resolved,
-        unchanged,
+        launch,
         checked.as_deref(),
-    ) {
+    )
+    .and_then(|generated| {
+        let mut again = |env_2: &mut Env<'_>| {
+            launch_generate(
+                request,
+                env_2,
+                kind,
+                &resolved,
+                Launch::Again,
+                checked.as_deref(),
+            )
+        };
+        if apply {
+            settle_imports(&mut env, &mut wiring, generated, &mut again)
+        } else {
+            Ok(generated)
+        }
+    }) {
         Ok(generated) => generated,
         Err(exit) => return exit,
     };
-    if apply && !projected.is_clean() {
-        wiring.wrote();
-    }
     if unchanged {
         projected.notices = notices;
         for note in after {
@@ -427,12 +455,32 @@ fn clean_stamp<'stamp>(
     )
 }
 
+fn settle_imports(
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    first: Generated,
+    again: &mut dyn FnMut(&mut Env<'_>) -> Result<Generated, i32>,
+) -> Result<Generated, i32> {
+    if !first.projected.is_clean() {
+        wiring.wrote();
+    }
+    if !map_imports(env, wiring, &first.projected.errors) {
+        return Ok(first);
+    }
+    let mut second = again(env)?;
+    wiring.wrote();
+    let mut files = first.projected.files;
+    files.append(&mut second.projected.files);
+    second.projected.files = files;
+    Ok(second)
+}
+
 fn launch_generate(
     request: &GenerateRequest,
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     resolved: &ResolvedScope,
-    unchanged: bool,
+    launch: Launch,
     lock_check_sets: Option<&str>,
 ) -> Result<Generated, i32> {
     let apply = request.applies();
@@ -458,7 +506,9 @@ fn launch_generate(
     };
     *kind = PhaseKind::Tool;
     let mode = if apply { "default" } else { "check" };
-    if request.common.output == OutputMode::Json {
+    if launch == Launch::Again {
+        dx_atomic_fs::discard_file(intended_path(env.temp_dir, env.pid, env.nonce));
+    } else if request.common.output == OutputMode::Json {
         let requested = if request.applies() {
             "default"
         } else {
@@ -468,7 +518,7 @@ fn launch_generate(
     } else if request.chatty() {
         check_stdout_write(writeln!(env.out, "{}", plan.summary))?;
     }
-    if unchanged {
+    if launch == Launch::Unchanged {
         return Ok(Generated {
             bazel_code: 0i32,
             gazelle: GazelleStatus::Completed,

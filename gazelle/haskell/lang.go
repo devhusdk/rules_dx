@@ -45,6 +45,7 @@ func (l *haskellLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.R
 	locked := spec.External
 	spec.External = func(module string) ([]label.Label, string) {
 		found, hint := locked(module)
+		found = preferDeclared(c, from.Pkg, found)
 		if boot, ok := bootLibrary(c, module); ok && len(found) == 0 {
 			return []label.Label{boot}, ""
 		}
@@ -81,6 +82,10 @@ func NewLanguage() language.Language {
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	args, _, joined := sourceRoots.Join(args, kinds, languageName, rep)
+	if !joined {
+		return language.GenerateResult{}
+	}
 	setups := cabalSetups(args, rep)
 	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
 	imported := importedElsewhere(args, rep)
@@ -130,7 +135,7 @@ func cabalSetups(args language.GenerateArgs, rep common.Reporter) map[string]boo
 
 func besideCabalFile(file string, siblings []string) bool {
 	return slices.ContainsFunc(siblings, func(sibling string) bool {
-		return path.Ext(sibling) == ".cabal" && path.Dir(sibling) == path.Dir(file)
+		return path.Ext(sibling) == cabalExt && path.Dir(sibling) == path.Dir(file)
 	})
 }
 
@@ -151,4 +156,7 @@ func setMainFunction(r, existing *rule.Rule, module string) {
 	}
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

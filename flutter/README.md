@@ -133,13 +133,13 @@ flutter.toolchain(flutter_version = "3.50.2")
 
 You can declare more SDKs beside it. Give each one a `name`:
 
-| Tag | Declares |
-| --- | --- |
-| `flutter.toolchain` | A release with checksums that rules_dx knows |
-| `flutter.custom_framework` | A framework from another repository, with a release's engine |
-| `flutter.custom_engine` | An engine from another repository, with a release's framework |
-| `flutter.custom_sdk` | A framework and an engine that both come from other repositories |
-| `flutter.checkout` | A flutter/flutter checkout and the engine you built in it |
+| Tag                        | Declares                                                         |
+| -------------------------- | ---------------------------------------------------------------- |
+| `flutter.toolchain`        | A release with checksums that rules_dx knows                     |
+| `flutter.custom_framework` | A framework from another repository, with a release's engine     |
+| `flutter.custom_engine`    | An engine from another repository, with a release's framework    |
+| `flutter.custom_sdk`       | A framework and an engine that both come from other repositories |
+| `flutter.checkout`         | A flutter/flutter checkout and the engine you built in it        |
 
 Builds use the SDK named `flutter`. To use another one for every build, name it
 with `flutter.use_sdk`:

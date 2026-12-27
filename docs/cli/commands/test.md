@@ -34,18 +34,18 @@ dx test [--offline] [--here] [--plan-only] [--platform <name>] [--debug|--releas
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--offline` | Downloads nothing. Uses only what [`dx fetch`](fetch.md) fetched. Passes `--repository_disable_download` to Bazel. |
-| `--here` | Uses the current directory tree. Not with scopes. |
-| `--plan-only` | Prints the targets that would run, one per line, and runs nothing. Needs a scope. |
-| `--platform <name>` | Builds the tests for this [platform](build.md#platforms) instead of your machine. |
-| `--debug` | Compiles with the `dx_build_debug` [build mode](build.md#build-modes). |
-| `--release` | Compiles with the `dx_build_release` [build mode](build.md#build-modes). |
-| `--timings` | Prints [where the time went](build.md#timings). |
-| `--report junit\|results\|failures=<path>` | Writes a [report](#reports). Repeatable. `-` is stdout. |
-| `-o`, `--output` | [Shared flag](README.md#shared-flags). |
-| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags). |
+| Flag                                                                                   | What it does                                                                                                       |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `--offline`                                                                            | Downloads nothing. Uses only what [`dx fetch`](fetch.md) fetched. Passes `--repository_disable_download` to Bazel. |
+| `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                  |
+| `--plan-only`                                                                          | Prints the targets that would run, one per line, and runs nothing. Needs a scope.                                  |
+| `--platform <name>`                                                                    | Builds the tests for this [platform](build.md#platforms) instead of your machine.                                  |
+| `--debug`                                                                              | Compiles with the `dx_build_debug` [build mode](build.md#build-modes).                                             |
+| `--release`                                                                            | Compiles with the `dx_build_release` [build mode](build.md#build-modes).                                           |
+| `--timings`                                                                            | Prints [where the time went](build.md#timings).                                                                    |
+| `--report junit\|results\|failures=<path>`                                             | Writes a [report](#reports). Repeatable. `-` is stdout.                                                            |
+| `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                             |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                            |
 
 Put Bazel options after `--`. See [Bazel options](build.md#bazel-options).
 
@@ -91,10 +91,10 @@ The numbers of passed, failed and skipped tests are in `command_finished`.
 
 ## Reports
 
-| Report | Content |
-| --- | --- |
-| `junit` | JUnit XML, which most CI systems read. |
-| `results` | JSON with every test result. |
+| Report     | Content                                                                          |
+| ---------- | -------------------------------------------------------------------------------- |
+| `junit`    | JUnit XML, which most CI systems read.                                           |
+| `results`  | JSON with every test result.                                                     |
 | `failures` | JSON with what failed to build. See [Failures report](build.md#failures-report). |
 
 With `--output json` and no `results` report, dx writes the results to `.cache/dx/results.json`. See [Reports](README.md#reports) for how to name a file.
@@ -107,15 +107,15 @@ Each result has the `target`, `status` and `shard`, and the `duration_ms`, `log_
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | All tests passed, or the workspace has no tests. |
-| `1` | Incomplete test results, or dx could not start the run or write a report. |
-| `2` | A usage or scope error, or a file that no target uses. |
-| `3` | Tests failed. |
-| `4` | A file, label or pattern without tests. |
-| `36` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
-| Bazel's code | Bazel failed in another way, for example because a target does not build. |
+| Code         | Meaning                                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `0`          | All tests passed, or the workspace has no tests.                                                                     |
+| `1`          | Incomplete test results, or dx could not start the run or write a report.                                            |
+| `2`          | A usage or scope error, or a file that no target uses.                                                               |
+| `3`          | Tests failed.                                                                                                        |
+| `4`          | A file, label or pattern without tests.                                                                              |
+| `36`         | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
+| Bazel's code | Bazel failed in another way, for example because a target does not build.                                            |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
 

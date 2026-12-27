@@ -51,10 +51,7 @@ func NewProjectFolders(fileExt string, exts, outputs []string) *ProjectFolders {
 		Exts:    exts,
 		Outputs: outputs,
 		IsRoot: func(c *config.Config, rel string) bool {
-			entries, err := readDir(c, rel)
-			return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-				return !e.IsDir() && strings.HasSuffix(e.Name(), fileExt)
-			})
+			return HasFileWithExt(c, rel, fileExt)
 		},
 		fileExt: fileExt,
 	}

@@ -53,6 +53,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Run a test that may take over 10 minutes in the background. A foreground shell cuts it off.
 
 <!-- dx:begin -->
+
 - Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.
 - Fix first: `dx check --apply <paths>`.
 - Then verify: `dx test <paths>`.
@@ -61,4 +62,5 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - One test: `dx test <label> -- --test_filter=<name>`.
 - Read the `--output=json` result.
 - Lint config: edit the tool's own root file; for tools without extends, run `dx config override <tool>`; never edit `.dx/` (generated, drift-checked).
+
 <!-- dx:end -->

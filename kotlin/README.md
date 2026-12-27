@@ -109,11 +109,11 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `ktfmt` |
-| Lint | `ast_grep`, `detekt`, `typos` |
-| Typecheck | `kotlinc` |
+| Check     | Default tools                 |
+| --------- | ----------------------------- |
+| Format    | `ktfmt`                       |
+| Lint      | `ast_grep`, `detekt`, `typos` |
+| Typecheck | `kotlinc`                     |
 
 `dx typecheck` runs no `javac` check with Error Prone on the Java files of a
 Kotlin target, and prints a note that names them. To check them, move them to a
@@ -123,8 +123,8 @@ None of them needs a config file.
 
 ### Shipped config
 
-| `detekt` | `kotlinc` |
-| --- | --- |
+| `detekt`                                                              | `kotlinc`                                                                                                                                  |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings`, `-Werror` and, unless the target sets its own `kotlinc_opts`, `-Xjsr305=strict` |
 
 detekt runs without a classpath, so it skips the rules that need type

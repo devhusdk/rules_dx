@@ -125,12 +125,9 @@ _program_closure_test = target_test(
 def _config_content_test_impl(ctx):
     env = analysistest.begin(ctx)
     content = sole_file_write(env)
-    asserts.true(
-        env,
-        "\"site_rloc\":\"_main/deploy/private/cloudflare_demo_site\"" in content,
-        "config must name the site rlocation: " + content,
-    )
-    asserts.true(env, "\"kind\":\"cloudflare_pages\"" in content, "config must name its kind: " + content)
+    written = json.decode(content)
+    asserts.equals(env, "_main/deploy/private/cloudflare_demo_site", written["config"]["site_rloc"])
+    asserts.equals(env, "cloudflare_pages", written["kind"])
     return analysistest.end(env)
 
 _config_content_test = analysistest.make(_config_content_test_impl)

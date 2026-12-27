@@ -34,13 +34,7 @@ def ldc_unused(cell, paths):
         if path not in used and not (path.endswith(".dll") and path.rpartition("/")[0] + "/*.dll" in cell.data_globs)
     ]
 
-FILEGROUP_DRIVER = """filegroup(
-    name = "{name}",
-    srcs = ["{ldmd2}"],
-    data = {data},
-)"""
-
-LAUNCHER_DRIVER = """dx_ldmd2(
+DRIVER = """dx_ldmd2(
     name = "{name}",
     closure_marker = {closure_marker},
     compiler = "{ldmd2}",
@@ -179,7 +173,7 @@ def _ldc_impl(rctx):
     for path in ldc_unused(cell, _bin_and_lib_paths(rctx)):
         rctx.delete(path)
     deb_closure(rctx, lambda package: package.urls, cell.runtime, CLOSURE_DIR)
-    if cell.wrapper and cell.runtime:
+    if cell.runtime:
         rctx.file(CLOSURE_MARKER, "")
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
@@ -192,7 +186,7 @@ def d_compiler(repo):
 
 def _driver(cell, name, ldmd2, data):
     """Renders the target that runs ldmd2, which starts the ldc2 beside it."""
-    return (LAUNCHER_DRIVER if cell.wrapper else FILEGROUP_DRIVER).format(
+    return DRIVER.format(
         name = name,
         closure_marker = repr(CLOSURE_MARKER) if cell.runtime else "None",
         data = data,

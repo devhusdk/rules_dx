@@ -2,10 +2,10 @@
 
 A multi-package Java app. It has an invoice CLI, a `billing` library that reads JSON through `gson` and groups sums through `guava`, a generated `BuildInfo` class and a packaged `invoices.json` resource.
 
-| Package | Role |
-| --- | --- |
+| Package   | Role                                                                       |
+| --------- | -------------------------------------------------------------------------- |
 | `billing` | Invoice model, JSON reader, totals, generated `BuildInfo`, `invoices.json` |
-| `cli` | `invoice` binary with `list`, `total`, `customers`, `schema` and `show ID` |
+| `cli`     | `invoice` binary with `list`, `total`, `customers`, `schema` and `show ID` |
 
 ```sh
 bazel build //java/tests/fixtures/java_app/...

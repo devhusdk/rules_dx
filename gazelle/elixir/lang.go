@@ -107,6 +107,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if err != nil {
 		return fail("%v", err)
 	}
+	erlang = slices.DeleteFunc(erlang, inErlangRule(common.FileOwners(args, kinds)))
 	if len(lib) > 0 || !common.AllMatch(erlang, isErlangHeader) {
 		lib = append(lib, erlang...)
 		sort.Strings(lib)
@@ -224,6 +225,14 @@ func erlangSources(args language.GenerateArgs) ([]string, error) {
 		out = append(out, files...)
 	}
 	return out, nil
+}
+
+func inErlangRule(owners *common.Owners) func(file string) bool {
+	return func(file string) bool {
+		return slices.ContainsFunc(owners.Of(file), func(owner common.Owner) bool {
+			return owner.Ours() && strings.HasPrefix(owner.Kind, "erlang_")
+		})
+	}
 }
 
 func underTestDir(r *rule.Rule) bool {

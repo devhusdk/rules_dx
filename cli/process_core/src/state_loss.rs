@@ -126,13 +126,16 @@ impl Loss {
     #[inline]
     #[must_use]
     pub fn line(&self) -> String {
-        let reported = if self.fails {
-            ""
+        let (level, reported) = if self.fails {
+            ("error", "")
         } else {
-            " (reported, not failing: the lost state came from Bazel use outside this dx run)"
+            (
+                "warning",
+                " (reported, not failing: the lost state came from Bazel use outside this dx run)",
+            )
         };
         format!(
-            "dx: error: {}: {}{reported}",
+            "dx: {level}: {}: {}{reported}",
             self.event.kind.code(),
             self.message()
         )

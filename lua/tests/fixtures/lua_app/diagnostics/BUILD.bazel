@@ -52,6 +52,21 @@ lua_test(
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
+filegroup(
+    name = "broken",
+    testonly = True,
+    srcs = [
+        "testdata/syntax_error.lua",
+        "testdata/unformatted.lua",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

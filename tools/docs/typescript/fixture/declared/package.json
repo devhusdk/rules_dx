@@ -1,5 +1,5 @@
 {
-  "name": "declared-pkg",
-  "version": "1.2.3",
-  "private": true
+	"name": "declared-pkg",
+	"version": "1.2.3",
+	"private": true
 }

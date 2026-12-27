@@ -2,8 +2,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_nested_core::Case;
 use dx_nested_core::compose::Composed;
 use prebuilt_guard::{
-    BundleTool, DOCS_FOREIGN, LinterClasses, TargetRoot, allowlist, bundle_tools, command_roots,
-    compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
+    BundleTool, DOCS_FOREIGN, GuardConsumer, LinterClasses, TargetRoot, allowlist, bundle_tools,
+    command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
     fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos,
     linter_repos, linters, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
     release_platform, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
@@ -176,53 +176,113 @@ fn asset_tag(tool: &str, os: &str, cpu: &str, url: &str, sha256: &str) -> String
     )
 }
 
-#[inline]
-pub fn compiles_no_rules_dx_tool(var: &str) {
+struct Guarded {
+    bundle: Vec<BundleTool>,
+    case: Case,
+    guard: GuardConsumer,
+    key: String,
+    rules: PathBuf,
+    targeted: BTreeMap<String, Vec<String>>,
+    tools: BTreeMap<String, String>,
+}
+
+fn guarded(var: &str) -> Guarded {
     let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
-    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
     let composed =
         Composed::from_value(&guard.consumer).unwrap_or_else(|error| panic!("{var}: {error}"));
+    let key = host().unwrap_or_else(|error| panic!("{error}"));
+    let platform = release_platform(&key).unwrap_or_else(|| panic!("host key {key}"));
+    let registry = runfile("DX_PREBUILT_REGISTRY");
+    let tools = host_tools(&registry, &key);
+    let targeted = target_keys(&registry, &runfile("DX_PREBUILT_TARGET_TOOLS"));
+    let bundle = bundle_tools(&runfile("DX_PREBUILT_PYTHON_HUB_TARGETS"))
+        .unwrap_or_else(|error| panic!("python_hub_targets.txt: {error}"));
+    let extra = stub_pins(&tools, &targeted, &bundle, platform);
+    let (case, rules) = consumer_case(&guard.langs[0], &composed, &extra);
+    Guarded {
+        bundle,
+        case,
+        guard,
+        key,
+        rules,
+        targeted,
+        tools,
+    }
+}
+
+#[inline]
+pub fn checks_fetch_no_foreign_linter(var: &str, first_turn: usize) {
+    let Guarded { case, guard, .. } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let turns: Vec<&str> = langs.iter().copied().skip(first_turn).step_by(2).collect();
+    assert_none(&langs, &foreign_linters_in_turn(&case, langs[0], &turns));
+}
+
+#[inline]
+pub fn checks_fetch_only_what_they_need(var: &str) {
+    let Guarded {
+        case, guard, rules, ..
+    } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
+        .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
+    let mut problems = eager_checks_in_turn(&case, &lazy, &repo_owners(&rules), langs[0]);
+    problems.extend(loads_of_the_quality_pins(&case, langs[0]));
+    assert!(
+        !found_linters(&case).1.is_empty(),
+        "the checks of //:all fetched no linter"
+    );
+    expunge(&case);
+    problems.extend(repos_only_the_checks_load(&case, &external_dir(&case)));
+    problems.extend(fetched_linter_problems(
+        "bazel query 'deps(//...)'",
+        &found_linters(&case).1,
+    ));
+    assert_none(&langs, &problems);
+}
+
+fn assert_none(langs: &[&str], problems: &[String]) {
+    assert!(
+        problems.is_empty(),
+        "{} consumer:\n{}",
+        langs.join(" "),
+        problems.join("\n")
+    );
+}
+
+#[inline]
+pub fn compiles_no_rules_dx_tool(var: &str) {
+    let Guarded {
+        bundle,
+        case,
+        guard,
+        key,
+        rules,
+        targeted,
+        tools,
+    } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
     let joined = langs.join(" ");
     let list = allowlist(&runfile("DX_PREBUILT_GUARD_ALLOWLIST")).unwrap_or_else(|error| {
         panic!("prebuilt_guard_allowlist.txt: {error}");
     });
     let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
         .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
-    let key = host().unwrap_or_else(|error| panic!("{error}"));
-    let (os, cpu) = release_platform(&key).unwrap_or_else(|| panic!("host key {key}"));
-    let registry = runfile("DX_PREBUILT_REGISTRY");
-    let tools = host_tools(&registry, &key);
-    let targeted = target_keys(&registry, &runfile("DX_PREBUILT_TARGET_TOOLS"));
     let names = HubNames {
         dx: runfile("DX_PREBUILT_DX_HUB_TARGETS"),
         go: runfile("DX_PREBUILT_GO_HUB_TARGETS"),
     };
-    let bundle = bundle_tools(&runfile("DX_PREBUILT_PYTHON_HUB_TARGETS"))
-        .unwrap_or_else(|error| panic!("python_hub_targets.txt: {error}"));
-    let extra = stub_pins(&tools, &targeted, &bundle, (os, cpu));
     let mut roots = vec!["//...".to_owned()];
     roots.extend(command_roots("@rules_dx", &guard.commands));
     roots.extend(guard.resolvers.iter().cloned());
     let target_roots = guard_roots(&tools, &targeted, &names, &bundle, &key, &langs, &mut roots);
-    let (case, rules) = consumer_case(langs[0], &composed, &extra);
     let external = external_dir(&case);
     let registry_linters =
         linters(&runfile("DX_LINTERS")).unwrap_or_else(|error| panic!("{error}"));
     let go_targets: Vec<&str> = names.go.split_whitespace().collect();
     let linters_in = |repos: &BTreeSet<String>| linter_repos(repos, &registry_linters, &go_targets);
-    let foreign = foreign_linters_in_turn(&case, &langs);
-    let mut eager_alone = eager_checks_in_turn(&case, &lazy, &repo_owners(&rules), langs[0]);
-    let pins_load = loads_of_the_quality_pins(&case, langs[0]);
-    assert!(
-        !linters_in(&fetched_repos(&external)).is_empty(),
-        "the checks of //:all fetched no linter"
-    );
-    expunge(&case);
-    let checks_alone = repos_only_the_checks_load(&case, &external);
-    let queried = fetched_repos(&external);
-    let mut plain = fetched_linter_problems("bazel query 'deps(//...)'", &linters_in(&queried));
-    expunge(&case);
-    eager_alone.extend(eager_repos_in_turn(&case, &lazy, langs[0]));
+    let eager_alone = eager_repos_in_turn(&case, &lazy, langs[0]);
+    let mut plain = Vec::new();
     for command in ["build", "test", "coverage"] {
         plan(&case, command, None, &["//..."]);
         plain.extend(fetched_linter_problems(
@@ -282,10 +342,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(stale_repos(&rule_set_repos, &matched_repos));
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
     let fetched = fetched_repos(&external);
-    problems.extend(foreign);
-    problems.extend(pins_load);
     problems.extend(eager_alone);
-    problems.extend(checks_alone);
     problems.extend(plain);
     problems.extend(unrecognized_linters(
         &run.stdout,
@@ -573,10 +630,9 @@ pub fn foreign_linters(case: &Case, lang: &str) -> Vec<String> {
         .unwrap_or_else(|error| panic!("{error}"))
 }
 
-fn foreign_linters_in_turn(case: &Case, consumer_langs: &[&str]) -> Vec<String> {
-    let root_lang = consumer_langs[0];
+fn foreign_linters_in_turn(case: &Case, root_lang: &str, turns: &[&str]) -> Vec<String> {
     let mut problems = Vec::new();
-    for &lang in consumer_langs {
+    for &lang in turns {
         expunge(case);
         let (package, langs) = if lang == root_lang {
             ("//:all".to_owned(), vec![root_lang])

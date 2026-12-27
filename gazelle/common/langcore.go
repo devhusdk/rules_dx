@@ -1575,7 +1575,10 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		if known, knownOK := spec.WellKnown[name]; knownOK && !ref.Relative {
 			if lbl, err := label.Parse(known); err == nil {
-				add(lbl)
+				replaces := func(dep label.Label) bool { return (dep.Repo != "" || foreign(dep)) && replacesLibrary(dep, lbl) }
+				if !keepWritten(replaces) && !slices.ContainsFunc(canonicalLabels(from, spec.Implicit), replaces) {
+					add(lbl)
+				}
 				continue
 			}
 		}
@@ -1746,6 +1749,21 @@ func (spec ResolveSpec) unreadDeps(r *rule.Rule, from label.Label, foreign, need
 	written := maps.Clone(dependedIn(r, spec.Attr))
 	maps.DeleteFunc(written, func(dep label.Label, _ string) bool { return needed(dep) || dep.Repo == "" && !foreign(dep) })
 	return slices.Collect(maps.Values(written))
+}
+
+// Why: one build may link a library only once, and a name such as gtest_main, fmt_header_only or zlib_static is that library in another form.
+func replacesLibrary(dep, library label.Label) bool {
+	rest, ok := strings.CutPrefix(dep.Name, library.Name)
+	return ok && (rest == "" || strings.ContainsAny(rest[:1], "_-"))
+}
+
+func DependsOn(r *rule.Rule, attr string, matches func(label.Label) bool) bool {
+	for dep := range dependedIn(r, attr) {
+		if matches(dep) {
+			return true
+		}
+	}
+	return false
 }
 
 func dependedLabels(r *rule.Rule, attr string, from label.Label) []label.Label {

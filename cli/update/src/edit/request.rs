@@ -11,14 +11,13 @@ use crate::pins;
 use crate::pins::{DigestSources, Rewritten};
 use dx_adopt::lock_hubs;
 use dx_ecosystems::UpdateSet;
-use dx_manifest::{CargoToml, Format, GoMod, PackageJson, Pyproject};
+use dx_manifest::{CargoToml, ComposerJson, Format, GoMod, PackageJson, Pyproject};
 use format::plan_requirement;
 use opam::plan_opam;
 use plans::{
-    is_target_shape, plan_bazelversion, plan_cabal, plan_composer_json, plan_cpanfile,
-    plan_gemfile, plan_github_workflow, plan_julia_project, plan_maven_module_bazel, plan_mix_exs,
-    plan_module_bazel, plan_oci_pull, plan_package_swift, plan_paket_dependencies, plan_pubspec,
-    validate_package,
+    is_target_shape, plan_bazelversion, plan_cabal, plan_github_workflow, plan_julia_project,
+    plan_maven_module_bazel, plan_module_bazel, plan_oci_pull, plan_paket_dependencies,
+    plan_pubspec, validate_package,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -444,12 +443,17 @@ impl UpdateRequest {
                 .ok_or_else(|| EditError::PinsUnresolved {
                     package: self.package.clone(),
                 }),
-            UpdateSet::Cargo | UpdateSet::Npm | UpdateSet::Go => {
-                Err(EditError::UnsupportedManifest {
-                    manifest: manifest.to_owned(),
-                    reason: "dx has no editor for it".to_owned(),
-                })
-            }
+            UpdateSet::Cargo
+            | UpdateSet::Composer
+            | UpdateSet::Cpan
+            | UpdateSet::Go
+            | UpdateSet::Hex
+            | UpdateSet::Npm
+            | UpdateSet::Ruby
+            | UpdateSet::SwiftPm => Err(EditError::UnsupportedManifest {
+                manifest: manifest.to_owned(),
+                reason: "dx has no editor for it".to_owned(),
+            }),
             UpdateSet::Maven => plan_maven_module_bazel(
                 manifest,
                 content,
@@ -462,18 +466,9 @@ impl UpdateRequest {
             UpdateSet::NuGet => {
                 plan_paket_dependencies(manifest, content, &self.package, &self.version)
             }
-            UpdateSet::Ruby => plan_gemfile(manifest, content, &self.package, &self.version),
-            UpdateSet::Cpan => plan_cpanfile(manifest, content, &self.package, &self.version),
             UpdateSet::Pub => plan_pubspec(manifest, content, &self.package, &self.version),
             UpdateSet::Cabal => plan_cabal(manifest, content, &self.package, &self.version),
-            UpdateSet::Hex => plan_mix_exs(manifest, content, &self.package, &self.version),
             UpdateSet::Julia => plan_julia_project(manifest, content, &self.package, &self.version),
-            UpdateSet::Composer => {
-                plan_composer_json(manifest, content, &self.package, &self.version)
-            }
-            UpdateSet::SwiftPm => {
-                plan_package_swift(manifest, content, &self.package, &self.version)
-            }
             UpdateSet::Opam => plan_opam(manifest, content, &self.package, &self.version),
             UpdateSet::GithubActions => plan_github_workflow(
                 content,
@@ -598,23 +593,22 @@ fn format_of(set: UpdateSet, configured: Option<&ConfiguredSet>) -> Option<&'sta
     }
     match set {
         UpdateSet::Cargo => Some(&CargoToml),
+        UpdateSet::Composer => Some(&ComposerJson),
         UpdateSet::Go => Some(&GoMod),
         UpdateSet::Npm => Some(&PackageJson),
+        UpdateSet::Cpan | UpdateSet::Hex | UpdateSet::Ruby | UpdateSet::SwiftPm => {
+            dx_code_manifests::format_of(set.name())
+        }
         UpdateSet::Bazel
         | UpdateSet::Cabal
-        | UpdateSet::Composer
         | UpdateSet::Containers
-        | UpdateSet::Cpan
         | UpdateSet::GithubActions
-        | UpdateSet::Hex
         | UpdateSet::Julia
         | UpdateSet::Maven
         | UpdateSet::NuGet
         | UpdateSet::Opam
         | UpdateSet::Pins
-        | UpdateSet::Pub
-        | UpdateSet::Ruby
-        | UpdateSet::SwiftPm => None,
+        | UpdateSet::Pub => None,
     }
 }
 

@@ -324,7 +324,7 @@ const MIX_EXS: &str = r#"defmodule App.MixProject do
       {:plug, "~> 1.14 or ~> 1.15"},
       {:phoenix, github: "phoenixframework/phoenix"},
       {:mox, "1.0.0", only: :test},
-      {:mox, "1.1.0", only: :dev}
+      {:mox, "~> 1.1", only: :dev}
     ]
   end
 end

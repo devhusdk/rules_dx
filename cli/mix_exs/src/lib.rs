@@ -1,5 +1,5 @@
 use core::ops::Range;
-use dx_manifest::{Dependency, Error, Format, Manifest, New};
+use dx_manifest::{Dependency, Error, Format, Manifest, New, keep_operator};
 use dx_manifest_code::{
     Change, Editor, Item, Kind, List, Nesting, Quote, Reader, Syntax, Value, checked,
 };
@@ -418,6 +418,11 @@ impl Format for MixExs {
     #[inline]
     fn requirement(&self, version: &str) -> String {
         format!("~> {version}")
+    }
+
+    #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        keep_operator(requirement, version)
     }
 
     #[inline]

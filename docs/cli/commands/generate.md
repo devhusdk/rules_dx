@@ -396,6 +396,8 @@ For `csharp`, name the full namespace, such as `Newtonsoft.Json`.
 
 For `javascript`, `typescript`, `vue`, `svelte`, `astro` and `mdx`, a bare import also resolves through `compilerOptions.paths` and `baseUrl` in the nearest `tsconfig.json` or `jsconfig.json`. An alias to an existing file that is not a module, such as `@/logo.svg` or `@/main.css`, needs no library. An alias to a file that does not exist fails.
 
+A `.ts` file can import a `.js` file of the workspace by a relative path or an alias, and a `.js` file can import a `.ts` file. When both languages have a file for the import, dx takes the one in the language of the file that imports it.
+
 A `.vue`, `.svelte`, `.astro` or `.mdx` file can import a component of any of these four languages with its extension, and any JavaScript or TypeScript module.
 
 A config that `extends` names must exist, unless Git ignores its path because a tool generates it. While `.svelte-kit/tsconfig.json` is not generated yet, `$lib` means `src/lib`, the default of SvelteKit. When another alias comes from a config that is not generated yet, the error names the config to generate.

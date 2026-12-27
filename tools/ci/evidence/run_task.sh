@@ -9,6 +9,7 @@ other_temp="${RUNNER_TEMP}/other-temp"
 mkdir -p "${evidence}" "${bep}"
 if [[ ${RUNNER_OS-} == macOS ]]; then
   sample() {
+    set +o pipefail
     date -u
     sysctl -n vm.loadavg
     top -l 2 -s 5 -n 25 -o cpu -stats pid,command,cpu,th,state,mem | awk '/^Processes:/ { block++ } block == 2'

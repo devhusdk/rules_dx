@@ -5,6 +5,10 @@ load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(default_testonly = True)
 
+# gazelle:exclude Greeting
+# gazelle:exclude configure
+# gazelle:resolve haskell Greeting.Setup :greeting
+
 dx_hello_output_test(
     name = "output_test",
     binary = ":Tools/Hello",

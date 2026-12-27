@@ -3,8 +3,8 @@
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy_tree")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
 load("//erlang/private:app.bzl", "app_file")
-load("//erlang/private:erl_libs.bzl", "app_providers", "erl_libs_root_path", "erl_libs_roots")
-load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
+load("//erlang/private:erl_libs.bzl", "app_providers", "compile_erl_libs", "erl_libs_root_path")
+load("//erlang/private:providers.bzl", "ErlangAppInfo")
 
 visibility(["//elixir/private/tools", "//erlang/private/quality"])
 
@@ -19,6 +19,11 @@ _DRIVER_ATTR = attr.label(
     doc = "Runs the Elixir driver script.",
 )
 
+ElixirCompileInfo = provider(
+    doc = "What the compile of one elixir_bytecode target reads next to its sources.",
+    fields = {"erl_libs": "The ERL_LIBS roots of the app itself and its deps, as compile_erl_libs returns them."},
+)
+
 def elixirc_arguments(args, erl_libs, opts, srcs):
     """Adds the arguments both commands of the Elixir driver that run elixirc end with."""
     args.add_all(erl_libs.roots, map_each = erl_libs_root_path, before_each = "--erl-libs")
@@ -28,11 +33,11 @@ def elixirc_arguments(args, erl_libs, opts, srcs):
 
 def _elixir_bytecode_impl(ctx):
     out = ctx.actions.declare_directory(ctx.attr.dest)
-    erl_libs = erl_libs_roots(flat_deps(ctx.attr.deps))
+    erl_libs = compile_erl_libs(ctx, ctx.file.app_file, ctx.files.priv, ctx.attr.deps)
     args = ctx.actions.args()
     args.add("compile")
     args.add_all([out], expand_directories = False)
-    args.add(ctx.file.app_file)
+    args.add(erl_libs.app_file)
     args.add("true" if "--warnings-as-errors" in ctx.attr.elixirc_opts else "false")
     elixirc_arguments(args, erl_libs, ctx.attr.elixirc_opts, ctx.files.srcs)
     ctx.actions.run(
@@ -40,11 +45,11 @@ def _elixir_bytecode_impl(ctx):
         progress_message = "Compiling %{label} with elixirc",
         executable = ctx.attr._driver[DefaultInfo].files_to_run,
         arguments = [args],
-        inputs = depset(ctx.files.srcs + ctx.files.data + [ctx.file.app_file], transitive = [erl_libs.files]),
+        inputs = depset(ctx.files.srcs + ctx.files.data, transitive = [erl_libs.files]),
         outputs = [out],
         execution_requirements = {"supports-path-mapping": ""},
     )
-    return [DefaultInfo(files = depset([out]))]
+    return [DefaultInfo(files = depset([out])), ElixirCompileInfo(erl_libs = erl_libs)]
 
 elixir_bytecode = rule(
     implementation = _elixir_bytecode_impl,
@@ -55,6 +60,7 @@ elixir_bytecode = rule(
         "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications the sources need at compile time."),
         "dest": attr.string(mandatory = True, doc = "The output directory below the package."),
         "elixirc_opts": attr.string_list(doc = "elixirc options."),
+        "priv": attr.label_list(allow_files = True, doc = "Files of the priv directory, which the sources can read at compile time."),
         "srcs": attr.label_list(allow_files = [".ex"], doc = "Elixir sources."),
         "_driver": _DRIVER_ATTR,
     },
@@ -120,6 +126,7 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         app_file = ":" + name + "_app_file",
         dest = name + "/ebin",
         elixirc_opts = elixirc_opts,
+        priv = priv,
         deps = deps,
         **common,
     )

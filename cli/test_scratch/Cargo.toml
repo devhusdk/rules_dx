@@ -11,5 +11,5 @@ path = "src/lib.rs"
 [dependencies]
 tempfile = "3"
 
-[target.'cfg(unix)'.dependencies]
+[target."cfg(unix)".dependencies]
 rustix = { version = "1", features = ["process", "thread"] }

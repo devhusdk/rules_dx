@@ -410,8 +410,8 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
     }
     assert_eq!(
         harness.seen_env.borrow().len(),
-        1,
-        "sorted apply must launch Bazel exactly once, no rerun"
+        2,
+        "one build finds the fixes and one proves that the fixed files build"
     );
 }
 
@@ -440,8 +440,8 @@ fn apply_depends_on_bytes_not_git_status() {
         );
         assert_eq!(
             harness.seen_env.borrow().len(),
-            1,
-            "{status}: apply must launch Bazel exactly once, no rerun"
+            2,
+            "{status}: one build finds the fix and one proves that the fixed file builds"
         );
         assert_eq!(
             fs::read(harness.workspace.join(".git/HEAD")).expect("git head"),
@@ -551,8 +551,8 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
     );
     assert_eq!(
         harness.seen_env.borrow().len(),
-        1,
-        "invalid sibling must launch Bazel exactly once, no rerun"
+        2,
+        "one build finds the fixes and one proves that the fixed file builds"
     );
 }
 

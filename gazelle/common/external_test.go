@@ -299,6 +299,40 @@ func TestExternalElsewhereNamesTheDirective(t *testing.T) {
 	}
 }
 
+func TestExternalMavenSharedPackages(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "maven_install.json", `{
+  "packages": {
+    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.shared"], "a:right": ["org.shared"], "a:alone": ["org.alone"]
+  },
+  "split_package_classes": {
+    "a:direct": {"org.shared": ["Twice"]},
+    "a:other": {"org.shared": ["Once", "Twice", "topLevel"]},
+    "a:left": {"org.shared": ["Both"]},
+    "a:right": {"org.shared": ["Both"]}
+  }
+}`)
+	dotFile(t, root, "gradle/libs.versions.toml", "[libraries]\ndirect = \"a:direct:1\"\nleft = \"a:left:1\"\nright = \"a:right:1\"\n")
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	const listed = "@maven//:a_direct,@maven//:a_left,@maven//:a_right"
+	for _, tc := range []struct{ imp, want string }{
+		{"org.shared.Once", "@maven//:a_other"},
+		{"org.shared.Once.Inner", "@maven//:a_other"},
+		{"org.shared.topLevel", "@maven//:a_other"},
+		{"org.shared.Twice", "@maven//:a_direct"},
+		{"org.shared.Both", "@maven//:a_left,@maven//:a_right"},
+		{"org.shared.Unlisted", listed},
+		{"org.shared.*", listed},
+		{"org.alone.Any", "@maven//:a_alone"},
+	} {
+		if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
+			t.Errorf("%s: labels = %q, want %q", tc.imp, labelStrings(got), tc.want)
+		}
+	}
+}
+
 func TestCatalogSettlesSharedPackages(t *testing.T) {
 	for _, tc := range []struct{ name, catalog, want, unread string }{
 		{"table module", "[libraries]\none = { module = \"com.split:one\", version = \"1\" }\n", "@maven//:com_split_one", ""},

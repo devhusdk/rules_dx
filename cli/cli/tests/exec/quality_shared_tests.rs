@@ -288,3 +288,67 @@ fn observer_on_a_stale_original_still_conflicts() {
         );
     }
 }
+
+fn two_fixed_files(name: &str) -> Harness {
+    let mut harness = Harness::new(name);
+    for (path, label) in [("src/a.py", "//test:one"), ("src/b.py", "//test:two")] {
+        harness.write_source(path, "x = 1\n");
+        let result = Harness::result_full(
+            vec![Harness::diagnostic_with(
+                proto::Severity::Warning as i32,
+                "ruff",
+                path,
+                "unused",
+                true,
+            )],
+            vec![],
+            vec![Harness::replacement_at(
+                path,
+                digest(b"x = 1\n").to_vec(),
+                edit(b"y"),
+            )],
+            vec![FileSnapshot {
+                path: path.to_owned(),
+                digest: digest(b"y = 1\n").to_vec(),
+            }],
+        );
+        drop(harness.results.insert(label.to_owned(), result));
+    }
+    harness
+}
+
+#[test]
+fn lint_fixes_stay_only_when_the_build_still_passes() {
+    for (command, codes, text, builds) in [
+        ("lint", vec![0i32, 0i32], "y = 1\n", 2usize),
+        ("lint", vec![0i32, 1i32], "x = 1\n", 2),
+        ("format", vec![0i32, 1i32], "y = 1\n", 1),
+    ] {
+        let mut harness = two_fixed_files("lint-build");
+        harness.launch_codes = codes;
+        let (code, out, err) = harness.run(&[command, "--apply", "--output=json"]);
+        let kept = text == "y = 1\n";
+        assert_eq!(code, i32::from(!kept), "{out}{err}");
+        assert_eq!(harness.build_argv.borrow().len(), builds);
+        let events = json_events(&out);
+        let changes = events_of_kind(&events, "change");
+        assert_eq!(changes.len(), 2, "{out}");
+        for path in ["src/a.py", "src/b.py"] {
+            let written = fs::read_to_string(harness.workspace.join(path)).expect("source");
+            assert_eq!(written, text, "{command} {path}");
+        }
+        for change in changes {
+            let effect = if kept { "applied" } else { "refused" };
+            assert_eq!(change["effect"], serde_json::json!(effect));
+            if !kept {
+                assert_eq!(change["reason"], serde_json::json!("breaks_build"));
+            }
+        }
+        let errors = events_of_kind(&events, "error");
+        assert_eq!(errors.len(), usize::from(!kept), "{out}");
+        if !kept {
+            assert_eq!(errors[0]["code"], serde_json::json!("verification_failed"));
+            assert_eq!(events_of_kind(&events, "diagnostic").len(), 2, "{out}");
+        }
+    }
+}

@@ -795,7 +795,7 @@ error_codes! {
     VerificationFailed = "verification_failed" {
         cause: Operational,
         summary: "A phase still fails after dx applied its changes.",
-        explanation: "With `--apply`, dx changes the files and then runs each phase again to check them. What it could not fix is listed above.",
+        explanation: "With `--apply`, dx changes the files and then runs each phase again to check them. What it could not fix is listed above. When a target no longer builds with the lint fixes, dx puts the files back.",
         next: "fix the findings above by hand and run the command again.",
     }
     WatchFailed = "watch_failed" {

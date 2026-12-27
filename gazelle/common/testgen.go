@@ -45,7 +45,7 @@ func isTestKind(t *TestSpec, kind string) bool {
 }
 
 func isLocalTestSrc(src string) bool {
-	return src != "" && !strings.ContainsAny(src, "/:\\@")
+	return src != "" && !strings.HasPrefix(src, "/") && !strings.ContainsAny(src, ":\\@")
 }
 
 func (t *TestSpec) generatedTest(r *rule.Rule) bool {

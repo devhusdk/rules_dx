@@ -1159,14 +1159,6 @@ dx.settings(
 dx.tools(language = "api_spec")
 dx.tools(language = "jupyter")
 dx.tools(language = "oci_image")
-dx.tools(
-    format = ["taplo"],
-    language = "toml",
-    lint = [
-        "taplo",
-        "typos",
-    ],
-)
 dx.tools(language = "xml")
 use_repo(dx, "dx_workspace")
 
@@ -1682,6 +1674,7 @@ dx_pins.archive(
         "//patches/rules_zig:wasm32_single_threaded.patch",
         "//patches/rules_zig:cache_in_execution_root.patch",
         "//patches/rules_zig:cc_toolchain_when_needed.patch",
+        "//patches/rules_zig:module_as_test_root.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",

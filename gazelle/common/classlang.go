@@ -2,6 +2,7 @@ package common
 
 import (
 	"cmp"
+	"path"
 	"path/filepath"
 	"slices"
 
@@ -45,8 +46,12 @@ type ClassLangSpec struct {
 func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
 	isTest := func(name string) bool { return IsTestSource(name, s.Exts, s.TestSuffixes) }
-	helpers := testHelpers{parse: s.Parse, read: make(map[string]ParsedSource)}
-	identity := func(name string) string { return ClassIdentity(name, s.Exts) }
+	parse := s.Parse
+	if s.Projects != nil && s.Projects.circles != nil {
+		parse = s.Projects.circles.take
+	}
+	helpers := testHelpers{parse: parse, read: make(map[string]ParsedSource)}
+	identity := func(name string) string { return ClassIdentity(path.Base(name), s.Exts) }
 	var parsed map[string]ParsedSource
 	if s.PackageIDs {
 		parsed = make(map[string]ParsedSource)
@@ -97,9 +102,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		SourceSets:     s.SourceSets,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			mixed := s.MixedPackages
 			if s.Projects != nil {
-				var ok bool
-				if args, ok = s.Projects.join(args, kinds, s.LanguageName, rep); !ok {
+				joined, together, ok := s.Projects.join(args, kinds, s.LanguageName, rep)
+				if args, mixed = joined, mixed || together; !ok {
 					return language.GenerateResult{}
 				}
 			}
@@ -117,7 +123,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 			}
 			dir := SingleDirSpec{
-				MixedPackages: s.MixedPackages,
+				MixedPackages: mixed,
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
 				IsSource:      func(name string) bool { return isSource(name) && (!isTest(name) || helpers.in(name)) },

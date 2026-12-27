@@ -1,8 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//dx_deploy_tools:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "html_library", "json_library", "starlark_library", "toml_library")
+load("@rules_dx//core:defs.bzl", "html_library", "json_library", "markdown_library", "starlark_library", "toml_library", "yaml_library")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
@@ -1125,15 +1124,9 @@ genrule(
     tools = ["@bazel_tools//tools/zip:zipper"],
 )
 
-genrule(
-    name = "pypi_demo_sdist",
-    outs = ["pypi_demo-0.0.0.tar.gz"],
-    cmd = "printf 'pypi-demo-sdist-bytes-v1' > $@",
-)
-
 pypi_deploy(
     name = "pypi_demo",
-    sdist = ":pypi_demo_sdist",
+    sdist = "testdata/pypi/pypi_demo-0.0.0.tar.gz",
     size_budget = "25MB",
     wheel = ":pypi_demo_wheel",
 )
@@ -1167,21 +1160,9 @@ copy_file(
     out = "Dx_Pypi.Probe-1.0-py3-none-any.whl",
 )
 
-genrule(
-    name = "pypi_probe_sdist",
-    outs = ["dx_pypi_probe-1.0.tar.gz"],
-    cmd = "printf 'pypi-probe-sdist-bytes-v1' > $@",
-)
-
-genrule(
-    name = "pypi_probe_other_sdist",
-    outs = ["dx_other-1.0.tar.gz"],
-    cmd = "printf 'pypi-probe-other-sdist-bytes-v1' > $@",
-)
-
 pypi_deploy(
     name = "dx_pypi_probe",
-    sdist = ":pypi_probe_sdist",
+    sdist = "testdata/pypi/dx_pypi_probe-1.0.tar.gz",
     wheel = ":pypi_probe_wheel",
 )
 
@@ -1192,7 +1173,7 @@ pypi_deploy(
 
 pypi_deploy(
     name = "pypi_probe_mismatch",
-    sdist = ":pypi_probe_other_sdist",
+    sdist = "testdata/pypi/dx_other-1.0.tar.gz",
     wheel = ":pypi_probe_wheel",
 )
 
@@ -1558,23 +1539,11 @@ crates_deploy(
 
 api_compat_unit_tests(name = "api_compat_unit")
 
-genrule(
-    name = "pub_demo_pubspec",
-    outs = ["pub_demo_package/pubspec.yaml"],
-    cmd = "printf 'name: pub_demo\\nversion: 0.0.0\\n' > $@",
-)
-
-genrule(
-    name = "pub_demo_changelog",
-    outs = ["pub_demo_package/CHANGELOG.md"],
-    cmd = "printf '## 0.0.0\\n\\n- Placeholder.\\n' > $@",
-)
-
 filegroup(
     name = "pub_demo_package",
     srcs = [
-        ":pub_demo_changelog",
-        ":pub_demo_pubspec",
+        "testdata/pub/CHANGELOG.md",
+        "testdata/pub/pubspec.yaml",
     ],
 )
 
@@ -1639,14 +1608,8 @@ npm_deploy(
 )
 
 genrule(
-    name = "nuget_demo_nuspec",
-    outs = ["nuget_demo_nuspec/nuget_demo.nuspec"],
-    cmd = "printf '<?xml version=\\\"1.0\\\"?><package><metadata><id>nuget_demo</id><version>0.0.0</version></metadata></package>' > $@",
-)
-
-genrule(
     name = "nuget_demo_nupkg",
-    srcs = [":nuget_demo_nuspec"],
+    srcs = ["testdata/nuget/nuget_demo.nuspec"],
     outs = ["nuget_demo.0.0.0.nupkg"],
     cmd = "$(execpath @bazel_tools//tools/zip:zipper) c $@ nuget_demo.nuspec=$<",
     tools = ["@bazel_tools//tools/zip:zipper"],
@@ -1667,16 +1630,9 @@ nuget_deploy(
     package = "nuget_demo",
 )
 
-write_file(
-    name = "cpan_demo_meta",
-    out = "cpan_demo/META.json",
-    content = ["{}"],
-    newline = "unix",
-)
-
 pkg_tar(
     name = "cpan_demo_dist",
-    srcs = [":cpan_demo_meta"],
+    srcs = ["testdata/cpan/META.json"],
     out = "Cpan-Demo-0.01.tar.gz",
     extension = "tar.gz",
     mode = "0644",
@@ -1691,35 +1647,18 @@ cpan_deploy(
 
 cpan_unit_tests(name = "cpan_unit")
 
-genrule(
-    name = "conan_demo_recipe",
-    outs = ["conanfile.py"],
-    cmd = "printf 'from conan import ConanFile\\n\\nclass Demo(ConanFile):\\n    name = \"conan_demo\"\\n    version = \"0.0.0\"\\n' > $@",
-)
-
 conan_deploy(
     name = "conan_demo",
-    recipe = ":conan_demo_recipe",
+    recipe = "testdata/conan/conanfile.py",
     remote = "center2",
     remote_url = "https://center2.conan.io",
 )
 
 conan_unit_tests(name = "conan_unit")
 
-write_file(
-    name = "hackage_demo_cabal",
-    out = "hackage_demo/hackage-demo.cabal",
-    content = [
-        "name: hackage-demo",
-        "version: 0.0.0",
-        "",
-    ],
-    newline = "unix",
-)
-
 pkg_tar(
     name = "hackage_demo_sdist",
-    srcs = [":hackage_demo_cabal"],
+    srcs = ["testdata/hackage/hackage-demo.cabal"],
     out = "hackage-demo-0.0.0.tar.gz",
     extension = "tar.gz",
     mode = "0644",
@@ -1739,44 +1678,26 @@ hackage_deploy(
     sdist = ":hackage_demo_sdist",
 )
 
-genrule(
-    name = "opam_demo_file",
-    outs = ["opam_demo/opam"],
-    cmd = "printf 'opam-version: \"2.0\"\\nname: \"opam-demo\"\\nversion: \"1.0.0\"\\nsynopsis: \"Demo\"\\nmaintainer: \"demo@example.com\"\\nauthors: \"demo\"\\nhomepage: \"https://example.com\"\\nbug-reports: \"https://example.com/issues\"\\nlicense: \"MIT\"\\n' > $@",
-)
-
 opam_deploy(
     name = "opam-demo",
-    opam_file = ":opam_demo_file",
+    opam_file = "testdata/opam/opam",
     version = "1.0.0",
 )
 
 opam_unit_tests(name = "opam_unit")
 
-genrule(
-    name = "packagist_demo_dir",
-    outs = ["packagist_demo/composer.json"],
-    cmd = "printf '{\"name\": \"acme/demo\"}\\n' > $@",
-)
-
 packagist_deploy(
     name = "packagist-demo",
-    composer_json = ":packagist_demo_dir",
+    composer_json = "testdata/packagist/composer.json",
     package = "acme/demo",
     repository_url = "https://github.com/acme/demo",
 )
 
 packagist_unit_tests(name = "packagist_unit")
 
-genrule(
-    name = "luarocks_demo_rockspec",
-    outs = ["luarocks_demo-0.0.0-1.rockspec"],
-    cmd = "printf 'package = \"luarocks_demo\"\\nversion = \"0.0.0-1\"\\n' > $@",
-)
-
 luarocks_deploy(
     name = "luarocks_demo",
-    rockspec = ":luarocks_demo_rockspec",
+    rockspec = "testdata/luarocks/luarocks_demo-0.0.0-1.rockspec",
 )
 
 luarocks_unit_tests(name = "luarocks_unit")
@@ -1784,7 +1705,7 @@ luarocks_unit_tests(name = "luarocks_unit")
 luarocks_deploy(
     name = "luarocks+alias",
     package = "luarocks_demo",
-    rockspec = ":luarocks_demo_rockspec",
+    rockspec = "testdata/luarocks/luarocks_demo-0.0.0-1.rockspec",
 )
 
 dx_go_binary_file(name = "go_binary")
@@ -1804,16 +1725,10 @@ java_library(
     srcs = ["testdata/maven/com/example/maven_demo/Demo.java"],
 )
 
-genrule(
-    name = "maven_demo_readme",
-    outs = ["maven_demo_readme/README.txt"],
-    cmd = "echo 'placeholder' > $@",
-)
-
 [
     genrule(
         name = "maven_demo_" + kind + "_jar",
-        srcs = [":maven_demo_readme"],
+        srcs = ["testdata/maven/README.txt"],
         outs = ["maven_demo-" + kind + ".jar"],
         cmd = "$(execpath @bazel_tools//tools/zip:zipper) c $@ README.txt=$<",
         tools = ["@bazel_tools//tools/zip:zipper"],
@@ -1846,27 +1761,18 @@ maven_deploy(
 maven_unit_tests(name = "maven_unit")
 
 genrule(
-    name = "oci_demo_files",
-    outs = [
-        "oci_demo_root/hello.txt",
-        "oci_demo_root/demo.conf",
-    ],
-    cmd = "printf 'hello from the oci demo\\n' > $(execpath oci_demo_root/hello.txt) && printf 'demo=1\\n' > $(execpath oci_demo_root/demo.conf)",
-)
-
-genrule(
     name = "oci_demo_app_layer",
-    srcs = ["oci_demo_root/hello.txt"],
+    srcs = ["testdata/oci/hello.txt"],
     outs = ["oci_demo_app_layer.tar.gz"],
-    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ app/hello.txt=$(execpath oci_demo_root/hello.txt)",
+    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ app/hello.txt=$(execpath testdata/oci/hello.txt)",
     tools = ["@dx_prebuilt//dx:archiver"],
 )
 
 genrule(
     name = "oci_demo_etc_layer",
-    srcs = ["oci_demo_root/demo.conf"],
+    srcs = ["testdata/oci/demo.conf"],
     outs = ["oci_demo_etc_layer.tar.gz"],
-    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ etc/demo.conf=$(execpath oci_demo_root/demo.conf)",
+    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ etc/demo.conf=$(execpath testdata/oci/demo.conf)",
     tools = ["@dx_prebuilt//dx:archiver"],
 )
 
@@ -1976,7 +1882,7 @@ standard_attrs_unit_tests(
     subject = subject,
 ) for subject, artifacts in {
     "cloudflare_demo": ["//deploy/private:cloudflare_demo_site"],
-    "conan_demo": ["//deploy/private:conan_demo_recipe"],
+    "conan_demo": ["//deploy/private:testdata/conan/conanfile.py"],
     "cpan-demo": ["//deploy/private:cpan_demo_dist"],
     "crates_demo": ["//deploy/private:crates_demo_crate"],
     "github_demo": [
@@ -1987,8 +1893,8 @@ standard_attrs_unit_tests(
     "hackage_alias": ["//deploy/private:hackage_demo_sdist"],
     "hex_demo": ["//deploy/tests/fixtures/hex_package:hex_package"],
     "homebrew_demo": [],
-    "luarocks+alias": ["//deploy/private:luarocks_demo_rockspec"],
-    "luarocks_demo": ["//deploy/private:luarocks_demo_rockspec"],
+    "luarocks+alias": ["//deploy/private:testdata/luarocks/luarocks_demo-0.0.0-1.rockspec"],
+    "luarocks_demo": ["//deploy/private:testdata/luarocks/luarocks_demo-0.0.0-1.rockspec"],
     "maven_demo": [
         "//deploy/private:maven_demo_lib",
         "//deploy/private:testdata/maven/maven_demo-0.0.0.pom",
@@ -2006,13 +1912,13 @@ standard_attrs_unit_tests(
     "oci_demo": ["//deploy/private:oci_demo_tar"],
     "oci_demo_layout": ["//deploy/private:oci_demo_layout_dir"],
     "octopus_demo": ["//deploy/private:octopus_demo_package"],
-    "opam-demo": ["//deploy/private:opam_demo_file"],
-    "packagist-demo": ["//deploy/private:packagist_demo_dir"],
+    "opam-demo": ["//deploy/private:testdata/opam/opam"],
+    "packagist-demo": ["//deploy/private:testdata/packagist/composer.json"],
     "pub-demo-alias": ["//deploy/private:pub_demo_package"],
     "pub_demo": ["//deploy/private:pub_demo_package"],
     "pypi_demo": [
         "//deploy/private:pypi_demo_wheel",
-        "//deploy/private:pypi_demo_sdist",
+        "//deploy/private:testdata/pypi/pypi_demo-0.0.0.tar.gz",
     ],
     "rubygems_demo": ["//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem"],
 }.items()]
@@ -2079,6 +1985,8 @@ json_library(
     name = "json_files",
     srcs = [
         "npm_demo/package.json",
+        "testdata/cpan/META.json",
+        "testdata/packagist/composer.json",
         "testdata/pub/apitool_report.json",
     ],
 )
@@ -2196,4 +2104,14 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["testdata/pub/CHANGELOG.md"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["testdata/pub/pubspec.yaml"],
 )

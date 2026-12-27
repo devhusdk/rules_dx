@@ -97,6 +97,43 @@ func TestSubcommandLintsOnceForEveryReport(t *testing.T) {
 	}
 }
 
+func TestLintsForTheVersionOfTheModule(t *testing.T) {
+	dir := t.TempDir()
+	src, config := filepath.Join(dir, "a.go"), filepath.Join(dir, "govet.json")
+	if err := os.WriteFile(src, []byte("package p\n\nfunc F(v interface{}) interface{} { return v }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte(`{"any": {}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args := os.Args
+	t.Cleanup(func() { os.Args = args })
+	for version, want := range map[string]int{"go1.15": 0, "go1.18": 2} {
+		raw, err := json.Marshal(unit.Config{ImportPath: "example.com/p", GoFiles: []string{src}, GOOS: "linux", GOARCH: "amd64", GoVersion: "go1.26", LintGoVersion: version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, out := filepath.Join(dir, version+".json"), filepath.Join(dir, version+".report.json")
+		if err = os.WriteFile(cfg, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"/x/dx_go", "dx_golint", "-govet", out, "-govet-config", config, cfg}, &stdout, &stderr); code != 0 {
+			t.Fatalf("%s: code = %d, stderr = %s", version, code, stderr.String())
+		}
+		if raw, err = os.ReadFile(out); err != nil {
+			t.Fatal(err)
+		}
+		var report map[string]map[string][]json.RawMessage
+		if err = json.Unmarshal(raw, &report); err != nil {
+			t.Fatalf("%s: report %s: %v", version, raw, err)
+		}
+		if got := len(report["example.com/p"]["any"]); got != want {
+			t.Errorf("%s: %d findings of any, want %d: %s", version, got, want, raw)
+		}
+	}
+}
+
 func TestUnknownToolListsTheTools(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := run([]string{"/x/dx_go"}, &out, &errOut); code != 2 {

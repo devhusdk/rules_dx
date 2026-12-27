@@ -36,6 +36,10 @@ that matches nothing, an empty shard or a skipped test does not.
 | Lint | `errcheck`, `govet`, `staticcheck`, `typos` |
 | Typecheck | `gotype` |
 
+`errcheck`, `govet` and `staticcheck` follow the `go` line of the nearest
+`go.mod`, so they ask for no feature that is newer than that version. Without a
+`go.mod` they follow the Go SDK.
+
 To change the tools, add a `dx.tools(language = "go", ...)` tag to `MODULE.bazel`.
 
 To run one check of one target, name both:

@@ -198,6 +198,16 @@ fn a_nested_clippy_config_is_listed_while_clippy_runs() {
 }
 
 #[test]
+fn every_go_mod_is_listed_while_a_go_linter_runs() {
+    let owned = ["a/b/go.mod", "go.mod"];
+    for (language, want) in [("python", String::new()), ("go", owned.join(","))] {
+        let dir = workspace(&owned.map(|path| (path, "")));
+        let _report = run_for(dir.path(), language, &owned);
+        assert_eq!(listed(dir.path()), want, "{language}");
+    }
+}
+
+#[test]
 fn a_nested_config_leaves_the_root_file_to_dx() {
     let dir = workspace(&[]);
     let _report = run(dir.path(), &["a/ruff.toml"]);

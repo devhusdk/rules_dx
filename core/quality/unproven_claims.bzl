@@ -31,9 +31,6 @@ UNPROVEN_CLAIMS = {
     "buildifier:lint": [
         (["starlark"], ["windows_arm64"]),
     ],
-    "clang_format:format": [
-        (["cpp"], _EVERY_PLATFORM),
-    ],
     "container_structure_test:typecheck": [
         (["oci_image"], _NOT_LINUX_X86_64),
     ],

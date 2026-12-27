@@ -70,7 +70,7 @@ timeout="${DX_TEST_TIMEOUT-}"
 flags=
 simulator=false
 simulator_runtime=
-[[ ${task} != coverage ]] || simulator=true
+[[ ${task} != test && ${task} != coverage ]] || simulator=true
 for word in ${DX_FLAGS-}; do
   [[ ${word} =~ ${flag} ]] || reject "flags holds '${word}'; only --//label=value and --config=name are accepted"
   flags="${flags:+${flags} }${word}"

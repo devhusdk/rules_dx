@@ -939,6 +939,7 @@ fn a_folder_scope_knows_the_files_its_targets_place_also_on_a_second_lookup() {
             Some(Placed {
                 complete: true,
                 files: BTreeSet::from(["other/a.py".to_owned()]),
+                ..Placed::default()
             })
         );
     }

@@ -50,6 +50,7 @@ filegroup(
     name = "unchecked",
     srcs = ["count_tests.cc"],
     tags = [
+        "issue-20864",
         "no-format",
         "no-lint",
         "no-typecheck",

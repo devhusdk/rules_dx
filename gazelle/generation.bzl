@@ -56,9 +56,7 @@ _LIBRARIES = {
 
 _SCHEMA_KINDS = ["json", "yaml"]
 
-_UNCHECKED_TAGS = ["no-format", "no-lint", "no-typecheck"]
-
-_BROKEN_TAGS = ["negative-fixture"] + _UNCHECKED_TAGS
+_UNCHECKED_TAGS = ["negative-fixture", "no-format", "no-lint", "no-typecheck"]
 
 def _suffixes(extensions):
     return {"names": [], "suffixes": ["." + extension for extension in extensions]}
@@ -96,7 +94,7 @@ def testdata_files(name, dir, broken = [], by_content = {}, schemas = []):
     if programs:
         native.filegroup(name = name + "_programs", srcs = programs, tags = _UNCHECKED_TAGS)
     if broken:
-        native.filegroup(name = name + "_broken", srcs = broken, tags = _BROKEN_TAGS)
+        native.filegroup(name = name + "_broken", srcs = broken, tags = _UNCHECKED_TAGS)
 
 def language_generation_test(name, size = "small", testdata_visibility = None, broken = [], by_content = {}, schemas = []):
     """Declares the generation_testdata filegroup with the file libraries of testdata, and the test that runs the repository's Gazelle binary on it."""

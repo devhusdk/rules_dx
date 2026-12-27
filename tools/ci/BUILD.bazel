@@ -12,6 +12,9 @@ load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS)
 
+# gazelle:exclude actionlint_fixtures/.github/actions/broken/action.yml
+# gazelle:exclude actionlint_fixtures/.github/workflows/invalid.yml
+
 exports_files(
     ["remote_cache_rc.sh"],
     visibility = ["//tools/ci/evidence:__pkg__"],
@@ -790,13 +793,5 @@ toml_library(
     srcs = [
         "Cargo.toml",
         "deny.toml",
-    ],
-)
-
-yaml_library(
-    name = "yaml_files",
-    srcs = [
-        "actionlint_fixtures/.github/actions/broken/action.yml",
-        "actionlint_fixtures/.github/workflows/invalid.yml",
     ],
 )

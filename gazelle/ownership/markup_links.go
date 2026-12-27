@@ -47,15 +47,15 @@ func rstNamedTargets(text string) []string {
 		if match == nil {
 			continue
 		}
-		target := match[2]
+		parts := []string{match[2]}
 		for _, next := range lines[i+1:] {
 			body := strings.TrimLeft(next, " \t")
 			if strings.TrimSpace(body) == "" || len(next)-len(body) <= len(match[1]) {
 				break
 			}
-			target += "\n" + body
+			parts = append(parts, body)
 		}
-		targets = append(targets, target)
+		targets = append(targets, strings.Join(parts, "\n"))
 	}
 	return targets
 }

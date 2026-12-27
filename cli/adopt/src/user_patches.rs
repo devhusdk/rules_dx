@@ -17,7 +17,6 @@ use dx_error::DxError;
 use dx_generate::{GITLAB_CI, generated_attributes};
 use dx_merge::block;
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
-use dx_user_patches::{GO_SDK_VERSION, GO_SDKS};
 pub use dx_user_patches::{MODULES, Module, Patch};
 use std::fs;
 
@@ -48,16 +47,6 @@ const OTHER_OVERRIDES: [&str; 4] = [
 const ROOT_REPO: &str = "@@//";
 
 const CONSUMER_REPO: &str = "@@rules_dx+//";
-
-const GO_MODULE: &str = "rules_go";
-
-const GO_SHADOW_PATCH: &str = "root_sdk_toolchains.patch";
-
-const GO_BINDING: &str = "dx_go_sdk";
-
-const GO_SDK_TAGS: [&str; 4] = ["download", "from_file", "host", "wrap"];
-
-const GO_SHADOW_TAG: &str = "ignore_shadowed_dependency_sdks";
 
 const LLVM_MODULE: &str = "llvm";
 
@@ -194,7 +183,6 @@ pub fn plan_over<'src>(
     let mut edits: Vec<(Range<usize>, String)> = Vec::new();
     let mut body = String::new();
     let mut patched: Vec<&Module> = Vec::new();
-    let mut go = None;
     let mut llvm = None;
     for module in modules {
         let in_graph = !module.opt_in
@@ -244,14 +232,6 @@ pub fn plan_over<'src>(
             }
         }
         patched.push(module);
-        if module.name == GO_MODULE
-            && module
-                .patches
-                .iter()
-                .any(|patch| patch.file == GO_SHADOW_PATCH)
-        {
-            go = Some(module.version);
-        }
     }
     for call in user
         .iter()
@@ -281,9 +261,6 @@ pub fn plan_over<'src>(
                 ),
             ));
         }
-    }
-    if let Some(version) = go {
-        body.push_str(&go_sdk_text(&user, &included_next, version));
     }
     if let Some(module) = llvm {
         let runtimes = llvm_runtimes_text(&user, &included_next, rules_dx, module);
@@ -682,54 +659,6 @@ fn llvm_runtimes_text(
     // the import to this file and the next `dx check` would report the file as changed.
     if other_bindings(&all, &bzl, LLVM_MODULE, LLVM_BINDING).is_empty() {
         writeln!(text, "use_repo({LLVM_BINDING}, \"{LLVM_PROJECT_REPO}\")").unwrap_or_default();
-    }
-    text
-}
-
-fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
-    let all: Vec<&Call> = user.iter().chain(included).copied().collect();
-    let (dep, repo) = dependency(&all, GO_MODULE);
-    let bzl = format!("@{repo}//go:extensions.bzl");
-    let tagged = |tag: &str| tagged(&all, &bzl, "go_sdk", GO_BINDING, tag);
-    let has_sdk = GO_SDK_TAGS.iter().any(|tag| tagged(tag));
-    let has_shadow = tagged(GO_SHADOW_TAG);
-    let mut text = String::new();
-    if dep.is_none() {
-        writeln!(
-            text,
-            "bazel_dep(name = \"{GO_MODULE}\", version = \"{version}\", dev_dependency = True)"
-        )
-        .unwrap_or_default();
-    }
-    if has_sdk && has_shadow {
-        return text;
-    }
-    if dep.is_none() {
-        text.push('\n');
-    }
-    writeln!(
-        text,
-        "{GO_BINDING} = use_extension(\"{bzl}\", \"go_sdk\", dev_dependency = True)"
-    )
-    .unwrap_or_default();
-    if !has_sdk {
-        let sdks = GO_SDKS.iter().fold(String::new(), |mut out, entry| {
-            let (platform, archive, sha) = (&entry.0, &entry.1, &entry.2);
-            writeln!(
-                out,
-                "        \"{platform}\": [\n            \"{archive}\",\n            \"{sha}\",\n        ],"
-            )
-            .unwrap_or_default();
-            out
-        });
-        writeln!(
-            text,
-            "{GO_BINDING}.download(\n    sdks = {{\n{sdks}    }},\n    version = \"{GO_SDK_VERSION}\",\n)"
-        )
-        .unwrap_or_default();
-    }
-    if !has_shadow {
-        writeln!(text, "{GO_BINDING}.{GO_SHADOW_TAG}()").unwrap_or_default();
     }
     text
 }

@@ -16,6 +16,8 @@ starlark_library(
         "cgo.bzl",
         "defs.bzl",
         "go_analysis.bzl",
+        "host_sdk.bzl",
+        "nogo.bzl",
         "source_specs.bzl",
     ],
 )

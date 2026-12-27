@@ -234,17 +234,6 @@ A version rules_dx does not pin fails and lists the pinned ones. Only the one
 `python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`
 is ignored.
 
-rules_dx registers only its own Python. To use the interpreters of `rules_python`
-instead, register them in your root `MODULE.bazel`:
-
-```starlark
-python = use_extension("@rules_python//python/extensions:python.bzl", "python")
-python.toolchain(python_version = "3.12")
-use_repo(python, "pythons_hub")
-
-register_toolchains("@pythons_hub//:all")
-```
-
 ## Packaging
 
 ### Native extensions

@@ -2,6 +2,8 @@ AWSTemplateFormatVersion: "2010-09-09"
 Resources:
   Key:
     Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       EnableKeyRotation: true
       KeyPolicy:

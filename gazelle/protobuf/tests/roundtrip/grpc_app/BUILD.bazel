@@ -1,6 +1,6 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//cc:grpc.bzl", "cc_grpc_library")
 load("@rules_dx//cc:proto.bzl", "cc_proto_library")
-load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
@@ -20,8 +20,8 @@ cc_proto_library(
 cc_grpc_library(
     name = "greeter_cc_grpc",
     testonly = True,
-    proto = ":greeter_proto",
     cc_proto = ":greeter_cc_proto",
+    proto = ":greeter_proto",
 )
 
 cc_library(

@@ -387,6 +387,12 @@ fn diff_section(paths: &[String], previous: Option<&str>, diff: &str) -> String 
     section
 }
 
+fn by_asset_name(srcs: &[PathBuf]) -> Vec<&PathBuf> {
+    let mut sorted: Vec<&PathBuf> = srcs.iter().collect();
+    sorted.sort_by_key(|&src| (src.file_name(), src));
+    sorted
+}
+
 fn github_asset_bases(srcs: &[&PathBuf]) -> io::Result<Vec<String>> {
     let mut seen: HashMap<String, &Path> = HashMap::new();
     let mut bases = Vec::new();
@@ -436,8 +442,7 @@ pub(crate) fn github_build_staging_with_notes(
     tag: &str,
     notes: Option<&str>,
 ) -> io::Result<PathBuf> {
-    let mut sorted: Vec<&PathBuf> = asset_srcs.iter().collect();
-    sorted.sort();
+    let sorted = by_asset_name(asset_srcs);
     let bases = github_asset_bases(&sorted)?;
     let staging = outdir.join(format!("{deploy_name}-release"));
     fs::create_dir_all(&staging)?;
@@ -635,8 +640,7 @@ pub(crate) fn github_main_checked(
             return 1;
         }
     };
-    let mut sorted: Vec<&PathBuf> = assets.iter().collect();
-    sorted.sort();
+    let sorted = by_asset_name(&assets);
     let bases = match github_asset_bases(&sorted) {
         Ok(bases) => bases,
         Err(error) => {
@@ -816,8 +820,7 @@ pub(crate) fn github_main_checked(
                 }
             }
         }
-        let mut sorted_path: Vec<&PathBuf> = assets_owned.iter().collect();
-        sorted_path.sort();
+        let sorted_path = by_asset_name(&assets_owned);
         let bases_inner = match github_asset_bases(&sorted_path) {
             Ok(bases_next) => bases_next,
             Err(error) => {
@@ -1036,6 +1039,17 @@ mod tests {
         assert!(staging.join("release_demo.tar.gz").is_file());
         assert!(staging.join("would-run.txt").is_file());
         assert!(github_release_command("v1", &["a".to_owned()]).contains("gh release create v1 a"));
+    }
+
+    #[test]
+    fn assets_are_ordered_by_name_whatever_directory_holds_them() {
+        let assets = ["b/a.txt", "a/b.txt", "a/a.txt"].map(PathBuf::from);
+        assert_eq!(
+            by_asset_name(&assets),
+            ["a/a.txt", "b/a.txt", "a/b.txt"]
+                .map(PathBuf::from)
+                .each_ref()
+        );
     }
 
     #[test]

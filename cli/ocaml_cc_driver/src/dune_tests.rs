@@ -228,6 +228,17 @@ fn the_resolved_compiler_tree_maps_to_its_path_below_the_root() {
 
 #[cfg(unix)]
 #[test]
+fn every_configuration_of_the_c_command_maps_to_one_output_directory() {
+    let root = Path::new("/execroot");
+    let command = "/execroot/bazel-out/k8-ST-1/bin/llvm/clang -resource-dir /execroot/bazel-out/k8-ST-1/bin/include --sysroot=/execroot/bazel-out/k8-exec/bin/sysroot -I/execroot/external/zlib";
+    assert_eq!(
+        c_prefix_flags("-ffile-prefix-map", &output_prefixes(root, command)),
+        " -ffile-prefix-map=/execroot/bazel-out/k8-ST-1/bin=/dx/root/bazel-out/bin -ffile-prefix-map=/execroot/bazel-out/k8-exec/bin=/dx/root/bazel-out/bin"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn a_scratch_below_a_linked_temp_directory_has_its_resolved_path() {
     let base = dx_test_scratch::tempdir("dx_dune_test-");
     let real = fs::canonicalize(base.path()).unwrap().join("real");

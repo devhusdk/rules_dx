@@ -1,5 +1,5 @@
 use crate::msvc;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use dx_atomic_fs::path_io::{read_file_if_exists, read_reason};
 use dx_path_core::without_verbatim;
@@ -256,6 +256,21 @@ pub(crate) fn c_prefix_flags(flag: &str, prefixes: &[(String, PathBuf)]) -> Stri
         })
 }
 
+pub(crate) fn output_prefixes(root: &Path, command: &str) -> Vec<(String, PathBuf)> {
+    let outputs = root.join("bazel-out");
+    let start = format!("{}/", outputs.display());
+    command
+        .split(&start)
+        .skip(1)
+        .filter_map(|rest| rest.split_once("/bin/"))
+        .filter(|(configuration, _)| !configuration.contains(['/', ' ']))
+        .map(|(configuration, _)| outputs.join(configuration).join("bin"))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|from| ("/dx/root/bazel-out/bin".to_owned(), from))
+        .collect()
+}
+
 pub(crate) fn mkexe_command(mkexe: &str, lib: &Path, static_dir: Option<&Path>) -> String {
     match static_dir {
         Some(dir) if cfg!(target_os = "macos") => {
@@ -319,7 +334,9 @@ fn step_env(
         path_prefix_map(&prefixes),
     );
     if let Some(cc) = env.get_mut("CONDA_OCAML_CC") {
-        cc.push_str(&c_prefix_flags("-ffile-prefix-map", &prefixes));
+        let mut c_prefixes = prefixes.clone();
+        c_prefixes.extend(output_prefixes(root, cc));
+        cc.push_str(&c_prefix_flags("-ffile-prefix-map", &c_prefixes));
     }
     set(&mut env, "HOME", &home);
     set(&mut env, "XDG_CACHE_HOME", &home.join(".cache"));

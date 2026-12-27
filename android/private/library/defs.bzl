@@ -4,7 +4,7 @@ load("@rules_android//rules:rules.bzl", "android_library")
 load("//core:cells.bzl", "unsupported")
 load(":sdk_api.bzl", "SDK_HOST_COMPATIBLE_WITH")
 
-visibility(["//android", "//android/private/packaging", "//android/tests/..."])
+visibility(["//android", "//android/private/packaging", "//android/tests/...", "//flutter/tests/fixtures/flutter_app/android"])
 
 SDK_COMPATIBLE_WITH = select({
     Label("//core/platforms:linux_arm64"): unsupported("android"),

@@ -112,6 +112,13 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
     if args.iter().any(|arg| arg == "generate-lockfile") {
         write("Cargo.lock", "# lock\n")?;
     }
+    if let [.., verb, option, dir] = args
+        && verb == "get"
+        && option == "--directory"
+    {
+        let lock = Path::new(dir).join("pubspec.lock");
+        write(&lock.to_string_lossy(), "packages: {}\n")?;
+    }
     let joined = format!(" {} ", args.join(" "));
     let uv_like = joined.contains(" uv ") || joined.contains("uv_lock") || joined.contains("/uv");
     match (joined.contains("pnpm"), uv_like) {

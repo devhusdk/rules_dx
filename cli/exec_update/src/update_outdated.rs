@@ -1982,7 +1982,7 @@ pub(crate) mod tests {
         let urls = Mutex::new(Vec::new());
         let fetch = |url: &str| -> Result<String, DxError> {
             urls.lock().expect("urls").push(url.to_ascii_lowercase());
-            Err(DxError::failure("HTTP 404"))
+            Err(DxError::failure("HTTP 503"))
         };
         let found = collect(root, &[], &[target], &Builtins::default(), false, &fetch).found;
         (urls.into_inner().expect("urls"), found)
@@ -3408,7 +3408,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::SwiftPm => Some(BrokenCase {
-                unread: &[("swiftpm.lock.json", COPY)],
+                unread: &[],
                 module: "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"deps\", lock = \"//app:swiftpm.lock.json\")\n",
                 files: &[
                     ("swiftpm.lock.json", "{\"packages\": []}"),
@@ -3419,6 +3419,7 @@ pub(crate) mod tests {
                     ),
                 ],
                 broken: &[
+                    ("swiftpm.lock.json", "{\n  \"packages\": [\n"),
                     ("Package.resolved", "{\n  \"packages\": [\n"),
                     (
                         "Package.swift",

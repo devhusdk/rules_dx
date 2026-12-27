@@ -223,7 +223,6 @@ var writtenAttrs = map[string]attrCheck{
 	"data": anyOf(ofKinds(anyValue, "elixir_app"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	}),
-	"declaration":   onlyValue(true),
 	"edition":       anyValue,
 	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
@@ -267,7 +266,6 @@ var typescriptKinds = []string{"typescript_library", "typescript_binary", "types
 
 var omittedDefaults = map[string]attrCheck{
 	"crate_features": omittedCrateFeatures,
-	"declaration":    ofKinds(writtenAttrs["declaration"], typescriptKinds...),
 	"emit_warnings":  writtenAttrs["emit_warnings"],
 	"node_modules":   ofKinds(onlyValue(RootNodeModules), "javascript_test", "typescript_test"),
 	"package_json":   ofKinds(onlyValue(RootPackageJSON), "javascript_test", "typescript_test"),

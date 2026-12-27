@@ -22,7 +22,7 @@ use dx_plan::args;
 use dx_plan::args::Invocation;
 use dx_plan::args::help;
 use dx_plan::plan;
-use dx_plan::plan::GENERATE_ENV_INTENDED;
+use dx_plan::plan::{GENERATE_ENV_INTENDED, GENERATE_ENV_MODE};
 use dx_plan::resolve::{QueryResult, QueryRunner, RepositoryOptionsQuery};
 use dx_process::{ChildStatus, Runner};
 use dx_setup::{
@@ -1214,7 +1214,16 @@ impl Runner for FakeRunner {
             .find_map(|&(key, value)| (key == GENERATE_ENV_INTENDED).then_some(value))
         {
             if let Some(witness) = self.intended.as_ref() {
-                dx_atomic_fs::write_scratch(Path::new(path), witness.as_ref())?;
+                let seen = self.seen_env.borrow();
+                let applied_before = seen.split_last().is_some_and(|(_, earlier)| {
+                    earlier.iter().any(|vars| applies_generation(vars))
+                });
+                let written = if applied_before {
+                    settled_witness(witness)
+                } else {
+                    witness.clone()
+                };
+                dx_atomic_fs::write_scratch(Path::new(path), &written)?;
             }
             if let Some(code) = self.generate_code {
                 return Ok(ChildStatus::exited(code));
@@ -1392,6 +1401,30 @@ pub fn intended_witness(mode: &str, complete: bool, files: &str, ignored: &str) 
         "diff_found"
     };
     intended_witness_with_result(mode, result, complete, files, ignored)
+}
+
+#[must_use]
+pub fn applies_generation(vars: &[(String, String)]) -> bool {
+    vars.iter()
+        .any(|pair| pair.0 == GENERATE_ENV_MODE && pair.1 == "default")
+}
+
+#[must_use]
+pub fn settled_witness(witness: &[u8]) -> Vec<u8> {
+    let Ok(mut manifest) = serde_json::from_slice::<serde_json::Value>(witness) else {
+        return witness.to_vec();
+    };
+    if manifest["mode"] == "default"
+        && manifest["files"]
+            .as_array()
+            .is_some_and(|files| !files.is_empty())
+    {
+        manifest["files"] = serde_json::json!([]);
+        if manifest["result"] == "diff_found" {
+            manifest["result"] = serde_json::json!("clean");
+        }
+    }
+    serde_json::to_vec(&manifest).expect("witness JSON")
 }
 
 #[must_use]

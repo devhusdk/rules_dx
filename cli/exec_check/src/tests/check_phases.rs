@@ -518,8 +518,14 @@ fn fix_applies_generate_mutation_after_clean_quality() {
     );
     assert_eq!(
         launched_phases(&harness),
-        ["generate", "format", "lint+typecheck", "generate"],
-        "the apply launches plus one verification launch of generate"
+        [
+            "generate",
+            "generate",
+            "format",
+            "lint+typecheck",
+            "generate"
+        ],
+        "the apply launches, where generate runs until nothing changes, plus one verification launch of generate"
     );
 }
 

@@ -25,10 +25,9 @@ OCamlDepsInfo = provider(
         "archives": "depset of prebuilt .cma or .cmxa files.",
         "afiles": "depset of the .a files of .cmxa files.",
         "ofiles": "depset of the .o files of .cmx files.",
-        "paths": "depset of include directories.",
         "cc_dsos": "depset of shared C libraries.",
     },
-    init = _defaults({key: depset() for key in ["sigs", "cli_link_deps", "archives", "afiles", "ofiles", "paths", "cc_dsos"]}),
+    init = _defaults({key: depset() for key in ["sigs", "cli_link_deps", "archives", "afiles", "ofiles", "cc_dsos"]}),
 )[0]
 
 OCamlLibraryInfo = provider(

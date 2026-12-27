@@ -1,7 +1,5 @@
 load("@rules_dx//ocaml/private:defs.bzl", "ocaml_module", "ocaml_signature")
 
-package(default_visibility = ["//visibility:public"])
-
 _OPTS = [
     "-w",
     "-a",
@@ -98,7 +96,7 @@ ocaml_signature(
 )
 
 ocaml_module(
-    name = "cmdliner",
+    name = "cmdliner_by_hand",
     src = "src/cmdliner.ml",
     opts = _OPTS,
     sig = ":cmdliner_sig",

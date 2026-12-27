@@ -243,8 +243,13 @@ func WithoutStale(args language.GenerateArgs, kinds map[string]rule.KindInfo, ow
 	if args.File == nil {
 		return args
 	}
+	goes := staleRule(args, kinds, owns)
+	return WithoutRules(args, func(r *rule.Rule) bool { return goes(r) || goesInOtherWebLanguage(args, kinds, r) })
+}
+
+func staleRule(args language.GenerateArgs, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
 	stale := staleOwned(args, kinds, owns)
-	return WithoutRules(args, func(r *rule.Rule) bool { return stale(r, false) && !survivesEmpty(r, kinds[r.Kind()]) })
+	return func(r *rule.Rule) bool { return stale(r, false) && !survivesEmpty(r, kinds[r.Kind()]) }
 }
 
 func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
@@ -510,7 +515,8 @@ func GenerateSingleFile(args language.GenerateArgs, kinds map[string]rule.KindIn
 	for _, p := range plans {
 		claimants = append(claimants, Claimant{Name: p.name, Source: p.src, Kind: spec.LibraryKind})
 	}
-	if err := CheckClaims(args.File, args.OtherGen, claimants); err != nil {
+	left := WithoutStale(args, kinds, singleFileOwns(args, nil))
+	if err := CheckClaims(left.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 		return language.GenerateResult{}
 	}

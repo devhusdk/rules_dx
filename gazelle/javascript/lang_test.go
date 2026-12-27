@@ -168,9 +168,9 @@ func TestGenerateFailures(t *testing.T) {
 		{"readError", map[string]string{}, []string{"missing.js"}, "read missing.js"},
 		{"emptyName", map[string]string{"pkg/demo/---.js": "export const x = 1;\n"}, []string{"---.js"}, "empty target name"},
 		{"collision", map[string]string{
-			"pkg/demo/a-b.js":  "export const x = 1;\n",
-			"pkg/demo/a_b.jsx": "export const y = 2;\n",
-		}, []string{"a-b.js", "a_b.jsx"}, "claimed by a-b.js, a_b.jsx"},
+			"pkg/demo/a-b.js": "export const x = 1;\n",
+			"pkg/demo/a_b.js": "export const y = 2;\n",
+		}, []string{"a-b.js", "a_b.js"}, "claimed by a-b.js, a_b.js"},
 	}
 	for _, tc := range cases {
 		root := t.TempDir()
@@ -383,7 +383,7 @@ func TestResolveAmbiguous(t *testing.T) {
 	l := newLang()
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
-	for _, entry := range [][2]string{{"x", "same.js"}, {"y", "same.jsx"}} {
+	for _, entry := range [][2]string{{"x", "same.js"}, {"y", "same.js"}} {
 		r := rule.NewRule(libraryKind, entry[0])
 		r.SetAttr("srcs", []string{entry[1]})
 		index.AddRule(config.New(), r, rule.EmptyFile(filepath.Join("one", "BUILD.bazel"), "one"))

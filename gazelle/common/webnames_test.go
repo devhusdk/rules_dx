@@ -23,7 +23,11 @@ func TestWebNames(t *testing.T) {
 		{"types beside a script", "", map[string]string{"a.js": "a", "a.d.ts": "a_ts"}},
 		{"two scripts", "", map[string]string{"a.mts": "a", "a.js": "a_js"}},
 		{"tests", "", map[string]string{"a.test.mts": "a_test", "a.test.js": "a_js_test"}},
-		{"one language", "", map[string]string{"a.js": "a", "a.mjs": "a"}},
+		{"one language", "", map[string]string{"a.js": "a", "a.mjs": "a_mjs"}},
+		{"one language, one written", library("javascript_library", "a", "srcs", "a.mjs"), map[string]string{"a.js": "a_js", "a.mjs": "a"}},
+		{"three of two languages", "", map[string]string{"a.mts": "a", "a.js": "a_js", "a.cjs": "a_cjs"}},
+		{"tests of one language", "", map[string]string{"a.test.js": "a_test", "a.test.mjs": "a_mjs_test"}},
+		{"types of one language", "", map[string]string{"a.d.ts": "a", "a.d.mts": "a_d_mts"}},
 		{"written first", library("javascript_library", "page", "srcs", "+page.js"), map[string]string{"+page.svelte": "page_svelte", "+page.js": "page"}},
 		{"written tagged", library("svelte_library", "page_svelte", "srcs", "+page.svelte"), map[string]string{"+page.svelte": "page_svelte", "+page.js": "page"}},
 		{"tagged and alone", library("javascript_library", "a_js", "srcs", "a.js"), map[string]string{"a.js": "a_js"}},
@@ -65,8 +69,8 @@ func TestWebNames(t *testing.T) {
 func TestCompiledFrom(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"qt.ts": "<?xml version=\"1.0\"?>\n"})
-	args := language.GenerateArgs{Dir: dir, Config: &config.Config{}, RegularFiles: []string{"a.ts", "b.tsx", "c.mts", "d.d.ts", "qt.ts"}}
-	want := map[string]string{"a.js": "a.ts", "a.mjs": "", "a.ts": "", "b.js": "b.tsx", "b.jsx": "", "c.mjs": "c.mts", "c.js": "", "d.js": "", "qt.js": "", "a.vue": ""}
+	args := language.GenerateArgs{Dir: dir, Config: &config.Config{}, RegularFiles: []string{"a.ts", "b.tsx", "c.mts", "d.d.ts", "e.ts", "e.tsx", "qt.ts"}}
+	want := map[string]string{"a.js": "a.ts", "a.mjs": "", "a.ts": "", "b.js": "b.tsx", "b.jsx": "", "c.mjs": "c.mts", "c.js": "", "d.js": "", "e.ts": "", "e.tsx": "e.ts", "qt.js": "", "a.vue": ""}
 	for src, from := range want {
 		if got := CompiledFrom(args, src); got != from {
 			t.Errorf("CompiledFrom(%q) = %q, want %q", src, got, from)

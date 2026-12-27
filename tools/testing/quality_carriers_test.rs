@@ -13,6 +13,8 @@ mod tests {
 
     const PREDICATES: &str = "core/quality/sources.bzl";
 
+    const DOCS: &str = "tools/docs/";
+
     const GUARD_SUBJECT: &str = "core/quality/testdata/unregistered_subject.bzl";
 
     const SOURCES_PROVIDER: &str = "QualitySourcesInfo";
@@ -237,11 +239,11 @@ mod tests {
         }
 
         fn is_helper(&self, file: &str) -> bool {
-            if file == PREDICATES || file.ends_with("_tests.bzl") {
+            if file == PREDICATES || file.starts_with(DOCS) || file.ends_with("_tests.bzl") {
                 return false;
             }
             self.files.get(file).is_some_and(|names| {
-                names.contains_key("quality_helper_admits")
+                names.contains_key("language_helper_admits")
                     || ["RECOGNIZER", "RECOGNIZERS"]
                         .iter()
                         .any(|name| matches!(names.get(name), Some(&Global::Here(_))))
@@ -569,7 +571,7 @@ mod tests {
             ),
             (
                 "x/helper.bzl",
-                "load(\"//core/quality:sources.bzl\", \"quality_helper_admits\")\n_SPECS = {\"XCompile\": 1}\nKINDS = [\"x_bytecode\"]\ndef _impl(target, ctx):\n    if XInfo not in target or ctx.rule.kind in KINDS:\n        return []\n    return [a for a in target.actions if a.mnemonic in _SPECS]\n",
+                "load(\"//core/quality:sources.bzl\", \"language_helper_admits\")\n_SPECS = {\"XCompile\": 1}\nKINDS = [\"x_bytecode\"]\ndef _impl(target, ctx):\n    if XInfo not in target or ctx.rule.kind in KINDS:\n        return []\n    return [a for a in target.actions if a.mnemonic in _SPECS]\n",
             ),
             (
                 "x/info.bzl",

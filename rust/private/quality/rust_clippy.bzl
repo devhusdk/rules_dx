@@ -9,7 +9,7 @@ load("@rules_rust//rust/private:clippy.bzl", "ClippyFlagsInfo")
 load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rustc.bzl", "get_error_format")
 load("@rules_rust//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
-load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 visibility(["//core/quality", "//rust/private", "//rust/tests"])
@@ -205,7 +205,7 @@ def _dx_clippy_aspect_impl(target, ctx):
 dx_clippy_aspect = aspect(
     implementation = _dx_clippy_aspect_impl,
     attr_aspects = _TESTED_CRATE_ATTRS + ["deps"] + _FORWARDED_ATTRS,
-    propagation_predicate = quality_helper_admits("rust"),
+    propagation_predicate = language_helper_admits("rust"),
     doc = "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics, which dx lint and the lint tests both read. Each library's Clippy also writes the .rmeta its dependents' Clippy reads, as cargo clippy does, so dx check type-checks a library once.",
     fragments = ["cpp"],
     attrs = {

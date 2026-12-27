@@ -1,7 +1,6 @@
-load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
 load("@rules_rust//rust:defs.bzl", "rust_lint_config", upstream_rust_library = "rust_library")
 load("//core:defs.bzl", "starlark_library")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_build_script", "rust_library", "rust_shared_library", "rust_static_library", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -9,7 +8,7 @@ package(
     default_visibility = VIS_TOOLS,
 )
 
-cargo_build_script(
+rust_build_script(
     name = "docs_fixture_build_script",
     srcs = ["build.rs"],
     crate_name = "build_script_build",
@@ -39,6 +38,30 @@ rust_library(
     crate_features = ["extra"],
     crate_name = "docs_fixture",
     crate_root = "src/lib_changed.rs",
+    deps = [":docs_fixture_build_script"],
+)
+
+rust_shared_library(
+    name = "docs_fixture_shared",
+    srcs = [
+        "src/lib.rs",
+        "src/shapes.rs",
+    ],
+    crate_features = ["extra"],
+    crate_name = "docs_fixture",
+    crate_root = "src/lib.rs",
+    deps = [":docs_fixture_build_script"],
+)
+
+rust_static_library(
+    name = "docs_fixture_static",
+    srcs = [
+        "src/lib.rs",
+        "src/shapes.rs",
+    ],
+    crate_features = ["extra"],
+    crate_name = "docs_fixture",
+    crate_root = "src/lib.rs",
     deps = [":docs_fixture_build_script"],
 )
 

@@ -818,6 +818,8 @@ func TestJVMCandidates(t *testing.T) {
 		{"p.*", []string{"p"}},
 		{"org.mockito.Mockito.*", []string{"org.mockito.Mockito", "org.mockito"}},
 		{"com.a.Outer.Inner.*", []string{"com.a.Outer.Inner", "com.a.Outer", "com.a"}},
+		{"munit.FunSuite", []string{"munit"}},
+		{"munit.FunSuite.*", []string{"munit.FunSuite", "munit"}},
 		{"grades.helper", nil},
 		{"Widget", nil},
 		{".*", nil},

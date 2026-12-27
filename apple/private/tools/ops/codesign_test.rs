@@ -397,3 +397,40 @@ fn identity_debug_redacts_the_password() {
         r#"Identity { p12: "ledger.p12", password: "<redacted>", sha1: "ABC123" }"#
     );
 }
+
+#[test]
+fn entitlements_that_cannot_be_read_back_stop_the_signing() {
+    let set = setup("codesign-unreadable-entitlements");
+    write(set.root.path(), "app.entitlements", "<dict/>").unwrap();
+    let fake = tools_fake(|_| {}, "");
+    let declared = set
+        .root
+        .path()
+        .join("app.entitlements")
+        .to_string_lossy()
+        .into_owned();
+    let mut all = vec![
+        "com.example.ledger",
+        set.archive.as_str(),
+        declared.as_str(),
+    ];
+    all.extend(["--identity", SHA1, "--out", &set.out]);
+    let failure = run(
+        &tools(&fake),
+        &args(&all),
+        &env(&[
+            ("TMPDIR", &set.tmp),
+            (
+                "BUILD_WORKING_DIRECTORY",
+                &set.root.path().to_string_lossy(),
+            ),
+        ]),
+    )
+    .unwrap_err();
+    assert!(
+        failure.message.starts_with("cannot read the entitlements "),
+        "{}",
+        failure.message
+    );
+    assert_eq!(signs(&fake), Vec::<Vec<String>>::new());
+}

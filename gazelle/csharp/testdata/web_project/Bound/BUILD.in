@@ -1,0 +1,8 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+
+csharp_library(
+    name = "Bound",
+    srcs = ["Bound.cs"],
+    visibility = ["//visibility:public"],
+    deps = ["@nuget//acme.swagger"],
+)

@@ -288,6 +288,17 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "renamed_repo_test",
+    srcs = ["tests/renamed_repo.rs"],
+    deps = [
+        ":dx_plan",
+        "//cli/process:dx_process",
+        "//cli/setup:dx_setup",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
 module_srcs(name = "module_srcs")
 
 starlark_library(

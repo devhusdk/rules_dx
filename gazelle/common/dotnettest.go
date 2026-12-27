@@ -67,6 +67,43 @@ func (t *TestSpec) projectSources(args language.GenerateArgs, kinds map[string]r
 	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(file string) bool { return owned[file] })
 }
 
+func (s ClassLangSpec) projectName(args language.GenerateArgs) (string, error) {
+	return dirLibraryName(args, SingleDirSpec{DirName: DirTargetName, NameSuffix: s.nameSuffix(args)})
+}
+
+func (s ClassLangSpec) projectParsed(args language.GenerateArgs, kinds map[string]rule.KindInfo, tests *TestSpec, parse func(content []byte) ParsedSource) ([]string, []ParsedSource) {
+	name, err := s.projectName(args)
+	if err != nil {
+		return nil, nil
+	}
+	files := tests.projectSources(args, kinds, name)
+	return files, readParsed(args, slices.DeleteFunc(slices.Clone(files), func(name string) bool { return !HasExt(name, s.Exts) }), parse)
+}
+
+func (s ClassLangSpec) testProjects(args language.GenerateArgs, kinds map[string]rule.KindInfo, tests *TestSpec, references []projectReference) []string {
+	var out []string
+	for _, reference := range references {
+		found := Cached(args.Config, "test_project"+s.LanguageName, reference.dir, func() string {
+			target, ok := s.Projects.argsOf(args.Config, reference.dir)
+			if !ok {
+				return ""
+			}
+			_, all := s.projectParsed(target, kinds, tests, s.Parse)
+			name, err := s.projectName(target)
+			if err != nil || !slices.ContainsFunc(all, ParsedSource.hasTests) {
+				return ""
+			}
+			return "//" + reference.dir + ":" + name
+		})
+		if found != "" && reference.dir != args.Rel {
+			out = append(out, found)
+		}
+	}
+	return out
+}
+
+func (p ParsedSource) hasTests() bool { return p.Tests }
+
 func (s SingleDirSpec) asProjectTest(tests *TestSpec, isSource func(name string) bool) SingleDirSpec {
 	s.AltKinds = []string{s.LibraryKind}
 	s.LibraryKind, s.IsSource = tests.Kind, isSource

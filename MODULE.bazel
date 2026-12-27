@@ -209,7 +209,10 @@ bazel_dep(name = "llvm", version = "0.8.28")
 single_version_override(
     module_name = "llvm",
     patch_strip = 1,
-    patches = _LLVM_RUNTIMES_PATCHES + ["//patches/llvm:tools_no_rules_python.patch"],
+    patches = _LLVM_RUNTIMES_PATCHES + [
+        "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
+        "//patches/llvm:tools_no_rules_python.patch",
+    ],
     version = "0.8.28",
 )
 
@@ -370,6 +373,8 @@ single_version_override(
         "//patches/gazelle:old_go_mod.patch",
         "//patches/gazelle:canonical_repo_names.patch",
         "//patches/gazelle:share_protobuf.patch",
+        "//patches/gazelle:several_go_mods.patch",
+        "//patches/gazelle:rules_go_from_source.patch",
         "//patches/gazelle:host_sdk_from_rules_dx.patch",
     ],
     version = "0.54.0",
@@ -710,6 +715,9 @@ single_version_override(
         "//patches/rules_kotlin:binary_coverage_runfiles.patch",
         "//patches/rules_kotlin:options_base.patch",
         "//patches/rules_kotlin:jvm_target_of_java_toolchain.patch",
+        "//patches/rules_kotlin:ksp_jars_of_plugin.patch",
+        "//patches/rules_kotlin:ksp_output_path_mapping.patch",
+        "//patches/rules_kotlin:lazy_lcov_merger.patch",
     ],
     version = "2.5.0",
 )
@@ -781,7 +789,7 @@ single_version_override(
 
 dotnet = use_extension("//dotnet:extensions.bzl", "dotnet")
 dotnet.toolchain(dotnet_version = "10.0.403")
-dotnet.bootstrap_toolchain(dotnet_version = "11.0.100")
+dotnet.bootstrap_toolchain(dotnet_version = "10.0.403")
 use_repo(
     dotnet,
     "dotnet.apphost_packs",
@@ -1524,6 +1532,10 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_sbt_test_interface",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_thrift_commons_lang3",
     pins = "//java:pins.json",
 )
@@ -1577,6 +1589,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:nuget_transitive_refs.patch",
         "//patches/rules_dotnet:nuget_references.patch",
         "//patches/rules_dotnet:startup_hook.patch",
+        "//patches/rules_dotnet:tools_registered_sdk.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -2099,6 +2112,7 @@ dx_pins.archive(
         "//patches/rules_scala:dependency_analyzer_exec.patch",
         "//patches/rules_scala:deploy_jar_path_mapping.patch",
         "//patches/rules_scala:dx_bzl_srcs.patch",
+        "//patches/rules_scala:lazy_lcov_merger.patch",
         "//patches/rules_scala:manifest_only_wrapper.patch",
         "//patches/rules_scala:protobuf_repo_name.patch",
         "//patches/rules_scala:reproducible_jvm_import.patch",
@@ -2170,6 +2184,8 @@ dx_pins.archive(
         "//patches/rules_ruby:install_without_coverage.patch",
         "//patches/rules_ruby:cc_toolchain_when_needed.patch",
         "//patches/rules_ruby:preload.patch",
+        "//patches/rules_ruby:java_runtime_of_jruby.patch",
+        "//patches/rules_ruby:cxx_headers.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -2574,6 +2590,7 @@ use_repo(
     "dx_powershell_toolchains__windows_x86_64",
     "dx_psscriptanalyzer",
     "dx_sbt_launch",
+    "dx_sbt_test_interface",
     "dx_selene_src",
     "dx_sorbet",
     "dx_swift_format__macos_arm64",
@@ -2753,39 +2770,53 @@ single_version_override(
 apt = use_extension("@bazel_linux_packages//apt:extensions.bzl", "apt")
 apt.index_integrity(
     integrities = {
-        "https://snapshot.ubuntu.com/ubuntu/20261001T000000Z/dists/jammy/main/binary-amd64/Packages.xz": "sha256-N8tX8VVMv6ccWinun/7hipqMF4K7BWjgh0t/9M6PnBE=",
-        "https://snapshot.ubuntu.com/ubuntu/20261001T000000Z/dists/jammy/main/binary-arm64/Packages.xz": "sha256-uA0fCXGY9KLYD4TbAlImPZAgUaaVBArLwIXwMwSLybs=",
+        "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z/dists/jammy/main/binary-amd64/Packages.xz": "sha256-N8tX8VVMv6ccWinun/7hipqMF4K7BWjgh0t/9M6PnBE=",
+        "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z/dists/jammy/main/binary-arm64/Packages.xz": "sha256-uA0fCXGY9KLYD4TbAlImPZAgUaaVBArLwIXwMwSLybs=",
+        "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z/dists/jammy-security/main/binary-amd64/Packages.xz": "sha256-JZKu1XgTve3Zp+nh9k0cskz3O2F4iRruareOkhIxbkk=",
+        "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z/dists/jammy-security/main/binary-arm64/Packages.xz": "sha256-ajV8chySnK/00Jy34GRTqBM53WRH+e1+enr5+kxzzqQ=",
+        "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z/dists/jammy-updates/main/binary-amd64/Packages.xz": "sha256-MT1UupTk2Y0USEcbsNU9v/yIMvofPspUxY2fg4YLkAM=",
+        "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z/dists/jammy-updates/main/binary-arm64/Packages.xz": "sha256-DPR94vOH8dvMh3wx9SUv+6GCJhfY+BA9BZ4kKm1joG4=",
     },
 )
 
-[
-    apt.ubuntu(
-        name = "dx_swift_sysroot_linux_" + cpu,
-        architectures = [arch],
-        glob_excludes = ["usr/share/man/**"],
-        lockfile = "//swift/private/toolchain:ubuntu22.04_%s_sysroot.lock.json" % arch,
-        packages = [
-            "libc6-dev",
-            "libcurl4-openssl-dev",
-            "libedit2",
-            "libncurses6",
-            "libsqlite3-0",
-            "libstdc++-11-dev",
-            "libtinfo6",
-            "libuuid1",
-            "libxml2-dev",
-            "linux-libc-dev",
-            "zlib1g-dev",
-        ],
-        suites = ["jammy"],
-        uri = "https://snapshot.ubuntu.com/ubuntu/20261001T000000Z",
-    )
-    for cpu, arch in [
-        ("x86_64", "amd64"),
-        ("aarch64", "arm64"),
-    ]
+SWIFT_SYSROOT_PACKAGES = [
+    "libc6-dev",
+    "libcurl4-openssl-dev",
+    "libedit2",
+    "libncurses6",
+    "libsqlite3-0",
+    "libstdc++-11-dev",
+    "libtinfo6",
+    "libuuid1",
+    "libxml2-dev",
+    "linux-libc-dev",
+    "zlib1g-dev",
 ]
 
+SWIFT_SYSROOT_SUITES = [
+    "jammy",
+    "jammy-security",
+    "jammy-updates",
+]
+
+apt.ubuntu(
+    name = "dx_swift_sysroot_linux_x86_64",
+    architectures = ["amd64"],
+    glob_excludes = ["usr/share/man/**"],
+    lockfile = "//swift/private/toolchain:ubuntu22.04_amd64_sysroot.lock.json",
+    packages = SWIFT_SYSROOT_PACKAGES,
+    suites = SWIFT_SYSROOT_SUITES,
+    uri = "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z",
+)
+apt.ubuntu(
+    name = "dx_swift_sysroot_linux_aarch64",
+    architectures = ["arm64"],
+    glob_excludes = ["usr/share/man/**"],
+    lockfile = "//swift/private/toolchain:ubuntu22.04_arm64_sysroot.lock.json",
+    packages = SWIFT_SYSROOT_PACKAGES,
+    suites = SWIFT_SYSROOT_SUITES,
+    uri = "https://snapshot.ubuntu.com/ubuntu/20261227T000000Z",
+)
 use_repo(
     apt,
     "dx_swift_sysroot_linux_aarch64",
@@ -3207,6 +3238,9 @@ register_toolchains("//toolchains/ocaml:all")
 
 fortran = use_extension("//fortran/private/toolchain:extensions.bzl", "fortran")
 use_repo(fortran, "dx_fortran_flang_rt")
+
+fortran_dev = use_extension("//fortran/private/toolchain:extensions.bzl", "fortran", dev_dependency = True)
+use_repo(fortran_dev, "dx_fortran_flang_rt_source")
 
 fpm = use_extension("//fortran:extensions.bzl", "fpm", dev_dependency = True)
 fpm.lock(

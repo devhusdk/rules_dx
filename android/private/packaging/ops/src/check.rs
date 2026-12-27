@@ -101,7 +101,8 @@ fn scratch() -> Result<tempfile::TempDir, Failure> {
 
 fn check_apk(package: &Path) -> Result<Vec<String>, Failure> {
     let shown = package.display();
-    let bytes = fs::read(package).unwrap_or_default();
+    let bytes =
+        fs::read(package).map_err(|error| reject(format!("cannot read {shown}: {error}")))?;
     let names = zip_names(&bytes)
         .ok_or_else(|| reject(format!("{shown} is not a readable zip package")))?;
     if !entries_intact(package) {
@@ -167,10 +168,9 @@ fn check_aab(bundletool: &Path, package: &Path) -> Result<Vec<String>, Failure> 
             )));
         }
     }
-    fs::read(package)
-        .ok()
-        .and_then(|bytes| zip_names(&bytes))
-        .ok_or_else(|| reject(format!("{shown} is not a readable zip bundle")))
+    let bytes =
+        fs::read(package).map_err(|error| reject(format!("cannot read {shown}: {error}")))?;
+    zip_names(&bytes).ok_or_else(|| reject(format!("{shown} is not a readable zip bundle")))
 }
 
 #[inline]

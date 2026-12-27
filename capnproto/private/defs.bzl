@@ -2,7 +2,8 @@
 
 load("//capnproto/private/quality:checks.bzl", "CAPNPROTO_CHECKS")
 load("//core:stage.bzl", "stage_own")
-load("//core:wrapper.bzl", "dx_declare_checked")
+load("//core:wrapper.bzl", "dx_declare_library")
+load("//tools/docs/schema:aspect.bzl", "capnproto_library_docs")
 load(":library.bzl", _capnproto_library = "capnproto_library")
 load(":providers.bzl", "CapnprotoInfo")
 
@@ -40,4 +41,4 @@ capnproto_std_stage = rule(
 
 def capnproto_library(name, **kwargs):
     """Owns Cap'n Proto schemas for dx lint. Imports resolve only from deps, relative to the importing file within its package or from the workspace root, plus the bundled /capnp/*.capnp schemas."""
-    dx_declare_checked(_capnproto_library, name = name, checks = CAPNPROTO_CHECKS, **kwargs)
+    dx_declare_library(_capnproto_library, name = name, checks = CAPNPROTO_CHECKS, outputs = {"docs": capnproto_library_docs}, **kwargs)

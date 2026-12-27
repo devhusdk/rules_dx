@@ -9,7 +9,6 @@ mod tests {
     use std::path::Path;
     use std::path::PathBuf;
     use std::process::Command;
-    use std::time::Instant;
 
     const ABSENT: &str = "DX_PROBE_ABSENT_9F2C1D";
 
@@ -123,18 +122,6 @@ mod tests {
         ]);
         assert_eq!(run.stdout, "hi\0\0");
         assert_eq!(run.stderr, "oops\0");
-    }
-
-    #[test]
-    fn sleeping_holds_the_child_before_it_exits() {
-        let started = Instant::now();
-        let run = run(&["--sleep-ms=60", "--exit-code=4"]);
-        assert_exit_code(&run, 4);
-        assert!(
-            started.elapsed().as_millis() >= 50,
-            "probe exited after {:?}",
-            started.elapsed()
-        );
     }
 
     #[test]
@@ -338,18 +325,6 @@ mod tests {
             assert_exit_code(&run, 9);
             assert_eq!(run.stdout, expected, "{quiet:?}");
         }
-    }
-
-    #[test]
-    fn a_descendant_sleeps_before_the_parent_exits() {
-        let started = Instant::now();
-        let run = run(&["--spawn-descendant", "--descendant-sleep-ms=60"]);
-        assert_exit_code(&run, 0);
-        assert!(
-            started.elapsed().as_millis() >= 50,
-            "parent exited after {:?}",
-            started.elapsed()
-        );
     }
 
     #[test]

@@ -31,17 +31,3 @@ DISTRIBUTIONS
       Test::More 1.302210
     requirements:
       ExtUtils::MakeMaker 0
--- perl/mixed/lib/Hello.pm --
-package Hello;
-use Moo;
-use Try::Tiny;
-
-sub hello { try { "hello" } catch { "error" } }
-
-1;
--- perl/mixed/t/hello.t --
-use strict;
-use Test::More tests => 1;
-use Hello;
-
-is(Hello::hello(), "hello");

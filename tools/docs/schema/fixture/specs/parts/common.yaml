@@ -1,0 +1,9 @@
+components:
+  parameters:
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      description: Which order.
+      schema:
+        type: string

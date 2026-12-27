@@ -105,6 +105,54 @@ func TestPythonDepGroup(t *testing.T) {
 	}
 }
 
+func TestPythonDepGroupWithoutProjectDependencies(t *testing.T) {
+	const project = "[project]\nname = \"app\"\ndependencies = [\"idna\"]\n"
+	const groups = project + "[dependency-groups]\nlint = [\"attrs\"]\n"
+	for _, tc := range []struct{ name, setting, manifest, dep, group, problem string }{
+		{"left out", "False", groups, "@pypi//idna", "", "no dependency group has all of @pypi//idna"},
+		{"extra left out", "False", groups, "@pypi//h2", "", "no dependency group has all of @pypi//h2"},
+		{"own package", "False", groups, "@pypi//attrs", "lint", ""},
+		{"project without groups", "False", project, "@pypi//idna", "app", ""},
+		{"included", "True", groups, "@pypi//idna", "lint", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := taggedConfig(t, map[string]string{
+				"MODULE.bazel": `uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv.project(hub_name = "pypi", lock = "//:uv.lock", pyproject = "//:pyproject.toml", include_project_dependencies = ` + tc.setting + `)
+use_repo(uv, "pypi")
+`,
+				"uv.lock":        uvPackages("app|source = { virtual = \".\" }\ndependencies = [{ name = \"idna\" }]\n[package.optional-dependencies]\nhttp = [{ name = \"h2\" }]", "idna", "attrs", "h2"),
+				"pyproject.toml": tc.manifest,
+			})
+			if group, problem := PythonDepGroup(cfg, "", "", depLabels(t, tc.dep)); group != tc.group || problem != tc.problem {
+				t.Errorf("got %q, %q; want %q, %q", group, problem, tc.group, tc.problem)
+			}
+		})
+	}
+}
+
+func TestPythonLibraryDepGroup(t *testing.T) {
+	cfg := taggedConfig(t, map[string]string{
+		"uv.lock":        uvPackages("app|source = { virtual = \".\" }", "idna", "attrs"),
+		"pyproject.toml": "[project]\nname = \"app\"\n[dependency-groups]\nads = [\"idna\"]\nall = [\"idna\", \"attrs\"]\n[tool.dx.dep-group-folders]\nads = [\"src/ads\"]\n",
+	})
+	for _, tc := range []struct{ name, rel, written, deps, group, problem string }{
+		{"folder with a group", "src/ads/deep", "", "@pypi//idna", "ads", ""},
+		{"no dependencies", "src/ads", "", "", "", ""},
+		{"folder without a group", "src/web", "", "@pypi//idna", "", ""},
+		{"group of the folder lacks a package", "src/ads", "", "@pypi//attrs", "", ""},
+		{"no group has it", "src/ads", "", "@pypi//gone", "", ""},
+		{"written group fits", "src/web", "ads", "@pypi//idna", "", ""},
+		{"written group lacks it", "src/ads", "ads", "@pypi//attrs", "", `its dep_group "ads" does not have all of @pypi//attrs`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if group, problem := PythonLibraryDepGroup(cfg, tc.rel, tc.written, depLabels(t, tc.deps)); group != tc.group || problem != tc.problem {
+				t.Errorf("got %q, %q; want %q, %q", group, problem, tc.group, tc.problem)
+			}
+		})
+	}
+}
+
 func TestPythonDepGroupOfWorkspaceMembers(t *testing.T) {
 	cfg := taggedConfig(t, map[string]string{
 		"uv.lock": "version = 1\n\n[manifest]\nmembers = [\"api\", \"root\"]\n" + strings.TrimPrefix(uvPackages(

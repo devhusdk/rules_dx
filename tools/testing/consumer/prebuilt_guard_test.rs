@@ -364,7 +364,8 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         &registry_linters,
         &linters_in(&fetched),
     ));
-    problems.extend(eager_repos(&fetched, &lazy, &langs));
+    let with_coverage = [langs.as_slice(), &["coverage"]].concat();
+    problems.extend(eager_repos(&fetched, &lazy, &with_coverage, OS));
     problems.extend(placeholder_inputs(
         &case.root().join("MODULE.bazel.lock"),
         &external,
@@ -381,6 +382,25 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         tools.keys().cloned().collect::<Vec<_>>().join(", "),
         targeted.keys().cloned().collect::<Vec<_>>().join(", "),
         problems.join("\n")
+    );
+}
+
+#[inline]
+pub fn builds_fetch_no_on_demand_repo(var: &str) {
+    let Guarded { case, guard, .. } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
+        .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
+    let external = external_dir(&case);
+    plan(&case, "build", None, &["//..."]);
+    assert_none(
+        &langs,
+        &eager_repos(&fetched_repos(&external), &lazy, &langs, OS),
+    );
+    plan(&case, "coverage", None, &["//..."]);
+    assert!(
+        !eager_repos(&fetched_repos(&external), &lazy, &langs, OS).is_empty(),
+        "coverage fetched nothing that a build leaves out, so lazy_repos.txt names a stale repository"
     );
 }
 
@@ -614,7 +634,7 @@ fn eager_repos_in_turn(
     for (pattern, langs) in turns {
         plan(case, "build", settings_off(langs).as_deref(), &[pattern]);
         problems.extend(
-            eager_repos(&fetched_repos(&external), lazy, langs)
+            eager_repos(&fetched_repos(&external), lazy, langs, OS)
                 .into_iter()
                 .map(|problem| format!("{pattern} {problem}")),
         );
@@ -638,7 +658,7 @@ fn eager_checks_in_turn(
         let added: BTreeSet<String> = fetched.difference(&seen).cloned().collect();
         let langs = [&[root_lang], linter_langs].concat();
         problems.extend(
-            eager_repos(&added, lazy, &langs)
+            eager_repos(&added, lazy, &langs, OS)
                 .into_iter()
                 .map(|problem| format!("the checks of {pattern}: {problem}")),
         );

@@ -10,6 +10,7 @@ pub mod error;
 mod exclude;
 pub mod families;
 pub mod git_changes;
+mod go_work;
 pub mod includes;
 pub mod init_dir;
 pub mod licenses;
@@ -51,7 +52,7 @@ pub use licenses::{
     NeededLicense, accepted_license_ids, host_platform, known_license_ids, needed_licenses,
     render_license_accept,
 };
-pub use load_graph::bazelrc_flag_targets;
+pub use load_graph::{bazelrc_flag_labels, bazelrc_flag_targets};
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
     LockHubs, PNPM_SETTINGS, ResolverSet, Unlocked, UnlockedManifest, lock_inputs, plan_lock_hubs,

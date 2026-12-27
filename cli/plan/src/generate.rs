@@ -1,4 +1,4 @@
-use dx_diff::{DiffError, FilePatch, PatchKind, render_patch};
+use dx_diff::{DiffError, FilePatch, PatchKind, line_edits, render_patch};
 use dx_error::notice::NoticeCode;
 use dx_error::stdio::counted;
 use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, NoticeEvent};
@@ -32,6 +32,38 @@ pub struct ProjectedFile {
     pub failure_code: Option<String>,
     pub original: String,
     pub outcome: Option<ChangeEffect>,
+}
+
+impl ProjectedFile {
+    fn followed_by(self, next: Self) -> Self {
+        if self.outcome != Some(ChangeEffect::Applied) {
+            return next;
+        }
+        let edits = line_edits(&self.original, &next.candidate)
+            .into_iter()
+            .map(|(start, end, replacement)| Edit {
+                start,
+                end,
+                replacement,
+            })
+            .collect();
+        Self {
+            candidate: next.candidate,
+            change: ChangeEvent {
+                edits,
+                ..self.change
+            },
+            failure_code: next.failure_code,
+            original: self.original,
+            outcome: next.outcome,
+        }
+    }
+
+    fn changes_nothing(&self) -> bool {
+        self.outcome == Some(ChangeEffect::Applied)
+            && self.change.kind == ChangeKind::Modify
+            && self.original == self.candidate
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,6 +157,34 @@ impl ProjectedManifest {
             actions: None,
             bes_url: None,
             phases: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn followed_by(self, next: Self) -> Self {
+        let mut files = self.files;
+        for later in next.files {
+            let at = files
+                .iter()
+                .position(|file| file.change.path == later.change.path);
+            let merged = match at {
+                Some(index) => files.remove(index).followed_by(later),
+                None => later,
+            };
+            files.push(merged);
+        }
+        files.retain(|file| !file.changes_nothing());
+        let mut notices = self.notices;
+        for notice in next.notices {
+            if !notices.contains(&notice) {
+                notices.push(notice);
+            }
+        }
+        Self {
+            files,
+            notices,
+            ..next
         }
     }
 
@@ -309,7 +369,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             (
                 NoticeCode::ThirdPartyFile,
                 format!(
-                    "{} is in {}, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx",
+                    "{} is in {}, a rule of another project; dx does not check it. To check it, list it in a target loaded from rules_dx",
                     file.path, file.rule
                 ),
             )
@@ -492,7 +552,7 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
     }
     if third_party > 0 {
         lines.push(format!(
-            "Not checked: {} in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files",
+            "Not checked: {} in rules of other projects. To check a file, list it in a target loaded from rules_dx; --output json names the files",
             counted(third_party, "file", "files")
         ));
     }
@@ -508,6 +568,8 @@ mod tests {
     use generation_result::proto::{
         Edit as ProtoEdit, FileResult, IgnoredImport, Modification, Scope, file_result,
     };
+
+    const PKG: &str = "pkg/BUILD.bazel";
 
     fn check_manifest() -> GenerationManifest {
         GenerationManifest {
@@ -679,6 +741,88 @@ mod tests {
         let diff = render_diff(&projected).unwrap();
         assert!(diff.find("a/BUILD.bazel").unwrap() < diff.find("z/BUILD.bazel").unwrap());
         assert!(diff.contains("--- /dev/null"));
+    }
+
+    fn run_that_leaves(files: Vec<FileResult>) -> ProjectedManifest {
+        project(&GenerationManifest {
+            files,
+            ..default_manifest()
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn runs_after_each_other_read_as_one_change_per_file() {
+        let applied = |original: &[u8], candidate: &[u8]| {
+            modify_file(PKG, original, candidate, WriteOutcome::Applied, "")
+        };
+        let refused = |original: &[u8], candidate: &[u8]| {
+            modify_file(
+                PKG,
+                original,
+                candidate,
+                WriteOutcome::NotApplied,
+                "io_error",
+            )
+        };
+        let created = |content: &[u8]| create_file(PKG, content, WriteOutcome::Applied, "");
+        for (name, first, second, want) in [
+            (
+                "two edits are one",
+                applied(b"a\n", b"b\n"),
+                Some(applied(b"b\n", b"c\n")),
+                Some((ChangeKind::Modify, "a\n", "c\n", ChangeEffect::Applied)),
+            ),
+            (
+                "an edited new file stays new",
+                created(b"b\n"),
+                Some(applied(b"b\n", b"c\n")),
+                Some((ChangeKind::Create, "", "c\n", ChangeEffect::Applied)),
+            ),
+            (
+                "an undone edit is no change",
+                applied(b"a\n", b"b\n"),
+                Some(applied(b"b\n", b"a\n")),
+                None,
+            ),
+            (
+                "a write that failed is replaced by the one that worked",
+                refused(b"a\n", b"b\n"),
+                Some(applied(b"a\n", b"c\n")),
+                Some((ChangeKind::Modify, "a\n", "c\n", ChangeEffect::Applied)),
+            ),
+            (
+                "a file the second run leaves alone keeps its change",
+                applied(b"a\n", b"b\n"),
+                None,
+                Some((ChangeKind::Modify, "a\n", "b\n", ChangeEffect::Applied)),
+            ),
+        ] {
+            let both = run_that_leaves(vec![first])
+                .followed_by(run_that_leaves(second.into_iter().collect()));
+            let got: Vec<_> = both
+                .files
+                .iter()
+                .map(|file| {
+                    (
+                        file.change.kind,
+                        file.original.as_str(),
+                        file.candidate.as_str(),
+                        file.outcome.unwrap(),
+                    )
+                })
+                .collect();
+            assert_eq!(got, Vec::from_iter(want), "{name}");
+            for file in &both.files {
+                let edits = line_edits(&file.original, &file.candidate);
+                assert_eq!(file.change.edits.len(), edits.len(), "{name}");
+            }
+            assert_eq!(
+                both.notices.len(),
+                1,
+                "{name}: a repeated notice shows once"
+            );
+        }
     }
 
     #[test]
@@ -1180,7 +1324,7 @@ mod tests {
             [
                 unreadable,
                 foreign,
-                "Not checked: 2 files in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files"
+                "Not checked: 2 files in rules of other projects. To check a file, list it in a target loaded from rules_dx; --output json names the files"
             ]
         );
         let found: Vec<_> = projected
@@ -1203,13 +1347,13 @@ mod tests {
                 (
                     third,
                     "pkg/b.go",
-                    "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
+                    "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from rules_dx"
                 ),
                 (NoticeCode::ForeignSchema, "pkg/d.json", foreign),
                 (
                     third,
                     "pkg/c.go",
-                    "pkg/c.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
+                    "pkg/c.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from rules_dx"
                 ),
             ]
         );

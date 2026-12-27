@@ -1,6 +1,6 @@
 load("//core:defs.bzl", "html_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
-load("//svelte:defs.bzl", "svelte_build")
+load("//svelte:defs.bzl", "svelte_build", "svelte_library")
 
 package(
     default_testonly = True,
@@ -19,6 +19,21 @@ svelte_build(
 html_library(
     name = "html_files",
     srcs = ["index.html"],
+)
+
+javascript_library(
+    name = "entries",
+    srcs = [
+        "src/entry-server.js",
+        "src/main.js",
+    ],
+    deps = ["//:node_modules/svelte"],
+)
+
+svelte_library(
+    name = "components",
+    srcs = ["src/Thrower.svelte"],
+    deps = ["//:node_modules/svelte"],
 )
 
 starlark_library(

@@ -1,6 +1,6 @@
 use super::{MODULE, expand, lock_stanza, paths, plan, unlocked};
 use crate::AdoptError;
-use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, state_of, unlocked_manifests};
+use crate::lock_hubs::{MODULE_FILE, Unlocked, lock_of, manifest_of, state_of, unlocked_manifests};
 use crate::source_tree::SourceTree;
 use dx_test_scratch::{tempdir, write};
 use std::fs;
@@ -480,18 +480,43 @@ fn a_manifest_in_a_folder_is_unlocked_by_the_rules_of_the_root() {
             (expand("poetry/<uv:manifest>"), &poetry),
             (expand("lint/<uv:manifest>"), "[tool.ruff]\n"),
             (expand("web/<npm:manifest>"), PNPM),
-            (
-                expand("plain/<npm:manifest>"),
-                "{\"dependencies\": {\"a\": \"1\"}}"
-            ),
-            (expand("foreign/<npm:manifest>"), PNPM),
-            ("foreign/package-lock.json", "{}"),
             (expand("cargo/<cargo:manifest>"), ""),
         ]),
         [
             expand("examples/two/<uv:manifest>"),
             expand("one/<uv:manifest>"),
             expand("web/<npm:manifest>"),
+        ]
+    );
+}
+
+const CRATE: &str = "[package]\nname = \"one\"\nversion = \"0.1.0\"\n";
+
+#[test]
+fn a_cargo_manifest_in_a_folder_is_unlocked_when_its_own_workspace_needs_a_lock() {
+    let uses_crate = format!("{CRATE}[dependencies]\nserde = \"1\"\n");
+    let uses_path = format!("{CRATE}[dependencies]\nserde = {{ path = \"../serde\" }}\n");
+    assert_eq!(
+        unlocked(&[
+            (MODULE_FILE, MODULE),
+            (expand("alone/<cargo:manifest>"), &uses_crate),
+            (expand("locked/<cargo:manifest>"), &uses_crate),
+            (expand("locked/<cargo:lock>"), "version = 4\n"),
+            (expand("paths/<cargo:manifest>"), &uses_path),
+            (expand("plain/<cargo:manifest>"), CRATE),
+            (expand("vendor/<cargo:manifest>"), &uses_crate),
+            ("vendor/.cargo-checksum.json", "{}"),
+            (
+                expand("ws/<cargo:manifest>"),
+                "[workspace]\nmembers = [\"a\"]\nexclude = [\"b\"]\n"
+            ),
+            (expand("ws/a/<cargo:manifest>"), &uses_crate),
+            (expand("ws/b/<cargo:manifest>"), &uses_crate),
+        ]),
+        [
+            expand("alone/<cargo:manifest>"),
+            expand("ws/<cargo:manifest>"),
+            expand("ws/b/<cargo:manifest>"),
         ]
     );
 }
@@ -553,4 +578,86 @@ fn a_manifest_it_cannot_parse_in_a_folder_is_noted_and_stops_no_other() {
         note.ends_with(expand("bad/<uv:lock> not created")),
         "{note}"
     );
+}
+
+const NEEDS: &str = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+
+#[test]
+fn a_package_json_that_gets_no_lock_is_noted_with_the_step_that_makes_one() {
+    const MEMBERS: &str = "{\"workspaces\": [\"libs/*\"], \"dependencies\": {\"a\": \"1\"}}";
+    const IMPORT: &str = "Run `dx init --apply`";
+    const MANAGER: &str = "Set `packageManager`";
+    type Pairs = &'static [(&'static str, &'static str)];
+    let cases: [(Pairs, Pairs); 9] = [
+        (
+            &[("package.json", NEEDS), ("package-lock.json", "{}")],
+            &[("package-lock.json: ", IMPORT)],
+        ),
+        (
+            &[
+                ("a/package.json", NEEDS),
+                ("a/yarn.lock", ""),
+                ("b/package.json", PNPM),
+                ("b/bun.lock", ""),
+            ],
+            &[("a/yarn.lock, b/bun.lock: ", IMPORT)],
+        ),
+        (
+            &[
+                ("package.json", PNPM),
+                ("pnpm-lock.yaml", ""),
+                ("a/package.json", NEEDS),
+                ("a/yarn.lock", ""),
+            ],
+            &[("a/yarn.lock: ", "Run `pnpm import`")],
+        ),
+        (
+            &[("package.json", MEMBERS), ("libs/a/package.json", NEEDS)],
+            &[("package.json: ", IMPORT)],
+        ),
+        (
+            &[
+                ("package.json", MEMBERS),
+                ("yarn.lock", ""),
+                ("libs/a/package.json", NEEDS),
+            ],
+            &[("yarn.lock: ", IMPORT)],
+        ),
+        (
+            &[("package.json", NEEDS), ("web/package.json", NEEDS)],
+            &[("package.json, web/package.json: ", MANAGER)],
+        ),
+        (
+            &[
+                ("package.json", PNPM),
+                ("pnpm-lock.yaml", ""),
+                ("pnpm-workspace.yaml", "packages:\n  - apps/*\n"),
+                ("apps/web/package.json", NEEDS),
+                ("tools/package.json", PNPM),
+            ],
+            &[("tools/package.json: ", "Add it to `packages`")],
+        ),
+        (
+            &[("package.json", "{\"name\": \"bare\"}"), ("yarn.lock", "")],
+            &[],
+        ),
+        (
+            &[("package.json", "{\"name\": ")],
+            &[("read package.json: ", "pnpm-lock.yaml not created")],
+        ),
+    ];
+    for (files, wanted) in cases {
+        let dir = tempdir("unread_npm");
+        write(dir.path(), MODULE_FILE, MODULE).expect("module");
+        for (rel, text) in files {
+            write(dir.path(), rel, text).expect("write");
+        }
+        let Unlocked { manifests, notes } =
+            unlocked_manifests(&SourceTree::changing(dir.path())).expect("unlocked");
+        assert_eq!(manifests.len(), 0, "{files:?}");
+        assert_eq!(notes.len(), wanted.len(), "{files:?}: {notes:?}");
+        for (note, (paths, step)) in notes.iter().zip(wanted) {
+            assert!(note.starts_with(paths) && note.contains(step), "{note}");
+        }
+    }
 }

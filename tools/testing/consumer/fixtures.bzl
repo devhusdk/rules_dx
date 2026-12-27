@@ -100,6 +100,14 @@ WITHOUT_CC_LANGS = [
     "zig",
 ]
 
+ON_DEMAND_LANGS = [
+    "java",
+    "kotlin",
+    "csharp",
+    "fsharp",
+    "scala",
+]
+
 TOOLCHAIN_LIBRARY_LANGS = [
     "haskell",
     "ocaml",

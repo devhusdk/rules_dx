@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+    <PackageReference Include="Acme.Redis" />
+  </ItemGroup>
+</Project>

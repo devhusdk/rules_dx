@@ -29,6 +29,7 @@ func Parse(content []byte) common.ParsedSource {
 		names := tree.FreeNames([]string{"identifier", "type_identifier"}, []string{"package_declaration", "import_declaration", "scoped_identifier", "scoped_type_identifier"}, append([]string{"type_parameter"}, typeKinds...))
 		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(append(names, outerClasses(tree)...), common.StartsLower), src.Imports)
 	}
+	src.AddQualifiedClasses(tree, "field_access", "scoped_identifier", "scoped_type_identifier")
 	src.TestHelper = onlyAbstract(tree)
 	src.TestCases = common.HasTestCases(tree, "superclass")
 	return src

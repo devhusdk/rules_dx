@@ -23,7 +23,10 @@ typescript_config(
 
 typescript_library(
     name = "project",
-    srcs = ["src/main.ts"],
+    srcs = [
+        "src/lib/label.ts",
+        "src/main.ts",
+    ],
     isolated_typecheck = False,
     out_dir = "project",
     tags = ["manual"],
@@ -86,6 +89,17 @@ tsc_stdout_test(
 """,
     expected = "aliased.stdout.expected",
     report = ":aliased_report",
+)
+
+filegroup(
+    name = "type_error",
+    srcs = ["src/alias.ts"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 starlark_library(

@@ -19,6 +19,8 @@ type lockTag struct {
 	Hub        string
 	DefaultHub string
 	Lock       string
+	Workspace  string
+	Members    func(repoRoot, workspace string) ([]string, error)
 	SharedHub  bool
 }
 
@@ -130,12 +132,17 @@ func readHubLocks(repoRoot string, shape lockTag) hubLocks {
 		if !shape.matches(tag) {
 			continue
 		}
-		label, state := tag.String(shape.Lock)
+		named := shape.Lock
+		label, state := tag.String(named)
+		if state == TagStringAbsent && shape.Workspace != "" {
+			named = shape.Workspace
+			label, state = tag.String(named)
+		}
 		if state == TagStringAbsent {
 			continue
 		}
 		if state == TagStringComputed {
-			problem("", tag.computed(shape.Lock))
+			problem("", tag.computed(named))
 			continue
 		}
 		file, local := tag.LocalFile(label)
@@ -144,6 +151,16 @@ func readHubLocks(repoRoot string, shape lockTag) hubLocks {
 		}
 		if tag.Extension.Unread != "" {
 			problem(file, tag.Extension.Unread)
+			continue
+		}
+		if named == shape.Workspace {
+			members, err := shape.Members(repoRoot, file)
+			if err != nil {
+				problem(file, fmt.Sprintf("%s: cannot read %s, the %s of %s.%s: %s", tag.Position(), file, named, tag.Proxy, tag.Class, err))
+			}
+			for _, member := range members {
+				found.locks = append(found.locks, hubLock{path: member, tag: tag})
+			}
 			continue
 		}
 		hub := ""

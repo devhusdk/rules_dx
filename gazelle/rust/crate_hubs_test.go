@@ -154,6 +154,7 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		module, source, script, build string
+		unlocked                      bool
 		want                          []string
 		failure                       string
 	}{
@@ -171,6 +172,7 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 		"no hub and a listed crate":             {source: withTests, build: lib(`["@crate_index//:serde"]`), want: []string{"@crate_index//:serde"}},
 		"no hub and no used crate":              {source: "pub fn f() {}\n", build: lib("[]")},
 		"no hub and a used crate":               {source: useSerde, build: lib("[]"), failure: "MODULE.bazel does not import @crates"},
+		"no hub, no lock and a used crate":      {unlocked: true, source: useSerde, build: lib("[]"), failure: "has no sub/Cargo.lock; run dx generate --apply"},
 		"no hub and a label from its name":      {source: useSerde, build: lib(`["@crates//serde"]`), failure: "MODULE.bazel does not import @crates"},
 		"a hub outside use_repo, listed crate":  {module: extension + hubC, source: useSerde, build: lib(`["@z//serde"]`), want: []string{"@z//serde"}},
 		"a hub outside use_repo, used crate":    {module: extension + hubC, source: useSerde, build: lib("[]"), failure: `add "c" to a use_repo call`},
@@ -185,6 +187,9 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 				"sub/Cargo.toml": "[workspace]\n[package]\nname = \"sub\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nserde = \"1\"\nlog = \"0.4\"\n[build-dependencies]\ncc = \"1\"\n",
 				"sub/Cargo.lock": "version = 4\n[[package]]\nname = \"sub\"\nversion = \"0.1.0\"\ndependencies = [\"cc\", \"log\", \"serde\"]\n",
 				"sub/src/lib.rs": c.source,
+			}
+			if c.unlocked {
+				delete(files, "sub/Cargo.lock")
 			}
 			if c.script != "" {
 				files["sub/build.rs"] = c.script

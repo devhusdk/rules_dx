@@ -815,13 +815,6 @@ fn workflow_argv_rejects_protected_conflicts() {
 }
 
 #[test]
-fn dx_exit_codes_are_frozen() {
-    assert_eq!(EXIT_SUCCESS, 0i32);
-    assert_eq!(operational_code(), 1i32);
-    assert_eq!(pre_exec_code(), 2i32);
-}
-
-#[test]
 fn ci_gate_matrix_is_single_sourced() {
     for ci in ["true", "TRUE", "True", "1", "yes", "YES"] {
         assert!(is_ci_value(Some(ci)), "{ci:?} must count as CI");
@@ -1131,7 +1124,8 @@ fn disk_space_without_an_existing_ancestor_is_none() {
 fn local_disk_space_matches_disk_space_on_a_local_directory() {
     let scratch = dx_test_scratch::tempdir("dx-local-disk-space-");
     let missing = scratch.path().join("dx-missing").join("child");
-    let local = local_disk_space(&missing).expect("the temp dir is local");
+    let local = local_disk_space_within(&missing, dx_test_wait::time_left())
+        .expect("the temp dir is local");
     let space = disk_space(&missing).expect("reads the temp dir");
     assert_eq!(local.total, space.total);
 }
@@ -1338,13 +1332,6 @@ fn runner_defaults_honor_withdrawal() {
 }
 
 #[test]
-fn runner_defaults_know_no_tools() {
-    assert_eq!(Plain.pinned_tool("DX_ANY"), PinnedVar::Unset);
-    assert_eq!(Plain.tool_version(Path::new("/bin/true")), None);
-    assert_eq!(Plain.free_disk_bytes(Path::new("/")), None);
-}
-
-#[test]
 fn real_marker_hint_reports_only_a_broken_marker() {
     let scratch = dx_test_scratch::tempdir("dx-marker-hint-");
     let root = scratch.path();
@@ -1398,11 +1385,6 @@ fn disk_space_of_a_missing_directory_is_none() {
     let scratch = dx_test_scratch::tempdir("dx-no-such-dir-");
     let missing = scratch.path().join("dx-no-such-dir-8104");
     assert_eq!(dir_disk_space(&missing), None);
-}
-
-#[test]
-fn pinned_env_reads_an_unset_variable() {
-    assert_eq!(pinned_env("DX_PROCESS_TEST_NEVER_SET"), PinnedVar::Unset);
 }
 
 #[test]

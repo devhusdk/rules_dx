@@ -1,4 +1,4 @@
-load("@rules_dx//android:defs.bzl", "android_apk")
+load("@rules_dx//android:defs.bzl", "android_apk", "android_resources")
 load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
@@ -80,5 +80,40 @@ xml_library(
     srcs = [
         "src/main/AndroidManifest.xml",
         "src/main/res/values/strings.xml",
+    ],
+)
+
+android_resources(
+    name = "resources",
+    testonly = True,
+    custom_package = "org.example.adoptandroid",
+    manifest = "src/main/AndroidManifest.xml",
+    resource_files = glob(["src/main/res/**"]),
+    visibility = ["//visibility:private"],
+)
+
+java_library(
+    name = "activity",
+    testonly = True,
+    srcs = [
+        "src/main/java/org/example/adoptandroid/MainActivity.java",
+    ],
+    platforms = ["android"],
+    deps = [
+        ":bridge",
+        ":report",
+        ":resources",
+    ],
+)
+
+java_library(
+    name = "bridge",
+    testonly = True,
+    srcs = ["src/main/java/org/example/adoptandroid/NativeBridge.java"],
+    platforms = ["android"],
+    tags = [
+        "issue-21211",
+        "no-lint",
+        "no-typecheck",
     ],
 )

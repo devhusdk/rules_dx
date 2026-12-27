@@ -2,6 +2,7 @@ package common
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -51,11 +52,19 @@ func TestScanJSTestConfig(t *testing.T) {
 		{"inComment", "// setupFiles: ['./a']\n/* globalSetup: './g' */\n", nil},
 		{"filesWithoutDot", "{ setupFiles: ['tests/setup.js', 'tests/other.js'], globalSetup: '<rootDir>/tests/setup.js' }\n", []string{"./tests/setup.js", "tests/other.js", "./tests/setup.js"}},
 		{"empty string", "{ globalSetup: '' }\n", nil},
+		{"files under a root", "{ root: 'src', test: { setupFiles: ['env.js', './env.js', '<rootDir>/env', 'tests/setup.js', 'jsdom', './b'] } }\n", []string{"./src/env.js", "./src/env.js", "./src/env", "./tests/setup.js", "jsdom", "./b"}},
+		{"root after the files", "{ test: { globalSetup: 'env.js', root: './src/' } }\n", []string{"./src/env.js"}},
+		{"computed root", "{ rootDir: path.resolve(__dirname, 'src'), globalSetup: './env.js' }\n", []string{"./src/env.js"}},
+		{"URL root", "{ root: fileURLToPath(new URL('./src', import.meta.url)), test: { globalSetup: './env.js' } }\n", []string{"./src/env.js"}},
+		{"root of the config", "{ root: __dirname, test: { globalSetup: 'env.js' } }\n", []string{"env.js"}},
+		{"a root for each project", "{ projects: [{ root: 'src', setupFiles: ['env.js'] }, { root: 'lib', setupFiles: ['more.js'] }] }\n", []string{"./src/env.js", "./lib/more.js"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []string
-			ScanJSTestConfig([]byte(tc.source), func(spec string) bool { return spec == "tests/setup.js" }, func(s string) { got = append(got, s) })
+			ScanJSTestConfig([]byte(tc.source), func(spec string) bool {
+				return slices.Contains([]string{"tests/setup.js", "src/env.js", "lib/more.js"}, spec)
+			}, func(s string) { got = append(got, s) })
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("ScanJSTestConfig = %q, want %q", got, tc.want)
 			}

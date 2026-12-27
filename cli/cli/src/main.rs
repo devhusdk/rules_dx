@@ -328,6 +328,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::PythonExtract => dx_docs_python_extract::run_process(&lossy(args)),
         Tool::RubyExtract => dx_docs_ruby_extract::run_process(&lossy(args)),
         Tool::RustExtract => dx_docs_rust_extract::run_process(&lossy(args)),
+        Tool::SchemaExtract => dx_docs_schema_extract::run_process(&lossy(args)),
         Tool::SwiftExtract => dx_docs_swift_extract::run_process(&lossy(args)),
         Tool::TypescriptExtract => dx_docs_typescript_extract::run_process(&lossy(args)),
         Tool::JvmConvert => dx_docs_jvm_convert::run_process(&lossy(args)),

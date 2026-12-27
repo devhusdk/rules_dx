@@ -5,3 +5,8 @@
  (libraries greet)
  (foreign_stubs (language c) (names stamp))
  (modules farewell))
+(library
+ (name parting)
+ (public_name farewell.parting)
+ (libraries farewell)
+ (modules parting))

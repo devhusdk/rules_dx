@@ -1,10 +1,11 @@
 extern crate alloc;
 
+mod metadata;
 mod restore;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Cursor;
+use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
@@ -88,7 +89,7 @@ fn package(folder: &Folder, version: String, deps: Vec<String>) -> Result<Packag
     let bytes = fs::read(&archive)
         .map_err(|error| Error::new(format!("{}: {error}", archive.display())))?;
     let name = folder.nuspec()?.id;
-    let provides = assemblies(&bytes).map_err(|error| Error::new(format!("{name}: {error}")))?;
+    let provides = import_names(&bytes).map_err(|error| Error::new(format!("{name}: {error}")))?;
     Ok(Package {
         archives: vec![Archive {
             kind: "zip".to_owned(),
@@ -112,23 +113,27 @@ fn archive_url(name: &str, version: &str) -> String {
 }
 
 #[inline]
-pub fn assemblies(bytes: &[u8]) -> Result<Vec<String>, Error> {
-    let mut names = Vec::new();
+pub fn import_names(bytes: &[u8]) -> Result<Vec<String>, Error> {
+    let mut names = BTreeSet::new();
     dx_archive::visit(
         Cursor::new(bytes),
         dx_archive::Format::Zip,
         LIMITS,
-        |name, kind, _body| {
-            if kind == dx_archive::EntryKind::File {
-                names.extend(assembly(name).map(str::to_owned));
-            }
+        |name, kind, body| {
+            let Some(stem) = assembly(name).filter(|_| kind == dx_archive::EntryKind::File) else {
+                return Ok(());
+            };
+            let mut content = Vec::new();
+            let _size = body.read_to_end(&mut content)?;
+            names.extend(metadata::public_namespaces(&content).ok_or_else(|| {
+                io::Error::other(format!("{name} is not an assembly .NET can read"))
+            })?);
+            let _new = names.insert(stem.to_owned());
             Ok(())
         },
     )
     .map_err(|error| Error::new(error.to_string()))?;
-    names.sort();
-    names.dedup();
-    Ok(names)
+    Ok(names.into_iter().collect())
 }
 
 fn assembly(path: &str) -> Option<&str> {

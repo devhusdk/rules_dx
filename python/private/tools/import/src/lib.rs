@@ -39,7 +39,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         });
     }
     let mut fitted = fit(tools, &base, merged)?;
-    if fitted.lock.as_ref().is_err_and(lock::has_no_solution) {
+    if excludes(tools, &base, &settings, &projects, &fitted) {
         match split::split(tools, &base, &settings, projects) {
             Ok(None) => {}
             Ok(Some((apart, notes))) => {
@@ -79,6 +79,20 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         unmoved,
         ..Imported::default()
     })
+}
+
+fn excludes(
+    tools: &Tools,
+    base: &DocumentMut,
+    settings: &Merged,
+    projects: &[(String, Project)],
+    fitted: &Fitted,
+) -> bool {
+    if fitted.lock.is_err() {
+        return fitted.lock.as_ref().is_err_and(lock::has_no_solution);
+    }
+    let all = settings.with_every_requirement(projects.to_vec());
+    all.asks_twice() && split::fits(tools, base, all).is_ok_and(|fits| !fits)
 }
 
 struct Fitted {

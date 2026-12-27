@@ -63,6 +63,8 @@ type testHelpers struct {
 	names  map[string]bool
 	shared map[string]bool
 	read   map[string]ParsedSource
+
+	absorbed map[string]ParsedSource
 }
 
 func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders) {
@@ -86,6 +88,9 @@ func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders
 func (h *testHelpers) in(name string) bool { return h.names[name] }
 
 func (h *testHelpers) take(content []byte) ParsedSource {
+	if src, ok := h.absorbed[string(content)]; ok {
+		return src
+	}
 	src, ok := h.read[string(content)]
 	if !ok {
 		return h.parse(content)

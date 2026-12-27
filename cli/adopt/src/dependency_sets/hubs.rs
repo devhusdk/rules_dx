@@ -198,24 +198,12 @@ pub fn resolver_applies(
     hub: &Hub,
     dir: &str,
 ) -> Result<bool, DependencySetsError> {
-    let manifest = in_dir(dir, &hub.manifest);
-    let found = root_match(&workspace.join(dir), &hub.manifest).map_err(read_failed(&manifest))?;
-    if found.is_none() {
-        return Ok(false);
-    }
-    Ok(hub.ecosystem != "pub" || !flutter_pubspec(workspace, &manifest)?)
-}
-
-pub(crate) fn has_inputs(
-    workspace: &Path,
-    hub: &Hub,
-    dir: &str,
-) -> Result<bool, DependencySetsError> {
-    for pattern in iter::once(&hub.manifest).chain(&hub.sources) {
-        let found = root_match(&workspace.join(dir), pattern)
-            .map_err(read_failed(&in_dir(dir, pattern)))?;
+    let alternatives = hub.sources.iter().filter(|_| hub.manifest.contains('*'));
+    for pattern in iter::once(&hub.manifest).chain(alternatives) {
+        let path = in_dir(dir, pattern);
+        let found = root_match(&workspace.join(dir), pattern).map_err(read_failed(&path))?;
         if found.is_some() {
-            return Ok(true);
+            return Ok(hub.ecosystem != "pub" || !flutter_pubspec(workspace, &path)?);
         }
     }
     Ok(false)
@@ -348,6 +336,7 @@ pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), Depen
         }
         Ecosystem::Uv
         | Ecosystem::Npm
+        | Ecosystem::Apt
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -367,6 +356,7 @@ pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), Depen
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => Ok(()),
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => Ok(()),
     }
 }

@@ -19,7 +19,7 @@ use dx_cli_testing::intended_modify;
 use dx_cli_testing::intended_witness;
 use dx_cli_testing::json_events;
 use dx_cli_testing::stderr_file;
-use dx_plan::plan::{GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED};
+use dx_plan::plan::{GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED, GENERATE_ENV_MODE};
 use dx_process::ChildStatus;
 use dx_process::Runner;
 use serde_json::Value;
@@ -56,7 +56,11 @@ impl<R: Runner> Runner for StaleBuild<R> {
                 fs::write(&self.build, &self.fixed)?;
                 fs::write(path, &self.apply_witness)?;
             } else {
-                fs::write(path, intended_witness("check", true, "", ""))?;
+                let mode = env
+                    .iter()
+                    .find_map(|&(key, value)| (key == GENERATE_ENV_MODE).then_some(value))
+                    .unwrap_or("check");
+                fs::write(path, intended_witness(mode, true, "", ""))?;
             }
             return Ok(status);
         }
@@ -162,7 +166,11 @@ fn fix_apply_generates_srcs_before_quality_builds_a_new_source() {
         vec!["generate", "format", "lint", "typecheck"],
         "{out}"
     );
-    assert_eq!(runner.generate_launches.get(), 2, "apply plus its re-check");
+    assert_eq!(
+        runner.generate_launches.get(),
+        3,
+        "apply, the run that finds nothing left, and the re-check"
+    );
 }
 
 #[test]

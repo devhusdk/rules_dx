@@ -3,7 +3,9 @@ use super::folders::folders_with;
 use super::lookup::{hub_of, lock_of, manifest_of, state_of};
 use super::paths::{in_dir, root_match, root_matches};
 use super::resolvers::sets_refused;
+use super::unread_npm::UnreadNpm;
 use crate::AdoptError;
+use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::dependency_sets::{
     PNPM_WORKSPACE, below_uv_workspace, flutter_pubspec, shares_pnpm_lock,
 };
@@ -19,7 +21,11 @@ use std::path::Path;
 
 type Wants = fn(&Path, &str) -> Result<bool, AdoptError>;
 
-const FOLDER_LOCKS: [(&str, Wants); 2] = [("uv", wants_uv_folder), ("npm", wants_pnpm_folder)];
+const FOLDER_LOCKS: [(&str, Wants); 3] = [
+    ("cargo", wants_cargo_folder),
+    ("uv", wants_uv_folder),
+    ("npm", wants_pnpm_folder),
+];
 
 pub(super) fn package_json(rel: &str, text: &str) -> Result<Value, AdoptError> {
     serde_json::from_str(text.trim_start_matches('\u{feff}'))
@@ -32,7 +38,15 @@ pub(super) fn declares_dependency(root: &Path, rel: &str) -> Result<bool, AdoptE
     })
 }
 
-fn lists_dependency(json: &Value) -> bool {
+pub(super) fn foreign_npm_locks(root: &Path, dir: &str) -> Vec<String> {
+    dx_ecosystems::unmanaged_lockfiles()
+        .filter(|(_, registry)| *registry == "npm")
+        .map(|(lock, _)| in_dir(dir, lock))
+        .filter(|lock| root.join(lock).exists())
+        .collect()
+}
+
+pub(super) fn lists_dependency(json: &Value) -> bool {
     [
         "dependencies",
         "devDependencies",
@@ -104,13 +118,27 @@ pub fn unlocked_manifests(tree: &SourceTree) -> Result<Unlocked, AdoptError> {
     let listing = tree
         .listing()
         .map_err(|error| AdoptError::path_io(root, &error))?;
+    let mut npm = UnreadNpm::default();
+    if !wants_pnpm_lock(root, "")?
+        && let Err(error) = npm.add(root, "")
+    {
+        found
+            .notes
+            .push(format!("{error}; {} not created", lock_of("npm")?));
+    }
     for (ecosystem, wants) in FOLDER_LOCKS {
         let manifest = manifest_of(ecosystem)?;
         for dir in folders_with(root, &listing, manifest, manifest)? {
             if dir.is_empty() {
                 continue;
             }
-            match wants(root, &dir) {
+            let wanted = wants(root, &dir).and_then(|wanted| {
+                if !wanted && ecosystem == "npm" {
+                    npm.add(root, &dir)?;
+                }
+                Ok(wanted)
+            });
+            match wanted {
                 Ok(true) => found.manifests.push(UnlockedManifest { dir, manifest }),
                 Ok(false) => {}
                 Err(error) => found.notes.push(format!(
@@ -120,7 +148,35 @@ pub fn unlocked_manifests(tree: &SourceTree) -> Result<Unlocked, AdoptError> {
             }
         }
     }
+    found.notes.extend(npm.notes(root)?);
     Ok(found)
+}
+
+fn lacks_cargo_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
+    Ok(
+        fs::metadata(root.join(in_dir(dir, lock_of("cargo")?)))
+            .map_or(true, |meta| meta.len() == 0),
+    )
+}
+
+fn wants_cargo_folder(root: &Path, dir: &str) -> Result<bool, AdoptError> {
+    if !lacks_cargo_lock(root, dir)? || is_vendored(root, dir) {
+        return Ok(false);
+    }
+    let manifest = in_dir(dir, manifest_of("cargo")?);
+    let Some(table) = read_listed(root, &manifest)?.and_then(|text| text.parse().ok()) else {
+        return Ok(false);
+    };
+    let resolves =
+        lists_cargo_members(&table) || may_declare_dependency("cargo", &root.join(&manifest));
+    Ok(resolves && cargo_workspace_above(root, dir)?.is_none())
+}
+
+fn lists_cargo_members(table: &toml::Table) -> bool {
+    table
+        .get("workspace")
+        .and_then(|workspace| workspace.get("members")?.as_array())
+        .is_some_and(|members| !members.is_empty())
 }
 
 fn wants_uv_folder(root: &Path, dir: &str) -> Result<bool, AdoptError> {
@@ -135,9 +191,7 @@ fn wants_pnpm_folder(root: &Path, dir: &str) -> Result<bool, AdoptError> {
 
 fn unlocked_at_root(root: &Path) -> Result<Vec<&'static str>, AdoptError> {
     let mut out = Vec::new();
-    let cargo_lock = fs::metadata(root.join(lock_of("cargo")?));
-    if root.join(manifest_of("cargo")?).is_file() && cargo_lock.map_or(true, |meta| meta.len() == 0)
-    {
+    if root.join(manifest_of("cargo")?).is_file() && lacks_cargo_lock(root, "")? {
         out.push(manifest_of("cargo")?);
     }
     if wants_uv_lock(root, "")? {
@@ -238,11 +292,8 @@ fn wants_uv_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
 }
 
 fn wants_pnpm_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
-    let locked = dx_ecosystems::unmanaged_lockfiles()
-        .filter_map(|(lock, registry)| (registry == "npm").then_some(lock))
-        .chain([lock_of("npm")?])
-        .any(|lock| root.join(in_dir(dir, lock)).exists());
-    if locked {
+    if root.join(in_dir(dir, lock_of("npm")?)).exists() || !foreign_npm_locks(root, dir).is_empty()
+    {
         return Ok(false);
     }
     let manifest = in_dir(dir, manifest_of("npm")?);

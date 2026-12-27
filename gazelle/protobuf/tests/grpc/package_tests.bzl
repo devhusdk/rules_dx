@@ -1,11 +1,11 @@
 """Tests for protos outside the package of the generating rule."""
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//python:proto.bzl", "python_proto_library")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:proto.bzl", "csharp_proto_library")
 load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
+load("//python:proto.bzl", "python_proto_library")
 load("//typescript:defs.bzl", "typescript_test")
 load("//typescript:proto.bzl", "typescript_proto_library")
 

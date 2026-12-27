@@ -19,5 +19,9 @@
 		"bzl": "core/quality:families/core.bzl",
 		"classes": ["api_spec", "api_spec_ref"],
 		"file_extensions": []
+	},
+	"docs": {
+		"bzl": "tools/docs/schema:aspect.bzl",
+		"aspects": ["real_api_spec_docs_aspect"]
 	}
 }

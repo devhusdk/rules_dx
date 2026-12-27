@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
-load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
+load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_library", "rust_test")
 
 rust_library(
     name = "api",
@@ -87,7 +86,7 @@ rust_test(
     ],
 )
 
-cargo_build_script(
+rust_build_script(
     name = "api_build_script",
     srcs = ["build.rs"],
     crate_features = [

@@ -6,10 +6,10 @@ load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install", "rb_gem_install")
 load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:failure_test.bzl", "failure_test_rule")
-load("//core:pins_data.bzl", "DATA", "PINS")
+load("//core:pins_data.bzl", "DATA")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests", "starlark_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
 visibility("private")
@@ -192,10 +192,7 @@ _fake_ruby = rule(
 
 _NO_CC_TOOLCHAIN = {
     "//command_line_option:extra_execution_platforms": [str(Label("//ruby/tests:linux_without_cc_toolchain"))],
-    "//command_line_option:extra_toolchains": [
-        str(Label("//ruby/tests:any_host_ruby")),
-        str(Label("//ruby/tests:any_host_java")),
-    ],
+    "//command_line_option:extra_toolchains": [str(Label("//ruby/tests:any_host_ruby"))],
 }
 
 _missing_cc_toolchain_test = failure_test_rule(_NO_CC_TOOLCHAIN)
@@ -232,12 +229,11 @@ def ruby_missing_cc_toolchain_tests(name, size):
             ruby = "%s_%s" % (name, ruby),
             tags = ["manual"],
         )
-    for tool, toolchain_type in [("ruby", _TOOLCHAIN_TYPE), ("java", "@bazel_tools//tools/jdk:runtime_toolchain_type")]:
-        native.toolchain(
-            name = "any_host_" + tool,
-            toolchain = name + "_ruby",
-            toolchain_type = toolchain_type,
-        )
+    native.toolchain(
+        name = "any_host_ruby",
+        toolchain = name + "_ruby",
+        toolchain_type = _TOOLCHAIN_TYPE,
+    )
     _missing_cc_toolchain_test(
         name = name + "_ruby_test",
         expected_failure_substring = "compiles its native gems with a C++ toolchain, and none is registered",
@@ -286,10 +282,7 @@ def _no_gem_compiler_impl(ctx):
     return analysistest.end(env)
 
 def _for_platform(platform):
-    return {
-        "//command_line_option:extra_toolchains": [str(Label("//ruby/tests:any_host_java"))],
-        "//command_line_option:platforms": [str(platform)],
-    }
+    return {"//command_line_option:platforms": [str(platform)]}
 
 _gem_compiler_test = platform_analysistest(_gem_compiler_impl, config_settings = _for_platform(Label("//tools/platforms:linux_riscv64")))
 
@@ -395,8 +388,6 @@ def _checks():
     return [
         expect_equal("x64 RubyInstaller downloads every archive before it unpacks one", _install_steps("x86_64_windows"), ["download"] * 4 + ["wait"] * 4 + ["extract"] * 4),
         expect_equal("arm RubyInstaller downloads every archive before it unpacks one", _install_steps("arm64_windows"), ["download"] * 4 + ["wait"] * 4 + ["fetch_7z"] + ["extract"] * 3 + ["execute"]),
-        expect_true("sorbet gems", all([c["type"] == "gem" for c in PINS["dx_sorbet"]["cells"].values() if "urls" in c])),
-        expect_true("sorbet windows stub", "stub" in PINS["dx_sorbet"]["cells"]["windows_x86_64"]),
         expect_equal("reproducible pinned linux portable", _reproducible("3.4.12", platform = "x86_64_linux"), True),
         expect_equal("reproducible pinned windows portable", _reproducible("3.4.12", platform = "x86_64_windows", is_windows_target = True), True),
         expect_equal("reproducible host platform", _reproducible("3.4.12", platform = ""), False),

@@ -2,7 +2,7 @@ use super::resolve;
 use crate::dependency_sets::validation::hub_set;
 use crate::dependency_sets::{
     DependencySet, DependencySetsError, Ecosystem, Registry, ResolvedSet, check_backend_settings,
-    go_settings,
+    go_settings, load,
 };
 use dx_testing::cli::strings;
 use std::fs;
@@ -239,4 +239,45 @@ fn go_settings_are_empty_when_a_bazelrc_file_is_missing() {
     let import = "try-import %workspace%/go.bazelrc\n";
     fs::write(scratch.path().join(".bazelrc"), import).expect("bazelrc");
     assert_eq!(go_settings(scratch.path()), Ok(Vec::new()));
+}
+
+#[test]
+fn a_use_that_reads_several_go_mods_is_one_set() {
+    for (tags, locks) in [
+        (
+            "go_deps.from_file(go_work = \"//svc:go.work\")\n",
+            vec!["svc/go.work.sum", "svc/app/go.sum"],
+        ),
+        (
+            "go_deps.from_file(go_mod = \"//svc/app:go.mod\")\ngo_deps.from_file(go_mod = \"//svc/lib:go.mod\")\n",
+            vec!["svc/app/go.sum", "svc/lib/go.sum"],
+        ),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-go-work-");
+        let root = scratch.path();
+        let module = format!(
+            "go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\n{tags}"
+        );
+        for (rel, text) in [
+            ("MODULE.bazel", module.as_str()),
+            ("svc/go.work", "use (\n\t./app\n\t./lib\n)\n"),
+            ("svc/go.work.sum", ""),
+            ("svc/app/go.mod", GO_MOD_TEXT),
+            ("svc/app/go.sum", ""),
+            ("svc/lib/go.mod", "module example.com/lib\n"),
+        ] {
+            let path = root.join(rel);
+            fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+            fs::write(path, text).expect("file");
+        }
+        let registry = load(root).expect("valid").expect("module");
+        let set = registry.find("go").expect("go");
+        assert_eq!(set.manifests, ["svc/app/go.mod", "svc/lib/go.mod"]);
+        assert_eq!(set.locks, locks);
+        let detail = go_detail(check_backend_settings(root, &ResolvedSet::of(set)));
+        assert!(
+            detail.contains("svc/app/go.mod, svc/lib/go.mod"),
+            "{detail}"
+        );
+    }
 }

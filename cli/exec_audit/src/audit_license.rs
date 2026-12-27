@@ -201,6 +201,7 @@ impl Collected {
             }
             Ecosystem::Uv
             | Ecosystem::Npm
+            | Ecosystem::Apt
             | Ecosystem::Bazel
             | Ecosystem::Ruby
             | Ecosystem::PowerShell
@@ -220,7 +221,10 @@ impl Collected {
             | Ecosystem::SwiftPm
             | Ecosystem::Cabal
             | Ecosystem::Ansible
-            | Ecosystem::Bicep => locks::inventory_licenses(&locked, &policy.inventory, ecosystem),
+            | Ecosystem::Bicep
+            | Ecosystem::Terraform => {
+                locks::inventory_licenses(&locked, &policy.inventory, ecosystem)
+            }
         };
         let entry = self
             .lock_paths

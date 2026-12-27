@@ -18,5 +18,9 @@
 	"quality": {
 		"bzl": "flatbuffers/private/quality:flatbuffers.bzl",
 		"file_extensions": [".fbs"]
+	},
+	"docs": {
+		"bzl": "tools/docs/schema:aspect.bzl",
+		"aspects": ["real_flatbuffers_docs_aspect"]
 	}
 }

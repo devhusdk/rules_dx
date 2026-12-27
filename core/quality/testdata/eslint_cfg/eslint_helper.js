@@ -1,3 +1,3 @@
 export const sharedRules = {
-  "no-unused-vars": "error",
+	"no-unused-vars": "error",
 };

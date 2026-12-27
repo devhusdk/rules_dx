@@ -3,6 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//dotnet/tests:content_root_tests.bzl", "content_root_tests")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
@@ -124,6 +125,16 @@ fsharp_binary(
     deps = [
         "@nuget//fsharp.core",
         "@nuget//google.protobuf",
+    ],
+)
+
+content_root_tests(
+    name = "content_root_test",
+    srcs = ["Hello.fs"],
+    binary = fsharp_binary,
+    deps = [
+        ":greet",
+        "@nuget//fsharp.core",
     ],
 )
 

@@ -7,7 +7,8 @@ use super::labels::main_repo_label;
 use super::module_roots::main_repo_names;
 use super::source::read;
 
-fn flag_labels(workspace: &Path) -> Result<Vec<String>, DxError> {
+#[inline]
+pub fn bazelrc_flag_labels(workspace: &Path) -> Result<Vec<String>, DxError> {
     let mut pending: Vec<String> = Vec::new();
     let entries = fs::read_dir(workspace)
         .map_err(|error| DxError::infra(format!("cannot read workspace: {error}")))?;
@@ -66,7 +67,7 @@ fn flag_labels(workspace: &Path) -> Result<Vec<String>, DxError> {
 #[inline]
 pub fn bazelrc_flag_targets(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
     let names = main_repo_names(workspace)?;
-    Ok(flag_labels(workspace)?
+    Ok(bazelrc_flag_labels(workspace)?
         .iter()
         .filter_map(|label| main_repo_label(label, &names))
         .collect())

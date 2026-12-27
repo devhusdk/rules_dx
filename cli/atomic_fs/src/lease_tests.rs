@@ -124,8 +124,8 @@ fn a_shared_lease_at_a_path_blocks_exclusive_and_times_out_behind_it() {
     assert!(try_lock_file(&path, false).expect("probe").is_none());
     drop(again);
     let exclusive = acquire_exclusive_at(&path, Duration::from_secs(10)).expect("free");
-    let waited = acquire_shared_at(&path, Duration::from_millis(100))
-        .expect_err("an exclusive holder blocks shared");
+    let waited =
+        acquire_shared_at(&path, Duration::ZERO).expect_err("an exclusive holder blocks shared");
     assert_eq!(waited.kind(), io::ErrorKind::WouldBlock);
     drop(exclusive);
     drop(acquire_shared_at(&path, Duration::from_secs(10)).expect("free after release"));
@@ -137,8 +137,8 @@ fn exclusive_lease_at_a_path_excludes_a_second_holder_until_dropped() {
     let scratch = dx_test_scratch::tempdir("dx-lease-at-");
     let _holding = dx_testing::holding();
     let path = scratch.path().join("nested").join("pool.lock");
-    let first = acquire_exclusive_at(&path, Duration::from_millis(100)).expect("first");
-    let blocked = acquire_exclusive_at(&path, Duration::from_millis(100));
+    let first = acquire_exclusive_at(&path, Duration::ZERO).expect("first");
+    let blocked = acquire_exclusive_at(&path, Duration::ZERO);
     assert_eq!(
         blocked.map(|_| ()).map_err(|error| error.kind()),
         Err(io::ErrorKind::WouldBlock)

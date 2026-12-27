@@ -54,7 +54,7 @@ func (s moduleSearch) run(c *config.Config, name moduleRef, local bool) JSLookup
 			for _, file := range self.files {
 				ref := aliasRef(file, s.exts)
 				if found, foundOK := s.find(ref, ModuleNames(ref.root)); foundOK {
-					found.With = []label.Label{self.manifest}
+					found.With = append(found.With, self.manifest)
 					return found
 				}
 				if s.isAsset(c, file) {
@@ -128,6 +128,7 @@ func IsAssetSource(src string) bool {
 
 func JSFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup {
 	return func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup {
+		typeOnly := ref.TypeOnly
 		found := moduleSearch{
 			exts:   JSModuleExts,
 			mapped: func(name string) (JSLookup, bool) { return findMapped(c, lang, lang, name) },
@@ -135,12 +136,14 @@ func JSFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, ref Impor
 				if found, ok := findComponent(c, ix, ref); ok {
 					return found, true
 				}
-				if found, ok := findModule(c, ix, lang, lang, names); ok || !namesFile(names) {
-					return found, ok
+				scripts := []string{lang}
+				if namesFile(names) {
+					scripts = append(scripts, otherScripts(lang)...)
 				}
-				return findScript(c, ix, otherScripts(lang), names)
+				want := webFileWant{ext: ref.ext, typed: lang == "typescript", typeOnly: typeOnly}
+				return findScript(c, ix, scripts, names, want)
 			},
-		}.run(c, moduleRef{root: ref.Root}, ref.Relative)
+		}.run(c, moduleRef{root: ref.Root, ext: ref.ModuleExt}, ref.Relative)
 		for _, script := range append([]string{lang}, otherScripts(lang)...) {
 			if !found.resolved() && found.Hint == "" {
 				found.Hint = programHint(c, ix, script, ref)
@@ -178,7 +181,7 @@ func JSImportRefs(refs []ImportRef) []ImportRef {
 	var out []ImportRef
 	index := make(map[refKey]int)
 	for _, ref := range refs {
-		key := refKey{root: ref.Root, relative: ref.Relative}
+		key := refKey{ref.Root, ref.ModuleExt, ref.Relative}
 		if i, ok := index[key]; ok {
 			out[i].Optional = out[i].Optional && ref.Optional
 			out[i].TypeOnly = out[i].TypeOnly && ref.TypeOnly

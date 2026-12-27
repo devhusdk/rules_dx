@@ -10,11 +10,11 @@ import (
 
 const (
 	depGroupAttr = "dep_group"
-	importerKey  = "dx_python_importer"
+	needsGroup   = "dx_python_needs_group"
 )
 
-func needDepGroup(args language.GenerateArgs, r, importer *rule.Rule) {
-	r.SetPrivateAttr(importerKey, importer)
+func needDepGroup(args language.GenerateArgs, r *rule.Rule) {
+	r.SetPrivateAttr(needsGroup, true)
 	old := common.ExistingRule(args.File, r.Kind(), r.Name())
 	if old == nil || old.Attr(depGroupAttr) == nil {
 		return
@@ -28,21 +28,24 @@ func needDepGroup(args language.GenerateArgs, r, importer *rule.Rule) {
 }
 
 func setDepGroup(c *config.Config, r *rule.Rule, from label.Label) {
-	importer, ok := r.PrivateAttr(importerKey).(*rule.Rule)
-	if !ok {
+	if r.PrivateAttr(needsGroup) == nil {
 		return
 	}
 	written := r.AttrString(depGroupAttr)
 	if written == "" && r.Attr(depGroupAttr) != nil {
 		return
 	}
-	var deps []label.Label
-	for _, dep := range common.ListedStrings(importer.Attr("deps")) {
-		deps = append(deps, common.CanonicalLabel(from, dep))
+	packages, settled := common.ReachedPackages(c, from, []string{libraryKind, clientKind, "filegroup"})
+	if !settled {
+		return
 	}
-	group, problem := common.PythonDepGroup(c, from.Pkg, written, deps)
+	find, notice := common.PythonDepGroup, common.NoticeDepGroup
+	if r.Kind() == libraryKind {
+		find, notice = common.PythonLibraryDepGroup, common.NoticeLibraryDepGroup
+	}
+	group, problem := find(c, from.Pkg, written, packages)
 	if problem != "" {
-		common.NoticeDepGroup(c, r, from, problem)
+		notice(c, r, from, problem)
 	}
 	if group != "" {
 		r.SetAttr(depGroupAttr, group)

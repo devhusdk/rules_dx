@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//csharp:defs.bzl", "csharp_library")
+
+csharp_library(
+    name = "assembly",
+    srcs = ["Types.cs"],
+    generate_documentation_file = False,
+    visibility = ["//csharp/private/tools/lock:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

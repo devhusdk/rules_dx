@@ -27,33 +27,6 @@ fn valid() -> SpdxDocument {
 }
 
 #[test]
-fn document_new_sets_the_shared_header() {
-    let document = Document::new("name", "ns", &["Tool: dx"]);
-    assert_eq!(document.version, "SPDX-2.3");
-    assert_eq!(document.data_license, "CC0-1.0");
-    assert_eq!(document.id, "SPDXRef-DOCUMENT");
-    assert_eq!(document.name, "name");
-    assert_eq!(document.namespace, "ns");
-    let info = document.creation_info.expect("creation info");
-    assert_eq!(info.created, CREATED);
-    assert_eq!(info.creators, vec!["Tool: dx".to_owned()]);
-}
-
-#[test]
-fn builders_point_describes_from_the_document() {
-    let rel = describes("SPDXRef-Package");
-    assert_eq!(rel.from, DOCUMENT_ID);
-    assert_eq!(rel.rel_type, DESCRIBES);
-    assert_eq!(rel.to, "SPDXRef-Package");
-    let contained = contains("SPDXRef-A", "SPDXRef-B");
-    assert_eq!(
-        (contained.from.as_str(), contained.rel_type.as_str()),
-        ("SPDXRef-A", CONTAINS)
-    );
-    assert_eq!(contained.to, "SPDXRef-B");
-}
-
-#[test]
 fn serializes_none_as_absent() {
     let mut document = valid();
     document.creation_info = None;

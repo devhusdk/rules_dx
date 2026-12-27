@@ -496,7 +496,6 @@ rust_test(
     ],
     env = {
         "APIDIFF_BIN": "$(rlocationpath //deploy/private/pins:apidiff)",
-        "CARGO_SEMVER_CHECKS": "$(rlocationpaths //deploy/private/pins:cargo_semver_checks)",
         "DX_COSIGN_BIN": "$(rootpath //deploy/private/release/cosign)",
         "DX_NPM_CONFIG": "$(rlocationpath :npm_demo_config)",
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
@@ -515,7 +514,10 @@ rust_test(
         "MAVEN_GNUPG_PAYLOAD": "$(rlocationpath testdata/maven/gnupg/payload.txt)",
         "MAVEN_GNUPG_PUBKEY": "$(rlocationpath testdata/maven/gnupg/pubkey.asc)",
         "MAVEN_GNUPG_SIGNATURE": "$(rlocationpath testdata/maven/gnupg/payload.txt.asc)",
-    },
+    } | select({
+        "//deploy/private/pins:has_semver_checks": {"CARGO_SEMVER_CHECKS": "$(rlocationpath //deploy/private/pins:cargo_semver_checks)"},
+        "//conditions:default": {},
+    }),
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -2123,4 +2125,28 @@ markdown_library(
 yaml_library(
     name = "yaml_files",
     srcs = ["testdata/pub/pubspec.yaml"],
+)
+
+python_library(
+    name = "conan_demo_recipe",
+    srcs = ["testdata/conan/conanfile.py"],
+    tags = [
+        "issue-21212",
+        "no-typecheck",
+    ],
+)
+
+filegroup(
+    name = "gnupg_signature_files",
+    testonly = True,
+    srcs = [
+        "testdata/maven/gnupg/payload.txt.asc",
+        "testdata/maven/gnupg/pubkey.asc",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )

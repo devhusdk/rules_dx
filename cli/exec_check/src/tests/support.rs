@@ -8,12 +8,14 @@ use core::cell::RefCell;
 use dx_cli_testing::FakeRunner;
 use dx_cli_testing::LAST_EVENT;
 use dx_cli_testing::SeenEnv;
+use dx_cli_testing::applies_generation;
 use dx_cli_testing::check_kind;
 use dx_cli_testing::encode_bep;
 use dx_cli_testing::failed_target;
 use dx_cli_testing::intended_witness;
 use dx_cli_testing::invocation;
 use dx_cli_testing::result_groups;
+use dx_cli_testing::settled_witness;
 use dx_error::code::ErrorCode;
 use dx_plan::args::Invocation;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
@@ -112,8 +114,19 @@ pub(super) fn clean_results(artifacts: &[(PathBuf, Vec<u8>)]) -> Vec<(PathBuf, V
 
 impl Runner for StagedRunner {
     fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let vars: Vec<(String, String)> = env
+            .iter()
+            .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+            .collect();
+        let settles = applies_generation(&vars)
+            && self
+                .seen_env
+                .borrow()
+                .last()
+                .is_some_and(|earlier| applies_generation(earlier));
         let launch = self.launches.get();
-        self.launches.set(launch.saturating_add(1));
+        self.launches
+            .set(launch.saturating_add(usize::from(!settles)));
         let generate = env.iter().any(|&(key, _)| key == GENERATE_ENV_INTENDED);
         let quality_launch = self.quality_launches.get();
         if !generate {
@@ -135,14 +148,14 @@ impl Runner for StagedRunner {
             .find_map(|&(key, value)| (key == GENERATE_ENV_INTENDED).then_some(value))
             && let Some(witness) = intended.as_ref()
         {
-            fs::write(path, witness)?;
+            if settles {
+                fs::write(path, settled_witness(witness))?;
+            } else {
+                fs::write(path, witness)?;
+            }
         }
         self.build_argv.borrow_mut().push(argv.to_vec());
-        self.seen_env.borrow_mut().push(
-            env.iter()
-                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
-                .collect(),
-        );
+        self.seen_env.borrow_mut().push(vars);
         if let Some(bep) = argv
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))

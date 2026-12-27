@@ -9,7 +9,7 @@ load(":defs_tests.bzl", "dialyzer_plt_needs_input_test", "erlang_nif_min_os_test
 load(":elixirc_logs.bzl", "elixirc_logs")
 load(":escript_tool_tests.bzl", "escript_stub_tests")
 load(":skip_notes_tests.bzl", "erlang_skip_notes_tests")
-load(":toolchain_tests.bzl", "erlang_cell_tests", "erlang_metadata_tests")
+load(":toolchain_tests.bzl", "erlang_metadata_tests")
 load(":warnings_path_mapping_tests.bzl", "elixirc_path_mapping_test", "erlc_path_mapping_test")
 
 package(default_visibility = ["//visibility:private"])
@@ -35,11 +35,6 @@ dialyzer_plt_needs_input_test(
     name = "plt_needs_input_test",
     size = "small",
     target = ":empty_plt",
-)
-
-erlang_cell_tests(
-    name = "cells",
-    size = "small",
 )
 
 escript_stub_tests(

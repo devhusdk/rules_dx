@@ -172,6 +172,20 @@ lua_library(
         ),
     ];
 
+    const TOML_BUILD: &str = r#"load("@rules_dx//core:defs.bzl", "toml_library")
+
+toml_library(
+    name = "toml",
+    srcs = ["tables.toml"],
+)
+"#;
+
+    const TOML_WRITTEN: &str =
+        "[a]\nshort=[\n  \"x\",\n  \"y\",\n]\n\n[b]\nvalue = 1\n\n[a.c]\nvalue = 2\n";
+
+    const TOML_SETTLED: &str =
+        "[a]\nshort = [\n  \"x\",\n  \"y\",\n]\n\n[a.c]\nvalue = 2\n\n[b]\nvalue = 1\n";
+
     const LINKED_BUILD: &str = r#"load("@rules_dx//rust:defs.bzl", "rust_binary")
 
 rust_binary(
@@ -489,6 +503,31 @@ rust_binary(
             let queried = analyzed.combined();
             assert!(analyzed.status.success(), "cquery:\n{queried}");
             assert_eq!(!analyzed.stdout.trim().is_empty(), needs, "{queried}");
+        }
+    }
+
+    #[test]
+    fn check_apply_settles_a_file_that_two_toml_tools_lay_out_differently() {
+        let consumer = Consumer::new(&[]);
+        consumer.case.write("toml_check/BUILD.bazel", TOML_BUILD);
+        consumer.case.write("toml_check/tables.toml", TOML_WRITTEN);
+        let runs = ["first", "second"].map(|name| {
+            let checked = consumer.dx(
+                "",
+                &["check", "--apply", "//toml_check:all", "--output=json"],
+                &[],
+            );
+            let text = dx_testing::read(&consumer.case.join("toml_check/tables.toml"));
+            (name, checked, text)
+        });
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("toml_check")),
+            "remove the TOML file",
+        );
+        for (name, checked, text) in &runs {
+            let output = checked.combined();
+            assert_eq!(text, TOML_SETTLED, "{name} run:\n{output}");
+            assert!(checked.status.success(), "{name} run:\n{output}");
         }
     }
 

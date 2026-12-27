@@ -3,6 +3,7 @@ use super::super::announce_verification_failure;
 use super::super::deliver_verification;
 use super::super::forward_phase;
 use super::runners::EditAt;
+use super::runners::FailAt;
 use super::support::clean_results;
 use super::support::fix_apply_format_edit_then_verify;
 use super::support::launched_phases;
@@ -12,15 +13,19 @@ use super::support::umbrella_invocation;
 use super::support::verified_phases;
 use crate::test_support::Harness;
 use core::cell::Cell;
+use dx_cli_testing::RENDERED_E0308;
 use dx_cli_testing::applied_change;
 use dx_cli_testing::change_effects;
 use dx_cli_testing::event;
 use dx_cli_testing::event_codes;
+use dx_cli_testing::events_of_kind;
+use dx_cli_testing::failed_action;
 use dx_cli_testing::graph_rule;
 use dx_cli_testing::intended_witness;
 use dx_cli_testing::json_events;
 use dx_cli_testing::next_steps;
 use dx_cli_testing::plan_summaries;
+use dx_cli_testing::stderr_file;
 use dx_output::OutputMode;
 use quality_result::proto::Convergence;
 use std::fs;
@@ -98,7 +103,7 @@ fn a_lint_edit_is_built_before_typecheck_and_verified_in_one_build() {
         &harness,
         clean.clone(),
         Some(intended_witness("check", true, "", "")),
-        6,
+        7,
     );
     staged.apply_files = clean;
     let runner = EditAt {
@@ -119,12 +124,78 @@ fn a_lint_edit_is_built_before_typecheck_and_verified_in_one_build() {
             "lint+typecheck",
             "lint",
             "typecheck",
+            "format",
             "generate",
             "generate",
             "format+lint"
         ],
-        "lint builds the edited file and typecheck reads it, then one build verifies format and lint: {out}{err}"
+        "lint builds the edited file and typecheck reads it, format runs on the edit, then one build verifies format and lint: {out}{err}"
     );
+}
+
+#[test]
+fn check_apply_formats_what_lint_wrote() {
+    for (compile_error, exit) in [(false, 0i32), (true, 1i32)] {
+        let mut harness = partial_failure_harness("umbrella-format-after-lint");
+        let linted = harness.staged_artifacts();
+        let clean = clean_results(&linted);
+        harness.write_source("src/a.py", "y = 1\n");
+        drop(harness.results.insert(
+            "//test:corpus".to_owned(),
+            harness.valid_result(vec![], vec![harness.replacement(b"z")]),
+        ));
+        let formatted = harness.staged_artifacts();
+        harness.write_source("src/a.py", "x = 1\n");
+        let mut staged = staged_runner(
+            &harness,
+            clean.clone(),
+            Some(intended_witness("check", true, "", "")),
+            7,
+        );
+        staged.apply_files = clean;
+        let uri = stderr_file(&harness, "typecheck-rustc", RENDERED_E0308);
+        let runner = EditAt {
+            at: 5,
+            files: formatted,
+            inner: EditAt {
+                at: 2,
+                files: linted,
+                inner: FailAt {
+                    at: if compile_error { 4 } else { usize::MAX },
+                    bep_line: failed_action("//app:bin", "c1", "Rustc", "out/bin", &uri),
+                    code: 1,
+                    inner: staged,
+                    launches: Cell::new(0),
+                },
+                launches: Cell::new(0),
+            },
+            launches: Cell::new(0),
+        };
+        let inv = umbrella_invocation(&harness, &["check", "--apply", "--output=json"]);
+        let (code, out, err) = harness.execute_with(&inv, &runner);
+        assert_eq!(code, exit, "{out}{err}");
+        assert_eq!(
+            fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            b"z = 1\n",
+            "{out}{err}"
+        );
+        let started: Vec<String> = events_of_kind(&json_events(&out), "phase_started")
+            .iter()
+            .filter_map(|event| event["phase"].as_str().map(str::to_owned))
+            .collect();
+        assert_eq!(
+            started,
+            [
+                "generate",
+                "format",
+                "lint",
+                "typecheck",
+                "rerun/format",
+                "rerun/generate"
+            ],
+            "{out}{err}"
+        );
+    }
 }
 
 #[test]

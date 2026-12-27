@@ -42,9 +42,11 @@ enum Head {
     Declares(Option<Array>),
     Fills,
     Lets,
+    Named,
     Other,
     Reads(bool),
     Start,
+    Tests,
 }
 
 struct Code {
@@ -178,9 +180,11 @@ fn opened(chars: &[char], at: usize, quoted: bool) -> Option<(usize, char, bool)
 }
 
 fn single_quote_end(chars: &[char], at: usize) -> usize {
-    let ansi = at
-        .checked_sub(1)
-        .is_some_and(|before| chars.get(before) == Some(&'$'));
+    let before = chars.get(..at).unwrap_or_default();
+    let ansi = before.split_last().is_some_and(|(last, earlier)| {
+        let escapes = earlier.iter().rev().take_while(|ch| **ch == '\\').count();
+        *last == '$' && escapes % 2 == 0
+    });
     let mut end = at + 1;
     while let Some(ch) = chars.get(end) {
         end += match ch {
@@ -253,7 +257,7 @@ fn has_top_level_comma(chars: &[char]) -> bool {
 }
 
 fn changes_spaces(chars: &[char]) -> bool {
-    let compact = has_top_level_comma(chars);
+    let commas = has_top_level_comma(chars);
     let spaces = |at: usize| {
         chars
             .get(at..)
@@ -262,14 +266,15 @@ fn changes_spaces(chars: &[char]) -> bool {
             .take_while(|ch| ch.is_whitespace())
             .count()
     };
-    let single = |at: usize, width: usize| {
-        if compact {
+    let single = |at: usize, width: usize, depth: usize| {
+        if commas && depth == 0 {
             width == 0
         } else {
             width == 1 && chars.get(at) == Some(&' ')
         }
     };
     let mut at = 0;
+    let mut depth = 0_usize;
     let mut operand = false;
     while at < chars.len() {
         let gap = spaces(at);
@@ -282,19 +287,21 @@ fn changes_spaces(chars: &[char]) -> bool {
             if gap > 0 {
                 return true;
             }
+            depth = depth.saturating_sub(usize::from(ch == ')'));
             at = next + if doubled { 2 } else { 1 };
         } else if operand && ch == ',' {
-            if gap > 0 {
+            let after = next + 1;
+            if gap > 0 || !single(after, spaces(after), depth) {
                 return true;
             }
             operand = false;
-            at = next + 1;
+            at = after + spaces(after);
         } else if operand {
             let Some(width) = operator(chars, next) else {
                 return false;
             };
             let after = next + width;
-            if !single(at, gap) || !single(after, spaces(after)) {
+            if !single(at, gap, depth) || !single(after, spaces(after), depth) {
                 return true;
             }
             operand = false;
@@ -304,10 +311,11 @@ fn changes_spaces(chars: &[char]) -> bool {
         } else if doubled {
             at = next + 2;
         } else if matches!(ch, '+' | '-' | '~' | '(') {
+            depth += usize::from(ch == '(');
             at = next + 1;
         } else if ch == '!' {
             let after = next + 1;
-            if !single(after, spaces(after)) {
+            if !single(after, spaces(after), depth) {
                 return true;
             }
             at = after + spaces(after);
@@ -377,20 +385,30 @@ impl Scan<'_> {
             return;
         };
         let word = core::mem::take(&mut code.word);
-        if word.is_empty() || code.literal {
+        if word.is_empty() {
+            return;
+        }
+        if code.literal {
+            if !word.starts_with("$=") && !word.starts_with("$+=") {
+                let filled = self.literal_name();
+                self.learn(&filled, Array::Indexed);
+            }
             return;
         }
         let name = word.split(['=', '[', '+']).next().unwrap_or_default();
         let mut array = None;
         match &mut code.head {
             Head::Start if BEFORE_COMMAND.contains(&word.as_str()) => {}
-            Head::Start if word.contains('=') && is_name(name) => {}
+            Head::Start
+                if word.contains('=') && is_name(name.strip_suffix('$').unwrap_or(name)) => {}
             head @ Head::Start => {
                 *head = match word.as_str() {
                     declare if DECLARES.contains(&declare) => Head::Declares(None),
                     "mapfile" | "readarray" => Head::Fills,
+                    "function" => Head::Named,
                     "let" => Head::Lets,
                     "read" => Head::Reads(false),
+                    "[[" => Head::Tests,
                     _ => Head::Other,
                 };
                 match word.as_str() {
@@ -418,7 +436,9 @@ impl Scan<'_> {
                     array = Some(Array::Indexed);
                 }
             }
-            Head::Lets | Head::Other => {}
+            head @ Head::Named => *head = Head::Start,
+            head @ Head::Tests if word == "]]" => *head = Head::Other,
+            Head::Lets | Head::Other | Head::Tests => {}
         }
         if let Some(kind) = array {
             self.learn(name, kind);
@@ -427,7 +447,9 @@ impl Scan<'_> {
 
     fn end_command(&mut self) {
         self.end_word();
-        if let Some(code) = self.code() {
+        if let Some(code) = self.code()
+            && code.head != Head::Tests
+        {
             code.head = Head::Start;
         }
     }
@@ -440,6 +462,8 @@ impl Scan<'_> {
             return;
         }
         match (ch, self.peek(1)) {
+            ('\\', Some('\n')) => self.at += 2,
+            ('\\', Some('\r')) if self.peek(2) == Some('\n') => self.at += 3,
             ('\\', _) => {
                 self.push_word('$');
                 self.at += 2;
@@ -587,6 +611,9 @@ impl Scan<'_> {
 
     fn step_in_code(&mut self, ch: char) {
         let next = self.peek(1);
+        if ch == ')' && self.code().is_some_and(|code| code.word == "esac") {
+            self.end_word();
+        }
         let Some(code) = self.code() else {
             return;
         };
@@ -594,7 +621,28 @@ impl Scan<'_> {
         let head = code.head;
         let literal = code.literal;
         let closes = code.close == Some(ch) && code.cases == 0;
+        let in_test = head == Head::Tests && code.word != "]]";
+        let comment_end = code.close.filter(|close| *close == '`').unwrap_or('\n');
         match ch {
+            '#' if at_word_start => {
+                while self
+                    .peek(0)
+                    .is_some_and(|other| other != '\n' && other != comment_end)
+                {
+                    self.at += 1;
+                }
+            }
+            '\n' => {
+                self.end_line();
+            }
+            _ if ch.is_whitespace() => {
+                self.end_word();
+                self.at += 1;
+            }
+            _ if in_test => {
+                self.push_word(ch);
+                self.at += 1;
+            }
             ')' if closes => {
                 self.end_word();
                 self.leave(1);
@@ -605,18 +653,6 @@ impl Scan<'_> {
                 {
                     outer.head = Head::Start;
                 }
-            }
-            '#' if at_word_start => {
-                while self.peek(0).is_some_and(|other| other != '\n') {
-                    self.at += 1;
-                }
-            }
-            '\n' => {
-                self.end_line();
-            }
-            _ if ch.is_whitespace() => {
-                self.end_word();
-                self.at += 1;
             }
             '(' if next == Some('(') && at_word_start && !literal => {
                 self.enter(Frame::Arithmetic(0), 2);
@@ -679,17 +715,7 @@ impl Scan<'_> {
             .strip_suffix('=')
             .map(|left| left.strip_suffix('+').unwrap_or(left))
             .filter(|left| is_name(left));
-        if let Some(array) = name {
-            let first = self
-                .chars
-                .get(self.at + 1..)
-                .unwrap_or_default()
-                .iter()
-                .find(|ch| !ch.is_whitespace());
-            if first != Some(&'[') {
-                self.learn(array, Array::Indexed);
-            }
-        } else {
+        if name.is_none() {
             self.end_word();
         }
         self.frames
@@ -707,13 +733,18 @@ impl Scan<'_> {
             self.at += 1;
         }
         let mut expands = true;
+        let mut quote = None;
         let mut tag = String::new();
         while let Some(ch) = self.peek(0)
-            && !ch.is_whitespace()
-            && !matches!(ch, ';' | '&' | '|' | '(' | ')' | '<' | '>')
+            && ch != '\n'
+            && (quote.is_some()
+                || !(ch.is_whitespace() || matches!(ch, ';' | '&' | '|' | '(' | ')' | '<' | '>')))
         {
-            if matches!(ch, '\'' | '"' | '\\') {
+            if quote == Some(ch) {
+                quote = None;
+            } else if quote.is_none() && matches!(ch, '\'' | '"' | '\\') {
                 expands = false;
+                quote = Some(ch).filter(|open| *open != '\\');
             } else {
                 tag.push(ch);
             }
@@ -833,6 +864,20 @@ mod tests {
             "echo \"${x:-it's}\" ${given[a-b]} \"it's\"",
             "echo \"$(case $x in a) echo b ;; esac)\" ${given[a-b]}",
             "echo $'it\\'s' ${given[a-b]}",
+            "echo \\$'a\\' ${given[a-b]}",
+            "[[ -n $x ]] && \\\n  given[a-b]=1",
+            "[[ -n $x ]] && \\\ngiven[a-b]=1",
+            "[[ -n $x ]] && \\\r\n  given[a-b]=1",
+            "true && \\\n  declare given[a-b]=1",
+            "x=\"$(case $x in\n  a) echo b ;;\nesac)\"\ngiven[a-b]=1",
+            "given[c]=1 given[a-b]=2",
+            "function put { given[a-b]=1; }",
+            "function put() { given[a-b]=1; }",
+            "[[ $x =~ ^(#|;) ]] || given[a-b]=1",
+            "[[ $x =~ (a|#) && ($y) ]]; given[a-b]=1",
+            "x=$([[ ($x) ]]) given[a-b]=1",
+            "echo `x # note` ${given[a-b]}",
+            "cat <<'END OF'\nx\nEND OF\ngiven[a-b]=1",
         ] {
             assert!(reported(line), "{line}");
         }
@@ -862,7 +907,7 @@ mod tests {
         for key in [
             "a-b", "a/b", "a+b", "a%b", "a=b", "a==b", "a<<b", "a?b:c", "!a", " a ", "- a", "~ a",
             "a ++", "a  - b", "a -b", "(a-b)", "( a )", "$x-b", "${x}-b", "$(x)-1", "\"a\"-b",
-            "a, b", "a+-b", "é-b",
+            "a, b", "a+-b", "é-b", "(a-b),c", "(a,b)",
         ] {
             assert!(reported(&format!("echo ${{given[{key}]}}")), "{key}");
         }
@@ -885,6 +930,8 @@ mod tests {
             "~a",
             "a,b",
             "a,b-c",
+            "(a - b),c",
+            "(a, b)",
             "(a - b)",
             "a ? b : c",
             "a - -b",
@@ -901,13 +948,14 @@ mod tests {
         for before in [
             "declare -a list",
             "local -ra list=(a)",
-            "list=()",
             "list=(a b)",
             "list+=(\"$x\")",
             "mapfile -t list < f",
             "readarray list",
             "read -ra list",
             "while read -r -a list; do :; done",
+            "[[ -n $x ]] && \\\n  read -ra list <<<\"$x\"",
+            "list=(\n  # [x]=1\n  a\n)",
         ] {
             assert_eq!(
                 found(&format!("{before}\necho ${{list[i-1]}}\n")),
@@ -925,6 +973,17 @@ mod tests {
             [(1, 14)]
         );
         assert_eq!(found("f() { echo ${m[a-b]}; }\nm=(1 2)\n"), Vec::new());
+    }
+
+    #[test]
+    fn a_literal_without_a_plain_element_does_not_make_an_array_indexed() {
+        for literal in ["m=()", "m=([x]=1)", "m+=(\n  # keys\n  [x]=1\n)"] {
+            assert_eq!(
+                found(&format!("{literal}\necho; m[a-b]=1\n")).len(),
+                1,
+                "{literal}"
+            );
+        }
     }
 
     #[test]

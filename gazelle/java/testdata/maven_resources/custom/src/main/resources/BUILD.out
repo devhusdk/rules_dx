@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "resource_files",
+    resource_strip_prefix = "custom/src/main/resources",
+    resources = glob(["*.txt"]),
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

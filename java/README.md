@@ -56,6 +56,14 @@ comes from the package path and the target name. When that path has no Java root
 such as `src/test/java`, the build fails and asks you to set `main_class` or
 `test_class`.
 
+### Resources
+
+`dx generate` puts the files of `src/main/resources` and `src/test/resources`
+on the class path. Code in `src/main/java` then reads
+`src/main/resources/shop/prices.json` with
+`getResourceAsStream("/shop/prices.json")`. For files in another folder, list
+them in `resources` of your own `java_library`.
+
 ### Native methods
 
 A C or C++ library that includes `<jni.h>` needs
@@ -212,22 +220,6 @@ common --@rules_dx//config:warnings_as_errors=false
 
 Builds, tests and `java_binary` programs run on Eclipse Temurin 25. Windows on
 Arm uses Azul Zulu 25, because Temurin has no build for it.
-
-### Compile for Java 17
-
-Add this line to `.bazelrc`:
-
-```text
-build --java_language_version=17
-```
-
-`javac` then compiles with `--release 17`, as Maven does with its `release`
-setting. A newer JDK API is an error. Code that uses `sun.misc.Unsafe` or
-`sun.reflect` compiles.
-
-A target whose `javacopts` list has `--add-exports` compiles with `-source 17
--target 17` instead, because `javac` refuses both together. That target can then
-also call newer JDK APIs. Write the flag in a plain list, not in `select()`.
 
 ### Add a root certificate
 

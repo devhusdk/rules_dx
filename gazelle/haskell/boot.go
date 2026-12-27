@@ -31,3 +31,7 @@ func bootLibrary(c *config.Config, module string) (label.Label, bool) {
 	pkg, ok := bootModules[module]
 	return common.RulesDxLabel(c, bootPackage, pkg), ok
 }
+
+func isBootLibrary(c *config.Config, dep label.Label) bool {
+	return dep == common.RulesDxLabel(c, bootPackage, dep.Name)
+}

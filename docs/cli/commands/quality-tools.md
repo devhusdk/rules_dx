@@ -290,7 +290,13 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `stylelint`      | Lint CSS, SCSS, Less                                                |        |
 | `graphql_eslint` | [Lint and typecheck GraphQL](#graphql)                              |        |
 | `remark`         | Format MDX                                                          |        |
-| `djlint`         | Format and lint HTML templates                                      |        |
+| `djlint`         | [Format](#templates) and lint HTML templates                        |        |
+
+### Templates
+
+`djlint` always lints HTML templates. It formats them only when you have a config for it, because reformatting a template can change what the page shows.
+
+To turn formatting on, add a `djlint.toml`, `.djlint.toml` or `.djlintrc` at the workspace root, or wrap a config in a `dx_tool_config`. `dx init` writes a `djlint.toml` for a new workspace that has no templates yet.
 
 ### Files your ESLint config leaves out
 

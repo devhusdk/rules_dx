@@ -53,8 +53,8 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
 -    "google.golang.org/protobuf",
 -]
 +_SHARED_REPOS = {
-+    "github.com/golang/protobuf": Label("@com_github_golang_protobuf//:BUILD.bazel"),
-+    "google.golang.org/protobuf": Label("@org_golang_google_protobuf//:BUILD.bazel"),
++    "github.com/golang/protobuf": Label("@com_github_golang_protobuf//proto:BUILD.bazel"),
++    "google.golang.org/protobuf": Label("@org_golang_google_protobuf//proto:BUILD.bazel"),
 +}
  
  def go_deps_impl(module_ctx):
@@ -130,7 +130,7 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
          ),
  
 +        "shared_repo": attr.label(
-+            doc = """The top-level build file of the repository that every `go_deps` instance uses
++            doc = """The `proto` build file of the repository that every `go_deps` instance uses
 +            for this module. Any other repository only has aliases for its public targets.""",
 +        ),
 +        "changes_shared_repo": attr.bool(
@@ -177,9 +177,9 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
 +
 +    Args:
 +        ctx: The repository context of the forwarding repository.
-+        shared_repo: The label of the top-level build file of the repository to forward to.
++        shared_repo: The label of the `proto` build file of the repository to forward to.
 +    """
-+    root = ctx.path(shared_repo).dirname
++    root = ctx.path(shared_repo).dirname.dirname
 +
 +    shared_version = _shared_version(ctx, root)
 +    if shared_version and ctx.attr.version and is_older(shared_version, ctx.attr.version):
@@ -296,8 +296,8 @@ Why: `go_proto_library` uses the Protobuf modules of Gazelle's own `go_deps`, so
 +load("//internal/bzlmod:go_deps.bzl", "go_deps_impl")
 +
 +_SHARED = {
-+    "github.com/golang/protobuf": Label("@com_github_golang_protobuf//:BUILD.bazel"),
-+    "google.golang.org/protobuf": Label("@org_golang_google_protobuf//:BUILD.bazel"),
++    "github.com/golang/protobuf": Label("@com_github_golang_protobuf//proto:BUILD.bazel"),
++    "google.golang.org/protobuf": Label("@org_golang_google_protobuf//proto:BUILD.bazel"),
 +}
 +
 +def _shared_repos(is_isolated = False, module_override = []):

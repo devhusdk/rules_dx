@@ -107,6 +107,23 @@
 			"kubernetes",
 			"python",
 			"terraform"
+		],
+		"user_steps": [
+			{
+				"path": "src/currencyservice/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript grpc",
+				"reason": "client.js requires grpc, which its package.json does not declare"
+			},
+			{
+				"path": "src/currencyservice/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
+				"reason": "server.js requires it, and its package.json gets it only through other packages"
+			},
+			{
+				"path": "src/paymentservice/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
+				"reason": "index.js requires it, and its package.json gets it only through other packages"
+			}
 		]
 	},
 	{

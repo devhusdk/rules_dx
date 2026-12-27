@@ -54,6 +54,9 @@ func (e lockRegistryEntry) declared() string { return cmp.Or(e.Declares, e.Lock)
 
 func (e lockRegistryEntry) declareLock() string {
 	file := e.declared()
+	if e.Ecosystem == "maven" {
+		return fmt.Sprintf("for a package from %s, list it there and run dx generate --apply, which writes %s and declares it in MODULE.bazel", e.Manifest, file)
+	}
 	var steps string
 	if file != e.Manifest {
 		steps = "for a package from " + e.Manifest + ", "

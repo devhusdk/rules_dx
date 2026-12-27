@@ -36,7 +36,6 @@ _RULES_JAVA_TOOLCHAINS = {
     config_setting(
         name = "language_%s" % version,
         values = {"java_language_version": version},
-        visibility = ["//visibility:public"],
     )
     for version in _RULES_JAVA_TOOLCHAINS
 ]

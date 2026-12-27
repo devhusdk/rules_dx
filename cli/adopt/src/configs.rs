@@ -5,7 +5,7 @@ use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::name_matches;
-use dx_generate::{Detected, is_clippy_name, is_config_name};
+use dx_generate::{Detected, is_clippy_name, is_listed_name};
 use std::fs;
 use std::path::Path;
 
@@ -14,7 +14,7 @@ pub fn detected(tree: &SourceTree) -> Result<Detected, PathIoError> {
     let listing = tree.listing()?;
     let mut configs = BTreeSet::new();
     for rel in &listing.files {
-        let Some(name) = rel.rsplit('/').next().filter(|name| is_config_name(name)) else {
+        let Some(name) = rel.rsplit('/').next().filter(|name| is_listed_name(name)) else {
             continue;
         };
         if is_there(&tree.root().join(rel), name)?
@@ -146,6 +146,7 @@ mod tests {
             ("notes.toml", ""),
             ("pkg/BUILD.bazel", ""),
             ("pkg/deep/biome.json", "{}"),
+            ("pkg/deep/go.mod", "module deep\n"),
             ("pyproject.toml", ""),
             ("ruff.toml", ""),
             ("vendor/BUILD.bazel", "# dx:exclude\n"),
@@ -159,7 +160,12 @@ mod tests {
         let found = detected(&SourceTree::settled(root)).unwrap();
         assert_eq!(
             found.configs.iter().map(String::as_str).collect::<Vec<_>>(),
-            ["pkg/deep/biome.json", "pyproject.toml", "ruff.toml"]
+            [
+                "pkg/deep/biome.json",
+                "pkg/deep/go.mod",
+                "pyproject.toml",
+                "ruff.toml"
+            ]
         );
         assert!(found.families.contains("toml"), "{:?}", found.families);
     }

@@ -30,18 +30,19 @@ import (
 const ChildEnv = "DX_UNIT_CHILD"
 
 type Config struct {
-	ImportMap   map[string]string
-	PackageFile map[string]string
-	ImportPath  string
-	StdlibDir   string
-	GoVersion   string
-	GOOS        string
-	GOARCH      string
-	CgoGoSrcs   string
-	GoFiles     []string
-	OwnedFiles  []string
-	Tags        []string
-	Cgo         bool
+	ImportMap     map[string]string
+	PackageFile   map[string]string
+	ImportPath    string
+	StdlibDir     string
+	GoVersion     string
+	LintGoVersion string
+	GOOS          string
+	GOARCH        string
+	CgoGoSrcs     string
+	GoFiles       []string
+	OwnedFiles    []string
+	Tags          []string
+	Cgo           bool
 }
 
 type checkerConfig struct {
@@ -557,7 +558,7 @@ func analyze(cfg *Config, p pass, requests []request, dir string) (map[string]js
 		return nil, err.Error(), nil
 	}
 	inner := checkerConfig{
-		ID: p.importPath, ImportPath: p.importPath, GoVersion: cfg.GoVersion,
+		ID: p.importPath, ImportPath: p.importPath, GoVersion: cfg.LintGoVersion,
 		GoFiles: p.files, ImportMap: importMap, PackageVetx: vetx, Stdout: report,
 	}
 	encoded, err := json.Marshal(inner)

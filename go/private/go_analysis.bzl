@@ -3,6 +3,7 @@
 load("@rules_go//go:def.bzl", "GoArchive", "GoInfo")
 load("@rules_go//go/private:providers.bzl", "GoStdLib")
 load("//core:resources.bzl", "dx_medium_resources")
+load("//core/quality:go_versions.bzl", "GoVersionsInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
@@ -39,6 +40,19 @@ def _analysis_lang(toolchain, label):
     if version == None:
         fail(str(label) + ": the Go analysis aspect cannot derive GoVersion from Go SDK version '" + toolchain.sdk.version + "'; register a Go SDK whose version starts with <major>.<minor>")
     return version
+
+def _minor(lang):
+    return tuple([int(part) for part in lang.removeprefix("go").split(".")])
+
+def go_lint_version(sdk_lang, versions, package):
+    """Returns the Go language version to lint a package with: that of the nearest go.mod in versions, but never a newer one than the SDK's."""
+    folders = [folder for folder in versions if not folder or package == folder or package.startswith(folder + "/")]
+    if not folders:
+        return sdk_lang
+    lang = go_lang_version(versions[max(folders, key = len)])
+    if lang == None or (sdk_lang and _minor(lang) > _minor(sdk_lang)):
+        return sdk_lang
+    return lang
 
 def _install_suffix(mode):
     suffix = mode.goos + "_" + mode.goarch
@@ -119,15 +133,17 @@ def _go_analysis_impl(target, ctx):
     toolchain = ctx.toolchains[GO_TOOLCHAIN_TYPE]
     cgo_dirs = [data.cgo_out_dir for data in own if data.importpath == importpath] if is_test else [archive.data.cgo_out_dir]
     cgo_go_srcs = None if mode.pure or not cgo_dirs else cgo_dirs[0]
+    sdk_lang = _analysis_lang(toolchain, target.label) if toolchain != None else ""
     config = {
         "Cgo": not mode.pure,
         "CgoGoSrcs": cgo_go_srcs.path if cgo_go_srcs else "",
         "GOARCH": mode.goarch,
         "GOOS": mode.goos,
         "GoFiles": [f.path for f in sources],
-        "GoVersion": _analysis_lang(toolchain, target.label) if toolchain != None else "",
+        "GoVersion": sdk_lang,
         "ImportMap": import_map,
         "ImportPath": importpath,
+        "LintGoVersion": sdk_lang if target.label.repo_name else go_lint_version(sdk_lang, ctx.attr._go_versions[GoVersionsInfo].versions, target.label.package),
         "OwnedFiles": [f.path for f in _go_files(ctx.rule.files.srcs) if f.is_source],
         "PackageFile": package_file,
         "StdlibDir": stdlib.root_file.path + "/" + _install_suffix(mode),
@@ -178,6 +194,10 @@ go_analysis_aspect = aspect(
             providers = [QualityPolicyInfo],
         ),
         "_errcheck_config": attr.label(default = "//config:config_errcheck"),
+        "_go_versions": attr.label(
+            default = "//config:go_versions",
+            providers = [GoVersionsInfo],
+        ),
         "_golint": attr.label(default = "//config:tool_golint"),
         "_gotype": attr.label(default = "//config:tool_gotype"),
         "_govet_config": attr.label(default = "//config:config_govet"),

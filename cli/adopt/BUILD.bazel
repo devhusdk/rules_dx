@@ -93,6 +93,7 @@ rust_library(
         "//tools/testing:__pkg__",
         "//tools/testing/consumer:__pkg__",
         "//tools/testing/nested:__pkg__",
+        "//tools/testing/opt_out_tags:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",

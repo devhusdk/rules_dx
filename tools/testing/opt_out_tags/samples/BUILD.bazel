@@ -1,0 +1,49 @@
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+exports_files(
+    [
+        "only_data.sh",
+        "without_tag.sh",
+    ],
+    visibility = ["//tools/testing/opt_out_tags:__pkg__"],
+)
+
+filegroup(
+    name = "scripts",
+    srcs = ["checked.sh"],
+)
+
+alias(
+    name = "scripts_alias",
+    actual = ":scripts",
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = [":scripts_alias"],
+)
+
+filegroup(
+    name = "explained",
+    srcs = ["explained.sh"],
+    data = ["only_data.sh"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+filegroup(
+    name = "without_tag",
+    srcs = ["without_tag.sh"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

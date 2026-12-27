@@ -251,6 +251,13 @@ pub(super) fn query_inert(
     })
 }
 
+#[inline]
+pub fn settled_files(records: &[u8]) -> Result<BTreeSet<String>, ResolveError> {
+    let (_, mut checks, holders) = read_rules(records, true)?;
+    checks.hold(&holders);
+    Ok(checks.settled_files())
+}
+
 #[must_use]
 #[inline]
 pub fn exclude_inert(mut resolved: ResolvedScope, inert: &Inert) -> ResolvedScope {

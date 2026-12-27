@@ -88,6 +88,7 @@ rust_library(
         "//tools/quality/check_coverage:__pkg__",
         "//tools/quality/check_scale:__pkg__",
         "//tools/testing/consumer:__pkg__",
+        "//tools/testing/opt_out_tags:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",

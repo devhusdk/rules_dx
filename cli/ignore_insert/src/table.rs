@@ -1,6 +1,7 @@
 use crate::form::{Form, Place, TemplateError};
 
 struct Row {
+    accepts_errors: bool,
     never: &'static [&'static str],
     place: Place,
     separator: &'static str,
@@ -16,6 +17,13 @@ pub fn registered_forms() -> Result<Vec<Form>, TemplateError> {
         .map(|row| {
             Form::new(row.tool, row.template, row.place, row.never)
                 .map(|form| form.with_separator(row.separator))
+                .map(|form| {
+                    if row.accepts_errors {
+                        form
+                    } else {
+                        form.without_errors()
+                    }
+                })
         })
         .collect()
 }

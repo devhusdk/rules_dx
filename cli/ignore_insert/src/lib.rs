@@ -3,13 +3,14 @@ extern crate alloc;
 mod form;
 mod go;
 mod layout;
+mod nested;
 mod python;
 mod table;
 
 #[cfg(test)]
 mod tests;
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use core::ops::{Range, RangeInclusive};
 use form::{Existing, gives_reason};
 pub use form::{Form, Place, TemplateError, reason_rule, refusing_form};
@@ -18,7 +19,9 @@ pub use table::registered_forms;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Syntax {
+    Dart,
     Go,
+    Php,
     Python,
 }
 
@@ -30,6 +33,7 @@ pub enum Span {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Finding<'text> {
+    pub is_error: bool,
     pub rule: Option<&'text str>,
     pub span: Option<Span>,
     pub tool: &'text str,
@@ -201,8 +205,12 @@ pub fn insert(
         if open.is_empty() {
             continue;
         }
-        let rules: BTreeSet<&str> = open.iter().map(|&(_, rule)| rule).collect();
-        let rules = rules.into_iter().collect::<Vec<_>>().join(&form.separator);
+        let mut rules: Vec<&str> = open.iter().map(|&(_, rule)| rule).collect();
+        rules.sort_unstable();
+        if !form.repeats() {
+            rules.dedup();
+        }
+        let rules = form.list(&rules, reason);
         let is_new = existing.is_none();
         let (range, text) = match existing {
             Some(existing) => source.extend(&comment, &existing, form, &rules, reason),
@@ -241,7 +249,9 @@ fn read<'text>(
         return Err(LeftReason::NotUtf8);
     };
     let layout = match syntax {
+        Syntax::Dart => nested::scan_dart(text),
         Syntax::Go => go::scan(text),
+        Syntax::Php => nested::scan_php(text),
         Syntax::Python => python::scan(text),
     };
     let layout = layout.ok_or(LeftReason::UnreadableSource)?;
@@ -264,7 +274,7 @@ impl Source<'_> {
             .find(|(_, form)| form.tool == finding.tool)
             .ok_or(LeftReason::NoForm)?;
         let rule = finding.rule.ok_or(LeftReason::NoRule)?;
-        if form.never.iter().any(|never| never == rule) {
+        if form.refuses(rule, finding.is_error) {
             return Err(LeftReason::NeverAccepted);
         }
         if !form.takes_rule(rule) {
@@ -327,7 +337,12 @@ impl Source<'_> {
         let at = *self.layout.line_starts.get(line)?;
         let code = self.text.get(at..)?.lines().next()?;
         let is_open = self.layout.starts_open(at) && !code.trim().is_empty();
-        (is_open && !code.starts_with('\u{feff}') && !go::is_cgo_import(code)).then_some(at)
+        let is_code = match self.syntax {
+            Syntax::Go => !go::is_cgo_import(code),
+            Syntax::Php => at > 0,
+            Syntax::Dart | Syntax::Python => !code.starts_with("#!"),
+        };
+        (is_open && !code.starts_with('\u{feff}') && is_code).then_some(at)
     }
 
     fn comment_above(&self, at: usize) -> Option<(usize, Range<usize>)> {
@@ -349,6 +364,9 @@ impl Source<'_> {
             if form.starts(self.text.get(comment.clone()).unwrap_or_default()) {
                 return comment;
             }
+            if self.syntax != Syntax::Go {
+                break;
+            }
             below = line_start;
         }
         at..at
@@ -361,10 +379,11 @@ impl Source<'_> {
         let line = self.text.get(at..).unwrap_or_default();
         let code = line.trim_start_matches([' ', '\t']);
         let indent = line.strip_suffix(code).unwrap_or_default();
-        let deeper = if self.syntax == Syntax::Go && code.starts_with(['}', ')', ']']) {
-            "\t"
-        } else {
-            ""
+        let deeper = match self.syntax {
+            _ if !code.starts_with(['}', ')', ']']) => "",
+            _ if self.syntax == Syntax::Go || indent.contains('\t') => "\t",
+            Syntax::Dart => "  ",
+            _ => "    ",
         };
         let is_crlf = self
             .text
@@ -402,7 +421,7 @@ impl Source<'_> {
         let start = comment.start.saturating_add(existing.rules_end);
         let after = comment.start.saturating_add(existing.after);
         let rest = self.text.get(after..comment.end).unwrap_or_default();
-        if gives_reason(rest) {
+        if form.repeats() || gives_reason(rest) {
             return (start..start, format!("{}{rules}", form.separator));
         }
         let close = self.text.get(start..after).unwrap_or_default();

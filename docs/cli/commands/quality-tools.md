@@ -239,7 +239,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ### PHP
 
-`phpstan` needs a rule and a reason in each ignore comment: `@phpstan-ignore return.type (why)`.
+`phpstan` needs a rule and a reason in each ignore comment: `@phpstan-ignore return.type (why)`. For more findings on one line, list each with its own reason: `@phpstan-ignore argument.type (why), return.type (why)`.
 
 ### Perl
 

@@ -271,6 +271,7 @@ _PLACES = {"line_above": "Place::LineAbove", "line_end": "Place::LineEnd"}
 
 def _form_row(tool, form):
     fields = [
+        ("accepts_errors", _bool(not form.never_errors)),
         ("never", form.never),
         ("place", _PLACES[form.place]),
         ("separator", _str(form.separator or ", ")),

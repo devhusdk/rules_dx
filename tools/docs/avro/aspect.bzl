@@ -3,8 +3,8 @@
 load("//avro/private:providers.bzl", _AvroInfo = "AvroInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/avro:defs.bzl", "avro_shard_action")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
+load(":shard.bzl", "avro_shard_action")
 
 visibility(["//avro/private", "//core/quality/testdata"])
 
@@ -16,7 +16,7 @@ def _avro_docs_shard(target, ctx):
     info = target[_AvroInfo]
     if not info.direct_srcs:
         return None
-    return avro_shard_action(ctx, info.direct_srcs, info.transitive_srcs, quality_tool_executable(ctx.attr._avro_tools, "avro"), docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.executable._avro_extract).shard
+    return avro_shard_action(ctx, info.direct_srcs, info.transitive_srcs, quality_tool_executable(ctx.attr._avro_tools, "avro"), docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.executable._avro_extract)
 
 def _real_avro_docs_aspect_impl(target, ctx):
     return docs_shard_groups(ctx, _avro_docs_shard(target, ctx))

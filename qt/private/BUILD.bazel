@@ -46,6 +46,16 @@ clang_tidy_profile(
     visibility = ["//visibility:public"],
 )
 
+filegroup(
+    name = "unchecked",
+    srcs = ["count_tests.cc"],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [

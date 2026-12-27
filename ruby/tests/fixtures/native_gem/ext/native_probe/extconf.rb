@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "mkmf"
 
 if RbConfig::CONFIG["host_os"].include?("linux")

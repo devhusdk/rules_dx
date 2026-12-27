@@ -6,6 +6,7 @@ load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
 load(":config.bzl", "DxRegistryArtifactsInfo", "deploy_attrs", "deploy_config")
 load(":deployment.bzl", "tool_deployment")
+load(":sbom.bzl", "deploy_sbom")
 load(":validate_github.bzl", "github_asset_collision_error", "github_notes_error", "github_tag_error")
 
 visibility(["//deploy/private/sbom_demo", "//deploy/tests/runfiles"])
@@ -170,13 +171,14 @@ def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, buil
     if api_error != "":
         fail(api_error + " (in " + native.package_name() + ":" + name + ")")
     checked = api_compat != "off"
+    bom = deploy_sbom(name, artifacts, tags)
     _github_config(
         name = name + "_config",
         api_baseline = api_baseline,
         api_compat = api_compat,
         apidiff = Label("//deploy/private/pins:apidiff") if checked else None,
         go = Label("//deploy/private/pins:go") if checked else None,
-        artifacts = artifacts + ([sbom] if sbom else []),
+        artifacts = artifacts + ([bom] if bom else []),
         attach = attach,
         registry_deploys = registry_deploys,
         go_modules = go_modules,

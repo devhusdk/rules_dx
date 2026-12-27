@@ -1,7 +1,4 @@
 load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library", "yaml_library")
-
-# gazelle:exclude fixtures/unlisted
-
 load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:native_config.bzl", "dx_tool_config")

@@ -17,6 +17,17 @@ flatbuffers_rust_library(
     tags = ["manual"],
 )
 
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = ["hidden.fbs"],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

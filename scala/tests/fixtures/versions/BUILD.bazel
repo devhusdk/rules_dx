@@ -4,12 +4,6 @@ load("@rules_dx//core/quality:native_config.bzl", "dx_tool_config")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 
-# gazelle:exclude GreeterTest.scala
-# gazelle:exclude Scala2.scala
-# gazelle:exclude Scala3.scala
-# gazelle:exclude Shared.scala
-# gazelle:exclude Source3.scala
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

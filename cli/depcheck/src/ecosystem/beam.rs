@@ -8,6 +8,8 @@ use crate::{DepInfo, DepcheckError};
 
 use super::{normalize_lower, put};
 
+pub const REBAR_CONFIG: &str = "rebar.config";
+
 fn dep_info(raw: &str, spec: &str, category: &str, optional: bool) -> DepInfo {
     DepInfo {
         category: category.to_owned(),

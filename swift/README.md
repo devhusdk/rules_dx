@@ -164,9 +164,20 @@ swift_bench(
 `dx docs` documents every `swift_library` in scope. It reads the symbol graph
 that `swift-symbolgraph-extract` from the Swift toolchain writes for the
 public declarations, and the library's own `.swift` files. You install
-nothing. To declare a docs target yourself, use `swift_docs` from
-`@rules_dx//swift:defs.bzl`. Members that an extension adds to a
+nothing. Members that an extension adds to a
 type from another module are not documented.
+
+Build the API reference of one library:
+
+```sh
+bazel build :shapes.docs
+```
+
+Set these options on the `swift_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is an extra configuration name recorded on every symbol.
 
 ## Toolchain
 

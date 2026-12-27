@@ -1,7 +1,6 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//php:defs.bzl", "php_library")
-load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
-load("//tools/docs/php:defs.bzl", "php_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -14,10 +13,9 @@ php_library(
     srcs = glob(["src/*.php"]),
 )
 
-php_docs(
-    name = "geometry_docs",
-    library = ":geometry",
-    target_compatible_with = PHP_COMPATIBLE_WITH,
+build_test(
+    name = "shards_build_test",
+    targets = [":geometry.docs"],
 )
 
 starlark_library(

@@ -23,6 +23,7 @@ exports_files([
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = ["README.md"],
     links = [
         "//docs:markdown_linked_files",

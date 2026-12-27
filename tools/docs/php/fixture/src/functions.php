@@ -12,5 +12,7 @@ namespace Geometry;
  */
 function total_area(Shape ...$shapes): float
 {
-    return array_sum(array_map(static fn (Shape $shape): float => $shape->area(), $shapes));
+    return array_sum(
+        array_map(static fn(Shape $shape): float => $shape->area(), $shapes),
+    );
 }

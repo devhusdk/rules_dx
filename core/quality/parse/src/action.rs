@@ -168,6 +168,10 @@ fn strip_scratch_roots(result: &mut QualityResult, roots: &[PathBuf]) {
     }
 }
 
+fn ends_path(next: char) -> bool {
+    next.is_whitespace() || matches!(next, '"' | '\'' | '`' | '<' | '>' | '|' | ':' | '*' | '?')
+}
+
 fn without_scratch_roots(text: &str, roots: &[String]) -> String {
     let mut out = text.to_owned();
     for root in roots {
@@ -178,8 +182,13 @@ fn without_scratch_roots(text: &str, roots: &[String]) -> String {
             if after.starts_with(|next: char| next.is_ascii_alphanumeric() || next == '-') {
                 kept.push_str(root);
                 rest = after;
-            } else if let Some(relative) = after.strip_prefix(['/', '\\']) {
+            } else if let Some(relative) = after.strip_prefix('/') {
                 rest = relative;
+            } else if let Some(relative) = after.strip_prefix('\\') {
+                let end = relative.find(ends_path).unwrap_or(relative.len());
+                let (path, following) = relative.split_at(end);
+                kept.push_str(&path.replace('\\', "/"));
+                rest = following;
             } else {
                 kept.push('.');
                 rest = after;

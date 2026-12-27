@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "rbconfig"
 
 def raised
@@ -22,7 +24,8 @@ end
 end
 
 library = $LOADED_FEATURES.find { |feature| feature.end_with?("/rbconfig.rb") }
-expect("a warning from a library does not raise", raised { Warning.warn("#{library}:1: warning: old\n", category: :deprecated) }.nil?)
+message = raised { Warning.warn("#{library}:1: warning: old\n", category: :deprecated) }
+expect("a warning from a library does not raise", message.nil?)
 expect("a plain message does not raise", raised { warn "note" }.nil?)
 
 preload = ENV.fetch("RUBYOPT")[/-r\S*strict_warnings\S*/]

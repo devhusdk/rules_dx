@@ -1,4 +1,5 @@
 load("//core:defs.bzl", "starlark_library")
+load("//haskell:defs.bzl", "haskell_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -11,6 +12,12 @@ exports_files(_PROJECT + [
     "cabal.lock.json",
     "cabal.project.freeze",
 ])
+
+haskell_library(
+    name = "third_party",
+    srcs = ["src/ThirdParty.hs"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
 
 starlark_library(
     name = "starlark_files",

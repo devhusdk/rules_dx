@@ -306,8 +306,8 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 | `bicep` | Format and lint Bicep | |
 | `cfn_lint` | Lint CloudFormation | |
 | `trivy_config` | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep for misconfigurations | |
-| `trivy_image_config` | Lint the config of an `oci_image_from_binary` image | |
-| `container_structure_test` | Typecheck an `oci_image_from_binary` image against its `structure_tests`, without a container runtime | |
+| `trivy_image_config` | Lint the config of an `oci_image` or `oci_image_from_binary` image | |
+| `container_structure_test` | Typecheck an `oci_image` or `oci_image_from_binary` image against its `structure_tests`, without a container runtime | |
 | `nixfmt` | Format Nix | `windows_x86_64`, `windows_arm64` |
 | `deadnix` | Lint Nix | `windows_arm64` |
 | `opa` | Format and typecheck Rego | |

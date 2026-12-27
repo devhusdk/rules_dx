@@ -305,7 +305,7 @@ real_d_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_d_lint_aspect, r
 
 real_zig_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_zig_lint_aspect, real_zig_format_aspect, real_zig_typecheck_aspect])
 
-real_ruby_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_ruby_lint_aspect, real_ruby_format_aspect, real_ruby_typecheck_aspect])
+real_ruby_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_ruby_lint_aspect, real_text_lint_aspect, real_ruby_format_aspect, real_ruby_typecheck_aspect])
 
 real_haskell_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_haskell_lint_aspect, real_haskell_format_aspect, real_haskell_typecheck_aspect])
 
@@ -329,7 +329,7 @@ real_cc_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_cc_lint_aspect,
 
 real_yaml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_yaml_lint_aspect, real_text_lint_aspect, real_yaml_format_aspect])
 
-real_sql_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_sql_lint_aspect, real_sql_format_aspect])
+real_sql_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_sql_lint_aspect, real_text_lint_aspect, real_sql_format_aspect])
 
 real_core_aspect_subject = real_subject_rule(_CORE_ASPECTS)
 

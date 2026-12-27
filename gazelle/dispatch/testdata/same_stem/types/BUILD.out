@@ -18,12 +18,14 @@ javascript_library(
 typescript_library(
     name = "other",
     srcs = ["other.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "lib_ts",
     declaration_srcs = ["lib.d.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 

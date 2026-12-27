@@ -4,6 +4,7 @@ load("@rules_dx//typescript:defs.bzl", "typescript_library")
 typescript_library(
     name = "util",
     srcs = ["util.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 

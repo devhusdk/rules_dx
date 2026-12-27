@@ -10,6 +10,7 @@ typescript_binary(
 typescript_library(
     name = "shop",
     srcs = ["shop.ts"],
+    isolated_typecheck = False,
     tsconfig = "//typescript:tsconfig",
     visibility = ["//visibility:public"],
 )
@@ -17,6 +18,7 @@ typescript_library(
 typescript_library(
     name = "stock",
     srcs = ["stock.ts"],
+    isolated_typecheck = False,
     tsconfig = "//typescript:tsconfig",
     visibility = ["//visibility:public"],
 )

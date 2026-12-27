@@ -11,18 +11,15 @@ fsharp_library(
     name = "xunit",
     testonly = True,
     srcs = ["Greeter.fs"],
+    internals_visible_to = ["greeter_test"],
 )
 
 fsharp_test(
     name = "greeter_test",
-    srcs = [
-        "GreeterTest.fs",
-        "SelfRegisteredExtensions.fs",
-        "XunitEntryPoint.fs",
-    ],
+    srcs = ["GreeterTest.fs"],
+    runner = "xunit",
     deps = [
         ":xunit",
-        "@nuget//fsharp.core",
         "@nuget//xunit.v3",
     ],
 )

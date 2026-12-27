@@ -3,6 +3,7 @@ pub mod identity;
 
 extern crate alloc;
 
+mod build_edits;
 mod edits;
 mod ignored;
 mod imports;
@@ -25,6 +26,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+pub use build_edits::NewAttribute;
 pub use ignored::{IgnoredDirs, REPO_BAZEL, with_ignored_dirs};
 pub use imports::{ExtensionImports, RepoImport};
 use includes::module_place;

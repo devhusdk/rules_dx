@@ -11,6 +11,8 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
+const isolatedConfig = "{\"compilerOptions\": {\"isolatedDeclarations\": true}}\n"
+
 func TestNodeTests(t *testing.T) {
 	type files = map[string]string
 	const (
@@ -87,7 +89,7 @@ func TestNodeTests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			build := "typescript_test(\n    name = \"a_test\",\n    srcs = [\"a.test.ts\"],\n    main = \"a.test.js\",\n    runner = \"node\",\n" + tc.deps + ")\n"
 			step := fixture.Step{
-				Write:    files{"../../tsconfig.json": "{}\n", "package.json": tc.manifest, "pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "a.test.ts": nodeTest},
+				Write:    files{"../../tsconfig.json": isolatedConfig, "package.json": tc.manifest, "pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "a.test.ts": nodeTest},
 				Resolved: build,
 			}
 			fixture.Rerun(t, composedByName()["typescript"], "", step)
@@ -107,7 +109,7 @@ func TestVitestConfigNodeTypes(t *testing.T) {
 			build := "typescript_library(\n    name = \"vitest_config\",\n    srcs = [\"vitest.config.ts\"],\n    visibility = [\"//visibility:public\"],\n    deps = [" + tc.deps + "],\n)\n"
 			step := fixture.Step{
 				Write: map[string]string{
-					"../../tsconfig.json": "{}\n",
+					"../../tsconfig.json": isolatedConfig,
 					"package.json":        tc.manifest,
 					"pnpm-lock.yaml":      "lockfileVersion: '9.0'\n",
 					"vitest.config.ts":    "import { defineConfig } from '" + tc.module + "';\n\nexport default defineConfig({});\n",
@@ -446,7 +448,7 @@ typescript_library(
 	jsLibrary := javascript + "javascript" + strings.ReplaceAll(library, "%s", "js")
 	tsLibrary := typescript + "typescript" + strings.ReplaceAll(library, "%s", "ts")
 	jsFiles := map[string]string{"core.js": "export {};\n", "extra.js": "export {};\n", "a.js": "import \"./b.js\";\nimport \"./core.js\";\n", "b.js": "export {};\n"}
-	tsFiles := map[string]string{"../../tsconfig.json": "{}\n", "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./b\";\nimport \"./core\";\n", "b.ts": "export {};\n"}
+	tsFiles := map[string]string{"../../tsconfig.json": isolatedConfig, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./b\";\nimport \"./core\";\n", "b.ts": "export {};\n"}
 	testFiles := map[string]string{"../../package.json": `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`, "core.js": "export {};\n", "extra.js": "export {};\n", "a.test.js": "import \"./core.js\";\n", "b.test.js": "test();\n"}
 	type depsCase struct {
 		name, lang, build, deps string
@@ -481,7 +483,7 @@ typescript_library(
 			},
 			depsCase{
 				name: "named by " + name, lang: "typescript", build: tsLibrary, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"typescript" + unneeded},
-				files: map[string]string{"../../tsconfig.json": "{}\n", "jsconfig.json": aliases, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
+				files: map[string]string{"../../tsconfig.json": isolatedConfig, "jsconfig.json": aliases, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
 			})
 	}
 	for _, source := range []string{
@@ -501,7 +503,7 @@ typescript_library(
 	} {
 		cases = append(cases, depsCase{
 			name: "computed by " + strings.TrimSpace(source), lang: "typescript", build: tsLibrary, deps: two("deps"), want: two("deps"), dropped: two("deps"),
-			files: map[string]string{"../../tsconfig.json": "{}\n", "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
+			files: map[string]string{"../../tsconfig.json": isolatedConfig, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
 		})
 	}
 	holder := func(lang, ext string) string {
@@ -522,7 +524,7 @@ typescript_library(
 		},
 		depsCase{
 			name: "a library that holds a file of this one", lang: "typescript", build: typescript + holder("typescript", "ts") + "typescript" + strings.ReplaceAll(library, "%s", "ts"),
-			files: map[string]string{"../../tsconfig.json": "{}\n", "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./core\";\n", "b.ts": "export {};\n"}, deps: held, want: both, dropped: both,
+			files: map[string]string{"../../tsconfig.json": isolatedConfig, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./core\";\n", "b.ts": "export {};\n"}, deps: held, want: both, dropped: both,
 		},
 		depsCase{
 			name: "missing beside the synced base", lang: "javascript", build: eslint, want: one("deps"), dropped: one("deps"),

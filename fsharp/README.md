@@ -143,6 +143,28 @@ Rename your target, or turn that check off with its tag.
 
 ## Tests
 
+A file whose name ends in `Test` or `Tests`, such as `ParserTests.fs`, gets its own
+`fsharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
+the runner's package to `deps` when your lock has it:
+
+| `runner` | Tests | Package |
+| --- | --- | --- |
+| `"nunit"` | NUnit | `NUnitLite` |
+| `"xunit"` | xUnit v3 | `xunit.v3` |
+| `"xunit_v2"` | xUnit v2 | `xunit.runner.utility` |
+
+Add a missing package, then generate again:
+
+```sh
+dx add --apply nuget:NUnitLite <version>
+dx generate --apply
+```
+
+A test with its own `[<EntryPoint>]` starts itself and sets no `runner`, as does a
+test of MSTest. When a file uses both NUnit and xUnit
+and your lock has both packages, choose the `runner` yourself. `dx generate` then
+adds its package.
+
 An `fsharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails.
 So does one that runs MSTest: its own runner reports this. A filter that matches
 nothing does not fail an xUnit or NUnit test. A skipped test counts as a test.

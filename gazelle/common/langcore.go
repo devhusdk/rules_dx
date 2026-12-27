@@ -636,6 +636,7 @@ type ParsedSource struct {
 	Packages   []string
 	PackageErr error
 	Main       bool
+	Tests      bool
 	MainClass  string
 	Launchable []string
 	Imports    []string
@@ -664,6 +665,7 @@ type SingleDirSpec struct {
 	Android       bool
 	LanguageName  string
 	LibraryKind   string
+	AltKinds      []string
 	IsSource      func(name string) bool
 	IsHeader      func(name string) bool
 	IsMainFile    func(name string) bool
@@ -957,7 +959,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	var claimants []Claimant
 	if hasLib {
-		claimants = append(claimants, Claimant{Name: lib.name, Source: args.Rel, Kind: lib.kind, Kinds: []string{spec.LibraryKind}})
+		claimants = append(claimants, Claimant{Name: lib.name, Source: args.Rel, Kind: lib.kind, Kinds: append([]string{spec.LibraryKind}, spec.AltKinds...)})
 	}
 	yielded := make(map[*rule.Rule]bool)
 	for i, p := range plans {
@@ -1433,6 +1435,15 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			ext, hint = spec.External(name)
 			switch {
 			case len(ext) == 1:
+				if spec.SharedNames {
+					indexed := func(imp string) []resolve.FindResult {
+						return ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: spec.LanguageName, Imp: imp}, spec.LanguageName)
+					}
+					if own := projectReplacing(indexed, ext[0], name); len(own) > 0 {
+						place(ref, own)
+						continue
+					}
+				}
 				for _, dep := range writtenMajor(ext[0], dependedLabels(r, spec.Attr, from)) {
 					addExternal(dep)
 				}

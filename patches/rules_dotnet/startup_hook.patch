@@ -67,3 +67,13 @@ Why: a test needs code that runs around a `Main` it does not own, without a comp
      ] + ([] if is_windows or is_netfx else [ctx.attr._bash_runfiles[DefaultInfo].default_runfiles]))
  
      return [
+@@ -434,6 +443,9 @@
+         ),
+         compile_provider,
+         runtime_provider,
++        # Coverage of an application does not include the hook, which Bazel
++        # adds by default because it is a dependency.
++        coverage_common.instrumented_files_info(ctx, dependency_attributes = ["data", "deps"]),
+         static_web_assets_info,
+         RunEnvironmentInfo(
+             environment = {

@@ -13,7 +13,7 @@ use dx_exec_core::common::{
 };
 use dx_exec_reports::lock_tools::{self, Resolver};
 use dx_families::{Hub, Import, Unlocked};
-use dx_import::Imported;
+use dx_import::{Attributes, Imported};
 use dx_module_bazel::{MODULE_BAZEL, ModuleFile, RULES_DX};
 use dx_output::{
     FileWrite, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
@@ -32,6 +32,7 @@ use std::io;
 use super::summaries_suppressed;
 
 pub struct ImportEnv<'input> {
+    pub attributes: &'input mut Attributes,
     pub err: &'input mut dyn Write,
     pub out: &'input mut dyn Write,
     pub query_runner: &'input dyn QueryRunner,
@@ -159,10 +160,11 @@ fn root_manifests(root: &Path, manifest: &str) -> Result<Vec<String>, DxError> {
 }
 
 #[derive(Default)]
-struct Done {
-    failures: Vec<String>,
+pub(crate) struct Done {
+    attributes: Attributes,
+    pub(crate) failures: Vec<String>,
     notes: Vec<String>,
-    wrote: Vec<(String, FileWrite)>,
+    pub(crate) wrote: Vec<(String, FileWrite)>,
 }
 
 fn found<'lang>(root: &Path, adapters: &Adapters<'lang>) -> Result<Vec<Found<'lang>>, DxError> {
@@ -342,6 +344,7 @@ pub fn execute_import(invocation: &Invocation, env: ImportEnv<'_>) -> i32 {
 
 fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<'_>) -> i32 {
     let ImportEnv {
+        attributes,
         err,
         out,
         query_runner,
@@ -362,6 +365,7 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<
     if !imports.is_empty() {
         done.run(invocation, root, runner, query_runner, &imports);
     }
+    attributes.append(&mut done.attributes);
     done.report(invocation, out, err)
 }
 
@@ -379,6 +383,7 @@ impl Done {
         if !imported.modules.is_empty() {
             self.add_modules(root, graph, &imported.modules)?;
         }
+        self.attributes.extend(imported.attributes.clone());
         self.notes.extend(
             imported
                 .unmoved
@@ -484,7 +489,12 @@ impl Done {
         Ok(())
     }
 
-    fn report(self, invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    pub(crate) fn report(
+        self,
+        invocation: &Invocation,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+    ) -> i32 {
         match self.print(invocation, out, err) {
             Err(exit) => exit,
             Ok(()) if self.failures.is_empty() => {
@@ -681,7 +691,7 @@ mod tests {
     use crate::test_support::{events_of_kind, invocation, json_events};
     use dx_error::DxError;
     use dx_families::{Import, Unlocked};
-    use dx_import::{Imported, Unmoved};
+    use dx_import::{Attributes, Imported, Unmoved};
     use dx_module_bazel::ModuleFile;
     use dx_plan::resolve::{QueryResult, QueryRunner};
     use dx_process::{ChildStatus, Runner};
@@ -737,6 +747,7 @@ mod tests {
                 .filter_map(|(flag, value)| (flag == "--file").then_some(value.as_str()))
                 .collect();
             Imported {
+                attributes: [("app".to_owned(), Vec::new())].into(),
                 extra: (!self.empty)
                     .then(|| ("notes.txt".to_owned(), "extra\n".to_owned()))
                     .into_iter()
@@ -861,9 +872,11 @@ mod tests {
         adapters: &Adapters<'_>,
     ) -> (i32, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut attributes = Attributes::new();
         let code = import_with(
             &invocation(words),
             ImportEnv {
+                attributes: &mut attributes,
                 err: &mut err,
                 out: &mut out,
                 query_runner: &adapter,
@@ -877,6 +890,31 @@ mod tests {
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),
         )
+    }
+
+    #[test]
+    fn the_settings_an_import_found_are_handed_back() {
+        let dir = project("dx-import-settings-");
+        let adapter = Adapter::default();
+        let mut attributes = Attributes::new();
+        let hubs = hubs();
+        let code = import_with(
+            &invocation(&["init", "--apply"]),
+            ImportEnv {
+                attributes: &mut attributes,
+                err: &mut Vec::new(),
+                out: &mut Vec::new(),
+                query_runner: &adapter,
+                root: dir.path(),
+                runner: &adapter,
+            },
+            &Adapters {
+                hubs: &hubs,
+                modules: &[],
+            },
+        );
+        assert_eq!(code, 0);
+        assert!(attributes.contains_key("app"));
     }
 
     #[test]

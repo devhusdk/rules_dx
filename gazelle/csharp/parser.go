@@ -25,7 +25,7 @@ func Parse(content []byte) common.ParsedSource {
 	if len(packages) > 0 {
 		first = packages[0]
 	}
-	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Imports: imports, Conditional: conditional}
+	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Tests: treeHasTests(tree), Imports: imports, Conditional: conditional}
 }
 
 func insideIf(before []byte) bool {
@@ -193,6 +193,43 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 		return true
 	})
 	return found
+}
+
+var testAttributes = map[string]bool{
+	"Test": true, "TestCase": true, "TestCaseSource": true, "TestMethod": true, "DataTestMethod": true,
+}
+
+func treeHasTests(tree *treesitter.Tree) bool {
+	found := false
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		switch tree.Type(n) {
+		case "method_declaration":
+			found = found || slices.ContainsFunc(n.Children(), func(c *treesitter.Node) bool { return isTestAttribute(tree, c) })
+			return false
+		case "block":
+			return false
+		}
+		return !found
+	})
+	return found
+}
+
+func isTestAttribute(tree *treesitter.Tree, list *treesitter.Node) bool {
+	if tree.Type(list) != "attribute_list" {
+		return false
+	}
+	return slices.ContainsFunc(list.Children(), func(attribute *treesitter.Node) bool {
+		if tree.Type(attribute) != "attribute" {
+			return false
+		}
+		i := slices.IndexFunc(attribute.Children(), func(c *treesitter.Node) bool { return isName(tree, c) })
+		if i < 0 {
+			return false
+		}
+		full := plainName(tree, attribute.Child(i))
+		name := strings.TrimSuffix(full[strings.LastIndexByte(full, '.')+1:], "Attribute")
+		return testAttributes[name] || strings.HasSuffix(name, "Fact") || strings.HasSuffix(name, "Theory")
+	})
 }
 
 var (

@@ -6,7 +6,7 @@ load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_language_spec", "dx_library_forward_rule", "dx_setdefaults", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET")
 load("//dotnet/private:sharpfuzz.bzl", "sharpfuzz_fuzz")
-load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_test_with_defaults", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
+load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_test_main", "dotnet_test_with_defaults", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
 load("//tools/docs/dotnet:aspect.bzl", "DOTNET_DOCS_ATTRS", "dotnet_library_docs")
 load(":checks.bzl", "CSHARP_CHECKS", "CSHARP_SOURCE_SPECS")
 
@@ -24,6 +24,12 @@ def _with_defaults(kwargs, dotnet_defaults = dotnet_with_defaults):
     """Returns kwargs with the shared .NET defaults and nullable reference types on."""
     return dx_setdefaults(dotnet_defaults(kwargs), {"nullable": "enable"})
 
+_TEST_MAINS = {
+    "nunit": Label("//csharp/private:NUnitMain.cs"),
+    "xunit": Label("//csharp/private:XunitMain.cs"),
+    "xunit_v2": Label("//csharp/private:XunitV2Main.cs"),
+}
+
 def csharp_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over csharp_library; target_frameworks defaults to net10.0, nullable to enable, out to name, and warnings are errors."""
     upstream = _with_defaults(kwargs)
@@ -35,9 +41,13 @@ def csharp_binary(name, *, srcs = None, visibility = None, **kwargs):
     upstream = _with_defaults(kwargs)
     dx_wrap_binary(name, _csharp_binary, _csharp_binary_forward, srcs, checks = CSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
-def csharp_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Test with target_frameworks net10.0, nullable enable, warnings as errors following the repo config, size small; srcs required."""
+def csharp_test(name, *, srcs = None, runner = None, visibility = None, **kwargs):
+    """Test with target_frameworks net10.0, nullable enable, warnings as errors following the repo config, size small; srcs required. runner nunit, xunit or xunit_v2 adds the Main that runs the tests."""
     dx_require_srcs("csharp_test", name, srcs)
+    main, rejection = dotnet_test_main("csharp_test", name, runner, _TEST_MAINS)
+    if rejection != None:
+        fail(rejection)
+    srcs = srcs + main
     upstream = _with_defaults(kwargs, dotnet_test_with_defaults)
     dx_wrap_test(name, _csharp_test, _csharp_forward_test, srcs, checks = CSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 

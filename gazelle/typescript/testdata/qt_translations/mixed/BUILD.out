@@ -10,6 +10,7 @@ typescript_config(
 typescript_library(
     name = "greeting",
     srcs = ["greeting.ts"],
+    isolated_typecheck = False,
     tsconfig = ":tsconfig",
     visibility = ["//visibility:public"],
 )

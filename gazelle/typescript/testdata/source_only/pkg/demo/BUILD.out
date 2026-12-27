@@ -10,12 +10,14 @@ filegroup(
 typescript_test(
     name = "demo_test",
     srcs = ["demo.spec.ts"],
+    isolated_typecheck = False,
     deps = [":demo"],
 )
 
 typescript_library(
     name = "demo",
     srcs = ["demo.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
     deps = [
         ":helper",
@@ -26,24 +28,28 @@ typescript_library(
 typescript_library(
     name = "helper",
     srcs = ["helper.tsx"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_test(
     name = "helper_test",
     srcs = ["helper_test.mts"],
+    isolated_typecheck = False,
     deps = [":helper"],
 )
 
 typescript_library(
     name = "orphan",
     declaration_srcs = ["orphan.d.mts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "widget",
     declaration_srcs = ["widget.d.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 

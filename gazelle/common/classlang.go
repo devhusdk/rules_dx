@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"path"
 	"path/filepath"
+	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -39,6 +40,7 @@ type ClassLangSpec struct {
 	SourceSets     SourceSetPicker
 	FileClass      func(stem string) string
 	Projects       *ProjectFolders
+	Dotnet         bool
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -108,13 +110,25 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 			}
 			helpers.start(args, isTest)
-			return GenerateSingleDir(args, kinds, SingleDirSpec{
+			parseFile := helpers.take
+			if s.Dotnet {
+				seen := make(map[string]ParsedSource)
+				parseFile = func(content []byte) ParsedSource {
+					src, ok := seen[string(content)]
+					if !ok {
+						src = helpers.take(content)
+						seen[string(content)] = src
+					}
+					return src
+				}
+			}
+			dir := SingleDirSpec{
 				MixedPackages: mixed,
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
 				IsSource:      func(name string) bool { return isSource(name) && (!isTest(name) || helpers.in(name)) },
 				DirName:       DirTargetName,
-				Parse:         helpers.take,
+				Parse:         parseFile,
 				MainRule:      s.MainRule,
 				IsStdLib:      s.IsStdLib,
 				Candidates:    s.Candidates,
@@ -126,12 +140,59 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				Binaries:      binaries,
 				Parsed:        parsed,
 				Friends:       s.Friends,
-			}, rep)
+			}
+			if !s.Dotnet {
+				return GenerateSingleDir(args, kinds, dir, rep)
+			}
+			project := false
+			var references []string
+			if s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) {
+				var file string
+				var readErr error
+				if references, file, readErr = s.Projects.references(args); readErr != nil {
+					FailRead(rep.Fail, s.LanguageName, args.Rel, file, readErr)
+					return language.GenerateResult{}
+				}
+				name, err := dirLibraryName(args, dir)
+				files := tests.projectSources(args, kinds, name)
+				all := readParsed(args, slices.DeleteFunc(slices.Clone(files), func(name string) bool { return !isSource(name) }), parseFile)
+				project = err == nil && slices.ContainsFunc(all, func(src ParsedSource) bool { return src.Tests })
+				switch {
+				case project:
+					args.RegularFiles = files
+					dir = dir.asProjectTest(tests, isSource)
+				case !slices.ContainsFunc(all, ParsedSource.mayTest):
+					dir.IsSource, dir.Tests = isSource, nil
+				}
+			}
+			result := GenerateSingleDir(args, kinds, dir, rep)
+			for i, r := range result.Gen {
+				set, ok := result.Imports[i].(ImportSet)
+				if !ok {
+					continue
+				}
+				sources := readParsed(args, r.AttrStrings("srcs"), parseFile)
+				enclosing := enclosingNamespaces(sources)
+				if r.Kind() == s.LibraryKind {
+					enclosing = slices.DeleteFunc(enclosing, func(name string) bool { return !slices.Contains(references, name) })
+				}
+				set = set.withOptional(enclosing...)
+				if r.Kind() == tests.Kind {
+					if project {
+						keepLibrarySettings(args, r, s.LibraryKind)
+					}
+					set = setDotnetRunner(args, r, set, sources)
+				}
+				result.Imports[i] = set
+			}
+			return result
 		},
 	}
 	if tests != nil {
 		if s.TestClass {
 			spec.Kinds[tests.Kind] = LibraryKindInfo("test_class")
+		} else if s.Dotnet {
+			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr)
 		} else {
 			spec.Kinds[tests.Kind] = LibraryKindInfo()
 		}
@@ -165,7 +226,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = s.Parse(content).in(filepath.Dir(path))
+				src = helpers.take(content).in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil

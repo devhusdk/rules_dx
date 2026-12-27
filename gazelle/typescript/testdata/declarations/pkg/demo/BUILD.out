@@ -4,6 +4,7 @@ load("@rules_dx//typescript:defs.bzl", "typescript_library")
 typescript_library(
     name = "widget",
     declaration_srcs = ["widget.d.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
@@ -11,12 +12,14 @@ typescript_library(
     name = "consumer",
     srcs = ["consumer.ts"],
     declaration_srcs = ["shared.d.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "user",
     srcs = ["user.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
     deps = [":consumer"],
 )

@@ -164,9 +164,10 @@ func anyOf(checks ...attrCheck) attrCheck {
 }
 
 var binaryAttrs = map[string]attrCheck{
-	"main":     anyValue,
-	"name":     anyValue,
-	"testonly": onlyValue(true),
+	"isolated_typecheck": onlyValue(false),
+	"main":               anyValue,
+	"name":               anyValue,
+	"testonly":           onlyValue(true),
 	"tsconfig": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasSuffix(value, ":tsconfig")
 	}),
@@ -228,6 +229,7 @@ var writtenAttrs = map[string]attrCheck{
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))
 	},
+	"isolated_typecheck": ofKinds(onlyValue(false), typescriptKinds...),
 	"main_function": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasSuffix(value, ".main")
 	}),
@@ -240,6 +242,7 @@ var writtenAttrs = map[string]attrCheck{
 	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
 	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
 	"runner":       anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test")),
+	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library"),
 	"size":         onlyValue("small"),
 	"test_class": textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
 		class := value[strings.LastIndex(value, ".")+1:]

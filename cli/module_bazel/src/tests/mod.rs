@@ -1,3 +1,4 @@
+mod build_edits;
 mod extensions;
 mod flow_reads;
 mod hubs;

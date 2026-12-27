@@ -1,5 +1,7 @@
 """A toolchain that fails when a build resolves it."""
 
+visibility("private")
+
 def _failing_toolchain_impl(ctx):
     fail(ctx.attr.message)
 

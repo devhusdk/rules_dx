@@ -27,7 +27,7 @@ check_results_tests(
             "cc",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["cc"],
     },
     owner = "_dx_cpp_a_nif_c",
 )

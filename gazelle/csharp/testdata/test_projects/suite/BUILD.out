@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_test")
+
+csharp_test(
+    name = "suite",
+    srcs = [
+        "Base.cs",
+        "nested/ApiTests.cs",
+        "nested/DecimalTest.cs",
+    ],
+    defines = ["MODERN"],
+    deps = [
+        "//lib",
+        "@nuget//nunit",
+        "@nuget//xunit.assert",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

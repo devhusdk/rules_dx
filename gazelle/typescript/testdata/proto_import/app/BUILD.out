@@ -4,6 +4,7 @@ load("@rules_dx//typescript:defs.bzl", "typescript_library")
 typescript_library(
     name = "schema",
     srcs = ["schema.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
     deps = ["//api:api_proto_ts"],
 )

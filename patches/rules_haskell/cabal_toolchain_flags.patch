@@ -2,21 +2,22 @@ Upstream: held (tweag/rules_haskell)
 Why: GHC and the configure script of a package compile C and C++ code with the headers and libraries of the system instead of those of the toolchain
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl
-@@ -329,10 +329,11 @@
+@@ -329,10 +329,12 @@
              extra_args.append("--ghc-option=-optlm--target=" + cc.linker_flags[cc.linker_flags.index("-target") + 1])
      elif not hs.toolchain.is_windows:
          extra_args.extend(["--ghc-option=-optc" + flag for flag in cc.compiler_flags])
++        extra_args.extend(["--ghc-option=-opta" + flag for flag in cc.compiler_flags])
 +        if [int(x) for x in hs.toolchain.version.split(".")] >= [9, 4]:
 +            extra_args.extend(["--ghc-option=-optcxx" + flag for flag in cc.cxx_compiler_flags])
          extra_args.extend(["--hsc2hs-option=--cflag=" + flag for flag in cc.compiler_flags])
          extra_args.extend(["--hsc2hs-option=--lflag=" + flag for flag in cc.linker_flags])
 -        if not is_library:
 -            extra_args.extend(["--ghc-option=-optl" + flag for flag in cc.linker_flags])
-+        extra_args.extend(["--ghc-option=-optl" + flag for flag in cc.linker_flags if not is_library or flag.startswith("-L")])
++        extra_args.extend(["--ghc-option=-optl" + flag for flag in cc.linker_flags if not is_library or flag not in ["-no-pie", "-pie", "-static", "-static-pie"]])
  
      ghc_version = [int(x) for x in hs.toolchain.version.split(".")]
      if dynamic_file:
-@@ -696,7 +697,7 @@
+@@ -696,7 +698,7 @@
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
          resource_set = _cabal_resource_set(ctx.files.srcs),
@@ -25,7 +26,7 @@ Why: GHC and the configure script of a package compile C and C++ code with the h
          tools = attr_tools +
                  [c.cabal_wrapper, hs.toolchain.cc_wrapper.as_tool] +
                  hs.tools_config.tools_for_ghc,
-@@ -1062,7 +1063,7 @@
+@@ -1062,7 +1064,7 @@
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
          resource_set = _cabal_resource_set(ctx.files.srcs),
@@ -116,7 +117,7 @@ Why: GHC and the configure script of a package compile C and C++ code with the h
          del os.environ["RUNFILES_DIR"]
      runghc_args = [arg.replace("./", execroot + "/") for arg in runghc_args]
 -    extra_args = [re.sub(r"^(--ghc-option=(?:-opt[cl](?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
-+    extra_args = [re.sub(r"^(--ghc-option=(?:-opt(?:cxx|[cl])(?:-[LBIF]|-isystem|-stdlib\+\+-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
++    extra_args = [re.sub(r"^(--ghc-option=(?:-opt(?:cxx|[acl])(?:-[LBIF]|-isystem|-stdlib\+\+-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
 +    if not is_windows and os.path.exists("configure"):
 +        for var, option in [("CPPFLAGS", "--hsc2hs-option=--cflag="), ("LDFLAGS", "--hsc2hs-option=--lflag=")]:
 +            os.environ[var] = " ".join(arg[len(option):] for arg in extra_args if arg.startswith(option))

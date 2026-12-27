@@ -68,6 +68,11 @@ ruby_test(
     ],
 )
 
+ruby_library(
+    name = "extra",
+    srcs = ["extra/extra.rb"],
+)
+
 ruby_test(
     name = "environment_test",
     srcs = ["environment_test.rb"],

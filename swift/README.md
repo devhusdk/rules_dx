@@ -56,19 +56,7 @@ language mode it does not know. The defaults below apply only to your own target
 
 ## Compiler defaults
 
-Your targets compile with strict rules, whatever your `Package.swift` says. If
-your code does not build with them, turn them off for the whole repository with
-this line in `.bazelrc`:
-
-```text
-common --@rules_dx//swift:strict=false
-```
-
-Your targets then compile with the defaults of `swiftc`: Swift 5 mode, no extra
-checks and warnings that stay warnings. A target that sets
-`warnings_as_errors = True` still fails on a warning.
-
-With the rules on, every target of yours compiles in Swift 6 mode with `-warnings-as-errors`,
+Every target of yours compiles in Swift 6 mode with `-warnings-as-errors`,
 `-strict-concurrency=complete` and these upcoming features: `ExistentialAny`,
 `ImmutableWeakCaptures`, `InferIsolatedConformances`, `InternalImportsByDefault`,
 `MemberImportVisibility` and `NonisolatedNonsendingByDefault`. They also get
@@ -87,6 +75,27 @@ swift_library(
     warnings_as_errors = False,
 )
 ```
+
+### Ignore one warning
+
+Put `@diagnose` on the declaration that raises the warning. The group is the
+name after `#` in the message:
+
+```swift
+@diagnose(ExplicitSendable, as: ignored, reason: "stays on the main actor")
+public struct Point {}
+```
+
+This works for warnings such as `DeprecatedDeclaration`, `ExistentialAny`,
+`ExplicitSendable`, `NoUsage`, `StrictMemorySafety` and `VariableNeverMutated`.
+These are errors of Swift 6 itself, so `@diagnose` does not silence them:
+
+| Error                                                 | Fix                                           |
+| ----------------------------------------------------- | --------------------------------------------- |
+| `MutableGlobalVariable`                               | Use `let`, an actor or `nonisolated(unsafe)`. |
+| `SendingRisksDataRace`, `SendingClosureRisksDataRace` | Stop using the value after you send it.       |
+| A public declaration uses an internal type            | Write `public import` for the module.         |
+| A member comes from a module the file does not import | Import that module.                           |
 
 ## Quality
 

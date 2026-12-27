@@ -222,6 +222,15 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		}
 		packaged = !hasTypeScript(files)
 	}
+	data, err := common.ImportedDataLibraries(args, javascriptKinds, libraryKind)
+	if err != nil {
+		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	for _, library := range data {
+		result.Gen = append(result.Gen, library)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+	}
 	if len(sources) == 0 {
 		if packaged {
 			result = common.AddNpmPackage(result, packageKind, packageName, nil)

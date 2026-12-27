@@ -1527,10 +1527,16 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 	if edition != "2015" {
 		importSuperGlobs(tree, scopes)
 	}
+	macros := make(map[string]bool)
+	for _, facts := range tree {
+		for _, name := range facts.Macros {
+			macros[name] = true
+		}
+	}
 	for file, facts := range tree {
 		for _, use := range facts.Uses {
 			root := useRoot(use.Path)
-			if scopes[file+"\x00"+use.Scope][root] {
+			if macros[use.Path] || scopes[file+"\x00"+use.Scope][root] {
 				continue
 			}
 			if edition == "2015" && scopes[crateRoot+"\x00"][root] {

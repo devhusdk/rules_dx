@@ -1,6 +1,8 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "except_on", "platform_settings")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//terraform:defs.bzl", "terraform_library")
+load("//terraform/private:missing_provider.bzl", "missing_terraform_provider")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
@@ -36,11 +38,34 @@ terraform_library(
     tags = ["manual"],
 )
 
+missing_terraform_provider(
+    name = "random_without_archive",
+    source = "registry.terraform.io/hashicorp/random",
+    version = "3.7.2",
+)
+
+terraform_library(
+    name = "missing_provider",
+    srcs = ["missing_provider/main.tf"],
+    providers = [
+        ":random_without_archive",
+        "@dx_terraform_providers//:null",
+    ],
+    tags = ["manual"],
+)
+
+platform_settings(
+    name = "platform_settings",
+    names = ["windows_arm64"],
+)
+
+# Why: hashicorp/null has no archive for Windows arm64, so its types are not checked there.
 terraform_library(
     name = "provider_type_dirty",
     srcs = ["provider_type_dirty/main.tf"],
     providers = ["@dx_terraform_providers//:null"],
     tags = ["manual"],
+    target_compatible_with = except_on([":windows_arm64"]),
 )
 
 terraform_library(

@@ -419,6 +419,7 @@ A problem in a file of a dependency shows up on one of your files and names the 
 `terraform` typecheck reads only the `providers` of the target. [`dx generate`](generate.md#files-that-are-only-checked) adds those that `terraform.lock.json` has. In these cases it checks nothing and gives an `info` finding, `not-checked`, that does not fail the run:
 
 - A provider is missing from `providers`.
+- `terraform.lock.json` has no archive of a provider for your platform.
 - The module takes a provider configuration from its caller, with `configuration_aliases`. The typecheck of the caller covers it.
 
 ### Pkl

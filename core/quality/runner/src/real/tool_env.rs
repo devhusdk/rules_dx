@@ -397,7 +397,7 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
 }
 
 pub(super) fn sort_json(tool_id: &str) -> bool {
-    matches!(tool_id, "luals" | "lychee")
+    matches!(tool_id, "luals" | "lychee" | "terraform")
 }
 
 pub(super) fn scrub(tool_id: &str) -> Vec<String> {

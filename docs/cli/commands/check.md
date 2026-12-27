@@ -11,7 +11,7 @@ dx check --output json --report sarif=out.sarif //pkg/...
 dx check --report results=results.json
 ```
 
-`dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing.
+`dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing. When a fix changes a file that a dx lock is made from, such as `pubspec.yaml`, dx writes that lock again before the next check.
 
 ## Run it in CI without installing dx
 

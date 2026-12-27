@@ -787,9 +787,10 @@ fn the_first_uv_lock_resolves_through_the_proxy() {
     let harness = Harness::new("generate-seed-uv-proxy");
     let runner = harness.runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());
+    let pinned = |name: &str| Some(harness.workspace.join(name).display().to_string());
     let closure = UvClosure {
-        uv: Some("/pinned/uv".to_owned()),
-        python: Some("/pinned/python".to_owned()),
+        uv: pinned("uv"),
+        python: pinned("python"),
         ..UvClosure::default()
     };
     seed_uv_lock(
@@ -800,7 +801,7 @@ fn the_first_uv_lock_resolves_through_the_proxy() {
         Ecosystem::Uv.lockfile(),
     );
     let seen = harness.seen_env.borrow();
-    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seen.len(), 1, "{}", String::from_utf8_lossy(&err));
     assert!(seen[0].contains(&proxy()), "{seen:?}");
 }
 

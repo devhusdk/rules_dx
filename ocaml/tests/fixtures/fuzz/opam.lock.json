@@ -9,9 +9,9 @@
       "archives": [
         {
           "sha256": "4e2a4701b584b7fc27f8df33bb345b653a28d0733ecf5c66ee3cbbcff3fd1557",
-          "strip_prefix": "afl-persistent-1.4",
           "urls": [
-            "https://github.com/stedolan/ocaml-afl-persistent/archive/refs/tags/v1.4.tar.gz"
+            "https://github.com/stedolan/ocaml-afl-persistent/archive/refs/tags/v1.4.tar.gz",
+            "https://opam.ocaml.org/cache/sha512/68/68b779f67d3e4e25f64b4cfe902a183b977158e476abd9691e65a65b0220595de802a7fdb3ac473c5379e12e2e1a4cd96cc5f51e407c72f892bdb87db364dd2c"
           ]
         }
       ],
@@ -26,9 +26,9 @@
       "archives": [
         {
           "sha256": "05b938d1def4f54c478178f1982822834510431ed98f2ac67cb4d90aa120d6b6",
-          "strip_prefix": "cmdliner-2.1.1",
           "urls": [
-            "https://erratique.ch/software/cmdliner/releases/cmdliner-2.1.1.tbz"
+            "https://erratique.ch/software/cmdliner/releases/cmdliner-2.1.1.tbz",
+            "https://opam.ocaml.org/cache/sha512/cd/cdc338ae2e56a72b7c75dae9564c57cca4e1fbfac454aabbf8303fcb612346284aede5984dfde7e8a7a496cc870bbd57ddf28cab3a38667279b31657f85c15dd"
           ]
         }
       ],
@@ -43,9 +43,9 @@
       "archives": [
         {
           "sha256": "debd1345ac0116232390af64552d15948b5dc7200e287730235f7ff42098f3c5",
-          "strip_prefix": "crowbar-0.2.2",
           "urls": [
-            "https://github.com/stedolan/crowbar/archive/v0.2.2.tar.gz"
+            "https://github.com/stedolan/crowbar/archive/v0.2.2.tar.gz",
+            "https://opam.ocaml.org/cache/sha256/de/debd1345ac0116232390af64552d15948b5dc7200e287730235f7ff42098f3c5"
           ]
         }
       ],

@@ -9,6 +9,8 @@ package(default_visibility = ["//:__subpackages__"])
 exports_files(
     [
         "eslint.mjs",
+        "eslint_hooks.mjs",
+        "eslint_rules.mjs",
         "graphql_eslint.mjs",
         "mdx_tsc.mjs",
         "stylelint.mjs",
@@ -19,7 +21,21 @@ exports_files(
 
 js_library(
     name = "eslint_mjs",
-    srcs = ["eslint.mjs"],
+    srcs = [
+        "eslint.mjs",
+        "eslint_hooks.mjs",
+    ],
+    data = ["eslint_packages.json"],
+    visibility = ["//javascript/tests:__pkg__"],
+)
+
+js_library(
+    name = "eslint_rules_mjs",
+    testonly = True,
+    srcs = [
+        "eslint_hooks.mjs",
+        "eslint_rules.mjs",
+    ],
     data = ["eslint_packages.json"],
     visibility = ["//javascript/tests:__pkg__"],
 )
@@ -69,6 +85,7 @@ js_library(
 js_binary(
     name = "eslint",
     data = [
+        "eslint_hooks.mjs",
         "eslint_packages.json",
         ":eslint_packages",
     ],

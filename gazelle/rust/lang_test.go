@@ -2751,3 +2751,33 @@ func TestModuleSrcsStopsForABrokenWorkspaceManifest(t *testing.T) {
 		})
 	}
 }
+
+func TestWrittenLibraryWithoutAManifestKeepsItsKindAndNativeDeps(t *testing.T) {
+	const native = `cc_library(name = "native", srcs = ["native.c"])
+alias(name = "renamed", actual = ":native")
+`
+	files := map[string]string{
+		"src/lib.rs": "unsafe extern \"C\" { fn add(); }\n#[test]\nfn works() {}\n",
+		"native.c":   "",
+	}
+	for _, kind := range []string{"rust_static_library", "rust_shared_library", "rust_proc_macro", "rust_library"} {
+		t.Run(kind, func(t *testing.T) {
+			build := native + kind + `(name = "ffi", srcs = ["src/lib.rs"], deps = [":native", ":renamed"])` + "\n"
+			want := map[string]string{"ffi": kind, "ffi.deps": `[":native",":renamed"]`, "demo": "", "demo_test": "rust_test"}
+			fixture.Rerun(t, func() language.Language { return NewLanguage() }, build,
+				fixture.Step{Write: files, Want: want},
+				fixture.Step{Want: want},
+			)
+		})
+	}
+	t.Run("a library beside the shared one", func(t *testing.T) {
+		build := `rust_shared_library(name = "so", srcs = ["src/lib.rs"])
+rust_library(name = "lib", srcs = ["src/lib.rs"])
+`
+		want := map[string]string{"lib": "rust_library", "demo": ""}
+		fixture.Rerun(t, func() language.Language { return NewLanguage() }, build,
+			fixture.Step{Write: map[string]string{"src/lib.rs": ""}, Want: want},
+			fixture.Step{Want: want},
+		)
+	})
+}

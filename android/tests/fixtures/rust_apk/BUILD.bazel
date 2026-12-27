@@ -251,16 +251,34 @@ android_sign(
     package = ":app_apk_aab_file",
 )
 
+rust_library(
+    name = "sign_aab_test_crate",
+    testonly = True,
+    srcs = [
+        "sign_aab_support.rs",
+        "sign_aab_test.rs",
+        "sign_refusal_support.rs",
+        "sign_support.rs",
+    ],
+    crate_root = "sign_aab_test.rs",
+)
+
+rust_library(
+    name = "sign_app_aab_test_crate",
+    testonly = True,
+    srcs = [
+        "sign_aab_support.rs",
+        "sign_app_aab_test.rs",
+        "sign_support.rs",
+    ],
+    crate_root = "sign_app_aab_test.rs",
+)
+
 [
     rust_test(
         name = name,
         size = size,
-        srcs = [
-            name + ".rs",
-            "sign_aab_support.rs",
-            "sign_support.rs",
-        ] + refusal_srcs,
-        crate_root = name + ".rs",
+        crate = ":%s_crate" % name,
         data = [
             signer,
             unsigned,
@@ -284,17 +302,16 @@ android_sign(
             "//tools/testing:dx_testing",
         ] + refusal_deps,
     )
-    for name, size, tags, signer, unsigned, refusal_srcs, refusal_deps in [
+    for name, size, tags, signer, unsigned, refusal_deps in [
         (
             "sign_aab_test",
             "small",
             ["cpu:3"],
             ":sign_test_bundle",
             ":test_bundle.aab",
-            ["sign_refusal_support.rs"],
             ["//cli/os_sys_core:dx_os_sys_core"],
         ),
-        ("sign_app_aab_test", "medium", [], ":sign_app_aab", ":app_apk_aab_file", [], []),
+        ("sign_app_aab_test", "medium", [], ":sign_app_aab", ":app_apk_aab_file", []),
     ]
 ]
 
@@ -335,18 +352,26 @@ android_sign(
     ]
 ]
 
-[
-    rust_library(
-        name = name + "_crate",
-        testonly = True,
-        srcs = [name + ".rs"],
-    )
-    for name in [
-        "checker_test",
-        "inspect_aab_test",
-        "inspect_apk_test",
-    ]
-]
+rust_library(
+    name = "checker_test_crate",
+    testonly = True,
+    srcs = ["checker_test.rs"],
+    crate_root = "checker_test.rs",
+)
+
+rust_library(
+    name = "inspect_aab_test_crate",
+    testonly = True,
+    srcs = ["inspect_aab_test.rs"],
+    crate_root = "inspect_aab_test.rs",
+)
+
+rust_library(
+    name = "inspect_apk_test_crate",
+    testonly = True,
+    srcs = ["inspect_apk_test.rs"],
+    crate_root = "inspect_apk_test.rs",
+)
 
 rust_test(
     name = "launch_test",
@@ -611,8 +636,11 @@ sh_test(
 shell_library(
     name = "shell_files",
     srcs = [
+        "device_check.sh",
+        "device_check_test.sh",
         "device_run.sh",
         "device_wait.sh",
+        "device_wait_test.sh",
     ],
 )
 

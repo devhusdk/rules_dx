@@ -112,6 +112,17 @@ func RecordDeps(c *config.Config, from label.Label, deps []label.Label) {
 	g.edges[inRepo(from)] = append(g.edges[inRepo(from)], deps...)
 }
 
+func TargetKinds(c *config.Config, from label.Label, dep string) []string {
+	g := buildGraphOf(c)
+	var kinds []string
+	for _, target := range g.actual(CanonicalLabel(from, dep)) {
+		if kind, known := g.kinds[target]; known {
+			kinds = append(kinds, kind)
+		}
+	}
+	return kinds
+}
+
 func inRepo(from label.Label) label.Label { return label.New("", from.Pkg, from.Name) }
 
 func attrLabels(f *rule.File, r *rule.Rule, attr string) []string {

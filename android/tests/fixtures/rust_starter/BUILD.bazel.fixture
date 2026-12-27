@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("@rules_dx//android:defs.bzl", "android_apk", "android_sign")
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//rust:defs.bzl", "rust_static_library", "rust_test")

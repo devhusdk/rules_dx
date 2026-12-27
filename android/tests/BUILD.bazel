@@ -206,6 +206,7 @@ android_apk(
     name = "dropped_by_manifest",
     activity = "com.example.app.App",
     app_id = "com.example.app",
+    custom_package = "com.example.source",
     manifest = "own/AndroidManifest.xml",
     permissions = ["android.permission.INTERNET"],
     tags = ["manual"],
@@ -225,6 +226,7 @@ android_apk(
 android_apk(
     name = "own_manifest",
     app_id = "com.example.app",
+    custom_package = "com.example.source",
     manifest = "own/AndroidManifest.xml",
     tags = ["manual"],
     deps = [],
@@ -312,10 +314,12 @@ starlark_library(
         "rotation_tests.bzl",
         "toolchain_tests.bzl",
     ],
+    visibility = ["//visibility:public"],
 )
 
 xml_library(
     name = "xml_files",
     testonly = True,
     srcs = ["own/AndroidManifest.xml"],
+    visibility = ["//visibility:public"],
 )

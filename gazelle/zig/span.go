@@ -156,7 +156,7 @@ func inParentModule(args language.GenerateArgs, rep common.Reporter) bool {
 	}
 	var failed []ancestor
 	for rel := range common.Parents(args.Rel) {
-		s := spanOf(args.Config, rel)
+		s := spanOf(settledOf(args.Config, rel).config, rel)
 		if _, joined := s.folders[strings.TrimPrefix(strings.TrimPrefix(args.Rel, rel), "/")]; joined {
 			return true
 		}

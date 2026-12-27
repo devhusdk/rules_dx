@@ -1,55 +1,55 @@
 {
-  "hooks": {
-    "PreToolUse": [
-      {
-        "hooks": [
-          {
-            "command": "dx worktree hook guard",
-            "type": "command"
-          }
-        ],
-        "matcher": "Bash|Edit|Write|NotebookEdit"
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "command": "dx worktree hook stop",
-            "type": "command"
-          }
-        ]
-      }
-    ],
-    "WorktreeCreate": [
-      {
-        "hooks": [
-          {
-            "command": "dx worktree hook create",
-            "type": "command"
-          }
-        ]
-      }
-    ],
-    "WorktreeRemove": [
-      {
-        "hooks": [
-          {
-            "command": "dx worktree hook remove",
-            "type": "command"
-          }
-        ]
-      }
-    ]
-  },
-  "permissions": {
-    "allow": [
-      "Bash(dx check *)",
-      "Bash(dx test *)",
-      "Bash(dx build *)",
-      "Bash(dx status *)",
-      "Bash(export DX_WORKTREE_SESSION=*)",
-      "Bash(export DX_WORKTREE_HOLDER=*)"
-    ]
-  }
+	"hooks": {
+		"PreToolUse": [
+			{
+				"hooks": [
+					{
+						"command": "dx worktree hook guard",
+						"type": "command"
+					}
+				],
+				"matcher": "Bash|Edit|Write|NotebookEdit"
+			}
+		],
+		"SubagentStop": [
+			{
+				"hooks": [
+					{
+						"command": "dx worktree hook stop",
+						"type": "command"
+					}
+				]
+			}
+		],
+		"WorktreeCreate": [
+			{
+				"hooks": [
+					{
+						"command": "dx worktree hook create",
+						"type": "command"
+					}
+				]
+			}
+		],
+		"WorktreeRemove": [
+			{
+				"hooks": [
+					{
+						"command": "dx worktree hook remove",
+						"type": "command"
+					}
+				]
+			}
+		]
+	},
+	"permissions": {
+		"allow": [
+			"Bash(dx check *)",
+			"Bash(dx test *)",
+			"Bash(dx build *)",
+			"Bash(dx status *)",
+			"Bash(export DX_WORKTREE_SESSION=*)",
+			"Bash(export DX_WORKTREE_HOLDER=*)"
+		]
+	}
 }

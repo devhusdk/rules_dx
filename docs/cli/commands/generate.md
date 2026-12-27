@@ -640,10 +640,10 @@ text_library(
 )
 ```
 
-`dx generate` fills the `links` of `markdown_files`, `html_files` and each `mdx_library` with the files in your repository that their pages link to and that are not in `srcs`. For a linked file in another package, it adds a public `filegroup` named `markdown_linked_files` to that package. It leaves out folders, files that Git or Bazel ignores, and files in a nested workspace.
+`dx generate` fills the `links` of `markdown_files`, `html_files`, `rst`, `asciidoc` and each `mdx_library` with the files in your repository that their pages link to and that are not in `srcs`. For a linked file in another package, it adds a public `filegroup` named `markdown_linked_files` to that package. It leaves out folders, files that Git or Bazel ignores, and files in a nested workspace.
 
-In an HTML page, a link to a folder stands for the `index.html` in it. In an HTML or MDX page, a link that starts with `/` is added only when the page has a [site root](quality-tools.md#docs-and-markup).
+In an HTML page, a link to a folder stands for the `index.html` in it. In any page but Markdown, a link that starts with `/` is added only when the page has a [site root](quality-tools.md#docs-and-markup).
 
-In a `markdown_library`, `html_library` or `mdx_library` that you write yourself, list those files in `links`. A link to a file that neither `srcs` nor `links` lists is reported as broken. An `html_library` or `mdx_library` can list a file that a build makes. In a `markdown_library` that is an error: the file is missing when someone reads the page on GitHub, so link to the page on your site instead.
+In a library of pages that you write yourself, such as a `markdown_library` or an `rst_library`, list those files in `links`. A link to a file that neither `srcs` nor `links` lists is reported as broken. Every such library except `markdown_library` can list a file that a build makes. In a `markdown_library` that is an error: the file is missing when someone reads the page on GitHub, so link to the page on your site instead.
 
 A `yaml_library` that lists files directly in a `.github/workflows` folder checks them as GitHub workflows. The folder can be in any directory, such as a project template. Other YAML files, such as an `action.yml`, are checked as plain YAML.

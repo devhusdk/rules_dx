@@ -3,7 +3,7 @@ use super::{RunnerError, execution};
 use crate::FileInput;
 use quality_manifest::kubernetes_preflight;
 use quality_preflight::{
-    cloudformation_preflight, qml_script_preflight, shell_preflight, sqlfluff_preflight,
+    cloudformation_preflight, page_links, qml_script_preflight, shell_preflight, sqlfluff_preflight,
 };
 use std::path::Path;
 
@@ -15,6 +15,7 @@ const READERS: &[&str] = &[
     "eslint",
     "helm",
     "kubeconform",
+    "lychee",
     "notebook_outputs",
     "ruff",
     "shellcheck",
@@ -113,6 +114,20 @@ pub(super) fn facts(
                 spawns: !documents.is_empty(),
                 documents,
                 files,
+            })
+        }
+        "lychee" => {
+            let mut pages = Vec::new();
+            for file in files.iter().filter(|file| page_links::lists_links(file)) {
+                pages.push(page_links::page(
+                    file,
+                    &String::from_utf8_lossy(bytes_of(file)?),
+                ));
+            }
+            Ok(Facts {
+                documents: pages,
+                files,
+                spawns: true,
             })
         }
         "notebook_outputs" | "ruff" | "ty" => {

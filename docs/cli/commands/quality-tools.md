@@ -485,7 +485,7 @@ flatbuffers_conform_test(
 
 `lychee` never uses the network in `dx lint` and `dx check`: it checks links to files in the repository and leaves out links to other sites. The file a page links to must be in `srcs` or `links` of the same target. [`dx generate`](generate.md#files-that-are-only-checked) fills `links`.
 
-A link in an HTML or MDX page that starts with `/`, such as `/img/logo.svg`, is relative to the root of the site. Name that folder in the `html_library` or `mdx_library`, as a path from the workspace root:
+A link in any page but Markdown that starts with `/`, such as `/img/logo.svg`, is relative to the root of the site. Name that folder in the library that lists the page, as a path from the workspace root:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "html_library")
@@ -501,5 +501,11 @@ html_library(
 `dx generate` keeps the `site_root` you write. You can also set `root_dir = "docs/site"` in `lychee.toml`, for every page that uses this config. Without either, `dx lint` prints an `info` finding, `no-site-root`, for each such link. It does not fail the run. In Markdown such a link is relative to the workspace root, unless the `markdown_library` sets `site_root`.
 
 `lychee` skips a page that a JavaScript rule lists, such as the `html` of a `javascript_web_app`, because these rules have no `links`. `dx lint` prints which pages it skipped.
+
+In reStructuredText and AsciiDoc, `lychee` checks links, images and included files. A link to `install.html` or `install` is also right when `install.rst` or `install.adoc` exists. If you set `fallback_extensions` in `lychee.toml`, your list is used instead. `lychee` does not check:
+
+- links that depend on a tool: Sphinx roles and `toctree` entries, and AsciiDoc links with an attribute such as `{url}`
+- `#` fragments
+- in an AsciiDoc file without a document title, or in an Antora `pages` or `partials` folder: relative links other than `include`
 
 In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It can also report filler words such as `leverage`: add `Dx.Filler = YES` below `[*]` in `.vale.ini`.

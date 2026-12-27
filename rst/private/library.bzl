@@ -10,4 +10,6 @@ rst_library = dx_source_library(
     RST,
     ["rst", "rest"],
     "reStructuredText",
+    generated_links = True,
+    links = True,
 )

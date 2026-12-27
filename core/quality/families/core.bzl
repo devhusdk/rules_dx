@@ -196,8 +196,10 @@ def _schema_check_hook(target, ctx, resolved, _capability, _what, shared):
     return real_context(resolved = kept, resolve_lists = _schema_lists(ctx))
 
 _LINKS_LIBRARIES = {
+    "asciidoc": "asciidoc_library from @rules_dx//asciidoc:defs.bzl",
     "html": "html_library from @rules_dx//core:defs.bzl",
     "mdx": "mdx_library from @rules_dx//mdx:defs.bzl",
+    "rst": "rst_library from @rules_dx//rst:defs.bzl",
 }
 
 def _lychee_hook(_target, ctx, resolved, _capability, _what, shared):
@@ -253,6 +255,8 @@ LINT_MEMBER = real_member(_CFG, ["real_lint"])
 LYCHEE_MEMBER = real_member(real_config(
     tools = {"lychee": TOOLS["lychee"]},
     shard_specs = {"real_lychee_lint": {"capability": "lint", "shard": "core", "suffix": ""}},
+    hook_order = ["lychee"],
+    context_hooks = {"lychee": _lychee_hook},
     every_language = True,
 ))
 

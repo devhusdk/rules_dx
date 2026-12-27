@@ -70,9 +70,9 @@ var dedicatedFamilies = []family{
 	{kind: "dockerfile_library", target: "dockerfile", defs: "dockerfile:defs.bzl", isSource: isDockerfile},
 	{kind: "cmake_library", target: "cmake", defs: "cmake:defs.bzl", isSource: isCMake},
 	{kind: "bicep_library", target: "bicep", defs: "bicep:defs.bzl", isSource: isBicep},
-	{kind: "asciidoc_library", target: "asciidoc", defs: "asciidoc:defs.bzl", isSource: isAsciiDoc},
+	{kind: asciidocKind, target: asciidocName, defs: "asciidoc:defs.bzl", isSource: isAsciiDoc},
 	{kind: "cloudformation_library", target: "cloudformation", defs: "cloudformation:defs.bzl", isSource: isYAML, sniff: isCloudFormation},
-	{kind: "rst_library", target: "rst", defs: "rst:defs.bzl", isSource: isRst},
+	{kind: rstKind, target: rstName, defs: "rst:defs.bzl", isSource: isRst},
 	{kind: "sql_library", target: "sql", defs: "sql:defs.bzl", isSource: isSQL},
 	{kind: "make_library", target: "make", defs: "make:defs.bzl", isSource: isMake},
 	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}},
@@ -409,7 +409,7 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	listed = dropExcluded(args, listed, entries, left.families, left.dropped)
 	merged.OtherGen, merged.OtherEmpty = slices.Concat(merged.OtherGen, listed.Gen), slices.Concat(merged.OtherEmpty, listed.Empty)
 	for _, r := range args.OtherGen {
-		if r.Kind() == mdxKind {
+		if r.Kind() == mdxKind || r.Name() == pageTargets[r.Kind()] && (r.Kind() == asciidocKind || r.Kind() == rstKind) {
 			left.planLinks(r, r.AttrStrings("srcs"))
 		}
 	}

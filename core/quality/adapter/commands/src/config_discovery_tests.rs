@@ -118,7 +118,7 @@ fn table_head() -> Vec<(&'static str, How)> {
             Arg(|binary, file, config| {
                 lychee_check(
                     binary,
-                    &[file],
+                    &LycheeFiles::Named(&[file]),
                     Some(Path::new("/scratch")),
                     false,
                     Some(config),

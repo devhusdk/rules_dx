@@ -160,8 +160,8 @@ use quality_plan_types::{
     ZANUDA_REPORT_REL,
 };
 use quality_preflight::{
-    api_spec_preflight, cloudformation_preflight, qml_script_preflight, shell_preflight,
-    sqlfluff_preflight, terraform_preflight,
+    api_spec_preflight, cloudformation_preflight, page_links, qml_script_preflight,
+    shell_preflight, sqlfluff_preflight, terraform_preflight,
 };
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -1619,8 +1619,41 @@ pub fn preflight_finding(tool_id: &str, file: &str, problem: Problem) -> FileFin
 }
 
 fn lychee(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
-    let mut found = parse_lychee(&out.stdout, &out.stderr, out.code, batch.names)
+    let pages: Vec<(String, &str, Vec<page_links::Link>)> = batch
+        .names
+        .iter()
+        .zip(batch.rels)
+        .zip(batch.texts)
+        .filter(|((_, rel), _)| page_links::lists_links(rel))
+        .map(|((&name, rel), text)| {
+            let links = page_links::links(rel, &String::from_utf8_lossy(text));
+            (page_links::page_path(name), name, links)
+        })
+        .collect();
+    let names: Vec<&str> = batch
+        .names
+        .iter()
+        .copied()
+        .chain(pages.iter().map(|(page, ..)| page.as_str()))
+        .collect();
+    let mut found = parse_lychee(&out.stdout, &out.stderr, out.code, &names)
         .map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        let Some((_, name, links)) = pages.iter().find(|(page, ..)| *page == each.file) else {
+            continue;
+        };
+        let start = &mut each.finding.start;
+        let link = start
+            .line
+            .checked_sub(1)
+            .and_then(|at| links.get(usize::try_from(at).ok()?))
+            .ok_or_else(|| {
+                let detail = format!("no link {} in {name}", start.line);
+                failure(tool_id, ParseError::shape("lychee", detail))
+            })?;
+        (start.line, start.column) = (link.line, link.column);
+        (*name).clone_into(&mut each.file);
+    }
     let root = batch.cwd.to_string_lossy().replace('\\', "/");
     let prefix = format!("file:///{}/", root.trim_start_matches('/'));
     for each in &mut found {

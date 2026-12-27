@@ -10,4 +10,6 @@ asciidoc_library = dx_source_library(
     ASCIIDOC,
     ["adoc", "asciidoc", "asc"],
     "AsciiDoc",
+    generated_links = True,
+    links = True,
 )

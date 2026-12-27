@@ -660,6 +660,15 @@ fn written(format: Format, build: impl FnOnce(&mut dyn FnMut(&str, &[u8], u32)))
             build(&mut |name, data, mode| writer.add_file(name, data, mode).expect("add"));
             writer.finish_tar().expect("finish")
         }
+        Format::TarBz2 => {
+            use std::io::Write as _;
+            let mut encoder =
+                bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::default());
+            encoder
+                .write_all(&written(Format::Tar, build))
+                .expect("compress");
+            encoder.finish().expect("finish")
+        }
         Format::TarGz => {
             let mut writer = TarWriter::new();
             build(&mut |name, data, mode| writer.add_file(name, data, mode).expect("add"));
@@ -687,6 +696,34 @@ fn tar_writer_round_trips() {
     round_trip(Format::TarGz, |path, members| {
         write_members(path, Format::TarGz, members);
     });
+}
+
+#[test]
+fn a_bzip2_tar_unpacks() {
+    round_trip(Format::TarBz2, |path, members| {
+        write_members(path, Format::TarBz2, members);
+    });
+}
+
+#[test]
+fn a_compressed_archive_is_known_by_its_first_bytes() {
+    for format in [Format::TarBz2, Format::TarGz, Format::Zip] {
+        let bytes = written(format, |add| add("a", b"a", 0o644));
+        assert_eq!(Format::from_magic(&bytes), Some(format));
+        let mut names = Vec::new();
+        visit(
+            io::Cursor::new(&bytes),
+            format,
+            Limits::default(),
+            |name, _, _| {
+                names.push(name.to_owned());
+                Ok(())
+            },
+        )
+        .expect("visit");
+        assert_eq!(names, ["a"]);
+    }
+    assert_eq!(Format::from_magic(b"Not found"), None);
 }
 
 #[test]

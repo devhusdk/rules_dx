@@ -94,10 +94,7 @@ impl fmt::Display for NotebookError {
         match self {
             Self::Json(detail) => write!(f, "invalid notebook JSON: {detail}"),
             Self::Format(detail) => write!(f, "unsupported notebook: {detail}"),
-            Self::Language(name) => write!(
-                f,
-                "notebook language is {name:?}; ruff checks only Python notebooks"
-            ),
+            Self::Language(name) => write!(f, "notebook language is {name:?}, not Python"),
             Self::Splice(detail) => write!(f, "cannot splice notebook sources: {detail}"),
         }
     }

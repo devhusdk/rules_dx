@@ -560,21 +560,33 @@ test_action_runner = rule(
     } | dx_test_cpu_attr(),
 )
 
-def _test_sources_impl(ctx):
+def _simulator_sources_impl(ctx):
     return [dx_quality_sources(ctx.files.srcs, CC_AND_OBJC_SOURCE_SPECS, str(ctx.label))]
 
-_test_sources = rule(
-    implementation = _test_sources_impl,
-    doc = "Holds the native sources of an iOS app test for its checks, which compile them for the iOS simulator whatever platform flags are set.",
+_simulator_sources = rule(
+    implementation = _simulator_sources_impl,
+    doc = "Holds the native sources of an iOS app test or XCFramework for its checks, which compile them for the iOS simulator whatever platform flags are set.",
     cfg = ios_app_transition(),
     attrs = {
-        "srcs": attr.label_list(doc = "Native XCTest sources.", allow_files = True),
+        "srcs": attr.label_list(doc = "Native sources.", allow_files = True),
         "upstream": attr.label(
             doc = "The objc_library of the sources.",
             providers = [CcInfo],
         ),
     } | PLATFORMS_ATTRS,
 )
+
+def _declare_simulator_checks(name, public_name, srcs, tags, **kwargs):
+    dx_declare_checked(
+        _simulator_sources,
+        name = name,
+        checks = APPLE_CHECKS,
+        srcs = srcs,
+        tags = dx_public_tags(public_name, tags),
+        target_compatible_with = APPLE_BUILD_HOST,
+        visibility = ["//visibility:private"],
+        **(kwargs | platforms_kwargs(["ios_sim_arm64"])),
+    )
 
 def apple_ios_app_test(
         name,
@@ -609,18 +621,14 @@ def apple_ios_app_test(
             testonly = True,
             target_compatible_with = APPLE_BUILD_HOST,
         )
-        dx_declare_checked(
-            _test_sources,
+        _declare_simulator_checks(
             name = name + "_sources",
-            checks = APPLE_CHECKS,
             min_os = {"ios": ios_version},
+            public_name = name,
             srcs = srcs,
-            tags = dx_public_tags(name, dx_without_cpu_tags(tags)),
-            target_compatible_with = APPLE_BUILD_HOST,
+            tags = dx_without_cpu_tags(tags),
             testonly = True,
             upstream = ":" + name + "_lib",
-            visibility = ["//visibility:private"],
-            **platforms_kwargs(["ios_sim_arm64"]),
         )
         test_deps = [":" + name + "_lib"]
     else:
@@ -870,6 +878,23 @@ def apple_ios_xcframework(
         testonly = testonly,
         visibility = ["//visibility:private"],
     )
+    if hdrs:
+        app_objc_library(
+            name = name + "_headers_lib",
+            hdrs = hdrs,
+            deps = deps,
+            testonly = testonly,
+            target_compatible_with = APPLE_BUILD_HOST,
+        )
+        _declare_simulator_checks(
+            name = name + "_headers",
+            min_os = {"ios": ios_version},
+            public_name = name,
+            srcs = hdrs,
+            tags = tags,
+            testonly = testonly,
+            upstream = ":" + name + "_headers_lib",
+        )
     if len(infoplists) == 0:
         write_file(
             name = name + "_infoplist",

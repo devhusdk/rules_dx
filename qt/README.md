@@ -8,6 +8,13 @@ The [Qt page](https://devhusdk.github.io/rules_dx/docs/languages/qt.html) shows 
 `dx format` formats your QML files with the pinned `qmlformat`. `dx check` lints and
 typechecks them with the pinned `qmllint`.
 
+The JavaScript tools of dx check the `.js` and `.mjs` files in `qml_srcs`. Biome runs there
+without `noUndeclaredVariables` and `noUnusedVariables`: it does not know globals such as
+`Qt` and `qsTr`, and QML files use the functions of a script. A script that starts with
+`.pragma` or `.import` is not JavaScript, so Biome and ESLint cannot read it. dx reports
+`qml-script-directive` for it as an info finding, and the text checks still run. `dx generate` makes no
+`javascript_library` for these files.
+
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
 The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in
 `misc-include-cleaner`, and `qt_cc_test` and QtTest targets skip

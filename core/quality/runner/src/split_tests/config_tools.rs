@@ -1,6 +1,6 @@
 use super::fixtures::{
-    Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited, parsed, plan,
-    planned_from, run, scratch_path, step_run, tool_request,
+    Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited,
+    named_without_a_run, parsed, plan, planned_from, run, scratch_path, step_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, StdoutTo};
@@ -330,25 +330,14 @@ fn shell_tools_name_a_file_without_an_extension_unless_its_shebang_names_a_shell
         let empty = Plan::from_json(&fs::read(&binary.plan).unwrap()).unwrap();
         assert!(empty.stages[0].checks.is_empty(), "{id}: {empty:?}");
         assert!(empty.stages[0].files.is_empty(), "{id}: {empty:?}");
-        let mut none = capture(Vec::new());
-        none.convergence = Convergence::Stable;
-        none.rounds = 1;
-        let result = parsed(&binary, &none).unwrap();
-        let named: Vec<_> = result
-            .initial_diagnostics
-            .iter()
-            .map(|found| {
-                (
-                    found.path.as_str(),
-                    found.rule_id.as_str(),
-                    found.severity(),
-                )
-            })
-            .collect();
         assert_eq!(
-            named,
-            [("bin/elf", "not-a-shell-script", Severity::Info)],
-            "{id}: {result:?}"
+            named_without_a_run(&binary),
+            [(
+                "bin/elf".to_owned(),
+                "not-a-shell-script".to_owned(),
+                Severity::Info
+            )],
+            "{id}"
         );
     }
 }
@@ -382,25 +371,13 @@ fn shfmt_does_not_run_on_a_script_with_a_key_it_would_change() {
         id: "shfmt",
     };
     let alone = batched_fixture(&shfmt, "format", &files[1..2]);
-    let mut none = capture(Vec::new());
-    none.convergence = Convergence::Stable;
-    none.rounds = 1;
-    let result = parsed(&alone, &none).unwrap();
-    let named: Vec<_> = result
-        .initial_diagnostics
-        .iter()
-        .map(|found| {
-            (
-                found.path.as_str(),
-                found.rule_id.as_str(),
-                found.severity(),
-            )
-        })
-        .collect();
     assert_eq!(
-        named,
-        [("keys.sh", "unquoted-array-key", Severity::Error)],
-        "{result:?}"
+        named_without_a_run(&alone),
+        [(
+            "keys.sh".to_owned(),
+            "unquoted-array-key".to_owned(),
+            Severity::Error
+        )]
     );
 }
 

@@ -69,6 +69,7 @@ TOOLS = [
                 "S5": "error",
                 "S6": "error",
                 "S7": "error",
+                "not-a-python-notebook": "info",
             },
         ),
         support = [
@@ -108,7 +109,7 @@ TOOLS = [
         suppressions = own_guard("blanket-ignore-comment"),
         adapters = {"typecheck": ["jupyter", "python", "python_stub"]},
         config = config(suffixes = [".toml"], ships_config = True),
-        severity = severity(default = "error"),
+        severity = severity(default = "error", categories = {"not-a-python-notebook": "info"}),
         support = [
             row(
                 capability = "typecheck",

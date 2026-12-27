@@ -7,7 +7,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:tsc.bzl", "FRAMEWORKS", "TscInfo", "is_ts_project", "tsc_aspect")
 
-visibility(["//astro/private", "//avro/tests/conformance", "//core/quality", "//core/quality/testdata", "//mdx/private", "//php/tests/conformance", "//svelte/private", "//tools/testing/conformance", "//typescript/private/quality", "//vue/private", "@dx_quality//..."])
+visibility(["//astro/private", "//avro/tests/conformance", "//core/quality", "//core/quality/testdata", "//mdx/private", "//php/tests/conformance", "//qt/private", "//svelte/private", "//tools/testing/conformance", "//typescript/private/quality", "//vue/private", "@dx_quality//..."])
 
 TOOLS = _WEB_TOOLS | {
     "eslint": {

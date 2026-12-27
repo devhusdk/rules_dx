@@ -30,7 +30,7 @@ load(
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
-load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS")
+load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS", "qt_library_checks")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
 load(":coverage.bzl", "qt_coverage_failure")
 load(":generate.bzl", _qt_generate = "qt_generate")
@@ -354,7 +354,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
     dx_declare_checked(
         _qt_library_forward,
         name = name,
-        checks = QT_CHECKS,
+        checks = qt_library_checks(qml_srcs),
         srcs = srcs if owned else [],
         hdrs = hdrs if owned else [],
         moc_hdrs = moc_hdrs if owned else [],

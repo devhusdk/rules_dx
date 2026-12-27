@@ -2,13 +2,17 @@ use super::python::{checks_notebook, is_notebook};
 use super::{RunnerError, execution};
 use crate::FileInput;
 use quality_manifest::kubernetes_preflight;
-use quality_preflight::{cloudformation_preflight, shell_preflight, sqlfluff_preflight};
+use quality_preflight::{
+    cloudformation_preflight, qml_script_preflight, shell_preflight, sqlfluff_preflight,
+};
 use std::path::Path;
 
 const READERS: &[&str] = &[
+    "biome",
     "buf",
     "cfn_lint",
     "cue",
+    "eslint",
     "helm",
     "kubeconform",
     "notebook_outputs",
@@ -53,6 +57,19 @@ pub(super) fn facts(
             .ok_or_else(|| execution(tool_id, format!("plan did not read {path}")))
     };
     match tool_id {
+        "biome" | "eslint" => {
+            let mut scripts = Vec::with_capacity(files.len());
+            for file in files {
+                if qml_script_preflight::check_script(bytes_of(&file)?).is_none() {
+                    scripts.push(file);
+                }
+            }
+            Ok(Facts {
+                documents: Vec::new(),
+                spawns: !scripts.is_empty(),
+                files: scripts,
+            })
+        }
         "cfn_lint" => {
             let mut linted = Vec::with_capacity(files.len());
             for file in files {

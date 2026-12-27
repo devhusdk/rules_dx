@@ -1,11 +1,12 @@
 use super::fixtures::{
-    Fixture, Tool, batch_args, batched_fixture, batched_request, capture, edited, parse_plan_of,
-    parsed, plan, plan_fixture, planned_from, run, scratch_path, tool_fixture, tool_request,
-    tool_staged_args,
+    Fixture, Tool, batch_args, batched_fixture, batched_request, capture, edited,
+    named_without_a_run, parse_plan_of, parsed, plan, plan_fixture, planned_from, run,
+    scratch_path, tool_fixture, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
 use super::tools::{NOTEBOOK_OUTPUTS, TAPLO};
 use quality_exec::schema::{Capture, Convergence, ParsePlan, Plan, Run, SCRATCH, SCRATCH_JSON};
+use quality_result::proto::Severity;
 use serde_json::json;
 use std::env;
 use std::fs;
@@ -278,10 +279,55 @@ fn a_notebook_in_another_language_is_left_to_notebook_outputs() {
         };
         let (_fixture, planned) = plan_fixture(batched_request(&tool, capability, &files));
         assert_eq!(planned.stages[0].files, want, "{id} {capability}");
-        let (_alone, skipped) = plan_fixture(tool_request(&tool, capability, &r_kernel));
+        let alone = batched_fixture(&tool, capability, &files[1..]);
+        let skipped = Plan::from_json(&fs::read(&alone.plan).unwrap()).unwrap();
+        let checked = id == "notebook_outputs";
         assert_eq!(
             skipped.stages[0].checks.is_empty(),
-            id != "notebook_outputs",
+            !checked,
+            "{id} {capability}"
+        );
+        if !checked {
+            assert_eq!(
+                named_without_a_run(&alone),
+                [(
+                    "r.ipynb".to_owned(),
+                    "not-a-python-notebook".to_owned(),
+                    Severity::Info
+                )],
+                "{id} {capability}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_script_with_a_qml_directive_is_named_and_not_read_as_javascript() {
+    let files = [
+        ("a.mjs", "export const a = 1;\n"),
+        ("shared.js", "// Shared.\n.pragma library\n"),
+    ];
+    for (id, capability) in [("biome", "format"), ("biome", "lint"), ("eslint", "lint")] {
+        let tool = Tool {
+            class: "javascript",
+            file: "a.mjs",
+            id,
+        };
+        let planned = |given: &[(&str, &str)]| {
+            let (dir, root, request) = batched_request(&tool, capability, given);
+            bind_config(&root, &request, id);
+            plan_fixture((dir, root, request))
+        };
+        let (_fixture, both) = planned(&files);
+        assert_eq!(both.stages[0].files, ["a.mjs"], "{id} {capability}");
+        let (alone, _) = planned(&files[1..]);
+        assert_eq!(
+            named_without_a_run(&alone),
+            [(
+                "shared.js".to_owned(),
+                "qml-script-directive".to_owned(),
+                Severity::Info
+            )],
             "{id} {capability}"
         );
     }

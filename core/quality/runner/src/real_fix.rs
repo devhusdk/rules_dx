@@ -358,7 +358,13 @@ fn biome(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
     let mut invocation = if fix.formats() {
         commands::biome_format_fix(&tool.binary, refs, &config_dir)
     } else {
-        commands::biome_lint_fix(&tool.binary, refs, &config_dir, fix.unsafe_fixes)
+        commands::biome_lint_fix(
+            &tool.binary,
+            refs,
+            &config_dir,
+            &tool.args,
+            fix.unsafe_fixes,
+        )
     };
     invocation.cwd_rel = RealBackend::cwd_rel("biome", tool.config_rel.as_deref());
     Ok(invocation)

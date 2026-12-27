@@ -75,6 +75,20 @@ qt_qml_module(
     uri = "Conformance.FormatDirty",
 )
 
+qt_qml_module(
+    name = "script_format_dirty",
+    qml_srcs = ["FormatDirty.mjs"],
+    tags = ["manual"],
+    uri = "Conformance.ScriptFormatDirty",
+)
+
+qt_qml_module(
+    name = "script_lint_dirty",
+    qml_srcs = ["LintDirty.js"],
+    tags = ["manual"],
+    uri = "Conformance.ScriptLintDirty",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -127,6 +141,21 @@ dx_quality_error_tests(
         "lint_line": 4,
         "lint_rule": "unqualified",
         "lint_source": "LintDirty.qml",
+        "lint_subject": qt_check_subject,
+    },
+)
+
+dx_quality_error_tests(
+    name = "qt_script_check",
+    lang = "qt",
+    quality = {
+        "format_dirty": ":script_format_dirty.format",
+        "format_source": "FormatDirty.mjs",
+        "format_subject": qt_check_subject,
+        "lint_dirty": ":script_lint_dirty.lint",
+        "lint_line": 2,
+        "lint_rule": "lint/suspicious/noDoubleEquals",
+        "lint_source": "LintDirty.js",
         "lint_subject": qt_check_subject,
     },
 )

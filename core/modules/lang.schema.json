@@ -185,16 +185,6 @@
 				"bzl": { "type": "string", "minLength": 1 },
 				"family": { "type": "string", "minLength": 1 },
 				"classes": { "$ref": "#/$defs/strings" },
-				"defaults": {
-					"type": "object",
-					"additionalProperties": false,
-					"required": ["format", "lint", "typecheck"],
-					"properties": {
-						"format": { "$ref": "#/$defs/strings" },
-						"lint": { "$ref": "#/$defs/strings" },
-						"typecheck": { "$ref": "#/$defs/strings" }
-					}
-				},
 				"file_extensions": { "$ref": "#/$defs/strings" },
 				"file_names": { "$ref": "#/$defs/strings" },
 				"aspect_yaml_keys": { "$ref": "#/$defs/strings" },

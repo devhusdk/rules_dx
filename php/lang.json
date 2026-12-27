@@ -58,11 +58,6 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "php/private/quality:php.bzl",
-		"defaults": {
-			"format": ["prettier"],
-			"lint": ["ast_grep", "phpcs", "typos"],
-			"typecheck": ["phpstan"]
-		},
 		"file_extensions": [".php"],
 		"capabilities": ["lint", "typecheck"]
 	},

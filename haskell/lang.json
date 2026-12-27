@@ -78,11 +78,6 @@
 	"rule_files": ["@rules_haskell//haskell:defs.bzl"],
 	"quality": {
 		"bzl": "haskell/private/quality:haskell.bzl",
-		"defaults": {
-			"format": ["ormolu"],
-			"lint": ["ast_grep", "hlint", "typos"],
-			"typecheck": ["ghc"]
-		},
 		"file_extensions": [".hs"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

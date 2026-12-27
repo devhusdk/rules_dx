@@ -17,11 +17,6 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "cmake/private/quality:cmake.bzl",
-		"defaults": {
-			"format": ["gersemi"],
-			"lint": ["ast_grep", "cmakelint", "typos"],
-			"typecheck": []
-		},
 		"file_extensions": [".cmake"],
 		"file_names": ["CMakeLists.txt"],
 		"capabilities": ["format", "lint"]

@@ -18,11 +18,6 @@
 	"rule_files": ["@protobuf//bazel/private:proto_library_rule.bzl"],
 	"quality": {
 		"bzl": "core/quality:families/protobuf.bzl",
-		"defaults": {
-			"format": ["buf"],
-			"lint": ["buf", "typos"],
-			"typecheck": ["buf"]
-		},
 		"file_extensions": [".proto"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

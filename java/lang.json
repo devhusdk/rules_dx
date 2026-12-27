@@ -50,11 +50,6 @@
 	"shared_rule_files": ["@rules_android//rules/android_library:rule.bzl"],
 	"quality": {
 		"bzl": "java/private/quality:jvm.bzl",
-		"defaults": {
-			"format": ["google_java_format"],
-			"lint": ["ast_grep", "pmd", "spotbugs", "typos"],
-			"typecheck": ["javac"]
-		},
 		"file_extensions": [".java"],
 		"aspects": {
 			"format": ["real_jvm_format_aspect"],

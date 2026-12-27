@@ -17,11 +17,6 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "flatbuffers/private/quality:flatbuffers.bzl",
-		"defaults": {
-			"format": [],
-			"lint": ["flatc", "typos"],
-			"typecheck": ["flatc"]
-		},
 		"file_extensions": [".fbs"],
 		"capabilities": ["lint", "typecheck"]
 	}

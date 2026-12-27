@@ -18,11 +18,6 @@
 	"quality": {
 		"aspect_yaml_keys": ["apiVersion", "kind"],
 		"bzl": "kubernetes/private/quality:kubernetes.bzl",
-		"defaults": {
-			"format": ["yamlfmt"],
-			"lint": ["ast_grep", "kubeconform", "trivy_config", "typos"],
-			"typecheck": ["schema_check"]
-		},
 		"file_extensions": [".json", ".yaml", ".yml"],
 		"capabilities": ["lint"]
 	}

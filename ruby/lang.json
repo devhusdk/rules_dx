@@ -54,11 +54,6 @@
 	],
 	"quality": {
 		"bzl": "ruby/private/quality:ruby.bzl",
-		"defaults": {
-			"format": ["rubocop"],
-			"lint": ["ast_grep", "rubocop", "typos"],
-			"typecheck": ["sorbet"]
-		},
 		"file_extensions": [".rb", ".rbs"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

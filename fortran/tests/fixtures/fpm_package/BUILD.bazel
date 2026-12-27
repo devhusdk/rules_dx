@@ -8,6 +8,7 @@ fpm_package(
     name = "fpm_package",
     defines = ["SCALE=4"],
     include_dirs = ["src/headers"],
+    libs = ["//fortran/tests/fixtures/runtime:c_add"],
     preprocess = True,
     source_dir = "src",
 )

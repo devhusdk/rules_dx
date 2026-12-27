@@ -431,7 +431,9 @@ pub enum ResolveError {
     NotFileOrDir { scope: String },
     #[error("unsupported scope {scope:?}: pass a workspace-relative path without .. escapes")]
     OutsideWorkspace { scope: String },
-    #[error("unknown path {scope:?}: no such file or directory under the workspace")]
+    #[error(
+        "unknown path {scope:?}: no such file or directory under the workspace; paths are relative to the workspace root, not the current directory"
+    )]
     PathNotFound { scope: String },
     #[error("query {label} failed: {failure}")]
     QueryFailed {

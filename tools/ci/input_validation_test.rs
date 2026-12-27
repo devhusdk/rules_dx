@@ -1010,6 +1010,7 @@ mod tests {
             .filter(|call| call.contains(" --coverage "))
             .collect();
         assert_eq!(verbs("test"), 0, "{calls}");
+        assert_eq!(verbs("build"), 0, "{calls}");
         assert_eq!(verbs("coverage"), 0, "{calls}");
         assert_eq!(covered.len(), 1, "{calls}");
         assert!(covered[0].starts_with("check "), "{calls}");

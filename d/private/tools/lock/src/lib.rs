@@ -1,5 +1,7 @@
 use core::fmt;
-use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec, Upgrade,
+};
 use dx_lockfiles::dub::{self, Selection};
 use dx_semver::Version;
 use serde_json::{Value, json};
@@ -322,6 +324,11 @@ impl<'input> Dub<'input> {
             })
     }
 
+    fn previous(&self, scratch: &Scratch) -> Result<BTreeMap<String, String>, Error> {
+        selections(&scratch.set().join(&self.state))
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
+
     fn recipe<'fetched>(
         &self,
         name: &str,
@@ -368,6 +375,16 @@ impl<'input> Dub<'input> {
             .collect();
         Ok(slot.insert(releases))
     }
+
+    fn write_state(
+        &self,
+        scratch: &Scratch,
+        versions: &BTreeMap<String, String>,
+    ) -> Result<(), Error> {
+        let text = selections_text(versions);
+        dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), text.as_bytes())
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
 }
 
 struct Members {
@@ -386,8 +403,7 @@ impl Resolver for Dub<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let root = root_needs(&manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let previous = selections(&scratch.set().join(&self.state))
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        let previous = self.previous(scratch)?;
         let any = Range::parse("*")?;
         let default = BTreeMap::new();
         let mut fetched = Fetched::default();
@@ -496,9 +512,7 @@ impl Resolver for Dub<'_> {
                 "the requirements do not settle on one version each",
             ));
         }
-        let state = selections_text(&chosen);
-        dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), state.as_bytes())
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        self.write_state(scratch, &chosen)?;
         let mut settled_packages = Vec::new();
         for id in packages {
             let found = described
@@ -537,6 +551,18 @@ impl Resolver for Dub<'_> {
                 })
                 .collect(),
         })
+    }
+
+    #[inline]
+    fn upgrade(&self, scratch: &Scratch, upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        let mut kept = self.previous(scratch)?;
+        match *upgrade {
+            Upgrade::All => kept.clear(),
+            Upgrade::Packages(names) => {
+                kept.retain(|base, _| names.iter().all(|name| split_name(name).0 != base));
+            }
+        }
+        self.write_state(scratch, &kept)
     }
 }
 

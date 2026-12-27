@@ -45,6 +45,9 @@ dx add --apply hackage:containers
 dx chooses from the packages that Hackage had at the `index-state:` of
 `cabal.project`. Without that line it uses the `index-state:` of
 `cabal.project.freeze`, and for the first lock the newest one.
+`dx update --apply <set>` drops the versions and the `index-state:` of
+`cabal.project.freeze`, so every package moves to the newest version that
+`build-depends` allows. An `index-state:` in `cabal.project` still counts.
 
 `dx update` without `--apply` checks the lock. `dx security`, `dx license`
 and `dx update` read `cabal.project.freeze`.

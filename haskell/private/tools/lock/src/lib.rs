@@ -23,7 +23,7 @@ use dx_archive::{Format, Limits};
 
 use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution,
-    Resolver, Scratch, Spec,
+    Resolver, Scratch, Spec, Upgrade,
 };
 use dx_lockfiles::cabal::{exposed_modules, flag_defaults, project_packages};
 use dx_path::host::host_filename;
@@ -170,10 +170,7 @@ impl Resolver for Cabal {
         };
         dx_atomic_fs::write_scratch(&set.join(&hub.manifest), solved.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
-        let state_file = hub
-            .state
-            .as_deref()
-            .ok_or_else(|| Error::new("the hub names no state file"))?;
+        let state_file = state_file()?;
         let freeze = set.join(state_file);
         let write = |contents: String| {
             dx_atomic_fs::write_scratch(&freeze, contents.as_bytes())
@@ -263,6 +260,26 @@ impl Resolver for Cabal {
     fn toolchain_inputs(&self) -> Vec<PathBuf> {
         vec![self.ghc_version.clone()]
     }
+
+    #[inline]
+    fn upgrade(&self, scratch: &Scratch, upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        let name = state_file()?;
+        let path = scratch.set().join(name);
+        let failed = |error: io::Error| Error::new(format!("{name}: {error}"));
+        let frozen = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(failed(error)),
+        };
+        let kept = freeze::without(&frozen, upgrade)?;
+        dx_atomic_fs::write_scratch(&path, kept.as_bytes()).map_err(failed)
+    }
+}
+
+fn state_file() -> Result<&'static str, Error> {
+    dx_families::hub("cabal")
+        .and_then(|hub| hub.state.as_deref())
+        .ok_or_else(|| Error::new("the cabal hub names no state file"))
 }
 
 fn remove_dir(path: &Path) -> Result<(), Error> {

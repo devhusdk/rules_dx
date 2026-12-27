@@ -256,6 +256,18 @@
 		"url": "https://github.com/slimphp/Slim",
 		"commit": "ac00f5b242be32668e39e11c72cf301b97bec331",
 		"languages": ["php"],
+		"expect_failed_tests": [
+			{
+				"target": "//:dispatcher_test",
+				"case": "testRouteCacheFileCanBeDispatched",
+				"reason": "the test writes a cache file next to its own source, and Bazel keeps sources read-only"
+			},
+			{
+				"target": "//:route_collector_test",
+				"case": "testCacheFileExistsAndIsNotReadable",
+				"reason": "the test writes a cache file next to its own source, and Bazel keeps sources read-only"
+			}
+		],
 		"expect_findings": {
 			"tools": [
 				"ast_grep",
@@ -274,6 +286,13 @@
 		"url": "https://github.com/spf13/cobra",
 		"commit": "7e347144575b042e329f09a3d14110197f6d293a",
 		"languages": ["go"],
+		"expect_failed_tests": [
+			{
+				"target": "//:cobra_test",
+				"case": "TestDeadcodeElimination",
+				"reason": "the test runs go build on a program that it writes next to its own source, which needs the go command and downloaded modules"
+			}
+		],
 		"expect_findings": {
 			"tools": [
 				"actionlint",

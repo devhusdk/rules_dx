@@ -3,6 +3,7 @@ package common
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -52,6 +53,13 @@ func (t lockTag) reads(extension ModuleExtension) bool {
 		}
 	}
 	return false
+}
+
+func UsesExtension(repoRoot, ecosystem string) bool {
+	shape := externalParsers[ecosystem].Tag
+	return slices.ContainsFunc(ModuleTags(repoRoot), func(tag ModuleTag) bool {
+		return tag.Extension.Unread == "" && shape.reads(tag.Extension)
+	})
 }
 
 type hubLock struct {

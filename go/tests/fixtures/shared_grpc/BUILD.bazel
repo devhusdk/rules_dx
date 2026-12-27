@@ -1,4 +1,4 @@
-load("@rules_go//proto:def.bzl", "go_proto_library")
+load("//go:proto.bzl", "go_proto_library")
 load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_test")
 
@@ -6,10 +6,7 @@ package(default_testonly = True)
 
 go_proto_library(
     name = "greeter_go_proto",
-    compilers = [
-        "@rules_go//proto:go_proto",
-        "@rules_go//proto:go_grpc_v2",
-    ],
+    grpc = True,
     importpath = "example.com/shared_grpc/greeter",
     proto = "//gazelle/protobuf/tests/grpc:greeter_proto",
     deps = [

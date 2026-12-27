@@ -123,6 +123,36 @@ make_library(
 Linux arm64. `make_library` works on Linux and macOS. Both need `bash`, which
 Git for Windows includes.
 
+## Protobuf and gRPC
+
+`dx generate` writes a `cc_proto_library` for each `protobuf_library` when
+`MODULE.bazel` has `bazel_dep(name = "rules_cc")`. For a service it also writes a
+`cc_grpc_library`, once you add `bazel_dep(name = "grpc")`.
+
+```starlark
+load("@rules_dx//cc:grpc.bzl", "cc_grpc_library")
+load("@rules_dx//cc:proto.bzl", "cc_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "greeter_proto",
+    srcs = ["greeter.proto"],
+)
+
+cc_proto_library(
+    name = "greeter_cc_proto",
+    proto = ":greeter_proto",
+)
+
+cc_grpc_library(
+    name = "greeter_cc_grpc",
+    cc_proto = ":greeter_cc_proto",
+    proto = ":greeter_proto",
+)
+```
+
+Include the stubs as `greeter.grpc.pb.h`, with the path that the `.proto` file is imported by.
+
 ## Quality
 
 ### Run one check

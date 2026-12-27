@@ -585,11 +585,11 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 						"../../MODULE.bazel": "bazel_dep(name = \"rules_go\")\nbazel_dep(name = \"rules_java\")\nbazel_dep(name = \"grpc-java\")\n",
 						"user.proto":         "syntax = \"proto3\";\npackage user;\noption go_package = \"example.com/user\";\nservice Users {}\n",
 					},
-					Want: files{"demo_proto": "protobuf_library", "demo_go_proto.compilers": `["@rules_go//proto:go_proto","@rules_go//proto:go_grpc_v2"]`, "demo_java_proto": "java_proto_library", "demo_java_grpc": "java_grpc_library"},
+					Want: files{"demo_proto": "protobuf_library", "demo_go_proto.grpc": "True", "demo_java_proto": "java_proto_library", "demo_java_grpc": "java_grpc_library"},
 				},
 				{
 					Write: files{"user.proto": "syntax = \"proto3\";\npackage user;\noption go_package = \"example.com/user\";\n"},
-					Want:  files{"demo_go_proto": "go_proto_library", "demo_go_proto.compilers": "", "demo_java_proto": "java_proto_library", "demo_java_grpc": ""},
+					Want:  files{"demo_go_proto": "go_proto_library", "demo_go_proto.grpc": "", "demo_java_proto": "java_proto_library", "demo_java_grpc": ""},
 				},
 				{
 					Write: files{"user.proto": "syntax = \"proto3\";\npackage user;\n"},

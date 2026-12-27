@@ -20,6 +20,7 @@ Then import the CA into a Java trust store for Bazel, and install it in the OS t
 | Bazel | `HTTPS_PROXY`, `NO_PROXY` | Java trust store |
 | `dx` shim | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
 | `dx update` and lock tools | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
+| Java, Kotlin and Scala lock and import | `JAVA_TOOL_OPTIONS` | `JAVA_TOOL_OPTIONS` |
 | `dx security` advisory downloads | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
 | Deploy uploads | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
 
@@ -77,6 +78,12 @@ export SSL_CERT_FILE=~/.config/dx-ca.pem
 `dx update` and the lock tools that fetch from registries read the same settings as the shim.
 
 Lock tools also follow the downloader config that `bazel run` uses. They fetch through its rewrites and honour its `allow` and `block` lines. The lock still records the upstream URLs.
+
+The Maven lock and the import of an old Java build run on Java, which does not read `HTTPS_PROXY` or `SSL_CERT_FILE`. Give them the proxy and the trust store in `JAVA_TOOL_OPTIONS`.
+
+```sh
+export JAVA_TOOL_OPTIONS="-Dhttps.proxyHost=proxy.example.com -Dhttps.proxyPort=3128 -Djavax.net.ssl.trustStore=/etc/ssl/company-truststore.jks"
+```
 
 ## Deploy uploads
 

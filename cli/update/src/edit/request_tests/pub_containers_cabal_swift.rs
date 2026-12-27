@@ -247,7 +247,7 @@ fn cabal_refuses_undeclared_unbounded_and_repeated_packages() {
     ));
     assert!(matches!(
         cabal_edit("base", "4.20"),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::UnsupportedManifest { .. })
     ));
     drop(cabal_request("safe", "^0.3").expect_err("expected an error"));
 }

@@ -42,6 +42,12 @@ pub fn outdated(
     })
 }
 
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let body = fetch.get(&format!("{base}/package/{name}/preferred.json"))?;
+    newest(&body)
+}
+
 fn newest(body: &str) -> Result<String, DxError> {
     let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;

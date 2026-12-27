@@ -11,6 +11,7 @@ load("//core:wrapper.bzl", "DxProfileToolsInfo")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
+load("//core/quality:families/yaml.bzl", "real_yaml_format_aspect")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG")
 load("//core/quality:sources.bzl", "CAPABILITIES")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
@@ -45,26 +46,21 @@ _QUALITY_CONFIG = "default"
 _QUALITY_CONFIGS = {
     "apple": "objc",
     "astro": "shared",
-    "avro": {"format": "shared", "typecheck": "shared"},
     "bicep": "shared",
-    "capnproto": {"format": "shared", "typecheck": "shared"},
     "dart": "tool_overrides",
     "dotnet": "shared",
-    "flatbuffers": {"format": "shared", "typecheck": "shared"},
     "flutter": "tool_overrides",
     "julia": "tool_overrides",
     "lua": "tool_overrides",
     "perl": "tool_overrides",
     "php": "tool_overrides",
     "powershell": "tool_overrides",
-    "protobuf": {"format": "shared", "typecheck": "shared"},
     "ruby": "tool_overrides",
     "scala": {"lint": "shared"},
     "sql": "shared",
     "svelte": "shared",
     "swift": "tool_overrides",
-    "terraform": {"format": "shared", "typecheck": "shared"},
-    "thrift": {"format": "shared", "typecheck": "shared"},
+    "terraform": {"typecheck": "shared"},
     "vue": "shared",
 }
 
@@ -78,6 +74,8 @@ def quality_config(lang, kind):
 _core_format_subject = config_subject_rule([real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect])
 
 _core_lint_subject = config_subject_rule([real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect])
+
+_yaml_format_subject = config_subject_rule([real_yaml_format_aspect])
 
 _JS_QUALITY_SUBJECTS = QUALITY_SUBJECTS["javascript"]
 
@@ -96,6 +94,7 @@ _CORE_QUALITY_SUBJECTS = {
         "format": _core_format_subject,
         "lint": _core_lint_subject,
     },
+    "kubernetes": {"format": _yaml_format_subject} | QUALITY_SUBJECTS["kubernetes"],
     "mdx": {
         "format": _JS_QUALITY_SUBJECTS["format"],
         "lint": _core_lint_subject,

@@ -1,4 +1,5 @@
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
+use dx_error::DxError;
 use dx_lockfiles::package_resolved::Pin;
 use semver::Version;
 use serde_json::Value;
@@ -66,6 +67,16 @@ pub fn outdated(
     found
 }
 
+#[inline]
+pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+    let repo =
+        github_repo(name).ok_or_else(|| DxError::failure("dx reads tags from github.com only"))?;
+    let body = fetch.get(&format!("{base}/repos/{repo}/tags?per_page=100"))?;
+    newest(&body, false)
+        .map(|(version, _)| version.to_string())
+        .ok_or_else(|| DxError::failure("no stable version"))
+}
+
 fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {
     let tags: Value = serde_json::from_str(body).ok()?;
     tags.as_array()?
@@ -81,7 +92,6 @@ fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_error::DxError;
 
     fn pin(location: &str, version: &str) -> Pin {
         Pin {

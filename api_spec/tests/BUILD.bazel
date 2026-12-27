@@ -298,7 +298,7 @@ path_mapped_actions_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
+        "format": ["prettier"],
         "lint": [
             "redocly",
             "text",

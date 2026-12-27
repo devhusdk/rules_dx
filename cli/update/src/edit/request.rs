@@ -1,7 +1,5 @@
 #[path = "request_format.rs"]
 mod format;
-#[path = "request_opam.rs"]
-mod opam;
 #[path = "request_plans/mod.rs"]
 pub(crate) mod plans;
 
@@ -11,13 +9,14 @@ use crate::pins;
 use crate::pins::{DigestSources, Rewritten};
 use dx_adopt::lock_hubs;
 use dx_ecosystems::UpdateSet;
-use dx_manifest::{CargoToml, ComposerJson, Format, GoMod, PackageJson, Pyproject};
+use dx_manifest::{
+    Cabal, CargoToml, ComposerJson, Format, GoMod, JuliaProject, Opam, PackageJson, Pubspec,
+    Pyproject,
+};
 use format::plan_requirement;
-use opam::plan_opam;
 use plans::{
-    is_target_shape, plan_bazelversion, plan_cabal, plan_github_workflow, plan_julia_project,
-    plan_maven_module_bazel, plan_module_bazel, plan_oci_pull, plan_paket_dependencies,
-    plan_pubspec, validate_package,
+    is_target_shape, plan_bazelversion, plan_github_workflow, plan_maven_module_bazel,
+    plan_module_bazel, plan_oci_pull, plan_paket_dependencies, validate_package,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -443,12 +442,16 @@ impl UpdateRequest {
                 .ok_or_else(|| EditError::PinsUnresolved {
                     package: self.package.clone(),
                 }),
-            UpdateSet::Cargo
+            UpdateSet::Cabal
+            | UpdateSet::Cargo
             | UpdateSet::Composer
             | UpdateSet::Cpan
             | UpdateSet::Go
             | UpdateSet::Hex
+            | UpdateSet::Julia
             | UpdateSet::Npm
+            | UpdateSet::Opam
+            | UpdateSet::Pub
             | UpdateSet::Ruby
             | UpdateSet::SwiftPm => Err(EditError::UnsupportedManifest {
                 manifest: manifest.to_owned(),
@@ -466,10 +469,6 @@ impl UpdateRequest {
             UpdateSet::NuGet => {
                 plan_paket_dependencies(manifest, content, &self.package, &self.version)
             }
-            UpdateSet::Pub => plan_pubspec(manifest, content, &self.package, &self.version),
-            UpdateSet::Cabal => plan_cabal(manifest, content, &self.package, &self.version),
-            UpdateSet::Julia => plan_julia_project(manifest, content, &self.package, &self.version),
-            UpdateSet::Opam => plan_opam(manifest, content, &self.package, &self.version),
             UpdateSet::GithubActions => plan_github_workflow(
                 content,
                 &self.package,
@@ -592,23 +591,23 @@ fn format_of(set: UpdateSet, configured: Option<&ConfiguredSet>) -> Option<&'sta
         return Some(&Pyproject);
     }
     match set {
+        UpdateSet::Cabal => Some(&Cabal),
         UpdateSet::Cargo => Some(&CargoToml),
         UpdateSet::Composer => Some(&ComposerJson),
         UpdateSet::Go => Some(&GoMod),
+        UpdateSet::Julia => Some(&JuliaProject),
         UpdateSet::Npm => Some(&PackageJson),
+        UpdateSet::Opam => Some(&Opam),
+        UpdateSet::Pub => Some(&Pubspec),
         UpdateSet::Cpan | UpdateSet::Hex | UpdateSet::Ruby | UpdateSet::SwiftPm => {
             dx_code_manifests::format_of(set.name())
         }
         UpdateSet::Bazel
-        | UpdateSet::Cabal
         | UpdateSet::Containers
         | UpdateSet::GithubActions
-        | UpdateSet::Julia
         | UpdateSet::Maven
         | UpdateSet::NuGet
-        | UpdateSet::Opam
-        | UpdateSet::Pins
-        | UpdateSet::Pub => None,
+        | UpdateSet::Pins => None,
     }
 }
 

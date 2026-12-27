@@ -1,1 +1,6 @@
-{"type": "record", "name": "Creation", "namespace": "dx.names", "fields": [{"name": "count", "type": ["null", "int"]}]}
+{
+  "type": "record",
+  "name": "Creation",
+  "namespace": "dx.names",
+  "fields": [{ "name": "count", "type": ["null", "int"] }]
+}

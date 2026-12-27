@@ -1,0 +1,13 @@
+Upstream: held (rust-lang/cc-rs)
+Why: Splits archiver calls by path length only on Windows hosts, because llvm-lib then orders members by where the build ran. Applied to rules_dx's own `dx_crates` and not exported to consumers.
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -3862,7 +3862,7 @@
+         } else {
+             let mut batch = Vec::new();
+             while objs.peek().is_some() {
+-                let mut remaining_len = 4000;
++                let mut remaining_len = if cfg!(windows) { 4000 } else { 1_000_000 };
+                 while let Some(path) =
+                     objs.next_if(|peek| batch.is_empty() || peek.as_os_str().len() <= remaining_len)
+                 {

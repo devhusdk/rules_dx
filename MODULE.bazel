@@ -3944,6 +3944,13 @@ use_repo(
 
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.annotation(
+    crate = "cc",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches:cc/unix_archive_batches.patch"],
+    repositories = ["dx_crates"],
+    version = "1.11.0",
+)
+crate.annotation(
     build_script_env = {
         "CFLAGS_aarch64_apple_darwin": "-fno-profile-instr-generate -fno-coverage-mapping",
         "OPT_LEVEL": "3",

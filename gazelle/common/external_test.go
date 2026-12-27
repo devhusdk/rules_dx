@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -294,6 +295,41 @@ func TestExternalElsewhereNamesTheDirective(t *testing.T) {
 	}
 	if got := ExternalElsewhere(lock, "maven", "com.google.common.base.Joiner"); got != "" {
 		t.Errorf("hint where the lock is in effect = %q, want none", got)
+	}
+}
+
+func TestCatalogSettlesSharedPackages(t *testing.T) {
+	for _, tc := range []struct{ name, catalog, want, unread string }{
+		{"table module", "[libraries]\none = { module = \"com.split:one\", version = \"1\" }\n", "@maven//:com_split_one", ""},
+		{"group and name", "[libraries]\none = { group = \"com.split\", name = \"two-x\" }\n", "@maven//:com_split_two_x", ""},
+		{"short form", "[libraries]\none = \"com.split:one:1\"\n", "@maven//:com_split_one", ""},
+		{"neither", "[libraries]\nguava = \"com.google.guava:guava:1\"\n", "@maven//:com_split_one,@maven//:com_split_two_x", ""},
+		{"both", "[libraries]\none = \"com.split:one:1\"\ntwo = \"com.split:two-x:1\"\n", "@maven//:com_split_one,@maven//:com_split_two_x", ""},
+		{"broken", "[libraries\n", "", "third_party/gradle/libs.versions.toml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dotFile(t, root, "third_party/maven_install.json", testMavenLock)
+			dotFile(t, root, "third_party/gradle/libs.versions.toml", tc.catalog)
+			manifest, err := loadExternal(externalParsers["maven"], filepath.Join(root, "third_party", "maven_install.json"), "third_party/maven_install.json")
+			if tc.unread != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.unread) {
+					t.Fatalf("err = %v, want one about %s", err, tc.unread)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			labels, _ := manifest.Lookup("maven", "com.split.shared.X")
+			var got []string
+			for _, l := range labels {
+				got = append(got, l.String())
+			}
+			if strings.Join(got, ",") != tc.want {
+				t.Errorf("got %v, want %s", got, tc.want)
+			}
+		})
 	}
 }
 

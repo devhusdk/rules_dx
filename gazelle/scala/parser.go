@@ -37,7 +37,37 @@ func Parse(content []byte) common.ParsedSource {
 		class = common.JoinDot(pkg, class)
 	}
 	imports, origins := treeImports(tree, enclosingPackages(clauses))
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: class != "", MainClass: class, Launchable: launchable, Imports: imports, Origins: origins, Definitions: treeDefinitions(tree)}
+	src := common.ParsedSource{Package: pkg, PackageErr: err, Main: class != "", MainClass: class, Launchable: launchable, Imports: imports, Origins: origins}
+	if tree.Root == nil {
+		return src
+	}
+	src.Definitions = treeDefinitions(tree, tree.Root)
+	if object := onlyPackageObject(tree); object != nil && err == nil {
+		inside := src
+		inside.Package = common.JoinDot(pkg, defName(tree, object))
+		inside.Definitions = nil
+		if body := tree.FirstChild(object, "template_body"); body != nil {
+			inside.Definitions = treeDefinitions(tree, body)
+		}
+		src.PackageObject = &inside
+	}
+	return src
+}
+
+func onlyPackageObject(tree *treesitter.Tree) *treesitter.Node {
+	var object *treesitter.Node
+	for _, n := range tree.Root.Children() {
+		kind := tree.Type(n)
+		switch {
+		case kind == "package_object" && object == nil:
+			object = n
+		case !n.IsNamed() || strings.Contains(kind, "comment") || kind == "import_declaration":
+		case kind == "package_clause" && tree.FirstChild(n, "template_body") == nil:
+		default:
+			return nil
+		}
+	}
+	return object
 }
 
 func enclosingPackages(clauses []string) []string {

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/pelletier/go-toml/v2"
 )
 
 var mavenPackagingTypes = []string{
@@ -17,6 +18,7 @@ var mavenPackagingTypes = []string{
 
 type mavenManifest struct {
 	packages map[string][]string
+	listed   map[string]bool
 }
 
 func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
@@ -42,6 +44,39 @@ func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 		sort.Strings(targets)
 	}
 	return m, nil
+}
+
+func listMavenLibraries(m externalManifest, catalog []byte) (externalManifest, error) {
+	var parsed struct {
+		Libraries map[string]any `toml:"libraries"`
+	}
+	if err := toml.Unmarshal(catalog, &parsed); err != nil {
+		return nil, err
+	}
+	listed := map[string]bool{}
+	for _, library := range parsed.Libraries {
+		if module := catalogModule(library); module != "" {
+			listed[MavenTargetName(module)] = true
+		}
+	}
+	return &mavenManifest{packages: MustAs[*mavenManifest](m).packages, listed: listed}, nil
+}
+
+func catalogModule(library any) string {
+	if notation, ok := library.(string); ok {
+		parts := strings.SplitN(notation, ":", 3)
+		return strings.Join(parts[:min(len(parts), 2)], ":")
+	}
+	table := As[map[string]any](library)
+	if module, ok := table["module"].(string); ok {
+		return module
+	}
+	group := As[string](table["group"])
+	name := As[string](table["name"])
+	if group == "" || name == "" {
+		return ""
+	}
+	return group + ":" + name
 }
 
 func MavenTargetName(coord string) string {
@@ -74,6 +109,9 @@ func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
 		targets := m.packages[key]
 		if len(targets) == 0 {
 			continue
+		}
+		if listed := slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return !m.listed[t] }); len(listed) > 0 {
+			targets = listed
 		}
 		labels := make([]label.Label, 0, len(targets))
 		for _, t := range targets {

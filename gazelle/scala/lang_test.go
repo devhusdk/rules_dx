@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -203,6 +204,34 @@ func TestTopLevelFunctionResolvesToPackage(t *testing.T) {
 	r, lang = resolveImports(t, "", srcs, "grades.whisper")
 	if !lang.Failed() || len(r.AttrStrings("deps")) != 0 {
 		t.Fatalf("grades.whisper: deps = %v", r.AttrStrings("deps"))
+	}
+}
+
+func TestPackageObjectBelongsToItsFolder(t *testing.T) {
+	object := "package app.core\n\nimport scala.util.Try\n\npackage object demo {\n  type Session = String\n  def open(): Session = \"\"\n}\n"
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/package.scala": object,
+		"pkg/demo/Account.scala": "package app.core.demo\n\ncase class Account(name: String)\n",
+	}, []string{"Account.scala", "package.scala"})
+	if len(result.Gen) != 1 || strings.Join(result.Gen[0].AttrStrings("srcs"), ",") != "Account.scala,package.scala" {
+		t.Fatalf("generated %v, want one library of both files", result.Gen)
+	}
+	for _, imp := range []string{"app.core.demo.*", "app.core.demo.Session", "app.core.demo.open"} {
+		r, lang := resolveImports(t, "", map[string]string{"pkg/demo/package.scala": object}, imp)
+		if got := strings.Join(r.AttrStrings("deps"), ","); lang.Failed() || got != "//pkg/demo" {
+			t.Errorf("%s: deps = %q, want //pkg/demo; errors = %v", imp, got, lang.Errors())
+		}
+	}
+}
+
+func TestPackageObjectElsewhereKeepsItsClause(t *testing.T) {
+	for _, src := range []string{
+		"package demo\npackage object util {\n}\n",
+		"package lib\npackage object demo {\n}\nclass Extra\n",
+	} {
+		got := fixture.Refuse(t, NewLanguage(), map[string]string{"pkg/demo/package.scala": src, "pkg/demo/A.scala": "package other\n\nclass A\n"}, []string{"A.scala", "package.scala"})
+		want := strings.Fields(src)[1]
+		fixture.WantRefusal(t, got, "scala: pkg/demo: mixed packages "+strings.Join(slices.Sorted(slices.Values([]string{want, "other"})), ", ")+" in one directory;")
 	}
 }
 

@@ -1283,45 +1283,24 @@ Pick a base that has these files, or link the binary statically.
 The build also fails when that program is built for another architecture than
 the image. Libraries the program opens by name while it runs are not checked.
 
-To leave glibc out of the image of a `rust_binary`, build the binary for musl.
-It links statically, and the image uses the `static` base. Such a binary is for
-one architecture, so write one binary and one image per architecture. Combine
-the images with `oci_image_index`, from the `rules_oci` module:
+To leave glibc out of the image of a `rust_binary`, name the musl platforms.
+The binary links statically, and the image uses the `static` base:
 
 ```starlark
 load("@rules_dx//deploy:defs.bzl", "oci_image_from_binary")
 load("@rules_dx//rust:defs.bzl", "rust_binary")
-load("@rules_oci//oci:defs.bzl", "oci_image_index")
 
 rust_binary(
-    name = "hello_x86_64",
+    name = "hello",
     srcs = ["hello.rs"],
-    platforms = ["@rules_dx//tools/platforms:linux_x86_64_musl"],
-)
-
-rust_binary(
-    name = "hello_arm64",
-    srcs = ["hello.rs"],
-    platforms = ["@rules_dx//tools/platforms:linux_arm64_musl"],
 )
 
 oci_image_from_binary(
-    name = "image_x86_64",
-    binary = ":hello_x86_64",
-    platforms = ["linux_x86_64"],
-)
-
-oci_image_from_binary(
-    name = "image_arm64",
-    binary = ":hello_arm64",
-    platforms = ["linux_arm64"],
-)
-
-oci_image_index(
     name = "image",
-    images = [
-        ":image_arm64",
-        ":image_x86_64",
+    binary = ":hello",
+    platforms = [
+        "linux_arm64_musl",
+        "linux_x86_64_musl",
     ],
 )
 ```
@@ -1348,8 +1327,9 @@ image runs the base's own, or the `runtime` layer's.
   with a layer from the managed toolchain, installed under `/opt/<base>` on
   the distroless `cc` image. The dotnet runtime runs with invariant
   globalization.
-- `platforms`: `linux_x86_64`, `linux_arm64` or both. Defaults to
-  `["linux_x86_64"]`.
+- `platforms`: `linux_x86_64` or `linux_x86_64_musl`, `linux_arm64` or
+  `linux_arm64_musl`, or one of each architecture for an image index.
+  Defaults to `["linux_x86_64"]`.
 - `structure_tests`: container-structure-test config files, `.yaml`, `.yml`
   or `.json`, that `dx typecheck` runs against the image. Defaults to `[]`.
 - `tags`, `visibility`, `testonly`: passed on to the image targets.

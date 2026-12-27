@@ -32,6 +32,8 @@ When the build is for none of the listed platforms, the target builds for the fi
 | `web` | `web_wasm32` |
 | `windows` | `windows_x86_64` |
 
+To link a Linux program against musl instead of glibc, add `_musl` to the name: `linux_arm64_musl` or `linux_x86_64_musl`.
+
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the names, and the hosts that can't build for them.
 
 On Linux, `dx` runs only on distributions that use glibc. It does not run on musl distributions such as Alpine.

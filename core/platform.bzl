@@ -27,15 +27,15 @@ PLATFORM_LABELS = {name: moved_host_platform(name) for name in HOST_PLATFORMS} |
     "ios_sim_x86_64": Label("@apple_support//platforms:ios_x86_64"),
     "wasip1_wasm32": Label("@rules_rust//rust/platform:wasip1"),
     "web_wasm32": Label("@rules_rust//rust/platform:wasm32"),
+} | {
+    name + "_" + libc: Label("//tools/platforms:" + name + "_" + libc)
+    for name in HOST_PLATFORMS
+    for libc in PLATFORMS[name]["libc"]
 }
 
 PLATFORM_LABEL_PREFIXES = {
     str(Label("//tools/platforms:" + name) if name in HOST_PLATFORMS else label).partition("//")[2]: name
     for name, label in PLATFORM_LABELS.items()
-} | {
-    str(Label("//tools/platforms:" + name + "_" + libc)).partition("//")[2]: name + "_" + libc
-    for name in HOST_PLATFORMS
-    for libc in PLATFORMS[name]["libc"]
 }
 
 def platform_error(entry):

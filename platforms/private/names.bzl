@@ -8,6 +8,10 @@ visibility(["//core/modules", "//platforms/..."])
 PLATFORMS = {
     name: struct(os = row["os"], cpu = row["cpu"], owner = row["owner"], constraints = row["constraints"])
     for name, row in TABLE.items()
+} | {
+    name + "_" + libc: struct(os = row["os"], cpu = row["cpu"], owner = row["owner"], constraints = row["constraints"] + variant["constraints"])
+    for name, row in TABLE.items()
+    for libc, variant in row["libc"].items()
 }
 
 OS_NAMES = sorted({row.os: True for row in PLATFORMS.values()}.keys())

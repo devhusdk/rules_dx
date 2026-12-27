@@ -799,15 +799,27 @@ fn run_refresh(
     match plan {
         RefreshPlan::Backend(BackendPlan::Noop) => finish(Ok(()), refreshed(verb.noop_note)),
         RefreshPlan::Backend(BackendPlan::Staged(run)) => {
-            let result = refresh_staged(
+            match refresh_staged(
                 &run,
                 runner,
                 workspace,
                 &update_selector,
                 request.target_manifest(),
                 kept,
-            );
-            finish(result, refreshed("go lock regenerated"))
+            ) {
+                Ok(locks) if locks.is_empty() => finish(
+                    Ok(()),
+                    format!(
+                        "{} and refreshed {update_selector} via `{refresh_command}` automatically",
+                        edit.edited
+                    ),
+                ),
+                Ok(locks) => finish(
+                    Ok(()),
+                    refreshed(&format!("{} regenerated", locks.join(", "))),
+                ),
+                Err(failure) => finish(Err(failure), String::new()),
+            }
         }
         RefreshPlan::Backend(BackendPlan::Run { argv, env }) => {
             let result = launch_refresh(
@@ -914,7 +926,7 @@ fn refresh_staged(
     subject: &str,
     manifest: &str,
     kept: &str,
-) -> Result<(), DxError> {
+) -> Result<Vec<String>, DxError> {
     let mut launch = |argv: &[String], env: &[(String, String)]| {
         let env_refs: Vec<(&str, &str)> = env
             .iter()
@@ -935,16 +947,19 @@ fn refresh_staged(
         }
         StagedTool::MixDeps => String::new(),
     };
-    match super::staged::run_staged_core(run, workspace, subject, "refresh", &mut launch) {
-        Ok(differing) => super::staged::write_outputs(workspace, differing).map_err(|error| {
-            error.reworded(format!(
-                "failed to refresh {subject}: {error} ({kept}){next}"
-            ))
-        })?,
-        Err(super::staged::StagedError { error, .. }) => {
-            return Err(error.reworded(format!("{error} ({kept}){next}")));
-        }
-    }
+    let differing =
+        match super::staged::run_staged_core(run, workspace, subject, "refresh", &mut launch) {
+            Ok(differing) => differing,
+            Err(super::staged::StagedError { error, .. }) => {
+                return Err(error.reworded(format!("{error} ({kept}){next}")));
+            }
+        };
+    let locks = differing.iter().map(|(rel, _)| rel.clone()).collect();
+    super::staged::write_outputs(workspace, differing).map_err(|error| {
+        error.reworded(format!(
+            "failed to refresh {subject}: {error} ({kept}){next}"
+        ))
+    })?;
     run.refresh.iter().try_for_each(|refresh| {
         launch_refresh(
             runner,
@@ -955,7 +970,8 @@ fn refresh_staged(
             &step::label(&refresh.argv),
             kept,
         )
-    })
+    })?;
+    Ok(locks)
 }
 
 fn launch_refresh(

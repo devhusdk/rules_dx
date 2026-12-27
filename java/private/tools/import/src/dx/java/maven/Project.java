@@ -3,16 +3,11 @@ package dx.java.maven;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import java.util.ArrayList;
-import java.util.List;
 
 /** What one pom file declares, as the JSON that the importer reads. */
 final class Project {
   /** The JSON object so far. */
   private final JsonObject content = new JsonObject();
-
-  /** The version of every library added. */
-  private final List<String> used = new ArrayList<>();
 
   private Project(final String file, final Boolean listed) {
     content.addProperty("file", file);
@@ -43,9 +38,6 @@ final class Project {
 
   void add(final String list, final Library library) {
     array(content, list).add(library.json());
-    if (library.version() != null) {
-      used.add(library.version());
-    }
   }
 
   void profile(final String profile, final String library) {
@@ -58,10 +50,6 @@ final class Project {
 
   JsonObject json() {
     return content;
-  }
-
-  List<String> versions() {
-    return List.copyOf(used);
   }
 
   private static JsonArray array(final JsonObject object, final String name) {

@@ -131,6 +131,22 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
 
+### Maven and Gradle projects
+
+The libraries of every Java, Kotlin and Scala project move into one `gradle/libs.versions.toml` at the root. dx reads `pom.xml`, `build.gradle` and `build.gradle.kts`, with their parents, properties and plugins:
+
+```text
+wrote gradle/libs.versions.toml
+dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule for the ones you still need
+```
+
+- For Gradle, dx runs the version in your `gradle/wrapper/gradle-wrapper.properties`. It uses the Java in `JAVA_HOME`, or else the `java` on your `PATH`. When that Java is too new or too old for your Gradle, set `JAVA_HOME` to another one.
+- dx takes the versions that Gradle or Maven picks for you, such as those of a BOM (a list of versions that a project imports).
+- A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
+- dx reads your `~/.m2/settings.xml`, and the `gradle.properties` and init scripts in your Gradle home.
+- dx names each repository other than Maven Central, because the lock reads Maven Central only.
+- Gradle projects that build plugins, such as `buildSrc`, are not imported.
+
 ### npm, Yarn and Bun locks
 
 dx installs npm packages from one `pnpm-lock.yaml`. When the root has none, `dx init --apply` makes it from every `bun.lock`, `yarn.lock`, `npm-shrinkwrap.json` and `package-lock.json` in the repository, and keeps the versions they lock:

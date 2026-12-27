@@ -1434,6 +1434,14 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_gradle",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_gradle_wrapper",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_java17_classes_linux_arm64",
     build = "//java/private/toolchain:java17_classes.BUILD.bazel",
     pins = "//java:pins.json",
@@ -2565,6 +2573,8 @@ use_repo(
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
     "dx_gcc_toolchain",
+    "dx_gradle",
+    "dx_gradle_wrapper",
     "dx_java17_classes_linux_arm64",
     "dx_java17_classes_linux_x86_64",
     "dx_java17_classes_macos_arm64",

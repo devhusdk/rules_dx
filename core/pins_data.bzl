@@ -198,6 +198,22 @@ PINS = {
                 ],
                 "version": "3.41.0-eisop1",
             },
+            "dx_gradle": {
+                "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
+                "type": "file",
+                "urls": [
+                    "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+                ],
+                "version": "9.9.4",
+            },
+            "dx_gradle_wrapper": {
+                "sha256": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8",
+                "type": "jar",
+                "urls": [
+                    "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradle/wrapper/gradle-wrapper.jar",
+                ],
+                "version": "9.9.4",
+            },
             "dx_java17_classes_linux_arm64": {
                 "sha256": "aa21c1ce1ae19bd95538f94c177cd0392c697687c669a21bdd32b151fba58a80",
                 "strip_prefix": "jdk-17.0.21.1-lite",
@@ -1410,6 +1426,22 @@ ARCHIVES = {
             "https://github.com/f0rmiga/gcc-toolchain/releases/download/0.13.0/gcc-toolchain-0.13.0.tar.gz",
         ],
         "version": "0.13.0",
+    },
+    "dx_gradle": {
+        "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
+        "type": "file",
+        "urls": [
+            "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+        ],
+        "version": "9.9.4",
+    },
+    "dx_gradle_wrapper": {
+        "sha256": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8",
+        "type": "jar",
+        "urls": [
+            "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradle/wrapper/gradle-wrapper.jar",
+        ],
+        "version": "9.9.4",
     },
     "dx_hermetic_launcher": {
         "sha256": "b97f9c83015530e7146f9dc3f1f4098f6e2ebccf68380f9bb2a548d962d04ef0",

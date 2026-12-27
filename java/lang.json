@@ -22,7 +22,7 @@
 				"hub": "maven",
 				"resolver": "@rules_dx//java/private/tools/lock",
 				"import": {
-					"files": ["pom.xml"],
+					"files": ["build.gradle.kts", "build.gradle", "pom.xml"],
 					"tool": "@rules_dx//java/private/tools/import"
 				},
 				"imports": "provides"

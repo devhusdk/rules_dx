@@ -3,6 +3,7 @@ use crate::projects::{Key, Library, Output, Project};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_import::{Imported, Unmoved};
 use dx_lock::Error;
+use mvn_version::ComparableVersion;
 
 const SHOWN: usize = 12;
 
@@ -100,15 +101,17 @@ fn merged(
     bom: bool,
     unmoved: &mut Vec<Unmoved>,
 ) -> Vec<Entry> {
-    let ranks: BTreeMap<&str, usize> = output
-        .versions
+    let own: BTreeSet<&str> = output
+        .projects
         .iter()
-        .enumerate()
-        .map(|(rank, version)| (version.as_str(), rank))
+        .filter_map(|project| project.module.as_deref())
         .collect();
     let mut grouped: BTreeMap<Key, Vec<(&Project, &Library, &str)>> = BTreeMap::new();
     for project in &output.projects {
         for library in pick(project) {
+            if own.contains(library.module().as_str()) {
+                continue;
+            }
             let version = library.version.as_deref();
             if let Some(problem) = unfixed(version) {
                 unmoved.push(at(
@@ -135,7 +138,7 @@ fn merged(
             let newest = uses
                 .iter()
                 .map(|&(_, _, version)| version)
-                .max_by_key(|version| ranks.get(version))?;
+                .max_by_key(|version| ComparableVersion::new(version))?;
             let shared = uses
                 .iter()
                 .map(|(_, library, _)| library.exclusions.iter().cloned().collect::<BTreeSet<_>>())
@@ -201,6 +204,14 @@ fn list(names: &[&str]) -> String {
 
 fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>) {
     let file = project.file.as_str();
+    if project.makes_plugins {
+        unmoved.push(note(
+            file,
+            "it builds plugins for Gradle, so it was not imported".to_owned(),
+            "use a Bazel rule for the ones you still need",
+        ));
+        return;
+    }
     if !project.listed {
         unmoved.push(note(
             file,
@@ -248,6 +259,34 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             file,
             format!("other repositories: {}", list(&urls)),
             "the lock reads Maven Central only",
+        ));
+    }
+    let unused: Vec<&str> = project
+        .unused
+        .iter()
+        .map(String::as_str)
+        .filter(|module| !used.contains(*module))
+        .collect();
+    if !unused.is_empty() {
+        unmoved.push(note(
+            file,
+            format!("libraries of build tools: {}", list(&unused)),
+            "add the ones a Bazel rule needs",
+        ));
+    }
+    if !project.excluded.is_empty() {
+        let names: Vec<&str> = project.excluded.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("every library excludes {}", list(&names)),
+            "add the exclusions in the catalog to the libraries that bring them in",
+        ));
+    }
+    for jar in &project.jars {
+        unmoved.push(note(
+            file,
+            format!("{jar} is a jar on disk"),
+            "add it with java_import",
         ));
     }
     for library in &project.system {

@@ -1,6 +1,6 @@
 use crate::{
     Cabal, CargoToml, ComposerJson, DEV, Error, Format, GoMod, JuliaProject, NORMAL, New, Opam,
-    PackageJson, PackagesProps, Pubspec, Pyproject,
+    PackageJson, PackagesProps, Pubspec, Pyproject, VersionCatalog,
 };
 
 const CABAL: &str = "name: demo
@@ -107,8 +107,25 @@ web = ["flask==3.0.0"]
 [dependency-groups]
 dev = ["pytest==8.0.0", "ruff>=0.1"]
 "#;
+const CATALOG: &str = r#"[versions]
+# shared
+junit = "5.11.0"
+kotlin = "2.0.0"
 
-fn formats() -> [(&'static dyn Format, &'static str); 10] {
+[libraries]
+guava = "com.google.guava:guava:33.0.0-jre"
+junit-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
+kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlin" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version = "2.0.0", classifier = "x" } # logs
+
+[bundles]
+test = ["junit-api", "guava"]
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+"#;
+
+fn formats() -> [(&'static dyn Format, &'static str); 11] {
     [
         (&Cabal, CABAL),
         (&CargoToml, CARGO),
@@ -120,6 +137,7 @@ fn formats() -> [(&'static dyn Format, &'static str); 10] {
         (&PackagesProps, NUGET),
         (&Pubspec, PUB),
         (&Pyproject, PY),
+        (&VersionCatalog, CATALOG),
     ]
 }
 
@@ -133,7 +151,7 @@ type EditCase = (
 
 #[test]
 fn reads_group_name_requirement_and_line() {
-    let cases: [(&dyn Format, &str, &[&str]); 10] = [
+    let cases: [(&dyn Format, &str, &[&str]); 11] = [
         (
             &Cabal,
             CABAL,
@@ -226,6 +244,16 @@ fn reads_group_name_requirement_and_line() {
                 "9|extra:web|flask|==3.0.0|",
                 "12|dev|pytest|==8.0.0|",
                 "12|dev|ruff|>=0.1|",
+            ],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            &[
+                "7||com.google.guava:guava|33.0.0-jre|",
+                "8||org.junit.jupiter:junit-jupiter-api|5.11.0|",
+                "9||org.jetbrains.kotlin:kotlin-stdlib|2.0.0|",
+                "10||org.slf4j:slf4j-api|2.0.0|classifier = \"x\"",
             ],
         ),
     ];
@@ -686,6 +714,73 @@ fn edits_change_only_the_named_package() {
             Box::new(set("typing.extensions", ">=4.9")),
             vec![("[extra] >=4.0, <5 ;", "[extra]>=4.9 ;")],
         ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(add(NORMAL, "commons-io:commons-io", "2.22.0")),
+            vec![(
+                "[libraries]\n",
+                "[libraries]\ncommons-io = { module = \"commons-io:commons-io\", version = \"2.22.0\" }\n",
+            )],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(add(NORMAL, "a.b:Guava", "1")),
+            vec![(
+                "[libraries]\n",
+                "[libraries]\na-b-guava = { module = \"a.b:Guava\", version = \"1\" }\n",
+            )],
+        ),
+        (
+            &VersionCatalog,
+            "",
+            Box::new(add(NORMAL, "org.example:plugins", "1")),
+            vec![(
+                "",
+                "[libraries]\norg-example-plugins = { module = \"org.example:plugins\", version = \"1\" }\n",
+            )],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(add(NORMAL, "org.slf4j:slf4j-api", "2.1.0")),
+            vec![("2.0.0\", classifier", "2.1.0\", classifier")],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(set("com.google.guava:guava", "34.0.0-jre")),
+            vec![("33.0.0", "34.0.0")],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(set("org.junit.jupiter:junit-jupiter-api", "5.12.0")),
+            vec![("5.11.0", "5.12.0")],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(remove("org.junit.jupiter:junit-jupiter-api")),
+            vec![
+                ("junit = \"5.11.0\"\n", ""),
+                (
+                    "junit-api = { module = \"org.junit.jupiter:junit-jupiter-api\", version.ref = \"junit\" }\n",
+                    "",
+                ),
+                ("\"junit-api\", ", ""),
+            ],
+        ),
+        (
+            &VersionCatalog,
+            CATALOG,
+            Box::new(remove("org.jetbrains.kotlin:kotlin-stdlib")),
+            vec![(
+                "kotlin-stdlib = { group = \"org.jetbrains.kotlin\", name = \"kotlin-stdlib\", version.ref = \"kotlin\" }\n",
+                "",
+            )],
+        ),
     ];
     for (format, text, edit, changes) in cases {
         let expected = changes
@@ -724,7 +819,7 @@ fn what_a_format_cannot_hold_is_refused() {
         name: "a",
         requirement: "1",
     };
-    let cases: [(&str, Result<String, Error>); 16] = [
+    let cases: [(&str, Result<String, Error>); 20] = [
         (
             "use one of: dev, build, workspace",
             CargoToml.add(CARGO, &new),
@@ -779,6 +874,37 @@ fn what_a_format_cannot_hold_is_refused() {
         (
             "requirement is not a string",
             PackageJson.set_requirement("{\"dependencies\": {\"a\": 1}}", "a", "1"),
+        ),
+        ("no dependency groups", VersionCatalog.add(CATALOG, &new)),
+        (
+            "\"a\" is not group:artifact",
+            VersionCatalog.add(
+                CATALOG,
+                &New {
+                    group: NORMAL,
+                    ..new
+                },
+            ),
+        ),
+        (
+            "\"a:b\" has no single version to change",
+            VersionCatalog.set_requirement(
+                "[libraries]\nab = { module = \"a:b\", version.strictly = \"1\" }\n",
+                "a:b",
+                "2",
+            ),
+        ),
+        (
+            "\"a-b-guava\" already names another library",
+            VersionCatalog.add(
+                "[libraries]\nguava = \"x:guava:1\"\na_b_guava = \"x:y:1\"\n",
+                &New {
+                    group: NORMAL,
+                    id: "",
+                    name: "a.b:guava",
+                    requirement: "1",
+                },
+            ),
         ),
     ];
     for (expected, result) in cases {

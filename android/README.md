@@ -88,8 +88,9 @@ the versions that `rules_android` declares through Coursier.
 
 To lock them, add your own
 `maven.install(name = "rules_android_maven", lock_file = ...)` to your root
-`MODULE.bazel`. Its `artifacts` can raise a version, and its
-`excluded_artifacts` can drop a package.
+`MODULE.bazel`. Its `excluded_artifacts` can drop a package. To raise a
+version, list the package in a version catalog and name the file in
+`maven.from_toml(name = "rules_android_maven", libs_versions_toml = ...)`.
 
 ## Packaging
 

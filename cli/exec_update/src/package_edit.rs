@@ -2,10 +2,9 @@ use super::dep_edit::{self, ConfiguredTarget, EditIo, EditVerb};
 use super::update_add_missing::{Registries, manifest_for};
 use super::update_outdated::registry_fetch;
 use super::update_prune::removal;
-use super::update_unused::Source;
 use core::slice;
 use dx_depcheck::Removal;
-use dx_ecosystems::{Ecosystem, Language, UpdateSet};
+use dx_ecosystems::{Language, UpdateSet};
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
@@ -373,12 +372,8 @@ fn without(
             ),
         )
     };
-    let source = if set.resolved.ecosystem == Ecosystem::Maven {
-        Source::Maven(set.repository.clone().unwrap_or_else(|| set.name.clone()))
-    } else {
-        Source::Manifest(Language::of_ecosystem(set.resolved.ecosystem, None).ok_or_else(by_hand)?)
-    };
-    match removal(&workspace.join(manifest), text, &target.package, &source) {
+    let language = Language::of_ecosystem(set.resolved.ecosystem, None).ok_or_else(by_hand)?;
+    match removal(&workspace.join(manifest), text, &target.package, language) {
         Removal::Absent => Ok(None),
         Removal::Refused => Err(by_hand()),
         Removal::Removed(left) => Ok(Some(left)),

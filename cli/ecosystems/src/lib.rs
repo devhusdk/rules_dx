@@ -128,7 +128,6 @@ struct Row {
     native_lock: bool,
     osv_source: Option<String>,
     plan_backend: String,
-    shared_manifest: bool,
     update: bool,
     uses_repository: bool,
 }
@@ -423,12 +422,6 @@ impl Ecosystem {
 
     fn row(self) -> Option<&'static Row> {
         rows().iter().find(|row| row.id == Some(self))
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn shared_manifest(self) -> bool {
-        self.row().is_some_and(|row| row.shared_manifest)
     }
 
     #[must_use]

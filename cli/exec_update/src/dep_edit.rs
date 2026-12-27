@@ -1091,11 +1091,11 @@ fn refresh_plan(
 fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
     match kind {
         ConfiguredKind::Cargo => format!("at least one {}", ecosystem.manifest_name()),
-        ConfiguredKind::Maven => format!("exactly one {}", Ecosystem::Bazel.manifest_name()),
         ConfiguredKind::Composer => "exactly one composer manifest".to_owned(),
         ConfiguredKind::Cabal => "exactly one .cabal file".to_owned(),
         ConfiguredKind::Opam => "exactly one .opam file".to_owned(),
-        ConfiguredKind::Npm
+        ConfiguredKind::Maven
+        | ConfiguredKind::Npm
         | ConfiguredKind::Uv
         | ConfiguredKind::Bazel
         | ConfiguredKind::Nuget

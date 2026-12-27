@@ -34,7 +34,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | Hub | Set name | Manifests | Locks |
 |---|---|---|---|
 | `crate.from_cargo` of `@rules_rs//rs:extensions.bzl` or `cargo.from_cargo` of `@rules_dx//rust:extensions.bzl`, with `cargo_lock` | `name` | `cargo_toml` and its workspace members | `cargo_lock` |
-| `maven.install` with `lock_file` | `name`, default `maven` | `MODULE.bazel` | `lock_file` |
+| `maven.install` with `lock_file`, and `maven.from_toml` with the same name | `name`, default `maven` | `libs_versions_toml` | `lock_file` |
 | `npm.npm_translate_lock` with `pnpm_lock` | `name` | `package.json` beside the lock | `pnpm_lock` |
 | `uv.project` | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject` | `lock` |
 | `go_deps.from_file` or `go.from_file` of `@rules_dx//go:extensions.bzl`, with `go_mod` | `go`, or the name you give `use_extension` when it has `isolate = True` | `go_mod` | `go.sum` beside it |
@@ -120,25 +120,40 @@ use_repo(crate, "crates")
 
 ## maven
 
+List your packages in a version catalog, `gradle/libs.versions.toml`:
+
+```toml
+[versions]
+junit = "5.13.4"
+
+[libraries]
+guava = "com.google.guava:guava:33.4.0-jre"
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+```
+
+`dx generate --apply` writes the lock, `maven_install.json`, and adds the hub to `MODULE.bazel`:
+
 ```starlark
-maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven = use_extension("@rules_dx//java:extensions.bzl", "maven")
+maven.from_toml(
+    name = "maven",
+    libs_versions_toml = "//:gradle/libs.versions.toml",
+)
 maven.install(
-    artifacts = ["com.google.guava:guava:33.4.0-jre"],
-    known_contributing_modules = ["protobuf"],
-    lock_file = "//third_party:maven_install.json",
+    name = "maven",
+    lock_file = "//:maven_install.json",
 )
 use_repo(maven, "maven")
 ```
 
-- Needs rules_jvm_external 7.1 or later and a `use_repo` entry without a rename. Several sets share `MODULE.bazel` as manifest.
-- `@maven` holds what you list plus the few artifacts protobuf adds to it. `known_contributing_modules` silences the warning about protobuf's.
-- `dx generate --apply` creates what the lock needs: `third_party/BUILD.bazel` when it is missing, and the lock pinned with `bazel run @maven//:pin` when it is missing or empty. Gazelle finds the lock through `lock_file`. With a renamed `use_repo` it only prints what to add.
-- `--apply` runs `bazel run @<repository>//:pin` with `RULES_JVM_EXTERNAL_REPIN=1`. A check runs `bazel fetch --repo=@<repository>`; a stale lock fails with `` `bazel fetch` exited <code> ``.
-- A check is unsupported when `fail_if_repin_required` is `False` or computed, the lock is empty or lacks `__INPUT_ARTIFACTS_HASH` and `__RESOLVED_ARTIFACTS_HASH`, or the host sets `REPIN` or `RULES_JVM_EXTERNAL_REPIN`.
+- `from_toml` and `install` need the same name. dx skips a `maven.install` that has no `lock_file` or no `from_toml`, and names what is missing. Import the hub with `use_repo` under its own name.
+- Several modules can add packages to `@maven`, such as protobuf. Name them in `known_contributing_modules` of `maven.install` to silence the warning.
+- `dx update --apply <set>` resolves the versions that the catalog names and rewrites `maven_install.json`. A check fails when the lock was not written for the current catalog. Both fail with `offline_required` under `--offline`.
+- To move one package, run `dx update --apply <set>:<group>:<artifact> <version>`. Without a version, `set:package` is refused.
+- `--outdated` compares the version in the lock, not the one in the catalog.
+- A lock that rules_jvm_external wrote, with `__INPUT_ARTIFACTS_HASH`, stays with that tool: `--apply` runs `bazel run @<repository>//:pin` with `RULES_JVM_EXTERNAL_REPIN=1`, and a check runs `bazel fetch --repo=@<repository>`.
+- A check of such a lock is unsupported when `fail_if_repin_required` is `False` or computed, it lacks `__RESOLVED_ARTIFACTS_HASH`, or the host sets `REPIN` or `RULES_JVM_EXTERNAL_REPIN`.
 - Host `COURSIER_MIRRORS`, `COURSIER_REPOSITORIES`, `COURSIER_CREDENTIALS`, `COURSIER_CONFIG_DIR` and `SCALA_CLI_CONFIG` make the set unsupported.
-- A set takes no `set:package` for update or check. Widen with `dx update <set>:<group>:<artifact> <version>`.
-- `--outdated` compares the version in the lock, not the one in `MODULE.bazel`.
-- A set whose manifest is a `gradle/libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`.
 - `dx security` matches the lock's `artifacts` against the `maven` advisories. It reads the registry of an artifact from `repositories`. An artifact that `repositories` does not list is unassessed. `dx license` needs `[[inventory]]` with `family = "maven"`.
 
 ## nuget

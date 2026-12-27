@@ -1,5 +1,4 @@
 use super::configured;
-use super::maven_module;
 use crate::edit::request::ConfiguredKind;
 use crate::edit::request::EditError;
 use crate::edit::request::EditPlanOutcome;
@@ -154,15 +153,6 @@ fn a_configured_set_moves_both_versions_the_same_way() {
 }
 
 #[test]
-fn a_maven_update_never_touches_floors_or_overrides() {
-    let module = format!("{SPLIT_DEP}{}", maven_module("        \"g:a:1.0.0\",\n"));
-    let update = UpdateRequest::parse_grammar("maven:g:a", "2.0.0").expect("maven");
-    let widened = update.plan_edit(&module).expect("maven");
-    assert!(widened.starts_with(SPLIT_DEP), "{widened}");
-    assert_eq!(widened, module.replace("g:a:1.0.0", "g:a:2.0.0"));
-}
-
-#[test]
 fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
     let cargo = configured(
         ConfiguredKind::Cargo,
@@ -185,7 +175,7 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
     );
     let maven = configured(
         ConfiguredKind::Maven,
-        &["MODULE.bazel"],
+        &["gradle/libs.versions.toml"],
         Some("maven"),
         "set:junit:junit",
         "4.13.3",
@@ -225,35 +215,6 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
 }
 
 #[test]
-fn configured_maven_edits_only_the_named_install_and_names_the_manifest() {
-    let source = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"one\", artifacts = [\"junit:junit:4.12\"])\nmaven.install(name = \"two\", artifacts = [\"junit:junit:4.11\"])\n";
-    let request = configured(
-        ConfiguredKind::Maven,
-        &["jvm/MODULE.bazel"],
-        Some("two"),
-        "set:junit:junit",
-        "4.13.3",
-    )
-    .expect("maven");
-    assert_eq!(
-        request.plan_edit(source).expect("widen"),
-        source.replace("junit:junit:4.11", "junit:junit:4.13.3")
-    );
-    let missing = configured(
-        ConfiguredKind::Maven,
-        &["jvm/MODULE.bazel"],
-        Some("three"),
-        "set:junit:junit",
-        "4.13.3",
-    )
-    .expect("maven");
-    match missing.plan_edit(source) {
-        Err(EditError::NotFound { manifest, .. }) => assert_eq!(manifest, "jvm/MODULE.bazel"),
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
 fn configured_nuget_edit_names_its_props_file() {
     let request = configured(
         ConfiguredKind::Nuget,
@@ -274,7 +235,7 @@ fn versions_that_a_registry_publishes_widen_the_manifest() {
     let module = "bazel_dep(name = \"rules_x\", version = \"7.2\")\n";
     let python = "[project]\ndependencies = [\"packaging>=24.2\"]\n";
     let props = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Demo.Lib\" Version=\"1.2.3.4\" />\n  </ItemGroup>\n</Project>\n";
-    let artifacts = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", artifacts = [\"org.hamcrest:hamcrest:2.2\"])\n";
+    let catalog = "[libraries]\nhamcrest = \"org.hamcrest:hamcrest:2.2\"\n";
     for (kind, selector, version, before, after) in [
         (
             ConfiguredKind::Bazel,
@@ -308,8 +269,8 @@ fn versions_that_a_registry_publishes_widen_the_manifest() {
             ConfiguredKind::Maven,
             "set:org.hamcrest:hamcrest",
             "3.0",
-            artifacts,
-            artifacts.replace("2.2", "3.0"),
+            catalog,
+            catalog.replace("2.2", "3.0"),
         ),
     ] {
         let request =

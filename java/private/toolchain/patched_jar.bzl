@@ -39,6 +39,6 @@ patched_jar = rule(
             providers = [java_common.JavaRuntimeInfo],
             doc = "Java runtime that compiles `srcs`, for example `@rules_java//toolchains:remotejdk_25`; must support `release`.",
         ),
-        "_patch_jar": attr.label(default = ":PatchJar.java", allow_single_file = True),
+        "_patch_jar": attr.label(default = ":src/dx/toolchain/PatchJar.java", allow_single_file = True),
     },
 )

@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_test")
+
+elixir_test(
+    name = "driver_test",
+    srcs = [
+        "test/driver_test.exs",
+        "test/test_helper.exs",
+    ],
+    data = ["//elixir/private/tools:elixir_driver.exs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

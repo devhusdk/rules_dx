@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal")
+load("//d:defs.bzl", "d_library")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH", "d_quality_srcs")
 load("//d/private:kwargs.bzl", "D_CELLS", "d_dopts_rejection", "d_kwargs", "d_unchecked_dopts")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
@@ -207,6 +208,11 @@ rebuilt_identical_test(
     target_compatible_with = D_COMPATIBLE_WITH + ["@platforms//os:linux"],
     targets = ["@dx_d_libdparse//:dparse"],
     tools = ["//d/tests/fixtures/d_app/diagnostics:compiler"],
+)
+
+d_library(
+    name = "count_tests",
+    srcs = ["//d/private:count_tests.d"],
 )
 
 starlark_library(

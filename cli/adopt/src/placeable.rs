@@ -22,6 +22,38 @@ pub struct Placeable {
     pub unread: Unread,
 }
 
+enum Named {
+    Extensionless,
+    Generated,
+    Program,
+}
+
+fn named(path: &str, packages: &BTreeSet<&str>) -> Option<Named> {
+    let name = base_name(path);
+    let named = if dx_ecosystems::is_generated_source_name(name) {
+        Named::Generated
+    } else if is_program_name(name) {
+        Named::Program
+    } else if !name.contains('.') {
+        Named::Extensionless
+    } else {
+        return None;
+    };
+    (!is_left_alone(path) && !is_in_dot_folder(path, owning_package(path, packages)))
+        .then_some(named)
+}
+
+#[inline]
+pub fn sources_by_name(files: &[String]) -> impl Iterator<Item = &String> {
+    let packages = package_dirs(files);
+    files.iter().filter(move |path| {
+        matches!(
+            named(path, &packages),
+            Some(Named::Generated | Named::Program)
+        )
+    })
+}
+
 #[inline]
 pub fn placeable_files(
     tree: &SourceTree,
@@ -40,15 +72,10 @@ pub fn placeable_files(
     let mut found = Placeable::default();
     let mut denied = Vec::new();
     for path in listing.files.iter().filter(|path| is_wanted(path)) {
-        let name = base_name(path);
-        let is_generated = dx_ecosystems::is_generated_source_name(name);
-        let is_program = !is_generated && is_program_name(name);
-        let has_kind = is_generated || !name.contains('.');
-        if (has_kind || is_program)
-            && !is_left_alone(path)
-            && !is_in_dot_folder(path, owning_package(path, &packages))
-            && !locks.contains(path)
+        if !locks.contains(path)
+            && let Some(kind) = named(path, &packages)
         {
+            let is_program = matches!(kind, Named::Program);
             let files = if is_program {
                 &mut found.programs
             } else {

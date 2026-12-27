@@ -57,7 +57,6 @@
     <rule ref="Generic.PHP.SAPIUsage" />
     <rule ref="Generic.PHP.Syntax" />
     <rule ref="Generic.Strings.UnnecessaryHeredoc" />
-    <rule ref="Generic.Strings.UnnecessaryStringConcat" />
     <rule ref="Generic.VersionControl.GitMergeConflict" />
     <rule ref="PSR12.Properties.ConstantVisibility" />
     <rule ref="Squiz.Classes.SelfMemberReference" />

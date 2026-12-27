@@ -17,9 +17,11 @@ const NPM_STORE: &str = ".aspect_rules_js/node_modules/";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubLabels {
     ecosystem: Ecosystem,
+    indirect: BTreeSet<String>,
     local: BTreeSet<String>,
     modules: BTreeMap<String, String>,
     packages: BTreeMap<String, String>,
+    twins: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl HubLabels {
@@ -34,6 +36,8 @@ impl HubLabels {
         let path = workspace.join(lock);
         let mut local = BTreeSet::new();
         let mut modules = BTreeMap::new();
+        let mut indirect = BTreeSet::new();
+        let mut twins = BTreeMap::new();
         let packages = match ecosystem {
             Ecosystem::Ansible
             | Ecosystem::Bicep
@@ -55,6 +59,12 @@ impl HubLabels {
                         .iter()
                         .filter(|package| package.source.is_none())
                         .map(|package| package.name.clone()),
+                );
+                indirect.extend(
+                    locked
+                        .iter()
+                        .filter(|package| package.source.is_some())
+                        .flat_map(|package| package.dependencies.iter().cloned()),
                 );
                 cargo(&locked, declared)
             }
@@ -80,7 +90,7 @@ impl HubLabels {
                 .keys()
                 .map(|name| (format!("//:{name}"), name.clone()))
                 .collect(),
-            Ecosystem::Maven => maven(&lock_json(&path)?)?,
+            Ecosystem::Maven => maven(&lock_json(&path)?, &mut twins)?,
             Ecosystem::Npm => {
                 let locked = parsed(&path, pnpm::lock)?.unwrap_or_default();
                 local.extend(locked.links.iter().map(|link| link.name.clone()));
@@ -158,9 +168,11 @@ impl HubLabels {
         };
         Ok(Self {
             ecosystem,
+            indirect,
             local,
             modules,
             packages,
+            twins,
         })
     }
 
@@ -168,6 +180,21 @@ impl HubLabels {
     #[inline]
     pub fn is_local(&self, package: &str) -> bool {
         self.local.contains(package)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn is_indirect(&self, package: &str) -> bool {
+        self.indirect.contains(package)
+    }
+
+    #[inline]
+    pub fn twins(&self, package: &str) -> impl Iterator<Item = &str> {
+        self.twins
+            .get(package)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
     }
 
     #[must_use]
@@ -357,7 +384,28 @@ fn cargo(locked: &[cargo::Package], declared: &[DeclaredDep]) -> BTreeMap<String
         .collect()
 }
 
-fn maven(lock: &Value) -> Result<BTreeMap<String, String>, DepcheckError> {
+fn put_label(
+    labels: &mut BTreeMap<String, String>,
+    twins: &mut BTreeMap<String, BTreeSet<String>>,
+    label: String,
+    package: &str,
+) {
+    if let Some(other) = labels.insert(label, package.to_owned())
+        && other != package
+    {
+        for (from, to) in [(other.as_str(), package), (package, other.as_str())] {
+            let _new = twins
+                .entry(from.to_owned())
+                .or_default()
+                .insert(to.to_owned());
+        }
+    }
+}
+
+fn maven(
+    lock: &Value,
+    twins: &mut BTreeMap<String, BTreeSet<String>>,
+) -> Result<BTreeMap<String, String>, DepcheckError> {
     let services = lock
         .get("services")
         .map(|services| object(services, "services"))
@@ -394,7 +442,7 @@ fn maven(lock: &Value) -> Result<BTreeMap<String, String>, DepcheckError> {
         let mut targets = vec![package.clone()];
         for part in parts.next().into_iter().chain(classifiers) {
             let target = format!("{package}:{part}");
-            let _previous = classified.insert(maven_label(&target), package.clone());
+            put_label(&mut classified, twins, maven_label(&target), &package);
             targets.push(target);
         }
         for target in targets {
@@ -406,14 +454,15 @@ fn maven(lock: &Value) -> Result<BTreeMap<String, String>, DepcheckError> {
                 .chain(plugins)
             {
                 for label in [maven_label(&form), maven_label(&format!("original_{form}"))] {
-                    let _previous = derived.insert(label, package.clone());
+                    put_label(&mut derived, twins, label, &package);
                 }
             }
         }
-        let _previous = plain.insert(maven_label(&package), package);
+        put_label(&mut plain, twins, maven_label(&package), &package);
     }
-    derived.append(&mut classified);
-    derived.append(&mut plain);
+    for (label, package) in classified.into_iter().chain(plain) {
+        put_label(&mut derived, twins, label, &package);
+    }
     Ok(derived)
 }
 

@@ -55,6 +55,7 @@ go_library(
         "api.go",
         "as.go",
         "binarygen.go",
+        "buildcode.go",
         "buildgraph.go",
         "buildsnapshot.go",
         "cargohub.go",
@@ -86,6 +87,7 @@ go_library(
         "idl.go",
         "ignore.go",
         "importorigin.go",
+        "joinedroots.go",
         "jsadopt.go",
         "jsgen.go",
         "jsprograms.go",
@@ -179,6 +181,7 @@ go_test(
     srcs = [
         "adopt_test.go",
         "android_test.go",
+        "buildcode_test.go",
         "buildsnapshot_symlink_test.go",
         "buildsnapshot_test.go",
         "cargohub_test.go",

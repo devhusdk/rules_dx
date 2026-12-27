@@ -161,14 +161,14 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 - A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
 - dx reads your `~/.m2/settings.xml`, the `gradle.properties` and init scripts in your Gradle home, and the global settings and `repositories` in `~/.sbt`.
 - dx names each repository other than Maven Central. The lock reads Maven Central. When the catalog lists a library of `androidx`, `com.android`, `com.google.android` or `com.google.firebase`, it also reads `https://maven.google.com`. When the name of a library has the word `gradle` in it, as in `jmh-gradle-plugin`, it takes what those repositories do not have from the Gradle plugin portal, `https://plugins.gradle.org/m2`.
-- Projects that build plugins for Gradle or sbt, such as `buildSrc`, are not imported. Neither are the libraries of Scala.js and Scala Native projects.
+- Projects that build plugins for Gradle or sbt, such as `buildSrc`, are not imported. Neither are the libraries of Scala.js and Scala Native projects. dx builds your Scala code for the JVM, with Scala 2.13 unless you [choose another version](https://github.com/devhusdk/rules_dx/blob/main/scala/README.md#scala-versions).
 
 Some code needs a target or a dependency that you write yourself. See [how dx sets up Java, Kotlin and Scala](generate.md) and add a dependency to `deps` with `# keep`:
 
 - Templates that a build plugin turns into code, other than Twirl. Write a target that runs the template compiler.
 - Twirl templates that use your own `TwirlKeys.templateImports`. Copy the list to `imports` of the `twirl_library`.
-- Source folders for one Scala version, such as `src/main/scala-2.13`. Keep the folder that matches your Scala version and exclude the others with `# gazelle:exclude`.
 - A test class that a test in another module or source root uses. Move it to a folder that both depend on.
+- Test files of a cross project where `shared/src/test` uses a file in `jvm/src/test` that uses `shared/src/test` back. Move the files to one of the two folders.
 - A Scala import from a value, such as `import profile.api._`.
 - A class that two of your libraries hold. Pick one with the line that `dx generate` prints.
 

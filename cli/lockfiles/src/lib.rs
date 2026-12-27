@@ -6,6 +6,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use toml::Spanned;
 
+pub mod beam_terms;
+pub mod bicep;
 pub mod cabal;
 mod cabal_fields;
 pub mod cabal_freeze;

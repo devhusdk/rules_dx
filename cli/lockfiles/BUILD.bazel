@@ -9,6 +9,8 @@ package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
 rust_library(
     name = "dx_lockfiles",
     srcs = [
+        "src/beam_terms.rs",
+        "src/bicep.rs",
         "src/cabal.rs",
         "src/cabal_fields.rs",
         "src/cabal_freeze.rs",

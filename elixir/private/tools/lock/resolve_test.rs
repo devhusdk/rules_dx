@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_lock::{Error, Outcome, Spec};
+    use dx_lock::{Error, Outcome, Scratch, Spec};
     use dx_lock_testing::NoFetch;
     use elixir_lock::Hex;
     use std::fs;
@@ -41,12 +41,24 @@ end
     }
 
     fn spec() -> Spec {
-        Hex::spec(dx_families::hub("hex").expect("hex registry entry"))
+        elixir_lock::spec(dx_families::hub("hex").expect("hex registry entry"))
     }
 
     fn lock(dir: &Path) -> Result<Outcome, Error> {
+        lock_with(dir, |_| Err(Error::new("mix ran")))
+    }
+
+    fn lock_with(
+        dir: &Path,
+        get: impl Fn(&Scratch) -> Result<(), Error>,
+    ) -> Result<Outcome, Error> {
         let spec = spec();
-        dx_lock_testing::lock(&spec, dir, &Hex::new(&spec), &NoFetch)
+        dx_lock_testing::lock(&spec, dir, &Hex::new(&spec, get), &NoFetch)
+    }
+
+    fn get(scratch: &Scratch) -> Result<(), Error> {
+        dx_test_scratch::write_file(scratch.set(), "mix.lock", MIX_LOCK);
+        Ok(())
     }
 
     fn golden(dir: &Path, env: &str, rel: &str) {
@@ -87,8 +99,37 @@ end
     }
 
     #[test]
-    fn a_set_without_state_fails() {
-        let dir = set(&[("mix.exs", MIX_EXS)]);
+    fn mix_completes_a_lock_that_is_missing_or_holds_only_versions() {
+        for files in [
+            &[("mix.exs", MIX_EXS)][..],
+            &[
+                ("mix.exs", MIX_EXS),
+                (
+                    "mix.lock",
+                    "%{\n  \"benchee\": {:hex, :benchee, \"1.5.1\"},\n}\n",
+                ),
+            ][..],
+        ] {
+            let dir = set(files);
+            let failed = lock(dir.path()).expect_err("mix fails");
+            assert_eq!(failed.to_string(), "mix ran");
+            assert_eq!(lock_with(dir.path(), get), Ok(Outcome::Written));
+            assert_eq!(
+                fs::read_to_string(dir.path().join("mix.lock")).expect("mix.lock"),
+                MIX_LOCK
+            );
+            golden(
+                dir.path(),
+                "MIX_GOLDEN",
+                "elixir/private/tools/lock/testdata/mix.lock.json",
+            );
+            assert_eq!(lock(dir.path()), Ok(Outcome::Fresh));
+        }
+    }
+
+    #[test]
+    fn a_rebar_set_without_a_lock_fails() {
+        let dir = set(&[("rebar.config", REBAR_CONFIG)]);
         let error = lock(dir.path()).expect_err("refused");
         assert!(
             error

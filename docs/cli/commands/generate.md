@@ -199,7 +199,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `gradle/libs.versions.toml` | `maven_install.json` | `@maven` |
 | `composer.json` | `composer.lock.json` | `@composer` |
 | `dub.json` | `dub.lock.json` | `@dub` |
-| `mix.exs` with a `mix.lock` | `hex.lock.json` | `@hex` |
+| `mix.exs` | `hex.lock.json` | `@hex` |
 | `*.rockspec` | `luarocks.lock.json` | `@rocks` |
 | `pubspec.yaml` | `pubspec.lock` | `@pub_deps` |
 | `build.zig.zon` | `zig.lock.json` | `@zig` |
@@ -211,7 +211,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 
 - `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A lock of npm, Yarn or Bun beside it stops that; [`dx init --apply`](init.md#npm-yarn-and-bun-locks) imports those.
 - A `pyproject.toml` that uses Poetry or PDM gets no lock. [`dx init --apply`](init.md#import) moves such a project to the standard form.
-- `hex.lock.json` is made from `mix.lock`. Without a `mix.lock`, run `mix deps.get` first. When `mix.lock` has an entry that is not from `hexpm`, such as a `:git` dependency, dx prints a note that names it, writes no lock and does not fail. When `MODULE.bazel` already uses the `hex` extension, for example for a lock in another directory, dx writes no lock at the root.
+- `hex.lock.json` is made from `mix.lock`. A `mix.exs` that lists a package and has no `mix.lock` gets one from the pinned mix. When `mix.lock` has an entry that is not from `hexpm`, such as a `:git` dependency, dx prints a note that names it, writes no lock and does not fail. When `MODULE.bazel` already uses the `hex` extension, for example for a lock in another directory, dx writes no lock at the root.
 - For any other manifest, such as `Gemfile`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
 - `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1` and `*.opam` files get a lock only when they list a package. The OCaml compiler and dune do not count as one.
 - When `MODULE.bazel` already uses the extension of `build.zig.zon`, `fpm.toml`, `PSGallery.requirements.psd1`, `cabal.project` or the `*.opam` files, for example for a lock in another directory, dx writes no lock at the root.

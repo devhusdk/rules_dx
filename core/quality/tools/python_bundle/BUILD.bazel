@@ -1,6 +1,6 @@
 load("@rules_dx//cli/prebuilt:tools.bzl", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name")
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "shell_binary")
 load("//core:platform_key.bzl", "only_on")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -8,7 +8,7 @@ load(":bundle.bzl", "python_tool_bundle")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
 
-sh_binary(
+shell_binary(
     name = "build_bundle",
     srcs = ["build_bundle.sh"],
 )
@@ -105,13 +105,6 @@ filegroup(
         asset_name(tool, platform).removesuffix(".tar.gz")
         for tool in sorted(PYTHON_BUNDLE_TOOLS)
         for platform in TOOLS[tool].platforms
-    ],
-)
-
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "build_bundle.sh",
     ],
 )
 

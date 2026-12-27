@@ -135,7 +135,11 @@ class TestAppliedPatches:
 
     def test_pinned_patches(self) -> None:
         """Check only the patches in patches/ of a pinned source are found."""
-        labels = ["//patches:x/a.patch", "//patches/y:b.patch", "//java/private:c.patch"]
+        labels = [
+            "//patches:x/a.patch",
+            "//patches/y:b.patch",
+            "//java/private:c.patch",
+        ]
         pins = {"sources": {"x": {"patches": labels}, "y": {"kind": "archive"}}}
         assert pinned_patches(pins) == ["x/a.patch", "y/b.patch"]
 

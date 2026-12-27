@@ -50,6 +50,28 @@ rust_test(
     deps = [],
 )
 
+rust_test(
+    name = "computed_test",
+    srcs = ["tests/computed.rs"],
+    cargo_binaries = {
+        "extra": ":extra",
+        "tool": ":tool",
+    },
+    deps = [],
+)
+
+rust_test(
+    name = "unnamed_test",
+    srcs = ["tests/unnamed.rs"],
+    cargo_binaries = {
+        "tool": ":tool",
+    },
+    rustc_env = {
+        "CARGO_PKG_NAME": "tool",
+    },
+    deps = [],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

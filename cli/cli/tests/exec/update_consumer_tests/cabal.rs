@@ -58,8 +58,12 @@ fn consumer_cabal_apply_runs_the_lock_step() {
     let launches = runner.launches.borrow();
     assert_eq!(launches.len(), 1, "{launches:?}");
     assert_eq!(
-        launches[0].argv.iter().nth_back(3).map(String::as_str),
+        launches[0].argv.iter().nth_back(4).map(String::as_str),
         Some("@rules_dx//haskell/private/tools/lock")
+    );
+    assert_eq!(
+        launches[0].argv.last().map(String::as_str),
+        Some("--upgrade-all")
     );
 }
 
@@ -104,8 +108,12 @@ fn consumer_cabal_apply_package_rewrites_the_bound_then_resolves() {
     let launches = runner.launches.borrow();
     assert_eq!(launches.len(), 1, "{launches:?}");
     assert_eq!(
-        launches[0].argv.iter().nth_back(3).map(String::as_str),
+        launches[0].argv.iter().nth_back(4).map(String::as_str),
         Some("@rules_dx//haskell/private/tools/lock")
+    );
+    assert_eq!(
+        launches[0].argv.last().map(String::as_str),
+        Some("--upgrade-all")
     );
 }
 

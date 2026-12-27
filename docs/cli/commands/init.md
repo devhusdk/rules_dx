@@ -9,7 +9,7 @@ dx init
 dx init my-app
 ```
 
-Then add your code and run [`dx generate --apply`](generate.md).
+Then add your code and run [`dx check --apply`](check.md). It writes your `BUILD` files, formats your code and checks it. In a tree you already have, it formats the files you already wrote.
 
 In a script, or when you know what you want, use the flags. This asks nothing:
 

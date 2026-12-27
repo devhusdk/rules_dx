@@ -2,7 +2,7 @@
 
 load("//core:hub.bzl", "render_select")
 load("//core:module_tags.bzl", "only_tag")
-load(":releases.bzl", "SCALA_RELEASES", "semanticdb_impl", "version_suffix")
+load(":releases.bzl", "SCALA_RELEASES", "scalafix_version", "semanticdb_impl", "version_suffix")
 
 visibility(["//scala", "//scala/tests"])
 
@@ -88,8 +88,8 @@ _config_repository = repository_rule(
 )
 
 def hub_build(versions):
-    """Returns the hub BUILD whose toolchain implementations and wartremover plugin select the Scala version."""
-    impls = {"semanticdb": {}, "upstream": {}, "testing": {}, "wartremover": {}}
+    """Returns the hub BUILD whose toolchain implementations, wartremover plugin and scalafix select the Scala version."""
+    impls = {"semanticdb": {}, "upstream": {}, "testing": {}, "wartremover": {}, "scalafix": {}, "scalafix_hosted": {}}
     for v in versions:
         suffix = version_suffix(v)
         version_setting = str(Label("@rules_scala_config//:scala_version" + suffix))
@@ -97,6 +97,9 @@ def hub_build(versions):
         impls["upstream"][version_setting] = str(Label("@rules_scala_toolchains//scala:toolchain" + suffix + "_impl"))
         impls["testing"][version_setting] = str(Label("@rules_scala_toolchains//testing:testing_toolchain" + suffix + "_impl"))
         impls["wartremover"][version_setting] = str(Label("@dx_wartremover" + suffix + "//jar"))
+        scalafix = "//scala/private/quality/tools:scalafix" + version_suffix(scalafix_version(v))
+        impls["scalafix"][version_setting] = str(Label(scalafix))
+        impls["scalafix_hosted"][version_setting] = str(Label(scalafix + "_hosted"))
 
     out = ['package(default_visibility = ["//visibility:public"])\n']
     for name, by_version in impls.items():
@@ -109,7 +112,7 @@ def _hub_impl(rctx):
 
 _hub_repository = repository_rule(
     implementation = _hub_impl,
-    doc = "Writes the hub of the Scala toolchain implementations and wartremover plugins for the given Scala versions.",
+    doc = "Writes the hub of the Scala toolchain implementations, wartremover plugins and scalafix builds for the given Scala versions.",
     attrs = {
         "scala_versions": attr.string_list(mandatory = True, doc = "Every Scala version that gets toolchains."),
     },

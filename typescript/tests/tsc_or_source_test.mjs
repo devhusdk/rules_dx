@@ -155,6 +155,49 @@ test("a declaration map leads to the same line of the source", async () => {
 	assert.equal(map.mappings, ";AAAA;AACA;AACA");
 });
 
+for (const { source, declaration, specifier } of [
+	{ source: "word.ts", declaration: "word.d.ts", specifier: "./word" },
+	{ source: "word.tsx", declaration: "word.d.ts", specifier: "./word" },
+	{ source: "word.mts", declaration: "word.d.mts", specifier: "./word.mjs" },
+	{ source: "word.cts", declaration: "word.d.cts", specifier: "./word.cjs" },
+]) {
+	test(`the source of a dependency next to its declaration is not compiled: ${source}`, async () => {
+		const dir = project({
+			files: {
+				"greet.ts": `import { word } from "${specifier}";\nexport const count: number = word;\n`,
+			},
+		});
+		fs.writeFileSync(path.join(dir, source), 'export const word = "one";\n');
+		fs.writeFileSync(
+			path.join(dir, declaration),
+			"export declare const word: number;\n",
+		);
+		const built = await compile(dir);
+		assert.deepEqual([built.status, built.stdout], [0, ""]);
+		assert.deepEqual(fs.readdirSync(path.join(dir, "out")).sort(), [
+			"greet.d.ts",
+			"greet.js",
+		]);
+	});
+}
+
+test("a source of the project is compiled next to an older declaration of it", async () => {
+	const dir = project({
+		files: {
+			"greet.ts":
+				'import { word } from "./word";\nexport const count: number = word;\n',
+			"word.ts": "export const word = 1;\n",
+		},
+	});
+	fs.writeFileSync(
+		path.join(dir, "word.d.ts"),
+		"export declare const word: string;\n",
+	);
+	const built = await compile(dir);
+	assert.deepEqual([built.status, built.stdout], [0, ""]);
+	assert.ok(fs.existsSync(path.join(dir, "out", "word.js")));
+});
+
 const wrong = `${SETTINGS}export const count: number = "one";\n`;
 for (const { name, files, compilerOptions, base, codes } of [
 	{

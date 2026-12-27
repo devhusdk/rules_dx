@@ -1,0 +1,32 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library", "elixir_test")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+elixir_app(
+    name = "consumer",
+    testonly = True,
+    srcs = ["lib/consumer.ex"],
+    app_version = "0.1.0",
+    deps = ["//elixir/tests/fixtures/mix_config"],
+)
+
+elixir_test(
+    name = "consumer_test",
+    srcs = [
+        "test/consumer_test.exs",
+        "test/test_helper.exs",
+    ],
+    deps = [
+        ":consumer",
+        "//elixir/tests/fixtures/mix_config",
+    ],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["mix.exs"],
+)

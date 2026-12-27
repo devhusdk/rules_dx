@@ -1,0 +1,27 @@
+Upstream: held (gplint/gplint)
+Why: Finds gplint's rule files relative to their directory instead of with an absolute glob. On Windows, tinyglobby joins an absolute glob to the working directory when the two are on different drives, looks in `C:\D:\...`, finds no rules, and gplint then rejects every rule in the config as unknown. Remove it once a gplint release finds its rules from another drive.
+
+--- build/rules.js
++++ build/rules.js
+@@ -6,7 +6,6 @@
+ import _toNumber from 'lodash.tonumber';
+ import { RuleErrors } from './errors.js';
+ import { readAndParseFile } from './linter.js';
+-import { safePathJoin } from './utils.js';
+ const LEVELS = [
+     'off',
+     'warn',
+@@ -23,9 +22,11 @@
+     ].concat(additionalRulesDirs ?? []);
+     for (let rulesDir of rulesDirs) {
+         rulesDir = path.resolve(rulesDir);
+-        const rulesWildcard = safePathJoin(rulesDir, '*.?(c|m)@(j|t)s'); // .js, .cjs, .mjs (and TS equivalents)
++        const rulesWildcard = '*.?(c|m)@(j|t)s'; // .js, .cjs, .mjs (and TS equivalents)
+         for (const file of await glob(rulesWildcard, {
+-            ignore: safePathJoin(rulesDir, '**/*.d.?(c|m)ts')
++            absolute: true,
++            cwd: rulesDir,
++            ignore: '**/*.d.?(c|m)ts'
+         })) {
+             const rule = await import(pathToFileURL(file).toString());
+             rules[rule.name] = rule;

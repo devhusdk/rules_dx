@@ -107,7 +107,8 @@ What `dx generate` reads and skips:
 - From `mix.exs` it reads only `app:`, `version:` and `mod:`. They fill
   `app_version` and `app_module` when the rule has none, and `app_name` when
   the application is not named like the rule.
-- It takes no settings from `config/*.exs`. Put runtime settings in `app_env`.
+- When the directory has `config/config.exs`, it lists the `.exs` files of
+  `config/` in `mix_config`. See [Mix configuration](#mix-configuration).
 - `test/support` is not compiled.
 - A directory that also has a `rebar.config` or a `src/<name>.app.src` keeps its
   Erlang sources for the Erlang rules.
@@ -126,6 +127,31 @@ What `dx generate` reads and skips:
 - `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
   after `mix deps.get` generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
+
+### Mix configuration
+
+`mix_config` on an `elixir_app` holds `config/config.exs` and the files it
+imports. The build loads them before it compiles the app, and `elixir_test`
+loads them before it starts the app.
+
+- Tests use the `test` environment.
+- `-c opt` builds use `prod`.
+- Other builds use `dev`.
+
+```starlark
+elixir_app(
+    name = "shop",
+    srcs = glob(["lib/**/*.ex"]),
+    mix_config = glob(
+        ["config/*.exs"],
+        exclude = ["config/runtime.exs"],
+    ),
+)
+```
+
+Set `mix_env` to `dev`, `prod` or `test` to use one environment for builds and
+tests. `dx generate` leaves out `config/runtime.exs`, and it does not read the
+configuration of an umbrella root or of Hex packages.
 
 ## Run a program
 

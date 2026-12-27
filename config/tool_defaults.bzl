@@ -82,7 +82,7 @@ TOOL_DEFAULTS = {
     "tool_remark": "//javascript/private/quality/bin:remark",
     "tool_rubocop": "@dx_rubocop//bin:rubocop",
     "tool_ruff": "@dx_tools//:ruff",
-    "tool_scalafix": "//java/private/quality/tools:scalafix",
+    "tool_scalafix": "@dx_scala_toolchains//:scalafix_impl",
     "tool_scalafmt": "@dx_tools//:scalafmt",
     "tool_schema_check": "@dx_prebuilt//:quality_schema_check",
     "tool_selene": "//rust/private/quality/tools:selene_tool",

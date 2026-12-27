@@ -14,8 +14,9 @@ home = File.join(root, "dx_cargo")
 unless ENV["DX_CARGO_HOME"] == home
   FileUtils.rm_rf(home)
   bin = File.join(home, "bin")
+  compilers = File.join(home, "compilers")
   vendor = File.join(home, "vendor")
-  FileUtils.mkdir_p([bin, vendor])
+  FileUtils.mkdir_p([bin, compilers, vendor])
 
   settings.fetch("crates").each do |crate|
     path = File.join(root, crate)
@@ -45,23 +46,23 @@ unless ENV["DX_CARGO_HOME"] == home
     offline = true
   TOML
 
-  script = lambda do |name, body|
-    path = File.join(bin, name)
+  script = lambda do |path, body|
     File.write(path, "#!/bin/sh\n#{body}\n")
     File.chmod(0o755, path)
   end
-  script.("cc", 'eval exec "$DX_CC" \'"$@"\'')
-  script.("cxx", 'eval exec "$DX_CXX" \'"$@"\'')
-  script.("linker", 'eval exec "$DX_CC" "$LDFLAGS" \'"$@"\' "$LIBS"')
-  script.("rustc", <<~SH)
+  script.(File.join(compilers, "cc"), 'eval exec "$DX_CC" \'"$@"\'')
+  script.(File.join(compilers, "cxx"), 'eval exec "$DX_CXX" \'"$@"\'')
+  script.(File.join(compilers, "linker"), 'eval exec "$DX_CC" "$LDFLAGS" \'"$@"\' "$LIBS"')
+  script.(File.join(bin, "rustc"), <<~SH)
     exec #{File.join(root, settings.fetch("rustc")).shellescape} --sysroot=#{File.join(root, settings.fetch("sysroot")).shellescape} "$@" ${DX_LINKER:+-C "linker=$DX_LINKER"}
   SH
-  script.("cargo", <<~SH)
+  script.(File.join(bin, "cargo"), <<~SH)
     if [ -n "$CC" ]; then
       export DX_CC="$CC" DX_CXX="$CXX"
-      export BINDGEN_EXTRA_CLANG_ARGS="${CC#* }"
-      export CC=#{File.join(bin, "cc").shellescape} CXX=#{File.join(bin, "cxx").shellescape}
-      export DX_LINKER=#{File.join(bin, "linker").shellescape}
+      clang_args="$CC "
+      export BINDGEN_EXTRA_CLANG_ARGS="${clang_args#* }"
+      export CC=#{File.join(compilers, "cc").shellescape} CXX=#{File.join(compilers, "cxx").shellescape}
+      export DX_LINKER=#{File.join(compilers, "linker").shellescape}
     fi
     export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=#{root.chomp("/")}=/proc/self/cwd --remap-path-prefix=#{home}=/cargo"
     exec #{File.join(root, settings.fetch("cargo")).shellescape} "$@"

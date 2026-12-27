@@ -137,6 +137,24 @@ fn apply_hint_for(request: &QualityRequest, files: usize, windows: bool) -> Stri
 
 #[inline]
 #[must_use]
+pub fn fix_hint(request: &QualityRequest) -> String {
+    fix_hint_for(request, cfg!(windows))
+}
+
+fn fix_hint_for(request: &QualityRequest, windows: bool) -> String {
+    let mut line = format!(
+        "next: to fix the files that need changes, run{}: {}",
+        shell_note(request.workspace.as_deref().as_slice(), windows),
+        command_line(request, true, windows)
+    );
+    if omitted_options(request) {
+        line.push_str(" (add your credential options again)");
+    }
+    line
+}
+
+#[inline]
+#[must_use]
 pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
     rerun_hint_for(request, action, cfg!(windows))
 }
@@ -235,6 +253,10 @@ mod tests {
         assert_eq!(
             apply_hint(&patterns, 3),
             "3 file(s) need changes. Apply them with: dx check --apply //a/... -- --config=ci"
+        );
+        assert_eq!(
+            fix_hint_for(&patterns, false),
+            "next: to fix the files that need changes, run: dx check --apply //a/... -- --config=ci"
         );
         assert_eq!(
             rerun_hint(&patterns, "fix it"),

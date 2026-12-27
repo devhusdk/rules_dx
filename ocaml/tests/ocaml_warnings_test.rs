@@ -13,9 +13,22 @@ mod tests {
             "fragile-match fights the wildcard arm that open variants and errors need",
         ),
         (
+            40,
+            "a type annotation picks the record or constructor, as the OCaml manual teaches",
+        ),
+        (
+            41,
+            "a constructor of two types in scope takes the last one unless the type is known",
+        ),
+        (
             42,
             "a compatibility warning that fights type-directed disambiguation",
         ),
+        (
+            44,
+            "a local open such as Alcotest.(check (float eps)) shadows Stdlib on purpose",
+        ),
+        (45, "the same as 44 for constructors and record fields"),
         (
             70,
             "an interface file for every module, entry points included, which rules cannot always supply",
@@ -48,7 +61,12 @@ mod tests {
 
     static RUNS: AtomicUsize = AtomicUsize::new(0);
 
-    const CLEAN: &str = "let double x = x * 2\n";
+    const CLEAN: &str = "\
+module Stock = struct type item = { name : string; quantity : int } end
+module Check = struct let float eps = eps *. 2. end
+let apple quantity : Stock.item = { name = \"apple\"; quantity }
+let precision = Check.(float 0.001)
+";
 
     type Set = BTreeSet<u32>;
 

@@ -47,7 +47,7 @@ def _luals_hook(target, ctx, _resolved, _capability, _what, shared):
     inputs = []
     seen_modules = {}
     if _has_specs(shared):
-        for definition in helper_target(ctx.attr._busted_types)[DefaultInfo].files.to_list():
+        for definition in helper_target(ctx.attr._busted_types).files.to_list():
             path = definition.path.split("/library/", 1)[1]
             seen_modules[path.removesuffix(".lua").replace("/", ".")] = True
             stage(tool_files, inputs, "dx-luals/mod/" + path, definition)

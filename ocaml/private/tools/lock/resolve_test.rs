@@ -7,7 +7,7 @@ mod tests {
 
     use dx_archive::gzip;
     use dx_archive_testing::RawTar;
-    use dx_lock::{Download, Error, Lock, Outcome, Spec};
+    use dx_lock::{Args, Download, Error, Lock, Outcome, Spec};
     use dx_lock_testing::NoFetch;
     use dx_lockfiles::opam;
     use ocaml_lock::{Opam, UNPINNED};
@@ -205,7 +205,12 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256={sha256}" }
         let dir = set();
         let one = LOCKED.replace("  \"either-sum\" {= \"1.0.0\"}\n", "");
         dx_testing::write(&dir.path().join("app.opam.locked"), &one);
+        dx_testing::write(
+            &dir.path().join("app.opam"),
+            MANIFEST.replace("either-sum", "fmt-lite"),
+        );
         assert_eq!(lock(dir.path(), &Site::default()), Ok(Outcome::Written));
+        dx_testing::write(&dir.path().join("app.opam"), MANIFEST);
         dx_testing::write(&dir.path().join("app.opam.locked"), LOCKED);
         let site = Site::default();
         assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
@@ -311,6 +316,86 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256={sha256}" }
             let pins =
                 opam::pins(&fs::read_to_string(dir.path().join(name)).expect(name)).expect(name);
             assert_eq!(pins["ocaml"].version, COMPILER, "{name}");
+        }
+    }
+
+    const OLD_FMT_LITE: &str = r#"opam-version: "2.0"
+name: "app"
+depends: [
+  "fmt-lite" {= "0.8.0"}
+  "ocaml" {= "5.5.2"}
+]
+"#;
+
+    fn versions(dir: &Path) -> Vec<(String, String)> {
+        locked(dir)
+            .into_iter()
+            .map(|(name, version, _)| (name, version))
+            .collect()
+    }
+
+    fn pairs(wanted: &[(&str, &str)]) -> Vec<(String, String)> {
+        wanted
+            .iter()
+            .map(|&(name, version)| (name.to_owned(), version.to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn a_dependency_missing_from_the_locked_file_is_added_and_the_other_versions_stay() {
+        let dir = dx_lock_testing::dir_with(&[
+            (
+                "app.opam",
+                "opam-version: \"2.0\"\ndepends: [\"fmt-lite\" \"either-sum\" {with-test} \"odoc\" {with-doc}]\n",
+            ),
+            ("app.opam.locked", OLD_FMT_LITE),
+        ]);
+        assert_eq!(lock(dir.path(), &Site::default()), Ok(Outcome::Written));
+        assert_eq!(
+            versions(dir.path()),
+            pairs(&[("either-sum", "1.0.0"), ("fmt-lite", "0.8.0")])
+        );
+        assert_eq!(lock(dir.path(), &Site::default()), Ok(Outcome::Fresh));
+    }
+
+    #[test]
+    fn an_upgrade_moves_only_the_packages_it_names() {
+        let hub = dx_families::hub("opam").expect("opam is registered");
+        let source = repository();
+        for (flags, wanted) in [
+            (vec!["--upgrade", "either-sum"], "0.8.0"),
+            (vec!["--upgrade", "fmt-lite"], "0.9.0"),
+            (vec!["--upgrade-all"], "0.9.0"),
+        ] {
+            let dir = dx_lock_testing::dir_with(&[
+                (
+                    "app.opam",
+                    "opam-version: \"2.0\"\ndepends: [\"either-sum\"]\n",
+                ),
+                (
+                    "app.opam.locked",
+                    &OLD_FMT_LITE
+                        .replace("depends: [", "depends: [\n  \"either-sum\" {= \"1.0.0\"}"),
+                ),
+            ]);
+            let mut words = vec!["--dir".to_owned(), dir.path().display().to_string()];
+            words.extend(flags.iter().map(|&flag| flag.to_owned()));
+            let site = Site::default();
+            assert_eq!(
+                dx_lock::run(
+                    &Spec::from(hub),
+                    &Args::parse(words).expect("flags"),
+                    &opam(source.path(), &site),
+                    &NoFetch,
+                ),
+                Ok(Outcome::Written),
+                "{flags:?}"
+            );
+            assert_eq!(
+                versions(dir.path()),
+                pairs(&[("either-sum", "1.0.0"), ("fmt-lite", wanted)]),
+                "{flags:?}"
+            );
         }
     }
 

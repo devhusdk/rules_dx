@@ -24,9 +24,11 @@ const (
 	languageName = "ocaml"
 	ecosystem    = "opam"
 	ModuleKind   = "ocaml_module"
+	BinaryKind   = "ocaml_binary"
 	TestKind     = "ocaml_test"
 	sourceExt    = ".ml"
 	interfaceExt = ".mli"
+	programFile  = "main.ml"
 
 	signatureKind = "ocaml_signature"
 	testSuffix    = "_test"
@@ -34,10 +36,11 @@ const (
 	writtenKey    = "ocaml_written"
 )
 
-var executableKinds = []string{"ocaml_bench", "ocaml_binary", "ocaml_fuzz_test", TestKind}
+var executableKinds = []string{"ocaml_bench", BinaryKind, "ocaml_fuzz_test", TestKind}
 
 var ocamlKinds = map[string]rule.KindInfo{
 	ModuleKind:    kindInfo("src"),
+	BinaryKind:    kindInfo("main"),
 	TestKind:      kindInfo("main"),
 	signatureKind: {},
 }
@@ -60,7 +63,7 @@ func NewLanguage() language.Language {
 	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    ModuleKind,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{BinaryKind, TestKind},
 		Kinds:          ocamlKinds,
 		DefsPackage:    "ocaml:defs.bzl",
 		ImportAttr:     "src",
@@ -259,6 +262,46 @@ func mergeRefs(a, b []common.ImportRef) []common.ImportRef {
 
 func isTestSource(file string) bool { return strings.HasSuffix(file, testSuffix+sourceExt) }
 
+func importsProgram(args language.GenerateArgs, rep common.Reporter) bool {
+	for _, f := range args.RegularFiles {
+		parse := ParseImplementation
+		switch {
+		case f == programFile:
+			continue
+		case strings.HasSuffix(f, interfaceExt):
+			parse = ParseInterface
+		case !strings.HasSuffix(f, sourceExt):
+			continue
+		}
+		content, err := common.ReadOptional(filepath.Join(args.Dir, f))
+		if err != nil {
+			common.FailRead(rep.Fail, languageName, args.Rel, f, err)
+			continue
+		}
+		if slices.Contains(common.RefRoots(parse(content, Prelude{})), ModuleName(strings.TrimSuffix(programFile, sourceExt))) {
+			return true
+		}
+	}
+	return false
+}
+
+func kindOf(args language.GenerateArgs, owners *common.Owners, file string, rep common.Reporter) string {
+	if isTestSource(file) {
+		return TestKind
+	}
+	if file != programFile || slices.Contains(args.RegularFiles, programFile+"i") {
+		return ModuleKind
+	}
+	stem := strings.TrimSuffix(file, sourceExt)
+	if names, unnamed := owners.Names(file, ModuleKind); len(names) > 0 || unnamed || owners.Unread(ModuleKind, stem) {
+		return ModuleKind
+	}
+	if importsProgram(args, rep) {
+		return ModuleKind
+	}
+	return BinaryKind
+}
+
 func freeName(args language.GenerateArgs, owners *common.Owners, file string) string {
 	stem := strings.TrimSuffix(file, sourceExt)
 	if names, _ := owners.Names(file, TestKind); slices.Contains(names, stem+clashSuffix) {
@@ -270,8 +313,8 @@ func freeName(args language.GenerateArgs, owners *common.Owners, file string) st
 	return stem
 }
 
-func targetNames(args language.GenerateArgs, owners *common.Owners, file string) []string {
-	if isTestSource(file) {
+func targetNames(args language.GenerateArgs, owners *common.Owners, file, kind string) []string {
+	if kind != ModuleKind {
 		return []string{freeName(args, owners, file)}
 	}
 	names, unnamed := owners.Names(file, ModuleKind)
@@ -281,8 +324,8 @@ func targetNames(args language.GenerateArgs, owners *common.Owners, file string)
 	return slices.DeleteFunc(names, func(name string) bool { return !namedByDx(name, file) })
 }
 
-func generatedRule(args language.GenerateArgs, file, name string) *rule.Rule {
-	if !isTestSource(file) {
+func generatedRule(args language.GenerateArgs, file, name, kind string) *rule.Rule {
+	if kind == ModuleKind {
 		r := rule.NewRule(ModuleKind, name)
 		r.SetAttr("src", file)
 		stem := strings.TrimSuffix(file, sourceExt)
@@ -291,8 +334,8 @@ func generatedRule(args language.GenerateArgs, file, name string) *rule.Rule {
 		}
 		return r
 	}
-	r := rule.NewRule(TestKind, name)
-	if existing := common.ExistingRule(args.File, TestKind, name); existing == nil || existing.Attr("main") != nil {
+	r := rule.NewRule(kind, name)
+	if existing := common.ExistingRule(args.File, kind, name); existing == nil || existing.Attr("main") != nil {
 		r.SetAttr("main", file)
 	}
 	return r
@@ -315,8 +358,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	for _, f := range impls {
-		for _, name := range targetNames(args, owners, f) {
-			r := generatedRule(args, f, name)
+		kind := kindOf(args, owners, f, rep)
+		for _, name := range targetNames(args, owners, f, kind) {
+			r := generatedRule(args, f, name, kind)
 			if sig := f + "i"; present[sig] {
 				r.SetAttr("sig", sig)
 			}

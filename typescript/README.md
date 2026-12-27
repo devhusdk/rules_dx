@@ -23,6 +23,11 @@ To add another package and refresh the lock:
 dx add --apply npm:zod
 ```
 
+### Type errors in tests
+
+A type error in a test file does not stop `dx test` from running the test.
+The type check of that test fails on its own, in `dx test` and `dx typecheck`.
+
 ### Files that import each other
 
 Files in one folder that import each other, directly or through other files,
@@ -77,6 +82,10 @@ typescript_binary(
 ```
 
 Set `deps`, `tsconfig` and the other compile settings on the library.
+
+A `.ts` file with no `package.json` or `tsconfig.json` here or above gets no
+target, and `dx generate` names it in a notice. Add a `tsconfig.json` at the
+workspace root to build it.
 
 `tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
 when the workspace root has a `tsconfig.json`. To write it yourself, for example

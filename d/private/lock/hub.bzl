@@ -45,8 +45,8 @@ def _read(fields):
     globs += [_below(path, "**") for path in fields.get("string_imports", [])]
     return "glob(%s, allow_empty = True)" % list_literal(globs) if globs else "[]"
 
-def build_file(package):
-    """Returns the BUILD file text of a decoded lock package."""
+def build_file(package, libs = {}):
+    """Returns the BUILD file text of a decoded lock package; `libs` holds the label of a C library per name a package links with."""
     name = package["name"]
     layout = package["extra"]["d_library"]
     module = "".join([c if c.isalnum() else "_" for c in name.elems()])
@@ -57,6 +57,14 @@ def build_file(package):
         ["deps"],
         lambda fields: list_literal(["//" + dep for dep in fields.get("deps", [])]),
     )
+    linked = _per_platform(
+        layout,
+        layout,
+        ["libs"],
+        lambda fields: list_literal([str(libs[lib]) for lib in fields.get("libs", []) if lib in libs]),
+    )
+    if any([lib in libs for fields in [layout] + layout.get("settings", []) for lib in fields.get("libs", [])]):
+        deps = "%s + %s" % (deps, linked)
     lines = ['load("%s", "d_library")' % _D_DEFS]
     if _GROUP not in srcs:
         lines.append("")
@@ -96,4 +104,6 @@ def build_file(package):
     ]
     return "\n".join(lines)
 
-dub = lock_extension("dub", build_file)
+dub = lock_extension("dub", build_file, attrs = {
+    "libs": attr.string_keyed_label_dict(doc = "The C or C++ library per name that packages link with, such as `ssl` for `-lssl`."),
+})

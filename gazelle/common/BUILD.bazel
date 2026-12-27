@@ -99,6 +99,7 @@ go_library(
         "macros.go",
         "manifest.go",
         "mavenlayout.go",
+        "mixedsources.go",
         "moduledeps.go",
         "modulefile.go",
         "naming.go",

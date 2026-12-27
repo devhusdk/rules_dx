@@ -32,6 +32,22 @@ QualityToolsInfo = provider(
 
 KNOWN_SEMANTIC_FILE_CLASSES = TAXONOMY_CLASSES
 
+SOURCE_HOLDING_ATTRIBUTES = [
+    "additional_compiler_inputs",
+    "crate_root",
+    "hdrs",
+    "html",
+    "main",
+    "moc_hdrs",
+    "pyi_srcs",
+    "refs",
+    "sig",
+    "src",
+    "srcs",
+    "textual_hdrs",
+    "values",
+] + [file_class + "_srcs" for file_class in KNOWN_SEMANTIC_FILE_CLASSES]
+
 def _bare(extensions):
     """Returns the file extensions without the leading dot."""
     return [extension.removeprefix(".") for extension in extensions]

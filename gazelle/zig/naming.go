@@ -3,9 +3,11 @@ package zig
 import (
 	"fmt"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
@@ -33,6 +35,24 @@ func rootHint(args language.GenerateArgs, fail common.FailFunc) string {
 		return ""
 	}
 	return manifestName(content)
+}
+
+func importNameBesideManifest(args language.GenerateArgs, r *rule.Rule, fail common.FailFunc) string {
+	if path.Base(args.Rel) != "src" || r.AttrString("main") != "root.zig" {
+		return ""
+	}
+	parent := path.Dir(args.Rel)
+	if parent == "." {
+		parent = ""
+	}
+	content, ok := common.ReadReported(fail, languageName, filepath.Dir(args.Dir), parent, ManifestFile)
+	if !ok {
+		return ""
+	}
+	if name := manifestName(content); name != r.Name() {
+		return name
+	}
+	return ""
 }
 
 func manifestName(src []byte) string {

@@ -2,7 +2,7 @@ load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "except_on")
 load("//haskell:defs.bzl", "haskell_binary")
-load("//haskell/private:defs.bzl", "GMP", "HASKELL_COMPATIBLE_WITH", "with_gmp")
+load("//haskell/private:kwargs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(default_testonly = True)

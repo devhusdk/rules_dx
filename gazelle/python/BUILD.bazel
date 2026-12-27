@@ -15,6 +15,7 @@ go_library(
         "depgroup.go",
         "doc.go",
         "lang.go",
+        "metadata.go",
         "naming.go",
         "parser.go",
         "programs.go",

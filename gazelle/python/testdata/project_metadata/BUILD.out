@@ -1,0 +1,34 @@
+# gazelle:resolve python pytest @pypi//pytest
+
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//python:defs.bzl", "python_metadata")
+
+python_metadata(
+    name = "project_metadata",
+    distribution = "min",
+    entry_points = {
+        "console_scripts": [
+            "min = min.cli:main",
+        ],
+    },
+    version = "1.0.0",
+    visibility = ["//:__subpackages__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "plain/pyproject.toml",
+        "pyproject.toml",
+    ],
+    visibility = ["//visibility:public"],
+)

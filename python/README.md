@@ -140,6 +140,15 @@ pytest reads its settings from the nearest `pytest.ini`, `pyproject.toml`,
 `tox.ini` or `setup.cfg` above the test. `dx generate` makes a `pytest_config`
 target for that file and adds it to the `data` of each `python_test` under it.
 
+A test under a `tests` or `test` folder gets each package below it that has data
+files, so it can open them by path.
+
+`importlib.metadata` finds your own project the same way as after `uv sync`.
+This needs a project that uv installs: it has a `[build-system]` table or
+`tool.uv.package = true`. `dx generate` then makes a `project_metadata` target
+with the name, version and entry points from `pyproject.toml`. Run it again
+after you change them. A version that is `dynamic` reads as `0.0.0`.
+
 Each folder with an `__init__.py` gets one `python_library` with its files. Add
 the file to a folder that other code imports: `from tools.hosts import load`
 needs `tools/__init__.py`. When

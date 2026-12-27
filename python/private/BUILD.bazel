@@ -45,6 +45,7 @@ starlark_library(
         "extensions.bzl",
         "grpc.bzl",
         "interpreters.bzl",
+        "metadata.bzl",
         "proto.bzl",
     ],
 )

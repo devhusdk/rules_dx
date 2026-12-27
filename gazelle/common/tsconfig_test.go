@@ -299,9 +299,9 @@ func TestNpmConfigsWithBOM(t *testing.T) {
 	if declared, err := RootDeclares(c, "jest-cli", "jest-junit"); !declared || err != nil {
 		t.Errorf("RootDeclares ignored a package.json with a BOM: %v", err)
 	}
-	parents, err := TSConfigParents(c, "app")
+	parents, err := TSConfigDeps(c, "app")
 	if err != nil || len(parents) != 1 || parents[0] != "//:tsconfig.base.json" {
-		t.Errorf("TSConfigParents = %q, %v, want [//:tsconfig.base.json]", parents, err)
+		t.Errorf("TSConfigDeps = %q, %v, want [//:tsconfig.base.json]", parents, err)
 	}
 }
 
@@ -336,7 +336,7 @@ func TestGitIgnoredTSConfigParent(t *testing.T) {
 	} {
 		t.Run(tc.rel, func(t *testing.T) {
 			c := &config.Config{RepoRoot: root, Exts: map[string]any{}}
-			parents, parentsErr := TSConfigParents(c, tc.rel)
+			parents, parentsErr := TSConfigDeps(c, tc.rel)
 			if got := strings.Join(parents, ","); got != tc.parents {
 				t.Errorf("parents = %q, want %q", got, tc.parents)
 			}

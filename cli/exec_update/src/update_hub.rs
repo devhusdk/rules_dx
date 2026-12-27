@@ -8,6 +8,7 @@ use dx_depcheck::{DeclaredDep, HubLabels, Origin, WorkspaceCrate};
 use dx_ecosystems::Language;
 use dx_error::DxError;
 use dx_exec_core::lock_files::match_length;
+use dx_lock::check::MAVEN_ADDED_BY_DX;
 use dx_path::label::{Label, Repo};
 use std::path::Path;
 
@@ -85,14 +86,87 @@ impl Hub {
     }
 
     pub(super) fn undeclared(&self) -> impl Iterator<Item = (&str, &str)> {
+        let brought: BTreeSet<String> = self
+            .declared_packages()
+            .flat_map(|package| self.brought_by(package))
+            .collect();
         self.visible
             .iter()
             .map(|(package, label)| (package.as_str(), label.as_str()))
-            .filter(|&(package, _)| {
+            .filter(move |&(package, _)| {
                 self.may_add(package)
                     && !self.pinned.contains(package)
                     && !self.is_declared(package)
+                    && !brought.contains(package)
+                    && !MAVEN_ADDED_BY_DX.contains(&package)
             })
+    }
+
+    fn declared_packages(&self) -> impl Iterator<Item = &str> {
+        self.declared.iter().filter_map(|dep| self.locked(dep))
+    }
+
+    fn requires(&self, package: &str) -> impl Iterator<Item = &str> {
+        self.own.iter().flat_map(|table| table.requires(package))
+    }
+
+    fn brought_by(&self, package: &str) -> BTreeSet<String> {
+        let mut found = BTreeSet::new();
+        let mut queue = vec![package];
+        while let Some(from) = queue.pop() {
+            for wanted in self.requires(from) {
+                if found.insert(wanted.to_owned()) {
+                    queue.push(wanted);
+                }
+            }
+        }
+        found
+    }
+
+    fn providers(&self, package: &str) -> Vec<String> {
+        if self.is_declared(package) {
+            return Vec::new();
+        }
+        if MAVEN_ADDED_BY_DX.contains(&package) {
+            return self
+                .requires(package)
+                .filter(|wanted| self.is_declared(wanted))
+                .map(str::to_owned)
+                .collect();
+        }
+        let bringing: Vec<&str> = self
+            .declared_packages()
+            .filter(|declared| self.brought_by(declared).contains(package))
+            .collect();
+        if bringing
+            .iter()
+            .any(|declared| self.used.contains(*declared))
+        {
+            return Vec::new();
+        }
+        bringing.into_iter().map(str::to_owned).collect()
+    }
+
+    // Why: a target depends on the artifact with the classes, not on the one that brings it in.
+    fn use_providers(&mut self) {
+        let used: Vec<String> = self
+            .used
+            .iter()
+            .flat_map(|package| self.providers(package))
+            .collect();
+        let named: Vec<(String, String)> = self
+            .named
+            .iter()
+            .flat_map(|(package, file)| {
+                self.providers(package)
+                    .into_iter()
+                    .map(|provider| (provider, file.clone()))
+            })
+            .collect();
+        self.used.extend(used);
+        for (provider, file) in named {
+            let _first = self.named.entry(provider).or_insert(file);
+        }
     }
 
     pub(super) fn may_add(&self, package: &str) -> bool {
@@ -261,6 +335,9 @@ impl<'q> Hubs<'q> {
             } else if is_unknown(own, &label) {
                 let _first = hub.unknown.get_or_insert_with(|| text.clone());
             }
+        }
+        if own.ecosystem == Ecosystem::Maven {
+            hub.use_providers();
         }
         Ok(HubState::Ready(Box::new(hub)))
     }

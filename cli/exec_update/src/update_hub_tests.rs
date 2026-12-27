@@ -614,6 +614,78 @@ struct Special {
 
 const SPECIAL: &[Special] = &[
     Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[(
+            "app/maven_install.json",
+            r#"{"artifacts": {"acme:used": {"version": "1"}, "acme:idle": {"version": "1"}, "acme:mid": {"version": "1"}, "acme:extra": {"version": "1"}, "org.junit.platform:junit-platform-launcher": {"version": "1"}}, "dependencies": {"acme:idle": ["acme:mid"], "acme:mid": ["acme:extra:jdk8"]}}"#,
+        )],
+        name: "a maven artifact used only through what it brings in",
+        rules: &[("//app:bin", &["@deps//:acme_used", "@deps//:acme_extra"])],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[(
+            "app/maven_install.json",
+            r#"{"artifacts": {"acme:used": {"version": "1"}, "acme:idle": {"version": "1"}, "acme:mid": {"version": "1"}, "acme:extra": {"version": "1"}, "org.junit.platform:junit-platform-launcher": {"version": "1"}}, "dependencies": {"acme:idle": ["acme:extra"], "acme:used": ["acme:extra"]}}"#,
+        )],
+        name: "a maven artifact another used one already brings in",
+        rules: &[("//app:bin", &["@deps//:acme_used", "@deps//:acme_extra"])],
+        want: "unused: deps: acme:idle (declared in app/gradle/libs.versions.toml:3): no target uses it; if needed, add @deps//:acme_idle to deps or data\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[(
+            "app/maven_install.json",
+            r#"{"artifacts": {"acme:used": {"version": "1"}, "acme:idle": {"version": "1"}, "acme:mid": {"version": "1"}, "acme:extra": {"version": "1"}, "org.junit.platform:junit-platform-launcher": {"version": "1"}}, "dependencies": {}}"#,
+        )],
+        name: "the artifacts dx adds for tests are not missing",
+        rules: &[(
+            "//app:bin",
+            &[
+                "@deps//:acme_used",
+                "@deps//:acme_idle",
+                "@deps//:org_junit_platform_junit_platform_launcher",
+            ],
+        )],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[
+            (
+                "app/maven_install.json",
+                r#"{"artifacts": {"org.jetbrains.kotlin:kotlin-test": {"version": "1"}, "org.jetbrains.kotlin:kotlin-test-junit5": {"version": "1"}}, "dependencies": {"org.jetbrains.kotlin:kotlin-test-junit5": ["org.jetbrains.kotlin:kotlin-test"]}}"#,
+            ),
+            (
+                "app/gradle/libs.versions.toml",
+                "[libraries]\nkotlin-test = { module = \"org.jetbrains.kotlin:kotlin-test\", version = \"1\" }\n",
+            ),
+        ],
+        name: "the kotlin-test that dx extends with a framework",
+        rules: &[(
+            "//app:bin",
+            &["@deps//:org_jetbrains_kotlin_kotlin_test_junit5"],
+        )],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Composer,
+        files: &[
+            (
+                "app/composer.json",
+                "{\n  \"require-dev\": {\n    \"phpunit/phpunit\": \"1\"\n  }\n}\n",
+            ),
+            (
+                "app/deps.lock.json",
+                r#"{"packages": [{"name": "phpunit/phpunit", "version": "1"}]}"#,
+            ),
+        ],
+        name: "the PHPUnit that php_test brings itself",
+        rules: &[("//app:bin", &[])],
+        want: "",
+    },
+    Special {
         ecosystem: Ecosystem::Cargo,
         files: &[(
             ".github/workflows/ci.yml",

@@ -206,6 +206,12 @@ swift_binary(
 )
 ```
 
+### Programs with more than one file
+
+Each target is its own module. `dx generate` puts `main.swift` in a `swift_binary` and the
+other files of the folder in a `swift_library`. So `import` that library in `main.swift`,
+and mark what you use from it `public`.
+
 ### Module names
 
 You import a `swift_library` by its module name, which is the target name. Each

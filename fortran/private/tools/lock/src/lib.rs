@@ -252,7 +252,7 @@ fn dependency(name: &str, value: &toml::Value) -> Result<Dependency, Error> {
     let field = |key: &str| value.get(key).and_then(toml::Value::as_str);
     let git = field("git").ok_or_else(|| {
         Error::new(format!(
-            "{name} is not supported; only git dependencies, minpack = \"*\" and stdlib = \"*\" are"
+            "{name} has no git URL, and dx locks only git dependencies, minpack = \"*\" and stdlib = \"*\"; give it a git URL, or take it out of fpm.toml and add a fortran_library or cc_library to deps by hand"
         ))
     })?;
     let source = field("tag").or_else(|| field("rev")).map_or_else(

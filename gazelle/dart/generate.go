@@ -16,6 +16,11 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
+const (
+	applicationKind = "flutter_application"
+	applicationMain = "lib/main.dart"
+)
+
 var pubManifestFile = common.ManifestName("pub")
 
 func dartFiles(args language.GenerateArgs, root string) ([]string, error) {
@@ -289,6 +294,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, wrapRefs(e.imports))
 	}
+	if spec.Flutter && libFiles[applicationMain] && !hasApplication(args.File) {
+		common.NoticeSkippedFile(path.Join(args.Rel, applicationMain), "is in no "+applicationKind+", and dx does not write one; add it by hand, with a flutter_web_app, flutter_android_app or flutter_ios_app that names it")
+	}
 	noticeUnreached(left, kinds, entries, yielded, adopt.refused, slices.DeleteFunc(slices.Concat(bin, test), func(file string) bool { return adopt.placed[file] || handNamed[file] }))
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
 }
@@ -330,6 +338,10 @@ func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		}
 		common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: "+cause)
 	}
+}
+
+func hasApplication(file *rule.File) bool {
+	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool { return r.Kind() == applicationKind })
 }
 
 func namesApplication(file *rule.File, name string) bool {

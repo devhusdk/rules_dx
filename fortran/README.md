@@ -55,7 +55,9 @@ List git dependencies in `fpm.toml`. Each one needs a
 `branch`, or the default branch when you name nothing, is locked to its current
 commit, and `dx update` moves it. `stdlib = "*"` and `minpack = "*"` work as
 they do in fpm. Path dependencies are skipped. Packages of the fpm registry and
-the other `"*"` names, such as `openmp` and `mpi`, are not supported.
+the other `"*"` names, such as `openmp` and `mpi`, stop the lock. Give a
+registry package its git URL. Take the others out of `fpm.toml`, and add a
+`fortran_library` or `cc_library` that you write to `deps`.
 
 Run `dx generate --apply`. It reads the git dependencies of `fpm.toml` and of
 every archive they name, writes `fpm.lock.json` and adds the hub to

@@ -14,7 +14,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::roots::{Roots, made_by_dx, planned_configs};
+use crate::roots::{Flags, Roots, made_by_dx, planned_configs};
 use crate::tools_gen::TOOL_CONFIGS;
 use crate::{
     Detected, GITLAB_CI, GenerateError, Inputs, ShippedConfigs, base_path, bases_dir, references,
@@ -262,7 +262,11 @@ fn plan_from(
         .configs
         .extend(snapshot.planned_configs.iter().cloned());
     let selected = selected_configs(&snapshot.settings, &detected.families);
-    let roots = Roots::plan(root, detected.configs, &selected)?;
+    let flags = Flags {
+        names: &detected.flags,
+        repo: &snapshot.repo,
+    };
+    let roots = Roots::plan(root, detected.configs, &flags, &selected)?;
     let inputs = Inputs {
         configs: roots.listed.clone(),
         families: detected.families,

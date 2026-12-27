@@ -24,7 +24,7 @@ TOOLS = [
         id = "csharpier",
         suppressions = unguarded(["csharpier-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["csharp"]},
-        config = config(suffixes = [".yaml"], ships_config = True, binds_base = False),
+        config = config(suffixes = [".yaml"], ships_config = True, binds_base = False, unread = [".csharpierrc", ".csharpierrc.json", ".csharpierrc.yaml", ".csharpierrc.yml"]),
         support = [
             row(
                 capability = "format",
@@ -67,7 +67,7 @@ TOOLS = [
         id = "fsharplint",
         suppressions = markers([ignore(["fsharplint:disable"], [".fs", ".fsx"])]),
         adapters = {"lint": ["fsharp"]},
-        config = config(suffixes = [".json"], ships_config = True),
+        config = config(suffixes = [".json"], ships_config = True, unread = ["fsharplint.json"]),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -83,7 +83,7 @@ TOOLS = [
         id = "roslyn",
         suppressions = markers([ignore(["SuppressMessage"], [".cs"])]),
         adapters = {"lint": ["csharp"]},
-        config = config(suffixes = [".globalconfig"], ships_config = True),
+        config = config(suffixes = [".globalconfig"], ships_config = True, unread = [".globalconfig"]),
         severity = severity(default = "warning", categories = {
             "CA2100": "error",
             "CA2109": "error",

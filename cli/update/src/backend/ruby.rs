@@ -25,7 +25,7 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     } = *request;
     request.online()?;
     let tail: Vec<&str> = match *selection {
-        Selection::Full => Vec::new(),
+        Selection::Full => vec!["--upgrade-all"],
         Selection::Packages(ref gems) => gems
             .iter()
             .flat_map(|gem| ["--upgrade", gem.as_str()])

@@ -243,12 +243,13 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 	})
 	plans = naming.WithoutOtherTargets(owners, plans)
 	naming.FindHolders(args, owners, plans)
+	naming.JoinCycles(args, plans, func(p common.JSSource) bool { return !p.Test })
 	claimants := make([]Claimant, 0, len(plans)*2)
 	for i := range plans {
 		p := &plans[i]
 		binary := common.BinaryName(p.Name)
 		p.Entry = p.Entry && !common.CoveredBinary(left, javascriptKinds, binaryKind, binary, p.Src)
-		if !p.Held {
+		if !p.Held && !p.Joined {
 			claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: naming.Kind(*p)})
 		}
 		if p.Entry {
@@ -284,11 +285,11 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 			continue
 		}
 		libraries = append(libraries, p.Libraries...)
-		if !p.Held {
+		if !p.Held && !p.Joined {
 			r := rule.NewRule(libraryKind, p.Name)
-			r.SetAttr("srcs", []string{p.Src})
+			r.SetAttr("srcs", p.LibrarySources())
 			result.Gen = append(result.Gen, r)
-			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
+			result.Imports = append(result.Imports, common.WrapRefImportSet(p.LibraryRefs()))
 		}
 		if p.Entry {
 			if p.Tie != nil {

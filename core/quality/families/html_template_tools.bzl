@@ -12,7 +12,7 @@ TOOLS = [
             "format": ["html_template"],
             "lint": ["html_template"],
         },
-        config = config(suffixes = ["djlint.toml", ".djlintrc"], ships_config = True, binds_base = False),
+        config = config(suffixes = ["djlint.toml", ".djlintrc"], ships_config = True, binds_base = False, unread = ["djlint.toml", ".djlint.toml", ".djlintrc"]),
         support = [
             row(
                 capability = "format",

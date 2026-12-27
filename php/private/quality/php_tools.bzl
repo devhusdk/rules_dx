@@ -14,7 +14,7 @@ TOOLS = [
         id = "phpcs",
         suppressions = markers([ignore(["codingStandardsIgnore", "phpcs:disable", "phpcs:ignore"], [".php"])]),
         adapters = {"lint": ["php"]},
-        config = config(suffixes = [".xml", ".xml.dist"], ships_config = True),
+        config = config(suffixes = [".xml", ".xml.dist"], ships_config = True, unread = [".phpcs.xml", "phpcs.xml", ".phpcs.xml.dist", "phpcs.xml.dist"]),
         severity = severity(default = "warning"),
         support = [
             row(

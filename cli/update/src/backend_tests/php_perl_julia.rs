@@ -47,9 +47,9 @@ fn composer_update_runs_the_lock_step() {
         panic!("expected a run");
     };
     assert_eq!(
-        argv[argv.len() - 5..].join(" "),
+        argv[argv.len() - 6..].join(" "),
         format!(
-            "run @rules_dx//php/private/tools/lock -- --dir {}",
+            "run @rules_dx//php/private/tools/lock -- --dir {} --upgrade-all",
             ws().join("php").display()
         )
     );

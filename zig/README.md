@@ -104,7 +104,10 @@ of their own:
 
 - The root is `<directory>.zig`, `root.zig`, `lib.zig` or the only `.zig`
   file. The other `.zig` files go to `srcs`.
-- `*_test.zig` and `build.zig` are skipped.
+- `*_test.zig` files are not part of the library or program. Each gets its
+  own `zig_test`.
+- `build.zig` gets a `zig_library` named `build_script`. `dx format` and
+  `dx lint` check it. Nothing compiles it.
 - A library or program whose main file has a `test` block gets a `zig_test`
   named `<target>_test`, or `<target>_unit_test` when that name is taken. A
   `zig_test` you wrote for that file or target replaces it. A target with the
@@ -112,9 +115,8 @@ of their own:
 - The root package is named after `.name` in `build.zig.zon`, else the repo
   name, else `lib`.
 - A library in another directory is named after that directory. In the layout of
-  `zig init`, `src/main.zig` imports `src/root.zig` by the name of the package,
-  so set `import_name = "<package>"` on the `zig_library` in `src/BUILD.bazel`.
-  `dx generate` keeps it.
+  `zig init`, `src/root.zig` also gets `import_name = "<package>"` from
+  `build.zig.zon`, so `src/main.zig` can import it by the package name.
 - `@import("name")` adds the library whose import name is `name`. `@import` of
   `std`, `builtin`, `root`, `bazel_builtin` and `c` adds nothing.
 - `.zon` imports and `@embedFile` files in a directory of the module go to

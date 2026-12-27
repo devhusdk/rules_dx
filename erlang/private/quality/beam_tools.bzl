@@ -9,7 +9,7 @@ TOOLS = [
         id = "credo",
         suppressions = markers([ignore(["credo:disable"], [".ex", ".exs"])]),
         adapters = {"lint": ["elixir"]},
-        config = config(suffixes = [".exs"], ships_config = True),
+        config = config(suffixes = [".exs"], ships_config = True, unread = [".credo.exs", "config/.credo.exs"]),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -46,7 +46,7 @@ TOOLS = [
         id = "elvis",
         suppressions = markers([ignore(["-elvis("], [".erl", ".hrl"])]),
         adapters = {"lint": ["erlang"]},
-        config = config(suffixes = ["elvis.config", ".config"], ships_config = True),
+        config = config(suffixes = ["elvis.config", ".config"], ships_config = True, unread = ["elvis.config"]),
         severity = severity(default = "warning"),
         support = [
             row(

@@ -7,7 +7,7 @@ haskell_library(
     visibility = ["//visibility:public"],
     deps = [
         "//:app_core_paths",
-        "@dx_haskell_toolchains//lib:base",
+        "@rules_dx//haskell/lib:base",
     ],
 )
 

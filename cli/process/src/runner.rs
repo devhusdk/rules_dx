@@ -2,7 +2,9 @@
 #[path = "runner_tests.rs"]
 mod runner_tests;
 use alloc::sync::Arc;
+use core::cell::Cell;
 use core::fmt;
+use core::marker::PhantomData;
 use core::time::Duration;
 use std::ffi::OsString;
 use std::fs::File;
@@ -28,6 +30,35 @@ pub enum InheritStdout {
     Always,
     AppOnly,
     Never,
+}
+
+type Stop = (fn(i32), i32);
+
+thread_local! {
+    static STOPS_HELD: Cell<bool> = const { Cell::new(false) };
+    static HELD_STOP: Cell<Option<Stop>> = const { Cell::new(None) };
+}
+
+#[derive(Debug)]
+#[must_use]
+pub struct StopHold(PhantomData<*const ()>);
+
+impl StopHold {
+    #[inline]
+    pub fn start() -> Self {
+        STOPS_HELD.set(true);
+        Self(PhantomData)
+    }
+}
+
+impl Drop for StopHold {
+    #[inline]
+    fn drop(&mut self) {
+        STOPS_HELD.set(false);
+        if let Some((on_stop, signal)) = HELD_STOP.take() {
+            on_stop(signal);
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -65,7 +96,7 @@ impl BinaryLauncher {
         if let StreamOutcome::Exited(exit) = outcome {
             Some(exit.into())
         } else if let StreamOutcome::Cancelled { signal } = outcome {
-            (self.on_stop)(signal);
+            self.stopped_by(signal);
             Some(ChildStatus::signalled(None))
         } else {
             None
@@ -78,6 +109,14 @@ impl BinaryLauncher {
             inherit_stdout,
             on_stop,
             stop: crate::interrupted,
+        }
+    }
+
+    fn stopped_by(&self, signal: i32) {
+        if STOPS_HELD.get() {
+            HELD_STOP.set(Some((self.on_stop, signal)));
+        } else {
+            (self.on_stop)(signal);
         }
     }
 
@@ -273,7 +312,7 @@ impl Runner for BinaryLauncher {
         if version.is_none()
             && let Some(signal) = (self.stop)()
         {
-            (self.on_stop)(signal);
+            self.stopped_by(signal);
         }
         version
     }

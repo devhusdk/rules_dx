@@ -54,8 +54,7 @@
 	],
 	"quality": {
 		"bzl": "powershell/private/quality:powershell.bzl",
-		"file_extensions": [".ps1", ".psd1", ".psm1"],
-		"capabilities": ["format", "lint"]
+		"file_extensions": [".ps1", ".psd1", ".psm1"]
 	},
 	"docs": {
 		"bzl": "tools/docs/powershell:aspect.bzl"

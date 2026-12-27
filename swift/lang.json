@@ -68,8 +68,7 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "swift/private/quality:swift.bzl",
-		"file_extensions": [".swift"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".swift"]
 	},
 	"docs": {
 		"bzl": "tools/docs/swift:aspect.bzl"

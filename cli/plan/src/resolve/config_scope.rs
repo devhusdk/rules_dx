@@ -27,6 +27,8 @@ const FORWARDING_CLASSES: [&str; 3] = ["alias", "filegroup", "genrule"];
 
 const EXPANDING_CLASSES: [&str; 2] = ["alias", "test_suite"];
 
+const FOLLOWED_ATTRIBUTES: [&str; 2] = ["aspect_hints", "crate"];
+
 const PASSING_CLASSES: [&str; 2] = ["alias", "filegroup"];
 
 const DATA_ATTRIBUTES: [&str; 2] = ["compile_data", "data"];
@@ -637,7 +639,7 @@ fn data_only(attributes: &[Attribute]) -> BTreeSet<String> {
 fn followed(attributes: &[Attribute]) -> BTreeSet<String> {
     attributes
         .iter()
-        .filter(|attribute| dx_families::core_attr_aspects().contains(&attribute.name))
+        .filter(|attribute| FOLLOWED_ATTRIBUTES.contains(&attribute.name.as_str()))
         .flat_map(Attribute::strings)
         .filter(|label| is_local(label))
         .map(str::to_owned)

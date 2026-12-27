@@ -21,13 +21,12 @@ def lang_data_tests(name):
                 with_defaults({
                     "docs": {},
                     "name": "qt",
-                    "quality": {"capabilities": ["lint"], "family": "qml", "file_extensions": [".qml"]},
+                    "quality": {"family": "qml", "file_extensions": [".qml"]},
                 }),
                 {
                     "docs": {"aspects": ["real_qt_docs_aspect"]},
                     "name": "qt",
                     "quality": {
-                        "aspects": {"lint": ["real_qml_lint_aspect"]},
                         "classes": ["qml"],
                         "family": "qml",
                         "file_extensions": [".qml"],
@@ -40,8 +39,6 @@ def lang_data_tests(name):
                     "docs": {"aspects": []},
                     "name": "cc",
                     "quality": {
-                        "aspects": {"lint": ["real_c_lint_aspect"]},
-                        "capabilities": ["format", "lint"],
                         "classes": [],
                         "file_extensions": [".c", ".m"],
                     },
@@ -50,7 +47,6 @@ def lang_data_tests(name):
                     "docs": {"aspects": []},
                     "name": "cc",
                     "quality": {
-                        "aspects": {"format": ["real_cc_format_aspect"], "lint": ["real_c_lint_aspect"]},
                         "classes": [],
                         "file_extensions": [".c", ".m"],
                     },
@@ -87,20 +83,14 @@ def lang_data_tests(name):
             expect_equal(
                 "core_families_keep_the_quality_file_classes_reasons_and_file_marks",
                 core_families({"quality": [
-                    _ROW | {"aspects": {"lint": ["real_lint_aspect"]}, "file_extensions": [".yml"], "file_names": ["y"]},
+                    _ROW | {"file_extensions": [".yml"], "file_names": ["y"]},
                     {"bzl": "b", "classes": ["toml"], "family": "toml", "no_linter": "why"},
-                    {"aspects": {"lint": ["real_lint_aspect"]}, "bzl": "b", "file_names": ["x"]},
                 ]}),
                 {"toml": {"bzl": "b", "classes": ["toml"], "no_linter": "why"}, "x": {"bzl": "core/quality:families/core.bzl", "classes": ["x"], "file_extensions": [".yml"], "file_names": ["y"]}},
             ),
             expect_equal("a_core_family", _rows_error(_ROW), ""),
             expect_equal("a_core_family_without_classes", _rows_error({"bzl": "b", "family": "x"}), "core_aspects family x needs classes"),
             expect_equal("a_core_family_listed_twice", _rows_error(_ROW, _ROW), "core_aspects family x is listed twice"),
-            expect_equal("a_core_row_without_aspects", _rows_error({"bzl": "b"}), "core_aspects row b names no family or aspects"),
-            expect_equal(
-                "a_core_row_without_file_marks",
-                _rows_error({"aspects": {"lint": ["real_x_lint_aspect"]}, "bzl": "b", "file_names": []}),
-                "core_aspects row b names no family or file marks",
-            ),
+            expect_equal("a_core_row_without_a_family", _rows_error({"bzl": "b"}), "core_aspects row b names no family"),
         ],
     )

@@ -78,8 +78,7 @@
 	"rule_files": ["@rules_haskell//haskell:defs.bzl"],
 	"quality": {
 		"bzl": "haskell/private/quality:haskell.bzl",
-		"file_extensions": [".hs"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".hs"]
 	},
 	"docs": {
 		"bzl": "tools/docs/haskell:aspect.bzl"

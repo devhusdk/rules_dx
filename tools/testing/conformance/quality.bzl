@@ -1,4 +1,4 @@
-"""Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
+"""The rules that run the format and lint aspects of each language on a fixture."""
 
 load("//ansible/private/quality:ansible.bzl", "real_ansible_format_aspect", "real_ansible_lint_aspect")
 load("//avro/private/quality:avro.bzl", "real_avro_lint_aspect")

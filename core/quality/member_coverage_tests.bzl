@@ -5,8 +5,6 @@ load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools")
 load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
-load(":families/go_module.bzl", "MODFMT_MEMBER")
-load(":families/jupyter.bzl", "RUFF_MEMBER", "TY_MEMBER")
 load(":families/pkl.bzl", "PKL_LSP_MEMBER")
 load(":families/shell_tools_member.bzl", _SHELL_FILE_MEMBER = "MEMBER")
 load(":families/web.bzl", "GRAPHQL_ESLINT_MEMBER", "PRETTIER_MEMBER", "PRETTIER_REDOCLY_MEMBER", "STYLELINT_MEMBER")
@@ -36,12 +34,10 @@ _BORROWED = {
     "css": [PRETTIER_MEMBER, STYLELINT_MEMBER],
     "dockerfile": [PRETTIER_REDOCLY_MEMBER],
     "gherkin": [PRETTIER_MEMBER],
-    "go_module": [MODFMT_MEMBER],
     "graphql": [GRAPHQL_ESLINT_MEMBER, PRETTIER_MEMBER],
     "helm": [PRETTIER_REDOCLY_MEMBER],
     "html": [PRETTIER_REDOCLY_MEMBER],
     "json": [PRETTIER_REDOCLY_MEMBER],
-    "jupyter": [RUFF_MEMBER, TY_MEMBER],
     "kubernetes": [_own("yaml")],
     "markdown": [PRETTIER_REDOCLY_MEMBER, VALE_MEMBER],
     "objc": [_own("cc")],

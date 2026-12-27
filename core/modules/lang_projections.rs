@@ -25,7 +25,7 @@ mod toolchains_tests;
 use crate::aspects::all_languages_bzl;
 use crate::manifests::{read_languages, read_manifest, read_text};
 use crate::platforms::{platform_keys_bzl, platforms_bzl, platforms_rs};
-use crate::quality::{conformance_quality_bzl, quality_members_bzl};
+use crate::quality::quality_members_bzl;
 use crate::registries::{
     ecosystems_languages_json, families_languages_json, lock_registry_bzl, lock_registry_entries,
     lock_registry_json, typos_config_toml,
@@ -40,10 +40,9 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const KINDS: [&str; 17] = [
+const KINDS: [&str; 16] = [
     "all_languages.bzl",
     "all_languages_src",
-    "conformance_quality.bzl",
     "core_aspects",
     "ecosystems_languages.json",
     "families_languages.json",
@@ -105,7 +104,6 @@ fn render(
             let current = read_text(src)?;
             all_languages_bzl(languages, core, &current)
         }
-        "conformance_quality.bzl" => conformance_quality_bzl(languages),
         "ecosystems_languages.json" => ecosystems_languages_json(languages),
         "families_languages.json" => families_languages_json(languages, core),
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(languages)?),

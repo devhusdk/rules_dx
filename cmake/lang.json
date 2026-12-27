@@ -18,7 +18,6 @@
 	"quality": {
 		"bzl": "cmake/private/quality:cmake.bzl",
 		"file_extensions": [".cmake"],
-		"file_names": ["CMakeLists.txt"],
-		"capabilities": ["format", "lint"]
+		"file_names": ["CMakeLists.txt"]
 	}
 }

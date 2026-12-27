@@ -24,8 +24,7 @@
 	],
 	"quality": {
 		"bzl": "kotlin/private/quality:kotlin.bzl",
-		"file_extensions": [".kt", ".kts"],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": [".kt", ".kts"]
 	},
 	"docs": {
 		"bzl": "tools/docs/kotlin:aspect.bzl"

@@ -18,7 +18,6 @@
 	"quality": {
 		"bzl": "dockerfile/private/quality:dockerfile.bzl",
 		"file_extensions": [".containerfile", ".dockerfile"],
-		"file_names": ["Containerfile", "Dockerfile"],
-		"capabilities": ["lint"]
+		"file_names": ["Containerfile", "Dockerfile"]
 	}
 }

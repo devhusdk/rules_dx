@@ -45,7 +45,6 @@
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
 		"classes": [],
-		"file_extensions": [],
-		"capabilities": ["format", "lint", "typecheck"]
+		"file_extensions": []
 	}
 }

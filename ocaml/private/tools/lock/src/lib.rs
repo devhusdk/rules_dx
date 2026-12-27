@@ -185,7 +185,7 @@ impl Opam {
                 deps: links.pinned.into_iter().collect(),
                 extra,
                 name: name.clone(),
-                provides: vec![library(name)],
+                provides: vec![main_module(name)],
                 version: version.clone(),
                 ..Package::default()
             });
@@ -280,8 +280,12 @@ fn archive(source: &Source) -> Archive {
     }
 }
 
-fn library(name: &str) -> String {
-    name.replace(['-', '.'], "_")
+fn main_module(package: &str) -> String {
+    let mut module = package.replace(['-', '.'], "_");
+    if let Some(first) = module.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    module
 }
 
 #[must_use]

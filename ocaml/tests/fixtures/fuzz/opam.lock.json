@@ -18,7 +18,7 @@
       "deps": [],
       "name": "afl-persistent",
       "provides": [
-        "afl_persistent"
+        "Afl_persistent"
       ],
       "version": "1.4"
     },
@@ -35,7 +35,7 @@
       "deps": [],
       "name": "cmdliner",
       "provides": [
-        "cmdliner"
+        "Cmdliner"
       ],
       "version": "2.1.1"
     },
@@ -55,7 +55,7 @@
       ],
       "name": "crowbar",
       "provides": [
-        "crowbar"
+        "Crowbar"
       ],
       "version": "0.2.2"
     }

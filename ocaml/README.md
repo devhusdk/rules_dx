@@ -25,7 +25,9 @@ List the packages you need in the `depends:` of an `*.opam` file. Then:
 
    `@opam` is a hub: one Bazel repository that holds a target for every
    locked package.
-2. Depend on a package as `@opam//<package>`, for example `@opam//crowbar`.
+2. Import a module of the package and run `dx generate --apply`: it finds the
+   package in the lock and adds it to `deps`. By hand, depend on a package as
+   `@opam//<package>`, for example `@opam//crowbar`.
 
 dx chooses the versions with opam, from the packages that the opam repository
 had at the commit that rules_dx pins, for the OCaml version that rules_dx
@@ -129,15 +131,17 @@ Generate stops with an error in two cases:
 
 Generate finds the `ocaml_module` targets of your workspace, the
 `ocaml_signature` targets that no module uses as `sig`, and the libraries of
-the compiler. For a module from an opam package, an `ocaml_dune_library` or
-an `ocaml_library`, add one line to the BUILD file of the package or of a
-parent directory:
+the compiler. It also finds the main module of each package in
+`opam.lock.json`: `Either` from `either`, or `Mirage_clock` from
+`mirage-clock`. For another module of an opam package, an
+`ocaml_dune_library` or an `ocaml_library`, add one line to the BUILD file of
+the package or of a parent directory:
 
 ```starlark
-# gazelle:resolve ocaml Astring @opam//astring
+# gazelle:resolve ocaml Lwt_list @opam//lwt
 ```
 
-`Astring` is the module name and `@opam//astring` the target that provides it.
+`Lwt_list` is the module name and `@opam//lwt` the target that provides it.
 
 A name such as `Domain` or `Thread` can be a module of the compiler's libraries
 and one of yours. Generate takes yours when it is in the same package, when `deps` already

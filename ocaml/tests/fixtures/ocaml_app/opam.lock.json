@@ -25,7 +25,7 @@
       },
       "name": "astring",
       "provides": [
-        "astring"
+        "Astring"
       ],
       "version": "0.8.5"
     },
@@ -42,7 +42,7 @@
       "deps": [],
       "name": "either",
       "provides": [
-        "either"
+        "Either"
       ],
       "version": "1.0.0"
     }

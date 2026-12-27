@@ -19,7 +19,7 @@ def _package_build(mctx, tag, package, annotation):
     unpinned = package.get("extra", {}).get("opam_unpinned", [])
     if unpinned:
         fail("{} {} depends on {}, which {} does not lock".format(name, package["version"], ", ".join(unpinned), tag.lock))
-    library = annotation.library if annotation and annotation.library else package["provides"][0]
+    library = annotation.library if annotation and annotation.library else name.replace("-", "_").replace(".", "_")
     return dune_package_build(name, library, str(Label("//ocaml/private/toolchain:dune")), str(Label("//ocaml/private:dune.bzl")), package.get("deps", []))
 
 def _declare_packages(mctx, tag, annotations):

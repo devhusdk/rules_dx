@@ -20,7 +20,7 @@
       ],
       "name": "either-sum",
       "provides": [
-        "either_sum"
+        "Either_sum"
       ],
       "version": "1.0.0"
     },
@@ -37,7 +37,7 @@
       "deps": [],
       "name": "fmt-lite",
       "provides": [
-        "fmt_lite"
+        "Fmt_lite"
       ],
       "version": "0.9.0"
     }

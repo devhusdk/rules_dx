@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use dx_lockfiles::dub::{self, Selection};
-use regex::Regex;
 use serde_json::Value;
 use std::path::Path;
 
@@ -15,25 +14,15 @@ pub fn parse_d_manifest(
 ) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
     if path.extension().is_some_and(|ext| ext == "sdl") {
-        let line_re =
-            Regex::new(r#"^dependency\s+"([^"]+)"(.*)$"#).map_err(DepcheckError::ManifestRegex)?;
-        let version_re =
-            Regex::new(r#"\bversion\s*=\s*"([^"]*)""#).map_err(DepcheckError::ManifestRegex)?;
-        let optional_re =
-            Regex::new(r"\boptional\s*=\s*true\b").map_err(DepcheckError::ManifestRegex)?;
-        for line in text.lines() {
-            let Some(caps) = line_re.captures(line.trim()) else {
+        let tags = dx_sdlang::parse(text)
+            .map_err(|error| DepcheckError::ManifestParse(error.to_string()))?;
+        for tag in tags.iter().filter(|tag| tag.name == "dependency") {
+            let Some(name) = tag.values.first() else {
                 continue;
             };
-            let version = version_re
-                .captures(&caps[2])
-                .map(|found| found[1].to_owned());
-            add_dep(
-                &mut deps,
-                &caps[1],
-                version.as_deref(),
-                optional_re.is_match(&caps[2]),
-            );
+            let attribute = |key| tag.attributes.get(key).map(String::as_str);
+            let optional = matches!(attribute("optional"), Some("true" | "on"));
+            add_dep(&mut deps, name, attribute("version"), optional);
         }
         return Ok(deps);
     }

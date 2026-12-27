@@ -7,7 +7,9 @@ The [D page](https://devhusdk.github.io/rules_dx/docs/languages/d.html) shows se
 
 ### DUB packages
 
-List your dependencies in `dub.json`. Then:
+List your dependencies in `dub.json`. Is your project described by a `dub.sdl`?
+`dx init --apply` writes the `dub.json` from it and keeps the versions of your
+`dub.selections.json`. Then:
 
 1. Run `dx generate --apply`. It resolves exact versions from the
    `code.dlang.org` API and writes `dub.lock.json` and `dub.selections.json`

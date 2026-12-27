@@ -1,0 +1,9 @@
+[package]
+license = "Apache-2.0"
+name = "dx_sdlang"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_sdlang"
+path = "src/lib.rs"

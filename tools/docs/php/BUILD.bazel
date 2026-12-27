@@ -1,7 +1,9 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//php:defs.bzl", "php_library")
+load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load(":phar_sources.bzl", "phar_sources")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
@@ -12,10 +14,7 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-# gazelle:dx_ignore_import php phpDocumentor\Reflection\DocBlock
-# gazelle:dx_ignore_import php phpDocumentor\Reflection\DocBlock\Tags\BaseTag
-# gazelle:dx_ignore_import php phpDocumentor\Reflection\File\LocalFile
-# gazelle:dx_ignore_import php phpDocumentor\Reflection\Php\ProjectFactory
+# gazelle:resolve_regexp php ^phpDocumentor\\ //tools/docs/php:phpdocumentor
 
 module_srcs(
     name = "module_srcs",
@@ -25,6 +24,19 @@ module_srcs(
 php_library(
     name = "php_dump",
     srcs = ["php_dump.php"],
+    deps = [":phpdocumentor"],
+)
+
+php_library(
+    name = "phar_sources",
+    srcs = ["phar_sources.php"],
+)
+
+phar_sources(
+    name = "phpdocumentor",
+    directory = "vendor/phpdocumentor",
+    phar = "@dx_phpdocumentor//:phpDocumentor.phar",
+    target_compatible_with = PHP_COMPATIBLE_WITH,
 )
 
 starlark_library(
@@ -32,6 +44,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "aspect.bzl",
+        "phar_sources.bzl",
         "shard.bzl",
     ],
 )

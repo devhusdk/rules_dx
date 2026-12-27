@@ -16,6 +16,7 @@ const SERVER_KEY: &[u8] = include_bytes!("../testdata/server_key.der");
 enum Reply {
     Cut(usize, &'static [u8]),
     Full(u16, &'static [u8]),
+    Part(&'static str, &'static [u8]),
     Redirect(&'static str),
     Stall(usize, &'static [u8]),
 }
@@ -130,13 +131,14 @@ fn answer(stream: TcpStream, reply: &Reply, log: &Requests, full: &Mutex<Vec<See
     );
     full.lock().expect("log").push(seen);
     let mut out = stream;
-    let (code, length, body, location) = match *reply {
+    let (code, length, body, extra) = match *reply {
         Reply::Full(code, body) => (code, body.len(), body, String::new()),
         Reply::Cut(length, body) | Reply::Stall(length, body) => (200, length, body, String::new()),
+        Reply::Part(range, body) => (206, body.len(), body, format!("Content-Range: {range}\r\n")),
         Reply::Redirect(to) => (302, 0, &b""[..], format!("Location: {to}\r\n")),
     };
     let head = format!(
-        "HTTP/1.1 {code} X\r\nContent-Length: {length}\r\n{location}Connection: close\r\n\r\n"
+        "HTTP/1.1 {code} X\r\nContent-Length: {length}\r\n{extra}Connection: close\r\n\r\n"
     );
     drop(out.write_all(head.as_bytes()));
     drop(out.write_all(body));
@@ -868,5 +870,95 @@ fn a_github_token_goes_to_api_github_only() {
         "http://api.github.com/x",
     ] {
         assert_eq!(unasked.github_bearer(other), None, "{other}");
+    }
+}
+
+#[test]
+fn a_remote_file_fetches_only_the_parts_it_reads() {
+    let server = Server::start(&[
+        Reply::Part("bytes 6-9/10", b"6789"),
+        Reply::Part("bytes 0-5/10", b"012345"),
+    ]);
+    let client = client(quick());
+    let mut file = client
+        .remote_file(&format!("{}/a", server.url), 1024)
+        .expect("opens");
+    let mut end = String::new();
+    assert_eq!(file.seek(io::SeekFrom::End(-3)).expect("seeks"), 7);
+    assert_eq!(file.read_to_string(&mut end).expect("reads"), 3);
+    assert_eq!((end.as_str(), server.requests().len()), ("789", 1));
+    let mut rest = String::new();
+    file.rewind().expect("rewinds");
+    let _unused = file.read_to_string(&mut rest).expect("reads");
+    assert_eq!(rest, "0123456789");
+    let ranges: Vec<_> = server
+        .seen()
+        .iter()
+        .map(|seen| seen.header("range").map(str::to_owned))
+        .collect();
+    assert_eq!(
+        ranges,
+        [
+            Some("bytes=-65536".to_owned()),
+            Some("bytes=0-5".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn a_remote_file_from_a_server_without_ranges_is_read_whole() {
+    let server = Server::start(&[Reply::Full(200, b"alpha")]);
+    let client = client(quick());
+    let mut text = String::new();
+    let _unused = client
+        .remote_file(&format!("{}/a", server.url), 1024)
+        .expect("opens")
+        .read_to_string(&mut text)
+        .expect("reads");
+    assert_eq!((text.as_str(), server.requests().len()), ("alpha", 1));
+}
+
+#[test]
+fn a_remote_file_with_a_wrong_part_or_too_much_data_is_an_error() {
+    for (replies, limit, wanted) in [
+        (
+            vec![Reply::Part("bytes 6-9", b"6789")],
+            1024,
+            "Content-Range",
+        ),
+        (
+            vec![Reply::Part("bytes 6-9/10", b"67")],
+            1024,
+            "Content-Range",
+        ),
+        (vec![Reply::Full(200, b"alpha")], 2, "larger than 2 bytes"),
+        (
+            vec![
+                Reply::Part("bytes 6-9/10", b"6789"),
+                Reply::Part("bytes 1-5/10", b"12345"),
+            ],
+            1024,
+            "Content-Range",
+        ),
+        (
+            vec![
+                Reply::Part("bytes 6-9/10", b"6789"),
+                Reply::Part("bytes 0-5/10", b"012345"),
+            ],
+            8,
+            "larger than 8 bytes",
+        ),
+    ] {
+        let server = Server::start(&replies);
+        let client = client(quick());
+        let error = client
+            .remote_file(&format!("{}/a", server.url), limit)
+            .map_err(|error| error.to_string())
+            .and_then(|mut file| {
+                file.read_to_end(&mut Vec::new())
+                    .map_err(|error| error.to_string())
+            })
+            .expect_err(wanted);
+        assert!(error.contains(wanted), "{error}");
     }
 }

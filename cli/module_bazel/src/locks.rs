@@ -1,9 +1,9 @@
 use crate::parse::{extension_arg, literal, required};
 use crate::types::{
     AnsibleCollections, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
-    GoModFile, GoPin, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock,
-    ModuleError, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock,
-    UvProject, Value, ZigLock,
+    GoModFile, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock, ModuleError,
+    NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock, UvProject,
+    Value, ZigLock,
 };
 use crate::{
     DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE,
@@ -146,20 +146,6 @@ impl ModuleFile {
             }
         }
         Ok(out)
-    }
-
-    #[inline]
-    pub fn go_deps_pins(&self) -> Result<Vec<GoPin<'_>>, ModuleError> {
-        const TAG: &str = "go_deps.module";
-        self.go_deps_tags("module")
-            .map(|call| {
-                Ok(GoPin {
-                    isolated: self.isolated_binding(call),
-                    path: required(call, TAG, "path")?,
-                    version: required(call, TAG, "version")?,
-                })
-            })
-            .collect()
     }
 
     #[inline]

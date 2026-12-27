@@ -1,5 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_shared_library")
-load("//cc:defs.bzl", "cc_library", "cc_test")
+load("//cc:defs.bzl", "cc_library", "cc_shared_library", "cc_test")
 load("//core:defs.bzl", "starlark_library")
 
 package(
@@ -24,11 +23,48 @@ cc_shared_library(
     deps = [":greet"],
 )
 
+cc_library(
+    name = "twice",
+    srcs = ["twice.cc"],
+    hdrs = ["twice.h"],
+    local_defines = ["DX_GREET_BUILD"],
+    deps = [
+        ":greet",
+        ":greet_api",
+    ],
+)
+
+cc_shared_library(
+    name = "twice_shared",
+    exports_filter = [":greet"],
+    deps = [":twice"],
+)
+
+cc_test(
+    name = "filtered_library_test",
+    srcs = ["shared_test.cc"],
+    dynamic_deps = [":twice_shared"],
+    deps = [
+        ":greet",
+        ":greet_api",
+    ],
+)
+
 cc_test(
     name = "shared_test",
     srcs = ["shared_test.cc"],
     dynamic_deps = [":greet_shared"],
     deps = [":greet_api"],
+)
+
+cc_test(
+    name = "exported_library_test",
+    srcs = ["shared_test.cc"],
+    dynamic_deps = [":greet_shared"],
+    deps = [
+        ":greet",
+        ":greet_api",
+    ],
 )
 
 cc_test(

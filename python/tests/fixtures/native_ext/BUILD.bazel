@@ -1,7 +1,6 @@
 load("@rules_cc//cc:cc_library.bzl", upstream_cc_library = "cc_library")
-load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//cc:defs.bzl", "cc_library")
+load("//cc:defs.bzl", "cc_library", "cc_shared_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:platform_key.bzl", "on_windows", "only_on", "platform_constraints")
 load("//python:defs.bzl", "python_extension", "python_library", "python_test")
@@ -31,7 +30,7 @@ cc_library(
 
 cc_shared_library(
     name = "dxhelper_shared",
-    deps = [":dxhelper_upstream"],
+    deps = [":dxhelper"],
 )
 
 python_extension(
@@ -39,7 +38,7 @@ python_extension(
     srcs = ["dxlinked.cc"],
     dynamic_deps = [":dxhelper_shared"],
     imports = ["."],
-    deps = [":dxhelper_upstream"],
+    deps = [":dxhelper"],
 )
 
 python_library(

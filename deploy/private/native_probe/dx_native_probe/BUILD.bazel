@@ -1,6 +1,5 @@
-load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_dx//python:defs.bzl", "python_binary")
-load("//cc:defs.bzl", "cc_library")
+load("//cc:defs.bzl", "cc_library", "cc_shared_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//deploy/private:native_probe.bzl", "NATIVE_PROBE_COMPATIBLE", "dx_native_probe_runtime_files")
@@ -30,7 +29,7 @@ cc_library(
 cc_shared_library(
     name = "dx_probe_helper",
     target_compatible_with = ["@platforms//os:linux"],
-    deps = [":helper_upstream"],
+    deps = [":helper"],
 )
 
 native_runtime(

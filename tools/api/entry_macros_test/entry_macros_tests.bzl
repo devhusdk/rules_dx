@@ -10,7 +10,7 @@ load("//astro:defs.bzl", "astro_build", "astro_library", "astro_test")
 load("//avro:defs.bzl", "avro_library")
 load("//bicep:defs.bzl", "bicep_library")
 load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
-load("//cc:defs.bzl", "cc_bench", "cc_binary", "cc_fuzz_test", "cc_library", "cc_objc_library", "cc_test")
+load("//cc:defs.bzl", "cc_bench", "cc_binary", "cc_fuzz_test", "cc_library", "cc_objc_library", "cc_shared_library", "cc_test")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//cmake:defs.bzl", "cmake_library")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "starlark_test")
@@ -110,6 +110,7 @@ ENTRY_MACROS = {
     "cc_fuzz_test": _takes(cc_fuzz_test, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.cc"]),
     "cc_library": _takes(cc_library, srcs = ["a.cc"]),
     "cc_objc_library": _refuses(cc_objc_library, srcs = ["a.m"]),
+    "cc_shared_library": _takes(cc_shared_library, deps = [":b"]),
     "cc_test": _takes(cc_test, srcs = ["a.cc"]),
     "cloudformation_library": _wraps(cloudformation_library, srcs = [":a.yaml"], deps = [":b"]),
     "cmake_library": _wraps(cmake_library, srcs = [":a.cmake"], deps = [":b"]),

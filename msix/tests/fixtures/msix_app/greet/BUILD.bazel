@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_shared_library")
+load("@rules_dx//cc:defs.bzl", "cc_library", "cc_shared_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 package(default_visibility = [

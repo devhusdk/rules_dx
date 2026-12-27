@@ -182,6 +182,37 @@ each language through `/clang:`. MSVC gets `/permissive-`, `/Wall` and
 `/external:W0`, `/external:anglebrackets` and `/external:env:INCLUDE`, with `/wd4514`, `/wd4668`, `/wd4710`, `/wd4711`, `/wd4820` and
 `/wd5045` switched off.
 
+## Shared libraries
+
+`cc_shared_library` links your libraries into one `.so`, `.dylib` or `.dll`:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
+
+cc_library(
+    name = "greet",
+    srcs = ["greet.cc"],
+    hdrs = ["greet.h"],
+)
+
+cc_shared_library(
+    name = "greet_shared",
+    deps = [":greet"],
+)
+
+cc_binary(
+    name = "app",
+    srcs = ["app.cc"],
+    dynamic_deps = [":greet_shared"],
+    deps = [":greet"],
+)
+```
+
+The program lists the library in `deps` for its headers and the shared library
+in `dynamic_deps` to link against it. `greet_shared` builds `libgreet_shared.so`
+on Linux, `libgreet_shared.dylib` on macOS and `greet_shared.dll` on Windows. Set
+`shared_lib_name` for another file name.
+
 ## Tests
 
 A `cc_test` that links GoogleTest and has no test case fails. A filter that

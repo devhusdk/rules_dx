@@ -18,7 +18,7 @@ TOOLS = {
     "jet": {
         "fallback": "@rules_dx//config:tool_jet_default",
         "kind": "setting",
-        "resources": "heavy",
+        "resources": "analyzer",
     },
     "julialint": {
         "fallback": "@rules_dx//config:tool_julialint_default",

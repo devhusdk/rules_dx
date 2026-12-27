@@ -11,7 +11,7 @@ use crate::dependency_sets::flutter_pubspec;
 use crate::go_work::{GO_WORK, read_go_work};
 use crate::includes::module_include;
 use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
-use crate::preset::own_rc_lines;
+use crate::preset::{inspect_preset, own_rc_lines};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
@@ -127,6 +127,7 @@ fn requires_two_versions<'used>(
 struct Planner<'plan> {
     files: &'plan [&'plan ModuleFile],
     notes: Vec<String>,
+    preset_comes: bool,
     repo: String,
     root: &'plan Path,
     text: String,
@@ -892,6 +893,9 @@ impl Planner<'_> {
     }
 
     fn allows_isolated_uses(&mut self, path: &str) -> Result<bool, AdoptError> {
+        if self.preset_comes {
+            return Ok(true);
+        }
         let lines = own_rc_lines(self.root).map_err(|unread| AdoptError::ReadFile {
             detail: unread.error.to_string(),
             path: unread.rel,
@@ -1030,27 +1034,30 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
 
 #[inline]
 pub fn plan_lock_hubs(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
-    match read_if_exists(tree.root(), MODULE_FILE)? {
-        Some(text) => plan_lock_hubs_over(tree, text),
-        None => Ok(LockHubs::default()),
-    }
+    plan_with(tree, add_hubs)
 }
 
 #[inline]
-pub fn plan_lock_hubs_over(tree: &SourceTree, module: String) -> Result<LockHubs, AdoptError> {
+pub fn plan_lock_hubs_for_init(tree: &SourceTree, module: String) -> Result<LockHubs, AdoptError> {
+    let preset_comes = inspect_preset(tree.root())?.will_import();
     plan_over(tree, module, |plan| {
-        plan.report_missing_locks();
-        plan.cargo()?;
-        plan.uv()?;
-        plan.npm()?;
-        plan.pub_()?;
-        plan.go()?;
-        plan.maven()?;
-        for ecosystem in lock_tag_ecosystems() {
-            plan.lock_tag(ecosystem)?;
-        }
-        Ok(())
+        plan.preset_comes = preset_comes;
+        add_hubs(plan)
     })
+}
+
+fn add_hubs(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
+    plan.report_missing_locks();
+    plan.cargo()?;
+    plan.uv()?;
+    plan.npm()?;
+    plan.pub_()?;
+    plan.go()?;
+    plan.maven()?;
+    for ecosystem in lock_tag_ecosystems() {
+        plan.lock_tag(ecosystem)?;
+    }
+    Ok(())
 }
 
 #[inline]
@@ -1121,6 +1128,7 @@ fn plan_over(
     let mut plan = Planner {
         files: &files,
         notes: Vec::new(),
+        preset_comes: false,
         repo,
         root,
         text: text.clone(),

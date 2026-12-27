@@ -82,6 +82,12 @@ fn an_ignore_is_written_once_where_python_allows_a_comment() {
             "a = b  # noqa: E1, E2 REASON  # ty: ignore[x] why\n",
         ),
         (
+            "an ignore dx does not write is no reason",
+            "a = b; c  # noqa: E702  # type: ignore\n",
+            vec![ruff("F401", 1)],
+            "a = b; c  # noqa: E702, F401 REASON  # type: ignore\n",
+        ),
+        (
             "a comment that is no ignore stays",
             "a = b  # see noqa: E1   \n",
             vec![ruff("E2", 1)],
@@ -160,6 +166,12 @@ fn an_ignore_is_written_once_where_python_allows_a_comment() {
             "a = 1 if'{' else b'{' + u'}'  # noqa: E1 REASON\n",
         ),
         (
+            "only the first line can be a shebang",
+            "a\n#!b\n",
+            vec![ruff("E265", 2)],
+            "a\n#!b  # noqa: E265 REASON\n",
+        ),
+        (
             "text outside ASCII and a byte order mark stay",
             "\u{feff}é = 'ø'  # æ\n",
             vec![ruff("E1", 1)],
@@ -210,6 +222,74 @@ fn two_tools_share_a_line_in_the_order_of_their_forms() {
             assert_eq!(written, expected.replace("REASON", REASON), "{source:?}");
         }
     }
+}
+
+#[test]
+fn tools_with_one_marker_write_all_rules_before_one_reason() {
+    let forms = [
+        Form::new("ty", TY, Place::LineEnd, &[]).unwrap(),
+        Form::new("ruff", RUFF, Place::LineEnd, &["E999"]).unwrap(),
+        Form::new("pydoclint", RUFF, Place::LineEnd, &["DOC9"]).unwrap(),
+    ];
+    let findings = [
+        finding("pydoclint", "DOC1", 1),
+        finding("ruff", "E2", 1),
+        finding("ty", "x", 1),
+        finding("pydoclint", "DOC9", 1),
+    ];
+    for (source, expected) in [
+        (
+            "a\n",
+            "a  # ty: ignore[x] REASON  # noqa: DOC1, E2 REASON\n",
+        ),
+        (
+            "a  # noqa: E1\n",
+            "a  # noqa: E1, DOC1, E2 REASON  # ty: ignore[x] REASON\n",
+        ),
+        (
+            "a  # noqa: E1 why\n",
+            "a  # noqa: E1, DOC1, E2 why  # ty: ignore[x] REASON\n",
+        ),
+    ] {
+        let found = python(source, &findings, &forms);
+        let written = apply(source, &found.edits);
+        assert_eq!(written, expected.replace("REASON", REASON), "{source:?}");
+        assert_eq!(reasons(&found), [LeftReason::NeverAccepted], "{source:?}");
+        assert_eq!(python(&written, &findings, &forms).edits, [], "{source:?}");
+    }
+}
+
+#[test]
+fn every_prefix_of_a_string_with_fields_is_known() {
+    let written = |source: &str| {
+        let found = python(source, &[finding("ruff", "E2", 1)], &forms(false));
+        apply(source, &found.edits)
+    };
+    for prefix in [
+        "f", "F", "t", "T", "fr", "Fr", "fR", "FR", "rf", "Rf", "rF", "RF", "tr", "Tr", "tR", "TR",
+        "rt", "Rt", "rT", "RT",
+    ] {
+        let raw = prefix.len() == 2;
+        let named = if raw { "\\N{'}'}" } else { "\\N{'}" };
+        for body in ["{b['# noqa: E1 ']}", named] {
+            let code = format!("a = {prefix}'{body}'");
+            let expected = format!("{code}  # noqa: E2 {REASON}\n");
+            assert_eq!(written(&format!("{code}\n")), expected);
+        }
+    }
+}
+
+#[test]
+fn findings_left_for_different_reasons_keep_their_order() {
+    let findings = [
+        finding("ruff", "E1", 2),
+        finding("ruff", "E1", 1),
+        finding("ruff", "E999", 1),
+        finding("ruff", "E1", 9),
+    ];
+    let found = python("a  # noqa\nb  # noqa: E1 why\n", &findings, &forms(false));
+    let left: Vec<_> = found.left.iter().map(|left| left.finding).collect();
+    assert_eq!(left, [0, 1, 2, 3]);
 }
 
 #[test]
@@ -283,7 +363,7 @@ fn a_finding_without_a_safe_ignore_is_left_with_the_reason() {
         span: Some(Span::Lines(RangeInclusive::new(2, 1))),
         ..ruff("E1", 1)
     };
-    let cases: [(&[u8], Finding<'_>, LeftReason); 26] = [
+    let cases: [(&[u8], Finding<'_>, LeftReason); 27] = [
         (b"a\n", finding("other", "E1", 1), LeftReason::NoForm),
         (b"a\n", without_rule, LeftReason::NoRule),
         (b"a\n", ruff("not-a-code", 1), LeftReason::NoRule),
@@ -298,6 +378,11 @@ fn a_finding_without_a_safe_ignore_is_left_with_the_reason() {
         (b"a\n", ruff("W391", 2), LeftReason::NoSafePlace),
         (b"a = 1 \\\n\n", ruff("E1", 1), LeftReason::NoSafePlace),
         (b"#!/bin/python\n", ruff("EXE1", 1), LeftReason::NoSafePlace),
+        (
+            b"\xef\xbb\xbf#!/bin/python\n",
+            ruff("EXE1", 1),
+            LeftReason::NoSafePlace,
+        ),
         (b"a  # noqa\n", ruff("E1", 1), LeftReason::UnclearIgnore),
         (
             b"a  # noqa: why\n",
@@ -374,19 +459,36 @@ fn f_strings_nested_too_deeply_are_left() {
 
 #[test]
 fn a_reason_that_would_change_an_ignore_is_refused() {
-    let forms = forms(false);
+    let mut forms = forms(false);
+    forms.push(Form::new("bare", "NOLINT({rules}) {reason}", Place::LineEnd, &[]).unwrap());
     for (reason, refused) in [
         (REASON, None),
-        ("see #12", None),
         ("F-strings come later", None),
+        (
+            "Don't split it (see issue 12, E702); why/how is well-known!",
+            None,
+        ),
+        ("\u{e6}ndres n\u{e5}r Python 3.15 er ude", None),
+        ("old noqa later", None),
+        ("legacy coding later", None),
+        ("see #12", Some("ruff")),
         ("", Some("ruff")),
         ("12", Some("ruff")),
         (" padded", Some("ruff")),
         ("two\nlines", Some("ruff")),
         ("E2E tests need it", Some("ruff")),
         (",E1 too", Some("ruff")),
+        (", E702 old", Some("ruff")),
+        ("e702 old", Some("ruff")),
+        ("padded ", Some("ruff")),
         ("why # noqa", Some("ruff")),
-        ("why # ty: ignore", Some("ty")),
+        ("why # ty: ignore", Some("ruff")),
+        ("legacy # type: ignore", Some("ruff")),
+        ("legacy # nosec", Some("ruff")),
+        ("legacy coding: later", Some("ruff")),
+        ("legacy coding=later", Some("ruff")),
+        ("old noqa: later", Some("ruff")),
+        ("old nolint later", Some("bare")),
     ] {
         assert_eq!(
             refusing_form(reason, &forms).map(Form::tool),

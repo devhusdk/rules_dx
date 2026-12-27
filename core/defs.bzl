@@ -36,6 +36,11 @@ load(
     "//core/quality/private:generated_policy.bzl",
     _dx_generated_policy = "dx_generated_policy",
 )
+load(
+    "//core/shell:defs.bzl",
+    _shell_binary = "shell_binary",
+    _shell_test = "shell_test",
+)
 
 css_library = _css_library
 cue_library = _cue_library
@@ -54,7 +59,9 @@ latex_library = _latex_library
 markdown_library = _markdown_library
 nix_library = _nix_library
 pkl_library = _pkl_library
+shell_binary = _shell_binary
 shell_library = _shell_library
+shell_test = _shell_test
 starlark_library = _starlark_library
 text_library = _text_library
 toml_library = _toml_library

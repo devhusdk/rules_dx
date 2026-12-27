@@ -5,7 +5,7 @@ use crate::launch::{
 use core::slice;
 use dx_path_resolve::Resolver;
 use dx_testing::CommandExt as _;
-use std::env::current_dir;
+use std::env::{current_dir, join_paths, split_paths};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
@@ -81,6 +81,12 @@ fn rejects_bad_descriptors() {
         "program=x\nverb=a\tb\n",
         "program=x\ndefault_arg=-v\n",
         "fail=a\nverb=v\n",
+        "script=\n",
+        "script=a\nscript=b\n",
+        "fail=a\nscript=b\n",
+        "program=x\npath_dir=\n",
+        "program=x\npath_dir=a\npath_dir=b\n",
+        "path_dir=a\n",
     ];
     for case in cases {
         assert!(parse(case).is_err(), "accepted {case:?}");
@@ -466,7 +472,7 @@ fn command_sets_descriptor_env() {
         args: Vec::new(),
         program: PathBuf::from("prog"),
     };
-    let env = [("MIX_HOME".to_owned(), "/h".to_owned())];
+    let env = [("MIX_HOME".to_owned(), OsString::from("/h"))];
     let built = command(&plan, &[], &env, ("RUNFILES_DIR", Path::new("/r")), &[]);
     assert!(
         built
@@ -512,11 +518,11 @@ fn env_default_applies_only_when_unset_or_empty() {
     let resolver = Resolver::for_tree(&tree).unwrap();
     let descriptor = parse("program=x\nenv_default=HOME\t/fallback\n").unwrap();
     let unset = child_env(&resolver, &descriptor, &|_| None).unwrap();
-    assert_eq!(unset, [("HOME".to_owned(), "/fallback".to_owned())]);
+    assert_eq!(unset, [("HOME".to_owned(), OsString::from("/fallback"))]);
     let empty = child_env(&resolver, &descriptor, &|_| Some(OsString::new())).unwrap();
     assert_eq!(empty, unset);
     let set = child_env(&resolver, &descriptor, &|_| Some(OsString::from("/h"))).unwrap();
-    assert_eq!(set, Vec::<(String, String)>::new());
+    assert_eq!(set, Vec::<(String, OsString)>::new());
 }
 
 #[test]
@@ -531,7 +537,7 @@ fn env_dir_is_the_directory_of_the_runfiles_file() {
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].0, "ERL_ROOTDIR");
     assert!(Path::new(&out[0].1).is_absolute());
-    assert!(out[0].1.ends_with("bin"));
+    assert!(Path::new(&out[0].1).ends_with("_main/otp/bin"));
 }
 
 #[test]
@@ -718,4 +724,129 @@ fn run_places_the_named_verb_before_the_listed_arguments() {
         .run_status()
         .unwrap();
     assert_eq!(status.code(), Some(7i32));
+}
+
+fn script_tree(name: &str, first_line: &str) -> (dx_test_scratch::TempDir, PathBuf, Resolver) {
+    let scratch = dx_test_scratch::tempdir(&format!("exec_launcher_script_{name}_"));
+    let main = scratch.path().join("_main");
+    fs::create_dir_all(main.join("usr/bin")).unwrap();
+    fs::write(main.join("usr/bin/bash.exe"), "").unwrap();
+    fs::write(main.join("a.sh"), format!("{first_line}exit 1\n")).unwrap();
+    let resolver = Resolver::for_tree(scratch.path()).unwrap();
+    (scratch, main, resolver)
+}
+
+#[test]
+fn a_script_runs_by_its_first_line_or_by_the_given_shell_with_its_options() {
+    let given = "program=_main/usr/bin/bash.exe\nscript=_main/a.sh\narg=x\n";
+    let cases: [(&str, &str, &[&str], &[&str]); 7] = [
+        ("#!/bin/bash\n", "/bin/bash", &[], &[]),
+        ("#! /bin/sh -e\r\n", "/bin/sh", &["-e"], &["-e"]),
+        (
+            "#!/bin/bash -e -u\n",
+            "/bin/bash",
+            &["-e", "-u"],
+            &["-e", "-u"],
+        ),
+        ("#!/usr/bin/env bash\n", "/usr/bin/env", &["bash"], &[]),
+        (
+            "#!/usr/bin/env -S bash -eu\n",
+            "/usr/bin/env",
+            &["-S", "bash", "-eu"],
+            &["-eu"],
+        ),
+        (
+            "#!/usr/bin/env -Sbash -eu\n",
+            "/usr/bin/env",
+            &["-Sbash", "-eu"],
+            &["-eu"],
+        ),
+        (
+            "#!/usr/bin/env -S LC_ALL=C sh\n",
+            "/usr/bin/env",
+            &["-S", "LC_ALL=C", "sh"],
+            &[],
+        ),
+    ];
+    for (first_line, program, before, options) in cases {
+        let (_scratch, main, resolver) = script_tree("plan", first_line);
+        let script = dx_path::posix(&main.join("a.sh"));
+        let expected = |words: &[&str]| {
+            let mut args: Vec<String> = words.iter().map(|&word| word.to_owned()).collect();
+            args.extend([script.clone(), "x".to_owned()]);
+            args
+        };
+        let own = plan(
+            &resolver,
+            &parse("script=_main/a.sh\narg=x\n").unwrap(),
+            &|_| None,
+        )
+        .unwrap();
+        assert_eq!(own.program, Path::new(program), "{first_line}");
+        assert_eq!(slashed(&own.args), expected(before), "{first_line}");
+        let pinned = plan(&resolver, &parse(given).unwrap(), &|_| None).unwrap();
+        assert_eq!(
+            pinned.program,
+            main.join("usr/bin/bash.exe"),
+            "{first_line}"
+        );
+        assert_eq!(
+            pinned.args,
+            expected(options)
+                .into_iter()
+                .map(OsString::from)
+                .collect::<Vec<_>>(),
+            "{first_line}"
+        );
+    }
+}
+
+#[test]
+fn a_script_whose_first_line_names_no_shell_is_refused() {
+    for first_line in [
+        "",
+        "#!\n",
+        "# bash\n",
+        "#!/usr/bin/env python3\n",
+        "#!/bin/zsh\n",
+        "#!/usr/bin/fish\n",
+    ] {
+        let (_scratch, _main, resolver) = script_tree("refused", first_line);
+        for text in [
+            "script=_main/a.sh\n",
+            "program=_main/usr/bin/bash.exe\nscript=_main/a.sh\n",
+        ] {
+            let error = plan(&resolver, &parse(text).unwrap(), &|_| None).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("a.sh: the first line must name bash or sh"),
+                "{first_line:?}: {error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn path_dir_puts_the_directory_of_a_runfile_first_on_the_path() {
+    let (_scratch, main, resolver) = script_tree("path", "#!/bin/sh\n");
+    let descriptor = parse("script=_main/a.sh\npath_dir=_main/usr/bin/bash.exe\n").unwrap();
+    let inherited = [PathBuf::from("first"), PathBuf::from("second")];
+    let joined = join_paths(&inherited).unwrap();
+    let dirs = |path: Option<OsString>| {
+        let out = child_env(&resolver, &descriptor, &|_| path.clone()).unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].0, "PATH");
+        split_paths(&out[0].1).collect::<Vec<_>>()
+    };
+    assert_eq!(dirs(None), [main.join("usr/bin")]);
+    assert_eq!(dirs(Some(OsString::new())), [main.join("usr/bin")]);
+    assert_eq!(
+        dirs(Some(joined)),
+        [
+            main.join("usr/bin"),
+            inherited[0].clone(),
+            inherited[1].clone()
+        ]
+    );
 }

@@ -247,7 +247,7 @@ The lint check of `dart` also fails on these comments:
 
 ### Shell
 
-- `shellcheck` follows `source` lines and reports its findings as warnings.
+- `shellcheck` follows `source` lines into the scripts of `srcs` and `deps`, and reports its findings as warnings.
 - `shfmt` indents with two spaces. To simplify code too, set `simplify = true` in your own config. It then writes `"\$PATH"` as `'$PATH'`, which `shellcheck` reports as `SC2016`.
 - Put the key of an associative array in quotes, as in `${given["a-b"]}`. `shfmt` reads an unquoted `a-b` as a subtraction and would write `a - b`, which is another key. `dx format` reports such a key and leaves the file as it is. For an indexed array that the file does not declare, write `${list[i - 1]}` with the spaces. With `minify = true` in your own config, write `${list[i-1]}` without them.
 

@@ -55,6 +55,7 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//tools/testing:dx_testing",
+        "@dx_crates//quick-junit",
     ],
 )
 

@@ -595,8 +595,8 @@ def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "smal
     """Checks that the results of a typecheck check target report the rule at the line of source."""
     _check_target_error_test(name, lang, "typecheck", "lint_error", target, source, _finding_text(rule, line), size, kwargs)
 
-def dx_conformance_fail_test(name, subject, text, args = [], size = "small", **kwargs):
-    """Checks that the test subject, run with args, fails and prints text."""
+def dx_conformance_fail_test(name, subject, text, args = [], cases = {}, size = "small", **kwargs):
+    """Checks that the test subject, run with args, fails and prints text, and that its report maps each `class#name` to the status and message in cases."""
     _coverage_off_subject(
         name = name + "_subject",
         subject = subject,
@@ -608,7 +608,9 @@ def dx_conformance_fail_test(name, subject, text, args = [], size = "small", **k
         name = name,
         runner = _RUNNER,
         data = [":" + name + "_subject"],
-        env = _env("fail", ":" + name + "_subject", text, "{case}") | ({"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}),
+        env = _env("fail", ":" + name + "_subject", text, "{case}") | ({"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}) | ({
+            "DX_CONFORMANCE_CASES": "\n".join(sorted(["%s %s" % case for case in cases.items()])),
+        } if cases else {}),
         size = size,
         **kwargs,
     )

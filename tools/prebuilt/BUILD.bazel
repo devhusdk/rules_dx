@@ -17,6 +17,7 @@ exports_files(
         "release.sh",
         "release_repo.sh",
         "resolve.sh",
+        "stdlib.sh",
     ],
     visibility = ["//tools/ci:__pkg__"],
 )
@@ -126,8 +127,14 @@ rust_test(
 rust_test(
     name = "build_test",
     srcs = ["build_test.rs"],
-    data = ["build.sh"],
-    env = {"DX_PREBUILT_BUILD": "$(rootpath build.sh)"},
+    data = [
+        "build.sh",
+        "stdlib.sh",
+    ],
+    env = {
+        "DX_PREBUILT_BUILD": "$(rootpath build.sh)",
+        "DX_PREBUILT_STDLIB": "$(rootpath stdlib.sh)",
+    },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -299,4 +306,9 @@ shell_binary(
 shell_binary(
     name = "resolve_bin",
     srcs = ["resolve.sh"],
+)
+
+shell_binary(
+    name = "stdlib_bin",
+    srcs = ["stdlib.sh"],
 )

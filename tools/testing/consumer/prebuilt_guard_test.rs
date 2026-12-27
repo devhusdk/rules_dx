@@ -364,7 +364,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         &registry_linters,
         &linters_in(&fetched),
     ));
-    problems.extend(eager_repos(&fetched, &lazy, &langs));
+    problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
     problems.extend(placeholder_inputs(
         &case.root().join("MODULE.bazel.lock"),
         &external,
@@ -614,7 +614,7 @@ fn eager_repos_in_turn(
     for (pattern, langs) in turns {
         plan(case, "build", settings_off(langs).as_deref(), &[pattern]);
         problems.extend(
-            eager_repos(&fetched_repos(&external), lazy, langs)
+            eager_repos(&fetched_repos(&external), lazy, langs, OS)
                 .into_iter()
                 .map(|problem| format!("{pattern} {problem}")),
         );
@@ -638,7 +638,7 @@ fn eager_checks_in_turn(
         let added: BTreeSet<String> = fetched.difference(&seen).cloned().collect();
         let langs = [&[root_lang], linter_langs].concat();
         problems.extend(
-            eager_repos(&added, lazy, &langs)
+            eager_repos(&added, lazy, &langs, OS)
                 .into_iter()
                 .map(|problem| format!("the checks of {pattern}: {problem}")),
         );

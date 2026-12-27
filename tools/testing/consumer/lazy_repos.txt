@@ -1,6 +1,7 @@
 # The rule sets the //tools/testing/consumer prebuilt_guard_consumer_test
 # consumer may fetch only for one of their languages.
 # `<canonical repo> <lang>...  # reason`, or `<canonical repo> *  # reason` for any consumer.
+# `<lang>@<os>` holds on that host only.
 rules_android+ android flutter kotlin  # registered_toolchains_lazy.patch
 rules_android++android_sdk_repository_extension+androidsdk android flutter  # registered_toolchains_lazy.patch
 rules_apple+ apple swift  # registered_toolchains_lazy.patch
@@ -13,7 +14,7 @@ rules_dx++dx_pins+rules_foreign_cc cmake make  # only a library that builds a CM
 rules_dx++dx_pins+rules_julia julia  # the settings the llvm runtime transitions reset live in //julia/private/settings
 rules_dx++go+go_toolchains api_spec go  # registered_toolchains_lazy.patch
 rules_dx++go+io_bazel_rules_nogo api_spec go  # DX_LANG_SETTINGS_OFF in .dx/bazelrc
-rules_dx++python+dx_python_toolchains api_spec haskell python  # //toolchains/python names its toolchains
+rules_dx++python+dx_python_toolchains api_spec haskell javascript@windows python  # //toolchains/python names its toolchains; the build of the Windows js_binary launcher runs Python
 rules_dx++scala+dx_scala_toolchains scala  # only a selected Scala toolchain loads it
 rules_dx++scala+rules_scala_config scala  # --repo_env=DX_LANG_SETTINGS_OFF=scala keeps the llvm runtime transition from loading it
 rules_flutter+ flutter  # registered_toolchains_lazy.patch
@@ -24,7 +25,7 @@ rules_nodejs+ api_spec astro javascript mdx svelte typescript vue  # registered_
 rules_nodejs++node+nodejs_toolchains javascript  # registered_toolchains_lazy.patch
 rules_py++py_tools+rules_py_tools python  # registered_toolchains_lazy.patch
 rules_py++python_interpreters+python_interpreters python  # registered_toolchains_lazy.patch
-rules_python+ api_spec haskell python  # patches/llvm/tools_no_rules_python.patch
+rules_python+ api_spec haskell javascript@windows python  # patches/llvm/tools_no_rules_python.patch; the build of the Windows js_binary launcher runs Python
 rules_python++config+rules_python_tools python  # registered_toolchains_lazy.patch
 rules_python++uv+uv python  # registered_toolchains_lazy.patch
 rules_rs+ android apple astro capnproto flatbuffers javascript mdx qt rust svelte thrift typescript vue  # registered_toolchains_lazy.patch; the Rust rules and the rules that build Rust code load it

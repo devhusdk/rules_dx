@@ -11,6 +11,8 @@ jobs:
     with:
       coverage_may_fail: true
       platforms: '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]'
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:
       actions: read  # Why: the last job reads the results of the other jobs.
       contents: read  # Why: each job checks out the repository.
@@ -36,6 +38,8 @@ jobs:
     permissions:
       contents: read  # Why: the job checks out the repository.
     env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       MSYS2_ARG_CONV_EXCL: "//"
     steps:
       - name: Record the job start

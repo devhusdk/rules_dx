@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+const { expect, test } = globalThis;
 const site = path.join(path.dirname(fileURLToPath(import.meta.url)), "site");
 
 test("mounts the built app and handles a click", async () => {

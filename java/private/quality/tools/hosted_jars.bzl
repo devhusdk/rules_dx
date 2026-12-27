@@ -2,7 +2,7 @@
 
 load("@rules_java//java/common:java_common.bzl", "java_common")
 
-visibility(["//java/tests", "//kotlin/tests/fixtures/kotlin_app/diagnostics"])
+visibility(["//java/tests", "//kotlin/tests/fixtures/kotlin_app/diagnostics", "//scala/private/quality/tools"])
 
 def _hosted_jars_impl(ctx):
     inputs = ctx.attr.tool[java_common.JavaRuntimeClasspathInfo].runtime_classpath.to_list()

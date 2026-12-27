@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_java//java:defs.bzl", "java_binary")
+load("//core/modules:versions.bzl", "SHORT_RUN_JVM_FLAGS", "UNSAFE_MEMORY_JVM_FLAGS")
+load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
+load("//scala/private/toolchain:releases.bzl", "SCALAFIX_VERSIONS", "version_suffix")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+[
+    java_binary(
+        name = "scalafix" + version_suffix(version),
+        jvm_flags = SHORT_RUN_JVM_FLAGS + UNSAFE_MEMORY_JVM_FLAGS + ["-Xmx384m"],
+        main_class = "scalafix.cli.Cli",
+        visibility = ["@dx_scala_toolchains//:__pkg__"],
+        runtime_deps = ["@dx_scalafix{v}//:ch_epfl_scala_scalafix_cli{v}".format(v = version_suffix(version))],
+    )
+    for version in SCALAFIX_VERSIONS
+]
+
+[
+    hosted_jars(
+        name = "scalafix{}_hosted".format(version_suffix(version)),
+        tool = ":scalafix" + version_suffix(version),
+        visibility = ["@dx_scala_toolchains//:__pkg__"],
+    )
+    for version in SCALAFIX_VERSIONS
+]
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

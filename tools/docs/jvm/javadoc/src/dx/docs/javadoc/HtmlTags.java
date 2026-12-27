@@ -1,6 +1,5 @@
 package dx.docs.javadoc;
 
-import com.google.common.collect.ImmutableMap;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Locale;
@@ -8,10 +7,6 @@ import java.util.Objects;
 
 /** Writes the Markdown for the HTML tags of a comment. */
 final class HtmlTags {
-  /** The Markdown mark of each emphasis tag. */
-  private static final ImmutableMap<String, String> EMPHASIS =
-      ImmutableMap.of("em", "*", "i", "*", "strong", "**", "b", "**");
-
   /** Where the Markdown goes. */
   private final MarkdownBuffer buffer;
 
@@ -57,10 +52,9 @@ final class HtmlTags {
   }
 
   private String startInline(final String name, final String source) {
-    if (EMPHASIS.containsKey(name)) {
-      return EMPHASIS.get(name);
-    }
     return switch (name) {
+      case "em", "i" -> "*";
+      case "strong", "b" -> "**";
       case "p" -> buffer.choose(MarkdownBuffer.BREAK, "");
       case "br" -> buffer.choose("  \n", "\n");
       case "code" -> buffer.choose("`", "");
@@ -69,10 +63,9 @@ final class HtmlTags {
   }
 
   private String endInline(final String name, final String raw) {
-    if (EMPHASIS.containsKey(name)) {
-      return EMPHASIS.get(name);
-    }
     return switch (name) {
+      case "em", "i" -> "*";
+      case "strong", "b" -> "**";
       case "p", "li", "br" -> "";
       case "code" -> buffer.choose("`", "");
       default -> buffer.choose(Markdown.escape("</" + raw + ">"), "");

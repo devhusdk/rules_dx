@@ -1,9 +1,10 @@
+load("@rules_dotnet//dotnet/private/rules/nuget:package_metadata.bzl", "ANY_FRAMEWORK", "parse_nuspec")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:pins_data.bzl", "ARCHIVES")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
 load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
-load("//dotnet/private:wrapper.bzl", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
+load("//dotnet/private:wrapper.bzl", "dotnet_test_main", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
 
@@ -20,6 +21,34 @@ nuget_unit_tests(
 fsc_unit_tests(
     name = "fsc_unit",
     size = "small",
+)
+
+starlark_test(
+    name = "nuspec_references",
+    checks = [
+        expect_equal(
+            what,
+            parse_nuspec("<package><metadata><id>a</id>" + references + "</metadata></package>").reference_groups,
+            expected,
+        )
+        for (what, references, expected) in [
+            ("a manifest without references limits nothing", "", {}),
+            (
+                "a flat list holds for each framework",
+                "<references><reference file=\"Core.dll\" /></references>",
+                {ANY_FRAMEWORK: ["core.dll"]},
+            ),
+            (
+                "a group holds for its framework",
+                "<references><group targetFramework=\"netstandard2.0\"><reference file=\"a.dll\" /></group><group targetFramework=\"net8.0\" /></references>",
+                {
+                    "net8.0": [],
+                    "netstandard2.0": ["a.dll"],
+                },
+            ),
+        ]
+    ],
+    mode = "unit",
 )
 
 starlark_test(
@@ -53,6 +82,42 @@ starlark_test(
                 ],
                 "treat_warnings_as_errors": False,
             },
+        ),
+        expect_equal(
+            "a runner adds its entry point",
+            dotnet_test_main(
+                "csharp_test",
+                "t",
+                "nunit",
+                {"nunit": "NUnitMain.cs"},
+            ),
+            (
+                ["NUnitMain.cs"],
+                None,
+            ),
+        ),
+        expect_equal(
+            "a test without a runner keeps its own entry point",
+            dotnet_test_main(
+                "csharp_test",
+                "t",
+                None,
+                {"nunit": "NUnitMain.cs"},
+            ),
+            ([], None),
+        ),
+        expect_equal(
+            "an unknown runner is rejected",
+            dotnet_test_main(
+                "csharp_test",
+                "t",
+                "mstest",
+                {
+                    "nunit": "NUnitMain.cs",
+                    "xunit": "XunitMain.cs",
+                },
+            ),
+            ([], "csharp_test //dotnet/tests:t runner must be \"nunit\" or \"xunit\", got \"mstest\"."),
         ),
         expect_equal(
             "friends match wrapped assemblies and keep their public key",

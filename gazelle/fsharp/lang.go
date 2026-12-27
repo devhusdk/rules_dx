@@ -37,7 +37,7 @@ func NewLanguage() language.Language {
 		DefsPackage:    "@rules_dx//fsharp:defs.bzl",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Exts:           SupportedExts,
-		TestSuffixes:   []string{"Test"},
+		TestSuffixes:   []string{"Test", "Tests"},
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Candidates:     namespaceCandidates,
@@ -45,6 +45,7 @@ func NewLanguage() language.Language {
 		IsStdLib:       IsStdLib,
 		External:       "nuget",
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName},
+		Dotnet:         true,
 		OrderSrcs: func(_ string, sources []string, contents map[string][]byte, parsed map[string]common.ParsedSource) ([]string, error) {
 			return orderSourcesByDependency(sources, contents, parsed)
 		},

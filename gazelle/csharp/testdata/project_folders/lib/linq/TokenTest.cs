@@ -2,4 +2,7 @@ using Acme.Linq;
 
 namespace Acme.Tests;
 
-class TokenTest {}
+class TokenTest
+{
+    static int Main() => 0;
+}

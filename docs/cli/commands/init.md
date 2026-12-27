@@ -137,6 +137,8 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 - For Paket, dx takes the versions in `paket.lock`. When that file is missing, run `paket install` first, or [leave out the folder](config.md#leave-out-a-folder).
 - dx names each package source other than nuget.org, without its password.
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
+- When the new C# targets are written, dx copies the assembly name, `defines`, C# version, `nullable` and `unsafe` setting of each `.csproj` to them. It takes the values for the target framework that it locks.
+- dx names what you must still do by hand, such as writing implicit usings or listing embedded files.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
 
 ### Maven, Gradle and sbt projects
@@ -335,7 +337,7 @@ With `--apply`, the events are:
 - `notice` with code `wiring` for each stderr note, and with code `init_next_step` for each next step.
 - `error` when init fails, after the changes it already made.
 
-`--apply` runs in three phases, `files`, `import` and `generate`. An `init_import` notice names each thing the import could not move, and without `--apply` each import it would run. Each has a `phase_started` and a `phase_finished` event. The events of the last phase are those of [`dx generate`](generate.md). With a `<dir>`, their paths start at that directory. `--no-generate` has no phases.
+`--apply` runs in the phases `files`, `import` and `generate`, and then `attributes` when the import found settings for the new targets. An `init_import` notice names each thing the import could not move, and without `--apply` each import it would run. Each has a `phase_started` and a `phase_finished` event. The events of the `generate` phase are those of [`dx generate`](generate.md). With a `<dir>`, their paths start at that directory. `--no-generate` has no phases.
 
 `dx init` writes no reports.
 

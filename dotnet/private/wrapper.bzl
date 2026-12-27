@@ -75,6 +75,20 @@ def dotnet_test_with_defaults(kwargs):
     """Returns dotnet_with_defaults(kwargs) with the startup hook that fails an xUnit or NUnit test without a test case."""
     return dx_setdefaults(dotnet_with_defaults(kwargs), {"startup_hook": Label("//dotnet/private/empty_test_hook:dx_empty_test_hook")})
 
+def dotnet_test_main(kind, name, runner, mains):
+    """Returns the sources that start the tests with runner, one of the keys of mains or None, and the rejection for a bad runner."""
+    if runner == None:
+        return [], None
+    if type(runner) != "string" or runner not in mains:
+        return [], "{} //{}:{} runner must be {}, got {}.".format(
+            kind,
+            native.package_name(),
+            name,
+            " or ".join(['"' + known + '"' for known in mains]),
+            repr(runner),
+        )
+    return [mains[runner]], None
+
 def dotnet_tfm_forward_kwargs(name, kwargs):
     """Returns the forwarder kwargs that check the upstream once per declared target framework."""
     frameworks = kwargs.get("target_frameworks", None)

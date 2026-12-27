@@ -1,0 +1,148 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: a package manifest can name the assemblies in lib that a project may compile against; xunit.extensibility.core 2.3 ships a .NET Framework runner next to its own, and a test that also uses xunit.runner.utility found each type twice
+diff -ruN a/dotnet/private/rules/nuget/nuget_archive.bzl b/dotnet/private/rules/nuget/nuget_archive.bzl
+--- a/dotnet/private/rules/nuget/nuget_archive.bzl	2026-12-27 04:28:42.257728065 +0000
++++ b/dotnet/private/rules/nuget/nuget_archive.bzl	2026-12-27 04:28:42.280608888 +0000
+@@ -32,6 +32,7 @@
+ )
+ load(
+     "//dotnet/private/rules/nuget:package_metadata.bzl",
++    "ANY_FRAMEWORK",
+     "parse_dotnet_tool_settings",
+     "parse_framework_list_metadata",
+     "parse_nuspec",
+@@ -579,7 +580,29 @@
+ 
+     return tools
+ 
+-def _write_package_info(ctx, groups, prefix):
++def _referenced_libs(libs, reference_groups):
++    """Keeps the assemblies in `lib` that the manifest lets a project reference.
++
++    Args:
++      libs: The assemblies of the package, by target framework.
++      reference_groups: The groups from `parse_nuspec`.
++
++    Returns:
++      The same frameworks, without the assemblies that are only for run time.
++    """
++    referenced = {}
++    for (tfm, files) in libs.items():
++        nearest = get_nearest_compatible_target_framework(tfm, reference_groups.keys())
++        names = reference_groups.get(nearest or ANY_FRAMEWORK)
++        referenced[tfm] = files if names == None else [
++            file
++            for file in files
++            if file.split("/")[-1].lower() in names
++        ]
++
++    return referenced
++
++def _write_package_info(ctx, groups, nuspec, prefix):
+     """Writes the package metadata that the hub repository loads.
+ 
+     Reading it here keeps the work lazy: a package nothing depends on is never
+@@ -591,8 +614,7 @@
+     framework_reference_groups = {}
+     tools = {}
+ 
+-    if files["nuspec"]:
+-        nuspec = parse_nuspec(ctx.read(prefix + files["nuspec"]))
++    if nuspec:
+         dependency_groups = nuspec.dependency_groups
+         framework_reference_groups = nuspec.framework_reference_groups
+ 
+@@ -735,11 +757,12 @@
+ 
+ """.format(Label("//dotnet/private/rules/nuget:nuget_archive.bzl"))
+ 
+-def _render_build_file(groups, all_files, nupkg_name):
++def _render_build_file(groups, reference_groups, all_files, nupkg_name):
+     """Renders the BUILD file that exposes each group of a package's files.
+ 
+     Args:
+       groups: The package's files, from `_group_package_files`.
++      reference_groups: The groups from `parse_nuspec`.
+       all_files: Every file in the package.
+       nupkg_name: The name of the `.nupkg` in the package.
+ 
+@@ -758,7 +781,7 @@
+             _create_ref_select(
+                 "refs_package",
+                 groups.refs,
+-                groups.libs,
++                _referenced_libs(groups.libs, reference_groups),
+                 groups.build_compat_tfms,
+                 groups.compatible_with_anything,
+             ),
+@@ -799,8 +822,16 @@
+     """
+     groups = _group_package_files(id, all_files)
+ 
+-    _write_package_info(ctx, groups, prefix)
+-    ctx.file(prefix + "BUILD.bazel", _render_build_file(groups, all_files, nupkg_name))
++    nuspec_file = groups.metadata["nuspec"]
++    nuspec = parse_nuspec(ctx.read(prefix + nuspec_file)) if nuspec_file else None
++
++    _write_package_info(ctx, groups, nuspec, prefix)
++    ctx.file(prefix + "BUILD.bazel", _render_build_file(
++        groups,
++        nuspec.reference_groups if nuspec else {},
++        all_files,
++        nupkg_name,
++    ))
+ 
+ def _auth(netrc, urls):
+     return use_netrc(netrc, urls, {
+diff -ruN a/dotnet/private/rules/nuget/package_metadata.bzl b/dotnet/private/rules/nuget/package_metadata.bzl
+--- a/dotnet/private/rules/nuget/package_metadata.bzl	2026-12-27 04:28:42.257810987 +0000
++++ b/dotnet/private/rules/nuget/package_metadata.bzl	2026-12-27 04:28:42.280209306 +0000
+@@ -22,6 +22,30 @@
+         if id and id not in ids:
+             ids.append(id)
+ 
++def _reference_groups(metadata):
++    """The assemblies in `lib` that a project may compile against, by framework.
++
++    A manifest without a <references> element does not narrow them down.
++    """
++    references = xml.child(metadata, "references")
++    groups = {}
++    for (framework, element) in [("", references)] + [
++        (xml.attr(group, "targetFramework") or "", group)
++        for group in xml.children(references, "group")
++    ]:
++        files = [
++            file.lower()
++            for file in [xml.attr(reference, "file") for reference in xml.children(element, "reference")]
++            if file
++        ]
++        tfm = nuget_framework_to_tfm(framework) if framework else ANY_FRAMEWORK
++
++        # An empty group is meaningful: it says that no assembly is referenced.
++        if tfm != None and (files or element != references):
++            groups[tfm] = groups.get(tfm, []) + files
++
++    return groups
++
+ def parse_nuspec(content):
+     """Reads the parts of a `.nuspec` manifest that rules_dotnet cares about.
+ 
+@@ -37,6 +61,9 @@
+         framework_reference_groups: The shared frameworks the package needs,
+           as framework reference names keyed by target framework. Frameworks
+           rules_dotnet does not support are dropped.
++        reference_groups: The lower cased file names of the assemblies in
++          `lib` that a project may compile against, keyed by target framework,
++          or by ANY_FRAMEWORK. Empty when the manifest does not limit them.
+     """
+     package = xml.parse(content)
+     if package == None:
+@@ -91,6 +118,7 @@
+         dependency_groups = dependency_groups,
+         framework_reference_groups = framework_reference_groups,
+         is_dotnet_tool = _DOTNET_TOOL_PACKAGE_TYPE in package_types,
++        reference_groups = _reference_groups(metadata),
+     )
+ 
+ def parse_framework_list(content):

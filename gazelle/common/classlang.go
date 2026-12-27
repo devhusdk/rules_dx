@@ -158,7 +158,8 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				return result
 			}
 			project := false
-			var references []string
+			var references []projectReference
+			var testProjects []string
 			if s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) {
 				var file string
 				var readErr error
@@ -166,10 +167,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					FailRead(rep.Fail, s.LanguageName, args.Rel, file, readErr)
 					return language.GenerateResult{}
 				}
-				name, err := dirLibraryName(args, dir)
-				files := tests.projectSources(args, kinds, name)
-				all := readParsed(args, slices.DeleteFunc(slices.Clone(files), func(name string) bool { return !isSource(name) }), parseFile)
-				project = err == nil && slices.ContainsFunc(all, func(src ParsedSource) bool { return src.Tests })
+				files, all := s.projectParsed(args, kinds, tests, parseFile)
+				project = slices.ContainsFunc(all, ParsedSource.hasTests)
+				testProjects = s.testProjects(args, kinds, tests, references)
 				switch {
 				case project:
 					args.RegularFiles = files
@@ -187,16 +187,25 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				sources := readParsed(args, r.AttrStrings("srcs"), parseFile)
 				enclosing := enclosingNamespaces(sources)
 				if r.Kind() == s.LibraryKind {
-					enclosing = slices.DeleteFunc(enclosing, func(name string) bool { return !slices.Contains(references, name) })
+					enclosing = slices.DeleteFunc(enclosing, func(name string) bool {
+						return !slices.ContainsFunc(references, func(reference projectReference) bool { return reference.name == name })
+					})
 				}
 				set = set.withOptional(enclosing...)
 				set.Qualified = qualifiedNames(args, r.AttrStrings("srcs"), s.Mask)
 				if s.Runtime != "" {
 					set.Qualified = append(set.Qualified, s.Runtime)
 				}
+				set.Projects = testProjects
+				if len(testProjects) > 0 && r.Kind() != tests.Kind {
+					r.SetAttr("testonly", true)
+				}
 				if r.Kind() == tests.Kind {
 					if project {
 						keepLibrarySettings(args, r, s.LibraryKind)
+						if ShouldSetVisibility(args) {
+							r.SetAttr("visibility", []string{"//visibility:public"})
+						}
 					}
 					set = setDotnetRunner(args, r, set, sources)
 				}

@@ -496,6 +496,37 @@ fn a_manifest_in_a_folder_is_unlocked_by_the_rules_of_the_root() {
     );
 }
 
+const CRATE: &str = "[package]\nname = \"one\"\nversion = \"0.1.0\"\n";
+
+#[test]
+fn a_cargo_manifest_in_a_folder_is_unlocked_when_its_own_workspace_needs_a_lock() {
+    let uses_crate = format!("{CRATE}[dependencies]\nserde = \"1\"\n");
+    let uses_path = format!("{CRATE}[dependencies]\nserde = {{ path = \"../serde\" }}\n");
+    assert_eq!(
+        unlocked(&[
+            (MODULE_FILE, MODULE),
+            (expand("alone/<cargo:manifest>"), &uses_crate),
+            (expand("locked/<cargo:manifest>"), &uses_crate),
+            (expand("locked/<cargo:lock>"), "version = 4\n"),
+            (expand("paths/<cargo:manifest>"), &uses_path),
+            (expand("plain/<cargo:manifest>"), CRATE),
+            (expand("vendor/<cargo:manifest>"), &uses_crate),
+            ("vendor/.cargo-checksum.json", "{}"),
+            (
+                expand("ws/<cargo:manifest>"),
+                "[workspace]\nmembers = [\"a\"]\nexclude = [\"b\"]\n"
+            ),
+            (expand("ws/a/<cargo:manifest>"), &uses_crate),
+            (expand("ws/b/<cargo:manifest>"), &uses_crate),
+        ]),
+        [
+            expand("alone/<cargo:manifest>"),
+            expand("ws/<cargo:manifest>"),
+            expand("ws/b/<cargo:manifest>"),
+        ]
+    );
+}
+
 #[test]
 fn a_folder_the_generator_does_not_visit_gets_no_first_lock() {
     let found = unlocked(&[

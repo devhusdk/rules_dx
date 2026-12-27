@@ -617,6 +617,21 @@ fn a_repository_is_named_the_way_gazelle_names_it() {
 }
 
 #[test]
+fn an_override_replaces_only_the_name_of_its_own_module() {
+    let overrides = BTreeMap::from([("example.com/lib", "renamed")]);
+    for (module, name) in [
+        ("example.com/lib", "renamed"),
+        ("example.com/lib/v2", "com_example_lib_v2"),
+    ] {
+        assert_eq!(
+            imported_repository_name(module, &overrides),
+            name,
+            "{module}"
+        );
+    }
+}
+
+#[test]
 fn a_module_is_direct_when_a_package_or_a_tool_uses_it() {
     let file = parse_mod(
         "module example.com/app\n\nrequire (\n\texample.com/a v1.0.0\n\texample.com/b v1.0.0 // indirect\n\texample.com/tool v1.0.0 // indirect\n\texample.com/tools v1.0.0 // indirect\n)\n\ntool example.com/tool/cmd/x\n",

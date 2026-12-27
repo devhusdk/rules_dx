@@ -147,13 +147,15 @@ pub fn preflight(root: &Path) -> Preflight {
     }
     result.applicable = true;
     result.findings.extend(override_conflicts(&sources));
-    result.findings.extend(toolchain_conflicts(&sources));
     match rules_dx_repo(root) {
         Ok(repo) => {
+            result.findings.extend(toolchain_conflicts(&sources, &repo));
             let findings = bazelrc_conflicts(root, &repo, &mut result.notes);
             result.findings.extend(findings);
         }
-        Err(error) => result.notes.push(format!("bazelrc not compared: {error}")),
+        Err(error) => result
+            .notes
+            .push(format!("toolchains and bazelrc not compared: {error}")),
     }
     result
 }
@@ -254,7 +256,7 @@ fn is_python_extension(call: &Call) -> bool {
     )
 }
 
-fn toolchain_conflicts(sources: &[Source<'_>]) -> Vec<Finding> {
+fn toolchain_conflicts(sources: &[Source<'_>], repo: &str) -> Vec<Finding> {
     let mut out = Vec::new();
     for source in sources {
         let extensions = source.module.calls_named("use_extension");
@@ -267,7 +269,7 @@ fn toolchain_conflicts(sources: &[Source<'_>]) -> Vec<Finding> {
                     after: "rules_dx python.toolchain (as a dependency)".to_owned(),
                     before: format!("{binding}.toolchain ({}:{})", source.file, call.line),
                     file: source.file.clone(),
-                    hint: "rules_dx uses its own Python: name its version with python.toolchain of @rules_dx//python:extensions.bzl, or keep yours with register_toolchains(\"@pythons_hub//:all\")".to_owned(),
+                    hint: format!("rules_dx uses its own Python: name its version with python.toolchain of @{repo}//python:extensions.bzl, or keep yours with register_toolchains(\"@pythons_hub//:all\")"),
                     kind: Kind::ToolchainConflict,
                     line: call.line,
                     subject: "python".to_owned(),
@@ -605,6 +607,11 @@ mod tests {
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!((found[0].subject.as_str(), found[0].line), ("python", 2));
         assert!(found[0].hint.contains("@pythons_hub//:all"));
+        let renamed = format!(
+            "{PYTHON_TOOLCHAIN}bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n"
+        );
+        let hint = &toolchain_findings(&renamed)[0].hint;
+        assert!(hint.contains("@dx//python:extensions.bzl"), "{hint}");
     }
 
     #[test]

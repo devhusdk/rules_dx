@@ -19,6 +19,7 @@ pub struct Dependency {
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Package {
+    pub has_bin: bool,
     pub name: String,
     pub reference: String,
     pub resolution: BTreeMap<String, String>,
@@ -275,6 +276,7 @@ fn package(key: &str, detail: &Value) -> Result<Package, Error> {
         .and_then(Value::as_str)
         .or_else(|| is_registry_reference(reference).then_some(reference));
     Ok(Package {
+        has_bin: detail.get("hasBin").and_then(Value::as_bool) == Some(true),
         name: name.to_owned(),
         reference: reference.to_owned(),
         resolution,
@@ -326,13 +328,14 @@ mod tests {
 
     #[test]
     fn every_document_adds_its_importers_and_packages() {
-        let text = "---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  a@1.0.0:\n    resolution: {integrity: sha512-a}\n---\nlockfileVersion: 9.0\nimporters:\n  .:\n    devDependencies:\n      '@s/b':\n        specifier: ^2.0.0\n        version: 2.0.0(a@1.0.0)\n  web: null\npackages:\n  '@s/b@2.0.0': {}\n---\n";
+        let text = "---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  a@1.0.0:\n    resolution: {integrity: sha512-a}\n---\nlockfileVersion: 9.0\nimporters:\n  .:\n    devDependencies:\n      '@s/b':\n        specifier: ^2.0.0\n        version: 2.0.0(a@1.0.0)\n  web: null\npackages:\n  '@s/b@2.0.0': {hasBin: true}\n---\n";
         let dependency = |name: &str, specifier: &str, version: &str| Dependency {
             name: name.to_owned(),
             specifier: specifier.to_owned(),
             version: version.to_owned(),
         };
         let package = |name: &str, version: &str, resolution: &[(&str, &str)]| Package {
+            has_bin: name == "@s/b",
             name: name.to_owned(),
             reference: version.to_owned(),
             resolution: resolution

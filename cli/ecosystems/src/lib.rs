@@ -115,7 +115,6 @@ struct Row {
     audit: bool,
     check: bool,
     check_backend: String,
-    graph_only: bool,
     #[serde(skip)]
     id: Option<Ecosystem>,
     lock_required: bool,
@@ -320,12 +319,6 @@ impl Ecosystem {
     pub fn check_backend(self) -> &'static str {
         self.row()
             .map_or("pinned", |row| row.check_backend.as_str())
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn graph_only(self) -> bool {
-        self.row().is_some_and(|row| row.graph_only)
     }
 
     #[must_use]

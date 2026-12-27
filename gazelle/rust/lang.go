@@ -820,7 +820,11 @@ func setCargoBinaries(args language.GenerateArgs, gen []*rule.Rule) {
 				used = stringDict(old.Attr(cargoBinariesAttr))
 			}
 		}
-		for _, name := range common.As[[]string](r.PrivateAttr(namedBinariesAttr)) {
+		use := common.As[binaryUse](r.PrivateAttr(usedBinariesAttr))
+		if use.computed {
+			maps.Copy(used, labels)
+		}
+		for _, name := range use.names {
 			if binary, ok := labels[name]; ok {
 				used[name] = binary
 			}

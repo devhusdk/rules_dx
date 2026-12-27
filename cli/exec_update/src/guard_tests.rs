@@ -148,6 +148,7 @@ fn a_lock_replaced_by_an_escaping_link_is_restored_without_touching_the_target()
 #[test]
 fn restore_all_puts_back_every_set_and_the_root_lock() {
     let sets = [
+        ("hs", Ecosystem::Cabal, "hs/cabal.project", "hs/lock.json"),
         ("maven", Ecosystem::Maven, "libs.toml", "maven.json"),
         (
             "web",
@@ -172,6 +173,9 @@ fn restore_all_puts_back_every_set_and_the_root_lock() {
     let root = scratch.path();
     let files = [
         ("MODULE.bazel.lock", "old"),
+        ("hs/app.cabal", "old"),
+        ("hs/cabal.project", "old"),
+        ("hs/lock.json", "old"),
         ("libs.toml", "old"),
         ("maven.json", "old"),
         ("web/package.json", "old"),
@@ -191,7 +195,7 @@ fn restore_all_puts_back_every_set_and_the_root_lock() {
     assert_eq!(
         guard.restore_all(root).summary().as_deref(),
         Some(
-            "libs.toml, maven.json, web/package.json, web/pnpm-lock.yaml, MODULE.bazel.lock (restored)"
+            "hs/app.cabal, hs/cabal.project, hs/lock.json, libs.toml, maven.json, web/package.json, web/pnpm-lock.yaml, MODULE.bazel.lock (restored)"
         )
     );
     for (rel, want) in files {

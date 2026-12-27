@@ -1,5 +1,5 @@
 use alloc::collections::BTreeMap;
-use dx_lockfiles::pubspec_lock::{self, Package, Source};
+use dx_lockfiles::pubspec_lock::{self, Package};
 use std::path::Path;
 use yaml_serde::Value as Yaml;
 
@@ -88,13 +88,4 @@ pub fn parse_dart_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
         push_version(&mut pkgs, normalize_lower(&package.name), package.version);
     }
     Ok(pkgs)
-}
-
-#[inline]
-pub fn lock_candidates(path: &Path) -> Result<Vec<String>, DepcheckError> {
-    Ok(locked_packages(path)?
-        .into_iter()
-        .filter(|package| matches!(package.source, Source::Git(_) | Source::Hosted(_)))
-        .map(|package| normalize_lower(&package.name))
-        .collect())
 }

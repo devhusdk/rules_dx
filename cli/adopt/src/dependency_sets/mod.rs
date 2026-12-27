@@ -22,7 +22,7 @@ pub use self::discovery::{
 };
 pub use self::file_checks::{check_backend_settings, check_files};
 pub use self::go_settings::go_settings;
-pub use self::hub_repositories::HubRepositories;
+pub use self::hub_repositories::{HubRepositories, go_repository_names};
 pub(crate) use self::hubs::has_inputs;
 pub use self::hubs::{
     cargo_fetch_repository, check_lock_ready, flutter_pub_set, flutter_pubspec, maven_resolver_set,

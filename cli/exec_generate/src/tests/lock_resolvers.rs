@@ -913,6 +913,56 @@ fn generate_seeds_the_first_lock_of_a_folder_in_that_folder() {
 }
 
 #[test]
+fn generate_seeds_the_cargo_lock_of_a_folder_in_that_folder() {
+    let mut harness = Harness::new("generate-seed-cargo-folder");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    let rel = format!("tools/{}", manifest_of(Ecosystem::Cargo));
+    harness.write_source(
+        &rel,
+        "[package]\nname = \"tools\"\nversion = \"0.1.0\"\n[dependencies]\nserde = \"1\"\n",
+    );
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let lock = format!("//tools:{}", Ecosystem::Cargo.lockfile());
+    let module = module_of(&harness);
+    assert!(
+        module
+            .cargo_hubs()
+            .expect("cargo hubs")
+            .iter()
+            .any(|hub| hub.cargo_lock == Some(lock.as_str())),
+        "{}",
+        module.source()
+    );
+    let manifest = harness.workspace.join(&rel).display().to_string();
+    assert!(
+        harness.build_argv.borrow().contains(&bazel_argv(
+            "run",
+            &[],
+            &[
+                &backend::cargo_label("rules_dx"),
+                "--",
+                "generate-lockfile",
+                "--manifest-path",
+                &manifest,
+            ]
+        )),
+        "{:?}",
+        harness.build_argv.borrow()
+    );
+    assert!(
+        dx_notes(&err).iter().any(|note| *note
+            == format!(
+                "tools/{} is still empty after cargo generate-lockfile; run dx generate --apply again",
+                Ecosystem::Cargo.lockfile()
+            )),
+        "{err}"
+    );
+}
+
+#[test]
 fn generate_writes_a_build_file_in_the_folder_whose_lock_it_wires() {
     let mut harness = Harness::new("generate-wired-folder-build");
     harness.write_source("MODULE.bazel", "module(name = \"app\")\n");

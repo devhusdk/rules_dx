@@ -27,7 +27,9 @@ pub fn execute_attributes(
     }
     let mut done = Done::default();
     for (folder, wanted) in attributes {
-        match add(root, folder, wanted) {
+        match reachable(root, folder, wanted, &mut done.notes)
+            .and_then(|wanted| add(root, folder, &wanted))
+        {
             Ok(file) => done
                 .wrote
                 .extend(file.map(|file| (file, FileWrite::Modify))),
@@ -35,6 +37,52 @@ pub fn execute_attributes(
         }
     }
     done.report(invocation, out, err)
+}
+
+fn reachable(
+    root: &Path,
+    folder: &str,
+    wanted: &[Attribute],
+    notes: &mut Vec<String>,
+) -> Result<Vec<Attribute>, String> {
+    let mut found = Vec::new();
+    for attribute in wanted {
+        let mut attribute = attribute.clone();
+        if let AttributeValue::Names(names) = &mut attribute.value {
+            let mut kept = Vec::new();
+            for name in names.drain(..) {
+                if let Some(package) = package_below(root, folder, &name)? {
+                    notes.push(format!(
+                        "{folder}/{name}: {package} makes its folder a package; export the file there and list its label in `{}` of the target in {folder}",
+                        attribute.name
+                    ));
+                } else {
+                    kept.push(name);
+                }
+            }
+            if kept.is_empty() {
+                continue;
+            }
+            *names = kept;
+        }
+        found.push(attribute);
+    }
+    Ok(found)
+}
+
+fn package_below(root: &Path, folder: &str, name: &str) -> Result<Option<String>, String> {
+    let dirs = name.match_indices('/').filter_map(|(at, _)| name.get(..at));
+    for dir in dirs {
+        let below = if folder.is_empty() {
+            dir.to_owned()
+        } else {
+            format!("{folder}/{dir}")
+        };
+        if let Some((file, _)) = build_file(root, &below)? {
+            return Ok(Some(file));
+        }
+    }
+    Ok(None)
 }
 
 fn add(root: &Path, folder: &str, wanted: &[Attribute]) -> Result<Option<String>, String> {
@@ -204,6 +252,39 @@ mod tests {
             fs::read_to_string(dir.path().join("app/BUILD")).expect("read"),
             "app_library(\n    name = \"app\",\n    out = \"App\",\n)\n\napp_test(\n    name = \"a\",\n)\n\napp_test(\n    name = \"b\",\n)\n"
         );
+    }
+
+    #[test]
+    fn a_file_of_a_package_below_is_left_to_the_person() {
+        let dir = tempdir("dx-attributes-4-");
+        write(
+            dir.path(),
+            "app/BUILD.bazel",
+            "app_library(\n    name = \"app\",\n)\n",
+        )
+        .expect("write");
+        write(dir.path(), "app/sub/BUILD.bazel", "").expect("write");
+        let files =
+            |names: &[&str]| AttributeValue::Names(names.iter().map(|&n| n.to_owned()).collect());
+        let (code, out) = run(
+            &dir,
+            vec![
+                attribute(
+                    "data",
+                    Rules::Every(kinds()),
+                    files(&["a.txt", "sub/deep/b.txt"]),
+                ),
+                attribute("resources", Rules::Every(kinds()), files(&["sub/c.txt"])),
+            ],
+        );
+        assert_eq!(code, 0);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("app/BUILD.bazel")).expect("read"),
+            "app_library(\n    name = \"app\",\n    data = [\"a.txt\"],\n)\n"
+        );
+        for file in ["app/sub/deep/b.txt", "app/sub/c.txt"] {
+            assert!(out.contains(file), "{out}");
+        }
     }
 
     #[test]

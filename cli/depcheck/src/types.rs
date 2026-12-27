@@ -3,7 +3,6 @@ use dx_ecosystems::Language;
 use dx_error::line_at;
 use std::io::Error as IoError;
 use std::path::Path;
-use std::path::PathBuf;
 use toml::de::Error as TomlError;
 
 pub type LockVersions = BTreeMap<String, Vec<String>>;
@@ -40,14 +39,6 @@ pub enum DepcheckError {
     },
     #[error("unreadable manifest: no maven coordinates")]
     NoMavenCoords,
-    #[error("unreadable sources: {}: {source}", path.display())]
-    SourcesIo {
-        path: PathBuf,
-        #[source]
-        source: IoError,
-    },
-    #[error("unreadable sources: {0}")]
-    SourcesRegex(#[source] regex::Error),
     #[error("unknown ecosystem: {0}")]
     UnknownEcosystem(String),
 }
@@ -62,13 +53,6 @@ pub struct DepInfo {
     pub raw: String,
     pub sha256: String,
     pub spec: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Usage {
-    pub build: bool,
-    pub src: bool,
-    pub test: bool,
 }
 
 #[derive(Debug)]
@@ -131,7 +115,6 @@ impl From<DepcheckError> for dx_error::DxError {
             DepcheckError::ManifestIo(ref source) | DepcheckError::LockIo(ref source) => {
                 Self::from_io(error.to_string(), source)
             }
-            DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),
             DepcheckError::ManifestToml { .. }
             | DepcheckError::Manifest(_)
             | DepcheckError::ManifestFile(_)
@@ -141,7 +124,6 @@ impl From<DepcheckError> for dx_error::DxError {
             | DepcheckError::LockFile(_)
             | DepcheckError::LockJson(_)
             | DepcheckError::LockParse(_)
-            | DepcheckError::SourcesRegex(_)
             | DepcheckError::CcEntry
             | DepcheckError::NoMavenCoords => Self::failure(error.to_string()),
         }

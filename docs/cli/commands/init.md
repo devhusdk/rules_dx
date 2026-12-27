@@ -137,8 +137,11 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 - For Paket, dx takes the versions in `paket.lock`. When that file is missing, run `paket install` first, or [leave out the folder](config.md#leave-out-a-folder).
 - dx names each package source other than nuget.org, without its password.
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
-- When the new C# targets are written, dx copies the assembly name, `defines`, C# version, `nullable` and `unsafe` setting of each `.csproj` to them. It takes the values for the target framework that it locks.
-- dx names what you must still do by hand, such as writing implicit usings or listing embedded files.
+- When the new targets are written, dx copies the assembly name, `defines` and language version of each project to them, and for C# also the `nullable` and `unsafe` setting. It takes the values for the target framework that it locks.
+- Files that a project copies beside the program go to `content_files`, and embedded files go to `resources`.
+- Implicit usings and `<Using>` items of a C# project go to a `GlobalUsings.cs` file in its folder. If you have a file with that name, dx writes `ImplicitUsings.cs`.
+- Compiler warnings fail the build, also for an imported project. Fix them, or set `warnings_as_errors = False` on the target.
+- dx names what you must still do by hand, such as listing files that come from another folder.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
 
 ### Maven, Gradle and sbt projects

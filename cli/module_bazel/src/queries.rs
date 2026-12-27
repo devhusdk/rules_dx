@@ -164,7 +164,9 @@ impl ModuleFile {
             .collect()
     }
 
-    fn strings(&self) -> Vec<&str> {
+    #[must_use]
+    #[inline]
+    pub fn strings(&self) -> Vec<&str> {
         let mut texts = Vec::new();
         for call in &self.calls {
             for value in &call.positional {

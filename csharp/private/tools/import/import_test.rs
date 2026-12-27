@@ -241,7 +241,12 @@ mod tests {
             &format!("{NET10}<Nullable>enable</Nullable><LangVersion>latest</LangVersion>"),
             "",
         );
-        let library = sdk(NET10, "");
+        let library = sdk(
+            &format!(
+                "{NET10}<LangVersion>9.0</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks><DefineConstants>FS</DefineConstants><ImplicitUsings>enable</ImplicitUsings>"
+            ),
+            "",
+        );
         let imported = import(
             &[
                 ("old/Old.csproj", &old),
@@ -269,7 +274,11 @@ mod tests {
             ]
         );
         assert_eq!(settings(&imported, "new"), ["out = New.Name"]);
-        assert_eq!(settings(&imported, "lib"), [""; 0]);
+        assert_eq!(
+            settings(&imported, "lib"),
+            ["out = Lib", "defines = FS", "langversion = 9.0"]
+        );
+        assert!(imported.extra.is_empty(), "{:?}", imported.extra);
         assert_eq!(settings(&imported, "two"), [""; 0]);
         assert!(
             left(&imported)
@@ -283,13 +292,10 @@ mod tests {
     #[test]
     fn what_a_project_asks_of_the_sdk_is_listed_once_for_all_projects() {
         let app = r#"<Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+<PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
 <ItemGroup>
 <Compile Remove="Skipped.cs" />
 <Compile Include="../shared/Shared.cs" />
-<EmbeddedResource Include="logo.png" />
-<Using Include="System.Text" />
-<None Update="data.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></None>
 </ItemGroup>
 </Project>
 "#;
@@ -301,16 +307,152 @@ mod tests {
         assert_eq!(
             left(&imported),
             [
-                "<ImplicitUsings>",
-                "<Using Include=\"System.Text\">",
                 "compiler warnings, which fail the build here",
-                "files that it copies beside the program",
-                "the embedded files logo.png",
                 "the files of <Compile Include=\"../shared/Shared.cs\">, which are in another folder",
                 "the files that <Compile Remove=\"Skipped.cs\"> leaves out",
             ]
             .map(|what| format!("a/A.csproj: {what} (1 more project has the same)"))
         );
+    }
+
+    fn app(properties: &str, items: &str) -> String {
+        sdk(
+            &format!("{NET10}<Nullable>enable</Nullable>{properties}"),
+            items,
+        )
+    }
+
+    #[test]
+    fn files_that_a_project_copies_or_embeds_go_to_its_target() {
+        let same = app(
+            "",
+            r#"<None Remove="data/*.json" /><None Include="data/*.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></None>
+<None Update="never.txt"><CopyToOutputDirectory>Never</CopyToOutputDirectory></None>
+<Content Include="page.html" CopyToOutputDirectory="PreserveNewest" />
+<None Include="renamed.txt" Link="other.txt" CopyToOutputDirectory="Always" />
+<None Include="../shared/a.txt" CopyToOutputDirectory="Always" />
+<None Include="gone.txt" CopyToOutputDirectory="Always" />
+<EmbeddedResource Include="img/logo.png;my-img/logo.png;text.da.txt" />
+<EmbeddedResource Include="named.txt" LogicalName="Named" />"#,
+        );
+        let other = app(
+            "<RootNamespace>Other</RootNamespace>",
+            r#"<EmbeddedResource Include="logo.png" />"#,
+        );
+        let mut files = vec![
+            ("a/A.csproj", same.as_str()),
+            ("b/B.fsproj", same.as_str()),
+            ("c/C.csproj", other.as_str()),
+            ("c/T.resx", "<root />"),
+            ("c/logo.png", ""),
+            ("shared/a.txt", ""),
+        ];
+        let own: Vec<String> = ["a", "b"]
+            .iter()
+            .flat_map(|dir| {
+                [
+                    "data/one.json",
+                    "data/two.json",
+                    "never.txt",
+                    "page.html",
+                    "renamed.txt",
+                    "img/logo.png",
+                    "my-img/logo.png",
+                    "text.da.txt",
+                    "named.txt",
+                ]
+                .map(|name| format!("{dir}/{name}"))
+            })
+            .collect();
+        files.extend(own.iter().map(|file| (file.as_str(), "")));
+        let imported = import(&files, &["a/A.csproj", "b/B.fsproj", "c/C.csproj"]).unwrap();
+        for (dir, name) in [("a", "A"), ("b", "B")] {
+            assert_eq!(
+                settings(&imported, dir),
+                [
+                    &format!("out = {name}"),
+                    "content_files = data/one.json data/two.json page.html",
+                    "resources = img/logo.png",
+                ]
+            );
+        }
+        assert_eq!(
+            settings(&imported, "c"),
+            ["out = C", "root_namespace = Other", "resources = T.resx"]
+        );
+        assert_eq!(
+            left(&imported),
+            [
+                "a/A.csproj: the embedded files my-img/logo.png, text.da.txt, named.txt (1 more project has the same)",
+                "a/A.csproj: the files renamed.txt, ../shared/a.txt, gone.txt, which it copies beside the program from another folder or under another name (1 more project has the same)",
+                "c/C.csproj: the embedded files logo.png",
+            ]
+        );
+    }
+
+    #[test]
+    fn usings_of_the_project_file_move_to_a_source_file() {
+        let usings = app(
+            "<ImplicitUsings>enable</ImplicitUsings>",
+            r#"<Using Include="Zed" /><Using Include="Acme.Text" Alias="Text" />
+<Using Include="System.Math" Static="true" /><Using Remove="System.Net.Http" />"#,
+        );
+        let own = app("", r#"<Using Include="Own" />"#);
+        let imported = import(
+            &[
+                ("a/A.csproj", &usings),
+                ("b/B.csproj", &own),
+                ("b/GlobalUsings.cs", "global using Other;\n"),
+                ("c/C.csproj", &own),
+                ("c/GlobalUsings.cs", "global using Own;\n"),
+                ("d/D.csproj", &app("", "")),
+            ],
+            &["a/A.csproj", "b/B.csproj", "c/C.csproj", "d/D.csproj"],
+        )
+        .unwrap();
+        let written: Vec<(&str, &str)> = imported
+            .extra
+            .iter()
+            .map(|(file, text)| (file.as_str(), text.as_str()))
+            .collect();
+        assert_eq!(
+            written,
+            [
+                (
+                    "a/GlobalUsings.cs",
+                    "global using System;\nglobal using System.Collections.Generic;\nglobal using System.IO;\nglobal using System.Linq;\nglobal using System.Threading;\nglobal using System.Threading.Tasks;\nglobal using Zed;\nglobal using static System.Math;\nglobal using Text = Acme.Text;\n"
+                ),
+                ("b/ImplicitUsings.cs", "global using Own;\n"),
+            ]
+        );
+        assert!(left(&imported).is_empty(), "{:?}", left(&imported));
+    }
+
+    #[test]
+    fn a_project_with_two_test_frameworks_runs_the_one_of_the_locked_framework() {
+        let nunit = r#"<PackageReference Include="NUnit" Version="4.0.0" />"#;
+        let old = r#"<PackageReference Include="xunit" Version="2.9.0" Condition="'$(TargetFramework)' != 'net10.0'" />"#;
+        let new = r#"<PackageReference Include="xunit.v3" Version="3.0.0" />"#;
+        for (body, runner) in [
+            (format!("{nunit}{old}"), Some("runner = nunit")),
+            (
+                format!(
+                    "{new}{}",
+                    nunit.replace("/>", "Condition=\"'$(TargetFramework)' == 'net8.0'\" />")
+                ),
+                Some("runner = xunit"),
+            ),
+            (format!("{nunit}{new}"), None),
+            (nunit.to_owned(), None),
+        ] {
+            let project = sdk(
+                "<TargetFrameworks>net8.0;net10.0</TargetFrameworks><Nullable>enable</Nullable>",
+                &body,
+            );
+            let imported = import(&[("T.csproj", &project)], &["T.csproj"]).unwrap();
+            let want: Vec<&str> = core::iter::once("out = T").chain(runner).collect();
+            assert_eq!(settings(&imported, ""), want, "{body}");
+        }
     }
 
     #[test]

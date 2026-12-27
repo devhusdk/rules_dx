@@ -9,6 +9,7 @@ csharp_test(
         "nested/DecimalTest.cs",
     ],
     defines = ["MODERN"],
+    visibility = ["//visibility:public"],
     deps = [
         "//lib",
         "@nuget//nunit",

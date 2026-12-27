@@ -40,7 +40,10 @@ impl Scratch {
         P: AsRef<OsStr>,
     {
         let mut command = Command::new(program);
-        let mut configured = command.env_clear().env("PATH", "").current_dir(&self.set);
+        let mut configured = command
+            .env_clear()
+            .env("PATH", self.root.path().join("bin"))
+            .current_dir(&self.set);
         for (dir, variables) in DIRS {
             for variable in variables {
                 configured = configured.env(variable, self.root.path().join(dir));
@@ -58,7 +61,8 @@ impl Scratch {
         if cfg!(windows)
             && let Some(root) = env::var_os("SystemRoot")
         {
-            let _kept = configured.env("SystemRoot", root);
+            let shell = Path::new(&root).join("System32").join("cmd.exe");
+            let _kept = configured.env("SystemRoot", root).env("ComSpec", shell);
         }
         command
     }

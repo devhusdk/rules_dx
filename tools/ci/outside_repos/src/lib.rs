@@ -217,6 +217,7 @@ struct Event {
     fix: Option<Fix>,
     target: Option<String>,
     status: Option<String>,
+    cases_error: Option<usize>,
     cases_failed: Option<usize>,
     #[serde(default)]
     failing_cases: Vec<FailingCase>,
@@ -249,6 +250,12 @@ impl Event {
             tool: self.tool.clone(),
             severity: self.severity.clone(),
         }
+    }
+
+    fn cases_red(&self) -> usize {
+        self.cases_failed
+            .unwrap_or(0)
+            .saturating_add(self.cases_error.unwrap_or(0))
     }
 
     fn is_problem(&self) -> bool {
@@ -1167,7 +1174,7 @@ fn other_failed_tests(
             )
     }) {
         let target = event.target.as_deref().unwrap_or("an unknown target");
-        if event.failing_cases.is_empty() || event.cases_failed != Some(event.failing_cases.len()) {
+        if event.failing_cases.is_empty() || event.cases_red() != event.failing_cases.len() {
             return Some(format!("{target} does not name every case that failed"));
         }
         for case in &event.failing_cases {

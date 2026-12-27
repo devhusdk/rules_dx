@@ -3,7 +3,7 @@ use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
 use super::paths::{Excludes, dir_label, hub_name, identifier, in_dir, root_label, root_match};
 use super::resolvers::sets_refused;
 use super::tags::{string, tag};
-use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
+use super::unlocked::{npm_folder_declares, package_json, unsupported_mix_lock};
 use super::{LockHubs, MODULE_FILE, joined};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
@@ -711,7 +711,7 @@ impl Planner<'_> {
             if wired.contains(&lock) {
                 continue;
             }
-            match declares_dependency(self.root, &in_dir(&dir, npm_manifest)) {
+            match npm_folder_declares(self.root, &dir) {
                 Ok(true) => dirs.push(dir),
                 Ok(false) => {}
                 Err(error) => self.notes.push(format!("{error}; {lock} not wired")),
@@ -740,6 +740,7 @@ impl Planner<'_> {
                     ));
                 }
             }
+            self.note_ignored_lock(&in_dir(&dir, lock_of("npm")?), &hub);
             tags.push(tag("npm_translate_lock", attributes));
             names.push(hub.clone());
             hubs.push(hub);
@@ -994,6 +995,7 @@ impl Planner<'_> {
                     ("lock", string(&dir_label(&dir, lock_of("uv")?))),
                 ],
             ));
+            self.note_ignored_lock(&in_dir(&dir, lock_of("uv")?), &hub);
             hubs.push(hub);
         }
         if tags.is_empty() {
@@ -1001,6 +1003,14 @@ impl Planner<'_> {
         }
         let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
         self.add(uv, &tags, &hub_names)
+    }
+
+    fn note_ignored_lock(&mut self, lock: &str, hub: &str) {
+        if git_ignores(self.root, Path::new(lock)) {
+            self.notes.push(format!(
+                "{lock} is git-ignored, but {MODULE_FILE} has to name it; {hub} fails in a clone or CI without that file. Commit it"
+            ));
+        }
     }
 
     fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
@@ -1086,7 +1096,7 @@ pub fn wires_npm_folder(tree: &SourceTree, dir: &str) -> Result<bool, AdoptError
             dir,
             manifest,
             &mut Excludes::new(plan.root),
-        )? && declares_dependency(plan.root, &in_dir(dir, manifest))?;
+        )? && npm_folder_declares(plan.root, dir)?;
         Ok(())
     })?);
     Ok(is_wired)

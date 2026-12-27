@@ -210,15 +210,20 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		result.Gen = append(result.Gen, pj)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if member {
+	packaged, err := common.IsPnpmPackage(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, err)
+		return language.GenerateResult{}
+	}
+	if packaged {
 		files, ok := common.WithoutQtTranslations(args, languageName, rep)
 		if !ok {
 			return language.GenerateResult{}
 		}
-		member = !hasTypeScript(files)
+		packaged = !hasTypeScript(files)
 	}
 	if len(sources) == 0 {
-		if member {
+		if packaged {
 			result = common.AddNpmPackage(result, packageKind, packageName, nil)
 		}
 		return mergeStale(args, result, nil)
@@ -297,7 +302,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 			result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 		}
 	}
-	if member {
+	if packaged {
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {

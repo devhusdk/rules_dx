@@ -1,1 +1,6 @@
-{ "compilerOptions": { "isolatedDeclarations": true, "types": ["node", "vite/client", "not-declared"] } }
+{
+	"compilerOptions": {
+		"isolatedDeclarations": true,
+		"types": ["node", "vite/client", "not-declared"]
+	}
+}

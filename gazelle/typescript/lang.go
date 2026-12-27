@@ -397,12 +397,12 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(withoutBuilt(args, r, p.Refs)))
 	}
-	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	packaged, err := common.IsPnpmPackage(args.Config, args.Rel)
 	if err != nil {
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if member {
+	if packaged {
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)

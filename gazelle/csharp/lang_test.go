@@ -159,7 +159,7 @@ csharp_binary(
 	)
 }
 
-func TestImportsIndexNonTestSources(t *testing.T) {
+func TestImportsIndexLibrarySources(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pkg/demo/Demo.cs", "namespace Acme.Demo;\n\nclass Demo {}\n")
 	fixture.Write(t, root, "pkg/demo/Helper.cs", "namespace Acme.Demo;\n\nclass Helper {}\n")
@@ -177,7 +177,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 		got = append(got, imp.Imp)
 	}
 	sort.Strings(got)
-	if want := "Acme.Demo,Acme.Demo.Demo,Acme.Demo.Helper"; strings.Join(got, ",") != want {
+	if want := "Acme.Demo,Acme.Demo.Demo,Acme.Demo.Helper,Acme.Demo.Tests,Acme.Demo.Tests.DemoTest"; strings.Join(got, ",") != want {
 		t.Errorf("imports = %v, want %s and no bare file stems", got, want)
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "demo"), nil); got != nil {

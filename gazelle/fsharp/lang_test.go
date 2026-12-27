@@ -316,13 +316,13 @@ func TestGenerateMixedNamespaces(t *testing.T) {
 	}
 }
 
-func TestImportsIndexNonTestSources(t *testing.T) {
+func TestImportsIndexLibrarySources(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(LibraryKind, "demo")
 	lib.SetAttr("srcs", []string{"Demo.fs", "Helper.fsi", "Helper.fs", "DemoTest.fs", "notes.txt"})
 	imports := lang.Imports(&config.Config{}, lib, nil)
-	if len(imports) != 2 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" {
-		t.Errorf("imports = %+v, want Demo+Helper identities", imports)
+	if len(imports) != 3 || imports[0].Lang != languageName || imports[0].Imp != "Demo" || imports[1].Imp != "Helper" || imports[2].Imp != "DemoTest" {
+		t.Errorf("imports = %+v, want Demo+Helper+DemoTest identities", imports)
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "demo"), nil); got != nil {
 		t.Errorf("other-kind imports = %+v, want nil", got)

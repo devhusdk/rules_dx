@@ -38,7 +38,7 @@ func NewLanguage() language.Language {
 		DefsPackage:    "@rules_dx//csharp:defs.bzl",
 		UnresolvedHint: unresolvedHint,
 		Exts:           SupportedExts,
-		TestSuffixes:   []string{"Test", "Tests"},
+		TestNames:      common.TestNames{Suffixes: []string{"Test", "Tests"}},
 		PackageIDs:     true,
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,

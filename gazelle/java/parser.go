@@ -27,10 +27,30 @@ func Parse(content []byte) common.ParsedSource {
 	src := common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree)}
 	if tree.Root != nil && pkg != "" {
 		names := tree.FreeNames([]string{"identifier", "type_identifier"}, []string{"package_declaration", "import_declaration", "scoped_identifier", "scoped_type_identifier"}, append([]string{"type_parameter"}, typeKinds...))
-		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(names, common.StartsLower), src.Imports)
+		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(append(names, outerClasses(tree)...), common.StartsLower), src.Imports)
 	}
 	src.TestHelper = onlyAbstract(tree)
+	src.TestCases = common.HasTestCases(tree, "superclass")
 	return src
+}
+
+func outerClasses(tree *treesitter.Tree) []string {
+	outer := make(map[string]bool)
+	declared := make(map[string]bool)
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		kind := tree.Type(n)
+		if name := tree.FirstChild(n, "identifier"); name != nil && slices.Contains(typeKinds, kind) {
+			declared[tree.Text(name)] = true
+		}
+		if kind != "scoped_type_identifier" {
+			return true
+		}
+		first, _, _ := strings.Cut(tree.Text(n), ".")
+		outer[first] = true
+		return false
+	})
+	maps.DeleteFunc(outer, func(name string, _ bool) bool { return declared[name] })
+	return slices.Sorted(maps.Keys(outer))
 }
 
 var typeKinds = []string{"class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"}

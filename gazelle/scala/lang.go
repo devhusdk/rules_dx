@@ -22,9 +22,9 @@ func TestTargetName(src string) (string, error) {
 	return common.SnakeName(strings.ReplaceAll(src, "/", "_"), SupportedExts)
 }
 
-var testSuffixes = []string{"Test", "Spec", "Suite"}
+var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Spec", "Suite"}}
 
-var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testSuffixes, Parse)
+var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testNames, Parse)
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
@@ -36,7 +36,7 @@ func NewLanguage() language.Language {
 		DefsPackage:    "scala:defs.bzl",
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
-		TestSuffixes:   testSuffixes,
+		TestNames:      testNames,
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,

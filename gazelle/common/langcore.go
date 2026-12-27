@@ -649,6 +649,7 @@ type ParsedSource struct {
 
 	Definitions []string
 	TestHelper  bool
+	TestCases   bool
 
 	PackageObject *ParsedSource
 }
@@ -687,6 +688,7 @@ type SingleDirSpec struct {
 	Mentions      func(content []byte) []string
 	Siblings      func(content []byte) map[string]string
 	Tests         *TestSpec
+	SharedTests   map[string]bool
 	Binaries      *BinarySpec
 	Parsed        map[string]ParsedSource
 	Friends       bool
@@ -760,9 +762,12 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	var headers []string
 	var tests []string
 	for _, name := range args.RegularFiles {
-		switch {
-		case spec.Tests != nil && spec.Tests.IsSource(name):
+		test := spec.Tests != nil && spec.Tests.IsSource(name)
+		if test {
 			tests = append(tests, name)
+		}
+		switch {
+		case test && !spec.SharedTests[name]:
 		case spec.IsSource(name):
 			sources = append(sources, name)
 		case spec.IsHeader != nil && spec.IsHeader(name):
@@ -794,8 +799,8 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				return false
 			case spec.Tests == nil && strings.HasSuffix(o.Kind, "_test"):
 				return false
-			case spec.Tests != nil && spec.Tests.generatedKind(o.Kind) && !tests[o.Name]:
-				return true
+			case spec.Tests != nil && spec.Tests.generatedKind(o.Kind):
+				return !tests[o.Name]
 			case spec.binaryKind(o.Kind):
 				return !binaries.named(o.Name)
 			}

@@ -19,7 +19,7 @@ type ClassLangSpec struct {
 	DefsPackage    string
 	UnresolvedHint string
 	Exts           []string
-	TestSuffixes   []string
+	TestNames      TestNames
 	ClassIDs       bool
 	PackageIDs     bool
 	Parse          func(content []byte) ParsedSource
@@ -45,12 +45,12 @@ type ClassLangSpec struct {
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
-	isTest := func(name string) bool { return IsTestSource(name, s.Exts, s.TestSuffixes) }
+	isTest := func(name string) bool { return s.TestNames.match(name, s.Exts) }
 	parse := s.Parse
 	if s.Projects != nil && s.Projects.circles != nil {
 		parse = s.Projects.circles.take
 	}
-	helpers := testHelpers{parse: parse, read: make(map[string]ParsedSource)}
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource)}
 	identity := func(name string) string { return ClassIdentity(path.Base(name), s.Exts) }
 	var parsed map[string]ParsedSource
 	if s.PackageIDs {
@@ -91,7 +91,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		ImportAttr:     "srcs",
 		IsImportSource: isSource,
 		IsTestSource:   isTest,
-		IsTestHelper:   helpers.is,
+		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
@@ -109,7 +109,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					return language.GenerateResult{}
 				}
 			}
-			helpers.start(args, isTest)
+			helpers.start(args, s.Projects)
 			parseFile := helpers.take
 			if s.Dotnet {
 				seen := make(map[string]ParsedSource)
@@ -126,20 +126,23 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				MixedPackages: mixed,
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
-				IsSource:      func(name string) bool { return isSource(name) && (!isTest(name) || helpers.in(name)) },
-				DirName:       DirTargetName,
-				Parse:         parseFile,
-				MainRule:      s.MainRule,
-				IsStdLib:      s.IsStdLib,
-				Candidates:    s.Candidates,
-				OrderSrcs:     s.OrderSrcs,
-				MakeRule:      s.MakeRule,
-				Android:       s.Android,
-				Wrap:          WrapImportSet,
-				Tests:         tests,
-				Binaries:      binaries,
-				Parsed:        parsed,
-				Friends:       s.Friends,
+				IsSource: func(name string) bool {
+					return isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
+				},
+				DirName:     DirTargetName,
+				Parse:       parseFile,
+				MainRule:    s.MainRule,
+				IsStdLib:    s.IsStdLib,
+				Candidates:  s.Candidates,
+				OrderSrcs:   s.OrderSrcs,
+				MakeRule:    s.MakeRule,
+				Android:     s.Android,
+				Wrap:        WrapImportSet,
+				Tests:       tests,
+				SharedTests: helpers.shared,
+				Binaries:    binaries,
+				Parsed:      parsed,
+				Friends:     s.Friends,
 			}
 			if !s.Dotnet {
 				return GenerateSingleDir(args, kinds, dir, rep)

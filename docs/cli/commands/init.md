@@ -159,6 +159,15 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 - dx names each repository other than Maven Central. The lock reads Maven Central. When the catalog lists a library of `androidx`, `com.android`, `com.google.android` or `com.google.firebase`, it also reads `https://maven.google.com`.
 - Projects that build plugins for Gradle or sbt, such as `buildSrc`, are not imported. Neither are the libraries of Scala.js and Scala Native projects.
 
+Some code needs a target or a dependency that you write yourself. See [how dx sets up Java, Kotlin and Scala](generate.md) and add a dependency to `deps` with `# keep`:
+
+- Java and Kotlin folders that use each other, such as `src/main/java` and `src/main/kotlin`. Write one `kotlin_library` that lists the files of both.
+- Templates that a plugin turns into code, such as Twirl. Write a target that runs the template compiler.
+- Source folders for one Scala version, such as `src/main/scala-2.13`. Keep the folder that matches your Scala version and exclude the others with `# gazelle:exclude`.
+- A test class that a test in another module or source root uses. Move it to a folder that both depend on.
+- A Scala import from a value, such as `import profile.api._`.
+- A class that two of your libraries hold. Pick one with the line that `dx generate` prints.
+
 ### Conan and vcpkg packages
 
 C and C++ packages come from the [Bazel Central Registry](https://registry.bazel.build), Bazel's public index of ready-made modules. dx looks up each package of your `conanfile.txt`, `conanfile.py` and `vcpkg.json` files there, and adds the ones it finds to `MODULE.bazel`:

@@ -14,15 +14,15 @@ import (
 type sourceCircles struct {
 	parse      func(content []byte) ParsedSource
 	candidates func(name string) []string
-	suffixes   []string
+	names      TestNames
 	read       sync.Map
 }
 
-func NewJVMSourceRoots(exts, testSuffixes []string, parse func(content []byte) ParsedSource) *ProjectFolders {
+func NewJVMSourceRoots(exts []string, tests TestNames, parse func(content []byte) ParsedSource) *ProjectFolders {
 	return &ProjectFolders{
 		Exts:    exts,
 		IsRoot:  isJVMSourceRoot,
-		circles: &sourceCircles{parse: parse, candidates: JVMCandidates, suffixes: testSuffixes},
+		circles: &sourceCircles{parse: parse, candidates: JVMCandidates, names: tests},
 	}
 }
 
@@ -87,10 +87,10 @@ func (p *ProjectFolders) circular(c *config.Config, root string) bool {
 			files = append(slices.Clip(files), entry.Name())
 		}
 	}
-	return p.circles.closes(absPath(c, root), files, p.Exts)
+	return p.circles.closes(absPath(c, root), files, p.Exts, p.sharedTests(c, root))
 }
 
-func (s *sourceCircles) closes(dir string, files, exts []string) bool {
+func (s *sourceCircles) closes(dir string, files, exts []string, shared map[string]bool) bool {
 	provided := make(map[string]map[string]bool)
 	provide := func(name, folder string) {
 		if provided[name] == nil {
@@ -104,9 +104,8 @@ func (s *sourceCircles) closes(dir string, files, exts []string) bool {
 		if err != nil {
 			continue
 		}
-		parsed := s.parse(content)
-		s.read.Store(sha256.Sum256(content), parsed)
-		if IsTestSource(file, exts, s.suffixes) && !parsed.TestHelper {
+		parsed := s.keep(content)
+		if s.names.isTest(file, exts, parsed) && !shared[file] {
 			continue
 		}
 		folder := path.Dir(file)

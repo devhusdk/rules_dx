@@ -37,7 +37,7 @@ func NewLanguage() language.Language {
 		DefsPackage:    "@rules_dx//fsharp:defs.bzl",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Exts:           SupportedExts,
-		TestSuffixes:   []string{"Test", "Tests"},
+		TestNames:      common.TestNames{Suffixes: []string{"Test", "Tests"}},
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Candidates:     namespaceCandidates,

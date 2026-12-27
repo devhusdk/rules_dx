@@ -176,6 +176,9 @@ own rules: the current namespace and the `use` aliases.
 - Classes, functions and constants that ship with PHP need no dep.
   `PHPUnit\` names need none in a `php_test` or in these test libraries.
 - A Composer package resolves through the lock. You need no directive.
+- A string that is a full class name, such as `'Nyholm\Psr7\ServerRequest'`,
+  adds the Composer package that has the class. A string that names no locked
+  package, or a class of another target, adds nothing.
 - Unqualified function and constant names are skipped. `require` and `include` are not read.
 - `php_binary` targets and `bin/` scripts stay hand-written. A hand-set
   `autoload_files` stays out of `srcs`, and its declarations are indexed.

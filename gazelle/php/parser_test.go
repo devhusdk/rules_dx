@@ -2,6 +2,7 @@ package php
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -175,6 +176,27 @@ func TestDeclaresTestCase(t *testing.T) {
 	} {
 		if got := parseFile([]byte(src)).testCase; got != want {
 			t.Errorf("parseFile(%q).testCase = %t, want %t", src, got, want)
+		}
+	}
+}
+
+func TestParseQuotedClasses(t *testing.T) {
+	for literal, want := range map[string][]string{
+		`'Acme\Http\Client'`:             {`Acme\Http\Client`},
+		`'Acme\\Http\\Client'`:           {`Acme\Http\Client`},
+		`"\\Acme\\Client"`:               {`Acme\Client`},
+		`'Acme\Client::create'`:          {`Acme\Client`},
+		`['class' => 'Acme\Client']`:     {`Acme\Client`},
+		`'Client'`:                       nil,
+		`'Acme\\'`:                       nil,
+		`'see Acme\Client'`:              nil,
+		`'C:\Acme\Client'`:               nil,
+		`"Acme\\$name"`:                  nil,
+		`'Acme\Client' . '\Other\Class'`: {`Acme\Client`, `Other\Class`},
+	} {
+		file := parseFile([]byte("<?php\n$x = " + literal + ";\n"))
+		if !slices.Equal(file.quoted, want) || len(file.imports) != 0 {
+			t.Errorf("parseFile(%s) quoted %q and imports %q, want %q and none", literal, file.quoted, file.imports, want)
 		}
 	}
 }

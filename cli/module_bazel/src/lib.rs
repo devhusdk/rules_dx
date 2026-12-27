@@ -67,6 +67,9 @@ const DX_UV_EXTENSIONS: [(&str, &str); 3] = [
     ("python/private", "grpc_uv"),
 ];
 
+const DX_PUB_TOOLS_PACKAGE: &str = "dart/private/tools";
+const DX_PUB_TOOLS_EXTENSION: &str = "tool_pub";
+
 const GAZELLE_MODULE: &str = "gazelle";
 
 const APT_MODULE: &str = "bazel_linux_packages";
@@ -184,7 +187,7 @@ pub fn is_lock_extension(module: &str, extension: &str) -> bool {
             DX_UV_EXTENSIONS
                 .into_iter()
                 .map(|(_, name)| name)
-                .chain([DX_MAVEN_EXTENSION, "maven"])
+                .chain([DX_MAVEN_EXTENSION, DX_PUB_TOOLS_EXTENSION, "maven"])
                 .map(|name| (RULES_DX, name)),
         )
         .any(|known| known == (module, extension))

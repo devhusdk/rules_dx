@@ -424,6 +424,12 @@
 		"ruby/pins.json": [
 			"archives/benchmark-ips",
 			"archives/bundler",
+			"archives/libclang_linux_arm64",
+			"archives/libclang_linux_x86_64",
+			"archives/libclang_macos_arm64",
+			"archives/libclang_macos_x86_64",
+			"archives/libclang_windows_arm64",
+			"archives/libclang_windows_x86_64",
 			"archives/rules_ruby",
 			"archives/simplecov",
 			"archives/simplecov-lcov",

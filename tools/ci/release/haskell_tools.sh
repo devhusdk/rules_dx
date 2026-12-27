@@ -10,11 +10,13 @@ asset="${out}/dx-hpc-lcov-${host}"
 bazel="$(command -v bazel)"
 suffix=
 flags=()
+replay=()
 case "${host}" in
 linux-x86_64) flags=(--platforms=//tools/platforms:linux_x86_64_musl --features=fully_static_link) ;;
 linux-arm64) flags=(--platforms=//tools/platforms:linux_arm64_musl --features=fully_static_link) ;;
 windows-*)
   flags=(--//haskell/private/toolchain:ghc_mingw=True)
+  replay=("${flags[@]}")
   bazel="$(cygpath -w "${bazel}")"
   suffix=.exe
   ;;
@@ -48,7 +50,7 @@ macos-*)
   ;;
 *) ;;
 esac
-bazel test ${flags[@]+"${flags[@]}"} //tools/testing:haskell_action_replay_test
+bazel test ${replay[@]+"${replay[@]}"} //tools/testing:haskell_action_replay_test
 bazel run //tools/testing:determinism_check -- relocated --bazel "${bazel}" --out "${RUNNER_TEMP}/determinism" ${flags[@]+"${flags[@]}"} "${target}"
 cp "${asset}" "${RUNNER_TEMP}/hpc-lcov-check${suffix}"
 "${RUNNER_TEMP}/hpc-lcov-check${suffix}" +RTS --info -RTS

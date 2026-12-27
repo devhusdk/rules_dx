@@ -44,42 +44,25 @@ extension.
 
 On Linux native gems do not see the headers, libraries, `pkg-config` and
 `pg_config` of the machine. A gem that links to a library, such as `pg` to
-`libpq`, needs that library from the build. The `@gems` hub has no setting for
-this yet, so install such a bundle with `rb_bundle_install`:
+`libpq`, needs that library from the build. Name it in `MODULE.bazel` with a
+`native_gem` tag next to the `lock` tag:
 
 ```python
-load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
-load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install")
-
-cc_static_library(
-    name = "greeting",
-    deps = [":greeting_cc"],
-)
-
-rb_bundle_install(
-    name = "gems",
-    data = [
-        "greeting.h",
-        ":greeting",
-    ],
-    env = {
-        "GREETING_H": "$PWD/$(execpath greeting.h)",
-        "GREETING_LIB": "$PWD/$(execpath :greeting)",
-        "BUNDLE_BUILD__MY_GEM": "\"--with-greeting-include=${GREETING_H%/*} --with-greeting-lib=${GREETING_LIB%/*}\"",
-    },
-    gemfile = "Gemfile",
-    gemfile_lock = "Gemfile.lock",
-    gems = [":my_gem"],
+ruby.native_gem(
+    gem = "pg",
+    hub = "gems",
+    libs = {"pq": "//third_party/pq"},
 )
 ```
 
-In a repository without C or C++ files, also set `native_extensions = True`.
+| Attribute | What it is |
+| --- | --- |
+| `hub` | the `name` of the `lock` tag |
+| `gem` | the gem that has a native extension |
+| `libs` | the `cc_library` or `cmake_library` per name the gem links with: `pq` for `-lpq`. The gem also gets the headers, and the libraries these depend on |
+| `options` | more options for the `extconf.rb` of the gem, such as `--with-cppflags=-DNAME`. The gem's own documentation names them |
 
-`BUNDLE_BUILD__MY_GEM` holds the options for the `extconf.rb` of `my_gem`. The
-gem's own documentation names them.
-
-On Windows the values of `env` go into a batch file, so write them in its
-syntax, for example `%CD%` for `$PWD`.
+Set `libs`, `options` or both. A library must have a static archive.
 
 Native gems compile for the platform of the Ruby that installs them. A build
 for another platform fails and names those gems, so build on that platform.

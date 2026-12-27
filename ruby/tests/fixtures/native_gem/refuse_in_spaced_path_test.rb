@@ -30,6 +30,7 @@ class RefuseInSpacedPathTest < Minitest::Test
       "{binstubs_cmd}" => ":",
       "{env}" => %(export BUNDLE_DEPLOYMENT=1 BUNDLE_IGNORE_CONFIG=1 BUNDLE_GEMFILE="$PWD/Gemfile" BUNDLE_CACHE_PATH="$PWD/cache"),
       "{extra_args}" => "",
+      "{preload}" => "",
       "{relative_dir}" => "",
       "{ruby_path}" => RbConfig.ruby
     }

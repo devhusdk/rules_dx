@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//typescript:defs.bzl", "typescript_config")
 load(":checks_tests.bzl", "typescript_checks_tests")
 
@@ -13,6 +13,11 @@ typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "tsconfig_json",
+    srcs = ["tsconfig.json"],
 )
 
 starlark_library(

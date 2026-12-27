@@ -127,6 +127,11 @@ real_source_target(
     ],
 )
 
+real_source_target(
+    name = "listed_script",
+    javascript_srcs = ["testdata/web_files/listed/app.js"],
+)
+
 second_run_test(
     name = "second_run_test",
     testdata = ":generation_testdata",

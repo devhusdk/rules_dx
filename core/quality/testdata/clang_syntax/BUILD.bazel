@@ -6,6 +6,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//core/quality/testdata:consumer_forward.bzl", "consumer_cc_forward")
 
 package(
@@ -352,6 +353,37 @@ dx_cc_library(
     srcs = ["tidy_crt.c"],
     aspect_hints = [":tidy_config"],
     target_compatible_with = ["@platforms//os:windows"],
+)
+
+dx_cc_library(
+    name = "includes",
+    srcs = ["includes.cc"],
+    hdrs = ["includes.h"],
+    additional_compiler_inputs = ["tripled.inc"],
+    aspect_hints = [":tidy_config"],
+    textual_hdrs = ["doubled.inl"],
+)
+
+dx_cc_library(
+    name = "only_textual_hdrs",
+    aspect_hints = [":tidy_config"],
+    textual_hdrs = ["dep.h"],
+)
+
+dx_cc_library(
+    name = "textual_dirty",
+    tags = ["manual"],
+    textual_hdrs = ["textual_dirty.inl"],
+)
+
+check_target_result_test(
+    name = "textual_dirty_typos_test",
+    config = "default",
+    contains = [
+        "textual_dirty.inl",
+        "` should be `the`",
+    ],
+    target = ":textual_dirty.lint",
 )
 
 starlark_library(

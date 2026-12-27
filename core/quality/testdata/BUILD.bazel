@@ -956,6 +956,13 @@ python_library(
 )
 
 python_library(
+    name = "fixture_real_python_stub_dirty",
+    srcs = ["real_clean.py"],
+    pyi_srcs = ["stub_dirty.pyi"],
+    tags = ["manual"],
+)
+
+python_library(
     name = "fixture_real_python_hinted",
     srcs = ["real_clean.py"],
     aspect_hints = [":ruff_cfg"],

@@ -344,9 +344,19 @@ fn a_record_that_is_not_json_is_a_query_error() {
 }
 
 fn holding(name: &str, class: &str, srcs: &[&str], tags: &[&str]) -> serde_json::Value {
+    holding_in("srcs", name, class, srcs, tags)
+}
+
+fn holding_in(
+    attribute: &str,
+    name: &str,
+    class: &str,
+    files: &[&str],
+    tags: &[&str],
+) -> serde_json::Value {
     let mut rule = record(name, class, class);
     rule["rule"]["attribute"] = serde_json::json!([
-        {"name": "srcs", "type": "LABEL_LIST", "stringListValue": srcs},
+        {"name": attribute, "type": "LABEL_LIST", "stringListValue": files},
         {"name": "tags", "type": "STRING_LIST", "stringListValue": tags},
     ]);
     rule
@@ -788,12 +798,15 @@ fn a_program_source_that_no_target_lists_is_unplaced() {
         ("lib/data.py", false),
         ("lib/fixture.rb", true),
         ("lib/generated.lua", true),
+        ("lib/included.inc", false),
         ("lib/listed.go", true),
         ("lib/notes.txt", false),
         ("lib/opted_out.swift", false),
         ("lib/packed.rs", true),
         ("lib/partly.php", true),
         ("lib/stack.template", false),
+        ("lib/stub.pyi", false),
+        ("lib/textual.inl", false),
         ("other/far.zig", false),
     ];
     for (path, _) in rows {
@@ -810,6 +823,24 @@ fn a_program_source_that_no_target_lists_is_unplaced() {
     let query = answer(&[
         holding("//lib:cc", "cc_library", &["//lib:bundle"], &[]),
         holding("//lib:bundle", "filegroup", &["//lib:bundled.cc"], &[]),
+        holding_in(
+            "additional_compiler_inputs",
+            "//lib:compiler_inputs",
+            "cc_binary",
+            &["//lib:included"],
+            &[],
+        ),
+        holding("//lib:included", "filegroup", &["//lib:included.inc"], &[]),
+        holding_in("pyi_srcs", "//lib:py", "py_library", &["//lib:stubs"], &[]),
+        holding("//lib:stubs", "filegroup", &["//lib:stub.pyi"], &[]),
+        holding_in(
+            "textual_hdrs",
+            "//lib:textual_cc",
+            "cc_library",
+            &["//lib:textual"],
+            &[],
+        ),
+        holding("//lib:textual", "filegroup", &["//lib:textual.inl"], &[]),
         holding(
             "//lib:manual",
             "java_library",

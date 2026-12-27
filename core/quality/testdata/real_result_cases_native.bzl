@@ -125,6 +125,8 @@ NATIVE_CASES = [
     _cc_case("clang_syntax", "typecheck", "parse_headers_dirty", "parse_headers_dirty", ["dirty_header.h", "undeclared identifier 'undeclared_name'"], []) | _NOT_WINDOWS,
     _cc_case("clang_syntax", "typecheck", "cpp_dirty", "dirty_cpp", ["dirty.cc", "undeclared identifier 'undeclared_name'"], [], cls = "cpp"),
     _cc_case("clang_tidy", "lint", "cpp_dirty", "tidy_dirty_cpp", ["tidy_dirty.cc", "readability-else-after-return"], [], "cc_tidy", cls = "cpp"),
+    _cc_case("clang_syntax", "typecheck", "included", "includes", ["includes.cc"], ["unknown type name", "Fatal error"], cls = "cpp"),
+    _cc_case("clang_format", "format", "textual_dirty", "textual_dirty", ["textual_dirty.inl", "file is not formatted"], [], cls = "cpp"),
     _gcc_case("clang_syntax", "typecheck", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["undeclared_name", "Fatal error"]),
     _gcc_case("clang_syntax", "typecheck", "dirty", "dirty", [], []) | {
         "diagnostics": [{"path": "core/quality/testdata/clang_syntax/dirty.c", "start_byte": 98, "tool": "clang_syntax"}],

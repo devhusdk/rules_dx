@@ -27,16 +27,19 @@ const PASSING_CLASSES: [&str; 2] = [ALIAS, FILEGROUP];
 
 const NEVER_PLACING_CLASSES: [&str; 4] = [ALIAS, "dart_config", "dx_tool_config", "genrule"];
 
-const HOLDING_ATTRIBUTES: [&str; 10] = [
+const HOLDING_ATTRIBUTES: [&str; 13] = [
+    "additional_compiler_inputs",
     "crate_root",
     "hdrs",
     "html",
     "main",
     "moc_hdrs",
+    "pyi_srcs",
     "refs",
     "sig",
     "src",
     "srcs",
+    "textual_hdrs",
     "values",
 ];
 

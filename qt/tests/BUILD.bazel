@@ -436,6 +436,21 @@ qt_cc_library(
 )
 
 qt_cc_library(
+    name = "included",
+    srcs = ["fixtures/widgets/selected.cc"],
+    tags = ["manual"],
+    textual_hdrs = ["fixtures/widgets/ticker.h"],
+    deps = [":selected"],
+)
+
+qt_cc_binary(
+    name = "included_app",
+    srcs = ["fixtures/widgets/app.cc"],
+    additional_compiler_inputs = ["fixtures/widgets/ticker.h"],
+    tags = ["manual"],
+)
+
+qt_cc_library(
     name = "form",
     forms = ["fixtures/widgets/dialog.ui"],
     tags = ["manual"],

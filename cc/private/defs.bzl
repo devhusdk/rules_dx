@@ -39,6 +39,14 @@ def _validate_cc_language(ctx):
 
 _CC = dx_language_spec(what = "cc_*", quality_specs = CC_SOURCE_SPECS, allow_files = True, validate = _validate_cc_language, wasm = True)
 
+_COMPILER_INPUTS = {"additional_compiler_inputs": attr.label_list(
+    doc = "Files the compile actions read, such as a file that a source includes.",
+    allow_files = True,
+)}
+
+def _compiler_inputs(kwargs):
+    return {"additional_compiler_inputs": kwargs.get("additional_compiler_inputs")}
+
 def _exported_upstream(_ctx, upstream):
     return [CcSharedLibraryHintInfo(exports = [upstream.label])]
 
@@ -48,13 +56,17 @@ _cc_library_forward = dx_library_forward_rule(
         provides = _DX_CC_LIBRARY_PROVIDES,
         required_providers = [(CcInfo, "CcInfo")],
         upstream_providers = [[CcInfo]],
-        extra_attrs = CC_DOCS_ATTRS | {
+        extra_attrs = CC_DOCS_ATTRS | _COMPILER_INPUTS | {
             "hdrs": attr.label_list(
                 doc = "Header files exported to dependent targets.",
                 allow_files = True,
             ),
+            "textual_hdrs": attr.label_list(
+                doc = "Files that other sources include as text and that do not compile by themselves.",
+                allow_files = True,
+            ),
         },
-        extra_quality_attrs = ["hdrs"],
+        extra_quality_attrs = ["additional_compiler_inputs", "hdrs", "textual_hdrs"],
         extra_providers = _exported_upstream,
     ),
 )
@@ -75,7 +87,8 @@ _cc_binary_forward = dx_executable_forward_rule(
     dx_forward_spec(
         upstream_providers = [[CcInfo]],
         quiet_providers = [CcInfo],
-        extra_attrs = WASM_COVERAGE_ATTRS,
+        extra_attrs = WASM_COVERAGE_ATTRS | _COMPILER_INPUTS,
+        extra_quality_attrs = ["additional_compiler_inputs"],
         upstream_cfg = wasm_coverage_transition,
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
@@ -169,9 +182,10 @@ _cc_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         upstream_providers = [[CcInfo]],
-        extra_attrs = CC_TEST_COVERAGE_ATTRS | {
+        extra_attrs = CC_TEST_COVERAGE_ATTRS | _COMPILER_INPUTS | {
             "_coverage_probe": attr.label(default = "//cc/private:coverage_probe", cfg = _cc_coverage_transition),
         },
+        extra_quality_attrs = ["additional_compiler_inputs"],
         quiet_providers = [CcInfo],
         upstream_cfg = _cc_coverage_transition,
         coverage_providers = _cc_test_coverage,
@@ -183,6 +197,8 @@ _cc_forward_test = dx_executable_forward_rule(
 
 _cc_wasi_forward_test = dx_wasi_test_rule(
     _CC,
+    extra_attrs = _COMPILER_INPUTS,
+    extra_quality_attrs = ["additional_compiler_inputs"],
     upstream_providers = [[CcInfo]],
     quiet_providers = [CcInfo],
 )
@@ -301,12 +317,15 @@ def _cc_warnings_as_errors(kwargs):
     rest["conlyopts"] = _STRICT_C_WARNINGS + (rest.get("conlyopts") or [])
     return dx_append_flags(rest, "features", flag)
 
-def declare_cc_library(name, srcs = None, hdrs = None, visibility = None, checks = None, outputs = None, **kwargs):
+def declare_cc_library(name, srcs = None, hdrs = None, textual_hdrs = None, visibility = None, checks = None, outputs = None, **kwargs):
     """Declares a cc_library, with check targets when checks maps each kind to its check rule."""
     kwargs = _cc_warnings_as_errors(kwargs)
     effective_srcs = srcs if srcs != None else []
-    effective_hdrs = hdrs if hdrs != None else []
-    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, checks = checks, outputs = outputs, **kwargs)
+    headers = {
+        "hdrs": hdrs if hdrs != None else [],
+        "textual_hdrs": textual_hdrs if textual_hdrs != None else [],
+    }
+    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, upstream_kwargs = kwargs | headers, extra_forward_kwargs = headers | _compiler_inputs(kwargs), checks = checks, outputs = outputs, **kwargs)
 
 def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_library."""
@@ -346,7 +365,7 @@ def declare_cc_binary(name, srcs = None, visibility = None, checks = None, **kwa
     kwargs = _cc_warnings_as_errors(kwargs)
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
-    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS, linkopts = build_id + linkopts, checks = checks, **kwargs)
+    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS | _compiler_inputs(kwargs), linkopts = build_id + linkopts, checks = checks, **kwargs)
 
 def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_binary."""
@@ -359,7 +378,7 @@ def declare_cc_test(name, srcs = None, visibility = None, checks = None, **kwarg
     kwargs["env"] = {"GTEST_FAIL_IF_NO_TEST_LINKED": "1"} | (kwargs.get("env") or {})
     if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
         kwargs.setdefault("linkstatic", True)
-        dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, checks = checks, **kwargs)
+        dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _compiler_inputs(kwargs), checks = checks, **kwargs)
         return
     gcc_env = select({
         Label("@rules_cc//cc/compiler:gcc"): {"ASAN_OPTIONS": "verify_asan_link_order=0"},
@@ -368,7 +387,7 @@ def declare_cc_test(name, srcs = None, visibility = None, checks = None, **kwarg
     kwargs["env"] = gcc_env | kwargs["env"]
     if "linkstatic" not in kwargs:
         kwargs["linkstatic"] = on_windows(True, False)
-    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, checks = checks, **kwargs)
+    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _compiler_inputs(kwargs), checks = checks, **kwargs)
 
 def cc_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_test."""

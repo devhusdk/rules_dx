@@ -3527,6 +3527,10 @@ luarocks = use_extension("//lua:extensions.bzl", "luarocks", dev_dependency = Tr
 luarocks.lock(
     name = "rocks_lua.tests.luarocks",
     lock = "//lua/tests/luarocks:luarocks.lock.json",
+    patches = [
+        "//patches:lua-term/msvc_headers.patch",
+        "//patches:luasystem/msvc_headers.patch",
+    ],
 )
 use_repo(luarocks, "rocks_lua.tests.luarocks")
 

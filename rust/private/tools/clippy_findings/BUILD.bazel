@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 rust_binary(
     name = "clippy_findings",
     srcs = ["src/main.rs"],

@@ -8,8 +8,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":driver.bzl", "elixir_driver")
 load(":mix_format.bzl", "mix_format")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(["elixir_driver.exs"])
 
 elixir_driver(

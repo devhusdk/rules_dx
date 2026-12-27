@@ -396,7 +396,7 @@ func ShouldSetVisibility(args language.GenerateArgs) bool {
 			return false
 		}
 	}
-	return true
+	return args.Config == nil || !repoDefaultVisibility(args.Config)
 }
 
 func (l *SingleLang) Fail(pkg PackageRef, format string, args ...any) {

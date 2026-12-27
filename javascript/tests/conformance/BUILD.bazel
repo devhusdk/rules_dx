@@ -3,10 +3,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_library(
     name = "conformance",

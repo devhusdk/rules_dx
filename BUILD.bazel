@@ -8,8 +8,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude core/quality/tests/fixtures/consumer_policy
 # gazelle:exclude core/quality/testdata
 
-package(default_visibility = ["//:__subpackages__"])
-
 javascript_library(
     name = "package_json",
     srcs = ["package.json"],

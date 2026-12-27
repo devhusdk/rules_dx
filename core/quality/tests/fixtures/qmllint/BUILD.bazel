@@ -1,9 +1,6 @@
 load("//core:defs.bzl", "starlark_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files([
     "Sample.qml",

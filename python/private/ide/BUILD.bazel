@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/ide:ide_tool.bzl", "ide_python_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 ide_python_tool(name = "python_tool")
 
 module_srcs(name = "module_srcs")

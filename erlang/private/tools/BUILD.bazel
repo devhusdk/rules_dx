@@ -7,8 +7,6 @@ load("//erlang/private:kwargs.bzl", "PLATFORM_SUPPORT")
 load("//erlang/private/toolchain:pins.bzl", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 alias(
     name = "elvis",
     actual = "@dx_elvis//:elvis",

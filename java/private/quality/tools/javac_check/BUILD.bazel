@@ -3,8 +3,6 @@ load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLA
 load("//java:defs.bzl", "java_binary", "java_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 java_library(
     name = "javac_check_lib",
     srcs = [

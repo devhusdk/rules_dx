@@ -21,8 +21,6 @@ load(":signing.bzl", "signed_release")
 load(":signing_tests.bzl", "signing_unit_tests")
 load(":tool_notices.bzl", "tool_notices")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "consumer/consumer.BUILD.bazel",
     "consumer/lib.rs",

@@ -2,10 +2,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 typescript_library(
     name = "greet",

@@ -3,10 +3,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 zig_library(
     name = "conformance",

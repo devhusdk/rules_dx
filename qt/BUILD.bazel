@@ -5,8 +5,6 @@ load("//qt/private:platform.bzl", "QT_MSVC_PLATFORM_FLAGS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "README.md",
     "pins.json",

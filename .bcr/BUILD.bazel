@@ -2,8 +2,6 @@
 
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "yaml_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 filegroup(
     name = "templates",
     srcs = [

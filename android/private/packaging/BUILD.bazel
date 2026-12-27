@@ -3,8 +3,6 @@ load("@rules_java//java:java_binary.bzl", "java_binary")
 load("@rules_java//java:java_import.bzl", "java_import")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 java_import(
     name = "bundletool_jar",
     jars = ["@dx_android_sdk//:bundletool_jar"],

@@ -25,8 +25,6 @@ load(":wheel_platform_tests.bzl", "wheel_platform_tests")
 
 # gazelle:dx_ignore_import python rpds
 
-package(default_visibility = ["//:__subpackages__"])
-
 dep_group_tests(
     name = "dep_group_unknown_test",
     target = "@dx_pypi_sdist//dep_group:_unknown_group",

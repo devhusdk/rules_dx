@@ -2,10 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "jupyter_library")
 load("//tools/testing/conformance:defs.bzl", "dx_family_lint_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 jupyter_library(
     name = "conformance",

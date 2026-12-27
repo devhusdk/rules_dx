@@ -1,8 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
 
-package(default_visibility = ["//:__subpackages__"])
-
 powershell_library(
     name = "solo",
     testonly = True,

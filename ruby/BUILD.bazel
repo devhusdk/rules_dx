@@ -1,8 +1,6 @@
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 toolchain_type(
     name = "toolchain_type",
     visibility = ["//visibility:public"],

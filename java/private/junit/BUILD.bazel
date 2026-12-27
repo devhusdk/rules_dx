@@ -3,7 +3,6 @@ load("@rules_dx//java:defs.bzl", "java_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve_regexp java ^org[.]junit[.]platform[.] :platform
-package(default_visibility = ["//:__subpackages__"])
 
 java_library(
     name = "platform",

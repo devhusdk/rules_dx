@@ -3,8 +3,6 @@ load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(["powershell.lock.json"])
 
 module_srcs(name = "module_srcs")

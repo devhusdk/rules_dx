@@ -2,10 +2,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:defs.bzl", "starlark_library")
 load("//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 zig_library(
     name = "area",

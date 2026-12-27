@@ -2,10 +2,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//typescript:defs.bzl", "typescript_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 js_library(
     name = "shared_sources",

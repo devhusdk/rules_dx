@@ -5,10 +5,7 @@ load("@rules_dx//rust/tests:defs_tests.bzl", "rust_wasi_binary_tests")
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
 load(":acquisition.bzl", "consumer_wasi_acquisition_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cargo_build_script(
     name = "consumer_wasi_build_script",

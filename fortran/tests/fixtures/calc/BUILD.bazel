@@ -4,8 +4,6 @@ load("@rules_dx//fortran:defs.bzl", "fortran_library", "fortran_test")
 load("@rules_dx//tools/coverage/kcov:kcov_tests.bzl", "dx_kcov_env_test")
 load("//core:platform_key.bzl", "platform_constraints")
 
-package(default_visibility = ["//:__subpackages__"])
-
 fortran_library(
     name = "calc",
     srcs = ["calc.f90"],

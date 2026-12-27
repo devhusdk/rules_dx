@@ -6,10 +6,7 @@ load("@rules_dx//rust:defs.bzl", "rust_test")
 load("@rules_dx//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//fsharp:defs.bzl", "fsharp_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 fsc_logs(
     name = "unused_logs",

@@ -5,8 +5,6 @@ load("@dx_npm_tools//javascript/private/quality:typescript/package_json.bzl", ty
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 typescript_bin.tsc_binary(
     name = "tsc",
     visibility = ["//visibility:public"],

@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":sorbet.bzl", "sorbet_tool")
 
-package(default_visibility = ["//:__subpackages__"])
-
 sorbet_tool(
     name = "sorbet",
     binary = "@dx_sorbet//:binary",

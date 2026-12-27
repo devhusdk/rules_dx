@@ -3,8 +3,6 @@ load("//tools/ide:ide_tool.bzl", "ide_node_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":npm_packages.bzl", "npm_packages")
 
-package(default_visibility = ["//:__subpackages__"])
-
 ide_node_tool(name = "node_tool")
 
 npm_packages(

@@ -4,8 +4,6 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
-package(default_visibility = ["//:__subpackages__"])
-
 rust_library(
     name = "dx_subcommand",
     srcs = ["src/lib.rs"],

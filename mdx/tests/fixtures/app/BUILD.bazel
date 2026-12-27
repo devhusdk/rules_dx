@@ -3,10 +3,7 @@ load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//mdx:defs.bzl", "mdx_build", "mdx_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _DEPS = [
     "//:node_modules/clsx",

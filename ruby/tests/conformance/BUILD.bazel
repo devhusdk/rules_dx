@@ -4,10 +4,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
 load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 ruby_library(
     name = "conformance",

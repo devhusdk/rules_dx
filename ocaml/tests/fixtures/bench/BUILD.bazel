@@ -7,10 +7,7 @@ load("//ocaml/private:defs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_native_launcher_test")
 load("//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 ocaml_bench(
     name = "sum_bench",

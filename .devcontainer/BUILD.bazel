@@ -3,8 +3,6 @@ load("//core:defs.bzl", "json_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 rust_test(
     name = "devcontainer_parity_test",
     srcs = ["devcontainer_parity_test.rs"],

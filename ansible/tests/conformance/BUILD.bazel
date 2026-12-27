@@ -4,10 +4,7 @@ load("//core:defs.bzl", "json_library")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 ansible_library(
     name = "conformance",

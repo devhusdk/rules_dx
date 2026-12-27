@@ -484,6 +484,8 @@ Gazelle does not find these. Add the dependency to `deps` yourself and mark it w
 
 When you delete every source of a generated rule, Gazelle removes the rule. A rule you changed stays: one with a comment, or with an attribute or value Gazelle would not write.
 
+A new library is public. When the package's `package()` or the `repo()` in your root `REPO.bazel` sets `default_visibility`, Gazelle writes no `visibility` on it, so your default applies. Schema bindings, npm packages and the targets of `package.json` and `tsconfig.json` are always public. Gazelle never changes a `package()` or `repo()` call.
+
 Gazelle sets these attributes only when the rule lacks them. Set one yourself to keep your value. Gazelle never removes them. A rule marked `# keep` owns the sources in its `srcs`; Gazelle generates no rule for them. A `genrule`, a `filegroup` or `exports_files` does not own the files it lists, so they get a target too.
 
 When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds only the dependencies it lacks. Gazelle reads a constant only when the same BUILD file assigns it once. For any other constant or call it adds nothing and prints the dependencies to check.

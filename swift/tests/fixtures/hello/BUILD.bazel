@@ -6,10 +6,7 @@ load("//swift/private/lock:package.bzl", "swift_package_library")
 load("//swift/tests:apple_compiler_tests.bzl", "swift_apple_compiler_tests")
 load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_package_language_test", "swift_package_linkopts_test", "swift_package_release_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _LINUX = ["@platforms//os:linux"]
 

@@ -4,10 +4,7 @@ load("//javascript:defs.bzl", "javascript_library")
 load("//svelte:defs.bzl", "svelte_library", "svelte_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_library(
     name = "helper_lib",

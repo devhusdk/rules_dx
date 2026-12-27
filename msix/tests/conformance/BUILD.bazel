@@ -3,10 +3,7 @@ load("//cc:defs.bzl", "cc_binary")
 load("//msix:defs.bzl", "msix_package")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_binary(
     name = "hello",

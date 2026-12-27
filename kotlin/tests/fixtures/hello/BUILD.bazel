@@ -8,10 +8,7 @@ load("@rules_java//java:defs.bzl", "java_plugin")
 load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
 load(":toolchain_tests.bzl", "kotlin_binary_coverage_runner_test", "kotlin_compile_locale_test", "kotlin_jvm_level_tests", "kotlin_report_unused_deps_off_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 kotlin_library(
     name = "hello_lib",

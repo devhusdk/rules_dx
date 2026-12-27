@@ -3,8 +3,6 @@ load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//julia/private:defs.bzl", "julia_library", "julia_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "main.jl",
 ])

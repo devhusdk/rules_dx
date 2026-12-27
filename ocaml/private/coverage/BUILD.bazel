@@ -6,8 +6,6 @@ load("//ocaml/private:dune.bzl", "dx_dune_build")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bytecode.bzl", "bisect_bytecode_tool")
 
-package(default_visibility = ["//:__subpackages__"])
-
 dx_dune_build(
     name = "bisect_report",
     srcs = ["@dx_ocaml_tools_duniverse//:srcs"],

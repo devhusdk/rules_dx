@@ -1,7 +1,5 @@
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "xml_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 xml_library(
     name = "xml_files",
     srcs = ["pom.xml"],

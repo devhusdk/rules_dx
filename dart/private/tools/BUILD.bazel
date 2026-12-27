@@ -5,8 +5,6 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":dart_tool.bzl", "dart_tool")
 
-package(default_visibility = ["//:__subpackages__"])
-
 dart_tool(
     name = "dart",
     target_compatible_with = DART_COMPATIBLE_WITH,

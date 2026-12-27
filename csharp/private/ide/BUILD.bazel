@@ -4,8 +4,6 @@ load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/ide:ide_tool.bzl", "ide_dotnet_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 ide_dotnet_tool(name = "dotnet_tool")
 
 ide_acquisition_test(

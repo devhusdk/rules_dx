@@ -2,8 +2,6 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_binary")
 
-package(default_visibility = ["//:__subpackages__"])
-
 java_binary(
     name = "probe",
     srcs = ["Probe.java"],

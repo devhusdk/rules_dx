@@ -3,8 +3,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":sdk_api.bzl", "SDK_HOST_COMPATIBLE_WITH", "android_sdk_api")
 
-package(default_visibility = ["//:__subpackages__"])
-
 android_system(
     name = "sdk_system",
     bootclasspath = [

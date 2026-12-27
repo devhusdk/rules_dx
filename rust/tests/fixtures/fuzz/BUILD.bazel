@@ -5,10 +5,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//rust/tests:fuzz_crt_tests.bzl", "fuzz_crt_tests")
 load("//rust/tests:fuzz_link_tests.bzl", "fuzz_link_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_fuzz_test(
     name = "parse_fuzz",

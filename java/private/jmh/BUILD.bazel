@@ -4,7 +4,6 @@ load("@rules_java//java:defs.bzl", "java_binary", "java_plugin")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve_regexp java ^org[.]openjdk[.]jmh[.] @dx_jmh_core//jar
-package(default_visibility = ["//:__subpackages__"])
 
 java_library(
     name = "runner",

@@ -2,8 +2,6 @@ load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(["tsc_gate.mjs"])
 
 filegroup(

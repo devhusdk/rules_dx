@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/ide:ide_tool.bzl", "ide_rust_analyzer_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(["BUILD.bazel"])
 
 alias(

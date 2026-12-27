@@ -3,10 +3,7 @@ load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//dart:defs.bzl", "dart_bench")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 dart_bench(
     name = "sum_bench",

@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 rust_library(
     name = "haskell_cabal_paths_lib",
     srcs = ["src/lib.rs"],

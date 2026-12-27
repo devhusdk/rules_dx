@@ -147,7 +147,7 @@
 	"quality": {
 		"bzl": "perl/private/quality:perl.bzl",
 		"defaults": {
-			"format": [],
+			"format": ["perltidy"],
 			"lint": ["perlcritic", "typos"],
 			"typecheck": []
 		},

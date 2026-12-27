@@ -2,8 +2,8 @@
 use strict;
 use warnings FATAL => 'all';
 
-use Carp    qw(croak);
-use English qw(-no_match_vars);
+use Carp     qw(croak);
+use English  qw(-no_match_vars);
 use JSON::PP ();
 
 our $VERSION = '1.0.0';
@@ -48,11 +48,13 @@ sub need {
         return leave( $what, 'rules_dx runs the Perl that it pins' );
     }
     if ( defined $inside{feature} ) {
-        return leave( "$what of the feature $inside{feature}",
-            'list it without the feature, or leave it out' );
+        return leave(
+            "$what of the feature $inside{feature}",
+            'list it without the feature, or leave it out'
+        );
     }
     if (%options) {
-        my $from = join ', ', map { "$_ $options{$_}" } sort keys %options;
+        my $from = join ', ', map {"$_ $options{$_}"} sort keys %options;
         $from =~ s{//[^/@]*@}{//}gxms;
         return leave( "$what with $from", 'dx takes modules from CPAN only' );
     }
@@ -103,8 +105,10 @@ sub author_requires {
 
 sub conflicts {
     my ( $name, $version ) = @_;
-    return leave( join( q{ }, 'conflicts', $name, version_text($version) || () ),
-        'dx picks the versions, so check this one by hand' );
+    return leave(
+        join( q{ }, 'conflicts', $name, version_text($version) || () ),
+        'dx picks the versions, so check this one by hand'
+    );
 }
 
 sub mirror {
@@ -144,6 +148,7 @@ if ( !defined( do $file ) && $EVAL_ERROR ) {
 my $json = JSON::PP->new;
 $json->canonical->utf8;
 open my $handle, '>', $out or croak "$out: $OS_ERROR";
-print {$handle} $json->encode( { packages => \@packages, unmoved => \@unmoved } )
+print {$handle}
+    $json->encode( { packages => \@packages, unmoved => \@unmoved } )
     or croak "$out: $OS_ERROR";
 close $handle or croak "$out: $OS_ERROR";

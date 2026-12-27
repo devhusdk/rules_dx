@@ -5,7 +5,7 @@ use warnings FATAL => 'all';
 
 our $VERSION = '0.01';
 
-use English qw(-no_match_vars);
+use English  qw(-no_match_vars);
 use JSON::PP qw(decode_json);
 use Test::More tests => 3;
 
@@ -22,9 +22,10 @@ sub slurp {
     return $content;
 }
 
-is( run_benchmarks( [ noop => sub { 1 } ], iterations => 2, rounds => 2 ), 1, 'one case' );
+is( run_benchmarks( [ noop => sub {1} ], iterations => 2, rounds => 2 ),
+    1, 'one case' );
 my $doc = decode_json( slurp("$dir/dx-bench.json") );
-is( $doc->{schema}, 'dx-bench/v1', 'schema' );
-is( $doc->{results}[0]{name}, 'noop', 'name' );
+is( $doc->{schema},           'dx-bench/v1', 'schema' );
+is( $doc->{results}[0]{name}, 'noop',        'name' );
 
 1;

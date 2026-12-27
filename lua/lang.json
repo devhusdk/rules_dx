@@ -43,7 +43,7 @@
 	"quality": {
 		"bzl": "lua/private/quality:lua.bzl",
 		"defaults": {
-			"format": [],
+			"format": ["stylua"],
 			"lint": ["selene", "typos"],
 			"typecheck": ["luals"]
 		},

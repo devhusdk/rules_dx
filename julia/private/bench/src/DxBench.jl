@@ -30,12 +30,20 @@ function run_benchmarks(cases; seconds = 0.5)
             push!(times, (time_ns() - start) / 1.0e9)
         end
         mean = sum(times) / length(times)
-        variance = length(times) > 1 ? sum((t - mean)^2 for t in times) / (length(times) - 1) : 0.0
+        variance =
+            length(times) > 1 ? sum((t - mean)^2 for t in times) / (length(times) - 1) : 0.0
         push!(
             results,
             string(
-                "{\"name\":", json_string(string(name)), ",\"unit\":\"s\",\"mean\":", mean,
-                ",\"stddev\":", sqrt(variance), ",\"iterations\":", length(times), "}",
+                "{\"name\":",
+                json_string(string(name)),
+                ",\"unit\":\"s\",\"mean\":",
+                mean,
+                ",\"stddev\":",
+                sqrt(variance),
+                ",\"iterations\":",
+                length(times),
+                "}",
             ),
         )
     end

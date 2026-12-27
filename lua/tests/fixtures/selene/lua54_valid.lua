@@ -6,9 +6,9 @@ warn("selene smoke")
 coroutine.close(coroutine.create(print))
 
 for i = 1, limit do
-    if i & 1 == 0 then
-        goto continue
-    end
-    print(i // 2, i << 1, ~i, handle)
-    ::continue::
+	if i & 1 == 0 then
+		goto continue
+	end
+	print(i // 2, i << 1, ~i, handle)
+	::continue::
 end

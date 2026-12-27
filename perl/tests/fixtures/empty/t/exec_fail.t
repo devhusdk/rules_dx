@@ -10,6 +10,6 @@ use Test::More;
 
 fail('a test before exec');
 exec $EXECUTABLE_NAME, '-e', 'exit 0'
-  or die "cannot exec: $OS_ERROR\n";
+    or die "cannot exec: $OS_ERROR\n";
 
 1;

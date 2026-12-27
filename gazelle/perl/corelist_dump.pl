@@ -9,14 +9,14 @@ our $VERSION = '1.0';
 
 sub modules {
     my $release = Module::CoreList->find_version($OLD_PERL_VERSION)
-      or die "Module::CoreList does not know Perl $OLD_PERL_VERSION\n";
+        or die "Module::CoreList does not know Perl $OLD_PERL_VERSION\n";
     my @names = sort keys %{$release};
     return @names;
 }
 
 sub lines {
     my @names = modules();
-    return join q{}, map { "$_\n" } @names;
+    return join q{}, map {"$_\n"} @names;
 }
 
 if ( @ARGV && $ARGV[0] eq '--check' ) {
@@ -37,7 +37,7 @@ if ( @ARGV && $ARGV[0] eq '--check' ) {
         exit 0;
     }
     warn
-"corelist.txt drifted from Perl $OLD_PERL_VERSION; regenerate with: bazel run //gazelle/perl:corelist_dump > gazelle/perl/corelist.txt\n";
+        "corelist.txt drifted from Perl $OLD_PERL_VERSION; regenerate with: bazel run //gazelle/perl:corelist_dump > gazelle/perl/corelist.txt\n";
     foreach my $name (@missing) {
         warn "missing: $name\n";
     }
@@ -48,7 +48,7 @@ if ( @ARGV && $ARGV[0] eq '--check' ) {
     if ( my $out = $ENV{TEST_UNDECLARED_OUTPUTS_DIR} ) {
         open my $w, '>', "$out/corelist.txt" or die "write: $OS_ERROR\n";
         print {$w} lines() or die "write: $OS_ERROR\n";
-        close $w or die "close: $OS_ERROR\n";
+        close $w           or die "close: $OS_ERROR\n";
     }
     exit 1;
 }

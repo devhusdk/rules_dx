@@ -6,7 +6,7 @@ use warnings FATAL => 'all';
 our $VERSION = '0.01';
 
 use English qw(-no_match_vars);
-use POSIX ();
+use POSIX   ();
 use Test::More;
 
 my $child = open( my $output, q{-|} ) // die "cannot fork: $OS_ERROR\n";

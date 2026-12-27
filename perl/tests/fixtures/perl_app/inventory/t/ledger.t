@@ -18,10 +18,16 @@ my $ledger = Inventory::Ledger->new( limit => 30 );
 is( $ledger->add( Inventory::Item->new( name => 'pears', units => PEARS ) ),
     PEARS, 'add returns the new total' );
 is( $ledger->count('pears'), PEARS, 'count reads the total' );
-is( $ledger->count('figs'),  0,  'unknown items count zero' );
+is( $ledger->count('figs'),  0,     'unknown items count zero' );
 
-my $over_lived = eval { $ledger->add( Inventory::Item->new( name => 'pears', units => 7 ) ); 1 };
-is( $over_lived ? q{} : $EVAL_ERROR, "error: pears would exceed the limit of 30\n", 'the limit holds' );
+my $over_lived = eval {
+    $ledger->add( Inventory::Item->new( name => 'pears', units => 7 ) );
+    1;
+};
+is( $over_lived ? q{} : $EVAL_ERROR,
+    "error: pears would exceed the limit of 30\n",
+    'the limit holds'
+);
 
 $ledger->add( Inventory::Item->new( name => 'apples', units => APPLES ) );
 is_deeply(

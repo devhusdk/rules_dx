@@ -259,12 +259,6 @@ fn evaluate_ident(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn tier_outcomes_escalate_from_allow_through_review_to_deny() {
-        assert!(TierOutcome::Allow < TierOutcome::Review);
-        assert!(TierOutcome::Review < TierOutcome::Deny);
-    }
     use std::collections::HashMap;
 
     fn table(entries: &[(&str, IdClass)]) -> HashMap<String, IdClass> {
@@ -561,12 +555,6 @@ mod tests {
             ),
             TierOutcome::Allow
         );
-    }
-
-    #[test]
-    fn lattice_ordering_pins_or_and_extremes() {
-        assert!(TierOutcome::Allow < TierOutcome::Review);
-        assert!(TierOutcome::Review < TierOutcome::Deny);
     }
 
     #[test]

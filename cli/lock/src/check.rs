@@ -188,7 +188,10 @@ pub fn fresh(ecosystem: &str, lock: Option<&[u8]>, inputs: &[PathBuf]) -> Result
         _ => core::str::from_utf8(bytes)
             .ok()
             .and_then(|text| Lock::from_json(text).ok())
-            .is_some_and(|recorded| recorded.is_fresh(ecosystem, &now)),
+            .is_some_and(|mut recorded| {
+                recorded.inputs.retain(|name, _| !name.contains('/'));
+                recorded.is_fresh(ecosystem, &now)
+            }),
     })
 }
 
@@ -282,6 +285,20 @@ mod tests {
             Ok(false)
         );
         assert_eq!(fresh("composer", Some(b"not json"), &[manifest]), Ok(false));
+    }
+
+    #[test]
+    fn a_member_in_a_folder_is_left_to_the_lock_tool() {
+        let dir = dx_test_scratch::tempdir("lock-check-");
+        let manifest = write(dir.path(), "cabal.project", b"packages: hs");
+        let lock = json_lock(
+            "cabal",
+            &[
+                ("cabal.project", b"packages: hs"),
+                ("hs/demo.cabal", b"demo"),
+            ],
+        );
+        assert_eq!(fresh("cabal", Some(&lock), &[manifest]), Ok(true));
     }
 
     #[test]

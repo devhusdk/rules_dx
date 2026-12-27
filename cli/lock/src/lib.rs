@@ -524,7 +524,7 @@ impl Spec {
         sources: &[String],
         dir: &Path,
     ) -> Result<BTreeMap<String, String>, Error> {
-        Inputs::of(self, sources, dir)?.digests(dir, &[])
+        Inputs::of(self, sources, Vec::new(), dir)?.digests(dir, &[])
     }
 
     #[must_use]
@@ -547,6 +547,11 @@ impl From<&Hub> for Spec {
 
 pub trait Resolver {
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error>;
+
+    #[inline]
+    fn members(&self, _dir: &Path) -> Result<Vec<String>, Error> {
+        Ok(Vec::new())
+    }
 
     #[inline]
     fn sources(&self) -> Vec<String> {
@@ -661,13 +666,14 @@ impl Args {
 
 struct Inputs {
     manifest: Vec<String>,
+    members: Vec<String>,
     sources: Vec<String>,
     state: Vec<String>,
 }
 
 impl Inputs {
     fn copied(&self) -> impl Iterator<Item = &String> {
-        self.manifest.iter().chain(&self.sources).chain(&self.state)
+        self.in_set().chain(&self.members)
     }
 
     fn digests(
@@ -675,15 +681,30 @@ impl Inputs {
         dir: &Path,
         toolchain: &[PathBuf],
     ) -> Result<BTreeMap<String, String>, Error> {
-        let names: BTreeSet<&String> = self.copied().collect();
+        let names: BTreeSet<&String> = self.in_set().collect();
         let paths: Vec<PathBuf> = names
             .into_iter()
             .map(|name| dir.join(name))
             .chain(toolchain.iter().cloned())
             .collect();
-        check::digests(&paths)
+        let mut found = check::digests(&paths)?;
+        for member in &self.members {
+            let digest = dx_digest::sha256_hex(&read(&dir.join(member))?);
+            drop(found.insert(member.clone(), digest));
+        }
+        Ok(found)
     }
-    fn of(spec: &Spec, sources: &[String], dir: &Path) -> Result<Self, Error> {
+
+    fn in_set(&self) -> impl Iterator<Item = &String> {
+        self.manifest.iter().chain(&self.sources).chain(&self.state)
+    }
+
+    fn of(
+        spec: &Spec,
+        sources: &[String],
+        members: Vec<String>,
+        dir: &Path,
+    ) -> Result<Self, Error> {
         let names = set_files(dir, &spec.manifest)?;
         let manifest = first_matches(&names, &spec.manifest)?;
         if manifest.is_empty() {
@@ -700,6 +721,7 @@ impl Inputs {
         let state = first_matches(&names, &spec.state)?;
         Ok(Self {
             manifest,
+            members,
             sources: extra,
             state,
         })
@@ -949,7 +971,7 @@ pub fn run(
 ) -> Result<Outcome, Error> {
     let dir = &args.dir;
     let lock_path = dir.join(spec.lock_name());
-    let inputs = Inputs::of(spec, &resolver.sources(), dir)?;
+    let inputs = Inputs::of(spec, &resolver.sources(), resolver.members(dir)?, dir)?;
     let toolchain = resolver.toolchain_inputs();
     let old_text = if_exists(fs::read(&lock_path)).map_err(|error| {
         let reason = read_reason(&lock_path, &error);
@@ -1019,6 +1041,7 @@ pub fn run(
     }
     lock.inputs = Inputs {
         manifest: inputs.manifest,
+        members: inputs.members,
         sources: inputs.sources,
         state,
     }

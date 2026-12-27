@@ -5,9 +5,9 @@ load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_libra
 load("//core/quality:sources.bzl", "SOURCE_HOLDING_ATTRIBUTES")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS", "VIS_LOCK_TOOLS")
 
-package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
+package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + VIS_LOCK_TOOLS)
 
 rust_library(
     name = "dx_ecosystems",

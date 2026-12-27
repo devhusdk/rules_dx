@@ -72,6 +72,11 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
             .map_err(|error| format!("write stdout: {error}"))?;
         return Ok(Some(0));
     }
+    if args.iter().any(|arg| arg == "graph") {
+        writeln!(io::stdout(), "{{\"dependencies\":[]}}")
+            .map_err(|error| format!("write stdout: {error}"))?;
+        return Ok(Some(0));
+    }
     if let Some(code) = gazelle(args)? {
         return Ok(Some(code));
     }

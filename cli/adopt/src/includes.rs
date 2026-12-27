@@ -78,7 +78,6 @@ pub fn included_module_files(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::avro_cpp::plan_avro_cpp;
     use crate::loaded_deps::plan_loaded_deps;
     use crate::module_deps::{is_rules_dx_root, module_deps};
     use crate::module_pin::plan_rules_dx_version;
@@ -88,12 +87,9 @@ mod tests {
 
     type Reader = fn(&Path, &str) -> Option<AdoptError>;
 
-    const READERS: [(&str, Reader); 7] = [
+    const READERS: [(&str, Reader); 6] = [
         ("included_modules", |root, text| {
             included_modules(root, text).err()
-        }),
-        ("plan_avro_cpp", |root, _| {
-            plan_avro_cpp(&SourceTree::changing(root)).err()
         }),
         ("plan_rules_dx_version", |root, _| {
             plan_rules_dx_version(root, "0.0.2").err()
@@ -117,11 +113,6 @@ mod tests {
         write(root.join("more.MODULE.bazel"), "bazel_dep(name = \"b\")\n").expect("more");
         write(root.join("latin1.MODULE.bazel"), b"# caf\xe9\n").expect("latin1");
         write(root.join("open.MODULE.bazel"), "bazel_dep(\n").expect("open");
-        write(
-            root.join("BUILD.bazel"),
-            "avro_cc_library(name = \"events\")\n",
-        )
-        .expect("build");
         let module = |label: &str| {
             format!(
                 "bazel_dep(name = \"rules_dx\", version = \"0.0.1\")\ninclude(\"//:good.MODULE.bazel\")\ninclude(\"{label}\")\n"

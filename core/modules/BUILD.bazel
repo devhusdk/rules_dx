@@ -316,6 +316,7 @@ PINS_DATA_INPUTS = [
     "//android:pins.json",
     "//appimage:pins.json",
     "//apple:pins.json",
+    "//avro:pins.json",
     "//capnproto:pins.json",
     "//cc:pins.json",
     "//cli/bep/proto:pins.json",

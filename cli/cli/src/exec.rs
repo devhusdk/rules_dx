@@ -575,6 +575,8 @@ mod tests {
         Command::Fuzz,
     ];
 
+    const RULES_GO_LOAD: &str = "load(\"@rules_go//go:def.bzl\", \"go_library\")\n";
+
     #[test]
     fn a_generate_reads_the_build_files_once_whether_or_not_it_applies() {
         for words in [&["generate"][..], &["generate", "--apply"]] {
@@ -582,17 +584,17 @@ mod tests {
             dx_test_scratch::write(root.path(), "MODULE.bazel", "module(name = \"app\")\n")
                 .unwrap();
             let tree = source_tree(&invocation(words), root.path());
-            let edits = || dx_adopt::plan_avro_cpp(&tree).expect("plan").edits.len();
-            assert_eq!(edits(), 0, "{words:?}");
-            dx_test_scratch::write(
-                root.path(),
-                "svc/BUILD.bazel",
-                "avro_cc_library(\n    name = \"user_cc\",\n)\n",
-            )
-            .unwrap();
-            assert_eq!(edits(), 0, "{words:?}");
+            let edits = || {
+                dx_adopt::plan_loaded_deps(&tree)
+                    .expect("plan")
+                    .edit
+                    .is_some()
+            };
+            assert!(!edits(), "{words:?}");
+            dx_test_scratch::write(root.path(), "svc/BUILD.bazel", RULES_GO_LOAD).unwrap();
+            assert!(!edits(), "{words:?}");
             tree.forget();
-            assert!(edits() > 0, "{words:?}");
+            assert!(edits(), "{words:?}");
         }
     }
 
@@ -600,17 +602,19 @@ mod tests {
     fn a_lint_apply_leaves_the_settled_tree_reading_what_it_wrote() {
         let mut harness = Harness::new("lint-apply-settled-tree");
         harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
-        harness.write_source(
-            "svc/BUILD.bazel",
-            "_vro_cc_library(\n    name = \"user_cc\",\n)\n",
-        );
-        let fix = harness.replacement_in("svc/BUILD.bazel", b"a");
+        harness.write_source("svc/BUILD.bazel", &RULES_GO_LOAD.replacen('l', "#", 1));
+        let fix = harness.replacement_in("svc/BUILD.bazel", b"l");
         let result = harness.paths_result(&["svc/BUILD.bazel"], vec![fix]);
         drop(harness.results.insert("//test:corpus".to_owned(), result));
         let inv = invocation(&["lint", "--apply", "--output=text"]);
         let tree = source_tree(&inv, &harness.workspace);
-        let edits = || dx_adopt::plan_avro_cpp(&tree).expect("plan").edits.len();
-        assert_eq!(edits(), 0);
+        let edits = || {
+            dx_adopt::plan_loaded_deps(&tree)
+                .expect("plan")
+                .edit
+                .is_some()
+        };
+        assert!(!edits());
         let runner = harness.runner();
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         let code = execute(
@@ -625,13 +629,12 @@ mod tests {
             String::from_utf8_lossy(&stdout),
             String::from_utf8_lossy(&stderr)
         );
-        assert!(
-            fs::read_to_string(harness.workspace.join("svc/BUILD.bazel"))
-                .expect("build file")
-                .starts_with("avro_cc_library("),
+        assert_eq!(
+            fs::read_to_string(harness.workspace.join("svc/BUILD.bazel")).expect("build file"),
+            RULES_GO_LOAD,
             "{said}"
         );
-        assert!(edits() > 0, "{said}");
+        assert!(edits(), "{said}");
     }
 
     #[test]

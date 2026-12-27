@@ -9,7 +9,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_adopt",
     srcs = [
-        "src/avro_cpp.rs",
         "src/build_output.rs",
         "src/build_scripts.rs",
         "src/cargo_members.rs",
@@ -130,7 +129,6 @@ rust_library(
 rust_test(
     name = "dx_adopt_test",
     srcs = [
-        "src/avro_cpp.rs",
         "src/build_output.rs",
         "src/build_scripts.rs",
         "src/cargo_members.rs",

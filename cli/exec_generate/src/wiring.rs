@@ -170,7 +170,6 @@ pub(super) fn wire_module<'tree>(
     );
     let unread_locks = seed_lock_builds(env.tree, apply, env.err, &mut wiring);
     wire_pnpm_settings(env.tree, apply, env.err, &mut wiring);
-    wire_avro_cpp(env.tree, apply, env.err, &mut wiring);
     if seeded_cargo
         && !unread_locks
             .iter()
@@ -373,41 +372,6 @@ pub(super) fn wire_pnpm_settings(
         {
             Ok(()) => wiring.info(err, format!("wrote {path}")),
             Err(error) => wiring.failed(err, format!("{path} not created: {error}")),
-        }
-    }
-}
-
-pub(super) fn wire_avro_cpp(
-    tree: &SourceTree,
-    apply: bool,
-    err: &mut dyn Write,
-    wiring: &mut Wiring<'_>,
-) {
-    let workspace = tree.root();
-    let plan = match dx_adopt::plan_avro_cpp(tree) {
-        Ok(plan) => plan,
-        Err(error) => {
-            wiring.failed(err, format!("avro-cpp not wired: {error}"));
-            return;
-        }
-    };
-    for note in &plan.notes {
-        wiring.info(err, note.clone());
-    }
-    for edit in &plan.edits {
-        if !apply {
-            wiring.pending(
-                err,
-                format!(
-                    "{} would gain what avro_cc_library needs; run dx generate --apply",
-                    edit.path
-                ),
-            );
-        } else if let Err(error) = dx_adopt::write_edit_or_create(workspace, edit) {
-            wiring.failed(err, format!("avro-cpp not wired: {error}"));
-            return;
-        } else {
-            wiring.info(err, format!("wrote {}", edit.path));
         }
     }
 }

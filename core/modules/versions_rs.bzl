@@ -3,16 +3,12 @@
 load("//core/pins:dx_playwright.bzl", "DATA")
 load(
     ":versions.bzl",
-    "AVRO_CPP_VERSION",
-    "FMT_VERSION",
     "TYPESCRIPT_VERSION",
 )
 
 visibility("private")
 
 _CONSTS = [
-    ("AVRO_CPP_VERSION", AVRO_CPP_VERSION),
-    ("FMT_VERSION", FMT_VERSION),
     ("TYPESCRIPT_INTEGRITY", DATA["typescript"]["integrity"]),
     ("TYPESCRIPT_VERSION", TYPESCRIPT_VERSION),
 ]

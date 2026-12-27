@@ -41,8 +41,8 @@ def _union(ctx, label, schemas, path, imported = depset()):
     )
     return union
 
-def _import_flag(entry):
-    return "--import=%s=%s=%s" % (entry.schema.path, entry.include, entry.namespace)
+def _import_spec(entry):
+    return "%s=%s=%s" % (entry.schema.path, entry.include, entry.namespace)
 
 def _generate_cc(ctx, target, schemas):
     pkg = target.label.package
@@ -60,7 +60,7 @@ def _generate_cc(ctx, target, schemas):
     args.add("--guard", "DX_AVRO_" + unique.upper())
     if namespace:
         args.add("-n", namespace)
-    args.add_all(imports, map_each = _import_flag)
+    args.add_all(imports, map_each = _import_spec, before_each = "--import")
     ctx.actions.run(
         executable = ctx.executable._avrogencpp,
         inputs = [union] + [entry.schema for entry in imports.to_list()],

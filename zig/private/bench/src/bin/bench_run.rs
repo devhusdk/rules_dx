@@ -30,6 +30,8 @@ fn main() -> ExitCode {
         csv: None,
         empty: "no bench lines in the output",
         env: Vec::new(),
+        once_args: Vec::new(),
+        once_env: Vec::new(),
         parse,
     })
 }

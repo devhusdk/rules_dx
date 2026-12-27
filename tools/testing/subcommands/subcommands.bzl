@@ -24,6 +24,7 @@ _STDERR = {
     "elixir_import": "--elixir is missing",
     "elixir_lock": "--mix is missing",
     "deploy_tool": "deploy_tool: DX_DEPLOY_CONFIG not set",
+    "haskell_cabal_paths": "usage: haskell_cabal_paths",
     "haskell_lock": "--cabal is missing",
     "haskell_import": "--ghc-version is missing",
     "hasher": "usage: hasher",

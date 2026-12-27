@@ -8,6 +8,7 @@ members = [
   "tools/docs/avro/extract",
   "tools/docs/beam/extract",
   "bicep/private/tools/lock",
+  "haskell/private/tools/cabal_paths",
   "haskell/private/tools/import",
   "haskell/private/tools/lock",
   "capnproto/private/tools/capnpc_rust_dx",

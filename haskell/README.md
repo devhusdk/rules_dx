@@ -64,6 +64,21 @@ a `package.yaml` or `.cabal` files and no `cabal.project` yet:
 - What it cannot move, such as the `nix` and `docker` settings of Stack, it
   names on stderr.
 
+### Use the version of a package
+
+Cabal makes a module `Paths_<package>` for each package. When your code imports
+it, `dx generate --apply` adds this target beside the `.cabal` file:
+
+```starlark
+haskell_cabal_paths(
+    name = "app_paths",
+    src = "app.cabal",
+)
+```
+
+The module has `version`, read from the `.cabal` file. It has no functions for
+data files, such as `getDataFileName`.
+
 ### How Hackage packages build
 
 Each Hackage package becomes one repository. Bazel fetches its sdist by the

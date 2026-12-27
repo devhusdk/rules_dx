@@ -27,7 +27,7 @@ load("//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutte
 load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_bench", "fsharp_binary", "fsharp_fuzz_test", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
-load("//haskell:defs.bzl", "haskell_bench", "haskell_binary", "haskell_library", "haskell_test")
+load("//haskell:defs.bzl", "haskell_bench", "haskell_binary", "haskell_cabal_paths", "haskell_library", "haskell_test")
 load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
 load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle")
@@ -168,6 +168,7 @@ ENTRY_MACROS = {
     "go_test": _takes(go_test, srcs = ["a_test.go"]),
     "haskell_bench": _takes(haskell_bench, on = "_bin", srcs = ["A.hs"]),
     "haskell_binary": _takes(haskell_binary, srcs = ["A.hs"]),
+    "haskell_cabal_paths": _takes(haskell_cabal_paths, src = "a.cabal"),
     "haskell_library": _takes(haskell_library, srcs = ["A.hs"]),
     "haskell_test": _takes(haskell_test, srcs = ["A.hs"]),
     "helm_library": _wraps(helm_library, srcs = [":Chart.yaml"], release_name = "a"),

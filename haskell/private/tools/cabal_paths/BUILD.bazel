@@ -1,0 +1,35 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//:__subpackages__"])
+
+rust_library(
+    name = "haskell_cabal_paths_lib",
+    srcs = ["src/lib.rs"],
+    crate_name = "haskell_cabal_paths",
+    visibility = ["//cli/cli:__pkg__"],
+    deps = ["//cli/lockfiles:dx_lockfiles"],
+)
+
+rust_binary(
+    name = "haskell_cabal_paths",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":haskell_cabal_paths_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

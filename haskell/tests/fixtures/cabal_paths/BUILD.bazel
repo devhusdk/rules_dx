@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//haskell:defs.bzl", "haskell_binary", "haskell_cabal_paths")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+dx_hello_output_test(
+    name = "output_test",
+    binary = ":ShowVersion",
+    expected = "1.20.3",
+)
+
+haskell_cabal_paths(
+    name = "cabal_paths_paths",
+    src = "cabal-paths.cabal",
+)
+
+haskell_binary(
+    name = "ShowVersion",
+    srcs = ["ShowVersion.hs"],
+    deps = [
+        ":cabal_paths_paths",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

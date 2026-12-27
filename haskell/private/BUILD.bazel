@@ -13,6 +13,7 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "cabal_paths.bzl",
         "defs.bzl",
         "kwargs.bzl",
         "rules_haskell.BUILD.bazel",

@@ -3015,6 +3015,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "haskell_cabal_paths"
+version = "0.0.0"
+
+[[package]]
 name = "haskell_extract"
 version = "0.0.0"
 dependencies = [

@@ -11,6 +11,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
 )
@@ -25,6 +26,7 @@ type BinarySpec struct {
 	Generated func(attr string, value build.Expr) bool
 	Imports   func(src string, parsed ParsedSource) []string
 	Drops     func(binary, src string) bool
+	Derived   func(c *config.Config, dep label.Label) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
 }
 
@@ -89,6 +91,16 @@ func (b BinarySpec) imports(src string, parsed ParsedSource) []string {
 
 func (b *BinarySpec) drops(binary, src string) bool {
 	return b != nil && b.Drops != nil && b.Drops(binary, src)
+}
+
+func (b *BinarySpec) writtenDeps(args language.GenerateArgs, old *rule.Rule) []string {
+	deps := ListedStrings(old.Attr("deps"))
+	if b.Derived == nil {
+		return deps
+	}
+	return slices.DeleteFunc(deps, func(dep string) bool {
+		return b.Derived(args.Config, CanonicalLabel(ruleLabel(args, old.Name()), dep))
+	})
 }
 
 func ImportedInDir(args language.GenerateArgs, languageName string, isSource func(file string) bool, parse func(content []byte) []string, rep Reporter) func(name string) bool {
@@ -204,7 +216,7 @@ func (spec SingleDirSpec) makeBinary(args, left language.GenerateArgs, lib dirLi
 	var name string
 	var deps []string
 	if old != nil {
-		kind, name, deps = old.Kind(), old.Name(), ListedStrings(old.Attr("deps"))
+		kind, name, deps = old.Kind(), old.Name(), spec.Binaries.writtenDeps(args, old)
 	} else {
 		var holder *rule.Rule
 		if name, holder = spec.binaryName(left, lib, main.src, lib.mains, generated, named); holder != nil {

@@ -13,6 +13,7 @@ mod tests;
 use crate::changed_coverage::ChangedGate;
 use crate::coverage_candidate::{Candidate, Unavailable, candidate, tracked_orphans};
 use alloc::collections::BTreeMap;
+use core::num::NonZeroUsize;
 use dx_bep::{
     ArtifactReader, Foreign, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
     collect_test_events,
@@ -31,7 +32,9 @@ use dx_exec_core::guidance::{EVIDENCE_GAP_NEXT, REPORT_BUG_NEXT};
 use dx_exec_reports::build_failures::report_own_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::skipped_notice;
-use dx_lcov::{CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, parse_source_manifest};
+use dx_lcov::{
+    CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, compact_lcov_reports, parse_source_manifest,
+};
 use dx_output::Severity;
 
 use account::BAZEL_TESTS_FAILED;
@@ -58,9 +61,11 @@ use dx_plan::reports::{
     junit_infrastructure_case, parse_test_xml, render_junit, validate_lcov,
 };
 use dx_plan::resolve::QueryRunner;
+use dx_source_stamp::par_map;
 pub use live::{LiveTests, Streamed};
 use std::io::{BufReader, Write};
 use std::path::Path;
+use std::thread;
 
 use report::{
     ReportSink, account_sources, announce_incomplete, coverage_event, coverage_sources,
@@ -356,10 +361,12 @@ fn emit_phase(
         Ok(landed) => reports_ok &= landed,
         Err(exit) => return Err(kept_child(err, bazel_code, exit)),
     }
+    let compacted = compact(lcov_documents);
+    let merged_documents = compacted.as_deref().unwrap_or(lcov_documents);
     let account = (verb == WorkflowVerb::Coverage && detail.is_empty()).then(|| {
         account_coverage(
             sources,
-            lcov_documents,
+            merged_documents,
             invocation,
             workspace,
             query_runner,
@@ -398,7 +405,7 @@ fn emit_phase(
         query_runner,
         account: account.as_ref(),
         sources,
-        lcov_documents,
+        lcov_documents: merged_documents,
     };
     let (threshold_ok, sources_ok, changed_ok) =
         coverage_gates(&inputs, out, err).map_err(|exit| kept_child(err, bazel_code, exit))?;
@@ -525,6 +532,15 @@ fn write_results_reports(
         }
     }
     Ok(landed_all)
+}
+
+fn compact(documents: &[String]) -> Option<Vec<String>> {
+    let workers = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let size = documents.len().div_ceil(workers).max(1);
+    let chunks: Vec<&[String]> = documents.chunks(size).collect();
+    par_map(&chunks, |chunk| compact_lcov_reports(chunk).ok())
+        .into_iter()
+        .collect()
 }
 
 fn account_coverage(

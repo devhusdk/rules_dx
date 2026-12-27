@@ -428,18 +428,13 @@ write_source_files(
     testonly = True,
     additional_update_targets = [
         ":update_lang_projections",
-        "//cli/audit/schema:update",
         "//core/quality:tools_registry",
         "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",
         "//patches/rules_py:update_pbs_index",
-        "//python/tests:update_stdlib_bytecode",
         "//tools/ci/maintenance:update",
     ] + select({
         "//core/platforms:erlang": ["//gazelle/erlang/otp:update_modules"],
-        "//conditions:default": [],
-    }) + select({
-        "//core/platforms:ocaml": ["//gazelle/ocaml:update_stdlib_modules"],
         "//conditions:default": [],
     }) + select({
         "@platforms//os:linux": ["//gazelle/haskell:update_boot_modules"],
@@ -454,16 +449,14 @@ UPDATED_FILES = "(kind('source file', labels(file2, {diffs})) except deps(labels
 
 CHECKED_FILES = "kind('source file', labels(data, attr(args, '--check', kind('.*_test rule', filter('^//gazelle/', siblings(deps(//:module_srcs)))))))"
 
-GENERATED_FILES = "({} + {} + labels(file1, //go/tests:gopls_current_test) + kind('source file', labels(data, //gazelle/php:builtins_test)))".format(UPDATED_FILES, CHECKED_FILES)
+GENERATED_FILES = "({} + {} + kind('source file', labels(data, //gazelle/php:builtins_test)))".format(UPDATED_FILES, CHECKED_FILES)
 
 GENERATED_FILES_SCOPE = [
     ":update_all",
     "//:module_srcs",
     "//core/quality/testdata:module_srcs",
     "//gazelle/php:builtins_test",
-    "//go/tests:gopls_current_test",
     "//python/tests:module_srcs",
-    "//python/tests:update_stdlib_bytecode_tests",
 ]
 
 genquery(

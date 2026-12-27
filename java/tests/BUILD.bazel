@@ -1,13 +1,13 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//quality_tools_jvm:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library", "toml_library")
+load("//config:tool_flag.bzl", "TOOL_HOSTED_JARS")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "SHORT_RUN_JVM_FLAGS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_binary", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
 load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android")
-load("//java/private/quality:jvm_check.bzl", "javac_options")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
@@ -234,15 +234,6 @@ runtime_jars_rule(
     deps = ["//scala/tests/fixtures/adopt_scala/solo"],
 )
 
-_HOSTED_TOOLS = [
-    "detekt",
-    "google_java_format",
-    "ktfmt",
-    "pmd",
-    "scalafix",
-    "spotbugs",
-]
-
 java_library(
     name = "tool_batch_lib",
     testonly = True,
@@ -276,7 +267,7 @@ java_test(
         "//core/quality/configs/pmd:config.xml",
         "//core/quality/tests/testdata/spotbugs_owned:dep",
         "//scala/tests/fixtures/adopt_scala/solo:Pure.scala",
-    ] + ["//java/private/quality/tools:%s_hosted" % tool for tool in _HOSTED_TOOLS],
+    ] + TOOL_HOSTED_JARS.values(),
     env = {
         "DETEKT_CONFIG": "$(rlocationpath //core/quality/configs/detekt:config.yml)",
         "DIRTY_JAR": "$(rlocationpath //core/quality/tests/testdata/spotbugs_owned:dep)",
@@ -284,8 +275,8 @@ java_test(
         "SCALA_JARS": "$(rlocationpaths :scala_fixture_jars)",
         "SCALA_SOURCE": "$(rlocationpath //scala/tests/fixtures/adopt_scala/solo:Pure.scala)",
     } | {
-        tool.upper() + "_JARS": "$(rlocationpaths //java/private/quality/tools:%s_hosted)" % tool
-        for tool in _HOSTED_TOOLS
+        flag.removeprefix("tool_").upper() + "_JARS": "$(rlocationpaths %s)" % jars
+        for flag, jars in TOOL_HOSTED_JARS.items()
     },
     main_class = "dx.quality.host.HostedInputsTest",
     use_testrunner = False,
@@ -677,42 +668,6 @@ dx_wrapper_contract_tests(
             "turned off keeps lint and makes every Error Prone check a warning",
             java_javacopts_with_warnings_as_errors({"warnings_as_errors": False})["javacopts"],
             _LINT + ["-XepAllErrorsAsWarnings"],
-        ),
-        expect_equal(
-            "plain javac takes the toolchain's --release without its source and target",
-            javac_options([
-                "-source",
-                "17",
-                "-target",
-                "17",
-                "--release",
-                "17",
-                "-g",
-            ]),
-            [
-                "--release",
-                "17",
-                "-g",
-            ],
-        ),
-        expect_equal(
-            "plain javac drops --release when source and target come after it",
-            javac_options([
-                "--release",
-                "17",
-                "-source",
-                "17",
-                "-target",
-                "17",
-                "-g",
-            ]),
-            [
-                "-source",
-                "17",
-                "-target",
-                "17",
-                "-g",
-            ],
         ),
         expect_equal(
             "attribute is consumed",

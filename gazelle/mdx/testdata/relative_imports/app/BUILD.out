@@ -16,6 +16,7 @@ mdx_library(
     deps = [
         ":store",
         ":util",
+        "//:tsconfig",
         "//a:Button",
         "//b:Button",
     ],

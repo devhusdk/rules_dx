@@ -176,6 +176,22 @@ java_test(
 )
 
 java_test(
+    name = "cases_platform_subject_test",
+    srcs = ["CasesPlatformTest.java"],
+    runner = "junit_platform",
+    tags = ["manual"],
+    test_class = "conformance.CasesPlatformTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":conformance",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+java_test(
     name = "empty_platform_subject_test",
     srcs = ["EmptyConsoleTest.java"],
     runner = "junit_platform",
@@ -192,6 +208,23 @@ dx_conformance_fail_test(
     name = "fail_platform_test",
     subject = ":fail_platform_subject_test",
     text = "failingCase",
+)
+
+dx_conformance_fail_test(
+    name = "cases_platform_test",
+    cases = {
+        "conformance.CasesPlatformTest$$Broken#conformance.CasesPlatformTest$$Broken": "error no setup",
+        "conformance.CasesPlatformTest$$Off#isOff": "skipped not here",
+        "conformance.CasesPlatformTest#breaks": "error <a> & \"b\" � 😀",
+        "conformance.CasesPlatformTest#fails": "failure expected: <goodbye world> but was: <hello world>",
+        "conformance.CasesPlatformTest#isAborted": "skipped Assumption failed: no greeting",
+        "conformance.CasesPlatformTest#isDisabled": "skipped not today",
+        "conformance.CasesPlatformTest#passes": "passed",
+        "conformance.CasesPlatformTest#repeats()[1]": "passed",
+        "conformance.CasesPlatformTest#repeats()[2]": "passed",
+    },
+    subject = ":cases_platform_subject_test",
+    text = "expected: <goodbye world> but was: <hello world>",
 )
 
 dx_conformance_fail_test(

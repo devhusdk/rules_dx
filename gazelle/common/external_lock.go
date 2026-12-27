@@ -54,6 +54,9 @@ func (e lockRegistryEntry) declared() string { return cmp.Or(e.Declares, e.Lock)
 
 func (e lockRegistryEntry) declareLock() string {
 	file := e.declared()
+	if e.Ecosystem == "maven" {
+		return fmt.Sprintf("for a package from %s, list it there and run dx generate --apply, which writes %s and declares it in MODULE.bazel", e.Manifest, file)
+	}
 	var steps string
 	if file != e.Manifest {
 		steps = "for a package from " + e.Manifest + ", "
@@ -75,6 +78,14 @@ var registryEntries = func() map[string]lockRegistryEntry {
 	}
 	return entries
 }()
+
+func (e lockRegistryEntry) notProvided(name string) string {
+	where := e.Manifest
+	if e.Ecosystem == "cabal" {
+		where = "build-depends in a .cabal file"
+	}
+	return fmt.Sprintf("no package in %s provides %s; add it to %s", e.Lock, name, where)
+}
 
 func registryEntry(ecosystem string) lockRegistryEntry {
 	e, ok := registryEntries[ecosystem]
@@ -235,7 +246,7 @@ func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 	if m.ignoresCase() && IsFSharpCorePlatform(name) && m.named[fsharpCore] != "" {
 		return m.Lookup(repo, fsharpCore)
 	}
-	return nil, fmt.Sprintf("no package in %s provides %s; add it to %s", m.entry.Lock, name, m.entry.Manifest)
+	return nil, m.entry.notProvided(name)
 }
 
 func (m *lockManifest) Providers(repo, name string) []label.Label {

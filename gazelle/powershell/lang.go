@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	coverageModule         = "DxCoverage"
 	runfilesModule         = "BazelRunfiles"
 	upstreamRunfilesModule = "Runfiles"
 )
@@ -66,6 +67,9 @@ func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	spec := l.ResolveSpecFor(c, r, from)
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
+		if name == coverageModule {
+			return []label.Label{common.RulesDxLabel(c, "powershell", "dx_coverage")}, ""
+		}
 		if name == runfilesModule {
 			return []label.Label{common.RulesDxLabel(c, "powershell", "runfiles")}, ""
 		}

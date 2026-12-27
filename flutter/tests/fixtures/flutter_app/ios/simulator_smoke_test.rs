@@ -5,7 +5,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use dx_apple_ops::sim_lock::{hold, holder};
-use dx_apple_ops::simctl::template;
+use dx_apple_ops::simctl::created_template;
 use dx_apple_ops::util::{System, process_env};
 use dx_apple_ops::xcode::{APPLICATIONS, Tools, XCRUN, developer_dir};
 
@@ -74,6 +74,17 @@ fn step(start: Instant, name: &str) {
     }
 }
 
+struct Booted<'a> {
+    simulators: &'a Simulators,
+    udid: &'a str,
+}
+
+impl Drop for Booted<'_> {
+    fn drop(&mut self) {
+        drop(self.simulators.simctl(&["shutdown", self.udid]));
+    }
+}
+
 struct Installed<'a> {
     simulators: &'a Simulators,
     udid: String,
@@ -94,7 +105,7 @@ impl Drop for Installed<'_> {
 }
 
 #[test]
-fn the_app_launches_on_the_booted_template() {
+fn the_app_launches_on_the_template() {
     let start = Instant::now();
     let file = env("DX_IOS_SIMULATOR_FILE");
     let text =
@@ -114,18 +125,25 @@ fn the_app_launches_on_the_booted_template() {
         developer_dir: Some(simulators.developer_dir.clone()),
         runner: &System,
     };
-    let udid = template(&tools, &env("DX_SIMCTL_DEVICE_TYPE"), &runtime)
+    let template = created_template(&tools, &env("DX_SIMCTL_DEVICE_TYPE"), &runtime)
         .unwrap_or_else(|failure| panic!("{}", failure.message));
+    let udid = template.udid;
     let user = holder(&process_env, &std::process::id().to_string());
     let _lock = hold(&tools, &udid, &user).unwrap_or_else(|failure| panic!("{}", failure.message));
     step(start, "find");
+    let _booted = (!template.booted).then(|| Booted {
+        simulators: &simulators,
+        udid: &udid,
+    });
+    simulators.must(&["bootstatus", &udid, "-b"]);
+    step(start, "boot");
     let deadline = Instant::now() + dx_test_wait::time_left();
 
     let scratch = dx_test_scratch::tempdir("simulator_app");
     let bundle_id = env("DX_SIMCTL_BUNDLE_ID");
     let device = Installed {
         simulators: &simulators,
-        udid,
+        udid: udid.clone(),
         bundle_id: bundle_id.clone(),
     };
     let installed = dx_testing::command_for(&dx_testing::env_file("DX_IOS_APP_RUN"), &[])

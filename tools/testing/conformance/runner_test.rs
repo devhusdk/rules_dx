@@ -7,6 +7,7 @@ mod tests {
     use core::fmt::Write as _;
     use dx_os_sys_core::fs::link_entry;
     use dx_testing::Run;
+    use quick_junit::{NonSuccessKind, Report, TestCaseStatus};
     use std::{
         env, fs,
         io::ErrorKind,
@@ -319,6 +320,39 @@ mod tests {
                 "{name} must be {expected:?} in {vars:?}"
             );
         }
+    }
+
+    fn reported_cases(path: &Path) -> String {
+        let xml = fs::read_to_string(path).expect("subject must write its report");
+        let report = Report::deserialize_from_str(&xml).expect("report must parse");
+        let mut lines: Vec<String> = report
+            .test_suites
+            .iter()
+            .flat_map(|suite| &suite.test_cases)
+            .map(|case| {
+                let (status, message) = match &case.status {
+                    TestCaseStatus::Success { .. } => ("passed", None),
+                    TestCaseStatus::NonSuccess {
+                        kind: NonSuccessKind::Failure,
+                        message,
+                        ..
+                    } => ("failure", message.as_ref()),
+                    TestCaseStatus::NonSuccess {
+                        kind: NonSuccessKind::Error,
+                        message,
+                        ..
+                    } => ("error", message.as_ref()),
+                    TestCaseStatus::Skipped { message, .. } => ("skipped", message.as_ref()),
+                };
+                let class = case.classname.as_ref().map_or("", |name| name.as_str());
+                let message = message.map_or("", |text| text.as_str());
+                format!("{class}#{} {status} {message}", case.name.as_str())
+                    .trim_end()
+                    .to_owned()
+            })
+            .collect();
+        lines.sort();
+        lines.join("\n")
     }
 
     fn run_isolated(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> Run {
@@ -815,7 +849,10 @@ mod tests {
             }
             return;
         }
-        let case = prepare(&mode, &key);
+        let mut case = prepare(&mode, &key);
+        let report = case.tmp.join("test.xml");
+        case.envs
+            .push(var("XML_OUTPUT_FILE", &report.to_string_lossy()));
         let owned_args: Vec<String> = env::var("DX_CONFORMANCE_ARGS")
             .map(|args| args.split(' ').map(str::to_owned).collect())
             .unwrap_or_default();
@@ -849,6 +886,9 @@ mod tests {
                     "missing {line:?} in:\n{}",
                     run.combined()
                 );
+                if let Ok(cases) = env::var("DX_CONFORMANCE_CASES") {
+                    assert_eq!(reported_cases(&report), cases, "{}", run.combined());
+                }
             }
             other => panic!("unknown DX_CONFORMANCE_MODE {other}"),
         }

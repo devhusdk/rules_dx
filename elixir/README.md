@@ -128,6 +128,24 @@ What `dx generate` reads and skips:
   after `mix deps.get` generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
 
+### Calls to optional modules
+
+A call to a module that is not a dependency is a warning, so the build fails.
+List the modules that are optional in `no_warn_undefined`. `dx generate` fills
+it from `elixirc_options: [no_warn_undefined: ...]` and
+`xref: [exclude: ...]` in your `mix.exs`.
+
+```starlark
+elixir_app(
+    name = "shop",
+    srcs = glob(["lib/**/*.ex"]),
+    no_warn_undefined = [
+        ":ssl",
+        "Plug.Cowboy",
+    ],
+)
+```
+
 ### Mix configuration
 
 `mix_config` on an `elixir_app` holds `config/config.exs` and the files it

@@ -146,6 +146,50 @@ mod tests {
         assert!(!compiled.exists(), "{}", compiled.display());
     }
 
+    #[test]
+    fn a_library_with_compiled_files_is_not_evaluated_again() {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let build = scratch.path().join("build");
+        let moved = scratch.path().join("moved");
+        let library = build.join("dx-jet/rf/lib");
+        fs::create_dir_all(&library).unwrap();
+        fs::create_dir_all(&moved).unwrap();
+        fs::write(
+            library.join("Helper.jl"),
+            concat!(
+                "module Helper\n",
+                "open(io -> print(io, 'x'), ENV[\"EVALUATED\"], \"a\")\n",
+                "help() = 1\n",
+                "end\n"
+            ),
+        )
+        .unwrap();
+        let evaluated = scratch.path().join("evaluated");
+        let source = "module Source\nusing Helper: help\ntotal() = help() + missing_global\nend\n";
+        let check = |dir: &Path, compiled_modules: &str, writable: &Path| {
+            let (mut command, report) = jet(dir, &["lib"], &[("source.jl", source)]);
+            let config = dir.join("config.toml");
+            let settings = fs::read_to_string(&config).unwrap();
+            let settings = format!("precompiled = [\"rules_julia_depot\"]\n{settings}");
+            fs::write(&config, settings).unwrap();
+            let out = command
+                .env_remove("BAZEL_TEST")
+                .env("RULES_JULIA_COMPILED_MODULES", compiled_modules)
+                .env("TEST_TMPDIR", writable)
+                .env("EVALUATED", &evaluated)
+                .run_output()
+                .unwrap();
+            assert_exit_code(&out, 0);
+            let body = fs::read_to_string(report).unwrap();
+            assert!(body.contains("\"kind\":\"UndefVarError\""), "{body}");
+            fs::read_to_string(&evaluated).unwrap()
+        };
+        let compiled = check(&build, "yes", &build.join("dx-jet/rf"));
+        fs::rename(build.join("dx-jet"), moved.join("dx-jet")).unwrap();
+        let reused = check(&moved, "existing", &moved);
+        assert_eq!(reused, compiled);
+    }
+
     fn library_findings(source: &str) -> String {
         let scratch = dx_test_scratch::tempdir("julia-jet");
         let dir = scratch.path();

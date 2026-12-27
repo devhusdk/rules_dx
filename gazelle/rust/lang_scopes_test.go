@@ -348,7 +348,7 @@ func TestSetScriptAttrsScopes(t *testing.T) {
 		},
 	}
 	r := rule.NewRule(scriptKind, "demo_build_script")
-	setScriptAttrs(r, manifest, hubCrates{})
+	setScriptAttrs(r, manifest, hubCrates{}, false, false)
 	if got := exprString(r.Attr("deps")); got != `all_crate_deps(build = True, cargo_only = True)` {
 		t.Errorf("script deps = %s", got)
 	}
@@ -495,6 +495,84 @@ func TestBuildScriptUserAttrsPreserved(t *testing.T) {
 	}
 }
 
+func TestBuildScriptSharesModulesWithTheCrate(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"tool\"\nversion = \"1.0.0\"\nedition = \"2024\"\n")
+	fixture.Write(t, root, "src/cmd.rs", "pub const NAME: &str = \"tool\";\n")
+	fixture.Write(t, root, "src/main.rs", "mod cmd;\nfn main() {}\n")
+	fixture.Write(t, root, "build.rs", "#[path = \"src/cmd.rs\"]\nmod cmd;\nfn main() {}\n")
+	l := &rustLang{}
+	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          root,
+		RegularFiles: []string{"Cargo.toml", "build.rs", "src/cmd.rs", "src/main.rs"},
+	}))
+	if len(l.errors) != 0 {
+		t.Fatalf("errors = %v", common.Messages(l.errors))
+	}
+	got := map[string]string{}
+	for _, r := range result.Gen {
+		got[r.Name()] = strings.Join(r.AttrStrings("srcs"), ",")
+	}
+	want := map[string]string{"tool": "src/cmd.rs,src/main.rs", "tool_build_script": "build.rs,src/cmd.rs"}
+	for name, srcs := range want {
+		if got[name] != srcs {
+			t.Errorf("%s srcs = %q, want %q (all: %v)", name, got[name], srcs, got)
+		}
+	}
+}
+
+func TestTestsOfAGatedCrateRootAllowNoTests(t *testing.T) {
+	cases := map[string]bool{
+		"#![cfg(feature = \"slow\")]":               true,
+		"#![cfg(unix)]":                             true,
+		"#![cfg(all(test, target_os = \"linux\"))]": true,
+		"#![cfg(test)]":                             false,
+		"":                                          false,
+	}
+	for attribute, want := range cases {
+		root := t.TempDir()
+		fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"tool\"\n[features]\nslow = []\n")
+		fixture.Write(t, root, "tests/slow.rs", attribute+"\n#[test]\nfn slow() {}\n")
+		l := &rustLang{}
+		result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml", "tests/slow.rs"}}))
+		if len(l.errors) != 0 || len(result.Gen) != 1 {
+			t.Fatalf("%q: errors = %v, rules = %d", attribute, common.Messages(l.errors), len(result.Gen))
+		}
+		if got := result.Gen[0].Attr("allow_empty") != nil; got != want {
+			t.Errorf("%q: allow_empty = %v, want %v", attribute, got, want)
+		}
+	}
+}
+
+func TestAskamaTemplatesAreCompileData(t *testing.T) {
+	cases := []struct {
+		files map[string]string
+		want  string
+	}{
+		{files: map[string]string{"templates/mail/hello.txt": "hi"}, want: "templates/mail/hello.txt"},
+		{files: map[string]string{"askama.toml": "[general]\ndirs = [\"pages\"]\n", "pages/a.html": "a", "templates/b.html": "b"}, want: "askama.toml,pages/a.html"},
+		{files: map[string]string{}, want: ""},
+	}
+	for _, tc := range cases {
+		root := t.TempDir()
+		fixture.Write(t, root, "MODULE.bazel", cratesModule)
+		fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"tool\"\n[dependencies]\naskama = \"0.14\"\n")
+		fixture.Write(t, root, "src/main.rs", "#[derive(askama::Template)]\n#[template(path = \"hello.txt\")]\nstruct Hello;\nfn main() {}\n")
+		for name, content := range tc.files {
+			fixture.Write(t, root, name, content)
+		}
+		l := &rustLang{}
+		result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml", "src/main.rs"}}))
+		if len(l.errors) != 0 || len(result.Gen) != 1 {
+			t.Fatalf("errors = %v, rules = %d", common.Messages(l.errors), len(result.Gen))
+		}
+		if got := strings.Join(result.Gen[0].AttrStrings("compile_data"), ","); got != tc.want {
+			t.Errorf("compile_data = %q, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 	l := &rustLang{}
 	result := &language.GenerateResult{}
@@ -502,6 +580,9 @@ func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 		language.GenerateArgs{Config: &config.Config{}},
 		"Cargo.toml",
 		&cargoManifest{packageName: "---"},
+		crateDefaults{},
+		"",
+		lockedCrates{},
 		hubCrates{},
 		map[string]bool{},
 		newCrateSources(func(string) ([]byte, error) { return nil, nil }),

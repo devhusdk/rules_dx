@@ -433,8 +433,8 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
     if let Err(error) = init_files::preflight(root, &target.prefix, &planned) {
         return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
     }
-    let scripts = match unmoved_scripts(&target) {
-        Ok(step) => step,
+    let adoption = match adoption_steps(&target) {
+        Ok(steps) => steps,
         Err(error) => {
             return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
         }
@@ -517,7 +517,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
                 .contains(&format!("{}.envrc", target.prefix)),
         ));
         steps.extend(github_steps(&planned));
-        steps.extend(scripts);
+        steps.extend(adoption);
     }
     let next = next_steps(DX_RUNNER, target.blocker.is_some());
     if json {
@@ -593,20 +593,27 @@ fn github_steps(planned: &[InitFile]) -> Vec<String> {
     }
 }
 
-fn unmoved_scripts(target: &Target) -> Result<Option<String>, DxError> {
+const SWIFT_RULES_STEP: &str = "your Swift targets compile with stricter rules than Package.swift asks for; if your code does not build with them, add `common --@rules_dx//swift:strict=false` to .bazelrc";
+
+fn adoption_steps(target: &Target) -> Result<Vec<String>, DxError> {
     if target.root.join("MODULE.bazel").exists() || !target.root.exists() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let found = dx_adopt::build_scripts(&SourceTree::settled(&target.root))
         .map_err(|error| from_adopt(&target.prefix, &AdoptError::path_io(&target.root, &error)))?;
     let scripts: Vec<String> = prefixed(&target.prefix, found).collect();
-    Ok((!scripts.is_empty()).then(|| {
-        format!(
+    let mut steps = Vec::new();
+    if !scripts.is_empty() {
+        steps.push(format!(
             "dx leaves {} unchanged; to move the commands to dx, see {}",
             scripts.join(", "),
             docs_url!("adopting-without-bazel")
-        )
-    }))
+        ));
+    }
+    if target.root.join("Package.swift").is_file() {
+        steps.push(SWIFT_RULES_STEP.to_owned());
+    }
+    Ok(steps)
 }
 
 fn next_steps(runner: &str, adopting: bool) -> String {
@@ -680,28 +687,26 @@ fn emit_import_plan(
     Ok(())
 }
 
-fn emit_unmoved_scripts(
+fn emit_adoption_steps(
     invocation: &Invocation,
     target: &Target,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let Some(step) = unmoved_scripts(target).map_err(|error| {
+    let steps = adoption_steps(target).map_err(|error| {
         report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error)
-    })?
-    else {
-        return Ok(());
-    };
-    if invocation.output == OutputMode::Json {
-        emit_built(
-            out,
-            notice_event(&NoticeEvent::info(NoticeCode::InitNextStep, step)),
-        )
-    } else if summaries_suppressed(invocation) {
-        Ok(())
-    } else {
-        check_stdout_write(writeln!(out, "{step}"))
+    })?;
+    for step in steps {
+        if invocation.output == OutputMode::Json {
+            emit_built(
+                out,
+                notice_event(&NoticeEvent::info(NoticeCode::InitNextStep, step)),
+            )?;
+        } else if !summaries_suppressed(invocation) {
+            check_stdout_write(writeln!(out, "{step}"))?;
+        }
     }
+    Ok(())
 }
 
 fn emit_check_plan(
@@ -833,7 +838,7 @@ fn check_init(
     {
         return exit;
     }
-    if let Err(exit) = emit_unmoved_scripts(invocation, target, out, err) {
+    if let Err(exit) = emit_adoption_steps(invocation, target, out, err) {
         return exit;
     }
     let settled = wired && invalid_pin.is_none();
@@ -894,8 +899,8 @@ fn check_init(
 mod tests {
 
     use super::{
-        BAZEL_PIN, DX_RUNNER, Target, license_ids, locked_pin, next_steps, placed_under,
-        plan_module,
+        BAZEL_PIN, DX_RUNNER, SWIFT_RULES_STEP, Target, license_ids, locked_pin, next_steps,
+        placed_under, plan_module,
     };
     use crate::agents;
     use crate::execute_adoption;
@@ -2059,6 +2064,21 @@ mod tests {
         );
         let (_, _, again) = run(&apply, &root);
         assert!(!next_lines(&again).contains(&step), "{again}");
+    }
+
+    #[test]
+    fn the_first_init_of_a_swift_package_names_the_switch_without_setting_it() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-swift-");
+        let root = scratch.path().to_path_buf();
+        fs::write(root.join("Package.swift"), "// swift-tools-version: 6.0\n").expect("seed");
+        let (_, plan, _) = run(&invocation(&["init", "--ci=gitlab"]), &root);
+        assert!(plan.lines().any(|line| line == SWIFT_RULES_STEP), "{plan}");
+        let apply = invocation(&["init", "--apply", "--ci=gitlab", "--no-generate"]);
+        let (code, _, err) = run(&apply, &root);
+        assert_eq!(code, 0i32, "{err}");
+        assert!(next_lines(&err).contains(&SWIFT_RULES_STEP), "{err}");
+        let bazelrc = fs::read_to_string(root.join(".bazelrc")).expect("bazelrc");
+        assert!(!bazelrc.contains("//swift:strict"), "{bazelrc}");
     }
 
     #[test]

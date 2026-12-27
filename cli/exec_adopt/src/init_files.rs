@@ -18,6 +18,12 @@ use std::io;
 
 const ESSENTIAL: [&str; 3] = [".gitignore", "REPO.bazel", "MODULE.bazel"];
 
+const TEMPLATE_CONFIG: &str = "djlint.toml";
+
+const TEMPLATE_CONFIGS: [&str; 3] = [TEMPLATE_CONFIG, ".djlint.toml", ".djlintrc"];
+
+const TEMPLATE_CONFIG_NOTE: &str = "# dx formats templates with djlint while this file is here.\n";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
     AgentsBlock,
@@ -186,6 +192,13 @@ pub(super) fn plan_for(
             Kind::CopilotInstructions,
         ));
     }
+    if fresh && wants_template_config(root)? {
+        entries.push((
+            TEMPLATE_CONFIG.to_owned(),
+            template_config_text(),
+            Kind::Scaffold(FileKind::WriteOnce),
+        ));
+    }
     let mut planned: BTreeMap<String, String> = BTreeMap::new();
     for (path, content, _) in entries.iter().rev() {
         let _first = planned.insert(path.clone(), content.clone());
@@ -207,6 +220,23 @@ pub(super) fn plan_for(
         }
     }
     Ok(files)
+}
+
+fn wants_template_config(root: &Path) -> Result<bool, AdoptError> {
+    if TEMPLATE_CONFIGS.iter().any(|name| root.join(name).exists()) {
+        return Ok(false);
+    }
+    let found = detected(root, &BTreeMap::new()).map_err(|error| AdoptError::Generate {
+        detail: error.in_workspace(root),
+    })?;
+    Ok(!found.families.contains("html_template"))
+}
+
+fn template_config_text() -> String {
+    match Ownership::Once.header(TEMPLATE_CONFIG, None) {
+        Some(header) => format!("{header}\n{TEMPLATE_CONFIG_NOTE}"),
+        None => TEMPLATE_CONFIG_NOTE.to_owned(),
+    }
 }
 
 fn generated(
@@ -743,6 +773,28 @@ mod tests {
         assert!(headed > 0i32, "no file starts with a header");
         assert!(files.iter().any(|file| file.path == "MODULE.bazel"));
         scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn a_new_workspace_formats_templates_only_when_it_starts_without_any() {
+        let cases = [
+            (None, true),
+            (Some("templates/page.jinja"), false),
+            (Some(".djlintrc"), false),
+        ];
+        for (existing, writes) in cases {
+            let scratch = dx_test_scratch::tempdir("dx-init-templates-");
+            let root = scratch.path();
+            if let Some(path) = existing {
+                let file = root.join(path);
+                fs::create_dir_all(file.parent().expect("parent")).expect("folder");
+                fs::write(file, "{}\n").expect("existing");
+            }
+            let files = plan(root, "demo", true, &[]).expect("plan");
+            let written = files.iter().any(|file| file.path == super::TEMPLATE_CONFIG);
+            assert_eq!(written, writes, "{existing:?}");
+            scratch.close().expect("cleanup");
+        }
     }
 
     #[test]

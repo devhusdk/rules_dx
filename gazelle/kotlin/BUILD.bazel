@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
@@ -17,7 +18,7 @@ go_library(
         "sourceset.go",
         "stdlib.go",
     ],
-    embedsrcs = ["stdlib_packages.txt"],
+    embedsrcs = [":stdlib_packages"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/kotlin",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -31,6 +32,22 @@ go_library(
         "@gazelle//config",
         "@gazelle//language",
     ],
+)
+
+run_binary(
+    name = "stdlib_packages",
+    srcs = [
+        "@com_github_jetbrains_kotlin_git//:lib/kotlin-stdlib-sources_jar",
+        "@com_github_jetbrains_kotlin_git//:lib/kotlin-stdlib_jar",
+    ],
+    outs = ["stdlib_packages.txt"],
+    args = [
+        "packages",
+        "$(execpath stdlib_packages.txt)",
+        "$(execpath @com_github_jetbrains_kotlin_git//:lib/kotlin-stdlib_jar)",
+        "$(execpath @com_github_jetbrains_kotlin_git//:lib/kotlin-stdlib-sources_jar)",
+    ],
+    tool = "//gazelle/stdlibgen",
 )
 
 language_generation_test(
@@ -47,7 +64,7 @@ java_import(
         "@com_github_jetbrains_kotlin//:kotlin-daemon",
         "@com_github_jetbrains_kotlin//:kotlin-reflect",
         "@com_github_jetbrains_kotlin//:kotlin-script-runtime",
-        "@com_github_jetbrains_kotlin//:kotlin-stdlib",
+        "@com_github_jetbrains_kotlin_git//:lib/kotlin-stdlib_jar",
         "@com_github_jetbrains_kotlin//:kotlinx-coroutines-core-jvm",
     ],
 )
@@ -73,14 +90,14 @@ rust_test(
         ":kotlinc",
         "@com_github_jetbrains_kotlin//:annotations",
         "@com_github_jetbrains_kotlin//:kotlin-reflect",
-        "@com_github_jetbrains_kotlin//:kotlin-stdlib",
         "@com_github_jetbrains_kotlin//:kotlinx-coroutines-core-jvm",
+        "@com_github_jetbrains_kotlin_git//:lib/kotlin-stdlib_jar",
         "@dx_gazelle//:gazelle",
     ],
     env = {
         "DX_CLASSPATH": " ".join([
             "$(rootpath @com_github_jetbrains_kotlin//:annotations)",
-            "$(rootpath @com_github_jetbrains_kotlin//:kotlin-stdlib)",
+            "$(rootpath @com_github_jetbrains_kotlin_git//:lib/kotlin-stdlib_jar)",
         ]),
         "DX_COMPILER": "$(rootpath :kotlinc)",
         "DX_DEPS": " ".join([
@@ -91,7 +108,7 @@ rust_test(
         "DX_FIXTURE": "$(rootpath testdata/compile_external/WORKSPACE)",
         "DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)",
         "DX_LANGUAGE": "kotlin",
-        "DX_UNRESOLVED_HINT": "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
+        "DX_UNRESOLVED_HINT": "add a local library, a Maven artifact with dx add maven:<group>:<artifact> <version>, or a # gazelle:resolve mapping on the qualified import or its package",
     },
     tags = ["no-coverage"],
     deps = [
@@ -109,18 +126,9 @@ go_test(
         "parser_test.go",
         "stdlib_test.go",
     ],
-    data = [
-        "@com_github_jetbrains_kotlin//:kotlin-stdlib",
-        "@com_github_jetbrains_kotlin//:kotlin-stdlib-sources",
-    ],
     embed = [":kotlin"],
-    env = {
-        "KOTLIN_STDLIB_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib)",
-        "KOTLIN_STDLIB_SOURCES_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib-sources)",
-    },
     deps = [
         "//gazelle/common/fixture",
-        "//gazelle/java/stdlibcheck",
         "@gazelle//v2/rule",
     ],
 )

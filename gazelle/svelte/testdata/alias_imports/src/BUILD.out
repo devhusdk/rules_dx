@@ -8,6 +8,7 @@ svelte_library(
     deps = [
         "//:node_modules/@sveltejs/kit",
         "//:node_modules/dayjs",
+        "//:tsconfig",
         "//src/components:Button",
         "//src/lib:count",
     ],

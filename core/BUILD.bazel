@@ -98,6 +98,7 @@ starlark_library(
         "toolchain_hub.bzl",
         "toolchain_probe.bzl",
         "wasi_test.bzl",
+        "wasm_bindgen_info.bzl",
         "wrapper.bzl",
     ],
     visibility = ["//visibility:public"],

@@ -50,6 +50,7 @@ type FileFacts struct {
 	HasTests     bool
 	HasExpansion bool
 	InnerCfgTest bool
+	Gated        bool
 	TestFeature  bool
 	CfgTest      bool
 	TestOnly     bool
@@ -259,6 +260,9 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 		case "inner_attribute_item":
 			if !inFn && parent.n == w.tree.root.n && isCfgTestAttr(child.attribute()) {
 				facts.InnerCfgTest = true
+			}
+			if !inFn && parent.n == w.tree.root.n && canCompileOut(child.attribute()) {
+				facts.Gated = true
 			}
 			if parent.n == w.tree.root.n && enablesTestCrate(child.attribute()) {
 				facts.TestFeature = true
@@ -697,6 +701,15 @@ func isCfgTestAttr(attr syntaxNode) bool {
 	args := kids[len(kids)-1]
 	without, with := cfgPredicates(args, false), cfgPredicates(args, true)
 	return len(with) == 1 && !without[0].canHold && with[0].canHold
+}
+
+func canCompileOut(attr syntaxNode) bool {
+	if !isCfgAttr(attr) {
+		return false
+	}
+	kids := attr.children()
+	with := cfgPredicates(kids[len(kids)-1], true)
+	return len(with) == 1 && with[0].canFail
 }
 
 type cfgOutcome struct{ canHold, canFail bool }

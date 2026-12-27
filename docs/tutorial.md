@@ -108,8 +108,9 @@ nothing it reads has changed, so Bazel reuses the last result.
 
 ## Fix problems
 
-`dx check` runs generate, format, lint and typecheck. `--apply` writes the
-fixes the tools can make, then checks again and reports what is left.
+`dx check` runs generate, format, lint and typecheck. With no scope, or with
+`//...`, it also runs every test. `--apply` writes the fixes the tools can
+make, then checks again and reports what is left. It runs no tests.
 
 ```sh
 dx check --apply //...

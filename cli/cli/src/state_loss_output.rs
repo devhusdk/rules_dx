@@ -46,7 +46,7 @@ impl<W: Write> StateLossOutput<W> {
             return self.inner.write_all(line);
         };
         for loss in &losses {
-            let mut diagnostic = DiagnosticEvent::new(Severity::Error, "bazel", loss.message());
+            let mut diagnostic = DiagnosticEvent::new(severity(loss), "bazel", loss.message());
             diagnostic.rule = Some(loss.event.kind.code().to_owned());
             let mut text = serde_json::to_vec(&finding_value(&FindingRecord::single(diagnostic)))
                 .map_err(io::Error::other)?;
@@ -60,6 +60,14 @@ impl<W: Write> StateLossOutput<W> {
     }
 }
 
+const fn severity(loss: &Loss) -> Severity {
+    if loss.fails {
+        Severity::Error
+    } else {
+        Severity::Warning
+    }
+}
+
 fn amend(event: &mut Value, losses: &[Loss]) {
     let fails = losses.iter().any(|loss| loss.fails);
     let Some(fields) = event.as_object_mut() else {
@@ -69,16 +77,19 @@ fn amend(event: &mut Value, losses: &[Loss]) {
         let _code = fields.insert("exit_code".to_owned(), Value::from(1i32));
         let _status = fields.insert("status".to_owned(), Value::from("failed"));
     }
-    if let Some(error) = fields
-        .get_mut("diagnostics")
-        .and_then(|counts| counts.get_mut("error"))
-    {
-        *error = Value::from(
-            error
-                .as_u64()
-                .unwrap_or(0)
-                .saturating_add(u64::try_from(losses.len()).unwrap_or(u64::MAX)),
-        );
+    let Some(counts) = fields.get_mut("diagnostics") else {
+        return;
+    };
+    for (key, failing) in [("error", true), ("warning", false)] {
+        let added = losses.iter().filter(|loss| loss.fails == failing).count();
+        if let Some(count) = counts.get_mut(key) {
+            *count = Value::from(
+                count
+                    .as_u64()
+                    .unwrap_or(0)
+                    .saturating_add(u64::try_from(added).unwrap_or(u64::MAX)),
+            );
+        }
     }
 }
 

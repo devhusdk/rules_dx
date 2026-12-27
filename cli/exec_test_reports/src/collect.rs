@@ -107,6 +107,47 @@ fn read_test_xml(
         .collect()
 }
 
+enum CoverageFile {
+    Document(String),
+    Empty,
+    Invalid(ReportError),
+}
+
+fn required_coverage<'a>(
+    result: &'a TestResultRecord,
+    finals: &BTreeMap<(&str, u32, u32, &str), u32>,
+) -> Vec<&'a TestResultFile> {
+    result
+        .files
+        .iter()
+        .filter(|file| {
+            let key = (
+                result.label.as_str(),
+                result.run,
+                result.shard,
+                file.name.as_str(),
+            );
+            is_coverage_output(&file.name)
+                && finals
+                    .get(&key)
+                    .is_some_and(|attempt| result.attempt >= *attempt)
+        })
+        .collect()
+}
+
+fn read_coverage(
+    file: &TestResultFile,
+    reader: &(dyn ArtifactReader + Sync),
+) -> io::Result<CoverageFile> {
+    reader
+        .read_artifact(&file.exec_path)
+        .map(|bytes| match validate_lcov(&bytes) {
+            Ok(()) => CoverageFile::Document(String::from_utf8_lossy(&bytes).into_owned()),
+            Err(_) if bytes.iter().all(u8::is_ascii_whitespace) => CoverageFile::Empty,
+            Err(error) => CoverageFile::Invalid(error),
+        })
+}
+
 fn tally_test_xml(
     result: &TestResultRecord,
     xmls: Vec<io::Result<TestXml>>,
@@ -229,32 +270,20 @@ pub(super) fn collect_lcov(
     let mut lcov_documents: Vec<String> = Vec::new();
     let mut reported: Vec<TestOutcome> = Vec::new();
     let mut empty_reports = 0usize;
-    let read = par_map(&events.results, |result| read_test_xml(result, reader));
-    for (result, xmls) in events.results.iter().zip(read) {
-        let mut required = Vec::new();
-        for file in &result.files {
-            if !is_coverage_output(&file.name) {
-                continue;
-            }
-            let key = (
-                result.label.as_str(),
-                result.run,
-                result.shard,
-                file.name.as_str(),
-            );
-            let Some(final_attempt) = finals.get(&key) else {
-                continue;
-            };
-            if result.attempt < *final_attempt {
-                continue;
-            }
-            required.push(file);
-        }
+    let parsed = par_map(&events.results, |result| {
+        let coverage: Vec<io::Result<CoverageFile>> = required_coverage(result, &finals)
+            .into_iter()
+            .map(|file| read_coverage(file, reader))
+            .collect();
+        (read_test_xml(result, reader), coverage)
+    });
+    for (result, (xmls, coverage)) in events.results.iter().zip(parsed) {
+        let required = required_coverage(result, &finals);
         if result.files.iter().any(is_coverage_file) && required.is_empty() {
             continue;
         }
         let mut outcome = outcome_for(result, summaries);
-        for file in required {
+        for (file, read) in required.into_iter().zip(coverage) {
             let where_ = result_where(
                 &result.label,
                 &file.name,
@@ -262,32 +291,23 @@ pub(super) fn collect_lcov(
                 result.shard,
                 result.attempt,
             );
-            let Some(bytes) = read_or_record(
-                reader.read_artifact(&file.exec_path),
-                file,
-                &where_,
-                &mut outcome,
-                &mut evidence,
-            ) else {
-                continue;
-            };
-            match validate_lcov(&bytes) {
-                Ok(()) => {
+            match read_or_record(read, file, &where_, &mut outcome, &mut evidence) {
+                Some(CoverageFile::Document(document)) => {
                     outcome.artifacts_collected += 1;
-                    lcov_documents.push(String::from_utf8_lossy(&bytes).into_owned());
+                    lcov_documents.push(document);
                 }
-                Err(error) => {
-                    if bytes.iter().all(u8::is_ascii_whitespace) {
-                        outcome.artifacts_collected += 1;
-                        empty_reports += 1;
-                        continue;
-                    }
+                Some(CoverageFile::Empty) => {
+                    outcome.artifacts_collected += 1;
+                    empty_reports += 1;
+                }
+                Some(CoverageFile::Invalid(error)) => {
                     outcome.artifacts_invalid += 1;
                     evidence.record(format!(
                         "invalid {where_} at {}: {error}",
                         stable_exec_path(&file.exec_path)
                     ));
                 }
+                None => {}
             }
         }
         let _suite = tally_test_xml(result, xmls, &mut outcome, &mut evidence, err);

@@ -707,3 +707,22 @@ func TestResolveTestLinksTheImplementingLibrary(t *testing.T) {
 		t.Errorf("test deps = %q, want the header library and its implementation", got)
 	}
 }
+
+func TestIncludeOfAnUndeclaredModuleIsNamed(t *testing.T) {
+	regular := []string{"demo.cc"}
+	args := fixture.Args(t, "pkg/demo", map[string]string{
+		"pkg/demo/demo.cc": "#include <string>\n#include <gtest/gtest.h>\n#include <fmt/core.h>\n",
+	}, regular)
+	args.Config.ModuleToApparentName = func(module string) string {
+		if module == "fmt" {
+			return module
+		}
+		return ""
+	}
+	common.TakeSkippedFiles()
+	NewLanguage().GenerateRules(args)
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "pkg/demo/demo.cc" || !strings.Contains(notices[0].Message, "dx add --apply bazel:googletest <version>") {
+		t.Errorf("notices = %+v, want one that names googletest", notices)
+	}
+}

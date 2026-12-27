@@ -163,6 +163,8 @@ end
     const REBAR: &str = r#"%% -*- mode: erlang -*-
 {erl_opts, [debug_info, {d, 'TEST'}]}.
 {minimum_otp_vsn, "26"}.
+{escript_name, shop}.
+{escript_incl_apps, [jsx]}.
 {deps, [
     jsx,
     {cowboy, "2.10.0"},
@@ -319,7 +321,7 @@ end
                 "rebar.config: the package old",
                 "rebar.config: the rebar3 plugin erlfmt",
                 "rebar.config: the rebar3 plugin rebar3_hex",
-                "rebar.config: the settings minimum_otp_vsn, test.ct_opts",
+                "rebar.config: the settings escript_incl_apps, minimum_otp_vsn, test.ct_opts",
                 "rebar.config: the code in rebar.config.script",
                 "rebar.config: cowboy 2.9.0",
                 "rebar.lock: the locked ref def of needed",

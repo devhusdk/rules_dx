@@ -22,13 +22,22 @@ def scala_version_error(version):
         reason = ", because its compiler cannot read the class files of the JDK rules_dx uses"
     return "Scala version {} is not supported{}; the supported versions are {}".format(repr(version), reason, ", ".join(SCALA_RELEASES))
 
+def scala_release(version):
+    """Returns the supported release of a `major.minor` version, or the version itself."""
+    if version.count(".") != 1:
+        return version
+    for release in SCALA_RELEASES:
+        if release.startswith(version + "."):
+            return release
+    return version
+
 def _scala_versions(tag):
     """Returns the default Scala version and every version, from the root module's `toolchain` tag or None."""
     if tag == None:
         return SCALA_VERSION, SCALA_VERSIONS
-    version = tag.scala_version
+    version = scala_release(tag.scala_version)
     versions = [version]
-    for extra in tag.scala_versions:
+    for extra in [scala_release(v) for v in tag.scala_versions]:
         if extra not in versions:
             versions.append(extra)
     for v in versions:
@@ -134,7 +143,7 @@ def _scala_impl(mctx):
 _toolchain = tag_class(
     doc = "Chooses the Scala versions; only the root module's tag counts.",
     attrs = {
-        "scala_version": attr.string(default = SCALA_VERSION, doc = "The default Scala version."),
+        "scala_version": attr.string(default = SCALA_VERSION, doc = "The default Scala version, such as `3.3.9`, or `3.3` for the supported release of that line."),
         "scala_versions": attr.string_list(doc = "More Scala versions that targets select with `scala_version`."),
     },
 )

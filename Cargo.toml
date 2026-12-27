@@ -49,7 +49,7 @@ members = [
   "d/private/tools/import",
   "tools/docs/d/extract",
   "tools/docs/dart/extract",
-  "dart/private/tools",
+  "dart/private/tools/tests",
   "deploy",
   "deploy/tests/cross",
   "deploy/private/offline",

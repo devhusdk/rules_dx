@@ -22,6 +22,11 @@ elixir_app(
         "config/prod.exs",
         "config/test.exs",
     ],
+    no_warn_undefined = [
+        ":ssl",
+        "Plug.Cowboy",
+        "{Plug.Cowboy, :http, 3}",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//apps/shared",

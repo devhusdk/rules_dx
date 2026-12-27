@@ -2,7 +2,6 @@ package common
 
 import (
 	"encoding/json"
-	"fmt"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 )
@@ -18,8 +17,7 @@ func (m juliaLockManifest) Lookup(repo, name string) ([]label.Label, string) {
 	if _, ok := m[name]; ok {
 		return []label.Label{{Repo: repo, Name: name}}, ""
 	}
-	entry := registryEntry("julia")
-	return nil, fmt.Sprintf("no package in %s provides %s; add it to %s", entry.Lock, name, entry.Manifest)
+	return nil, registryEntry("julia").notProvided(name)
 }
 
 func parseJuliaLockManifest(content []byte, _ string) (externalManifest, error) {

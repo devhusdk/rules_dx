@@ -1,10 +1,18 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "json_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
+    "cmake.build",
     "defs.bzl",
     "lang.json",
+    "pins.json",
 ])
+
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
 
 real_source_target(
     name = "corpus_sources",
@@ -18,4 +26,9 @@ real_source_target(
 module_srcs(
     name = "module_srcs",
     srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
 )

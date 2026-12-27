@@ -10,12 +10,13 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:platform.bzl", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_split_output_kwargs", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/quality:checks.bzl", "ERLANG_CHECKS", "ERLANG_SOURCE_SPECS")
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
+load("//tools/docs/beam:aspect.bzl", "BEAM_DOCS_ATTRS", "beam_library_docs")
 load(":app.bzl", _erlang_app = "erlang_app", _erlang_test_app = "erlang_test_app")
 load(":compile.bzl", "DEFAULT_TEST_ERLC_OPTS", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts", _module_name = "module_name")
 load(":ct.bzl", _ct_test = "ct_test")
@@ -50,7 +51,7 @@ _erlang_app_forward = dx_library_forward_rule(
     dx_forward_spec(
         extra_providers = beam_providers,
         provides = [_ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-        extra_attrs = NIFS_ATTR,
+        extra_attrs = BEAM_DOCS_ATTRS | NIFS_ATTR,
         required_providers = [(_ErlangAppInfo, "ErlangAppInfo")],
         upstream_providers = [[_ErlangAppInfo]],
         runtime = "besteffort",
@@ -225,7 +226,10 @@ def app_sources(kwargs, glob = None):
 
 TEST_APP_SUFFIX = "_test_app"
 
+_OUTPUTS = {"docs": beam_library_docs}
+
 def _declare_app(upstream_macro, defaults, name, testonly, visibility, kwargs):
+    options, kwargs = dx_split_output_kwargs(_OUTPUTS, kwargs)
     kwargs = erlang_erlc_kwargs(kwargs, defaults, test = testonly)
     tags = kwargs.pop("tags", None)
     nifs = kwargs.pop("nifs", [])
@@ -243,10 +247,11 @@ def _declare_app(upstream_macro, defaults, name, testonly, visibility, kwargs):
         _erlang_app_forward,
         name = name,
         checks = ERLANG_CHECKS,
+        outputs = None if testonly else _OUTPUTS,
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
-        **forward_kwargs,
+        **(forward_kwargs | options),
     )
 
 def nif_priv_path(name, windows = False):

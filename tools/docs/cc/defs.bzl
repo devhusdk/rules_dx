@@ -91,7 +91,7 @@ def _shard_impl(ctx):
             doxygen_xml = depset([action.xml]),
             srcs_manifest = depset([action.manifest]),
         ),
-        DocsShardInfo(language = ctx.attr._language, package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 def _cc_shard_rule(language, what):

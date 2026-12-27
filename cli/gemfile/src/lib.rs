@@ -1,5 +1,5 @@
 use core::ops::Range;
-use dx_manifest::{Dependency, Error, Format, Manifest, New};
+use dx_manifest::{Dependency, Error, Format, Manifest, New, keep_operator};
 use dx_manifest_code::{Change, Editor, Quote, Reader, Syntax, Value, checked};
 
 const SYNTAX: Syntax = Syntax {
@@ -403,7 +403,13 @@ impl Format for Gemfile {
 
     #[inline]
     fn requirement(&self, version: &str) -> String {
-        format!("~> {version}")
+        let kept: Vec<&str> = version.split('.').take(2).collect();
+        format!("~> {}", kept.join("."))
+    }
+
+    #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        keep_operator(requirement, version)
     }
 
     #[inline]

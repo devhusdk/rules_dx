@@ -12,6 +12,7 @@ rust_library(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/build_scripts.rs",
         "src/cargo_members.rs",
         "src/cargo_paths.rs",
         "src/configs.rs",
@@ -132,6 +133,7 @@ rust_test(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/build_scripts.rs",
         "src/cargo_members.rs",
         "src/cargo_paths.rs",
         "src/configs.rs",

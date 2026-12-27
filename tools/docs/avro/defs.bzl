@@ -52,7 +52,7 @@ def _avro_docs_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([action.shard])),
-        DocsShardInfo(language = "avro", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 avro_docs = rule(

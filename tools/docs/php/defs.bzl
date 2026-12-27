@@ -60,7 +60,7 @@ def _php_docs_impl(ctx):
             srcs_manifest = depset([action.manifest]),
             php_json = depset([action.php_json]),
         ),
-        DocsShardInfo(language = "php", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 php_docs = rule(

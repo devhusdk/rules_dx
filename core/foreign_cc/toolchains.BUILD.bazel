@@ -1,0 +1,34 @@
+package(default_visibility = ["//visibility:public"])
+
+alias(
+    name = "cmake_toolchain",
+    actual = "@rules_dx//cmake:toolchain_type",
+)
+
+alias(
+    name = "m4_toolchain",
+    actual = "@rules_dx//core/foreign_cc:m4_toolchain_type",
+)
+
+alias(
+    name = "make_toolchain",
+    actual = "@rules_dx//core/foreign_cc:make_toolchain_type",
+)
+
+alias(
+    name = "ninja_toolchain",
+    actual = "@rules_dx//core/foreign_cc:ninja_toolchain_type",
+)
+
+alias(
+    name = "pkgconfig_toolchain",
+    actual = "@rules_dx//core/foreign_cc:pkgconfig_toolchain_type",
+)
+
+toolchain_type(name = "autoconf_toolchain")
+
+toolchain_type(name = "automake_toolchain")
+
+toolchain_type(name = "meson_toolchain")
+
+toolchain_type(name = "msbuild_toolchain")

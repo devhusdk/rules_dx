@@ -20,7 +20,7 @@ def _shard_impl(ctx):
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(api_json = depset([action.api_json]), srcs_manifest = depset([action.manifest])),
-        DocsShardInfo(language = language, package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 def dotnet_shard_rule(language, what, driver):

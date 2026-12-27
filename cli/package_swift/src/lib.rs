@@ -254,12 +254,18 @@ fn same_package(location: &str, name: &str) -> bool {
         .is_some_and(|rest| !name.is_empty() && (rest.is_empty() || rest.ends_with('/')))
 }
 
-fn located(name: &str) -> Result<String, Error> {
+fn located(name: &str) -> Result<(&'static str, String), Error> {
     if name.contains("://") || name.starts_with("git@") {
-        return Ok(format!("url: \"{name}\""));
+        return Ok(("url", name.to_owned()));
     }
     if name.matches('.').count() == 1 && !name.contains('/') {
-        return Ok(format!("id: \"{name}\""));
+        return Ok(("id", name.to_owned()));
+    }
+    if name
+        .split_once('/')
+        .is_some_and(|(host, _)| host.contains('.'))
+    {
+        return Ok(("url", format!("https://{name}")));
     }
     Err(Error::new(format!(
         "`{name}` is not a Swift package address. Write the whole address, such as `https://github.com/apple/swift-log`."
@@ -267,12 +273,6 @@ fn located(name: &str) -> Result<String, Error> {
 }
 
 impl PackageSwift {
-    #[inline]
-    #[must_use]
-    pub fn moved(requirement: &str, version: &str) -> Option<String> {
-        requirement::moved(requirement, version)
-    }
-
     #[inline]
     #[must_use]
     pub fn template(project: &str) -> String {
@@ -333,9 +333,10 @@ impl Format for PackageSwift {
             .find(|package| package.is(new.name));
         let name = if let Some(package) = same {
             package.require(&mut editor, &code)?;
-            &package.location
+            package.location.clone()
         } else {
-            let item = format!(".package({}, {code})", located(new.name)?);
+            let (label, location) = located(new.name)?;
+            let item = format!(".package({label}: \"{location}\", {code})");
             let arguments = &contents.arguments;
             let next = arguments.items.iter().find(|argument| {
                 argument
@@ -350,11 +351,16 @@ impl Format for PackageSwift {
             } else {
                 editor.insert_item(arguments, &format!("dependencies: [{item}]"));
             }
-            new.name
+            location
         };
         let groups = [String::new()];
-        let change = Change::Put(name, &requirement, &groups);
+        let change = Change::Put(&name, &requirement, &groups);
         checked(self, FILE, text, editor.finish(), &change)
+    }
+
+    #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        requirement::moved(requirement, version)
     }
 
     #[inline]

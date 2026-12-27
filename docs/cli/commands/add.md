@@ -36,7 +36,11 @@ A group says what you need the package for. Without `--group`, your code needs i
 | Set | Groups |
 | --- | --- |
 | `cargo` | `dev`, `build` and `workspace`, for the `[workspace.dependencies]` table. |
+| `composer` | `dev`. |
+| `cpan` | `dev`, or a phase such as `test` or `build`. |
+| `hex` | Any environment name, such as `dev` or `test`. |
 | `npm` | `dev`, `peer` and `optional`. |
+| `ruby` | Any group name, such as `dev` or `test`. |
 | `uv` | Any name, for that entry in `[dependency-groups]`. `extra:<name>` is for `[project.optional-dependencies]`. |
 
 Other sets have no groups.
@@ -47,11 +51,15 @@ Other sets have no groups.
 | --- | --- |
 | `bazel` | A `bazel_dep` in `MODULE.bazel`. |
 | `cargo` | An entry in `Cargo.toml`. |
+| `composer` | An entry in `composer.json`. |
+| `cpan` | A `requires` line in the `cpanfile`. |
 | `go` | A `require` line in `go.mod`. |
+| `hex` | An entry in the `deps` of `mix.exs`. |
 | `maven` | A coordinate in the `maven.install` of the set. Write it as `<set>:<group>:<artifact> <version>`. |
 | `npm` | An entry in `package.json`. |
 | `nuget` | A `nuget` line in `paket.dependencies`. |
 | `ruby` | A `gem` line in the `Gemfile`. |
+| `swiftpm` | A `.package` in `Package.swift`. Write it as `<set>:github.com/<owner>/<repo>`. |
 | `uv` | A requirement in `pyproject.toml`. |
 
 For any other set, write the package in the manifest and run `dx update --apply <set>`.

@@ -8,11 +8,15 @@ package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
 
 rust_library(
     name = "dx_import",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/code.rs",
+        "src/lib.rs",
+    ],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/lock:dx_lock",
+        "//cli/manifest:dx_manifest",
     ],
 )
 

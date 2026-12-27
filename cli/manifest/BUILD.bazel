@@ -10,6 +10,7 @@ rust_library(
     name = "dx_manifest",
     srcs = [
         "src/cargo.rs",
+        "src/composer_json.rs",
         "src/go_mod.rs",
         "src/json.rs",
         "src/lib.rs",
@@ -27,6 +28,7 @@ rust_test(
     name = "dx_manifest_test",
     srcs = [
         "src/cargo.rs",
+        "src/composer_json.rs",
         "src/go_mod.rs",
         "src/json.rs",
         "src/lib.rs",

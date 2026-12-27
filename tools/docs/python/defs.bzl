@@ -21,7 +21,7 @@ def _python_docs_impl(ctx):
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(griffe_json = depset([action.json]), srcs_manifest = depset([action.manifest])),
-        DocsShardInfo(language = "python", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 python_docs = rule(

@@ -563,7 +563,8 @@ fn loads_of_the_quality_pins(case: &Case, lang: &str) -> Option<String> {
 
 fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
     let off = settings_off(langs);
-    let query = format!("attr(tags, \"[\\[ ]dx-check[,\\]]\", {pattern})");
+    let tagged = |tag: &str| format!("attr(tags, \"[\\[ ]{tag}[,\\]]\", {pattern})");
+    let query = format!("{} except {}", tagged("dx-check"), tagged("dx-output"));
     let mut args = QUERY.to_vec();
     args.extend(off.as_deref());
     args.push(&query);

@@ -919,6 +919,24 @@ fn a_remote_file_from_a_server_without_ranges_is_read_whole() {
 }
 
 #[test]
+fn a_remote_file_smaller_than_the_first_part_is_read_whole() {
+    let server = Server::start(&[Reply::Full(416, b""), Reply::Full(200, b"alpha")]);
+    let client = client(quick());
+    let mut text = String::new();
+    let _unused = client
+        .remote_file(&format!("{}/a", server.url), 1024)
+        .expect("opens")
+        .read_to_string(&mut text)
+        .expect("reads");
+    let ranged: Vec<_> = server
+        .seen()
+        .iter()
+        .map(|seen| seen.header("range").is_some())
+        .collect();
+    assert_eq!((text.as_str(), ranged), ("alpha", vec![true, false]));
+}
+
+#[test]
 fn a_remote_file_with_a_wrong_part_or_too_much_data_is_an_error() {
     for (replies, limit, wanted) in [
         (

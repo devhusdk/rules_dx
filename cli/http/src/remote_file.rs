@@ -26,7 +26,12 @@ struct Part {
 impl Client {
     #[inline]
     pub fn remote_file(&self, url: &str, limit: u64) -> Result<RemoteFile<'_>, Error> {
-        let part = self.part(url, &format!("bytes=-{PART}"), limit)?;
+        let part = match self.part(url, Some(&format!("bytes=-{PART}")), limit) {
+            Err(Error::Status { code, .. }) if code == StatusCode::RANGE_NOT_SATISFIABLE => {
+                self.part(url, None, limit)?
+            }
+            part => part?,
+        };
         Ok(RemoteFile {
             at: 0,
             client: self,
@@ -38,10 +43,11 @@ impl Client {
         })
     }
 
-    fn part(&self, url: &str, range: &str, limit: u64) -> Result<Part, Error> {
+    fn part(&self, url: &str, range: Option<&str>, limit: u64) -> Result<Part, Error> {
         self.each_url(url, |url| {
             self.retrying(|| {
-                let response = self.call(Method::Get, url, &[("Range", range)])?;
+                let headers: Vec<_> = range.map(|range| ("Range", range)).into_iter().collect();
+                let response = self.call(Method::Get, url, &headers)?;
                 let ranged = (response.status() == StatusCode::PARTIAL_CONTENT).then(|| {
                     response
                         .headers()
@@ -89,7 +95,7 @@ impl RemoteFile<'_> {
             return Err(too_large());
         }
         let range = format!("bytes={from}-{last}");
-        let part = self.client.part(&self.url, &range, self.limit)?;
+        let part = self.client.part(&self.url, Some(&range), self.limit)?;
         if part.start == 0 && length(&part.bytes) == self.size {
             self.held = part.bytes;
         } else if part.start == from

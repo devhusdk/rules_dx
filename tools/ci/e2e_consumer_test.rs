@@ -170,6 +170,45 @@ lua_library(
         ),
     ];
 
+    const EDITED_FILES: [(&str, &str); 4] = [
+        (
+            "edited/BUILD.bazel",
+            r#"load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//lua:defs.bzl", "lua_library")
+
+lua_library(
+    name = "base",
+    srcs = ["base.lua"],
+)
+
+lua_library(
+    name = "dependent",
+    srcs = ["dependent.lua"],
+    deps = [":base"],
+)
+
+lua_library(
+    name = "unrelated",
+    srcs = ["unrelated.lua"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+"#,
+        ),
+        ("edited/base.lua", "return {}\n"),
+        (
+            "edited/dependent.lua",
+            "local base = require(\"edited.base\")\n\nreturn base\n",
+        ),
+        ("edited/unrelated.lua", "return {}\n"),
+    ];
+
+    const EDITED_TEXT: &str = "return { 1 }\n";
+
     const TOML_BUILD: &str = r#"load("@rules_dx//core:defs.bzl", "toml_library")
 
 toml_library(
@@ -661,6 +700,78 @@ rust_binary(
             false,
             "{output}"
         );
+    }
+
+    #[test]
+    fn an_edit_reruns_only_the_checks_of_the_file_and_of_its_dependents() {
+        let consumer = Consumer::new(&SOURCE_TOOLS);
+        for (rel, text) in EDITED_FILES {
+            consumer.case.write(rel, text);
+        }
+        let log = consumer.case.root().with_file_name("spawns.json");
+        let log_flag = format!("--execution_log_json_file={}", log.display());
+        let runs = [None, Some("base"), Some("dependent")].map(|edited| {
+            if let Some(name) = edited {
+                consumer
+                    .case
+                    .write(format!("edited/{name}.lua"), EDITED_TEXT);
+            }
+            let checked = consumer.dx("", &["check", "//edited:all"], &[&log_flag]);
+            (checked, checks_run(&dx_testing::read(&log)))
+        });
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("edited")),
+            "remove the edited files",
+        );
+        for (checked, _) in &runs {
+            assert!(
+                checked.status.success(),
+                "dx check:\n{}",
+                checked.combined()
+            );
+        }
+        let [(_, first), (_, base), (_, dependent)] = runs;
+        for name in ["base", "dependent", "unrelated"] {
+            assert_eq!(first.get(name), Some(&every_check()), "{name}: {first:?}");
+        }
+        assert_eq!(
+            base,
+            BTreeMap::from([
+                ("base".to_owned(), every_check()),
+                (
+                    "dependent".to_owned(),
+                    BTreeSet::from(["DxRealQualityTypecheck".to_owned()]),
+                ),
+            ])
+        );
+        assert_eq!(
+            dependent,
+            BTreeMap::from([("dependent".to_owned(), every_check())])
+        );
+    }
+
+    fn every_check() -> BTreeSet<String> {
+        ["Format", "Lint", "Typecheck"]
+            .map(|phase| format!("DxRealQuality{phase}"))
+            .into()
+    }
+
+    fn checks_run(log: &str) -> BTreeMap<String, BTreeSet<String>> {
+        let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for spawn in serde_json::Deserializer::from_str(log).into_iter::<serde_json::Value>() {
+            let spawn = spawn.expect("a spawn of the execution log");
+            let field = |name: &str| spawn[name].as_str().expect("a spawn has text here");
+            let label = field("targetLabel");
+            let target = label.strip_prefix("//edited:").unwrap_or(label);
+            let checks = found
+                .entry(target.trim_end_matches("_upstream").to_owned())
+                .or_default();
+            let mnemonic = field("mnemonic");
+            if mnemonic.starts_with("DxRealQuality") {
+                let _new = checks.insert(mnemonic.to_owned());
+            }
+        }
+        found
     }
 
     #[test]

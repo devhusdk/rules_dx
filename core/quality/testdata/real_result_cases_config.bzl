@@ -119,6 +119,7 @@ CONFIG_CASES = [
     },
     split_case("tombi", "lint", "toml", "clean", "//core/quality/testdata/split_sources:toml_clean", "core/quality/testdata/split_sources/clean.toml", "tables-out-of-order", config = "default"),
     split_case("tombi", "lint", "toml", "dirty", "//core/quality/testdata/split_sources:toml_dirty", "core/quality/testdata/split_sources/dirty.toml", "tables-out-of-order", config = "default"),
+    split_case("tombi", "lint", "toml", "schema_dirty", "//core/quality/testdata/schema_dirty:mismatch_toml", "core/quality/testdata/schema_dirty/dirty.toml", "expected a value of type Integer", config = "default"),
     split_case("tombi", "format", "toml", "unformatted", "//core/quality/testdata/split_sources:toml_unformatted", "core/quality/testdata/split_sources/unformatted.toml", "file is not formatted", config = "default"),
     split_case("buildifier", "lint", "starlark", "library_clean", "//core/quality/testdata/file_libraries:starlark_clean", "core/quality/testdata/real_clean.bzl", "unused-variable", config = "default"),
     split_case("buildifier", "lint", "starlark", "library_dirty", "//core/quality/testdata/file_libraries:starlark_dirty", "core/quality/testdata/steady_sources/dirty.bzl", "unused-variable", config = "default"),

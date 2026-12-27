@@ -20,6 +20,7 @@ use dx_exec_core::common::{
     print_phase, remove_scratch, report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::{Failure, error_event_of, report_problems};
+use dx_exec_core::guidance::fix_hint;
 use dx_exec_core::lock_files::LockFilesError;
 use dx_exec_core::mixed_sets::mixed_sets;
 use dx_exec_generate::{execute_generate_phase, execute_generate_request};
@@ -400,6 +401,7 @@ struct Run {
     index: usize,
     last_touched: Option<usize>,
     phases: Vec<(Command, &'static str)>,
+    proposed: bool,
     quality_applied: bool,
     reports_ok: bool,
     shared: UmbrellaChecks,
@@ -441,6 +443,7 @@ impl Run {
             index: 0,
             last_touched: None,
             phases,
+            proposed: false,
             quality_applied: false,
             reports_ok: true,
             shared: UmbrellaChecks::new(request),
@@ -1351,6 +1354,7 @@ fn run_step(
             err,
         ),
     ));
+    run.proposed |= !base.fix_apply && effects.changes > 0;
     if effects.touched() {
         run.last_touched = Some(run.planned_through(index));
     }
@@ -1772,6 +1776,15 @@ fn finish_umbrella(
         if let Err(exit) = emit_event(out, &finished) {
             return kept_child(err, code, exit);
         }
+    }
+    if code != 0i32
+        && run.proposed
+        && run.stdout_exit.is_none()
+        && request.command == Command::Check
+        && request.common.output != OutputMode::Json
+        && let Ok(phase) = request.verify_quality_request(Command::Format)
+    {
+        dx_output::write_stderr(err, format_args!("{}\n", fix_hint(&phase)));
     }
     code
 }

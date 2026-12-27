@@ -523,7 +523,6 @@ write_source_files(
 
 exports_files([
     "lock.schema.json",
-    "toolchain_indexes.bzl",
     "versions.bzl",
 ])
 
@@ -552,7 +551,6 @@ starlark_library(
         "platform_keys.bzl",
         "platforms.bzl",
         "quality_members.bzl",
-        "toolchain_indexes.bzl",
         "versions.bzl",
         "versions_rs.bzl",
         "versions_tests.bzl",

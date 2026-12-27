@@ -3549,6 +3549,10 @@ name = "julia_lint"
 version = "0.0.0"
 
 [[package]]
+name = "julia_lock"
+version = "0.0.0"
+
+[[package]]
 name = "julia_tools"
 version = "0.0.0"
 

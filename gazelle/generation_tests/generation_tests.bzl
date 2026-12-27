@@ -45,7 +45,7 @@ def testdata_files_test(name):
             expect_equal(
                 "no check reads a program that Gazelle takes as input",
                 sorted(native.existing_rule(files + "_programs")["tags"]),
-                ["no-format", "no-lint", "no-typecheck"],
+                ["negative-fixture", "no-format", "no-lint", "no-typecheck"],
             ),
         ],
         mode = "unit",

@@ -18,6 +18,7 @@ filegroup(
     testonly = True,
     srcs = ["Package.swift"],
     tags = [
+        "issue-20864",
         "no-format",
         "no-lint",
         "no-typecheck",

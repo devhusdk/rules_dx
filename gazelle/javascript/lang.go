@@ -137,7 +137,6 @@ var naming = common.JSNaming{
 	TestKind:    testKind,
 	Exts:        SupportedExts,
 	ModuleName:  ModuleName,
-	TargetName:  TargetName,
 	IsTest:      IsTestFile,
 	IsEntry:     IsEntryFile,
 	CanRun:      func(src string) bool { return common.HasExt(src, SupportedExts) && !IsTestFile(src) },
@@ -173,6 +172,13 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		}
 	}
 	sort.Strings(sources)
+	sources = slices.DeleteFunc(sources, func(src string) bool {
+		from := common.CompiledFrom(args, src)
+		if from != "" {
+			common.NoteCompiled(args, languageName, naming.Kind(common.JSSource{Test: IsTestFile(src)}), src, from)
+		}
+		return from != ""
+	})
 	left := common.WithoutStale(args, javascriptKinds, staleRules(args))
 	var result language.GenerateResult
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)

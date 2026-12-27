@@ -1,0 +1,23 @@
+name: linux-runner
+description: Allow unprivileged user namespaces on a Linux runner and delete preinstalled SDKs in the background.
+inputs:
+  free-disk:
+    description: true deletes the preinstalled SDKs. free-disk-report waits for it.
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: ${{ runner.os == 'Linux' }}
+      name: Allow unprivileged user namespaces
+      run: |
+        knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+        if [ -e "$knob" ] && sudo -n test -w "$knob"; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        fi
+      shell: bash
+    - if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      name: Free preinstalled Linux content
+      run: bash "$ACTION_PATH/free_linux.sh"
+      shell: bash

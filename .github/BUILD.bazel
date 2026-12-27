@@ -64,8 +64,8 @@ shell_library(
     srcs = [
         "actions/free-disk-report/report.sh",
         "actions/ios-simulator/boot.sh",
+        "actions/linux-runner/free_linux.sh",
         "actions/setup-bazel/build_dx.sh",
-        "actions/setup-bazel/free_linux.sh",
         "actions/setup-bazel/free_macos.sh",
         "actions/setup-bazel/roots.sh",
         "actions/setup-bazel/startup.sh",

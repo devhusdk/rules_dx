@@ -7,6 +7,7 @@ mod tags;
 #[cfg(test)]
 mod tests;
 mod unlocked;
+mod unread_npm;
 
 use crate::dependency_sets::DependencySetsError;
 use crate::module_pin::ModuleEdit;

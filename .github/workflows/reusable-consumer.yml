@@ -190,6 +190,20 @@ jobs:
           for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
             echo "$var=" >> "$GITHUB_ENV"
           done
+      - name: Prepare the Linux runner
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$knob" ] && sudo -n test -w "$knob"; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if [ "$RUNNER_ENVIRONMENT" != github-hosted ]; then exit 0; fi
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /usr/local/share/powershell /usr/local/julia /usr/local/graalvm /usr/local/share/chromium /usr/share/miniconda /usr/lib/google-cloud-sdk
+          df -h /
+          for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
+            echo "$var=" >> "$GITHUB_ENV"
+          done
       - name: Pin the base for the changed-line minimum
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}

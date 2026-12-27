@@ -1,0 +1,22 @@
+[package]
+license = "Apache-2.0"
+name = "csharp_import"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "csharp_import"
+path = "src/lib.rs"
+
+[[bin]]
+name = "csharp_import"
+path = "src/main.rs"
+
+[[test]]
+name = "import_test"
+path = "import_test.rs"
+
+[dependencies]
+quick-xml = "0.41"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

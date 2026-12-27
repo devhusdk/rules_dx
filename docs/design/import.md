@@ -21,7 +21,7 @@ This page fixes how `dx init` moves the packages of an existing project into the
 ## Registry
 
 - An adapter is the `import` field of a hub in `<lang>/lang.json`: `files`, the names of the old formats, and `tool`, a runnable rules_dx target.
-- `files` lists files in order of preference. In one folder dx passes only the matches of the first name that matches.
+- `files` lists files in order of preference. In one folder dx passes only the matches of the first name that matches, and a root manifest that `files` names and dx can't read.
 - The tool is a `dx_subcommand` target named `import`, built like the lock tool in `locks.md`: the crate `<lang>_import` in `<lang>/private/tools/import`.
 - `locks` marks an adapter whose old formats are locks beside a manifest that dx already reads, such as `yarn.lock` beside `package.json`.
 - Nothing else names an adapter. `dx init` and the docs read the field.

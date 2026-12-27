@@ -17,7 +17,10 @@ rust_library(
     ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "csharp_lock",
-    visibility = ["//cli/lock_tools:__pkg__"],
+    visibility = [
+        "//cli/lock_tools:__pkg__",
+        "//csharp/private/tools/import:__pkg__",
+    ],
     deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",

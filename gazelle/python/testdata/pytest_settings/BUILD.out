@@ -1,0 +1,24 @@
+# gazelle:resolve python pytest @pypi//pytest
+
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+
+filegroup(
+    name = "pytest_config",
+    srcs = ["pyproject.toml"],
+    visibility = ["//:__subpackages__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
+    visibility = ["//visibility:public"],
+)

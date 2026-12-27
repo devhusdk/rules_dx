@@ -5,7 +5,7 @@ mod tests {
     use dx_testing::{read, write};
     use serde_json::Value;
     use std::fs;
-    use std::io::Write as _;
+    use std::io::{ErrorKind, Write as _};
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
@@ -68,12 +68,15 @@ mod tests {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap_or_else(|error| panic!("spawn {program}: {error}"));
-        child
+        let written = child
             .stdin
             .take()
             .expect("stdin")
-            .write_all(stdin.as_bytes())
-            .expect("stdin write");
+            .write_all(stdin.as_bytes());
+        if let Err(error) = written {
+            // Why: a refused command may exit before it reads its input.
+            assert_eq!(error.kind(), ErrorKind::BrokenPipe, "stdin write: {error}");
+        }
         let output = child.wait_with_output().expect("wait");
         Out {
             code: output.status.code().unwrap_or(-1),

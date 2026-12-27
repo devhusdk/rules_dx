@@ -173,6 +173,12 @@ func (p *ProjectFolders) Join(args language.GenerateArgs, kinds map[string]rule.
 			FailRead(rep.Fail, languageName, args.Rel, project.file, project.err)
 			return args, false, false
 		}
+		if module, _, found := mavenModule(args.Rel); found {
+			if excludes := mavenExcludesOf(args.Config, module); excludes.err != nil {
+				FailRead(rep.Fail, languageName, args.Rel, excludes.file, excludes.err)
+				return args, false, false
+			}
+		}
 	}
 	root, found := p.root(args.Config, args.Rel)
 	if !found {

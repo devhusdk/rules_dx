@@ -59,6 +59,7 @@ func NewLanguage() language.Language {
 		DefaultImport:  DefaultImport,
 		SourceSets:     common.MavenSourceSets(sourceSets),
 		External:       "maven",
+		Resources:      true,
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName, IsImplicit: isTestImplicit},
 		SbtFrameworks:  sbtFrameworks,
 	})

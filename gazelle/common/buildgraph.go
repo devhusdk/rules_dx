@@ -58,6 +58,18 @@ func buildGraphOf(c *config.Config) *buildGraph {
 	return newBuildGraph()
 }
 
+func (g *buildGraph) isWrittenTSConfig(dep label.Label) bool {
+	target := inRepo(dep)
+	seen := map[label.Label]bool{}
+	for !seen[target] && len(g.aliases[target]) == 1 {
+		seen[target] = true
+		target = inRepo(g.aliases[target][0])
+	}
+	return target.Name != "tsconfig" && slices.Contains(tsConfigKinds, g.kinds[target])
+}
+
+var tsConfigKinds = []string{"ts_config", "typescript_config"}
+
 func ConfigureBuildGraph(c *config.Config, rel string, f *rule.File) {
 	g := buildGraphOf(c)
 	c.Exts[buildGraphKey] = g

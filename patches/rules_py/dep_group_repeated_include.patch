@@ -1,0 +1,134 @@
+Upstream: held (aspect-build/rules_py)
+Why: A PEP 735 group that `include-group` reaches twice fails as a circular reference. Only a group that includes itself through its own includes is circular, and one already included adds nothing
+
+diff --git a/uv/private/extension/dep_groups.bzl b/uv/private/extension/dep_groups.bzl
+index bc04bd1..dff50ae 100644
+--- a/uv/private/extension/dep_groups.bzl
++++ b/uv/private/extension/dep_groups.bzl
+@@ -22,61 +22,43 @@ def resolve_dependency_group_specs(dep_groups, group_name):
+             ", ".join(sorted(dep_groups.keys())),
+         ))
+ 
+-    # Track which groups we've visited to detect cycles.
+-    # We expand iteratively, one level at a time, until no include-groups remain.
+-    visited = set([group_name])
++    seen = set([group_name])
++    pending = [(spec, [group_name]) for spec in reversed(dep_groups[group_name])]
++    resolved = []
+ 
+-    # Start with the specs from the requested group, tagged with their source for error messages.
+-    # Each item is either a string (requirement) or a tuple (included_group_name, parent_path).
+-    pending = []
+-    for spec in dep_groups[group_name]:
+-        if type(spec) == "dict":
+-            if "include-group" not in spec:
+-                fail("Unknown dict spec in dependency-group '{}': {}".format(group_name, spec))
+-            pending.append((spec["include-group"], group_name))
+-        else:
+-            pending.append(spec)
++    specs_in_all_groups = 0
++    for specs in dep_groups.values():
++        specs_in_all_groups += len(specs)
+ 
+-    # Repeatedly expand include-groups until none remain
+-    for _ in range(100):  # Max nesting depth
+-        has_includes = False
+-        next_pending = []
+-
+-        for item in pending:
+-            if type(item) == "tuple":
+-                has_includes = True
+-                included_group, parent = item
+-
+-                if included_group in visited:
+-                    fail("Circular dependency-group reference detected: '{}' includes '{}' which was already visited".format(
+-                        parent,
+-                        included_group,
+-                    ))
+-
+-                if included_group not in dep_groups:
+-                    fail("Dependency group '{}' not found (included from '{}'). Available groups: {}".format(
+-                        included_group,
+-                        parent,
+-                        ", ".join(sorted(dep_groups.keys())),
+-                    ))
+-
+-                visited.add(included_group)
+-
+-                # Expand this include-group inline
+-                for spec in dep_groups[included_group]:
+-                    if type(spec) == "dict":
+-                        if "include-group" not in spec:
+-                            fail("Unknown dict spec in dependency-group '{}': {}".format(included_group, spec))
+-                        next_pending.append((spec["include-group"], included_group))
+-                    else:
+-                        next_pending.append(spec)
+-            else:
+-                next_pending.append(item)
+-
+-        pending = next_pending
+-
+-        if not has_includes:
++    # Starlark has no while loop, and each group is expanded at most once.
++    for _ in range(specs_in_all_groups):
++        if not pending:
+             break
+-
+-    # At this point, pending should contain only strings
+-    return pending
++        spec, path = pending.pop()
++        if type(spec) != "dict":
++            resolved.append(spec)
++            continue
++
++        parent = path[-1]
++        if "include-group" not in spec:
++            fail("Unknown dict spec in dependency-group '{}': {}".format(parent, spec))
++        included_group = spec["include-group"]
++
++        if included_group in path:
++            fail("Circular dependency-group reference detected: '{}' includes '{}'".format(
++                parent,
++                included_group,
++            ))
++
++        if included_group not in dep_groups:
++            fail("Dependency group '{}' not found (included from '{}'). Available groups: {}".format(
++                included_group,
++                parent,
++                ", ".join(sorted(dep_groups.keys())),
++            ))
++
++        if included_group not in seen:
++            seen.add(included_group)
++            pending.extend([(child, path + [included_group]) for child in reversed(dep_groups[included_group])])
++
++    return resolved
+diff --git a/uv/private/extension/tests/dep_groups_test.bzl b/uv/private/extension/tests/dep_groups_test.bzl
+index 48c951f..77a82da 100644
+--- a/uv/private/extension/tests/dep_groups_test.bzl
++++ b/uv/private/extension/tests/dep_groups_test.bzl
+@@ -43,10 +43,23 @@ def _nested_include_test_impl(ctx):
+ 
+ nested_include_test = unittest.make(_nested_include_test_impl)
+ 
++def _repeated_include_test_impl(ctx):
++    env = unittest.begin(ctx)
++    groups = {
++        "tests": ["pytest"],
++        "ty": ["ty", {"include-group": "tests"}],
++        "dev": [{"include-group": "tests"}, {"include-group": "ty"}],
++    }
++    asserts.equals(env, ["pytest", "ty"], resolve_dependency_group_specs(groups, "dev"))
++    return unittest.end(env)
++
++repeated_include_test = unittest.make(_repeated_include_test_impl)
++
+ def dep_groups_test_suite():
+     unittest.suite(
+         "dep_groups_tests",
+         flat_group_test,
+         include_group_test,
+         nested_include_test,
++        repeated_include_test,
+     )

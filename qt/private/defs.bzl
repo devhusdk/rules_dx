@@ -53,7 +53,7 @@ _CC_SRCS = [".c", ".cc", ".cpp", ".cxx"]
 _QML_MODULES = ["qml", "quick", "quick_test"]
 
 def _quality_files(ctx):
-    return ctx.files.srcs + ctx.files.hdrs + ctx.files.moc_hdrs + ctx.files.qml_srcs
+    return ctx.files.srcs + ctx.files.hdrs + ctx.files.moc_hdrs + ctx.files.textual_hdrs + ctx.files.additional_compiler_inputs + ctx.files.qml_srcs
 
 def _qt_library_forward_impl(ctx):
     upstream = ctx.attr.upstream
@@ -70,11 +70,13 @@ def _qt_library_forward_impl(ctx):
     ]
 
 _SOURCE_ATTRS = {
+    "additional_compiler_inputs": attr.label_list(allow_files = True, doc = "Owned files the compile actions read."),
     "deps": attr.label_list(doc = "Dependencies the QML import context walks."),
     "hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Owned headers."),
     "moc_hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Owned headers moc reads."),
     "qml_srcs": attr.label_list(allow_files = QT_QML_SRCS, doc = "Owned QML sources."),
     "srcs": attr.label_list(allow_files = _CC_SRCS + QT_CC_HDRS, doc = "Owned C++ sources."),
+    "textual_hdrs": attr.label_list(allow_files = True, doc = "Owned files that other sources include as text."),
 }
 
 _qt_library_forward = rule(
@@ -358,6 +360,8 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         srcs = srcs if owned else [],
         hdrs = hdrs if owned else [],
         moc_hdrs = moc_hdrs if owned else [],
+        textual_hdrs = kwargs.get("textual_hdrs") if owned else [],
+        additional_compiler_inputs = kwargs.get("additional_compiler_inputs") if owned else [],
         qml_srcs = qml_srcs,
         deps = deps,
         generated = ":" + name + "_qt",
@@ -471,6 +475,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
         extra_forward_kwargs = {
             "hdrs": hdrs,
             "moc_hdrs": moc_hdrs,
+            "additional_compiler_inputs": kwargs.get("additional_compiler_inputs"),
             "deps": deps,
             "fonts": qt + "//:fonts",
             "platform_plugins": qt + "//:platforms",

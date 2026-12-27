@@ -73,11 +73,19 @@ _YAMLFMT_CASES = {
 
 _TEXTUAL_CC = "core/quality/testdata/clang_syntax/textual.inl"
 
+_INCLUDES = ["core/quality/testdata/clang_syntax/" + name for name in ["includes.cc", "includes.h"]]
+_INCLUDED = " on core/quality/testdata/clang_syntax/doubled.inl core/quality/testdata/clang_syntax/tripled.inc"
+_TEXTUAL_HEADER = " on core/quality/testdata/clang_syntax/dep.h"
+
 _CLANG_SYNTAX_CASES = {
+    "clang_syntax_included": dict(target = "//core/quality/testdata/clang_syntax:includes", tool = "clang_syntax", checked = _INCLUDES, skipped = ["clang_syntax" + _INCLUDED], fix = "does not compile by itself"),
+    "clang_syntax_only_textual_hdrs": dict(target = "//core/quality/testdata/clang_syntax:only_textual_hdrs", tool = "clang_syntax", skipped = ["clang_syntax" + _TEXTUAL_HEADER], fix = "does not compile by itself"),
     "clang_syntax_textual_only": dict(target = "//core/quality/testdata/clang_syntax:textual_only", tool = "clang_syntax", skipped = ["clang_syntax on " + _TEXTUAL_CC], fix = "include as text"),
 }
 
 _CLANG_TIDY_CASES = {
+    "clang_tidy_included": dict(target = "//core/quality/testdata/clang_syntax:includes", tool = "clang_tidy", checked = _INCLUDES, skipped = ["clang_tidy" + _INCLUDED], fix = "does not compile by itself"),
+    "clang_tidy_only_textual_hdrs": dict(target = "//core/quality/testdata/clang_syntax:only_textual_hdrs", tool = "clang_tidy", skipped = ["clang_tidy" + _TEXTUAL_HEADER], fix = "does not compile by itself"),
     "clang_tidy_textual_only": dict(target = "//core/quality/testdata/clang_syntax:textual_only", tool = "clang_tidy", skipped = ["clang_tidy on " + _TEXTUAL_CC], fix = "include as text"),
 }
 

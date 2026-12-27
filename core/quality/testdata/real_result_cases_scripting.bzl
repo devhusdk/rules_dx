@@ -127,6 +127,7 @@ SCRIPTING_CASES = [
     split_case("ruff", "lint", "jupyter", "notebook_dirty", "//core/quality/testdata/file_libraries:jupyter_dirty", "core/quality/testdata/jupyter/lint_dirty.ipynb", "F401"),
     split_case("ruff", "lint", "python", "upstream_dirty", "//python/tests/conformance:upstream_lint_dirty", "python/tests/conformance/lint_dirty.py", "F401", config = "default"),
     split_case("ruff", "format", "python", "upstream_unformatted", "//python/tests/conformance:upstream_format_dirty", "python/tests/conformance/format_dirty.py", "would be reformatted", config = "default"),
+    split_case("ruff", "format", "python", "stub_unformatted", "//core/quality/testdata:fixture_real_python_stub_dirty", "stub_dirty.pyi", "would be reformatted", config = "default"),
     split_case("shellcheck", "lint", "shell", "path_collision_dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "shellcheck_path_collision"),
     split_case("rubocop", "lint", "ruby", "dirty", "//ruby/tests/conformance:lint_dirty", "ruby/tests/conformance/lib/lint_dirty.rb", "Style/FrozenStringLiteralComment", config = "default"),
     split_case("ast_grep", "lint", "ruby", "ruby_suppressed", "//core/quality/testdata/file_libraries:ruby_suppressed", "core/quality/testdata/file_libraries/suppressed.rb", "rubocop_suppression", config = "default"),

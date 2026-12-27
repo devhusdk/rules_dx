@@ -1,0 +1,37 @@
+load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "except_on")
+load("//make:defs.bzl", "make_library")
+
+# gazelle:resolve cc make_greet.h :greet
+
+filegroup(
+    name = "sources",
+    srcs = [
+        "project/Makefile",
+        "project/greet.c",
+        "project/include/make_greet.h",
+    ],
+)
+
+make_library(
+    name = "greet",
+    srcs = ["project/Makefile"],
+    lib_source = ":sources",
+    out_static_libs = ["libgreet.a"],
+)
+
+cc_test(
+    name = "greet_test",
+    size = "small",
+    srcs = ["greet_test.cc"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = [":greet"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

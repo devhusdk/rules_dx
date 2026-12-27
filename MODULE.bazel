@@ -280,85 +280,11 @@ llvm_gcc.versions(versions = [
 ])
 use_repo(llvm_gcc, "gcc")
 
-bazel_dep(name = "rules_foreign_cc", version = "0.17.0", dev_dependency = True)
-single_version_override(
-    module_name = "rules_foreign_cc",
-    patch_strip = 1,
-    patches = [
-        "//patches/rules_foreign_cc:cmake_4_1_to_4_5.patch",
-        "//patches/rules_foreign_cc:deterministic_ar.patch",
-        "//patches/rules_foreign_cc:cmake_runtime_files.patch",
-    ],
-    version = "0.17.0",
-)
+# floor: equals tested
+bazel_dep(name = "make", version = "4.4.1.bcr.3")
 
-bazel_dep(name = "ninja", version = "1.13.2", dev_dependency = True)
-bazel_dep(name = "m4", version = "1.4.21.bcr.8", dev_dependency = True)
-bazel_dep(name = "make", version = "4.4.1.bcr.3", dev_dependency = True)
-bazel_dep(name = "pkgconf", version = "3.0.10", dev_dependency = True)
-
-_foreign_cc_tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools", dev_dependency = True)
-_foreign_cc_tools.explicit()
-_foreign_cc_tools.cmake(
-    mode = "binary",
-    version = "4.5.1",
-)
-_foreign_cc_tools.ninja(
-    exec_compatible_with = ["@platforms//os:linux"],
-    mode = "custom",
-    target = "@ninja",
-)
-_foreign_cc_tools.ninja(
-    exec_compatible_with = ["@platforms//os:osx"],
-    mode = "custom",
-    target = "@ninja",
-)
-_foreign_cc_tools.ninja(
-    mode = "binary",
-    version = "1.13.2",
-)
-_foreign_cc_tools.make(
-    exec_compatible_with = ["@platforms//os:linux"],
-    mode = "custom",
-    target = "@make",
-)
-_foreign_cc_tools.make(
-    exec_compatible_with = ["@platforms//os:osx"],
-    mode = "custom",
-    target = "@make",
-)
-_foreign_cc_tools.make(
-    exec_compatible_with = ["@platforms//os:windows"],
-    mode = "noop",
-)
-_foreign_cc_tools.m4(
-    exec_compatible_with = ["@platforms//os:linux"],
-    mode = "custom",
-    target = "@m4",
-)
-_foreign_cc_tools.m4(
-    exec_compatible_with = ["@platforms//os:osx"],
-    mode = "custom",
-    target = "@m4",
-)
-_foreign_cc_tools.m4(
-    exec_compatible_with = ["@platforms//os:windows"],
-    mode = "noop",
-)
-_foreign_cc_tools.pkgconfig(
-    exec_compatible_with = ["@platforms//os:linux"],
-    mode = "custom",
-    target = "@pkgconf//:pkg-config",
-)
-_foreign_cc_tools.pkgconfig(
-    exec_compatible_with = ["@platforms//os:osx"],
-    mode = "custom",
-    target = "@pkgconf//:pkg-config",
-)
-_foreign_cc_tools.pkgconfig(
-    exec_compatible_with = ["@platforms//os:windows"],
-    mode = "noop",
-)
+# floor: equals tested
+bazel_dep(name = "pkgconf", version = "3.0.10")
 
 # floor: equals tested; llvm pins the MSVC and Windows SDK payloads we link; patched for host_tools
 bazel_dep(name = "windows_support", version = "0.5.0")
@@ -1143,6 +1069,12 @@ register_toolchains("//toolchains/powershell:all")
 
 register_toolchains("@dx_toolchains//dx_coreutils:all")
 
+register_toolchains("@dx_toolchains//dx_cmake:all")
+
+register_toolchains("@dx_toolchains//dx_ninja:all")
+
+register_toolchains("//core/foreign_cc:all")
+
 dx_msys2_sh = use_extension("//core/msys2/sh:extensions.bzl", "dx_msys2_sh")
 use_repo(dx_msys2_sh, "dx_msys2_sh")
 
@@ -1240,6 +1172,18 @@ dx_pins.pin(
     build = "//core/coreutils:coreutils.build",
     pins = "//core/coreutils:pins.json",
     toolchain_type = "//core/coreutils:toolchain_type",
+)
+dx_pins.pin(
+    name = "dx_cmake",
+    build = "//cmake:cmake.build",
+    pins = "//cmake:pins.json",
+    toolchain_type = "//cmake:toolchain_type",
+)
+dx_pins.pin(
+    name = "dx_ninja",
+    build = "//core/foreign_cc:ninja.build",
+    pins = "//core/foreign_cc:pins.json",
+    toolchain_type = "//core/foreign_cc:ninja_toolchain_type",
 )
 dx_pins.pin(
     name = "dx_msys2",
@@ -2074,6 +2018,29 @@ dx_pins.archive(
     starlark = "cuda/BUILD.bazel",
 )
 dx_pins.archive(
+    name = "rules_foreign_cc",
+    dropped = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "MODULE.bazel.lock",
+        "WORKSPACE.bazel",
+        "WORKSPACE.bzlmod",
+        "docs",
+        "examples",
+        "test",
+    ],
+    files = {
+        "toolchains/BUILD.bazel": "//core/foreign_cc:toolchains.BUILD.bazel",
+    },
+    patches = [
+        "//patches/rules_foreign_cc:deterministic_ar.patch",
+        "//patches/rules_foreign_cc:clang_cl_linker_flags.patch",
+        "//patches/rules_foreign_cc:toolchain_type_alias.patch",
+    ],
+    pins = "//core/foreign_cc:pins.json",
+    starlark = "foreign_cc/BUILD.bazel",
+)
+dx_pins.archive(
     name = "dx_wartremover_2_12_21",
     pins = "//scala:pins.json",
 )
@@ -2505,6 +2472,11 @@ use_repo(
     "cosign_windows_x86_64",
     "cuda_redistrib_json",
     "dx_archive_starlark",
+    "dx_cmake__linux_arm64",
+    "dx_cmake__linux_x86_64",
+    "dx_cmake__macos_arm64",
+    "dx_cmake__windows_arm64",
+    "dx_cmake__windows_x86_64",
     "dx_coreutils__linux_arm64",
     "dx_coreutils__linux_x86_64",
     "dx_coreutils__macos_arm64",
@@ -2559,6 +2531,11 @@ use_repo(
     "dx_luafilesystem",
     "dx_luals",
     "dx_msys2__windows_x86_64",
+    "dx_ninja__linux_arm64",
+    "dx_ninja__linux_x86_64",
+    "dx_ninja__macos_arm64",
+    "dx_ninja__windows_arm64",
+    "dx_ninja__windows_x86_64",
     "dx_ocaml_dune",
     "dx_opam_repository",
     "dx_paket",
@@ -2618,6 +2595,7 @@ use_repo(
     "rules_cuda",
     "rules_d",
     "rules_dotnet",
+    "rules_foreign_cc",
     "rules_fortran",
     "rules_haskell",
     "rules_julia",

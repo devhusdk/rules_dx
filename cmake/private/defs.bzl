@@ -1,11 +1,44 @@
-"""CMake source ownership for dx quality."""
+"""CMake projects and the CMake files of a package."""
 
+load("@rules_foreign_cc//foreign_cc:cmake.bzl", "cmake")
 load("//cmake/private/quality:checks.bzl", "CMAKE_CHECKS")
+load("//core:platform_key.bzl", "on_windows")
 load("//core:wrapper.bzl", "dx_declare_checked")
-load(":library.bzl", _cmake_library = "cmake_library")
+load("//core/foreign_cc:library.bzl", "foreign_library", "foreign_library_error", "foreign_library_rule")
+load(":library.bzl", "CMAKE", _cmake_library = "cmake_library")
 
 visibility(["//cmake"])
 
-def cmake_library(name, **kwargs):
-    """Owns the CMake files of one package for dx format (gersemi) and dx lint (cmakelint). It does not build CMake projects."""
-    dx_declare_checked(_cmake_library, name = name, checks = CMAKE_CHECKS, **kwargs)
+_cmake_project = foreign_library_rule(CMAKE)
+
+_NO_LINK_ERRORS = {
+    "CMAKE_EXE_LINKER_FLAGS": "/WX:NO",
+    "CMAKE_SHARED_LINKER_FLAGS": "/WX:NO",
+    "CMAKE_STATIC_LINKER_FLAGS": "/WX:NO",
+}
+
+def _cache_entries(user, shared):
+    return {
+        "BUILD_SHARED_LIBS": "ON" if shared else "OFF",
+        "BUILD_TESTING": "OFF",
+        "CMAKE_TRY_COMPILE_CONFIGURATION": "Release",
+    } | on_windows(_NO_LINK_ERRORS, {}) | (user or {})
+
+def cmake_library(name, lib_source = None, cache_entries = None, generate_args = None, **kwargs):
+    """Builds the CMake project in lib_source as a C or C++ library, and owns the CMake files in srcs for dx format (gersemi) and dx lint (cmakelint). Without lib_source it builds nothing."""
+    if lib_source == None:
+        error = foreign_library_error("cmake_library", name, kwargs)
+        if error:
+            fail(error)
+        dx_declare_checked(_cmake_library, name = name, checks = CMAKE_CHECKS, **kwargs)
+        return
+    foreign_library(
+        name = name,
+        build_rule = cmake,
+        forward_rule = _cmake_project,
+        checks = CMAKE_CHECKS,
+        lib_source = lib_source,
+        cache_entries = _cache_entries(cache_entries, kwargs.get("out_shared_libs") and not kwargs.get("out_static_libs")),
+        generate_args = (generate_args or []) + ["-GNinja"],
+        **kwargs,
+    )

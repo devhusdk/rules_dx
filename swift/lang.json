@@ -71,7 +71,7 @@
 		"defaults": {
 			"format": ["swift_format"],
 			"lint": ["swift_lint", "swiftlint", "typos"],
-			"typecheck": []
+			"typecheck": ["swiftc"]
 		},
 		"file_extensions": [".swift"],
 		"capabilities": ["format", "lint", "typecheck"]

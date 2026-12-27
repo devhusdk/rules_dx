@@ -7,7 +7,7 @@ load("//swift:defs.bzl", "swift_bench", "swift_binary", "swift_fuzz_test", "swif
 
 visibility(["//swift/tests/fixtures/checks"])
 
-_SHARDS = {"format": ["swift"], "lint": ["swift", "text"], "typecheck": []}
+_SHARDS = {"format": ["swift"], "lint": ["swift", "text"], "typecheck": ["swift"]}
 
 def swift_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""

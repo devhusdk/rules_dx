@@ -97,14 +97,7 @@ dx lint
 
 ### Typecheck
 
-`swiftc` typechecks Swift. It is off by default. Turn it on in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "swift", typecheck = ["+swiftc"])
-```
-
-`dx typecheck` then replays the `SwiftCompile` action of each
+`swiftc` typechecks Swift. `dx typecheck` replays the `SwiftCompile` action of each
 `swift_library`, `swift_binary` and `swift_test` with `-typecheck`. It keeps
 the module, search paths and `-D` flags and drops every output flag. It runs
 the compiler the rule already uses and downloads nothing. Diagnostics point at

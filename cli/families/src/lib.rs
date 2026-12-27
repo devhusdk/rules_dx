@@ -146,6 +146,7 @@ pub struct Hub {
 pub struct Import {
     pub files: Vec<String>,
     pub locks: bool,
+    pub together: bool,
     pub tool: String,
 }
 

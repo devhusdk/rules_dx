@@ -31,14 +31,19 @@ pub fn detected(tree: &SourceTree) -> Result<Detected, PathIoError> {
 }
 
 #[inline]
-pub fn old_formats(tree: &SourceTree, patterns: &[String]) -> Result<Vec<String>, PathIoError> {
+pub fn old_formats(
+    tree: &SourceTree,
+    patterns: &[String],
+    together: bool,
+) -> Result<Vec<String>, PathIoError> {
     let listing = tree.listing()?;
     let mut picked: BTreeMap<&str, (usize, Vec<String>)> = BTreeMap::new();
     for rel in &listing.files {
-        let (dir, name) = rel.rsplit_once('/').unwrap_or(("", rel));
+        let dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
         let Some(rank) = patterns
             .iter()
-            .position(|pattern| name_matches(pattern, name))
+            .position(|pattern| is_named(pattern, rel))
+            .map(|rank| if together { 0 } else { rank })
         else {
             continue;
         };
@@ -59,6 +64,13 @@ pub fn old_formats(tree: &SourceTree, patterns: &[String]) -> Result<Vec<String>
     let mut found: Vec<String> = picked.into_values().flat_map(|best| best.1).collect();
     found.sort();
     Ok(found)
+}
+
+fn is_named(pattern: &str, rel: &str) -> bool {
+    let mut names = rel.rsplit('/');
+    pattern
+        .rsplit('/')
+        .all(|part| names.next().is_some_and(|name| name_matches(part, name)))
 }
 
 fn is_test_data(dir: &str) -> bool {
@@ -153,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn old_formats_are_the_first_match_of_each_folder_the_workspace_builds() {
+    fn old_formats_are_the_first_match_of_each_folder_or_all_of_them_together() {
         let dir = tempdir("dx-old-formats-");
         let root = dir.path();
         for rel in [
@@ -162,6 +174,8 @@ mod tests {
             "app/src/test/resources/demo/pom.xml",
             "nested/MODULE.bazel",
             "nested/pom.xml",
+            "net/deps/a.txt",
+            "net/deps/more/b.txt",
             "pom.xml",
             "net/a.csproj",
             "net/b.csproj",
@@ -173,16 +187,22 @@ mod tests {
         write(root, "vendor/pom.xml", "").unwrap();
         dx_test_git::init_main(root, root);
         drop(dx_test_git::git_ok(root, root, &["add", "."]));
-        let patterns = ["build.gradle", "pom.xml", "*.csproj"].map(str::to_owned);
-        assert_eq!(
-            old_formats(&SourceTree::settled(root), &patterns).unwrap(),
-            [
+        let patterns = ["build.gradle", "pom.xml", "*.csproj", "deps/*.txt"].map(str::to_owned);
+        for (together, more) in [(false, None), (true, Some("app/pom.xml"))] {
+            let mut expected = vec![
                 "app/build.gradle",
                 "net/a.csproj",
                 "net/b.csproj",
-                "pom.xml"
-            ]
-        );
+                "net/deps/a.txt",
+                "pom.xml",
+            ];
+            expected.extend(more);
+            expected.sort_unstable();
+            assert_eq!(
+                old_formats(&SourceTree::settled(root), &patterns, together).unwrap(),
+                expected
+            );
+        }
     }
 
     #[cfg(unix)]

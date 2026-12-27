@@ -7,3 +7,6 @@ edition = "2024"
 [lib]
 name = "dx_code_manifests"
 path = "src/lib.rs"
+
+[dependencies]
+toml_edit = "0.25"

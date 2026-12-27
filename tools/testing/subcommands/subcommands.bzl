@@ -33,6 +33,7 @@ _STDERR = {
     "oapi_codegen": "usage: dx oapi_codegen",
     "perl_import": "--perl is missing",
     "php_lock": "--php-version is missing",
+    "python_import": "--driver is missing",
     "qt_rust_bridge": "usage: dx qt_rust_bridge",
     "release_tool": "usage: release_tool",
     "ruby_import": "--ruby is missing",

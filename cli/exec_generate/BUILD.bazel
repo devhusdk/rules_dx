@@ -55,7 +55,10 @@ rust_test(
     coverage_lib = ":dx_exec_generate",
     crate_name = "dx_exec_generate",
     data = ["@dx_gazelle//:gazelle"],
-    env = {"DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)"},
+    env = {
+        "DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)",
+        "HTTPS_PROXY": "http://proxy.invalid:3128",
+    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

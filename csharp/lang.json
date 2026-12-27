@@ -13,6 +13,7 @@
 				"ecosystem": "nuget",
 				"manifest": "Directory.Packages.props",
 				"lock": "nuget.lock.json",
+				"state": null,
 				"toolchain_inputs": ["@rules_dx//dotnet:target_framework"],
 				"extension": "@rules_dx//csharp:extensions.bzl",
 				"tag": "lock",

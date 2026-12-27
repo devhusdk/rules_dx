@@ -1751,6 +1751,9 @@ dependencies = [
 [[package]]
 name = "dx_code_manifests"
 version = "0.0.0"
+dependencies = [
+ "toml_edit",
+]
 
 [[package]]
 name = "dx_codegen"
@@ -4589,6 +4592,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "python_import"
+version = "0.0.0"
+dependencies = [
+ "toml_edit",
 ]
 
 [[package]]

@@ -770,6 +770,12 @@ fn generate_apply_writes_the_cargo_members_and_updates_the_lock() {
             if updates { expected } else { Vec::new() },
             "{lock}"
         );
+        let seen = harness.seen_env.borrow();
+        assert_eq!(
+            seen.iter().filter(|env| env.contains(&proxy())).count(),
+            usize::from(updates),
+            "{lock}{seen:?}"
+        );
     }
 }
 

@@ -73,7 +73,9 @@ def _dx_subcommand_impl(ctx):
     dx = ctx.executable.dx
     path_args = []
     for flag in sorted(ctx.attr.path_args.keys()):
-        files = ctx.attr.path_args[flag].files.to_list()
+        target = ctx.attr.path_args[flag][DefaultInfo]
+        program = target.files_to_run.executable
+        files = [program] if program else target.files.to_list()
         if len(files) != 1:
             fail("path_args[{}] must be exactly one file, got {}".format(flag, len(files)))
         path_args.append((flag, rlocation_path(ctx, files[0])))
@@ -96,7 +98,7 @@ _dx_subcommand = rule(
     attrs = dict({
         "data": attr.label_list(allow_files = True, doc = "Files the subcommand reads at run time."),
         "dx": attr.label(mandatory = True, executable = True, cfg = "target", doc = "The dx that runs the subcommand."),
-        "path_args": attr.string_keyed_label_dict(allow_files = True, cfg = "target", doc = "Flag to a one-file target; dx gets `FLAG=<absolute path>` after the subcommand."),
+        "path_args": attr.string_keyed_label_dict(allow_files = True, cfg = "target", doc = "Flag to a program or a one-file target; dx gets `FLAG=<absolute path>` after the subcommand."),
         "subcommand": attr.string(mandatory = True, doc = "The dx multicall subcommand."),
         "subcommand_args": attr.string_list(doc = "Literal arguments after the subcommand, before the `path_args` flags."),
     }, **NATIVE_LAUNCHER_ATTRS),

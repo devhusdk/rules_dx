@@ -1,6 +1,39 @@
-Upstream: none (rules_dx only: rules_dx owns the dart toolchain types and registers the default SDK toolchains through //dart/private/toolchain)
-Why: rules_dart registers `@dart_toolchains//:all` and `@dart_host_toolchains//:all` only as dev dependencies and its toolchain types are aliases to `@rules_dx//dart/private/toolchain`, which registers the toolchains of the default SDK, gated on `@rules_dart//dart:sdk`, an alias of the flag in `@rules_dx//dart/private/toolchain`; a build without Dart targets does not fetch the rules_dart archive. A build that names another SDK with the flag fails and names `register_toolchains` unless the root module registers `@dart_toolchains//:all` and `@dart_host_toolchains//:all`; so does a root module that chooses another SDK with `dart.use_sdk`, because the hub then makes the `default.`-prefixed targets the wrappers name fail instead of serving the release. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
+Upstream: none (rules_dx only: rules_dx owns the dart toolchain types and registers the SDK toolchains through //dart/private/toolchain)
+Why: rules_dart registers `@dart_toolchains//:all` and `@dart_host_toolchains//:all` only as dev dependencies and its toolchain types and `sdk` flag are aliases to `@rules_dx//dart/private/toolchain`, so a build without Dart targets does not fetch the rules_dart archive. The hub gives each host and target pair one `current.`-prefixed target, which is that of the SDK the build uses: the one the flag names, or else the one `dart.use_sdk` chooses. A name no tag declares gives the error listing the declared ones. Bazel takes an extension loaded from another file for a second one, with SDKs of its own. The one a build uses is that of `@rules_dx//dart:extensions.bzl`, so rules_dart uses its own only for its own development and takes the pubspec readers from rules_dx. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
+diff -ruN a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -169,7 +169,7 @@
+     path = "dev",
+ )
+ 
+-dart = use_extension("//dart:extensions.bzl", "dart")
++dart = use_extension("//dart:extensions.bzl", "dart", dev_dependency = True)
+ 
+ # The SDK rules_dart builds and tests with. Dev-only: as a dependency rules_dart
+ # serves every SDK in `versions.bzl` and requests none.
+@@ -268,12 +268,18 @@
+ kernel_checkout = use_extension("//dart/tests:kernel_checkout.bzl", "kernel_checkout", dev_dependency = True)
+ use_repo(kernel_checkout, "analyzer_checkout_source", "analyzer_prefixed_source", "analyzer_unserved_source", "kernel_checkout_source", "kernel_prefixed_source", "kernel_unserved_source")
+ 
+-register_toolchains("@dart_toolchains//:all")
++register_toolchains(
++    "@dart_toolchains//:all",
++    dev_dependency = True,
++)
+ 
+ # What holds only on the machine Bazel runs on, tried last among the execution
+ # platforms: a checkout's SDK, and the reason a build stops when no platform
+ # has the Dart SDK it needs.
+-register_toolchains("@dart_host_toolchains//:all")
++register_toolchains(
++    "@dart_host_toolchains//:all",
++    dev_dependency = True,
++)
+ 
+ # The reader's results on hand-written pubspecs, for its test.
+ pubspec_reader_cases = use_extension(
 diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
 --- a/dart/BUILD.bazel
 +++ b/dart/BUILD.bazel
@@ -89,6 +122,48 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
+diff -ruN a/dart/extensions.bzl b/dart/extensions.bzl
+--- a/dart/extensions.bzl
++++ b/dart/extensions.bzl
+@@ -11,7 +11,7 @@
+   sets `allow_upgrade_by_dependencies = True` on its `dart.toolchain`, which lets
+   the highest of all requests, the root's included, win, or builds with another
+   SDK.
+-* If the root module requests none, the newest version rules_dart serves is
++* If the root module requests none, the version rules_dx pins is
+   used, and a dependency's older request is raised to it. A dependency requesting
+   a newer one fails a build using this SDK. rules_dart requests no version of its
+   own as a dependency: it serves every version in `versions.bzl`.
+@@ -294,8 +294,12 @@
+ def _toolchain_extension(module_ctx):
+     # The default name is registered whether or not any module requests it.
+     registrations = {_DEFAULT_NAME: []}
++    default_version = newest_version(TOOL_VERSIONS.keys())
+     for mod in module_ctx.modules:
+         for toolchain in mod.tags.toolchain:
++            if mod.name == "rules_dx" and not mod.is_root:
++                default_version = toolchain.dart_version
++                continue
+             if toolchain.name != _DEFAULT_NAME and not mod.is_root:
+                 fail("""\
+                 Only the root module may override the default name for the Dart toolchain.
+@@ -321,7 +325,6 @@
+     requests = _dependency_requests(registrations)
+ 
+     served = TOOL_VERSIONS.keys()
+-    newest = newest_version(served)
+ 
+     # What each SDK is made of, as `toolchains_build_content` takes it.
+     sdks = {}
+@@ -337,7 +340,7 @@
+     for name, name_requests in registrations.items():
+         if name != _DEFAULT_NAME:
+             name_requests = named_toolchain_requests(name_requests, requests)
+-        selection = select_toolchain_version(name, name_requests, newest)
++        selection = select_toolchain_version(name, name_requests, default_version)
+         if selection.error:
+             fail(selection.error)
+         release = servable_release(selection, served)
 diff -ruN a/dart/private/BUILD.bazel b/dart/private/BUILD.bazel
 --- a/dart/private/BUILD.bazel
 +++ b/dart/private/BUILD.bazel
@@ -112,73 +187,290 @@ diff -ruN a/dart/private/BUILD.bazel b/dart/private/BUILD.bazel
  )
  
  config_setting(
+diff -ruN a/dart/private/toolchain_selection.bzl b/dart/private/toolchain_selection.bzl
+--- a/dart/private/toolchain_selection.bzl
++++ b/dart/private/toolchain_selection.bzl
+@@ -185,7 +185,7 @@
+ Dart SDK "{name}" is {version}, but rules_dart needs at least Dart {minimum}: it \
+ compiles its own tools with the SDK a build uses. Update the SDK "{name}" \
+ declares, choose another in the root module with dart.use_sdk(name = ...), or \
+-choose one for this build with --@rules_dart//dart:sdk=<name>.""".format(
++choose one for this build with --@rules_dx//dart:sdk=<name>.""".format(
+             name = name,
+             version = version,
+             minimum = MINIMUM_SDK_VERSION,
+@@ -198,7 +198,7 @@
+ {requests}
+ Build with an SDK of at least {highest}: update the SDK "{name}" declares, \
+ choose another in the root module with dart.use_sdk(name = ...), or choose one \
+-for this build with --@rules_dart//dart:sdk=<name>.""".format(
++for this build with --@rules_dx//dart:sdk=<name>.""".format(
+         name = name,
+         version = version,
+         requests = "\n".join(["  {} requests {}".format(m, requests[m]) for m in newer]),
+@@ -298,7 +298,7 @@
+ Raise the root module's dart.toolchain(dart_version = ...) to at least {highest}, \
+ set dart.toolchain(allow_upgrade_by_dependencies = True) in the root module to \
+ let dependencies raise its pin, or build with another SDK of at least {highest}: \
+-dart.use_sdk(name = ...) or --@rules_dart//dart:sdk=<name>.""".format(
++dart.use_sdk(name = ...) or --@rules_dx//dart:sdk=<name>.""".format(
+         name = name,
+         pinned = pinned,
+         requests = "\n".join(["  {} requests {}".format(d.module, d.version) for d in newer]),
 diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
 --- a/dart/private/toolchains_repo.bzl
 +++ b/dart/private/toolchains_repo.bzl
-@@ -498,6 +498,33 @@
-                 toolchains += tool_toolchains(prefix + platform + "_", "@%s//:" % repo, meta.compatible_with)
-     return struct(toolchains = toolchains, sdk = implementations)
+@@ -136,6 +136,8 @@
+ # it loads, only when it selects one of them.
+ _SDK_PACKAGE = "sdk"
  
-+def _default_sdk_targets(sdk_content, default_sdk):
-+    """The `default.`-prefixed targets that `@rules_dx//dart/private/toolchain` names: the release's, or an error when the root module chose another default SDK."""
-+    prefix = _sdk_target_prefix(DEFAULT_SDK_NAME)
-+    declaration = '    name = "' + prefix
-+    names = [
-+        line[len('    name = "'):-2]
-+        for line in sdk_content.splitlines()
-+        if line.startswith(declaration) and line.endswith('",') and not line.endswith('_toolchain",') and not line.endswith("unavailable\",")
-+    ]
++_TOOLS = ["outline", "analyzer"]
++
+ def cross_tool_basenames():
+     """The files cross-compilation pairs fetch.
+ 
+@@ -365,6 +367,10 @@
+         return False
+     return bool(parts.get("host_only")) or (bool(target) and not _serves_every_cross_tool(parts["cross"][cross_pair(platform, target)]))
+ 
++def _compiler_slot(platform, target = None):
++    """The part of a compiler's target name that says its pair."""
++    return platform + ("_cross_" + target if target else "") + "_sdk"
++
+ def _sdk_compiler_toolchains(sdk, parts, unavailable, settings, applies):
+     """The toolchains running one SDK's `dart`, for the pairs `applies` accepts.
+ 
+@@ -377,9 +383,10 @@
+             that pair's toolchain.
+ 
+     Returns:
+-        `struct(toolchains, sdk)`: the `toolchain` targets, for the root
+-        package, and what they resolve to in this repository, for its
+-        `_SDK_PACKAGE`; each as BUILD text.
++        `struct(toolchains, sdk, labels)`: the `toolchain` targets, for the
++        root package, and what they resolve to in this repository, for its
++        `_SDK_PACKAGE`; each as BUILD text. `labels` is what each pair resolves
++        to, by `_compiler_slot`.
+     """
+     prefix = _sdk_target_prefix(sdk)
+     version = parts["version"]
+@@ -387,12 +394,15 @@
+     # The targets `compiler` needs in `_SDK_PACKAGE`, by name.
+     targets = {}
+ 
++    # What each pair resolves to, by the pair's part of a target's name.
++    labels = {}
++
+     def compiler(platform, target = None):
+         if unavailable:
+             return _sdk_label(prefix + "unavailable")
+         host = parts["hosts"][platform]
+         cross = parts["cross"][cross_pair(platform, target)] if target else {}
+-        name = prefix + platform + ("_cross_" + target if target else "") + "_sdk"
++        name = prefix + _compiler_slot(platform, target)
+         if version:
+             targets[name] = _release_compiler(name, host["repo"], version, platform, target, cross)
+         elif target:
+@@ -403,6 +413,11 @@
+             return "@%s//:dart_toolchain" % host["repo"]
+         return _sdk_label(name)
+ 
++    for platform in PLATFORMS:
++        for target in [None] + CROSS_TARGETS.get(platform, []):
++            if applies(platform, target):
++                labels[_compiler_slot(platform, target)] = compiler(platform, target)
++
+     content = ""
+ 
+     # Native toolchains: exec and target constraints match the same platform.
+@@ -445,7 +460,7 @@
+                     exec_compatible_with = PLATFORMS[exec_platform].compatible_with,
+                     target_compatible_with = TARGET_PLATFORMS[target_platform].compatible_with,
+                 )
+-    return struct(toolchains = content, sdk = "".join(targets.values()))
++    return struct(toolchains = content, sdk = "".join(targets.values()), labels = labels)
+ 
+ def _sdk_label(name):
+     """The label of a target in `_SDK_PACKAGE`, from the repository's root package."""
+@@ -455,7 +470,8 @@
+     """The toolchains of one SDK that hold on every machine.
+ 
+     Returns:
+-        `struct(toolchains, sdk)`, as `_sdk_compiler_toolchains` does.
++        `struct(toolchains, sdk, labels)`, as `_sdk_compiler_toolchains` does,
++        with a label for every pair and tool.
+     """
+     prefix = _sdk_target_prefix(sdk)
+     settings = ":%suses" % prefix
+@@ -471,13 +487,14 @@
+         settings,
+         lambda platform, target: _shared_toolchain_applies(parts, unavailable, platform, target),
+     )
+-    implementations += compilers.sdk
++    current = _current_sdk_labels(sdk, parts, unavailable)
++    implementations += current.sdk
+     toolchains = compilers.toolchains
+ 
+     def tool_toolchains(name, tools, exec_compatible_with = None):
+         return "".join([
+             _toolchain(name + tool + "_toolchain", tool + "_toolchain_type", tools + tool, settings, exec_compatible_with = exec_compatible_with)
+-            for tool in ["outline", "analyzer"]
++            for tool in _TOOLS
+         ])
+ 
+     # The outline stripper and the summary analyzer of the same SDK.
+@@ -496,7 +513,75 @@
+             repo = parts["hosts"][platform].get("repo")
+             if repo:
+                 toolchains += tool_toolchains(prefix + platform + "_", "@%s//:" % repo, meta.compatible_with)
+-    return struct(toolchains = toolchains, sdk = implementations)
++    return struct(toolchains = toolchains, sdk = implementations, labels = current.labels)
++
++def _current_sdk_labels(sdk, parts, unavailable):
++    """What the toolchains of every machine resolve to when the build uses an SDK.
++
++    Returns:
++        `struct(labels, sdk)`: a label for each pair and tool, by the part of a
++        `current.` target's name that says it, and the targets of
++        `_SDK_PACKAGE` they name, as BUILD text.
++    """
++    prefix = _sdk_target_prefix(sdk)
++    compilers = _sdk_compiler_toolchains(
++        sdk,
++        parts,
++        unavailable,
++        None,
++        lambda platform, _: bool(unavailable) or "repo" in parts["hosts"][platform],
++    )
++    labels = dict(compilers.labels)
++    targets = compilers.sdk
++    for platform in PLATFORMS:
++        host = parts["hosts"][platform]
++        if unavailable:
++            tools = None
++        elif "repo" not in host:
++            name = prefix + platform + "_unserved"
++            targets += sdk_error_target(name, host["error"])
++            for target in [None] + CROSS_TARGETS.get(platform, []):
++                labels[_compiler_slot(platform, target)] = _sdk_label(name)
++            for tool in _TOOLS:
++                labels[platform + "_" + tool] = _sdk_label(name)
++            continue
++        elif parts["version"]:
++            tools = _sdk_label(prefix)
++        elif parts.get("host_only"):
++            tools = "@%s_tools//:" % sdk
++        else:
++            tools = "@%s//:" % host["repo"]
++        for tool in _TOOLS:
++            labels[platform + "_" + tool] = tools + tool if tools else _sdk_label(prefix + "unavailable")
++    return struct(labels = labels, sdk = targets)
++
++def _current_sdk_targets(labels, default_sdk):
++    """The targets `@rules_dx//dart/private/toolchain` registers: each is that of the SDK the build uses.
++
++    Args:
++        labels: What each target is for each SDK, by the SDK's name and then by
++            the rest of the target's name.
++        default_sdk: The SDK a build without the flag uses.
++    """
++    slots = [
++        _compiler_slot(platform, target)
++        for platform in PLATFORMS
++        for target in [None] + CROSS_TARGETS.get(platform, [])
++    ] + [platform + "_" + tool for platform in PLATFORMS for tool in _TOOLS]
++    undeclared = _sdk_label("undeclared_sdk")
 +    content = ""
-+    actual = None
-+    if default_sdk != DEFAULT_SDK_NAME:
-+        actual = ":default.sdk_changed"
-+        content += sdk_error_target(
-+            "default.sdk_changed",
-+            "The root module chooses the Dart SDK \"{}\" with dart.use_sdk, and no registered toolchain serves it. rules_dx registers the toolchains of the default SDK only. Add to your MODULE.bazel: use_repo(dart, \"dart_host_toolchains\", \"dart_toolchains\") and register_toolchains(\"@dart_toolchains//:all\", \"@dart_host_toolchains//:all\").".format(default_sdk),
-+        )
-+    for name in names:
++    for slot in slots:
++        choices = {"//:%schosen" % _sdk_target_prefix(sdk): by_slot[slot] for sdk, by_slot in labels.items()}
++        choices["//:flag_unset"] = labels[default_sdk][slot] if default_sdk in labels else undeclared
++        choices["//conditions:default"] = undeclared
 +        content += """
 +alias(
-+    name = "default.{name}",
-+    actual = "{actual}",
++    name = "current.{slot}",
++    actual = select({choices}),
 +    visibility = ["//visibility:public"],
 +)
-+""".format(name = name, actual = actual or ":" + name)
++""".format(slot = slot, choices = json.encode(choices))
 +    return content
-+
+ 
  def toolchains_build_content(sdks, default_sdk, unavailable):
      """The BUILD files holding the toolchains of every declared SDK.
+@@ -534,6 +619,7 @@
+ config_setting(
+     name = "flag_unset",
+     flag_values = {{"{flag}": ""}},
++    visibility = ["//{sdk_package}:__pkg__"],
+ )
+ """.format(default_sdk = default_sdk, flag = _SDK_FLAG, sdk_package = _SDK_PACKAGE)
  
-@@ -589,6 +616,8 @@
+@@ -542,6 +628,7 @@
+ config_setting(
+     name = "{prefix}chosen",
+     flag_values = {{"{flag}": "{sdk}"}},
++    visibility = ["//{sdk_package}:__pkg__"],
+ )
+ 
+ alias(
+@@ -555,6 +642,7 @@
+ """.format(
+             prefix = _sdk_target_prefix(sdk),
+             sdk = sdk,
++            sdk_package = _SDK_PACKAGE,
+             flag = _SDK_FLAG,
+             always = _SDK_ALWAYS,
+             never = _SDK_NEVER,
+@@ -580,15 +668,18 @@
+     )
+     implementations = sdk_error_target(
+         "undeclared_sdk",
+-        "--@rules_dart//dart:sdk names no Dart SDK the root module declares. The declared SDKs are: {}.".format(", ".join(names)),
++        "--@rules_dx//dart:sdk names no Dart SDK the root module declares. The declared SDKs are: {}.".format(", ".join(names)),
+     )
+     content += _toolchain("undeclared_sdk_toolchain", "toolchain_type", _sdk_label("undeclared_sdk"), ":uses_undeclared_sdk")
+     content += _toolchain("undeclared_sdk_exec_tools_toolchain", "exec_tools_toolchain_type", _sdk_label("undeclared_sdk"), ":uses_undeclared_sdk")
+ 
++    labels = {}
+     for sdk in names:
          written = _sdk_toolchains(sdk, sdks[sdk], unavailable.get(sdk))
          content += written.toolchains
          implementations += written.sdk
-+        if sdk == DEFAULT_SDK_NAME:
-+            implementations += _default_sdk_targets(written.sdk, default_sdk)
++        labels[sdk] = written.labels
++    implementations += _current_sdk_targets(labels, default_sdk)
      return {
          "BUILD.bazel": content,
          _SDK_PACKAGE + "/BUILD.bazel": """# Generated by toolchains_repo.bzl
-diff -ruN a/MODULE.bazel b/MODULE.bazel
---- a/MODULE.bazel
-+++ b/MODULE.bazel
-@@ -268,12 +268,18 @@
- kernel_checkout = use_extension("//dart/tests:kernel_checkout.bzl", "kernel_checkout", dev_dependency = True)
- use_repo(kernel_checkout, "analyzer_checkout_source", "analyzer_prefixed_source", "analyzer_unserved_source", "kernel_checkout_source", "kernel_prefixed_source", "kernel_unserved_source")
+diff -ruN a/dart/pub/private/pubspec_reader/reader.bzl b/dart/pub/private/pubspec_reader/reader.bzl
+--- a/dart/pub/private/pubspec_reader/reader.bzl
++++ b/dart/pub/private/pubspec_reader/reader.bzl
+@@ -25,6 +25,7 @@
+ by the old one.
+ """
  
--register_toolchains("@dart_toolchains//:all")
-+register_toolchains(
-+    "@dart_toolchains//:all",
-+    dev_dependency = True,
-+)
++load("@@//dart/private:pubspec_readers.bzl", "PUBSPEC_READERS")
+ load("//dart/private:platforms.bzl", "PLATFORMS", "host_platform", "unsupported_host_message")
+ load("//dart/pub/private:pub_archive.bzl", "fetch_pub_archive")
  
- # What holds only on the machine Bazel runs on, tried last among the execution
- # platforms: a checkout's SDK, and the reason a build stops when no platform
- # has the Dart SDK it needs.
--register_toolchains("@dart_host_toolchains//:all")
-+register_toolchains(
-+    "@dart_host_toolchains//:all",
-+    dev_dependency = True,
-+)
+@@ -64,13 +65,6 @@
+     """
+     return "pubspec_reader-" + platform
  
- # The reader's results on hand-written pubspecs, for its test.
- pubspec_reader_cases = use_extension(
+-# The host's reader, by platform. Labels are resolved here, in rules_dart, so a
+-# repository rule of any module reaches them.
+-_TOOLS = {
+-    platform: Label("@{repo}//:{exe}".format(repo = reader_tool_repo(platform), exe = _executable(platform)))
+-    for platform in PLATFORMS
+-}
+-
+ # The ASCII characters a URI path cannot hold as they are, and their escapes.
+ # Other bytes (a non-ASCII path's UTF-8) pass through: the URI reader encodes them.
+ _URI_ESCAPES = {
+@@ -340,7 +334,7 @@
+     host = host_platform(rctx.os)
+     if not host:
+         return struct(error = unsupported_host_message(rctx.os), refused = False, pubspec = None)
+-    tool = rctx.path(_TOOLS[host])
++    tool = rctx.path(PUBSPEC_READERS[host])
+     args = [tool, pubspec]
+     if expected_name != None:
+         args.append(expected_name)

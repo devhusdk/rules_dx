@@ -2886,11 +2886,20 @@ single_version_override(
     version = "0.12.1",
 )
 
-dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
+dart = use_extension("//dart:extensions.bzl", "dart")
 dart.toolchain(dart_version = "3.14.1")
-use_repo(dart, "dart_toolchains")
+use_repo(
+    dart,
+    "dart_toolchains",
+    "pubspec_reader-linux-arm64",
+    "pubspec_reader-linux-x64",
+    "pubspec_reader-macos-arm64",
+    "pubspec_reader-macos-x64",
+    "pubspec_reader-windows-arm64",
+    "pubspec_reader-windows-x64",
+)
 
-dart_dev = use_extension("@rules_dart//dart:extensions.bzl", "dart", dev_dependency = True)
+dart_dev = use_extension("//dart:extensions.bzl", "dart", dev_dependency = True)
 use_repo(dart_dev, "dart_analyzer_source")
 
 # floor: equals tested

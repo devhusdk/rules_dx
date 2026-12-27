@@ -455,7 +455,7 @@ After the edit, dx refreshes the lock:
 
 - Most dependency sets run the lock tool of the set. When the refresh fails, dx keeps the edit, puts the set's locks back, reports `update_failed` with the command to run next, and exits `1`. If dx finds the tool but cannot start it, it exits `36`.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
-- For a `bazel_dep`, dx asks Bazel which version it uses. If your other dependencies need a newer one than you named, dx puts your files back, names that version and exits `1`.
+- For a `bazel_dep`, dx asks Bazel which version it uses. If your other dependencies need a newer one than you named, dx puts your files back, names that version and exits `1`. With `--offline`, dx skips this check.
 - `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names and, in a rules_dx checkout, the [generated files](#generated-files). Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json`, `lock.json` and the generated pins data back, reports `update_widen_failed` and exits `1`, or `36` if it finds Bazel but cannot start it.
 - With `--apply`, a pending widen fails with `offline_required` under `--offline` before dx writes anything, when the refresh needs the network.
 

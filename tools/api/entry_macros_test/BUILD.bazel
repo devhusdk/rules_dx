@@ -28,16 +28,6 @@ rust_test(
     ],
 )
 
-filegroup(
-    name = "unchecked",
-    srcs = ["ios/Runner/AppDelegate.swift"],
-    tags = [
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
-)
-
 module_srcs(name = "module_srcs")
 
 starlark_library(

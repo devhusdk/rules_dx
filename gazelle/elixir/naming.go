@@ -56,11 +56,13 @@ func isTestHelper(src string) bool {
 }
 
 type Mix struct {
-	App      string
-	Version  string
-	Mod      string
-	Escript  string
-	Umbrella bool
+	App       string
+	Version   string
+	Mod       string
+	Escript   string
+	Umbrella  bool
+	Env       string
+	ExtraApps []string
 }
 
 func ParseMix(content []byte) Mix {
@@ -118,6 +120,7 @@ func ParseMix(content []byte) Mix {
 	if escript {
 		m.Escript = main
 	}
+	m.Env, m.ExtraApps = applicationKeys(toks)
 	return m
 }
 

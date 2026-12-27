@@ -2,6 +2,7 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_foreign_cc//foreign_cc:providers.bzl", "ForeignCcDepsInfo")
+load("//core:platform_key.bzl", "on_os")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "named_source_class_error")
 
@@ -10,6 +11,10 @@ visibility([
     "//core/foreign_cc/tests",
     "//make/private",
 ])
+
+_LLVM_AR = Label("@llvm//tools:llvm-ar")
+
+MACOS_AR = "$(execpath %s)" % _LLVM_AR
 
 def foreign_library_rule(class_id):
     """Creates the public rule of the libraries that one build system builds, which also owns its build files."""
@@ -37,7 +42,7 @@ def foreign_library_error(rule_name, name, kwargs):
         return None
     return "%s(name = %r): %s names a file that the build makes, so also set lib_source to the filegroup of the project's source files" % (rule_name, name, outputs[0])
 
-def foreign_library(name, build_rule, forward_rule, checks, srcs = None, **kwargs):
+def foreign_library(name, build_rule, forward_rule, checks, srcs = None, build_data = None, **kwargs):
     """Builds lib_source with build_rule and declares the public target under name. srcs are the build files to check, and checks their check rules."""
     dx_wrap(
         name = name,
@@ -45,5 +50,6 @@ def foreign_library(name, build_rule, forward_rule, checks, srcs = None, **kwarg
         forward_rule = forward_rule,
         quality_srcs = srcs or [],
         checks = checks if srcs else None,
+        build_data = (build_data or []) + on_os([], macos = [_LLVM_AR]),
         **({"lib_name": name} | kwargs),
     )

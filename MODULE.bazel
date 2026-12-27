@@ -2065,6 +2065,8 @@ dx_pins.archive(
     patches = [
         "//patches/rules_foreign_cc:deterministic_ar.patch",
         "//patches/rules_foreign_cc:clang_cl_linker_flags.patch",
+        "//patches/rules_foreign_cc:clang_cl_resource_flags.patch",
+        "//patches/rules_foreign_cc:macos_sed_bytes.patch",
         "//patches/rules_foreign_cc:toolchain_type_alias.patch",
     ],
     pins = "//core/foreign_cc:pins.json",

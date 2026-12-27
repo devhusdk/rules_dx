@@ -2,9 +2,9 @@
 
 load("@rules_foreign_cc//foreign_cc:cmake.bzl", "cmake")
 load("//cmake/private/quality:checks.bzl", "CMAKE_CHECKS")
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "on_os", "on_windows")
 load("//core:wrapper.bzl", "dx_declare_checked")
-load("//core/foreign_cc:library.bzl", "foreign_library", "foreign_library_error", "foreign_library_rule")
+load("//core/foreign_cc:library.bzl", "MACOS_AR", "foreign_library", "foreign_library_error", "foreign_library_rule")
 load(":library.bzl", "CMAKE", _cmake_library = "cmake_library")
 
 visibility(["//cmake"])
@@ -22,9 +22,9 @@ def _cache_entries(user, shared):
         "BUILD_SHARED_LIBS": "ON" if shared else "OFF",
         "BUILD_TESTING": "OFF",
         "CMAKE_TRY_COMPILE_CONFIGURATION": "Release",
-    } | on_windows(_NO_LINK_ERRORS, {}) | (user or {})
+    } | on_windows(_NO_LINK_ERRORS, {}) | on_os({}, macos = {"CMAKE_AR": MACOS_AR}) | (user or {})
 
-def cmake_library(name, lib_source = None, cache_entries = None, generate_args = None, **kwargs):
+def cmake_library(name, lib_source = None, **kwargs):
     """Builds the CMake project in lib_source as a C or C++ library, and owns the CMake files in srcs for dx format (gersemi) and dx lint (cmakelint). Without lib_source it builds nothing."""
     if lib_source == None:
         error = foreign_library_error("cmake_library", name, kwargs)
@@ -38,7 +38,8 @@ def cmake_library(name, lib_source = None, cache_entries = None, generate_args =
         forward_rule = _cmake_project,
         checks = CMAKE_CHECKS,
         lib_source = lib_source,
-        cache_entries = _cache_entries(cache_entries, kwargs.get("out_shared_libs") and not kwargs.get("out_static_libs")),
-        generate_args = (generate_args or []) + ["-GNinja"],
-        **kwargs,
+        **(kwargs | {
+            "cache_entries": _cache_entries(kwargs.get("cache_entries"), kwargs.get("out_shared_libs") and not kwargs.get("out_static_libs")),
+            "generate_args": (kwargs.get("generate_args") or []) + ["-GNinja"],
+        }),
     )

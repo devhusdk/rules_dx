@@ -1,3 +1,3 @@
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({ test: { setupFiles: ["./setup.js"] } });
+export default defineConfig({ test: { setupFiles: ["./setup.js", "env/browser.js"] } });

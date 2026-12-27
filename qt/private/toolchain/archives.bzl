@@ -443,6 +443,7 @@ def cell_build(cell, entry, module, rules_cc, unsupported, needs, tool, reposito
         lines.extend(_filegroup("metatypes", 'glob(["metatypes/*.json"])'))
     if "qml_imports" in owned:
         lines.extend(_filegroup("qml_imports", 'glob(["qml/**"])'))
+        lines.extend(_filegroup("qml_runtime", 'glob(["%s"])' % layout.runtime_glob if layout.os == "windows" else "[]"))
         lines.extend(_filegroup("qtqml_qmldir", '["qml/QtQml/qmldir"]'))
         lines.extend(_filegroup("plugins", 'glob(["%s"])' % layout.plugin_glob))
     for name in sorted(TOOLS.keys()):

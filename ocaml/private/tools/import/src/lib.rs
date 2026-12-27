@@ -52,7 +52,9 @@ impl Project<'_> {
     fn dune(&self, scratch: &Scratch, args: &[&str]) -> Result<String, Error> {
         let stdout = Scratch::run(scratch.command(self.dune).args(args), RESOLVER_TIMEOUT)
             .map_err(|error| self.failed(error))?;
-        String::from_utf8(stdout).map_err(|error| self.failed(error))
+        String::from_utf8(stdout)
+            .map(|text| text.replace("\r\n", "\n"))
+            .map_err(|error| self.failed(error))
     }
 
     fn templates(&self, scratch: &Scratch) -> Result<(), Error> {

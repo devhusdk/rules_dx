@@ -1,0 +1,415 @@
+{
+  "__DX_INPUTS_SHA256": "3a7580961ec3ffca4d180196f6b0a4e795b483150935957b3f50cf5dcbd64a0e",
+  "packages": {
+    "com.lihaoyi:sourcecode_2.13": [
+      "sourcecode"
+    ],
+    "org.playframework.twirl:twirl-api_2.13": [
+      "play.twirl.api",
+      "play.twirl.api.utils"
+    ],
+    "org.playframework.twirl:twirl-compiler_2.13": [
+      "play.japi.twirl.compiler",
+      "play.twirl.compiler"
+    ],
+    "org.playframework.twirl:twirl-parser_2.13": [
+      "play.twirl.parser"
+    ],
+    "org.scala-lang.modules:scala-parser-combinators_2.13": [
+      "scala.util.parsing.combinator",
+      "scala.util.parsing.combinator.lexical",
+      "scala.util.parsing.combinator.syntactical",
+      "scala.util.parsing.combinator.token",
+      "scala.util.parsing.input",
+      "scala.util.parsing.json"
+    ],
+    "org.scala-lang.modules:scala-xml_2.13": [
+      "scala.xml",
+      "scala.xml.dtd",
+      "scala.xml.dtd.impl",
+      "scala.xml.factory",
+      "scala.xml.include",
+      "scala.xml.include.sax",
+      "scala.xml.parsing",
+      "scala.xml.transform"
+    ],
+    "org.scala-lang:scala-library": [
+      "scala",
+      "scala.annotation",
+      "scala.annotation.meta",
+      "scala.annotation.unchecked",
+      "scala.beans",
+      "scala.collection",
+      "scala.collection.concurrent",
+      "scala.collection.convert",
+      "scala.collection.convert.impl",
+      "scala.collection.generic",
+      "scala.collection.immutable",
+      "scala.collection.mutable",
+      "scala.compat",
+      "scala.concurrent",
+      "scala.concurrent.duration",
+      "scala.concurrent.impl",
+      "scala.io",
+      "scala.jdk",
+      "scala.jdk.javaapi",
+      "scala.math",
+      "scala.ref",
+      "scala.reflect",
+      "scala.reflect.macros.internal",
+      "scala.runtime",
+      "scala.sys",
+      "scala.sys.process",
+      "scala.util",
+      "scala.util.control",
+      "scala.util.hashing",
+      "scala.util.matching"
+    ],
+    "org.scalameta:common_2.13": [
+      "org.scalameta",
+      "org.scalameta.adt",
+      "org.scalameta.collections",
+      "org.scalameta.data",
+      "org.scalameta.explore",
+      "org.scalameta.internal",
+      "org.scalameta.invariants",
+      "org.scalameta.overload",
+      "org.scalameta.tests",
+      "scala.meta.classifiers",
+      "scala.meta.common",
+      "scala.meta.internal",
+      "scala.meta.internal.classifiers",
+      "scala.meta.internal.platform",
+      "scala.meta.internal.prettyprinters",
+      "scala.meta.internal.tokens",
+      "scala.meta.internal.transversers",
+      "scala.meta.internal.trees",
+      "scala.meta.prettyprinters"
+    ],
+    "org.scalameta:io_2.13": [
+      "scala.meta.internal.io",
+      "scala.meta.io"
+    ],
+    "org.scalameta:parsers_2.13": [
+      "scala.meta.internal.parsers",
+      "scala.meta.internal.quasiquotes",
+      "scala.meta.parsers",
+      "scala.meta.quasiquotes",
+      "scala.meta.transversers"
+    ],
+    "org.scalameta:trees_2.13": [
+      "scala.meta",
+      "scala.meta.contrib",
+      "scala.meta.dialects",
+      "scala.meta.inputs",
+      "scala.meta.internal",
+      "scala.meta.internal.dialects",
+      "scala.meta.internal.inputs",
+      "scala.meta.internal.parsers",
+      "scala.meta.internal.prettyprinters",
+      "scala.meta.internal.tokenizers",
+      "scala.meta.internal.tokens",
+      "scala.meta.internal.trees",
+      "scala.meta.shaded.internal.fastparse",
+      "scala.meta.shaded.internal.fastparse.internal",
+      "scala.meta.shaded.internal.geny",
+      "scala.meta.tokenizers",
+      "scala.meta.tokens",
+      "scala.meta.trees"
+    ]
+  },
+  "split_package_classes": {
+    "org.scalameta:common_2.13": {
+      "scala.meta.internal": [
+        "BuildInfo"
+      ],
+      "scala.meta.internal.prettyprinters": [
+        "DoubleQuotes",
+        "QuoteStyle",
+        "ShowMacros",
+        "SingleQuotes",
+        "Summary",
+        "TripleQuotes"
+      ],
+      "scala.meta.internal.tokens": [
+        "BranchNamerMacros",
+        "Chars",
+        "Metadata",
+        "Reflection",
+        "RootNamerMacros",
+        "TokenNamerMacroHelpers",
+        "TokenNamerMacros",
+        "branch",
+        "fixed",
+        "freeform",
+        "root"
+      ],
+      "scala.meta.internal.trees": [
+        "AstNamerMacros",
+        "BranchNamerMacros",
+        "CommonNamerMacros",
+        "CommonTyperMacros",
+        "CommonTyperMacrosBundle",
+        "LiftableMacros",
+        "Liftables",
+        "Metadata",
+        "QuasiquoteMacros",
+        "Reflection",
+        "RegistryMacros",
+        "RootNamerMacros",
+        "Version",
+        "ast",
+        "branch",
+        "quasiquote",
+        "registry",
+        "root"
+      ]
+    },
+    "org.scalameta:parsers_2.13": {
+      "scala.meta.internal.parsers": [
+        "Absolutize",
+        "AsMultilineComment",
+        "CanProduceLF",
+        "EndPos",
+        "IndexPos",
+        "InfixMode",
+        "Keywords",
+        "LazyTokenIterator",
+        "Location",
+        "Messages",
+        "MultilineComment",
+        "NestedContext",
+        "PlatformInvocationTargetException",
+        "Pos",
+        "RegionBrace",
+        "RegionBracket",
+        "RegionCaseBody",
+        "RegionCaseExpr",
+        "RegionCaseMark",
+        "RegionControl",
+        "RegionControlCond",
+        "RegionControlMaybeBody",
+        "RegionControlMaybeCond",
+        "RegionDefDecl",
+        "RegionDefMark",
+        "RegionDefType",
+        "RegionDelim",
+        "RegionDelimNonIndented",
+        "RegionExtensionMark",
+        "RegionFor",
+        "RegionForBraces",
+        "RegionForMaybeParens",
+        "RegionForOther",
+        "RegionForParens",
+        "RegionGivenDecl",
+        "RegionHasParamMark",
+        "RegionIf",
+        "RegionIfCond",
+        "RegionIfMaybeBody",
+        "RegionIfMaybeCond",
+        "RegionIndent",
+        "RegionLine",
+        "RegionNonDelimNonIndented",
+        "RegionParen",
+        "RegionTemplateBody",
+        "RegionTemplateDecl",
+        "RegionTemplateInherit",
+        "RegionTemplateMark",
+        "RegionThen",
+        "RegionTry",
+        "RegionWhile",
+        "RegionWhileCond",
+        "RegionWhileMaybeBody",
+        "RegionWhileMaybeCond",
+        "Reporter",
+        "ScalametaParser",
+        "ScannerTokens",
+        "SepRegion",
+        "SepRegionIndented",
+        "SepRegionNonIndented",
+        "SoftKeywords",
+        "StartPos",
+        "TokenIterator",
+        "TokenRef",
+        "TreePos"
+      ]
+    },
+    "org.scalameta:trees_2.13": {
+      "scala.meta.internal": [
+        "Scaladoc"
+      ],
+      "scala.meta.internal.parsers": [
+        "ScaladocParser"
+      ],
+      "scala.meta.internal.prettyprinters": [
+        "PositionStyle",
+        "Positions",
+        "SliceStyle",
+        "TokenStructure",
+        "TokenSyntax",
+        "TokenToString",
+        "TokensStructure",
+        "TokensSyntax",
+        "TokensToString",
+        "TreeStructure",
+        "TreeSyntax",
+        "TreeToString"
+      ],
+      "scala.meta.internal.tokens": [
+        "InternalToken"
+      ],
+      "scala.meta.internal.trees": [
+        "All",
+        "AstInfo",
+        "Fresh",
+        "InternalTree",
+        "InternalTreeXtensions",
+        "ParentChecks",
+        "PlaceholderChecks",
+        "Quasi",
+        "Syntactic",
+        "Unary",
+        "package"
+      ]
+    }
+  },
+  "__AUTOGENERATED_FILE_DO_NOT_MODIFY_THIS_FILE_MANUALLY": "THERE_IS_NO_DATA_ONLY_ZUUL",
+  "artifacts": {
+    "com.lihaoyi:sourcecode_2.13": {
+      "shasums": {
+        "jar": "fbace2b994a7184f6b38ee98630be61f21948008a4a56cd83c7f86c1c1de743d"
+      },
+      "version": "0.4.2"
+    },
+    "org.playframework.twirl:twirl-api_2.13": {
+      "shasums": {
+        "jar": "85b6566b65a3aea09290c5117793f98f88207168012a6a6420865b60a5d2dd8b"
+      },
+      "version": "2.0.9"
+    },
+    "org.playframework.twirl:twirl-compiler_2.13": {
+      "shasums": {
+        "jar": "7017db59ff9f0322de5196cf46c3c6700851dbf6569474a4109ab57d5a783123"
+      },
+      "version": "2.0.9"
+    },
+    "org.playframework.twirl:twirl-parser_2.13": {
+      "shasums": {
+        "jar": "db92fa01a0dfb9b7cbf572643b07cced91e7fca7e64b6846a7f41037a74b984f"
+      },
+      "version": "2.0.9"
+    },
+    "org.scala-lang.modules:scala-parser-combinators_2.13": {
+      "shasums": {
+        "jar": "5c285b72e6dc0a98e99ae0a1ceeb4027dab9adfa441844046bd3f19e0efdcb54"
+      },
+      "version": "1.1.2"
+    },
+    "org.scala-lang.modules:scala-xml_2.13": {
+      "shasums": {
+        "jar": "0d9d63091a73cf837cd5412671a30abecad460dc254aeb43a2b18f4910af6a09"
+      },
+      "version": "2.2.0"
+    },
+    "org.scala-lang:scala-library": {
+      "shasums": {
+        "jar": "4e85d96ff7bc7dc627985523c3541b9917aaa08e956391380c42db21a2c4e5a0"
+      },
+      "version": "2.13.18"
+    },
+    "org.scalameta:common_2.13": {
+      "shasums": {
+        "jar": "44783d7342e7084c5a46f49fd7ea5b6983544e3fab0d43516780302264513588"
+      },
+      "version": "4.13.8"
+    },
+    "org.scalameta:io_2.13": {
+      "shasums": {
+        "jar": "c1e696d8a4476bf4bf1a35f0c2cb003ef43ef110d276c2a8f958a55a740ef1c9"
+      },
+      "version": "4.13.8"
+    },
+    "org.scalameta:parsers_2.13": {
+      "shasums": {
+        "jar": "8fd70ce317935b8beb971482d9e3b5fe888472a03c5c9e58472429b33901007b"
+      },
+      "version": "4.13.8"
+    },
+    "org.scalameta:trees_2.13": {
+      "shasums": {
+        "jar": "c0f4397a672748be9452fc898a20396ca9b24ed4b36d92ee99db4b9a663072f8"
+      },
+      "version": "4.13.8"
+    }
+  },
+  "dependencies": {
+    "com.lihaoyi:sourcecode_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.playframework.twirl:twirl-api_2.13": [
+      "org.scala-lang.modules:scala-xml_2.13",
+      "org.scala-lang:scala-library"
+    ],
+    "org.playframework.twirl:twirl-compiler_2.13": [
+      "org.playframework.twirl:twirl-parser_2.13",
+      "org.scala-lang.modules:scala-parser-combinators_2.13",
+      "org.scala-lang:scala-library",
+      "org.scalameta:parsers_2.13"
+    ],
+    "org.playframework.twirl:twirl-parser_2.13": [
+      "org.scala-lang.modules:scala-parser-combinators_2.13",
+      "org.scala-lang:scala-library"
+    ],
+    "org.scala-lang.modules:scala-parser-combinators_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scala-lang.modules:scala-xml_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scalameta:common_2.13": [
+      "com.lihaoyi:sourcecode_2.13",
+      "org.scala-lang:scala-library"
+    ],
+    "org.scalameta:io_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scalameta:parsers_2.13": [
+      "org.scala-lang:scala-library",
+      "org.scalameta:trees_2.13"
+    ],
+    "org.scalameta:trees_2.13": [
+      "org.scala-lang:scala-library",
+      "org.scalameta:common_2.13",
+      "org.scalameta:io_2.13"
+    ]
+  },
+  "repositories": {
+    "https://maven-central.storage-download.googleapis.com/maven2/": [
+      "com.lihaoyi:sourcecode_2.13",
+      "org.playframework.twirl:twirl-api_2.13",
+      "org.playframework.twirl:twirl-compiler_2.13",
+      "org.playframework.twirl:twirl-parser_2.13",
+      "org.scala-lang.modules:scala-parser-combinators_2.13",
+      "org.scala-lang.modules:scala-xml_2.13",
+      "org.scala-lang:scala-library",
+      "org.scalameta:common_2.13",
+      "org.scalameta:io_2.13",
+      "org.scalameta:parsers_2.13",
+      "org.scalameta:trees_2.13"
+    ],
+    "https://repo1.maven.org/maven2/": [
+      "com.lihaoyi:sourcecode_2.13",
+      "org.playframework.twirl:twirl-compiler_2.13",
+      "org.playframework.twirl:twirl-parser_2.13",
+      "org.scala-lang.modules:scala-parser-combinators_2.13",
+      "org.scala-lang.modules:scala-xml_2.13",
+      "org.scalameta:common_2.13",
+      "org.scalameta:io_2.13",
+      "org.scalameta:parsers_2.13",
+      "org.scalameta:trees_2.13"
+    ]
+  },
+  "services": {},
+  "skipped": [],
+  "version": "3"
+}

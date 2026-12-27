@@ -54,6 +54,36 @@ common --@rules_dx//config:warnings_as_errors=false
 The Java sources of a target get the same lint as `java_library`. Other
 attributes pass through to `rules_scala`.
 
+## Twirl templates
+
+`twirl_library` compiles [Twirl](https://www.playframework.com/documentation/latest/ScalaTemplates)
+templates (`.scala.html`, `.scala.txt`, `.scala.xml` and `.scala.js`) to a Scala library:
+
+```starlark
+load("@rules_dx//scala:defs.bzl", "scala_library", "twirl_library")
+
+twirl_library(
+    name = "views",
+    srcs = glob(["**/*.scala.html"]),
+    template_package = "views",
+    deps = ["@maven//:org_playframework_twirl_twirl_api_2_13"],
+)
+
+scala_library(
+    name = "pages",
+    srcs = ["Pages.scala"],
+    deps = [":views"],
+)
+```
+
+The names are the same as in sbt: `views/users/list.scala.html` is `views.html.users.list`.
+
+- `template_package` is the package of the folder that holds the `BUILD` file. Leave it out when that folder is the root of your templates.
+- `imports` lists what every template imports, such as `["models._"]`. Copy it from `TwirlKeys.templateImports` in your sbt build.
+- `deps` needs the `twirl-api` artifact and the libraries that your templates use. Scala 3 also needs `scala-xml`.
+
+Warnings in the compiled templates are off. Set `warnings_as_errors = True` to make them fail the build.
+
 ## Tests
 
 A `scala_test` runs ScalaTest suites. For another test framework, set `runner`:

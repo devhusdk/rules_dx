@@ -2,6 +2,7 @@ load("@rules_dx//android:defs.bzl", "android_apk", "android_resources")
 load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
+load("//core:defs.bzl", "dx_tool_config")
 
 package(default_visibility = ["//android:__subpackages__"])
 
@@ -78,6 +79,7 @@ xml_library(
     name = "xml_files",
     testonly = True,
     srcs = [
+        "pmd_jni.xml",
         "src/main/AndroidManifest.xml",
         "src/main/res/values/strings.xml",
     ],
@@ -106,14 +108,19 @@ java_library(
     ],
 )
 
+dx_tool_config(
+    name = "pmd_jni",
+    testonly = True,
+    src = "pmd_jni.xml",
+    data = ["//core/quality/configs/pmd:config.xml"],
+    tool = "pmd",
+)
+
 java_library(
     name = "bridge",
     testonly = True,
     srcs = ["src/main/java/org/example/adoptandroid/NativeBridge.java"],
+    aspect_hints = [":pmd_jni"],
+    javacopts = ["-Xlint:-restricted"],
     platforms = ["android"],
-    tags = [
-        "issue-21211",
-        "no-lint",
-        "no-typecheck",
-    ],
 )

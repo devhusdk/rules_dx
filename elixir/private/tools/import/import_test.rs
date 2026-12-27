@@ -78,6 +78,45 @@ end
 end
 "#;
 
+    const APPLICATION: &str = r#"defmodule Own.MixProject do
+  use Mix.Project
+
+  def project, do: [app: :own, version: "1.2.0"]
+
+  def application do
+    [
+      extra_applications: extra(Mix.env()),
+      mod: {Own.Application, []},
+      env: [strict: true]
+    ]
+  end
+
+  defp extra(:test), do: [:logger, :inets]
+  defp extra(_), do: [:logger]
+end
+"#;
+
+    const APPLICATION_OUT: &str = r#"defmodule Own.MixProject do
+  use Mix.Project
+
+  def project do
+    [
+      app: :own,
+      version: "1.2.0",
+      deps: deps()
+    ]
+  end
+
+  def application do
+    [mod: {Own.Application, []}, env: [strict: true]]
+  end
+
+  defp deps do
+    []
+  end
+end
+"#;
+
     const LOCK: &str = r#"%{
   "forked": {:git, "https://github.com/a/forked.git", "abc", [branch: "main"]},
   "jason": {:hex, :jason, "1.4.4", "aa", [:mix], [], "hexpm", "bb"},
@@ -220,6 +259,13 @@ end
             .filter(|line| !line.contains("forked"))
             .collect();
         assert_eq!(logic.extra, [("mix.lock".to_owned(), kept)].into());
+
+        let application = import(&[("mix.exs", APPLICATION)], &["mix.exs"]).unwrap();
+        assert_eq!(application.manifest, APPLICATION_OUT);
+        assert_eq!(
+            left(&application),
+            ["mix.exs: the setting `extra_applications`"]
+        );
 
         let umbrella = import(
             &[("apps/child/mix.exs", CHILD), ("mix.exs", PARENT)],

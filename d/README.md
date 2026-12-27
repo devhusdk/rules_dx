@@ -34,9 +34,8 @@ How each package builds:
   as you do for DUB.
 - `versions`, `excludedSourceFiles`, `lflags` and the system libraries in
   `libs` are used, for each platform.
-- Any other library in `libs`, such as `ssl`, `pq` or `sqlite3`, is left out,
-  because DUB takes it from your machine. Put a `cc_library` that provides it
-  in the `deps` of your `d_binary`, or the link fails.
+- Any other library in `libs`, such as `ssl`, `pq` or `sqlite3`, comes from
+  your build. See [C libraries](#c-libraries).
 - `dflags`, `buildOptions`, `preBuildCommands`, `preGenerateCommands` and C or
   object files in `sourceFiles` are ignored. A package that needs one of them
   to compile or link fails.
@@ -44,6 +43,41 @@ How each package builds:
 A `path` dependency and a sub-package of your own project are not locked: put
 the `d_library` of that directory in `deps`. A `repository` dependency fails. A
 package that has a `dub.sdl` instead of a `dub.json` works.
+
+### C libraries
+
+A DUB package such as `openssl` or `d2sqlite3` links a C library that DUB takes
+from your machine. Here you say which target it is, in `MODULE.bazel`:
+
+```python
+bazel_dep(name = "openssl", version = "3.5.10.bcr.2")
+bazel_dep(name = "sqlite3", version = "3.54.1")
+
+dub = use_extension("@rules_dx//d:extensions.bzl", "dub")
+dub.lock(
+    name = "dub",
+    libs = {
+        "crypto": "@openssl//:crypto",
+        "sqlite3": "@sqlite3//:sqlite3",
+        "ssl": "@openssl//:ssl",
+    },
+    lock = "//:dub.lock.json",
+)
+use_repo(dub, "dub")
+```
+
+Each key is the name after `-l`, which `dub.lock.json` lists under `libs`. Each
+value is a `cc_library` or `cmake_library`. Every locked package that links the
+name then gets the library. The link fails when a name that your program needs
+is missing.
+
+The `openssl` package finds its version with a command that is not run here.
+Pick a configuration that names the version. With vibe.d, put this in your
+`dub.json`:
+
+```json
+"subConfigurations": {"vibe-stream:tls": "openssl-3.0"}
+```
 
 ## Generate
 

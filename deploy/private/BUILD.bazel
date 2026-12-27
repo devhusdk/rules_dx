@@ -1660,7 +1660,7 @@ cpan_unit_tests(name = "cpan_unit")
 
 conan_deploy(
     name = "conan_demo",
-    recipe = "testdata/conan/conanfile.py",
+    recipe = "testdata/conan_demo/conanfile.py",
     remote = "center2",
     remote_url = "https://center2.conan.io",
 )
@@ -1893,7 +1893,7 @@ standard_attrs_unit_tests(
     subject = subject,
 ) for subject, artifacts in {
     "cloudflare_demo": ["//deploy/private:cloudflare_demo_site"],
-    "conan_demo": ["//deploy/private:testdata/conan/conanfile.py"],
+    "conan_demo": ["//deploy/private:testdata/conan_demo/conanfile.py"],
     "cpan-demo": ["//deploy/private:cpan_demo_dist"],
     "crates_demo": ["//deploy/private:crates_demo_crate"],
     "github_demo": [
@@ -2129,11 +2129,8 @@ yaml_library(
 
 python_library(
     name = "conan_demo_recipe",
-    srcs = ["testdata/conan/conanfile.py"],
-    tags = [
-        "issue-21212",
-        "no-typecheck",
-    ],
+    srcs = ["testdata/conan_demo/conanfile.py"],
+    pyi_srcs = ["testdata/conan_demo/conan/__init__.pyi"],
 )
 
 filegroup(

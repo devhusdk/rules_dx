@@ -14,7 +14,7 @@ def _checks():
 def _generate_runfiles_subject_impl(ctx):
     files = ctx.attr.run[DefaultInfo].default_runfiles.files.to_list()
     go_deps = [f for f in files if "+go_deps+" in f.owner.repo_name]
-    go_sdk = [f for f in files if "go_sdk" in f.owner.repo_name]
+    go_sdk = [f for f in files if "+go_toolchain+" in f.owner.repo_name]
     launcher = [f for f in files if f.owner.package == "cli/launcher" or f.extension == "launch"]
     return [
         DefaultInfo(files = depset([])),

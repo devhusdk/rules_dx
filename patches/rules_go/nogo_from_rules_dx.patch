@@ -1,0 +1,120 @@
+Upstream: none (rules_dx only: rules_dx owns the extension that declares the Go SDKs)
+Why: Go SDKs and nogo are chosen with `go_toolchain` from `@rules_dx//go:extensions.bzl`. The Go rules read nogo from there, so the `go_sdk` extension of rules_go is never evaluated: a build has one set of Go SDKs, and no consumer names rules_go
+--- a/go/private/BUILD.bazel
++++ b/go/private/BUILD.bazel
+@@ -65,7 +65,6 @@
+         "//go/private/rules:transition",
+         "@bazel_skylib//lib:paths",
+         "@bazel_skylib//rules:common_settings",
+-        "@io_bazel_rules_nogo//:scope.bzl",
+         "@package_metadata//providers:package_metadata_info.bzl",
+         "@rules_cc//cc:action_names_bzl",
+         "@rules_cc//cc:find_cc_toolchain_bzl",
+--- a/go/private/context.bzl
++++ b/go/private/context.bzl
+@@ -22,7 +22,7 @@
+     "BuildSettingInfo",
+ )
+ load(
+-    "@io_bazel_rules_nogo//:scope.bzl",
++    "@@//go/private:nogo.bzl",
+     NOGO_EXCLUDES = "EXCLUDES",
+     NOGO_INCLUDES = "INCLUDES",
+ )
+--- a/go/private/rules/BUILD.bazel
++++ b/go/private/rules/BUILD.bazel
+@@ -179,7 +179,6 @@
+         "//go/private:platforms",
+         "//go/private:providers",
+         "@bazel_skylib//rules:common_settings",
+-        "@io_bazel_rules_nogo//:scope.bzl",
+     ],
+ )
+ 
+--- a/go/private/rules/binary.bzl
++++ b/go/private/rules/binary.bzl
+@@ -12,6 +12,7 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++load("@@//go/private:nogo.bzl", "NOGO")
+ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+@@ -519,7 +520,7 @@
+             ),
+             "_go_context_data": attr.label(default = "//:go_context_data"),
+             "_nogo": attr.label(
+-                default = Label("@io_bazel_rules_nogo//:nogo"),
++                default = NOGO,
+                 cfg = "exec",
+             ),
+             "_allowlist_function_transition": attr.label(
+--- a/go/private/rules/library.bzl
++++ b/go/private/rules/library.bzl
+@@ -12,6 +12,7 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++load("@@//go/private:nogo.bzl", "NOGO")
+ load(
+     "//go/private:common.bzl",
+     "asm_exts",
+@@ -196,7 +197,7 @@
+         ),
+         "_go_context_data": attr.label(default = "//:go_context_data"),
+         "_nogo": attr.label(
+-            default = Label("@io_bazel_rules_nogo//:nogo"),
++            default = NOGO,
+             cfg = "exec",
+         ),
+         "_allowlist_function_transition": attr.label(
+--- a/go/private/rules/test.bzl
++++ b/go/private/rules/test.bzl
+@@ -12,6 +12,7 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++load("@@//go/private:nogo.bzl", "NOGO")
+ load(
+     "@bazel_skylib//lib:structs.bzl",
+     "structs",
+@@ -468,7 +469,7 @@
+         ),
+         "_go_context_data": attr.label(default = "//:go_context_data"),
+         "_nogo": attr.label(
+-            default = Label("@io_bazel_rules_nogo//:nogo"),
++            default = NOGO,
+             cfg = "exec",
+         ),
+         "_testmain_additional_deps": attr.label_list(
+--- a/go/private/rules/transition.bzl
++++ b/go/private/rules/transition.bzl
+@@ -21,7 +21,7 @@
+     "BuildSettingInfo",
+ )
+ load(
+-    "@io_bazel_rules_nogo//:scope.bzl",
++    "@@//go/private:nogo.bzl",
+     NOGO_CONFIGURED = "CONFIGURED",
+ )
+ load(
+--- a/proto/def.bzl
++++ b/proto/def.bzl
+@@ -12,6 +12,7 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++load("@@//go/private:nogo.bzl", "NOGO")
+ load(
+     "@bazel_skylib//lib:types.bzl",
+     "types",
+@@ -220,7 +221,7 @@
+             default = "//:go_context_data",
+         ),
+         "_nogo": attr.label(
+-            default = Label("@io_bazel_rules_nogo//:nogo"),
++            default = NOGO,
+             cfg = "exec",
+         ),
+         "_allowlist_function_transition": attr.label(

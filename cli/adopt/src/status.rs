@@ -29,15 +29,15 @@ use crate::version::version_move_hint;
 const LANGUAGE_TOOLCHAINS: &[LanguageToolchain] = &[
     LanguageToolchain {
         language: "python",
-        bzl_suffix: "@rules_python//python/extensions:python.bzl",
+        bzl_suffix: "//python:extensions.bzl",
         extension: "python",
         tag: "toolchain",
         attribute: Some("python_version"),
     },
     LanguageToolchain {
         language: "go",
-        bzl_suffix: "@rules_go//go:extensions.bzl",
-        extension: "go_sdk",
+        bzl_suffix: "//go:extensions.bzl",
+        extension: "go_toolchain",
         tag: "download",
         attribute: Some("version"),
     },
@@ -730,10 +730,10 @@ mod tests {
         fs::write(
             dir.join("MODULE.bazel"),
             r#"
-python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "3.12")
-go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
-go_sdk.download(version = "1.24.1")
+go_toolchain = use_extension("@rules_dx//go:extensions.bzl", "go_toolchain")
+go_toolchain.download(version = "1.24.1")
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
 node.toolchain(node_version = pinned)
 "#,
@@ -870,7 +870,7 @@ node.toolchain(node_version = pinned)
         fs::create_dir_all(dir.join("bazel")).expect("dir");
         fs::write(
             dir.join("bazel/python.MODULE.bazel"),
-            "python = use_extension(\"@rules_python//python/extensions:python.bzl\", \"python\")\n\
+            "python = use_extension(\"@rules_dx//python:extensions.bzl\", \"python\")\n\
              python.toolchain(python_version = \"3.12\")\n",
         )
         .expect("python include");

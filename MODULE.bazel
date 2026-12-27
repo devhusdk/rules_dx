@@ -366,8 +366,6 @@ single_version_override(
     module_name = "rules_go",
     patch_strip = 1,
     patches = [
-        "//patches/rules_go:root_sdk_toolchains.patch",
-        "//patches/rules_go:default_sdk_version.patch",
         "//patches/rules_go:tool_nogo_bootstrap.patch",
         "//patches/rules_go:pure_attribute_target_scope.patch",
         "//patches/rules_go:builder_cc_copy_windows.patch",
@@ -381,6 +379,8 @@ single_version_override(
         "//patches/rules_go:empty_test_fails.patch",
         "//patches/rules_go:cgo_toolchain_when_needed.patch",
         "//patches/rules_go:proto_deps_replace_compiler_deps.patch",
+        "//patches/rules_go:go_sdk_from_any_module.patch",
+        "//patches/rules_go:nogo_from_rules_dx.patch",
     ],
     version = "0.66.0",
 )
@@ -399,6 +399,7 @@ single_version_override(
         "//patches/gazelle:old_go_mod.patch",
         "//patches/gazelle:canonical_repo_names.patch",
         "//patches/gazelle:share_protobuf.patch",
+        "//patches/gazelle:host_sdk_from_rules_dx.patch",
     ],
     version = "0.54.0",
 )
@@ -580,8 +581,8 @@ reexported_go_deps.module(
 )
 use_repo(reexported_go_deps, reexported_pkg_errors = "com_github_pkg_errors")
 
-go_sdk_dev = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency = True)
-go_sdk_dev.download(
+go_toolchain = use_extension("//go:extensions.bzl", "go_toolchain")
+go_toolchain.download(
     sdks = {
         "darwin_amd64": [
             "go1.27.5.darwin-amd64.tar.gz",
@@ -610,11 +611,7 @@ go_sdk_dev.download(
     },
     version = "1.27.5",
 )
-go_sdk_dev.ignore_shadowed_dependency_sdks()
-use_repo(go_sdk_dev, "go_host_compatible_sdk_label")
-
-go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
-use_repo(go_sdk, "go_toolchains")
+use_repo(go_toolchain, "go_host_compatible_sdk_label", "go_toolchains", "io_bazel_rules_nogo")
 
 register_toolchains("//toolchains/go:all")
 

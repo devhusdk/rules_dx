@@ -99,7 +99,9 @@ dx creates no target for a file that only a rule of another project lists, such 
 
 When several of your targets build the same file, dx keeps them all. If a new target must use one of them, dx takes the one with the name it would write itself. When none has that name, it stops and prints `<file> is in <kind> targets <names>, and none is named <name>`. Keep the file in one target, or give one that name.
 
-When dx cannot read which files a target builds, it prints `<path>: dx cannot read which sources <kind> "<name>" builds. Write them as ...`. The path is a source that the target names, or the `BUILD` file when dx knows no source. dx creates no target for such a source. To let dx read the target, write its sources as a list, a constant, a `glob` or a `select`. If the target is a macro dx cannot read, call its rule directly.
+When dx cannot read which sources a dx target builds, such as `srcs = my_function()`, it prints `<path of the BUILD file>: dx cannot read which sources <kind> "<name>" builds; write them as ...`, and `dx generate` and `dx check` exit `1`. Write the sources as a list, a constant, a `glob` or a `select`. If only code can name them, such as generated files, put that code in the `srcs` of a `filegroup` and list the `filegroup`. `dx generate --apply` prints the line but does not fail for it. dx does not judge a target in a package with `# gazelle:ignore`.
+
+When a macro or rule that dx cannot read names a file, dx prints `<file>: dx cannot read which sources <kind> "<name>" builds. Write them as ...`, and creates no target for the file. This does not change the exit code. To let dx read the target, write the sources as above, or call the rule of the macro directly.
 
 When a file names a JSON Schema in another package, dx puts the file in no target and prints `<path> names the schema <label>, which is in another package; ...`. To let dx check the file, list it in a target with that label in `schemas`, and export the schema in its package with `exports_files`.
 
@@ -117,7 +119,7 @@ With `--output json`:
 - Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself), and each dependency dx leaves out because it closes a cycle, emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each file that dx knows but puts in no target emits an `info` notice `skipped_file` with the `path` of the file. `message` holds the same text.
 - Each file that only a rule of another project lists emits an `info` notice `third_party_file` with the `path` of the file. `message` names the target and says how to get the file checked.
-- Each file or target that dx cannot read the sources of emits an `info` notice `unreadable_sources` with `path`. `message` holds the same text.
+- Each dx target that dx cannot read the sources of emits a `warning` notice `unreadable_sources` with the `path` of the `BUILD` file. Each file that a macro or rule dx cannot read names emits it with severity `info` and the `path` of the file. `message` holds the same text.
 - Each file that names a JSON Schema in another package emits an `info` notice `foreign_schema` with the `path` of the file. `message` holds the same text.
 - Each [unused directive](#unused-directives) emits a notice `unused_directive` with `path`. The severity is `warning` when the line fails the run, else `info`. `message` holds the line number and the text of the line.
 - A Bazel failure emits `bazel_failed`.
@@ -156,7 +158,7 @@ dx does not name:
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Stale files, an [unused `resolve` line](#unused-directives), or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or one of the `generate_targets`, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
+| `1` | Stale files, an [unused `resolve` line](#unused-directives), a dx target whose sources dx cannot read, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or one of the `generate_targets`, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
 | `36` | dx could not create its temporary or profile directory. |
 | Bazel's code | Bazel failed. |

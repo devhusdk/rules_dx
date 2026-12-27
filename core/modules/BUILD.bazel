@@ -110,9 +110,14 @@ rust_test(
     ],
 )
 
+filegroup(
+    name = "lang_json_files",
+    srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
+)
+
 json_library(
     name = "lang_json",
-    srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
+    srcs = [":lang_json_files"],
     schemas = ["lang.schema.json"],
 )
 

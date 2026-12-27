@@ -156,7 +156,7 @@ _MSVC_TIDY_UNSUPPORTED = {
     "ZW": "C++/CX",
 }
 
-_CLANG_ALLOW_EMPTY_UNIT = "-Wno-empty-translation-unit"
+_CLANG_ALLOW_EMPTY_UNIT = "/clang:-Wno-empty-translation-unit"
 _CL_ALLOW_EMPTY_UNIT = "/wd4206"
 
 _CL_TO_CLANG_FLAGS = {

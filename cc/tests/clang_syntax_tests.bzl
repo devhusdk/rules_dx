@@ -230,12 +230,12 @@ def clang_syntax_unit_tests(name, **kwargs):
             expect_equal(
                 "a C header without declarations is fine for every compiler",
                 [header_language_flags("c", identity) for identity in [_LLVM, _CLANG_CL, _CL]],
-                [["-xc-header"], ["/TC", "-Wno-empty-translation-unit"], ["/TC", "/wd4206"]],
+                [["-xc-header"], ["/TC", "/clang:-Wno-empty-translation-unit"], ["/TC", "/wd4206"]],
             ),
             expect_equal(
                 "clang-tidy gets the clang name of the cl.exe flag that accepts an empty translation unit",
                 clang_tidy_argv("tidy", ["cl.exe", "/TC", "/wd4206", "/c", "a.h"], "a.h", _CL).argv,
-                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.h", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/TC", "-Wno-empty-translation-unit"],
+                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.h", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/TC", "/clang:-Wno-empty-translation-unit"],
             ),
             expect_equal(
                 "clang-tidy drops the cl.exe-only /external:anglebrackets that clang-cl rejects",

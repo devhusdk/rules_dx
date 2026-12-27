@@ -177,6 +177,7 @@ mod tests {
         for folder in [
             "python3.12",
             "python_3_12_x86_64-unknown-linux-gnu/include",
+            "external/+python+python_x86_64_pc_windows_msvc/include",
             &format!("contents/{}/af321011/include", "0a".repeat(32)),
         ] {
             let umbrella = format!("{folder}/Python.h");

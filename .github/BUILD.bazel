@@ -75,7 +75,6 @@ yaml_library(
         "actions/upload-scanned/action.yml",
         "workflows/audit.yml",
         "workflows/ci.yml",
-        "workflows/ci-proof.yml",
         "workflows/comment-command.yml",
         "workflows/docs.yml",
         "workflows/dx-update.yml",

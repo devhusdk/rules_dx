@@ -1,0 +1,1 @@
+# gazelle:resolve cc fmt/core.h @fmt//:fmt_header_only

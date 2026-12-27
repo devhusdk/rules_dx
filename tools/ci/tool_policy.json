@@ -48,6 +48,7 @@
 		"cc/pins.json": [
 			"archives/c_app_cjson",
 			"archives/cpp_app_fmt",
+			"archives/dx_gazelle_cc",
 			"archives/foreign_cmake_zlib",
 			"archives/gcc_linux_aarch64",
 			"archives/gcc_linux_aarch64_to_x86_64",

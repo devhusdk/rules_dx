@@ -20,7 +20,6 @@ go_library(
     importpath = "github.com/devhusdk/rules_dx/gazelle/ocaml",
     visibility = [
         "//gazelle/dispatch:__pkg__",
-        "//gazelle/ocaml/stdlib_modules:__pkg__",
         "@dx_gazelle//:__pkg__",
     ],
     deps = [
@@ -43,10 +42,11 @@ run_binary(
     srcs = ["@dx_ocaml_src//:stdlib_mlis"],
     outs = ["stdlib_modules.txt"],
     args = [
+        "interfaces",
         "$(execpath stdlib_modules.txt)",
         "$(execpaths @dx_ocaml_src//:stdlib_mlis)",
     ],
-    tool = "//gazelle/ocaml/stdlib_modules",
+    tool = "//gazelle/stdlibgen",
 )
 
 language_generation_test(name = "generation_test")

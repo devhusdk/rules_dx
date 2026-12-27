@@ -1,36 +1,36 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//go:defs.bzl", "go_binary", "go_library", "go_test")
+load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
-go_library(
+python_library(
     name = "stdlibgen_lib",
-    srcs = [
-        "classfile.go",
-        "main.go",
-    ],
-    importpath = "github.com/devhusdk/rules_dx/gazelle/stdlibgen",
+    srcs = ["stdlibgen.py"],
+    imports = ["."],
 )
 
-go_binary(
+python_binary(
     name = "stdlibgen",
-    embed = [":stdlibgen_lib"],
+    imports = ["."],
+    main = "stdlibgen.py",
     visibility = [
         "//gazelle/elixir:__pkg__",
         "//gazelle/kotlin:__pkg__",
+        "//gazelle/ocaml:__pkg__",
         "//gazelle/scala:__pkg__",
     ],
+    deps = [":stdlibgen_lib"],
 )
 
-go_test(
+python_test(
     name = "stdlibgen_test",
     size = "small",
-    srcs = [
-        "classfile.go",
-        "main.go",
-        "main_test.go",
-    ],
+    srcs = ["stdlibgen_test.py"],
+    imports = ["."],
+    main = "stdlibgen_test.py",
+    runner = "plain",
+    deps = [":stdlibgen_lib"],
 )
 
 module_srcs(name = "module_srcs")

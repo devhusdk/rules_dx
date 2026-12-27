@@ -209,6 +209,18 @@ common --@rules_dx//config:warnings_as_errors=false
 needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
 [Quality tools](../docs/cli/commands/quality-tools.md#rust) for the other rules.
 
+## Files read at compile time
+
+A macro that reads a file at compile time only sees the files in
+`compile_data`. `dx generate` adds the files of `include_str!`,
+`include_bytes!` and `include!`. When a crate uses `askama`, it also adds the
+`templates` folder, or the `dirs` of your `askama.toml`. For other macros, add
+the files yourself, and `dx generate` keeps them:
+
+```python
+compile_data = glob(["migrations/**"]),
+```
+
 ## Tests
 
 A `rust_test` without a `#[test]` or `#[bench]` function fails, and so does a

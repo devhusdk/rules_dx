@@ -545,6 +545,34 @@ func TestTestsOfAGatedCrateRootAllowNoTests(t *testing.T) {
 	}
 }
 
+func TestAskamaTemplatesAreCompileData(t *testing.T) {
+	cases := []struct {
+		files map[string]string
+		want  string
+	}{
+		{files: map[string]string{"templates/mail/hello.txt": "hi"}, want: "templates/mail/hello.txt"},
+		{files: map[string]string{"askama.toml": "[general]\ndirs = [\"pages\"]\n", "pages/a.html": "a", "templates/b.html": "b"}, want: "askama.toml,pages/a.html"},
+		{files: map[string]string{}, want: ""},
+	}
+	for _, tc := range cases {
+		root := t.TempDir()
+		fixture.Write(t, root, "MODULE.bazel", cratesModule)
+		fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"tool\"\n[dependencies]\naskama = \"0.14\"\n")
+		fixture.Write(t, root, "src/main.rs", "#[derive(askama::Template)]\n#[template(path = \"hello.txt\")]\nstruct Hello;\nfn main() {}\n")
+		for name, content := range tc.files {
+			fixture.Write(t, root, name, content)
+		}
+		l := &rustLang{}
+		result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml", "src/main.rs"}}))
+		if len(l.errors) != 0 || len(result.Gen) != 1 {
+			t.Fatalf("errors = %v, rules = %d", common.Messages(l.errors), len(result.Gen))
+		}
+		if got := strings.Join(result.Gen[0].AttrStrings("compile_data"), ","); got != tc.want {
+			t.Errorf("compile_data = %q, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 	l := &rustLang{}
 	result := &language.GenerateResult{}

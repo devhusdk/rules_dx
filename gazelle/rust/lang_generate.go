@@ -312,6 +312,12 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			continue
 		}
 		used := importedCrates(imports, includeDev)
+		if used[askamaCrate] {
+			if askamaErr := addAskamaTemplates(args.Config, args.Rel, r); askamaErr != nil {
+				l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, askamaErr)
+				continue
+			}
+		}
 		listed := existingDeps(args, defaults, r)
 		pending := maps.Clone(used)
 		dropListedCrates(pending, args.File, listed, manifest, owned)

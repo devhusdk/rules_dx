@@ -1,6 +1,8 @@
 extern crate alloc;
 
 mod form;
+mod go;
+mod layout;
 mod python;
 mod table;
 
@@ -11,11 +13,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::ops::{Range, RangeInclusive};
 use form::{Existing, gives_reason};
 pub use form::{Form, Place, TemplateError, reason_rule, refusing_form};
-use python::Layout;
+use layout::Layout;
 pub use table::registered_forms;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Syntax {
+    Go,
     Python,
 }
 
@@ -115,6 +118,7 @@ struct Placed<'text> {
 
 struct Source<'text> {
     layout: Layout,
+    syntax: Syntax,
     text: &'text str,
 }
 
@@ -171,7 +175,10 @@ pub fn insert(
         },
     ) in groups
     {
-        let comment = source.comment(at);
+        let comment = match form.place {
+            Place::LineAbove => source.ignore_above(at, form),
+            Place::LineEnd => source.comment(at),
+        };
         let existing = match form.existing(source.text.get(comment.clone()).unwrap_or_default()) {
             Ok(existing) => existing,
             Err(refusal) => {
@@ -195,11 +202,14 @@ pub fn insert(
             continue;
         }
         let rules: BTreeSet<&str> = open.iter().map(|&(_, rule)| rule).collect();
-        let rules = rules.into_iter().collect::<Vec<_>>().join(", ");
+        let rules = rules.into_iter().collect::<Vec<_>>().join(&form.separator);
         let is_new = existing.is_none();
         let (range, text) = match existing {
             Some(existing) => source.extend(&comment, &existing, form, &rules, reason),
-            None => (at..at, format!("  {}", form.write(&rules, reason))),
+            None => (
+                at..at,
+                source.written(at, form, &form.write(&rules, reason)),
+            ),
         };
         edits.push((
             is_new,
@@ -231,10 +241,15 @@ fn read<'text>(
         return Err(LeftReason::NotUtf8);
     };
     let layout = match syntax {
+        Syntax::Go => go::scan(text),
         Syntax::Python => python::scan(text),
     };
     let layout = layout.ok_or(LeftReason::UnreadableSource)?;
-    Ok(Source { layout, text })
+    Ok(Source {
+        layout,
+        syntax,
+        text,
+    })
 }
 
 impl Source<'_> {
@@ -261,6 +276,7 @@ impl Source<'_> {
             .and_then(|span| self.start(span))
             .ok_or(LeftReason::NoRange)?;
         let at = match form.place {
+            Place::LineAbove => self.line_start(start),
             Place::LineEnd => self.line_end(start),
         };
         let (order, form) = forms
@@ -306,6 +322,68 @@ impl Source<'_> {
         Some(line_start.saturating_add(code.len()))
     }
 
+    fn line_start(&self, start: usize) -> Option<usize> {
+        let line = self.layout.line_of(start)?;
+        let at = *self.layout.line_starts.get(line)?;
+        let code = self.text.get(at..)?.lines().next()?;
+        let is_open = self.layout.starts_open(at) && !code.trim().is_empty();
+        (is_open && !code.starts_with('\u{feff}') && !go::is_cgo_import(code)).then_some(at)
+    }
+
+    fn comment_above(&self, at: usize) -> Option<(usize, Range<usize>)> {
+        let above = self.layout.line_of(at)?.checked_sub(1)?;
+        let line_start = *self.layout.line_starts.get(above)?;
+        let comments = &self.layout.comments;
+        let next = comments.partition_point(|comment| comment.start < line_start);
+        let comment = comments.get(next).filter(|comment| comment.start < at)?;
+        let before = self.text.get(line_start..comment.start)?;
+        before
+            .trim()
+            .is_empty()
+            .then(|| (line_start, comment.clone()))
+    }
+
+    fn ignore_above(&self, at: usize, form: &Form) -> Range<usize> {
+        let mut below = at;
+        while let Some((line_start, comment)) = self.comment_above(below) {
+            if form.starts(self.text.get(comment.clone()).unwrap_or_default()) {
+                return comment;
+            }
+            below = line_start;
+        }
+        at..at
+    }
+
+    fn written(&self, at: usize, form: &Form, ignore: &str) -> String {
+        if form.place == Place::LineEnd {
+            return format!("  {ignore}");
+        }
+        let line = self.text.get(at..).unwrap_or_default();
+        let code = line.trim_start_matches([' ', '\t']);
+        let indent = line.strip_suffix(code).unwrap_or_default();
+        let deeper = if self.syntax == Syntax::Go && code.starts_with(['}', ')', ']']) {
+            "\t"
+        } else {
+            ""
+        };
+        let is_crlf = self
+            .text
+            .split_once('\n')
+            .is_some_and(|(first, _)| first.ends_with('\r'));
+        let newline = if is_crlf { "\r\n" } else { "\n" };
+        let ends_text = self.syntax == Syntax::Go
+            && indent.is_empty()
+            && self.comment_above(at).is_some_and(|(_, comment)| {
+                !go::is_directive(self.text.get(comment).unwrap_or_default())
+            });
+        let gap = if ends_text {
+            format!("//{newline}")
+        } else {
+            String::new()
+        };
+        format!("{gap}{indent}{deeper}{ignore}{newline}")
+    }
+
     fn comment(&self, at: usize) -> Range<usize> {
         let comments = &self.layout.comments;
         let next = comments.partition_point(|comment| comment.end < at);
@@ -325,10 +403,13 @@ impl Source<'_> {
         let after = comment.start.saturating_add(existing.after);
         let rest = self.text.get(after..comment.end).unwrap_or_default();
         if gives_reason(rest) {
-            return (start..start, format!(", {rules}"));
+            return (start..start, format!("{}{rules}", form.separator));
         }
         let close = self.text.get(start..after).unwrap_or_default();
         let gap = form.gap();
-        (start..after, format!(", {rules}{close}{gap}{reason}"))
+        (
+            start..after,
+            format!("{}{rules}{close}{gap}{reason}", form.separator),
+        )
     }
 }

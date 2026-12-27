@@ -223,6 +223,13 @@ impl Repo for Harness {
             ),
             Form::new("pydoclint", "# noqa: {rules} {reason}", Place::LineEnd, &[]),
             Form::new("ty", "# ty: ignore[{rules}] {reason}", Place::LineEnd, &[]),
+            Form::new(
+                "errcheck",
+                "//lint:ignore {rules} {reason}",
+                Place::LineAbove,
+                &[],
+            )
+            .map(|form| form.with_separator(",")),
         ]
         .map(|form| form.expect("form"));
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -362,6 +369,42 @@ fn findings_of_two_tools_are_accepted_and_a_second_accept_changes_nothing() {
     assert_eq!((&again.end, runs_again), (&AcceptEnd::Complete, 1));
     assert!(again.outcome.tools.is_empty() && again.outcome.changed.is_empty());
     assert_eq!(harness.source(A), written);
+}
+
+#[test]
+fn a_go_finding_that_an_ignore_above_moves_down_is_accepted() {
+    const GO: &str = "src/a.go";
+    let harness = repo("accept-go");
+    harness.track(&[(GO, "f()\ng()\nf()\n")]);
+    let lint = |_: usize, path: &str, text: &str| {
+        let ignored = text.replace("//lint:ignore errcheck accepted as existing by dx\nf", "#");
+        let found = on_lines(path, text, ("errcheck", "errcheck"), |line| {
+            line == "g()\n" || (line == "f()\n" && ignored.contains("f()"))
+        });
+        Some(found)
+    };
+    let go_only = || Setup {
+        checked: vec![GO],
+        ..Setup::default()
+    };
+    let (accepted, _) = harness.accept(&lint, go_only());
+    let accepted = accepted.expect("accept");
+    assert_eq!(
+        accepted_and_left(&accepted),
+        (2, vec![LeftReason::NotSilenced])
+    );
+    let written = harness.source(GO);
+    assert_eq!(
+        written,
+        "//lint:ignore errcheck accepted as existing by dx\nf()\ng()\n//lint:ignore errcheck accepted as existing by dx\nf()\n"
+    );
+
+    let (again, _) = harness.accept(&lint, go_only());
+    assert_eq!(
+        accepted_and_left(&again.expect("accept")),
+        (0, vec![LeftReason::NotSilenced])
+    );
+    assert_eq!(harness.source(GO), written);
 }
 
 #[test]

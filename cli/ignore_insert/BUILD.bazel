@@ -16,6 +16,8 @@ rust_library(
     name = "dx_ignore_insert",
     srcs = [
         "src/form.rs",
+        "src/go.rs",
+        "src/layout.rs",
         "src/lib.rs",
         "src/python.rs",
         "src/table.rs",
@@ -32,6 +34,8 @@ rust_test(
     size = "small",
     srcs = [
         "src/form.rs",
+        "src/go.rs",
+        "src/layout.rs",
         "src/lib.rs",
         "src/python.rs",
         "src/table.rs",

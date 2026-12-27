@@ -871,5 +871,8 @@ fn has_extension(path: &str, wanted: &[&str]) -> bool {
 }
 
 fn syntax_of(path: &str) -> Option<Syntax> {
+    if has_extension(path, &["go"]) {
+        return Some(Syntax::Go);
+    }
     has_extension(path, &["py", "pyi", "pyw"]).then_some(Syntax::Python)
 }

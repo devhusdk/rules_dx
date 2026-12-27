@@ -5,6 +5,7 @@ use core::ops::RangeInclusive;
 
 const REASON: &str = "accepted as existing by dx";
 const RUFF: &str = "# noqa: {rules} {reason}";
+const LINT_IGNORE: &str = "//lint:ignore {rules} {reason}";
 const TY: &str = "# ty: ignore[{rules}] {reason}";
 
 fn forms(ty_first: bool) -> Vec<Form> {
@@ -40,6 +41,20 @@ fn apply(source: &str, edits: &[Edit]) -> String {
 
 fn python(source: &str, findings: &[Finding<'_>], forms: &[Form]) -> Insertion {
     insert(Syntax::Python, source.as_bytes(), findings, forms, REASON)
+}
+
+fn go_forms() -> Vec<Form> {
+    ["errcheck", "staticcheck"]
+        .map(|tool| {
+            Form::new(tool, LINT_IGNORE, Place::LineAbove, &[])
+                .unwrap()
+                .with_separator(",")
+        })
+        .to_vec()
+}
+
+fn go(source: &str, findings: &[Finding<'_>]) -> Insertion {
+    insert(Syntax::Go, source.as_bytes(), findings, &go_forms(), REASON)
 }
 
 fn reasons(insertion: &Insertion) -> Vec<LeftReason> {
@@ -519,6 +534,181 @@ fn a_template_needs_a_marker_rules_and_a_reason_at_the_end() {
         let error = Form::new("ruff", template, Place::LineEnd, &[]).unwrap_err();
         assert!(error.to_string().contains(template), "{template:?}");
     }
+}
+
+#[test]
+fn a_go_ignore_is_written_once_on_the_line_above() {
+    let errcheck = |line| finding("errcheck", "errcheck", line);
+    let static_check = |rule, line| finding("staticcheck", rule, line);
+    let cases = [
+        (
+            "tools on one line share one ignore",
+            "\tf()\n",
+            vec![static_check("SA1", 1), errcheck(1), static_check("SA1", 1)],
+            "\t//lint:ignore SA1,errcheck REASON\n\tf()\n",
+        ),
+        (
+            "a doc comment gets an empty line first",
+            "// F runs.\nfunc F() {}\n",
+            vec![static_check("U1000", 2)],
+            "// F runs.\n//\n//lint:ignore U1000 REASON\nfunc F() {}\n",
+        ),
+        (
+            "a directive above needs no empty line",
+            "//go:noinline\nfunc F() {}\n",
+            vec![static_check("U1000", 2)],
+            "//go:noinline\n//lint:ignore U1000 REASON\nfunc F() {}\n",
+        ),
+        (
+            "an indented comment above needs no empty line",
+            "\t// size\n\tsize int\n",
+            vec![static_check("U1000", 2)],
+            "\t// size\n\t//lint:ignore U1000 REASON\n\tsize int\n",
+        ),
+        (
+            "a comment after code above is no doc comment",
+            "var a int // a\nvar b int\n",
+            vec![static_check("U1000", 2)],
+            "var a int // a\n//lint:ignore U1000 REASON\nvar b int\n",
+        ),
+        (
+            "an ignore above a closing brace sits one level deeper",
+            "\t} else if a == a {\n",
+            vec![static_check("SA4000", 1)],
+            "\t\t//lint:ignore SA4000 REASON\n\t} else if a == a {\n",
+        ),
+        (
+            "an ignore above a closing parenthesis sits one level deeper",
+            "\t), f())\n",
+            vec![errcheck(1)],
+            "\t\t//lint:ignore errcheck REASON\n\t), f())\n",
+        ),
+        (
+            "an ignore above a closing bracket sits one level deeper",
+            "\t], f())\n",
+            vec![errcheck(1)],
+            "\t\t//lint:ignore errcheck REASON\n\t], f())\n",
+        ),
+        (
+            "a reason that is there stays",
+            "\t//lint:ignore S1000 why\n\tf()\n",
+            vec![errcheck(2)],
+            "\t//lint:ignore S1000,errcheck why\n\tf()\n",
+        ),
+        (
+            "a missing reason is written",
+            "\t//lint:ignore S1000\n\tf()\n",
+            vec![errcheck(2)],
+            "\t//lint:ignore S1000,errcheck REASON\n\tf()\n",
+        ),
+        (
+            "an ignore further up in the same comments is extended",
+            "\t//lint:ignore S1000 why\n\t// more\n\tf()\n",
+            vec![errcheck(3)],
+            "\t//lint:ignore S1000,errcheck why\n\t// more\n\tf()\n",
+        ),
+        (
+            "an ignore above other code stays",
+            "\t//lint:ignore S1000 why\n\tf()\n\tg()\n",
+            vec![errcheck(3)],
+            "\t//lint:ignore S1000 why\n\tf()\n\t//lint:ignore errcheck REASON\n\tg()\n",
+        ),
+        (
+            "a marker in a string is no comment",
+            "\ta := \"//lint:ignore S1 b\"\n\tf()\n",
+            vec![errcheck(2)],
+            "\ta := \"//lint:ignore S1 b\"\n\t//lint:ignore errcheck REASON\n\tf()\n",
+        ),
+        (
+            "quotes and escapes end where Go ends them",
+            "\ta, b := '\"', \"\\\"`/*\"\n\tf()\n",
+            vec![errcheck(2)],
+            "\ta, b := '\"', \"\\\"`/*\"\n\t//lint:ignore errcheck REASON\n\tf()\n",
+        ),
+        (
+            "a line that opens a raw string takes an ignore",
+            "\tf(`\n`)\n\tg()\n",
+            vec![errcheck(1), errcheck(3)],
+            "\t//lint:ignore errcheck REASON\n\tf(`\n`)\n\t//lint:ignore errcheck REASON\n\tg()\n",
+        ),
+        (
+            "CRLF line ends stay",
+            "// F runs.\r\nfunc F() {}\r\n",
+            vec![static_check("U1000", 2)],
+            "// F runs.\r\n//\r\n//lint:ignore U1000 REASON\r\nfunc F() {}\r\n",
+        ),
+    ];
+    for (name, source, findings, expected) in cases {
+        let first = go(source, &findings);
+        let written = apply(source, &first.edits);
+        assert_eq!(written, expected.replace("REASON", REASON), "{name}");
+        assert_eq!(first.left, [], "{name}");
+
+        let moved: Vec<_> = findings
+            .iter()
+            .map(|found| {
+                let Some(Span::Lines(lines)) = &found.span else {
+                    panic!("{name}: no lines");
+                };
+                let code = source.lines().nth(lines.start() - 1).unwrap();
+                let line = written.lines().position(|line| line == code).unwrap() + 1;
+                finding(found.tool, found.rule.unwrap(), line)
+            })
+            .collect();
+        let second = go(&written, &moved);
+        assert_eq!(second.edits, [], "{name}: second run");
+        assert_eq!(
+            reasons(&second),
+            vec![LeftReason::AlreadyIgnored; findings.len()],
+            "{name}: second run"
+        );
+    }
+}
+
+#[test]
+fn a_go_finding_without_a_safe_ignore_is_left_with_the_reason() {
+    for (source, rule, line, reason) in [
+        ("\tf(`\na`, b)\n", "SA1", 2, LeftReason::NoSafePlace),
+        ("/*\na */ var b int\n", "SA1", 2, LeftReason::NoSafePlace),
+        ("a\n\t\nb\n", "SA1", 2, LeftReason::NoSafePlace),
+        ("\u{feff}package a\n", "SA1", 1, LeftReason::NoSafePlace),
+        ("import \"C\"\n", "SA1", 1, LeftReason::NoSafePlace),
+        ("\t\"C\" // c\n", "SA1", 1, LeftReason::NoSafePlace),
+        ("f()\n", "SA1", 3, LeftReason::NoRange),
+        ("f()\n", "a b", 1, LeftReason::NoRule),
+        ("f()\n", "a,b", 1, LeftReason::NoRule),
+        ("f()\n", "", 1, LeftReason::NoRule),
+        ("//lint:ignore\nf()\n", "SA1", 2, LeftReason::UnclearIgnore),
+        ("a := `\n", "SA1", 1, LeftReason::UnreadableSource),
+        ("a /* b\n", "SA1", 1, LeftReason::UnreadableSource),
+        ("a := \"b\n\"\n", "SA1", 1, LeftReason::UnreadableSource),
+    ] {
+        let found = go(source, &[finding("staticcheck", rule, line)]);
+        let expected = Insertion {
+            edits: Vec::new(),
+            left: vec![Left { finding: 0, reason }],
+        };
+        assert_eq!(found, expected, "{source:?} {rule:?}");
+    }
+}
+
+#[test]
+fn the_registered_go_forms_share_one_ignore_and_leave_compile_errors() {
+    let forms = crate::registered_forms().expect("forms");
+    let findings = [
+        finding("staticcheck", "SA5009", 1),
+        finding("govet", "printf", 1),
+        finding("errcheck", "errcheck", 1),
+        finding("errcheck", "typecheck", 1),
+        finding("govet", "typecheck", 1),
+        finding("staticcheck", "typecheck", 1),
+    ];
+    let found = insert(Syntax::Go, b"\tf()\n", &findings, &forms, "legacy");
+    assert_eq!(
+        apply("\tf()\n", &found.edits),
+        "\t//lint:ignore SA5009,errcheck,printf legacy\n\tf()\n"
+    );
+    assert_eq!(reasons(&found), [LeftReason::NeverAccepted; 3]);
 }
 
 #[test]

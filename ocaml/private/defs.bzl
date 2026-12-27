@@ -163,11 +163,10 @@ def _native_coverage(ctx, upstream, exe):
 
 def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = []):
     info = upstream[DefaultInfo]
-    runfiles = ctx.runfiles(files).merge_all(
-        [info.default_runfiles] + runtime_runfiles + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
+    launcher, _, launcher_runfiles = write_native_launcher(ctx, "program={}\n".format(runfiles_path(ctx.workspace_name, ctx.executable._bisect_collect.short_path)))
+    runfiles = ctx.runfiles(files + [ctx.executable._bisect_collect]).merge_all(
+        [launcher_runfiles, info.default_runfiles] + runtime_runfiles + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
     )
-    launcher = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
-    ctx.actions.symlink(output = launcher, target_file = ctx.executable._bisect_collect, is_executable = True)
     instrumented = _instrumented_files(ctx, native.metadata)
     sources = [f for f in instrumented.instrumented_files.to_list() if f.extension == "ml" and not f.short_path.startswith("../")]
     manifest = ctx.actions.declare_file(ctx.label.name + ".bisect_sources")
@@ -183,7 +182,7 @@ def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = [
         "DX_BISECT_WORKSPACE": ctx.workspace_name,
         "DX_TO_LCOV": runfiles_path(ctx.workspace_name, to_lcov.files_to_run.executable.short_path),
     })
-    runfiles = runfiles.merge(ctx.runfiles([launcher, manifest, report.files_to_run.executable] + sources)).merge_all([
+    runfiles = runfiles.merge(ctx.runfiles([manifest, report.files_to_run.executable] + sources)).merge_all([
         report.default_runfiles,
         to_lcov.default_runfiles,
         ctx.attr._bisect_collect[DefaultInfo].default_runfiles,

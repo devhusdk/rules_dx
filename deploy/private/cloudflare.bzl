@@ -16,8 +16,8 @@ def cloudflare_pages_intent(branch, production_branch):
 
 def _cloudflare_config_impl(ctx):
     """Writes the deploy config for one Pages deployment."""
-    site = ctx.attr.site[DefaultInfo].files.to_list()
-    if len(site) != 1 or not site[0].is_directory:
+    site = ctx.attr.site[DefaultInfo].files.to_list() if ctx.attr.site else []
+    if ctx.attr.site and (len(site) != 1 or not site[0].is_directory):
         fail("cloudflare_pages_deploy " + str(ctx.label) + ": site " +
              str(ctx.attr.site.label) + " must provide exactly one directory " +
              "(for example a javascript_web_bundle)")
@@ -35,10 +35,10 @@ def _cloudflare_config_impl(ctx):
             "deploy_name": ctx.attr.deploy_name,
             "production_branch": ctx.attr.production_branch,
             "project": ctx.attr.project,
-            "site_rloc": rlocation_path(ctx, site[0]),
+            "site_rloc": rlocation_path(ctx, site[0]) if site else "",
             "wrangler_rloc": rlocation_path(ctx, wrangler),
         },
-        ctx.runfiles(files = [site[0], wrangler]).merge(wrangler_info.default_runfiles),
+        ctx.runfiles(files = site + [wrangler]).merge(wrangler_info.default_runfiles),
     )
 
 _cloudflare_config = rule(
@@ -50,13 +50,13 @@ _cloudflare_config = rule(
         "deploy_name": attr.string(mandatory = True, doc = "Deploy target name."),
         "production_branch": attr.string(mandatory = True, doc = "Project production branch."),
         "project": attr.string(mandatory = True, doc = "Pages project name."),
-        "site": attr.label(mandatory = True, allow_files = True, doc = "Static site directory."),
+        "site": attr.label(allow_files = True, doc = "Static site directory. Without it, the run takes a folder."),
         "wrangler": attr.label(mandatory = True, cfg = "exec", executable = True, doc = "Pinned Wrangler executable."),
     },
 )
 
-def cloudflare_pages_deploy(name, account_id, project, branch, production_branch, site, wrangler = None, build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
-    """Publishes a static bundle directory to an existing Cloudflare Pages project."""
+def cloudflare_pages_deploy(name, account_id, project, branch, production_branch, site = None, wrangler = None, build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
+    """Publishes a static site directory, or a folder given at run time, to an existing Cloudflare Pages project."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     wrangler = wrangler or str(Label("//javascript/private/quality/bin:wrangler"))
     error = cloudflare_pages_error(account_id, project, branch, production_branch)
@@ -65,21 +65,22 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
 
     check_target = name + "_check"
 
-    native.genrule(
-        name = check_target,
-        srcs = [site],
-        outs = [name + ".pages.json"],
-        tools = [_DX],
-        cmd = "$(execpath " + str(_DX) + ") cloudflare_verify " + " ".join([
-            shell.quote(account_id),
-            shell.quote(project),
-            shell.quote(branch),
-            shell.quote(production_branch),
-            "$(execpath " + site + ")",
-            "$@",
-        ]),
-        **attrs,
-    )
+    if site:
+        native.genrule(
+            name = check_target,
+            srcs = [site],
+            outs = [name + ".pages.json"],
+            tools = [_DX],
+            cmd = "$(execpath " + str(_DX) + ") cloudflare_verify " + " ".join([
+                shell.quote(account_id),
+                shell.quote(project),
+                shell.quote(branch),
+                shell.quote(production_branch),
+                "$(execpath " + site + ")",
+                "$@",
+            ]),
+            **attrs,
+        )
 
     _cloudflare_config(
         name = name + "_config",
@@ -95,8 +96,8 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
 
     tool_deployment(
         name = name,
-        data = [":" + check_target],
-        artifacts = [site],
+        data = [":" + check_target] if site else [],
+        artifacts = [site] if site else [],
         attrs = attrs,
         build_mode = build_mode,
         sbom = sbom,

@@ -1,7 +1,11 @@
-load("@rules_dx//core:defs.bzl", "docs_site")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 
 package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "book.toml",
+    "guide.md",
+])
 
 rust_library(
     name = "consumer_greeting",
@@ -11,12 +15,4 @@ rust_library(
     ],
     crate_root = "src/lib.rs",
     edition = "2021",
-)
-
-docs_site(
-    name = "site",
-    book_toml = "book.toml",
-    libraries = [":consumer_greeting.docs"],
-    prose = ["guide.md"],
-    source_url = "https://example.invalid/consumer/blob/main/",
 )

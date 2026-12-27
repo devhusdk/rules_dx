@@ -165,23 +165,15 @@ The API reference comes after your last listed page. Your pages can link to it a
 - With a GitHub or GitLab address in `git-repository-url`, the API reference links to the source of each item.
 - An mdBook warning, or a broken link between your pages, fails the command and names the page.
 
-### A site as a Bazel target
+### Publish the site
 
-A rule that takes a site as input, such as `cloudflare_pages_deploy`, needs a target. Declare one with `docs_site` in a `BUILD.bazel` file, the file in each package directory that declares its targets. It writes the summary itself, so it needs no `SUMMARY.md`:
+- To GitHub Pages: copy the [docs workflow](../../github-ci.md#docs-workflow).
+- To Cloudflare Pages: declare a [`cloudflare_pages_deploy`](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#cloudflare_pages_deploy) without `site`, then name the folder when you deploy:
 
-```starlark
-load("@rules_dx//core:defs.bzl", "docs_site")
-
-docs_site(
-    name = "site",
-    book_toml = "book.toml",
-    prose = ["guide.md"],
-    libraries = [":mylib.docs"],
-    source_url = "https://github.com/me/mylib/blob/main/",
-)
+```sh
+dx docs
+dx deploy //pkg:site_deploy -- .cache/dx/docs/site
 ```
-
-`dx docs //lib:site` builds that target alone, and `--serve` previews it.
 
 ## What gets documented
 

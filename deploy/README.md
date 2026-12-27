@@ -260,8 +260,8 @@ cloudflare_pages_deploy(
 )
 ```
 
-- `site`: one directory, such as a `javascript_web_bundle`. It needs an
-  `index.html` at its root.
+- `site`: optional. One directory, such as a `javascript_web_bundle`. Leave it
+  out to publish a folder that you name when you deploy.
 - `account_id`: required. 32 lowercase hex characters.
 - `project`: required. The Pages project name. The project must already
   exist.
@@ -275,8 +275,8 @@ cloudflare_pages_deploy(
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 The rule does not create projects or set up DNS, Workers or Pages Functions.
-A site that contains `_worker.js`, `functions/` or `_routes.json` fails the
-check.
+The site needs an `index.html` at its root. A site that contains
+`_worker.js`, `functions/` or `_routes.json` fails the check.
 
 Check it first. This needs no token and uploads nothing:
 
@@ -320,8 +320,17 @@ cloudflare_pages_deploy: deployed my-site (branch feature/x, preview, build_mode
   url: https://<hash>.my-site.pages.dev
 ```
 
+To publish the site that `dx docs` builds, leave `site` out and name the
+folder after `--`. A relative folder starts from where you run the command:
+
+```sh
+dx docs
+dx deploy //pkg:site_deploy -- .cache/dx/docs/site
+```
+
 The run is refused when `CLOUDFLARE_PUBLISH_APPROVED=1` is missing, when
-you pass arguments or `--dry-run`, or when `CLOUDFLARE_ACCOUNT_ID` is set to
+you pass arguments to a target that sets `site`, when a target without `site`
+does not get exactly one folder, or when `CLOUDFLARE_ACCOUNT_ID` is set to
 a value other than `account_id`.
 
 When Wrangler fails, the run exits with Wrangler's own code and prints its

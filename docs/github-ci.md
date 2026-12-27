@@ -264,7 +264,7 @@ jobs:
 | Input | Meaning |
 |---|---|
 | `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint. |
-| `site` | Required. Target label whose output is the rendered mdBook tree. |
+| `site` | Target label whose output is the rendered mdBook tree. Default empty, which publishes the site [`dx docs`](cli/commands/docs.md) builds for the whole repository. |
 | `site_check` | Target label for `dx docs`. Default empty, which skips it. |
 | `publish` | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`. |
 | `environment` | Pages environment. Default `github-pages`. |

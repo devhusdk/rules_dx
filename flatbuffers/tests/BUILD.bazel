@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
@@ -291,6 +290,7 @@ flatbuffers_undeclared_rust_test(
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
+    crate_name = "rs_roundtrip_test",
     visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [
         ":base_rs",
@@ -332,6 +332,7 @@ rust_test(
         "//flatbuffers/tests/fixtures/same/a/v1:v1_rust": "same_a",
         "//flatbuffers/tests/fixtures/same/b/v1:v1_rust": "same_b",
     },
+    crate_name = "rs_shared_types_test",
     deps = [
         ":base_rs",
         ":chain_a_rs",
@@ -371,7 +372,6 @@ flatbuffers_chain_stage_test(
 flatbuffers_library(
     name = "chain_a_again",
     srcs = ["fixtures/chain/a.fbs"],
-    deps = ["//flatbuffers/tests/fixtures/base"],
 )
 
 flatbuffers_cc_library(

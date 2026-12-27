@@ -123,6 +123,7 @@ type targetImports struct {
 	cargoDeps     cargoDeps
 	inheritedDeps []string
 	writtenDeps   []string
+	writtenNames  map[string]string
 	listed        []string
 	fixedDeps     []string
 	testedDeps    []string
@@ -569,6 +570,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 		if args.File != nil {
 			var fixed []string
 			if old := matchingRule(args.File.Rules, result.Gen[i]); old != nil {
+				current.writtenNames = aliasedDeps(old.Attr("aliases"))
 				hand := splitDeps(args.File, old.Attr("deps"))
 				current.cargoDeps.computed = len(hand.rest) > 0
 				current.fixedDeps = hand.fixedLabels(args.File)

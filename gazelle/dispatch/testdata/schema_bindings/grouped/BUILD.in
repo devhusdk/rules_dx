@@ -1,0 +1,33 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_library")
+
+flatbuffers_library(
+    name = "unit",
+    srcs = ["schemas/unit.fbs"],
+)
+
+flatbuffers_library(
+    name = "line",
+    srcs = ["schemas/line.fbs"],
+    deps = [":unit"],
+)
+
+flatbuffers_library(
+    name = "all",
+    deps = [
+        ":line",
+        "//fbs/api",
+    ],
+)
+
+flatbuffers_cc_library(
+    name = "all_cc",
+    deps = [":all"],
+)
+
+cc_library(
+    name = "grouped",
+    srcs = ["grouped.cc"],
+    visibility = ["//visibility:public"],
+    deps = [":all_cc"],
+)

@@ -114,13 +114,14 @@ func idlTypes(content []byte) []string {
 	return names
 }
 
+func definedTypes(content []byte) []string {
+	if types, ok := parseSchema(content); ok {
+		return slices.Sorted(maps.Keys(types.defined))
+	}
+	return idlTypes(content)
+}
+
 func typeNames(path string) ([]string, error) {
 	content, err := common.ReadOptional(path)
-	if err != nil {
-		return nil, err
-	}
-	if types, ok := parseSchema(content); ok {
-		return slices.Sorted(maps.Keys(types.defined)), nil
-	}
-	return idlTypes(content), nil
+	return definedTypes(content), err
 }

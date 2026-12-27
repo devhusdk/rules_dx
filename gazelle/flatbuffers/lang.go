@@ -21,6 +21,23 @@ func ParseImports(content []byte) []string {
 	return common.ParseIDLStatements(content, include, false)
 }
 
+var definition = regexp.MustCompile(common.QuotedString + `|\bnamespace\s+([\w.]+)\s*;|\b(?:table|struct|enum|union)\s+(\w+)`)
+
+func generated(source common.IDLSource) common.GeneratedNames {
+	names := common.GeneratedNames{Headers: []string{source.Stem() + "_generated.h"}}
+	pkg := ""
+	for _, m := range definition.FindAllSubmatch(common.StripIDLComments(source.Content, false), -1) {
+		if len(m[1]) > 0 {
+			pkg = string(m[1])
+			names.Java = append(names.Java, pkg)
+		}
+		if len(m[2]) > 0 && pkg != "" {
+			names.Java = append(names.Java, pkg+"."+string(m[2]))
+		}
+	}
+	return names
+}
+
 func NewLanguage() language.Language {
 	return common.NewIDLLanguage(common.IDLSpec{
 		Name:        languageName,
@@ -30,6 +47,8 @@ func NewLanguage() language.Language {
 		StdPrefix:   "",
 		Bindings:    common.IDLBindings("flatbuffers", true),
 		AbsoluteDep: false,
+		Generated:   generated,
+		RustRuntime: "flatbuffers",
 	}, ParseImports, "add a flatbuffers_library that owns that file or an exact # gazelle:resolve flatbuffers mapping")
 }
 

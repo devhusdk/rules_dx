@@ -19,7 +19,7 @@ _JAVA_RUNTIME = Label("@dx_thrift//:java_runtime")
 
 # Why: thrift --gen rs writes uuid::Uuid for a uuid field, and only the uuid crate of the runtime has the type its protocols take.
 _RUST_RUNTIMES = {
-    "thrift": Label("@dx_thrift//:rust_runtime"),
+    "thrift": Label("//thrift:runtime_rust"),
     "uuid": Label("@dx_thrift_crates//uuid"),
 }
 

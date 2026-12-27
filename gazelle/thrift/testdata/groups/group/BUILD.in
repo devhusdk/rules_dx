@@ -1,0 +1,7 @@
+load("@rules_dx//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "group",
+    visibility = ["//visibility:public"],
+    deps = ["//base"],
+)

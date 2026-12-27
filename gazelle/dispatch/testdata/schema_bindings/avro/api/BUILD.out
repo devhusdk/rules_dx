@@ -1,0 +1,26 @@
+load("@rules_dx//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+avro_library(
+    name = "api",
+    srcs = ["color.avsc"],
+    visibility = ["//visibility:public"],
+)
+
+avro_cc_library(
+    name = "api_cc",
+    visibility = ["//visibility:public"],
+    deps = [":api"],
+)
+
+avro_java_library(
+    name = "api_java",
+    visibility = ["//visibility:public"],
+    deps = [":api"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

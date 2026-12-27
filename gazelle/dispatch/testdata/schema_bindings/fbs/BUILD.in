@@ -1,0 +1,6 @@
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library")
+
+flatbuffers_cc_library(
+    name = "group_cc",
+    deps = ["//fbs/api"],
+)

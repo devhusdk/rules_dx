@@ -775,6 +775,11 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 			addDep(name, override.Rel(from.Repo, from.Pkg).String())
 			continue
 		}
+		if dep, named := imports.writtenNames[name]; named && lists(dep) {
+			addDep(name, dep)
+			aliases[dep] = name
+			continue
+		}
 		if imports.deferred[name] {
 			if ignore := common.MatchingIgnore(c, languageName, name); ignore != nil {
 				ignore.MarkUsed(from.Pkg)

@@ -23,7 +23,7 @@ PLATFORMS = [
 
 UNSUPPORTED_HOSTS = {name: row["unsupported"] for name, row in TABLE.items() if "unsupported" in row}
 
-TARGET_PLATFORMS = {name: TABLE[name]["owner"] for name in PLATFORM_LABELS if not TABLE[name]["host"]}
+TARGET_PLATFORMS = {name: TABLE[name]["owner"] for name in PLATFORM_LABELS if name in TABLE and not TABLE[name]["host"]}
 
 SECTIONS = ["languages", "targets", "compilers", "formats"]
 

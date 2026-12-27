@@ -10,7 +10,7 @@ load("//core/quality:families/core.bzl", "real_lint_aspect")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//platforms:defs.bzl", "platform_select")
 load("//platforms/private:min_os.bzl", "min_os_below", "min_os_error", "min_os_kwargs")
-load("//platforms/private:names.bzl", "full_name", "host_name", "platforms_error")
+load("//platforms/private:names.bzl", "PLATFORMS", "full_name", "host_name", "platforms_error")
 load("//platforms/private:select.bzl", "os_label", "resolve")
 load("//platforms/private:target.bzl", "move_error", "platforms_kwargs")
 load(":linted_library.bzl", "linted_library")
@@ -42,6 +42,7 @@ def names_unit_tests(name, size):
                 "windows_x86_64",
             ]),
             expect_equal("os name takes its listed name", full_name("ios", ["ios", "macos_arm64", "ios_sim_arm64"]), "ios_sim_arm64"),
+            expect_equal("a libc variant is a name of its OS", [platforms_error(["linux_arm64_musl"]), full_name("linux", ["linux_arm64_musl"])], ["", "linux_arm64_musl"]),
             expect_equal("full names are valid", platforms_error(["ios_arm64", "ios_sim_arm64"]), ""),
             expect_equal("an os name is valid", platforms_error(["android"]), ""),
             expect_equal("labels are valid", platforms_error([":mine", "//a:b", Label("//platforms:linux_x86_64")]), ""),
@@ -233,7 +234,7 @@ def min_os_unit_tests(name, size):
             ),
             expect_equal("an Android level is one number", min_os_error({"android": "99.0"}), 'min_os android "99.0" is not a version string such as ' + repr(MIN_OS_FLOOR["android"])),
             expect_equal("no min_os sets nothing", [min_os_kwargs(None), min_os_kwargs({})], [{}, {}]),
-            expect_equal("a platform has the OS of its name", {name: platform_os([label]) for name, label in PLATFORM_LABELS.items()}, {name: TABLE[name]["os"] for name in PLATFORM_LABELS}),
+            expect_equal("a platform has the OS of its name", {name: platform_os([label]) for name, label in PLATFORM_LABELS.items()}, {name: PLATFORMS[name].os for name in PLATFORM_LABELS}),
             expect_equal("an own platform and no platform have no known OS", [platform_os([Label("//tools/platforms:linux_riscv64")]), platform_os([])], ["", ""]),
             expect_equal("a build off iOS keeps its settings", [min_os_settings(_UNSET, {}, os, os) for os in ["android", "linux", "macos", "web"]], [_UNSET] * 4),
             expect_equal("an unset iOS minimum is the floor", [min_os_settings(_UNSET, {}, os, "ios") for os in ["", "ios", "linux"]], [_UNSET | {_IOS: floor}] * 3),

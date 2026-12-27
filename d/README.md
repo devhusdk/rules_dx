@@ -15,7 +15,8 @@ List your dependencies in `dub.json`. Then:
    hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
    for every locked package.
 2. Put the package in the `deps` of a `d_library`, `d_binary` or `d_test`,
-   as `@dub//<name>`, for example `@dub//silly`.
+   as `@dub//<name>`, for example `@dub//silly`. A sub-package `<name>:<sub>`
+   is `@dub//<name>.<sub>`, for example `@dub//vibe-d.http`.
 
 How each package builds:
 
@@ -24,8 +25,11 @@ How each package builds:
   `dub.json` set the sources and imports.
 - Without `sourcePaths`, the `source` or `src` directory is used.
 - Without `stringImportPaths`, the `views` directory is used if it exists.
+- `configurations`, `versions`, `libs` and `excludedSourceFiles` are ignored. A
+  package that needs one of them to compile or link, such as `openssl`, fails.
 
-Only registry versions work. A `path` or `repository` dependency fails. A
+A `path` dependency and a sub-package of your own project are not locked: put
+the `d_library` of that directory in `deps`. A `repository` dependency fails. A
 package that has a `dub.sdl` instead of a `dub.json` works.
 
 ## Generate

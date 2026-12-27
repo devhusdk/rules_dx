@@ -178,6 +178,8 @@ mod tests {
             ("~>1.2.0", "1.2.9"),
             ("~>1.2", "1.10.0"),
             ("~>1", "1.10.0"),
+            ("^0.9.0", "0.9.0"),
+            ("^1.2.0", "1.10.0"),
             ("1.2.0", "1.2.0"),
             ("==1.2.0", "1.2.0"),
             (">=1.2.0 <1.10.0", "1.2.9"),
@@ -232,10 +234,6 @@ mod tests {
     fn a_manifest_that_cannot_be_locked_says_why() {
         for (dependency, want) in [
             (
-                "\"lib\": {\"path\": \"../lib\"}",
-                "dub.json: dependency lib is selected by path or repository; only registry versions are supported",
-            ),
-            (
                 "\"lib\": {\"repository\": \"git+https://example.com/lib\", \"version\": \"0123\"}",
                 "dub.json: dependency lib is selected by path or repository; only registry versions are supported",
             ),
@@ -285,6 +283,17 @@ mod tests {
             (
                 &[("source/lib.d", "")][..],
                 "package lib 1.0.0: has no dub.json",
+            ),
+            (
+                &[
+                    ("dub.json", "{\"dependencies\": {\"lib:gone\": \"*\"}}"),
+                    ("source/lib.d", ""),
+                ][..],
+                "package lib.gone 1.0.0: the registry lists no sub-package gone of lib",
+            ),
+            (
+                &[("dub.json", "{\"sourcePaths\": [\"../other\"]}")][..],
+                "package lib 1.0.0: ../other is outside the package",
             ),
             (
                 &[("dub.json", "{}"), ("lib/lib.d", "")][..],
@@ -406,6 +415,87 @@ mod tests {
         .expect("state");
         assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
         assert_eq!(locked(dir.path()), ["base 1.0.0", "lib 1.0.0"]);
+    }
+
+    #[test]
+    fn a_sub_package_is_locked_beside_its_base_package() {
+        const RECIPE: &str = r#"{
+            "name": "web",
+            "dependencies": {"web:text": "*"},
+            "subPackages": [
+                {"name": "http", "path": "http", "sourcePaths": ["."], "importPaths": ["."],
+                 "dependencies": {"web:text": "*", "web": {"path": ".."}, "wire:core": "^1.0.0"}},
+                {"name": "text", "path": "text"},
+                {"name": "old", "targetType": "none", "dependencies": {"web:text": "*"}}
+            ]
+        }"#;
+        const WIRE: &str = r#"{"subPackages": [{"name": "core", "sourcePaths": ["core/src"]}]}"#;
+        let web: Files<'_> = &[
+            (
+                "dub.json",
+                r#"{"dependencies": {"web:text": "*"}, "subPackages": ["./http/"]}"#,
+            ),
+            (REGISTRY_RECIPE, RECIPE),
+            ("source/web.d", ""),
+            ("http/http/client.d", ""),
+            ("text/source/text.d", ""),
+            ("text/views/page.txt", ""),
+        ];
+        let wire: Files<'_> = &[
+            ("dub.json", WIRE),
+            (REGISTRY_RECIPE, WIRE),
+            ("core/src/wire.d", ""),
+        ];
+        let catalog = Catalog(&[
+            ("web", "1.0.0", web),
+            ("wire", "1.4.0", wire),
+            ("wire", "2.0.0", wire),
+        ]);
+        let dir = set(
+            r#"{"name": "app", "dependencies": {"web:http": "~>1.0", "web:old": "*", "app:core": "*", ":near": "*", "far": {"path": "../far"}}}"#,
+        );
+        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+        let hub = dx_families::hub("dub").expect("dub is registered");
+        let text =
+            fs::read_to_string(dir.path().join(hub.lock.as_deref().expect("lock"))).expect("lock");
+        let packages = Lock::from_json(&text).expect("json").packages;
+        let found: Vec<Value> = packages
+            .iter()
+            .map(|package| {
+                json!([
+                    package.name,
+                    package.version,
+                    package.deps,
+                    package.provides,
+                    package.extra.get("d_library")
+                ])
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                json!(["web", "1.0.0", ["web.text"], ["web"], {
+                    "imports": ["source"], "srcs": ["source/**/*.d", "source/**/*.di"],
+                }]),
+                json!(["web.http", "1.0.0", ["web", "web.text", "wire.core"], ["http"], {
+                    "imports": ["http"], "srcs": ["http/**/*.d", "http/**/*.di"],
+                }]),
+                json!(["web.old", "1.0.0", ["web.text"], [], {"imports": [], "srcs": []}]),
+                json!(["web.text", "1.0.0", [], ["text"], {
+                    "imports": ["text/source"],
+                    "srcs": ["text/source/**/*.d", "text/source/**/*.di"],
+                    "string_imports": ["text/views"],
+                }]),
+                json!(["wire.core", "1.4.0", [], ["wire"], {
+                    "imports": ["core/src"], "srcs": ["core/src/**/*.d", "core/src/**/*.di"],
+                }]),
+            ]
+        );
+        let selections = fs::read_to_string(dir.path().join("dub.selections.json")).expect("state");
+        assert_eq!(
+            serde_json::from_str::<Value>(&selections).expect("json")["versions"],
+            json!({"web": "1.0.0", "wire": "1.4.0"})
+        );
     }
 
     #[test]

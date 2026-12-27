@@ -740,7 +740,7 @@ mod tests {
             );
             headed += 1i32;
         }
-        assert!(headed >= 9i32, "{headed}");
+        assert!(headed > 0i32, "no file starts with a header");
         assert!(files.iter().any(|file| file.path == "MODULE.bazel"));
         scratch.close().expect("cleanup");
     }

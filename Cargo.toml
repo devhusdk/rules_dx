@@ -229,6 +229,7 @@ members = [
   "tools/docs/starlark",
   "tools/docs/support_matrix",
   "tools/docs/swift/extract",
+  "swift/private/tools/import",
   "swift/private/tools/lock",
   "terraform/private/tools/lock",
   "thrift/tests",

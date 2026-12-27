@@ -15,12 +15,19 @@ List your packages in the `.dependencies` of `build.zig.zon`. Then:
 2. Put `@zig//<name>` in `deps` and import it as `@import("<name>")`.
 
 The root module of a package is the first of these files that exists:
-`src/<name>.zig`, `src/root.zig`, `<name>.zig`, `src/main.zig`, `root.zig`,
-`main.zig`. Its own `build.zig.zon` dependencies become its deps, and they must
-be in your root `build.zig.zon` with the same `.hash`.
+`src/<name>.zig`, `src/root.zig`, `src/lib.zig`, `<name>.zig`, `src/main.zig`,
+`root.zig`, `lib.zig`, `main.zig`. The packages in its own `build.zig.zon` are
+locked too and become its deps. One of those that has no root module, such as a
+C library, is left out. Two packages that need the same name with another
+`.hash` stop the lock.
 
-Only `https` archive URLs (`.tar.gz`, `.tgz`, `.zip`) work. `git+` URLs and
-path dependencies do not.
+You can use these URLs:
+
+- `https` archives: `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.zst` and `.zip`.
+- `git+https` URLs that end in a commit (`#<commit>`), as `zig fetch --save`
+  writes them, on `github.com`, `gitlab.com`, `codeberg.org` and `git.sr.ht`.
+
+Path dependencies are skipped: use the `zig_library` in that directory.
 
 ### Writing targets
 

@@ -146,7 +146,7 @@ func (l *erlangLang) labels(c *config.Config, ix *resolve.RuleIndex, refs []comm
 	complete = true
 	spec := l.ResolveSpecFor(c, resolved, from)
 	spec.MarkUsed = func(string) bool { return false }
-	spec.FailUnresolved = func(label.Label, string, string) { complete = false }
+	spec.FailUnresolved = func(label.Label, string, string, string) { complete = false }
 	spec.FailAmbiguous = func(label.Label, string, string) { complete = false }
 	found = common.ImportedDeps(c, ix, resolved, refs, from, spec)
 	return found, complete

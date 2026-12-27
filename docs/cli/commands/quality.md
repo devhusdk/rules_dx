@@ -242,6 +242,8 @@ Without `--apply`, `dx lint` also fails when your change adds build output or a 
 
 `--apply` can also fix the `deps` in your `BUILD` files. `dx lint --apply` removes unused `deps` for Rust and C#. `dx typecheck --apply` does the same for Java, Kotlin and Scala, and also adds missing ones. Targets tagged `dx-keep` stay as they are.
 
+For C#, an unused NuGet package is removed too. dx keeps a package when your program may load it while it runs: its name appears in a string, an attribute or a settings file, it plugs into another package, or it brings native files, data or analyzers. If your program builds the package name in another way, tag the target `dx-keep`.
+
 ## Bazel options
 
 Options after `--` go to Bazel:

@@ -11,7 +11,7 @@ load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
 load("//ocaml/private/rules:providers.bzl", "OCamlDepsInfo")
-load("//ocaml/private/toolchain:ocaml.bzl", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
+load("//ocaml/private/toolchain:ocaml.bzl", "DROPPED_LINK_OPTS", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":kwargs.bzl", "OCAML_NATIVE_COMPATIBLE_WITH")
 
@@ -66,13 +66,41 @@ def sdk_root(files):
             return head + "/sysroot"
     fail("the C toolchain has neither an Xcode SDK env nor the @macos_sdk sysroot")
 
-def _directory_flags(features, cc, prefixes):
-    """Returns the C toolchain's compile flags with the given prefixes, whose directories dune reads from another working directory."""
-    line = cc_common.get_memory_inefficient_command_line(
+def absolute_flag(flag):
+    """Returns a C toolchain flag with the execroot path in it, if any, made absolute; dune runs the C tools in another working directory."""
+    for root in ["bazel-out/", "external/"]:
+        prefix, found, path = flag.partition(root)
+        if found:
+            return prefix + "$ROOT/" + found + path
+    return flag
+
+def one_resource_dir(flags):
+    """Returns the flags without the Clang resource directories that a later one overrides."""
+    last = ([None] + [flag for flag in flags if flag.startswith(_RESOURCE_DIR)])[-1]
+    return [flag for flag in flags if flag == last or not flag.startswith(_RESOURCE_DIR)]
+
+def _compile_flags(features, cc):
+    return cc_common.get_memory_inefficient_command_line(
         feature_configuration = features,
         action_name = ACTION_NAMES.c_compile,
         variables = cc_common.create_compile_variables(feature_configuration = features, cc_toolchain = cc),
     )
+
+def _link_flags(features, cc, action):
+    line = cc_common.get_memory_inefficient_command_line(
+        feature_configuration = features,
+        action_name = action,
+        variables = cc_common.create_link_variables(
+            feature_configuration = features,
+            cc_toolchain = cc,
+            is_linking_dynamic_library = action == ACTION_NAMES.cpp_link_dynamic_library,
+        ),
+    )
+    return [absolute_flag(flag) for flag in line if flag not in DROPPED_LINK_OPTS]
+
+def _directory_flags(features, cc, prefixes):
+    """Returns the C toolchain's compile flags with the given prefixes, whose directories dune reads from another working directory."""
+    line = _compile_flags(features, cc)
     return [prefix + _abs(arg.removeprefix(prefix)) for arg in line for prefix in prefixes if arg.startswith(prefix)]
 
 def _msvc_env(ctx, cc, features, compiler, tool, applets):
@@ -123,16 +151,25 @@ def _env(ctx, tree):
     macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo])
     xcode = macos and xcode_env(link_env)
     applets = coreutils(ctx)
+    if macos:
+        compile_flags = _directory_flags(features, cc, [_RESOURCE_DIR])
+        link_flags = []
+        dll_link_flags = []
+    else:
+        link_flags = _link_flags(features, cc, ACTION_NAMES.cpp_link_executable)
+        dll_link_flags = _link_flags(features, cc, ACTION_NAMES.cpp_link_dynamic_library)
+        compile_flags = one_resource_dir([absolute_flag(flag) for flag in _compile_flags(features, cc)] + ["-Qunused-arguments"] + link_flags)
     env = native_cc_env(
-        cc = " ".join([tool(ACTION_NAMES.c_compile)] + _directory_flags(features, cc, [_RESOURCE_DIR])),
+        cc = " ".join([tool(ACTION_NAMES.c_compile)] + compile_flags),
         assembler = tool(ACTION_NAMES.assemble),
-        linker = tool(ACTION_NAMES.cpp_link_executable),
+        linker = " ".join([tool(ACTION_NAMES.cpp_link_executable)] + link_flags),
+        dll_linker = " ".join([tool(ACTION_NAMES.cpp_link_executable)] + dll_link_flags),
         archiver = tool(ACTION_NAMES.cpp_link_static_library),
         path = ":".join([_abs(drivers[0].dirname), _abs(compiler.dirname), _abs(applets.path)]),
         macos = macos,
         macos_minimum_os = ctx.fragments.apple.macos_minimum_os_flag,
         link_env = link_env,
-        lld = not xcode,
+        lld = macos and not xcode,
         reproducible = cc_common.is_enabled(feature_configuration = features, feature_name = "reproducible_linker_flag"),
     )
     if macos and not xcode:

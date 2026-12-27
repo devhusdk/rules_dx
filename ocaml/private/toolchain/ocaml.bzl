@@ -16,7 +16,7 @@ STUBLIBS = STDLIB + "/stublibs"
 
 _COMPILE_OPTS = ["-keep-locs", "-short-paths", "-strict-formats", "-strict-sequence"]
 
-_DROPPED_LINK_OPTS = ["-lc++", "-fobjc-link-runtime", "-headerpad_max_install_names", "-lm"]
+DROPPED_LINK_OPTS = ["-lc++", "-fobjc-link-runtime", "-headerpad_max_install_names", "-lm"]
 
 _MODE_OPTS = {
     "dbg": struct(link = "-O0", compile = ["-opaque", "-g", "-bin-annot"], native = []),
@@ -65,14 +65,15 @@ _NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
 
 _MSVC_TOOLS = ["cl", "link", "ml64"]
 
-def native_cc_env(cc, assembler, linker, archiver, path, macos = False, macos_minimum_os = None, lib = None, link_env = {}, lld = False, reproducible = False):
+def native_cc_env(cc, assembler, linker, archiver, path, macos = False, macos_minimum_os = None, lib = None, link_env = {}, dll_linker = None, lld = False, reproducible = False):
     """Returns the CONDA_OCAML_* variables that point ocamlopt at the given C tools, and its PATH."""
     env = dict(link_env)
+    dll_linker = dll_linker or linker
     env.update({
         "CONDA_OCAML_AR": archiver,
         "CONDA_OCAML_AS": assembler + " -x assembler -c",
         "CONDA_OCAML_CC": cc,
-        "CONDA_OCAML_MKDLL": linker + " -shared",
+        "CONDA_OCAML_MKDLL": dll_linker + " -shared",
         "CONDA_OCAML_MKEXE": linker,
         "PATH": path,
     })
@@ -81,7 +82,7 @@ def native_cc_env(cc, assembler, linker, archiver, path, macos = False, macos_mi
     if macos:
         if macos_minimum_os:
             env["MACOSX_DEPLOYMENT_TARGET"] = str(macos_minimum_os)
-        env["CONDA_OCAML_MKDLL"] = linker + " -shared -undefined dynamic_lookup"
+        env["CONDA_OCAML_MKDLL"] = dll_linker + " -shared -undefined dynamic_lookup"
         if "libtool" in archiver:
             env["CONDA_OCAML_AR"] = _DRIVER_PREFIX + "ar"
             env["DX_OCAML_LIBTOOL"] = archiver
@@ -204,7 +205,7 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
     )
     return {
         "cc_link_env_vars": env,
-        "cc_link_opts": [opt for opt in link_line if opt not in _DROPPED_LINK_OPTS] + [mode.link],
+        "cc_link_opts": [opt for opt in link_line if opt not in DROPPED_LINK_OPTS] + [mode.link],
         "module_compile_env": _compile_env(cc, env),
         "module_compile_opts": mode.native,
         "native_files": depset(drivers, transitive = [cc.all_files]),

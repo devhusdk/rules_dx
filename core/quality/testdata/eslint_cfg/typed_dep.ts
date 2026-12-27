@@ -1,3 +1,3 @@
 export interface Row {
-  id: number;
+	id: number;
 }

@@ -241,6 +241,23 @@ fn shutdown_stops_a_server_outside_the_pinned_output_root() {
     assert!(!alive(pid));
 }
 
+#[test]
+fn entering_stops_only_the_servers_below_the_workspace() {
+    let dir = dx_test_scratch::tempdir("nested-enter-");
+    let mut server = Server::acquire(config(dir.path(), &probe())).expect("acquire");
+    let root = server.enter().expect("enter");
+    let kept = stand_in(&root);
+    let mut below = stand_in(&root.join("member"));
+    let below_pid = below.id();
+    fs::create_dir_all(root.join("member")).expect("mkdir");
+    assert_eq!(server.enter().expect("enter again"), root);
+    drop(below.wait());
+    assert!(!alive(below_pid));
+    assert!(alive(kept.id()));
+    assert!(!root.join("member").exists());
+    stop(kept, &root);
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn shutdown_returns_only_after_every_thread_of_the_server_exits() {

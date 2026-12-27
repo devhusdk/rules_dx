@@ -38,6 +38,21 @@ csharp_library(
 )
 
 csharp_library(
+    name = "unused_package",
+    testonly = True,
+    srcs = ["UnusedPackage.cs"],
+    tags = ["manual"],
+    deps = ["@nuget//google.protobuf"],
+)
+
+csharp_library(
+    name = "named_package",
+    testonly = True,
+    srcs = ["NamedPackage.cs"],
+    deps = ["@nuget//google.protobuf"],
+)
+
+csharp_library(
     name = "used_dep",
     testonly = True,
     srcs = ["UsedDep.cs"],

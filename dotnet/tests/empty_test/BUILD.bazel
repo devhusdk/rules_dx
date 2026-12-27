@@ -61,7 +61,6 @@ csharp_test(
     runner = "xunit_v2",
     deps = [
         "@nuget//xunit.abstractions",
-        "@nuget//xunit.assert",
         "@nuget//xunit.extensibility.core",
         "@nuget//xunit.extensibility.execution",
         "@nuget//xunit.runner.utility",
@@ -117,7 +116,6 @@ csharp_test(
     deps = [
         ":xunitv2_attribute",
         "@nuget//xunit.abstractions",
-        "@nuget//xunit.assert",
         "@nuget//xunit.extensibility.core",
         "@nuget//xunit.extensibility.execution",
         "@nuget//xunit.runner.utility",

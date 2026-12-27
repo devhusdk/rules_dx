@@ -390,3 +390,28 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_cc_library(
+    name = "cpp_files",
+    srcs = ["cpp_dep.cc"],
+    hdrs = ["widget.h"],
+    textual_hdrs = ["textual.inl"],
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = [
+        "dirty.c",
+        "dirty.cc",
+        "dirty_header.h",
+        "external_type_dirty.c",
+        "tidy_dirty.c",
+        "tidy_dirty.cc",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)

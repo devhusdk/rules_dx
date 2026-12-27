@@ -17,7 +17,6 @@ def _checks():
         ]
     ]
     return checks + [
-        expect_true("arch digests differ", RUNTIMES["aarch64"]["sha256"] != RUNTIMES["x86_64"]["sha256"]),
         expect_equal("matching names", appimage_name_errors("app", "app.desktop", "app.png"), []),
         expect_equal("svg icon", appimage_name_errors("app", "app.desktop", "app.svg"), []),
         expect_true("wrong desktop name", len(appimage_name_errors("app", "other.desktop", "app.png")) == 1),

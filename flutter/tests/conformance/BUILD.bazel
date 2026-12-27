@@ -136,7 +136,10 @@ flutter_rebuilt_identical_test(
     size = "small",
     compiles = ["FlutterDart2JS"],
     given_toolchains = select({
-        "//tools/testing/conformance:macos_arm64": ["cc"],
+        "//tools/testing/conformance:macos_arm64": [
+            "cc",
+            "launcher",
+        ],
         "//conditions:default": [],
     }),
     target_compatible_with = FLUTTER_COMPATIBLE_WITH,

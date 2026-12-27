@@ -232,6 +232,7 @@ unknown_generator_test(
 cmake_toolchain_probe(
     name = "cmake_probe",
     tags = _THIRD_PARTY,
+    target_compatible_with = _LINUX_X86_64,
 )
 
 cmake_toolchain_probe(

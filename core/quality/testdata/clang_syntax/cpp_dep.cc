@@ -1,1 +1,1 @@
-int cpp_dep_value() { return 1; }
+extern "C" int cpp_dep_value() { return 1; }

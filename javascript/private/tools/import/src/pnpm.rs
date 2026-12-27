@@ -63,11 +63,13 @@ fn is_passed(name: &str, npmrc: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.starts_with("npm_config_")
         || lower.ends_with("_proxy")
-        || PASSED.iter().any(|passed| passed.eq_ignore_ascii_case(name))
-        || npmrc
-            .split("${")
-            .skip(1)
-            .any(|rest| rest.strip_prefix(name).is_some_and(|after| after.starts_with(['}', '-', ':'])))
+        || PASSED
+            .iter()
+            .any(|passed| passed.eq_ignore_ascii_case(name))
+        || npmrc.split("${").skip(1).any(|rest| {
+            rest.strip_prefix(name)
+                .is_some_and(|after| after.starts_with(['}', '-', ':']))
+        })
 }
 
 fn inside(dir: &str, path: &str) -> Option<String> {
@@ -172,7 +174,9 @@ pub(crate) fn import(
     }
     let user = tools.user_npmrc();
     let user_text = match &user {
-        Some(path) => path_io::read_to_string(path).map_err(|error| Error::new(error.to_string()))?,
+        Some(path) => {
+            path_io::read_to_string(path).map_err(|error| Error::new(error.to_string()))?
+        }
         None => String::new(),
     };
     npmrc.push_str(&user_text);

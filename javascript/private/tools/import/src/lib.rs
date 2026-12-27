@@ -81,11 +81,13 @@ fn differences(
             .collect();
         Vec::from_iter(names).join(", ")
     };
-    let changed = listed(&|package| match (&package.commit, now.get(package.name.as_str())) {
-        (Some(commit), _) => !lock.contains(commit.as_str()),
-        (None, Some(versions)) => !versions.contains(package.version.as_str()),
-        (None, None) => false,
-    });
+    let changed = listed(
+        &|package| match (&package.commit, now.get(package.name.as_str())) {
+            (Some(commit), _) => !lock.contains(commit.as_str()),
+            (None, Some(versions)) => !versions.contains(package.version.as_str()),
+            (None, None) => false,
+        },
+    );
     let local = listed(&|package| own.contains(package.name.as_str()) && package.commit.is_none());
     let scripts = listed(&|package| {
         package.has_install_script

@@ -27,9 +27,10 @@ pub(crate) struct Settings {
 }
 
 fn text_of(value: &Value) -> String {
-    value
-        .as_str()
-        .map_or_else(|| serde_json::to_string(value).unwrap_or_default(), str::to_owned)
+    value.as_str().map_or_else(
+        || serde_json::to_string(value).unwrap_or_default(),
+        str::to_owned,
+    )
 }
 
 fn plain(range: &str) -> &str {
@@ -139,12 +140,14 @@ impl Settings {
 
     fn npm_override(&mut self, manifest: &Manifest, selector: &str, value: &Value) {
         let file = manifest.path();
-        let range = value.as_str().and_then(|range| match range.strip_prefix('$') {
-            Some(name) => manifest
-                .dependencies()
-                .find_map(|(dependency, direct)| (dependency == name).then_some(direct)),
-            None => Some(range),
-        });
+        let range = value
+            .as_str()
+            .and_then(|range| match range.strip_prefix('$') {
+                Some(name) => manifest
+                    .dependencies()
+                    .find_map(|(dependency, direct)| (dependency == name).then_some(direct)),
+                None => Some(range),
+            });
         match range {
             Some(range) => self.choose(OVERRIDES, selector, Value::from(range), &file),
             None => self.by_hand(&file, OVERRIDES, selector, value),
@@ -188,7 +191,12 @@ impl Settings {
             if let ([parent, child], true) = (names.as_slice(), is_deep) {
                 self.direct_only(&file, parent, child);
             }
-            self.choose(OVERRIDES, &names.join(">"), Value::from(plain(range)), &file);
+            self.choose(
+                OVERRIDES,
+                &names.join(">"),
+                Value::from(plain(range)),
+                &file,
+            );
         }
     }
 
@@ -233,7 +241,9 @@ impl Settings {
                 continue;
             }
             self.credentials.push(line.to_owned());
-            let host = line.split_once("/:").map_or("the registry", |(host, _)| host);
+            let host = line
+                .split_once("/:")
+                .map_or("the registry", |(host, _)| host);
             self.credential(file, host);
         }
     }

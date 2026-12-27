@@ -253,11 +253,7 @@ mod tests {
                 npm_1,
                 &["@s/real@3.0.0", "a@1.0.0", "ms@2.0.0"],
             ),
-            (
-                "yarn.lock",
-                &classic,
-                &["@s/a@1.1.0", &git, "real@3.0.0"],
-            ),
+            ("yarn.lock", &classic, &["@s/a@1.1.0", &git, "real@3.0.0"]),
             ("web/yarn.lock", &berry, &["@s/a@1.1.0", &git, "real@3.0.0"]),
         ] {
             let (mut got, mut want) = (listed(file, text), want.to_vec());
@@ -283,9 +279,17 @@ mod tests {
                 "a has no version",
             ),
             ("yarn.lock", "<<<<<<< HEAD\n", "line 1 is not a lock entry"),
-            ("yarn.lock", "  version \"1\"\n", "line 1 is not a lock entry"),
+            (
+                "yarn.lock",
+                "  version \"1\"\n",
+                "line 1 is not a lock entry",
+            ),
             ("yarn.lock", "a@1:\n  resolved \"x\"\n", "a has no version"),
-            ("yarn.lock", "__metadata:\n  version: 8\na: {}\n", "a has no resolution"),
+            (
+                "yarn.lock",
+                "__metadata:\n  version: 8\na: {}\n",
+                "a has no resolution",
+            ),
             ("yarn.lock", "__metadata:\n  version: [\n", "line"),
         ] {
             let error = read(file, text).unwrap_err().to_string();

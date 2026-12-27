@@ -270,13 +270,7 @@ mod tests {
         );
         assert_eq!(
             found.members.keys().collect::<Vec<_>>(),
-            [
-                "",
-                "packages/a",
-                "packages/a/deep/x/y",
-                "web",
-                "web/lib"
-            ]
+            ["", "packages/a", "packages/a/deep/x/y", "web", "web/lib"]
         );
     }
 

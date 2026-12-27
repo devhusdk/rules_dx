@@ -240,7 +240,9 @@ impl Done {
             let rel = format!("{folder}{name}");
             (rel, text)
         });
-        for (rel, text) in extras.chain((!is_same).then(|| (manifest.to_owned(), &imported.manifest))) {
+        for (rel, text) in
+            extras.chain((!is_same).then(|| (manifest.to_owned(), &imported.manifest)))
+        {
             let path = root.join(&rel);
             if path.exists() {
                 self.notes.push(format!(
@@ -330,8 +332,8 @@ impl Done {
         let tools: Vec<&str> = tools.into_iter().collect();
         let ready = lock_tools::ready(query_runner, runner, root, &head, &run_env, &tools);
         for import in imports {
-            let imported = free_to_keep(root, &import.renamed).and_then(|()| {
-                match ready.get(import.tool) {
+            let imported =
+                free_to_keep(root, &import.renamed).and_then(|()| match ready.get(import.tool) {
                     Some(&Resolver::Incompatible) => Err(format!(
                         "{} is incompatible with this platform",
                         import.tool
@@ -346,8 +348,7 @@ impl Done {
                         program.run(root, runner, import)
                     }
                     None => Err(format!("{} was not built", import.tool)),
-                }
-            });
+                });
             if let Err(detail) = imported.and_then(|result| self.keep(root, import, &result)) {
                 self.failures.push(format!(
                     "{} not imported into {}: {detail}",

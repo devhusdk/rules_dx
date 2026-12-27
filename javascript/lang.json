@@ -27,11 +27,7 @@
 				"resolver": null,
 				"imports": "name",
 				"import": {
-					"files": [
-						"yarn.lock",
-						"npm-shrinkwrap.json",
-						"package-lock.json"
-					],
+					"files": ["yarn.lock", "npm-shrinkwrap.json", "package-lock.json"],
 					"locks": true,
 					"tool": "@rules_dx//javascript/private/tools/import"
 				}

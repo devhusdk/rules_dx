@@ -88,6 +88,9 @@ java_grpc_library(
   another name, or when you use the `grpc-java` module.
 - The code generator is downloaded, not compiled. On Linux it needs glibc 2.34
   or newer. Windows on Arm runs the x86_64 one.
+- Generated classes only run with the `protobuf-java` of their compiler. When
+  your Maven lock has another version, `dx generate --apply` adds a
+  `maven.override` to `MODULE.bazel`, so your program gets one copy.
 
 ## Tests
 

@@ -31,8 +31,16 @@ mapping to a `BUILD.bazel` file for you:
 # gazelle:resolve python markdown_it @pypi//markdown_it_py
 ```
 
-Add the line yourself when several locked packages share the top-level module,
-such as `google`, or when the package has no wheel.
+When several locked packages share the top-level module, such as `google`, it
+maps the first part of the name that only one of them has:
+
+```starlark
+# gazelle:resolve python google.auth @pypi//google_auth
+# gazelle:resolve python google.cloud.storage @pypi//google_cloud_storage
+```
+
+Add the line yourself when the package has no wheel, or when several packages
+have the same module.
 
 dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
 machine has. When a package only has wheels for a newer version, set that

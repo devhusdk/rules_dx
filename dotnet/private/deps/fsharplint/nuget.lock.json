@@ -2,7 +2,7 @@
   "ecosystem": "nuget",
   "inputs": {
     "Directory.Packages.props": "cc4d0ced07985a17f6ecf28f7d0243634b1bc942cf0511f53ad5958bfe1aca28",
-    "target_framework": "41544e8938ce7eb635fa1731589a902a6973d75c2697673878ec73024881459b"
+    "target_framework": "1deed2da8e01d678a85ca593ddeed74463f49a0aaee5b7a85f3e17610cad14f2"
   },
   "packages": [
     {
@@ -660,26 +660,6 @@
     {
       "archives": [
         {
-          "sha256": "b914a28992165c9bdf6c9fb82128bebbe1ee9ad7ec589782734a1e5fec38c2a6",
-          "type": "zip",
-          "urls": [
-            "https://api.nuget.org/v3-flatcontainer/system.formats.asn1/11.0.1/system.formats.asn1.11.0.1.nupkg"
-          ]
-        }
-      ],
-      "deps": [],
-      "extra": {
-        "nuget_sha512": "sha512-fz5HZ1AAV5NzqPXyoDovLJ10lBPbJ2zpH0G39T9E6cy57RUL35l/rr7MOhiHcuDZLyo+dYVM9dS5zH09SoL7fw=="
-      },
-      "name": "System.Formats.Asn1",
-      "provides": [
-        "System.Formats.Asn1"
-      ],
-      "version": "11.0.1"
-    },
-    {
-      "archives": [
-        {
           "sha256": "31de83419cb2bc570ea30de3e39fcfd5ada84bec83540ee5a0ef3a6918f6c11b",
           "type": "zip",
           "urls": [
@@ -869,9 +849,7 @@
           ]
         }
       ],
-      "deps": [
-        "System.Formats.Asn1"
-      ],
+      "deps": [],
       "extra": {
         "nuget_sha512": "sha512-+i5TzapbgOuSIxxl4YLsZLXvnvjt0IgmRdY+ft4WR3TKBONXE7h7q61OhjFBnFVFUBy3BoSCAgtA4FfVgWrlHQ=="
       },

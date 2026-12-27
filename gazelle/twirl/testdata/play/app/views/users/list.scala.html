@@ -1,0 +1,3 @@
+@import helper._
+@(users: Seq[User])(implicit messages: Messages)
+@main("Users") { @for(user <- users) { @user.name } }

@@ -43,6 +43,7 @@ const REPOSITORY_CACHE_FLAG: &str = "--repository_cache";
 const OUTPUT_USER_ROOT_FLAG: &str = "--output_user_root";
 const REPO_CONTENTS_GC_MAX_SIZE_FLAG: &str = "--repo_contents_cache_gc_max_size";
 const REPO_CONTENTS_GC_FREE_FLOOR_FLAG: &str = "--repo_contents_cache_gc_min_free_space";
+const REPOSITORY_CACHE_GC_MAX_SIZE_FLAG: &str = "--experimental_repository_cache_gc_max_size";
 const SHM_DIR: &str = "/dev/shm";
 const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
 const WORKER_LIMIT_FLAG: &str = "--experimental_total_worker_memory_limit_mb";
@@ -736,7 +737,7 @@ impl BazelRcPolicy {
     #[must_use]
     #[inline]
     pub fn verb_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
-        let mut options = self.repo_contents_cache_gc_options(bazel_command, user_options);
+        let mut options = self.cache_gc_options(bazel_command, user_options);
         if !matches!(bazel_command, "build" | "test" | "coverage" | "run") {
             return options;
         }
@@ -859,11 +860,7 @@ impl BazelRcPolicy {
             .collect()
     }
 
-    fn repo_contents_cache_gc_options(
-        &self,
-        bazel_command: &str,
-        user_options: &[String],
-    ) -> Vec<String> {
+    fn cache_gc_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
         let Some(space) = self.repo_contents_space else {
             return Vec::new();
         };
@@ -871,6 +868,8 @@ impl BazelRcPolicy {
         [
             (REPO_CONTENTS_GC_MAX_SIZE_FLAG, 4u64, true),
             (REPO_CONTENTS_GC_FREE_FLOOR_FLAG, 20u64, false),
+            (GC_MAX_SIZE_FLAG, 4u64, false),
+            (REPOSITORY_CACHE_GC_MAX_SIZE_FLAG, 8u64, false),
         ]
         .into_iter()
         .filter(|&(flag, _, _)| {

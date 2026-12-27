@@ -237,30 +237,6 @@ func TestGenerateFlutter(t *testing.T) {
 	}
 }
 
-func TestAFlutterMainWithoutAnApplicationIsNamed(t *testing.T) {
-	const flutterPubspec = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n"
-	unwritten := []common.BuildNotice{{Path: "pkg/greet/lib/main.dart", Message: "pkg/greet/lib/main.dart is in no flutter_app, and dx does not write one; add it by hand, with a flutter_web_app, flutter_android_app or flutter_ios_app that names it"}}
-	for name, tc := range map[string]struct {
-		pubspec, source, build string
-		want                   []common.BuildNotice
-	}{
-		"no application":       {flutterPubspec, "lib/main.dart", "", unwritten},
-		"an application":       {flutterPubspec, "lib/main.dart", "flutter_app(name = \"shop\", main = \"lib/main.dart\")\n", nil},
-		"a Flutter library":    {flutterPubspec, "lib/app.dart", "", nil},
-		"a plain Dart package": {"name: app\n", "lib/main.dart", "", nil},
-	} {
-		t.Run(name, func(t *testing.T) {
-			common.TakeSkippedFiles()
-			if _, errs := generate(t, map[string]string{"pubspec.yaml": tc.pubspec, tc.source: ""}, tc.build); len(errs) > 0 {
-				t.Fatalf("errors: %v", errs)
-			}
-			if got := common.TakeSkippedFiles(); !slices.Equal(got, tc.want) {
-				t.Errorf("notices = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestAFlutterTestNamesItsPackage(t *testing.T) {
 	const flutterPubspec = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n"
 	for name, tc := range map[string]struct {

@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -15,4 +16,10 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Project.toml"],
+)
+
+dx_lock_check(
+    name = "julia_app_pkgs_lock_check",
+    ecosystem = "julia",
+    set = "julia_app_pkgs",
 )

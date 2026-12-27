@@ -65,6 +65,16 @@ func TestSortErrorsDedups(t *testing.T) {
 	}
 }
 
+func TestSortErrorsJoinsTheModulesOfOneImport(t *testing.T) {
+	failed := func(modules ...string) GenerationError {
+		return GenerationError{Language: "python", Message: "m", Import: "google", Modules: modules}
+	}
+	got := SortErrors([]GenerationError{failed("google.b"), failed(), failed("google.a"), failed("google.b")})
+	if want := []GenerationError{failed("google.a", "google.b")}; !reflect.DeepEqual(got, want) {
+		t.Errorf("SortErrors = %+v, want %+v", got, want)
+	}
+}
+
 func TestSortErrorsUnknownBeforeRoot(t *testing.T) {
 	in := []GenerationError{
 		{Language: "go", Package: InPackage("a"), Message: "m"},

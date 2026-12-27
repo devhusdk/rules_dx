@@ -1295,7 +1295,7 @@ type ResolveSpec struct {
 	Referenced          []string
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
-	FailUnresolved      func(from label.Label, name string, hint string)
+	FailUnresolved      func(from label.Label, name, module, hint string)
 	FailAmbiguous       func(from label.Label, name string, matches string)
 }
 
@@ -1330,7 +1330,7 @@ func matchedLabels(matches []resolve.FindResult) []label.Label {
 
 func (spec *ResolveSpec) silence() {
 	spec.FailConflict = func(label.Label, string) {}
-	spec.FailUnresolved = func(label.Label, string, string) {}
+	spec.FailUnresolved = func(label.Label, string, string, string) {}
 	spec.FailAmbiguous = func(label.Label, string, string) {}
 }
 
@@ -1582,6 +1582,10 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				continue
 			}
 		}
+		if len(peers) > 0 && strings.HasSuffix(name, ".*") {
+			place(ref, peers...)
+			continue
+		}
 		hint := ""
 		if spec.External != nil && !ref.Relative {
 			var ext []label.Label
@@ -1646,7 +1650,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		if optional(ref) {
 			continue
 		}
-		failures = append(failures, failedImport{name: name, hint: hint, unread: !ref.Relative})
+		failures = append(failures, failedImport{name: name, module: ref.Spec, hint: hint, unread: !ref.Relative})
 	}
 	for _, scope := range spec.Unqualified {
 		for _, name := range scope.Names {
@@ -1725,7 +1729,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		case failure.providers != "":
 			spec.FailAmbiguous(from, failure.name, failure.providers)
 		default:
-			spec.FailUnresolved(from, failure.name, failure.hint)
+			spec.FailUnresolved(from, failure.name, failure.module, failure.hint)
 		}
 	}
 	r.SetPrivateAttr(settledKey, settled)

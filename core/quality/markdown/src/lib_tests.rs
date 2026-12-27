@@ -354,6 +354,30 @@ fn setext_h1_counts_as_h1() {
 }
 
 #[test]
+fn front_matter_is_not_a_heading() {
+    for text in [
+        "---\nname: Question\nassignees: ''\n---\n\n# T\n",
+        "---\nname: Question\nassignees: ''\n---\n**Which version?**\n",
+        "---\r\nname: Question\r\n---\r\n\r\n# T\r\n",
+        "---\nname: Question\n...\n# T\n",
+    ] {
+        assert_eq!(kinds(&check_markdown(text)), vec![], "{text:?}");
+    }
+}
+
+#[test]
+fn findings_after_front_matter_keep_their_line() {
+    let outcome = check_markdown("---\nname: Question\n---\n\n# T\n\n### Deep\n");
+    assert_eq!(kinds(&outcome), vec![(7, FindingKind::HeadingHierarchy)]);
+}
+
+#[test]
+fn unclosed_front_matter_is_text() {
+    let outcome = check_markdown("---\n\n# T\n\n### Deep\n");
+    assert_eq!(kinds(&outcome), vec![(5, FindingKind::HeadingHierarchy)]);
+}
+
+#[test]
 fn duplicate_heading_gets_counter_slug() {
     let text = "# T\n\n## A\n\n## A\n\n[x](#a-1)\n";
     assert_eq!(kinds(&check_markdown(text)), vec![]);

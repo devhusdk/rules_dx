@@ -20,6 +20,15 @@ exports_files(
     ]
 ]
 
+python_library(
+    name = "shadowing",
+    srcs = [
+        "src/shop/cart.py",
+        "src/shop/typing.py",
+    ],
+    imports = ["src"],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

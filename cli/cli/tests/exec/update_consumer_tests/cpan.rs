@@ -103,18 +103,18 @@ fn consumer_cpan_apply_module_runs_carton_then_the_lock_step() {
     );
     assert_eq!(code, 0i32, "{out}{err}");
     let launches = runner.launches.borrow();
-    assert_eq!(launches.len(), 2, "{launches:?}");
+    assert_eq!(launches.len(), 3, "{launches:?}");
+    for (launch, command) in launches
+        .iter()
+        .zip([["install"].as_slice(), &["update", "Text::CSV"]])
+    {
+        assert_eq!(
+            carton_tail(&launch.argv),
+            &*strings_of(&[&["@rules_dx//perl/private/tools:carton", "--"], command].concat())
+        );
+    }
     assert_eq!(
-        carton_tail(&launches[0].argv),
-        &*strings_of(&[
-            "@rules_dx//perl/private/tools:carton",
-            "--",
-            "update",
-            "Text::CSV"
-        ])
-    );
-    assert_eq!(
-        launches[1].argv[launches[1].argv.len() - 4..launches[1].argv.len() - 1],
+        launches[2].argv[launches[2].argv.len() - 4..launches[2].argv.len() - 1],
         strings_of(&["@rules_dx//perl/private/tools/lock", "--", "--dir"])[..]
     );
 }

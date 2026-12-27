@@ -1,3 +1,4 @@
+use core::ops::Range;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
 
@@ -62,11 +63,33 @@ pub(crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome) {
     }
 }
 
+fn body_start(text: &str) -> usize {
+    let mut lines = text.split_inclusive('\n');
+    let Some(first) = lines.next().filter(|line| line.trim_end() == "---") else {
+        return 0;
+    };
+    let mut end = first.len();
+    for line in lines {
+        end += line.len();
+        if matches!(line.trim_end(), "---" | "...") {
+            return end;
+        }
+    }
+    0
+}
+
+fn body_events(text: &str) -> impl Iterator<Item = (Event<'_>, Range<usize>)> {
+    let start = body_start(text);
+    Parser::new_ext(text.get(start..).unwrap_or_default(), Options::empty())
+        .into_offset_iter()
+        .map(move |(event, range)| (event, range.start + start..range.end + start))
+}
+
 pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
     let mut out = Vec::new();
     let mut depth = 0usize;
     let mut open: Option<(usize, u32, bool, String)> = None;
-    for (event, range) in Parser::new_ext(text, Options::empty()).into_offset_iter() {
+    for (event, range) in body_events(text) {
         match event {
             Event::Start(Tag::BlockQuote(_) | Tag::Item) => depth += 1,
             Event::End(TagEnd::BlockQuote(_) | TagEnd::Item) => {
@@ -131,7 +154,7 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
     type Open = (u32, Option<String>, Option<(char, usize)>, usize, usize);
     let mut regions = Vec::new();
     let mut open: Option<Open> = None;
-    for (event, range) in Parser::new_ext(text, Options::empty()).into_offset_iter() {
+    for (event, range) in body_events(text) {
         match event {
             Event::Start(Tag::CodeBlock(kind)) => {
                 let info = match kind {

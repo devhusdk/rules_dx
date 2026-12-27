@@ -1,0 +1,17 @@
+---
+dependencies:
+  flutter:
+    sdk: flutter
+environment:
+  sdk: ^3.5.0
+flutter:
+  assets:
+    - images/
+  fonts:
+    - family: Square
+      fonts:
+        - asset: fonts/Square.ttf
+        - asset: fonts/Square-Bold.ttf
+          weight: 700
+  uses-material-design: true
+name: shop

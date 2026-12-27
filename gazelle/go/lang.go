@@ -466,14 +466,14 @@ func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remote
 		}
 	}
 	unresolved := spec.FailUnresolved
-	spec.FailUnresolved = func(from label.Label, name string, hint string) {
+	spec.FailUnresolved = func(from label.Label, name, module, hint string) {
 		if leaf := path.Base(name); leaf != name {
 			if override, found := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: leaf}, languageName); found {
 				l.Fail(common.InPackage(from.Pkg), "go: %s: unresolved import %q; # gazelle:resolve go %s %s names only the last path element, so key it by the full import path", from, name, leaf, override)
 				return
 			}
 		}
-		unresolved(from, name, hint)
+		unresolved(from, name, module, hint)
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }

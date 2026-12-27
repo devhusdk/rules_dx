@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::iter;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use dx_adopt::ModuleEdit;
 use dx_adopt::dependency_sets::{self, Ecosystem};
@@ -33,6 +34,7 @@ struct Hub {
 
 struct Unresolved<'errors> {
     import: &'errors str,
+    modules: &'errors [String],
     package: &'errors str,
 }
 
@@ -63,7 +65,7 @@ pub(super) fn map_imports(
         let Some(hub) = hubs.get(at) else {
             continue;
         };
-        let owners = match module_owners(env.workspace, hub) {
+        let owners = match module_owners(env.workspace, hub, &imports) {
             Ok(owners) => owners,
             Err(message) => {
                 wiring.failed(env.err, message);
@@ -71,12 +73,12 @@ pub(super) fn map_imports(
             }
         };
         for error in imports {
-            if let Some(package) = owners.get(error.import).and_then(only)
-                && let Some(dir) = directive_dir(&hubs, hub, error.package)
-            {
+            let Some(dir) = directive_dir(&hubs, hub, error.package) else {
+                continue;
+            };
+            for (module, package) in owned_modules(&owners, error) {
                 let _new = mappings.entry(dir).or_default().insert(format!(
-                    "# gazelle:resolve python {} @{}//{}",
-                    error.import,
+                    "# gazelle:resolve python {module} @{}//{}",
                     hub.name,
                     package.replace('-', "_")
                 ));
@@ -107,7 +109,28 @@ fn unresolved(error: &ProjectedError) -> Option<Unresolved<'_>> {
     is_import
         .then_some(error.import.as_deref())
         .flatten()
-        .map(|import| Unresolved { import, package })
+        .map(|import| Unresolved {
+            import,
+            modules: &error.modules,
+            package,
+        })
+}
+
+fn owned_modules<'found>(
+    owners: &'found BTreeMap<String, BTreeSet<String>>,
+    error: &Unresolved<'found>,
+) -> BTreeMap<&'found str, &'found String> {
+    iter::once(error.import)
+        .chain(error.modules.iter().map(String::as_str))
+        .filter_map(|module| {
+            module
+                .match_indices('.')
+                .map(|(end, _)| end)
+                .chain([module.len()])
+                .filter_map(|end| module.get(..end))
+                .find_map(|name| Some((name, owners.get(name).and_then(only)?)))
+        })
+        .collect()
 }
 
 fn only(owners: &BTreeSet<String>) -> Option<&String> {
@@ -165,6 +188,7 @@ fn directive_dir<'dir>(hubs: &[Hub], hub: &'dir Hub, package: &'dir str) -> Opti
 fn module_owners(
     workspace: &Path,
     hub: &Hub,
+    wanted: &[&Unresolved<'_>],
 ) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
     let path = workspace.join(&hub.lock);
     let lock = read_to_string(&path)
@@ -178,11 +202,16 @@ fn module_owners(
         .map_err(|error| unread("Python wheels", &error))?;
     let mut owners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for ((package, _), names) in wheels.iter().zip(listed) {
-        for module in names.iter().filter_map(|name| top_module(name)) {
-            let _new = owners
-                .entry(module.to_owned())
-                .or_default()
-                .insert(package.clone());
+        for modules in names.iter().filter_map(|name| modules(name)) {
+            let is_wanted = |error: &&Unresolved<'_>| {
+                modules.first().map(String::as_str) == error.import.split('.').next()
+            };
+            if !wanted.iter().any(is_wanted) {
+                continue;
+            }
+            for module in modules {
+                let _new = owners.entry(module).or_default().insert(package.clone());
+            }
         }
     }
     Ok(owners)
@@ -260,7 +289,7 @@ pub(super) fn read_all(
         .collect()
 }
 
-pub(super) fn top_module(name: &str) -> Option<&str> {
+pub(super) fn modules(name: &str) -> Option<Vec<String>> {
     let path = match name.split_once('/') {
         Some((top, rest)) if has_extension(top, "data") => rest
             .strip_prefix("purelib/")
@@ -268,19 +297,31 @@ pub(super) fn top_module(name: &str) -> Option<&str> {
         _ => name,
     };
     let suffix = path.rsplit_once('.')?.1;
-    let top = match path.split_once('/') {
-        Some((top, _)) => top,
-        None => path.split_once('.')?.0,
-    };
-    let is_name = top
-        .chars()
-        .all(|letter| letter.is_alphanumeric() || letter == '_')
-        && !top.starts_with(|first: char| first.is_ascii_digit());
-    (is_name
-        && !top.is_empty()
-        && MODULE_SUFFIXES.contains(&suffix)
-        && !SHARED_FOLDERS.contains(&top))
-    .then_some(top)
+    let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
+    let stem = file.split_once('.')?.0;
+    let mut parts: Vec<&str> = dir.split('/').filter(|part| !part.is_empty()).collect();
+    if stem != "__init__" {
+        parts.push(stem);
+    }
+    if !MODULE_SUFFIXES.contains(&suffix) || SHARED_FOLDERS.contains(parts.first()?) {
+        return None;
+    }
+    let mut found: Vec<String> = Vec::new();
+    for part in parts.into_iter().take_while(|part| is_name(part)) {
+        found.push(match found.last() {
+            Some(parent) => format!("{parent}.{part}"),
+            None => part.to_owned(),
+        });
+    }
+    (!found.is_empty()).then_some(found)
+}
+
+fn is_name(part: &str) -> bool {
+    !part.is_empty()
+        && part
+            .chars()
+            .all(|letter| letter.is_alphanumeric() || letter == '_')
+        && !part.starts_with(|first: char| first.is_ascii_digit())
 }
 
 fn write_directives(

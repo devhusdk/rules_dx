@@ -38,7 +38,10 @@ framework_pinned(
 sh_binary(
     name = "csharp_api_pinned",
     srcs = ["//tools/docs/dotnet:pinned_driver.sh"],
-    data = [":csharp_api_pinned_files"],
+    data = [
+        ":csharp_api_pinned_files",
+        "//dotnet:target_framework_file",
+    ],
     deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 

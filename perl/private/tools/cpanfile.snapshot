@@ -140,10 +140,10 @@ DISTRIBUTIONS
       perl 5.006
       strict 0
       warnings 0
-  Clone-0.51
-    pathname: A/AT/ATOOMIC/Clone-0.51.tar.gz
+  Clone-0.53
+    pathname: A/AT/ATOOMIC/Clone-0.53.tar.gz
     provides:
-      Clone 0.51
+      Clone 0.53
     requirements:
       ExtUtils::MakeMaker 0
   Clone-PP-1.09
@@ -339,23 +339,12 @@ DISTRIBUTIONS
       Carp 0
       Exporter 0
       ExtUtils::MakeMaker 0
-      List::SomeUtils::XS 0.54
       List::Util 0
       Module::Implementation 0.04
       Text::ParseWords 0
       perl 5.006
       strict 0
       vars 0
-      warnings 0
-  List-SomeUtils-XS-0.59
-    pathname: D/DR/DROLSKY/List-SomeUtils-XS-0.59.tar.gz
-    provides:
-      List::SomeUtils::XS 0.59
-    requirements:
-      ExtUtils::MakeMaker 0
-      XSLoader 0
-      perl 5.006
-      strict 0
       warnings 0
   MIME-Base32-1.303
     pathname: R/RE/REHSACK/MIME-Base32-1.303.tar.gz

@@ -255,7 +255,9 @@ fn pub_checked_stage(
         version,
     )
     .map_err(PubError::Refused)?;
-    let changelog = fs::read_to_string(staging.join("CHANGELOG.md")).ok();
+    let path = staging.join("CHANGELOG.md");
+    let changelog = path_io::if_exists(fs::read_to_string(&path))
+        .map_err(|source| PubError::Io(PathIoError::Read { path, source }))?;
     if let Some(error) = changelog_refusal(changelog.as_deref(), &resolved) {
         return Err(error);
     }
@@ -406,7 +408,7 @@ fn pub_api_check(
     let parsed_baseline = Baseline::parse(baseline).ok_or_else(|| PubError::InvalidBaseline {
         baseline: baseline.to_owned(),
     })?;
-    let pubspec = fs::read_to_string(staging.join(manifest_name())).unwrap_or_default();
+    let pubspec = path_io::read_to_string(&staging.join(manifest_name())).map_err(PubError::Io)?;
     let needs_flutter =
         pubspec_is_flutter(&pubspec) || pubspec.lines().any(|line| line.trim() == "sdk: flutter");
     if needs_flutter && flutter.is_none() {

@@ -4,7 +4,7 @@ use super::paths::{Excludes, dir_label, hub_name, identifier, in_dir, root_label
 use super::resolvers::sets_refused;
 use super::tags::{string, tag};
 use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
-use super::{LockHubs, MODULE_FILE};
+use super::{LockHubs, MODULE_FILE, joined};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::dependency_sets::flutter_pubspec;
@@ -16,7 +16,9 @@ use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
+use core::slice;
 use dx_families::Hub;
+use dx_gomod::{GoModFile, GoReplacementTarget};
 use dx_module_bazel::{
     Arg, ExtensionUse, ModuleError, ModuleFile, NewTag, RepoImport, Value, respell_rules_dx,
     rules_dx_repo_of_files,
@@ -42,6 +44,52 @@ struct GoFile {
     shared: bool,
 }
 
+impl GoFile {
+    fn is_same_use(&self, other: &Self) -> bool {
+        self.shared == other.shared && self.binding == other.binding
+    }
+}
+
+struct GoFolder<'wired> {
+    dir: String,
+    manifest: String,
+    parsed: GoModFile,
+    reader: Option<&'wired GoFile>,
+}
+
+impl GoFolder<'_> {
+    fn replaces(&self, other: &Self) -> bool {
+        self.parsed.replace.iter().any(|entry| {
+            matches!(&entry.target, GoReplacementTarget::FilePath(path)
+                if !path.starts_with('/') && joined(&self.dir, path).as_ref() == Some(&other.dir))
+        })
+    }
+}
+
+fn go_groups(folders: Vec<GoFolder<'_>>) -> Vec<Vec<GoFolder<'_>>> {
+    let mut groups: Vec<Vec<GoFolder<'_>>> = Vec::new();
+    for folder in folders {
+        let (linked, apart): (Vec<_>, Vec<_>) = groups.into_iter().partition(|group| {
+            group
+                .iter()
+                .any(|member| member.replaces(&folder) || folder.replaces(member))
+        });
+        let mut joint: Vec<GoFolder<'_>> = linked.into_iter().flatten().collect();
+        joint.push(folder);
+        groups = apart;
+        groups.push(joint);
+    }
+    for group in &mut groups {
+        group.sort_by(|one, other| one.dir.cmp(&other.dir));
+    }
+    groups.sort_by(|one, other| {
+        one.first()
+            .map(|folder| &folder.dir)
+            .cmp(&other.first().map(|folder| &folder.dir))
+    });
+    groups
+}
+
 fn wired_go_files(files: &[&ModuleFile]) -> Option<Vec<GoFile>> {
     let mut wired = Vec::new();
     for (index, file) in files.iter().enumerate() {
@@ -63,7 +111,7 @@ fn wired_go_files(files: &[&ModuleFile]) -> Option<Vec<GoFile>> {
 }
 
 fn requires_two_versions<'used>(
-    used: impl Iterator<Item = &'used dx_gomod::GoModFile>,
+    used: impl Iterator<Item = &'used GoModFile>,
     own: &BTreeSet<&str>,
 ) -> bool {
     let mut versions: BTreeMap<&str, &str> = BTreeMap::new();
@@ -250,16 +298,12 @@ impl Planner<'_> {
             return Ok(());
         };
         let mut works: BTreeSet<String> = BTreeSet::new();
+        let mut folders: Vec<GoFolder<'_>> = Vec::new();
         for dir in dirs {
             let manifest = in_dir(&dir, &go.manifest);
-            match wired.iter().find(|entry| entry.path == manifest) {
-                Some(entry) => {
-                    if let Some(binding) = entry.binding.as_deref().filter(|_| !dir.is_empty()) {
-                        self.go_folder(go, &dir, &manifest, Some(binding))?;
-                    }
-                    continue;
-                }
-                None => match self.go_work_of(&dir) {
+            let reader = wired.iter().find(|entry| entry.path == manifest);
+            if reader.is_none() {
+                match self.go_work_of(&dir) {
                     Some(Ok(work)) => {
                         let _new = works.insert(work);
                         continue;
@@ -272,23 +316,32 @@ impl Planner<'_> {
                         continue;
                     }
                     None => {}
-                },
+                }
             }
-            if !self.has_go_sum(&dir, &manifest)? {
+            let Some(text) = read_listed(self.root, &manifest)? else {
                 continue;
+            };
+            match dx_gomod::parse_mod(&text) {
+                Ok(parsed) if parsed.require.is_empty() => {}
+                Ok(parsed) => {
+                    if reader.is_some() || self.has_go_sum(&dir, &manifest)? {
+                        folders.push(GoFolder {
+                            dir,
+                            manifest,
+                            parsed,
+                            reader,
+                        });
+                    }
+                }
+                Err(error) => {
+                    if reader.is_none_or(|entry| entry.binding.is_some()) {
+                        self.notes.push(format!("{manifest}: {error}; not wired"));
+                    }
+                }
             }
-            if dir.is_empty() {
-                self.add(
-                    go,
-                    &[tag(
-                        "from_file",
-                        vec![("go_mod", string(&root_label(&manifest)))],
-                    )],
-                    &[],
-                )?;
-            } else if self.allows_isolated_uses(&manifest)? {
-                self.go_folder(go, &dir, &manifest, None)?;
-            }
+        }
+        for group in go_groups(folders) {
+            self.go_group(go, &group)?;
         }
         for work in works {
             self.go_work(go, &work, &wired)?;
@@ -296,29 +349,68 @@ impl Planner<'_> {
         Ok(())
     }
 
-    fn go_folder(
-        &mut self,
-        go: &Hub,
-        dir: &str,
-        manifest: &str,
-        wired: Option<&str>,
-    ) -> Result<(), AdoptError> {
-        let Some(text) = read_listed(self.root, manifest)? else {
+    fn go_group(&mut self, go: &Hub, group: &[GoFolder<'_>]) -> Result<(), AdoptError> {
+        let mut readers = group.iter().filter_map(|folder| folder.reader);
+        let reader = readers.next();
+        if let Some(first) = reader
+            && let Some(other) = readers.find(|other| !first.is_same_use(other))
+        {
+            self.notes.push(format!(
+                "{} and {} replace a module with a folder of the other, but {MODULE_FILE} reads them in separate `go_deps` uses, so a program can link a package twice. Remove one of the two uses, then run `dx generate --apply`",
+                first.path, other.path
+            ));
+            for folder in group {
+                self.go_group(go, slice::from_ref(folder))?;
+            }
+            return Ok(());
+        }
+        let tags: Vec<NewTag> = group
+            .iter()
+            .filter(|folder| folder.reader.is_none())
+            .map(|folder| {
+                let label = if folder.dir.is_empty() {
+                    root_label(&folder.manifest)
+                } else {
+                    dir_label(&folder.dir, &go.manifest)
+                };
+                tag("from_file", vec![("go_mod", string(&label))])
+            })
+            .collect();
+        let shared = reader.map_or_else(
+            || group.iter().any(|folder| folder.dir.is_empty()),
+            |entry| entry.shared,
+        );
+        if shared {
+            return if tags.is_empty() {
+                Ok(())
+            } else {
+                self.add(go, &tags, &[])
+            };
+        }
+        let binding = reader.and_then(|entry| entry.binding.as_deref());
+        if reader.is_some() && binding.is_none() {
+            return Ok(());
+        }
+        let Some(named) = group
+            .iter()
+            .find(|folder| !group.iter().any(|other| other.replaces(folder)))
+            .or_else(|| group.first())
+        else {
             return Ok(());
         };
-        let parsed = match dx_gomod::parse_mod(&text) {
-            Ok(parsed) => parsed,
-            Err(error) => {
-                self.notes.push(format!("{manifest}: {error}; not wired"));
-                return Ok(());
-            }
-        };
-        let modules: BTreeSet<&str> = parsed
-            .direct_modules()
-            .filter(|module| *module != parsed.module)
+        if reader.is_none() && !self.allows_isolated_uses(&named.manifest)? {
+            return Ok(());
+        }
+        let own: BTreeSet<&str> = group
+            .iter()
+            .map(|folder| folder.parsed.module.as_str())
             .collect();
-        let from_file = vec![("go_mod", string(&dir_label(dir, &go.manifest)))];
-        self.go_use(go, dir, from_file, &modules, wired)
+        let modules: BTreeSet<&str> = group
+            .iter()
+            .flat_map(|folder| folder.parsed.direct_modules())
+            .filter(|module| !own.contains(module))
+            .collect();
+        self.go_use(go, &named.dir, &tags, &modules, binding)
     }
 
     fn go_work(&mut self, go: &Hub, work: &str, wired: &[GoFile]) -> Result<(), AdoptError> {
@@ -406,14 +498,19 @@ impl Planner<'_> {
             return Ok(());
         }
         let binding = named.and_then(|entry| entry.binding.as_deref());
-        self.go_use(go, folder, from_file, &modules, binding)
+        let tags = if binding.is_some() {
+            Vec::new()
+        } else {
+            vec![tag("from_file", from_file)]
+        };
+        self.go_use(go, folder, &tags, &modules, binding)
     }
 
     fn go_use(
         &mut self,
         go: &Hub,
         dir: &str,
-        from_file: Vec<(&str, Arg)>,
+        tags: &[NewTag],
         modules: &BTreeSet<&str>,
         wired: Option<&str>,
     ) -> Result<(), AdoptError> {
@@ -465,17 +562,13 @@ impl Planner<'_> {
             })
             .collect();
         let imported = file.repo_imports(&binding);
-        if wired.is_some()
+        if tags.is_empty()
             && imports
                 .iter()
                 .all(|import| imported.iter().any(|entry| entry.repo == import.repo))
         {
             return Ok(());
         }
-        let tags = match wired {
-            Some(_) => Vec::new(),
-            None => vec![tag("from_file", from_file)],
-        };
         let used = ExtensionUse {
             binding: &binding,
             bzl: &respell_rules_dx(&self.repo, &go.extension),
@@ -483,7 +576,7 @@ impl Planner<'_> {
             name: go.extension_name(),
         };
         self.text = file
-            .insert_extension_block(used, &tags, &imports)
+            .insert_extension_block(used, tags, &imports)
             .map_err(refuse)?;
         Ok(())
     }

@@ -264,14 +264,41 @@ fn warnings_as_errors(stderr: &str, repo: &str) -> Option<Hint> {
         "error C2220",
         "implied by `-D warnings`",
         "Error (warning ",
+        "incurred under -Werror",
+        "[#DeprecatedDeclaration]: <",
+        "[#ExplicitSendable]: <",
+        "[#NoUsage]: <",
+        "[#StrictMemorySafety]: <",
         "using the --warnings-as-errors option",
     ];
     let stderr = strip_ansi(stderr);
-    SIGNS.iter().any(|sign| stderr.contains(sign)).then(|| Hint {
+    let check = error_prone_check(&stderr);
+    if check.is_none() && !SIGNS.iter().any(|sign| stderr.contains(sign)) {
+        return None;
+    }
+    let one_check = check.map_or_else(String::new, |name| {
+        format!(" turn off one check of a target with `javacopts = [\"-Xep:{name}:OFF\"]`; or")
+    });
+    Some(Hint {
         code: ErrorCode::WarningsAsErrors,
         next: format!(
-            "next: fix the compiler warnings above; or allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `common --@{repo}//config:warnings_as_errors=false` in .bazelrc; then run the command again."
+            "next: fix the compiler warnings above; or{one_check} allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `common --@{repo}//config:warnings_as_errors=false` in .bazelrc; then run the command again."
         ),
+    })
+}
+
+fn error_prone_check(stderr: &str) -> Option<&str> {
+    stderr.lines().find_map(|line| {
+        let name = line
+            .split_once(".java:")?
+            .1
+            .split_once(": error: [")?
+            .1
+            .split_once(']')?
+            .0;
+        stderr
+            .contains(&format!("errorprone.info/bugpattern/{name})"))
+            .then_some(name)
     })
 }
 
@@ -395,6 +422,8 @@ mod tests {
             "  = note: `-D unused-imports` implied by `-D warnings`",
             "Error (warning 32 [unused-value-declaration]): unused value x.",
             "Compilation failed due to warnings while using the --warnings-as-errors option",
+            "error: No warnings can be incurred under -Werror.",
+            "[#StrictMemorySafety]: <https://docs.swift.org/compiler/documentation/diagnostics/strict-memory-safety>",
         ] {
             let stderr = format!(
                 "ERROR: /w/BUILD.bazel:3:10: Compiling a failed: (Exit 1): compiler failed\n{output}\n"
@@ -416,6 +445,15 @@ mod tests {
             "{}",
             renamed.next
         );
+        let error_prone = "A.java:7: error: [JavaUtilDate] Date has a bad API.\n    (see https://errorprone.info/bugpattern/JavaUtilDate)\n";
+        assert_eq!(
+            classify(error_prone),
+            hint(
+                ErrorCode::WarningsAsErrors,
+                "next: fix the compiler warnings above; or turn off one check of a target with `javacopts = [\"-Xep:JavaUtilDate:OFF\"]`; or allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `common --@rules_dx//config:warnings_as_errors=false` in .bazelrc; then run the command again.",
+            )
+        );
+        assert_eq!(classify(&error_prone.replace("error:", "warning:")), None);
         let strict_command = "ERROR: /w/BUILD.bazel:3:10: Compiling a.c failed: (Exit 1): clang failed: error executing CppCompile command clang -Wall -Werror -c a.c\na.c:1:1: error: unknown type name 'x'\n";
         assert_eq!(classify(strict_command), None);
     }

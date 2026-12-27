@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use csharp_lock::{Nuget, assemblies};
+    use csharp_lock::{Nuget, import_names};
     use dx_lock::{Error, Lock, Outcome, Spec};
     use dx_lock_testing::{NoFetch, TempDir};
     use std::fs;
@@ -9,10 +9,10 @@ mod tests {
 
     const MANIFEST: &str = "Directory.Packages.props";
 
-    fn archive(files: &[(&str, &str)]) -> Vec<u8> {
+    fn archive<Content: AsRef<[u8]>>(files: &[(&str, Content)]) -> Vec<u8> {
         let mut writer = dx_archive_testing::RawZip::new();
-        for &(name, text) in files {
-            writer.add_file(name, text.as_bytes()).expect("entry");
+        for (name, content) in files {
+            writer.add_file(name, content.as_ref()).expect("entry");
         }
         writer.finish().expect("archive")
     }
@@ -51,7 +51,7 @@ mod tests {
             let nuspec = format!(
                 "\u{feff}<package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>{id}</id><version>{version}</version><authors>dx</authors><description>{id}</description>{metadata}</metadata></package>"
             );
-            let bytes = archive(&[(&format!("{id}.nuspec"), &nuspec), (file, id)]);
+            let bytes = archive(&[(&format!("{id}.nuspec"), nuspec.as_str()), (file, id)]);
             fs::write(feed.path().join(format!("{id}.{version}.nupkg")), bytes).expect("package");
         }
         feed
@@ -177,14 +177,33 @@ mod tests {
             ("tools/net10.0/any/Tool.dll", ""),
         ]);
         assert_eq!(
-            assemblies(&bytes).expect("assemblies"),
+            import_names(&bytes).expect("import names"),
             ["Alpha.Core", "Zeta"]
         );
     }
 
     #[test]
+    fn a_package_provides_the_namespaces_of_its_public_types() {
+        let content = fs::read(dx_testing::env_file("ASSEMBLY")).expect("the assembly");
+        let bytes = archive(&[("lib/net10.0/Package.dll", &content)]);
+        assert_eq!(
+            import_names(&bytes).expect("import names"),
+            ["Host.Extensions", "Package", "Package.Model"]
+        );
+        let error = import_names(&archive(&[(
+            "lib/net10.0/Cut.dll",
+            content.split_at(content.len() / 8).0,
+        )]))
+        .expect_err("a cut assembly");
+        assert_eq!(
+            error.to_string(),
+            "lib/net10.0/Cut.dll is not an assembly .NET can read"
+        );
+    }
+
+    #[test]
     fn unsafe_package_members_are_refused() {
-        let error = assemblies(&archive(&[("../Tool.dll", "")])).expect_err("dot dot");
+        let error = import_names(&archive(&[("../Tool.dll", "")])).expect_err("dot dot");
         assert_eq!(
             error.to_string(),
             r#"archive member name "../Tool.dll" must not contain '.' or '..'"#

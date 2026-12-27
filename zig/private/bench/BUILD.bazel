@@ -4,23 +4,23 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
-rust_binary(
-    name = "bench_run",
-    testonly = True,
-    srcs = ["bench_run.rs"],
-    visibility = ["//visibility:public"],
-    deps = ["//cli/bench_run:dx_bench_run"],
-)
-
-rust_test(
-    name = "bench_run_test",
-    crate = ":bench_run",
-    deps = ["//cli/bench_run:dx_bench_run"],
-)
-
 module_srcs(name = "module_srcs")
 
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+rust_binary(
+    name = "bench_run",
+    testonly = True,
+    srcs = ["src/bin/bench_run.rs"],
+    visibility = ["//visibility:public"],
+    deps = ["//cli/bench_run:dx_bench_run"],
+)
+
+rust_test(
+    name = "bench_run_bin_test",
+    crate = ":bench_run",
+    deps = ["//cli/bench_run:dx_bench_run"],
 )

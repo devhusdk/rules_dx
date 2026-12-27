@@ -26,6 +26,8 @@ type ImportSet struct {
 	Optional  bool
 	Projects  []string
 	Qualified []string
+	Web       bool
+	Packages  []string
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -91,7 +93,7 @@ type SingleLangSpec struct {
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
 	UnnamedKinds        []string
 	ForeignKinds        []string
-	WellKnown           map[string]string
+	WellKnown           func(c *config.Config, names []string) map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            GenerateFunc
 	Resolve             ResolveFunc
@@ -424,11 +426,25 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			return l.spec.IsStdLib(name) && len(ix.FindRulesByImportWithConfig(c, own, l.spec.LanguageName)) == 0
 		}
 	}
+	if l.spec.WellKnown != nil {
+		names, _ := UnwrapImportSet(raw)
+		spec.WellKnown = l.spec.WellKnown(c, names)
+	}
 	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
 		names := set.Names
 		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
 		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
 		spec.Implicit = slices.Concat(spec.Implicit, set.Projects)
+		if set.Web || writtenWeb(r) {
+			platform := spec.IsStdLib
+			spec.IsStdLib = func(name string) bool { return platform(name) || isAspNetCorePlatform(name) }
+		}
+		spec.Referenced = nil
+		for _, name := range set.Packages {
+			if !spec.IsStdLib(name) {
+				spec.Referenced = append(spec.Referenced, strings.ToLower(name))
+			}
+		}
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
 			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {
@@ -481,7 +497,9 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		}
 	}
 	var missing func(pkg, name string) string
+	var providers func(name string) []label.Label
 	if l.spec.External != "" {
+		providers = func(name string) []label.Label { return externalProviders(c, l.spec.External, name) }
 		missing = func(pkg, name string) string { return l.missingExternal(c, pkg, name) }
 	}
 	report := func(err GenerationError) { l.errors = append(l.errors, err) }
@@ -512,9 +530,9 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Groups:              l.spec.Groups,
 		UnnamedKinds:        l.spec.UnnamedKinds,
 		ForeignKinds:        l.spec.ForeignKinds,
-		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,
 		External:            external,
+		Providers:           providers,
 		MissingExternalHint: missing,
 		MarkUsed: func(name string) bool {
 			if ignore := MatchingIgnore(c, l.spec.LanguageName, name); ignore != nil {

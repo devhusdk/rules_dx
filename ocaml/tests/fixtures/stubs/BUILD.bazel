@@ -10,6 +10,7 @@ cc_library(
     srcs = ["stubs.c"],
     hdrs = ["stubs.h"],
     visibility = ["//visibility:public"],
+    deps = ["//ocaml:headers"],
 )
 
 ocaml_module(

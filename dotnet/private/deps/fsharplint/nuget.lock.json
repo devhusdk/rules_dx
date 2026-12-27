@@ -24,6 +24,7 @@
       "name": "FParsec",
       "provides": [
         "FParsec",
+        "FParsec.Internal",
         "FParsecCS"
       ],
       "version": "1.1.1"
@@ -53,10 +54,28 @@
       },
       "name": "FSharp.Compiler.Service",
       "provides": [
+        "FSharp.Compiler",
+        "FSharp.Compiler.AbstractIL",
+        "FSharp.Compiler.CodeAnalysis",
+        "FSharp.Compiler.CodeAnalysis.TransparentCompiler",
+        "FSharp.Compiler.CodeAnalysis.Workspace",
+        "FSharp.Compiler.DependencyManager",
+        "FSharp.Compiler.Diagnostics",
+        "FSharp.Compiler.EditorServices",
+        "FSharp.Compiler.IO",
+        "FSharp.Compiler.Interactive",
         "FSharp.Compiler.Service",
         "FSharp.Compiler.Service.resources",
+        "FSharp.Compiler.Symbols",
+        "FSharp.Compiler.Syntax",
+        "FSharp.Compiler.SyntaxTrivia",
+        "FSharp.Compiler.Text",
+        "FSharp.Compiler.Tokenization",
+        "FSharp.Compiler.Xml",
         "FSharp.DependencyManager.Nuget",
-        "FSharp.DependencyManager.Nuget.resources"
+        "FSharp.DependencyManager.Nuget.resources",
+        "Internal.Utilities.Collections",
+        "Internal.Utilities.Library"
       ],
       "version": "43.12.201"
     },
@@ -100,7 +119,19 @@
       "name": "FSharp.Core",
       "provides": [
         "FSharp.Core",
-        "FSharp.Core.resources"
+        "FSharp.Core.resources",
+        "Microsoft.FSharp.Collections",
+        "Microsoft.FSharp.Control",
+        "Microsoft.FSharp.Control.TaskBuilderExtensions",
+        "Microsoft.FSharp.Core",
+        "Microsoft.FSharp.Core.CompilerServices",
+        "Microsoft.FSharp.Data.UnitSystems.SI.UnitNames",
+        "Microsoft.FSharp.Linq",
+        "Microsoft.FSharp.Linq.QueryRunExtensions",
+        "Microsoft.FSharp.Linq.RuntimeHelpers",
+        "Microsoft.FSharp.NativeInterop",
+        "Microsoft.FSharp.Quotations",
+        "Microsoft.FSharp.Reflection"
       ],
       "version": "10.1.201"
     },
@@ -132,7 +163,11 @@
       },
       "name": "FSharpLint.Core",
       "provides": [
-        "FSharpLint.Core"
+        "FSharpLint.Application",
+        "FSharpLint.Core",
+        "FSharpLint.Framework",
+        "FSharpLint.Rules",
+        "FSharpLint.Rules.Helper"
       ],
       "version": "0.27.2"
     },
@@ -154,7 +189,9 @@
       },
       "name": "FSharpx.Collections",
       "provides": [
-        "FSharpx.Collections"
+        "FSharpx.Collections",
+        "FSharpx.Collections.Mutable",
+        "FSharpx.Collections.Tagged"
       ],
       "version": "3.1.0"
     },
@@ -178,7 +215,8 @@
       },
       "name": "Ionide.ProjInfo",
       "provides": [
-        "Ionide.ProjInfo"
+        "Ionide.ProjInfo",
+        "Ionide.ProjInfo.Logging"
       ],
       "version": "0.70.2"
     },
@@ -202,6 +240,7 @@
       },
       "name": "Ionide.ProjInfo.FCS",
       "provides": [
+        "Ionide.ProjInfo",
         "Ionide.ProjInfo.FCS"
       ],
       "version": "0.70.2"
@@ -252,7 +291,28 @@
       },
       "name": "Microsoft.Build",
       "provides": [
-        "Microsoft.Build"
+        "Microsoft.Build",
+        "Microsoft.Build.BackEnd.SdkResolution",
+        "Microsoft.Build.BuildCheck.Infrastructure",
+        "Microsoft.Build.Construction",
+        "Microsoft.Build.Definition",
+        "Microsoft.Build.Evaluation",
+        "Microsoft.Build.Evaluation.Context",
+        "Microsoft.Build.Exceptions",
+        "Microsoft.Build.Execution",
+        "Microsoft.Build.Experimental",
+        "Microsoft.Build.Experimental.BuildCheck",
+        "Microsoft.Build.Experimental.BuildCheck.Infrastructure",
+        "Microsoft.Build.Experimental.FileAccess",
+        "Microsoft.Build.Experimental.ProjectCache",
+        "Microsoft.Build.FileSystem",
+        "Microsoft.Build.Globbing",
+        "Microsoft.Build.Globbing.Extensions",
+        "Microsoft.Build.Graph",
+        "Microsoft.Build.Logging",
+        "Microsoft.Build.Logging.SimpleErrorLogger",
+        "Microsoft.Build.ObjectModelRemoting",
+        "Microsoft.Build.ProjectCache"
       ],
       "version": "18.9.6"
     },
@@ -274,7 +334,12 @@
       },
       "name": "Microsoft.Build.Framework",
       "provides": [
-        "Microsoft.Build.Framework"
+        "Microsoft.Build.Execution",
+        "Microsoft.Build.Framework",
+        "Microsoft.Build.Framework.BuildException",
+        "Microsoft.Build.Framework.Profiler",
+        "Microsoft.Build.Framework.XamlTypes",
+        "Microsoft.Build.Shared"
       ],
       "version": "18.9.6"
     },
@@ -294,7 +359,8 @@
       },
       "name": "Microsoft.Build.Locator",
       "provides": [
-        "Microsoft.Build.Locator"
+        "Microsoft.Build.Locator",
+        "Microsoft.VisualStudio.Setup.Configuration"
       ],
       "version": "1.9.1"
     },
@@ -325,7 +391,14 @@
       },
       "name": "Microsoft.Build.Tasks.Core",
       "provides": [
-        "Microsoft.Build.Tasks.Core"
+        "Microsoft.Build.Tasks",
+        "Microsoft.Build.Tasks.AssemblyDependency",
+        "Microsoft.Build.Tasks.Core",
+        "Microsoft.Build.Tasks.Deployment.Bootstrapper",
+        "Microsoft.Build.Tasks.Deployment.ManifestUtilities",
+        "Microsoft.Build.Tasks.Hosting",
+        "Microsoft.Build.Tasks.Xaml",
+        "System.Deployment.Internal.CodeSigning"
       ],
       "version": "18.9.6"
     },
@@ -350,6 +423,7 @@
       },
       "name": "Microsoft.Build.Utilities.Core",
       "provides": [
+        "Microsoft.Build.Utilities",
         "Microsoft.Build.Utilities.Core"
       ],
       "version": "18.9.6"
@@ -390,7 +464,11 @@
       },
       "name": "Microsoft.VisualStudio.SolutionPersistence",
       "provides": [
-        "Microsoft.VisualStudio.SolutionPersistence"
+        "Microsoft.VisualStudio.SolutionPersistence",
+        "Microsoft.VisualStudio.SolutionPersistence.Model",
+        "Microsoft.VisualStudio.SolutionPersistence.Serializer",
+        "Microsoft.VisualStudio.SolutionPersistence.Serializer.SlnV12",
+        "Microsoft.VisualStudio.SolutionPersistence.Serializer.Xml"
       ],
       "version": "1.0.28"
     },
@@ -410,7 +488,13 @@
       },
       "name": "Newtonsoft.Json",
       "provides": [
-        "Newtonsoft.Json"
+        "Newtonsoft.Json",
+        "Newtonsoft.Json.Bson",
+        "Newtonsoft.Json.Converters",
+        "Newtonsoft.Json.Linq",
+        "Newtonsoft.Json.Schema",
+        "Newtonsoft.Json.Serialization",
+        "System.Runtime.Serialization.Formatters"
       ],
       "version": "13.0.3"
     },
@@ -470,7 +554,10 @@
       },
       "name": "System.CodeDom",
       "provides": [
-        "System.CodeDom"
+        "Microsoft.CSharp",
+        "Microsoft.VisualBasic",
+        "System.CodeDom",
+        "System.CodeDom.Compiler"
       ],
       "version": "10.0.8"
     },
@@ -490,7 +577,10 @@
       },
       "name": "System.Collections.Immutable",
       "provides": [
-        "System.Collections.Immutable"
+        "System.Collections.Frozen",
+        "System.Collections.Immutable",
+        "System.Linq",
+        "System.Runtime.InteropServices"
       ],
       "version": "9.0.0"
     },
@@ -513,7 +603,13 @@
       },
       "name": "System.Configuration.ConfigurationManager",
       "provides": [
-        "System.Configuration.ConfigurationManager"
+        "System",
+        "System.Configuration",
+        "System.Configuration.ConfigurationManager",
+        "System.Configuration.Internal",
+        "System.Configuration.Provider",
+        "System.Diagnostics",
+        "System.Drawing.Configuration"
       ],
       "version": "10.0.8"
     },
@@ -533,7 +629,9 @@
       },
       "name": "System.Diagnostics.DiagnosticSource",
       "provides": [
-        "System.Diagnostics.DiagnosticSource"
+        "System.Diagnostics",
+        "System.Diagnostics.DiagnosticSource",
+        "System.Diagnostics.Metrics"
       ],
       "version": "9.0.0"
     },
@@ -553,7 +651,9 @@
       },
       "name": "System.Diagnostics.EventLog",
       "provides": [
-        "System.Diagnostics.EventLog"
+        "System.Diagnostics",
+        "System.Diagnostics.EventLog",
+        "System.Diagnostics.Eventing.Reader"
       ],
       "version": "10.0.8"
     },
@@ -613,7 +713,12 @@
       },
       "name": "System.Memory",
       "provides": [
-        "System.Memory"
+        "System",
+        "System.Buffers",
+        "System.Buffers.Binary",
+        "System.Buffers.Text",
+        "System.Memory",
+        "System.Runtime.InteropServices"
       ],
       "version": "4.6.0"
     },
@@ -633,7 +738,17 @@
       },
       "name": "System.Reactive",
       "provides": [
-        "System.Reactive"
+        "System",
+        "System.Reactive",
+        "System.Reactive.Concurrency",
+        "System.Reactive.Disposables",
+        "System.Reactive.Joins",
+        "System.Reactive.Linq",
+        "System.Reactive.PlatformServices",
+        "System.Reactive.Subjects",
+        "System.Reactive.Threading.Tasks",
+        "System.Reactive.Windows.Foundation",
+        "System.Runtime.CompilerServices"
       ],
       "version": "5.0.0"
     },
@@ -673,7 +788,10 @@
       },
       "name": "System.Reflection.Metadata",
       "provides": [
-        "System.Reflection.Metadata"
+        "System.Reflection",
+        "System.Reflection.Metadata",
+        "System.Reflection.Metadata.Ecma335",
+        "System.Reflection.PortableExecutable"
       ],
       "version": "9.0.0"
     },
@@ -693,6 +811,7 @@
       },
       "name": "System.Reflection.MetadataLoadContext",
       "provides": [
+        "System.Reflection",
         "System.Reflection.MetadataLoadContext"
       ],
       "version": "10.0.8"
@@ -735,6 +854,7 @@
       },
       "name": "System.Runtime.CompilerServices.Unsafe",
       "provides": [
+        "System.Runtime.CompilerServices",
         "System.Runtime.CompilerServices.Unsafe"
       ],
       "version": "6.1.0"
@@ -757,7 +877,9 @@
       },
       "name": "System.Security.Cryptography.Pkcs",
       "provides": [
-        "System.Security.Cryptography.Pkcs"
+        "System.Security.Cryptography",
+        "System.Security.Cryptography.Pkcs",
+        "System.Security.Cryptography.Xml"
       ],
       "version": "11.0.1"
     },
@@ -777,6 +899,7 @@
       },
       "name": "System.Security.Cryptography.ProtectedData",
       "provides": [
+        "System.Security.Cryptography",
         "System.Security.Cryptography.ProtectedData"
       ],
       "version": "10.0.8"

@@ -4,6 +4,7 @@ load("//core:defs.bzl", "json_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
+load("//dotnet/tests:content_root_tests.bzl", "content_root_tests")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
@@ -97,6 +98,13 @@ csharp_binary(
     name = "lock_hello",
     srcs = ["LockMain.cs"],
     deps = ["@nuget//google.protobuf"],
+)
+
+content_root_tests(
+    name = "content_root_test",
+    srcs = ["Hello.cs"],
+    binary = csharp_binary,
+    deps = [":greet"],
 )
 
 rid_tests(

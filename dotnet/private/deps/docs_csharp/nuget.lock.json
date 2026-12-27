@@ -25,7 +25,11 @@
       },
       "name": "Docfx.Common",
       "provides": [
-        "Docfx.Common"
+        "Docfx",
+        "Docfx.Common",
+        "Docfx.Common.EntityMergers",
+        "Docfx.Common.Git",
+        "Docfx.Exceptions"
       ],
       "version": "2.82.0"
     },
@@ -87,6 +91,8 @@
       },
       "name": "Docfx.Dotnet",
       "provides": [
+        "Docfx",
+        "Docfx.DataContracts.ManagedReference",
         "Docfx.Dotnet"
       ],
       "version": "2.82.0"
@@ -110,6 +116,7 @@
       },
       "name": "Docfx.Glob",
       "provides": [
+        "Docfx",
         "Docfx.Glob"
       ],
       "version": "2.82.0"
@@ -154,7 +161,12 @@
       },
       "name": "Docfx.YamlSerialization",
       "provides": [
-        "Docfx.YamlSerialization"
+        "Docfx.YamlSerialization",
+        "Docfx.YamlSerialization.NodeDeserializers",
+        "Docfx.YamlSerialization.ObjectDescriptors",
+        "Docfx.YamlSerialization.ObjectFactories",
+        "Docfx.YamlSerialization.ObjectGraphTraversalStrategies",
+        "Docfx.YamlSerialization.TypeInspectors"
       ],
       "version": "2.82.0"
     },
@@ -174,7 +186,8 @@
       },
       "name": "HtmlAgilityPack",
       "provides": [
-        "HtmlAgilityPack"
+        "HtmlAgilityPack",
+        "System"
       ],
       "version": "1.13.1"
     },
@@ -194,7 +207,18 @@
       },
       "name": "Humanizer.Core",
       "provides": [
-        "Humanizer"
+        "Humanizer",
+        "Humanizer.Bytes",
+        "Humanizer.Configuration",
+        "Humanizer.DateTimeHumanizeStrategy",
+        "Humanizer.Inflections",
+        "Humanizer.Localisation",
+        "Humanizer.Localisation.CollectionFormatters",
+        "Humanizer.Localisation.DateToOrdinalWords",
+        "Humanizer.Localisation.Formatters",
+        "Humanizer.Localisation.NumberToWords",
+        "Humanizer.Localisation.Ordinalizers",
+        "Humanizer.Localisation.TimeToClockNotation"
       ],
       "version": "2.14.1"
     },
@@ -217,7 +241,31 @@
       },
       "name": "ICSharpCode.Decompiler",
       "provides": [
-        "ICSharpCode.Decompiler"
+        "ICSharpCode.Decompiler",
+        "ICSharpCode.Decompiler.CSharp",
+        "ICSharpCode.Decompiler.CSharp.OutputVisitor",
+        "ICSharpCode.Decompiler.CSharp.ProjectDecompiler",
+        "ICSharpCode.Decompiler.CSharp.Resolver",
+        "ICSharpCode.Decompiler.CSharp.Syntax",
+        "ICSharpCode.Decompiler.CSharp.Syntax.PatternMatching",
+        "ICSharpCode.Decompiler.CSharp.Transforms",
+        "ICSharpCode.Decompiler.DebugInfo",
+        "ICSharpCode.Decompiler.DebugSteps",
+        "ICSharpCode.Decompiler.Disassembler",
+        "ICSharpCode.Decompiler.Documentation",
+        "ICSharpCode.Decompiler.FlowAnalysis",
+        "ICSharpCode.Decompiler.IL",
+        "ICSharpCode.Decompiler.IL.ControlFlow",
+        "ICSharpCode.Decompiler.IL.Patterns",
+        "ICSharpCode.Decompiler.IL.Transforms",
+        "ICSharpCode.Decompiler.Instrumentation",
+        "ICSharpCode.Decompiler.Metadata",
+        "ICSharpCode.Decompiler.Output",
+        "ICSharpCode.Decompiler.Semantics",
+        "ICSharpCode.Decompiler.Solution",
+        "ICSharpCode.Decompiler.TypeSystem",
+        "ICSharpCode.Decompiler.TypeSystem.Implementation",
+        "ICSharpCode.Decompiler.Util"
       ],
       "version": "11.2.0.10050"
     },
@@ -237,7 +285,51 @@
       },
       "name": "Markdig",
       "provides": [
-        "Markdig"
+        "Markdig",
+        "Markdig.Extensions.Abbreviations",
+        "Markdig.Extensions.Alerts",
+        "Markdig.Extensions.AutoIdentifiers",
+        "Markdig.Extensions.AutoLinks",
+        "Markdig.Extensions.Bootstrap",
+        "Markdig.Extensions.Citations",
+        "Markdig.Extensions.CustomContainers",
+        "Markdig.Extensions.DefinitionLists",
+        "Markdig.Extensions.Diagrams",
+        "Markdig.Extensions.Emoji",
+        "Markdig.Extensions.EmphasisExtras",
+        "Markdig.Extensions.Figures",
+        "Markdig.Extensions.Footers",
+        "Markdig.Extensions.Footnotes",
+        "Markdig.Extensions.GenericAttributes",
+        "Markdig.Extensions.Globalization",
+        "Markdig.Extensions.Hardlines",
+        "Markdig.Extensions.JiraLinks",
+        "Markdig.Extensions.ListExtras",
+        "Markdig.Extensions.Mathematics",
+        "Markdig.Extensions.MediaLinks",
+        "Markdig.Extensions.NonAsciiNoEscape",
+        "Markdig.Extensions.PragmaLines",
+        "Markdig.Extensions.ReferralLinks",
+        "Markdig.Extensions.RelativeFileLinks",
+        "Markdig.Extensions.SelfPipeline",
+        "Markdig.Extensions.SmartyPants",
+        "Markdig.Extensions.TableOfContents",
+        "Markdig.Extensions.Tables",
+        "Markdig.Extensions.TaskLists",
+        "Markdig.Extensions.TextRenderer",
+        "Markdig.Extensions.Yaml",
+        "Markdig.Helpers",
+        "Markdig.Parsers",
+        "Markdig.Parsers.Inlines",
+        "Markdig.Renderers",
+        "Markdig.Renderers.Html",
+        "Markdig.Renderers.Html.Inlines",
+        "Markdig.Renderers.Normalize",
+        "Markdig.Renderers.Normalize.Inlines",
+        "Markdig.Renderers.Roundtrip",
+        "Markdig.Renderers.Roundtrip.Inlines",
+        "Markdig.Syntax",
+        "Markdig.Syntax.Inlines"
       ],
       "version": "1.6.0"
     },
@@ -257,7 +349,12 @@
       },
       "name": "Microsoft.Bcl.AsyncInterfaces",
       "provides": [
-        "Microsoft.Bcl.AsyncInterfaces"
+        "Microsoft.Bcl.AsyncInterfaces",
+        "System",
+        "System.Collections.Generic",
+        "System.Runtime.CompilerServices",
+        "System.Threading.Tasks",
+        "System.Threading.Tasks.Sources"
       ],
       "version": "10.0.1"
     },
@@ -283,7 +380,28 @@
       },
       "name": "Microsoft.Build",
       "provides": [
-        "Microsoft.Build"
+        "Microsoft.Build",
+        "Microsoft.Build.BackEnd.SdkResolution",
+        "Microsoft.Build.BuildCheck.Infrastructure",
+        "Microsoft.Build.Construction",
+        "Microsoft.Build.Definition",
+        "Microsoft.Build.Evaluation",
+        "Microsoft.Build.Evaluation.Context",
+        "Microsoft.Build.Exceptions",
+        "Microsoft.Build.Execution",
+        "Microsoft.Build.Experimental",
+        "Microsoft.Build.Experimental.BuildCheck",
+        "Microsoft.Build.Experimental.BuildCheck.Infrastructure",
+        "Microsoft.Build.Experimental.FileAccess",
+        "Microsoft.Build.Experimental.ProjectCache",
+        "Microsoft.Build.FileSystem",
+        "Microsoft.Build.Globbing",
+        "Microsoft.Build.Globbing.Extensions",
+        "Microsoft.Build.Graph",
+        "Microsoft.Build.Logging",
+        "Microsoft.Build.Logging.SimpleErrorLogger",
+        "Microsoft.Build.ObjectModelRemoting",
+        "Microsoft.Build.ProjectCache"
       ],
       "version": "18.9.6"
     },
@@ -305,7 +423,12 @@
       },
       "name": "Microsoft.Build.Framework",
       "provides": [
-        "Microsoft.Build.Framework"
+        "Microsoft.Build.Execution",
+        "Microsoft.Build.Framework",
+        "Microsoft.Build.Framework.BuildException",
+        "Microsoft.Build.Framework.Profiler",
+        "Microsoft.Build.Framework.XamlTypes",
+        "Microsoft.Build.Shared"
       ],
       "version": "18.9.6"
     },
@@ -381,7 +504,9 @@
       },
       "name": "Microsoft.CodeAnalysis.CSharp",
       "provides": [
+        "Microsoft.CodeAnalysis",
         "Microsoft.CodeAnalysis.CSharp",
+        "Microsoft.CodeAnalysis.CSharp.Syntax",
         "Microsoft.CodeAnalysis.CSharp.resources"
       ],
       "version": "5.9.0"
@@ -409,6 +534,7 @@
       },
       "name": "Microsoft.CodeAnalysis.CSharp.Workspaces",
       "provides": [
+        "Microsoft.CodeAnalysis.CSharp.Formatting",
         "Microsoft.CodeAnalysis.CSharp.Workspaces",
         "Microsoft.CodeAnalysis.CSharp.Workspaces.resources"
       ],
@@ -433,6 +559,12 @@
       "name": "Microsoft.CodeAnalysis.Common",
       "provides": [
         "Microsoft.CodeAnalysis",
+        "Microsoft.CodeAnalysis.Diagnostics",
+        "Microsoft.CodeAnalysis.Diagnostics.Telemetry",
+        "Microsoft.CodeAnalysis.Emit",
+        "Microsoft.CodeAnalysis.FlowAnalysis",
+        "Microsoft.CodeAnalysis.Operations",
+        "Microsoft.CodeAnalysis.Text",
         "Microsoft.CodeAnalysis.resources"
       ],
       "version": "5.9.0"
@@ -456,7 +588,9 @@
       },
       "name": "Microsoft.CodeAnalysis.VisualBasic",
       "provides": [
+        "Microsoft.CodeAnalysis",
         "Microsoft.CodeAnalysis.VisualBasic",
+        "Microsoft.CodeAnalysis.VisualBasic.Syntax",
         "Microsoft.CodeAnalysis.VisualBasic.resources"
       ],
       "version": "5.9.0"
@@ -510,6 +644,23 @@
       },
       "name": "Microsoft.CodeAnalysis.Workspaces.Common",
       "provides": [
+        "Microsoft.CodeAnalysis",
+        "Microsoft.CodeAnalysis.Classification",
+        "Microsoft.CodeAnalysis.CodeActions",
+        "Microsoft.CodeAnalysis.CodeFixes",
+        "Microsoft.CodeAnalysis.CodeRefactorings",
+        "Microsoft.CodeAnalysis.CodeStyle",
+        "Microsoft.CodeAnalysis.Differencing",
+        "Microsoft.CodeAnalysis.Editing",
+        "Microsoft.CodeAnalysis.FindSymbols",
+        "Microsoft.CodeAnalysis.Formatting",
+        "Microsoft.CodeAnalysis.Host",
+        "Microsoft.CodeAnalysis.Host.Mef",
+        "Microsoft.CodeAnalysis.Options",
+        "Microsoft.CodeAnalysis.Recommendations",
+        "Microsoft.CodeAnalysis.Rename",
+        "Microsoft.CodeAnalysis.Simplification",
+        "Microsoft.CodeAnalysis.Tags",
         "Microsoft.CodeAnalysis.Workspaces",
         "Microsoft.CodeAnalysis.Workspaces.resources"
       ],
@@ -544,6 +695,8 @@
       "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild",
       "provides": [
         "Microsoft.CodeAnalysis.ExternalAccess.RazorCompiler",
+        "Microsoft.CodeAnalysis.Host.Mef",
+        "Microsoft.CodeAnalysis.MSBuild",
         "Microsoft.CodeAnalysis.Workspaces.MSBuild",
         "Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts",
         "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources"
@@ -588,7 +741,9 @@
       },
       "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
       "provides": [
-        "Microsoft.Extensions.DependencyInjection.Abstractions"
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.DependencyInjection.Abstractions",
+        "Microsoft.Extensions.DependencyInjection.Extensions"
       ],
       "version": "10.0.1"
     },
@@ -612,6 +767,7 @@
       },
       "name": "Microsoft.Extensions.Logging",
       "provides": [
+        "Microsoft.Extensions.DependencyInjection",
         "Microsoft.Extensions.Logging"
       ],
       "version": "10.0.1"
@@ -634,6 +790,7 @@
       },
       "name": "Microsoft.Extensions.Logging.Abstractions",
       "provides": [
+        "Microsoft.Extensions.Logging",
         "Microsoft.Extensions.Logging.Abstractions"
       ],
       "version": "10.0.1"
@@ -657,6 +814,7 @@
       },
       "name": "Microsoft.Extensions.Options",
       "provides": [
+        "Microsoft.Extensions.DependencyInjection",
         "Microsoft.Extensions.Options"
       ],
       "version": "10.0.1"
@@ -717,7 +875,11 @@
       },
       "name": "Microsoft.VisualStudio.SolutionPersistence",
       "provides": [
-        "Microsoft.VisualStudio.SolutionPersistence"
+        "Microsoft.VisualStudio.SolutionPersistence",
+        "Microsoft.VisualStudio.SolutionPersistence.Model",
+        "Microsoft.VisualStudio.SolutionPersistence.Serializer",
+        "Microsoft.VisualStudio.SolutionPersistence.Serializer.SlnV12",
+        "Microsoft.VisualStudio.SolutionPersistence.Serializer.Xml"
       ],
       "version": "1.0.52"
     },
@@ -737,7 +899,13 @@
       },
       "name": "Newtonsoft.Json",
       "provides": [
-        "Newtonsoft.Json"
+        "Newtonsoft.Json",
+        "Newtonsoft.Json.Bson",
+        "Newtonsoft.Json.Converters",
+        "Newtonsoft.Json.Linq",
+        "Newtonsoft.Json.Schema",
+        "Newtonsoft.Json.Serialization",
+        "System.Runtime.Serialization.Formatters"
       ],
       "version": "13.0.4"
     },
@@ -757,7 +925,8 @@
       },
       "name": "OneOf",
       "provides": [
-        "OneOf"
+        "OneOf",
+        "OneOf.Types"
       ],
       "version": "3.0.271"
     },
@@ -779,7 +948,8 @@
       },
       "name": "Spectre.Console",
       "provides": [
-        "Spectre.Console"
+        "Spectre.Console",
+        "Spectre.Console.Rendering"
       ],
       "version": "0.57.2"
     },
@@ -799,6 +969,7 @@
       },
       "name": "Spectre.Console.Ansi",
       "provides": [
+        "Spectre.Console",
         "Spectre.Console.Ansi"
       ],
       "version": "0.57.2"
@@ -839,7 +1010,10 @@
       },
       "name": "System.Collections.Immutable",
       "provides": [
-        "System.Collections.Immutable"
+        "System.Collections.Frozen",
+        "System.Collections.Immutable",
+        "System.Linq",
+        "System.Runtime.InteropServices"
       ],
       "version": "10.0.1"
     },
@@ -883,7 +1057,9 @@
       },
       "name": "System.Composition.AttributedModel",
       "provides": [
-        "System.Composition.AttributedModel"
+        "System.Composition",
+        "System.Composition.AttributedModel",
+        "System.Composition.Convention"
       ],
       "version": "10.0.1"
     },
@@ -927,7 +1103,8 @@
       },
       "name": "System.Composition.Hosting",
       "provides": [
-        "System.Composition.Hosting"
+        "System.Composition.Hosting",
+        "System.Composition.Hosting.Core"
       ],
       "version": "10.0.1"
     },
@@ -947,6 +1124,9 @@
       },
       "name": "System.Composition.Runtime",
       "provides": [
+        "System.Composition",
+        "System.Composition.Hosting",
+        "System.Composition.Hosting.Core",
         "System.Composition.Runtime"
       ],
       "version": "10.0.1"
@@ -971,6 +1151,8 @@
       },
       "name": "System.Composition.TypedParts",
       "provides": [
+        "System.Composition",
+        "System.Composition.Hosting",
         "System.Composition.TypedParts"
       ],
       "version": "10.0.1"
@@ -994,7 +1176,13 @@
       },
       "name": "System.Configuration.ConfigurationManager",
       "provides": [
-        "System.Configuration.ConfigurationManager"
+        "System",
+        "System.Configuration",
+        "System.Configuration.ConfigurationManager",
+        "System.Configuration.Internal",
+        "System.Configuration.Provider",
+        "System.Diagnostics",
+        "System.Drawing.Configuration"
       ],
       "version": "10.0.8"
     },
@@ -1014,7 +1202,9 @@
       },
       "name": "System.Diagnostics.EventLog",
       "provides": [
-        "System.Diagnostics.EventLog"
+        "System.Diagnostics",
+        "System.Diagnostics.EventLog",
+        "System.Diagnostics.Eventing.Reader"
       ],
       "version": "10.0.8"
     },
@@ -1054,7 +1244,12 @@
       },
       "name": "System.Memory",
       "provides": [
-        "System.Memory"
+        "System",
+        "System.Buffers",
+        "System.Buffers.Binary",
+        "System.Buffers.Text",
+        "System.Memory",
+        "System.Runtime.InteropServices"
       ],
       "version": "4.6.3"
     },
@@ -1074,6 +1269,7 @@
       },
       "name": "System.Numerics.Vectors",
       "provides": [
+        "System.Numerics",
         "System.Numerics.Vectors"
       ],
       "version": "4.6.1"
@@ -1094,7 +1290,10 @@
       },
       "name": "System.Reflection.Metadata",
       "provides": [
-        "System.Reflection.Metadata"
+        "System.Reflection",
+        "System.Reflection.Metadata",
+        "System.Reflection.Metadata.Ecma335",
+        "System.Reflection.PortableExecutable"
       ],
       "version": "10.0.1"
     },
@@ -1114,6 +1313,7 @@
       },
       "name": "System.Reflection.MetadataLoadContext",
       "provides": [
+        "System.Reflection",
         "System.Reflection.MetadataLoadContext"
       ],
       "version": "10.0.8"
@@ -1134,6 +1334,7 @@
       },
       "name": "System.Runtime.CompilerServices.Unsafe",
       "provides": [
+        "System.Runtime.CompilerServices",
         "System.Runtime.CompilerServices.Unsafe"
       ],
       "version": "6.1.2"
@@ -1154,6 +1355,7 @@
       },
       "name": "System.Security.Cryptography.ProtectedData",
       "provides": [
+        "System.Security.Cryptography",
         "System.Security.Cryptography.ProtectedData"
       ],
       "version": "10.0.8"
@@ -1174,6 +1376,7 @@
       },
       "name": "System.Text.Encoding.CodePages",
       "provides": [
+        "System.Text",
         "System.Text.Encoding.CodePages"
       ],
       "version": "8.0.0"
@@ -1214,7 +1417,10 @@
       },
       "name": "System.Threading.Tasks.Extensions",
       "provides": [
-        "System.Threading.Tasks.Extensions"
+        "System.Runtime.CompilerServices",
+        "System.Threading.Tasks",
+        "System.Threading.Tasks.Extensions",
+        "System.Threading.Tasks.Sources"
       ],
       "version": "4.6.3"
     },
@@ -1234,7 +1440,29 @@
       },
       "name": "YamlDotNet",
       "provides": [
-        "YamlDotNet"
+        "YamlDotNet",
+        "YamlDotNet.Core",
+        "YamlDotNet.Core.Events",
+        "YamlDotNet.Core.Tokens",
+        "YamlDotNet.Helpers",
+        "YamlDotNet.RepresentationModel",
+        "YamlDotNet.Serialization",
+        "YamlDotNet.Serialization.BufferedDeserialization",
+        "YamlDotNet.Serialization.BufferedDeserialization.TypeDiscriminators",
+        "YamlDotNet.Serialization.Callbacks",
+        "YamlDotNet.Serialization.Converters",
+        "YamlDotNet.Serialization.EventEmitters",
+        "YamlDotNet.Serialization.NamingConventions",
+        "YamlDotNet.Serialization.NodeDeserializers",
+        "YamlDotNet.Serialization.NodeTypeResolvers",
+        "YamlDotNet.Serialization.ObjectFactories",
+        "YamlDotNet.Serialization.ObjectGraphTraversalStrategies",
+        "YamlDotNet.Serialization.ObjectGraphVisitors",
+        "YamlDotNet.Serialization.Schemas",
+        "YamlDotNet.Serialization.TypeInspectors",
+        "YamlDotNet.Serialization.TypeResolvers",
+        "YamlDotNet.Serialization.Utilities",
+        "YamlDotNet.Serialization.ValueDeserializers"
       ],
       "version": "18.1.2"
     }

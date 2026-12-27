@@ -143,6 +143,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
 				IsSource: func(name string) bool {
+					if s.Projects.isTestModule(args.Config, args.Rel, name) {
+						return false
+					}
 					return absorbed[name] || !given[name] && isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
 				},
 				DirName:     DirTargetName,

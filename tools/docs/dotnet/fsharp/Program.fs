@@ -19,33 +19,39 @@ let Schema = "dx.dotnet-api/1"
 exception Failure of string
 
 type Context =
-    { Assembly: string
-      Dll: string
-      Xml: string
-      DepRefs: string list
-      FrameworkRefs: string list
-      Srcs: string list }
+    {
+        Assembly: string
+        Dll: string
+        Xml: string
+        DepRefs: string list
+        FrameworkRefs: string list
+        Srcs: string list
+    }
 
 type Item =
-    { DocId: string
-      Kind: string
-      Name: string
-      DisplayName: string
-      Parent: string option
-      Signature: string
-      Summary: string
-      Remarks: string
-      Params: (string * string * string) list
-      Returns: (string * string) option
-      Examples: string list
-      File: string
-      Line: int
-      Implements: string list }
+    {
+        DocId: string
+        Kind: string
+        Name: string
+        DisplayName: string
+        Parent: string option
+        Signature: string
+        Summary: string
+        Remarks: string
+        Params: (string * string * string) list
+        Returns: (string * string) option
+        Examples: string list
+        File: string
+        Line: int
+        Implements: string list
+    }
 
 let fail message = raise (Failure message)
 
 let strings (root: JsonElement) (name: string) =
-    [ for element in root.GetProperty(name).EnumerateArray() -> element.GetString() ]
+    [
+        for element in root.GetProperty(name).EnumerateArray() -> element.GetString()
+    ]
 
 let sortedNonFrameworkRefs (root: JsonElement) =
     let framework = set (strings root "framework_ref_names")
@@ -60,12 +66,14 @@ let readContext (path: string) =
     use document = JsonDocument.Parse(File.ReadAllText path)
     let root = document.RootElement
 
-    { Assembly = root.GetProperty("assembly").GetString()
-      Dll = root.GetProperty("dll").GetString()
-      Xml = root.GetProperty("xml").GetString()
-      DepRefs = sortedNonFrameworkRefs root
-      FrameworkRefs = strings root "framework_refs"
-      Srcs = strings root "srcs" }
+    {
+        Assembly = root.GetProperty("assembly").GetString()
+        Dll = root.GetProperty("dll").GetString()
+        Xml = root.GetProperty("xml").GetString()
+        DepRefs = sortedNonFrameworkRefs root
+        FrameworkRefs = strings root "framework_refs"
+        Srcs = strings root "srcs"
+    }
 
 let displayContext = FSharpDisplayContext.Empty.WithShortTypeNames true
 
@@ -94,7 +102,9 @@ let shortCref (cref: string) =
     | index -> body.Substring(index + 1)
 
 let tidy (text: string) =
-    let lines = text.Replace("\r\n", "\n").Split '\n' |> Array.map (fun line -> line.TrimEnd())
+    let lines =
+        text.Replace("\r\n", "\n").Split '\n' |> Array.map (fun line -> line.TrimEnd())
+
     let joined = String.Join("\n", lines)
     Regex.Replace(joined, "\n{3,}", "\n\n").Trim()
 
@@ -113,10 +123,14 @@ and renderNode (node: XNode) : string =
         match element.Name.LocalName with
         | "see"
         | "seealso" ->
-            if attr "cref" <> "" then "`" + shortCref (attr "cref") + "`"
-            elif attr "langword" <> "" then "`" + attr "langword" + "`"
-            elif attr "href" <> "" then attr "href"
-            else render (element.Nodes())
+            if attr "cref" <> "" then
+                "`" + shortCref (attr "cref") + "`"
+            elif attr "langword" <> "" then
+                "`" + attr "langword" + "`"
+            elif attr "href" <> "" then
+                attr "href"
+            else
+                render (element.Nodes())
         | "paramref"
         | "typeparamref" -> "`" + attr "name" + "`"
         | "c" -> "`" + element.Value + "`"
@@ -131,32 +145,40 @@ let childText (parent: XElement) (name: string) =
     | element -> tidy (render (element.Nodes()))
 
 let paramDocs (parent: XElement) =
-    [ for element in parent.Elements(XName.Get "param") do
-          match element.Attribute(XName.Get "name") with
-          | null -> ()
-          | a -> yield (a.Value, tidy (render (element.Nodes()))) ]
+    [
+        for element in parent.Elements(XName.Get "param") do
+            match element.Attribute(XName.Get "name") with
+            | null -> ()
+            | a -> yield (a.Value, tidy (render (element.Nodes())))
+    ]
 
 type Docs =
-    { Summary: string
-      Remarks: string
-      Examples: string list
-      Params: (string * string) list
-      Returns: string }
+    {
+        Summary: string
+        Remarks: string
+        Examples: string list
+        Params: (string * string) list
+        Returns: string
+    }
 
 let readDocs (comment: ApiDocComment) =
     match comment.Xml with
     | Some xml ->
-        { Summary = childText xml "summary"
-          Remarks = childText xml "remarks"
-          Examples = [ for e in xml.Elements(XName.Get "example") -> tidy (render (e.Nodes())) ]
-          Params = paramDocs xml
-          Returns = childText xml "returns" }
+        {
+            Summary = childText xml "summary"
+            Remarks = childText xml "remarks"
+            Examples = [ for e in xml.Elements(XName.Get "example") -> tidy (render (e.Nodes())) ]
+            Params = paramDocs xml
+            Returns = childText xml "returns"
+        }
     | None ->
-        { Summary = ""
-          Remarks = ""
-          Examples = []
-          Params = []
-          Returns = "" }
+        {
+            Summary = ""
+            Remarks = ""
+            Examples = []
+            Params = []
+            Returns = ""
+        }
 
 let docIdOf (sigText: string) (fallbackKind: string) (fullName: string) =
     if String.IsNullOrEmpty sigText then
@@ -196,11 +218,16 @@ let entitySignature (e: FSharpEntity) =
     if e.IsFSharpModule then
         "module " + e.DisplayName
     elif e.IsFSharpAbbreviation then
-        "type " + e.DisplayName + typars e.GenericParameters + " = " + formatType e.AbbreviatedType
+        "type "
+        + e.DisplayName
+        + typars e.GenericParameters
+        + " = "
+        + formatType e.AbbreviatedType
     else
         "type " + e.DisplayName + typars e.GenericParameters
 
-let isSynthesized (v: FSharpMemberOrFunctionOrValue) = v.IsCompilerGenerated || v.IsUnionCaseTester
+let isSynthesized (v: FSharpMemberOrFunctionOrValue) =
+    v.IsCompilerGenerated || v.IsUnionCaseTester
 
 let isPublic (v: FSharpMemberOrFunctionOrValue) = v.Accessibility.IsPublic
 
@@ -216,10 +243,15 @@ let typeMemberVisible (v: FSharpMemberOrFunctionOrValue) =
 let moduleMemberVisible (v: FSharpMemberOrFunctionOrValue) =
     isPublic v
     && not (isSynthesized v)
-    && ((not v.IsMember && not v.IsActivePattern) || v.IsExtensionMember || v.IsActivePattern)
+    && ((not v.IsMember && not v.IsActivePattern)
+        || v.IsExtensionMember
+        || v.IsActivePattern)
 
 let memberVisible (owner: FSharpEntity) (v: FSharpMemberOrFunctionOrValue) =
-    if owner.IsFSharpModule then moduleMemberVisible v else typeMemberVisible v
+    if owner.IsFSharpModule then
+        moduleMemberVisible v
+    else
+        typeMemberVisible v
 
 let fieldVisible (owner: FSharpEntity) (f: FSharpField) =
     not owner.IsFSharpUnion
@@ -233,13 +265,15 @@ let fieldVisible (owner: FSharpEntity) (f: FSharpField) =
 
 let groupText (group: IList<FSharpParameter>) =
     let parts =
-        [ for p in group ->
-              let t = formatType p.Type
-              let optional = if p.IsOptionalArg then "?" else ""
+        [
+            for p in group ->
+                let t = formatType p.Type
+                let optional = if p.IsOptionalArg then "?" else ""
 
-              match p.Name with
-              | Some n -> optional + n + ": " + t
-              | None -> t ]
+                match p.Name with
+                | Some n -> optional + n + ": " + t
+                | None -> t
+        ]
 
     match parts with
     | [ "unit" ] -> "()"
@@ -262,24 +296,46 @@ let returnsOf (v: FSharpMemberOrFunctionOrValue) (docs: Docs) =
     if t = "unit" then None else Some(t, docs.Returns)
 
 let memberKind (owner: FSharpEntity) (v: FSharpMemberOrFunctionOrValue) =
-    if v.CompiledName = ".ctor" then "constructor"
+    if v.CompiledName = ".ctor" then
+        "constructor"
     elif owner.IsFSharpModule then
-        if v.LiteralValue.IsSome then "const"
-        elif v.CurriedParameterGroups.Count > 0 || v.FullType.IsFunctionType then "function"
-        else "field"
-    elif v.IsProperty then "property"
-    elif v.IsEvent then "event"
-    elif v.CompiledName.StartsWith "op_" then "operator"
-    else "method"
+        if v.LiteralValue.IsSome then
+            "const"
+        elif v.CurriedParameterGroups.Count > 0 || v.FullType.IsFunctionType then
+            "function"
+        else
+            "field"
+    elif v.IsProperty then
+        "property"
+    elif v.IsEvent then
+        "event"
+    elif v.CompiledName.StartsWith "op_" then
+        "operator"
+    else
+        "method"
 
 let memberSignature (owner: FSharpEntity) (v: FSharpMemberOrFunctionOrValue) (kind: string) =
     let ret = formatType v.ReturnParameter.Type
     let generics = typars v.GenericParameters
-    let args = if kind = "property" && v.CurriedParameterGroups |> Seq.forall (fun g -> g.Count = 0) then "" else groupsText v
+
+    let args =
+        if
+            kind = "property"
+            && v.CurriedParameterGroups |> Seq.forall (fun g -> g.Count = 0)
+        then
+            ""
+        else
+            groupsText v
 
     match kind with
     | "constructor" -> "new" + args
-    | "function" -> "let " + v.DisplayName + generics + (if args = "" then "" else " " + args) + " : " + ret
+    | "function" ->
+        "let "
+        + v.DisplayName
+        + generics
+        + (if args = "" then "" else " " + args)
+        + " : "
+        + ret
     | "const" -> "[<Literal>] let " + v.DisplayName + " : " + ret
     | "field" -> "let " + v.DisplayName + " : " + ret
     | _ ->
@@ -289,17 +345,23 @@ let memberSignature (owner: FSharpEntity) (v: FSharpMemberOrFunctionOrValue) (ki
             else "static member "
 
         let suffix =
-            if kind = "property" && v.HasSetterMethod then " with get, set"
-            elif kind = "property" && not v.HasSetterMethod then " with get"
-            else ""
+            if kind = "property" && v.HasSetterMethod then
+                " with get, set"
+            elif kind = "property" && not v.HasSetterMethod then
+                " with get"
+            else
+                ""
 
         access + v.DisplayName + generics + args + " : " + ret + suffix
 
-let memberName (owner: FSharpEntity) (v: FSharpMemberOrFunctionOrValue) =
+let memberName (v: FSharpMemberOrFunctionOrValue) =
     if v.CompiledName = ".ctor" then "new" else v.DisplayName
 
 let fieldSignature (f: FSharpField) =
-    (if f.IsMutable then "mutable " else "") + f.Name + ": " + formatType f.FieldType
+    (if f.IsMutable then "mutable " else "")
+    + f.Name
+    + ": "
+    + formatType f.FieldType
 
 let caseSignature (c: FSharpUnionCase) =
     let named (f: FSharpField) =
@@ -315,24 +377,29 @@ let caseSignature (c: FSharpUnionCase) =
 
 let enumSignature (f: FSharpField) =
     match f.LiteralValue with
-    | Some value -> f.Name + " = " + Convert.ToString(value, Globalization.CultureInfo.InvariantCulture)
+    | Some value ->
+        f.Name
+        + " = "
+        + Convert.ToString(value, Globalization.CultureInfo.InvariantCulture)
     | None -> f.Name
 
 let namespaceItem (name: string) =
-    { DocId = "N:" + name
-      Kind = "namespace"
-      Name = name
-      DisplayName = name
-      Parent = None
-      Signature = "namespace " + name
-      Summary = ""
-      Remarks = ""
-      Params = []
-      Returns = None
-      Examples = []
-      File = ""
-      Line = 0
-      Implements = [] }
+    {
+        DocId = "N:" + name
+        Kind = "namespace"
+        Name = name
+        DisplayName = name
+        Parent = None
+        Signature = "namespace " + name
+        Summary = ""
+        Remarks = ""
+        Params = []
+        Returns = None
+        Examples = []
+        File = ""
+        Line = 0
+        Implements = []
+    }
 
 let frameworkPrefixes = [ "System."; "mscorlib"; "netstandard"; "Microsoft.Win32" ]
 
@@ -352,24 +419,32 @@ let walkModel (model: ApiDocModel) (seen: HashSet<FSharpAssembly>) =
     let addMember (owner: FSharpEntity) (parent: string) (m: ApiDocMember) =
         let docs = readDocs m.Comment
 
-        let common (docId: string) (kind: string) (name: string) (display: string) (signature: string) (range: FSharp.Compiler.Text.range) =
+        let common
+            (docId: string)
+            (kind: string)
+            (name: string, display: string)
+            (signature: string)
+            (range: FSharp.Compiler.Text.range)
+            =
             let file, line = locate range docId
 
             add
-                { DocId = docId
-                  Kind = kind
-                  Name = name
-                  DisplayName = display
-                  Parent = Some parent
-                  Signature = signature
-                  Summary = docs.Summary
-                  Remarks = docs.Remarks
-                  Params = []
-                  Returns = None
-                  Examples = docs.Examples
-                  File = file
-                  Line = line
-                  Implements = [] }
+                {
+                    DocId = docId
+                    Kind = kind
+                    Name = name
+                    DisplayName = display
+                    Parent = Some parent
+                    Signature = signature
+                    Summary = docs.Summary
+                    Remarks = docs.Remarks
+                    Params = []
+                    Returns = None
+                    Examples = docs.Examples
+                    File = file
+                    Line = line
+                    Implements = []
+                }
 
         match box m.Symbol with
         | :? FSharpMemberOrFunctionOrValue as v when not m.Exclude && memberVisible owner v ->
@@ -382,33 +457,53 @@ let walkModel (model: ApiDocModel) (seen: HashSet<FSharpAssembly>) =
                 for p in group do
                     note p.Type
 
-            let parameters = if kind = "field" || kind = "const" then [] else parametersOf v docs
-            let returns = if kind = "constructor" || kind = "field" || kind = "const" then None else returnsOf v docs
+            let parameters =
+                if kind = "field" || kind = "const" then
+                    []
+                else
+                    parametersOf v docs
+
+            let returns =
+                if kind = "constructor" || kind = "field" || kind = "const" then
+                    None
+                else
+                    returnsOf v docs
 
             add
-                { DocId = docId
-                  Kind = kind
-                  Name = memberName owner v
-                  DisplayName = memberName owner v
-                  Parent = Some parent
-                  Signature = memberSignature owner v kind
-                  Summary = docs.Summary
-                  Remarks = docs.Remarks
-                  Params = parameters
-                  Returns = returns
-                  Examples = docs.Examples
-                  File = file
-                  Line = line
-                  Implements = [] }
+                {
+                    DocId = docId
+                    Kind = kind
+                    Name = memberName v
+                    DisplayName = memberName v
+                    Parent = Some parent
+                    Signature = memberSignature owner v kind
+                    Summary = docs.Summary
+                    Remarks = docs.Remarks
+                    Params = parameters
+                    Returns = returns
+                    Examples = docs.Examples
+                    File = file
+                    Line = line
+                    Implements = []
+                }
         | :? FSharpUnionCase as c when not m.Exclude && c.Accessibility.IsPublic ->
-            common (docIdOf c.XmlDocSig "U" c.FullName) "union_case" c.Name c.Name (caseSignature c) c.DeclarationLocation
+            common
+                (docIdOf c.XmlDocSig "U" c.FullName)
+                "union_case"
+                (c.Name, c.Name)
+                (caseSignature c)
+                c.DeclarationLocation
         | :? FSharpField as f when not m.Exclude && fieldVisible owner f ->
-            let kind =
-                if owner.IsEnum then "enum_field"
-                else "field"
+            let kind = if owner.IsEnum then "enum_field" else "field"
 
             let signature = if owner.IsEnum then enumSignature f else fieldSignature f
-            common (docIdOf f.XmlDocSig "F" (owner.DisplayName + "." + f.Name)) kind f.Name f.Name signature f.DeclarationLocation
+
+            common
+                (docIdOf f.XmlDocSig "F" (owner.DisplayName + "." + f.Name))
+                kind
+                (f.Name, f.Name)
+                signature
+                f.DeclarationLocation
         | _ -> ()
 
     let rec addEntity (parent: string) (e: ApiDocEntity) =
@@ -419,29 +514,33 @@ let walkModel (model: ApiDocModel) (seen: HashSet<FSharpAssembly>) =
             let file, line = locate symbol.DeclarationLocation docId
 
             let implements =
-                [ for i in symbol.DeclaredInterfaces do
-                      if i.HasTypeDefinition then
-                          yield entityDocId i.TypeDefinition ]
+                [
+                    for i in symbol.DeclaredInterfaces do
+                        if i.HasTypeDefinition then
+                            yield entityDocId i.TypeDefinition
+                ]
 
             (match symbol.BaseType with
              | Some b -> note b
              | None -> ())
 
             add
-                { DocId = docId
-                  Kind = entityKind symbol
-                  Name = entityName symbol
-                  DisplayName = symbol.DisplayName
-                  Parent = Some parent
-                  Signature = entitySignature symbol
-                  Summary = docs.Summary
-                  Remarks = docs.Remarks
-                  Params = []
-                  Returns = None
-                  Examples = docs.Examples
-                  File = file
-                  Line = line
-                  Implements = implements }
+                {
+                    DocId = docId
+                    Kind = entityKind symbol
+                    Name = entityName symbol
+                    DisplayName = symbol.DisplayName
+                    Parent = Some parent
+                    Signature = entitySignature symbol
+                    Summary = docs.Summary
+                    Remarks = docs.Remarks
+                    Params = []
+                    Returns = None
+                    Examples = docs.Examples
+                    File = file
+                    Line = line
+                    Implements = implements
+                }
 
             let members =
                 e.UnionCases
@@ -502,8 +601,18 @@ let crossCheck (assembly: FSharpAssembly) (items: Dictionary<string, Item>) =
             directIds e expected
 
     let actual = HashSet<string>(items.Keys, StringComparer.Ordinal)
-    let missing = expected |> Seq.filter (fun id -> not (actual.Contains id)) |> Seq.sort |> List.ofSeq
-    let extra = actual |> Seq.filter (fun id -> not (expected.Contains id)) |> Seq.sort |> List.ofSeq
+
+    let missing =
+        expected
+        |> Seq.filter (fun id -> not (actual.Contains id))
+        |> Seq.sort
+        |> List.ofSeq
+
+    let extra =
+        actual
+        |> Seq.filter (fun id -> not (expected.Contains id))
+        |> Seq.sort
+        |> List.ofSeq
 
     if not missing.IsEmpty || not extra.IsEmpty then
         fail (
@@ -517,10 +626,19 @@ let checkFramework (sdk: string) (seen: HashSet<FSharpAssembly>) =
     for assembly in seen do
         let name = assembly.SimpleName
 
-        if frameworkPrefixes |> List.exists (fun p -> name.StartsWith(p, StringComparison.Ordinal)) then
+        if
+            frameworkPrefixes
+            |> List.exists (fun p -> name.StartsWith(p, StringComparison.Ordinal))
+        then
             match assembly.FileName with
             | Some file when not (Path.GetFullPath(file).StartsWith(sdk, StringComparison.Ordinal)) ->
-                fail (sprintf "the framework assembly '%s' resolved to '%s', outside the declared targeting pack in '%s'" name file sdk)
+                fail (
+                    sprintf
+                        "the framework assembly '%s' resolved to '%s', outside the declared targeting pack in '%s'"
+                        name
+                        file
+                        sdk
+                )
             | _ -> ()
 
 let render' (context: Context) (items: Item list) =
@@ -579,7 +697,10 @@ let render' (context: Context) (items: Item list) =
         writer.WriteNumber("line", item.Line)
         writer.WriteStartArray "implements"
 
-        for target in item.Implements |> List.sortWith (fun a b -> String.CompareOrdinal(a, b)) |> List.distinct do
+        for target in
+            item.Implements
+            |> List.sortWith (fun a b -> String.CompareOrdinal(a, b))
+            |> List.distinct do
             writer.WriteStringValue target
 
         writer.WriteEndArray()
@@ -596,7 +717,12 @@ let generate (context: Context) (root: string) =
 
     let dll = Path.GetFullPath context.Dll
     let xml = Path.GetFullPath context.Xml
-    let refDirs = context.DepRefs |> List.map (Path.GetFullPath >> Path.GetDirectoryName) |> List.distinct
+
+    let refDirs =
+        context.DepRefs
+        |> List.map (Path.GetFullPath >> Path.GetDirectoryName)
+        |> List.distinct
+
     let temp = Path.Combine(root, "tmp")
     Directory.CreateDirectory temp |> ignore
 
@@ -608,10 +734,14 @@ let generate (context: Context) (root: string) =
     Directory.SetCurrentDirectory root
 
     let errors = List<string>()
-    let input = { ApiDocInput.FromFile(dll, publicOnly = true) with XmlFile = Some xml }
+
+    let input =
+        { ApiDocInput.FromFile(dll, publicOnly = true) with
+            XmlFile = Some xml
+        }
 
     let model =
-        ApiDocs.GenerateModel([ input ], context.Assembly, [], libDirs = refDirs, onError = (fun message -> errors.Add message))
+        ApiDocs.GenerateModel([ input ], context.Assembly, [], libDirs = refDirs, onError = errors.Add)
 
     if errors.Count > 0 then
         fail ("FSharp.Formatting reported errors:\n" + String.Join("\n", errors))
@@ -632,7 +762,11 @@ let generate (context: Context) (root: string) =
         checkFramework sdk seen
         crossCheck symbol.Assembly items
 
-    let ordered = items.Values |> Seq.sortWith (fun a b -> String.CompareOrdinal(a.DocId, b.DocId)) |> List.ofSeq
+    let ordered =
+        items.Values
+        |> Seq.sortWith (fun a b -> String.CompareOrdinal(a.DocId, b.DocId))
+        |> List.ofSeq
+
     render' context ordered
 
 let removeDirectory (path: string) =

@@ -74,6 +74,13 @@ impl WindowsSymlinks {
     }
 }
 
+fn disk_bytes(dir: &Path) -> Result<u64, String> {
+    let held = dir.ancestors().find(|path| path.is_dir()).unwrap_or(dir);
+    dx_os_sys::fs::space(held)
+        .map(|space| space.total)
+        .map_err(|error| format!("cannot size the disk of {}: {error}", held.display()))
+}
+
 pub(crate) fn names_uploads(rc: &Path) -> bool {
     fs::read_to_string(rc).is_ok_and(|text| text.lines().any(|line| line == UPLOADS))
 }
@@ -143,7 +150,7 @@ impl Config {
             Some(limit) => limit
                 .parse()
                 .map_err(|error| format!("{SHARED_LIMIT_ENV}={limit}: {error}"))?,
-            None => shared::DEFAULT_LIMIT,
+            None => shared::default_limit(disk_bytes(shared.as_deref().unwrap_or(&root))?),
         };
         let remote = shared
             .as_deref()

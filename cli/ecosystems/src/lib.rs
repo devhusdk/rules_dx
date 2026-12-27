@@ -12,7 +12,7 @@ pub use update_set::UpdateSet;
 
 const LANGUAGES: &str = include_str!("../languages.json");
 
-const CLASS_ATTRIBUTES: &str = include_str!("../class_attributes.json");
+const HOLDING_ATTRIBUTES: &str = include_str!("../holding_attributes.json");
 
 const LOCK_FILES: &str = include_str!("../lock_files.json");
 
@@ -552,9 +552,9 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
-pub fn class_attributes() -> &'static [String] {
+pub fn holding_attributes() -> &'static [String] {
     static NAMES: OnceLock<Vec<String>> = OnceLock::new();
-    NAMES.get_or_init(|| serde_json::from_str(CLASS_ATTRIBUTES).unwrap_or_default())
+    NAMES.get_or_init(|| serde_json::from_str(HOLDING_ATTRIBUTES).unwrap_or_default())
 }
 
 #[must_use]

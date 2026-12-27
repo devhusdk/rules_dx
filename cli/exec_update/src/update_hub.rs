@@ -135,6 +135,21 @@ impl Hub {
         self.used.extend(provided);
     }
 
+    fn twins(&self, package: &str) -> Vec<String> {
+        self.own
+            .iter()
+            .flat_map(|table| table.twins(package))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    pub(super) fn may_be_for_features(&self, dep: &DeclaredDep) -> bool {
+        dep.features
+            && self
+                .locked(dep)
+                .is_some_and(|package| self.own.iter().any(|table| table.is_indirect(package)))
+    }
+
     fn package(&self, label: &Label<'_>, repo: &str, hub: Option<&str>) -> Option<String> {
         let siblings = self.siblings.iter().flat_map(|table| &table.labels);
         self.own
@@ -219,6 +234,7 @@ impl<'q> Hubs<'q> {
                         .entry(package.clone())
                         .or_insert_with(|| text.to_owned());
                 }
+                hub.used.extend(hub.twins(&package));
                 let _new = hub.used.insert(package);
             } else if is_unknown(own, &label) {
                 let _first = hub.unknown.get_or_insert_with(|| text.to_owned());
@@ -238,6 +254,9 @@ impl<'q> Hubs<'q> {
                 continue;
             };
             if let Some(package) = hub.package(&label, repo, hub_name) {
+                for twin in hub.twins(&package) {
+                    let _first = hub.named.entry(twin).or_insert_with(|| file.clone());
+                }
                 let _first = hub.named.entry(package).or_insert_with(|| file.clone());
             } else if is_unknown(own, &label) {
                 let _first = hub.unknown.get_or_insert_with(|| text.clone());
@@ -290,6 +309,8 @@ impl<'q> Hubs<'q> {
                     file: BAZELRC.to_owned(),
                     text,
                 }));
+                let scripts = dx_adopt::script_labels(workspace)?;
+                found.extend(scripts.into_iter().map(|(file, text)| Named { file, text }));
                 Ok(found)
             })
             .as_deref()
@@ -499,6 +520,7 @@ impl Inherited {
                 && let Some(found) = self.crates.get(&dep.name)
             {
                 dep.hub.clone_from(&found.package);
+                dep.features |= found.has_features;
                 dep.origin = if found.is_path {
                     Origin::Path
                 } else {

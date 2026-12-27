@@ -1,6 +1,13 @@
 import Pkg
 
-include(ARGS[1])
+function load_generator(path)
+    generator = Module(:Generator)
+    Base.invokelatest(Base.include, generator, path)
+    return generator
+end
+
+generated(generator, name, arguments...) =
+    Base.invokelatest(Base.invokelatest(getglobal, generator, name), arguments...)
 
 function outside_compat(project, manifest)
     return filter(collect(keys(project.deps))) do name
@@ -51,11 +58,17 @@ function resolve(dir, mode, packages)
     return
 end
 
-function main(dir, mode, packages)
+function main(script, dir, mode, packages)
+    generator = load_generator(script)
     resolve(dir, mode, packages)
-    found = parse_manifest_toml(joinpath(dir, "Manifest.toml"))
-    generate_bazel_lockfile(found, joinpath(dir, "Manifest.bazel.json"))
+    found = generated(generator, :parse_manifest_toml, joinpath(dir, "Manifest.toml"))
+    generated(
+        generator,
+        :generate_bazel_lockfile,
+        found,
+        joinpath(dir, "Manifest.bazel.json"),
+    )
     return
 end
 
-main(ARGS[2], ARGS[3], ARGS[4:end])
+main(ARGS[1], ARGS[2], ARGS[3], ARGS[4:end])

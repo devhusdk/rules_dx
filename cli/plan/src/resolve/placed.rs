@@ -1,7 +1,6 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::OnceCell;
 use core::iter;
-use std::sync::OnceLock;
 
 use dx_adopt::SourceTree;
 use dx_path::label::Label;
@@ -28,35 +27,8 @@ const PASSING_CLASSES: [&str; 2] = [ALIAS, FILEGROUP];
 
 const NEVER_PLACING_CLASSES: [&str; 4] = [ALIAS, "dart_config", "dx_tool_config", "genrule"];
 
-const HOLDING_ATTRIBUTES: [&str; 13] = [
-    "additional_compiler_inputs",
-    "crate_root",
-    "hdrs",
-    "html",
-    "main",
-    "moc_hdrs",
-    "pyi_srcs",
-    "refs",
-    "sig",
-    "src",
-    "srcs",
-    "textual_hdrs",
-    "values",
-];
-
-fn holding_attributes() -> &'static BTreeSet<String> {
-    static NAMES: OnceLock<BTreeSet<String>> = OnceLock::new();
-    NAMES.get_or_init(|| {
-        dx_ecosystems::class_attributes()
-            .iter()
-            .cloned()
-            .chain(HOLDING_ATTRIBUTES.map(str::to_owned))
-            .collect()
-    })
-}
-
 pub(super) fn read_attributes() -> impl Iterator<Item = &'static str> {
-    holding_attributes()
+    dx_ecosystems::holding_attributes()
         .iter()
         .map(String::as_str)
         .chain([ALIAS_ATTRIBUTE])
@@ -80,7 +52,9 @@ impl Holder<'_> {
         if self.class == ALIAS {
             attribute == ALIAS_ATTRIBUTE
         } else {
-            holding_attributes().contains(attribute)
+            dx_ecosystems::holding_attributes()
+                .iter()
+                .any(|known| known == attribute)
         }
     }
 
@@ -328,6 +302,12 @@ impl Holders {
             }
         }
         file_paths(reached).collect()
+    }
+
+    pub(super) fn note_translations<'held>(&mut self, held: impl Iterator<Item = &'held str>) {
+        let held = local(held);
+        self.checked.extend(held.iter().cloned());
+        self.placing.extend(held);
     }
 
     pub(super) fn note<'held>(

@@ -12,6 +12,7 @@ rust_library(
     name = "csharp_import_lib",
     srcs = [
         "src/evaluate.rs",
+        "src/files.rs",
         "src/lib.rs",
         "src/paket.rs",
         "src/settings.rs",

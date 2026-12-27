@@ -27,8 +27,9 @@ Your own shell and your own `git` commands are not changed. Install Git for Wind
 The path of that bash is on the command line of each shell action, so Windows hosts share remote
 cache hits for these actions only when bash has the same path on each of them.
 
-`sh_binary` and `sh_test` targets built for Windows run the same pinned bash from their runfiles,
-through the `sh_toolchain` that rules_dx registers for Windows targets.
+[`shell_binary` and `shell_test`](../../shell.md) targets built for Windows run a pinned bash from their
+runfiles. `sh_binary` and `sh_test` of `rules_shell` run the same bash, through the `sh_toolchain` that
+rules_dx registers for Windows targets.
 
 To use another bash, set `BAZEL_SH`. `dx` then does not download PortableGit and keeps your value
 and the git on your `PATH`. If the download or unpacking fails, `dx` prints a warning and leaves the

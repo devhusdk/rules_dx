@@ -10,7 +10,7 @@ dx remove --apply go:github.com/google/go-cmp
 
 The part before the first `:` is the [dependency set](dependency-sets.md): the name `MODULE.bazel` gives to one lock file and its manifests. The rest is the package. The command is the same in every language.
 
-To remove every package your code no longer uses, run [`dx update --apply --prune`](update.md#prune-and-add-missing).
+To remove every package that no target uses, run [`dx update --apply --prune`](update.md#prune-and-add-missing).
 
 ## Usage
 

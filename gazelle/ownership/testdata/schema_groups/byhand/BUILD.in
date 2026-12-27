@@ -1,0 +1,7 @@
+load("@rules_dx//core:defs.bzl", "json_library")
+
+json_library(
+    name = "mine",
+    srcs = ["mine.json"],
+    schemas = ["//schemas:local.json"],
+)

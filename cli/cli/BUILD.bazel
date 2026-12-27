@@ -405,6 +405,7 @@ rust_test(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/gomod:dx_gomod",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",

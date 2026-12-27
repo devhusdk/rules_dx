@@ -1,8 +1,9 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::{OnceCell, RefCell};
+use core::cell::OnceCell;
+use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget};
 use dx_error::{DxError, EXIT_INFRA, ErrorKind};
 use dx_exec_core::failure::Failure;
-use dx_plan::resolve::{QueryRunner, ResolveError, direct_inputs, run_label_query_file};
+use dx_plan::resolve::{QueryRunner, ResolveError, direct_inputs};
 use dx_process::SettinglessVerb;
 use std::path::Path;
 
@@ -16,7 +17,6 @@ type Inputs = BTreeMap<String, Vec<String>>;
 pub(super) struct Graph<'q> {
     inputs: OnceCell<Result<Inputs, DxError>>,
     query: &'q dyn QueryRunner,
-    seen: RefCell<BTreeMap<String, Result<Vec<String>, DxError>>>,
     startup: &'q [String],
     tool_configs: bool,
     workspace: &'q Path,
@@ -37,6 +37,13 @@ impl Links<'_> {
 
     pub(super) fn knows(&self, label: &str) -> bool {
         self.known.contains(label)
+    }
+
+    pub(super) fn packages_reached(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.reached
+            .iter()
+            .filter(|label| self.knows(label))
+            .filter_map(|label| Some((main_package(label)?, link_name(label)?, *label)))
     }
 
     pub(super) fn uses(&self, label: &str) -> bool {
@@ -62,24 +69,21 @@ impl<'q> Graph<'q> {
         workspace: &'q Path,
         query: &'q dyn QueryRunner,
         startup: &'q [String],
+        resolved: &[ResolvedTarget],
     ) -> Self {
         Self {
             inputs: OnceCell::new(),
             query,
-            seen: RefCell::default(),
             startup,
-            tool_configs: false,
+            tool_configs: resolved.iter().any(|target| {
+                target.set.unread.is_none() && target.set.ecosystem == Ecosystem::Npm
+            }),
             workspace,
         }
     }
 
     pub(super) const fn workspace(&self) -> &'q Path {
         self.workspace
-    }
-
-    pub(super) const fn with_tool_configs(mut self, wanted: bool) -> Self {
-        self.tool_configs = wanted;
-        self
     }
 
     fn inputs(&self) -> Result<&Inputs, DxError> {
@@ -133,7 +137,8 @@ impl<'q> Graph<'q> {
         Ok(self
             .inputs()?
             .iter()
-            .find(|(rule, inputs)| *rule != label && inputs.iter().any(|input| input == label))
+            .filter(|(rule, _)| !is_link(rule) && !is_store(rule))
+            .find(|(_, inputs)| inputs.iter().any(|input| input == label))
             .map(|(rule, _)| rule.as_str()))
     }
 
@@ -203,29 +208,18 @@ impl<'q> Graph<'q> {
             used,
         })
     }
-
-    pub(super) fn labels(&self, expression: &str) -> Result<Vec<String>, DxError> {
-        if let Some(known) = self.seen.borrow().get(expression) {
-            return known.clone();
-        }
-        let labels = run_label_query_file(
-            expression,
-            expression,
-            self.workspace,
-            self.query,
-            self.startup,
-        )
-        .map_err(|error| unreadable(&error));
-        let _previous = self
-            .seen
-            .borrow_mut()
-            .insert(expression.to_owned(), labels.clone());
-        labels
-    }
 }
 
 pub(super) fn package_link(dir: &str, name: &str) -> String {
-    format!("//{dir}:{LINKS}/{name}")
+    format!("//{dir}:{}", link_target(name))
+}
+
+pub(super) fn link_target(name: &str) -> String {
+    format!("{LINKS}/{name}")
+}
+
+fn link_name(label: &str) -> Option<&str> {
+    link_path(label)?.strip_prefix('/')
 }
 
 fn is_at_or_below(label: &str, top: &str) -> bool {
@@ -234,7 +228,7 @@ fn is_at_or_below(label: &str, top: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-fn main_package(label: &str) -> Option<&str> {
+pub(super) fn main_package(label: &str) -> Option<&str> {
     Some(label.strip_prefix("//")?.split_once(':')?.0)
 }
 

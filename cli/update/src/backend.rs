@@ -69,11 +69,7 @@ const RUSTC_BIN_WHAT: &str = "the hermetic rustc from the rules_dx toolchain";
 
 pub const UV_VERSION_LINE: &str = concat!("uv ", env!("DX_UV_VERSION"));
 
-const UV_BIN_WHAT: &str = concat!(
-    "the pinned uv ",
-    env!("DX_UV_VERSION"),
-    " from @rules_dx//core/quality/artifacts:uv"
-);
+const UV_BIN_WHAT: &str = concat!("the pinned uv ", env!("DX_UV_VERSION"), " of rules_dx");
 
 const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
 

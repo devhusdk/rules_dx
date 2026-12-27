@@ -24,6 +24,7 @@ type ImportSet struct {
 
 	Names     []string
 	Optional  bool
+	Projects  []string
 	Qualified []string
 }
 
@@ -423,6 +424,7 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		names := set.Names
 		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
 		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
+		spec.Implicit = slices.Concat(spec.Implicit, set.Projects)
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
 			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {

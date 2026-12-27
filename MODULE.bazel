@@ -209,7 +209,10 @@ bazel_dep(name = "llvm", version = "0.8.28")
 single_version_override(
     module_name = "llvm",
     patch_strip = 1,
-    patches = _LLVM_RUNTIMES_PATCHES + ["//patches/llvm:tools_no_rules_python.patch"],
+    patches = _LLVM_RUNTIMES_PATCHES + [
+        "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
+        "//patches/llvm:tools_no_rules_python.patch",
+    ],
     version = "0.8.28",
 )
 
@@ -710,6 +713,8 @@ single_version_override(
         "//patches/rules_kotlin:binary_coverage_runfiles.patch",
         "//patches/rules_kotlin:options_base.patch",
         "//patches/rules_kotlin:jvm_target_of_java_toolchain.patch",
+        "//patches/rules_kotlin:ksp_jars_of_plugin.patch",
+        "//patches/rules_kotlin:ksp_output_path_mapping.patch",
     ],
     version = "2.5.0",
 )
@@ -781,7 +786,7 @@ single_version_override(
 
 dotnet = use_extension("//dotnet:extensions.bzl", "dotnet")
 dotnet.toolchain(dotnet_version = "10.0.403")
-dotnet.bootstrap_toolchain(dotnet_version = "11.0.100")
+dotnet.bootstrap_toolchain(dotnet_version = "10.0.403")
 use_repo(
     dotnet,
     "dotnet.apphost_packs",
@@ -1577,6 +1582,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:nuget_transitive_refs.patch",
         "//patches/rules_dotnet:nuget_references.patch",
         "//patches/rules_dotnet:startup_hook.patch",
+        "//patches/rules_dotnet:tools_registered_sdk.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -2169,6 +2175,7 @@ dx_pins.archive(
         "//patches/rules_ruby:install_without_coverage.patch",
         "//patches/rules_ruby:cc_toolchain_when_needed.patch",
         "//patches/rules_ruby:preload.patch",
+        "//patches/rules_ruby:java_runtime_of_jruby.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",

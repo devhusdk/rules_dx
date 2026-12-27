@@ -1,7 +1,7 @@
 """One clean and one dirty target for each rule that only lists files."""
 
 load("//api_spec:defs.bzl", "api_spec_library")
-load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "xml_library", "yaml_library")
+load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_binary", "shell_library", "starlark_library", "text_library", "xml_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//php:defs.bzl", "php_library")
 load("//ruby:defs.bzl", "ruby_library")
@@ -194,6 +194,24 @@ shell_library(
     testonly = True,
     srcs = ["//tools/coverage/conformance:extensionless_dirty"],
     tags = ["manual"],
+)
+
+shell_library(
+    name = "shell_sourced",
+    srcs = ["sourced.sh"],
+)
+
+shell_library(
+    name = "shell_library_with_dep",
+    srcs = ["sources_dep.sh"],
+    deps = [":shell_sourced"],
+)
+
+shell_binary(
+    name = "shell_binary_with_dep",
+    srcs = ["sources_dep.sh"],
+    tags = ["manual"],
+    deps = [":shell_sourced"],
 )
 
 shell_library(

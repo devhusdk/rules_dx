@@ -366,7 +366,7 @@ with zipfile.ZipFile(path, "w") as z:
         let checked = ["", "uv"].map(|uv| consumer.outcome(&consumer.dx(&["update"], Some(uv))));
         let refusal = |set: &str, resolution: &str| {
             format!(
-                "dx: backend_unavailable: failed to check {set}: cannot run uv for {set}: set DX_UV_BIN to the absolute path of the pinned uv 0.13.7 from @rules_dx//core/quality/artifacts:uv; PATH is never searched{resolution}\n"
+                "dx: backend_unavailable: failed to check {set}: cannot run uv for {set}: set DX_UV_BIN to the absolute path of the pinned uv 0.13.7 of rules_dx; PATH is never searched{resolution}\n"
             )
         };
         let recovery = "dx: update_recovery: recovery: rerun `dx update pypi-frontend pypi-worker` for 2 not-updated set(s) (0 succeeded, 2 failed); retry is idempotent; nothing to roll back\n";

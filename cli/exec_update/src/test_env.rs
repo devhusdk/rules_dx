@@ -1,6 +1,6 @@
 use core::cell::RefCell;
 use dx_adopt::SourceTree;
-use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
 use dx_exec_core::common::{ActionTally, Env};
 use dx_plan::args::{Command, Invocation};
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -31,7 +31,6 @@ impl QueryRunner for NoBazel {
 }
 
 pub(crate) struct GraphRules<'input> {
-    pub hub: &'input str,
     pub rules: &'input [(&'input str, &'input [&'input str])],
 }
 
@@ -40,7 +39,8 @@ impl QueryRunner for GraphRules<'_> {
         let has = |word: &str| argv.iter().any(|arg| arg == word);
         let stdout = if has("dump_repo_mapping") {
             r#"{"dx_crates": "rules_rs++crate+dx_crates", "dx_workspace": "rules_dx++dx+dx_workspace"}"#.to_owned()
-        } else if has("--output=streamed_jsonproto") {
+        } else {
+            assert!(has("--output=streamed_jsonproto"), "{argv:?}");
             self.rules
                 .iter()
                 .map(|&(name, inputs)| {
@@ -49,8 +49,6 @@ impl QueryRunner for GraphRules<'_> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
-        } else {
-            self.hub.to_owned()
         };
         Ok(QueryResult {
             code: Some(0),
@@ -58,6 +56,27 @@ impl QueryRunner for GraphRules<'_> {
             stderr: Vec::new(),
         })
     }
+}
+
+pub(crate) const CARGO_AND_NPM: &str = r#"crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.from_cargo(name = "crates", cargo_lock = "//rs:Cargo.lock", cargo_toml = "//rs:Cargo.toml")
+use_repo(crate, "crates")
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:pnpm-lock.yaml")
+use_repo(npm, "npm")
+"#;
+
+pub(crate) fn all_sets(root: &Path) -> Vec<ResolvedTarget> {
+    dependency_sets::load(root)
+        .expect("sets")
+        .map(|found| found.sets)
+        .unwrap_or_default()
+        .iter()
+        .map(|set| ResolvedTarget {
+            set: ResolvedSet::of(set),
+            request: Selection::Full,
+        })
+        .collect()
 }
 
 pub(crate) struct ExitZero;
@@ -119,7 +138,7 @@ pub(crate) const HUBS: &[Hub] = &[
     Hub {
         ecosystem: Ecosystem::Composer,
         locks: &[
-            ("composer.lock.json", "{}"),
+            ("composer.lock.json", "{\"packages\": []}"),
             ("composer.lock", "{\"packages\": []}"),
         ],
         module: [
@@ -130,7 +149,7 @@ pub(crate) const HUBS: &[Hub] = &[
     Hub {
         ecosystem: Ecosystem::Dub,
         locks: &[
-            ("dub.lock.json", "{}"),
+            ("dub.lock.json", "{\"packages\": []}"),
             ("dub.selections.json", "{\"versions\": {}}"),
         ],
         module: [
@@ -140,7 +159,7 @@ pub(crate) const HUBS: &[Hub] = &[
     },
     Hub {
         ecosystem: Ecosystem::Fpm,
-        locks: &[("fpm.lock.json", "{}")],
+        locks: &[("fpm.lock.json", "{\"packages\": []}")],
         module: [
             r#"fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")"#,
             r#"fpm.lock(name = "deps", lock = "//app:fpm.lock.json")"#,
@@ -156,7 +175,7 @@ pub(crate) const HUBS: &[Hub] = &[
     },
     Hub {
         ecosystem: Ecosystem::Hex,
-        locks: &[("hex.lock.json", "{}"), ("mix.lock", "%{}")],
+        locks: &[("hex.lock.json", "{\"packages\": []}"), ("mix.lock", "%{}")],
         module: [
             r#"hex = use_extension("//elixir:extensions.bzl", "hex")"#,
             r#"hex.lock(name = "deps", lock = "//app:hex.lock.json")"#,
@@ -183,7 +202,7 @@ pub(crate) const HUBS: &[Hub] = &[
     },
     Hub {
         ecosystem: Ecosystem::Nuget,
-        locks: &[("nuget.lock.json", "{}")],
+        locks: &[("nuget.lock.json", "{\"packages\": []}")],
         module: [
             r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")"#,
             r#"nuget.lock(name = "deps", lock = "//app:nuget.lock.json")"#,
@@ -199,7 +218,10 @@ pub(crate) const HUBS: &[Hub] = &[
     },
     Hub {
         ecosystem: Ecosystem::Ruby,
-        locks: &[("ruby.lock.json", "{}"), ("Gemfile.lock", "")],
+        locks: &[
+            ("ruby.lock.json", "{\"packages\": []}"),
+            ("Gemfile.lock", ""),
+        ],
         module: [
             r#"ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")"#,
             r#"ruby.lock(name = "deps", lock = "//app:ruby.lock.json")"#,

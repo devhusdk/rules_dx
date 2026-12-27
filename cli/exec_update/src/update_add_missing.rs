@@ -1,11 +1,11 @@
+use super::update_graph::Graph;
 use super::update_outdated::opam_snapshot_dir;
-use super::update_unused::{self, Missing, Via};
+use super::update_unused::{self, Missing};
 use alloc::collections::BTreeMap;
 use core::slice;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, ResolvedTarget};
 use dx_error::DxError;
 use dx_exec_audit::origin_of_addition;
-use dx_plan::resolve::QueryRunner;
 use dx_update::discover::{
     Fetch, Origin, bcr, cabal, cargo, composer, cpan, go, hex, julia, maven, npm, nuget, opam,
     pub_dev, pypi, ruby, swiftpm,
@@ -120,7 +120,7 @@ pub(super) fn manifest_for<'input>(
     manifests
         .iter()
         .filter(|manifest| {
-            let dir = manifest.rsplit_once('/').map_or("", |(dir, _)| dir);
+            let dir = dx_ecosystems::set_folder(manifest);
             dir.is_empty() || file == dir || file.starts_with(&format!("{dir}/"))
         })
         .max_by_key(|manifest| manifest.len())
@@ -135,18 +135,7 @@ fn plan(
     registries: Registries<'_>,
 ) -> Result<Option<Added>, DxError> {
     let set = &target.set;
-    let near = match item.via {
-        Via::Import {
-            ref file,
-            line: _line,
-        } => file.as_str(),
-        Via::Label(ref label) => label
-            .trim_start_matches('/')
-            .split(':')
-            .next()
-            .unwrap_or_default(),
-    };
-    let manifest = manifest_for(&set.manifests, near)
+    let manifest = manifest_for(&set.manifests, &item.package)
         .ok_or_else(|| DxError::failure("the set has no manifest"))?
         .clone();
     if !texts.contains_key(&manifest) {
@@ -188,17 +177,16 @@ fn plan(
 }
 
 pub(super) fn add_missing(
-    workspace: &Path,
+    graph: &Graph<'_>,
     resolved: &[ResolvedTarget],
     fetch: &dyn Fetch,
-    query: &dyn QueryRunner,
     startup: &[String],
 ) -> Result<Vec<Added>, DxError> {
-    let items = update_unused::find_missing(workspace, resolved, query, startup)?;
+    let items = update_unused::find_missing(graph, resolved)?;
     let registries = Registries {
         fetch,
         startup,
-        workspace,
+        workspace: graph.workspace(),
     };
     declare(resolved, items, registries)
 }
@@ -267,7 +255,7 @@ fn declare(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_env::NoQuery;
+    use crate::test_env::{CARGO_AND_NPM, GraphRules, all_sets};
     use core::cell::RefCell;
     use dx_adopt::dependency_sets::{DependencySet, RepoHub, Selection};
     use dx_test_scratch::write_file;
@@ -319,103 +307,79 @@ mod tests {
     fn declares_the_latest_stable_version_of_each_missing_package() {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
-        let cargo = Ecosystem::Cargo.manifest_name();
-        let cargo_lock = Ecosystem::Cargo.lockfiles()[0].as_str();
-        let npm_manifest = Ecosystem::Npm.manifest_name();
-        let npm_lock = Ecosystem::Npm.lockfiles()[0].as_str();
-        write_file(
-            root,
-            &format!("rs/{cargo}"),
-            "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n",
-        );
-        write_file(
-            root,
-            "rs/src/lib.rs",
-            "use serde::Serialize;\nuse regex::Regex;\n",
-        );
-        write_file(
-            root,
-            &format!("rs/{cargo_lock}"),
-            "[[package]]\nname = \"regex\"\nversion = \"1.5.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
-        );
-        write_file(
-            root,
-            &format!("web/{npm_manifest}"),
-            "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
-        );
-        write_file(
-            root,
-            "web/index.js",
-            "import pad from 'left-pad';\nimport React from 'react';\n",
-        );
-        write_file(
-            root,
-            &format!("web/{npm_lock}"),
-            "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n",
-        );
-        let resolved = [
-            target(
-                "crates",
-                Ecosystem::Cargo,
-                &format!("rs/{cargo}"),
-                &format!("rs/{cargo_lock}"),
+        for (rel, text) in [
+            ("MODULE.bazel", CARGO_AND_NPM),
+            (
+                "rs/Cargo.toml",
+                "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n",
             ),
-            target(
-                "npm",
-                Ecosystem::Npm,
-                &format!("web/{npm_manifest}"),
-                &format!("web/{npm_lock}"),
+            (
+                "rs/Cargo.lock",
+                "[[package]]\nname = \"regex\"\nversion = \"1.5.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
             ),
-        ];
-        let added = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect("added");
+            (
+                "web/package.json",
+                "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
+            ),
+            (
+                "web/pnpm-lock.yaml",
+                "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n",
+            ),
+        ] {
+            write_file(root, rel, text);
+        }
+        let resolved = all_sets(root);
+        let query = GraphRules {
+            rules: &[
+                ("//rs:lib", &["@crates//regex-1.5.0", "@crates//serde"]),
+                ("//web:bin", &["//web:node_modules/left-pad"]),
+                ("//web:node_modules/left-pad", &[]),
+            ],
+        };
+        let graph = Graph::new(root, &query, &[], &resolved);
+        let added = add_missing(&graph, &resolved, &registry, &[]).expect("added");
         let names: Vec<_> = added
             .iter()
-            .map(|left_value| {
-                format!(
-                    "{} {} {}",
-                    left_value.set, left_value.name, left_value.version
-                )
-            })
+            .map(|done| format!("{} {} {}", done.set, done.name, done.version))
             .collect();
         assert_eq!(names, ["crates regex 1.5.0", "npm left-pad 1.3.0"]);
-        let cargo_owned = fs::read_to_string(root.join(format!("rs/{cargo}"))).unwrap();
-        assert!(cargo_owned.contains("regex = \"1.5.0\""), "{cargo_owned}");
-        let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
+        let cargo = fs::read_to_string(root.join("rs/Cargo.toml")).unwrap();
+        assert!(cargo.contains("regex = \"1.5.0\""), "{cargo}");
+        let npm = fs::read_to_string(root.join("web/package.json")).unwrap();
         assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
-        assert!(
-            update_unused::find_missing(root, &resolved, &NoQuery, &[])
-                .expect("hubs")
-                .is_empty(),
-            "{:?}",
-            update_unused::find_missing(root, &resolved, &NoQuery, &[]).expect("hubs")
+        assert_eq!(
+            update_unused::find_missing(&graph, &resolved).expect("hubs"),
+            []
         );
-        assert!(
-            add_missing(root, &resolved, &registry, &NoQuery, &[])
-                .expect("again")
-                .is_empty()
-        );
+        let again = add_missing(&graph, &resolved, &registry, &[]).expect("again");
+        assert!(again.is_empty());
     }
 
     #[test]
     fn a_missing_package_from_a_private_registry_is_not_looked_up() {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
-        let manifest = Ecosystem::Cargo.manifest_name();
-        let lock = Ecosystem::Cargo.lockfiles()[0].as_str();
+        write_file(root, "MODULE.bazel", CARGO_AND_NPM);
         write_file(
             root,
-            manifest,
+            "rs/Cargo.toml",
             "[package]\nname = \"x\"\n\n[dependencies]\n",
         );
-        write_file(root, "src/lib.rs", "use own_crate::Thing;\n");
         write_file(
             root,
-            lock,
+            "rs/Cargo.lock",
             "[[package]]\nname = \"own-crate\"\nversion = \"1.5.0\"\nsource = \"sparse+https://own.example.com/index/\"\n",
         );
-        let resolved = [target("crates", Ecosystem::Cargo, manifest, lock)];
+        let resolved: Vec<ResolvedTarget> = all_sets(root)
+            .into_iter()
+            .filter(|target| target.set.ecosystem == Ecosystem::Cargo)
+            .collect();
+        let query = GraphRules {
+            rules: &[("//rs:lib", &["@crates//own-crate-1.5.0"])],
+        };
+        let graph = Graph::new(root, &query, &[], &resolved);
         let fetch = |url: &str| -> Result<String, DxError> { panic!("looked up {url}") };
-        let error = add_missing(root, &resolved, &fetch, &NoQuery, &[]).expect_err("private");
+        let error = add_missing(&graph, &resolved, &fetch, &[]).expect_err("private");
         assert!(
             error
                 .message()
@@ -732,38 +696,41 @@ mod tests {
     fn a_failed_lookup_is_reported_and_the_others_are_still_written() {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
-        let npm_manifest = Ecosystem::Npm.manifest_name();
-        let npm_lock = Ecosystem::Npm.lockfiles()[0].as_str();
+        write_file(root, "MODULE.bazel", CARGO_AND_NPM);
         write_file(
             root,
-            &format!("web/{npm_manifest}"),
+            "web/package.json",
             "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
         );
         write_file(
             root,
-            "web/index.js",
-            "import pad from 'left-pad';\nimport z from 'zzz';\n",
-        );
-        write_file(
-            root,
-            &format!("web/{npm_lock}"),
+            "web/pnpm-lock.yaml",
             "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  zzz@1.0.0:\n    resolution: {integrity: sha512-y}\n",
         );
-        let resolved = [target(
-            "npm",
-            Ecosystem::Npm,
-            &format!("web/{npm_manifest}"),
-            &format!("web/{npm_lock}"),
-        )];
-        let error = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect_err("zzz fails");
+        let resolved: Vec<ResolvedTarget> = all_sets(root)
+            .into_iter()
+            .filter(|target| target.set.ecosystem == Ecosystem::Npm)
+            .collect();
+        let query = GraphRules {
+            rules: &[
+                (
+                    "//web:bin",
+                    &["//web:node_modules/left-pad", "//web:node_modules/zzz"],
+                ),
+                ("//web:node_modules/left-pad", &[]),
+                ("//web:node_modules/zzz", &[]),
+            ],
+        };
+        let graph = Graph::new(root, &query, &[], &resolved);
+        let error = add_missing(&graph, &resolved, &registry, &[]).expect_err("zzz fails");
         assert!(error.message().contains("npm:zzz"), "{error}");
         assert!(
             error
                 .message()
-                .contains(&format!("; added npm:left-pad 1.3.0 to web/{npm_manifest}")),
+                .contains("; added npm:left-pad 1.3.0 to web/package.json"),
             "{error}"
         );
-        let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
+        let npm = fs::read_to_string(root.join("web/package.json")).unwrap();
         assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
     }
 }

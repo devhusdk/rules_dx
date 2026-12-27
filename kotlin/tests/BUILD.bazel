@@ -1,3 +1,5 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal", "label_string")
@@ -143,6 +145,32 @@ kotlin_skip_notes_tests(
     size = "small",
 )
 
+PLAIN_KOTLIN_TARGETS = [
+    "//kotlin/tests/fixtures/hello:hello",
+    "//kotlin/tests/fixtures/hello:hello_lib",
+    "//kotlin/tests/fixtures/hello:hello_test",
+]
+
+genquery(
+    name = "plain_kotlin_ksp_deps",
+    testonly = True,
+    expression = "filter('symbol-processing|ksp', deps(set(%s)))" % " ".join(PLAIN_KOTLIN_TARGETS),
+    scope = PLAIN_KOTLIN_TARGETS,
+)
+
+write_file(
+    name = "no_ksp_deps",
+    out = "no_ksp_deps.txt",
+    content = [],
+)
+
+diff_test(
+    name = "plain_kotlin_downloads_no_ksp_test",
+    size = "small",
+    file1 = ":plain_kotlin_ksp_deps",
+    file2 = ":no_ksp_deps",
+)
+
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -160,6 +188,7 @@ test_suite(
         "//kotlin/tests/fixtures/fuzz:parse_fuzz_run_test",
         "//kotlin/tests/fixtures/junit:hello_jupiter_coverage_test",
         "//kotlin/tests/fixtures/junit:hello_jupiter_test",
+        "//kotlin/tests/fixtures/ksp:greeting_test",
         "//kotlin/tests/fixtures/nosrcs:AllTests",
         "//kotlin/tests/fixtures/nosrcs:all_tests_sources_test",
         "//kotlin/tests/fixtures/nosrcs:api_sources_test",

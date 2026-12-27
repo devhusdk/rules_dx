@@ -211,8 +211,7 @@ BUILD files before it runs anything, and says why.
 | `@dx_qt//:test` | `qtbase` | QtTest headers and library |
 | `@dx_qt//:test_private_headers` | `qtbase` | Private QtCore and QtTest headers that `count_tests` compiles against |
 | `@dx_qt//:count_tests` | `qtbase` | Fails a QtTest program without a test function; `qt_cc_test` links it |
-| `@dx_qt//:quick_test_private_headers` | `qtdeclarative` | Private QtQuickTest headers that `count_quick_tests` compiles against |
-| `@dx_qt//:count_quick_tests` | `qtdeclarative` | Fails a QtQuickTest program without a test function; `qt_cc_test` links it |
+| `@dx_qt//:quick_test_private_headers` | `qtdeclarative` | Private QtQuickTest headers that `quick_test` compiles its test counter against |
 | `@dx_qt//:fonts` | `qtbase` | `fonts.conf` and the DejaVu Sans fonts |
 | `@dx_qt//:platforms` | `qtbase` | `minimal` and `offscreen` platform plugins |
 | `@dx_qt//:display_cocoa` | `qtbase` | `cocoa` platform plugin, macOS only |
@@ -227,7 +226,7 @@ BUILD files before it runs anything, and says why.
 | `@dx_qt//:uic` | `qtbase` | `uic` launcher |
 | `@dx_qt//:qml` | `qtdeclarative` | QtQml headers and library |
 | `@dx_qt//:quick` | `qtdeclarative` | QtQuick headers and library |
-| `@dx_qt//:quick_test` | `qtdeclarative` | QtQuickTest headers and library |
+| `@dx_qt//:quick_test` | `qtdeclarative` | QtQuickTest headers and library. Fails a program whose Qt Quick Test run has no test function |
 | `@dx_qt//:qml_imports` | `qtdeclarative` | QML import tree |
 | `@dx_qt//:qml_meta` | `qtdeclarative` | QtQmlMeta headers and library, which the QtQml import plugin loads |
 | `@dx_qt//:qtqml_qmldir` | `qtdeclarative` | `qml/QtQml/qmldir`, two levels below the import root |
@@ -293,10 +292,18 @@ The last argument is the test directory, relative to the workspace root.
 
 A `qt_cc_test` with `test` or `quick_test` in `modules` fails when it has no
 test function. `initTestCase` and `cleanupTestCase` do not count. Tests that
-are skipped do count.
+are skipped do count. A program that gets Qt Quick Test through a dependency
+fails in the same way.
 
 `dx lint` and `dx format` see only the hand-written C, C++ and QML files.
 Generated `moc`, `uic`, `rcc` and registration sources are never checked.
+
+### API docs
+
+`dx docs` documents the `hdrs` and `moc_hdrs` of each `qt_cc_library` and
+`qt_qml_module`, with the properties, signals and slots of each class. A
+`qt_rust_library` gets the docs of its Rust crate. To build the docs of one
+library, run `bazel build //path:lib.docs`.
 
 ### Rust
 
@@ -404,6 +411,10 @@ they build for the Qt platform of the host, with MSVC on Windows. Other
 Qt targets on Windows need `--//cc:compiler=msvc`. Without it, they are
 incompatible and skipped. Other platforms fail analysis and list the
 supported cells.
+
+On a host build, `dx check`, `dx format`, `dx lint` and `dx typecheck` check
+every Qt target for the Qt platform of the host. You need no `--platforms`,
+also for a library.
 
 A real display and GPU rendering are not supported. Fetching needs a
 Linux x86_64 or Linux arm64 host.

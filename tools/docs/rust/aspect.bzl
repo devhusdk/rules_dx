@@ -13,15 +13,25 @@ RUST_DOCS_ATTRS = DOCS_ATTRS
 _RUST_DOCS_TOOLCHAIN = str(Label("@rules_rust//rust:toolchain_type"))
 _CC_DOCS_TOOLCHAIN = "@bazel_tools//tools/cpp:toolchain_type"
 
-def _rust_docs_shard(target, ctx):
-    if _rust_common.crate_info not in target or DocsShardInfo in target:
+_DOCUMENTED_CRATE_TYPES = ("cdylib", "lib", "rlib", "staticlib")
+
+def _library_crate(target):
+    """Returns the crate of a library, which a shared or static library carries only as a test crate, or None."""
+    if _rust_common.crate_info in target:
+        crate = target[_rust_common.crate_info]
+    elif _rust_common.test_crate_info in target:
+        crate = target[_rust_common.test_crate_info].crate
+    else:
         return None
-    crate = target[_rust_common.crate_info]
-    if crate.type not in ("rlib", "lib") or crate.is_test:
+    return crate if crate.type in _DOCUMENTED_CRATE_TYPES and not crate.is_test else None
+
+def _rust_docs_shard(target, ctx):
+    crate = _library_crate(target)
+    if not crate or DocsShardInfo in target:
         return None
     if not all([ctx.toolchains[t] for t in [_RUST_DOCS_TOOLCHAIN, _CC_DOCS_TOOLCHAIN]]):
         return None
-    return rust_shard_action(ctx, target, docs_option(ctx, "package", ""), "_dx_docs/" + ctx.label.name, helper_target(ctx.attr._extract).files_to_run)
+    return rust_shard_action(ctx, target, crate, docs_option(ctx, "package", ""), "_dx_docs/" + ctx.label.name, helper_target(ctx.attr._extract).files_to_run)
 
 def _real_rust_docs_aspect_impl(target, ctx):
     shard = _rust_docs_shard(target, ctx)

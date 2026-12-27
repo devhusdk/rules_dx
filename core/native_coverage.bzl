@@ -13,12 +13,26 @@ def dx_native_coverage_toolchains():
     """Returns the toolchains native coverage needs to find llvm tools in the cc toolchain, none in a workspace without C or C++."""
     return OPTIONAL_CC_TOOLCHAINS
 
+DxCoverageCcInfo = provider(
+    doc = "The C++ toolchain that a test reads under coverage only.",
+    fields = {"cc": "CcToolchainInfo of the target platform, or None without one."},
+)
+
 def dx_optional_cc_toolchain(ctx):
-    """Returns the resolved cc toolchain, or None when the rule found or asks for none."""
+    """Returns the resolved cc toolchain, or None when the rule found or asks for none. A rule asks for it with dx_native_coverage_toolchains(), or under coverage only with a cc_toolchain attribute that names a dx_coverage_cc_toolchain."""
+    forwarded = getattr(ctx.attr, "cc_toolchain", None)
+    if forwarded != None:
+        return forwarded[DxCoverageCcInfo].cc
     info = ctx.toolchains[_CC_TOOLCHAIN_TYPE] if _CC_TOOLCHAIN_TYPE in ctx.toolchains else None
     if info == None:
         return None
     return info.cc
+
+dx_coverage_cc_toolchain = rule(
+    implementation = lambda ctx: [DxCoverageCcInfo(cc = dx_optional_cc_toolchain(ctx))],
+    doc = "Resolves the C++ toolchain for a coverage_tool, so that a rule which needs it under coverage only does not fetch it in another build.",
+    toolchains = OPTIONAL_CC_TOOLCHAINS,
+)
 
 def dx_toolchain_tools(cc_toolchain, basenames):
     """Returns a dict from each of basenames to the first cc toolchain file of that name (with optional .exe), walking the toolchain files once."""

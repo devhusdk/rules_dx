@@ -194,12 +194,19 @@ impl OutputEvents {
         }
         outputs.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
         no_work.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
+        let owners: BTreeSet<&String> = config.foreign.owners.values().collect();
+        let is_checked_owner = |label: Option<&str>| {
+            label
+                .and_then(target_key)
+                .is_some_and(|key| owners.contains(&key))
+        };
         Ok(OutputAccount {
             ended: self.ended,
             gaps: self
                 .gaps
                 .iter()
                 .filter(|gap| !config.is_foreign(gap.label.as_deref(), gap.aspect.as_deref()))
+                .filter(|gap| !(gap.is_skipped() && is_checked_owner(gap.label.as_deref())))
                 .map(|gap| EventGap {
                     label: gap
                         .label

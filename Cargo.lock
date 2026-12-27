@@ -2106,6 +2106,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_manifest"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "toml_edit",
+]
+
+[[package]]
 name = "dx_merge"
 version = "0.0.0"
 dependencies = [

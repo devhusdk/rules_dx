@@ -191,6 +191,7 @@ rust_test(
         "src/lock_hubs/tags.rs",
         "src/lock_hubs/tests/cargo_hubs.rs",
         "src/lock_hubs/tests/excludes.rs",
+        "src/lock_hubs/tests/go_folders.rs",
         "src/lock_hubs/tests/go_pub_maven_hubs.rs",
         "src/lock_hubs/tests/js_and_python_hubs.rs",
         "src/lock_hubs/tests/lock_tag_hubs.rs",

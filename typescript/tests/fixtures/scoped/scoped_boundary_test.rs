@@ -72,7 +72,7 @@ mod tests {
     }
 
     #[test]
-    fn unset_options_come_from_the_inherited_config() {
+    fn only_output_options_differ_from_the_inherited_config() {
         let dir_guard = dx_test_scratch::tempdir("scoped-options");
         let dir = dir_guard.path();
         stage(dir);
@@ -85,6 +85,10 @@ mod tests {
         .expect("tsc must execute");
         assert!(run.status.success(), "{}", run.combined());
         let config: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
-        assert_eq!(config["compilerOptions"]["sourceMap"], true, "{config}");
+        assert_eq!(
+            config["compilerOptions"]["noImplicitReturns"], true,
+            "{config}"
+        );
+        assert_eq!(config["compilerOptions"]["sourceMap"], false, "{config}");
     }
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
@@ -249,13 +250,13 @@ func TestGenerateEntryCollision(t *testing.T) {
 	}
 }
 
-func regenerate(t *testing.T, files map[string]string, build string) *rule.File {
+func regenerate(t *testing.T, files map[string]string, written string) *rule.File {
 	t.Helper()
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.json", "{}\n")
 	dir := filepath.Join(root, "pkg", "demo")
 	regular := treetest.Write(t, dir, files)
-	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(written))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1078,6 +1079,52 @@ func TestGenerateSkipsQtTranslations(t *testing.T) {
 	fixture.WantErrors(t, l.Errors(), "read de.ts: ")
 	if len(result.Gen) != 0 {
 		t.Errorf("generated %v from an unreadable file", result.Gen)
+	}
+}
+
+func TestGenerateWritesWhatTheConfigNeeds(t *testing.T) {
+	const (
+		isolated = `{"compilerOptions": {"isolatedDeclarations": true}}`
+		shared   = `{"extends": "./base.json"}`
+		bundler  = `{"extends": "astro/tsconfigs/strict", "compilerOptions": {"jsx": "preserve"}}`
+	)
+	for _, tc := range []struct {
+		name, src, config, build, checked, jsx string
+	}{
+		{"nothing set", "lib.ts", `{}`, "", "False", ""},
+		{"isolated", "lib.ts", isolated, "", "", ""},
+		{"isolated through extends", "lib.ts", shared, "", "", ""},
+		{"turned off again", "lib.ts", `{"extends": "./base.json", "compilerOptions": {"isolatedDeclarations": false}}`, "", "False", ""},
+		{"a package and jsx", "view.tsx", bundler, "", "False", "True"},
+		{"jsx without tsx", "lib.ts", bundler, "", "False", ""},
+		{"other jsx", "view.tsx", `{"compilerOptions": {"jsx": "react-jsx"}}`, "", "False", ""},
+		{"existing target", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"])`, "False", ""},
+		{"value by hand", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], isolated_typecheck = True)`, "True", ""},
+		{"own config", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], tsconfig = "other.json")`, "", ""},
+		{"own extends", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], extends = "//cfg:base")`, "", ""},
+		{"program", "main.ts", `{}`, "", "False", ""},
+		{"test", "lib_test.ts", `{}`, "", "False", ""},
+	} {
+		file := regenerate(t, map[string]string{tc.src: "import \"node:test\";\n", "tsconfig.json": tc.config, "base.json": isolated}, tc.build+"\n")
+		found := false
+		for _, r := range file.Rules {
+			if r.Kind() == configKind {
+				continue
+			}
+			found = true
+			for attr, want := range map[string]string{"isolated_typecheck": tc.checked, "preserve_jsx": tc.jsx} {
+				got := ""
+				if value := r.Attr(attr); value != nil {
+					got = build.FormatString(value)
+				}
+				if got != want {
+					t.Errorf("%s: %s %s = %q, want %q", tc.name, r.Name(), attr, got, want)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no target", tc.name)
+		}
 	}
 }
 

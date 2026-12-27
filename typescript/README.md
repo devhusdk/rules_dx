@@ -79,8 +79,17 @@ typescript_library(
 
 `isolated_typecheck` is on by default, which needs `isolatedDeclarations` in
 the `tsconfig.json` or in one it extends. Set `isolated_typecheck = False` to
-do without it. Every rule that compiles also writes `.d.ts` files, unless
-you set `declaration = False`.
+do without it; `dx generate` does so when the config does not set
+`isolatedDeclarations`. On Windows, a target with `False` can fail with
+`TS5033` when it imports a file of another target. Every rule that compiles also writes `.d.ts` files, unless you set `declaration = False`.
+
+The attributes of the target decide what it writes, not the `tsconfig.json`.
+So a config made for a bundler, such as the one of Astro or Vite, works
+unchanged: `noEmit`, `allowJs`, `composite`, `sourceMap`, `outDir` and similar
+options in it have no effect. Set `source_map = True`, `allow_js = True` and so
+on for the target instead. An import such as `./greet.ts` becomes `./greet.js`
+in the output. When the config sets `"jsx": "preserve"`, a library with `.tsx`
+files needs `preserve_jsx = True`, and then writes `.jsx` files.
 
 A `typescript_library` can list a `javascript_library` in `deps`, and the other
 way round. When `strict` is on, `tsc` reports `TS7016` for the import of a

@@ -4,7 +4,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//javascript:defs.bzl", "javascript_test")
-load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_library_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_project_defaults", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
+load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_library_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_output_options", "typescript_project_defaults", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
 load("//typescript/private:kwargs.bzl", "typescript_inner_kwargs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
@@ -701,7 +701,7 @@ dx_wrapper_contract_tests(
             "a tsconfig file becomes the inherited config",
             dx_scoped_tsconfig_kwargs({"tsconfig": "tsconfig.json"}),
             {
-                "tsconfig": {},
+                "tsconfig": {"compilerOptions": typescript_output_options({}, None, {})},
                 "extends": "tsconfig.json",
                 "isolated_typecheck": True,
             },
@@ -713,10 +713,114 @@ dx_wrapper_contract_tests(
                 "extends": "base.json",
             }),
             {
-                "tsconfig": {"compilerOptions": {"strict": True}},
+                "tsconfig": {"compilerOptions": typescript_output_options({}, None, {}) | {"strict": True}},
                 "extends": "base.json",
                 "isolated_typecheck": True,
             },
+        ),
+        expect_equal(
+            "a dictionary tsconfig without extends stays as it is",
+            dx_scoped_tsconfig_kwargs({"tsconfig": {"compilerOptions": {"strict": True}}})["tsconfig"],
+            {"compilerOptions": {"strict": True}},
+        ),
+        expect_equal(
+            "attributes and own options decide the output, not the inherited config",
+            [
+                [options.get(name, "inherited") for name in [
+                    "noEmit",
+                    "allowJs",
+                    "checkJs",
+                    "composite",
+                    "incremental",
+                    "sourceMap",
+                    "outDir",
+                    "jsx",
+                    "rewriteRelativeImportExtensions",
+                ]]
+                for options in [
+                    typescript_output_options(
+                        {},
+                        ["a.ts"],
+                        {},
+                    ),
+                    typescript_output_options(
+                        {},
+                        [
+                            "a.ts",
+                            "b.tsx",
+                        ],
+                        {},
+                    ),
+                    typescript_output_options(
+                        {
+                            "allow_js": True,
+                            "composite": True,
+                            "out_dir": "out",
+                            "preserve_jsx": True,
+                            "source_map": True,
+                            "transpiler": "swc",
+                        },
+                        ["a.ts"],
+                        {},
+                    ),
+                    typescript_output_options(
+                        {},
+                        ["a.ts"],
+                        {
+                            "allowJs": True,
+                            "composite": True,
+                            "jsx": "react",
+                            "outDir": "out",
+                        },
+                    ),
+                ]
+            ],
+            [
+                [
+                    False,
+                    False,
+                    False,
+                    False,
+                    False,
+                    False,
+                    None,
+                    "react-jsx",
+                    True,
+                ],
+                [
+                    False,
+                    False,
+                    False,
+                    False,
+                    False,
+                    False,
+                    None,
+                    "inherited",
+                    True,
+                ],
+                [
+                    False,
+                    "inherited",
+                    "inherited",
+                    "inherited",
+                    "inherited",
+                    "inherited",
+                    "inherited",
+                    "inherited",
+                    "inherited",
+                ],
+                [
+                    False,
+                    True,
+                    "inherited",
+                    True,
+                    "inherited",
+                    False,
+                    "out",
+                    "react",
+                    True,
+                ],
+            ],
         ),
         expect_equal(
             "explicit typecheck is preserved",
@@ -763,7 +867,7 @@ dx_wrapper_contract_tests(
                         "declaration": True,
                         "extends": "//cfg:base",
                         "isolated_typecheck": True,
-                        "tsconfig": {},
+                        "tsconfig": {"compilerOptions": typescript_output_options({}, None, {})},
                     },
                 ),
             ],

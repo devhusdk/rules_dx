@@ -19,6 +19,7 @@ svelte_library(
 typescript_library(
     name = "page_server",
     srcs = ["+page.server.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 

@@ -245,6 +245,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
+	modes, modesErr := common.NearestTSModes(args.Config, args.Rel)
+	if modesErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, modesErr)
+		return language.GenerateResult{}
+	}
 	imported := importedEntries(args.Rel, plans)
 	keepsLibrary := make(map[string]bool)
 	runs, yielded, dropped := make(map[string]bool), make(map[string]bool), make(map[string]bool)
@@ -341,7 +346,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			if r == nil {
 				continue
 			}
-			setTSConfig(args.File, r, tsconfig)
+			setTSConfig(args, r, tsconfig, modes)
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
 			continue
@@ -360,7 +365,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				dropCompileSettings(args.File, bin)
 			} else {
 				bin.SetAttr("srcs", []string{p.Src})
-				setTSConfig(args.File, bin, tsconfig)
+				setTSConfig(args, bin, tsconfig, modes)
 			}
 			result.Gen = append(result.Gen, bin)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
@@ -379,7 +384,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			r.SetAttr("srcs", []string{p.Src})
 			common.CarryAttr(args.File, r, "declaration_srcs")
 		}
-		setTSConfig(args.File, r, tsconfig)
+		setTSConfig(args, r, tsconfig, modes)
 		if runs[p.Src] {
 			common.MarkProgramLibrary(r)
 		}
@@ -419,14 +424,29 @@ func dropCompileSettings(file *rule.File, bin *rule.Rule) {
 	if existing := common.ExistingRule(file, bin.Kind(), bin.Name()); existing != nil {
 		existing.DelAttr("tsconfig")
 		existing.DelAttr("declaration")
+		existing.DelAttr("isolated_typecheck")
 	}
 }
 
-func setTSConfig(file *rule.File, r *rule.Rule, tsconfig string) {
-	existing := common.ExistingRule(file, r.Kind(), r.Name())
+func setTSConfig(args language.GenerateArgs, r *rule.Rule, tsconfig string, modes common.TSModes) {
+	existing := common.ExistingRule(args.File, r.Kind(), r.Name())
 	if tsconfig != "" && tsconfig != common.RootTSConfig && (existing == nil || !extendsOnly(existing)) {
 		r.SetAttr("tsconfig", tsconfig)
 	}
+	if tsconfig == "" || existing != nil && hasOwnConfig(args, existing, tsconfig) {
+		return
+	}
+	if !modes.IsolatedDeclarations && (existing == nil || existing.Attr("isolated_typecheck") == nil) {
+		r.SetAttr("isolated_typecheck", false)
+	}
+	if modes.PreserveJSX && r.Kind() == libraryKind && slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return strings.HasSuffix(src, ".tsx") }) && (existing == nil || existing.Attr("preserve_jsx") == nil) {
+		r.SetAttr("preserve_jsx", true)
+	}
+}
+
+func hasOwnConfig(args language.GenerateArgs, r *rule.Rule, tsconfig string) bool {
+	written := r.Attr("tsconfig")
+	return r.Attr("extends") != nil || written != nil && !usesGoneConfig(args, r) && !sameConfig(args, r.AttrString("tsconfig"), tsconfig)
 }
 
 func extendsOnly(r *rule.Rule) bool {
@@ -532,8 +552,8 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, left
 				continue
 			}
 			r.DelAttr("tsconfig")
-			if common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) == nil {
-				setTSConfig(args.File, r, tsconfig)
+			if tsconfig != common.RootTSConfig && !extendsOnly(r) && common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) == nil {
+				r.SetAttr("tsconfig", tsconfig)
 			}
 		}
 	}

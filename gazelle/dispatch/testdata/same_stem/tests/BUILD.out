@@ -12,6 +12,7 @@ javascript_test(
 typescript_test(
     name = "sum_test",
     srcs = ["sum.test.mts"],
+    isolated_typecheck = False,
     main = "sum.test.mjs",
     runner = "node",
 )

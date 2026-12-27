@@ -22,6 +22,7 @@ javascript_library(
 typescript_library(
     name = "d",
     srcs = ["d.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 

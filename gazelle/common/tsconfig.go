@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,6 +74,30 @@ type tsRawOptions struct {
 	paths    map[string][]string
 	pathsDir string
 	missing  []string
+	modes    tsModes
+}
+
+type tsModes struct {
+	isolatedDeclarations *bool
+	jsx                  *string
+}
+
+type TSModes struct {
+	IsolatedDeclarations bool
+	PreserveJSX          bool
+}
+
+func NearestTSModes(c *config.Config, rel string) (TSModes, error) {
+	dir, ok := NearestDir(c, rel, tsConfigName)
+	if !ok {
+		return TSModes{}, nil
+	}
+	raw, err := loadTSConfig(c, filepath.Join(c.RepoRoot, filepath.FromSlash(dir), tsConfigName), map[string]bool{})
+	if err != nil {
+		return TSModes{}, fmt.Errorf("tsconfig: //%s: %w", path.Join(dir, tsConfigName), err)
+	}
+	isolated, jsx := raw.modes.isolatedDeclarations, raw.modes.jsx
+	return TSModes{IsolatedDeclarations: isolated != nil && *isolated, PreserveJSX: jsx != nil && strings.EqualFold(*jsx, "preserve")}, nil
 }
 
 func (o *tsRawOptions) merge(from tsRawOptions) {
@@ -83,6 +108,8 @@ func (o *tsRawOptions) merge(from tsRawOptions) {
 		o.hasPaths, o.paths, o.pathsDir, o.missing = true, from.paths, from.pathsDir, nil
 	}
 	o.missing = append(o.missing, from.missing...)
+	o.modes.isolatedDeclarations = cmp.Or(from.modes.isolatedDeclarations, o.modes.isolatedDeclarations)
+	o.modes.jsx = cmp.Or(from.modes.jsx, o.modes.jsx)
 }
 
 func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
@@ -109,6 +136,7 @@ type tsConfigFile struct {
 	extends []string
 	baseURL *string
 	paths   map[string][]string
+	modes   tsModes
 }
 
 func readTSConfig(c *config.Config, file string) (tsConfigFile, error) {
@@ -131,14 +159,17 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 	var doc struct {
 		Extends         json.RawMessage `json:"extends"`
 		CompilerOptions struct {
-			BaseURL *string             `json:"baseUrl"`
-			Paths   map[string][]string `json:"paths"`
+			BaseURL              *string             `json:"baseUrl"`
+			Paths                map[string][]string `json:"paths"`
+			IsolatedDeclarations *bool               `json:"isolatedDeclarations"`
+			JSX                  *string             `json:"jsx"`
 		} `json:"compilerOptions"`
 	}
 	if unmarshalErr := UnmarshalJSONC(data, &doc); unmarshalErr != nil {
 		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), unmarshalErr)
 	}
-	out := tsConfigFile{baseURL: doc.CompilerOptions.BaseURL, paths: doc.CompilerOptions.Paths}
+	options := doc.CompilerOptions
+	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX}}
 	if len(doc.Extends) > 0 && string(doc.Extends) != "null" {
 		var one string
 		if unmarshalErr := json.Unmarshal(doc.Extends, &one); unmarshalErr == nil {
@@ -183,7 +214,7 @@ func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOp
 		}
 		out.merge(opts)
 	}
-	var own tsRawOptions
+	own := tsRawOptions{modes: doc.modes}
 	if doc.baseURL != nil {
 		own.hasBase, own.base, own.baseDir = true, *doc.baseURL, dir
 	}

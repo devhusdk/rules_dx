@@ -146,8 +146,8 @@ haskell_test(
     srcs = ["test/ExternalHeaderTest.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
-        "@cc_parse_headers_external//:prefixed_answer_header",
         "//haskell/lib:base",
+        "@cc_parse_headers_external//:prefixed_answer_header",
     ],
 )
 

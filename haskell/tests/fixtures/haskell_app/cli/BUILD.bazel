@@ -33,8 +33,8 @@ haskell_library(
         "//conditions:default": [],
     }),
     deps = [
-        "//haskell/tests/fixtures/haskell_app/stock",
         "//haskell/lib:base",
+        "//haskell/tests/fixtures/haskell_app/stock",
     ],
 )
 

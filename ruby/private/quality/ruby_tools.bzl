@@ -25,7 +25,7 @@ TOOLS = [
                 capability = "lint",
                 classes = ["ruby"],
                 family = "ruby",
-                fix = "check_only",
+                fix = "supported",
             ),
         ],
         unsafe_fixes = True,

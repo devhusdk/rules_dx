@@ -6,7 +6,7 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 visibility(["//cc/tests/fixtures/checks"])
 
-_SHARDS = {"format": ["cc"], "lint": ["cc", "text"], "typecheck": []}
+_SHARDS = {"format": ["cc"], "lint": ["cc", "text"], "typecheck": ["cc"]}
 
 def cc_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""

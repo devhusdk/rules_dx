@@ -900,6 +900,7 @@
           "clang_format"
         ],
         "lint": [
+          "clang_tidy",
           "typos"
         ],
         "typecheck": [

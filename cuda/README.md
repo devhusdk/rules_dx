@@ -33,7 +33,10 @@ To run one check of one target, name both:
 dx lint //gemm:gemm
 ```
 
-Use `dx format` or `dx typecheck` for the other checks.
+Use `dx format` or `dx typecheck` for the other checks. `clang_format` formats,
+`clang_tidy` and `typos` lint, and `nvcc_syntax` typechecks: it reruns your `nvcc`
+commands without writing objects. It still compiles the device code, so it is
+slow. `clang_tidy` doesn't run on CUDA on Windows.
 
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 

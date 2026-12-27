@@ -264,6 +264,7 @@ end
                 "rebar.config: the settings minimum_otp_vsn, test.ct_opts",
                 "rebar.config: the code in rebar.config.script",
                 "rebar.config: cowboy 2.9.0",
+                "rebar.lock: the locked ref abc of forked",
             ]
         );
     }
@@ -343,6 +344,46 @@ end
             ..Imported::default()
         };
         assert_eq!(imported, nothing_written);
+    }
+
+    #[test]
+    fn a_git_package_never_moves_and_dx_names_the_line_for_hex() {
+        for (dependency, version) in [
+            (
+                "{ranch, \".*\", {git, \"https://a.example/ranch\", \"1.8.0\"}}",
+                "1.8.0",
+            ),
+            (
+                "{ranch, {git, \"https://a.example/ranch\", {tag, \"v1.8.0-rc.1\"}}}",
+                "1.8.0-rc.1",
+            ),
+            (
+                "{ranch, {git, \"https://a.example/ranch\", {ref, \"1.8.0\"}}}",
+                "<version>",
+            ),
+            (
+                "{ranch, {git, \"https://a.example/ranch\", \"master\"}}",
+                "<version>",
+            ),
+            ("{ranch, {git, \"https://a.example/ranch\"}}", "<version>"),
+        ] {
+            for (others, manifest) in [("", false), (", jsx", true)] {
+                let config = format!("{{deps, [{dependency}{others}]}}.\n");
+                let imported = import(&[("rebar.config", &config)], &["rebar.config"]).unwrap();
+                assert_eq!(!imported.manifest.is_empty(), manifest, "{config}");
+                assert!(!imported.manifest.contains("ranch"), "{config}");
+                let [entry] = imported.unmoved.as_slice() else {
+                    panic!("{config}");
+                };
+                for line in [
+                    format!("{{:ranch, \"{version}\"}} to mix.exs"),
+                    format!("{{ranch, \"{version}\"}} in rebar.config"),
+                    "check yourself that it is the same code".to_owned(),
+                ] {
+                    assert!(entry.next.contains(&line), "{}", entry.next);
+                }
+            }
+        }
     }
 
     #[test]

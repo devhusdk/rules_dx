@@ -155,20 +155,35 @@ fn package(entry: &Term) -> Result<Package, Left> {
                 .into_iter()
                 .collect();
         }
-        Some([kind, ..]) => {
+        Some([kind, .., reference]) if kind.text() == Some("git") => {
+            let version = tagged_version(reference).unwrap_or("<version>");
             return Err(left(&format!(
-                "it comes from {}, and dx takes only packages from Hex",
-                match kind.text().unwrap_or_default() {
-                    "git_subdir" => "git",
-                    kind => kind,
-                }
+                "{}. If Hex has {name}, check yourself that it is the same code. To use it, add {{:{name}, \"{version}\"}} to mix.exs. When dx wrote no mix.exs, write {{{name}, \"{version}\"}} in rebar.config and run dx init --apply again",
+                outside("git")
             )));
         }
+        Some([kind, ..]) => return Err(left(&outside(kind.text().unwrap_or_default()))),
     }
     if name.is_empty() {
         return Err(left("dx can't read its name"));
     }
     Ok(package)
+}
+
+fn outside(kind: &str) -> String {
+    let kind = if kind == "git_subdir" { "git" } else { kind };
+    format!("it comes from {kind}, and dx takes only packages from Hex")
+}
+
+fn tagged_version(reference: &Term) -> Option<&str> {
+    let tag = match pair(reference) {
+        Some(("tag", tag)) => tag.text()?,
+        Some(_) => return None,
+        None => reference.text()?,
+    };
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    let (numbers, _) = version.split_once(['-', '+']).unwrap_or((version, ""));
+    (is_plain(numbers) && numbers.split('.').count() == 3).then_some(version)
 }
 
 fn mix_requirement(requirement: &str) -> String {
@@ -251,7 +266,7 @@ pub(crate) fn lock(root: &Path, files: &[String]) -> Result<(Option<String>, Vec
         }
     }
     if let [(path, terms)] = found.as_slice() {
-        return Ok((mix_lock(path, terms)?, Vec::new()));
+        return mix_lock(path, terms);
     }
     let left = found
         .into_iter()
@@ -266,7 +281,7 @@ pub(crate) fn lock(root: &Path, files: &[String]) -> Result<(Option<String>, Vec
     Ok((None, left))
 }
 
-fn mix_lock(path: &str, terms: &[Term]) -> Result<Option<String>, Error> {
+fn mix_lock(path: &str, terms: &[Term]) -> Result<(Option<String>, Vec<Unmoved>), Error> {
     let entries = match terms.first() {
         None => &[][..],
         Some(Term::Tuple(items)) => match items.as_slice() {
@@ -279,6 +294,7 @@ fn mix_lock(path: &str, terms: &[Term]) -> Result<Option<String>, Error> {
         }
     };
     let mut lines = Vec::new();
+    let mut left = Vec::new();
     for entry in entries {
         let source = entry
             .items()
@@ -293,7 +309,27 @@ fn mix_lock(path: &str, terms: &[Term]) -> Result<Option<String>, Error> {
                 name.text().unwrap_or_default(),
                 version.text().unwrap_or_default()
             ));
+        } else {
+            left.push(Unmoved {
+                file: path.to_owned(),
+                line: None,
+                next: outside(
+                    source
+                        .first()
+                        .and_then(Term::text)
+                        .unwrap_or("an unknown source"),
+                ),
+                what: match source.last().and_then(pair) {
+                    Some((kind, locked)) => format!(
+                        "the locked {kind} {} of {}",
+                        locked.text().unwrap_or_default(),
+                        name_of(entry)
+                    ),
+                    None => format!("the locked version of {}", name_of(entry)),
+                },
+            });
         }
     }
-    Ok((!lines.is_empty()).then(|| format!("%{{\n{}}}\n", lines.concat())))
+    let lock = (!lines.is_empty()).then(|| format!("%{{\n{}}}\n", lines.concat()));
+    Ok((lock, left))
 }

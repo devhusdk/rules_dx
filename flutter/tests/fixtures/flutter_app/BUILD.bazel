@@ -97,6 +97,11 @@ swift_library(
         "ios/Runner/AppDelegate.swift",
         "ios/Runner/SceneDelegate.swift",
     ],
-    tags = ["manual"],
+    tags = [
+        "issue-21225",
+        "manual",
+        "no-lint",
+        "no-typecheck",
+    ],
     target_compatible_with = ["@platforms//os:macos"],
 )

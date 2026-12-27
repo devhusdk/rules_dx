@@ -76,6 +76,7 @@ rust_test(
         "//:MODULE.bazel",
         "//:MODULE.bazel.lock",
         "//dotnet/private/deps:nuget.lock.json",
+        "//gazelle/dispatch:gazelle_deps",
         "//go/private/deps:go.sum",
         "@dx_consumer_fixtures//:e2e.json",
     ],

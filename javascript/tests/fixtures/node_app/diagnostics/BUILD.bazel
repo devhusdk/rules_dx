@@ -86,6 +86,7 @@ filegroup(
     srcs = [
         "testdata/isolated_declarations.ts",
         "testdata/lint.js",
+        "testdata/lint.ts",
         "testdata/missing_dep.ts",
         "testdata/syntax_error.ts",
         "testdata/type_error.ts",

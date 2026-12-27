@@ -1,10 +1,12 @@
 use super::guard::{FileGuard, Rollback, package_manifests};
 use super::step;
 use alloc::collections::BTreeSet;
+use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_adopt::dependency_sets::Selection;
+use dx_adopt::lock_hubs;
 use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
 use dx_ecosystems::UpdateSet;
@@ -148,10 +150,29 @@ pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
     };
     names.sort();
     names.extend(UpdateSet::builtin_names().into_iter().map(String::from));
-    format!(
+    let mut message = format!(
         "unknown dependency set \"{head}\"; expected {}",
         names.join(", ")
-    )
+    );
+    for reason in unwired_reasons(workspace, head) {
+        message.push('\n');
+        message.push_str(&reason);
+    }
+    message
+}
+
+fn unwired_reasons(workspace: &Path, set: &str) -> Vec<String> {
+    let Ok(manifest) = lock_hubs::manifest_of(set) else {
+        return Vec::new();
+    };
+    match dx_adopt::plan_lock_hubs(&SourceTree::changing(workspace)) {
+        Ok(mut hubs) => {
+            let prefix = format!("{manifest} ");
+            hubs.notes.retain(|note| note.starts_with(&prefix));
+            hubs.notes
+        }
+        Err(error) => vec![format!("{manifest} not checked: {error}")],
+    }
 }
 
 pub(crate) const fn configured_kind(ecosystem: Ecosystem, foreign: bool) -> Option<ConfiguredKind> {
@@ -1811,6 +1832,28 @@ mod tests {
     fn an_unknown_set_names_the_module_file_dx_cannot_read() {
         let said = unknown_set_error(&unreadable_module().workspace, "crates");
         assert!(said.contains("could not read MODULE.bazel"), "{said}");
+    }
+
+    #[test]
+    fn an_unwired_set_says_what_its_folder_is_missing() {
+        let env = TestEnv::new("dep-edit-unwired-go");
+        std::fs::write(
+            env.workspace.join("MODULE.bazel"),
+            "module(name = \"app\")\n",
+        )
+        .unwrap();
+        std::fs::write(
+            env.workspace.join("go.mod"),
+            "module app\n\nrequire example.com/a v1.0.0\n",
+        )
+        .unwrap();
+        let said = unknown_set_error(&env.workspace, "go");
+        assert!(
+            said.contains("go.sum is missing. Run `go mod tidy`"),
+            "{said}"
+        );
+        let other = unknown_set_error(&env.workspace, "maven");
+        assert!(!other.contains("go.sum"), "{other}");
     }
 
     #[test]

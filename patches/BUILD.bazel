@@ -5,7 +5,12 @@ load("@rules_py//py:defs.bzl", "py_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-_PATCH_DIRS = subpackages(include = ["*"])
+_PATCH_DIRS = subpackages(include = ["*"]) + sorted({
+    path.partition("/")[0]: None
+    for path in glob(["*/*.patch"])
+})
+
+exports_files(glob(["*/*.patch"]))
 
 rust_binary(
     name = "module_patches",

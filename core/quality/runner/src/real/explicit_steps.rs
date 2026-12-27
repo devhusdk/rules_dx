@@ -537,7 +537,13 @@ fn ty_steps(
         .iter()
         .map(|name| staged_path(input.scratch_root, name))
         .collect();
-    let dirs = ty_search_dirs(&checked, &resolved, &input.tool.search_paths);
+    let extras: Vec<PathBuf> = input
+        .tool
+        .search_paths
+        .iter()
+        .map(|dir| staged_import_root(input.scratch_root, dir))
+        .collect();
+    let dirs = ty_search_dirs(&checked, &resolved, &extras);
     let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
     let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     Ok(vec![commands::ty_check(
@@ -548,26 +554,50 @@ fn ty_steps(
     )])
 }
 
+pub(super) fn staged_import_root(scratch: &Path, dir: &Path) -> PathBuf {
+    match dir.strip_prefix(EXECROOT) {
+        Ok(inside) if !inside.starts_with("bazel-out") && !inside.starts_with("external") => {
+            staged_path(scratch, &inside.to_string_lossy())
+        }
+        Ok(_) | Err(_) => dir.to_path_buf(),
+    }
+}
+
 pub(super) fn ty_search_dirs(
     checked: &[PathBuf],
     resolved: &[PathBuf],
     extras: &[PathBuf],
 ) -> Vec<PathBuf> {
+    let packages: BTreeSet<&Path> = checked
+        .iter()
+        .chain(resolved)
+        .filter(|file| {
+            file.file_name()
+                .is_some_and(|name| name == "__init__.py" || name == "__init__.pyi")
+        })
+        .filter_map(|file| file.parent())
+        .collect();
+    let import_root = |file: &PathBuf| {
+        let dir = file
+            .ancestors()
+            .skip(1)
+            .find(|dir| !packages.contains(dir))?;
+        let inside_a_root = extras
+            .iter()
+            .any(|root| dir != root.as_path() && dir.starts_with(root));
+        let is_a_root = extras.iter().any(|root| dir == root.as_path());
+        (is_a_root || !inside_a_root).then(|| dir.to_path_buf())
+    };
     let mut dirs: Vec<PathBuf> = Vec::new();
-    for known in checked {
-        if let Some(parent) = known.parent()
-            && !dirs.iter().any(|dir| dir == parent)
-        {
-            dirs.push(parent.to_path_buf());
+    for dir in checked.iter().filter_map(import_root) {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
         }
     }
     let mut dependencies: Vec<PathBuf> = Vec::new();
-    for known in resolved {
-        if let Some(parent) = known.parent()
-            && !dirs.iter().any(|dir| dir == parent)
-            && !dependencies.iter().any(|dir| dir == parent)
-        {
-            dependencies.push(parent.to_path_buf());
+    for dir in resolved.iter().filter_map(import_root) {
+        if !dirs.contains(&dir) && !dependencies.contains(&dir) {
+            dependencies.push(dir);
         }
     }
     dependencies.sort_by_cached_key(|dir| dir.to_string_lossy().replace('\\', "/"));

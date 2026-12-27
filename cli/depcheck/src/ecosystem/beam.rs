@@ -1,10 +1,12 @@
 use alloc::collections::BTreeMap;
+use dx_manifest::Format as _;
+use dx_mix_exs::MixExs;
 use regex::Regex;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
-use super::normalize_lower;
+use super::{normalize_lower, put};
 
 fn dep_info(raw: &str, spec: &str, category: &str, optional: bool) -> DepInfo {
     DepInfo {
@@ -23,49 +25,27 @@ fn dep_info(raw: &str, spec: &str, category: &str, optional: bool) -> DepInfo {
     }
 }
 
-fn mix_deps_block(text: &str) -> Option<String> {
-    let head = Regex::new(r"(?m)^\s*defp?\s+deps(?:\(\s*\))?\s+do\b").ok()?;
-    let start = head.find(text)?.end();
-    let mut block = String::new();
-    for line in text.get(start..)?.lines() {
-        if line.trim() == "end" {
-            break;
-        }
-        block.push_str(line);
-        block.push('\n');
-    }
-    Some(block)
-}
-
 #[inline]
 pub fn parse_elixir_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let entry_re = Regex::new(r#"\{\s*:([A-Za-z_][A-Za-z0-9_]*)\s*(?:,\s*"([^"]*)")?([^{}]*)\}"#)
-        .map_err(DepcheckError::ManifestRegex)?;
-    let optional_re = Regex::new(r"\boptional:\s*true\b").map_err(DepcheckError::ManifestRegex)?;
-    let only_re =
-        Regex::new(r"\bonly:\s*(?::dev|:test|\[)").map_err(DepcheckError::ManifestRegex)?;
     let mut deps = BTreeMap::new();
-    let block = mix_deps_block(text).unwrap_or_default();
-    let without_comments: String = block
-        .lines()
-        .map(|line| line.split('#').next().unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join("\n");
-    for caps in entry_re.captures_iter(&without_comments) {
-        let rest = caps.get(3).map_or("", |found| found.as_str());
-        let category = if only_re.is_match(rest) {
-            "dev"
-        } else {
-            "prod"
+    for package in MixExs
+        .read(text)
+        .map_err(DepcheckError::Manifest)?
+        .dependencies
+    {
+        let category = match package.group.as_str() {
+            "" | "prod" => "prod",
+            _ => "dev",
         };
-        let _previous = deps.insert(
-            normalize_lower(&caps[1]),
-            dep_info(
-                &caps[1],
-                caps.get(2).map_or("", |group| group.as_str()),
-                category,
-                optional_re.is_match(rest),
-            ),
+        let optional = package
+            .options
+            .iter()
+            .filter_map(|option| option.strip_prefix("optional:"))
+            .any(|value| value.trim() == "true");
+        put(
+            &mut deps,
+            normalize_lower(&package.name),
+            dep_info(&package.name, &package.requirement, category, optional),
         );
     }
     Ok(deps)

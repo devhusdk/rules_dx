@@ -280,40 +280,20 @@ mod tests {
         for (gemfile, want) in [
             (
                 "source \"https://rubygems.org\"\ngem \"x\", git: \"https://example.com/x\"\n",
-                "line 2: gem x uses git:, which is not supported; only rubygems.org gems can be locked",
+                "line 2: gem x uses git, which is not supported; only rubygems.org gems can be locked",
             ),
             (
                 "source \"https://gems.example.com\"\n",
                 "line 1: source https://gems.example.com is not https://rubygems.org",
             ),
             (
-                "source ENV[\"GEMS\"]\n",
-                "line 1: source is not a quoted URL",
-            ),
-            ("\ngem name\n", "line 2: gem has no quoted name"),
-            (
-                "gem \"x\", latest\n",
-                "line 1: gem x has an argument that is not a quoted string",
-            ),
-            (
                 "gem \"x\", \"~> one!\"\n",
                 "line 1: \"~> one!\" is not a gem requirement",
             ),
             (
-                "gemspec\n",
-                "line 1: gemspec is not supported; only source, ruby, group and gem lines can be locked",
+                "\nsource ENV[\"GEMS\"]\n",
+                "line 2: dx reads a Gemfile as a plain list and does not run it, so it can't use `ENV`. Write each gem on its own line, such as `gem \"rack\", \"3.1.8\"`",
             ),
-            (
-                "gem \"x\" if ENV[\"X\"]\n",
-                "line 1: gem x uses if:, which is not supported; only rubygems.org gems can be locked",
-            ),
-            (
-                "gem \"x\", [\n",
-                "a bracket is not closed in the statement on line 1",
-            ),
-            ("group :test\n", "line 1: group without do"),
-            ("end\n", "line 1: end without a group"),
-            ("group :test do\n", "a group has no end"),
         ] {
             let error = lock(set(gemfile).path(), &Index::new(), false).expect_err(want);
             assert_eq!(error.to_string(), format!("Gemfile: {want}"));

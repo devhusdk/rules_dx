@@ -7,7 +7,9 @@ The [Ruby page](https://devhusdk.github.io/rules_dx/docs/languages/ruby.html) sh
 
 ### Gems
 
-List your gems in `Gemfile`. Then:
+List your gems in `Gemfile`, each on its own line, such as
+`gem "rack", "3.1.8"`. dx reads the file as a plain list and does not run it, so
+an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
 
 1. In `MODULE.bazel`, declare the lock that step 2 writes:
 

@@ -222,6 +222,14 @@ impl Package {
         same_package(&self.location, name)
     }
 
+    #[inline]
+    #[must_use]
+    pub fn is_local(&self) -> bool {
+        self.options
+            .iter()
+            .any(|option| option.starts_with("path:"))
+    }
+
     fn require(&self, editor: &mut Editor<'_>, code: &str) -> Result<(), Error> {
         let Some(span) = &self.required else {
             return Err(Error {

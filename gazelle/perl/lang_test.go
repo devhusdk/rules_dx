@@ -408,3 +408,24 @@ func TestLibraryLeavesOutFilesBazelCannotName(t *testing.T) {
 		t.Errorf("notices = %v, want one for lib/demo/@a.txt", notices)
 	}
 }
+
+func TestResolveMapsRunfilesModule(t *testing.T) {
+	for repo, apparentName := range fixture.RulesDxNames() {
+		for _, tc := range []struct{ directives, want string }{
+			{"", "@" + repo + "//perl:runfiles"},
+			{"# gazelle:resolve perl Runfiles //own:runfiles\n", "//own:runfiles"},
+		} {
+			lang := common.MustAs[*perlLang](NewLanguage())
+			cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, tc.directives).Directives)
+			cfg.ModuleToApparentName = apparentName
+			lang.Configure(cfg, "app", nil)
+			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+			index.Finish()
+			r := rule.NewRule(TestKind, "app")
+			lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"Runfiles"}), label.New("", "app", "app"))
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.want || lang.Failed() {
+				t.Errorf("%q: deps = %s (failed=%v), want %s", tc.directives, got, lang.Failed(), tc.want)
+			}
+		}
+	}
+}

@@ -40,7 +40,9 @@ Errors and syntax:
 
 ### LuaRocks packages
 
-Put a `*.rockspec` with your `dependencies` at the root. Then:
+Put a `*.rockspec` with your `dependencies` at the root. dx reads the file as
+plain data and does not run it, so a variable or a function call is an error
+that names the line. Then:
 
 1. Run `dx generate --apply`. It writes `luarocks.lock.json` beside the
    rockspec if there is none, and adds the `luarocks.lock` stanza for the

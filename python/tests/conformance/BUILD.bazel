@@ -7,9 +7,6 @@ load("//python/tests:dep_group_files.bzl", "dep_group_files")
 load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python python.runfiles @rules_python//python/runfiles
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

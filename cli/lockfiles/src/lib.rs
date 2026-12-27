@@ -31,8 +31,6 @@ pub mod uv;
 mod version_range;
 pub mod zon;
 
-pub use scan::code_chars;
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Error {
     line: Option<usize>,

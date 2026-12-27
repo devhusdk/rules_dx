@@ -7,13 +7,18 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const languageName = "perl"
+const (
+	languageName   = "perl"
+	runfilesModule = "Runfiles"
+)
 
 var perlKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo("data"),
@@ -26,7 +31,8 @@ type perlLang struct {
 }
 
 func NewLanguage() language.Language {
-	return &perlLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	l := &perlLang{}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		ExtraKinds:     []string{TestKind, BinaryKind},
@@ -39,7 +45,15 @@ func NewLanguage() language.Language {
 		External:       "cpan",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
-	})}
+		Resolve:        l.Resolve,
+	})
+	return l
+}
+
+func (l *perlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	spec := l.ResolveSpecFor(c, r, from)
+	spec.WellKnown = map[string]string{runfilesModule: common.RulesDxLabel(c, "perl", "runfiles").String()}
+	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
 
 func (l *perlLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {

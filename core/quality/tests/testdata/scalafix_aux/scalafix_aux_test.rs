@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
 
+    use std::env;
+
     use dx_testing::{contains_bytes, read_runfile};
 
     const DIR: &str = "core/quality/tests/testdata/scalafix_aux";
@@ -47,6 +49,17 @@ mod tests {
     fn explicit_result_types_resolve_dependency_types() {
         check_semantic("uses_api", "UsesApi.scala", "Api");
         check_semantic("core_test", "CoreTest.scala", "Box");
+        for suffix in env::var("SCALA_SUFFIXES")
+            .expect("SCALA_SUFFIXES")
+            .split(' ')
+        {
+            let source = if suffix.starts_with("_2_") {
+                "Inferred2.scala"
+            } else {
+                "Inferred3.scala"
+            };
+            check_semantic(&format!("inferred{suffix}"), source, "ListMap");
+        }
     }
 
     #[test]

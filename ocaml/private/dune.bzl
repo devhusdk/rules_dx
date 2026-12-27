@@ -252,6 +252,9 @@ def _stubs_path(stub, extension):
     folder, slash, name = stub.rpartition("/")
     return folder + slash + "lib" + name + extension
 
+def _shared_name(stub, windows):
+    return "dll{}{}".format(stub.rpartition("/")[2], ".dll" if windows else ".so")
+
 def _dune_library_impl(ctx):
     context = _context(ctx)
     dune = ctx.executable.dune
@@ -272,7 +275,8 @@ def _dune_library_impl(ctx):
     stubs = {path: declare(path) for path in [_stubs_path(stub, archive_ext(windows)) for stub in ctx.attr.stubs]}
     archives = {path: declare(path) for path in [library + extension for library in libraries]}
     afiles = {path: declare(path) for path in [library + archive_ext(windows) for library in libraries if native]}
-    outputs = archives.values() + afiles.values() + stubs.values()
+    shared = {name: declare("shared/" + name) for name in [_shared_name(stub, windows) for stub in ctx.attr.stubs if not native]}
+    outputs = archives.values() + afiles.values() + stubs.values() + shared.values()
     args = _args(ctx, context, "library")
     args.add_all(["--workspace", ctx.file.workspace.dirname, "--dune", dune, "--package", package, "--tree", tree.path])
     if not windows:
@@ -283,6 +287,9 @@ def _dune_library_impl(ctx):
     for path, file in stubs.items():
         args.add("--stubs")
         args.add(path + "=" + file.path)
+    for name, file in shared.items():
+        args.add("--shared")
+        args.add(name + "=" + file.path)
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
@@ -318,6 +325,7 @@ def _dune_library_impl(ctx):
             archives = merge("archives", archives.values()),
             afiles = merge("afiles", afiles.values()),
             ofiles = merge("ofiles", []),
+            dllibs = merge("dllibs", shared.values()),
         ),
         cc_info,
         OutputGroupInfo(archive = depset(archives.values())),
@@ -331,7 +339,7 @@ _dx_dune_library = rule(
         "deps": attr.label_list(providers = [OCamlDepsInfo], doc = "Other OCaml libraries the package needs."),
         "libraries": attr.string_list(mandatory = True, doc = "The libraries to link, each after those it needs: the dune (name), after its folder in the installed package if it has one, for example unix/lwt_unix. Empty for a package that has only programs."),
         "package": attr.string(mandatory = True, doc = "The opam package, built with dune build -p."),
-        "stubs": attr.string_list(doc = "The C stubs to link into native links, named like libraries, for example unix/lwt_unix_stubs for unix/liblwt_unix_stubs.a."),
+        "stubs": attr.string_list(doc = "The C stubs to link, named like libraries, for example unix/lwt_unix_stubs for unix/liblwt_unix_stubs.a."),
         "_emitter": attr.label(default = "//ocaml/private/toolchain:emitter"),
     },
     toolchains = _TOOLCHAINS + [_SHELL_TOOLCHAIN_TYPE],

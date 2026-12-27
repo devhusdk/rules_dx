@@ -15,6 +15,17 @@ ocaml_dune_library(
     workspace = "dune-project",
 )
 
+filegroup(
+    name = "generator",
+    srcs = ["src/generate.ml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 ocaml_test(
     name = "typed_test",
     main = "typed_test.ml",

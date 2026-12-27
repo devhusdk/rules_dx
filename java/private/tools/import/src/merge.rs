@@ -1,5 +1,6 @@
 use crate::catalog;
 use crate::projects::{Key, Library, Output, Project};
+use crate::scala;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_import::{Imported, Unmoved};
 use dx_lock::Error;
@@ -27,7 +28,9 @@ pub(crate) struct Entry {
     pub(crate) version: String,
 }
 
-pub(crate) fn imported(output: &Output) -> Result<Imported, Error> {
+pub(crate) fn imported(mut output: Output) -> Result<Imported, Error> {
+    let (scala, mut left_out) = scala::settle(&mut output.projects);
+    let output = &output;
     let listed = || output.projects.iter().filter(|project| project.listed);
     let failures: Vec<(&Project, &str)> = listed()
         .filter_map(|project| Some((project, project.error.as_deref()?)))
@@ -51,6 +54,7 @@ pub(crate) fn imported(output: &Output) -> Result<Imported, Error> {
             )
         })
         .collect();
+    unmoved.append(&mut left_out);
     let boms = merged(output, |project| &project.boms, true, &mut unmoved);
     let libraries = merged(output, |project| &project.libraries, false, &mut unmoved);
     let used: BTreeSet<String> = output
@@ -65,6 +69,10 @@ pub(crate) fn imported(output: &Output) -> Result<Imported, Error> {
     Ok(Imported {
         manifest: catalog::text(&boms.into_iter().chain(libraries).collect::<Vec<_>>()),
         unmoved,
+        toolchains: scala
+            .map(|version| ("scala".to_owned(), version))
+            .into_iter()
+            .collect(),
         ..Imported::default()
     })
 }

@@ -8,6 +8,22 @@
       ],
       "version": "1.5.0"
     },
+    "dx_luacats_busted": {
+      "sha256": "c33499e7be61511ac48f4815777c3df55322d0ee61fd92c223921999e5543ce8",
+      "strip_prefix": "busted-5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+      "urls": [
+        "https://github.com/LuaCATS/busted/archive/5ed85d0e016a5eb5eca097aa52905eedf1b180f1.tar.gz"
+      ],
+      "version": "5ed85d0e016a5eb5eca097aa52905eedf1b180f1"
+    },
+    "dx_luacats_luassert": {
+      "sha256": "236ee34400c553924803a0ce155d3b7d6f0fe4e5577f5eb34b91f96e9f42cea5",
+      "strip_prefix": "luassert-d3528bb679302cbfdedefabb37064515ab95f7b9",
+      "urls": [
+        "https://github.com/LuaCATS/luassert/archive/d3528bb679302cbfdedefabb37064515ab95f7b9.tar.gz"
+      ],
+      "version": "d3528bb679302cbfdedefabb37064515ab95f7b9"
+    },
     "dx_luacov": {
       "sha256": "791a4a93a21b7288b1555cda8b7ad1ee0540ea606bd5dcc1028e76eeaec0e3d3",
       "strip_prefix": "luacov-0.17.0",

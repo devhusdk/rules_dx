@@ -1,9 +1,10 @@
 use crate::AdoptError;
 use crate::SourceTree;
 use alloc::collections::BTreeSet;
+use dx_atomic_fs::json::render_formatted;
 use dx_generate::base_path;
 use dx_generate::tools_gen::TOOL_CONFIGS;
-use serde_json::{Value, from_str, json, to_string_pretty};
+use serde_json::{Value, from_str, json};
 
 pub(crate) const IDE_OUTPUT_BASE: &str = ".cache/dx/ide/rust";
 
@@ -56,7 +57,7 @@ const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
 
 const TOML_EDITOR_EXTENSION: &str = "tamasfe.even-better-toml";
 
-pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/gopls/gopls.json");
+pub(super) use dx_gopls::GOPLS_JSON as GOPLS;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EditorTools {
@@ -264,7 +265,5 @@ fn add_compiler_settings(settings: &mut Value, extensions: &BTreeSet<String>) {
 #[must_use]
 #[inline]
 pub(crate) fn render_editor_settings(extensions: &BTreeSet<String>, tools: &EditorTools) -> String {
-    let mut text = to_string_pretty(&editor_settings_value(extensions, tools)).unwrap_or_default();
-    text.push('\n');
-    text
+    render_formatted(&editor_settings_value(extensions, tools))
 }

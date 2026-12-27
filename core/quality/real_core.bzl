@@ -43,6 +43,11 @@ def real_tool_flag(spec, tool):
     """The name after tool_ of the //config flag a table tool reads."""
     return spec.get("flag", tool)
 
+def _tool_flag_target(contexts, ctx, tool):
+    """The target of the tool flag a table tool reads: the one its context hook found for the checked target, else the aspect's own."""
+    found = contexts[tool].tool if tool in contexts else None
+    return found or getattr(ctx.attr, "_" + tool)
+
 def _tool_binary(cfg, ctx, tool):
     """The execution-platform target of the tool flag a table tool reads."""
     return quality_tool_binary(getattr(ctx.attr, "_" + tool), real_tool_flag(cfg.tools[tool], tool))
@@ -79,7 +84,7 @@ def real_skip_notes(tools, reasons, messages = {}):
         notes.append(note)
     return notes
 
-def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, what):
+def _real_tool_launch(cfg, target, ctx, contexts, stage_tools, delegated, has_toolchain, what):
     """Resolves each launched tool's binary, extra inputs, run tools and env from the tool table.
 
     Extra inputs stay depsets: a toolchain's or tool's runfiles can be thousands of
@@ -101,7 +106,8 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                 extra[tool] = cfg.toolchain.runtime_files(ctx, spec["toolchain_file"])
             continue
         flag = real_tool_flag(spec, tool)
-        tool_target = _tool_binary(cfg, ctx, tool)
+        flag_target = _tool_flag_target(contexts, ctx, tool)
+        tool_target = quality_tool_binary(flag_target, flag)
         if kind == "file":
             if "fallback" in spec:
                 files = tool_target[DefaultInfo].files.to_list()
@@ -109,15 +115,15 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                     fail(_fallback_error(what, cfg, tool, "has no pinned artifact for this execution platform"))
                 binaries[tool] = files[0]
             else:
-                binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
+                binaries[tool] = quality_tool_single_file(flag_target, flag)
             extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
-            binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
+            binaries[tool] = quality_tool_executable(flag_target, flag).executable
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files
             if spec.get("run_tool", True):
                 run_tools.append(real_run_tool(tool_target[DefaultInfo].files_to_run, tool_target[DefaultInfo].files))
-            hosted_jars = quality_tool_hosted_jars(getattr(ctx.attr, "_" + tool))
+            hosted_jars = quality_tool_hosted_jars(flag_target)
             if "jvm_entry" in spec and hosted_jars:
                 hosted[tool] = struct(binary = binaries[tool], entry = spec["jvm_entry"], classpath = hosted_jars)
         elif "target_tool" in spec:
@@ -417,6 +423,7 @@ def real_search_list(values, map_each, keys = None):
 
 def real_context(
         resolved = None,
+        tool = None,
         early_inputs = [],
         resolve_pairs = [],
         resolve_lists = [],
@@ -438,10 +445,11 @@ def real_context(
         delegated = False,
         notes = [],
         note_files = []):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, notes the lines dx prints about files the tool skips, and note_files files with such lines that an action writes."""
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, tool the target of the tool's flag to run instead of the aspect's own, notes the lines dx prints about files the tool skips, and note_files files with such lines that an action writes."""
     return struct(
         classpath = classpath,
         resolved = resolved,
+        tool = tool,
         early_inputs = early_inputs,
         resolve_pairs = resolve_pairs,
         resolve_lists = resolve_lists,
@@ -924,7 +932,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         return [OutputGroupInfo(**skip_groups)]
     contexts = {tool: found for tool, found in contexts.items() if tool in stage_tools}
 
-    launch = _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, what)
+    launch = _real_tool_launch(cfg, target, ctx, contexts, stage_tools, delegated, has_toolchain, what)
     tool_binaries = launch.binaries
     tool_extra = launch.extra
 

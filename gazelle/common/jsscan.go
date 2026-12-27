@@ -3,6 +3,7 @@ package common
 import (
 	"bytes"
 	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -33,6 +34,8 @@ func parseJS(src []byte) (*treesitter.Tree, *ts.Language) {
 	return tree, tsxGrammar()
 }
 
+var typesReference = regexp.MustCompile(`^///\s*<reference\s+types\s*=\s*["']([^"']+)["']`)
+
 var jsFunctions = []string{"arrow_function", "function_declaration", "function_expression", "generator_function", "generator_function_declaration", "method_definition"}
 
 func Scan(src []byte, add func(ref ImportRef)) {
@@ -51,6 +54,10 @@ func Scan(src []byte, add func(ref ImportRef)) {
 	var visit func(root *treesitter.Node, caught bool)
 	step := func(n *treesitter.Node, caught bool) bool {
 		switch kind := n.Type(lang); kind {
+		case "comment":
+			if found := typesReference.FindStringSubmatch(treesitter.Text(n, src)); found != nil {
+				add(ImportRef{Spec: found[1], TypeOnly: true, Optional: true})
+			}
 		case "try_statement":
 			if n.ChildByFieldName("handler", lang) == nil {
 				return true

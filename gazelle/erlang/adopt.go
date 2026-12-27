@@ -52,7 +52,7 @@ func adoption(args language.GenerateArgs, rep common.Reporter) common.Adoption {
 		Kinds:  kinds(),
 		Judged: []string{"app", "app_description", "app_env", "app_module", "app_name", "app_version", "extra_apps", "nifs"},
 		Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
-			if r.Kind() == NifKind {
+			if r.Kind() == NifKind || r.Kind() == EscriptKind {
 				return common.SourceImports{Partial: true}
 			}
 			var names []string

@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
+
+erlang_app(
+    name = "stock",
+    srcs = ["src/stock.erl"],
+    app_version = "0.1.0",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

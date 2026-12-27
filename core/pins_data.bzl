@@ -214,54 +214,6 @@ PINS = {
                 ],
                 "version": "9.9.4",
             },
-            "dx_java17_classes_linux_arm64": {
-                "sha256": "aa21c1ce1ae19bd95538f94c177cd0392c697687c669a21bdd32b151fba58a80",
-                "strip_prefix": "jdk-17.0.21.1-lite",
-                "urls": [
-                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-linux-aarch64-lite.tar.gz",
-                ],
-                "version": "17.0.21.1+5",
-            },
-            "dx_java17_classes_linux_x86_64": {
-                "sha256": "fc3336f354d26d8ebd28f19a945cf3e0139a32087b313e5384620e2da4a9178c",
-                "strip_prefix": "jdk-17.0.21.1-lite",
-                "urls": [
-                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-linux-amd64-lite.tar.gz",
-                ],
-                "version": "17.0.21.1+5",
-            },
-            "dx_java17_classes_macos_arm64": {
-                "sha256": "05258e8488589f790f26401885cff6ffc244bf41c0ad65e089851e4685eb8040",
-                "strip_prefix": "jdk-17.0.21.1-lite.jdk",
-                "urls": [
-                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-macos-aarch64-lite.tar.gz",
-                ],
-                "version": "17.0.21.1+5",
-            },
-            "dx_java17_classes_macos_x86_64": {
-                "sha256": "4a6927a3f707a76ed90944bada9211b8ac4a76bf51d9c60287e62bc78dcfbd73",
-                "strip_prefix": "jdk-17.0.21.1-lite.jdk",
-                "urls": [
-                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-macos-amd64-lite.tar.gz",
-                ],
-                "version": "17.0.21.1+5",
-            },
-            "dx_java17_classes_windows_arm64": {
-                "sha256": "3a49b32476a0f4cffa22b8f3d3926731a06fc461736b4f1eac6aa1ba3a384649",
-                "strip_prefix": "jdk-17.0.21.1-lite",
-                "urls": [
-                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-windows-aarch64-lite.zip",
-                ],
-                "version": "17.0.21.1+5",
-            },
-            "dx_java17_classes_windows_x86_64": {
-                "sha256": "508582e96487cd22290e51ace43f6d3387308ac79a08c96e8b433324cbda8989",
-                "strip_prefix": "jdk-17.0.21.1-lite",
-                "urls": [
-                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-windows-amd64-lite.zip",
-                ],
-                "version": "17.0.21.1+5",
-            },
             "dx_javabuilder_blaze_javac_main": {
                 "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
                 "sha256": "ae01eb63303689401d2ce36dba2668d1feb253ce3a8fba1ccaef2e8b23edc6f1",
@@ -482,6 +434,22 @@ PINS = {
                     "https://github.com/lunarmodules/LDoc/archive/refs/tags/v1.5.0.tar.gz",
                 ],
                 "version": "1.5.0",
+            },
+            "dx_luacats_busted": {
+                "sha256": "c33499e7be61511ac48f4815777c3df55322d0ee61fd92c223921999e5543ce8",
+                "strip_prefix": "busted-5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+                "urls": [
+                    "https://github.com/LuaCATS/busted/archive/5ed85d0e016a5eb5eca097aa52905eedf1b180f1.tar.gz",
+                ],
+                "version": "5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+            },
+            "dx_luacats_luassert": {
+                "sha256": "236ee34400c553924803a0ce155d3b7d6f0fe4e5577f5eb34b91f96e9f42cea5",
+                "strip_prefix": "luassert-d3528bb679302cbfdedefabb37064515ab95f7b9",
+                "urls": [
+                    "https://github.com/LuaCATS/luassert/archive/d3528bb679302cbfdedefabb37064515ab95f7b9.tar.gz",
+                ],
+                "version": "d3528bb679302cbfdedefabb37064515ab95f7b9",
             },
             "dx_luacov": {
                 "sha256": "791a4a93a21b7288b1555cda8b7ad1ee0540ea606bd5dcc1028e76eeaec0e3d3",
@@ -890,7 +858,7 @@ PINS = {
                 ],
                 "version": "2.6.9",
             },
-            "libclang_linux_arm64": {
+            "dx_libclang_linux_arm64": {
                 "sha256": "54dda940a4a0491a9d1532bf071ea3ef26e6dbaf03b5000ed94dd7174e8f9592",
                 "type": "zip",
                 "urls": [
@@ -898,7 +866,7 @@ PINS = {
                 ],
                 "version": "18.1.1",
             },
-            "libclang_linux_x86_64": {
+            "dx_libclang_linux_x86_64": {
                 "sha256": "c533091d8a3bbf7460a00cb6c1a71da93bffe148f172c7d03b1c31fbf8aa2a0b",
                 "type": "zip",
                 "urls": [
@@ -906,7 +874,7 @@ PINS = {
                 ],
                 "version": "18.1.1",
             },
-            "libclang_macos_arm64": {
+            "dx_libclang_macos_arm64": {
                 "sha256": "83ce5045d101b669ac38e6da8e58765f12da2d3aafb3b9b98d88b286a60964d8",
                 "type": "zip",
                 "urls": [
@@ -914,11 +882,27 @@ PINS = {
                 ],
                 "version": "18.1.1",
             },
-            "libclang_macos_x86_64": {
+            "dx_libclang_macos_x86_64": {
                 "sha256": "6f14c3f194704e5d09769108f03185fce7acaf1d1ae4bbb2f30a72c2400cb7c5",
                 "type": "zip",
                 "urls": [
                     "https://files.pythonhosted.org/packages/e2/e5/fc61bbded91a8830ccce94c5294ecd6e88e496cc85f6704bf350c0634b70/libclang-18.1.1-py2.py3-none-macosx_10_9_x86_64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "dx_libclang_windows_arm64": {
+                "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "dx_libclang_windows_x86_64": {
+                "sha256": "4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl",
                 ],
                 "version": "18.1.1",
             },
@@ -977,10 +961,6 @@ PINS = {
                 "urls": [
                     "https://rubygems.org/downloads/sorbet-static-0.6.13650-universal-darwin.gem",
                 ],
-            },
-            "windows_x86_64": {
-                "binary": "libexec/sorbet",
-                "stub": "#!/bin/sh\necho \"sorbet has no Windows build: the Ruby type check is not available on Windows\" >&2\nexit 2\n",
             },
         },
         "portable_ruby": {
@@ -1515,54 +1495,6 @@ ARCHIVES = {
         ],
         "version": "0dc01c7a8a4656afb921fd99e1d1014e24daf104",
     },
-    "dx_java17_classes_linux_arm64": {
-        "sha256": "aa21c1ce1ae19bd95538f94c177cd0392c697687c669a21bdd32b151fba58a80",
-        "strip_prefix": "jdk-17.0.21.1-lite",
-        "urls": [
-            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-linux-aarch64-lite.tar.gz",
-        ],
-        "version": "17.0.21.1+5",
-    },
-    "dx_java17_classes_linux_x86_64": {
-        "sha256": "fc3336f354d26d8ebd28f19a945cf3e0139a32087b313e5384620e2da4a9178c",
-        "strip_prefix": "jdk-17.0.21.1-lite",
-        "urls": [
-            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-linux-amd64-lite.tar.gz",
-        ],
-        "version": "17.0.21.1+5",
-    },
-    "dx_java17_classes_macos_arm64": {
-        "sha256": "05258e8488589f790f26401885cff6ffc244bf41c0ad65e089851e4685eb8040",
-        "strip_prefix": "jdk-17.0.21.1-lite.jdk",
-        "urls": [
-            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-macos-aarch64-lite.tar.gz",
-        ],
-        "version": "17.0.21.1+5",
-    },
-    "dx_java17_classes_macos_x86_64": {
-        "sha256": "4a6927a3f707a76ed90944bada9211b8ac4a76bf51d9c60287e62bc78dcfbd73",
-        "strip_prefix": "jdk-17.0.21.1-lite.jdk",
-        "urls": [
-            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-macos-amd64-lite.tar.gz",
-        ],
-        "version": "17.0.21.1+5",
-    },
-    "dx_java17_classes_windows_arm64": {
-        "sha256": "3a49b32476a0f4cffa22b8f3d3926731a06fc461736b4f1eac6aa1ba3a384649",
-        "strip_prefix": "jdk-17.0.21.1-lite",
-        "urls": [
-            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-windows-aarch64-lite.zip",
-        ],
-        "version": "17.0.21.1+5",
-    },
-    "dx_java17_classes_windows_x86_64": {
-        "sha256": "508582e96487cd22290e51ace43f6d3387308ac79a08c96e8b433324cbda8989",
-        "strip_prefix": "jdk-17.0.21.1-lite",
-        "urls": [
-            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-windows-amd64-lite.zip",
-        ],
-        "version": "17.0.21.1+5",
-    },
     "dx_javabuilder_blaze_javac_main": {
         "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
         "sha256": "ae01eb63303689401d2ce36dba2668d1feb253ce3a8fba1ccaef2e8b23edc6f1",
@@ -1750,6 +1682,22 @@ ARCHIVES = {
         ],
         "version": "18.1.1",
     },
+    "dx_libclang_windows_arm64": {
+        "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_windows_x86_64": {
+        "sha256": "4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl",
+        ],
+        "version": "18.1.1",
+    },
     "dx_libfuzzer_dotnet": {
         "sha256": "c7e8281f29072c9a067d703aeeaaf8aa6b7b063cba2d3bd67cb8d85a48fa7c94",
         "strip_prefix": "libfuzzer-dotnet-bd39d4e88d715ab460a929943645be2a186cde52",
@@ -1757,6 +1705,22 @@ ARCHIVES = {
             "https://github.com/Metalnem/libfuzzer-dotnet/archive/bd39d4e88d715ab460a929943645be2a186cde52.tar.gz",
         ],
         "version": "bd39d4e88d715ab460a929943645be2a186cde52",
+    },
+    "dx_luacats_busted": {
+        "sha256": "c33499e7be61511ac48f4815777c3df55322d0ee61fd92c223921999e5543ce8",
+        "strip_prefix": "busted-5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+        "urls": [
+            "https://github.com/LuaCATS/busted/archive/5ed85d0e016a5eb5eca097aa52905eedf1b180f1.tar.gz",
+        ],
+        "version": "5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+    },
+    "dx_luacats_luassert": {
+        "sha256": "236ee34400c553924803a0ce155d3b7d6f0fe4e5577f5eb34b91f96e9f42cea5",
+        "strip_prefix": "luassert-d3528bb679302cbfdedefabb37064515ab95f7b9",
+        "urls": [
+            "https://github.com/LuaCATS/luassert/archive/d3528bb679302cbfdedefabb37064515ab95f7b9.tar.gz",
+        ],
+        "version": "d3528bb679302cbfdedefabb37064515ab95f7b9",
     },
     "dx_luacov": {
         "sha256": "791a4a93a21b7288b1555cda8b7ad1ee0540ea606bd5dcc1028e76eeaec0e3d3",

@@ -7,6 +7,7 @@ use crate::module_deps::rules_dx_repo;
 use crate::source_tree::SourceTree;
 use core::iter;
 use dx_atomic_fs::path_io::if_exists;
+use dx_ecosystems::Ecosystem;
 use dx_error::DxError;
 use dx_families::Hub;
 use dx_module_bazel::respell_rules_dx;
@@ -46,7 +47,15 @@ pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> 
         }
         let dir = set.dir();
         let applies = dependency_sets::resolver_applies(root, hub, &dir);
-        out.extend(resolver_set(hub, &repo, dir, &set.name, applies));
+        let members = if set.ecosystem == Ecosystem::Cabal {
+            dependency_sets::locked_members(root, set).map_err(|error| sets_refused(&error))?
+        } else {
+            Vec::new()
+        };
+        out.extend(
+            resolver_set(hub, &repo, dir, &set.name, applies)
+                .map(|found| ResolverSet { members, ..found }),
+        );
     }
     Ok(out)
 }
@@ -67,6 +76,9 @@ pub fn lock_inputs(root: &Path, sets: &[ResolverSet]) -> io::Result<BTreeMap<Str
                 let bytes = fs::read(root.join(&path))?;
                 let _known = found.insert(path, bytes);
             }
+        }
+        for member in &set.members {
+            let _known = found.insert(member.clone(), fs::read(root.join(member))?);
         }
     }
     Ok(found)
@@ -89,6 +101,7 @@ fn resolver_set(
         dir,
         ecosystem: &hub.ecosystem,
         manifest: &hub.manifest,
+        members: Vec::new(),
         name: name.to_owned(),
         resolver: respell_rules_dx(repo, resolver),
         unread,

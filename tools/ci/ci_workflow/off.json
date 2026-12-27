@@ -174,12 +174,6 @@
 		"issue": 20578
 	},
 	{
-		"off": "trigger",
-		"workflow": ".github/workflows/reusable-consumer.yml",
-		"reason": "Other repositories call it. No workflow here does.",
-		"stays_off": true
-	},
-	{
 		"off": "host choice",
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"job": "checks",
@@ -191,6 +185,20 @@
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"job": "security-audit",
 		"reason": "The repository that calls it names the hosts.",
+		"stays_off": true
+	},
+	{
+		"off": "host choice",
+		"workflow": ".github/workflows/reusable-consumer.yml",
+		"job": "coverage",
+		"reason": "The repository that calls it names the hosts.",
+		"stays_off": true
+	},
+	{
+		"off": "failure",
+		"workflow": ".github/workflows/reusable-consumer.yml",
+		"job": "coverage",
+		"reason": "The repository that calls it chooses whether a missed minimum fails the run.",
 		"stays_off": true
 	},
 	{
@@ -252,5 +260,13 @@
 		"workflow": ".github/workflows/switched-off.yml",
 		"reason": "Its daily schedule waits until automatic CI on main is back.",
 		"issue": 20572
+	},
+	{
+		"off": "hosts",
+		"workflow": ".github/workflows/ci.yml",
+		"job": "windows-without-symlinks",
+		"hosts": ["linux_x86_64", "linux_arm64", "macos_arm64", "macos_x86_64"],
+		"reason": "Only Windows can be without symlinks.",
+		"stays_off": true
 	}
 ]

@@ -1,1 +1,1 @@
-let () = print_endline "hi"
+let () = print_endline Greet.hello

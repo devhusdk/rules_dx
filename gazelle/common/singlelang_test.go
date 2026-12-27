@@ -1275,6 +1275,10 @@ dot_library(name = "handwritten", srcs = `+tc.srcs+`)
 			if stale := len(result.Empty) == 1; stale != tc.stale {
 				t.Errorf("stale = %v, want %v", stale, tc.stale)
 			}
+			named := NewEntries(args, kinds).onlyExcludedSources(file.Rules[1])
+			if named != strings.HasPrefix(name, "excluded ") {
+				t.Errorf("only excluded sources = %v", named)
+			}
 		})
 	}
 }
@@ -1789,14 +1793,14 @@ func TestResolveFindOverrideAndIgnoreConflict(t *testing.T) {
 func TestResolveUnownedRelativeAssetSkipped(t *testing.T) {
 	l := newDotLang()
 	cfg := resolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import dot app/a.json\n"))
+	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import dot app/a.css\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	l.Configure(cfg, "app", file)
 	l.generated.Add("app")
 	r := rule.NewRule(dotKind, "app")
-	asset := []ImportRef{{Root: "app/a.json", Relative: true, Ext: ".json"}, {Root: "app/b.json", Relative: true, Ext: ".json"}}
+	asset := []ImportRef{{Root: "app/a.css", Relative: true, Ext: ".css"}, {Root: "app/b.css", Relative: true, Ext: ".css"}}
 	l.Resolve(cfg, resolverIndex(l), nil, r, WrapRefImportSet(asset), label.New("", "app", "app"))
 	if len(l.errors) != 0 || r.Attr("deps") != nil {
 		t.Errorf("errors = %v, deps = %v, want a silent skip", l.errors, r.AttrStrings("deps"))

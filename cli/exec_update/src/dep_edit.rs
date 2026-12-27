@@ -1,10 +1,12 @@
 use super::guard::{FileGuard, Rollback, package_manifests};
 use super::step;
 use alloc::collections::BTreeSet;
+use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_adopt::dependency_sets::Selection;
+use dx_adopt::lock_hubs;
 use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
 use dx_ecosystems::UpdateSet;
@@ -148,10 +150,42 @@ pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
     };
     names.sort();
     names.extend(UpdateSet::builtin_names().into_iter().map(String::from));
-    format!(
+    let mut message = format!(
         "unknown dependency set \"{head}\"; expected {}",
         names.join(", ")
-    )
+    );
+    let reasons = unwired_reasons(workspace, head);
+    let reasons = if reasons.is_empty() {
+        missing_manifest(workspace, head).into_iter().collect()
+    } else {
+        reasons
+    };
+    for reason in reasons {
+        message.push('\n');
+        message.push_str(&reason);
+    }
+    message
+}
+
+fn missing_manifest(workspace: &Path, set: &str) -> Option<String> {
+    let manifest = lock_hubs::manifest_of(set).ok()?;
+    (!workspace.join(manifest).exists()).then(|| {
+        format!("to start the {set} set, create {manifest}, then run `dx generate --apply`")
+    })
+}
+
+fn unwired_reasons(workspace: &Path, set: &str) -> Vec<String> {
+    let Ok(manifest) = lock_hubs::manifest_of(set) else {
+        return Vec::new();
+    };
+    match dx_adopt::plan_lock_hubs(&SourceTree::changing(workspace)) {
+        Ok(mut hubs) => {
+            let prefix = format!("{manifest} ");
+            hubs.notes.retain(|note| note.starts_with(&prefix));
+            hubs.notes
+        }
+        Err(error) => vec![format!("{manifest} not checked: {error}")],
+    }
 }
 
 pub(crate) const fn configured_kind(ecosystem: Ecosystem, foreign: bool) -> Option<ConfiguredKind> {
@@ -778,15 +812,27 @@ fn run_refresh(
     match plan {
         RefreshPlan::Backend(BackendPlan::Noop) => finish(Ok(()), refreshed(verb.noop_note)),
         RefreshPlan::Backend(BackendPlan::Staged(run)) => {
-            let result = refresh_staged(
+            match refresh_staged(
                 &run,
                 runner,
                 workspace,
                 &update_selector,
                 request.target_manifest(),
                 kept,
-            );
-            finish(result, refreshed("go lock regenerated"))
+            ) {
+                Ok(locks) if locks.is_empty() => finish(
+                    Ok(()),
+                    format!(
+                        "{} and refreshed {update_selector} via `{refresh_command}` automatically",
+                        edit.edited
+                    ),
+                ),
+                Ok(locks) => finish(
+                    Ok(()),
+                    refreshed(&format!("{} regenerated", locks.join(", "))),
+                ),
+                Err(failure) => finish(Err(failure), String::new()),
+            }
         }
         RefreshPlan::Backend(BackendPlan::Run { argv, env }) => {
             let result = launch_refresh(
@@ -893,7 +939,7 @@ fn refresh_staged(
     subject: &str,
     manifest: &str,
     kept: &str,
-) -> Result<(), DxError> {
+) -> Result<Vec<String>, DxError> {
     let mut launch = |argv: &[String], env: &[(String, String)]| {
         let env_refs: Vec<(&str, &str)> = env
             .iter()
@@ -914,16 +960,19 @@ fn refresh_staged(
         }
         StagedTool::MixDeps => String::new(),
     };
-    match super::staged::run_staged_core(run, workspace, subject, "refresh", &mut launch) {
-        Ok(differing) => super::staged::write_outputs(workspace, differing).map_err(|error| {
-            error.reworded(format!(
-                "failed to refresh {subject}: {error} ({kept}){next}"
-            ))
-        })?,
-        Err(super::staged::StagedError { error, .. }) => {
-            return Err(error.reworded(format!("{error} ({kept}){next}")));
-        }
-    }
+    let differing =
+        match super::staged::run_staged_core(run, workspace, subject, "refresh", &mut launch) {
+            Ok(differing) => differing,
+            Err(super::staged::StagedError { error, .. }) => {
+                return Err(error.reworded(format!("{error} ({kept}){next}")));
+            }
+        };
+    let locks = differing.iter().map(|(rel, _)| rel.clone()).collect();
+    super::staged::write_outputs(workspace, differing).map_err(|error| {
+        error.reworded(format!(
+            "failed to refresh {subject}: {error} ({kept}){next}"
+        ))
+    })?;
     run.refresh.iter().try_for_each(|refresh| {
         launch_refresh(
             runner,
@@ -934,7 +983,8 @@ fn refresh_staged(
             &step::label(&refresh.argv),
             kept,
         )
-    })
+    })?;
+    Ok(locks)
 }
 
 fn launch_refresh(
@@ -1103,9 +1153,12 @@ fn refresh_plan(
         | ConfiguredKind::Pub
         | ConfiguredKind::Composer
         | ConfiguredKind::SwiftPm
-        | ConfiguredKind::Opam
         | ConfiguredKind::Julia
         | ConfiguredKind::Hex => (wanted(), UvClosure::default()),
+        ConfiguredKind::Opam => (
+            Selection::Packages(vec![target.package.clone()]),
+            UvClosure::default(),
+        ),
         ConfiguredKind::Cargo => (
             Selection::Full,
             match tools {
@@ -1811,6 +1864,32 @@ mod tests {
     fn an_unknown_set_names_the_module_file_dx_cannot_read() {
         let said = unknown_set_error(&unreadable_module().workspace, "crates");
         assert!(said.contains("could not read MODULE.bazel"), "{said}");
+    }
+
+    #[test]
+    fn an_unwired_set_says_what_its_folder_is_missing() {
+        let env = TestEnv::new("dep-edit-unwired-go");
+        std::fs::write(
+            env.workspace.join("MODULE.bazel"),
+            "module(name = \"app\")\n",
+        )
+        .unwrap();
+        std::fs::write(
+            env.workspace.join("go.mod"),
+            "module app\n\nrequire example.com/a v1.0.0\n",
+        )
+        .unwrap();
+        let said = unknown_set_error(&env.workspace, "go");
+        assert!(
+            said.contains("go.sum is missing. Run `go mod tidy`"),
+            "{said}"
+        );
+        let other = unknown_set_error(&env.workspace, "maven");
+        assert!(!other.contains("go.sum"), "{other}");
+        assert!(
+            other.contains("create gradle/libs.versions.toml"),
+            "{other}"
+        );
     }
 
     #[test]

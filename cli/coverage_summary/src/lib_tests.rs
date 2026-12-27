@@ -105,22 +105,27 @@ fn a_missing_coverage_exit_fails_as_unknown() {
     );
 }
 
+fn report(status: &str, minimum: &str, errors: &[String]) -> String {
+    serde_json::json!({
+        "status": status,
+        "minimum": serde_json::from_str::<Value>(minimum).unwrap(),
+        "covered_lines": 9,
+        "eligible_lines": 10,
+        "cell": "x",
+        "errors": errors,
+    })
+    .to_string()
+}
+
 #[test]
-fn the_below_minimum_error_wins_over_a_pass_event() {
+fn a_missed_minimum_fails_the_comment_though_the_checks_passed() {
     let mut cell = inputs("");
-    cell.dx_rc = Some("1".to_owned());
-    cell.events = [
-        r#"{"event":"coverage","status":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
-        "not json",
-        r#"{"event":"error","code":"coverage_below_minimum","message":"coverage 50% below 80%"}"#,
-    ]
-    .join("\n");
+    cell.report = report("fail", "100", &[]);
     assert_eq!(
         beside_clean_run(&render(&cell)).1,
         [
             "<!-- dx-coverage-summary: coverage linux_x86_64 -->\n## Coverage summary \u{2014} coverage linux_x86_64 \u{2014} FAIL",
-            "coverage 50% below 80%",
-            "Gate exit: 1 (comment never changes this outcome).",
+            "coverage 9/10 lines on x misses minimum 100%",
         ]
     );
 }
@@ -128,36 +133,37 @@ fn the_below_minimum_error_wins_over_a_pass_event() {
 #[test]
 fn a_pass_with_a_minimum_names_the_counts() {
     let mut cell = inputs("");
-    cell.events = [
-        r#"{"event":"coverage","status":"pass","minimum":null,"covered_lines":1,"eligible_lines":2,"cell":"y"}"#,
-        r#"{"event":"coverage","status":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
-    ]
-    .join("\n");
+    cell.report = report("pass", "80", &[]);
     assert_eq!(
         beside_clean_run(&render(&cell)),
         (
             Vec::new(),
-            vec!["coverage 9/10 lines meets minimum 80% on x"]
+            vec!["coverage 9/10 lines on x meets minimum 80%"]
         )
     );
 }
 
 #[test]
-fn source_events_are_fenced_and_capped() {
+fn source_errors_are_fenced_capped_and_cannot_close_the_fence() {
     let mut cell = inputs("");
-    let mut lines = vec![r#"{"code":"coverage_sources_incomplete","message":"m"}"#.to_owned()];
-    lines.extend(
-        (0..MAX_SOURCE_LINES).map(|n| format!(r#"{{"code":"coverage_sources","message":"s{n}"}}"#)),
-    );
-    cell.events = lines.join("\n");
-    let mut fence = String::from("```text\ncoverage_sources_incomplete: m\n");
+    let mut errors = vec!["a\n```\n# injected\r\nb".to_owned()];
+    errors.extend((0..MAX_SOURCE_LINES).map(|n| format!("s{n}")));
+    cell.report = report("pass", "80", &errors);
+    let mut fence = String::from("```text\na ''' # injected  b\n");
     for n in 0..MAX_SOURCE_LINES - 1 {
-        writeln!(fence, "coverage_sources: s{n}").unwrap();
+        writeln!(fence, "s{n}").unwrap();
     }
     fence.push_str("```");
+    assert_eq!(beside_clean_run(&render(&cell)).1[1], fence);
+}
+
+#[test]
+fn an_unusable_report_fails_the_comment() {
+    let mut cell = inputs("");
+    cell.report = "{}".to_owned();
     assert_eq!(
-        beside_clean_run(&render(&cell)),
-        (Vec::new(), vec![fence.as_str()])
+        beside_clean_run(&render(&cell)).1[1],
+        "the coverage report lacks its status, minimum or line counts"
     );
 }
 
@@ -239,16 +245,6 @@ fn cache_percentages_stay_between_zero_and_one_hundred() {
     assert_eq!(
         beside_clean_run(&render(&cell)).1,
         ["```text\nbuild: 100% cache hits (remote 100%, disk 0%), 0m00s, critical path 0m00s\n```"]
-    );
-}
-
-#[test]
-fn a_source_message_cannot_close_the_fence_or_span_lines() {
-    let mut cell = inputs("");
-    cell.events = r#"{"code":"coverage_sources","message":"a\n```\n# injected\r\nb"}"#.to_owned();
-    assert_eq!(
-        beside_clean_run(&render(&cell)).1,
-        ["```text\ncoverage_sources: a ''' # injected  b\n```"]
     );
 }
 

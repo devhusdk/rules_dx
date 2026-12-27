@@ -80,6 +80,7 @@ type SingleLangSpec struct {
 	ShadowsStdLib       bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
+	LocalHint           func(name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
 	SharedNames         bool
@@ -459,6 +460,7 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			raw = WrapImportSet(append(slices.Clone(names), extra...))
 		}
 	}
+	spec.TypesConfig = l.typesConfig(c, r, from.Pkg)
 	if set, ok := raw.(ImportSet); ok && l.spec.Companions != nil {
 		if extra := l.spec.Companions(c, set.Names); len(extra) > 0 {
 			spec.Derived = maps.Clone(spec.Derived)
@@ -478,6 +480,23 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 	}
 }
 
+func (l *SingleLang) typesConfig(c *config.Config, r *rule.Rule, pkg string) string {
+	if r.Kind() != l.spec.LibraryKind || !slices.Contains(configDepLibraries, r.Kind()) {
+		return ""
+	}
+	project, ok, err := NearestTypesProject(c, pkg)
+	if err != nil {
+		l.fail(InPackage(pkg), "%s: %s: %v", l.spec.LanguageName, pkg, err)
+		return ""
+	}
+	if !ok || pkg != project.Dir && !project.Covers(pkg) {
+		return ""
+	}
+	return project.ConfigLabel(c, pkg)
+}
+
+var configDepLibraries = []string{"astro_library", "javascript_library", "svelte_library", "vue_library"}
+
 const whenResolvedKey = "dx_when_resolved"
 
 func WhenResolved(r *rule.Rule, finish func(*config.Config)) {
@@ -496,7 +515,9 @@ func depsAttr(info rule.KindInfo) string {
 func (l *SingleLang) missingExternal(c *config.Config, pkg, name string) string {
 	var hints []string
 	if l.spec.MissingExternalHint != nil {
-		hints = append(hints, l.spec.MissingExternalHint(c, pkg, name))
+		if hint := l.spec.MissingExternalHint(c, pkg, name); hint != "" {
+			hints = append(hints, hint)
+		}
 	}
 	if hint := noLockHint(c, l.spec.External, name); hint != "" {
 		hints = append(hints, hint)
@@ -571,6 +592,11 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 			}
 			if hint != "" {
 				hint += "; "
+			}
+			if l.spec.LocalHint != nil {
+				if local := l.spec.LocalHint(name); local != "" {
+					hint = local + "; " + hint
+				}
 			}
 			failure := UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint)
 			if module != "" && module != name {

@@ -110,7 +110,7 @@ internal static class RuntimePackages
         {
             return true;
         }
-        var last = name.LastIndexOf('.');
+        var last = name.LastIndexOf('.', StringComparison.Ordinal);
         if (last <= 0 || name.IndexOf('.', StringComparison.Ordinal) == last)
         {
             return false;

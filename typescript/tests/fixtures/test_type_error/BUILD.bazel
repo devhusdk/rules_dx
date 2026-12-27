@@ -1,0 +1,43 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+load("//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_test")
+load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases")
+
+package(default_testonly = True)
+
+typescript_test(
+    name = "typed_test",
+    srcs = ["typed_test.ts"],
+    isolated_typecheck = False,
+    main = "typed_test.js",
+    package_json = "//:package_json",
+    runner = "node",
+    tags = ["manual"],
+    tsconfig = "tsconfig.json",
+    deps = ["//:node_modules/@types/node"],
+)
+
+build_test(
+    name = "type_error_compiles_test",
+    size = "small",
+    targets = [":typed_test"],
+)
+
+tsc_framework_cases(
+    name = "cases",
+    diagnostics = {"typed": "typed_test.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.\n"},
+    exit_expected = {"typed": "typed.exit.expected"},
+    libraries = {"typed": ":typed_test"},
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)

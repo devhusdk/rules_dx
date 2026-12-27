@@ -9,7 +9,7 @@ TOOLS = [
         id = "detekt",
         suppressions = own_guard("ForbiddenSuppress"),
         adapters = {"lint": ["kotlin"]},
-        config = config(suffixes = [".yml", ".yaml"], ships_config = True),
+        config = config(suffixes = [".yml", ".yaml"], ships_config = True, unread = ["config/detekt/detekt.yml"]),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -117,7 +117,7 @@ TOOLS = [
         id = "scalafix",
         suppressions = markers([ignore(["scalafix:off", "scalafix:ok"], [".sc", ".scala"])]),
         adapters = {"lint": ["scala"]},
-        config = config(suffixes = [".conf"], ships_config = True),
+        config = config(suffixes = [".conf"], ships_config = True, unread = [".scalafix.conf"]),
         support = [
             row(
                 capability = "lint",

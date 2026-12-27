@@ -1,6 +1,7 @@
 package elixir
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -18,7 +19,7 @@ func TestParseMix(t *testing.T) {
   def application, do: [mod: {App.Application, []}, extra_applications: [:logger]]
   defp deps, do: [{:jason, "~> 1.4", app: false}]
 end
-`, Mix{App: "app", Version: "0.2.0", Mod: "App.Application"}},
+`, Mix{App: "app", Version: "0.2.0", Mod: "App.Application", ExtraApps: []string{"logger"}}},
 		{"attribute", `defmodule X.MixProject do
   @version "1.2.3"
   def project, do: [app: :x, version: @version]
@@ -27,11 +28,23 @@ end
 		{"missing version", `def project, do: [app: :y]`, Mix{App: "y"}},
 		{"umbrella", `def project, do: [apps_path: "apps", version: "0.1.0"]`, Mix{Version: "0.1.0", Umbrella: true}},
 		{"commented app", "# app: :old,\n@doc \"app: :doc\"\ndef project, do: [app: :new]", Mix{App: "new"}},
+		{"application env", `def application do
+  [
+    extra_applications: [:logger, :eex, :logger, :elixir],
+    env: [check: true, limit: 1_000, ratio: -1.5, name: "x", mode: :fast, handler: A.B, pairs: [{:a, nil}], chars: 'ab',]
+  ]
+end
+def project, do: [app: :e, env: [ignored: 1]]`, Mix{App: "e", ExtraApps: []string{"eex", "logger"}, Env: `[{'check','true'},{'limit',1000},{'ratio',-1.5},{'name',<<"x"/utf8>>},{'mode','fast'},{'handler','Elixir.A.B'},{'pairs',[{'a','nil'}]},{'chars',"ab"}]`}},
+		{"computed env", `def application, do: [env: [key: System.get_env("K")], extra_applications: extra(Mix.env())]`, Mix{}},
+		{"appended env", `def application, do: [env: [a: 1] ++ more()]`, Mix{}},
 		{"interpolated version", `def project, do: [app: :z, version: "#{@v}-dev"]`, Mix{App: "z"}},
+		{"undefined allowed", `@optional [Plug.Cowboy, :ssl]
+def project, do: [elixirc_options: [no_warn_undefined: @optional], xref: [exclude: [{A.B, :c, 2}, Plug.Cowboy]]]`, Mix{NoWarnUndefined: []string{":ssl", "Plug.Cowboy", "{A.B, :c, 2}"}}},
+		{"computed undefined", `def project, do: [elixirc_options: [no_warn_undefined: optional()], xref: [exclude: [skip()]]]`, Mix{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ParseMix([]byte(tc.src)); got != tc.want {
+			if got := ParseMix([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("ParseMix = %+v, want %+v", got, tc.want)
 			}
 		})

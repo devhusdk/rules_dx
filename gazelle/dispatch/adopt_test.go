@@ -105,7 +105,7 @@ kotlin_library(
 			"Extra.kt": "package demo.extra\n\nclass Extra\n",
 		},
 		Resolved: build,
-		Notices:  []string{`kotlin: //pkg/demo:ui: unresolved import "nowhere.Gone"; no maven_install.json is in scope; for a package from gradle/libs.versions.toml, declare maven_install.json in MODULE.bazel with a from_toml tag of @rules_dx//java:extensions.bzl, and run dx generate --apply; add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import kotlin nowhere.Gone" to pkg/demo/BUILD.bazel`},
+		Notices:  []string{`kotlin: //pkg/demo:ui: unresolved import "nowhere.Gone"; no maven_install.json is in scope; for a package from gradle/libs.versions.toml, list it there and run dx generate --apply, which writes maven_install.json and declares it in MODULE.bazel; add a local library, a Maven artifact with dx add maven:<group>:<artifact> <version>, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import kotlin nowhere.Gone" to pkg/demo/BUILD.bazel`},
 	})
 }
 
@@ -216,6 +216,36 @@ swift_binary(
 					"main.swift":        "import Logging\n\nprint(\"hi\")\n",
 					"swiftpm.lock.json": `{"ecosystem": "swiftpm", "packages": [{"name": "swift-log", "provides": ["Logging"]}]}`,
 				},
+				Resolved: fmt.Sprintf(build, tc.want),
+			})
+		})
+	}
+}
+
+func TestAnImportFromAPackageOfSeveralProductsNamesAProduct(t *testing.T) {
+	const build = `load("@rules_dx//swift:defs.bzl", "swift_binary")
+
+swift_binary(
+    name = "tool",
+    srcs = ["main.swift"],
+%s)
+`
+	const lock = `{"ecosystem": "swiftpm", "packages": [{"name": "swift-collections", "provides": ["DequeModule", "Internal", "OrderedCollections"], "extra": {
+		"swift_products": {"Collections": ["Collections", "DequeModule", "OrderedCollections"], "DequeModule": ["DequeModule"], "OrderedCollections": ["OrderedCollections"]},
+		"swift_targets": {
+			"Collections": {"module": "Collections"},
+			"DequeModule": {"module": "DequeModule"},
+			"OrderedCollections": {"module": "OrderedCollections"}}}}]}`
+	const own = "    deps = [\"@swiftpkg_pkg.demo//swift-collections:OrderedCollections\"],\n"
+	const umbrella = "    deps = [\"@swiftpkg_pkg.demo//swift-collections:Collections\"],\n"
+	for _, tc := range []struct{ name, deps, want string }{
+		{"none is listed", "", own},
+		{"the product is listed", own, own},
+		{"a product holding the module is listed", umbrella, umbrella},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, composedByName()["swift"], fmt.Sprintf(build, tc.deps), fixture.Step{
+				Write:    map[string]string{"main.swift": "import OrderedCollections\n\nprint(\"hi\")\n", "swiftpm.lock.json": lock},
 				Resolved: fmt.Sprintf(build, tc.want),
 			})
 		})

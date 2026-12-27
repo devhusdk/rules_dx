@@ -44,17 +44,6 @@ fn swift_update(packages: &[&str], offline: bool) -> Result<BackendPlan, Backend
     })
 }
 
-fn opam_update(offline: bool) -> Result<BackendPlan, BackendError> {
-    plan_configured(&Request {
-        workspace: ws(),
-        set: &opam_set(),
-        selection: &Selection::Packages(vec!["astring".to_owned()]),
-        offline,
-        head: &no_head(),
-        closure: &UvClosure::default(),
-    })
-}
-
 #[test]
 fn swift_check_resolves_in_a_copy_and_compares() {
     let plan = check_configured(&Request {
@@ -135,84 +124,33 @@ fn swift_update_names_identities_and_refuses_offline() {
     ));
 }
 
-#[test]
-fn opam_update_upgrades_then_relocks() {
-    let BackendPlan::Sequence(runs) = opam_update(false).expect("plan") else {
-        panic!("expected a sequence");
-    };
-    assert_eq!(runs.len(), 3);
-    assert_eq!(
-        runs[0].argv[runs[0].argv.len() - 2..],
-        ["upgrade", "astring"]
-    );
-    assert_eq!(runs[1].argv[runs[1].argv.len() - 2..], ["lock", "app.opam"]);
-    assert!(
-        runs[2]
-            .argv
-            .iter()
-            .any(|first| first == "@rules_dx//ocaml/private/tools/lock")
-    );
-    assert!(
-        runs[0]
-            .argv
-            .iter()
-            .any(|first| first.contains(&format!("cd '{}'", dir_arg("app"))))
-    );
-    assert!(
-        runs[1]
-            .argv
-            .contains(&"@rules_dx//ocaml/private/tools:opam".to_owned())
-    );
-    assert!(runs[0].env.iter().any(|entry| {
-        let name = &entry.0;
-        name == "OPAMROOT"
-    }));
-}
-
-#[test]
-fn opam_update_refuses_offline() {
-    assert!(matches!(
-        opam_update(true),
-        Err(BackendError::OfflineRequired { .. })
-    ));
-}
-
-#[test]
-fn opam_check_dry_runs_the_locked_install() {
-    let plan = check_configured(&Request {
+fn opam_tail(selection: &Selection) -> String {
+    let plan = plan_configured(&Request {
         workspace: ws(),
         set: &opam_set(),
-        selection: &Selection::Full,
+        selection,
         offline: false,
         head: &no_head(),
         closure: &UvClosure::default(),
-    })
-    .expect("plan");
-    let CheckPlan::Run { argv, .. } = plan else {
+    });
+    let BackendPlan::Run { argv, .. } = plan.expect("plan") else {
         panic!("expected a run");
     };
-    assert_eq!(
-        argv[argv.len() - 6..],
-        [
-            "install",
-            "--locked",
-            "--deps-only",
-            "--dry-run",
-            "--show-actions",
-            "."
-        ]
+    let start = argv.iter().position(|arg| arg == "run").expect("run");
+    argv[start..].join(" ")
+}
+
+#[test]
+fn opam_update_runs_the_lock_step_with_upgrade() {
+    let lock = format!(
+        "run @rules_dx//ocaml/private/tools/lock -- --dir {}",
+        dir_arg("app")
     );
-    assert!(matches!(
-        check_configured(&Request {
-            workspace: ws(),
-            set: &opam_set(),
-            selection: &Selection::Full,
-            offline: true,
-            head: &no_head(),
-            closure: &UvClosure::default(),
-        }),
-        Err(BackendError::OfflineRequired { .. })
-    ));
+    assert_eq!(
+        opam_tail(&Selection::Packages(strings(&["astring"]))),
+        format!("{lock} --upgrade astring")
+    );
+    assert_eq!(opam_tail(&Selection::Full), format!("{lock} --upgrade-all"));
 }
 
 fn pub_set() -> ResolvedSet {

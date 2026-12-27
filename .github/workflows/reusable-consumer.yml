@@ -53,6 +53,11 @@ on:
         required: false
         default: ""
         type: string
+      coverage_may_fail:
+        description: "Let the workflow and dx-ci pass while a coverage job is red, for a repository that has not reached its coverage_min yet."
+        required: false
+        default: false
+        type: boolean
       rules_dx_repo:
         description: "The repo_name your MODULE.bazel gives rules_dx."
         required: false
@@ -108,6 +113,7 @@ jobs:
           disk-cache: false
           repository-cache: false
           external-cache: false
+          bazelrc: startup --experimental_remote_repo_contents_cache
       - &remote-cache-helper
         name: Configure the remote cache credential helper
         uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
@@ -190,6 +196,11 @@ jobs:
           for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
             echo "$var=" >> "$GITHUB_ENV"
           done
+      - name: Prepare the Linux runner
+        if: ${{ runner.os == 'Linux' }}
+        uses: devhusdk/rules_dx/.github/actions/linux-runner@c48ce72eacd196281878a61316a745eee3c2a6d2  # main
+        with:
+          free-disk: ${{ runner.environment == 'github-hosted' }}
       - name: Pin the base for the changed-line minimum
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
@@ -214,6 +225,7 @@ jobs:
           repository-cache: ${{ env.BAZEL_CONFIG == '' }}
           external-cache: false
           bazelrc: |
+            startup --experimental_remote_repo_contents_cache
             build --notrack_incremental_state
             build --nokeep_state_after_build
             cquery --track_incremental_state
@@ -234,7 +246,7 @@ jobs:
           set -- --lockfile_mode=error "${bazel_args[@]}"
           set -o pipefail
           failed=0
-          check_ran_tests=false
+          check_ran=false
           bazel build "$@" "@$RULES_DX_REPO//dx/launch:dx"
           built="$(bazel cquery "$@" --output=files "@$RULES_DX_REPO//dx/launch:dx" | grep -v '\.pdb$' | head -n 1)"
           built="$(bazel info execution_root)/$built"
@@ -254,8 +266,8 @@ jobs:
           fi
           while IFS='|' read -r id dx_args dx_reports passthrough; do
             [ -n "$id" ] || continue
-            if [ "$id" = "test" ] && [ "$check_ran_tests" = true ]; then
-              echo "test: skipped, check --coverage ran the tests" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$check_ran" = true ] && { [ "$id" = test ] || [ "$id" = build ]; }; then
+              echo "$id: skipped, check --coverage already ran it" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
             reports="${RUNNER_TEMP:-/tmp}/dx-reports/$id"
@@ -270,11 +282,11 @@ jobs:
             coverage=false
             if [ "$id" = check ]; then
               coverage=true
-              check_ran_tests=true
+              check_ran=true
               covreports="${RUNNER_TEMP:-/tmp}/dx-reports/coverage"
               mkdir -p "$covreports"
-              args+=(--coverage --report "lcov=$covreports/coverage.lcov")
-              ran+=" --coverage"
+              args+=(--coverage --no-coverage-min --report "lcov=$covreports/coverage.lcov" --report "sources=$covreports/sources.json")
+              ran+=" --coverage --no-coverage-min"
             fi
             args+=(//...)
             ran+=" //..."
@@ -329,6 +341,11 @@ jobs:
             fi
           done <<< "$lines"
           exit "$failed"
+      - name: Report the Linux disk cleanup without failing the checks
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        with:
+          on-failure: warning
       - name: Check the upload holds no secret
         id: scan-lint
         if: ${{ always() && (env.DX_LINK_CHECK_ONLINE == 'true' || env.DX_BUF_BREAKING == 'true') }}
@@ -428,10 +445,6 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
-          events="${RUNNER_TEMP}/dx-reports/coverage/coverage.ndjson"
-          if [ -s "$events" ]; then
-            jq -rR 'fromjson? | select(.event=="changed_line_coverage") | "changed-line coverage \(.status): \(.covered_lines)/\(.eligible_lines) lines, minimum \(.minimum)%, merge base \(.merge_base)", (.uncovered[]? | "changed_line_uncovered: \(.path):\(.line)")' "$events" > "${RUNNER_TEMP}/dx_changed_lines.txt" 2>/dev/null || true
-          fi
           [ -s "${RUNNER_TEMP}/dx_changed_lines.txt" ] || exit 0
           {
             echo "## Changed-line coverage - ${PLATFORM}"
@@ -518,7 +531,9 @@ jobs:
           disk-cache: ${{ env.BAZEL_CONFIG == '' }}
           repository-cache: ${{ env.BAZEL_CONFIG == '' }}
           external-cache: false
-          bazelrc: ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
+          bazelrc: |
+            startup --experimental_remote_repo_contents_cache
+            ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
       - *free-disk-report
       - name: Resolve hermetic Gitleaks
@@ -579,6 +594,33 @@ jobs:
           path: ${{ runner.temp }}/dx-profiles
           if-no-files-found: ignore
           retention-days: 3
+  coverage:
+    name: coverage (${{ matrix.platform }})
+    needs: [validate, checks]
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.checks.result != 'cancelled' }}
+    continue-on-error: ${{ inputs.coverage_may_fail }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.validate.outputs.platforms) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *setup-bazel
+      - *remote-cache-helper
+      - name: Download the coverage reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dx-reports-coverage-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
+          path: ${{ runner.temp }}/dx-reports/coverage
+      - name: Compare the coverage with the minimum
+        shell: bash
+        run: |
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          bazel run --lockfile_mode=error "${bazel_args[@]}" "@$RULES_DX_REPO//cli/coverage_summary:coverage_gate" -- --report "$RUNNER_TEMP/dx-reports/coverage/sources.json" --step-summary "$GITHUB_STEP_SUMMARY"
   fuzz:
     name: fuzz
     needs: [validate]
@@ -736,7 +778,7 @@ jobs:
           retention-days: 90
   dx-ci:
     name: dx-ci (aggregate)
-    needs: [validate, checks, security-audit]
+    needs: [validate, checks, security-audit, coverage]
     if: ${{ !cancelled() || github.event_name == 'merge_group' }}
     timeout-minutes: 15
     runs-on: ubuntu-latest

@@ -71,6 +71,9 @@ A Pester test is two files: one holds the `Describe` blocks, and the test's
 script runs it with the pinned Pester 5.7.1:
 
 ```powershell
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
 Import-Module DxCoverage
 
 Invoke-DxPester -Path (Join-Path $PSScriptRoot 'Greeter.Describe.ps1')

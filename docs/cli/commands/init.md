@@ -9,7 +9,7 @@ dx init
 dx init my-app
 ```
 
-Then add your code and run [`dx generate --apply`](generate.md).
+Then add your code and run [`dx check --apply`](check.md). It writes your `BUILD` files, formats your code and checks it. In a tree you already have, it formats the files you already wrote.
 
 In a script, or when you know what you want, use the flags. This asks nothing:
 
@@ -247,7 +247,7 @@ Without `--ci`, init keeps the provider of an existing `.gitlab-ci.yml` or `.git
 
 With the GitHub files, `dx init --apply` ends with `next:` lines for the settings they need:
 
-- require the `dx / dx-ci (aggregate)` check. The `next:` line prints the job name `dx-ci (aggregate)`, and GitHub adds the `dx / `;
+- require the `dx / dx-ci (aggregate)` check;
 - set the `DX_REMOTE_CACHE` variable and the `BUILDBUDDY_API_KEY` secret;
 - let Actions create and approve pull requests;
 - set the `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY` secrets.

@@ -54,6 +54,9 @@ func (e lockRegistryEntry) declared() string { return cmp.Or(e.Declares, e.Lock)
 
 func (e lockRegistryEntry) declareLock() string {
 	file := e.declared()
+	if e.Ecosystem == "maven" {
+		return fmt.Sprintf("for a package from %s, list it there and run dx generate --apply, which writes %s and declares it in MODULE.bazel", e.Manifest, file)
+	}
 	var steps string
 	if file != e.Manifest {
 		steps = "for a package from " + e.Manifest + ", "
@@ -127,6 +130,7 @@ type lockManifest struct {
 	provides map[string][]string
 	named    map[string]string
 	empty    map[string]bool
+	products map[string]map[string][]string
 }
 
 func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalManifest, error) {
@@ -136,6 +140,12 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 			Packages  []struct {
 				Name     string   `json:"name"`
 				Provides []string `json:"provides"`
+				Extra    struct {
+					SwiftProducts map[string][]string `json:"swift_products"`
+					SwiftTargets  map[string]struct {
+						Module string `json:"module"`
+					} `json:"swift_targets"`
+				} `json:"extra"`
 			} `json:"packages"`
 		}
 		if err := json.Unmarshal(content, &lock); err != nil {
@@ -144,10 +154,25 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 		if lock.Ecosystem != entry.Ecosystem {
 			return nil, fmt.Errorf("%s is a lock of ecosystem %q, not %q", path, lock.Ecosystem, entry.Ecosystem)
 		}
-		m := &lockManifest{entry: entry, provides: map[string][]string{}, named: map[string]string{}, empty: map[string]bool{}}
+		m := &lockManifest{entry: entry, provides: map[string][]string{}, named: map[string]string{}, empty: map[string]bool{}, products: map[string]map[string][]string{}}
 		for _, p := range lock.Packages {
 			pkg := m.key(p.Name)
 			m.empty[pkg] = len(p.Provides) == 0
+			if products := p.Extra.SwiftProducts; len(products) > 1 {
+				byModule := map[string][]string{}
+				for product, targets := range products {
+					for _, target := range targets {
+						module := p.Extra.SwiftTargets[target].Module
+						byModule[module] = append(byModule[module], product)
+					}
+				}
+				for module, names := range byModule {
+					slices.SortFunc(names, func(a, b string) int {
+						return cmp.Or(compareBool(b == module, a == module), cmp.Compare(len(products[a]), len(products[b])), cmp.Compare(a, b))
+					})
+				}
+				m.products[pkg] = byModule
+			}
 			for _, imp := range p.Provides {
 				imp = m.key(imp)
 				if !slices.Contains(m.provides[imp], pkg) {
@@ -169,6 +194,16 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 		}
 		return m, nil
 	}
+}
+
+func compareBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
 }
 
 const fsharpCore = "fsharp.core"
@@ -198,7 +233,7 @@ func writtenMajor(found label.Label, written []label.Label) []label.Label {
 
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 	if pkgs := m.find(m.key(name)); len(pkgs) > 0 {
-		return m.labels(repo, pkgs), ""
+		return m.labels(repo, name, pkgs), ""
 	}
 	if m.ignoresCase() && IsFSharpCorePlatform(name) && m.named[fsharpCore] != "" {
 		return m.Lookup(repo, fsharpCore)
@@ -210,7 +245,17 @@ func (m *lockManifest) Providers(repo, name string) []label.Label {
 	if !m.ignoresCase() {
 		return nil
 	}
-	return m.labels(repo, m.provides[m.key(name)])
+	return m.labels(repo, name, m.provides[m.key(name)])
+}
+
+func (m *lockManifest) Covering(repo, name string) []label.Label {
+	var covering []label.Label
+	for _, pkg := range m.find(m.key(name)) {
+		for _, product := range m.products[pkg][name] {
+			covering = append(covering, label.New(repo, pkg, product))
+		}
+	}
+	return covering
 }
 
 func (m *lockManifest) find(name string) []string {
@@ -238,9 +283,13 @@ func (m *lockManifest) find(name string) []string {
 	return pkgs
 }
 
-func (m *lockManifest) labels(repo string, pkgs []string) []label.Label {
+func (m *lockManifest) labels(repo, name string, pkgs []string) []label.Label {
 	labels := make([]label.Label, 0, len(pkgs))
 	for _, pkg := range pkgs {
+		if products := m.products[pkg][name]; len(products) > 0 {
+			labels = append(labels, label.New(repo, pkg, products[0]))
+			continue
+		}
 		labels = append(labels, m.label(repo, pkg))
 	}
 	return labels

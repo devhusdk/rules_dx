@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "DotnetTargetingPackInfo")
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_node_resources")
 load("//core:rlocation.bzl", "file_path")
 load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
@@ -148,7 +148,7 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
         outputs = [api_json],
         env = env,
         mnemonic = "DxDocs" + language.capitalize() + "Api",
-        resource_set = dx_heavy_resources,
+        resource_set = dx_node_resources,
         progress_message = "Reading {} API docs for %{{label}}".format(label),
     )
     flags = [

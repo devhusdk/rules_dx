@@ -31,6 +31,7 @@ dx_bench_output_test(
         ":parse_bench_bin",
         "//go/private/bench:bench_run",
     ],
+    env = {"BENCH_ONCE": "1"},
     names = [
         "BenchmarkParse ns/op",
         "BenchmarkParse B/op",

@@ -9,6 +9,9 @@ load(":providers.bzl", "OCamlExecutableInfo")
 
 visibility(["//ocaml/private"])
 
+def _dirname(file):
+    return file.dirname
+
 def _native_link(ctx, args, merged):
     toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
     args.add_all(toolchain.cc_link_opts, before_each = "-ccopt")
@@ -17,15 +20,23 @@ def _native_link(ctx, args, merged):
     return struct(
         inputs = depset(libraries.static + libraries.shared, transitive = merged.deps.ofiles + merged.deps.afiles),
         runfiles = libraries.shared,
+        dllibs = [],
     )
 
-def _bytecode_link(ctx, args):
+def _bytecode_link(ctx, args, merged):
+    dllibs = {}
+    for file in depset(transitive = merged.deps.dllibs).to_list():
+        if file.basename in dllibs:
+            fail("{}: two packages have C stubs in a file named {}".format(ctx.label, file.basename))
+        dllibs[file.basename] = ctx.actions.declare_file("{}.dllibs/{}".format(ctx.label.name, file.basename))
+        ctx.actions.symlink(output = dllibs[file.basename], target_file = file)
     stublibs = ctx.toolchains[TOOLCHAIN_TYPE].dllibs
     args.add("-without-runtime")
     args.add("-I", stublibs[0].dirname)
     args.add("-dllpath", stublibs[0].short_path.rpartition("/")[0])
     args.add("-dllpath", stublibs[0].dirname)
-    return struct(inputs = depset(stublibs), runfiles = [])
+    args.add_all(dllibs.values(), before_each = "-I", map_each = _dirname, uniquify = True)
+    return struct(inputs = depset(stublibs + dllibs.values()), runfiles = dllibs.values(), dllibs = dllibs.values())
 
 def _link_deps(ctx, main):
     prologue = merge_deps(ctx.attr.prologue)
@@ -33,7 +44,7 @@ def _link_deps(ctx, main):
     return struct(
         deps = struct(**{
             field: getattr(prologue.deps, field) + [getattr(main.deps, field)] + getattr(epilogue.deps, field)
-            for field in ["afiles", "cc_dsos", "cli_link_deps", "ofiles"]
+            for field in ["afiles", "cc_dsos", "cli_link_deps", "dllibs", "ofiles"]
         }),
         runfiles = prologue.runfiles + [main.runfiles] + epilogue.runfiles,
         ccinfos = prologue.ccinfos + [main.cc] + epilogue.ccinfos,
@@ -49,7 +60,7 @@ def _ocaml_binary_impl(ctx):
     modules = deps_depset(transitive = merged.deps.cli_link_deps)
     executable = ctx.actions.declare_file(ctx.attr.exe_name or ctx.label.name + (".exe" if native else ".bc"))
     args = ctx.actions.args()
-    link = _native_link(ctx, args, merged) if native else _bytecode_link(ctx, args)
+    link = _native_link(ctx, args, merged) if native else _bytecode_link(ctx, args, merged)
     args.add_all(compile_options([opt for opt in toolchain.compile_opts if opt == "-g"], ctx.attr.linkopts))
     args.add_all(modules)
     args.add("-o", executable)
@@ -71,7 +82,7 @@ def _ocaml_binary_impl(ctx):
             files = depset([executable]),
             runfiles = ctx.runfiles(link.runfiles).merge_all(merged.runfiles),
         ),
-        OCamlExecutableInfo(),
+        OCamlExecutableInfo(dllibs = link.dllibs),
         main.groups,
     ]
 

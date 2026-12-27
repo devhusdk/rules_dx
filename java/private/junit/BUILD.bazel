@@ -27,10 +27,25 @@ java_library(
 
 java_library(
     name = "platform_runner",
-    srcs = ["src/dx/junit/PlatformRunner.java"],
+    srcs = [
+        "src/dx/junit/PlatformRunner.java",
+        "src/dx/junit/ReportListener.java",
+    ],
     visibility = ["//visibility:public"],
     runtime_deps = [":empty_discovery"],
-    deps = [":platform"],
+    deps = [
+        ":platform",
+        ":report",
+    ],
+)
+
+java_library(
+    name = "report",
+    srcs = [
+        "src/dx/junit/OpenStream.java",
+        "src/dx/junit/TestReport.java",
+    ],
+    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

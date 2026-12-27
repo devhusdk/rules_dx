@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_php_root_baseline_neon
+capability TYPECHECK
+stages 1
+stage phpstan classes=php sources=matrix/phpstan_root.php
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR phpstan phpstan/return.type matrix/phpstan_root.php 121 121 fixable=false "Function Dx\\Stan\\second() should return int but returns string."
+terminal 1
+terminal ERROR phpstan phpstan/return.type matrix/phpstan_root.php 121 121 fixable=false "Function Dx\\Stan\\second() should return int but returns string."
+replacements 0

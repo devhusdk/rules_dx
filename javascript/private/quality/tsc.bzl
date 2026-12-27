@@ -220,7 +220,7 @@ def _project_files_impl(target, ctx):
         return [upstream[_CheckedSourcesInfo]] if upstream != None else []
     deps = ctx.rule.attr.deps
     copies = [f for action in target.actions for f in action.outputs.to_list()]
-    generated = [f for f in ctx.rule.files.deps if not f.is_source]
+    generated = [f for f in ctx.rule.files.deps if not f.is_source] + getattr(ctx.rule.files, "generated_types", [])
     transitive = [target[DefaultInfo].files]
     for dep in deps:
         if JsInfo in dep:
@@ -264,7 +264,7 @@ def _tsc_impl(target, ctx):
     status = ctx.actions.declare_file("dx_tsc/%s.exit" % target.label.name)
     args = ctx.actions.args()
     args.add_all(attrs._options[_OptionsArgsInfo].args)
-    args.add_all(attrs.args)
+    args.add_all([arg for arg in attrs.args if arg != "--noCheck"])
     args.add("--project", tsconfig_path)
     args.add("--noEmit")
     args.add("--pretty", "false")

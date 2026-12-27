@@ -75,11 +75,13 @@ jobs:
 
 The `ci.yml` that init writes uses your default branch under `push` and sets `remote_cache: ${{ vars.DX_REMOTE_CACHE }}` in place of `platforms`. Add or change inputs under `with:`. The inputs are listed under [Inputs](#inputs).
 
-When you open a pull request, you get one `checks (<platform>)` job per platform, a `security-audit` job per platform, and `dx-ci (aggregate)` with the overall result.
+When you open a pull request, you get one `checks (<platform>)`, `security-audit` and `coverage` job per platform, and `dx-ci (aggregate)` with the overall result.
 
 ## What the job runs
 
 A target is one thing Bazel can build or test, such as a library or a test. A label names a target, like `//pkg:lib`. The pattern `//...` means every target in the repository.
+
+On GitHub-hosted Linux and macOS runners, the `checks` job first deletes preinstalled SDKs to make room on the disk.
 
 Per platform, `checks (<platform>)` builds dx once, then runs these in order. A failing check does not stop the next one.
 
@@ -89,7 +91,7 @@ Per platform, `checks (<platform>)` builds dx once, then runs these in order. A 
 | `license-audit` | `dx license //...`    | none                                                        |
 | `build`         | `dx build --timings`  | `failures.json`                                             |
 
-`check --coverage` runs every test once, under coverage, and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
+`check --coverage` builds everything and runs every test once under coverage. So there is no separate `build` or `test` step. The summary shows them as skipped. The line minimum is checked by the `coverage` job, so a missed minimum does not turn `checks` red.
 
 `check` runs the `generate`, `format`, `lint` and `typecheck` phases in one dx run, and `format`, `lint` and `typecheck` share one Bazel build. Each phase keeps its own findings and exit code, and a phase with findings does not stop the next. See [`dx check`](cli/commands/check.md).
 
@@ -99,8 +101,9 @@ The other jobs:
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `validate (inputs)`               | Checks the inputs. Runs first.                                                                                                                                      |
 | `security-audit`                  | Runs `dx security //...` in its own job per platform. It downloads current advisory data. Every minute it logs how long it has run and the processes it is running. |
+| `coverage`                        | Reads the coverage report of `checks` and fails when line coverage is below `coverage_min` in `MODULE.bazel`. It does not run the tests again.                      |
 | `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set.                                                                                                                                      |
-| `dx-ci (aggregate)`               | Reports the result of `validate`, `checks` and `security-audit`. On a push to the default branch, it passes a host whose job a newer push superseded.               |
+| `dx-ci (aggregate)`               | Reports the result of `validate`, `checks`, `security-audit` and `coverage`. On a push to the default branch, it passes a host whose job a newer push superseded.   |
 
 Every check runs on every call. A skipped required job fails `dx-ci`. To turn a tool off, change it in a `dx.tools` tag in `MODULE.bazel` (see [Choose tools](cli/commands/quality.md#choose-tools)). CI and local runs then agree.
 
@@ -110,7 +113,7 @@ A newer run of a pull request cancels the older run. A push to the default branc
 
 ### Scope
 
-Every event runs `check` and `build` on `//...`. `check` builds only what its phases and the tests need; `build` covers every other target.
+Every event runs `check` on `//...`. Its coverage phase builds every target with coverage on. CI does not build without coverage, so it does not catch an error that only a normal build has. Run `dx build` to check that.
 
 ## Read a failure
 
@@ -206,6 +209,7 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | `remote_cache`         | REAPI cache URL. `dx init --apply` sets it to the `DX_REMOTE_CACHE` Actions variable.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `rules_dx_repo`        | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. `dx init --apply` sets it in a `ci.yml` it creates.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `invocation_id`        | 1 to 40 letters, digits, underscores or hyphens. Set a different one per call when a run has several calls.                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `coverage_may_fail`    | `true` lets the `coverage` job fail while `dx-ci` passes. The job still shows as failed. Default `false`.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 | Secret                | Meaning                                              |
 | --------------------- | ---------------------------------------------------- |
@@ -221,7 +225,7 @@ dx.settings(
 )
 ```
 
-`coverage_min` fails the coverage run below that line-coverage percent. `coverage_min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Coverage](cli/commands/coverage.md#coverage-minimums) for output lines and error codes.
+`coverage_min` fails the `coverage` job below that line-coverage percent. `coverage_min_changed_lines` fails `checks` when fewer of the executable lines the change adds are covered. It compares against the merge base with the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Coverage](cli/commands/coverage.md#coverage-minimums) for output lines and error codes.
 
 ## Docs workflow
 

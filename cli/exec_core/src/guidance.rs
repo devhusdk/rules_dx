@@ -1,5 +1,5 @@
 use dx_error::code::ErrorCode;
-use dx_plan::args::QualityRequest;
+use dx_plan::args::{AGENT_QUIET_FLAGS, QualityRequest};
 use dx_plan::plan::quality;
 
 use dx_plan::plan::shell_quote;
@@ -79,6 +79,17 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
     (words, changed)
 }
 
+fn passed(options: &[String]) -> Vec<String> {
+    let mut passed = options.to_vec();
+    if let Some(start) = options
+        .windows(AGENT_QUIET_FLAGS.len())
+        .position(|run| run == AGENT_QUIET_FLAGS)
+    {
+        drop(passed.drain(start..start + AGENT_QUIET_FLAGS.len()));
+    }
+    passed
+}
+
 fn command_line(request: &QualityRequest, apply: bool, windows: bool) -> String {
     let command = match request.origin.as_ref() {
         Some(origin) => origin.command,
@@ -99,7 +110,7 @@ fn command_line(request: &QualityRequest, apply: bool, windows: bool) -> String 
         None => &*request.targets,
     };
     words.extend(targets.iter().map(|target| shell_quote(target)));
-    let options: Vec<String> = echoed(&request.bazel_options)
+    let options: Vec<String> = echoed(&passed(&request.bazel_options))
         .0
         .iter()
         .map(|option| shell_quote(option))
@@ -126,6 +137,24 @@ pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
 fn apply_hint_for(request: &QualityRequest, files: usize, windows: bool) -> String {
     let mut line = format!(
         "{files} file(s) need changes. Apply them{} with: {}",
+        shell_note(request.workspace.as_deref().as_slice(), windows),
+        command_line(request, true, windows)
+    );
+    if omitted_options(request) {
+        line.push_str(" (add your credential options again)");
+    }
+    line
+}
+
+#[inline]
+#[must_use]
+pub fn fix_hint(request: &QualityRequest) -> String {
+    fix_hint_for(request, cfg!(windows))
+}
+
+fn fix_hint_for(request: &QualityRequest, windows: bool) -> String {
+    let mut line = format!(
+        "next: to fix the files that need changes, run{}: {}",
         shell_note(request.workspace.as_deref().as_slice(), windows),
         command_line(request, true, windows)
     );
@@ -237,6 +266,10 @@ mod tests {
             "3 file(s) need changes. Apply them with: dx check --apply //a/... -- --config=ci"
         );
         assert_eq!(
+            fix_hint_for(&patterns, false),
+            "next: to fix the files that need changes, run: dx check --apply //a/... -- --config=ci"
+        );
+        assert_eq!(
             rerun_hint(&patterns, "fix it"),
             "next: fix it, then run: dx check //a/... -- --config=ci"
         );
@@ -245,6 +278,20 @@ mod tests {
         assert_eq!(
             apply_hint(&secret, 1),
             "1 file(s) need changes. Apply them with: dx check --apply //a/... (add your credential options again)"
+        );
+    }
+
+    #[test]
+    fn a_suggested_command_leaves_out_the_flags_dx_adds_to_a_piped_run() {
+        let mut request = request_of(&["lint", "//a:one", "--", "--curses=no"]);
+        request.bazel_options = AGENT_QUIET_FLAGS
+            .iter()
+            .map(|flag| (*flag).to_owned())
+            .chain(request.bazel_options)
+            .collect();
+        assert_eq!(
+            command_line(&request, true, false),
+            "dx lint --apply //a:one -- --curses=no"
         );
     }
 

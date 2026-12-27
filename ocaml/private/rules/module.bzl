@@ -56,6 +56,7 @@ def compile_module(ctx, src, default_name, directory = ""):
             afiles = deps_depset(transitive = deps.afiles),
             ofiles = deps_depset([object] if object else [], deps.ofiles),
             cc_dsos = deps_depset(transitive = deps.cc_dsos),
+            dllibs = deps_depset(transitive = deps.dllibs),
         ),
         cc = cc_common.merge_cc_infos(cc_infos = merged.ccinfos),
         groups = OutputGroupInfo(

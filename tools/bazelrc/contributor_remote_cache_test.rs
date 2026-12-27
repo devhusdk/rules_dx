@@ -7,7 +7,7 @@ mod tests {
 
     const ACTIONS: usize = 32;
 
-    const REMOTE_CACHE_RC: &str = "try-import %workspace%/.cache/dx/remote_cache.bazelrc";
+    const USER_RC: &str = "try-import %workspace%/user.bazelrc";
 
     const CREDENTIAL_HELPER: &str = "--credential_helper=remote.buildbuddy.io=";
 
@@ -42,7 +42,7 @@ mod tests {
                     || line
                         .split_once(' ')
                         .is_some_and(|(_, flag)| flag.starts_with(CREDENTIAL_HELPER))
-                    || *line == REMOTE_CACHE_RC
+                    || *line == USER_RC
             })
             .collect();
         lines.iter().fold(
@@ -59,7 +59,7 @@ mod tests {
         let case = nested::case(name);
         case.write("MODULE.bazel", &format!("module(name = \"{name}\")\n"));
         case.write(".bazelrc", &contributor_rc());
-        case.write(".cache/dx/remote_cache.bazelrc", "common --config=bb-ro\n");
+        case.write("user.bazelrc", "common --config=bb-ro\n");
         case.write(HELPER, &dx_testing::read_runfiles(HELPER));
         dx_os_sys_core::fs::set_executable(&case.join(HELPER)).expect("chmod");
         let (stamp_tool, stamp_script) = STAMP;

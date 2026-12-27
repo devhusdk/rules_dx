@@ -524,7 +524,7 @@ impl Spec {
         sources: &[String],
         dir: &Path,
     ) -> Result<BTreeMap<String, String>, Error> {
-        Inputs::of(self, sources, dir)?.digests(dir, &[])
+        Inputs::of(self, sources, Vec::new(), dir)?.digests(dir, &[])
     }
 
     #[must_use]
@@ -549,6 +549,11 @@ pub trait Resolver {
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error>;
 
     #[inline]
+    fn members(&self, _dir: &Path) -> Result<Vec<String>, Error> {
+        Ok(Vec::new())
+    }
+
+    #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
@@ -556,6 +561,28 @@ pub trait Resolver {
     #[inline]
     fn toolchain_inputs(&self) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    #[inline]
+    fn upgrade(&self, _scratch: &Scratch, _upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Upgrade<'args> {
+    All,
+    Packages(&'args [String]),
+}
+
+impl Upgrade<'_> {
+    #[inline]
+    #[must_use]
+    pub fn includes(&self, name: &str) -> bool {
+        match *self {
+            Self::All => true,
+            Self::Packages(names) => names.iter().any(|wanted| wanted == name),
+        }
     }
 }
 
@@ -583,6 +610,13 @@ pub struct Args {
 }
 
 impl Args {
+    fn upgrade(&self) -> Option<Upgrade<'_>> {
+        if self.upgrade_all {
+            return Some(Upgrade::All);
+        }
+        (!self.upgrade.is_empty()).then_some(Upgrade::Packages(&self.upgrade))
+    }
+
     #[inline]
     pub fn parse<I>(args: I) -> Result<Self, Error>
     where
@@ -632,13 +666,14 @@ impl Args {
 
 struct Inputs {
     manifest: Vec<String>,
+    members: Vec<String>,
     sources: Vec<String>,
     state: Vec<String>,
 }
 
 impl Inputs {
     fn copied(&self) -> impl Iterator<Item = &String> {
-        self.manifest.iter().chain(&self.sources).chain(&self.state)
+        self.in_set().chain(&self.members)
     }
 
     fn digests(
@@ -646,15 +681,30 @@ impl Inputs {
         dir: &Path,
         toolchain: &[PathBuf],
     ) -> Result<BTreeMap<String, String>, Error> {
-        let names: BTreeSet<&String> = self.copied().collect();
+        let names: BTreeSet<&String> = self.in_set().collect();
         let paths: Vec<PathBuf> = names
             .into_iter()
             .map(|name| dir.join(name))
             .chain(toolchain.iter().cloned())
             .collect();
-        check::digests(&paths)
+        let mut found = check::digests(&paths)?;
+        for member in &self.members {
+            let digest = dx_digest::sha256_hex(&read(&dir.join(member))?);
+            drop(found.insert(member.clone(), digest));
+        }
+        Ok(found)
     }
-    fn of(spec: &Spec, sources: &[String], dir: &Path) -> Result<Self, Error> {
+
+    fn in_set(&self) -> impl Iterator<Item = &String> {
+        self.manifest.iter().chain(&self.sources).chain(&self.state)
+    }
+
+    fn of(
+        spec: &Spec,
+        sources: &[String],
+        members: Vec<String>,
+        dir: &Path,
+    ) -> Result<Self, Error> {
         let names = set_files(dir, &spec.manifest)?;
         let manifest = first_matches(&names, &spec.manifest)?;
         if manifest.is_empty() {
@@ -671,6 +721,7 @@ impl Inputs {
         let state = first_matches(&names, &spec.state)?;
         Ok(Self {
             manifest,
+            members,
             sources: extra,
             state,
         })
@@ -920,7 +971,7 @@ pub fn run(
 ) -> Result<Outcome, Error> {
     let dir = &args.dir;
     let lock_path = dir.join(spec.lock_name());
-    let inputs = Inputs::of(spec, &resolver.sources(), dir)?;
+    let inputs = Inputs::of(spec, &resolver.sources(), resolver.members(dir)?, dir)?;
     let toolchain = resolver.toolchain_inputs();
     let old_text = if_exists(fs::read(&lock_path)).map_err(|error| {
         let reason = read_reason(&lock_path, &error);
@@ -930,8 +981,8 @@ pub fn run(
         .as_deref()
         .and_then(|bytes| Lock::from_json(core::str::from_utf8(bytes).ok()?).ok())
         .filter(|lock| lock.ecosystem == spec.ecosystem);
-    let upgrading = args.upgrade_all || !args.upgrade.is_empty();
-    if !upgrading
+    let upgrade = args.upgrade();
+    if upgrade.is_none()
         && old.as_ref().is_some_and(|lock| {
             inputs
                 .digests(dir, &toolchain)
@@ -952,10 +1003,13 @@ pub fn run(
         dx_atomic_fs::write_scratch(&scratch.set().join(name), &bytes)
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
     }
+    if let Some(wanted) = &upgrade {
+        resolver.upgrade(&scratch, wanted)?;
+    }
     let upgraded = old
         .as_ref()
-        .filter(|_| upgrading)
-        .map(|lock| without(lock, args));
+        .zip(upgrade)
+        .map(|(lock, wanted)| without(lock, &wanted));
     let resolution = resolver.resolve(&scratch, upgraded.as_ref().or(old.as_ref()))?;
     let mut lock = Lock {
         ecosystem: spec.ecosystem.clone(),
@@ -987,6 +1041,7 @@ pub fn run(
     }
     lock.inputs = Inputs {
         manifest: inputs.manifest,
+        members: inputs.members,
         sources: inputs.sources,
         state,
     }
@@ -998,14 +1053,14 @@ pub fn run(
     Ok(Outcome::Written)
 }
 
-fn without(lock: &Lock, args: &Args) -> Lock {
+fn without(lock: &Lock, upgrade: &Upgrade<'_>) -> Lock {
     Lock {
         ecosystem: lock.ecosystem.clone(),
         inputs: lock.inputs.clone(),
         packages: lock
             .packages
             .iter()
-            .filter(|package| !args.upgrade_all && !args.upgrade.contains(&package.name))
+            .filter(|package| !upgrade.includes(&package.name))
             .cloned()
             .collect(),
         schema: lock.schema,

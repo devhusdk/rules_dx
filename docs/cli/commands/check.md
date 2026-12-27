@@ -1,6 +1,6 @@
 # `dx check`
 
-Use `dx check` to find and fix generated-file drift, formatting, lint and type errors in one run before you push.
+Use `dx check` to find and fix generated-file drift, formatting, lint and type errors in one run before you push. With no scope, or with `//...`, it also runs every test. `--apply` runs no tests.
 
 ```sh
 dx check //pkg/...
@@ -12,6 +12,8 @@ dx check --report results=results.json
 ```
 
 `dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing. When a fix changes a file that a dx lock is made from, such as `pubspec.yaml`, dx writes that lock again before the next check.
+
+When a run without `--apply` fails and `--apply` can change files, the output ends with a `next:` line that names the command. Fix by hand what is left after it.
 
 ## Run it in CI without installing dx
 

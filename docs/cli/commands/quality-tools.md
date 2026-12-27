@@ -27,7 +27,7 @@ rules_dx ships a strict config for many tools. The [config table](https://devhus
 
 You can change a tool's config in four ways:
 
-- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config) for what a `.rubocop.yml` may name. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
+- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config) and [PHPStan config](config.md#phpstan-config) for what those files may name. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
 - **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
 - **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
@@ -42,6 +42,30 @@ dx_tool_config(
 )
 ```
 
+When a tool's own config file is in the workspace root, dx does not read it and no flag in `.bazelrc` binds a config for that tool, every dx command that updates `.dx` prints a warning. It names the file and the flag to set:
+
+```text
+dx: warning: dx check does not read .hadolint.yaml for hadolint; wrap it in a dx_tool_config and set --@rules_dx//config:config_hadolint in .bazelrc
+```
+
+To use that file, add a `dx_tool_config` for it to `BUILD.bazel` in the root, then point the flag at it in `.bazelrc`:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+dx_tool_config(
+    name = "hadolint_config",
+    src = ".hadolint.yaml",
+    tool = "hadolint",
+)
+```
+
+```text
+build --@rules_dx//config:config_hadolint=//:hadolint_config
+```
+
+dx prints no warning when `.bazelrc` sets your own `--@rules_dx//config:workspace` policy, because dx cannot tell which configs that policy binds.
+
 A `dx_tool_config` does not check the file in its `src`. `dx generate` lists that file in a library, such as a `toml_library`. If you do not use `dx generate`, list it yourself.
 
 To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typecheck`.
@@ -51,7 +75,7 @@ To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typech
 Some tools have limits on what your config may say:
 
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
-- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, the `StylesPath` of a `.vale.ini`, and the files that `inherit_from` names in a `.rubocop.yml`, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
+- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, the `StylesPath` of a `.vale.ini`, the files that `inherit_from` names in a `.rubocop.yml`, and the files that a `phpstan.neon` names, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
@@ -268,9 +292,9 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `remark`         | Format MDX                                                          |        |
 | `djlint`         | Format and lint HTML templates                                      |        |
 
-### MDX
+### Files your ESLint config leaves out
 
-When your own ESLint config has no entry for `.mdx` files, `eslint` does not check them. Each gets an `info` finding, `not-checked`, that does not fail the run. To check them, add the config of `eslint-plugin-mdx` to yours:
+When your own ESLint config has no entry for a file type, such as `.ts` or `.vue`, `eslint` does not check those files. Each gets an `info` finding, `not-checked`, that does not fail the run. Files your config ignores are skipped. To check `.mdx` files, add the config of `eslint-plugin-mdx` to yours:
 
 ```js
 import * as mdx from "eslint-plugin-mdx";

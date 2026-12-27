@@ -3,6 +3,44 @@
 This directory helps you build, run and test Lua code with rules_dx.
 The [Lua page](https://devhusdk.github.io/rules_dx/docs/languages/lua.html) shows setup, every rule and the tools dx runs.
 
+## Test with busted
+
+Write your tests as `*_spec.lua` files and dx runs them with
+[busted](https://lunarmodules.github.io/busted/). Add busted to your
+`*.rockspec`:
+
+```lua
+rockspec_format = "3.0"
+test_dependencies = {
+  "busted >= 2.3",
+}
+```
+
+Write a spec, such as `app/list_spec.lua`:
+
+```lua
+local list = require("app.list")
+
+describe("list", function()
+  it("is empty", function()
+    assert.are.equal(0, #list)
+  end)
+end)
+```
+
+Then lock the new rock, write the test targets and run them:
+
+```sh
+dx update --apply
+dx generate --apply
+dx test //app:list_spec
+```
+
+- Each `it` is one test case in the report.
+- `--test_filter` picks cases by name:
+  `dx test //app:list_spec -- --test_filter="is empty"`.
+- A spec file with no test case fails.
+
 ## Dependencies
 
 ### Modules and data files
@@ -11,8 +49,8 @@ A module is named after its path from the repository root, after
 `strip_import_prefix` and `import_prefix`: `a/b.lua` is `a.b`, and
 `a/init.lua` is `a`.
 
-When your modules are in a folder that is not part of their name, set
-`strip_import_prefix`. For example, `require("textkit.slug")` finds
+When your modules are in a folder that is not part of their name, the library
+needs `strip_import_prefix`. For example, `require("textkit.slug")` finds
 `src/textkit/slug.lua` with this line in `src/textkit/BUILD.bazel`:
 
 ```python
@@ -23,9 +61,12 @@ lua_library(
 )
 ```
 
+`dx generate` writes the line for you from `build.modules` in your
+`*.rockspec`. Without that table, it writes it for files under `src/` or
+`lua/`. Add it yourself for any other folder.
+
 A path that starts with `/` starts at the repository root, and any other path at
-the folder of the `BUILD` file. `dx generate` keeps the line. Until you add it, a
-`require` of the module is an unresolved import.
+the folder of the `BUILD` file. `dx generate` keeps a line you wrote.
 
 `require` looks only at `package.preload` and at the modules of the target
 and its `deps`:
@@ -74,9 +115,9 @@ The hub has one `lua_library` per rock. What the lock accepts:
 
 - Only `build.type = "builtin"` rocks. C modules build from source with your C
   toolchain and link into each program that depends on the rock.
-- A `git+` source must be a GitHub URL with a `tag`.
-- A module file must end in the module's path, such as `src/a/b.lua` for
-  `a.b`.
+- A `git+` source must be a GitHub URL with a `tag`, or a `branch` named
+  after the release.
+- A module can be any `.lua` file of the source.
 
 `dx security` and `dx license` read `luarocks.lock.json`. OSV has no
 LuaRocks ecosystem, so `dx security` reports the set as not checked.
@@ -115,13 +156,13 @@ without dx. List every rock you need, including the rocks they depend on:
 
 Each package needs:
 
-| Field               | What to write                                                                                            |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `name`              | The rock name. It becomes the target `@rocks//<name>`.                                                   |
-| `version`           | The rock version, such as `3.1.3-0`.                                                                     |
-| `deps`              | The names of the rocks it needs. Each must be a package in the same lock.                                |
-| `archives`          | The source archive: `https` `urls`, its `sha256` and the `strip_prefix` of its top directory.            |
-| `extra.lua_modules` | Each module name and its `.lua` file inside the archive, from the `build.modules` table of the rockspec. |
+| Field               | What to write                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`              | The rock name. It becomes the target `@rocks//<name>`.                                                                                           |
+| `version`           | The rock version, such as `3.1.3-0`.                                                                                                             |
+| `deps`              | The names of the rocks it needs. Each must be a package in the same lock.                                                                        |
+| `archives`          | The source archive: `https` `urls`, its `sha256` and the `strip_prefix` of its top directory. Without `strip_prefix`, one directory is stripped. |
+| `extra.lua_modules` | Each module name and its `.lua` file inside the archive, from the `build.modules` table of the rockspec.                                         |
 
 Get the `sha256` with `curl -L <url> | sha256sum`. Then add the hub to
 `MODULE.bazel`:
@@ -136,7 +177,7 @@ use_repo(luarocks, "rocks")
 ```
 
 `bazel build` fails with the reason when a field is missing or a module
-path does not end in the module name, such as `src/a/b.lua` for `a.b`.
+file does not end in `.lua`.
 
 ### A package by hand
 
@@ -167,7 +208,8 @@ lua_library(
 
 `dx generate` writes `lua_library` and `lua_test` rules. Each package gets
 one `lua_library` over its `.lua` files and one `lua_test` per
-`*_test.lua`, with `main` set to that file. Imports are the string literals
+`*_test.lua`, with `main` set to that file, and per `*_spec.lua`, which runs
+through [busted](#test-with-busted). Imports are the string literals
 of plain `require` calls, found with a Lua parser.
 
 - A module is named by its path, as `lua_library` names it:
@@ -181,8 +223,8 @@ of plain `require` calls, found with a Lua parser.
 - `require` inside `pcall` or `xpcall` is optional and is skipped, as are
   dynamic names, an aliased `require` (`local r = require`) and text in
   comments or strings.
-- `strip_import_prefix` and `import_prefix` are never generated. A
-  hand-written library that sets them is indexed under the names they give.
+- `import_prefix` is never generated. A hand-written library that sets it or
+  `strip_import_prefix` is indexed under the names they give.
 
 ## Quality
 
@@ -245,7 +287,7 @@ Tag a test `no-coverage` to skip it.
 `dx docs` documents every `lua_library`. It runs LDoc over the library's own
 sources. Nothing needs to be installed.
 
-Document modules with `@module` and functions with LDoc tags. Local
+Document modules with `@module` and functions with LDoc tags. A file without `@module` is listed under its require name. Local
 functions are left out.
 
 Build the API reference of one library:

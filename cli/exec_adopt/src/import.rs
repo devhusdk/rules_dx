@@ -16,7 +16,9 @@ use dx_exec_core::module_graph;
 use dx_exec_reports::lock_tools::{self, Resolver};
 use dx_families::{Hub, Import, Unlocked};
 use dx_import::{Attributes, Imported};
-use dx_module_bazel::{MODULE_BAZEL, ModuleFile, RULES_DX, compare_module_versions};
+use dx_module_bazel::{
+    MODULE_BAZEL, ModuleFile, RULES_DX, compare_module_versions, rules_dx_repo_of,
+};
 use dx_output::{
     FileWrite, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
     write_stderr, written_value,
@@ -405,6 +407,9 @@ impl Done {
         if !imported.modules.is_empty() {
             self.add_modules(root, graph, &imported.modules)?;
         }
+        if !imported.toolchains.is_empty() {
+            self.add_toolchains(root, &imported.toolchains)?;
+        }
         self.attributes.extend(imported.attributes.clone());
         self.notes.extend(
             imported
@@ -455,6 +460,38 @@ impl Done {
             write(&before)?;
             return Err(error);
         }
+        self.wrote_modules();
+        Ok(())
+    }
+
+    fn add_toolchains(
+        &mut self,
+        root: &Path,
+        wanted: &BTreeMap<String, String>,
+    ) -> Result<(), String> {
+        let path = root.join(MODULE_BAZEL);
+        let failed = |error: String| format!("{MODULE_BAZEL}: {error}");
+        let before = fs::read_to_string(&path).map_err(|error| failed(error.to_string()))?;
+        let repo = rules_dx_repo_of(&before).map_err(|error| failed(error.to_string()))?;
+        let mut text = before.clone();
+        for (language, version) in wanted {
+            let label = format!("@{repo}//{language}:extensions.bzl");
+            if before.contains(&label) {
+                self.notes.push(format!(
+                    "{MODULE_BAZEL}: your build asks for {language} {version}; set it in `{language}.toolchain` if you need it"
+                ));
+                continue;
+            }
+            text = format!(
+                "{text}\n{language} = use_extension(\"{label}\", \"{language}\")\n{language}.toolchain({language}_version = \"{version}\")\n"
+            );
+        }
+        if text == before {
+            return Ok(());
+        }
+        let module = ModuleFile::parse(&text).map_err(|error| failed(error.to_string()))?;
+        dx_atomic_fs::write_atomic(&path, module.source().as_bytes())
+            .map_err(|error| failed(error.to_string()))?;
         self.wrote_modules();
         Ok(())
     }
@@ -735,6 +772,7 @@ mod tests {
         fails: &'static str,
         graph: &'static str,
         modules: &'static [(&'static str, &'static str)],
+        toolchains: &'static [(&'static str, &'static str)],
     }
 
     impl QueryRunner for Adapter {
@@ -787,6 +825,11 @@ mod tests {
                     .modules
                     .iter()
                     .map(|&(name, version)| (name.to_owned(), version.to_owned()))
+                    .collect(),
+                toolchains: self
+                    .toolchains
+                    .iter()
+                    .map(|&(language, version)| (language.to_owned(), version.to_owned()))
                     .collect(),
                 unmoved: vec![Unmoved {
                     file: files[0].to_owned(),
@@ -1316,6 +1359,7 @@ mod tests {
         fails: "",
         graph: r#"{"dependencies":[{"name":"rules_dx","version":""},{"name":"fmt","version":"11.0.2"},{"name":"zlib","version":"1.3"}]}"#,
         modules: &[("fmt", "10.0.0"), ("zlib", "1.3")],
+        toolchains: &[],
     };
 
     const UNMOVED: &str = "dx: lib/vcpkg.json:4: a plugin from https://(credentials)@example.invalid/x; write it by hand";
@@ -1466,6 +1510,35 @@ mod tests {
             import_from(FMT, dir.path(), &apply, &adapters),
             (0i32, String::new(), String::new())
         );
+    }
+
+    #[test]
+    fn a_language_version_the_build_asks_for_sets_its_toolchain_once() {
+        let modules = packages();
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &modules,
+        };
+        let scala = Adapter {
+            modules: &[],
+            toolchains: &[("scala", "3.3")],
+            ..FMT
+        };
+        let dir = packages_project(OWN);
+        let (code, _, err) = import_from(scala, dir.path(), &["init", "--apply"], &adapters);
+        assert_eq!(code, 0i32, "{err}");
+        let added = "\nscala = use_extension(\"@rules_dx//scala:extensions.bzl\", \"scala\")\nscala.toolchain(scala_version = \"3.3\")\n";
+        assert_eq!(read(dir.path()), format!("{OWN}{added}"));
+
+        let again = Adapter {
+            modules: &[],
+            toolchains: &[("scala", "2.13")],
+            ..FMT
+        };
+        let (second, _, notes) = import_from(again, dir.path(), &["init", "--apply"], &adapters);
+        assert_eq!(second, 0i32, "{notes}");
+        assert!(notes.contains("your build asks for scala 2.13"), "{notes}");
+        assert_eq!(read(dir.path()), format!("{OWN}{added}"));
     }
 
     fn read(root: &Path) -> String {

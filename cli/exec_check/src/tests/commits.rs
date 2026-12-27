@@ -238,6 +238,12 @@ fn check_target_hints_name_dx_check_apply_with_the_user_patterns() {
         "{err}"
     );
     assert!(!err.contains("dx format --apply"), "{err}");
+    assert!(
+        err.ends_with(
+            "next: to fix the files that need changes, run: dx check --apply //test:corpus\n"
+        ),
+        "{err}"
+    );
 }
 
 #[test]

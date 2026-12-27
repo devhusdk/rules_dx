@@ -28,16 +28,18 @@ def _setup_deps_cc_impl(env, actions):
 
 def _binary_impl(env, actions):
     args = _extra_args(env, actions)
-    for flag in ["--ghc-option=-optc", "--ghc-option=-optl", "--ghc-option=-optlm--target=", "--hsc2hs-option=--cflag=", "--hsc2hs-option=--lflag="]:
+    for flag in ["--ghc-option=-opta", "--ghc-option=-optc", "--ghc-option=-optl", "--ghc-option=-optlm--target=", "--hsc2hs-option=--cflag=", "--hsc2hs-option=--lflag="]:
         asserts.true(env, flag + _TRIPLE in args, "want %s%s in %s" % (flag, _TRIPLE, args))
 
 def _library_impl(env, actions):
     args = _extra_args(env, actions)
-    asserts.true(env, "--ghc-option=-optc" + _TRIPLE in args, "want the compile flags in %s" % args)
+    for flag in ["--ghc-option=-opta", "--ghc-option=-optc", "--ghc-option=-optl"]:
+        asserts.true(env, flag + _TRIPLE in args, "want %s%s in %s" % (flag, _TRIPLE, args))
     resource_dirs = ["--gcc-option=" + arg.removeprefix("--ghc-option=-optc") for arg in args if arg.startswith("--ghc-option=-optc-resource-dir=")]
     asserts.equals(env, 1, len(resource_dirs))
     asserts.equals(env, resource_dirs, [arg for arg in args if arg.startswith("--gcc-option=")])
-    asserts.false(env, "--ghc-option=-optl" + _TRIPLE in args, "want no executable link flags for the shared library in %s" % args)
+    for flag in ["-no-pie", "-pie", "-static", "-static-pie"]:
+        asserts.false(env, "--ghc-option=-optl" + flag in args, "want no %s for the shared library in %s" % (flag, args))
 
 def _suffixes(args, prefix):
     return [arg.removeprefix(prefix) for arg in args if arg.startswith(prefix)]
@@ -97,7 +99,7 @@ def haskell_cabal_setup_cc_tests(name, library, setup_deps_library, **kwargs):
     _setup_deps_cc_test(name = name + "_setup_deps", size = "small", target_under_test = setup_deps_library, **kwargs)
 
 def haskell_cabal_cc_flags_tests(name, binary, library):
-    """Declares tests that a musl Cabal binary and library get the musl compile flags and only the binary gets the link flags, and that a macOS library built with LLVM gets the SDK everywhere and Zig as its object merger."""
+    """Declares tests that a musl Cabal binary and library get the musl compile and link flags and only the binary gets the flags of an executable, and that a macOS library built with LLVM gets the SDK everywhere and Zig as its object merger."""
     _binary_test(name = name + "_binary", size = "small", target_compatible_with = cross_tests_compatible_with("linux_x86_64"), target_under_test = binary)
     _library_test(name = name + "_library", size = "small", target_compatible_with = cross_tests_compatible_with("linux_x86_64"), target_under_test = library)
     _macos_llvm_test(name = name + "_macos_llvm", size = "small", target_compatible_with = cross_tests_compatible_with("macos_arm64"), target_under_test = library)

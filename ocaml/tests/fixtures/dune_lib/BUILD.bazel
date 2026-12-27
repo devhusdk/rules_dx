@@ -1,6 +1,6 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "only_on")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_compiler_headers_test", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
@@ -59,8 +59,13 @@ ocaml_dune_not_cc_test(
 ocaml_test(
     name = "greet_dune_run_test",
     main = "greet_dune_test.ml",
-    target_compatible_with = only_on(["//ocaml/private/toolchain:emitter_sys"]),
     deps = [":farewell"],
+)
+
+check_results_tests(
+    name = "greet_dune_run_test_checks",
+    families = {"typecheck": ["ocaml"]},
+    owner = "greet_dune_run_test",
 )
 
 sys_cell_test(

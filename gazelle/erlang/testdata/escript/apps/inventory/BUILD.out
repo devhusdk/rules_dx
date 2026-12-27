@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_escript_archive")
+
+erlang_app(
+    name = "inventory",
+    srcs = ["src/inventory.erl"],
+    app_version = "0.1.0",
+    visibility = ["//visibility:public"],
+    deps = ["//apps/stock"],
+)
+
+erlang_escript_archive(
+    name = "inv",
+    app = ":inventory",
+    headers = [
+        "shebang",
+        "{emu_args, \"-escript main inventory\"}",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

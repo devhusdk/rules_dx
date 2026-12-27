@@ -165,11 +165,11 @@ mod tests {
         for (stderr, wanted) in [
             (
                 "cannot load such file -- rubocop-rails\n/gems/rubocop/cli.rb:58:in 'run'\n",
-                ["gem `rubocop-rails`", "rubocop-sorbet", FLAG],
+                ["gem `rubocop-rails`", FLAG, "Gemfile.lock"],
             ),
             (
                 "a warning\nUnable to find gem acme-style; is the gem installed? Could not find 'acme-style'\n",
-                ["gem `acme-style`", "rubocop-sorbet", FLAG],
+                ["gem `acme-style`", FLAG, "Gemfile.lock"],
             ),
             (
                 "cannot load such file -- /scratch/tools/cop\n",

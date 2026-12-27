@@ -312,6 +312,12 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			continue
 		}
 		used := importedCrates(imports, includeDev)
+		if used[askamaCrate] {
+			if askamaErr := addAskamaTemplates(args.Config, args.Rel, r); askamaErr != nil {
+				l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, askamaErr)
+				continue
+			}
+		}
 		listed := existingDeps(args, defaults, r)
 		pending := maps.Clone(used)
 		dropListedCrates(pending, args.File, listed, manifest, owned)
@@ -698,7 +704,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		l.fail(common.InPackage(args.Rel), "%v", loadErr)
 		return
 	}
-	if claimErr := claimSources(owners, scriptName, false, tree); claimErr != nil {
+	if claimErr := claimSources(owners, scriptName, false, map[string]*FileFacts{root: tree[root]}); claimErr != nil {
 		l.fail(common.InPackage(args.Rel), "%v", claimErr)
 		return
 	}
@@ -707,12 +713,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		l.fail(common.InPackage(args.Rel), "rust: %s: build script: %v", manifestPath, validateErr)
 		return
 	}
-	r := rule.NewRule(scriptKind, scriptName)
-	r.SetPrivateAttr(includesAttr, includedFiles(tree, args.Rel, func(testOnly bool) bool { return !testOnly }))
-	rel := manifest.build.path
-	r.SetAttr("srcs", []string{rel})
-	r.SetAttr("crate_root", rel)
-	r.SetAttr("crate_name", scriptName)
+	r := crateRule(scriptKind, scriptName, scriptName, root, tree, args.Rel, false)
 	r.SetAttr("edition", manifest.edition)
 	if manifest.version != "" {
 		r.SetAttr("version", manifest.version)
@@ -744,7 +745,7 @@ func inNestedPackage(c *config.Config, rel, name string) bool {
 		if dir == rel {
 			return nested && common.IsFile(c, name)
 		}
-		nested = nested || common.HasBuildFile(c, dir)
+		nested = nested || common.IsPackage(c, dir)
 	}
 	return false
 }
@@ -1307,7 +1308,7 @@ func sourceFiles(c *config.Config, rel string, lists func(match func(src string)
 			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "bazel-bin" || entry.Name() == "bazel-out" {
 				return fs.SkipDir
 			}
-			if common.HasBuildFile(c, name) {
+			if common.IsPackage(c, name) {
 				return fs.SkipDir
 			}
 		}
@@ -1437,7 +1438,16 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("crate_root", packageRelative(pkg, root))
 	r.SetAttr("crate_name", crateName)
 	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
+	if kind == testKind {
+		allowEmptyWhenGated(r, tree[root])
+	}
 	return r
+}
+
+func allowEmptyWhenGated(test *rule.Rule, root *FileFacts) {
+	if root != nil && root.Gated {
+		test.SetAttr("allow_empty", true)
+	}
 }
 
 type crateDefaults struct {
@@ -1492,6 +1502,7 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
 		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
+		allowEmptyWhenGated(t, tree[root])
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)
 	return t

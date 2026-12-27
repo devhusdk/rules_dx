@@ -67,7 +67,7 @@ fn consumer_ruby_check_runs_the_lock_step_in_check_mode() {
 #[test]
 fn consumer_ruby_apply_runs_the_lock_step_and_upgrades_named_gems() {
     for (selector, tail) in [
-        ("gems", vec!["--", "--dir"]),
+        ("gems", vec!["--", "--dir", "--upgrade-all"]),
         (
             "gems:rspec-core",
             vec!["--", "--dir", "--upgrade", "rspec-core"],

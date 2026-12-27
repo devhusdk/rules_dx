@@ -74,7 +74,7 @@ pub(super) fn opam_harness(name: &str) -> Harness {
 }
 
 #[test]
-fn consumer_opam_edits_the_constraint_and_runs_upgrade_then_lock() {
+fn consumer_opam_edits_the_constraint_and_upgrades_only_that_package() {
     let harness = opam_harness("opam-edit");
     let runner = ScriptRunner::new(&[]);
     let (code, out, err) = run_with(
@@ -88,15 +88,19 @@ fn consumer_opam_edits_the_constraint_and_runs_upgrade_then_lock() {
         OPAM_FILE.replace("0.8.5", "0.9.0").as_bytes()
     );
     let launches = runner.launches.borrow();
+    assert_eq!(launches.len(), 1, "{launches:?}");
     assert!(
-        launches
-            .iter()
-            .any(|run| run.argv.iter().any(|arg| arg == "upgrade"))
-    );
-    assert!(
-        launches
-            .iter()
-            .any(|run| run.argv.iter().any(|arg| arg == "lock"))
+        launches[0].argv.ends_with(&[
+            "--dir".to_owned(),
+            harness
+                .workspace
+                .join("ocaml/app")
+                .to_string_lossy()
+                .into_owned(),
+            "--upgrade".to_owned(),
+            "astring".to_owned(),
+        ]),
+        "{launches:?}"
     );
 }
 

@@ -63,6 +63,8 @@ where
     let root = fs::canonicalize(root)
         .map_err(|error| Error::new(format!("{}: {error}", root.display())))?;
     let scratch = Scratch::new()?;
+    let home = fs::canonicalize(scratch.home())
+        .map_err(|error| Error::new(format!("{}: {error}", scratch.home().display())))?;
     tool.copy_user_settings(&scratch)
         .map_err(|error| Error::new(format!("copy the {} settings: {error}", Tool::NAME)))?;
     let mut found = Found::default();
@@ -81,7 +83,7 @@ where
                 ..Project::default()
             }));
         if let Some(first) = wanted.first() {
-            let error = found.read(tool, &scratch, &root, (index, &folder))?;
+            let error = found.read(tool, (&scratch, &home), &root, (index, &folder))?;
             let failed = error.is_some();
             if let Some(error) = error {
                 found.projects.push(Project {
@@ -121,7 +123,7 @@ impl Found {
     fn read<Tool>(
         &mut self,
         tool: &Tool,
-        scratch: &Scratch,
+        (scratch, home): (&Scratch, &Path),
         root: &Path,
         (index, folder): (usize, &str),
     ) -> Result<Option<String>, Error>
@@ -155,12 +157,13 @@ impl Found {
         let mut projects: Vec<Project> = reports(&out, "project")?;
         for project in &mut projects {
             project.file = relative(root, Path::new(&project.file));
-            project
+            project.jars = project
                 .jars
-                .retain(|jar| !Path::new(jar).starts_with(scratch.home()));
-            for jar in &mut project.jars {
-                *jar = relative(root, Path::new(jar));
-            }
+                .iter()
+                .map(|jar| real(Path::new(jar)))
+                .filter(|jar| !jar.starts_with(home))
+                .map(|jar| relative(root, &jar))
+                .collect();
             project
                 .repositories
                 .retain(|url| !CENTRAL.contains(&url.trim_end_matches('/')));
@@ -221,8 +224,12 @@ fn slashed(path: &Path) -> String {
         .join("/")
 }
 
+fn real(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 fn relative(root: &Path, path: &Path) -> String {
-    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let real = real(path);
     real.strip_prefix(root)
         .map_or_else(|_| real.display().to_string(), slashed)
 }

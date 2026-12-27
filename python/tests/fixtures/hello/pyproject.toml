@@ -2,4 +2,7 @@
 name = "hello"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["pytest", "coverage", "atheris", "pytest-benchmark"]
+dependencies = ["pytest", "coverage", "atheris"]
+
+[project.optional-dependencies]
+bench = ["pytest-benchmark"]

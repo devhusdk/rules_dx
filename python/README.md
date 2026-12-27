@@ -77,8 +77,12 @@ Run `dx init --apply` in a project that has no `pyproject.toml` with a
 
 A program or a test gets only the packages of the group that its `dep_group`
 names. The groups are the names in `[dependency-groups]` of `pyproject.toml`,
-and each also has the project's own `dependencies`. Without that table there is
-one group with the name of the project.
+and each also has the project's own `dependencies` and what its extras in
+`[project.optional-dependencies]` need. Without that table there is one group
+with the name of the project.
+
+An extra that you list under `conflicts` in `[tool.uv]` is in no group. Name it in
+the group that needs it, such as `gpu = ["shop[cuda]"]` in the project `shop`.
 
 `dx generate --apply` writes the `dep_group` of each `python_binary` and
 `python_test` that has none, also of those you wrote yourself. It takes the

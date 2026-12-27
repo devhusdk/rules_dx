@@ -37,10 +37,11 @@ func depLabels(t *testing.T, deps string) []label.Label {
 
 func TestPythonDepGroup(t *testing.T) {
 	lock := uvPackages(
-		"App.One|source = { virtual = \".\" }\ndependencies = [{ name = \"idna\" }]\n[package.optional-dependencies]\nhttp = [{ name = \"h2\" }]",
-		"idna", "h2", "attrs", "pytest|dependencies = [{ name = \"pluggy\" }]", "pluggy",
+		"App.One|source = { virtual = \".\" }\ndependencies = [{ name = \"idna\" }]\n[package.optional-dependencies]\nhttp = [{ name = \"h2\" }]\ncu-124 = [{ name = \"torch\" }]\nall = [{ name = \"app-one\", extra = [\"cu-124\"] }, { name = \"anyio\" }]",
+		"idna", "torch", "anyio", "h2", "attrs", "pytest|dependencies = [{ name = \"pluggy\" }]", "pluggy",
 		"requests|dependencies = [{ name = \"idna\" }]\n[package.optional-dependencies]\nsocks = [{ name = \"pysocks\" }]", "pysocks",
 	)
+	lock = "conflicts = [[{ package = \"app-one\", extra = \"cu-124\" }, { package = \"app-one\", extra = \"cpu\" }]]\n" + lock
 	const plain = "[project]\nname = \"App.One\"\ndependencies = [\"idna\"]\n"
 	const groups = plain + "[dependency-groups]\ndev = [\"pytest>=8\", { include-group = \"Net_Work\" }]\nnet-work = [\"requests[socks]>=2 ; python_version > '3'\"]\nlint = [\"attrs\"]\n"
 	const folders = groups + "[tool.dx.dep-group-folders]\nlint = [\"x\"]\nnet-work = [\"x/net\"]\n"
@@ -49,7 +50,10 @@ func TestPythonDepGroup(t *testing.T) {
 		{"no packages, nearest project", plain, plain, "a", "", "", "App.One", ""},
 		{"no packages, several projects", plain, plain, "", "", "", "", ""},
 		{"hub under another name", plain, "[project]\nname = \"B\"\n", "", "", "@pypi_b//idna", "B", ""},
-		{"package of an extra", plain, plain, "a", "", "@a//h2", "", "no dependency group has all of @a//h2"},
+		{"package of an extra", plain, plain, "a", "", "@a//h2", "App.One", ""},
+		{"package of an extra beside groups", groups, plain, "a", "", "@a//h2 @a//attrs", "lint", ""},
+		{"extra that conflicts", plain, plain, "a", "", "@a//torch", "", "no dependency group has all of @a//torch"},
+		{"extra that includes one that conflicts", plain, plain, "a", "", "@a//anyio", "App.One", ""},
 		{"other repositories are ignored", plain, plain, "a", "", "@other//x //lib", "App.One", ""},
 		{"smallest need, largest group", groups, plain, "a", "", "@a//idna", "dev", ""},
 		{"included group and extra", groups, plain, "a", "", "@a//pytest @a//pysocks", "dev", ""},

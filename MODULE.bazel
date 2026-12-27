@@ -3548,6 +3548,7 @@ single_version_override(
         "//patches/rules_py:native_sdist_paths.patch",
         "//patches/rules_py:hub_install_dirs.patch",
         "//patches/rules_py:hub_any_dep_group.patch",
+        "//patches/rules_py:hub_project_extras.patch",
     ],
     version = "2.0.0-rc1",
 )

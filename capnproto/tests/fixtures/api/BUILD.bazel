@@ -22,7 +22,7 @@ check_results_tests(
             "capnp",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["capnp"],
     },
     owner = "api",
 )

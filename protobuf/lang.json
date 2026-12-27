@@ -21,7 +21,7 @@
 		"defaults": {
 			"format": ["buf"],
 			"lint": ["buf", "typos"],
-			"typecheck": []
+			"typecheck": ["buf"]
 		},
 		"file_extensions": [".proto"],
 		"capabilities": ["format", "lint", "typecheck"]

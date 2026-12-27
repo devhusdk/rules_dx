@@ -88,6 +88,8 @@ Put the first file in `data`, the script in `srcs` and
   in a file it dot-sources: Pester does not report an empty file there. A script
   that sets `$ExecutionContext.InvokeCommand.PostCommandLookupAction` turns this
   check off.
+- Every `powershell_test` can load the pinned Pester without listing it. A
+  Pester version you list in `deps` is used instead.
 - A script that calls `Invoke-Pester` directly sets its own exit code. Make it
   exit with 1 when the `Result` is `Failed` or the `TotalCount` is 0.
 - A script that does not use Pester is one test: its exit code.

@@ -95,7 +95,8 @@ def powershell_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Binary of optional .ps1 srcs; no other defaults."""
     dx_wrap_binary(name, _pwsh_binary, _pwsh_binary_forward, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)
 
-def powershell_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Test of required .ps1 srcs, size small."""
+def powershell_test(name, *, srcs = None, deps = None, visibility = None, **kwargs):
+    """Test of required .ps1 srcs, size small. The pinned Pester comes after deps, so a script whose Pester blocks run outside Invoke-Pester fails."""
     dx_require_srcs("powershell_test", name, srcs)
-    dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)
+    deps = (deps or []) + [Label("//powershell/private/gallery:pester")]
+    dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, deps = deps, **kwargs)

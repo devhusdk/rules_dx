@@ -136,12 +136,16 @@ The check stays silent when the rest of the file uses anything imported, even a
 functions. Every other test gets `@pypi//pytest`. With either runner,
 `tempfile` writes under `TEST_TMPDIR`.
 
-pytest reads its settings from the nearest `pytest.ini`, `pyproject.toml`,
-`tox.ini` or `setup.cfg` above the test. `dx generate` makes a `pytest_config`
-target for that file and adds it to the `data` of each `python_test` under it.
+A test file that skips itself, or that `collect_ignore` names, passes. A file
+without tests fails.
 
-A test under a `tests` or `test` folder gets each package below it that has data
-files, so it can open them by path.
+pytest reads its settings from the nearest `pytest.toml` or `pytest.ini` above
+the test, or from a `pyproject.toml`, `tox.ini` or `setup.cfg` with a pytest
+section. `dx generate` makes a `pytest_config` target for that file and adds it
+to the `data` of each `python_test` under it that runs pytest.
+
+A pytest test under a `tests` or `test` folder gets each package below it that
+has data files, so it can open them by path.
 
 `importlib.metadata` finds your own project the same way as after `uv sync`.
 This needs a project that uv installs: it has a `[build-system]` table or

@@ -6,7 +6,8 @@ The [Helm page](https://devhusdk.github.io/rules_dx/docs/languages/helm.html) sh
 ## Quality
 
 `dx lint` runs `helm` on each `helm_library`. `dx generate` writes one for each
-folder with a `Chart.yaml`.
+chart, a folder with a `Chart.yaml`. A chart in the `charts/` folder of another
+chart joins the `srcs` of that chart, and a `.tgz` there goes in `subcharts`.
 
 prettier formats `Chart.yaml`, `values.yaml` and the other plain YAML and
 JSON files in a chart. `dx format` leaves Go templates, the files under

@@ -93,8 +93,9 @@ A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that uses a
 with only `global using` lines goes to every target of the project.
 
 The compiler does not read the `ImplicitUsings` setting and the `<Using>` items
-of a `.csproj`. Write them in a `GlobalUsings.cs` file in the folder of the
-project:
+of a `.csproj`. They go in a `GlobalUsings.cs` file in the folder of the
+project. `dx init --apply` writes it when it imports the project. For a later
+project, write it yourself:
 
 ```csharp
 global using System;

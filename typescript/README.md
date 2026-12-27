@@ -36,22 +36,21 @@ share one `typescript_library`. It takes the name of the first file.
 
 ### JSON files
 
-`dx generate` does not add an imported JSON file to a target. It reports the
-import and names the folder of the file. Put the file in a `javascript_library`
-there:
+When a file imports a JSON file by a relative path, `dx generate` writes a
+`javascript_library` for the JSON file in its folder and adds it to the `deps`
+of the importer:
 
 ```starlark
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 
 javascript_library(
-    name = "prices",
+    name = "prices_json",
     srcs = ["prices.json"],
     visibility = ["//visibility:public"],
 )
 ```
 
-Then add it to the `deps` of the target that imports the file, for example
-`"//catalog:prices"`. `dx generate` keeps both.
+It writes none for a `package.json`, or for a file that another target lists.
 
 ### Writing targets
 
@@ -86,6 +85,10 @@ Set `deps`, `tsconfig` and the other compile settings on the library.
 A `.ts` file with no `package.json` or `tsconfig.json` here or above gets no
 target, and `dx generate` names it in a notice. Add a `tsconfig.json` at the
 workspace root to build it.
+
+A `.ts` file also gets no target, only a notice, when the `package.json` of its
+folder lists a package that no lock installs. Add the folder to your pnpm
+workspace, then run `dx generate --apply`.
 
 `tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
 when the workspace root has a `tsconfig.json`. To write it yourself, for example
@@ -145,7 +148,7 @@ target.
 
 The attributes of the target decide what it writes, not the `tsconfig.json`.
 So a config made for a bundler, such as the one of Astro or Vite, works
-unchanged: `noEmit`, `allowJs`, `composite`, `sourceMap`, `outDir` and similar
+unchanged: `noEmit`, `composite`, `sourceMap`, `outDir` and similar
 options in it have no effect. Set `source_map = True`, `allow_js = True` and so
 on for the target instead. An import such as `./greet.ts` becomes `./greet.js`
 in the output. When the config sets `"jsx": "preserve"`, a library with `.tsx`
@@ -153,10 +156,11 @@ files needs `preserve_jsx = True`, and then writes `.jsx` files.
 
 A `typescript_library` can list a `javascript_library` in `deps`, and the other
 way round. When `strict` is on, `tsc` reports `TS7016` for the import of a
-JavaScript file. Set `noImplicitAny` to `false` in the `tsconfig.json` to allow
-it: each import then has the type `any`. Do not use `allowJs` for this. `tsc`
-refuses it together with `isolatedDeclarations`, and without that it reports
-`TS5055`.
+JavaScript file. To allow the import, set one of these in the `tsconfig.json`:
+
+- `"allowJs": true` or `"checkJs": true` gives the import the types in the
+  JavaScript source. This has no effect on a target that sets `declaration`.
+- `"noImplicitAny": false` gives the import the type `any`.
 
 `typescript_test` runs `jest` by default, with the packages of
 `//:node_modules` and the manifest `//:package_json`. Set `node_modules` or

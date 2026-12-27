@@ -50,7 +50,7 @@ CONFIG_CASES = [
         "capability": "lint",
         "class": "yaml",
         "contains": ["clean.yaml"],
-        "absent": ["Fatal error", "document-start", "key-duplicates"],
+        "absent": ["Fatal error", "document-start", "key-duplicates", "key-ordering"],
         "linux_arm64": True,
         "macos_arm64": True,
         "windows_x86_64": True,

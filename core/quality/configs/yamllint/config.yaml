@@ -7,6 +7,7 @@
 # empty-lines: formatter conflict, yamlfmt owns blank lines
 # hyphens: formatter conflict, yamlfmt owns spacing after hyphens
 # indentation: formatter conflict, yamlfmt owns indentation
+# key-ordering: project input, many YAML files have a customary key order and yamllint cannot sort them
 # line-length: project input, the limit is the project's own and yamlfmt does not wrap
 rules:
   anchors:
@@ -27,7 +28,6 @@ rules:
     require-numeral-before-decimal: true
   key-duplicates:
     forbid-duplicated-merge-keys: true
-  key-ordering: enable
   new-line-at-end-of-file: enable
   new-lines:
     type: unix

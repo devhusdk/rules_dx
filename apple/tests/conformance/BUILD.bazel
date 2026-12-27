@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_macos_app")
+load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_ios_xcframework", "apple_macos_app")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
@@ -191,6 +191,41 @@ dx_typecheck_error_test(
     rule = "",
     source = "test_typecheck_dirty.m",
     target = ":ios_test_typecheck_dirty_sources.typecheck",
+)
+
+[
+    apple_ios_xcframework(
+        name = dirty,
+        hdrs = [dirty + ".h"],
+        bundle_id = "com.example.dxconformance",
+        library = ":ios_greet",
+        platforms = [
+            "ios_arm64",
+            "ios_sim_arm64",
+        ],
+        tags = ["manual"],
+        version = "1.0",
+    )
+    for dirty in [
+        "header_format_dirty",
+        "header_lint_dirty",
+    ]
+]
+
+dx_format_error_test(
+    name = "ios_xcframework_format_error_test",
+    lang = "apple",
+    source = "header_format_dirty.h",
+    target = ":header_format_dirty_headers.format",
+)
+
+dx_lint_error_test(
+    name = "ios_xcframework_lint_error_test",
+    lang = "apple",
+    line = 6,
+    rule = "readability-else-after-return",
+    source = "header_lint_dirty.h",
+    target = ":header_lint_dirty_headers.lint",
 )
 
 starlark_library(

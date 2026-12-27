@@ -206,7 +206,7 @@ fn biome_check_invocation(
     let mut invocation = if capability == "format" {
         commands::biome_format_check(&tool.binary, refs, config_dir)
     } else {
-        commands::biome_lint_check(&tool.binary, refs, config_dir)
+        commands::biome_lint_check(&tool.binary, refs, config_dir, &tool.args)
     };
     invocation.cwd_rel = RealBackend::cwd_rel("biome", tool.config_rel.as_deref());
     invocation

@@ -19,6 +19,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
     let file = Path::new(FILE);
     let py = Path::new("/scratch/a.py");
     let js = Path::new("/scratch/src/a.js");
+    let skipped = ["--skip=lint/style".to_owned()];
     let biome_config = Path::new("/scratch/cfg");
     let eslint = ResolvedTool::direct("eslint", bin);
     let eslint_config = Path::new("/scratch/cfg/eslint.config.js");
@@ -213,15 +214,23 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "biome lint check",
-            biome_lint_check(bin, &[js], biome_config),
+            biome_lint_check(bin, &[js], biome_config, &[]),
+        ),
+        (
+            "biome lint check with arguments",
+            biome_lint_check(bin, &[js], biome_config, &skipped),
         ),
         (
             "biome lint fix",
-            biome_lint_fix(bin, &[js], biome_config, false),
+            biome_lint_fix(bin, &[js], biome_config, &[], false),
+        ),
+        (
+            "biome lint fix with arguments",
+            biome_lint_fix(bin, &[js], biome_config, &skipped, false),
         ),
         (
             "biome lint unsafe fix",
-            biome_lint_fix(bin, &[js], biome_config, true),
+            biome_lint_fix(bin, &[js], biome_config, &[], true),
         ),
         (
             "biome format check",
@@ -867,6 +876,22 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "",
         ),
         (
+            "biome lint check with arguments",
+            vec![
+                BIN,
+                "lint",
+                "--reporter=json",
+                "--colors=off",
+                "--config-path",
+                "/scratch/cfg",
+                "--error-on-warnings",
+                "--vcs-enabled=false",
+                "--skip=lint/style",
+                "/scratch/src/a.js",
+            ],
+            "",
+        ),
+        (
             "biome lint fix",
             vec![
                 BIN,
@@ -877,6 +902,22 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "/scratch/cfg",
                 "--write",
                 "--vcs-enabled=false",
+                "/scratch/src/a.js",
+            ],
+            "",
+        ),
+        (
+            "biome lint fix with arguments",
+            vec![
+                BIN,
+                "lint",
+                "--reporter=json",
+                "--colors=off",
+                "--config-path",
+                "/scratch/cfg",
+                "--write",
+                "--vcs-enabled=false",
+                "--skip=lint/style",
                 "/scratch/src/a.js",
             ],
             "",

@@ -31,6 +31,7 @@ TOOLS = [
             "lint/security": "error",
             "lint/style": "warning",
             "lint/suspicious": "warning",
+            "qml-script-directive": "info",
         }, floor = "info"),
         support = [
             row(
@@ -95,7 +96,7 @@ TOOLS = [
             family = "js",
             ships_config = True,
         ),
-        severity = severity(default = "warning", categories = {"security/": "error"}),
+        severity = severity(default = "warning", categories = {"qml-script-directive": "info", "security/": "error"}),
         support = [
             row(
                 capability = "lint",

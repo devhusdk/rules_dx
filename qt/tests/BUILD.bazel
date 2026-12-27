@@ -634,12 +634,13 @@ dx_wrapper_contract_tests(
     size = "small",
     extra_checks = [
         expect_equal(
-            "qt rules own c, cpp and qml sources",
+            "qt rules own c, cpp, qml and script sources",
             [file_class for file_class, _ in QT_SOURCE_SPECS],
             [
                 "c",
                 "cpp",
                 "qml",
+                "javascript",
             ],
         ),
         expect_equal(

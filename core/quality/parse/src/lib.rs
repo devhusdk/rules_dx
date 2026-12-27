@@ -108,7 +108,7 @@ use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::problem::Problem;
 use quality_manifest::rendered::join_rel;
-use quality_notebook::{Notebook, PythonScript};
+use quality_notebook::{Notebook, NotebookError, PythonScript};
 use quality_parsers_markup::asciidoctor::parse_asciidoctor;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::chktex::parse_chktex;
@@ -160,8 +160,8 @@ use quality_plan_types::{
     ZANUDA_REPORT_REL,
 };
 use quality_preflight::{
-    api_spec_preflight, cloudformation_preflight, shell_preflight, sqlfluff_preflight,
-    terraform_preflight,
+    api_spec_preflight, cloudformation_preflight, qml_script_preflight, shell_preflight,
+    sqlfluff_preflight, terraform_preflight,
 };
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -891,7 +891,7 @@ fn ty(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>
         .into_iter()
         .zip(batch.rels)
         .map(|((name, text), rel)| {
-            let shown = if Path::new(rel).extension().is_some_and(|ext| ext == "ipynb") {
+            let shown = if is_notebook(rel) {
                 format!("{rel}.py")
             } else {
                 (*rel).to_owned()
@@ -1120,7 +1120,7 @@ fn ruff(
 ) -> Result<Vec<FileFinding>, Failure> {
     let mut notebooks = Vec::new();
     for (name, text) in inputs(tool_id, batch)? {
-        if Path::new(name).extension().and_then(|ext| ext.to_str()) == Some("ipynb") {
+        if is_notebook(name) {
             let text = str::from_utf8(text).map_err(|err| Failure::Execution {
                 detail: format!("{name}: notebook is not UTF-8: {err}"),
                 tool_id: tool_id.to_owned(),
@@ -1551,14 +1551,39 @@ fn document_findings(
         .map_err(|err| failure(tool_id, err))
 }
 
+fn is_notebook(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext == "ipynb")
+}
+
+fn other_notebook(rel: &str, text: &[u8]) -> Option<Problem> {
+    if !is_notebook(rel) {
+        return None;
+    }
+    match quality_notebook::preflight(str::from_utf8(text).ok()?) {
+        Err(NotebookError::Language(language)) => Some(Problem::on_file(
+            "not-a-python-notebook",
+            format!(
+                "not checked as Python: the language of the notebook is {language:?}, and dx checks only the code of Python notebooks"
+            ),
+        )),
+        _ => None,
+    }
+}
+
 #[inline]
 #[must_use]
 pub fn preflight(tool_id: &str, rel: &str, name: &str, text: &[u8]) -> Vec<FileFinding> {
     let problems = match tool_id {
+        "biome" | "eslint" => qml_script_preflight::check_script(text)
+            .into_iter()
+            .collect(),
         "cfn_lint" => cloudformation_preflight::check_template(rel, text)
             .into_iter()
             .collect(),
         "kubeconform" => kubernetes_preflight::check_file(rel, text).problems,
+        "ruff" | "ty" => other_notebook(rel, text).into_iter().collect(),
         "shfmt" => shell_preflight::check_format(rel, text),
         "shellcheck" => shell_preflight::check_script(rel, text)
             .into_iter()

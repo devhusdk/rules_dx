@@ -30,6 +30,11 @@ const (
 var haskellKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	BinaryKind:  common.LibraryKindInfo("main_function"),
+	CabalPathsKind: {
+		MatchAttrs:     []string{"src"},
+		MergeableAttrs: map[string]bool{"src": true},
+		NonEmptyAttrs:  map[string]bool{"src": true},
+	},
 }
 
 type haskellLang struct {
@@ -37,12 +42,18 @@ type haskellLang struct {
 }
 
 func (l *haskellLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if r.Kind() == CabalPathsKind {
+		return
+	}
 	spec := l.ResolveSpecFor(c, r, from)
 	locked := spec.External
 	spec.External = func(module string) ([]label.Label, string) {
 		found, hint := locked(module)
 		if boot, ok := bootLibrary(module); ok && len(found) == 0 {
 			return []label.Label{boot}, ""
+		}
+		if len(found) == 0 && strings.HasPrefix(module, cabalPathsPrefix) {
+			return nil, cabalPathsHint
 		}
 		return found, hint
 	}
@@ -55,7 +66,8 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          haskellKinds,
-		ExtraKinds:     []string{BinaryKind},
+		ExtraKinds:     []string{BinaryKind, CabalPathsKind},
+		IndexKinds:     []string{CabalPathsKind},
 		DefsPackage:    "haskell:defs.bzl",
 		ImportAttr:     "srcs",
 		QualifiedIDs:   declaredModule,
@@ -78,7 +90,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
 	imported := importedElsewhere(args, rep)
 	shared := sharedTests(args, common.FileOwners(args, kinds), imported, rep)
-	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource:     func(file string) bool { return compiled(file) && (!IsTestSource(file) || shared[file]) },
@@ -99,6 +111,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		IsStdLib: IsStdLib,
 		Wrap:     common.WrapImportSet,
 	}, rep)
+	addCabalPaths(args, &result, rep)
+	return result
 }
 
 func cabalSetups(args language.GenerateArgs, rep common.Reporter) map[string]bool {

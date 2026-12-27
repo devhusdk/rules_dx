@@ -14,6 +14,8 @@ const LibraryKind = "haskell_library"
 
 const BinaryKind = "haskell_binary"
 
+const CabalPathsKind = "haskell_cabal_paths"
+
 func IsTestSource(name string) bool {
 	return common.IsTestSource(name, SupportedExts, TestSourceSuffixes)
 }

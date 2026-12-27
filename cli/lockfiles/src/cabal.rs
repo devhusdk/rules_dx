@@ -48,15 +48,26 @@ pub fn package(text: &str) -> Result<Package, Error> {
             depends.push(depend(item, skipped, field).ok_or_else(|| item.unreadable(DEPENDS))?);
         }
     }
-    let name = lines(body)
-        .filter(|line| line.indent == 0)
-        .filter_map(|line| field(line.code, "name"))
-        .last()
-        .unwrap_or_default();
+    let name = top_level(body, "name").unwrap_or_default();
     Ok(Package {
         depends,
-        name: name.trim().to_owned(),
+        name: name.to_owned(),
     })
+}
+
+#[inline]
+pub fn version(text: &str) -> Result<Vec<u64>, Error> {
+    top_level(checked(text)?, "version")
+        .and_then(|version| version.split('.').map(|part| part.parse().ok()).collect())
+        .ok_or_else(|| Error::new("no version field with a number such as 1.2.3"))
+}
+
+fn top_level<'text>(body: &'text str, name: &str) -> Option<&'text str> {
+    lines(body)
+        .filter(|line| line.indent == 0)
+        .filter_map(|line| field(line.code, name))
+        .last()
+        .map(str::trim)
 }
 
 #[inline]
@@ -260,6 +271,18 @@ mod tests {
     fn the_package_is_named_by_its_top_level_field() {
         let text = "Name:   hello\nlibrary\n  name: other\n";
         assert_eq!(package(text).expect(text).name, "hello");
+    }
+
+    #[test]
+    fn the_version_is_the_numbers_of_its_top_level_field() {
+        for (text, want) in [
+            ("name: x\nVersion:  1.20.3 -- new\n", Some(vec![1, 20, 3])),
+            ("version: 2\nflag f\n  version: 9\n", Some(vec![2])),
+            ("name: x\n", None),
+            ("version: 1.x\n", None),
+        ] {
+            assert_eq!(version(text).ok(), want, "{text}");
+        }
     }
 
     #[test]

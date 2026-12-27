@@ -153,6 +153,7 @@ rust_binary(
         "//deploy/private:dx_deploy_tools",
         "//deploy/private/release:dx_release_tools",
         "//deploy/private/symbols:dx_symbols",
+        "//haskell/private/tools/cabal_paths:haskell_cabal_paths_lib",
         "//haskell/private/tools/ghc_musl",
         "//qt/private/tools/rust:qt_rust_bridge",
         "//rust/private/tools/msvc_paths",

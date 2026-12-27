@@ -112,6 +112,7 @@ DX_SUBCOMMANDS = {
     "compile_check": "@rules_dx//cli/compile_check:compile_check",
     "deploy_tool": "@rules_dx//deploy/private:deploy_tool",
     "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
+    "haskell_cabal_paths": "@rules_dx//haskell/private/tools/cabal_paths:haskell_cabal_paths",
     "hasher": "@rules_dx//deploy/private:hasher",
     "lock_check": "@rules_dx//cli/lock:lock_check",
     "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",

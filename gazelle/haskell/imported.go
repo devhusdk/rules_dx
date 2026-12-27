@@ -14,6 +14,7 @@ import (
 
 type importedModules struct {
 	files map[string]map[string]bool
+	paths map[string]bool
 	err   error
 }
 
@@ -24,7 +25,7 @@ func (m importedModules) elsewhere(module, file string) bool {
 
 func readImportedModules(c *config.Config) importedModules {
 	return common.Cached(c, "haskell_imports", "", func() importedModules {
-		found := importedModules{files: make(map[string]map[string]bool)}
+		found := importedModules{files: make(map[string]map[string]bool), paths: make(map[string]bool)}
 		found.err = common.WalkDir(c, "", func(rel string, d fs.DirEntry, err error) error {
 			switch {
 			case err != nil:
@@ -36,6 +37,9 @@ func readImportedModules(c *config.Config) importedModules {
 				return nil
 			case d.IsDir() || !isSupported(rel):
 				return nil
+			}
+			if module := Identity(path.Base(rel)); strings.HasPrefix(module, cabalPathsPrefix) {
+				found.paths[module] = true
 			}
 			content, err := common.ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(rel)))
 			if err != nil {

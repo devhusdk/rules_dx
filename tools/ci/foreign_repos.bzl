@@ -93,8 +93,7 @@ foreign_repos_test = rule(
     test = True,
 )
 
-def foreign_repos_tests(name):
-    """Adds one linux `foreign_repos_test` per non-manual rule declared so far, except cross-host clippy tests."""
+def _foreign_repos_tests_impl(name, visibility):
     foreign = foreign_repos("linux")
     for rule_name, rule in native.existing_rules().items():
         tags = rule.get("tags", ())
@@ -106,4 +105,11 @@ def foreign_repos_tests(name):
             foreign = foreign,
             target = ":" + rule_name,
             target_compatible_with = ["@platforms//os:linux"],
+            visibility = visibility,
         )
+
+foreign_repos_tests = macro(
+    implementation = _foreign_repos_tests_impl,
+    doc = "Adds one linux `foreign_repos_test` per non-manual rule of the package, wherever the BUILD file declares it, except cross-host clippy tests.",
+    finalizer = True,
+)

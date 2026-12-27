@@ -355,6 +355,42 @@ func TestGenerateReportsAnUnreadableListedPage(t *testing.T) {
 	fixture.WantRefusals(t, lang, []string{"ownership: pkg/demo: read index.html: "})
 }
 
+func ignoringArgs(t *testing.T, file, text string) language.GenerateArgs {
+	t.Helper()
+	args := fixture.Args(t, "", map[string]string{file: text, "BUILD.bazel": "", "ignored/notes.md": "", "kept/notes.md": ""}, []string{"BUILD.bazel"})
+	loaded, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = loaded
+	return args
+}
+
+func TestGenerateReportsAnUnreadableIgnoreFile(t *testing.T) {
+	for file, text := range map[string]string{
+		".bazelignore": "ignored\n",
+		"REPO.bazel":   "ignore_directories([\"ignored\"])\n",
+	} {
+		t.Run(file, func(t *testing.T) {
+			fixture.CheckReads(t, NewLanguage, file, func(t *testing.T) language.GenerateArgs {
+				return ignoringArgs(t, file, text)
+			})
+		})
+	}
+}
+
+func TestGenerateReportsAComputedIgnoreList(t *testing.T) {
+	for _, text := range []string{
+		"ignore_directories(DIRS)\n",
+		"ignore_directories([\"a\", B])\n",
+		"ignore_directories([\n",
+	} {
+		lang := NewLanguage()
+		fixture.GenerateAndFinish(lang, ignoringArgs(t, "REPO.bazel", text))
+		fixture.WantRefusals(t, lang, []string{": read REPO.bazel: "})
+	}
+}
+
 func TestTheBuildFileIsListedLikeOtherFiles(t *testing.T) {
 	for _, tc := range []struct {
 		name, ignore string

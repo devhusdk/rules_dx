@@ -1,8 +1,6 @@
 use super::folders::{folders_with, takes_folder};
 use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
-use super::paths::{
-    Excludes, dir_label, hub_name, identifier, in_dir, joined, root_label, root_match,
-};
+use super::paths::{Excludes, dir_label, hub_name, identifier, in_dir, root_label, root_match};
 use super::resolvers::sets_refused;
 use super::tags::{string, tag};
 use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
@@ -10,11 +8,12 @@ use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::dependency_sets::flutter_pubspec;
+use crate::go_work::{GO_WORK, read_go_work};
 use crate::includes::module_include;
 use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
 use crate::preset::own_rc_lines;
 use crate::source_tree::{Listing, SourceTree};
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use dx_families::Hub;
@@ -27,7 +26,6 @@ use dx_process_core::capture::git_ignores;
 use std::path::Path;
 
 const FLUTTER_EXTENSION: &str = "@rules_dx//flutter:extensions.bzl";
-const GO_WORK: &str = "go.work";
 const ISOLATED_USES: &str = "--experimental_isolated_extension_usages";
 const NPMRC: &str = ".npmrc";
 
@@ -38,9 +36,44 @@ pub(super) fn lock_tag_ecosystems() -> impl Iterator<Item = &'static str> {
         .map(|hub| hub.ecosystem.as_str())
 }
 
-struct GoFolder {
+struct GoFile {
     binding: Option<String>,
-    manifest: String,
+    path: String,
+    shared: bool,
+}
+
+fn wired_go_files(files: &[&ModuleFile]) -> Option<Vec<GoFile>> {
+    let mut wired = Vec::new();
+    for (index, file) in files.iter().enumerate() {
+        let mods = file.go_deps_files().ok()?;
+        let works = file.go_work_files().ok()?;
+        let named = mods
+            .iter()
+            .map(|entry| (entry.go_mod, entry.isolated))
+            .chain(works.iter().map(|entry| (entry.go_work, entry.isolated)));
+        wired.extend(named.filter_map(|(label, isolated)| {
+            Some(GoFile {
+                binding: isolated.filter(|_| index == 0).map(str::to_owned),
+                path: dx_module_bazel::label_path(label).ok()?,
+                shared: isolated.is_none(),
+            })
+        }));
+    }
+    Some(wired)
+}
+
+fn requires_two_versions<'used>(
+    used: impl Iterator<Item = &'used dx_gomod::GoModFile>,
+    own: &BTreeSet<&str>,
+) -> bool {
+    let mut versions: BTreeMap<&str, &str> = BTreeMap::new();
+    used.flat_map(|parsed| &parsed.require)
+        .filter(|entry| !own.contains(entry.module.as_str()))
+        .any(|entry| {
+            versions
+                .insert(&entry.module, &entry.version)
+                .is_some_and(|version| version != entry.version)
+        })
 }
 
 struct Planner<'plan> {
@@ -202,53 +235,63 @@ impl Planner<'_> {
             }
             None => false,
         };
-        let folders = self.go_folders(&go.manifest)?;
-        let Some(first) = root
-            .then_some("")
-            .or_else(|| folders.first().map(String::as_str))
-        else {
+        let mut dirs = self.go_folders(&go.manifest)?;
+        if root {
+            dirs.insert(0, String::new());
+        }
+        let Some(first) = dirs.first() else {
             return Ok(());
         };
-        let mut wired: Vec<GoFolder> = Vec::new();
-        for (index, file) in self.files.iter().enumerate() {
-            let Ok(named) = file.go_deps_files() else {
-                self.notes.push(format!(
-                    "a go_deps.from_file has computed arguments; {} not wired",
-                    in_dir(first, &go.manifest)
-                ));
-                return Ok(());
-            };
-            wired.extend(named.iter().filter_map(|entry| {
-                Some(GoFolder {
-                    binding: entry.isolated.filter(|_| index == 0).map(str::to_owned),
-                    manifest: dx_module_bazel::label_path(entry.go_mod).ok()?,
-                })
-            }));
-        }
-        if root
-            && !wired.iter().any(|entry| entry.manifest == go.manifest)
-            && self.has_go_sum("", &go.manifest)?
-        {
-            let manifest = root_label(&go.manifest);
-            self.add(
-                go,
-                &[tag("from_file", vec![("go_mod", string(&manifest))])],
-                &[],
-            )?;
-        }
-        for dir in folders {
+        let Some(wired) = wired_go_files(self.files) else {
+            self.notes.push(format!(
+                "a go_deps.from_file has computed arguments; {} not wired",
+                in_dir(first, &go.manifest)
+            ));
+            return Ok(());
+        };
+        let mut works: BTreeSet<String> = BTreeSet::new();
+        for dir in dirs {
             let manifest = in_dir(&dir, &go.manifest);
-            match wired.iter().find(|entry| entry.manifest == manifest) {
+            match wired.iter().find(|entry| entry.path == manifest) {
                 Some(entry) => {
-                    if let Some(binding) = entry.binding.as_deref() {
+                    if let Some(binding) = entry.binding.as_deref().filter(|_| !dir.is_empty()) {
                         self.go_folder(go, &dir, &manifest, Some(binding))?;
                     }
+                    continue;
                 }
-                None if self.takes_go_folder(&dir, &manifest)? => {
-                    self.go_folder(go, &dir, &manifest, None)?;
-                }
-                None => {}
+                None => match self.go_work_of(&dir) {
+                    Some(Ok(work)) => {
+                        let _new = works.insert(work);
+                        continue;
+                    }
+                    Some(Err(error)) => {
+                        let note = format!("{error}; its folders are not wired");
+                        if !self.notes.contains(&note) {
+                            self.notes.push(note);
+                        }
+                        continue;
+                    }
+                    None => {}
+                },
             }
+            if !self.has_go_sum(&dir, &manifest)? {
+                continue;
+            }
+            if dir.is_empty() {
+                self.add(
+                    go,
+                    &[tag(
+                        "from_file",
+                        vec![("go_mod", string(&root_label(&manifest)))],
+                    )],
+                    &[],
+                )?;
+            } else if self.allows_isolated_uses(&manifest)? {
+                self.go_folder(go, &dir, &manifest, None)?;
+            }
+        }
+        for work in works {
+            self.go_work(go, &work, &wired)?;
         }
         Ok(())
     }
@@ -270,11 +313,115 @@ impl Planner<'_> {
                 return Ok(());
             }
         };
-        let file = ModuleFile::parse(&self.text).map_err(refuse)?;
-        let renamed = file.go_deps_repo_names().map_err(refuse)?;
-        let repos: BTreeSet<String> = parsed
+        let modules: BTreeSet<&str> = parsed
             .direct_modules()
             .filter(|module| *module != parsed.module)
+            .collect();
+        let from_file = vec![("go_mod", string(&dir_label(dir, &go.manifest)))];
+        self.go_use(go, dir, from_file, &modules, wired)
+    }
+
+    fn go_work(&mut self, go: &Hub, work: &str, wired: &[GoFile]) -> Result<(), AdoptError> {
+        let named = wired.iter().find(|entry| entry.path == work);
+        if named.is_some_and(|entry| entry.binding.is_none()) {
+            return Ok(());
+        }
+        let text = read_listed(self.root, work)?.unwrap_or_default();
+        let read = read_go_work(work, &text).map_err(parse_error(work, None))?;
+        if let Some(outside) = read.outside {
+            self.notes.push(format!(
+                "{work} not wired: Bazel cannot follow `use {outside}`, which leaves the folder of {work}. Move the module below that folder, or move {work} up"
+            ));
+            return Ok(());
+        }
+        let mut used = Vec::new();
+        for dir in &read.folders {
+            let manifest = in_dir(dir, &go.manifest);
+            if named.is_none() && wired.iter().any(|entry| entry.path == manifest) {
+                self.notes.push(format!(
+                    "{work} not wired: {MODULE_FILE} reads {manifest} on its own. Remove that `from_file`, then run `dx generate --apply`"
+                ));
+                return Ok(());
+            }
+            let Some(listed) = read_listed(self.root, &manifest)? else {
+                self.notes.push(format!(
+                    "{work} not wired: it uses {manifest}, which does not exist"
+                ));
+                return Ok(());
+            };
+            match dx_gomod::parse_mod(&listed) {
+                Ok(parsed) => used.push((dir, manifest, parsed)),
+                Err(error) => {
+                    self.notes
+                        .push(format!("{manifest}: {error}; {work} not wired"));
+                    return Ok(());
+                }
+            }
+        }
+        let own: BTreeSet<&str> = used
+            .iter()
+            .map(|(_, _, parsed)| parsed.module.as_str())
+            .collect();
+        let modules: BTreeSet<&str> = used
+            .iter()
+            .flat_map(|(_, _, parsed)| parsed.direct_modules())
+            .filter(|module| !own.contains(module))
+            .collect();
+        if modules.is_empty() {
+            return Ok(());
+        }
+        for (dir, manifest, parsed) in &used {
+            let needs_sum = parsed
+                .require
+                .iter()
+                .any(|entry| !own.contains(entry.module.as_str()));
+            let sum = in_dir(dir, lock_of("go")?);
+            if needs_sum && !self.has_go_sum(dir, manifest)? {
+                return Ok(());
+            }
+            if !needs_sum && !parsed.require.is_empty() && !self.exists(&sum) {
+                self.notes.push(format!(
+                    "{work} not wired: Bazel needs {sum}, which Go leaves out when a module only uses modules of its workspace. Create an empty {sum}, then run `dx generate --apply`"
+                ));
+                return Ok(());
+            }
+        }
+        let folder = work
+            .strip_suffix(GO_WORK)
+            .unwrap_or_default()
+            .trim_end_matches('/');
+        let label = if folder.is_empty() {
+            root_label(GO_WORK)
+        } else {
+            dir_label(folder, GO_WORK)
+        };
+        let mut from_file = vec![("go_work", string(&label))];
+        if requires_two_versions(used.iter().map(|(_, _, parsed)| parsed), &own) {
+            from_file.push(("fail_on_version_conflict", Arg::Bool(false)));
+        }
+        if named.is_none() && folder.is_empty() && !wired.iter().any(|entry| entry.shared) {
+            return self.add(go, &[tag("from_file", from_file)], &[]);
+        }
+        if named.is_none() && !self.allows_isolated_uses(work)? {
+            return Ok(());
+        }
+        let binding = named.and_then(|entry| entry.binding.as_deref());
+        self.go_use(go, folder, from_file, &modules, binding)
+    }
+
+    fn go_use(
+        &mut self,
+        go: &Hub,
+        dir: &str,
+        from_file: Vec<(&str, Arg)>,
+        modules: &BTreeSet<&str>,
+        wired: Option<&str>,
+    ) -> Result<(), AdoptError> {
+        let file = ModuleFile::parse(&self.text).map_err(refuse)?;
+        let renamed = file.go_deps_repo_names().map_err(refuse)?;
+        let repos: BTreeSet<String> = modules
+            .iter()
+            .copied()
             .map(|module| {
                 renamed
                     .iter()
@@ -327,10 +474,7 @@ impl Planner<'_> {
         }
         let tags = match wired {
             Some(_) => Vec::new(),
-            None => vec![tag(
-                "from_file",
-                vec![("go_mod", string(&dir_label(dir, &go.manifest)))],
-            )],
+            None => vec![tag("from_file", from_file)],
         };
         let used = ExtensionUse {
             binding: &binding,
@@ -654,32 +798,19 @@ impl Planner<'_> {
         }
     }
 
-    fn takes_go_folder(&mut self, dir: &str, manifest: &str) -> Result<bool, AdoptError> {
-        if let Some(work) = self.go_work_of(dir) {
-            match work {
-                Ok(work) if self.names_file(&work) => {}
-                Ok(work) => self.notes.push(format!(
-                    "{manifest} not wired: {work} uses it, and dx does not wire a Go workspace. Add a `go.from_file` with `go_work` to {MODULE_FILE}"
-                )),
-                Err(error) => self.notes.push(format!("{error}; {manifest} not wired")),
-            }
-            return Ok(false);
-        }
-        if !self.has_go_sum(dir, manifest)? {
-            return Ok(false);
-        }
+    fn allows_isolated_uses(&mut self, path: &str) -> Result<bool, AdoptError> {
         let lines = own_rc_lines(self.root).map_err(|unread| AdoptError::ReadFile {
             detail: unread.error.to_string(),
             path: unread.rel,
         })?;
-        if !dx_rc::any_unscoped_line_sets(&lines, &[ISOLATED_USES]) {
+        let allowed = dx_rc::any_unscoped_line_sets(&lines, &[ISOLATED_USES]);
+        if !allowed {
             self.notes.push(format!(
-                "{manifest} not wired: no .bazelrc line sets {ISOLATED_USES}, which a second {} needs. Run `dx init --apply` to import the dx preset, then `dx generate --apply`",
+                "{path} not wired: no .bazelrc line sets {ISOLATED_USES}, which a second {} needs. Run `dx init --apply` to import the dx preset, then `dx generate --apply`",
                 manifest_of("go")?
             ));
-            return Ok(false);
         }
-        Ok(true)
+        Ok(allowed)
     }
 
     fn has_go_sum(&mut self, dir: &str, manifest: &str) -> Result<bool, AdoptError> {
@@ -703,25 +834,17 @@ impl Planner<'_> {
             .ancestors()
             .map(|above| in_dir(&above.to_string_lossy(), GO_WORK))
             .find(|work| self.exists(work))?;
-        let folder = work.strip_suffix(GO_WORK).unwrap_or_default();
         let listed = read_listed(self.root, &work).and_then(|text| {
-            dx_gomod::parse_work(&text.unwrap_or_default()).map_err(parse_error(&work, None))
+            read_go_work(&work, &text.unwrap_or_default()).map_err(parse_error(&work, None))
         });
         match listed {
-            Ok(used) => used
+            Ok(read) => read
+                .folders
                 .iter()
-                .any(|entry| joined(folder, entry).as_deref() == Some(dir))
+                .any(|folder| folder == dir)
                 .then_some(Ok(work)),
             Err(error) => Some(Err(error)),
         }
-    }
-
-    fn names_file(&self, path: &str) -> bool {
-        let own = self.files.iter().find_map(|file| file.own_repo_name());
-        self.files.iter().any(|file| {
-            file.main_repo_files(own, &|named| self.exists(named))
-                .contains(path)
-        })
     }
 
     fn uv(&mut self) -> Result<(), AdoptError> {

@@ -127,7 +127,7 @@ func (l *leftovers) takes(f family, name string) bool {
 }
 
 func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claimant) {
-	if l.args.File == nil && len(l.args.OtherGen) == 0 {
+	if l.args.File == nil && len(l.args.OtherGen) == 0 && !common.PackagesOfModuleFiles(l.args.Config)[l.args.Rel] {
 		return nil, nil
 	}
 	held := common.HeldFiles(l.args, func(kind, name string) bool {

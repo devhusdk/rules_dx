@@ -355,6 +355,13 @@ pub struct GoModFile<'life_a> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GoWorkFile<'life_a> {
+    pub go_work: &'life_a str,
+    pub isolated: Option<&'life_a str>,
+    pub line: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GoRepoName<'life_a> {
     pub isolated: Option<&'life_a str>,
     pub name: &'life_a str,

@@ -1,9 +1,9 @@
 use crate::parse::{extension_arg, literal, required};
 use crate::types::{
     AnsibleCollections, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
-    GoModFile, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock, ModuleError,
-    NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock, UvProject,
-    Value, ZigLock,
+    GoModFile, GoRepoName, GoWorkFile, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock,
+    ModuleError, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock,
+    UvProject, Value, ZigLock,
 };
 use crate::{
     DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE,
@@ -111,6 +111,21 @@ impl ModuleFile {
             if let Some(go_mod) = literal(call, TAG, "go_mod")? {
                 out.push(GoModFile {
                     go_mod,
+                    isolated: self.isolated_binding(call),
+                    line: call.line,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    #[inline]
+    pub fn go_work_files(&self) -> Result<Vec<GoWorkFile<'_>>, ModuleError> {
+        let mut out = Vec::new();
+        for call in self.go_deps_tags("from_file") {
+            if let Some(go_work) = literal(call, "go_deps.from_file", "go_work")? {
+                out.push(GoWorkFile {
+                    go_work,
                     isolated: self.isolated_binding(call),
                     line: call.line,
                 });

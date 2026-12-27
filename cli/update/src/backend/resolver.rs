@@ -13,7 +13,7 @@ pub(super) fn resolver(workspace: &Path, set: &ResolvedSet) -> Result<String, Ba
     workspace_label(workspace, label)
 }
 
-fn resolver_argv(
+pub(super) fn resolver_argv(
     workspace: &Path,
     set: &ResolvedSet,
     head: &dx_process::BazelHead,

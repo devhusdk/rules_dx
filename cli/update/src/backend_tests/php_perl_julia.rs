@@ -5,6 +5,7 @@ use crate::backend::{
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_process::rc;
 use std::env;
+use std::fs;
 use std::path::Path;
 
 const COMPOSER_LOCKS: [&str; 2] = ["php/composer.lock.json", "php/composer.lock"];
@@ -192,6 +193,45 @@ fn cpan_update_runs_carton_then_the_lock_step() {
         ["@rules_dx//perl/private/tools/lock", "--", "--dir"]
     );
     assert!(step[step.len() - 1].ends_with("app"));
+}
+
+fn cpan_full_update(workspace: &Path) -> BackendPlan {
+    plan_configured(&Request {
+        workspace,
+        set: &cpan_set(),
+        selection: &Selection::Full,
+        offline: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
+    .expect("plan")
+}
+
+#[test]
+fn a_full_cpan_update_runs_carton_first_only_without_a_snapshot() {
+    let dir = cpan_workspace();
+    let BackendPlan::Sequence(runs) = cpan_full_update(dir.path()) else {
+        panic!("expected a sequence");
+    };
+    assert_eq!(runs.len(), 2);
+    assert!(runs[0].argv.ends_with(&[
+        "@rules_dx//perl/private/tools:carton".to_owned(),
+        "--".to_owned(),
+        "install".to_owned()
+    ]));
+    assert!(
+        runs[1]
+            .argv
+            .contains(&"@rules_dx//perl/private/tools/lock".to_owned())
+    );
+
+    let snapshot = dir.path().join(&cpan_set().locks[0]);
+    fs::create_dir_all(snapshot.parent().expect("parent")).expect("dir");
+    fs::write(snapshot, "").expect("snapshot");
+    let BackendPlan::Run { argv, .. } = cpan_full_update(dir.path()) else {
+        panic!("expected one run");
+    };
+    assert!(argv.contains(&"@rules_dx//perl/private/tools/lock".to_owned()));
 }
 
 #[test]

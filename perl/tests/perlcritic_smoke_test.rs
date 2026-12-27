@@ -144,6 +144,23 @@ sub run {
     }
 
     #[test]
+    fn config_reads_a_program_without_a_shebang_as_a_program() {
+        for name in ["script.pl", "app.psgi", "stock.t"] {
+            let out = config_findings(name, "use strict;\nuse warnings;\n\nprint q{hi} or die;\n");
+            for policy in [
+                "Modules::RequireExplicitPackage",
+                "Modules::RequireEndWithOne",
+            ] {
+                assert!(
+                    !out.stdout.contains(policy),
+                    "{name}: {policy}: {}",
+                    out.combined()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn config_passes_a_clean_module() {
         let out = config_findings(
             "Clean.pm",

@@ -1,6 +1,6 @@
 """Pin helpers shared by the package-hub repository rules."""
 
-load(":lock_repo.bzl", "lock_repo")
+load(":lock_repo.bzl", "lock_repo", "missing_lock_repo")
 load(":module_tags.bzl", "unique_tags")
 
 visibility(["//ansible/...", "//bicep/...", "//cli/...", "//core/...", "//csharp/...", "//d/...", "//elixir/...", "//fortran/...", "//haskell/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//ruby/...", "//swift/...", "//terraform/...", "//zig/..."])
@@ -112,6 +112,11 @@ def list_literal(items):
 
 def _lock_hub(mctx, kind, build_file, validate, files_root, attrs):
     def create(tag):
+        path = mctx.path(tag.lock)
+        mctx.watch(path)
+        if not path.exists:
+            missing_lock_repo(name = tag.name, lock = "//%s:%s" % (tag.lock.package, tag.lock.name))
+            return [tag.name]
         lock = read_lock(mctx, tag, validate)
         options = {name: getattr(tag, name) for name in attrs}
         lock_repo(

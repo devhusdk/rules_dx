@@ -125,7 +125,7 @@ fn default_reports_findings_without_writing() {
 
 #[test]
 fn apply_mode_applies_once_and_hides_fixed_findings() {
-    for command in ["lint", "typecheck", "format"] {
+    for (command, launches) in [("lint", 2usize), ("typecheck", 1), ("format", 1)] {
         let harness = Harness::umbrella_findings(&format!("apply-once-{command}"));
         let (code, out, _) = harness.run(&[command, "--apply", "--output=text"]);
         assert_eq!(code, 0i32, "{command} apply must succeed");
@@ -145,8 +145,8 @@ fn apply_mode_applies_once_and_hides_fixed_findings() {
         );
         assert_eq!(
             harness.seen_env.borrow().len(),
-            1,
-            "{command} apply must launch Bazel exactly once, no post-apply rerun"
+            launches,
+            "only lint fixes need a build that proves the files still build: {command}"
         );
     }
 }

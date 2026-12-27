@@ -65,6 +65,8 @@ pub const REASON_CONFLICTING_DIGESTS: &str = "conflicting_digests";
 
 pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
 
+pub const REASON_BREAKS_BUILD: &str = "breaks_build";
+
 pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
 
 pub const BAZEL_BUILD_FAILED: i32 = 1;

@@ -1,4 +1,5 @@
 use core::fmt::Write as _;
+use core::ops::Range;
 
 const CONTEXT: usize = 3;
 
@@ -47,6 +48,42 @@ fn check_path(path: &str) -> Result<(), DiffError> {
         });
     }
     Ok(())
+}
+
+#[must_use]
+#[inline]
+pub fn line_edits(original: &str, candidate: &str) -> Vec<(u64, u64, String)> {
+    let diff = similar::TextDiff::configure()
+        .algorithm(similar::Algorithm::Myers)
+        .diff_lines(original, candidate);
+    let old: Vec<&str> = original.split_inclusive('\n').collect();
+    let new: Vec<&str> = candidate.split_inclusive('\n').collect();
+    let offset = |line: usize| {
+        old.iter()
+            .take(line)
+            .map(|text| text.len() as u64)
+            .sum::<u64>()
+    };
+    let text = |lines: Range<usize>| new.get(lines).unwrap_or(&[]).concat();
+    let mut edits = Vec::new();
+    for op in diff.ops() {
+        let (before, after) = (op.old_range(), op.new_range());
+        if op.tag() == similar::DiffTag::Equal {
+            continue;
+        }
+        if before.len() == after.len() {
+            edits.extend(before.zip(after).map(|(from, to)| {
+                (
+                    offset(from),
+                    offset(from.saturating_add(1)),
+                    text(to..to.saturating_add(1)),
+                )
+            }));
+        } else {
+            edits.push((offset(before.start), offset(before.end), text(after)));
+        }
+    }
+    edits
 }
 
 #[inline]
@@ -153,6 +190,27 @@ mod tests {
             kind: PatchKind::Modify,
             original,
             candidate,
+        }
+    }
+
+    #[test]
+    fn line_edits_turn_the_original_into_the_candidate() {
+        for (original, candidate, count) in [
+            ("a\nb\nc\n", "A\nB\nc\n", 2usize),
+            ("a\nb\nc\n", "a\nc\n", 1),
+            ("a\nb", "a\nnew\nb", 1),
+            ("a\r\nb\r\n", "a\r\nB\r\n", 1),
+            ("", "a\n", 1),
+            ("a\n", "a\n", 0),
+        ] {
+            let edits = line_edits(original, candidate);
+            assert_eq!(edits.len(), count, "{original:?} {candidate:?}");
+            let mut text = original.to_owned();
+            let at = |offset: u64| usize::try_from(offset).expect("a test offset fits");
+            for (start, end, replacement) in edits.iter().rev() {
+                text.replace_range(at(*start)..at(*end), replacement);
+            }
+            assert_eq!(text, candidate);
         }
     }
 

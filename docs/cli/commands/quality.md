@@ -97,6 +97,7 @@ JSON emits `command_started`, the events below and `command_finished`:
   - `write_failed`: dx could not write the file.
   - `outside_workspace`: the file is a link to a file outside the workspace.
   - `incomplete_collection`: the run did not complete.
+  - `breaks_build`: a target no longer builds with the lint fixes, so dx put the file back.
   - `conflicting_digests`: targets saw different versions of the file.
   - `conflicting_candidates`: targets have fixes that disagree.
 - A check with fixes to apply emits a `changes_proposed` notice with the `--apply` command.
@@ -128,6 +129,7 @@ See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 - The run did not complete (`incomplete_results`), for example because a target does not build. dx writes no fixes. Fix the build and run again.
 - Two fixes disagree about a file. dx leaves the file as it is and prints a `Conflict:` line.
+- The lint fixes break the build (`verification_failed`). After `dx lint --apply` writes fixes, it builds the lint checks again. When that fails, dx puts back every file that the lint run changed. Run `dx lint --apply <file>` for one file at a time to keep the fixes that build. dx builds only the targets of the paths you give it, so a target you left out can still break. A file that changed again in the meantime stays as it is, and dx names it.
 - The file changed while dx ran. Run the command again.
 - The fixes of a target never settle (`not_converged`), for example because two tools undo each other's changes. That target gets no fixes; other targets still do.
 - The file is a link to a file outside the workspace.

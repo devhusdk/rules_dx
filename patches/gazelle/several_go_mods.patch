@@ -1,0 +1,163 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: `go_deps` takes one `go.mod`, so a folder whose `go.mod` replaces a module with a sibling folder resolves its modules apart from that sibling, and a program that uses both got packages they share twice and failed to link; now one `go_deps` takes a `from_file` per `go.mod`, and a module replaced with a folder that has its own `from_file` is that folder and not a second copy
+--- a/internal/bzlmod/go_deps.bzl
++++ b/internal/bzlmod/go_deps.bzl
+@@ -440,14 +440,6 @@
+         _process_overrides(module_ctx, module, "module_override", module_overrides, _process_module_override, archive_overrides)
+         _process_overrides(module_ctx, module, "archive_override", archive_overrides, _process_archive_override, module_overrides)
+ 
+-        if len(module.tags.from_file) > 1:
+-            fail(
+-                "Multiple \"go_deps.from_file\" tags defined in module \"{}\": {}".format(
+-                    module.name,
+-                    ", ".join([str(tag.go_mod) for tag in module.tags.from_file]),
+-                ),
+-            )
+-
+         additional_module_tags = []
+         from_file_tags = []
+         module_name_to_go_dot_mod_label = {}
+@@ -569,6 +561,7 @@
+         # transitive dependencies have also been declared - we may end up
+         # resolving them to higher versions, but only compatible ones.
+         paths = {}
++        several_go_mods = len([tag for tag in module.tags.from_file if tag.go_mod]) > 1
+ 
+         for module_tag in module.tags.module + additional_module_tags:
+             raw_version = _canonicalize_raw_version(module_tag.version)
+@@ -586,7 +579,9 @@
+             if (module.is_root and
+                 (not module_tag.indirect or module_tag.path in possible_tool_modules) and
+                 module_tag.path not in modules_from_go_work):
+-                root_versions[module_tag.path] = raw_version
++                root_version = root_versions.get(module_tag.path)
++                if not root_version or semver.to_comparable(raw_version) > semver.to_comparable(root_version):
++                    root_versions[module_tag.path] = raw_version
+                 if _is_dev_dependency(module_ctx, module_tag):
+                     root_module_direct_dev_deps[get_repo_name(module_tag.path, module_overrides)] = None
+                 else:
+@@ -597,8 +592,10 @@
+ 
+             fail_on_version_conflict = any([x.fail_on_version_conflict for x in module.tags.from_file])
+ 
+-            conflict_printer = fail if fail_on_version_conflict else print
+-            check_for_version_conflict(version, previous, module_tag, module_name_to_go_dot_mod_label, conflict_printer)
++            # Go picks the highest version for go.mod files that replace each other with their folders.
++            if not several_go_mods:
++                conflict_printer = fail if fail_on_version_conflict else print
++                check_for_version_conflict(version, previous, module_tag, module_name_to_go_dot_mod_label, conflict_printer)
+             paths[module_tag.path] = struct(version = version, module_tag = module_tag)
+ 
+             if module_tag.path not in module_resolutions or version > module_resolutions[module_tag.path].version:
+@@ -659,6 +656,13 @@
+                     root_versions[path] = replace.version
+ 
+     for path, bazel_go_module in bazel_go_modules.items():
++        # A module in the main repository that another go.mod file replaces with its folder is still that
++        # module, so don't declare a second copy of it.
++        replace = replace_map.get(path)
++        if bazel_go_module.is_root and replace and replace.local_path:
++            module_resolutions[path] = bazel_go_module
++            continue
++
+         # We can't apply overrides to Bazel dependencies and thus fall back to using the Go module.
+         if path in archive_overrides or path in gazelle_overrides or path in module_overrides or path in replace_map:
+             # TODO: Consider adding a warning here. Users should patch the bazel_dep instead.
+--- /dev/null
++++ b/tests/bzlmod/several_go_mods/BUILD.bazel
+@@ -0,0 +1,5 @@
++load(":several_go_mods_test.bzl", "several_go_mods_test_suite")
++
++package(default_visibility = ["//visibility:public"])
++
++several_go_mods_test_suite(name = "several_go_mods_test")
+--- /dev/null
++++ b/tests/bzlmod/several_go_mods/several_go_mods_test.bzl
+@@ -0,0 +1,87 @@
++load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
++load("//internal/bzlmod:go_deps.bzl", "go_deps_impl")
++
++_FILES = {
++    Label("//app:go.mod"): """module example.com/app
++go 1.24
++require example.com/lib v0.0.0
++require example.com/shared v1.2.0
++replace example.com/lib => ../lib
++""",
++    Label("//app:go.sum"): """example.com/shared v1.2.0 h1:new
++example.com/shared v1.2.0/go.mod h1:new-mod
++""",
++    Label("//lib:go.mod"): """module example.com/lib
++go 1.24
++require example.com/shared v1.1.0
++require example.com/other v1.0.0
++""",
++    Label("//lib:go.sum"): """example.com/shared v1.1.0 h1:old
++example.com/shared v1.1.0/go.mod h1:old-mod
++example.com/other v1.0.0 h1:other
++example.com/other v1.0.0/go.mod h1:other-mod
++""",
++}
++
++def _path(label):
++    folder = "/main/" + label.package
++    return struct(dirname = struct(get_child = lambda path: folder + "/" + path))
++
++def _versions(folders):
++    """Returns the version of each Go module that go_deps declares a repository for."""
++    repos = {}
++    go_deps_impl(struct(
++        declare_repo = lambda _rule, name, **attrs: repos.update({name: attrs}),
++        getenv = {}.get,
++        is_dev_dependency = lambda _tag: False,
++        is_isolated = True,
++        modules = [struct(
++            is_root = True,
++            name = "main",
++            tags = struct(
++                archive_override = [],
++                config = [struct(
++                    check_direct_dependencies = "error",
++                    debug_mode = False,
++                    go_env = {},
++                    go_env_inherit = [],
++                )],
++                from_file = [
++                    struct(
++                        fail_on_version_conflict = True,
++                        go_mod = Label("//" + folder + ":go.mod"),
++                        go_work = None,
++                    )
++                    for folder in folders
++                ],
++                gazelle_default_attributes = [],
++                gazelle_override = [],
++                module = [],
++                module_override = [],
++            ),
++            version = "",
++        )],
++        path = _path,
++        read = lambda label, **_: _FILES.get(label, "GOROOT='@go_sdk//:ROOT'\n"),
++    ))
++    return {
++        attrs["importpath"]: attrs["version"] or attrs["local_path"]
++        for attrs in repos.values()
++        if "importpath" in attrs
++    }
++
++def _several_go_mods_test_impl(ctx):
++    env = unittest.begin(ctx)
++    shared = {"example.com/other": "v1.0.0", "example.com/shared": "v1.2.0"}
++    asserts.equals(env, shared, _versions(["app", "lib"]))
++    asserts.equals(env, shared, _versions(["lib", "app"]))
++    asserts.equals(env, {
++        "example.com/lib": "/main/app/../lib",
++        "example.com/shared": "v1.2.0",
++    }, _versions(["app"]))
++    return unittest.end(env)
++
++several_go_mods_test = unittest.make(_several_go_mods_test_impl)
++
++def several_go_mods_test_suite(name):
++    unittest.suite(name, several_go_mods_test)

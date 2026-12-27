@@ -6,8 +6,8 @@ visibility(["//fortran", "//fortran/tests"])
 
 _FORTRAN_DEFS = str(Label("//fortran/private:defs.bzl"))
 
-def build_file(package):
-    """Returns the BUILD file text of a decoded lock package."""
+def build_file(package, libs = {}):
+    """Returns the BUILD file text of a decoded lock package; `libs` holds the label of a library per name a package links with."""
     extra = package["extra"]
     return "\n".join([
         'load("%s", "fpm_package")' % _FORTRAN_DEFS,
@@ -19,6 +19,7 @@ def build_file(package):
         "    include_dirs = %s," % json.encode(extra.get("fpm_include_dirs", ["include"])),
         "    preprocess = %s," % extra.get("fpm_preprocess", False),
         "    deps = %s," % json.encode(["//" + dep for dep in package.get("deps", [])]),
+        "    libs = %s," % json.encode([str(libs[lib]) for lib in extra.get("fpm_libs", []) if lib in libs]),
         ")",
         "",
     ])
@@ -31,4 +32,6 @@ def fpm_problems(lock):
         if "fpm_source_dir" not in package.get("extra", {})
     ]
 
-fpm = lock_extension("fpm", build_file, fpm_problems)
+fpm = lock_extension("fpm", build_file, fpm_problems, attrs = {
+    "libs": attr.string_keyed_label_dict(doc = "The library per name that packages link with, such as `blas`."),
+})

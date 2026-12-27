@@ -1,4 +1,4 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_lock::Error;
 use serde_json::Value;
 
@@ -8,6 +8,7 @@ const DEFAULT_INCLUDE_DIR: &str = "include";
 pub(crate) struct Settings {
     defines: Vec<String>,
     include_dirs: Vec<String>,
+    pub(crate) libraries: BTreeSet<String>,
     preprocess: bool,
     pub(crate) source_dir: String,
 }
@@ -24,6 +25,12 @@ impl Settings {
             let _previous: Option<Value> = extra.insert(
                 "fpm_include_dirs".to_owned(),
                 self.include_dirs.clone().into(),
+            );
+        }
+        if !self.libraries.is_empty() {
+            let _previous: Option<Value> = extra.insert(
+                "fpm_libs".to_owned(),
+                self.libraries.iter().cloned().collect(),
             );
         }
         if self.preprocess {
@@ -48,6 +55,17 @@ pub(crate) fn read(text: &str) -> Result<Settings, Error> {
         Some(value) => vec![directory("include-dir", value)?],
         None => vec![DEFAULT_INCLUDE_DIR.to_owned()],
     };
+    let libraries = match data.get("build").and_then(|table| table.get("link")) {
+        Some(toml::Value::String(name)) => Some(BTreeSet::from([name.clone()])),
+        Some(value) => value.as_array().and_then(|names| {
+            names
+                .iter()
+                .map(|name| name.as_str().map(str::to_owned))
+                .collect()
+        }),
+        None => Some(BTreeSet::new()),
+    }
+    .ok_or_else(|| Error::new("link of [build] is not a string or a list of strings"))?;
     let cpp = data
         .get("preprocess")
         .and_then(|preprocess| preprocess.get("cpp"));
@@ -64,6 +82,7 @@ pub(crate) fn read(text: &str) -> Result<Settings, Error> {
     Ok(Settings {
         defines,
         include_dirs,
+        libraries,
         preprocess,
         source_dir,
     })

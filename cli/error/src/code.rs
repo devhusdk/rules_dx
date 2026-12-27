@@ -798,6 +798,12 @@ error_codes! {
         explanation: "With `--apply`, dx changes the files and then runs each phase again to check them. What it could not fix is listed above. When a target no longer builds with the lint fixes, dx puts the files back.",
         next: "fix the findings above by hand and run the command again.",
     }
+    WarningsAsErrors = "warnings_as_errors" {
+        cause: Bazel,
+        summary: "A compiler warning stopped the build.",
+        explanation: "Compiler warnings fail the build in the rules_dx targets, so that nobody misses one. Code that built with looser settings can have warnings that never stopped it before.",
+        next: "fix the compiler warnings above, or allow them with `warnings_as_errors = False` on the target, and run the command again.",
+    }
     WatchFailed = "watch_failed" {
         cause: Operational,
         summary: "dx could not watch your files for changes.",

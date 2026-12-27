@@ -148,6 +148,8 @@ Use the tool's own comment on the line. For example:
 | `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above                            |
 | `shellcheck`                       | `# shellcheck disable=SC<n>`                                                 |
 
+To write these comments for all the findings you have now, run [`dx check --accept-existing`](check.md#accept-the-findings-you-have-now). It works for the tools that dx can write a comment for, and says which findings are left.
+
 Some shipped configs turn these comments off. See the notes in [Quality tools](quality-tools.md).
 
 To accept a `trivy_config` or `trivy_image_config` finding, add an exception to `security.toml`:

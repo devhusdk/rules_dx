@@ -1,18 +1,22 @@
 #[cfg(test)]
 #[path = "check_build_tests.rs"]
 mod tests;
+use crate::results::Collected;
 use crate::{Marked, finished_build, launch_build};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, BAZEL_NO_TESTS, BAZEL_TESTS_FAILED, BazelEnd, BuildReadout, Env, PhaseKind,
-    emit_built, host_failed, own_account, read_output_events, resolve_failed, stopped_bazel,
+    BAZEL_INTERRUPTED, BAZEL_NO_TESTS, BAZEL_TESTS_FAILED, BazelEnd, BuildReadout, Env, FileChange,
+    PhaseKind, emit_built, host_failed, own_account, read_output_events, resolve_failed,
+    stopped_bazel,
 };
 use dx_exec_reports::build_failures::read_build_failures;
 use dx_lcov::SOURCES_ASPECT;
-use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
+use dx_output::{
+    ActionCounts, DiagnosticEvent, MnemonicCpu, NoticeEvent, OutputMode, notice_event,
+};
 use dx_plan::args::{Command, Invocation, QualityRequest, UmbrellaRequest, every_test_covered};
 use dx_plan::plan::{
     QUALITY_COMMANDS, Selection, plan_checks_with_tests, plan_shared_build, results_group,
@@ -79,13 +83,59 @@ impl Notified {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct QualityFindings {
+    pub changes: Vec<FileChange>,
+    pub conflicts: BTreeSet<String>,
+    pub mixed_originals: BTreeSet<String>,
+    pub original_digests: BTreeMap<String, [u8; 32]>,
+    pub status: Vec<DiagnosticEvent>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Capture {
+    enabled: bool,
+    findings: Option<QualityFindings>,
+}
+
+impl Capture {
+    pub(crate) fn record(&mut self, collected: &Collected, status: &[DiagnosticEvent]) {
+        if self.enabled {
+            self.findings = Some(QualityFindings {
+                changes: collected.changes.clone(),
+                conflicts: collected
+                    .conflicts
+                    .iter()
+                    .map(|conflict| conflict.path.clone())
+                    .collect(),
+                mixed_originals: collected.mixed_originals.clone(),
+                original_digests: collected.original_digests.clone(),
+                status: status.to_vec(),
+            });
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct UmbrellaChecks {
+    capture: Capture,
     notified: Notified,
     shared: SharedChecks,
 }
 
 impl UmbrellaChecks {
+    #[inline]
+    #[must_use]
+    pub fn capturing(request: &UmbrellaRequest) -> Self {
+        Self {
+            capture: Capture {
+                enabled: true,
+                findings: None,
+            },
+            ..Self::verifying(request, &QUALITY_COMMANDS)
+        }
+    }
+
     #[inline]
     #[must_use]
     pub const fn has_unplaced_files(&self) -> bool {
@@ -102,6 +152,7 @@ impl UmbrellaChecks {
     #[must_use]
     pub fn new(request: &UmbrellaRequest) -> Self {
         Self {
+            capture: Capture::default(),
             notified: Notified::default(),
             shared: SharedChecks::new(joined_phases(request)),
         }
@@ -118,8 +169,13 @@ impl UmbrellaChecks {
         self.shared.restart();
     }
 
-    pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut Notified) {
-        (&mut self.shared, &mut self.notified)
+    pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut Notified, &mut Capture) {
+        (&mut self.shared, &mut self.notified, &mut self.capture)
+    }
+
+    #[inline]
+    pub const fn take_findings(&mut self) -> Option<QualityFindings> {
+        self.capture.findings.take()
     }
 
     #[inline]
@@ -136,6 +192,7 @@ impl UmbrellaChecks {
     #[must_use]
     pub fn verifying(request: &UmbrellaRequest, phases: &[Command]) -> Self {
         Self {
+            capture: Capture::default(),
             notified: Notified::default(),
             shared: SharedChecks::new(
                 phases

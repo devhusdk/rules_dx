@@ -105,16 +105,22 @@ def _suppressions(guard = "", ignores = [], markers = [], unguarded = ""):
 
 NO_MARKERS = _suppressions()
 
-def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", enforced_by = ""):
-    return struct(enforced_by = enforced_by, pattern = pattern, reason = reason, suffixes = suffixes, template = template, texts = texts)
+_PLACES = ["line_end"]
 
-def ignore(texts, suffixes, pattern = "", reason = "", template = "", enforced_by = ""):
-    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node."""
+def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", enforced_by = "", place = "", never = []):
+    return struct(enforced_by = enforced_by, never = never, pattern = pattern, place = place, reason = reason, suffixes = suffixes, template = template, texts = texts)
+
+def ignore(texts, suffixes, pattern = "", reason = "", template = "", enforced_by = "", place = "", never = []):
+    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
     if not texts or "" in texts or not suffixes or "" in suffixes:
         fail("ignore: name the texts and the file name endings")
     if bool(reason) != bool(template) or (reason and enforced_by):
         fail("ignore: %s needs both a reason and a template, or neither, and none with enforced_by" % texts)
-    return _ignore(enforced_by = enforced_by, pattern = pattern, reason = reason, suffixes = suffixes, template = template, texts = texts)
+    if place and (place not in _PLACES or not template):
+        fail("ignore: %s needs a template and a place of %s" % (texts, _PLACES))
+    if never and not place:
+        fail("ignore: %s names rules in never, but no place" % texts)
+    return _ignore(enforced_by = enforced_by, never = never, pattern = pattern, place = place, reason = reason, suffixes = suffixes, template = template, texts = texts)
 
 def markers(ignores):
     """Returns the declaration of a tool whose ignores ast_grep checks, with every form of them."""

@@ -1,0 +1,14 @@
+[package]
+license = "Apache-2.0"
+name = "dx_ignore_insert"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_ignore_insert"
+path = "src/lib.rs"
+
+[dependencies]
+unicode-properties = { version = "0.1.4", default-features = false, features = [
+  "general-category",
+] }

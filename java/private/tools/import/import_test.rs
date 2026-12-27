@@ -309,7 +309,10 @@ part = { module = "org.bom:part", version = "2.5" }
         let found = run(&[
             ("build.sbt", String::new()),
             ("project/build.sbt", String::new()),
-            ("project/build.properties", "sbt.version = 1.11.7\n".to_owned()),
+            (
+                "project/build.properties",
+                "sbt.version = 1.11.7\n".to_owned(),
+            ),
             ("other/build.sbt", String::new()),
             ("answer.json", answer.to_owned()),
         ])

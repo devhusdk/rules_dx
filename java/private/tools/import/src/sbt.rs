@@ -56,15 +56,14 @@ impl BuildTool for Sbt {
             copy_folder(&own.join("plugins"), &base.join("plugins"), is_settings)?;
             copy_if_there(&home.join("repositories"), &base.join("repositories"))?;
         }
+        let boot = self
+            .home
+            .as_deref()
+            .map(|home| format!("-Dsbt.boot.directory={}", home.join("boot").display()));
         let mut command = Command::new(&self.java);
-        let _command = command.current_dir(folder);
-        if let Some(home) = self.home.as_deref() {
-            let _command = command.arg(format!(
-                "-Dsbt.boot.directory={}",
-                home.join("boot").display()
-            ));
-        }
         let _command = command
+            .current_dir(folder)
+            .args(boot)
             .arg(format!("-Dsbt.global.base={}", base.display()))
             .arg(format!("-Ddx.import.out={}", out.display()))
             .args(SWITCHED_OFF.map(|name| format!("-Dsbt.{name}=false")))

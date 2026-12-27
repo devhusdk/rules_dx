@@ -97,7 +97,11 @@ impl BuildTool for Gradle {
         for name in USER_FILES {
             copy_if_there(&from.join(name), &home.join(name))?;
         }
-        copy_folder(&from.join(USER_SCRIPTS), &home.join(USER_SCRIPTS), Path::is_file)
+        copy_folder(
+            &from.join(USER_SCRIPTS),
+            &home.join(USER_SCRIPTS),
+            Path::is_file,
+        )
     }
 
     fn is_plugin_build(&self, file: &str) -> bool {

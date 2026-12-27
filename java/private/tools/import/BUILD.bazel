@@ -111,7 +111,7 @@ dx_subcommand(
 java_binary(
     name = "sbt_stand_in",
     testonly = True,
-    srcs = ["stand_in/SbtStandIn.java"],
+    srcs = ["stand_in/dx/java/sbt/SbtStandIn.java"],
     main_class = "dx.java.sbt.SbtStandIn",
 )
 

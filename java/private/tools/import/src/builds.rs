@@ -149,9 +149,8 @@ impl Found {
             .collect();
         let run = Scratch::run(&mut command, RESOLVER_TIMEOUT);
         for path in new_output.iter().filter(|path| path.is_dir()) {
-            fs::remove_dir_all(path).map_err(|error| {
-                Error::new(format!("remove {}: {error}", path.display()))
-            })?;
+            fs::remove_dir_all(path)
+                .map_err(|error| Error::new(format!("remove {}: {error}", path.display())))?;
         }
         let mut projects: Vec<Project> = reports(&out, "project")?;
         for project in &mut projects {

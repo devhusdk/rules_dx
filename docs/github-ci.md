@@ -224,12 +224,11 @@ dx.settings(
 
 ## Docs workflow
 
-To check and publish an mdBook docs site:
+To check and publish the site [`dx docs`](cli/commands/docs.md) builds, which is the API reference of your libraries and [your own pages](cli/commands/docs.md#your-own-pages):
 
 1. Copy the YAML below to `.github/workflows/docs.yml`.
-2. Set `site` to the label of the target that renders your site.
-3. Before the first publish, set the Pages source to GitHub Actions in the repository settings.
-4. In branch protection, require `docs-check`. Add `docs-publish (GitHub Pages)` when `publish` is true.
+2. Before the first publish, set the Pages source to GitHub Actions in the repository settings.
+3. In branch protection, require `docs-check`. Add `docs-publish (GitHub Pages)` when `publish` is true.
 
 <!-- snippet: examples/docs-ci/.github/workflows/docs.yml -->
 ```yaml
@@ -246,10 +245,9 @@ on:
 permissions: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@4da106e0d3a6662f51ee2fc39c28c74fe45861f0
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@342a6a6635be74ff0e75f434b904329551c24f68
     with:
       docs_scope: "//..."
-      site: "//docs:site"
       publish: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}

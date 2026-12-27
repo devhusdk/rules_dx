@@ -26,10 +26,15 @@ func NpmMissingHint(c *config.Config, pkg, name string) string {
 	if owner == "" {
 		owner = npmManifestFile
 	}
+	if manifest, err := readPackageJSON(c, owner); err == nil && manifest.Name != "" && manifest.Name == NpmPackageName(name) {
+		return owner + " has this name, but no \"exports\" entry that leads to a source file for this import"
+	}
 	return tsPathsFor(c).missingHint() + "add \"" + NpmPackageName(name) + "\" to " + owner + " dependencies"
 }
 
 type packageJSON struct {
+	Name            string                     `json:"name"`
+	Exports         json.RawMessage            `json:"exports"`
 	Type            string                     `json:"type"`
 	Dependencies    map[string]json.RawMessage `json:"dependencies"`
 	DevDependencies map[string]json.RawMessage `json:"devDependencies"`
@@ -99,7 +104,7 @@ func JestConfig(c *config.Config, pkg string) string {
 
 const (
 	RootNodeModules = "//:node_modules"
-	RootPackageJSON = "//:package_json"
+	RootPackageJSON = "//:" + PackageJSONName
 	RootTSConfig    = "//:tsconfig"
 )
 

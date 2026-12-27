@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"path/filepath"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
@@ -36,13 +35,15 @@ type ClassLangSpec struct {
 	Peers          []string
 	CompileDeps    []string
 	DefaultImport  func(name string) string
-	SourceSets     func(from label.Label, providers, imported, depended []label.Label) []label.Label
+	SourceSets     SourceSetPicker
 	FileClass      func(stem string) string
+	Projects       *ProjectFolders
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
 	isTest := func(name string) bool { return IsTestSource(name, s.Exts, s.TestSuffixes) }
+	helpers := testHelpers{parse: s.Parse, read: make(map[string]ParsedSource)}
 	identity := func(name string) string { return ClassIdentity(name, s.Exts) }
 	var parsed map[string]ParsedSource
 	if s.PackageIDs {
@@ -52,7 +53,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Tests != nil {
 		t := *s.Tests
 		if t.IsSource == nil {
-			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) }
+			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) && !helpers.in(name) }
 		}
 		if s.TestClass {
 			t.Make = func(name, src string, _ []byte, parsed ParsedSource) (*rule.Rule, error) {
@@ -83,6 +84,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		ImportAttr:     "srcs",
 		IsImportSource: isSource,
 		IsTestSource:   isTest,
+		IsTestHelper:   helpers.is,
 		IsStdLib:       s.IsStdLib,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
@@ -93,13 +95,20 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		SourceSets:     s.SourceSets,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			if s.Projects != nil {
+				var ok bool
+				if args, ok = s.Projects.join(args, kinds, s.LanguageName, rep); !ok {
+					return language.GenerateResult{}
+				}
+			}
+			helpers.start(args, isTest)
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
 				MixedPackages: s.MixedPackages,
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
-				IsSource:      func(name string) bool { return isSource(name) && !isTest(name) },
+				IsSource:      func(name string) bool { return isSource(name) && (!isTest(name) || helpers.in(name)) },
 				DirName:       DirTargetName,
-				Parse:         s.Parse,
+				Parse:         helpers.take,
 				MainRule:      s.MainRule,
 				IsStdLib:      s.IsStdLib,
 				Candidates:    s.Candidates,
@@ -150,7 +159,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = s.Parse(content)
+				src = s.Parse(content).in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil

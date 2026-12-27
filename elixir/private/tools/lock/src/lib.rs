@@ -141,6 +141,7 @@ fn package(name: &str, version: &str, sha256: &str, deps: Vec<String>) -> Result
         archives: vec![Archive {
             urls: vec![format!("{HEX_REPO}{name}-{version}.tar")],
             sha256: lowered,
+            sha512: String::new(),
             strip_prefix: String::new(),
             platform: String::new(),
             kind: String::new(),

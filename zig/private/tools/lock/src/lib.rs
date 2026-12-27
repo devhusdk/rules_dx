@@ -261,6 +261,7 @@ impl Resolver for Zig<'_> {
                     kind: String::new(),
                     platform: String::new(),
                     sha256: described.sha256,
+                    sha512: String::new(),
                     strip_prefix: described.strip_prefix,
                     urls: vec![dependency.url],
                 }],

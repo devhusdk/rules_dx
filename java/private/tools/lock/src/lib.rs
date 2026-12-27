@@ -10,6 +10,13 @@ const CENTRAL: [&str; 2] = [
     "https://maven-central.storage-download.googleapis.com/maven2/",
     "https://repo1.maven.org/maven2/",
 ];
+const GOOGLE: &str = "https://maven.google.com/";
+const GOOGLE_GROUPS: [&str; 4] = [
+    "androidx",
+    "com.android",
+    "com.google.android",
+    "com.google.firebase",
+];
 pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
 
 #[derive(Debug)]
@@ -152,6 +159,15 @@ fn coordinates(
     Ok((format!("{group}:{artifact}"), artifact_json))
 }
 
+fn is_on_google(module: &str) -> bool {
+    let group = module.split(':').next().unwrap_or_default();
+    GOOGLE_GROUPS.iter().any(|known| {
+        group
+            .strip_prefix(known)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    })
+}
+
 #[inline]
 pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String> {
     let parsed: toml::Table = manifest
@@ -188,6 +204,10 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
         .map(|(alias, value)| coordinates(alias, value, versions))
         .collect::<Result<Vec<_>, _>>()?;
     entries.sort_by(|left, right| left.0.cmp(&right.0));
+    let google = entries
+        .iter()
+        .any(|entry| is_on_google(&entry.0))
+        .then_some(GOOGLE);
     for (_, mut entry) in entries {
         let bom = entry
             .as_object_mut()
@@ -200,7 +220,11 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
         }
     }
     let urls = if repositories.is_empty() {
-        CENTRAL.map(str::to_owned).to_vec()
+        CENTRAL
+            .into_iter()
+            .chain(google)
+            .map(str::to_owned)
+            .collect()
     } else {
         repositories.to_vec()
     };
@@ -241,7 +265,7 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
     };
     let mut marked = format!(
         "{{\n  \"{MARKER}\": \"{digest}\",\n{}",
-        class_entries(&config, index)?
+        class_entries(index)?
     )
     .into_bytes();
     marked.extend_from_slice(body);
@@ -259,15 +283,7 @@ fn parse_index(content: &[u8]) -> serde_json::Result<Index> {
     })
 }
 
-fn class_entries(config: &str, index: Index) -> Result<String, String> {
-    let config: Value = serde_json::from_str(config).map_err(|error| error.to_string())?;
-    let direct: BTreeSet<String> = config
-        .get("artifacts")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(artifact_key)
-        .collect();
+fn class_entries(index: Index) -> Result<String, String> {
     let mut packages = index.packages;
     for (artifact, classes) in &index.split_package_classes {
         packages
@@ -276,7 +292,6 @@ fn class_entries(config: &str, index: Index) -> Result<String, String> {
             .extend(classes.keys().cloned());
     }
     let entries = serde_json::to_string_pretty(&json!({
-        "direct_artifacts": direct,
         "packages": packages,
         "split_package_classes": index.split_package_classes,
     }))
@@ -286,25 +301,6 @@ fn class_entries(config: &str, index: Index) -> Result<String, String> {
         .and_then(|entries| entries.strip_suffix("\n}"))
         .map(|entries| format!("{entries},\n"))
         .ok_or_else(|| "the class entries of the lock are not an object".to_owned())
-}
-
-fn artifact_key(artifact: &Value) -> String {
-    let field = |name: &str| artifact.get(name).and_then(Value::as_str);
-    let mut key = format!(
-        "{}:{}",
-        field("group").unwrap_or_default(),
-        field("artifact").unwrap_or_default()
-    );
-    let (packaging, classifier) = (field("packaging"), field("classifier"));
-    if packaging.is_some() || classifier.is_some() {
-        key.push(':');
-        key.push_str(packaging.unwrap_or("jar"));
-    }
-    if let Some(classifier) = classifier {
-        key.push(':');
-        key.push_str(classifier);
-    }
-    key
 }
 
 fn resolve(tools: &Tools, config: &str) -> Result<(Vec<u8>, Index), String> {

@@ -1,9 +1,5 @@
 {
   "__DX_INPUTS_SHA256": "b9cce4d97049fbbc87cd664b2f94d8c0f589ab06e5837d5a260acf489841e24c",
-  "direct_artifacts": [
-    "com.example:app",
-    "com.example:lib"
-  ],
   "packages": {
     "com.example:app": [
       "com.example.app",

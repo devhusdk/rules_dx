@@ -845,6 +845,7 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
             kind: String::new(),
             platform: String::new(),
             sha256: entry.sha256.clone(),
+            sha512: String::new(),
             strip_prefix: entry.pin.strip_prefix.clone(),
             urls: vec![entry.pin.url.clone()],
         }],

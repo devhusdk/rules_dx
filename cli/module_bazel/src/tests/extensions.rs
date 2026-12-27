@@ -351,7 +351,7 @@ fn uv_projects_follow_the_rules_py_extension() {
 #[test]
 fn uv_projects_follow_every_rules_dx_uv_extension() {
     let file = parse(
-        "q = use_extension(\"@rules_dx//python:extensions.bzl\", \"quality_uv\")\nq.project(hub_name = \"tools\", lock = \"//q:uv.lock\", pyproject = \"//q:pyproject.toml\")\ng = use_extension(\"//python:extensions.bzl\", \"grpc_uv\")\ng.project(hub_name = \"grpc\", lock = \"//g:uv.lock\", pyproject = \"//g:pyproject.toml\")\n",
+        "q = use_extension(\"@rules_dx//python/private:extensions.bzl\", \"quality_uv\")\nq.project(hub_name = \"tools\", lock = \"//q:uv.lock\", pyproject = \"//q:pyproject.toml\")\ng = use_extension(\"//python/private:extensions.bzl\", \"grpc_uv\")\ng.project(hub_name = \"grpc\", lock = \"//g:uv.lock\", pyproject = \"//g:pyproject.toml\")\n",
     );
     let hubs: Vec<&str> = file
         .uv_projects()

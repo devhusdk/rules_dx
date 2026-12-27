@@ -1,6 +1,7 @@
 package csharp
 
 import (
+	"bytes"
 	"maps"
 	"regexp"
 	"slices"
@@ -19,19 +20,35 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	packages := treePackages(tree)
+	imports, conditional := treeImports(tree, content)
 	first := ""
 	if len(packages) > 0 {
 		first = packages[0]
 	}
-	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Imports: imports, Conditional: conditional}
 }
 
-func treeImports(tree *treesitter.Tree) []string {
-	set := make(map[string]struct{})
+func insideIf(before []byte) bool {
+	depth := 0
+	for line := range bytes.Lines(before) {
+		if m := conditionRe.FindSubmatch(line); m != nil {
+			if string(m[1]) == "if" {
+				depth++
+			} else {
+				depth--
+			}
+		}
+	}
+	return depth > 0
+}
+
+func treeImports(tree *treesitter.Tree, content []byte) ([]string, map[string]bool) {
+	set := make(map[string]bool)
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		switch tree.Type(n) {
 		case "using_directive":
 			target := n.Children()
+			inside := insideIf(content[:n.StartByte()])
 			isType := false
 			for i, c := range target {
 				switch tree.Type(c) {
@@ -47,7 +64,8 @@ func treeImports(tree *treesitter.Tree) []string {
 					if isType {
 						name = foldTypeTarget(name)
 					}
-					set[name] = struct{}{}
+					conditional, seen := set[name]
+					set[name] = inside && strings.HasPrefix(name, "System.") && (conditional || !seen)
 				}
 			}
 			return false
@@ -56,8 +74,12 @@ func treeImports(tree *treesitter.Tree) []string {
 		}
 		return true
 	})
-	return slices.Sorted(maps.Keys(set))
+	names := slices.Sorted(maps.Keys(set))
+	maps.DeleteFunc(set, func(_ string, conditional bool) bool { return !conditional })
+	return names, set
 }
+
+var conditionRe = regexp.MustCompile(`^\s*#\s*(if|endif)\b`)
 
 func isName(tree *treesitter.Tree, n *treesitter.Node) bool {
 	switch tree.Type(n) {

@@ -53,19 +53,19 @@
         ]
       },
       "windows_arm64": {
-        "binary": "firefox/firefox.exe",
-        "sha256": "25eb6808c9eaf93605e19b25513054264584948b23d431ffafd31417dd832647",
-        "type": "zip",
+        "binary": "core/firefox.exe",
+        "sha256": "511f539825c249db351eb0616db8c7860c49dbd39499264105081e7536fcf670",
+        "type": "exe",
         "urls": [
-          "https://download-installer.cdn.mozilla.net/pub/firefox/candidates/157.0-candidates/build1/win64-aarch64/en-US/firefox-157.0.zip"
+          "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/win64-aarch64/en-US/Firefox%20Setup%20157.0.exe"
         ]
       },
       "windows_x86_64": {
-        "binary": "firefox/firefox.exe",
-        "sha256": "5356421978e4eeeb9578a39ff321321d03be6a735ccffd26692650d067ec6d4b",
-        "type": "zip",
+        "binary": "core/firefox.exe",
+        "sha256": "58c90afab6e4b9a6b34d2958fe06d1a143dd9226ea8834377e5cd45e815936d7",
+        "type": "exe",
         "urls": [
-          "https://download-installer.cdn.mozilla.net/pub/firefox/candidates/157.0-candidates/build1/win64/en-US/firefox-157.0.zip"
+          "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/win64/en-US/Firefox%20Setup%20157.0.exe"
         ]
       }
     },

@@ -212,6 +212,7 @@ impl<'input> Dub<'input> {
                 archives: vec![Archive {
                     urls: vec![url],
                     sha256,
+                    sha512: String::new(),
                     strip_prefix,
                     platform: String::new(),
                     kind: String::new(),

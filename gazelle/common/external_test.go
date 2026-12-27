@@ -2,7 +2,9 @@ package common
 
 import (
 	"context"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -300,7 +302,6 @@ func TestExternalElsewhereNamesTheDirective(t *testing.T) {
 func TestExternalMavenSharedPackages(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "maven_install.json", `{
-  "direct_artifacts": ["a:direct", "a:left", "a:right"],
   "packages": {
     "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.shared"], "a:right": ["org.shared"], "a:alone": ["org.alone"]
   },
@@ -311,23 +312,59 @@ func TestExternalMavenSharedPackages(t *testing.T) {
     "a:right": {"org.shared": ["Both"]}
   }
 }`)
+	dotFile(t, root, "gradle/libs.versions.toml", "[libraries]\ndirect = \"a:direct:1\"\nleft = \"a:left:1\"\nright = \"a:right:1\"\n")
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 		t.Fatal(errs)
 	}
-	const all = "@maven//:a_direct,@maven//:a_left,@maven//:a_other,@maven//:a_right"
+	const listed = "@maven//:a_direct,@maven//:a_left,@maven//:a_right"
 	for _, tc := range []struct{ imp, want string }{
 		{"org.shared.Once", "@maven//:a_other"},
 		{"org.shared.Once.Inner", "@maven//:a_other"},
 		{"org.shared.topLevel", "@maven//:a_other"},
 		{"org.shared.Twice", "@maven//:a_direct"},
 		{"org.shared.Both", "@maven//:a_left,@maven//:a_right"},
-		{"org.shared.Unlisted", all},
-		{"org.shared.*", all},
+		{"org.shared.Unlisted", listed},
+		{"org.shared.*", listed},
 		{"org.alone.Any", "@maven//:a_alone"},
 	} {
 		if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
 			t.Errorf("%s: labels = %q, want %q", tc.imp, labelStrings(got), tc.want)
 		}
+	}
+}
+
+func TestCatalogSettlesSharedPackages(t *testing.T) {
+	for _, tc := range []struct{ name, catalog, want, unread string }{
+		{"table module", "[libraries]\none = { module = \"com.split:one\", version = \"1\" }\n", "@maven//:com_split_one", ""},
+		{"group and name", "[libraries]\none = { group = \"com.split\", name = \"two-x\" }\n", "@maven//:com_split_two_x", ""},
+		{"short form", "[libraries]\none = \"com.split:one:1\"\n", "@maven//:com_split_one", ""},
+		{"neither", "[libraries]\nguava = \"com.google.guava:guava:1\"\n", "@maven//:com_split_one,@maven//:com_split_two_x", ""},
+		{"both", "[libraries]\none = \"com.split:one:1\"\ntwo = \"com.split:two-x:1\"\n", "@maven//:com_split_one,@maven//:com_split_two_x", ""},
+		{"broken", "[libraries\n", "", "third_party/gradle/libs.versions.toml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dotFile(t, root, "third_party/maven_install.json", testMavenLock)
+			dotFile(t, root, "third_party/gradle/libs.versions.toml", tc.catalog)
+			manifest, err := loadExternal(externalParsers["maven"], filepath.Join(root, "third_party", "maven_install.json"), "third_party/maven_install.json")
+			if tc.unread != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.unread) {
+					t.Fatalf("err = %v, want one about %s", err, tc.unread)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			labels, _ := manifest.Lookup("maven", "com.split.shared.X")
+			var got []string
+			for _, l := range labels {
+				got = append(got, l.String())
+			}
+			if strings.Join(got, ",") != tc.want {
+				t.Errorf("got %v, want %s", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -1120,5 +1157,30 @@ func TestUnresolvedHintNamesTheLockWhenNoneIsInScope(t *testing.T) {
 				t.Errorf("errors = %v, want one with %q and without %q", l.errors, tc.want, tc.absent)
 			}
 		})
+	}
+}
+
+func TestEveryLockTagOfThisRepositoryIsRead(t *testing.T) {
+	module, err := os.ReadFile(filepath.Join(os.Getenv("TEST_SRCDIR"), filepath.FromSlash(os.Getenv("MODULE_FILE"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	dotFile(t, root, "MODULE.bazel", string(module))
+	for eco, parser := range externalParsers {
+		if parser.Tag == nil {
+			continue
+		}
+		read := map[string]bool{}
+		for _, lock := range readHubLocks(root, *parser.Tag).locks {
+			read[lock.path] = true
+		}
+		for _, tag := range ModuleTags(root) {
+			lock, _ := tag.String(parser.Tag.Lock)
+			file, local := tag.LocalFile(lock)
+			if local && path.Base(file) == parser.Discover && !read[file] {
+				t.Errorf("%s: %s.%s of %v names %s, which the %s reader leaves out", tag.Position(), tag.Proxy, tag.Class, tag.Extension, file, eco)
+			}
+		}
 	}
 }

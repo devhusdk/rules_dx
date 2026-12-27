@@ -38,6 +38,14 @@ fn read(key: &str) -> Result<String, Failure> {
     Ok(text)
 }
 
+fn launch_error_of_a_missing_program() -> std::io::Error {
+    let error = std::process::Command::new("dx-no-such-program")
+        .spawn()
+        .expect_err("dx-no-such-program must not exist");
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound, "{error}");
+    error
+}
+
 fn release() -> String {
     read("DX_PREBUILT_PINS")
         .unwrap()
@@ -356,6 +364,10 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         Some((0.into(), true.into())),
         "{license}"
     );
+    let not_found = launch_error_of_a_missing_program();
+    let composer = format!(
+        "failed to refresh vendor:acme/other: failed to launch `bazel run @rules_dx//php/private/tools/lock`: {not_found} (add kept in apps/php/composer.json; run `dx update --apply vendor:acme/other` to lock it)"
+    );
     for (key, code, message, exit) in [
         (
             "DX_SETS_EDIT",
@@ -390,7 +402,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         (
             "DX_SETS_EDIT_COMPOSER",
             "update_failed",
-            "failed to refresh vendor:acme/other: failed to launch `bazel run @rules_dx//php/private/tools/lock`: No such file or directory (os error 2) (add kept in apps/php/composer.json; run `dx update --apply vendor:acme/other` to lock it)",
+            composer.as_str(),
             1i32,
         ),
         (

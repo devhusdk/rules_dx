@@ -16,7 +16,10 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "licenses_extension.bzl",
+        "pins_extension.bzl",
         "platform_constraints.bzl",
+        "quality_extension.bzl",
         "sdk_not_registered.bzl",
         "toolchain_target.bzl",
         "toolchains_hub.bzl",

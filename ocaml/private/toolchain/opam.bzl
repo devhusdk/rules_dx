@@ -5,9 +5,9 @@ load("//core:module_tags.bzl", "unique_tags")
 visibility(["//ocaml/tests"])
 
 BUILTIN_ANNOTATIONS = {
-    "afl-persistent": struct(build_file = Label("//ocaml/private:afl-persistent.BUILD.bazel"), library = "", strip_prefix = "ocaml-afl-persistent-1.4"),
-    "cmdliner": struct(build_file = Label("//ocaml/private:cmdliner.BUILD.bazel"), library = "", strip_prefix = ""),
-    "crowbar": struct(build_file = Label("//ocaml/private:crowbar.BUILD.bazel"), library = "", strip_prefix = ""),
+    "afl-persistent": struct(build_file = Label("//ocaml/private:afl-persistent.BUILD.bazel"), library = ""),
+    "cmdliner": struct(build_file = Label("//ocaml/private:cmdliner.BUILD.bazel"), library = ""),
+    "crowbar": struct(build_file = Label("//ocaml/private:crowbar.BUILD.bazel"), library = ""),
 }
 
 def pick_annotation(package, annotations):

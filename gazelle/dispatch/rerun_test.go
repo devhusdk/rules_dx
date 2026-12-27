@@ -1604,6 +1604,99 @@ func TestRuleOfALaterLanguageGivesUpItsName(t *testing.T) {
 	}
 }
 
+func TestWebSourcesWithOneStem(t *testing.T) {
+	type names = map[string]string
+	type step struct {
+		files   []string
+		want    names
+		notices int
+	}
+	const mine = "javascript_library(\n    name = \"mine\",\n    srcs = [\"b.js\"],\n)\n"
+	library := func(kind, name, src string) string {
+		return kind + "(\n    name = \"" + name + "\",\n    srcs = [\"" + src + "\"],\n)\n"
+	}
+	for _, tc := range []struct {
+		name, build string
+		steps       []step
+	}{
+		{"a later component leaves the script its label", "", []step{
+			{[]string{"+page.js"}, names{"page": "javascript_library"}, 0},
+			{[]string{"+page.js", "+page.svelte"}, names{"page": "javascript_library", "page_svelte": "svelte_library"}, 0},
+			{[]string{"+page.svelte"}, names{"page_svelte": "svelte_library"}, 0},
+		}},
+		{"a component and a script", "", []step{
+			{[]string{"+page.js", "+page.svelte"}, names{"page": "svelte_library", "page_js": "javascript_library"}, 0},
+			{[]string{"+page.js"}, names{"page_js": "javascript_library"}, 0},
+		}},
+		{"types beside a script", "", []step{
+			{[]string{"b.d.ts", "b.js", "c.ts"}, names{"b": "javascript_library", "b_ts": "typescript_library", "c": "typescript_library"}, 0},
+		}},
+		{"a compiled script gives up its label", library("javascript_library", "b", "b.js"), []step{
+			{[]string{"b.js", "b.ts"}, names{"b": "typescript_library"}, 1},
+		}},
+		{"targets with other names stay", mine + library("javascript_library", "b_js", "b.js"), []step{
+			{[]string{"b.js", "b.ts"}, names{"mine": "javascript_library", "b_js": "javascript_library", "b": "typescript_library"}, 1},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := tc.build
+			for i, step := range tc.steps {
+				dir := filepath.Join(t.TempDir(), "web")
+				content := map[string]string{}
+				for _, name := range step.files {
+					content[name] = "export {};\n"
+					if strings.HasSuffix(name, ".svelte") {
+						content[name] = "<p>hi</p>\n"
+					}
+				}
+				fixture.WriteAll(t, dir, content)
+				fixture.Write(t, filepath.Dir(dir), "tsconfig.json", "{}\n")
+				for _, count := range []string{"first", "second"} {
+					file, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "web", []byte(build))
+					if err != nil {
+						t.Fatal(err)
+					}
+					args := language.GenerateArgs{
+						Config:       &config.Config{RepoRoot: filepath.Dir(dir), RepoName: "demo_repo", ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}},
+						Dir:          dir,
+						Rel:          "web",
+						File:         file,
+						RegularFiles: append([]string{"BUILD.bazel"}, step.files...),
+					}
+					kinds := map[string]rule.KindInfo{}
+					common.TakeNamesTaken()
+					for _, name := range []string{"javascript", "svelte", "typescript"} {
+						lang := composedByName()[name]()
+						result := lang.GenerateRules(args)
+						if got := fixture.Refusals(t, lang); len(got) != 0 {
+							t.Fatalf("step %d: %s: refusals = %#v, want none", i, name, got)
+						}
+						maps.Copy(kinds, lang.Kinds())
+						args.OtherGen = append(args.OtherGen, result.Gen...)
+						args.OtherEmpty = append(args.OtherEmpty, result.Empty...)
+					}
+					if notices := common.TakeNamesTaken(); len(notices) != step.notices {
+						t.Errorf("step %d: notices = %+v, want %d", i, notices, step.notices)
+					}
+					merger.MergeFile(file, args.OtherEmpty, args.OtherGen, merger.PreResolve, kinds, nil)
+					got := names{}
+					for _, r := range file.Rules {
+						got[r.Name()] = r.Kind()
+					}
+					before := build
+					build = string(file.Format())
+					if !maps.Equal(got, step.want) {
+						t.Errorf("step %d, %s run: rules = %v, want %v in\n%s", i, count, got, step.want, build)
+					}
+					if count == "second" && build != before {
+						t.Errorf("step %d: second run changed\n%s\nto\n%s", i, before, build)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestExcludeOutlivesTheOnlyLoad(t *testing.T) {
 	const exclude = "# gazelle:exclude skipped.py\n"
 	root := t.TempDir()

@@ -274,3 +274,22 @@ func TestParseReportsPackageMainAndImports(t *testing.T) {
 		t.Errorf("Parse = %+v", got)
 	}
 }
+
+func TestParseMarksFrameworkImportsInsideIf(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		want         map[string]bool
+	}{
+		{"guarded", "#if !NET\nusing System.Web;\n#else\nusing System.Fast;\n#endif\n", map[string]bool{"System.Web": true, "System.Fast": true}},
+		{"nested and indented", "# if A\n#if B\n#endif\nusing System.Web;\n # endif\n", map[string]bool{"System.Web": true}},
+		{"after the guard", "#if A\n#endif\nusing System.Web;\n", map[string]bool{}},
+		{"guarded once", "using System.Web;\n#if A\nusing System.Web;\n#endif\n", map[string]bool{}},
+		{"not a framework name", "#if A\nusing Acme.Widget;\n#endif\n", map[string]bool{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Parse([]byte(tc.source)).Conditional; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Conditional = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

@@ -18,7 +18,14 @@
 	{
 		"url": "https://github.com/apple/swift-argument-parser",
 		"commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
-		"languages": ["swift"]
+		"languages": ["swift"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "ToolInfo.swift has public types that do not say whether they are Sendable, and Package.swift allows the warnings"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/axios/axios",
@@ -39,6 +46,21 @@
 				"path": "tests/module/esm/tests/helpers/BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import typescript tests/module/esm/tests/helpers/declarations/index",
 				"reason": "a test compiles declaration-emit.ts to declarations/index.d.ts, so the file is not in the repository"
+			},
+			{
+				"path": "tests/smoke/deno/tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript @std/assert",
+				"reason": "Deno runs these tests, and deno.json declares @std/assert in place of a package.json"
+			},
+			{
+				"path": "tests/smoke/esm/tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript axios",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
+			},
+			{
+				"path": "tests/smoke/esm/tests/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript axios/unsafe/core/settle.js",
+				"reason": "the CI of axios installs the packed axios into tests/smoke/esm, and its package.json does not declare it"
 			}
 		]
 	},
@@ -125,7 +147,14 @@
 	{
 		"url": "https://github.com/kikito/middleclass",
 		"commit": "359f0e2742f51ca77801b513ec91eb9029de8de4",
-		"languages": ["lua"]
+		"languages": ["lua"],
+		"user_steps": [
+			{
+				"path": "spec/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import lua busted",
+				"reason": "the tests use busted, which no rockspec of middleclass declares"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/mirage/alcotest",
@@ -321,6 +350,78 @@
 	{
 		"url": "https://github.com/vuejs/create-vue",
 		"commit": "857c0d15b0ad76a662cd5105e87742494f106735",
-		"languages": ["typescript", "vue"]
+		"languages": ["typescript", "vue"],
+		"user_steps": [
+			{
+				"path": "template/code/router/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import vue vue-router",
+				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			},
+			{
+				"path": "template/code/router/src/router/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript vue-router",
+				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			},
+			{
+				"path": "template/code/typescript-router/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import vue vue-router",
+				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			},
+			{
+				"path": "template/code/typescript-router/src/router/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript vue-router",
+				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			},
+			{
+				"path": "template/config/cypress-ct/cypress/support/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript @/assets/main.css",
+				"reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
+			},
+			{
+				"path": "template/config/cypress-ct/cypress/support/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript template/config/cypress-ct/cypress/support/commands",
+				"reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
+			},
+			{
+				"path": "template/entry/default/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript vue",
+				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			},
+			{
+				"path": "template/entry/pinia/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript pinia",
+				"reason": "create-vue merges pinia into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			},
+			{
+				"path": "template/entry/pinia/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript vue",
+				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			},
+			{
+				"path": "template/entry/router-and-pinia/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript pinia",
+				"reason": "create-vue merges pinia into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			},
+			{
+				"path": "template/entry/router-and-pinia/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript template/entry/router-and-pinia/src/router",
+				"reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
+			},
+			{
+				"path": "template/entry/router-and-pinia/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript vue",
+				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			},
+			{
+				"path": "template/entry/router/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript template/entry/router/src/router",
+				"reason": "create-vue copies this file beside files of its other templates, and the import is one of those"
+			},
+			{
+				"path": "template/entry/router/src/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript vue",
+				"reason": "create-vue merges vue into the package.json of the project that it makes, so the package.json beside this template does not declare it"
+			}
+		]
 	}
 ]

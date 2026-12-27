@@ -3,6 +3,7 @@ use std::path::Path;
 
 use alloc::collections::BTreeSet;
 use dx_adopt::SourceTree;
+use dx_ecosystems::name_matches;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -23,6 +24,7 @@ use dx_process_core::owned_dir::OwnedDir;
 use dx_update::backend;
 use std::env;
 use std::fs;
+use std::io;
 
 use super::summaries_suppressed;
 
@@ -44,8 +46,45 @@ impl std::fmt::Debug for ImportEnv<'_> {
 
 struct Found<'hub> {
     files: Vec<String>,
-    manifest: &'hub str,
+    manifest: String,
+    renamed: Vec<String>,
     tool: &'hub str,
+}
+
+fn base(path: &str) -> &str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
+}
+
+fn kept_as(file: &str) -> String {
+    format!("{file}.old")
+}
+
+fn dx_reads(root: &Path, hub: &Hub, file: &str) -> Result<bool, DxError> {
+    let Some(format) = dx_code_manifests::format_of(&hub.ecosystem) else {
+        return Ok(true);
+    };
+    let text = fs::read(root.join(file))
+        .map_err(|error| DxError::infra(format!("could not read {file}: {error}")))?;
+    Ok(core::str::from_utf8(&text).is_ok_and(|text| format.read(text).is_ok()))
+}
+
+fn root_manifests(root: &Path, manifest: &str) -> Result<Vec<String>, DxError> {
+    if !manifest.contains('*') {
+        let there = root.join(manifest).exists();
+        return Ok(there.then(|| manifest.to_owned()).into_iter().collect());
+    }
+    let failed = |error: io::Error| DxError::infra(format!("could not list the root: {error}"));
+    let mut names = Vec::new();
+    for entry in fs::read_dir(root).map_err(failed)? {
+        let name = entry.map_err(failed)?.file_name();
+        names.extend(
+            name.to_str()
+                .filter(|name| name_matches(manifest, name))
+                .map(str::to_owned),
+        );
+    }
+    names.sort();
+    Ok(names)
 }
 
 #[derive(Default)]
@@ -62,18 +101,37 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
         let Some(import) = &hub.import else {
             continue;
         };
-        if root.join(&hub.manifest).exists() {
+        let mut files = Vec::new();
+        let mut renamed = Vec::new();
+        for file in dx_adopt::old_formats(&tree, &import.files)
+            .map_err(|error| DxError::infra(error.to_string()))?
+        {
+            if name_matches(base(&hub.manifest), base(&file)) {
+                if dx_reads(root, hub, &file)? {
+                    continue;
+                }
+                renamed.push(file.clone());
+            }
+            files.push(file);
+        }
+        let there = root_manifests(root, &hub.manifest)?;
+        if there.iter().any(|name| !renamed.contains(name)) {
             continue;
         }
-        let files = dx_adopt::old_formats(&tree, &import.files)
-            .map_err(|error| DxError::infra(error.to_string()))?;
-        if !files.is_empty() {
-            all.push(Found {
-                files,
-                manifest: &hub.manifest,
-                tool: &import.tool,
-            });
-        }
+        let Some(first) = files.first() else {
+            continue;
+        };
+        let manifest = if hub.manifest.contains('*') {
+            there.first().map_or_else(|| base(first), String::as_str)
+        } else {
+            &hub.manifest
+        };
+        all.push(Found {
+            manifest: manifest.to_owned(),
+            files,
+            renamed,
+            tool: &import.tool,
+        });
     }
     Ok(all)
 }
@@ -87,10 +145,16 @@ pub(super) fn planned(root: &Path, prefix: &str, hubs: &[Hub]) -> Result<Vec<Str
         .iter()
         .map(|import| {
             let files: Vec<String> = import.files.iter().map(|file| named(file)).collect();
+            let renamed: Vec<String> = import
+                .renamed
+                .iter()
+                .map(|file| format!("; {} becomes {}", named(file), named(&kept_as(file))))
+                .collect();
             format!(
-                "would import {} into {}",
+                "would import {} into {}{}",
                 files.join(", "),
-                named(import.manifest)
+                named(&import.manifest),
+                renamed.concat()
             )
         })
         .collect())
@@ -127,7 +191,16 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32
 }
 
 impl Done {
-    fn keep(&mut self, root: &Path, manifest: &str, imported: &Imported) -> Result<(), String> {
+    fn keep(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
+        let manifest = found.manifest.as_str();
+        for file in &found.renamed {
+            let kept = kept_as(file);
+            fs::rename(root.join(file), root.join(&kept))
+                .map_err(|error| format!("{file} could not become {kept}: {error}"))?;
+            self.notes.push(format!(
+                "{file} is now {kept}; delete it when you no longer need it"
+            ));
+        }
         let folder = manifest
             .rsplit_once('/')
             .map_or(String::new(), |(dir, _)| format!("{dir}/"));
@@ -225,25 +298,32 @@ impl Done {
         let tools: Vec<&str> = tools.into_iter().collect();
         let ready = lock_tools::ready(query_runner, runner, root, &head, &run_env, &tools);
         for import in imports {
-            let imported = match ready.get(import.tool) {
-                Some(&Resolver::Incompatible) => Err(format!(
-                    "{} is incompatible with this platform",
-                    import.tool
-                )),
-                Some(Resolver::Unbuilt(detail)) => Err(detail.clone()),
-                Some(Resolver::Built(launcher)) => {
-                    let program = Program {
-                        head: &head,
-                        launcher: launcher.as_deref(),
-                        run_env: &run_env,
-                    };
-                    program.run(root, runner, import)
+            let taken = import
+                .renamed
+                .iter()
+                .map(|file| kept_as(file))
+                .find(|kept| fs::symlink_metadata(root.join(kept)).is_ok());
+            let imported = if let Some(kept) = taken {
+                Err(format!("{kept} exists; move or delete it first"))
+            } else {
+                match ready.get(import.tool) {
+                    Some(&Resolver::Incompatible) => Err(format!(
+                        "{} is incompatible with this platform",
+                        import.tool
+                    )),
+                    Some(Resolver::Unbuilt(detail)) => Err(detail.clone()),
+                    Some(Resolver::Built(launcher)) => {
+                        let program = Program {
+                            head: &head,
+                            launcher: launcher.as_deref(),
+                            run_env: &run_env,
+                        };
+                        program.run(root, runner, import)
+                    }
+                    None => Err(format!("{} was not built", import.tool)),
                 }
-                None => Err(format!("{} was not built", import.tool)),
             };
-            if let Err(detail) =
-                imported.and_then(|result| self.keep(root, import.manifest, &result))
-            {
+            if let Err(detail) = imported.and_then(|result| self.keep(root, import, &result)) {
                 self.failures.push(format!(
                     "{} not imported into {}: {detail}",
                     import.files.join(", "),
@@ -367,6 +447,14 @@ mod tests {
         hub
     }
 
+    fn gemfiles() -> Vec<Hub> {
+        let mut ruby = hub("Gemfile", &["Gemfile", "gems.rb"], "//ruby:import");
+        ruby.ecosystem = "ruby".to_owned();
+        let mut lua = hub("*.rockspec", &["*.rockspec"], "//lua:import");
+        lua.ecosystem = "luarocks".to_owned();
+        vec![ruby, lua]
+    }
+
     fn hubs() -> Vec<Hub> {
         vec![
             hub("deps/one.toml", &["one.old"], "//one:import"),
@@ -391,6 +479,15 @@ mod tests {
     }
 
     fn import(root: &Path, words: &[&str], fails: &'static str) -> (i32, String, String) {
+        import_hubs(root, words, fails, &hubs())
+    }
+
+    fn import_hubs(
+        root: &Path,
+        words: &[&str],
+        fails: &'static str,
+        hubs: &[Hub],
+    ) -> (i32, String, String) {
         let adapter = Adapter { fails };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = import_with(
@@ -402,7 +499,7 @@ mod tests {
                 root,
                 runner: &adapter,
             },
-            &hubs(),
+            hubs,
         );
         (
             code,
@@ -464,5 +561,78 @@ mod tests {
         assert_eq!(events_of_kind(&events, "change").len(), 2);
         assert_eq!(events_of_kind(&events, "notice").len(), 1);
         assert_eq!(events_of_kind(&events, "error").len(), 1);
+    }
+
+    #[test]
+    fn a_manifest_with_code_is_imported_and_a_plain_one_is_left_alone() {
+        const CODE: &str = "gem \"rack\" if ENV[\"X\"]\n";
+        const PLAIN: &str = "source \"https://rubygems.org\"\n\ngem \"rack\"\n";
+        for (files, planned_lines) in [
+            (
+                &[
+                    ("Gemfile", CODE),
+                    ("api/Gemfile", CODE),
+                    ("web/Gemfile", PLAIN),
+                ][..],
+                &[
+                    "would import Gemfile, api/Gemfile into Gemfile; Gemfile becomes Gemfile.old; api/Gemfile becomes api/Gemfile.old",
+                ][..],
+            ),
+            (&[("Gemfile", PLAIN), ("api/Gemfile", CODE)], &[]),
+            (&[("web/Gemfile", PLAIN)], &[]),
+            (&[("gems.rb", CODE)], &["would import gems.rb into Gemfile"]),
+            (
+                &[("lib/a-1.rockspec", "x = f()\n")],
+                &[
+                    "would import lib/a-1.rockspec into a-1.rockspec; lib/a-1.rockspec becomes lib/a-1.rockspec.old",
+                ],
+            ),
+        ] {
+            let dir = tempdir("dx-import-code-");
+            for (rel, text) in files {
+                write(dir.path(), rel, text).unwrap();
+            }
+            assert_eq!(planned(dir.path(), "", &gemfiles()).unwrap(), planned_lines);
+        }
+    }
+
+    #[test]
+    fn an_imported_manifest_stays_beside_the_new_one_under_another_name() {
+        let dir = tempdir("dx-import-kept-");
+        let root = dir.path();
+        let text = "gem \"rack\" if ENV[\"X\"]\n";
+        write(root, "Gemfile", text).unwrap();
+        write(root, "Gemfile.old", "older\n").unwrap();
+        let apply = ["init", "--apply"];
+        let read = |rel: &str| fs::read_to_string(root.join(rel)).unwrap();
+        let taken = import_hubs(root, &apply, "", &gemfiles());
+        assert_eq!(taken.0, 1i32);
+        assert!(
+            taken.2.contains(
+                "Gemfile not imported into Gemfile: Gemfile.old exists; move or delete it first"
+            ),
+            "{}",
+            taken.2
+        );
+        assert_eq!(
+            (read("Gemfile"), read("Gemfile.old")),
+            (text.to_owned(), "older\n".to_owned())
+        );
+        fs::remove_file(root.join("Gemfile.old")).unwrap();
+        let (code, out, err) = import_hubs(root, &apply, "", &gemfiles());
+        assert_eq!(
+            (code, out.as_str()),
+            (0i32, "wrote notes.txt\nwrote Gemfile\n")
+        );
+        assert!(
+            err.starts_with(
+                "dx: Gemfile is now Gemfile.old; delete it when you no longer need it\n"
+            ),
+            "{err}"
+        );
+        assert_eq!(
+            (read("Gemfile"), read("Gemfile.old")),
+            ("Gemfile".to_owned(), text.to_owned())
+        );
     }
 }

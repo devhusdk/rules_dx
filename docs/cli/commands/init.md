@@ -94,6 +94,8 @@ Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.t
 
 `dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped.
 
+Some manifests are scripts, such as a `Gemfile`. dx reads only the plain form of these files. A file with variables, loops or conditions is imported too: dx writes the plain file, and keeps yours under a new name, such as `Gemfile.old`.
+
 Without `--apply`, the check names the files and starts nothing:
 
 ```text
@@ -107,7 +109,7 @@ wrote libs.versions.toml
 dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for it
 ```
 
-- The import runs once. dx never reads the old files again and never changes them. Delete them when you no longer need them.
+- The import runs once. dx never reads the old files again. It changes none of them, except for the new name of a script. Delete them when you no longer need them.
 - When projects ask for different versions of a package, the newest one moves, and dx names each project that had another.
 - When an import fails, dx writes nothing for that language and gives the reason. The other languages still import, `dx generate --apply` still runs, and init exits non-zero.
 - `--no-generate` imports nothing. A later `dx init --apply` does.

@@ -18,7 +18,11 @@
 				"tag": "lock",
 				"hub": "gems",
 				"resolver": "@rules_dx//ruby/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["Gemfile", "gems.rb"],
+					"tool": "@rules_dx//ruby/private/tools/import"
+				}
 			}
 		]
 	},

@@ -6,13 +6,14 @@ load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 package(default_testonly = True)
 
 # gazelle:exclude Greeting
+# gazelle:exclude cbits
 # gazelle:exclude configure
 # gazelle:resolve haskell Greeting.Setup :greeting
 
 dx_hello_output_test(
     name = "output_test",
     binary = ":Tools/Hello",
-    expected = "hello-configure",
+    expected = "hello-configure!16",
 )
 
 haskell_cabal_library(
@@ -21,12 +22,17 @@ haskell_cabal_library(
     srcs = [
         "Greeting/Setup.hs",
         "Setup.hs",
+        "cbits/length.cpp",
+        "cbits/libc.c",
         "configure",
         "greeting.cabal",
     ],
     haddock = False,
     version = "1",
-    deps = ["//haskell/lib:base"],
+    deps = [
+        "//haskell/lib:base",
+        "//haskell/lib:system-cxx-std-lib",
+    ],
 )
 
 haskell_binary(
@@ -35,6 +41,7 @@ haskell_binary(
     deps = [
         ":greeting",
         "//haskell/lib:base",
+        "//haskell/lib:template-haskell",
     ],
 )
 

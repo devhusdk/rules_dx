@@ -102,6 +102,11 @@
 					"minProperties": 1,
 					"additionalProperties": { "$ref": "#/$defs/strings" }
 				},
+				"cabal_platform_setup_deps": {
+					"type": "object",
+					"minProperties": 1,
+					"additionalProperties": { "$ref": "#/$defs/strings" }
+				},
 				"cabal_platform_tools": {
 					"type": "object",
 					"minProperties": 1,
@@ -117,6 +122,7 @@
 						"sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
 					}
 				},
+				"cabal_setup_deps": { "$ref": "#/$defs/strings" },
 				"cabal_tools": { "$ref": "#/$defs/strings" },
 				"fpm_branch": { "type": "string", "minLength": 1 },
 				"fpm_defines": { "$ref": "#/$defs/strings" },

@@ -36,6 +36,7 @@ def declare_packages(mctx, tag):
             cabal_url = cabal_url(package) if revised else "",
             flags = package_flags(package, cells),
             package = name,
+            setup_deps = package_deps(tag.name, lock, package, cells, "setup_deps"),
             sha256 = archive["sha256"],
             strip_prefix = archive.get("strip_prefix", ""),
             tools = tool_labels(tag.name, package, cells),

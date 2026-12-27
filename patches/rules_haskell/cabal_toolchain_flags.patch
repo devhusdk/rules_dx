@@ -1,0 +1,125 @@
+Upstream: held (tweag/rules_haskell)
+Why: GHC and the configure script of a package compile C and C++ code with the headers and libraries of the system instead of those of the toolchain
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -329,10 +329,11 @@
+             extra_args.append("--ghc-option=-optlm--target=" + cc.linker_flags[cc.linker_flags.index("-target") + 1])
+     elif not hs.toolchain.is_windows:
+         extra_args.extend(["--ghc-option=-optc" + flag for flag in cc.compiler_flags])
++        if [int(x) for x in hs.toolchain.version.split(".")] >= [9, 4]:
++            extra_args.extend(["--ghc-option=-optcxx" + flag for flag in cc.cxx_compiler_flags])
+         extra_args.extend(["--hsc2hs-option=--cflag=" + flag for flag in cc.compiler_flags])
+         extra_args.extend(["--hsc2hs-option=--lflag=" + flag for flag in cc.linker_flags])
+-        if not is_library:
+-            extra_args.extend(["--ghc-option=-optl" + flag for flag in cc.linker_flags])
++        extra_args.extend(["--ghc-option=-optl" + flag for flag in cc.linker_flags if not is_library or flag.startswith("-L")])
+ 
+     ghc_version = [int(x) for x in hs.toolchain.version.split(".")]
+     if dynamic_file:
+@@ -696,7 +697,7 @@
+         executable = c.cabal_wrapper,
+         arguments = [json_args.path],
+         resource_set = _cabal_resource_set(ctx.files.srcs),
+-        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.attr._runghc[RunghcInfo].files, darwin_tools.files if darwin_tools else depset()]),
++        inputs = depset([json_args], transitive = [c.inputs, cc.files, ctx.attr._runghc[RunghcInfo].files, darwin_tools.files if darwin_tools else depset()]),
+         tools = attr_tools +
+                 [c.cabal_wrapper, hs.toolchain.cc_wrapper.as_tool] +
+                 hs.tools_config.tools_for_ghc,
+@@ -1062,7 +1063,7 @@
+         executable = c.cabal_wrapper,
+         arguments = [json_args.path],
+         resource_set = _cabal_resource_set(ctx.files.srcs),
+-        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.attr._runghc[RunghcInfo].files, darwin_tools.files if darwin_tools else depset()]),
++        inputs = depset([json_args], transitive = [c.inputs, cc.files, ctx.attr._runghc[RunghcInfo].files, darwin_tools.files if darwin_tools else depset()]),
+         outputs = [
+             package_database,
+             binary,
+--- a/haskell/cc.bzl
++++ b/haskell/cc.bzl
+@@ -6,6 +6,7 @@
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+ load(
+     "@rules_cc//cc:action_names.bzl",
++    "CPP_COMPILE_ACTION_NAME",
+     "CPP_LINK_EXECUTABLE_ACTION_NAME",
+     "C_COMPILE_ACTION_NAME",
+ )
+@@ -30,6 +31,7 @@
+         "hdrs": "CC headers",
+         "cpp_flags": "Preprocessor flags",
+         "compiler_flags": "Flags for compilation",
++        "cxx_compiler_flags": "Flags for C++ compilation",
+         "linker_flags": "Flags to forward to the linker",
+         "include_args": "Extra include dirs",
+         "cc_libraries_info": "HaskellCcLibrariesInfo",
+@@ -124,6 +126,11 @@
+         action_name = C_COMPILE_ACTION_NAME,
+         variables = compile_variables,
+     )
++    cxx_compiler_flags = cc_common.get_memory_inefficient_command_line(
++        feature_configuration = compile_feature_configuration,
++        action_name = CPP_COMPILE_ACTION_NAME,
++        variables = compile_variables,
++    )
+     link_variables = cc_common.create_link_variables(
+         feature_configuration = feature_configuration,
+         cc_toolchain = cc_toolchain,
+@@ -136,13 +143,21 @@
+         action_name = CPP_LINK_EXECUTABLE_ACTION_NAME,
+         variables = link_variables,
+     )
++    cc_toolchain_files = [cc_toolchain.all_files]
++    hs_toolchain = ctx.toolchains["@rules_haskell//haskell:toolchain"]
++    if not hs_toolchain.is_darwin and not hs_toolchain.is_windows and cc_common.is_enabled(
++        feature_configuration = feature_configuration,
++        feature_name = "static_link_cpp_runtimes",
++    ):
++        cxx_runtimes = cc_toolchain.static_runtime_lib(feature_configuration = feature_configuration)
++        cc_toolchain_files.append(cxx_runtimes)
++        linker_flags = depset(["-L" + lib.dirname for lib in cxx_runtimes.to_list()]).to_list() + linker_flags
+     real_cc_path = cc_common.get_tool_for_action(
+         feature_configuration = feature_configuration,
+         action_name = C_COMPILE_ACTION_NAME,
+     )
+ 
+     # Generate cc wrapper script on Darwin that adjusts load commands.
+-    hs_toolchain = ctx.toolchains["@rules_haskell//haskell:toolchain"]
+     cc_wrapper = hs_toolchain.cc_wrapper
+ 
+     tools = {
+@@ -216,11 +231,12 @@
+     return CcInteropInfo(
+         tools = struct(**tools),
+         env = env,
+-        files = depset(hs_toolchain.darwin_tools.files, transitive = [cc_toolchain.all_files]),
++        files = depset(hs_toolchain.darwin_tools.files, transitive = cc_toolchain_files),
+         hdrs = hdrs.to_list(),
+         cpp_flags = cpp_flags,
+         include_args = include_args,
+         compiler_flags = compiler_flags,
++        cxx_compiler_flags = cxx_compiler_flags,
+         # XXX this might not be the right set of flags for all situations,
+         # but this will anyways all be replaced (once implemented) by
+         # https://github.com/bazelbuild/bazel/issues/4571.
+@@ -268,6 +284,7 @@
+         "-optc-fno-stack-protector",
+     ]
+     if hs.toolchain.numeric_version >= [9, 4, 1]:
++        args.extend(["-pgmcxx", cc])
+         args.append("-pgml-supports-no-pie")
+     elif hs.toolchain.numeric_version >= [8, 10, 3]:
+         args.append("-pgmc-supports-no-pie")
+--- a/haskell/private/cabal_wrapper.py
++++ b/haskell/private/cabal_wrapper.py
+@@ -351,7 +351,10 @@
+     if "RUNFILES_DIR" in os.environ:
+         del os.environ["RUNFILES_DIR"]
+     runghc_args = [arg.replace("./", execroot + "/") for arg in runghc_args]
+-    extra_args = [re.sub(r"^(--ghc-option=(?:-opt[cl](?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
++    extra_args = [re.sub(r"^(--ghc-option=(?:-opt(?:cxx|[cl])(?:-[LBIF]|-isystem|-stdlib\+\+-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
++    if not is_windows and os.path.exists("configure"):
++        for var, option in [("CPPFLAGS", "--hsc2hs-option=--cflag="), ("LDFLAGS", "--hsc2hs-option=--lflag=")]:
++            os.environ[var] = " ".join(arg[len(option):] for arg in extra_args if arg.startswith(option))
+     ghc_cc_args = toolchain_info["ghc_cc_args"]
+     if "-pgmlm" in ghc_cc_args:
+         ghc_cc_args = ghc_cc_args[:ghc_cc_args.index("-pgmlm")]

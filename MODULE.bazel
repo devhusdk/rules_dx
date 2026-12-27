@@ -1928,6 +1928,8 @@ dx_pins.archive(
         "//patches:rules_haskell/macos_minimum_os.patch",
         "//patches:rules_haskell/link_config_slash_name.patch",
         "//patches:rules_haskell/cabal_configure_setup.patch",
+        "//patches:rules_haskell/cabal_toolchain_flags.patch",
+        "//patches:rules_haskell/th_versioned_libraries.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",

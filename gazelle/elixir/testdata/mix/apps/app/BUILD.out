@@ -15,6 +15,7 @@ elixir_app(
         "NOTES.txt",
         "lib/app/templates/page.html.eex",
     ],
+    extra_apps = ["logger"],
     visibility = ["//visibility:public"],
     deps = [
         "//apps/shared",

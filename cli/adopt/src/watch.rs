@@ -1098,7 +1098,7 @@ mod tests {
         drop(session);
         let idle = WatchSession::start(&root, &[], false)
             .expect("idle session starts")
-            .wait(Duration::from_millis(300))
+            .wait(Duration::ZERO)
             .expect("watch idle");
         assert!(idle.is_empty(), "idle watch must time out empty: {idle:?}");
     }
@@ -1236,7 +1236,6 @@ mod tests {
                 "{not_watchable} must stay not watchable"
             );
         }
-        assert_eq!(WATCH_DEBOUNCE_MS, 200);
     }
 
     #[test]

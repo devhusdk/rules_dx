@@ -75,6 +75,27 @@ html_library(
     srcs = ["index.html"],
 )
 
+javascript_library(
+    name = "entries",
+    srcs = [
+        "src/entry-server.jsx",
+        "src/main.jsx",
+    ],
+    deps = [
+        "//:node_modules/preact",
+        "//:node_modules/preact-render-to-string",
+    ],
+)
+
+javascript_library(
+    name = "vite_config",
+    srcs = ["vite.config.mjs"],
+    deps = [
+        "//:node_modules/@mdx-js/rollup",
+        "//:node_modules/vite",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

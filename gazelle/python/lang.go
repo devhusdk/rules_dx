@@ -677,9 +677,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if slices.ContainsFunc(p.srcs, IsConftest) || !p.test && usesConftest(args.Config, args.Rel, refs) {
 			r.SetAttr("testonly", true)
 		}
-		if p.test {
-			needDepGroup(args, r, r)
-		}
+		needDepGroup(args, r, r)
 		if slices.Contains(p.srcs, "__init__.py") {
 			common.MarkProgramLibrary(r)
 		}

@@ -63,11 +63,12 @@ Run `dx init --apply` in a project that has no `pyproject.toml` with a
 - dx keeps the versions of an old lock in `uv.lock` when they still fit.
 - When the packages fit no later Python than the one dx runs, dx locks them for
   that one only and writes its range in `requires-python`.
-- When the packages of some folders exclude each other on every Python, dx makes
-  a dependency group for each set of folders that fits together, and lists the
-  groups under `conflicts` in `[tool.uv]`. Such a group also holds the
-  development packages and extras of its folders. dx writes which folder belongs
-  to which group in `[tool.dx.dep-group-folders]`.
+- When the packages of some folders exclude each other on every Python, or no
+  version of a package fits what each folder asks for, dx makes a dependency
+  group for each set of folders that fits together, and lists the groups under
+  `conflicts` in `[tool.uv]`. Such a group also holds the development packages
+  and extras of its folders. dx writes which folder belongs to which group in
+  `[tool.dx.dep-group-folders]`.
 - Development packages become dependency groups. Extras stay extras.
 - dx names what it can't move, such as conda packages, scripts and the login of
   a private package index, and says what to do about it.
@@ -100,8 +101,11 @@ them. A group you wrote stays, unless no project has it any more. When no group
 fits, dx prints which packages are missing. Bazel skips such a target in
 `//...`. Put the packages in one group, then run dx again.
 
-A library has no `dep_group`. `dx check` checks it with each package from the
-first group, by name, that has the package.
+The `dep_group` of a `python_library` only tells `dx check` which packages to
+check it with. A program that uses the library picks its own. dx writes one when
+you name a group for the folder. Without one, `dx check` takes each package from
+the first group, by name, that has it. `dx check` skips a library when its group
+lacks a package that the library or one of its `deps` uses.
 
 ### Writing targets
 

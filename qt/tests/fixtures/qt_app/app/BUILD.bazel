@@ -1,6 +1,6 @@
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_os")
-load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_test")
+load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_test", "qt_qml_module")
 
 _QML_META = on_os(
     ["@dx_qt//:quick"],
@@ -44,6 +44,15 @@ qt_cc_test(
     srcs = ["tally_quick_test.cc"],
     data = ["tst_tally.qml"],
     modules = ["quick_test"],
+    deps = ["//qt/tests/fixtures/qt_app/tally"],
+)
+
+qt_qml_module(
+    name = "quick_suites",
+    testonly = True,
+    modules = ["quick_test"],
+    qml_srcs = ["tst_tally.qml"],
+    uri = "TallySuites",
     deps = ["//qt/tests/fixtures/qt_app/tally"],
 )
 

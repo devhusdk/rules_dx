@@ -30,6 +30,11 @@ test_suite(
 )
 
 test_suite(
+    name = "several_go_mods_test",
+    tests = ["@gazelle//tests/bzlmod/several_go_mods:several_go_mods_test"],
+)
+
+test_suite(
     name = "share_protobuf_test",
     tests = ["@gazelle//tests/bzlmod/shared_repos:shared_repos_test"],
 )

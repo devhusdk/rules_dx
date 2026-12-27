@@ -338,3 +338,71 @@ fn a_go_work_without_packages_needs_no_wiring() {
     files.push(("go.work", "use ./app\n"));
     assert_eq!(plan(&files), LockHubs::default());
 }
+
+#[test]
+fn folders_that_replace_each_other_share_one_use() {
+    let svc = "module example.com/svc\n\nrequire (\n\texample.com/lib v0.0.0\n\tgithub.com/a/b v1.2.0\n)\n\nreplace example.com/lib => ../lib\n";
+    let lib = "module example.com/lib\n\nrequire github.com/a/b v1.0.0\n";
+    let files = |module, root: Option<(&'static str, &'static str)>| {
+        let mut files = vec![
+            (MODULE_FILE, module),
+            RC,
+            ("lib/go.mod", lib),
+            ("lib/go.sum", ""),
+            ("lib/lib.go", ""),
+            ("svc/go.mod", svc),
+            ("svc/go.sum", ""),
+            ("svc/main.go", ""),
+        ];
+        files.extend(root);
+        files.extend(root.map(|_| ("go.sum", "")));
+        files
+    };
+    let read = |label: &str| tag("from_file", vec![("go_mod", string(label))]);
+    let own_use = |binding: &str, folder: &str| {
+        format!(
+            "{binding} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\", isolate = True)\n{binding}.from_file(go_mod = \"//{folder}:go.mod\")\nuse_repo({binding}, com_github_a_b_{folder} = \"com_github_a_b\")\n"
+        )
+    };
+    let both = |alias| Block {
+        tags: vec![read("//lib:go.mod"), read("//svc:go.mod")],
+        ..folder("go_deps_svc", "", &[(alias, "com_github_a_b")])
+    };
+    let found = plan(&files(MODULE, None));
+    assert_eq!(found.notes, Vec::<String>::new());
+    assert_eq!(wired(&found), [both("com_github_a_b_svc")]);
+
+    let svc_only = format!("{MODULE}{}", own_use("go_deps_svc", "svc"));
+    let mut late = both("com_github_a_b_svc");
+    late.tags.reverse();
+    assert_eq!(wired(&plan(&files(&svc_only, None))), [late]);
+
+    let root = "module example.com/root\n\nrequire example.com/lib v0.0.0\n\nreplace example.com/lib => ./lib\n";
+    assert_eq!(
+        wired(&plan(&files(MODULE, Some(("go.mod", root))))),
+        [hub_block(
+            "go",
+            vec![
+                read("//:go.mod"),
+                read("//lib:go.mod"),
+                read("//svc:go.mod")
+            ],
+            &[]
+        )]
+    );
+
+    let apart = format!(
+        "{MODULE}{}{}",
+        own_use("go_deps_lib", "lib"),
+        own_use("go_deps_svc", "svc")
+    );
+    let [note] = plan(&files(&apart, None))
+        .notes
+        .try_into()
+        .expect("one note");
+    let note: String = note;
+    assert!(
+        note.contains("lib/go.mod and svc/go.mod") && note.contains("Remove one of the two uses"),
+        "{note}"
+    );
+}

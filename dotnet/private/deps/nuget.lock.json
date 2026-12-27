@@ -32,7 +32,57 @@
       },
       "name": "BenchmarkDotNet",
       "provides": [
-        "BenchmarkDotNet"
+        "BenchmarkDotNet",
+        "BenchmarkDotNet.Analysers",
+        "BenchmarkDotNet.Attributes",
+        "BenchmarkDotNet.Attributes.Filters",
+        "BenchmarkDotNet.Characteristics",
+        "BenchmarkDotNet.Code",
+        "BenchmarkDotNet.Columns",
+        "BenchmarkDotNet.Configs",
+        "BenchmarkDotNet.ConsoleArguments",
+        "BenchmarkDotNet.ConsoleArguments.ListBenchmarks",
+        "BenchmarkDotNet.Detectors",
+        "BenchmarkDotNet.Detectors.Cpu",
+        "BenchmarkDotNet.Diagnosers",
+        "BenchmarkDotNet.Disassemblers",
+        "BenchmarkDotNet.Engines",
+        "BenchmarkDotNet.Environments",
+        "BenchmarkDotNet.EventProcessors",
+        "BenchmarkDotNet.Exporters",
+        "BenchmarkDotNet.Exporters.Csv",
+        "BenchmarkDotNet.Exporters.Json",
+        "BenchmarkDotNet.Exporters.OpenMetrics",
+        "BenchmarkDotNet.Exporters.Xml",
+        "BenchmarkDotNet.Extensions",
+        "BenchmarkDotNet.Filters",
+        "BenchmarkDotNet.Helpers",
+        "BenchmarkDotNet.Jobs",
+        "BenchmarkDotNet.Loggers",
+        "BenchmarkDotNet.Mathematics",
+        "BenchmarkDotNet.Order",
+        "BenchmarkDotNet.Parameters",
+        "BenchmarkDotNet.Portability",
+        "BenchmarkDotNet.Properties",
+        "BenchmarkDotNet.Reports",
+        "BenchmarkDotNet.Running",
+        "BenchmarkDotNet.Toolchains",
+        "BenchmarkDotNet.Toolchains.CoreRt",
+        "BenchmarkDotNet.Toolchains.CoreRun",
+        "BenchmarkDotNet.Toolchains.CsProj",
+        "BenchmarkDotNet.Toolchains.DotNetCli",
+        "BenchmarkDotNet.Toolchains.InProcess",
+        "BenchmarkDotNet.Toolchains.InProcess.Emit",
+        "BenchmarkDotNet.Toolchains.InProcess.Emit.Implementation",
+        "BenchmarkDotNet.Toolchains.InProcess.NoEmit",
+        "BenchmarkDotNet.Toolchains.Mono",
+        "BenchmarkDotNet.Toolchains.MonoAotLLVM",
+        "BenchmarkDotNet.Toolchains.MonoWasm",
+        "BenchmarkDotNet.Toolchains.NativeAot",
+        "BenchmarkDotNet.Toolchains.Parameters",
+        "BenchmarkDotNet.Toolchains.Results",
+        "BenchmarkDotNet.Toolchains.Roslyn",
+        "BenchmarkDotNet.Validators"
       ],
       "version": "0.15.8"
     },
@@ -52,7 +102,9 @@
       },
       "name": "BenchmarkDotNet.Annotations",
       "provides": [
-        "BenchmarkDotNet.Annotations"
+        "BenchmarkDotNet.Annotations",
+        "BenchmarkDotNet.Attributes",
+        "BenchmarkDotNet.Jobs"
       ],
       "version": "0.15.8"
     },
@@ -72,7 +124,8 @@
       },
       "name": "CommandLineParser",
       "provides": [
-        "CommandLine"
+        "CommandLine",
+        "CommandLine.Text"
       ],
       "version": "2.9.1"
     },
@@ -93,7 +146,19 @@
       "name": "FSharp.Core",
       "provides": [
         "FSharp.Core",
-        "FSharp.Core.resources"
+        "FSharp.Core.resources",
+        "Microsoft.FSharp.Collections",
+        "Microsoft.FSharp.Control",
+        "Microsoft.FSharp.Control.TaskBuilderExtensions",
+        "Microsoft.FSharp.Core",
+        "Microsoft.FSharp.Core.CompilerServices",
+        "Microsoft.FSharp.Data.UnitSystems.SI.UnitNames",
+        "Microsoft.FSharp.Linq",
+        "Microsoft.FSharp.Linq.QueryRunExtensions",
+        "Microsoft.FSharp.Linq.RuntimeHelpers",
+        "Microsoft.FSharp.NativeInterop",
+        "Microsoft.FSharp.Quotations",
+        "Microsoft.FSharp.Reflection"
       ],
       "version": "11.0.102"
     },
@@ -113,7 +178,14 @@
       },
       "name": "Gee.External.Capstone",
       "provides": [
-        "Gee.External.Capstone"
+        "Gee.External.Capstone",
+        "Gee.External.Capstone.Arm",
+        "Gee.External.Capstone.Arm64",
+        "Gee.External.Capstone.M68K",
+        "Gee.External.Capstone.Mips",
+        "Gee.External.Capstone.PowerPc",
+        "Gee.External.Capstone.X86",
+        "Gee.External.Capstone.XCore"
       ],
       "version": "2.3.0"
     },
@@ -133,7 +205,13 @@
       },
       "name": "Google.Protobuf",
       "provides": [
-        "Google.Protobuf"
+        "Google.Protobuf",
+        "Google.Protobuf.Collections",
+        "Google.Protobuf.Compiler",
+        "Google.Protobuf.Reflection",
+        "Google.Protobuf.WellKnownTypes",
+        "Pb",
+        "Pb.Enumvalue"
       ],
       "version": "3.37.1"
     },
@@ -153,7 +231,8 @@
       },
       "name": "Iced",
       "provides": [
-        "Iced"
+        "Iced",
+        "Iced.Intel"
       ],
       "version": "1.21.0"
     },
@@ -175,7 +254,18 @@
       },
       "name": "Microsoft.ApplicationInsights",
       "provides": [
-        "Microsoft.ApplicationInsights"
+        "Microsoft.ApplicationInsights",
+        "Microsoft.ApplicationInsights.Channel",
+        "Microsoft.ApplicationInsights.DataContracts",
+        "Microsoft.ApplicationInsights.Extensibility",
+        "Microsoft.ApplicationInsights.Extensibility.Implementation",
+        "Microsoft.ApplicationInsights.Extensibility.Implementation.ApplicationId",
+        "Microsoft.ApplicationInsights.Extensibility.Implementation.Endpoints",
+        "Microsoft.ApplicationInsights.Extensibility.Implementation.Experimental",
+        "Microsoft.ApplicationInsights.Extensibility.Implementation.Tracing",
+        "Microsoft.ApplicationInsights.Extensibility.W3C",
+        "Microsoft.ApplicationInsights.Metrics",
+        "Microsoft.ApplicationInsights.Metrics.Extensibility"
       ],
       "version": "2.23.0"
     },
@@ -195,7 +285,12 @@
       },
       "name": "Microsoft.Bcl.AsyncInterfaces",
       "provides": [
-        "Microsoft.Bcl.AsyncInterfaces"
+        "Microsoft.Bcl.AsyncInterfaces",
+        "System",
+        "System.Collections.Generic",
+        "System.Runtime.CompilerServices",
+        "System.Threading.Tasks",
+        "System.Threading.Tasks.Sources"
       ],
       "version": "6.0.0"
     },
@@ -238,7 +333,9 @@
       },
       "name": "Microsoft.CodeAnalysis.CSharp",
       "provides": [
+        "Microsoft.CodeAnalysis",
         "Microsoft.CodeAnalysis.CSharp",
+        "Microsoft.CodeAnalysis.CSharp.Syntax",
         "Microsoft.CodeAnalysis.CSharp.resources"
       ],
       "version": "4.14.0"
@@ -264,6 +361,12 @@
       "name": "Microsoft.CodeAnalysis.Common",
       "provides": [
         "Microsoft.CodeAnalysis",
+        "Microsoft.CodeAnalysis.Diagnostics",
+        "Microsoft.CodeAnalysis.Diagnostics.Telemetry",
+        "Microsoft.CodeAnalysis.Emit",
+        "Microsoft.CodeAnalysis.FlowAnalysis",
+        "Microsoft.CodeAnalysis.Operations",
+        "Microsoft.CodeAnalysis.Text",
         "Microsoft.CodeAnalysis.resources"
       ],
       "version": "4.14.0"
@@ -308,7 +411,11 @@
       },
       "name": "Microsoft.Diagnostics.Runtime",
       "provides": [
-        "Microsoft.Diagnostics.Runtime"
+        "Microsoft.Diagnostics.Runtime",
+        "Microsoft.Diagnostics.Runtime.AbstractDac",
+        "Microsoft.Diagnostics.Runtime.DataReaders.Implementation",
+        "Microsoft.Diagnostics.Runtime.Interfaces",
+        "Microsoft.Diagnostics.Runtime.Utilities"
       ],
       "version": "3.1.512801"
     },
@@ -337,8 +444,48 @@
       "name": "Microsoft.Diagnostics.Tracing.TraceEvent",
       "provides": [
         "Dia2Lib",
+        "Diagnostics.Tracing.StackSources",
+        "FastSerialization",
         "Microsoft.Diagnostics.FastSerialization",
+        "Microsoft.Diagnostics.Symbols",
+        "Microsoft.Diagnostics.Tracing",
+        "Microsoft.Diagnostics.Tracing.Analysis",
+        "Microsoft.Diagnostics.Tracing.Analysis.GC",
+        "Microsoft.Diagnostics.Tracing.Analysis.JIT",
+        "Microsoft.Diagnostics.Tracing.AutomatedAnalysis",
+        "Microsoft.Diagnostics.Tracing.Computers",
+        "Microsoft.Diagnostics.Tracing.Etlx",
+        "Microsoft.Diagnostics.Tracing.EventPipe",
+        "Microsoft.Diagnostics.Tracing.Parsers",
+        "Microsoft.Diagnostics.Tracing.Parsers.ApplicationServer",
+        "Microsoft.Diagnostics.Tracing.Parsers.AspNet",
+        "Microsoft.Diagnostics.Tracing.Parsers.Clr",
+        "Microsoft.Diagnostics.Tracing.Parsers.ClrPrivate",
+        "Microsoft.Diagnostics.Tracing.Parsers.FrameworkEventSource",
+        "Microsoft.Diagnostics.Tracing.Parsers.GCDynamic",
+        "Microsoft.Diagnostics.Tracing.Parsers.IIS_Trace",
+        "Microsoft.Diagnostics.Tracing.Parsers.JSDumpHeap",
+        "Microsoft.Diagnostics.Tracing.Parsers.JScript",
+        "Microsoft.Diagnostics.Tracing.Parsers.Kernel",
+        "Microsoft.Diagnostics.Tracing.Parsers.LinuxKernel",
+        "Microsoft.Diagnostics.Tracing.Parsers.MicrosoftAntimalwareAMFilter",
+        "Microsoft.Diagnostics.Tracing.Parsers.MicrosoftAntimalwareEngine",
+        "Microsoft.Diagnostics.Tracing.Parsers.MicrosoftWindowsNDISPacketCapture",
+        "Microsoft.Diagnostics.Tracing.Parsers.MicrosoftWindowsTCPIP",
+        "Microsoft.Diagnostics.Tracing.Parsers.MicrosoftWindowsWPF",
+        "Microsoft.Diagnostics.Tracing.Parsers.Symbol",
+        "Microsoft.Diagnostics.Tracing.Parsers.Tpl",
+        "Microsoft.Diagnostics.Tracing.Parsers.Universal.Events",
+        "Microsoft.Diagnostics.Tracing.Session",
+        "Microsoft.Diagnostics.Tracing.StackSources",
+        "Microsoft.Diagnostics.Tracing.Stacks",
+        "Microsoft.Diagnostics.Tracing.Stacks.Formats",
         "Microsoft.Diagnostics.Tracing.TraceEvent",
+        "Microsoft.Diagnostics.Tracing.TraceUtilities.FilterQueryExpression",
+        "Microsoft.Diagnostics.Tracing.Utilities",
+        "Microsoft.Diagnostics.Utilities",
+        "PEFile",
+        "System.Collections.Generic",
         "TraceReloggerLib"
       ],
       "version": "3.1.21"
@@ -402,7 +549,9 @@
       },
       "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
       "provides": [
-        "Microsoft.Extensions.DependencyInjection.Abstractions"
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.DependencyInjection.Abstractions",
+        "Microsoft.Extensions.DependencyInjection.Extensions"
       ],
       "version": "6.0.0"
     },
@@ -428,6 +577,7 @@
       },
       "name": "Microsoft.Extensions.Logging",
       "provides": [
+        "Microsoft.Extensions.DependencyInjection",
         "Microsoft.Extensions.Logging"
       ],
       "version": "6.0.0"
@@ -448,6 +598,7 @@
       },
       "name": "Microsoft.Extensions.Logging.Abstractions",
       "provides": [
+        "Microsoft.Extensions.Logging",
         "Microsoft.Extensions.Logging.Abstractions"
       ],
       "version": "6.0.0"
@@ -471,6 +622,7 @@
       },
       "name": "Microsoft.Extensions.Options",
       "provides": [
+        "Microsoft.Extensions.DependencyInjection",
         "Microsoft.Extensions.Options"
       ],
       "version": "6.0.0"
@@ -516,6 +668,7 @@
       },
       "name": "Microsoft.Testing.Extensions.Telemetry",
       "provides": [
+        "Microsoft.Testing.Extensions",
         "Microsoft.Testing.Extensions.Telemetry",
         "Microsoft.Testing.Extensions.Telemetry.resources"
       ],
@@ -560,6 +713,30 @@
       "name": "Microsoft.Testing.Platform",
       "provides": [
         "Microsoft.Testing.Platform",
+        "Microsoft.Testing.Platform.Builder",
+        "Microsoft.Testing.Platform.Capabilities",
+        "Microsoft.Testing.Platform.Capabilities.TestFramework",
+        "Microsoft.Testing.Platform.CommandLine",
+        "Microsoft.Testing.Platform.Configurations",
+        "Microsoft.Testing.Platform.Extensions",
+        "Microsoft.Testing.Platform.Extensions.ArtifactPostProcessing",
+        "Microsoft.Testing.Platform.Extensions.CommandLine",
+        "Microsoft.Testing.Platform.Extensions.Messages",
+        "Microsoft.Testing.Platform.Extensions.OutputDevice",
+        "Microsoft.Testing.Platform.Extensions.TestFramework",
+        "Microsoft.Testing.Platform.Extensions.TestHost",
+        "Microsoft.Testing.Platform.Extensions.TestHostControllers",
+        "Microsoft.Testing.Platform.Extensions.TestHostOrchestrator",
+        "Microsoft.Testing.Platform.Helpers",
+        "Microsoft.Testing.Platform.Logging",
+        "Microsoft.Testing.Platform.Messages",
+        "Microsoft.Testing.Platform.OutputDevice",
+        "Microsoft.Testing.Platform.Requests",
+        "Microsoft.Testing.Platform.Services",
+        "Microsoft.Testing.Platform.TestHost",
+        "Microsoft.Testing.Platform.TestHostControllers",
+        "Microsoft.Testing.Platform.TestHostOrchestrator",
+        "Microsoft.Testing.Platform.Tools",
         "Microsoft.Testing.Platform.resources"
       ],
       "version": "2.5.3"
@@ -583,7 +760,8 @@
       "name": "Microsoft.Testing.Platform.MSBuild",
       "provides": [
         "Microsoft.Testing.Extensions.MSBuild",
-        "Microsoft.Testing.Extensions.MSBuild.resources"
+        "Microsoft.Testing.Extensions.MSBuild.resources",
+        "Microsoft.Testing.Platform.MSBuild"
       ],
       "version": "2.5.3"
     },
@@ -606,7 +784,10 @@
       },
       "name": "Microsoft.Win32.Registry",
       "provides": [
-        "Microsoft.Win32.Registry"
+        "Microsoft.Win32",
+        "Microsoft.Win32.Registry",
+        "Microsoft.Win32.SafeHandles",
+        "System.Security.AccessControl"
       ],
       "version": "5.0.0"
     },
@@ -626,6 +807,20 @@
       },
       "name": "NUnit",
       "provides": [
+        "NUnit",
+        "NUnit.Compatibility",
+        "NUnit.Framework",
+        "NUnit.Framework.Api",
+        "NUnit.Framework.Constraints",
+        "NUnit.Framework.Diagnostics",
+        "NUnit.Framework.Interfaces",
+        "NUnit.Framework.Internal",
+        "NUnit.Framework.Internal.Builders",
+        "NUnit.Framework.Internal.Commands",
+        "NUnit.Framework.Internal.Execution",
+        "NUnit.Framework.Internal.ExecutionHooks",
+        "NUnit.Framework.Legacy",
+        "System.Web.UI",
         "nunit.framework",
         "nunit.framework.legacy"
       ],
@@ -649,6 +844,9 @@
       },
       "name": "NUnitLite",
       "provides": [
+        "NUnit.Common",
+        "NUnit.Options",
+        "NUnitLite",
         "nunitlite"
       ],
       "version": "5.0.0"
@@ -671,7 +869,35 @@
       },
       "name": "Perfolizer",
       "provides": [
-        "Perfolizer"
+        "Perfolizer",
+        "Perfolizer.Exceptions",
+        "Perfolizer.Helpers",
+        "Perfolizer.Horology",
+        "Perfolizer.Json",
+        "Perfolizer.Mathematics.Common",
+        "Perfolizer.Mathematics.Cpd",
+        "Perfolizer.Mathematics.Distributions.ContinuousDistributions",
+        "Perfolizer.Mathematics.Distributions.DiscreteDistributions",
+        "Perfolizer.Mathematics.Functions",
+        "Perfolizer.Mathematics.GenericEstimators",
+        "Perfolizer.Mathematics.Histograms",
+        "Perfolizer.Mathematics.LocationEstimators",
+        "Perfolizer.Mathematics.Multimodality",
+        "Perfolizer.Mathematics.OutlierDetection",
+        "Perfolizer.Mathematics.QuantileEstimators",
+        "Perfolizer.Mathematics.Randomization",
+        "Perfolizer.Mathematics.Reference",
+        "Perfolizer.Mathematics.ScaleEstimators",
+        "Perfolizer.Mathematics.Selectors",
+        "Perfolizer.Mathematics.Sequences",
+        "Perfolizer.Mathematics.SignificanceTesting",
+        "Perfolizer.Mathematics.SignificanceTesting.Base",
+        "Perfolizer.Mathematics.SignificanceTesting.MannWhitney",
+        "Perfolizer.Metrology",
+        "Perfolizer.Models",
+        "Perfolizer.Perfonar.Base",
+        "Perfolizer.Perfonar.Functions",
+        "Perfolizer.Perfonar.Tables"
       ],
       "version": "0.6.1"
     },
@@ -691,7 +917,11 @@
       },
       "name": "Pragmastat",
       "provides": [
-        "Pragmastat"
+        "Pragmastat",
+        "Pragmastat.Algorithms",
+        "Pragmastat.Estimators",
+        "Pragmastat.Exceptions",
+        "Pragmastat.Metrology"
       ],
       "version": "3.2.4"
     },
@@ -773,7 +1003,10 @@
       },
       "name": "System.CodeDom",
       "provides": [
-        "System.CodeDom"
+        "Microsoft.CSharp",
+        "Microsoft.VisualBasic",
+        "System.CodeDom",
+        "System.CodeDom.Compiler"
       ],
       "version": "9.0.5"
     },
@@ -793,7 +1026,10 @@
       },
       "name": "System.Collections.Immutable",
       "provides": [
-        "System.Collections.Immutable"
+        "System.Collections.Frozen",
+        "System.Collections.Immutable",
+        "System.Linq",
+        "System.Runtime.InteropServices"
       ],
       "version": "9.0.0"
     },
@@ -815,7 +1051,9 @@
       },
       "name": "System.Diagnostics.DiagnosticSource",
       "provides": [
-        "System.Diagnostics.DiagnosticSource"
+        "System.Diagnostics",
+        "System.Diagnostics.DiagnosticSource",
+        "System.Diagnostics.Metrics"
       ],
       "version": "6.0.0"
     },
@@ -857,7 +1095,12 @@
       },
       "name": "System.Memory",
       "provides": [
-        "System.Memory"
+        "System",
+        "System.Buffers",
+        "System.Buffers.Binary",
+        "System.Buffers.Text",
+        "System.Memory",
+        "System.Runtime.InteropServices"
       ],
       "version": "4.6.0"
     },
@@ -877,7 +1120,10 @@
       },
       "name": "System.Reflection.Metadata",
       "provides": [
-        "System.Reflection.Metadata"
+        "System.Reflection",
+        "System.Reflection.Metadata",
+        "System.Reflection.Metadata.Ecma335",
+        "System.Reflection.PortableExecutable"
       ],
       "version": "9.0.0"
     },
@@ -897,6 +1143,7 @@
       },
       "name": "System.Reflection.TypeExtensions",
       "provides": [
+        "System.Reflection",
         "System.Reflection.TypeExtensions"
       ],
       "version": "4.7.0"
@@ -917,6 +1164,7 @@
       },
       "name": "System.Runtime.CompilerServices.Unsafe",
       "provides": [
+        "System.Runtime.CompilerServices",
         "System.Runtime.CompilerServices.Unsafe"
       ],
       "version": "6.0.0"
@@ -937,7 +1185,8 @@
       },
       "name": "System.Security.AccessControl",
       "provides": [
-        "System.Security.AccessControl"
+        "System.Security.AccessControl",
+        "System.Security.Policy"
       ],
       "version": "6.0.1"
     },
@@ -957,6 +1206,8 @@
       },
       "name": "System.Security.Principal.Windows",
       "provides": [
+        "Microsoft.Win32.SafeHandles",
+        "System.Security.Principal",
         "System.Security.Principal.Windows"
       ],
       "version": "5.0.0"
@@ -977,7 +1228,10 @@
       },
       "name": "System.Text.Json",
       "provides": [
-        "System.Text.Json"
+        "System.Text.Json",
+        "System.Text.Json.Nodes",
+        "System.Text.Json.Serialization",
+        "System.Text.Json.Serialization.Metadata"
       ],
       "version": "8.0.5"
     },
@@ -1015,7 +1269,19 @@
       },
       "name": "dnlib",
       "provides": [
-        "dnlib"
+        "dnlib",
+        "dnlib.DotNet",
+        "dnlib.DotNet.Emit",
+        "dnlib.DotNet.MD",
+        "dnlib.DotNet.Pdb",
+        "dnlib.DotNet.Pdb.Symbols",
+        "dnlib.DotNet.Resources",
+        "dnlib.DotNet.Writer",
+        "dnlib.IO",
+        "dnlib.PE",
+        "dnlib.Threading",
+        "dnlib.Utils",
+        "dnlib.W32Resources"
       ],
       "version": "4.4.0"
     },
@@ -1035,6 +1301,7 @@
       },
       "name": "xunit.abstractions",
       "provides": [
+        "Xunit.Abstractions",
         "xunit.abstractions"
       ],
       "version": "2.0.3"
@@ -1073,6 +1340,8 @@
       },
       "name": "xunit.assert",
       "provides": [
+        "Xunit",
+        "Xunit.Sdk",
         "xunit.assert"
       ],
       "version": "2.9.3"
@@ -1116,6 +1385,11 @@
       },
       "name": "xunit.extensibility.core",
       "provides": [
+        "Xunit",
+        "Xunit.Extensions",
+        "Xunit.Runner.TdNet",
+        "Xunit.Runners",
+        "Xunit.Sdk",
         "xunit.core",
         "xunit.runner.tdnet",
         "xunit.runner.utility.net452"
@@ -1140,6 +1414,8 @@
       },
       "name": "xunit.extensibility.execution",
       "provides": [
+        "Xunit",
+        "Xunit.Sdk",
         "xunit.execution.desktop",
         "xunit.execution.dotnet"
       ],
@@ -1163,6 +1439,9 @@
       },
       "name": "xunit.runner.utility",
       "provides": [
+        "Xunit",
+        "Xunit.Runners",
+        "Xunit.Sdk",
         "xunit.runner.utility.net35",
         "xunit.runner.utility.net452",
         "xunit.runner.utility.netcoreapp10",
@@ -1207,6 +1486,9 @@
       },
       "name": "xunit.v3.assert",
       "provides": [
+        "Xunit",
+        "Xunit.Internal",
+        "Xunit.Sdk",
         "xunit.v3.assert"
       ],
       "version": "4.0.4"
@@ -1229,6 +1511,8 @@
       },
       "name": "xunit.v3.common",
       "provides": [
+        "Xunit.Internal",
+        "Xunit.Sdk",
         "xunit.v3.common"
       ],
       "version": "4.0.4"
@@ -1256,6 +1540,8 @@
       },
       "name": "xunit.v3.core.mtp-v2",
       "provides": [
+        "Xunit",
+        "Xunit.MicrosoftTestingPlatform",
         "xunit.v3.mtp-v2"
       ],
       "version": "4.0.4"
@@ -1278,6 +1564,10 @@
       },
       "name": "xunit.v3.extensibility.core",
       "provides": [
+        "Xunit",
+        "Xunit.Internal",
+        "Xunit.Sdk",
+        "Xunit.v3",
         "xunit.v3.core"
       ],
       "version": "4.0.4"
@@ -1324,6 +1614,10 @@
       },
       "name": "xunit.v3.runner.common",
       "provides": [
+        "Xunit",
+        "Xunit.Internal",
+        "Xunit.Runner.Common",
+        "Xunit.Sdk",
         "xunit.v3.runner.common"
       ],
       "version": "4.0.4"
@@ -1347,6 +1641,7 @@
       },
       "name": "xunit.v3.runner.inproc.console",
       "provides": [
+        "Xunit.Runner.InProc.SystemConsole",
         "xunit.v3.runner.inproc.console"
       ],
       "version": "4.0.4"

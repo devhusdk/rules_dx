@@ -10,7 +10,7 @@ load("//core:platform.bzl", "platform_transition")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//python/private/quality:checks.bzl", "PYTHON_CHECKS", "PYTHON_SOURCE_SPECS")
+load("//python/private/quality:checks.bzl", "PYTHON_CHECKS", "PYTHON_SOURCE_SPECS", "python_library_checks")
 load("//tools/docs/python:aspect.bzl", "PYTHON_DOCS_ATTRS", "python_library_docs")
 
 visibility(["//python", "//python/tests"])
@@ -92,9 +92,9 @@ def python_main(kind, name, main, srcs):
 def _stubs(kwargs):
     return {"pyi_srcs": kwargs.get("pyi_srcs")}
 
-def python_library(name, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over py_library."""
-    dx_wrap(name, _py_library, _python_library_forward, srcs, checks = PYTHON_CHECKS, outputs = {"docs": python_library_docs}, visibility = visibility, extra_forward_kwargs = _stubs(kwargs), **kwargs)
+def python_library(name, srcs = None, visibility = None, dep_group = None, **kwargs):
+    """Minimal wrapper over py_library. dep_group is the dependency group whose packages the checks of the library see; without it they take each package from the first group that has it."""
+    dx_wrap(name, _py_library, _python_library_forward, srcs, checks = python_library_checks(dep_group), outputs = {"docs": python_library_docs}, visibility = visibility, extra_forward_kwargs = _stubs(kwargs), **kwargs)
 
 def _x86_64_on_windows_arm64(kwargs):
     """Returns the forwarder kwargs that build the target for x86_64 Windows when the current platform is Windows arm64."""

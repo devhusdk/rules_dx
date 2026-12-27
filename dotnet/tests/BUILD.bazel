@@ -196,6 +196,7 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "content_root_tests.bzl",
         "fsc_logs.bzl",
         "fsc_tests.bzl",
         "rid_tests.bzl",

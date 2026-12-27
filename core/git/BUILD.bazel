@@ -23,17 +23,6 @@ alias(
     ),
 )
 
-rust_binary(
-    name = "headers",
-    srcs = ["headers.rs"],
-    visibility = ["//visibility:public"],
-)
-
-rust_test(
-    name = "headers_test",
-    crate = ":headers",
-)
-
 module_srcs(name = "module_srcs")
 
 json_library(
@@ -47,4 +36,15 @@ starlark_library(
         "BUILD.bazel",
         "git.BUILD.bazel",
     ],
+)
+
+rust_binary(
+    name = "headers",
+    srcs = ["src/bin/headers.rs"],
+    visibility = ["//visibility:public"],
+)
+
+rust_test(
+    name = "headers_bin_test",
+    crate = ":headers",
 )

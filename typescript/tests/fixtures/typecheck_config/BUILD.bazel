@@ -23,7 +23,10 @@ typescript_config(
 
 typescript_library(
     name = "project",
-    srcs = ["src/main.ts"],
+    srcs = [
+        "src/lib/label.ts",
+        "src/main.ts",
+    ],
     isolated_typecheck = False,
     out_dir = "project",
     tags = ["manual"],
@@ -46,11 +49,6 @@ main.ts(23,2): error TS4114: This member must have an 'override' modifier becaus
 """,
     expected = "project.stdout.expected",
     report = ":project_report",
-)
-
-typescript_library(
-    name = "label",
-    srcs = ["src/lib/label.ts"],
 )
 
 typescript_config(

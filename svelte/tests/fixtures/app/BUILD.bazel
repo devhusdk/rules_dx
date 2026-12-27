@@ -1,8 +1,9 @@
 load("@aspect_rules_js//npm:defs.bzl", "npm_link_package")
 load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//svelte:defs.bzl", "svelte_build", "svelte_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
-load("//javascript:defs.bzl", "javascript_library", "javascript_test")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(default_testonly = True)
 
@@ -60,12 +61,18 @@ html_library(
     srcs = ["index.html"],
 )
 
-javascript_library(
+typescript_library(
     name = "entries",
     srcs = [
         "src/entry-server.ts",
         "src/main.ts",
     ],
+    declaration_srcs = ["src/env.d.ts"],
+    isolated_typecheck = False,
+    tsconfig = {"compilerOptions": {
+        "declaration": True,
+        "skipLibCheck": True,
+    }},
     deps = ["//:node_modules/svelte"],
 )
 

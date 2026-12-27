@@ -51,6 +51,10 @@ impl<'a> PlacementText<'a> {
             return None;
         }
         let (start, end) = self.line_range(line)?;
+        if encoding == ColumnEncoding::ScalarsAcrossLines {
+            let offset = offset_across_lines(self.text.get(start..)?, column - 1)?;
+            return Some((start + offset) as u64);
+        }
         let line_text = self.text.get(start..end)?;
         let body = line_text.strip_suffix('\n').unwrap_or(line_text);
         Some((start + column_to_offset(body, column - 1, encoding)?) as u64)
@@ -115,7 +119,9 @@ fn column_step(seen: u64, ch: char, encoding: ColumnEncoding) -> u64 {
             let w = if width == 0 { 8 } else { u64::from(width) };
             (seen / w + 1) * w
         }
-        ColumnEncoding::Scalars | ColumnEncoding::ScalarsTabs { .. } => seen + 1,
+        ColumnEncoding::Scalars
+        | ColumnEncoding::ScalarsAcrossLines
+        | ColumnEncoding::ScalarsTabs { .. } => seen + 1,
     }
 }
 
@@ -137,6 +143,22 @@ fn column_to_offset(body: &str, units: u64, encoding: ColumnEncoding) -> Option<
         seen = column_step(seen, ch, encoding);
     }
     (seen == units).then_some(body.len())
+}
+
+fn offset_across_lines(rest: &str, units: u64) -> Option<usize> {
+    let mut left = units;
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        let ended = line.strip_suffix('\n');
+        let body = ended.map_or(line, |text| text.strip_suffix('\r').unwrap_or(text));
+        let width = column_width(body, ColumnEncoding::Scalars);
+        if left <= width {
+            return Some(offset + column_to_offset(body, left, ColumnEncoding::Scalars)?);
+        }
+        left -= width + 1;
+        offset += ended.map(|_| line.len())?;
+    }
+    (left == 0).then_some(offset)
 }
 
 #[must_use]
@@ -395,6 +417,25 @@ mod tests {
         };
         let covered = place_finding(&covering, "src/main.rs", CAFE).expect("mappable");
         assert_eq!((covered.start_byte, covered.end_byte), (Some(12), Some(23)));
+    }
+
+    #[test]
+    fn a_column_across_lines_counts_each_line_break_once() {
+        let at = |text, line, column| {
+            line_col_to_byte(text, line, column, ColumnEncoding::ScalarsAcrossLines)
+        };
+        for text in ["the \u{e9}\nend\nx", "the \u{e9}\r\nend\r\nx"] {
+            let end = text.find("end").expect("end") as u64;
+            assert_eq!(at(text, 1, 5), Some(4));
+            assert_eq!(at(text, 1, 6), Some(6));
+            assert_eq!(at(text, 1, 7), Some(end));
+            assert_eq!(at(text, 1, 10), Some(end + 3));
+            assert_eq!(at(text, 2, 5), Some(text.len() as u64 - 1));
+            assert_eq!(at(text, 2, 6), Some(text.len() as u64));
+            assert_eq!(at(text, 2, 7), None);
+        }
+        assert_eq!(at("ab\n", 1, 4), Some(3));
+        assert_eq!(at("ab\n", 1, 5), None);
     }
 
     #[test]

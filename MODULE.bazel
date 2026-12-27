@@ -718,6 +718,7 @@ single_version_override(
         "//patches:rules_kotlin/ksp_jars_of_plugin.patch",
         "//patches:rules_kotlin/ksp_output_path_mapping.patch",
         "//patches:rules_kotlin/lazy_lcov_merger.patch",
+        "//patches:rules_kotlin/common_srcs.patch",
     ],
     version = "2.5.0",
 )

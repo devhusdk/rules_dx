@@ -71,6 +71,25 @@ there is no Flutter SDK.
 
 ### Apps
 
+`dx generate` writes the libraries and tests of a Flutter package. Write the
+app by hand: one `flutter_application`, and a target for each platform.
+
+```python
+load("@rules_dx//flutter:defs.bzl", "flutter_application", "flutter_web_app")
+
+flutter_application(
+    name = "shop",
+    main = "lib/main.dart",
+    package = ":pubspec-metadata",
+    deps = ["@my_flutter_deps//:flutter"],
+)
+
+flutter_web_app(
+    name = "web",
+    application = ":shop",
+)
+```
+
 - `flutter_web_app` builds the web bundle.
 - `flutter_android_app` builds an Android app with `android_binary`, so no
   Gradle runs. `platforms` lists what the APK runs on: `android_arm64`, the

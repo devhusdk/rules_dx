@@ -14,12 +14,12 @@ This page fixes how `dx init` moves the packages of an existing project into the
 - A manifest with only settings goes to the adapter as a base. The adapter keeps its text and adds the packages.
 - With `together`, a plain manifest below the root owns its folder and everything below. The adapter gets no file from there.
 - An adapter that finds no package returns an empty manifest and no `extra`, and dx writes nothing.
-- C and C++ packages have no manifest of their own. They become `bazel_dep` lines, and only while the root `MODULE.bazel` has no `bazel_dep` except rules_dx.
-- After it adds those lines, dx runs `bazel mod graph` and writes the version Bazel chose where it differs. When that fails, `MODULE.bazel` gets its old text back.
+- C and C++ packages have no manifest of their own. They become `bazel_dep` lines, and dx adds only the modules the root `MODULE.bazel` does not have. So every `dx init` with old files present reads them, and changes nothing when no module is missing.
+- Before it runs an adapter, and again after it adds those lines, dx runs `bazel mod graph` and writes the version Bazel chose in each `bazel_dep` line where it differs, because the preset makes a difference an error. When that fails, `MODULE.bazel` gets its old text back.
 - Without `--apply` it names each file it would import and the manifest it would write. It starts no adapter.
 - With `--apply` it writes its own files and the patches a tool needs to build, runs the adapters, writes the manifests, and then runs `dx generate --apply`, which makes the locks.
 - An adapter reads all projects of the repository in one run, so they share one manifest.
-- The import happens once. Afterwards no dx command reads, compares or mentions the old file, and dx never changes or deletes it.
+- Every other import happens once. Afterwards no dx command reads, compares or mentions the old file, and dx never changes or deletes it.
 - The one exception is a file whose name the new manifest takes: a code manifest, a manifest with only settings, or a root manifest that an imported lock changes. `--apply` renames it to `<file>.old`. When that name is taken, the import fails before the tool starts.
 - When the only errors of that `dx generate --apply` are imports it can't place, unresolved or ambiguous, it still writes the BUILD files and lists those imports. Every other error fails it. A later `dx generate` fails on the same imports.
 - A failed adapter writes no manifest. Other ecosystems still import, and `dx init` exits non-zero with the reason of the tool.
@@ -40,7 +40,7 @@ This page fixes how `dx init` moves the packages of an existing project into the
 - The adapter writes one JSON object to the `--out` file: `manifest`, the full text of the new file, and `unmoved`, a sorted list of `file`, optional `line`, `what` and `next`. It writes nothing in the workspace.
 - `extra`, an optional map from name to text, holds further files that belong to the manifest, such as a lock with the old versions. dx writes them beside the manifest and never over an existing file.
 - When the manifest is a pattern such as `*.opam` and the old format has no such name, the adapter names each manifest: it puts them in `extra` and leaves `manifest` empty.
-- `modules`, an optional map from name to version, holds the `bazel_dep` lines. dx adds them to the root `MODULE.bazel`, and changes no line for a module that is there.
+- `modules`, an optional map from name to version, holds the `bazel_dep` lines. dx adds them to the root `MODULE.bazel`, and names each module that is there at an older version.
 - The crate `dx_import` holds the flags, the output and the errors. An adapter is one function from the found files to that result.
 - Every adapter runs with stdin closed. dx shows its log only when the adapter fails.
 

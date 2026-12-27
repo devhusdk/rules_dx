@@ -14,7 +14,7 @@ use dx_exec_core::common::{
 use dx_exec_reports::lock_tools::{self, Resolver};
 use dx_families::{Hub, Import, Unlocked};
 use dx_import::{Attributes, Imported};
-use dx_module_bazel::{MODULE_BAZEL, ModuleFile, RULES_DX};
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile, RULES_DX, compare_module_versions};
 use dx_output::{
     FileWrite, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
     write_stderr, written_value,
@@ -170,22 +170,23 @@ pub(crate) struct Done {
 fn found<'lang>(root: &Path, adapters: &Adapters<'lang>) -> Result<Vec<Found<'lang>>, DxError> {
     let tree = SourceTree::settled(root);
     let mut all = found_hubs(root, &tree, adapters.hubs)?;
-    all.extend(found_modules(root, &tree, adapters.modules)?);
+    all.extend(found_modules(&tree, adapters.modules)?);
     Ok(all)
 }
 
-fn has_modules(root: &Path) -> Result<bool, DxError> {
-    let failed = |error: String| DxError::infra(format!("{MODULE_BAZEL}: {error}"));
-    let text = dx_module_bazel::read_module(&root.join(MODULE_BAZEL))
-        .map_err(|error| failed(error.to_string()))?;
-    let module = ModuleFile::parse(&text).map_err(|error| failed(error.to_string()))?;
-    Ok(module
+fn module_versions(module: &ModuleFile) -> BTreeMap<String, String> {
+    module
         .calls_named("bazel_dep")
-        .any(|call| call.str("name") != Some(RULES_DX)))
+        .filter_map(|call| {
+            Some((
+                call.str("name")?.to_owned(),
+                call.str("version")?.to_owned(),
+            ))
+        })
+        .collect()
 }
 
 fn found_modules<'lang>(
-    root: &Path,
     tree: &SourceTree,
     imports: &'lang [Import],
 ) -> Result<Vec<Found<'lang>>, DxError> {
@@ -193,7 +194,7 @@ fn found_modules<'lang>(
     for import in imports {
         let files = dx_adopt::old_formats(tree, &import.files, true)
             .map_err(|error| DxError::infra(error.to_string()))?;
-        if files.is_empty() || has_modules(root)? {
+        if files.is_empty() {
             continue;
         }
         all.push(Found {
@@ -362,8 +363,15 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<
         }
     };
     let mut done = Done::default();
-    if !imports.is_empty() {
-        done.run(invocation, root, runner, query_runner, &imports);
+    let head = invocation.bazel_head().with_options(Vec::new());
+    let graph = Graph {
+        head: &head,
+        query_runner,
+    };
+    match done.raise_modules(root, &graph) {
+        Ok(()) if imports.is_empty() => {}
+        Ok(()) => done.run(invocation, root, runner, &graph, &imports),
+        Err(error) => done.failures.push(error),
     }
     attributes.append(&mut done.attributes);
     done.report(invocation, out, err)
@@ -412,34 +420,76 @@ impl Done {
                 .map_err(|error| failed(error.to_string()))
         };
         let mut module = edited(Ok(before.clone()))?;
+        let own = module_versions(&module);
         for (name, version) in wanted {
             if module.bazel_dep(name).is_err() {
                 module = edited(module.insert_bazel_dep(name, version))?;
+            } else if let Some(kept) = own
+                .get(name)
+                .filter(|kept| compare_module_versions(kept, version).is_lt())
+            {
+                self.notes.push(format!(
+                    "{MODULE_BAZEL}: {name} stays at {kept}; your packages ask for {version}"
+                ));
             }
         }
+        if module.source() == before {
+            return Ok(());
+        }
         write(module.source())?;
-        let resolved = match graph.versions(root) {
-            Ok(resolved) => resolved,
-            Err(error) => {
-                write(&before)?;
-                return Err(error);
-            }
+        if let Err(error) = self.raise_modules(root, graph) {
+            write(&before)?;
+            return Err(error);
+        }
+        self.wrote_modules();
+        Ok(())
+    }
+
+    fn raise_modules(&mut self, root: &Path, graph: &Graph<'_>) -> Result<(), String> {
+        let path = root.join(MODULE_BAZEL);
+        let failed = |error: String| format!("{MODULE_BAZEL}: {error}");
+        let before = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(failed(error.to_string())),
         };
-        for (name, version) in wanted {
+        let edited = |module: Result<String, dx_module_bazel::ModuleError>| {
+            module
+                .and_then(|text| ModuleFile::parse(&text))
+                .map_err(|error| failed(error.to_string()))
+        };
+        let mut module = edited(Ok(before.clone()))?;
+        let own = module_versions(&module);
+        if own.keys().all(|name| name == RULES_DX) {
+            return Ok(());
+        }
+        let resolved = graph.versions(root)?;
+        let mut notes = Vec::new();
+        for (name, version) in own {
             if let Some(needed) = resolved
-                .get(name)
-                .filter(|needed| !needed.is_empty() && *needed != version)
+                .get(&name)
+                .filter(|needed| !needed.is_empty() && **needed != version)
             {
-                module = edited(module.set_bazel_dep_version(name, needed))?;
-                self.notes.push(format!(
+                module = edited(module.set_bazel_dep_version(&name, needed))?;
+                notes.push(format!(
                     "{MODULE_BAZEL}: {name} is {needed}, not {version}; the build needs that version"
                 ));
             }
         }
-        write(module.source())?;
-        self.wrote
-            .push((MODULE_BAZEL.to_owned(), FileWrite::Modify));
+        if module.source() != before {
+            dx_atomic_fs::write_atomic(&path, module.source().as_bytes())
+                .map_err(|error| failed(error.to_string()))?;
+            self.wrote_modules();
+        }
+        self.notes.append(&mut notes);
         Ok(())
+    }
+
+    fn wrote_modules(&mut self) {
+        if !self.wrote.iter().any(|(path, _)| path == MODULE_BAZEL) {
+            self.wrote
+                .push((MODULE_BAZEL.to_owned(), FileWrite::Modify));
+        }
     }
 
     fn place(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
@@ -557,7 +607,7 @@ impl Done {
         invocation: &Invocation,
         root: &Path,
         runner: &dyn Runner,
-        query_runner: &dyn QueryRunner,
+        graph: &Graph<'_>,
         imports: &[Found<'_>],
     ) {
         let head = lock_tools::keep_analysis_state(invocation.bazel_head());
@@ -568,12 +618,7 @@ impl Done {
             .collect();
         let tools: BTreeSet<&str> = imports.iter().map(|import| import.tool).collect();
         let tools: Vec<&str> = tools.into_iter().collect();
-        let ready = lock_tools::ready(query_runner, runner, root, &head, &run_env, &tools);
-        let mod_head = invocation.bazel_head().with_options(Vec::new());
-        let graph = Graph {
-            head: &mod_head,
-            query_runner,
-        };
+        let ready = lock_tools::ready(graph.query_runner, runner, root, &head, &run_env, &tools);
         for import in imports {
             let imported =
                 free_to_keep(root, &import.renamed).and_then(|()| match ready.get(import.tool) {
@@ -591,8 +636,7 @@ impl Done {
                     }
                     None => Err(format!("{} was not built", import.tool)),
                 });
-            if let Err(detail) =
-                imported.and_then(|result| self.keep(root, import, &result, &graph))
+            if let Err(detail) = imported.and_then(|result| self.keep(root, import, &result, graph))
             {
                 self.failures.push(format!(
                     "{} not imported into {}: {detail}",
@@ -1292,6 +1336,8 @@ mod tests {
         modules: &[("fmt", "10.0.0"), ("zlib", "1.3")],
     };
 
+    const UNMOVED: &str = "dx: lib/vcpkg.json:4: a plugin from https://(credentials)@example.invalid/x; write it by hand";
+
     fn packages() -> [Import; 1] {
         [Import {
             files: vec!["vcpkg.json".to_owned()],
@@ -1329,7 +1375,9 @@ mod tests {
         );
         assert_eq!(
             err,
-            "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\ndx: lib/vcpkg.json:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
+            format!(
+                "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\n{UNMOVED}\n"
+            )
         );
         let module = ModuleFile::parse(&read(root)).unwrap();
         for (name, version) in [("rules_dx", "1.0.0"), ("fmt", "11.0.2"), ("zlib", "1.3")] {
@@ -1338,7 +1386,7 @@ mod tests {
         }
         assert_eq!(
             import_from(FMT, root, &apply, &adapters),
-            (0i32, String::new(), String::new())
+            (0i32, String::new(), format!("{UNMOVED}\n"))
         );
     }
 
@@ -1365,18 +1413,76 @@ mod tests {
     }
 
     #[test]
-    fn a_module_file_with_its_own_dependencies_is_left_alone() {
+    fn a_module_file_with_its_own_dependencies_gets_the_missing_ones() {
         let modules = packages();
         let adapters = Adapters {
             hubs: &[],
             modules: &modules,
         };
-        let dir = packages_project(&format!(
-            "{OWN}bazel_dep(name = \"zlib\", version = \"1.3\")\n"
-        ));
+        let dep = |name: &str, version: &str| {
+            format!("bazel_dep(name = \"{name}\", version = \"{version}\")\n")
+        };
+        let older = r#"{"dependencies":[{"name":"fmt","version":"9.1.0"},{"name":"zlib","version":"1.4"}]}"#;
+        for (own, graph, versions, notes) in [
+            (
+                dep("zlib", "1.3"),
+                FMT.graph,
+                [("fmt", "11.0.2"), ("zlib", "1.3")],
+                "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\n",
+            ),
+            (
+                dep("fmt", "10.0.0"),
+                FMT.graph,
+                [("fmt", "11.0.2"), ("zlib", "1.3")],
+                "dx: MODULE.bazel: fmt is 11.0.2, not 10.0.0; the build needs that version\n",
+            ),
+            (
+                [dep("fmt", "9.1.0"), dep("zlib", "1.4")].concat(),
+                older,
+                [("fmt", "9.1.0"), ("zlib", "1.4")],
+                "dx: MODULE.bazel: fmt stays at 9.1.0; your packages ask for 10.0.0\n",
+            ),
+        ] {
+            let dir = packages_project(&format!("{OWN}{own}"));
+            let adapter = Adapter { graph, ..FMT };
+            let (code, _, err) = import_from(adapter, dir.path(), &["init", "--apply"], &adapters);
+            assert_eq!((code, err), (0i32, format!("{notes}{UNMOVED}\n")), "{own}");
+            let module = ModuleFile::parse(&read(dir.path())).unwrap();
+            for (name, version) in versions {
+                let call = module.bazel_dep(name).unwrap();
+                assert_eq!(call.str("version"), Some(version), "{name} in {own}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_module_the_build_needs_newer_is_raised_without_old_package_files() {
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &[],
+        };
+        let apply = ["init", "--apply"];
+        let own = format!("{OWN}bazel_dep(name = \"fmt\", version = \"9.1.0\")\n");
+        let dir = tempdir("dx-import-raise-");
+        write(dir.path(), "MODULE.bazel", &own).unwrap();
+        let unresolved = Adapter { graph: "", ..FMT };
+        let (code, _, err) = import_from(unresolved, dir.path(), &apply, &adapters);
+        assert_eq!(code, 1i32, "{err}");
+        assert!(err.contains("`bazel mod graph` failed"), "{err}");
+        assert_eq!(read(dir.path()), own);
         assert_eq!(
-            import::planned(dir.path(), "", &adapters).unwrap(),
-            Vec::<String>::new()
+            import_from(FMT, dir.path(), &apply, &adapters),
+            (
+                0i32,
+                "wrote MODULE.bazel\n".to_owned(),
+                "dx: MODULE.bazel: fmt is 11.0.2, not 9.1.0; the build needs that version\n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(read(dir.path()), own.replace("9.1.0", "11.0.2"));
+        assert_eq!(
+            import_from(FMT, dir.path(), &apply, &adapters),
+            (0i32, String::new(), String::new())
         );
     }
 

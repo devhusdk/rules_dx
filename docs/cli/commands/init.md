@@ -177,7 +177,9 @@ wrote MODULE.bazel
 dx: vcpkg.json: libmagic 5.45; the Bazel Central Registry does not have it; build it with cmake_library or another rule of @rules_dx//cc:defs.bzl
 ```
 
-- This happens only while `MODULE.bazel` has no `bazel_dep` except the one for rules_dx.
+- Your own `bazel_dep` lines stay. dx adds the modules that are missing, and names each module that you have at an older version than your packages ask for.
+- When rules_dx or a new module needs a newer version of one you have, dx raises that line and says so, because Bazel would use the newer version anyway.
+- Each `dx init --apply` reads these files again. Delete them when you no longer need them, or a `bazel_dep` you removed comes back.
 - dx takes the version you ask for, or the next newer one that the registry has, and names each package whose version changed. A Conan range takes the version in `conan.lock`, or the newest one that fits. A vcpkg package without a version takes the one of your baseline.
 - dx reads `conanfile.py` and does not run it. It names each line it can't read, such as a version from a variable.
 - dx names what does not move: options, features, tools such as CMake, and packages from your own registry, user or channel.
@@ -384,7 +386,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.dx/.gitattributes` | whole | Marks the files dx writes in `.dx/` as generated, so GitHub collapses them in pull request diffs, and GitLab too when the repo has a `.gitlab-ci.yml`. It works next to a root `.gitattributes` of your own. Commit it. |
 | `.dx/schema/` | whole | The JSON Schema of `security.toml` and of `license.toml`, each written only while the file has the `#:schema ./.dx/schema/...` line. Commit it. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, with `common --registry=https://bcr.bazel.build` below it when nothing sets `--registry`, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
-| `MODULE.bazel` | lines | Written in a fresh directory. Gets a `bazel_dep` line for each [Conan or vcpkg package](#conan-and-vcpkg-packages) that moves. |
+| `MODULE.bazel` | lines | Written in a fresh directory. Gets a `bazel_dep` line for each [Conan or vcpkg package](#conan-and-vcpkg-packages) that moves. A `bazel_dep` older than the version the build needs is raised to that version, and dx names it. |
 | `.bazelversion` | pin | Written when missing. Only an older `devhusdk/` version is updated, together with an existing `MODULE.bazel.lock`. Any other version is kept. |
 | `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. The lines between `# dx:begin` and `# dx:end` name the root tool configs dx makes; every dx command that writes `.dx/bazelrc` keeps them current. |
 | `REPO.bazel` | lines | Written when missing. An existing file gets each pattern of the list above that no pattern covers added to its `ignore_directories`. The rest stays. |

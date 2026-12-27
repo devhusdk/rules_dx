@@ -110,7 +110,7 @@ local = { path = \"../local\" }
         assert!(
             error
                 .to_string()
-                .contains("fsparse is not supported; only git dependencies, minpack = \"*\" and stdlib = \"*\" are"),
+                .contains("fsparse has no git URL, and dx locks only git dependencies, minpack = \"*\" and stdlib = \"*\"; give it a git URL, or take it out of fpm.toml and add a fortran_library or cc_library to deps by hand"),
             "{error}"
         );
     }

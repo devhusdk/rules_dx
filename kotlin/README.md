@@ -95,6 +95,11 @@ kotlin_test(
 `dx generate` writes all of this for you, and adds the engine and
 the launcher to your lock.
 
+Tests that use `kotlin.test.Test` work too. List `org.jetbrains.kotlin:kotlin-test`
+in your version catalog. `dx generate` adds `kotlin-test-junit5` to your lock, or
+`kotlin-test-junit` when the lock has JUnit 4 and no Jupiter. If you list one of them
+yourself, it uses that one.
+
 A `kotlin_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
 have no test. A filter that matches nothing, or a disabled test, does not.

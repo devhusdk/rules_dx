@@ -336,6 +336,29 @@ func TestExternalMavenSharedPackages(t *testing.T) {
 	}
 }
 
+func TestKotlinTestAnnotationsComeFromTheFramework(t *testing.T) {
+	const jupiter, junit = "@maven//:k_jupiter", "@maven//:k_junit"
+	for _, tc := range []struct{ name, frameworks, imp, want string }{
+		{"Jupiter", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.Test", jupiter},
+		{"JUnit 4", `"k:junit": ["kotlin.test.junit"]`, "kotlin.test.BeforeTest", junit},
+		{"both", `"k:junit": ["kotlin.test.junit"], "k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.Test", jupiter},
+		{"wildcard", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.*", jupiter},
+		{"assertion", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.assertEquals", "@maven//:k_test"},
+		{"none", `"k:other": ["other"]`, "kotlin.test.Test", "@maven//:k_test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			dotFile(t, root, "maven_install.json", `{"packages": {"k:test": ["kotlin.test"], `+tc.frameworks+`}}`)
+			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
+				t.Errorf("labels = %q, want %q", labelStrings(got), tc.want)
+			}
+		})
+	}
+}
+
 func TestCatalogSettlesSharedPackages(t *testing.T) {
 	for _, tc := range []struct{ name, catalog, want, unread string }{
 		{"table module", "[libraries]\none = { module = \"com.split:one\", version = \"1\" }\n", "@maven//:com_split_one", ""},

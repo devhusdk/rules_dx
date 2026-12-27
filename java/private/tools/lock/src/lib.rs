@@ -26,6 +26,17 @@ const JUNIT_RUNNER: [(&str, &str, &str); 2] = [
         "junit-platform-launcher",
     ),
 ];
+const JUNIT4: &str = "junit:junit";
+const KOTLIN: &str = "org.jetbrains.kotlin";
+const KOTLIN_TEST: &str = "kotlin-test";
+const KOTLIN_TEST_JUNIT4: &str = "kotlin-test-junit";
+const KOTLIN_TEST_JUPITER: &str = "kotlin-test-junit5";
+const KOTLIN_TEST_FRAMEWORKS: [&str; 3] = [
+    KOTLIN_TEST_JUNIT4,
+    KOTLIN_TEST_JUPITER,
+    "kotlin-test-testing",
+];
+const RUNNER_ROUNDS: usize = 2;
 pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
 
 #[derive(Debug)]
@@ -85,6 +96,7 @@ fn coordinates(
     alias: &str,
     value: &toml::Value,
     versions: &toml::Table,
+    any_bom: bool,
 ) -> Result<(String, Value), String> {
     let table = match *value {
         toml::Value::String(ref coords) => {
@@ -121,27 +133,33 @@ fn coordinates(
         (None, Some(group), Some(name)) => (group, name),
         _ => return Err(format!("library {alias} needs module, or group and name")),
     };
-    let no_version = || format!("library {alias} has no version");
-    let Some(entry) = table.get("version") else {
-        return Err(no_version());
-    };
-    let version = match *entry {
-        toml::Value::String(ref version) => version.as_str(),
-        toml::Value::Table(ref version) => {
-            let reference = text(version, "ref")
+    let is_bom = flag(table, "is_bom");
+    let version = match table.get("version") {
+        Some(toml::Value::String(version)) => Some(version.as_str()),
+        Some(toml::Value::Table(pointer)) => {
+            let reference = text(pointer, "ref")
                 .ok_or_else(|| format!("library {alias}: version has no ref"))?;
-            versions
+            let shared = versions
                 .get(reference)
                 .and_then(toml::Value::as_str)
-                .ok_or_else(|| format!("library {alias}: no version {reference}"))?
+                .ok_or_else(|| format!("library {alias}: no version {reference}"))?;
+            Some(shared)
         }
-        toml::Value::Integer(_)
-        | toml::Value::Float(_)
-        | toml::Value::Boolean(_)
-        | toml::Value::Datetime(_)
-        | toml::Value::Array(_) => return Err(no_version()),
+        Some(_) => return Err(format!("library {alias}: version is not a string")),
+        None if is_bom => return Err(format!("library {alias} is a BOM and has no version")),
+        None if any_bom => None,
+        None => {
+            return Err(format!(
+                "library {alias} has no version, and no library has is_bom = \"true\": give {alias} a version, or add the BOM that holds it"
+            ));
+        }
     };
-    let mut artifact_json = json!({"group": group, "artifact": artifact, "version": version});
+    let mut artifact_json = json!({"group": group, "artifact": artifact});
+    if let Some(version) = version
+        && let Some(object) = artifact_json.as_object_mut()
+    {
+        drop(object.insert("version".to_owned(), json!(version)));
+    }
     if let Some(packaging) = text(table, "package").or_else(|| text(table, "packaging"))
         && packaging != "jar"
         && let Some(object) = artifact_json.as_object_mut()
@@ -149,7 +167,7 @@ fn coordinates(
         drop(object.insert("packaging".to_owned(), json!(packaging)));
     }
     if let Some(object) = artifact_json.as_object_mut() {
-        if flag(table, "is_bom") {
+        if is_bom {
             drop(object.insert("bom".to_owned(), json!(true)));
         }
         if flag(table, "force_version") {
@@ -208,9 +226,13 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
         .unwrap_or_default();
     let mut artifacts = Vec::new();
     let mut boms = Vec::new();
+    let any_bom = libraries
+        .values()
+        .filter_map(toml::Value::as_table)
+        .any(|table| flag(table, "is_bom"));
     let mut entries = libraries
         .iter()
-        .map(|(alias, value)| coordinates(alias, value, versions))
+        .map(|(alias, value)| coordinates(alias, value, versions, any_bom))
         .collect::<Result<Vec<_>, _>>()?;
     entries.sort_by(|left, right| left.0.cmp(&right.0));
     let google = entries
@@ -267,12 +289,15 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
     if request.check {
         return Ok(Outcome::Stale);
     }
-    let config = config(&manifest, &request.repositories)?;
-    let first = resolve(tools, &config)?;
-    let (resolved, index) = match with_junit_runner(&config, &first.0)? {
-        Some(config) => resolve(tools, &config)?,
-        None => first,
-    };
+    let mut config = config(&manifest, &request.repositories)?;
+    let (mut resolved, mut index) = resolve(tools, &config)?;
+    for _ in 0..RUNNER_ROUNDS {
+        let Some(extended) = with_junit_runner(&config, &resolved)? else {
+            break;
+        };
+        config = extended;
+        (resolved, index) = resolve(tools, &config)?;
+    }
     let Some(body) = resolved.strip_prefix(b"{\n") else {
         return Err("the maven resolver output does not start with {".to_owned());
     };
@@ -291,29 +316,49 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
 pub fn with_junit_runner(config: &str, resolved: &[u8]) -> Result<Option<String>, String> {
     let resolved: Value = serde_json::from_slice(resolved)
         .map_err(|error| format!("the maven resolver output: {error}"))?;
-    let artifacts = resolved.get("artifacts");
-    if artifacts.and_then(|all| all.get(JUPITER_API)).is_none() {
-        return Ok(None);
+    let version = |module: &str| resolved.get("artifacts")?.get(module)?.get("version");
+    let mut config: Value = serde_json::from_str(config).map_err(|error| error.to_string())?;
+    let listed = config
+        .get_mut("artifacts")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| "the maven resolver config has no artifacts".to_owned())?;
+    let mut missing = Vec::new();
+    if version(JUPITER_API).is_some() {
+        missing.extend(
+            JUNIT_RUNNER
+                .into_iter()
+                .filter_map(|(api, group, artifact)| {
+                    version(&format!("{group}:{artifact}"))
+                        .is_none()
+                        .then_some((group, artifact, version(api)?))
+                }),
+        );
     }
-    let missing: Vec<Value> = JUNIT_RUNNER
-        .into_iter()
-        .filter_map(|(api, group, artifact)| {
-            let version = artifacts?.get(api)?.get("version")?;
-            artifacts?
-                .get(format!("{group}:{artifact}"))
-                .is_none()
-                .then(|| json!({"group": group, "artifact": artifact, "version": version}))
-        })
-        .collect();
+    let is_kotlin_test = |entry: &Value| {
+        entry.get("group").and_then(Value::as_str) == Some(KOTLIN)
+            && entry.get("artifact").and_then(Value::as_str) == Some(KOTLIN_TEST)
+    };
+    if listed.iter().any(is_kotlin_test)
+        && let Some(kotlin) = version(&format!("{KOTLIN}:{KOTLIN_TEST}"))
+        && KOTLIN_TEST_FRAMEWORKS
+            .into_iter()
+            .all(|artifact| version(&format!("{KOTLIN}:{artifact}")).is_none())
+    {
+        let framework = if version(JUPITER_API).is_none() && version(JUNIT4).is_some() {
+            KOTLIN_TEST_JUNIT4
+        } else {
+            KOTLIN_TEST_JUPITER
+        };
+        missing.push((KOTLIN, framework, kotlin));
+    }
     if missing.is_empty() {
         return Ok(None);
     }
-    let mut config: Value = serde_json::from_str(config).map_err(|error| error.to_string())?;
-    config
-        .get_mut("artifacts")
-        .and_then(Value::as_array_mut)
-        .ok_or_else(|| "the maven resolver config has no artifacts".to_owned())?
-        .extend(missing);
+    listed.extend(
+        missing.into_iter().map(|(group, artifact, pinned)| {
+            json!({"group": group, "artifact": artifact, "version": pinned})
+        }),
+    );
     serde_json::to_string_pretty(&config)
         .map(Some)
         .map_err(|error| error.to_string())

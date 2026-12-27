@@ -1,0 +1,33 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_test")
+
+kotlin_test(
+    name = "new_test",
+    srcs = ["NewTest.kt"],
+    runner = "junit_platform",
+    test_class = "pkg.NewTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        "@maven//:org_jetbrains_kotlin_kotlin_test",
+        "@maven//:org_jetbrains_kotlin_kotlin_test_junit5",
+    ],
+)
+
+kotlin_test(
+    name = "old_test",
+    srcs = ["OldTest.kt"],
+    test_class = "pkg.OldTest",
+    deps = [
+        "@maven//:junit_junit",
+        "@maven//:org_jetbrains_kotlin_kotlin_test",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

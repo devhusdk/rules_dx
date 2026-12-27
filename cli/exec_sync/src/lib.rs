@@ -20,7 +20,7 @@ use dx_path::state;
 use dx_plan::args::Invocation;
 use dx_plan::plan::BuildPlan;
 use dx_plan::plan::{bep_path, plan_managed, plan_managed_with_roots};
-use dx_plan::resolve::expand_codegen_roots;
+use dx_plan::resolve::{expand_codegen_roots, repository_codegen_roots};
 use dx_process_core::launcher_argv0;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -190,20 +190,26 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
             &dx_exec_core::common::temp_path_not_utf8(dx_path::host::Os::host()),
         ));
     };
-    let expanded: Option<Vec<String>> = match scope {
-        dx_setup::SetupScope::Exact(ref label) => match expand_codegen_roots(
+    let mut expanded: Option<Vec<String>> = None;
+    let mut repository: Vec<String> = Vec::new();
+    let resolved = match scope {
+        dx_setup::SetupScope::Exact(ref label) => expand_codegen_roots(
             label,
             env.workspace,
             env.query_runner,
             &invocation.bazel_startup_options,
-        ) {
-            Ok(roots) => Some(roots),
-            Err(error) => {
-                return Err(resolve_failed(invocation.output, env.out, env.err, &error));
-            }
-        },
-        dx_setup::SetupScope::Repository => None,
+        )
+        .map(|roots| expanded = Some(roots)),
+        dx_setup::SetupScope::Repository => repository_codegen_roots(
+            env.workspace,
+            env.query_runner,
+            &invocation.bazel_startup_options,
+        )
+        .map(|roots| repository = roots),
     };
+    if let Err(error) = resolved {
+        return Err(resolve_failed(invocation.output, env.out, env.err, &error));
+    }
     let bazel_options = invocation.quiet_bazel_options();
     let plan = match expanded {
         Some(ref roots) => plan_managed_with_roots(
@@ -216,6 +222,7 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
         None => plan_managed(
             invocation.command,
             &scope,
+            &repository,
             &bazel_options,
             bep_text,
             &invocation.bazel_startup_options,

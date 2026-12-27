@@ -42,6 +42,30 @@ dx_tool_config(
 )
 ```
 
+When a tool's own config file is in the workspace root, dx does not read it and no flag in `.bazelrc` binds a config for that tool, every dx command that updates `.dx` prints a warning. It names the file and the flag to set:
+
+```text
+dx: warning: dx check does not read .hadolint.yaml for hadolint; wrap it in a dx_tool_config and set --@rules_dx//config:config_hadolint in .bazelrc
+```
+
+To use that file, add a `dx_tool_config` for it to `BUILD.bazel` in the root, then point the flag at it in `.bazelrc`:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+dx_tool_config(
+    name = "hadolint_config",
+    src = ".hadolint.yaml",
+    tool = "hadolint",
+)
+```
+
+```text
+build --@rules_dx//config:config_hadolint=//:hadolint_config
+```
+
+dx prints no warning when `.bazelrc` sets your own `--@rules_dx//config:workspace` policy, because dx cannot tell which configs that policy binds.
+
 A `dx_tool_config` does not check the file in its `src`. `dx generate` lists that file in a library, such as a `toml_library`. If you do not use `dx generate`, list it yourself.
 
 To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typecheck`.

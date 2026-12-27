@@ -1540,7 +1540,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				continue
 			}
 		}
-		if len(matches) == 0 && asset {
+		if len(matches) == 0 && asset && ref.Ext != ".json" {
 			placed = false
 			spec.MarkUsed(name)
 			continue

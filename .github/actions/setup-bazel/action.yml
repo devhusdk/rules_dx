@@ -60,14 +60,9 @@ runs:
       name: Prepare Windows paths and Bazel flags
       run: bash "$(cygpath -u "$ACTION_PATH")/windows.sh"
       shell: bash
-    - if: ${{ runner.os == 'Linux' }}
-      name: Allow unprivileged user namespaces
-      run: |
-        knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
-        if [ -e "$knob" ] && sudo -n test -w "$knob"; then
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-        fi
-      shell: bash
+    - uses: ./.github/actions/linux-runner
+      with:
+        free-disk: ${{ inputs.free-disk }}
     - env:
         ACTION_PATH: ${{ github.action_path }}
         FREE_DISK: ${{ inputs.free-disk }}
@@ -91,12 +86,6 @@ runs:
       if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
       name: Free preinstalled macOS content rules_dx does not use
       run: bash "$ACTION_PATH/free_macos.sh" start
-      shell: bash
-    - env:
-        ACTION_PATH: ${{ github.action_path }}
-      if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
-      name: Free preinstalled Linux content rules_dx does not use
-      run: bash "$ACTION_PATH/free_linux.sh"
       shell: bash
     - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
       with:

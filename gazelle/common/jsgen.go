@@ -24,6 +24,9 @@ type JSSource struct {
 	Libraries []string
 	Held      bool
 	Tie       error
+	Joined    bool
+	Cycle     []string
+	CycleRefs []ImportRef
 }
 
 type JSNaming struct {

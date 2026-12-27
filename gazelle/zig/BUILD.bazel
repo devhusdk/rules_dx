@@ -9,6 +9,7 @@ go_library(
     name = "zig",
     srcs = [
         "binary.go",
+        "buildscript.go",
         "doc.go",
         "lang.go",
         "naming.go",

@@ -26,7 +26,7 @@ TOOLS = [
         id = "fortitude",
         suppressions = markers([ignore(["! allow("], [".f", ".f03", ".f08", ".f90", ".f95"])]),
         adapters = {"lint": ["fortran"]},
-        config = config(suffixes = [".toml"], ships_config = True),
+        config = config(suffixes = [".toml"], ships_config = True, pyproject_table = "fortitude", unread = ["fortitude.toml", ".fortitude.toml"]),
         severity = severity(
             categories = {
                 "C": "error",

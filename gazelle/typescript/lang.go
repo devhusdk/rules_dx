@@ -335,6 +335,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			keepsLibrary[p.Src] = (p.Held || imported[p.Src]) && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
 		}
 	}
+	naming.JoinCycles(args, plans, func(p common.JSSource) bool {
+		return !p.Test && !IsDeclaration(p.Src) && keepsLibrary[p.Src] && !dropped[p.Src]
+	})
 	claim := func() []Claimant {
 		claimants := make([]Claimant, 0, len(plans)*2)
 		for _, p := range plans {
@@ -343,7 +346,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				library.Source, library.Sole = path.Join(args.Rel, p.Src), true
 				library.Yield = func() { dropped[p.Src] = true }
 			}
-			if (p.Test || IsDeclaration(p.Src) || keepsLibrary[p.Src] || yielded[p.Src]) && !dropped[p.Src] && !p.Held {
+			if (p.Test || IsDeclaration(p.Src) || keepsLibrary[p.Src] || yielded[p.Src]) && !dropped[p.Src] && !p.Held && !p.Joined {
 				claimants = append(claimants, library)
 			}
 			if runs[p.Src] {
@@ -418,14 +421,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			continue
 		}
 		libraries = append(libraries, p.Libraries...)
-		if p.Held {
+		if p.Held || p.Joined {
 			continue
 		}
 		r := rule.NewRule(libraryKind, p.Name)
 		if IsDeclaration(p.Src) {
 			r.SetAttr("declaration_srcs", []string{p.Src})
 		} else {
-			r.SetAttr("srcs", []string{p.Src})
+			r.SetAttr("srcs", p.LibrarySources())
 			common.CarryAttr(args.File, r, "declaration_srcs")
 		}
 		setTSConfig(args, r, tsconfig, modes)
@@ -433,7 +436,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			common.MarkProgramLibrary(r)
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapRefImportSet(withoutBuilt(args, r, p.Refs)))
+		result.Imports = append(result.Imports, common.WrapRefImportSet(withoutBuilt(args, r, p.LibraryRefs())))
 	}
 	packaged, err := common.IsPnpmPackage(args.Config, args.Rel)
 	if err != nil {

@@ -82,7 +82,7 @@ fn a_lock_covers_the_members_its_workspace_lists() {
             files: &[
                 (
                     "hs/cabal.project",
-                    "packages: .\n  ./lib/\n  pkgs/*/*.cabal\n",
+                    "packages: .\n  ./lib/\n  pkgs/*/*.cabal\n  https://hackage.haskell.org/package/a-1/a-1.tar.gz\n",
                 ),
                 ("hs/app.cabal", ""),
                 ("hs/lib/lib.cabal", ""),

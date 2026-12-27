@@ -28,6 +28,7 @@ dx_conformance_suite(
     identical = {
         "compiles": [
             "CppCompile",
+            "DxDocsSchemaExtract",
             "FlatcConform",
             "FlatcCpp",
             "FlatcJava",
@@ -49,6 +50,7 @@ dx_conformance_suite(
             "//flatbuffers/tests:cc_roundtrip_test",
             "//flatbuffers/tests:conform_added_field_test_conform",
             "//flatbuffers/tests:rust_roundtrip_test",
+            "//tools/docs/schema/fixture:shop_flatbuffers.docs",
         ],
     },
     lang = "flatbuffers",

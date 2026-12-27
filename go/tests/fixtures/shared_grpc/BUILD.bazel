@@ -1,6 +1,6 @@
-load("//go:proto.bzl", "go_proto_library")
 load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_test")
+load("//go:proto.bzl", "go_proto_library")
 
 package(default_testonly = True)
 

@@ -80,6 +80,7 @@ load("//tools/docs/python:aspect.bzl", _real_python_docs_aspect = "real_python_d
 load("//tools/docs/ruby:aspect.bzl", _real_ruby_docs_aspect = "real_ruby_docs_aspect")
 load("//tools/docs/rust:aspect.bzl", _real_rust_docs_aspect = "real_rust_docs_aspect")
 load("//tools/docs/scala:aspect.bzl", _real_scala_docs_aspect = "real_scala_docs_aspect")
+load("//tools/docs/schema:aspect.bzl", _real_api_spec_docs_aspect = "real_api_spec_docs_aspect", _real_capnproto_docs_aspect = "real_capnproto_docs_aspect", _real_flatbuffers_docs_aspect = "real_flatbuffers_docs_aspect", _real_thrift_docs_aspect = "real_thrift_docs_aspect")
 load("//tools/docs/swift:aspect.bzl", _real_swift_docs_aspect = "real_swift_docs_aspect")
 load("//tools/docs/typescript:aspect.bzl", _real_typescript_docs_aspect = "real_typescript_docs_aspect")
 load("//tools/docs/zig:aspect.bzl", _real_zig_docs_aspect = "real_zig_docs_aspect")
@@ -136,6 +137,14 @@ real_ruby_docs_aspect = _real_ruby_docs_aspect
 real_rust_docs_aspect = _real_rust_docs_aspect
 
 real_scala_docs_aspect = _real_scala_docs_aspect
+
+real_api_spec_docs_aspect = _real_api_spec_docs_aspect
+
+real_capnproto_docs_aspect = _real_capnproto_docs_aspect
+
+real_flatbuffers_docs_aspect = _real_flatbuffers_docs_aspect
+
+real_thrift_docs_aspect = _real_thrift_docs_aspect
 
 real_swift_docs_aspect = _real_swift_docs_aspect
 
@@ -521,12 +530,15 @@ real_unavailable_tools = _real_unavailable_tools
 
 real_docs_aspects = [
     real_docs_aspect,
+    real_api_spec_docs_aspect,
     real_avro_docs_aspect,
+    real_capnproto_docs_aspect,
     real_cc_docs_aspect,
     real_components_docs_aspect,
     real_d_docs_aspect,
     real_dart_docs_aspect,
     real_dotnet_docs_aspect,
+    real_flatbuffers_docs_aspect,
     real_fortran_docs_aspect,
     real_go_docs_aspect,
     real_haskell_docs_aspect,
@@ -546,6 +558,7 @@ real_docs_aspects = [
     real_ruby_docs_aspect,
     real_rust_docs_aspect,
     real_swift_docs_aspect,
+    real_thrift_docs_aspect,
     real_typescript_docs_aspect,
     real_zig_docs_aspect,
 ]

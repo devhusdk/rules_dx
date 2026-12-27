@@ -84,6 +84,7 @@ _DOCS_SUBCOMMANDS = {
     "python_extract": "@rules_dx//tools/docs/python/extract:python_extract",
     "ruby_extract": "@rules_dx//tools/docs/ruby/extract:ruby_extract",
     "rust_extract": "@rules_dx//tools/docs/rust/extract:rust_extract",
+    "schema_extract": "@rules_dx//tools/docs/schema/extract:schema_extract",
     "site_aggregate": "@rules_dx//tools/docs/site/aggregate:site_aggregate",
     "site_build": "@rules_dx//tools/docs/site/build:site_build",
     "site_check": "@rules_dx//tools/docs/site/check:site_check",

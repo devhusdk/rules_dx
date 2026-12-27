@@ -3804,6 +3804,7 @@ dependencies = [
 name = "maven_import"
 version = "0.0.0"
 dependencies = [
+ "mvn_version",
  "serde",
  "serde_json",
 ]

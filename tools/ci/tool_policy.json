@@ -273,6 +273,8 @@
 		"java/pins.json": [
 			"archives/dx_error_prone",
 			"archives/dx_error_prone_dataflow",
+			"archives/dx_gradle",
+			"archives/dx_gradle_wrapper",
 			"archives/dx_java17_classes_linux_arm64",
 			"archives/dx_java17_classes_linux_x86_64",
 			"archives/dx_java17_classes_macos_arm64",

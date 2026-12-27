@@ -352,3 +352,47 @@ fn lint_fixes_stay_only_when_the_build_still_passes() {
         }
     }
 }
+
+#[test]
+fn only_the_lint_fixes_a_compile_error_names_go_back_when_the_rest_builds() {
+    for (codes, others, named, kept) in [
+        (vec![0i32, 1i32, 0i32], "y = 1\n", "src/a.py", 1usize),
+        (vec![0i32, 1i32, 1i32], "x = 1\n", "every file", 0),
+    ] {
+        let mut harness = two_fixed_files("lint-build-named");
+        harness.launch_codes = codes;
+        let stderr = stderr_file(
+            &harness,
+            "e",
+            "error[E0425]: cannot find type\n --> src/a.py:1:1\n",
+        );
+        let mut bep = encode_bep(&failed_action("//test:one", "c1", "Clippy", "out", &stderr))
+            .expect("failed action");
+        let mut runner = harness.runner();
+        bep.append(&mut runner.bep);
+        runner.bep = bep;
+        let inv = invocation(&["lint", "--apply", "--output=json"]);
+        let (code, out, err) = harness.execute_with(&inv, &runner);
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert_eq!(harness.build_argv.borrow().len(), 3, "{out}{err}");
+        for (path, text) in [("src/a.py", "x = 1\n"), ("src/b.py", others)] {
+            let written = fs::read_to_string(harness.workspace.join(path)).expect("source");
+            assert_eq!(written, text, "{path} {out}");
+        }
+        let events = json_events(&out);
+        let applied = events_of_kind(&events, "change")
+            .iter()
+            .filter(|change| change["effect"] == "applied")
+            .count();
+        assert_eq!(applied, kept, "{out}");
+        let errors = events_of_kind(&events, "error");
+        assert_eq!(errors.len(), 1, "{out}");
+        assert_eq!(errors[0]["code"], serde_json::json!("verification_failed"));
+        assert!(
+            errors[0]["message"]
+                .as_str()
+                .is_some_and(|text| text.contains(named)),
+            "{out}"
+        );
+    }
+}

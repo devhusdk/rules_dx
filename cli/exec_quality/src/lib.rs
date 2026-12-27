@@ -97,6 +97,7 @@ impl BepRead {
 }
 
 struct BuildFailure {
+    broken_files: BTreeSet<String>,
     build_stage: bool,
     code: i32,
     compile_only: bool,
@@ -868,12 +869,17 @@ fn run_quality_request(
     );
     if outcome.wrote() {
         env.tree.forget();
-        if request.command == Command::Lint && !still_builds(request, &mut env, &round) {
-            outcome.put_back(fs, env.workspace, &collected.changes);
-            env.tree.forget();
-            if let Err(exit) = report_put_back(request, &mut env, &outcome) {
-                return exit;
-            }
+        if request.command == Command::Lint
+            && drop_breaking_fixes(
+                request,
+                &mut env,
+                &round,
+                (fs, &collected.changes),
+                &mut outcome,
+            )
+            && let Err(exit) = report_put_back(request, &mut env, &outcome)
+        {
+            return exit;
         }
     }
     let settled = settle_changes(request, &env, outcome, &mut collected, effects);
@@ -979,7 +985,40 @@ fn run_rounds(
     Ok((collected, run))
 }
 
-fn still_builds(request: &QualityRequest, env: &mut Env<'_>, round: &Round<'_>) -> bool {
+fn drop_breaking_fixes(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    round: &Round<'_>,
+    (fs, changes): (&WriteAtomic, &[FileChange]),
+    outcome: &mut ApplyOutcome,
+) -> bool {
+    let mut dropped = false;
+    while outcome.wrote() {
+        let Err(broken) = still_builds(request, env, round) else {
+            break;
+        };
+        dropped = true;
+        let named = outcome.put_back(
+            fs,
+            env.workspace,
+            changes
+                .iter()
+                .filter(|change| broken.contains(&change.path)),
+        );
+        env.tree.forget();
+        if !named {
+            let _all = outcome.put_back(fs, env.workspace, changes);
+            break;
+        }
+    }
+    dropped
+}
+
+fn still_builds(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    round: &Round<'_>,
+) -> Result<(), BTreeSet<String>> {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut quiet = Env {
         actions: env.actions,
@@ -1004,12 +1043,11 @@ fn still_builds(request: &QualityRequest, env: &mut Env<'_>, round: &Round<'_>) 
     let builds = if request.hosts.is_empty() {
         host_builds(&offline, &mut quiet, round, None)
     } else {
-        request
-            .hosts
-            .iter()
-            .all(|host| host_builds(&hosted(&offline, host), &mut quiet, round, Some(host)))
+        request.hosts.iter().try_for_each(|host| {
+            host_builds(&hosted(&offline, host), &mut quiet, round, Some(host))
+        })
     };
-    if !builds {
+    if builds.is_err() {
         let _shown = env
             .out
             .write_all(&out)
@@ -1023,7 +1061,7 @@ fn host_builds(
     env: &mut Env<'_>,
     round: &Round<'_>,
     host: Option<&str>,
-) -> bool {
+) -> Result<(), BTreeSet<String>> {
     let kind = &mut PhaseKind::Selection;
     let ran = plan_quality_build(
         request,
@@ -1042,7 +1080,15 @@ fn host_builds(
         )
     });
     remove_scratch(round.bep);
-    ran.is_ok_and(|(run, _, _)| run.code() == 0i32)
+    match ran {
+        Ok((run, _, _)) if run.code() == 0i32 => Ok(()),
+        Ok((run, _, _)) => Err(run
+            .failures
+            .into_iter()
+            .flat_map(|failure| failure.broken_files)
+            .collect()),
+        Err(_) => Err(BTreeSet::new()),
+    }
 }
 
 fn report_put_back(
@@ -1050,14 +1096,28 @@ fn report_put_back(
     env: &mut Env<'_>,
     outcome: &ApplyOutcome,
 ) -> Result<(), i32> {
-    const NEXT: &str =
+    let one_by_one =
         "run `dx lint --apply <file>` for one file at a time to keep the fixes that build";
-    let message = if outcome.kept.is_empty() {
-        "dx could not build with these lint fixes, so it put every file back".to_owned()
+    let (message, next) = if !outcome.kept.is_empty() {
+        (
+            format!(
+                "dx could not build with these lint fixes, and it could not put back {}",
+                outcome.kept.join(" ")
+            ),
+            one_by_one,
+        )
+    } else if outcome.wrote() {
+        (
+            format!(
+                "dx could not build with the lint fixes of these files, so it put them back: {}",
+                outcome.broke_build().join(" ")
+            ),
+            "fix the findings in these files by hand",
+        )
     } else {
-        format!(
-            "dx could not build with these lint fixes, and it could not put back {}",
-            outcome.kept.join(" ")
+        (
+            "dx could not build with these lint fixes, so it put every file back".to_owned(),
+            one_by_one,
         )
     };
     let code = ErrorCode::VerificationFailed;
@@ -1068,7 +1128,7 @@ fn report_put_back(
         );
     }
     dx_output::write_stderr(env.err, format_args!("dx: {}: {message}\n", code.name()));
-    dx_output::write_next_step(env.err, NEXT);
+    dx_output::write_next_step(env.err, next);
     Ok(())
 }
 
@@ -1192,6 +1252,7 @@ fn run_quality_build(
             &mut printed.borrow_mut(),
         ) {
             Ok(reported) => vec![BuildFailure {
+                broken_files: reported.broken_files,
                 build_stage: reported.build_stage,
                 code: bazel_code,
                 compile_only: reported.compile_only,
@@ -1329,6 +1390,7 @@ fn shared_build_run(
             ),
         }?;
         vec![BuildFailure {
+            broken_files: BTreeSet::new(),
             build_stage: reported.build_stage,
             code: read.code,
             compile_only: reported.compile_only,

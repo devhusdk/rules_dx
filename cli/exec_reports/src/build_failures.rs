@@ -96,8 +96,9 @@ impl fmt::Display for Described<'_> {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReportedFailures {
+    pub broken_files: BTreeSet<String>,
     pub build_stage: bool,
     pub compile_only: bool,
     pub count: usize,
@@ -449,6 +450,12 @@ pub fn report_collected(
     }
     let compiling = |event: &BuildFailureEvent| event.stage == FailureStage::Compilation.name();
     Ok(ReportedFailures {
+        broken_files: deduped
+            .iter()
+            .flat_map(|event| &event.diagnostics)
+            .filter(|diagnostic| diagnostic.severity == "error")
+            .filter_map(|diagnostic| diagnostic.path.clone())
+            .collect(),
         count: deduped.len(),
         build_stage: deduped.iter().any(|event| {
             event.stage != FailureStage::Analysis.name() && event.category != NOT_BUILT

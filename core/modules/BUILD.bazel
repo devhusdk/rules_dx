@@ -11,6 +11,7 @@ load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":lang_data_tests.bzl", "lang_data_tests")
+load(":toolchain_files.bzl", "TOOLCHAIN_FILES")
 load(":versions_rs.bzl", "versions_rs")
 load(":versions_tests.bzl", "versions_contract_tests")
 
@@ -259,6 +260,7 @@ run_binary(
         "generated/platforms.bzl",
         "generated/platforms.rs",
         "generated/quality_members.bzl",
+        "generated/toolchain_files.bzl",
         "generated/typos_config.toml",
     ] + ["generated/toolchains_{}.BUILD.bazel".format(name) for name in TOOLCHAINS],
     args = [
@@ -274,6 +276,7 @@ run_binary(
         "platforms.bzl=$(execpath generated/platforms.bzl)",
         "platforms.rs=$(execpath generated/platforms.rs)",
         "platforms_json=$(execpath //platforms:platforms.json)",
+        "toolchain_files.bzl=$(execpath generated/toolchain_files.bzl)",
         "typos_config.toml=$(execpath generated/typos_config.toml)",
         "typos_config_src=$(execpath //core/quality/configs/typos:config.toml)",
     ] + ["toolchains/{0}=$(execpath generated/toolchains_{0}.BUILD.bazel)".format(name) for name in TOOLCHAINS],
@@ -421,6 +424,7 @@ write_source_files(
         "quality_members.bzl": "generated/quality_members.bzl",
         "platform_keys.bzl": "generated/platform_keys.bzl",
         "platforms.bzl": "generated/platforms.bzl",
+        "toolchain_files.bzl": "generated/toolchain_files.bzl",
     },
     visibility = ["//visibility:private"],
 )
@@ -503,14 +507,9 @@ rust_test(
     ],
 )
 
-filegroup(
-    name = "toolchain_build_files",
-    srcs = ["//toolchains/{}:BUILD.bazel".format(name) for name in TOOLCHAINS],
-)
-
 starlark_library(
     name = "toolchain_files",
-    srcs = [":toolchain_build_files"],
+    srcs = TOOLCHAIN_FILES,
 )
 
 write_source_files(
@@ -550,6 +549,7 @@ starlark_library(
         "platform_keys.bzl",
         "platforms.bzl",
         "quality_members.bzl",
+        "toolchain_files.bzl",
         "versions.bzl",
         "versions_rs.bzl",
         "versions_tests.bzl",

@@ -2,7 +2,6 @@
 
 visibility("public")
 
-RULES_RUST_VERSION = "0.76.0"
 RULES_RS_VERSION = "0.2.7"
 RUST_VERSION = "1.99.1"
 RUSTFMT_VERSION = "1.99.1"

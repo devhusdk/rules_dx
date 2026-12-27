@@ -42,7 +42,7 @@ _TOOLCHAINS = {
     "lua": ["@@//lua/private/runtime:launcher"],
     "ocaml": ["@@+ocaml+dx_ocaml_toolchains__"],
     "prost": ["@@rules_rs++crate+rrprd__"],
-    "rust": ["@@rules_rs++toolchains+dx_rust_toolchains//"],
+    "rust": ["@@+rust+default_rust_toolchains//"],
     "scala": ["@@+scala_deps+io_bazel_rules_scala_scala_"],
     "zig": ["@@+zig_sdk+zig_"],
 }

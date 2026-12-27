@@ -1,29 +1,36 @@
-Upstream: none (rules_dx only: rules_dx registers the Rust toolchains through //toolchains/rust and declares their types and settings, so that registering them fetches neither rules_rs nor rules_rust)
-Why: rules_rs registers no toolchain, and the Rust toolchain types, the channel flag and its settings in `//rs/toolchains/types` and `//rs:bindgen_toolchain_type` are aliases to `//rust/private/toolchain/types` of rules_dx, which registers the toolchains through `//toolchains/rust`, so a build without Rust targets does not fetch rules_rs, rules_rust, prost, wasm-bindgen, bindgen or the Rust toolchain hubs for toolchain resolution. The `rust_toolchain` targets have no fallback target triple, so a target rules_rs has no triple for fails instead of building for another one. Stays rules_dx only: toolchain types alias to types that rules_dx registers the toolchains for
+Upstream: none (rules_dx only: rules_dx declares the Rust toolchains, their types and settings in its own extension and registers them through //toolchains/rust, so that registering them fetches neither rules_rs nor rules_rust)
+Why: rules_rs registers no toolchain, and the Rust toolchain types, the channel flag and its settings in `//rs/toolchains/types` and `//rs:bindgen_toolchain_type` are aliases to `//rust/private/toolchain/types` of rules_dx, which registers the toolchains through `//toolchains/rust`, so a build without Rust targets does not fetch rules_rs, rules_rust, prost, wasm-bindgen, bindgen or the Rust toolchain hubs for toolchain resolution. The toolchain repositories belong to the `rust` extension of rules_dx, which runs `toolchains_impl` with the tags of the root module, so rules_rs uses its own `toolchains` extension only in its own development and asks `host_cargo.bzl` and `components.bzl` in `//rust/private/toolchain` of rules_dx for the host Cargo and the toolchain components. The `rust_toolchain` targets have no fallback target triple, so a target rules_rs has no triple for fails instead of building for another one. Stays rules_dx only: toolchain types alias to types that rules_dx registers the toolchains for
 
-diff --git a/MODULE.bazel b/MODULE.bazel
-index 6638190..17c7d12 100644
+diff -ruN a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -171,13 +171,6 @@ bazel_dep(name = "gazelle", version = "0.47.0", dev_dependency = True)
- bazel_dep(name = "bazel_skylib_gazelle_plugin", version = "1.8.2", dev_dependency = True)
+@@ -25,7 +25,7 @@
+ 
+ #########################################################
+ 
+-toolchains = use_extension("//rs/toolchains:module_extension.bzl", "toolchains")
++toolchains = use_extension("//rs/toolchains:module_extension.bzl", "toolchains", dev_dependency = True)
+ use_repo(
+     toolchains,
+     "default_rust_toolchains",
+@@ -174,13 +174,6 @@
  bazel_dep(name = "buildifier_prebuilt", version = "6.1.2", dev_dependency = True)
  
--register_toolchains(
+ register_toolchains(
 -    "@default_rust_toolchains//...",
 -    "@rules_rust//extensions/prost:default_prost_toolchain",
 -    "@rules_rust//extensions/wasm_bindgen:default_wasm_bindgen_toolchain",
 -    "@rules_rust_bindgen//:all",
 -)
 -
- register_toolchains(
+-register_toolchains(
      "@rules_rust//extensions/pyo3/toolchains:rust_toolchain",
      "@rules_rust//extensions/pyo3/toolchains:toolchain",
-diff --git a/rs/BUILD.bazel b/rs/BUILD.bazel
-index 79fbb1e..bf719ae 100644
+     dev_dependency = True,
+diff -ruN a/rs/BUILD.bazel b/rs/BUILD.bazel
 --- a/rs/BUILD.bazel
 +++ b/rs/BUILD.bazel
-@@ -45,8 +45,9 @@ bzl_library(
+@@ -45,8 +45,9 @@
      ],
  )
  
@@ -34,11 +41,81 @@ index 79fbb1e..bf719ae 100644
      visibility = ["//visibility:public"],
  )
  
-diff --git a/rs/toolchains/declare_bindgen_toolchains.bzl b/rs/toolchains/declare_bindgen_toolchains.bzl
-index 83ade9d..72da5ef 100644
+@@ -80,7 +81,6 @@
+         "//rs/private:visibility",
+         "@bazel_features//:features",
+         "@bazel_skylib//lib:paths",
+-        "@host_cargo//:defs.bzl",
+     ],
+ )
+ 
+diff -ruN a/rs/extensions.bzl b/rs/extensions.bzl
+--- a/rs/extensions.bzl
++++ b/rs/extensions.bzl
+@@ -1,6 +1,6 @@
+ load("@bazel_features//:features.bzl", "bazel_features")
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+-load("@host_cargo//:defs.bzl", "RS_HOST_CARGO_LABEL")
++load("@@//rust/private/toolchain:host_cargo.bzl", "host_cargo_label")
+ load("@toml2json//toml:defs.bzl", "toml")
+ load("//rs/private:annotations.bzl", "annotation_for", "build_annotation_map", "well_known_annotation_snippet_paths")
+ load("//rs/private:cargo_credentials.bzl", "load_cargo_credentials")
+@@ -879,7 +879,7 @@
+         fail("%s must be \"true\" or \"false\", got \"%s\"" % (_ALLOW_GIT_ENV, allow_git_override))
+ 
+     # TODO(zbarsky): Kick off `cargo` fetch early to mitigate https://github.com/bazelbuild/bazel/issues/26995
+-    cargo_path = mctx.path(RS_HOST_CARGO_LABEL)
++    cargo_path = mctx.path(host_cargo_label(mctx.os.name))
+ 
+     existing_facts = getattr(mctx, "facts", {}) or {}
+     downloader_state = new_downloader_state()
+diff -ruN a/rs/private/host_cargo_repository.bzl b/rs/private/host_cargo_repository.bzl
+--- a/rs/private/host_cargo_repository.bzl
++++ b/rs/private/host_cargo_repository.bzl
+@@ -1,8 +1,9 @@
+-"""Expose the selected host Cargo label."""
++"""Expose the selected host Cargo."""
+ 
+ def _host_cargo_repository_impl(rctx):
+-    rctx.file("defs.bzl", 'RS_HOST_CARGO_LABEL = Label("%s")' % rctx.attr.cargo)
+-    rctx.file("BUILD.bazel", 'exports_files(["defs.bzl"])')
++    name = "cargo.exe" if rctx.os.name.startswith("windows") else "cargo"
++    rctx.symlink(rctx.attr.cargo, name)
++    rctx.file("BUILD.bazel", "exports_files([%r])" % name)
+ 
+     return rctx.repo_metadata(reproducible = True)
+ 
+diff -ruN a/rs/toolchains/BUILD.bazel b/rs/toolchains/BUILD.bazel
+--- a/rs/toolchains/BUILD.bazel
++++ b/rs/toolchains/BUILD.bazel
+@@ -50,7 +50,6 @@
+         "@rules_rust//cargo:bzl_lib",
+         "@rules_rust//rust:bzl_lib",
+         "@rules_rust//rust/platform:bzl_lib",
+-        "@rust_toolchain_labels//:defs.bzl",
+     ],
+ )
+ 
+@@ -63,7 +62,6 @@
+         "//rs/private:rust_repository_utils",
+         "@rules_rust//rust:bzl_lib",
+         "@rules_rust//rust/platform:bzl_lib",
+-        "@rust_toolchain_labels//:defs.bzl",
+     ],
+ )
+ 
+@@ -75,7 +73,6 @@
+         "//rs/platforms:triples",
+         "@rules_rust//rust:bzl_lib",
+         "@rules_rust//rust/platform:bzl_lib",
+-        "@rust_toolchain_labels//:defs.bzl",
+     ],
+ )
+ 
+diff -ruN a/rs/toolchains/declare_bindgen_toolchains.bzl b/rs/toolchains/declare_bindgen_toolchains.bzl
 --- a/rs/toolchains/declare_bindgen_toolchains.bzl
 +++ b/rs/toolchains/declare_bindgen_toolchains.bzl
-@@ -63,6 +63,7 @@ def declare_bindgen_toolchains():
+@@ -63,6 +63,7 @@
          _bindgen_toolchain(
              name = prebuilt.name + "_impl",
              bindgen = "@rules_rust_bindgen_{}//:{}".format(prebuilt.name, bindgen_binary_name(prebuilt.os)),
@@ -46,11 +123,30 @@ index 83ade9d..72da5ef 100644
          )
  
          native.toolchain(
-diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
-index 06c2403..ea03268 100644
+diff -ruN a/rs/toolchains/declare_rust_analyzer_toolchains.bzl b/rs/toolchains/declare_rust_analyzer_toolchains.bzl
+--- a/rs/toolchains/declare_rust_analyzer_toolchains.bzl
++++ b/rs/toolchains/declare_rust_analyzer_toolchains.bzl
+@@ -1,6 +1,6 @@
+ load("@rules_rust//rust:rust_analyzer_toolchain.bzl", "rust_analyzer_toolchain")
+ load("@rules_rust//rust/platform:triple.bzl", _parse_triple = "triple")
+-load("@rust_toolchain_labels//:defs.bzl", "rust_toolchain_component_label")
++load("@@//rust/private/toolchain:components.bzl", "rust_toolchain_component_label")
+ load("//rs/platforms:triples.bzl", "SUPPORTED_EXEC_TRIPLES")
+ load("//rs/private:rust_repository_utils.bzl", "includes_rust_analyzer_proc_macro_srv")
+ load("//rs/toolchains:toolchain_utils.bzl", "rust_channel", "sanitize_version")
+diff -ruN a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
-@@ -106,10 +106,7 @@ def declare_rustc_toolchains(
+@@ -4,7 +4,7 @@
+ load("@rules_rust//rust:clippy_toolchain.bzl", "clippy_toolchain")
+ load("@rules_rust//rust:rust_toolchain.bzl", "rust_toolchain")
+ load("@rules_rust//rust/platform:triple.bzl", _parse_triple = "triple")
+-load("@rust_toolchain_labels//:defs.bzl", "rust_toolchain_component_label")
++load("@@//rust/private/toolchain:components.bzl", "rust_toolchain_component_label")
+ load("//rs/platforms:triples.bzl", "ALL_TARGET_TRIPLES", "SUPPORTED_EXEC_TRIPLES", "SUPPORTED_TIER_3_TRIPLES")
+ load("//rs/private:bpf_linker_repository.bzl", "bpf_linker_binary_name", "bpf_linker_repository_name")
+ load("//rs/toolchains:toolchain_utils.bzl", "rust_channel", "sanitize_triple", "sanitize_version")
+@@ -107,10 +107,7 @@
          }),
      )
  
@@ -61,10 +157,40 @@ index 06c2403..ea03268 100644
  
      native.alias(
          name = rust_std_label,
-diff --git a/rs/toolchains/types/BUILD.bazel b/rs/toolchains/types/BUILD.bazel
-new file mode 100644
-index 0000000..c3ba91c
---- /dev/null
+diff -ruN a/rs/toolchains/declare_rustfmt_toolchains.bzl b/rs/toolchains/declare_rustfmt_toolchains.bzl
+--- a/rs/toolchains/declare_rustfmt_toolchains.bzl
++++ b/rs/toolchains/declare_rustfmt_toolchains.bzl
+@@ -1,6 +1,6 @@
+ load("@rules_rust//rust:rustfmt_toolchain.bzl", "rustfmt_toolchain")
+ load("@rules_rust//rust/platform:triple.bzl", _parse_triple = "triple")
+-load("@rust_toolchain_labels//:defs.bzl", "rust_toolchain_component_label")
++load("@@//rust/private/toolchain:components.bzl", "rust_toolchain_component_label")
+ load("//rs/platforms:triples.bzl", "SUPPORTED_EXEC_TRIPLES")
+ load("//rs/toolchains:toolchain_utils.bzl", "rust_channel", "sanitize_version")
+ 
+diff -ruN a/rs/toolchains/module_extension.bzl b/rs/toolchains/module_extension.bzl
+--- a/rs/toolchains/module_extension.bzl
++++ b/rs/toolchains/module_extension.bzl
+@@ -157,7 +157,7 @@
+     implementation = _empty_toolchains_repository_impl,
+ )
+ 
+-def _toolchains_impl(mctx):
++def toolchains_impl(mctx):
+     refresh_rust_redist = bool(mctx.getenv("RULES_RS_RUST_REDIST_REFRESH"))
+ 
+     root_module_name = None
+@@ -504,7 +504,7 @@
+     return mctx.extension_metadata(**kwargs)
+ 
+ toolchains = module_extension(
+-    implementation = _toolchains_impl,
++    implementation = toolchains_impl,
+     tag_classes = {
+         "experimental_miri": _EXPERIMENTAL_MIRI_TAG,
+         "host_cargo": _HOST_CARGO_TAG,
+diff -ruN a/rs/toolchains/types/BUILD.bazel b/rs/toolchains/types/BUILD.bazel
+--- a/rs/toolchains/types/BUILD.bazel
 +++ b/rs/toolchains/types/BUILD.bazel
 @@ -0,0 +1,24 @@
 +package(default_visibility = ["//visibility:public"])

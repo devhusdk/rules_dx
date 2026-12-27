@@ -7,6 +7,13 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 string_flag(
+    name = "toolchain",
+    build_setting_default = "",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+string_flag(
     name = "test_browser",
     build_setting_default = "firefox",
     values = [
@@ -83,6 +90,10 @@ starlark_library(
         "bindings.bzl",
         "browser_pins.bzl",
         "browsers.bzl",
+        "components.bzl",
+        "extension.bzl",
+        "host_cargo.bzl",
+        "hub.bzl",
         "installer_files.bzl",
     ],
 )

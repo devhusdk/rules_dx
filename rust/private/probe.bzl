@@ -35,15 +35,8 @@ def _render_direct_sources(info):
     return ";".join(parts)
 
 def _pinned(file):
-    """Returns whether file comes from a repo that the rules_rs toolchains extension created."""
-    parts = file.owner.repo_name.split("+")
-    if len(parts) == 4 and parts[1] == "":
-        module, extension = parts[0], parts[2]
-    elif len(parts) == 3:
-        module, extension = parts[0], parts[1]
-    else:
-        return False
-    return module == "rules_rs" and extension == "toolchains"
+    """Returns whether file comes from a repo that the rules_dx rust extension created."""
+    return file.owner.repo_name.startswith(Label("//rust:defs.bzl").repo_name + "+rust+")
 
 def _tool(ctx, name):
     return getattr(ctx.toolchains[_TOOLS[name]], name, None)

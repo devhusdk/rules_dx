@@ -75,10 +75,9 @@
 			"windows_arm64",
 			"windows_x86_64"
 		],
-		"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain",
+		"target": "@rust_toolchains//:{release}_rust",
 		"target_settings": [
-			"@rules_dx//config:toolchains_on",
-			"@rules_dx//rust/private/toolchain/types:channel_stable"
+			"@rules_dx//config:toolchains_on"
 		],
 		"extra": [
 			{
@@ -90,7 +89,7 @@
 			{
 				"name": "no_std",
 				"type": "@rules_dx//rust/private/toolchain/types:rust",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_{linker}",
+				"target": "@rust_toolchains//:{release}_rust_{linker}",
 				"variants": {
 					"linker": {
 						"bpf": {
@@ -109,12 +108,12 @@
 			{
 				"name": "bootstrap",
 				"type": "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_bootstrap"
+				"target": "@rust_toolchains//:{release}_rust_bootstrap"
 			},
 			{
 				"name": "bootstrap_no_std",
 				"type": "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_{linker}_bootstrap",
+				"target": "@rust_toolchains//:{release}_rust_{linker}_bootstrap",
 				"variants": {
 					"linker": {
 						"uefi": {
@@ -128,17 +127,17 @@
 			{
 				"name": "cargo",
 				"type": "@rules_dx//rust/private/toolchain/types:cargo",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_cargo_toolchain"
+				"target": "@rust_toolchains//:{release}_cargo"
 			},
 			{
 				"name": "clippy",
 				"type": "@rules_dx//rust/private/toolchain/types:clippy",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_clippy_toolchain"
+				"target": "@rust_toolchains//:{release}_clippy"
 			},
 			{
 				"name": "clippy_no_std",
 				"type": "@rules_dx//rust/private/toolchain/types:clippy",
-				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_clippy_toolchain_{linker}",
+				"target": "@rust_toolchains//:{release}_clippy_{linker}",
 				"variants": {
 					"linker": {
 						"bpf": {
@@ -157,12 +156,12 @@
 			{
 				"name": "rustfmt",
 				"type": "@rules_dx//rust/private/toolchain/types:rustfmt",
-				"target": "@dx_rust_toolchains//rustfmt:{release}_1_99_1_rustfmt_toolchain"
+				"target": "@rust_toolchains//:{release}_rustfmt"
 			},
 			{
 				"name": "rust_analyzer",
 				"type": "@rules_dx//rust/private/toolchain/types:rust_analyzer",
-				"target": "@dx_rust_toolchains//rust-analyzer:{release}_1_99_1_rust_analyzer_toolchain"
+				"target": "@rust_toolchains//:{release}_rust_analyzer"
 			},
 			{
 				"name": "prost",

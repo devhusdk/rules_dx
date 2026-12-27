@@ -487,6 +487,7 @@ test_suite(
         "//rust/tests/fixtures/cxx_identity:bridge_test",
         "//rust/tests/fixtures/cxx_identity:cxx_identity_test",
         "//rust/tests/fixtures/path_dep/app:app_test",
+        "//rust/tests/fixtures/toolchain_selection:undeclared_toolchain_test",
         "//rust/tests/fixtures/wasi_guest:compile_failures_test",
         "//rust/tests/fixtures/wasi_guest:wasi_guest_analysis_test",
         "//rust/tests/fixtures/wasi_guest:wasi_guest_test",

@@ -198,7 +198,11 @@ fn build_images(inputs: &ImagesInputs<'_>, configs: &[String]) -> Result<(), DxE
 
 const UNSCORED: &str = "UNKNOWN";
 
-fn run_trivy(inputs: &ImagesInputs<'_>, argv: &[String]) -> Result<ChildStatus, DxError> {
+fn run_trivy(
+    inputs: &ImagesInputs<'_>,
+    argv: &[String],
+    folder: &Path,
+) -> Result<ChildStatus, DxError> {
     let host = common::windows_env();
     let network = common::network_env();
     let env: Vec<(&str, &str)> = network
@@ -208,7 +212,7 @@ fn run_trivy(inputs: &ImagesInputs<'_>, argv: &[String]) -> Result<ChildStatus, 
         .collect();
     inputs
         .runner
-        .run_hermetic(argv, inputs.workspace, &env)
+        .run_hermetic(argv, folder, &env)
         .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))
 }
 
@@ -232,7 +236,7 @@ impl<'trivy> Scanner<'trivy> {
                     .iter()
                     .map(|arg| arg.to_string_lossy().into_owned()),
             );
-            let status = run_trivy(inputs, &argv)?;
+            let status = run_trivy(inputs, &argv, inputs.workspace)?;
             if status.code == Some(0i32) {
                 Ok(())
             } else {
@@ -278,13 +282,13 @@ impl<'trivy> Scanner<'trivy> {
             config.replace(['/', ':', '@'], "_")
         );
         let report = inputs.temp_dir.join(format!("{name}.json"));
-        let layout = inputs.temp_dir.join(name);
+        let layout = inputs.temp_dir.join(&name);
         if !built.is_dir() {
-            return self.scan_input(inputs, &built, &report);
+            return self.scan_input(inputs, inputs.workspace, &built, &report);
         }
         let findings = dx_tool_sys::tree::copy(&built, &layout)
             .map_err(|error| DxError::from_io(format!("image layout: {error}"), &error))
-            .and_then(|()| self.scan_input(inputs, &layout, &report));
+            .and_then(|()| self.scan_input(inputs, inputs.temp_dir, Path::new(&name), &report));
         dx_atomic_fs::discard_dir(&layout);
         findings
     }
@@ -292,6 +296,7 @@ impl<'trivy> Scanner<'trivy> {
     fn scan_input(
         &self,
         inputs: &ImagesInputs<'_>,
+        folder: &Path,
         image: &Path,
         report: &Path,
     ) -> Result<Vec<ImageFinding>, DxError> {
@@ -301,7 +306,7 @@ impl<'trivy> Scanner<'trivy> {
                 .iter()
                 .map(|arg| arg.to_string_lossy().into_owned()),
         );
-        let status = run_trivy(inputs, &argv)?;
+        let status = run_trivy(inputs, &argv, folder)?;
         let text = fs::read_to_string(report);
         dx_atomic_fs::discard_file(report);
         if status.code != Some(0i32) {

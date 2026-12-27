@@ -43,7 +43,7 @@ def dx_web_app(build, library, library_srcs, srcs, library_name = "components", 
     if client_test:
         copy_file(
             name = "site_client_src",
-            src = Label("//tools/testing:web_app_site_client.test.js"),
+            src = Label("//tools/testing:web_app_site_client.js"),
             out = "site_client.test.js",
         )
         javascript_test(

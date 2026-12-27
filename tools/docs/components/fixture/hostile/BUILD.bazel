@@ -1,3 +1,4 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -6,13 +7,20 @@ package(default_visibility = VIS_TOOLS)
 filegroup(
     name = "project",
     testonly = True,
+    srcs = [
+        "tsconfig.base.json",
+        "tsconfig.json",
+        ":unchecked",
+    ],
+)
+
+filegroup(
+    name = "unchecked",
+    testonly = True,
     srcs = glob([
         "plugins/*.cjs",
         "src/*.vue",
-    ]) + [
-        "tsconfig.base.json",
-        "tsconfig.json",
-    ],
+    ]),
     tags = [
         "negative-fixture",
         "no-format",
@@ -29,8 +37,12 @@ starlark_library(
 json_library(
     name = "json_files",
     testonly = True,
-    srcs = [
-        "tsconfig.base.json",
-        "tsconfig.json",
-    ],
+    srcs = ["tsconfig.base.json"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = ["//tools/docs/components/fixture/hostile:tsconfig.base.json"],
 )

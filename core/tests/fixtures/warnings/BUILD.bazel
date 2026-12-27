@@ -3,7 +3,6 @@ load("//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_build_script", "rust_library")
 load(":defs.bzl", "warning_tests")
 
-# gazelle:ignore
 warning_tests(
     name = "warnings",
     cases = {
@@ -13,10 +12,26 @@ warning_tests(
     },
 )
 
+filegroup(
+    name = "unchecked",
+    srcs = [
+        "unused.cc",
+        "unused.rs",
+        "unused_script.rs",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
     ],
+    visibility = ["//visibility:public"],
 )

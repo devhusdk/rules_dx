@@ -14,8 +14,6 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-# gazelle:resolve_regexp php ^phpDocumentor\\ //tools/docs/php:phpdocumentor
-
 module_srcs(
     name = "module_srcs",
     srcs = ["BUILD.bazel"] + glob(["*.bzl"]),

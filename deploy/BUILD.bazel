@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_l
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude tests/fixtures
-
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([

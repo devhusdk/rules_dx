@@ -1,4 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("@rules_dx//core:defs.bzl", "json_library")
 load("//core:defs.bzl", "starlark_library")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
@@ -17,6 +18,7 @@ _SRCS = glob([
 typescript_config(
     name = "hostile_tsconfig",
     src = "tsconfig.json",
+    visibility = ["//visibility:public"],
     deps = ["tsconfig.base.json"],
 )
 
@@ -62,6 +64,17 @@ typescript_library(
     }.items()
 ]
 
+filegroup(
+    name = "unchecked",
+    srcs = glob(["plugins/*.mjs"]),
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
@@ -72,4 +85,13 @@ filegroup(
     testonly = True,
     srcs = [":hostile.docs"],
     output_group = "typedoc_json",
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "package.json",
+        "tsconfig.base.json",
+        "tsconfig.plain.json",
+    ],
 )

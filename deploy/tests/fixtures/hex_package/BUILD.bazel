@@ -1,3 +1,4 @@
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library")
 load("//core:defs.bzl", "starlark_library")
 
 package(default_visibility = ["//deploy/private:__pkg__"])
@@ -8,7 +9,7 @@ exports_files(
 )
 
 filegroup(
-    name = "hex_package",
+    name = "package",
     srcs = [
         "lib/hex_demo.ex",
         "mix.exs",
@@ -19,4 +20,17 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+elixir_app(
+    name = "hex_package",
+    testonly = True,
+    srcs = ["lib/hex_demo.ex"],
+    app_name = "hex_demo",
+    app_version = "0.0.0",
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["mix.exs"],
 )

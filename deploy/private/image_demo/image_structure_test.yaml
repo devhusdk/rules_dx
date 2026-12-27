@@ -1,9 +1,9 @@
 ---
 fileExistenceTests:
   - name: binary
-    path: /app/hello
+    path: /app/hello_rs
     shouldExist: true
 metadataTest:
-  entrypoint: [/app/hello]
+  entrypoint: [/app/hello_rs]
   user: "65532"
 schemaVersion: 2.0.0

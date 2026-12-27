@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs")
@@ -12,12 +13,10 @@ load(":rebuilt_identical_tests.bzl", "rebuilt_identical_behaviour_test")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
-# gazelle:exclude web_app_site_client.test.js
-
 exports_files(
     [
         "web_app_logo.png",
-        "web_app_site_client.test.js",
+        "web_app_site_client.js",
     ],
     visibility = VIS_TOOLS_PUBLIC,
 )
@@ -767,4 +766,9 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+)
+
+javascript_library(
+    name = "web_app_site_client",
+    srcs = ["web_app_site_client.js"],
 )

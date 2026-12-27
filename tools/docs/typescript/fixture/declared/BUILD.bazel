@@ -1,5 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
 load("//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/docs/typescript:shard.bzl", "typedoc_inputs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -193,6 +194,16 @@ _ALIAS = [
     ]
 ]
 
+filegroup(
+    name = "unchecked",
+    srcs = glob(["packages/*/src/*.ts"]),
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 markdown_library(
     name = "markdown_files",
     srcs = [
@@ -211,7 +222,13 @@ starlark_library(
 
 json_library(
     name = "json_files",
-    srcs = ["packages/two/package.json"],
+    srcs = [
+        "alias/tsconfig.json",
+        "package.json",
+        "packages/one/package.json",
+        "packages/tsconfig.json",
+        "packages/two/package.json",
+    ],
 )
 
 filegroup(
@@ -219,4 +236,10 @@ filegroup(
     testonly = True,
     srcs = [":declared.docs"],
     output_group = "typedoc_json",
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

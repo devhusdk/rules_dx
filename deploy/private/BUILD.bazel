@@ -68,8 +68,6 @@ load(":standard_attrs_tests.bzl", "PROBE_COMPATIBLE", "PROBE_TAG", "PROBE_VISIBI
 load(":validate_tests.bzl", "validate_unit_tests")
 load(":verify_test.bzl", "deploy_verify_test")
 
-# gazelle:exclude native_probe
-
 package(default_visibility = [
     "//deploy:__subpackages__",
     "//tools/ci:__pkg__",
@@ -1587,7 +1585,7 @@ deploy_verify_test(
 hex_deploy(
     name = "hex_demo",
     testonly = True,
-    srcs = ["//deploy/tests/fixtures/hex_package"],
+    srcs = ["//deploy/tests/fixtures/hex_package:package"],
 )
 
 hex_unit_tests(name = "hex_unit")
@@ -1891,7 +1889,7 @@ standard_attrs_unit_tests(
     ],
     "hackage-demo": ["//deploy/private:hackage_demo_sdist"],
     "hackage_alias": ["//deploy/private:hackage_demo_sdist"],
-    "hex_demo": ["//deploy/tests/fixtures/hex_package:hex_package"],
+    "hex_demo": ["//deploy/tests/fixtures/hex_package:package"],
     "homebrew_demo": [],
     "luarocks+alias": ["//deploy/private:testdata/luarocks/luarocks_demo-0.0.0-1.rockspec"],
     "luarocks_demo": ["//deploy/private:testdata/luarocks/luarocks_demo-0.0.0-1.rockspec"],

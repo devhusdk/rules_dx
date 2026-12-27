@@ -9,16 +9,19 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )
 
 json_library(
     name = "json_files",
     testonly = True,
     srcs = ["package.json"],
+    visibility = ["//visibility:public"],
 )
 
 yaml_library(
     name = "yaml_files",
     testonly = True,
     srcs = ["pnpm-workspace.yaml"],
+    visibility = ["//visibility:public"],
 )

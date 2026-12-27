@@ -35,3 +35,8 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+javascript_library(
+    name = "svelte_config",
+    srcs = ["svelte.config.js"],
+)

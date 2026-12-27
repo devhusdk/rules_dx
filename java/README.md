@@ -147,9 +147,20 @@ these checks as errors: `EmptyCatch`, `CatchAndPrintStackTrace`,
 `StringSplitter`, `DefaultCharset`, `JdkObsolete`, `JavaUtilDate`,
 `FieldCanBeFinal` and `ThrowSpecificExceptions`.
 
+To turn off one check on one target, add it to `javacopts`. Your options come
+last, so they win:
+
+```python
+java_library(
+    name = "legacy",
+    srcs = ["Legacy.java"],
+    javacopts = ["-Xep:ThrowSpecificExceptions:OFF"],
+)
+```
+
 On one target, set `warnings_as_errors = False` to drop `-Werror` and report
-those checks as warnings. To do it for the whole repository, add this line to
-`.bazelrc`:
+every Error Prone check as a warning. To do it for the whole repository, add
+this line to `.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false

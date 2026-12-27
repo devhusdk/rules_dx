@@ -1656,11 +1656,6 @@ quality_family(
 )
 
 qml_sources(
-    name = "qml_fixture",
-    srcs = ["Fixture.qml"],
-)
-
-qml_sources(
     name = "qml_clean",
     srcs = ["Clean.qml"],
 )
@@ -1691,7 +1686,7 @@ qml_sources(
 qml_subject(
     name = "qml_subject",
     tags = ["manual"],
-    target = ":qml_fixture",
+    target = ":qml_clean",
 )
 
 erlang_subject(
@@ -1799,7 +1794,7 @@ julia_typecheck_subject(
 qml_lint_subject(
     name = "qml_lint_subject",
     tags = ["manual"],
-    target = ":qml_fixture",
+    target = ":qml_clean",
 )
 
 tool_override_suite(name = "tool_overrides")

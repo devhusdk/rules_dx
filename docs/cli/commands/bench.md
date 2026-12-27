@@ -58,7 +58,7 @@ dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=$(date +%s)
 
 Bazel options after `--` are passed on. Options that change how often, how many, or whether cached tests run (`--runs_per_test`, `--cache_test_results`, `--nocache_test_results`, `--local_test_jobs`), and the protected flags of `dx test`, exit `2`.
 
-`dx test //...` also runs `dx-bench` tests, as plain tests. The `go_bench`, `rust_bench`, `cc_bench` and `haskell_bench` targets then run each benchmark once, to prove that it works, and do not measure it.
+`dx test //...` also runs `dx-bench` tests, as plain tests. The `go_bench`, `rust_bench`, `cc_bench`, `haskell_bench`, `csharp_bench` and `fsharp_bench` targets then run each benchmark once, to prove that it works, and do not measure it.
 
 ## Write a benchmark
 

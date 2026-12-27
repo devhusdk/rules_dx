@@ -9,7 +9,7 @@ function preserved(rounds::Int, failing::Bool)
     GC.@preserve kept begin
         slot = Ptr{Int}(pointer_from_objref(kept))
         GC.@preserve kept begin
-            for round in 1:rounds
+            for round = 1:rounds
                 work(round)
             end
         end

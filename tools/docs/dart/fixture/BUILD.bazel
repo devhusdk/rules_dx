@@ -1,7 +1,6 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//dart:defs.bzl", "dart_library")
-load("//tools/docs/dart:defs.bzl", "dart_docs")
-load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -11,17 +10,10 @@ dart_library(
     srcs = ["lib/ledger.dart"],
 )
 
-dart_docs(
-    name = "ledger_docs",
-    library = ":ledger",
-)
-
-dx_extract_test(
-    name = "ledger_docs_dart_doc_test",
+build_test(
+    name = "docs_build_test",
     size = "small",
-    mnemonic = "DxDocsDartDoc",
-    subcommand = "dart_doc",
-    target_under_test = ":ledger_docs",
+    targets = [":ledger.docs"],
 )
 
 starlark_library(

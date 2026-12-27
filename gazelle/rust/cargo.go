@@ -36,6 +36,7 @@ type cargoTarget struct {
 	harness          bool
 	exampleTest      bool
 	requiredFeatures []string
+	missingFeatures  []string
 	crateTypes       []string
 	otherCrateTypes  []string
 	procMacro        bool
@@ -59,13 +60,17 @@ func (t *cargoTarget) setName(name string) error {
 	return nil
 }
 
-func (t cargoTarget) skipped() bool { return t.excluded || len(t.requiredFeatures) > 0 }
+func (t cargoTarget) skipped() bool { return t.excluded || len(t.missingFeatures) > 0 }
 
 func (t cargoTarget) crate() string {
 	if t.crateName != "" {
 		return t.crateName
 	}
 	return t.name
+}
+
+func (m *cargoManifest) defaults() crateDefaults {
+	return crateDefaults{edition: m.edition, features: m.defaultCfgs}
 }
 
 func (m *cargoManifest) libCrateName() string {
@@ -95,6 +100,7 @@ type cargoManifest struct {
 	workspaceDeps map[string]cargoDependency
 	build         *cargoBuild
 	features      map[string]bool
+	defaultCfgs   []string
 
 	declaresEdition  bool
 	inheritVersion   bool
@@ -508,6 +514,12 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		return nil, err
 	}
 	manifest.features = doc.declaredFeatures()
+	enabled := doc.enabledByDefault()
+	for _, feature := range slices.Sorted(maps.Keys(enabled)) {
+		if manifest.features[feature] {
+			manifest.defaultCfgs = append(manifest.defaultCfgs, feature)
+		}
+	}
 	hasPackage := doc.Package != nil
 	hasWorkspace := doc.Workspace != nil
 	if pkg := doc.Package; pkg != nil {
@@ -608,6 +620,11 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	}
 	for i := range manifest.targets {
 		target := &manifest.targets[i]
+		for _, feature := range target.requiredFeatures {
+			if !enabled[feature] {
+				target.missingFeatures = append(target.missingFeatures, feature)
+			}
+		}
 		if target.name == "" && target.path == "" && (target.kind == exampleKind || target.kind == benchKind) {
 			return nil, fmt.Errorf("rust: %s: %s target needs a name or path", manifestPath, target.kind)
 		}

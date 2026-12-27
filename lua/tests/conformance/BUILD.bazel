@@ -89,7 +89,7 @@ dx_conformance_suite(
         "given_toolchains": ["lua"],
         "targets": [
             ":syntax_check",
-            "//tools/docs/lua/fixture:shapes_docs",
+            "//tools/docs/lua/fixture:shapes.docs",
         ],
     },
     lang = "lua",
@@ -129,7 +129,7 @@ dx_conformance_suite(
     check_results_tests(
         name = owner,
         families = {
-            "format": [],
+            "format": ["lua"],
             "lint": [
                 "lua",
                 "text",

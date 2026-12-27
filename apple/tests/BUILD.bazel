@@ -7,7 +7,6 @@ load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//apple/private/ios:app.bzl", "apple_ios_app", "apple_ios_xcframework", "ios_xctest_selection")
 load("//apple/private/ios:device.bzl", "apple_ios_export")
-load("//apple/private/ios:simulator.bzl", "apple_simulator_boot", "apple_simulator_install", "apple_simulator_launch")
 load("//apple/private/macos:app.bzl", "apple_macos_app")
 load("//apple/private/signing:defs.bzl", "apple_macos_notarize", "apple_macos_sign")
 load("//apple/private/toolchain:test_runner.bzl", "ios_simulator_test_runner")
@@ -15,7 +14,6 @@ load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on")
-load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":app_runner_tests.bzl", "app_runner_tests")
@@ -30,6 +28,7 @@ load(":macos_app_tests.bzl", "apple_macos_app_tests", "entry_warnings_test")
 load(":macos_gate_tests.bzl", "apple_macos_gate_tests")
 load(":platform_config_tests.bzl", "apple_platform_config_test")
 load(":signing_tests.bzl", "apple_signing_tests")
+load(":simulator_run_tests.bzl", "simulator_run_tests")
 load(":test_runner_tests.bzl", "ios_simulator_test_runner_test")
 load(":toolchain_tests.bzl", "apple_ios_tests")
 load(":xcode_tests.bzl", "apple_xcode_tests")
@@ -106,7 +105,6 @@ failure_tests(
     cases = {
         "absolute_resource_test": (":absolute_resource", "must be a relative workspace path"),
         "bad_platform_test": (":bad_platform", "apple_ios_app: platforms takes one of"),
-        "boot_nowhere_test": (":boot_nowhere", "simulator names the target simulator by name or UDID"),
         "device_no_provisioning_test": (":device_no_provisioning_selection", "device builds need provisioning_profile"),
         "device_only_test": (":device_only", "needs at least one simulator platform"),
         "device_plist_profile_test": (":device_plist_profile_selection", "must be a .mobileprovision file"),
@@ -116,8 +114,6 @@ failure_tests(
         "export_files_test": (":export_files", "is not a device apple_ios_app"),
         "flat_bundle_id_test": (":flat_bundle_id_selection", "is not reverse-DNS"),
         "freeform_version_test": (":freeform_version_selection", "is not a dotted version"),
-        "install_files_test": (":install_files", "built 0 .ipa or .app outputs, want exactly one"),
-        "launch_flat_test": (":launch_flat", "apple_simulator: bundle_id 'share' is not reverse-DNS"),
         "low_min_os_test": (":low_min_os_selection", "apple_macos_app: min_os macos 13.0 is below 14.0"),
         "macos_freeform_version_test": (":macos_freeform_version_selection", "apple_macos_app: bundle version 'one' is not a dotted version"),
         "macos_no_bundle_id_test": (":macos_no_bundle_id_selection", "apple_macos_app: bundle_id must not be empty"),
@@ -423,13 +419,6 @@ ios_xctest_selection(
     deps = [],
 )
 
-apple_simulator_boot(name = "boot_nowhere")
-
-apple_simulator_boot(
-    name = "boot_phone",
-    simulator = "iPhone 16",
-)
-
 write_file(
     name = "simulator_enter_stub",
     out = "simulator_enter",
@@ -448,17 +437,7 @@ ios_simulator_test_runner_test(
     target_under_test = ":ios_simulator_test_runner",
 )
 
-runtime_launcher_test(
-    name = "boot_phone_test",
-    size = "small",
-    lines = [
-        "arg=simctl",
-        "arg=boot",
-        "env_default=DX_SIMCTL_DEVICE\tiPhone 16",
-    ],
-    target_under_test = ":boot_phone",
-    tool = "apple_ops",
-)
+simulator_run_tests(name = "simulator_run")
 
 app_runner_tests(
     name = "app_runner_tests",
@@ -519,18 +498,6 @@ apple_hook_test(
     ],
     program = "apple_post_action_subcommand",
     target_under_test = "//tools/coverage/collect:apple_post_action",
-)
-
-apple_simulator_launch(
-    name = "launch_flat",
-    bundle_id = "share",
-    simulator = "iPhone 16",
-)
-
-apple_simulator_install(
-    name = "install_files",
-    app = ":share_files",
-    simulator = "iPhone 16",
 )
 
 apple_ios_export(
@@ -1019,6 +986,7 @@ starlark_library(
         "macos_gate_tests.bzl",
         "platform_config_tests.bzl",
         "signing_tests.bzl",
+        "simulator_run_tests.bzl",
         "test_runner_tests.bzl",
         "toolchain_tests.bzl",
         "xcode_tests.bzl",

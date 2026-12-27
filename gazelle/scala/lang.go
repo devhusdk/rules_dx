@@ -37,7 +37,7 @@ func NewLanguage() language.Language {
 		Candidates:     common.JVMCandidates,
 		Peers:          []string{"java"},
 		DefaultImport:  defaultImport,
-		SourceSets:     sourceSets,
+		SourceSets:     common.MavenSourceSets(sourceSets),
 		External:       "maven",
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName, IsImplicit: isTestImplicit},
 	})

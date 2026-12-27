@@ -6,9 +6,6 @@ load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary", "swift_library")
 load("//swift/private/toolchain:tests.bzl", "swift_cross_runtime_test", "swift_linux_runtime_tests", "swift_target_inputs_test", "swift_tool_inputs_test")
 
-# gazelle:exclude main.swift
-# gazelle:exclude tool_inputs.swift
-
 package(default_testonly = True)
 
 [

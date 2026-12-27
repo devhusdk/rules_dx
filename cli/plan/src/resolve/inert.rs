@@ -10,7 +10,7 @@ use super::exclude::covered;
 use super::placed::{Holder, Holders, Placed, read_attributes};
 use super::query::run_partial_query_file;
 use super::rule_graph::{is_pattern, is_rules_dx_root};
-use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope, quote_set};
+use super::{QueryFailure, QueryResult, QueryRunner, ResolveError, ResolvedScope, quote_set};
 
 const LABEL: &str = "inert targets";
 
@@ -20,10 +20,13 @@ const TEST_CLASS_SUFFIX: &str = "_test";
 
 const OWN_ATTRIBUTES: [&str; 4] = ["owner", "tags", "target", "tests"];
 
-const FLAGS: [&str; 6] = [
+const NO_INPUTS: &str = "--noproto:rule_inputs_and_outputs";
+
+const WITH_INPUTS: &str = "--proto:rule_inputs_and_outputs";
+
+const FLAGS: [&str; 5] = [
     "--output=streamed_jsonproto",
     "--proto:rule_classes",
-    "--noproto:rule_inputs_and_outputs",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",
@@ -88,6 +91,8 @@ struct Rule {
     class_key: String,
     #[serde(default)]
     attribute: Vec<Attribute>,
+    #[serde(default, rename = "ruleInput")]
+    inputs: Vec<String>,
 }
 
 impl Rule {
@@ -95,6 +100,22 @@ impl Rule {
         self.attribute
             .iter()
             .find(|attribute| attribute.name == wanted)
+    }
+
+    fn held(&self, holder: &Holder<'_>) -> impl Iterator<Item = &str> {
+        self.attribute
+            .iter()
+            .filter(|attribute| holder.holds(&attribute.name))
+            .flat_map(|attribute| attribute.list.iter().chain(&attribute.text))
+            .map(String::as_str)
+    }
+
+    fn tags(&self) -> BTreeSet<&str> {
+        self.attribute("tags")
+            .into_iter()
+            .flat_map(|tags| &tags.list)
+            .map(String::as_str)
+            .collect()
     }
 }
 
@@ -122,6 +143,65 @@ fn attributes_flag() -> String {
     format!("--proto:output_rule_attrs={}", names.join(","))
 }
 
+fn query_rules(
+    patterns: &[String],
+    inputs: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<QueryResult, ResolveError> {
+    let attributes = attributes_flag();
+    let flags: Vec<&str> = FLAGS
+        .into_iter()
+        .chain([inputs, attributes.as_str()])
+        .collect();
+    run_partial_query_file(
+        &format!("kind(rule, set({}))", quote_set(patterns)),
+        &flags,
+        LABEL,
+        workspace,
+        runner,
+        startup_options,
+    )
+}
+
+pub(super) fn query_listed(
+    patterns: &[String],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Placed, ResolveError> {
+    if patterns.is_empty() {
+        return Ok(Placed::default());
+    }
+    let result = query_rules(patterns, WITH_INPUTS, workspace, runner, startup_options)?;
+    let rules_dx_root = is_rules_dx_root(workspace)?;
+    let mut holders = Holders::default();
+    for rule in rules(&result.stdout)? {
+        let rule = rule?;
+        let tags = rule.tags();
+        let holder = Holder {
+            class: &rule.class,
+            class_key: &rule.class_key,
+            inert: is_inert(
+                &rule.class,
+                &rule.class_key,
+                dx_families::core_inert(),
+                rules_dx_root,
+            ),
+            name: &rule.name,
+            rules_dx_root,
+            tags: &tags,
+        };
+        holders.note_listed(
+            &holder,
+            rule.held(&holder),
+            rule.inputs.iter().map(String::as_str),
+        );
+    }
+    Ok(holders.placed(result.code == Some(0i32)))
+}
+
 pub(super) fn query_inert(
     patterns: &[String],
     workspace: &Path,
@@ -131,18 +211,10 @@ pub(super) fn query_inert(
     if patterns.is_empty() {
         return Ok(RuleFacts::default());
     }
-    let attributes = attributes_flag();
-    let flags: Vec<&str> = FLAGS.into_iter().chain([attributes.as_str()]).collect();
-    let result = run_partial_query_file(
-        &format!("kind(rule, set({}))", quote_set(patterns)),
-        &flags,
-        LABEL,
-        workspace,
-        runner,
-        startup_options,
-    )?;
+    let result = query_rules(patterns, NO_INPUTS, workspace, runner, startup_options)?;
     let rules_dx_root = is_rules_dx_root(workspace)?;
     let (inert, mut checks, holders) = read_rules(&result.stdout, rules_dx_root)?;
+    checks.hold(&holders);
     let loaded = result.code == Some(0i32);
     if !loaded {
         checks.find_unsure(workspace, runner, startup_options)?;
@@ -185,33 +257,38 @@ pub fn exclude_inert(mut resolved: ResolvedScope, inert: &Inert) -> ResolvedScop
     resolved
 }
 
+fn malformed(detail: String) -> ResolveError {
+    ResolveError::query(LABEL, QueryFailure::Output { detail })
+}
+
+fn rules(stdout: &[u8]) -> Result<impl Iterator<Item = Result<Rule, ResolveError>>, ResolveError> {
+    let text = core::str::from_utf8(stdout)
+        .map_err(|error| malformed(format!("query output is not UTF-8: {error}")))?;
+    Ok(text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .filter_map(|line| {
+            serde_json::from_str(line)
+                .map(|line: Line| line.rule)
+                .map_err(|error| malformed(format!("query output is not a target record: {error}")))
+                .transpose()
+        }))
+}
+
 fn read_rules(
     stdout: &[u8],
     rules_dx_root: bool,
 ) -> Result<(Inert, Checks, Holders), ResolveError> {
-    let malformed = |detail: String| ResolveError::query(LABEL, QueryFailure::Output { detail });
-    let text = core::str::from_utf8(stdout)
-        .map_err(|error| malformed(format!("query output is not UTF-8: {error}")))?;
     let mut inert = Inert::default();
     let mut checks = Checks::default();
     let mut holders = Holders::default();
-    for line in text.lines().filter(|line| !line.trim().is_empty()) {
-        let line: Line = serde_json::from_str(line)
-            .map_err(|error| malformed(format!("query output is not a target record: {error}")))?;
-        let Some(rule) = line.rule else {
-            continue;
-        };
-        let tags: BTreeSet<&str> = rule
-            .attribute("tags")
-            .into_iter()
-            .flat_map(|tags| &tags.list)
-            .map(String::as_str)
-            .collect();
+    for rule in rules(stdout)? {
+        let rule = rule?;
         let string = |wanted: &str| rule.attribute(wanted)?.text.as_deref();
         let noted = Noted {
             name: &rule.name,
             owner: string("owner"),
-            tags,
+            tags: rule.tags(),
             target: string("target"),
         };
         if checks.note(&noted).map_err(malformed)? {
@@ -229,18 +306,13 @@ fn read_rules(
         );
         let holder = Holder {
             class: &rule.class,
+            class_key: &rule.class_key,
             inert: inert.contains(&rule.name),
             name: &rule.name,
+            rules_dx_root,
             tags: &noted.tags,
         };
-        holders.note(
-            &holder,
-            rule.attribute
-                .iter()
-                .filter(|attribute| holder.holds(&attribute.name))
-                .flat_map(|attribute| attribute.list.iter().chain(&attribute.text))
-                .map(String::as_str),
-        );
+        holders.note(&holder, rule.held(&holder));
     }
     Ok((inert, checks, holders))
 }

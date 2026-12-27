@@ -8,7 +8,7 @@ load(":archives.bzl", "swift_linux_repo")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL", "SWIFT_MACOS_UNUSED", "swift_libs_linux_repo", "swift_linux_stub_build", "swift_macos_stub_repo", "swift_toolchain_pair")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
 
-visibility(["//swift"])
+visibility("private")
 
 _TOOLCHAIN_REPO = "dx_swift_toolchain_impl"
 

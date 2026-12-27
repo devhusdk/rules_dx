@@ -87,10 +87,13 @@ fn a_wired_go_mod_is_left_alone() {
 
 #[test]
 fn go_mod_gets_a_go_from_file_tag() {
-    let hubs = plan(&[(
-        manifest_of("go").expect("hub"),
-        "module example.com/app\n\nrequire github.com/a/b v1.0.0\n\nreplace github.com/a/b => ./b // local copy\n",
-    )]);
+    let hubs = plan(&[
+        (
+            manifest_of("go").expect("hub"),
+            "module example.com/app\n\nrequire github.com/a/b v1.0.0\n\nreplace github.com/a/b => ./b // local copy\n",
+        ),
+        (lock_of("go").expect("hub"), ""),
+    ]);
     assert_eq!(
         planned(&hubs),
         [hub_block(

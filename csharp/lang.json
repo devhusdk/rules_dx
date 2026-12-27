@@ -13,6 +13,7 @@
 				"ecosystem": "nuget",
 				"manifest": "Directory.Packages.props",
 				"lock": "nuget.lock.json",
+				"state": null,
 				"toolchain_inputs": ["@rules_dx//dotnet:target_framework"],
 				"extension": "@rules_dx//csharp:extensions.bzl",
 				"tag": "lock",
@@ -20,7 +21,13 @@
 				"resolver": "@rules_dx//csharp/private/tools/lock",
 				"imports": "provides",
 				"import": {
-					"files": ["packages.config", "*.csproj", "*.fsproj", "paket.dependencies", "Directory.Packages.props"],
+					"files": [
+						"packages.config",
+						"*.csproj",
+						"*.fsproj",
+						"paket.dependencies",
+						"Directory.Packages.props"
+					],
 					"tool": "@rules_dx//csharp/private/tools/import"
 				}
 			}

@@ -14,6 +14,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/digest:dx_digest",
         "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
     ],
 )
 

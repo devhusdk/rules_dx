@@ -4,8 +4,6 @@ load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_con
 load("//core:defs.bzl", "json_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude libc_single_threaded.S
-
 package(default_visibility = ["//visibility:public"])
 
 exports_files([

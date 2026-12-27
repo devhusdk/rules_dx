@@ -3,9 +3,9 @@ local pkg = require("pkg")
 local runfiles = require("runfiles")
 
 local function check(ok, message)
-  if not ok then
-    error(message, 2)
-  end
+	if not ok then
+		error(message, 2)
+	end
 end
 
 check(lib.greet("x") == "hello, x", "lib.greet")

@@ -85,20 +85,19 @@ fn lock_linking_inside_is_accepted() {
 
 #[test]
 fn a_set_directory_that_cannot_be_listed_is_reported() {
-    for module in [
+    let scratch = dx_test_scratch::tempdir("dx-linkconf-list-");
+    let root = scratch.path();
+    unix_fs::symlink("app", root.join("app")).expect("link to itself");
+    fs::write(
+        root.join(MODULE_BAZEL),
         "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//app:opam.lock.json\")\n",
-        "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//app:cabal.lock.json\")\n",
-    ] {
-        let scratch = dx_test_scratch::tempdir("dx-linkconf-list-");
-        let root = scratch.path();
-        unix_fs::symlink("app", root.join("app")).expect("link to itself");
-        fs::write(root.join(MODULE_BAZEL), module).expect("module");
-        let error = load(root).expect_err("app cannot be listed");
-        assert!(
-            matches!(error, DependencySetsError::Read { ref rel, .. } if rel == "app"),
-            "{module}: {error}"
-        );
-    }
+    )
+    .expect("module");
+    let error = load(root).expect_err("app cannot be listed");
+    assert!(
+        matches!(error, DependencySetsError::Read { ref rel, .. } if rel == "app"),
+        "{error}"
+    );
 }
 
 #[test]

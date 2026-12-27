@@ -1,5 +1,6 @@
 use super::runners::FailAt;
 use super::runners::FailFrom;
+use super::support::clean_results;
 use super::support::fix_apply_format_edit_then_verify;
 use super::support::launched_phases;
 use super::support::partial_failure_harness;
@@ -354,5 +355,51 @@ fn fix_apply_failed_rerun_is_not_rechecked() {
         launched_phases(&harness),
         ["generate", "format", "lint+typecheck", "generate", "format"],
         "verification re-checks format, not the failed rerun: {out}{err}"
+    );
+}
+
+#[test]
+fn a_formatted_manifest_is_locked_again_before_the_checks_that_read_the_lock() {
+    let started = |path: &str| {
+        let (mut harness, hub) = Harness::composer_lock("umbrella-relock");
+        harness.write_source(path, "x = 1\n");
+        harness.intended = Some(intended_witness("default", true, "", ""));
+        drop(harness.results.insert(
+            "//test:corpus".to_owned(),
+            Harness::result_full(
+                vec![],
+                vec![],
+                vec![harness.replacement_in(path, b"y")],
+                vec![],
+            ),
+        ));
+        let mut runner = staged_runner(
+            &harness,
+            clean_results(&harness.staged_artifacts()),
+            Some(intended_witness("check", true, "", "")),
+            8,
+        );
+        runner.clean_after_format();
+        let resolver_launches = 2;
+        runner.clean_from += resolver_launches;
+        let inv = umbrella_invocation(&harness, &["check", "--apply", "--output=json"]);
+        let (code, out, err) = harness.execute_with(&inv, &runner);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            fs::read(harness.workspace.join(path)).expect("formatted"),
+            b"y = 1\n",
+            "{out}{err}"
+        );
+        let resolver = hub.resolver.as_deref().expect("resolver");
+        assert_eq!(harness.resolver_runs(resolver).len(), 2, "{out}{err}");
+        started_phases(&json_events(&out))
+    };
+    assert_eq!(
+        started("php/composer.json"),
+        ["generate", "format", "rerun/generate", "lint", "typecheck"]
+    );
+    assert_eq!(
+        started("src/a.py"),
+        ["generate", "format", "lint", "typecheck", "rerun/generate"]
     );
 }

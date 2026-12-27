@@ -4,9 +4,6 @@ load("//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//tools/testing/conformance:quality.bzl", "kotlin_format_subject", "kotlin_lint_subject")
 
-# gazelle:exclude FormatDirty.kt
-# gazelle:exclude LintDirty.kt
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
@@ -121,7 +118,7 @@ dx_conformance_suite(
         "ecosystem": "kotlin",
         "expected": "hello lock",
         "lockfile": "//java/private/deps:maven_install.json",
-        "manifest": "jvm_deps.toml",
+        "manifest": "libs.versions.toml",
         "package": "junit:junit",
         "stale": "maven_install.stale.json",
     },
@@ -156,5 +153,5 @@ starlark_library(
 
 toml_library(
     name = "toml_files",
-    srcs = ["jvm_deps.toml"],
+    srcs = ["libs.versions.toml"],
 )

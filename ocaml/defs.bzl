@@ -13,7 +13,6 @@ load(
 )
 load("//ocaml/private:dune.bzl", _ocaml_dune_library = "ocaml_dune_library")
 load("//ocaml/private:providers.bzl", _OCamlCmtInfo = "OCamlCmtInfo")
-load("//tools/docs/ocaml:defs.bzl", _ocaml_docs = "ocaml_docs")
 
 OCamlCmtInfo = _OCamlCmtInfo
 ocaml_dune_library = _ocaml_dune_library
@@ -25,4 +24,3 @@ ocaml_module = _ocaml_module
 ocaml_signature = _ocaml_signature
 ocaml_test = _ocaml_test
 ocaml_lex = _ocaml_lex
-ocaml_docs = _ocaml_docs

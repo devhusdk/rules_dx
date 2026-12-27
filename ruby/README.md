@@ -145,31 +145,20 @@ The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.
 
 ### Formatting and linting
 
-No tool checks Ruby until you turn it on. `rubocop` formats and lints, and it
-runs from your own gems:
+`rubocop` formats and lints Ruby, `typos` reports spelling mistakes in it, and
+`sorbet` typechecks it. All of them run by default, with nothing to add to your
+`Gemfile`. The first Ruby check builds the native gems of `rubocop` with your C
+toolchain.
 
-1. Add `rubocop` and the plugins that the shipped config loads to your
-   `Gemfile`: `rubocop-performance`, `rubocop-rspec`, `rubocop-minitest` and
-   `rubocop-sorbet`. Then run `dx update --apply`.
-2. Point dx at the gem in `.bazelrc`:
+To use the `rubocop` of your own lock, add it to your `Gemfile` with
+`rubocop-performance`, `rubocop-rspec`, `rubocop-minitest` and `rubocop-sorbet`,
+which the shipped config loads. Then point dx at it in `.bazelrc`:
 
-   ```text
-   common --@rules_dx//ruby/private/quality:rubocop=@gems//bin:rubocop
-   ```
+```text
+common --@rules_dx//ruby/private/quality:rubocop=@gems//bin:rubocop
+```
 
-3. Turn the tools on in `MODULE.bazel`:
-
-   ```starlark
-   dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-   dx.tools(
-       language = "ruby",
-       format = ["rubocop"],
-       lint = ["rubocop", "typos"],
-       typecheck = ["sorbet"],
-   )
-   ```
-
-Then run them:
+Run the checks:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...
@@ -201,7 +190,7 @@ so it needs no Ruby.
 
 - Sorbet follows the `# typed:` sigil of each file. A file without a sigil
   is `typed: false`, which still reports syntax errors and unresolved
-  constants.
+  constants. `dx lint` rejects a written `# typed: false` or `# typed: ignore`.
 - It never reads `sorbet/config` in your source tree (`--no-config`) and uses
   no cache directory.
 - The sources and `.rbi` files of `deps` are passed along, so their

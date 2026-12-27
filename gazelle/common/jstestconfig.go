@@ -26,11 +26,13 @@ func IsJSTestConfig(name string) bool {
 	return false
 }
 
-func ScanJSTestConfig(src []byte, add func(string)) {
+func ScanJSTestConfig(src []byte, isFile func(spec string) bool, add func(string)) {
 	n := len(src)
 	addSpec := func(spec string) {
 		if rest, ok := strings.CutPrefix(spec, "<rootDir>/"); ok {
 			spec = "./" + rest
+		} else if spec != "" && !isRelativeSpec(spec) && isFile(spec) {
+			spec = "./" + spec
 		}
 		if spec != "" && !strings.Contains(spec, "<") {
 			add(spec)

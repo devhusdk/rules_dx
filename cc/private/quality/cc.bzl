@@ -96,17 +96,24 @@ SHARD_SPECS = {
 
 _NO_COMPILE = "the target has no C or C++ compile command; put them in a cc_library, which a Go target lists in cdeps, to check them"
 
-def _clang_info(target, what):
-    if ClangSyntaxInfo not in target:
-        if CcInfo not in target:
-            return None
-        fail(what + ": clang_syntax and clang_tidy need a cc_*, objc_* or cuda_* target with compile actions or workspace headers")
-    return target[ClangSyntaxInfo]
+_TEXTUAL_EXTENSIONS = ["inc", "inl", "ipp", "tcc"]
+_ONLY_TEXTUAL = "the target has only files that other files include as text; they are checked in the targets that include them"
+
+def _unchecked_reason(target, resolved, tool, what):
+    """Returns why the target has nothing for a clang tool to check, or an empty string when it has."""
+    if ClangSyntaxInfo in target:
+        return ""
+    if CcInfo not in target:
+        return _NO_COMPILE
+    if all([path.rpartition(".")[2] in _TEXTUAL_EXTENSIONS for stage in resolved if stage["tool"] == tool for path in stage["sources"]]):
+        return _ONLY_TEXTUAL
+    fail(what + ": clang_syntax and clang_tidy need a cc_*, objc_* or cuda_* target with compile actions or workspace headers")
 
 def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
-    info = _clang_info(target, what)
-    if info == None:
-        return without(resolved, "clang_tidy", _NO_COMPILE)
+    unchecked = _unchecked_reason(target, resolved, "clang_tidy", what)
+    if unchecked:
+        return without(resolved, "clang_tidy", unchecked)
+    info = target[ClangSyntaxInfo]
     if info.tidy_error:
         fail(info.tidy_error)
     staged = [path for stage in resolved if stage["tool"] == "clang_tidy" for path in stage["sources"]]
@@ -116,9 +123,10 @@ def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
     return real_context(upstream = logs, late_inputs = logs)
 
 def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
-    info = _clang_info(target, what)
-    if info == None:
-        return without(resolved, "clang_syntax", _NO_COMPILE)
+    unchecked = _unchecked_reason(target, resolved, "clang_syntax", what)
+    if unchecked:
+        return without(resolved, "clang_syntax", unchecked)
+    info = target[ClangSyntaxInfo]
     if not info.diagnostics:
         return without(resolved, "clang_syntax", "the target compiles only CUDA sources, which nvcc_syntax checks")
     tool_files = []
@@ -130,9 +138,9 @@ def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
         stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/driver", info.driver)
     return real_context(upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
 
-def _nvcc_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
+def _nvcc_syntax_hook(target, _ctx, resolved, _capability, _what, _shared):
     if NvccSyntaxInfo not in target:
-        fail(what + ": nvcc_syntax needs a cuda_library or cuda_objects target with a CudaCompile action (a header-only library has none)")
+        return without(resolved, "nvcc_syntax", "the target compiles no CUDA source; its headers are checked in the targets that include them")
     info = target[NvccSyntaxInfo]
     if info.skipped:
         return without(resolved, "nvcc_syntax", info.skipped)

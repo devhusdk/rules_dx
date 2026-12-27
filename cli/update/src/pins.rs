@@ -341,7 +341,9 @@ fn holds_digest(value: &Value) -> bool {
         Value::Object(ref members) => {
             members.contains_key("sha256") || members.values().any(holds_digest)
         }
-        Value::String(ref text) => text.starts_with("sha256-"),
+        Value::String(ref text) => ["sha256-", "sha384-", "sha512-"]
+            .iter()
+            .any(|algorithm| text.starts_with(algorithm)),
         Value::Array(_) | Value::Bool(_) | Value::Null | Value::Number(_) => false,
     }
 }
@@ -1205,6 +1207,12 @@ mod tests {
                 "a/pins.json",
                 "sdk",
                 json!({"integrity": "sha256-qOhU="}),
+                true,
+            ),
+            (
+                "a/pins.json",
+                "typescript",
+                json!({"integrity": "sha512-y2Tv=="}),
                 true,
             ),
             ("a/pins.json", "playwright", json!("1.66.0"), true),

@@ -59,7 +59,7 @@ pub fn load_with_includes_labeled<E>(
     Ok(files)
 }
 
-fn workspace_label_parts(label: &str) -> Option<Result<(&str, &str), ()>> {
+pub(crate) fn workspace_label_parts(label: &str) -> Option<Result<(&str, &str), ()>> {
     let (package, file) = label.strip_prefix("//")?.split_once(':')?;
     let bad =
         |part: &str| part.is_empty() || part == "." || part == ".." || part.contains(['\\', ':']);

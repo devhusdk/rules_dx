@@ -326,6 +326,7 @@ python_library(
         data = [":ansible_lint"],
         dep_group = "dx-python-tools-test",
         env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
+        shard_count = shard_count,
         target_compatible_with = only_on([
             "//core/env:linux_arm64",
             "//core/env:linux_x86_64",
@@ -336,9 +337,9 @@ python_library(
             "@dx_quality_pypi//pytest",
         ],
     )
-    for test in [
-        "ansible_lint_rule_error_test",
-        "ansible_lint_run_test",
+    for test, shard_count in [
+        ("ansible_lint_rule_error_test", None),
+        ("ansible_lint_run_test", 6),
     ]
 ]
 
@@ -348,6 +349,7 @@ python_test(
     data = [":ansible_lint_on_windows"],
     dep_group = "dx-python-tools-test",
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint_on_windows)"},
+    shard_count = 6,
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":ansible_lint_runner",

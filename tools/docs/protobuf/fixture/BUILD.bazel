@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//protobuf:defs.bzl", "protobuf_library")
-load("//tools/docs/protobuf:defs.bzl", "protobuf_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -17,11 +16,10 @@ protobuf_library(
     deps = [":common_proto"],
 )
 
-protobuf_docs(
-    name = "shop_docs",
-    testonly = True,
-    library = ":shop_proto",
-    package = "shop",
+protobuf_library(
+    name = "shop",
+    srcs = ["shop/v1/shop.proto"],
+    deps = [":common_proto"],
 )
 
 starlark_library(

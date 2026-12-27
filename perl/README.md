@@ -68,13 +68,7 @@ A wrong digest fails the fetch.
 
 ## Quality
 
-`perlcritic` and `typos` lint Perl by default. Turn on the `perltidy`
-formatter in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "perl", format = ["+perltidy"])
-```
+`perltidy` formats Perl, and `perlcritic` and `typos` lint it by default.
 
 | Role | Tool | Settings |
 | --- | --- | --- |

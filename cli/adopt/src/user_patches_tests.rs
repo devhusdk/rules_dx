@@ -102,10 +102,6 @@ fn included(plan: &UserPatches) -> ModuleFile {
     ModuleFile::parse(edited(plan, INCLUDE)).expect("the include parses")
 }
 
-fn call_names(file: &ModuleFile) -> Vec<&str> {
-    file.calls().iter().map(|call| call.name.as_str()).collect()
-}
-
 fn paths(plan: &UserPatches) -> Vec<&str> {
     plan.edits.iter().map(|edit| edit.path.as_str()).collect()
 }
@@ -320,60 +316,6 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
     assert_eq!(
         plan_with(dir.path(), &[]).expect("plan"),
         UserPatches::default()
-    );
-}
-
-#[test]
-fn gives_a_go_consumer_a_root_sdk_that_shadows_the_others() {
-    let (_dir, plan) = plan_for(CONSUMER, &[GO]);
-    let include = included(&plan);
-    assert_eq!(
-        call_names(&include),
-        [
-            "single_version_override",
-            "bazel_dep",
-            "use_extension",
-            "dx_go_sdk.download",
-            "dx_go_sdk.ignore_shadowed_dependency_sdks",
-        ]
-    );
-    let dep = include.bazel_dep("rules_go").expect("rules_go dep");
-    let dev = Some(&Value::Ident("True".to_owned()));
-    assert_eq!(
-        (dep.str("version"), dep.arg("dev_dependency")),
-        (Some("0.65.0"), dev)
-    );
-    let extension = &include.calls()[2];
-    assert_eq!(
-        (
-            extension.binding.as_deref(),
-            first_str(extension, 0, "extension_bzl_file"),
-            first_str(extension, 1, "extension_name"),
-            extension.arg("dev_dependency"),
-        ),
-        (
-            Some("dx_go_sdk"),
-            Some("@rules_go//go:extensions.bzl"),
-            Some("go_sdk"),
-            dev
-        )
-    );
-    assert_eq!(include.calls()[3].str("version"), Some(GO_SDK_VERSION));
-}
-
-#[test]
-fn keeps_a_go_sdk_the_consumer_downloads() {
-    let module = format!(
-        "{CONSUMER}bazel_dep(name = \"rules_go\", version = \"0.65.0\")\ngo_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\")\ngo_sdk.download(version = \"1.26.0\")\n"
-    );
-    let (_dir, plan) = plan_for(&module, &[GO]);
-    assert_eq!(
-        call_names(&included(&plan)),
-        [
-            "single_version_override",
-            "use_extension",
-            "dx_go_sdk.ignore_shadowed_dependency_sdks",
-        ]
     );
 }
 

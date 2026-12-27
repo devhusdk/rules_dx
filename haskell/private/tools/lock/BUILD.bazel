@@ -14,7 +14,10 @@ rust_library(
     ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "haskell_lock",
-    visibility = ["//cli/lock_tools:__pkg__"],
+    visibility = [
+        "//cli/lock_tools:__pkg__",
+        "//haskell/private/tools/import:__pkg__",
+    ],
     deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -72,7 +75,6 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock/testing:dx_lock_testing",
-        "//cli/lockfiles:dx_lockfiles",
         "//tools/testing:dx_testing",
     ],
 )

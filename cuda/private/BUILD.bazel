@@ -20,6 +20,7 @@ starlark_library(
         "checks.bzl",
         "components.bzl",
         "defs.bzl",
+        "extensions.bzl",
         "license.bzl",
         "toolchains.BUILD.bazel",
     ],

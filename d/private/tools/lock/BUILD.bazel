@@ -10,7 +10,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     clippy_config = "//cli:clippy.toml",
     crate_name = "d_lock",
-    visibility = ["//cli/lock_tools:__pkg__"],
+    visibility = [
+        "//cli/lock_tools:__pkg__",
+        "//d/private/tools/import:__pkg__",
+    ],
     deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",

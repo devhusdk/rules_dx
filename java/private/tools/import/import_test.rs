@@ -2,12 +2,13 @@
 mod tests {
     use dx_import::{Imported, Request};
     use dx_test_scratch::{tempdir, write_file};
-    use java_import::{Tools, import, run_process};
+    use java_import::{Gradle, Maven, Sbt, Tools, import, run_process};
+    use mvn_version as _;
     use serde as _;
     use serde_json as _;
     use std::path::Path;
 
-    const CENTRAL: [(&str, &str); 2] = [
+    const CENTRAL: [(&str, &str); 3] = [
         (
             "com/example/base/7/base-7.pom",
             "<groupId>com.example</groupId><artifactId>base</artifactId><version>7</version><packaging>pom</packaging>
@@ -22,6 +23,10 @@ mod tests {
             <dependencyManagement><dependencies>
             <dependency><groupId>org.bom</groupId><artifactId>part</artifactId><version>2.5</version></dependency>
             </dependencies></dependencyManagement>",
+        ),
+        (
+            "org/bom/part/2.5/part-2.5.pom",
+            "<groupId>org.bom</groupId><artifactId>part</artifactId><version>2.5</version>",
         ),
     ];
 
@@ -52,6 +57,11 @@ mod tests {
     fn run(files: &[(&str, String)]) -> Result<Imported, String> {
         let dir = tempdir("java-import-");
         let home = dir.path().join("home");
+        write_file(
+            &home,
+            ".gradle/gradle.properties",
+            &format!("central=file://{}\n", dir.path().join("central").display()),
+        );
         for (path, body) in CENTRAL {
             write_file(&dir.path().join("central"), path, &project(body));
         }
@@ -63,20 +73,53 @@ mod tests {
                 dir.path().join("central").display()
             ),
         );
+        write_file(&home, ".sbt/repositories", "[repositories]\n");
         let root = dir.path().join("work");
         for (path, text) in files {
             write_file(&root, path, text);
         }
+        write_file(
+            dir.path(),
+            "default.properties",
+            &format!(
+                "distributionUrl=file\\://{}\n",
+                dx_testing::env_file("DX_GRADLE").display()
+            ),
+        );
+        let java = dx_testing::env_file("DX_MAVEN_JAVA");
         let tools = Tools {
-            home: Some(home),
-            jar: dx_testing::env_file("DX_MAVEN_PROJECTS"),
-            java: dx_testing::env_file("DX_MAVEN_JAVA"),
+            gradle: Gradle {
+                home: Some(home.join(".gradle")),
+                java: java.clone(),
+                wrapper_jar: dx_testing::env_file("DX_GRADLE_WRAPPER"),
+                wrapper_properties: dir.path().join("default.properties"),
+            },
+            maven: Maven {
+                home: Some(home.clone()),
+                jar: dx_testing::env_file("DX_MAVEN_PROJECTS"),
+                java: java.clone(),
+            },
+            sbt: Sbt {
+                home: Some(home.join(".sbt")),
+                java,
+                launcher: dx_testing::env_file("DX_SBT"),
+            },
         };
         let request = Request {
-            files: files.iter().map(|(path, _)| (*path).to_owned()).collect(),
+            files: files
+                .iter()
+                .map(|(path, _)| (*path).to_owned())
+                .filter(|path| {
+                    ["pom.xml", "build.gradle", "build.gradle.kts", "build.sbt"]
+                        .iter()
+                        .any(|name| Path::new(path).ends_with(name))
+                })
+                .collect(),
             root,
         };
-        import(&tools, &request)
+        let result = import(&tools, &request);
+        assert!(!request.root.join("target").exists());
+        result
             .map(|mut imported| {
                 imported.unmoved.sort();
                 imported
@@ -154,6 +197,160 @@ tool = { module = "com.example:tool", version = "3.1" }
     }
 
     #[test]
+    fn a_gradle_build_becomes_one_catalog() {
+        let imported = run(&[
+            (
+                "settings.gradle",
+                "rootProject.name = 'app'\ninclude 'api', 'web'\n".to_owned(),
+            ),
+            (
+                "build.gradle",
+                "subprojects {
+    apply plugin: 'java-library'
+    group = 'org.app'
+    repositories {
+        maven { url = uri(central) }
+        maven { url = uri('https://me:secret@repo.example/m2') }
+    }
+    configurations.all { exclude group: 'log', module: 'log' }
+}
+"
+                .to_owned(),
+            ),
+            (
+                "api/build.gradle.kts",
+                "configurations.create(\"generator\")
+dependencies {
+    \"api\"(platform(\"org.bom:all:2\"))
+    \"api\"(\"org.bom:part\")
+    \"implementation\"(\"a:lib:1.9\")
+    \"generator\"(\"a:generator:1\")
+}
+"
+                .to_owned(),
+            ),
+            (
+                "web/build.gradle",
+                "dependencies {
+    implementation project(':api')
+    implementation 'org.app:api:1'
+    implementation('a:lib:1.10') { exclude group: 'b', module: 'c' }
+    testImplementation 'a:lib:1.10:tests'
+    runtimeOnly files('../lib/old.jar')
+    compileOnly gradleApi()
+}
+"
+                .to_owned(),
+            ),
+            ("lib/old.jar", String::new()),
+            (
+                "buildSrc/build.gradle",
+                "plugins { id 'java-gradle-plugin' }\n".to_owned(),
+            ),
+            ("samples/build.gradle", String::new()),
+        ])
+        .expect("import");
+        assert_eq!(
+            imported.manifest,
+            r#"[versions]
+lib = "1.10"
+
+[libraries]
+all = { module = "org.bom:all", version = "2", is_bom = "true" }
+lib = { module = "a:lib", version.ref = "lib" }
+lib-tests = { module = "a:lib", version.ref = "lib", classifier = "tests" }
+part = { module = "org.bom:part", version = "2.5" }
+"#
+        );
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "api/build.gradle.kts: a:lib 1.9 becomes 1.10; one catalog holds one version of a library, the newest one",
+                "api/build.gradle.kts: every library excludes log:log; add the exclusions in the catalog to the libraries that bring them in",
+                "api/build.gradle.kts: libraries of build tools: a:generator; add the ones a Bazel rule needs",
+                "api/build.gradle.kts: other repositories: https://repo.example/m2; the lock reads Maven Central, and Google's repository only for Android and Firebase libraries",
+                "buildSrc/build.gradle: it builds plugins for Gradle or sbt, so it was not imported; use a Bazel rule for the ones you still need",
+                "samples/build.gradle: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
+                "web/build.gradle: lib/old.jar is a jar on disk; add it with java_import",
+                "web/build.gradle: only this use of a:lib excludes b:c; add the exclusion in the catalog if every module can do without it",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_broken_gradle_build_fails_with_the_words_of_gradle() {
+        let error = run(&[(
+            "app/build.gradle",
+            "throw new GradleException('no luck')\n".to_owned(),
+        )])
+        .expect_err("broken");
+        assert!(error.contains("app/build.gradle: "), "{error}");
+        assert!(error.contains("no luck; Gradle ran with "), "{error}");
+        assert!(
+            error.ends_with("set JAVA_HOME if the project needs another Java"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_sbt_build_becomes_one_catalog() {
+        let answer = r#"{
+            "file": "@folder@/build.sbt",
+            "libraries": [
+                {"artifact": "cats-core_3", "group": "org.typelevel", "version": "2.13.0"},
+                {"artifact": "munit_3", "exclusions": ["a:b"], "group": "org.scalameta", "version": "1.2.0"}
+            ],
+            "listed": true,
+            "makes_plugins": false,
+            "module": "org.app:app_3",
+            "plugins": ["org.scalameta:sbt-scalafmt"],
+            "repositories": ["https://repo1.maven.org/maven2/", "https://repo.example.com/"]
+        }"#;
+        let found = run(&[
+            ("build.sbt", String::new()),
+            ("project/build.sbt", String::new()),
+            (
+                "project/build.properties",
+                "sbt.version = 1.11.7\n".to_owned(),
+            ),
+            ("other/build.sbt", String::new()),
+            ("answer.json", answer.to_owned()),
+        ])
+        .expect("import");
+        let catalog = &found.manifest;
+        assert!(catalog.contains("cats-core"), "{catalog}");
+        assert_eq!(
+            unmoved(&found),
+            [
+                "build.sbt: build plugins: org.scalameta:sbt-scalafmt; use a Bazel rule for the ones you still need",
+                "build.sbt: other repositories: https://repo.example.com/; the lock reads Maven Central, and Google's repository only for Android and Firebase libraries",
+                "other/build.sbt: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_broken_sbt_build_fails_with_the_words_of_sbt() {
+        for (version, expected) in [
+            ("2.1.4", "app/build.sbt: no luck; sbt ran with "),
+            (
+                "0.13.18",
+                "app/build.sbt: dx reads sbt 1 and newer, and the project uses 0.13.18",
+            ),
+        ] {
+            let error = run(&[
+                ("app/build.sbt", String::new()),
+                (
+                    "app/project/build.properties",
+                    format!("sbt.version={version}\n"),
+                ),
+            ])
+            .expect_err("broken");
+            assert!(error.starts_with(expected), "{error}");
+        }
+    }
+
+    #[test]
     fn what_the_catalog_cannot_hold_is_reported() {
         let root = project(&format!(
             "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
@@ -194,7 +391,7 @@ tool = { module = "com.example:tool", version = "3.1" }
                 "broken/pom.xml: the file could not be read: Non-resolvable parent POM for gone:broken:1: no repository has the pom of gone:gone:1 and 'parent.relativePath' points at wrong local POM; add its libraries by hand",
                 "old/pom.xml:5: a:lib 1.9 becomes 1.10; one catalog holds one version of a library, the newest one",
                 "pom.xml: build plugins: shade; use a Bazel rule for the ones you still need",
-                "pom.xml: other repositories: https://repo.example/m2; the lock reads Maven Central only",
+                "pom.xml: other repositories: https://repo.example/m2; the lock reads Maven Central, and Google's repository only for Android and Firebase libraries",
                 "pom.xml: the profile extra is off and adds a:profiled; add the ones you need",
                 "pom.xml:11: a:moving asks for any version in [1,2); add it with a fixed version",
                 "pom.xml:12: a:disk is a jar on disk; add it with java_import",

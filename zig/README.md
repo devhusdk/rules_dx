@@ -200,8 +200,19 @@ output.
 `std.zig.Ast` from the pinned Zig and turns the `///` and `//!` comments of
 the public declarations into the API reference. Files that the main file
 re-exports with `pub const x = @import("x.zig")` become modules. You install
-nothing. To declare a docs target yourself, use `zig_docs` from
-`@rules_dx//zig:defs.bzl`.
+nothing.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set these options on the `zig_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is an extra configuration name recorded on every symbol.
 
 ## Platforms
 

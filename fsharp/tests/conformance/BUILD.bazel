@@ -9,8 +9,6 @@ load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_er
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 load(":fsc_platforms.bzl", "FSC_COMPATIBLE_WITH")
 
-# gazelle:exclude Greet.fs
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

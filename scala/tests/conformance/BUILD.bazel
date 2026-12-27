@@ -4,9 +4,6 @@ load("//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
 
-# gazelle:exclude FormatDirty.scala
-# gazelle:exclude LintDirty.scala
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
@@ -152,7 +149,7 @@ dx_conformance_suite(
         "ecosystem": "scala",
         "expected": "hello lock",
         "lockfile": "//java/private/deps:maven_install.json",
-        "manifest": "jvm_deps.toml",
+        "manifest": "libs.versions.toml",
         "package": "junit:junit",
         "stale": "maven_install.stale.json",
     },
@@ -185,5 +182,5 @@ starlark_library(
 
 toml_library(
     name = "toml_files",
-    srcs = ["jvm_deps.toml"],
+    srcs = ["libs.versions.toml"],
 )

@@ -63,12 +63,13 @@ A scope is a Bazel target, a pattern, a file or a directory. A target is somethi
 
 - A file checks the targets in its own package that use it, and the targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports the findings of all these targets in all of their files, and `--apply` fixes them too.
 - When none of these targets checks the file, dx warns with `files_unchecked` and names `dx check //...`.
-- With `//...`, `//pkg/...` or a directory, dx prints a `files_unchecked` line for each file in that tree that is in the table of [Files that are only checked](generate.md#files-that-are-only-checked) and that no target checks. The exit code does not change. [`dx check`](check.md#scopes) fails on these files.
+- With `//...`, `//pkg/...` or a directory, dx prints a `files_unchecked` line for each file in that tree that is in the table of [Files that are only checked](generate.md#files-that-are-only-checked) and that no target checks, and for each source file of another language that no target lists. The exit code does not change. [`dx check`](check.md#scopes) fails on these files.
 - When dx does not know how the rule of a selected target uses a source file, and no other target checks that file, dx warns with `files_unchecked` and names the rule and the files. It does not warn about files that such a target lists only through a `filegroup`.
 - A file that no target uses exits `2`.
-- Targets that do not fit the target platform are skipped.
+- Targets that do not fit the target platform are skipped. When no target that lists a file you name fits it, dx warns with `files_unchecked` and names the file, the targets and the reason. The exit code does not change.
 - A target tagged `dx-has-checks` has its own check targets, named after it, such as `mylib.lint` for `mylib`. dx runs them when you check the target and reports the results under its name. To turn one command off for a target, tag it `no-format`, `no-lint` or `no-typecheck`. A tagged target that has no check target for a command, and no such tag, fails that command with `invalid_config`.
 - A pattern leaves out the check targets of a target tagged `manual`. Name the target to check it. dx prints a `targets_skipped` note for each target it leaves out this way, by a `no-` tag, because the target does not fit the platform, because its package has errors, or because a Bazel filter such as `--build_tag_filters` leaves out its check target.
+- dx prints a `targets_skipped` note for a target of a dx rule that has no check targets, when it lists a source file that dx can check and no selected target checks. The exit code does not change. To check the file, list it in a library target too. A `no-format`, `no-lint` or `no-typecheck` tag turns the note off for that command.
 - Changing a file that `.bazelrc` names can affect every target. When you pass such a file, dx checks its owners and tells you to run `dx check` for the rest.
 
 See [Scope defaults](scope-defaults.md).

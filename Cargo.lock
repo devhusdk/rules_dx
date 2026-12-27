@@ -603,6 +603,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cc_tests"
 version = "0.0.0"
 dependencies = [
@@ -1326,6 +1334,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "d_import"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "darling"
 version = "0.20.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1751,6 +1766,9 @@ dependencies = [
 [[package]]
 name = "dx_code_manifests"
 version = "0.0.0"
+dependencies = [
+ "toml_edit",
+]
 
 [[package]]
 name = "dx_codegen"
@@ -2266,6 +2284,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_psd1"
+version = "0.0.0"
+
+[[package]]
 name = "dx_rc"
 version = "0.0.0"
 
@@ -2313,6 +2335,10 @@ dependencies = [
  "serde_json",
  "spdx",
 ]
+
+[[package]]
+name = "dx_sdlang"
+version = "0.0.0"
 
 [[package]]
 name = "dx_semver"
@@ -2996,6 +3022,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "haskell_import"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+]
+
+[[package]]
 name = "hcl-edit"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3432,6 +3465,7 @@ version = "0.34.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ecded084f9b9a718d39668a42657c32253663d1f6afb3fbb9134f0305f73f48"
 dependencies = [
+ "serde",
  "serde_json",
 ]
 
@@ -3512,6 +3546,10 @@ version = "0.0.0"
 
 [[package]]
 name = "julia_lint"
+version = "0.0.0"
+
+[[package]]
+name = "julia_lock"
 version = "0.0.0"
 
 [[package]]
@@ -3778,6 +3816,7 @@ dependencies = [
 name = "maven_import"
 version = "0.0.0"
 dependencies = [
+ "mvn_version",
  "serde",
  "serde_json",
 ]
@@ -3947,8 +3986,10 @@ name = "npm_import"
 version = "0.0.0"
 dependencies = [
  "globset",
+ "jsonc-parser",
  "serde",
  "serde_json",
+ "toml",
  "yaml_serde",
 ]
 
@@ -4084,6 +4125,10 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "ocaml_import"
+version = "0.0.0"
 
 [[package]]
 name = "ocb3"
@@ -4456,6 +4501,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "powershell_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+]
+
+[[package]]
 name = "powershell_lock"
 version = "0.0.0"
 
@@ -4589,6 +4641,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "python_import"
+version = "0.0.0"
+dependencies = [
+ "toml_edit",
 ]
 
 [[package]]
@@ -5615,6 +5674,7 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.20",
+ "toml",
 ]
 
 [[package]]

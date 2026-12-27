@@ -24,24 +24,16 @@ use dx_platforms::RUST_TRIPLES;
 use dx_process_core::capture::git_ignores;
 use std::path::Path;
 
-pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 12] = [
-    "composer",
-    "luarocks",
-    "dub",
-    "zig",
-    "swiftpm",
-    "hex",
-    "cabal",
-    "opam",
-    "cpan",
-    "ruby",
-    "fpm",
-    "powershell",
-];
-
 const GO_WORK: &str = "go.work";
 const ISOLATED_USES: &str = "--experimental_isolated_extension_usages";
 const NPMRC: &str = ".npmrc";
+
+pub(super) fn lock_tag_ecosystems() -> impl Iterator<Item = &'static str> {
+    dx_families::hubs()
+        .iter()
+        .filter(|hub| hub.tag.as_deref() == Some("lock"))
+        .map(|hub| hub.ecosystem.as_str())
+}
 
 struct GoFolder {
     binding: Option<String>,
@@ -230,7 +222,10 @@ impl Planner<'_> {
                 })
             }));
         }
-        if root && !wired.iter().any(|entry| entry.manifest == go.manifest) {
+        if root
+            && !wired.iter().any(|entry| entry.manifest == go.manifest)
+            && self.has_go_sum("", &go.manifest)?
+        {
             let manifest = root_label(&go.manifest);
             self.add(
                 go,
@@ -657,11 +652,7 @@ impl Planner<'_> {
             }
             return Ok(false);
         }
-        let sum = in_dir(dir, lock_of("go")?);
-        if !self.exists(&sum) {
-            self.notes.push(format!(
-                "{manifest} not wired: {sum} is missing. Run `go mod tidy` in {dir}, then `dx generate --apply`"
-            ));
+        if !self.has_go_sum(dir, manifest)? {
             return Ok(false);
         }
         let lines = own_rc_lines(self.root).map_err(|unread| AdoptError::ReadFile {
@@ -676,6 +667,22 @@ impl Planner<'_> {
             return Ok(false);
         }
         Ok(true)
+    }
+
+    fn has_go_sum(&mut self, dir: &str, manifest: &str) -> Result<bool, AdoptError> {
+        let sum = in_dir(dir, lock_of("go")?);
+        let found = self.exists(&sum);
+        if !found {
+            let folder = if dir.is_empty() {
+                String::new()
+            } else {
+                format!(" in {dir}")
+            };
+            self.notes.push(format!(
+                "{manifest} not wired: {sum} is missing. Run `go mod tidy`{folder}, then `dx generate --apply`"
+            ));
+        }
+        Ok(found)
     }
 
     fn go_work_of(&self, dir: &str) -> Option<Result<String, AdoptError>> {
@@ -810,7 +817,7 @@ pub fn plan_lock_hubs_over(tree: &SourceTree, module: String) -> Result<LockHubs
         plan.pub_()?;
         plan.go()?;
         plan.maven()?;
-        for ecosystem in LOCK_TAG_ECOSYSTEMS {
+        for ecosystem in lock_tag_ecosystems() {
             plan.lock_tag(ecosystem)?;
         }
         Ok(())

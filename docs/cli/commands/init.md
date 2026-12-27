@@ -88,13 +88,23 @@ Init writes every path in the [fixed file set](#fixed-file-set). You can rerun `
 
 When the writes succeed, `--apply` [imports](#import) the packages of an old build and runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`, unless an import failed. It does not run when a write or the lockfile refresh fails, or with `--no-generate`.
 
+Some imports in your code may match no package and no target, or more than one. Init still writes every `BUILD.bazel` file, lists each of these imports with the line that fixes it, and exits `0`:
+
+```text
+csharp: //app:app: unresolved import "Acme.Tools"; ...; or add "# gazelle:dx_ignore_import csharp Acme.Tools" to app/BUILD.bazel
+```
+
+Fix them before you run `dx generate` or `dx check`: both fail until you do.
+
 Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.toml`. Those are yours. When the repo uses ruff, biome or vale, it writes a root [`ruff.toml`, `biome.json` or `.vale.ini`](config.md#root-files) that extends the shipped config. Every language runs its default tools with the shipped config; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from the `dx` tags, or from the defaults when there are none, for the languages it finds.
 
 ## Import
 
-`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped. For npm and Yarn projects the [lock](#npm-and-yarn-locks) decides instead.
+`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped. For npm, Yarn and Bun projects the [lock](#npm-yarn-and-bun-locks) decides instead.
 
 Some manifests are scripts, such as a `Gemfile`. dx reads only the plain form of these files. A file with variables, loops or conditions is imported too: dx writes the plain file, and keeps yours under a new name, such as `Gemfile.old`.
+
+A `pyproject.toml` can hold only the settings of tools such as ruff. dx then writes a new one with those settings and the packages, and keeps yours as `pyproject.toml.old`.
 
 Without `--apply`, the check names the files and starts nothing:
 
@@ -129,23 +139,64 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
 
-### npm and Yarn locks
+### Maven, Gradle and sbt projects
 
-dx installs npm packages from one `pnpm-lock.yaml`. When the root has none, `dx init --apply` makes it from every `yarn.lock`, `npm-shrinkwrap.json` and `package-lock.json` in the repository, and keeps the versions they lock:
+The libraries of every Java, Kotlin and Scala project move into one `gradle/libs.versions.toml` at the root. dx reads `pom.xml`, `build.gradle`, `build.gradle.kts` and `build.sbt`, with their parents, properties and plugins:
+
+```text
+wrote gradle/libs.versions.toml
+dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule for the ones you still need
+```
+
+- dx runs the Gradle in your `gradle/wrapper/gradle-wrapper.properties` and the sbt in your `project/build.properties`. It reads sbt 1 and newer.
+- Gradle and sbt use the Java in `JAVA_HOME`, or else the `java` on your `PATH`. When that Java is too new or too old for your build, set `JAVA_HOME` to another one.
+- dx takes the versions that Gradle, Maven or sbt picks for you, such as those of a BOM (a list of versions that a project imports).
+- A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
+- dx reads your `~/.m2/settings.xml`, the `gradle.properties` and init scripts in your Gradle home, and the global settings and `repositories` in `~/.sbt`.
+- dx names each repository other than Maven Central. The lock reads Maven Central. When the catalog lists a library of `androidx`, `com.android`, `com.google.android` or `com.google.firebase`, it also reads `https://maven.google.com`.
+- Projects that build plugins for Gradle or sbt, such as `buildSrc`, are not imported. Neither are the libraries of Scala.js and Scala Native projects.
+
+### Conan and vcpkg packages
+
+C and C++ packages come from the [Bazel Central Registry](https://registry.bazel.build), Bazel's public index of ready-made modules. dx looks up each package of your `conanfile.txt`, `conanfile.py` and `vcpkg.json` files there, and adds the ones it finds to `MODULE.bazel`:
+
+```text
+wrote MODULE.bazel
+dx: vcpkg.json: libmagic 5.45; the Bazel Central Registry does not have it; build it with cmake_library or another rule of @rules_dx//cc:defs.bzl
+```
+
+- This happens only while `MODULE.bazel` has no `bazel_dep` except the one for rules_dx.
+- dx takes the version you ask for, or the next newer one that the registry has, and names each package whose version changed. A Conan range takes the version in `conan.lock`, or the newest one that fits. A vcpkg package without a version takes the one of your baseline.
+- dx reads `conanfile.py` and does not run it. It names each line it can't read, such as a version from a variable.
+- dx names what does not move: options, features, tools such as CMake, and packages from your own registry, user or channel.
+- Add each package to the `deps` of your targets yourself, see [C and C++](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#dependencies).
+
+### npm, Yarn and Bun locks
+
+dx installs npm packages from one `pnpm-lock.yaml`. When the root has none, `dx init --apply` makes it from every `bun.lock`, `yarn.lock`, `npm-shrinkwrap.json` and `package-lock.json` in the repository, and keeps the versions they lock:
 
 ```text
 wrote pnpm-lock.yaml
 wrote pnpm-workspace.yaml
 ```
 
-- `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides` or `resolutions` and your registries. Tokens and passwords are left out.
+- A lock without a `package.json` in its folder is left alone, such as the `kotlin-js-store/yarn.lock` that Kotlin writes.
+- A `package.json` that lists `workspaces` and has no lock is imported too. It gets the newest versions that fit its ranges.
+- `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides`, `resolutions`, `catalog`, `trustedDependencies` and registries. Tokens and passwords are left out.
 - When the root `package.json` has settings that move, dx writes a new one and keeps yours as `package.json.old`. The other `package.json` files stay as they are.
 - dx names each locked version that `pnpm-lock.yaml` does not have, and each package with an install script. pnpm runs an install script only when you list the package under `allowBuilds` in `pnpm-workspace.yaml`.
+- A binary `bun.lockb` stops the import. Turn it into a `bun.lock` in its folder, then run `dx init --apply` again:
+
+  ```sh
+  bun install --save-text-lockfile --frozen-lockfile --lockfile-only
+  rm bun.lockb
+  ```
+
 - A dependency that starts with `patch:`, `portal:` or `exec:` stops the import. The error says what to write instead. Change it, then run `dx init --apply` again.
 
 ## Build scripts
 
-`dx init` leaves the scripts of an old build unchanged: Makefiles, `CMakeLists.txt`, `build.gradle`, `pom.xml`, justfiles, Taskfiles and the scripts in `package.json`. When a tree without a `MODULE.bazel` has any, init names the nearest one of each kind and the guide for moving them:
+`dx init` leaves the scripts of an old build unchanged: Makefiles, `CMakeLists.txt`, `build.gradle`, `build.sbt`, `pom.xml`, justfiles, Taskfiles and the scripts in `package.json`. When a tree without a `MODULE.bazel` has any, init names the nearest one of each kind and the guide for moving them:
 
 ```text
 dx leaves CMakeLists.txt, web/package.json unchanged; to move the commands to dx, see https://devhusdk.github.io/rules_dx/docs/adopting-without-bazel.html
@@ -321,7 +372,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.dx/.gitattributes` | whole | Marks the files dx writes in `.dx/` as generated, so GitHub collapses them in pull request diffs, and GitLab too when the repo has a `.gitlab-ci.yml`. It works next to a root `.gitattributes` of your own. Commit it. |
 | `.dx/schema/` | whole | The JSON Schema of `security.toml` and of `license.toml`, each written only while the file has the `#:schema ./.dx/schema/...` line. Commit it. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, with `common --registry=https://bcr.bazel.build` below it when nothing sets `--registry`, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
-| `MODULE.bazel` | lines | Written in a fresh directory. |
+| `MODULE.bazel` | lines | Written in a fresh directory. Gets a `bazel_dep` line for each [Conan or vcpkg package](#conan-and-vcpkg-packages) that moves. |
 | `.bazelversion` | pin | Written when missing. Only an older `devhusdk/` version is updated, together with an existing `MODULE.bazel.lock`. Any other version is kept. |
 | `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. The lines between `# dx:begin` and `# dx:end` name the root tool configs dx makes; every dx command that writes `.dx/bazelrc` keeps them current. |
 | `REPO.bazel` | lines | Written when missing. An existing file gets each pattern of the list above that no pattern covers added to its `ignore_directories`. The rest stays. |

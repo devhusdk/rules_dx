@@ -7,7 +7,6 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "README.md",
     "defs.bzl",
-    "extensions.bzl",
     "lang.json",
     "pins.json",
 ])
@@ -29,6 +28,7 @@ json_library(
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = ["README.md"],
     links = ["//appimage/tests/fixtures/appimage_app:markdown_linked_files"],
 )
@@ -38,7 +38,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "extensions.bzl",
     ],
 )
 

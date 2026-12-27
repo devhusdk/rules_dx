@@ -44,7 +44,6 @@ _IDENTICAL_KEYS = ["compiles", "compiles_nothing", "given_toolchains", "rule", "
 _QUALITY_CONFIG = "default"
 
 _QUALITY_CONFIGS = {
-    "apple": "objc",
     "astro": "shared",
     "bicep": "shared",
     "dart": "tool_overrides",
@@ -53,11 +52,8 @@ _QUALITY_CONFIGS = {
     "julia": "tool_overrides",
     "lua": "tool_overrides",
     "perl": "tool_overrides",
-    "php": "tool_overrides",
     "powershell": "tool_overrides",
-    "ruby": "tool_overrides",
     "scala": {"lint": "shared"},
-    "sql": "shared",
     "svelte": "shared",
     "swift": "tool_overrides",
     "terraform": {"typecheck": "shared"},

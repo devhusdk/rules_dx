@@ -36,6 +36,10 @@ that matches nothing, an empty shard or a skipped test does not.
 | Lint | `errcheck`, `govet`, `staticcheck`, `typos` |
 | Typecheck | `gotype` |
 
+`errcheck`, `govet` and `staticcheck` follow the `go` line of the nearest
+`go.mod`, so they ask for no feature that is newer than that version. Without a
+`go.mod` they follow the Go SDK.
+
 To change the tools, add a `dx.tools(language = "go", ...)` tag to `MODULE.bazel`.
 
 To run one check of one target, name both:
@@ -58,17 +62,14 @@ Rename your target, or turn that check off with its tag.
 
 ### Go SDK
 
-rules_dx registers no Go SDK. To pick the Go version, download one in your
+rules_dx fetches its own Go. To pick another version, name it in your
 `MODULE.bazel`:
 
-```python
-bazel_dep(name = "rules_go", version = "<version>")
-
-go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
-go_sdk.download(version = "1.27.5")
+```starlark
+go_toolchain = use_extension("@rules_dx//go:extensions.bzl", "go_toolchain")
+go_toolchain.download(version = "1.27.4")
 ```
 
-Without it, Bazel uses the Go version that rules_dx pins.
 Building Gazelle from source needs Go 1.27 or later.
 
 ### cgo
@@ -154,11 +155,12 @@ each. It measures no coverage.
 SDK. To use that file, give the SDK a name in your `MODULE.bazel`:
 
 ```starlark
-go_sdk.download(
+go_toolchain = use_extension("@rules_dx//go:extensions.bzl", "go_toolchain")
+go_toolchain.download(
     name = "go_sdk",
     version = "1.27.4",
 )
-use_repo(go_sdk, "go_sdk")
+use_repo(go_toolchain, "go_sdk")
 ```
 
 The label is then `@go_sdk//:lib/wasm/wasm_exec.js`. No `go_test` runs in a

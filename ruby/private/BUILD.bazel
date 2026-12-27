@@ -21,6 +21,7 @@ ruby_library(
         "rules_dx_no_tests.rb",
         "rules_dx_strict_warnings.rb",
     ],
+    deps = ["@gems"],  # keep
 )
 
 module_srcs(name = "module_srcs")
@@ -32,7 +33,6 @@ starlark_library(
         "defs.bzl",
         "gems.bzl",
         "gems_repo.bzl",
-        "seven_zip.bzl",
         "sorbet.BUILD.bazel",
         "toolchain.bzl",
     ],

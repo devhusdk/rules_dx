@@ -7,11 +7,12 @@ The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html
 
 ### Hex packages from a lock
 
-This is the usual way to get Hex packages. You need a `mix.exs` with its
-`mix.lock`. Then:
+This is the usual way to get Hex packages. List them in the `deps` of a
+`mix.exs`. Then:
 
-1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`. When
-   both files are at the workspace root, it also adds this to `MODULE.bazel`:
+1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`, and
+   makes the `mix.lock` when there is none. When `mix.exs` is at the workspace
+   root, it also adds this to `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
@@ -208,13 +209,23 @@ There is no `elixir_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `elixir_app` with `elixir_docs(name, library, package)`
-from `@rules_dx//elixir:defs.bzl`. It reads each module's docs
+`dx docs` documents every `elixir_app`. It reads each module's docs
 with `Code.fetch_docs/1` on the pinned Elixir.
 
 - Modules marked `@moduledoc false` and functions marked `@doc false` are
   left out.
 - It does not run on Windows execution platforms.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set this option on the `elixir_app` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  app name.
 
 ## Platforms
 

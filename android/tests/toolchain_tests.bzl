@@ -2,7 +2,7 @@
 
 load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_manifest_text")
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
-load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
+load("//android/private/packaging:validate.bzl", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 load("//android/private/sdk:ndk_repo.bzl", "NDK_RUNTIME_LIBS", "ndk_kept", "ndk_toolchain_build")
 load("//android/private/sdk:repos.bzl", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
@@ -147,27 +147,6 @@ def _packaging_checks():
         "low min sdk sign errors",
         android_release_sign_errors(["v2"], 21),
         ["android_sign: min_sdk 21 is below 31"],
-    ))
-    checks.append(expect_equal("clean aab check", android_aab_check_errors(["arm64-v8a", "x86_64"], ["string/app_name"]), []))
-    checks.append(expect_equal(
-        "unknown abi aab check",
-        android_aab_check_errors(["mips"], []),
-        ["android_check: abi 'mips' is unknown: want arm64-v8a, x86_64"],
-    ))
-    checks.append(expect_equal(
-        "malformed resource aab check",
-        android_aab_check_errors([], ["app_name", "string/", "/app_name", "a/b/c"]),
-        [
-            "android_check: resource 'app_name' must be type/name",
-            "android_check: resource 'string/' must be type/name",
-            "android_check: resource '/app_name' must be type/name",
-            "android_check: resource 'a/b/c' must be type/name",
-        ],
-    ))
-    checks.append(expect_equal(
-        "duplicate abi aab check",
-        android_aab_check_errors(["x86_64", "x86_64"], []),
-        ["android_check: platforms holds duplicates"],
     ))
     checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {}, {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {str(Label("//platforms:android_api_level")): 0, "//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
     both = abi_transition_settings(["x86_64"], {"android": "33"}, {})

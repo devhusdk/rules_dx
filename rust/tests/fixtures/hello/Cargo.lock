@@ -44,6 +44,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "narrow",
+ "outer",
  "wide",
 ]
 
@@ -269,6 +270,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "inner"
+version = "0.0.0"
+
+[[package]]
 name = "itertools"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -355,6 +360,13 @@ name = "oorandom"
 version = "11.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
+
+[[package]]
+name = "outer"
+version = "0.0.0"
+dependencies = [
+ "inner",
+]
 
 [[package]]
 name = "page_size"

@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+
+package(default_visibility = ["//visibility:public"])
+
+csharp_library(
+    name = "own",
+    srcs = ["Own.cs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -17,6 +17,7 @@ rust_library(
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
     ],
 )
 
@@ -32,6 +33,7 @@ rust_binary(
 
 dx_subcommand(
     name = "lock",
+    path_args = {"--mix": "//elixir/private/tools:mix"},
     subcommand = "elixir_lock",
     visibility = ["//:__subpackages__"],
 )
@@ -54,6 +56,7 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock/testing:dx_lock_testing",
+        "//cli/test_scratch:dx_test_scratch",
     ],
 )
 

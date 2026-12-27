@@ -167,17 +167,10 @@ of plain `require` calls, found with a Lua parser.
 
 ## Quality
 
-`selene` and `typos` lint Lua and `luals` typechecks it by default. Turn on
-the `stylua` formatter in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "lua", format = ["+stylua"])
-```
-
-The [config reference](../docs/cli/commands/config.md#dxtools) covers
-`dx.tools`. Bind a tool's config with `dx_tool_config` from
-`@rules_dx//core:defs.bzl`.
+`stylua` formats Lua, `selene` and `typos` lint it and `luals` typechecks it by
+default. The [config reference](../docs/cli/commands/config.md#dxtools) covers
+`dx.tools`, which turns a tool off. Bind a tool's config with `dx_tool_config`
+from `@rules_dx//core:defs.bzl`.
 
 ### Run or turn off one check
 
@@ -230,12 +223,22 @@ Tag a test `no-coverage` to skip it.
 
 ## API docs
 
-`dx docs` documents a `lua_library` with `lua_docs(name, library, package)`
-from `@rules_dx//lua:defs.bzl`. It runs LDoc over the library's own
+`dx docs` documents every `lua_library`. It runs LDoc over the library's own
 sources. Nothing needs to be installed.
 
 Document modules with `@module` and functions with LDoc tags. Local
 functions are left out.
+
+Build the API reference of one library:
+
+```sh
+bazel build :shapes.docs
+```
+
+Set this option on the `lua_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
 
 ## Platforms
 

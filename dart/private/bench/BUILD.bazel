@@ -1,4 +1,5 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

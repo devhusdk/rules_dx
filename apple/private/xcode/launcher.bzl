@@ -24,11 +24,11 @@ def xcode_line(version):
     """Returns the descriptor line that tells apple_ops which Xcode to run."""
     return "env=DX_XCODE_VERSION\t" + version
 
-def apple_ops_launcher(ctx, args, env = []):
-    """Returns the DefaultInfo of a launcher that runs apple_ops with args, where a File is passed as its path, and the env descriptor lines."""
-    files = [arg for arg in args if type(arg) == "File"]
+def apple_ops_launcher(ctx, args, env = [], files = None):
+    """Returns the DefaultInfo of a launcher that runs apple_ops with args, where a File is passed as its path, and the env descriptor lines, and that builds `files`."""
+    inputs = [arg for arg in args if type(arg) == "File"]
     lines = [xcode_line(xcode_version(ctx))] + env + [
         "path=" + rlocation_path(ctx, arg) if type(arg) == "File" else "arg=" + arg
         for arg in args
     ]
-    return runtime_launcher(ctx, "apple_ops", lines, [ctx.runfiles(files = files)])
+    return runtime_launcher(ctx, "apple_ops", lines, [ctx.runfiles(files = inputs)], files = files)

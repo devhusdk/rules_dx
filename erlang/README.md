@@ -7,9 +7,32 @@ The [Erlang page](https://devhusdk.github.io/rules_dx/docs/languages/erlang.html
 
 ### Locked Hex packages
 
-You need a `rebar.config` with its `rebar.lock`. Then:
+List the packages in the `deps` of a `mix.exs`, also when your code is all
+Erlang. dx runs the pinned mix, so you install nothing:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+```elixir
+defmodule Kv.MixProject do
+  use Mix.Project
+
+  def project do
+    [
+      app: :kv,
+      version: "1.0.0",
+      deps: deps()
+    ]
+  end
+
+  defp deps do
+    [
+      {:cowboy, "2.12.0"},
+      {:meck, "0.9.2", only: :test}
+    ]
+  end
+end
+```
+
+1. Run `dx generate --apply`. It writes `mix.lock` and `hex.lock.json`. When
+   `mix.exs` is at the workspace root, it also adds this to `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
@@ -21,14 +44,32 @@ You need a `rebar.config` with its `rebar.lock`. Then:
    ```
 
    `@hex` is a hub: one Bazel repository that holds a target for every
-   locked package.
-2. Run `dx update --apply`. It writes `hex.lock.json` from `rebar.lock`.
-3. Depend on a package as `@hex//<name>`, for example `@hex//cowboy`.
-   `rebar.lock` does not say which package needs which, so list the packages
-   it needs in `deps` too.
+   locked package. In another directory, add it yourself before you run the
+   command, with the label of that directory.
+2. Depend on a package as `@hex//<name>`, for example `@hex//cowboy`. The
+   packages that it needs come with it.
 
 The lock is also a `hex` dependency set for `dx security`, `dx license` and
-`dx update`. `dx update` refreshes it with the pinned rebar3.
+`dx update`.
+
+### Import a rebar3 project
+
+`dx init --apply` moves the packages of every `rebar.config` into one
+`mix.exs` at the root, and the versions of a `rebar.lock` into `mix.lock`.
+
+- The packages of a profile get `only:` with the name of that profile.
+- When two files ask for different versions of one package, the newest wins.
+  dx names the others.
+- Versions stay as they are locked when there is one `rebar.lock`. With more
+  than one, mix picks new versions.
+- dx names what it can't move: packages from git, rebar3 plugins, and settings
+  such as `relx`.
+- rebar3 lets the version you list win over what another package asks for. mix
+  stops with an error that names both. Add `override: true` to the package in
+  `mix.exs` to keep your version.
+- Keep `rebar.config` when it has `erl_opts`: `dx generate` reads them.
+- A project that lists its packages in an `erlang.mk` Makefile is not imported.
+  Write the `mix.exs` yourself.
 
 ## Generate
 
@@ -199,12 +240,22 @@ There is no `erlang_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `erlang_app` with `erlang_docs(name, library, package)`
-from `@rules_dx//erlang:defs.bzl`. It runs `edoc` from the pinned
+`dx docs` documents every `erlang_app`. It runs `edoc` from the pinned
 OTP over the app's `srcs`.
 
 - Functions that are not exported are left out.
 - It does not run on Windows execution platforms.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set this option on the `erlang_app` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  app name.
 
 ## Toolchain
 

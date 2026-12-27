@@ -5,7 +5,7 @@ use crate::{SourceTree, old_formats};
 
 const NPM_MANIFEST: &str = "package.json";
 
-const SCRIPT_NAMES: [&str; 15] = [
+const SCRIPT_NAMES: [&str; 16] = [
     ".justfile",
     "CMakeLists.txt",
     "GNUmakefile",
@@ -15,6 +15,7 @@ const SCRIPT_NAMES: [&str; 15] = [
     "Taskfile.yml",
     "build.gradle",
     "build.gradle.kts",
+    "build.sbt",
     "justfile",
     "makefile",
     NPM_MANIFEST,
@@ -43,7 +44,7 @@ fn is_build_script(tree: &SourceTree, path: &str) -> Result<bool, PathIoError> {
 pub fn build_scripts(tree: &SourceTree) -> Result<Vec<String>, PathIoError> {
     let mut nearest = Vec::new();
     for name in SCRIPT_NAMES {
-        let mut found = old_formats(tree, &[name.to_owned()])?;
+        let mut found = old_formats(tree, &[name.to_owned()], false)?;
         found.sort_by_key(|path| path.matches('/').count());
         for path in found {
             if is_build_script(tree, &path)? {

@@ -5,6 +5,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
 
 package(default_visibility = VIS_CLI_TOOLS + [
+    "//cc/private/tools/import:__pkg__",
     "//core/modules:__pkg__",
     "//deploy/private/release:__pkg__",
     "//patches:__pkg__",

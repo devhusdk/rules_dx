@@ -6,7 +6,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use core::cell::{Cell, RefCell};
-use core::fmt::Write as _;
 use core::marker::PhantomData;
 #[cfg(unix)]
 use core::time::Duration;
@@ -213,18 +212,7 @@ impl ScriptQuery {
     }
 
     pub fn stand_checked(&self, labels: &[&str]) {
-        *self.rules.borrow_mut() = serde_json::json!({
-            "type": "RULE",
-            "rule": {
-                "name": "//:checked_files",
-                "ruleClass": "starlark_library",
-                "attribute": [
-                    {"name": "srcs", "type": "LABEL_LIST", "stringListValue": labels},
-                ],
-            },
-        })
-        .to_string()
-        .into_bytes();
+        *self.rules.borrow_mut() = checked_files(labels);
     }
 
     pub fn stand_rules(&self, code: i32, rules: &[String]) {
@@ -242,19 +230,38 @@ impl ScriptQuery {
             .collect();
     }
 
-    pub fn stand_sources(&self, code: i32, labels: &[&str]) {
+    pub fn stand_records(&self, code: i32, records: &[String]) {
         *self.standing_sources.borrow_mut() = Some(QueryResult {
             code: Some(code),
             stderr: Vec::new(),
-            stdout: labels
-                .iter()
-                .fold(String::new(), |mut out, label| {
-                    writeln!(out, "{label}").unwrap_or_default();
-                    out
-                })
-                .into_bytes(),
+            stdout: records.join("\n").into_bytes(),
         });
     }
+
+    pub fn stand_sources(&self, code: i32, labels: &[&str]) {
+        let records: Vec<String> = labels
+            .iter()
+            .map(|name| {
+                serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": name}}).to_string()
+            })
+            .collect();
+        self.stand_records(code, &records);
+    }
+}
+
+fn checked_files(labels: &[&str]) -> Vec<u8> {
+    serde_json::json!({
+        "type": "RULE",
+        "rule": {
+            "name": "//:checked_files",
+            "ruleClass": "starlark_library",
+            "attribute": [
+                {"name": "srcs", "type": "LABEL_LIST", "stringListValue": labels},
+            ],
+        },
+    })
+    .to_string()
+    .into_bytes()
 }
 
 impl QueryRunner for ScriptQuery {
@@ -354,19 +361,7 @@ impl QueryRunner for ScriptQuery {
             && argv.iter().any(|arg| arg == "--output=streamed_jsonproto")
             && expression.starts_with("set(")
         {
-            let records = String::from_utf8_lossy(&sources.stdout)
-                .lines()
-                .map(|name| {
-                    serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": name}})
-                        .to_string()
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            return Ok(QueryResult {
-                code: sources.code,
-                stderr: Vec::new(),
-                stdout: records.into_bytes(),
-            });
+            return Ok(sources.clone());
         }
         let mut outputs = self.outputs.borrow_mut();
         if outputs.is_empty() {
@@ -587,7 +582,7 @@ impl<C: Cli> Harness<C> {
                 info_calls: RefCell::new(Vec::new()),
                 output_base,
                 outputs: RefCell::new(Vec::new()),
-                rules: RefCell::new(Vec::new()),
+                rules: RefCell::new(checked_files(&["//src:a.py"])),
                 standing_inputs: RefCell::new(BTreeMap::new()),
                 standing_rules: RefCell::new(None),
                 repo_mapping: RefCell::new(BTreeMap::new()),
@@ -883,10 +878,14 @@ impl<C: Cli> Harness<C> {
             ),
         );
         harness.write_source("BUILD.bazel", "");
+        harness.write_source("php/BUILD.bazel", "");
         let manifest = format!("//php:{}", hub.manifest);
-        harness
-            .query
-            .stand_checked(&["//:BUILD.bazel", "//:MODULE.bazel", &manifest]);
+        harness.query.stand_checked(&[
+            "//:BUILD.bazel",
+            "//:MODULE.bazel",
+            "//php:BUILD.bazel",
+            &manifest,
+        ]);
         harness.intended = Some(intended_witness("check", true, "", ""));
         harness.generate_code = Some(0i32);
         (harness, hub)
@@ -962,6 +961,7 @@ impl<C: Cli> Harness<C> {
         let mut harness = Self::new(name);
         harness.write_source("src/a.py", "x = 1\n");
         harness.write_source("src/b.py", "a = 1\n");
+        harness.query.stand_checked(&["//src:a.py", "//src:b.py"]);
         let changes = vec![
             harness.replacement_in("src/a.py", b"y"),
             harness.replacement_in("src/b.py", b"b"),

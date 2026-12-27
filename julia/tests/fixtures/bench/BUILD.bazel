@@ -22,12 +22,12 @@ julia_test(
 check_results_tests(
     name = "sum_bench_checks",
     families = {
-        "format": [],
+        "format": ["julia"],
         "lint": [
             "julia",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["julia"],
     },
     owner = "sum_bench",
 )

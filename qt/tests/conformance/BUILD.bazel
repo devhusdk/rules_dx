@@ -3,9 +3,6 @@ load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_mod
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests")
 load(":quality.bzl", "qt_check_subject", "qt_format_subject", "qt_lint_subject")
 
-# gazelle:exclude greet.cc
-# gazelle:exclude greet.h
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

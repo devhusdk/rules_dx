@@ -79,9 +79,10 @@ name is already used. Rename your target, or turn that check off with its tag.
 ## API docs
 
 `dx docs` runs the pinned `dart doc` on every `flutter_library` with a `lib/`
-source. To declare a docs target yourself, use `dart_docs` from
-`@rules_dx//dart:defs.bzl`. `dart doc` is not available on
-`windows_arm64`, where rules_flutter ships no SDK.
+source. To build the docs of one library, run `bazel build //path:name.docs`.
+The docs use the Dart package name. Set `docs_package` on the library to use
+another one. `dart doc` is not available on `windows_arm64`, where
+rules_flutter ships no SDK.
 
 ## Packaging
 
@@ -97,6 +98,20 @@ source. To declare a docs target yourself, use `dart_docs` from
   The app is always a Flutter debug build. Build it with `-c dbg` to debug its
   native code or to attach `flutter_bazel`. Other builds leave out what these
   need.
+
+Run either app on a device:
+
+```sh
+dx run //app:apk
+dx run //app:ios_app -- --device "iPhone 16"
+```
+
+It installs the app and opens it. See
+[Run a phone app](../docs/cli/commands/run.md#run-a-phone-app) for the flags.
+
+An Android app `apk` also declares `:apk_unsigned_file`, the package to give
+to [`android_sign`](../android/README.md#release-signing), and
+`:apk_check_test`, which checks that package when you run `dx test`.
 
 ### Profile builds
 

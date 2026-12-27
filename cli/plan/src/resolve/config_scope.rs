@@ -82,6 +82,12 @@ fn file_scopes<'scope>(
 
 #[must_use]
 #[inline]
+pub fn named_files(scopes: &[String], workspace: &Path) -> BTreeSet<String> {
+    file_scopes(scopes, workspace).map(|(rel, _)| rel).collect()
+}
+
+#[must_use]
+#[inline]
 pub fn unchecked_files(scopes: &[String], workspace: &Path, owned: &[String]) -> Vec<String> {
     file_scopes(scopes, workspace)
         .filter(|(rel, _)| !owned.contains(rel))
@@ -95,6 +101,7 @@ pub struct Widened {
     pub checks: Checks,
     pub inert: Inert,
     pub owned_files: Option<Vec<String>>,
+    pub owners: BTreeMap<String, BTreeSet<String>>,
     pub placed: Option<Placed>,
     pub rule_kinds: Option<BTreeSet<String>>,
     pub scopes: Vec<String>,
@@ -181,6 +188,7 @@ impl ScopedSources {
                 checks,
                 inert,
                 owned_files: None,
+                owners: BTreeMap::new(),
                 placed: Some(placed),
                 rule_kinds: None,
                 scopes: scopes.to_vec(),
@@ -194,7 +202,7 @@ impl ScopedSources {
         let mut widened = Scoped {
             kinds: Some(BTreeSet::new()),
             owned: Some(BTreeSet::new()),
-            sources: unique,
+            sources: unique.clone(),
         };
         let mut inert = Inert::default();
         let mut placed = None;
@@ -231,17 +239,26 @@ impl ScopedSources {
         Ok(Widened {
             checks: self.checks.clone(),
             inert,
-            owned_files: widened.owned.map(|owned| {
-                owned
-                    .iter()
-                    .filter_map(|label| Label::parse(label))
-                    .map(|label| label.file_path())
-                    .collect()
-            }),
+            owned_files: widened.owned.map(|owned| file_paths(&owned).collect()),
+            owners: self.owners(&unique),
             placed,
             rule_kinds: widened.kinds,
             scopes: widened.sources.into_iter().collect(),
         })
+    }
+
+    fn owners(&self, scopes: &BTreeSet<String>) -> BTreeMap<String, BTreeSet<String>> {
+        let mut owners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for target in scopes {
+            let owned = self
+                .targets
+                .get(target)
+                .and_then(|known| known.owned.as_ref());
+            for file in owned.into_iter().flat_map(file_paths) {
+                let _new = owners.entry(file).or_default().insert(target.clone());
+            }
+        }
+        owners
     }
 
     fn record(&mut self, patterns: &[String], labels: &[String], found: Found) {
@@ -259,6 +276,13 @@ impl ScopedSources {
         }
         self.targets.extend(found.targets);
     }
+}
+
+fn file_paths(labels: &BTreeSet<String>) -> impl Iterator<Item = String> {
+    labels
+        .iter()
+        .filter_map(|label| Label::parse(label))
+        .map(|label| label.file_path())
 }
 
 fn with_target_name(scope: &str) -> String {
@@ -365,6 +389,7 @@ fn scoped_sources(
         checks.add(mem::take(&mut records.checks));
         holders.add(mem::take(&mut records.holders));
     }
+    checks.hold(&holders);
     let mut packages_loaded = true;
     let patterns = patterns_of(scopes);
     let unseen = reach_owners(&graph, &mut checks)
@@ -764,8 +789,10 @@ impl Records {
                 );
                 let holder = Holder {
                     class: &rule.rule_class,
+                    class_key: &rule.rule_class_key,
                     inert: records.inert.contains(&rule.name),
                     name: &rule.name,
+                    rules_dx_root,
                     tags: &noted.tags,
                 };
                 records.holders.note(

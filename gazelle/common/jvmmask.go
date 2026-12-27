@@ -386,7 +386,10 @@ func JVMCandidates(name string) []string {
 		if pkg == "" {
 			return nil
 		}
-		return []string{pkg}
+		if !isJVMClass(pkg) {
+			return []string{pkg}
+		}
+		return append([]string{pkg}, JVMCandidates(pkg)...)
 	}
 	var out []string
 	for {

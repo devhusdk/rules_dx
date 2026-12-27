@@ -7,24 +7,30 @@ The [OCaml page](https://devhusdk.github.io/rules_dx/docs/languages/ocaml.html) 
 
 ### Opam packages
 
-Pin versions in `*.opam.locked` files beside your `*.opam` manifest. Then:
+List the packages you need in the `depends:` of an `*.opam` file. Then:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+1. Run `dx generate --apply`. For `*.opam` files at the workspace root it
+   writes `*.opam.locked` files with the versions and `opam.lock.json`, and
+   adds the lock to `MODULE.bazel`. For files in another directory, first
+   declare the lock:
 
    ```starlark
    opam = use_extension("@rules_dx//ocaml:extensions.bzl", "opam")
    opam.lock(
        name = "opam",
-       lock = "//:opam.lock.json",
+       lock = "//api:opam.lock.json",
    )
    use_repo(opam, "opam")
    ```
 
    `@opam` is a hub: one Bazel repository that holds a target for every
    locked package.
-2. Run `dx generate --apply`. It writes `opam.lock.json` from the
-   `depends:` lists of the `*.opam.locked` files.
-3. Depend on a package as `@opam//<package>`, for example `@opam//crowbar`.
+2. Depend on a package as `@opam//<package>`, for example `@opam//crowbar`.
+
+dx chooses the versions with opam, from the packages that the opam repository
+had at the commit that rules_dx pins, for the OCaml version that rules_dx
+builds with. When `*.opam.locked` files exist, it keeps their versions. Each
+version must be in that opam repository.
 
 The hub has one package per lock entry. Compiler packages, `base-*`
 packages and `dune` come from the toolchain and get no package.
@@ -38,9 +44,25 @@ How each package builds:
 - A dune package that depends on a package no `*.opam.locked` file pins
   fails.
 - A package that does not build with dune needs
-  `opam.annotation(package, build_file, strip_prefix)`.
+  `opam.annotation(package, build_file)`.
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
+
+### Import a dune project
+
+`dx init --apply` writes an `<name>.opam` file for each `(package ...)` of a
+`dune-project` when the workspace root has no `*.opam` file yet. It then
+writes the lock.
+
+- A package that `(pin ...)` takes from another place comes from the opam
+  repository instead. dx names it on stderr.
+- dx picks new versions. It does not read a `dune.lock` directory.
+- A `dune-project` in another directory gets its `*.opam` files there. Declare
+  their lock yourself.
+- A `dune-project` without a `(package ...)` lists no packages, so dx has
+  nothing to import.
+
+### Compiler libraries
 
 The compiler comes with libraries you can put in the `deps` of your
 modules, or of packages you build by hand:
@@ -266,19 +288,28 @@ ocaml_fuzz_test(
   `-r` in `args`, by default 500, and ignores `-s`. A failing seed is written
   to `crash-<hash>` and replays with `--repro`.
 - The opam hub builds crowbar, cmdliner and afl-persistent itself. An
-  `opam.annotation` for one of them replaces the whole default, including
-  `strip_prefix`.
+  `opam.annotation` for one of them replaces the default.
 
 ## API docs
 
-`ocaml_docs` from `@rules_dx//ocaml:defs.bzl` documents an
-`ocaml_module`, `ocaml_signature` or `ocaml_library` with
-the pinned odoc 3.2.2.
+`dx docs` documents every `ocaml_module`, `ocaml_signature` and
+`ocaml_library` with the pinned odoc.
 
 - It runs on linux_x86_64, linux_arm64 and macos_arm64. Other platforms
   skip OCaml in `dx docs`.
-- `config` is recorded on every symbol as `ocaml.config`. It defaults to
-  `odoc=3.2.2`.
+
+Build the API reference of one library:
+
+```sh
+bazel build :shapes.docs
+```
+
+Set these options on the `library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is recorded on every symbol as `ocaml.config`. It defaults to
+  the odoc version.
 
 ## Toolchain
 

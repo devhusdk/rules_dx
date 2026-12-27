@@ -2,6 +2,7 @@ package powershell
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -244,5 +245,24 @@ func TestResolveMapsRunfilesModuleToRulesDx(t *testing.T) {
 		if got, want := strings.Join(r.AttrStrings("deps"), ","), "@"+repo+"//powershell:runfiles"; got != want || lang.Failed() {
 			t.Errorf("deps = %s (failed=%v), want %s", got, lang.Failed(), want)
 		}
+	}
+}
+
+func TestResolveMapsLockedModulesToTheHub(t *testing.T) {
+	lang := common.MustAs[*pwshLang](NewLanguage())
+	cfg := fixture.ResolverConfig(t, nil)
+	cfg.RepoRoot = t.TempDir()
+	lock := `{"ecosystem": "powershell", "packages": [{"name": "powershell-yaml", "provides": ["powershell-yaml"]}]}`
+	if err := os.WriteFile(filepath.Join(cfg.RepoRoot, "powershell.lock.json"), []byte(lock), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lang.Configure(cfg, "", nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	index.Finish()
+
+	r := rule.NewRule(LibraryKind, "app")
+	lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"powershell-yaml"}), label.New("", "app", "app"))
+	if got, want := strings.Join(r.AttrStrings("deps"), ","), "@psgallery//powershell-yaml"; got != want || lang.Failed() {
+		t.Errorf("deps = %s (failed=%v), want %s", got, lang.Failed(), want)
 	}
 }

@@ -72,6 +72,13 @@ pub(crate) fn capture(command: &mut Command) -> Captured {
     }
 }
 
+pub(crate) fn printed(command: &mut Command) -> Option<String> {
+    run_captured(command, TOOL_TIMEOUT)
+        .ok()
+        .filter(dx_process_core::capture::Captured::success)
+        .map(|output| output.stdout_text().trim().to_owned())
+}
+
 pub(crate) fn passes(command: &mut Command) -> bool {
     match run_captured(command, TOOL_TIMEOUT) {
         Ok(output) => {

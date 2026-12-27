@@ -20,7 +20,7 @@
 				"resolver": "@rules_dx//elixir/private/tools/lock",
 				"imports": "provides",
 				"import": {
-					"files": ["mix.exs"],
+					"files": ["mix.exs", "rebar.config"],
 					"tool": "@rules_dx//elixir/private/tools/import"
 				}
 			}

@@ -596,6 +596,7 @@ fn a_file_that_no_target_checks_fails_check_only_in_an_adopted_workspace() {
         for output in ["text", "json"] {
             let harness = Harness::umbrella_clean(&format!("unplaced-{row}-{output}"));
             harness.write_source("BUILD.bazel", root_build);
+            harness.write_source("test/a.rs", "");
             harness.write_source("test/a.yaml", "a: 1\n");
             harness.write_source("test/BUILD.bazel", "");
             harness.query.stand_sources(loaded, &["//test:corpus"]);
@@ -611,15 +612,17 @@ fn a_file_that_no_target_checks_fails_check_only_in_an_adopted_workspace() {
                 assert_eq!(notices.len(), 1, "{out}{err}");
                 assert_eq!(
                     notices[0]["scope"],
-                    serde_json::json!(["test/BUILD.bazel", "test/a.yaml"])
+                    serde_json::json!(["test/BUILD.bazel", "test/a.rs", "test/a.yaml"])
                 );
             } else {
-                assert_eq!(
-                    err.matches(&format!("dx: files_unchecked: {problem} test/a.yaml\n"))
-                        .count(),
-                    1,
-                    "{err}"
-                );
+                for file in ["test/a.rs", "test/a.yaml"] {
+                    assert_eq!(
+                        err.matches(&format!("dx: files_unchecked: {problem} {file}\n"))
+                            .count(),
+                        1,
+                        "{err}"
+                    );
+                }
                 assert_eq!(
                     err.contains("next: run `dx generate --apply`"),
                     problem == FAILS,

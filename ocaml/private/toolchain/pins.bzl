@@ -14,8 +14,6 @@ def _archive(name):
 
 OPAM_REPOSITORY = _archive("opam_repository")
 
-OPAM_REPOSITORY_COMMIT = OPAM_REPOSITORY.strip_prefix.removeprefix("opam-repository-")
-
 DUNE = _archive("dune")
 
 OCAML_CELLS = {

@@ -98,7 +98,6 @@ workspace_policy(
         "//core/quality/testdata/dotnet_owned:csharp_family",
         "//core/quality/testdata/fsharp_owned:fsharp_family",
         "//core/quality/testdata/go_owned:go_family",
-        "//core/quality/testdata/nvcc_syntax:cuda_family",
         "//core/quality/testdata/ocaml_owned:ocaml_family",
         "//core/quality/testdata/rust_owned:rust_family",
         "//core/quality/tests/testdata/scalafix_aux:scala_family",
@@ -128,7 +127,6 @@ workspace_policy(
         ":python_ruff_family",
         ":rego_family",
         ":rst_family",
-        ":sql_family",
         ":starlark_family",
         ":terraform_family",
         ":thrift_family",
@@ -167,14 +165,6 @@ workspace_policy(
         ("starlark", "buildifier"),
     ]
 ]
-
-quality_family(
-    name = "sql_family",
-    disabled = ["typecheck"],
-    family_id = "sql",
-    format = ["sqlfluff"],
-    lint = ["sqlfluff"],
-)
 
 quality_family(
     name = "java_pmd_family",

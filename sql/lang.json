@@ -17,6 +17,11 @@
 	"pins": [],
 	"quality": {
 		"bzl": "sql/private/quality:sql.bzl",
+		"defaults": {
+			"format": ["sqlfluff"],
+			"lint": ["sqlfluff", "typos"],
+			"typecheck": []
+		},
 		"file_extensions": [".sql"],
 		"capabilities": ["format", "lint"]
 	}

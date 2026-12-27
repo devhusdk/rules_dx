@@ -1,0 +1,9 @@
+load("@rules_dx//python:grpc.bzl", "python_grpc_library")
+
+python_grpc_library(
+    name = "stale_py_grpc",
+    grpc = "@pypi//grpcio",
+    proto = ":stale_proto",
+    py_proto = ":stale_py_proto",
+    visibility = ["//visibility:public"],
+)

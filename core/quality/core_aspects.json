@@ -113,7 +113,9 @@
       "//julia/private/runtime:defs.bzl",
       "//platforms/tests:subject.bzl",
       "//rust/private/quality:lint_test.bzl",
+      "//tools/api:bzl_srcs.bzl",
       "//tools/ci:foreign_repos.bzl",
+      "//tools/testing:analysis_srcs.bzl",
       "//tools/testing/conformance:defs.bzl",
       "@aspect_rules_js//js/private:js_info_files.bzl",
       "@aspect_rules_js//npm/private:npm_link_package_store.bzl",
@@ -492,7 +494,7 @@
         ]
       },
       "aspect_rule_kinds": [
-        "oci_image_quality"
+        "oci_image"
       ],
       "aspects": {
         "lint": [
@@ -898,6 +900,7 @@
           "clang_format"
         ],
         "lint": [
+          "clang_tidy",
           "typos"
         ],
         "typecheck": [

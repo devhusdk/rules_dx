@@ -3,9 +3,7 @@
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
-load("//tools/docs/beam:shard.bzl", "ELIXIR_TOOLCHAIN", "OTP_TOOLCHAIN")
-load("//tools/docs/elixir:defs.bzl", "elixir_shard_action")
-load("//tools/docs/erlang:defs.bzl", "erlang_shard_action")
+load("//tools/docs/beam:shard.bzl", "ELIXIR_TOOLCHAIN", "OTP_TOOLCHAIN", "elixir_shard_action", "erlang_shard_action")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_rule", "docs_shard_groups")
 
 visibility(["//core/quality/testdata", "//elixir/private", "//erlang/private"])
@@ -21,11 +19,11 @@ def _real_beam_docs_aspect_impl(target, ctx):
     stem = "_dx_docs/" + ctx.label.name
     action = erlang_shard_action(ctx, target, package, stem + "_erlang", helper_target(ctx.attr._escript).files_to_run, ctx.file._erlang_driver, helper_target(ctx.attr._beam_extract).files_to_run)
     if action:
-        return docs_shard_groups(ctx, action.shard, package = package)
+        return docs_shard_groups(ctx, action.shard, groups = action.groups, package = package)
     if ctx.toolchains[ELIXIR_TOOLCHAIN] == None:
         return []
     action = elixir_shard_action(ctx, target, package, stem + "_elixir", helper_target(ctx.attr._elixir_dump).files_to_run, helper_target(ctx.attr._beam_extract).files_to_run)
-    return docs_shard_groups(ctx, action.shard, package = package) if action else []
+    return docs_shard_groups(ctx, action.shard, groups = action.groups, package = package) if action else []
 
 real_beam_docs_aspect = aspect(
     implementation = _real_beam_docs_aspect_impl,

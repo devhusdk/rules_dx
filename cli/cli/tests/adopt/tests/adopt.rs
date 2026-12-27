@@ -138,6 +138,58 @@ fn init_in_an_empty_dir() {
 }
 
 #[test]
+fn init_lists_the_imports_that_generate_cannot_place() {
+    let (_guard, root, home) = setup("adopt-unresolved");
+    let env = [("DX_FAKE_UNRESOLVED", "Acme.Tools")];
+    let out = dx_with_env(&root, &home, &["init", "--apply"], &env);
+    assert_eq!(out.code, 0i32, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout.contains("unresolved import Acme.Tools"),
+        "{}{}",
+        out.stdout,
+        out.stderr
+    );
+    let generated = dx_with_env(&root, &home, &["generate", "--apply"], &env);
+    assert_ne!(generated.code, 0i32, "{}", generated.stdout);
+}
+
+#[test]
+fn init_maps_the_imports_that_a_locked_wheel_holds() {
+    let (_guard, root, home) = setup("adopt-mapped");
+    write(
+        &root.join("MODULE.bazel"),
+        "module(name = \"app\")\nuv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", lock = \"//:uv.lock\", pyproject = \"//:pyproject.toml\")\nuse_repo(uv, \"pypi\")\n",
+    );
+    write(&root.join("BUILD.bazel"), "");
+    write(
+        &root.join("pyproject.toml"),
+        "[project]\nname = \"app\"\nversion = \"1\"\n",
+    );
+    write(
+        &root.join("uv.lock"),
+        "version = 1\n[[package]]\nname = \"markdown-it-py\"\nversion = \"1\"\nsource = { path = \"markdown.whl\" }\n",
+    );
+    let mut wheel = dx_archive::ZipWriter::new();
+    wheel
+        .add_file("markdown_it/__init__.py", b"", 0o644)
+        .expect("adds");
+    fs::write(root.join("markdown.whl"), wheel.finish().expect("finishes")).expect("writes");
+    let env = [("DX_FAKE_UNRESOLVED", "markdown_it")];
+    let out = dx_with_env(&root, &home, &["init", "--apply"], &env);
+    assert_eq!(out.code, 0i32, "{}{}", out.stdout, out.stderr);
+    assert_eq!(
+        read(&root.join("BUILD.bazel")),
+        "# gazelle:resolve python markdown_it @pypi//markdown_it_py\n"
+    );
+    assert!(
+        !out.stdout.contains("unresolved import"),
+        "{}{}",
+        out.stdout,
+        out.stderr
+    );
+}
+
+#[test]
 fn init_apply_streams_events_in_an_agent_session() {
     let (_guard, root, home) = setup("adopt-agent");
     let agent = [("CLAUDECODE", "1")];

@@ -38,8 +38,10 @@ module_srcs(
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = ["README.md"],
     links = [
+        "//cc:markdown_linked_files",
         "//docs:markdown_linked_files",
         "//examples/shared-rust:markdown_linked_files",
         "//platforms:markdown_linked_files",

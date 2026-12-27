@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "rbconfig"
 
 def features
@@ -5,11 +7,13 @@ def features
   [RbConfig::CONFIG["rubylibdir"], RbConfig::CONFIG["rubyarchdir"]].compact.uniq.each do |dir|
     Dir.glob("**/*.{rb,so}", base: dir).each do |f|
       next if f.start_with?("#{RbConfig::CONFIG["arch"]}/")
+
       set[f.sub(/\.(rb|so)\z/, "")] = true
     end
   end
   $LOADED_FEATURES.each do |f|
     next if f.start_with?("/")
+
     set[f.sub(/\.(rb|so)\z/, "")] = true
   end
   set.keys.sort

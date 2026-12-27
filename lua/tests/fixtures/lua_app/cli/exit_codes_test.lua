@@ -8,7 +8,7 @@ local failures = 0
 local function check(want_code, want_out, want_err, ...)
 	local args = { ... }
 	local errfile = os.tmpname()
-	local command = "\"" .. bin .. "\" " .. table.concat(args, " ") .. " 2>\"" .. errfile .. "\""
+	local command = '"' .. bin .. '" ' .. table.concat(args, " ") .. ' 2>"' .. errfile .. '"'
 	if string.sub(package.config, 1, 1) == "\\" then
 		-- cmd /c drops the outer quotes of a command that starts and ends with one.
 		command = '"' .. command .. '"'
@@ -21,7 +21,18 @@ local function check(want_code, want_out, want_err, ...)
 	file:close()
 	os.remove(errfile)
 	if code ~= want_code or out ~= want_out or err ~= want_err then
-		print(string.format("FAIL: %s -> %s '%s' '%s' (want %d '%s' '%s')", table.concat(args, " "), tostring(code), out, err, want_code, want_out, want_err))
+		print(
+			string.format(
+				"FAIL: %s -> %s '%s' '%s' (want %d '%s' '%s')",
+				table.concat(args, " "),
+				tostring(code),
+				out,
+				err,
+				want_code,
+				want_out,
+				want_err
+			)
+		)
 		failures = failures + 1
 	end
 end

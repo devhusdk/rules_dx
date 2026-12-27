@@ -1,4 +1,5 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library", "toml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -50,6 +51,7 @@ toml_library(
         "dokka/gradle/libs.versions.toml",
         "gradle/libs.versions.toml",
         "pmd/gradle/libs.versions.toml",
+        "rules_android/gradle/libs.versions.toml",
         "scala3_test/gradle/libs.versions.toml",
         "scalafix/gradle/libs.versions.toml",
     ],

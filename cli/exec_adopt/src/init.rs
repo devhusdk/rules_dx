@@ -437,12 +437,13 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
             );
         }
     };
-    let builds_before_generate = match import::planned(root, &target.prefix, dx_families::hubs()) {
-        Ok(imports) => invocation.no_generate || !imports.is_empty(),
-        Err(error) => {
-            return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
-        }
-    };
+    let builds_before_generate =
+        match import::planned(root, &target.prefix, &import::Adapters::shipped()) {
+            Ok(imports) => invocation.no_generate || !imports.is_empty(),
+            Err(error) => {
+                return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
+            }
+        };
     let module = match plan_module(
         root,
         &target.prefix,
@@ -637,8 +638,8 @@ fn emit_import_plan(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let planned =
-        import::planned(&target.root, &target.prefix, dx_families::hubs()).map_err(|error| {
+    let planned = import::planned(&target.root, &target.prefix, &import::Adapters::shipped())
+        .map_err(|error| {
             report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error)
         })?;
     for line in planned {
@@ -1845,6 +1846,7 @@ mod tests {
             .expect("module");
             if let Some(lock) = old_lock {
                 fs::write(root.join(lock), "").expect("lock");
+                fs::write(root.join("package.json"), "{}").expect("package.json");
             }
             let (code, out, err) = run_shipped(&invocation(words), root);
             assert_eq!(code, 0i32, "{err}");

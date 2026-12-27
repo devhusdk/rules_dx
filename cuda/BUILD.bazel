@@ -93,7 +93,11 @@ filegroup(
 
 json_library(
     name = "json_files",
-    srcs = ["pins.json"],
+    srcs = [
+        "lang.json",
+        "pins.json",
+    ],
+    schemas = ["//core/modules:schema_linked_files"],
     visibility = ["//visibility:public"],
 )
 

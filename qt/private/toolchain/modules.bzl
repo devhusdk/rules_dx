@@ -15,7 +15,7 @@ MODULES = {
     "qtdeclarative": struct(
         files = [],
         requires = ["qtbase"],
-        targets = ["count_quick_tests", "metatypes", "qml", "qml_imports", "qml_meta", "qmlformat", "qmllint", "qmltyperegistrar", "qtqml_qmldir", "quick", "quick_test", "quick_test_private_headers"],
+        targets = ["metatypes", "qml", "qml_imports", "qml_meta", "qmlformat", "qmllint", "qmltyperegistrar", "qtqml_qmldir", "quick", "quick_test", "quick_test_private_headers"],
     ),
     "qttools": struct(
         files = ["bin/lrelease", "modules/Linguist.json", "sbom/qttools-{version}.spdx.json"],

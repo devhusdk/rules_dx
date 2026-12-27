@@ -5,6 +5,7 @@ mod tests;
 mod write;
 
 use alloc::borrow::Cow;
+use bzip2::read::MultiBzDecoder;
 use core::fmt::Display;
 use dx_os_sys_core::fs::{link_dir, link_file, set_file_executable};
 use dx_portable_name::member_name_error;
@@ -18,6 +19,7 @@ use std::path::{MAIN_SEPARATOR_STR, Path};
 pub use write::{TarStream, TarWriter, ZipWriter, fits_ustar, gzip, gzip_writer};
 use zip::result::ZipError;
 
+const BZIP2_MAGIC: &[u8] = b"BZh";
 const GZIP_MAGIC: &[u8] = &[0x1f, 0x8b];
 const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
 const ZIP_EMPTY_MAGIC: &[u8] = b"PK\x05\x06";
@@ -31,11 +33,20 @@ const TAR_ENTRY_OVERHEAD: u64 = 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Tar,
+    TarBz2,
     TarGz,
     Zip,
 }
 
 impl Format {
+    #[must_use]
+    #[inline]
+    pub fn from_magic(head: &[u8]) -> Option<Self> {
+        [Self::TarBz2, Self::TarGz, Self::Zip]
+            .into_iter()
+            .find(|format| format.magic_matches(head))
+    }
+
     #[must_use]
     #[inline]
     pub fn from_name(name: &str) -> Option<Self> {
@@ -54,6 +65,7 @@ impl Format {
     fn magic_matches(self, head: &[u8]) -> bool {
         match self {
             Self::Tar => true,
+            Self::TarBz2 => head.starts_with(BZIP2_MAGIC),
             Self::TarGz => head.starts_with(GZIP_MAGIC),
             Self::Zip => head.starts_with(ZIP_MAGIC) || head.starts_with(ZIP_EMPTY_MAGIC),
         }
@@ -64,6 +76,7 @@ impl Format {
     pub const fn suffix(self) -> &'static str {
         match self {
             Self::Tar => ".tar",
+            Self::TarBz2 => ".tar.bz2",
             Self::TarGz => ".tar.gz",
             Self::Zip => ".zip",
         }
@@ -536,6 +549,9 @@ fn unpack(
     let mut run = Extraction::new(dest, keep, limits);
     match format {
         Format::Tar => extract_tar(source, &mut run)?,
+        Format::TarBz2 => read_decoded_tar(MultiBzDecoder::new(source), limits, |tar| {
+            extract_tar(tar, &mut run)
+        })?,
         Format::TarGz => read_decoded_tar(GzDecoder::new(source), limits, |tar| {
             extract_tar(tar, &mut run)
         })?,
@@ -595,6 +611,9 @@ where
     };
     match format {
         Format::Tar => walk_tar(source, &mut run),
+        Format::TarBz2 => read_decoded_tar(MultiBzDecoder::new(source), limits, |tar| {
+            walk_tar(tar, &mut run)
+        }),
         Format::TarGz => read_decoded_tar(GzDecoder::new(source), limits, |tar| {
             walk_tar(tar, &mut run)
         }),

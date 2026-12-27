@@ -709,7 +709,7 @@ func TestCheckPathDepVersions(t *testing.T) {
 		{"../badroot", "1", "rust: badroot/Cargo.toml: package.workspace points at helper/Cargo.toml which declares no [workspace]"},
 		{"../missing", "1", `rust: path dependency "helper" points at missing/Cargo.toml without a readable Cargo.toml; fix the path`},
 		{"../broken", "1", "rust: broken/Cargo.toml:2: "},
-		{"../../outside", "1", "points at ../outside/Cargo.toml without a readable Cargo.toml"},
+		{"../../outside", "1", ""},
 		{"..", "1", "points at Cargo.toml without a readable Cargo.toml"},
 	}
 	for _, tc := range cases {

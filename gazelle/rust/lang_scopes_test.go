@@ -673,12 +673,14 @@ func TestUnitTestGetsPathDepsThatItsCrateLacks(t *testing.T) {
 	for name, tc := range map[string]struct {
 		manifest string
 		want     bool
+		on       []string
 	}{
-		"dev path dependency":               {"[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n", true},
-		"path dependency of the crate":      {"[dependencies]\nserde = \"1\"\ntest_support = { path = \"test_support\" }\n", false},
-		"path dependency of both":           {"[dependencies]\nserde = \"1\"\ntest_support = { path = \"test_support\" }\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n", false},
-		"path dependency on one platform":   {"[dependencies]\nserde = \"1\"\n" + windows + "test_support = { path = \"test_support\" }\n", false},
-		"one platform, but every dev build": {"[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n" + windows + "test_support = { path = \"test_support\" }\n", true},
+		"dev path dependency":               {"[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n", true, nil},
+		"path dependency of the crate":      {"[dependencies]\nserde = \"1\"\ntest_support = { path = \"test_support\" }\n", false, nil},
+		"path dependency of both":           {"[dependencies]\nserde = \"1\"\ntest_support = { path = \"test_support\" }\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n", false, nil},
+		"path dependency on one platform":   {"[dependencies]\nserde = \"1\"\n" + windows + "test_support = { path = \"test_support\" }\n", false, nil},
+		"one platform, but every dev build": {"[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n" + windows + "test_support = { path = \"test_support\" }\n", true, nil},
+		"one platform, and another for dev": {"[dependencies]\nserde = \"1\"\n" + windows + "test_support = { path = \"test_support\" }\n[target.'cfg(target_os = \"macos\")'.dev-dependencies]\ntest_support = { path = \"test_support\" }\n", true, []string{"@platforms//os:macos", "@platforms//os:windows"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -702,6 +704,11 @@ func TestUnitTestGetsPathDepsThatItsCrateLacks(t *testing.T) {
 			}
 			if got := exprString(test.Attr("deps")); strings.Contains(got, `"//test_support"`) != tc.want {
 				t.Errorf("deps of the test = %s, want the path dependency: %v", got, tc.want)
+			}
+			for _, platform := range tc.on {
+				if got := exprString(test.Attr("deps")); !strings.Contains(got, `"`+platform+`": ["//test_support"]`) {
+					t.Errorf("deps of the test = %s, want the path dependency on %s", got, platform)
+				}
 			}
 		})
 	}
@@ -737,6 +744,18 @@ func TestPathDepProviders(t *testing.T) {
 			files:  map[string]string{"engine/Cargo.toml": engine, "engine/BUILD.bazel": ""},
 			want:   `["//engine"]`,
 		},
+		"imported excluded package": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "use engine::run;\n",
+			files:  map[string]string{"engine/Cargo.toml": engine, "engine/BUILD.bazel": ""},
+			want:   `["//engine"]`,
+		},
+		"imported folder without a build file": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "use engine::run;\n",
+			files:  map[string]string{"engine/Cargo.toml": engine},
+			failed: true,
+		},
 		"folder without a build file": {
 			dep:    `engine = { path = "../engine" }`,
 			source: "pub fn run() { engine::run() }\n",
@@ -747,6 +766,16 @@ func TestPathDepProviders(t *testing.T) {
 			dep:    `engine = { path = "../../engine" }`,
 			source: "pub fn run() { engine::run() }\n",
 			failed: true,
+		},
+		"imported folder outside the repository": {
+			dep:    `engine = { path = "../../engine", version = "1" }`,
+			source: "use engine::run;\n",
+			failed: true,
+		},
+		"unused folder outside the repository": {
+			dep:    `engine = { path = "../../engine", version = "1" }`,
+			source: "pub fn run() {}\n",
+			want:   `[]`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

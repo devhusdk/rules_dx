@@ -25,8 +25,8 @@ field dx_results=fixture_real_external-real-format.pb,fixture_real_external-real
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_external
 subject //core/quality/testdata:fixture_real_graphql_subject
-field dx_count=3
-field dx_results=fixture_real_graphql-real-format-prettier.pb,fixture_real_graphql-real-lint-graphql_eslint.pb,fixture_real_graphql-real-lint-text.pb
+field dx_count=4
+field dx_results=fixture_real_graphql-real-format-prettier.pb,fixture_real_graphql-real-lint-graphql_eslint.pb,fixture_real_graphql-real-lint-text.pb,fixture_real_graphql-real-typecheck-graphql_eslint.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_graphql
 subject //core/quality/testdata:fixture_real_html_subject

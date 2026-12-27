@@ -10,6 +10,7 @@ pub mod regal_preflight;
 mod rst_links;
 pub mod shell_preflight;
 pub mod shell_subscripts;
+pub mod shfmt_styles;
 pub mod sqlfluff_config;
 pub mod sqlfluff_preflight;
 

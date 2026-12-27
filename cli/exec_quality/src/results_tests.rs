@@ -513,15 +513,14 @@ fn a_skipped_check_is_kept_under_its_owner_and_other_skips_are_not() {
     let lines = [
         skipped("//a:x.lint"),
         skipped("//a:other"),
+        skipped("//a:moved"),
         LAST_EVENT.to_owned(),
     ];
     fs::write(&bep, encode(&lines)).expect("bep");
     let mut foreign = dx_bep::Foreign::default();
-    drop(
-        foreign
-            .owners
-            .insert("//a:x.lint".to_owned(), "//a:x".to_owned()),
-    );
+    foreign
+        .owners
+        .extend(["//a:x", "//a:moved"].map(|owner| (format!("{owner}.lint"), owner.to_owned())));
     let collected = collect_results(
         &events(&bep),
         &foreign,
@@ -530,12 +529,13 @@ fn a_skipped_check_is_kept_under_its_owner_and_other_skips_are_not() {
         &|| None,
     )
     .expect("collected");
-    let labels: Vec<Option<&str>> = collected
-        .skipped
-        .iter()
-        .map(|(_, gap)| gap.label.as_deref())
-        .collect();
-    assert_eq!(labels, [Some("//a:x")]);
+    let labels = |gaps: &[(Option<String>, dx_bep::EventGap)]| -> Vec<String> {
+        gaps.iter()
+            .filter_map(|(_, gap)| gap.label.clone())
+            .collect()
+    };
+    assert_eq!(labels(&collected.skipped), ["//a:x"]);
+    assert_eq!(labels(&collected.unfit), ["//a:other", "//a:x"]);
 }
 
 #[test]

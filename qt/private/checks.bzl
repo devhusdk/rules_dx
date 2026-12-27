@@ -6,6 +6,7 @@ load("//core/quality:families/core.bzl", "LINT_MEMBER", _CORE_TOOLS = "TOOLS")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_member")
 load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER")
+load(":platform.bzl", "QT_PLATFORM_TRANSITION")
 
 visibility(["//qt/private", "//qt/tests"])
 
@@ -41,10 +42,10 @@ def _classes(specs):
     return [spec[0] for spec in specs]
 
 _qt_format_aspect, _qt_lint_aspect, _qt_typecheck_aspect = dx_check_aspects(_MEMBERS, _classes(_CC_AND_QML_SPECS))
-_qt_format_check, _qt_lint_check, _qt_typecheck_check = dx_check_rules([_qt_format_aspect, _qt_lint_aspect, _qt_typecheck_aspect])
+_qt_format_check, _qt_lint_check, _qt_typecheck_check = dx_check_rules([_qt_format_aspect, _qt_lint_aspect, _qt_typecheck_aspect], QT_PLATFORM_TRANSITION)
 
 _qt_script_format_aspect, _qt_script_lint_aspect, _qt_script_typecheck_aspect = dx_check_aspects(_SCRIPT_MEMBERS, _classes(QT_SOURCE_SPECS))
-_qt_script_format_check, _qt_script_lint_check, _qt_script_typecheck_check = dx_check_rules([_qt_script_format_aspect, _qt_script_lint_aspect, _qt_script_typecheck_aspect])
+_qt_script_format_check, _qt_script_lint_check, _qt_script_typecheck_check = dx_check_rules([_qt_script_format_aspect, _qt_script_lint_aspect, _qt_script_typecheck_aspect], QT_PLATFORM_TRANSITION)
 
 QT_CHECKS = {
     "format": _qt_format_check,

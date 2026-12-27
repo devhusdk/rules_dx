@@ -28,6 +28,7 @@ dx_conformance_suite(
     identical = {
         "compiles": [
             "CppCompile",
+            "DxDocsSchemaExtract",
             "Javac",
             "Rustc",
             "ThriftCpp",
@@ -47,6 +48,7 @@ dx_conformance_suite(
             "//thrift/tests:JavaRoundtripTest",
             "//thrift/tests:cc_roundtrip_test",
             "//thrift/tests:rust_roundtrip_test",
+            "//tools/docs/schema/fixture:shop_thrift.docs",
         ],
     },
     lang = "thrift",

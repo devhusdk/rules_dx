@@ -155,7 +155,7 @@ mod tests {
     }
 }
 use crate::audit_error::AuditError;
-use crate::audit_locks::{beside, count_hub_lock, lock_folder, no_dependency_sets};
+use crate::audit_locks::{beside, lock_folder, no_dependency_sets};
 use crate::audit_secrets::ignored_paths;
 use crate::audit_unchecked::{FileKind, Unchecked};
 use crate::npm_advice::{add_a_set, checked_lock};
@@ -167,7 +167,6 @@ use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_depcheck::DepcheckError;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location, docs_url};
-use dx_families::Hub;
 use dx_module_bazel::REPO_BAZEL;
 use dx_output::{DiagnosticEvent, Severity};
 use dx_path::state::is_dx_dir;
@@ -276,13 +275,6 @@ impl<'input> AuditTree<'input> {
                 AuditError::Read { rel, error }
             };
             found.broken.push(DxError::from(&problem));
-            return Ok(());
-        }
-        if let Some(hub) = hub_without_advisories(file_name(path)) {
-            match count_hub_lock(self.tree.root(), hub, path) {
-                Ok(count) => found.unchecked.add_packages(&hub.ecosystem, count),
-                Err(error) => found.broken.push(DxError::from(&error)),
-            }
             return Ok(());
         }
         let Some(mut item) = uncovered_file(self.tree.root(), path) else {
@@ -422,12 +414,6 @@ fn has_advisories(owner: &str) -> bool {
             Ecosystem::advisory_family,
         )
         .is_some()
-}
-
-fn hub_without_advisories(lock: &str) -> Option<&'static Hub> {
-    dx_families::hubs()
-        .iter()
-        .find(|hub| hub.lock.as_deref() == Some(lock) && !has_advisories(&hub.ecosystem))
 }
 
 fn is_state_of_used_lock(path: &str, used: &BTreeSet<String>) -> bool {

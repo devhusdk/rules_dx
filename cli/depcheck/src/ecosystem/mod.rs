@@ -21,6 +21,7 @@ pub mod python;
 pub mod ruby;
 pub mod rust;
 pub mod swift;
+pub mod terraform;
 pub mod zig;
 
 pub(crate) use common::{

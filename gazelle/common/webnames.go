@@ -1,7 +1,9 @@
 package common
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -40,9 +42,11 @@ func isWebLibrary(kind string) bool {
 func isWebBuild(kind string) bool { return isWebFrameworkKind(kind, "_build") }
 
 type webName struct {
-	plain, tagged string
-	family        int
+	plain, tagged, exact string
+	family, order        int
 }
+
+func (n webName) candidates() []string { return []string{n.plain, n.tagged, n.exact} }
 
 func webFamilyOf(src string) int {
 	if HasExt(src, declarationSuffixes) {
@@ -57,12 +61,15 @@ func webNameOf(src string) (webName, error) {
 		return webName{}, fmt.Errorf("naming: %q is no web source", src)
 	}
 	f := webFamilies[family]
+	order := slices.IndexFunc(f.exts, func(ext string) bool { return strings.HasSuffix(src, ext) })
+	exact := strings.ReplaceAll(strings.TrimPrefix(f.exts[order], "."), ".", "_")
 	if f.script && IsTestSource(src, f.exts, ScriptTestSuffixes) {
 		plain, err := SuffixTestName(src, f.exts, ScriptTestSuffixes)
-		return webName{plain, UnitTestName(strings.TrimSuffix(plain, "_test") + "_" + f.tag), family}, err
+		stem := strings.TrimSuffix(plain, "_test") + "_"
+		return webName{plain, UnitTestName(stem + f.tag), UnitTestName(stem + exact), family, order}, err
 	}
 	plain, err := Normalize(Stem(src, f.exts))
-	return webName{plain, plain + "_" + f.tag, family}, err
+	return webName{plain, plain + "_" + f.tag, plain + "_" + exact, family, order}, err
 }
 
 func WebTargetName(src string) (string, error) {
@@ -70,12 +77,14 @@ func WebTargetName(src string) (string, error) {
 	return name.plain, err
 }
 
-type WebNames struct {
-	holder map[string]int
-}
+type WebNames map[string]string
+
+type webKind struct{ family, order int }
+
+func (n webName) kind() webKind { return webKind{n.family, n.order} }
 
 func NewWebNames(args language.GenerateArgs) WebNames {
-	names := WebNames{holder: make(map[string]int)}
+	names := make(WebNames)
 	sources := make(map[string]webName)
 	for _, src := range args.RegularFiles {
 		if webFamilyOf(src) < 0 || CompiledFrom(args, src) != "" {
@@ -85,40 +94,71 @@ func NewWebNames(args language.GenerateArgs) WebNames {
 			sources[src] = name
 		}
 	}
-	held := make(map[string]bool)
-	tagged := make(map[webName]bool)
-	if args.File != nil {
-		for _, r := range args.File.Rules {
-			for _, attr := range []string{"srcs", "declaration_srcs"} {
-				for _, src := range LocalSources(args.File, r, attr) {
-					switch name, ok := sources[src]; {
-					case !ok:
-					case name.plain == r.Name():
-						names.holder[name.plain], held[name.plain] = name.family, true
-					case name.tagged == r.Name():
-						tagged[name] = true
-					}
-				}
-			}
+	taken := make(map[string]webKind)
+	first := make(map[string]webKind)
+	give := func(src, target string) {
+		names[src] = target
+		name := sources[src]
+		if _, ok := taken[target]; !ok {
+			taken[target] = name.kind()
+		}
+		if _, ok := first[name.tagged]; !ok {
+			first[name.tagged] = name.kind()
 		}
 	}
-	for _, name := range sources {
-		if held[name.plain] || tagged[name] {
+	free := func(holders map[string]webKind, target string, name webName) bool {
+		holder, ok := holders[target]
+		return !ok || holder == name.kind()
+	}
+	order := slices.SortedFunc(maps.Keys(sources), func(a, b string) int {
+		x, y := sources[a], sources[b]
+		return cmp.Or(cmp.Compare(x.family, y.family), cmp.Compare(x.order, y.order), cmp.Compare(a, b))
+	})
+	written := writtenTargets(args)
+	for _, src := range order {
+		if i := slices.IndexFunc(sources[src].candidates(), func(target string) bool { return written[src][target] }); i >= 0 {
+			give(src, sources[src].candidates()[i])
+		}
+	}
+	for _, src := range order {
+		if _, named := names[src]; named {
 			continue
 		}
-		if first, ok := names.holder[name.plain]; !ok || name.family < first {
-			names.holder[name.plain] = name.family
+		switch name := sources[src]; {
+		case free(taken, name.plain, name):
+			give(src, name.plain)
+		case free(first, name.tagged, name):
+			give(src, name.tagged)
+		default:
+			give(src, name.exact)
 		}
 	}
 	return names
 }
 
-func (n WebNames) Of(src string) (string, error) {
-	name, err := webNameOf(src)
-	if holder, ok := n.holder[name.plain]; err == nil && (!ok || holder != name.family) {
-		return name.tagged, nil
+func writtenTargets(args language.GenerateArgs) map[string]map[string]bool {
+	written := make(map[string]map[string]bool)
+	if args.File == nil {
+		return written
 	}
-	return name.plain, err
+	for _, r := range args.File.Rules {
+		for _, attr := range []string{"srcs", "declaration_srcs"} {
+			for _, src := range LocalSources(args.File, r, attr) {
+				if written[src] == nil {
+					written[src] = make(map[string]bool)
+				}
+				written[src][r.Name()] = true
+			}
+		}
+	}
+	return written
+}
+
+func (n WebNames) Of(src string) (string, error) {
+	if name, ok := n[src]; ok {
+		return name, nil
+	}
+	return WebTargetName(src)
 }
 
 func NamedByDx(args language.GenerateArgs, src, target string) bool {
@@ -126,7 +166,7 @@ func NamedByDx(args language.GenerateArgs, src, target string) bool {
 	if err != nil || name.plain == target {
 		return err == nil
 	}
-	if name.tagged != target || CompiledFrom(args, src) != "" {
+	if !slices.Contains(name.candidates(), target) || CompiledFrom(args, src) != "" {
 		return false
 	}
 	chosen, err := NewWebNames(args).Of(src)
@@ -134,11 +174,11 @@ func NamedByDx(args language.GenerateArgs, src, target string) bool {
 }
 
 func CompiledFrom(args language.GenerateArgs, src string) string {
-	if !HasExt(src, JSModuleExts) || args.Config != nil && len(args.Config.Langs) > 0 && !slices.Contains(args.Config.Langs, "typescript") {
+	if !HasExt(src, JSModuleExts) || !generatesFor(args, "typescript") {
 		return ""
 	}
 	i := slices.IndexFunc(args.RegularFiles, func(file string) bool {
-		if file == src || ranFile(file) != src {
+		if file == src || ranFile(file) != src && file != sameOutput(src) {
 			return false
 		}
 		head, err := ReadHead(filepath.Join(args.Dir, filepath.FromSlash(file)), qtTranslationHeadBytes)
@@ -150,11 +190,30 @@ func CompiledFrom(args language.GenerateArgs, src string) string {
 	return args.RegularFiles[i]
 }
 
-func NoteCompiled(args language.GenerateArgs, languageName, kind, src, from string) {
-	namesTaken.add(NameTakenNotice{
-		Path:     path.Join(args.Rel, src),
-		Language: languageName,
-		Message:  fmt.Sprintf("%s gets no %s: %s compiles to that file; rename or delete one of them", path.Join(args.Rel, src), kind, from),
+func sameOutput(src string) string {
+	if stem, ok := strings.CutSuffix(src, ".tsx"); ok {
+		return stem + ".ts"
+	}
+	return ""
+}
+
+func (n JSNaming) WithoutCompiled(args language.GenerateArgs, sources []string) []string {
+	return slices.DeleteFunc(sources, func(src string) bool {
+		from := CompiledFrom(args, src)
+		if from == "" {
+			return false
+		}
+		output := "that file"
+		if sameOutput(src) == from {
+			output = "the same " + ranFile(src)
+		}
+		file := path.Join(args.Rel, src)
+		namesTaken.add(NameTakenNotice{
+			Path:     file,
+			Language: n.Language,
+			Message:  fmt.Sprintf("%s gets no %s: %s compiles to %s; rename or delete one of them", file, n.Kind(JSSource{Test: n.IsTest(src)}), from, output),
+		})
+		return true
 	})
 }
 

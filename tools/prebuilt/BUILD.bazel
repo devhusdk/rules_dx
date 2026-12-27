@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "shell_binary", "starlark_library")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform_key.bzl", "only_on")
@@ -218,6 +218,20 @@ pkg_files(
     tags = ["manual"],
 )
 
+pkg_files(
+    name = "flang_rt_set",
+    srcs = ["@dx_fortran_flang_rt_source//:files"],
+    strip_prefix = strip_prefix.from_pkg(),
+    tags = ["manual"],
+)
+
+pkg_tar(
+    name = "flang_rt",
+    srcs = [":flang_rt_set"],
+    extension = "tar.gz",
+    tags = ["manual"],
+)
+
 pkg_tar(
     name = "source_files",
     srcs = [":source_file_set"],
@@ -245,18 +259,6 @@ source_mode_tests(
     },
 )
 
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "build.sh",
-        "landing.sh",
-        "release.sh",
-        "release_repo.sh",
-        "resolve.sh",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 module_srcs(name = "module_srcs")
 
 starlark_library(
@@ -272,4 +274,29 @@ starlark_library(
         "source_files_tests.bzl",
     ],
     visibility = ["//visibility:public"],
+)
+
+shell_binary(
+    name = "build_bin",
+    srcs = ["build.sh"],
+)
+
+shell_binary(
+    name = "landing_bin",
+    srcs = ["landing.sh"],
+)
+
+shell_binary(
+    name = "release_bin",
+    srcs = ["release.sh"],
+)
+
+shell_binary(
+    name = "release_repo_bin",
+    srcs = ["release_repo.sh"],
+)
+
+shell_binary(
+    name = "resolve_bin",
+    srcs = ["resolve.sh"],
 )

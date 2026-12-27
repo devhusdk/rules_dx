@@ -53,6 +53,7 @@ rust_test(
         "src/tests/lock_resolvers.rs",
         "src/tests/lock_wiring.rs",
         "src/tests/mod.rs",
+        "src/tests/settles.rs",
         "src/tests/targets.rs",
         "src/tests/wheel_imports.rs",
         "src/wheel_imports.rs",

@@ -42,7 +42,8 @@ pub use types::{
     AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
     ExtensionUse, FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages, JuliaManifest,
     LuaRocksLock, MavenInstall, MixLock, ModuleError, NewTag, NpmLock, NugetLock, OpamPackages,
-    PowerShellLock, PubLock, RepinPolicy, RubyLock, Str, SwiftPmLock, UvProject, Value, ZigLock,
+    PowerShellLock, PubLock, RepinPolicy, RubyLock, Str, SwiftPmLock, TerraformLock, UvProject,
+    Value, ZigLock,
 };
 pub use version::compare_module_versions;
 

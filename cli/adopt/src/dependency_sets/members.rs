@@ -154,6 +154,7 @@ fn members_of(
         Ecosystem::Ansible
         | Ecosystem::Bazel
         | Ecosystem::Bicep
+        | Ecosystem::Terraform
         | Ecosystem::Cargo
         | Ecosystem::Composer
         | Ecosystem::Cpan

@@ -39,14 +39,17 @@ packages and `dune` come from the toolchain and get no package.
 
 How each package builds:
 
-- A package without an `opam.annotation` is a dune package. It builds with
-  `ocaml_dune_library` and `@rules_dx//ocaml:dune`. Its library is the
-  package name with `-` and `.` turned into `_`. Set
-  `opam.annotation(package, library = ...)` for another library name.
+- A package without an `opam.annotation` builds with `ocaml_dune_library` and
+  `@rules_dx//ocaml:dune`. `@opam//lwt` gives you every library of the package,
+  such as `lwt` and `lwt.unix`, with its C stubs.
+- A package that uses topkg instead of dune builds the same way. dx writes its
+  dune files from the `META` file and the `*.mllib` files.
 - A dune package that depends on a package no `*.opam.locked` file pins
   fails.
-- A package that does not build with dune needs
-  `opam.annotation(package, build_file)`.
+- A package that builds another way, such as with `configure` and `make`,
+  needs `opam.annotation(package, build_file)`.
+- A package with C stubs links only into native programs. Build with
+  [`emitter=sys`](#native-code).
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
 - An annotation for a package that no lock holds is an error.
@@ -89,19 +92,21 @@ ocaml_dune_library(
     name = "greet",
     srcs = glob(["src/*", "*.opam"]) + ["dune-project"],
     dune = "@rules_dx//ocaml:dune",
-    library = "greet",
+    libraries = ["greet"],
     package = "greet",
     workspace = "dune-project",
 )
 ```
 
 - `dune` is the dune label, for example `@rules_dx//ocaml:dune`.
-- `library` names the archive to expose: `.cma`, or `.cmxa` plus `.a` under
-  the native emitter.
+- `libraries` names the archives to expose, each after those it needs: `.cma`,
+  or `.cmxa` plus `.a` under the native emitter. Put the folder in the
+  installed package first if there is one: `unix/lwt_unix`.
 - `deps` names other `ocaml_dune_library` targets. Their packages go on
   `OCAMLPATH`.
-- Set `stubs = True` for a package with `lib<library>_stubs.a`. It links the
-  archive natively; the bytecode cell does not support C stubs.
+- `stubs` names the C stubs to link into native programs, written like
+  `libraries`: `greet_stubs` for `libgreet_stubs.a`. Bytecode does not support
+  C stubs.
 
 The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml/tests/fixtures/dune_lib` is a working example.
@@ -132,17 +137,16 @@ Generate stops with an error in two cases:
 
 Generate finds the `ocaml_module` targets of your workspace, the
 `ocaml_signature` targets that no module uses as `sig`, and the libraries of
-the compiler. It also finds the main module of each package in
-`opam.lock.json`: `Either` from `either`, or `Mirage_clock` from
-`mirage-clock`. For another module of an opam package, an
+the compiler. It also finds every public module of each package in
+`opam.lock.json`, such as `Lwt_list` from `lwt`. For a module of an
 `ocaml_dune_library` or an `ocaml_library`, add one line to the BUILD file of
 the package or of a parent directory:
 
 ```starlark
-# gazelle:resolve ocaml Lwt_list @opam//lwt
+# gazelle:resolve ocaml Greet //greet
 ```
 
-`Lwt_list` is the module name and `@opam//lwt` the target that provides it.
+`Greet` is the module name and `//greet` the target that provides it.
 
 A name such as `Domain` or `Thread` can be a module of the compiler's libraries
 and one of yours. Generate takes yours when it is in the same package, when `deps` already

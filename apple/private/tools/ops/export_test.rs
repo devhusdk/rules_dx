@@ -2,6 +2,7 @@ use std::path::Path;
 
 use dx_apple_ops::export::run;
 use dx_apple_ops::export::{build_version, listing, now};
+use dx_apple_ops::signing::entries;
 use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, OPENSSL, PLUTIL, SECURITY, Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
@@ -323,4 +324,20 @@ fn the_current_time_has_the_profile_format() {
     let stamp = now();
     assert_eq!(stamp.len(), 20);
     assert!(stamp.starts_with("20") && stamp.ends_with('Z'));
+}
+
+#[test]
+fn a_payload_that_is_not_a_directory_is_not_reported_as_empty() {
+    let root = tempdir("export-entries");
+    write(root.path(), "plain", "x").unwrap();
+    assert_eq!(
+        entries(&root.path().join("absent")).unwrap(),
+        Vec::<std::path::PathBuf>::new()
+    );
+    let failure = entries(&root.path().join("plain")).unwrap_err();
+    assert!(
+        failure.message.starts_with("cannot list "),
+        "{}",
+        failure.message
+    );
 }

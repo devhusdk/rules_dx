@@ -30,6 +30,7 @@ type ClassLangSpec struct {
 	External       string
 	Tests          *TestSpec
 	TestClass      bool
+	SbtFrameworks  []SbtFramework
 	Binary         bool
 	Binaries       *BinarySpec
 	Friends        bool
@@ -52,8 +53,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Projects != nil && s.Projects.circles != nil {
 		parse = s.Projects.circles.take
 	}
-	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource)}
-	identity := func(name string) string { return ClassIdentity(path.Base(name), s.Exts) }
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
+	compiled := s.Exts
+	if s.Projects.absorbs() {
+		compiled = append(slices.Clone(s.Exts), absorbedExt)
+	}
+	identity := func(name string) string { return ClassIdentity(path.Base(name), compiled) }
 	var parsed map[string]ParsedSource
 	if s.PackageIDs {
 		parsed = make(map[string]ParsedSource)
@@ -93,6 +98,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		DefsPackage:    s.DefsPackage,
 		ImportAttr:     "srcs",
 		IsImportSource: isSource,
+		CompilesSource: func(name string) bool { return HasExt(name, compiled) },
 		IsTestSource:   isTest,
 		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
@@ -113,6 +119,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 			}
 			helpers.start(args, s.Projects)
+			var absorbed, given map[string]bool
+			if m := s.Projects.mixtureOf(args.Config, args.Rel); m != nil && m.into == s.Projects {
+				absorbed, mixed = m.files, true
+			} else if m != nil {
+				given = m.files
+			}
+			helpers.absorb(args, absorbed)
 			parseFile := helpers.take
 			if s.Dotnet {
 				seen := make(map[string]ParsedSource)
@@ -130,7 +143,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
 				IsSource: func(name string) bool {
-					return isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
+					return absorbed[name] || !given[name] && isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
 				},
 				DirName:     DirTargetName,
 				NameSuffix:  s.nameSuffix(args),
@@ -151,8 +164,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			if !s.Dotnet {
 				result := GenerateSingleDir(args, kinds, dir, rep)
 				for _, r := range result.Gen {
-					if s.TestClass && r.Kind() == tests.Kind {
-						setJVMRunner(args, r)
+					switch {
+					case tests == nil || r.Kind() != tests.Kind:
+					case s.TestClass:
+						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
+					case len(s.SbtFrameworks) > 0:
+						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
 					}
 				}
 				return result
@@ -217,7 +234,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if tests != nil {
 		if s.TestClass {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(testClassAttr, runnerAttr)
-		} else if s.Dotnet {
+		} else if s.Dotnet || len(s.SbtFrameworks) > 0 {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr)
 		} else {
 			spec.Kinds[tests.Kind] = LibraryKindInfo()
@@ -252,7 +269,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = helpers.take(content).in(filepath.Dir(path))
+				if isSource(path) {
+					src = helpers.take(content)
+				} else {
+					src = jvmProject(absorbedLanguage).circles.take(content)
+				}
+				src = src.in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil

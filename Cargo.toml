@@ -59,6 +59,8 @@ members = [
   "tools/docs/components",
   "tools/docs/powershell",
   "tools/docs/protobuf",
+  "tools/docs/schema",
+  "tools/docs/schema/extract",
   "tools/docs/rust",
   "tools/docs/swift",
   "tools/docs/ir/ir",

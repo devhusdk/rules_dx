@@ -1,4 +1,4 @@
-use super::{MANIFEST, MANIFEST_DIGEST, clean_runner, error_event, json_events, notices, run_with};
+use super::{clean_runner, error_event, json_events, notices, run_with};
 use crate::audit_live_tests::{AuditRunner, Reported, reported};
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -329,39 +329,12 @@ fn a_used_file_that_is_missing_is_an_error() {
 }
 
 #[test]
-fn a_used_terraform_lock_is_named_and_must_be_current() {
+fn a_used_terraform_lock_without_a_set_is_an_error() {
     let harness = hubless("terraform");
     let lock = "infra/terraform.lock.json";
-    harness.write_source("infra/main.tf", MANIFEST);
-    harness.write_source("infra/extra.tf.json", MANIFEST);
-    harness.write_source(".terraform.lock.hcl", "");
-    harness.write_source(
-        lock,
-        &serde_json::json!({
-            "schema": 1,
-            "ecosystem": "terraform",
-            "inputs": {"main.tf": MANIFEST_DIGEST, "extra.tf.json": MANIFEST_DIGEST},
-            "packages": [{
-                "name": "null",
-                "version": "3.2.4",
-                "archives": [{"urls": ["https://example.com/a.zip"], "sha256": MANIFEST_DIGEST}],
-            }],
-        })
-        .to_string(),
-    );
-    assert_not_checked(
-        &harness,
-        &format!("not used by MODULE.bazel: .terraform.lock.hcl (terraform), {lock} (terraform)"),
-    );
+    harness.write_source(lock, "{}");
     use_file(&harness, lock);
-    assert_not_checked(
-        &harness,
-        "terraform, 1 package; not used by MODULE.bazel: .terraform.lock.hcl (terraform)",
-    );
-    harness.write_source("infra/extra.tf.json", "{}");
-    assert_broken(&harness, lock, "is stale");
-    harness.write_source(lock, "{");
-    assert_broken(&harness, lock, "");
+    assert_uncovered(&harness, lock);
 }
 
 #[test]

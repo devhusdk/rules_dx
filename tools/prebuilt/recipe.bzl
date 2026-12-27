@@ -9,6 +9,7 @@ load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
+load("//fortran/private/toolchain:pins.bzl", "FLANG_RT")
 load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 
 visibility("private")
@@ -41,6 +42,10 @@ FAMILIES = {
 }
 
 ARCHIVE_BUILDS = {
+    "flang_rt": struct(
+        key = FLANG_RT["sha256"],
+        src = ":flang_rt",
+    ),
     "llvm_runtimes": struct(
         key = PREBUILT_RUNTIMES_KEY,
         src = "@llvm//prebuilt/runtimes:{platform}",

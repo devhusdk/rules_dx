@@ -152,6 +152,10 @@ func namedInFile(file *rule.File, name string, removed map[string]bool) bool {
 	})
 }
 
+func Named(args language.GenerateArgs, name string) bool {
+	return args.File != nil && namedInFile(args.File, name, nil) || namedElsewhere(args, name)
+}
+
 var errNamed = errors.New("named")
 
 func namedElsewhere(args language.GenerateArgs, name string) bool {

@@ -291,7 +291,7 @@ def _php_composer_package_impl(ctx):
         name = ctx.attr.package,
         version = ctx.attr.version,
         manifest = manifest,
-        root = "/".join([part for part in [ctx.label.repo_root, ctx.label.package] if part]),
+        root = "/".join([part for part in [ctx.label.repo_root, ctx.label.package, ctx.attr.files_root] if part]),
     )
     return [
         PhpInfo(
@@ -308,6 +308,7 @@ php_composer_package = rule(
     doc = "One Composer package fetched from the lock. Its files stay out of the classmap; Composer autoloads them from installed.json.",
     attrs = {
         "deps": attr.label_list(providers = [PhpInfo], doc = "The packages this package requires."),
+        "files_root": attr.string(doc = "The folder of this Bazel package that holds the files."),
         "manifest_json": attr.string(mandatory = True, doc = "The lock entry staged into vendor/composer/installed.json, as JSON."),
         "package": attr.string(mandatory = True, doc = "The Composer package name, vendor/name."),
         "srcs": attr.label_list(allow_files = True, doc = "Every file of the package."),

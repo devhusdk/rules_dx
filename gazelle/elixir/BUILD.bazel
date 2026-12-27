@@ -42,8 +42,12 @@ go_test(
         "parser_test.go",
         "stdlib_test.go",
     ],
-    data = ["//elixir:pins.json"],
+    data = [
+        "//elixir:pins.json",
+        "@dx_elixir//:stdlib_beams",
+    ],
     embed = [":elixir"],
+    env = {"STDLIB_BEAMS": "$(rootpaths @dx_elixir//:stdlib_beams)"},
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",

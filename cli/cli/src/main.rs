@@ -655,6 +655,7 @@ fn run() -> i32 {
     let mut out = stdout.lock();
     let mut err = io::stderr();
     let mut pending = report_reaped(&invocation, &reaped, &mut err);
+    remote_cache::warn_if_file_unread(&invocation, &workspace, &mut pending, &mut err);
     remote_cache::warn_if_off(
         &invocation,
         dx_process::rc::current(),

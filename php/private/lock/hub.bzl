@@ -1,5 +1,6 @@
 """The composer hub: one repository whose packages are built from the lock."""
 
+load("//core:lock_repo.bzl", "FILES_TARGET")
 load("//core:pins.bzl", "lock_extension")
 load(":repo.bzl", "composer_problems")
 
@@ -19,7 +20,7 @@ def build_file(package):
         "",
         "php_composer_package(",
         '    name = "%s",' % name.split("/")[-1],
-        '    srcs = glob(["%s/**"]),' % _FILES_ROOT,
+        '    srcs = ["//%s/%s:%s"],' % (name, _FILES_ROOT, FILES_TARGET),
         '    files_root = "%s",' % _FILES_ROOT,
         "    manifest_json = %s," % repr(json.encode(package["extra"]["composer_manifest"])),
         "    package = %s," % repr(name),

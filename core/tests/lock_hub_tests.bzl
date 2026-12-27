@@ -1,6 +1,6 @@
 """The checks on the shared lock hub."""
 
-load("//core:lock_repo.bzl", "delete_build_files")
+load("//core:lock_repo.bzl", "write_build_files")
 load("//core:pins.bzl", "create_hubs", "hub_name", "lock_problems", "read_lock")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
@@ -71,20 +71,25 @@ repeated_hub = rule(
     implementation = _repeated_hub_impl,
 )
 
-def _left_after_delete(folders = [], files = []):
-    """Returns the entries of `pkg` that stay on a disk that ignores case."""
-    entries = {"pkg/" + name: True for name in folders} | {"pkg/" + name: False for name in files}
+def _package_files(files, files_root):
+    """Returns the files of `pkg` after its BUILD files are written, with their text, on a disk that ignores case."""
+    entries = {"pkg/files/" + name: "of the archive" for name in files}
+
+    def find(path):
+        return [entry for entry in entries if entry.lower() == path.lower()]
+
+    def file(path, content):
+        entries[(find(path) or [path])[0]] = "of the hub" if content else ""
 
     def path(name):
-        found = [entry for entry in entries if entry.lower() == name.lower()]
-        return struct(entries = found, exists = bool(found), is_dir = bool(found) and entries[found[0]])
+        return struct(exists = bool(find(name)), is_dir = False, name = name)
 
     def delete(path):
-        for entry in path.entries:
+        for entry in find(path.name):
             entries.pop(entry)
 
-    delete_build_files(struct(delete = delete, path = path), "pkg")
-    return list(entries)
+    write_build_files(struct(delete = delete, file = file, path = path), "pkg", "build text", files_root)
+    return entries
 
 def _metadata(direct = [], dev = []):
     return {"reproducible": True, "root_module_direct_deps": direct, "root_module_direct_dev_deps": dev}
@@ -113,8 +118,20 @@ def _checks():
             _hubs(_module("app", _tag("prod"), _tag("test", dev = True), is_root = True), _module("dep", _tag("other"))),
             (["prod", "test", "other"], _metadata(direct = ["prod"], dev = ["test"])),
         ),
-        expect_equal("the BUILD files of an archive go", _left_after_delete(files = ["BUILD", "BUILD.bazel", "a.php"]), ["pkg/a.php"]),
-        expect_equal("a build folder stays on a disk that ignores case", _left_after_delete(folders = ["build"], files = ["BUILD.bazel", "a.php"]), ["pkg/build", "pkg/a.php"]),
+        expect_equal(
+            "a file named build or BUILD stays, and the hub's BUILD.bazel replaces that of the archive",
+            [_package_files([name, "BUILD.bazel", "a.php"], "files") for name in ["build", "BUILD"]],
+            [
+                {
+                    "pkg/BUILD.bazel": "of the hub",
+                    "pkg/files/" + name: "of the archive",
+                    "pkg/files/BUILD.bazel": "of the hub",
+                    "pkg/files/a.php": "of the archive",
+                }
+                for name in ["build", "BUILD"]
+            ],
+        ),
+        expect_equal("a hub without a files folder writes one BUILD file", _package_files([], ""), {"pkg/BUILD.bazel": "of the hub"}),
         expect_equal("the default hub keeps its name", hub_name("composer", ""), "composer"),
         expect_equal("another set is <hub>_<dir>", hub_name("composer", "tools/web"), "composer_tools.web"),
     ]

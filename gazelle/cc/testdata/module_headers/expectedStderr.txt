@@ -1,0 +1,1 @@
+net/net.cc includes <curl/curl.h> from the Bazel module curl, which MODULE.bazel does not declare: unless your own target provides it, run `dx add --apply bazel:curl <version>`

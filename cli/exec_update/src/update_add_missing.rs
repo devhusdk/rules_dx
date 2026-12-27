@@ -97,7 +97,16 @@ impl Registries<'_> {
 
     pub(super) fn newest(&self, set: &ResolvedSet, name: &str) -> Result<String, DxError> {
         self.refuse_withheld(set, name)?;
-        self.latest(set.ecosystem, name)
+        self.latest(set.ecosystem, name).map_err(|error| {
+            if error.message() == "HTTP 404" {
+                DxError::failure(format!(
+                    "the {} registry has no package `{name}`: check the spelling",
+                    set.ecosystem.name()
+                ))
+            } else {
+                error
+            }
+        })
     }
 
     fn refuse_withheld(&self, set: &ResolvedSet, name: &str) -> Result<(), DxError> {
@@ -594,7 +603,7 @@ mod tests {
             let error = registries.newest(&set, name).expect_err("no version");
             let case = format!("{ecosystem:?} {name} {text}{config}: {error}");
             assert_eq!(urls.borrow().len(), usize::from(looked), "{case}");
-            assert_eq!(error.message().contains("HTTP 404"), looked, "{case}");
+            assert_eq!(error.message().contains("has no package"), looked, "{case}");
         }
     }
 

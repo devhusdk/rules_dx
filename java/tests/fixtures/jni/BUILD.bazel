@@ -1,0 +1,13 @@
+load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+cc_test(
+    name = "jni_test",
+    srcs = ["jni_test.cc"],
+    deps = ["//java:jni"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

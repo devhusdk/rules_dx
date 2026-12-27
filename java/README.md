@@ -49,6 +49,12 @@ sources and the package path. Set them to override. Without `srcs`, or with
 package path has no Java root, the build fails and asks you to set
 `main_class` or `test_class`.
 
+### Native methods
+
+A C or C++ library that includes `<jni.h>` needs
+`deps = ["@rules_dx//java:jni"]`. `dx generate` writes that too. The target
+uses the headers of your JDK, and those of the NDK on Android.
+
 ### Protobuf and gRPC
 
 `dx generate` writes a `java_proto_library` for each `protobuf_library`, and a

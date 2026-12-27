@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:platform_key.bzl", "exe_name", "path_list_separator", "target_is_windows", "windows_os_attr")
@@ -304,6 +305,12 @@ def dx_ocaml_dist(name, emitters, licenses, version_file, windows = False):
     native.filegroup(name = "stdlib", srcs = native.glob([STDLIB + "/**"]))
     native.filegroup(name = "stdlib_cmis", srcs = native.glob([STDLIB + "/*.cmi"]))
     native.filegroup(name = "stdlib_mlis", srcs = native.glob([STDLIB + "/*.mli"]))
+    cc_library(
+        name = "headers",
+        hdrs = native.glob([STDLIB + "/caml/**/*.h"]),
+        includes = [STDLIB],
+        textual_hdrs = native.glob([STDLIB + "/caml/**/*.tbl"], allow_empty = True),
+    )
     native.filegroup(name = "stublibs", srcs = native.glob([STUBLIBS + ("/*.dll" if windows else "/*.so")]))
     native.filegroup(name = "runtime_libs", srcs = native.glob(runtime_lib_globs(compiled, windows), allow_empty = True))
     native.filegroup(

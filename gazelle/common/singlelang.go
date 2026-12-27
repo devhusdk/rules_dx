@@ -91,7 +91,7 @@ type SingleLangSpec struct {
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
 	UnnamedKinds        []string
 	ForeignKinds        []string
-	WellKnown           map[string]string
+	WellKnown           func(c *config.Config, names []string) map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            GenerateFunc
 	Resolve             ResolveFunc
@@ -420,6 +420,10 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			return l.spec.IsStdLib(name) && len(ix.FindRulesByImportWithConfig(c, own, l.spec.LanguageName)) == 0
 		}
 	}
+	if l.spec.WellKnown != nil {
+		names, _ := UnwrapImportSet(raw)
+		spec.WellKnown = l.spec.WellKnown(c, names)
+	}
 	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
 		names := set.Names
 		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
@@ -508,7 +512,6 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Groups:              l.spec.Groups,
 		UnnamedKinds:        l.spec.UnnamedKinds,
 		ForeignKinds:        l.spec.ForeignKinds,
-		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,
 		External:            external,
 		MissingExternalHint: missing,

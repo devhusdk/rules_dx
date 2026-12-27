@@ -1,8 +1,9 @@
 """Tests that the members of a language run every tool a policy can select for its sources."""
 
 load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
-load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
+load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS", "SHARD_ASPECTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//tools/testing/conformance:quality.bzl", "QUALITY_ASPECTS")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools")
 load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
 load(":families/pkl.bzl", "PKL_LSP_MEMBER")
@@ -60,6 +61,21 @@ def _uncovered(family, members):
         for gap in uncovered_tools(capability, [family], real_run_classes(capability, members))
     ]
 
+def _untested(lang, aspects_of):
+    """Lists the format and lint shards of the language's member that no conformance subject runs."""
+    shards = FAMILY_MEMBERS["@rules_dx//" + LANGS[lang]["quality"]["bzl"]].cfg.shards
+    return [
+        lang + ":" + name
+        for name, shard in shards.items()
+        if shard["capability"] in ["format", "lint"] and SHARD_ASPECTS[name] not in aspects_of[shard["capability"]]
+    ]
+
+def _aspects_by_capability(subjects):
+    return {
+        capability: [aspect for kinds in subjects for aspect in kinds.get(capability, [])]
+        for capability in ["format", "lint"]
+    }
+
 def member_coverage_unit_tests(name):
     starlark_test(
         name = name,
@@ -79,6 +95,19 @@ def member_coverage_unit_tests(name):
                 "a list that lacks the member of an optional tool is reported",
                 _uncovered("avro", [_own("avro"), _own("text")]),
                 ["avro:format:prettier:avro"],
+            ),
+            expect_equal(
+                "the conformance subjects run every format and lint shard of their languages",
+                [gap for lang in QUALITY_ASPECTS for gap in _untested(lang, _aspects_by_capability(QUALITY_ASPECTS.values()))],
+                [],
+            ),
+            expect_equal(
+                "a conformance subject that lacks the second lint shard is reported",
+                _untested("javascript", _aspects_by_capability([{
+                    "format": QUALITY_ASPECTS["javascript"]["format"],
+                    "lint": [aspect for aspect in QUALITY_ASPECTS["javascript"]["lint"] if aspect != SHARD_ASPECTS["real_js_stylelint_lint"]],
+                }])),
+                ["javascript:real_js_stylelint_lint"],
             ),
         ],
     )

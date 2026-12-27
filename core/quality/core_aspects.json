@@ -1,4 +1,12 @@
 {
+  "attr_aspects": {
+    "bundle": [
+      "aspect_hints"
+    ],
+    "follows_crate": [
+      "crate"
+    ]
+  },
   "inert": {
     "kinds": [
       "config_setting",

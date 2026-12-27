@@ -89,7 +89,7 @@ examples/   tested examples
 - `core/quality/` holds the framework: runner, adapters, shipped configs, the tool table and the aspect factory.
 - A language's aspects, tool rows and tool packages live in `<lang>/private/quality/`.
 - A file family with no rules, such as Markdown, CSS or YAML, gets no root directory. Its aspects and tool rows stay in `core/quality/families/`.
-- `core/quality/core_aspects.json` lists those families, and the core docs aspect, in the shape of the `lang.json` `quality` and `docs` entries. A family that no linter covers says why in `no_linter`. Its `inert` entry names the rule kinds and rule files that hold no sources to check; dx check leaves such targets out when a pattern expands to them.
+- `core/quality/core_aspects.json` lists those families, and the core docs aspect, in the shape of the `lang.json` `quality` and `docs` entries. A family that no linter covers says why in `no_linter`. Its `attr_aspects` entry names the attributes the check aspects follow, such as `crate`. Its `inert` entry names the rule kinds and rule files that hold no sources to check; dx check leaves such targets out when a pattern expands to them.
 - A shard that checks files outside its runtime's languages, such as Prettier's, lives in `core/quality/families/` and loads no language `.bzl` file. Any other shard lives with the language that owns its runtime: `js` in `javascript/`, `jvm` in `java/`, `beam` in `erlang/`, `dotnet` in `dotnet/`, `cc` in `cc/`.
 - A tool has all its rows in one `_tools.bzl` table.
 - A `<name>_tools.bzl` file is data and loads only core data files `//core/quality:tool_defs.bzl` and `//core/quality:taxonomy.bzl`.

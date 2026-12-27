@@ -2,6 +2,11 @@
 
 visibility(["//core/..."])
 
+QUALITY_ATTR_ASPECTS = {
+    "bundle": ["aspect_hints"],
+    "follows_crate": ["crate"],
+}
+
 QUALITY_INERT = {
     "kinds": [
         "config_setting",

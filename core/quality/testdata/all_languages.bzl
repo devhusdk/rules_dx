@@ -550,7 +550,7 @@ real_docs_aspects = [
     real_zig_docs_aspect,
 ]
 
-_SHARD_ASPECTS = {
+SHARD_ASPECTS = {
     "real_ansible_format": _real_ansible_format_aspect,
     "real_ansible_lint": _real_ansible_lint_aspect,
     "real_asciidoctor_lint": _real_asciidoctor_lint_aspect,
@@ -691,6 +691,6 @@ _SHARD_ASPECTS = {
 }
 
 REAL_ASPECTS_BY_RESULT = {
-    stem.removeprefix("real-"): _SHARD_ASPECTS[shard]
+    stem.removeprefix("real-"): SHARD_ASPECTS[shard]
     for stem, shard in real_shard_result_stems().items()
 }

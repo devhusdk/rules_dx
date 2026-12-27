@@ -45,7 +45,7 @@ fn sample() -> BTreeMap<String, Value> {
 }
 
 fn no_core() -> Value {
-    serde_json::json!({"inert": {"kinds": [], "rule_files": []}, "quality": [], "docs": []})
+    serde_json::json!({"attr_aspects": {}, "inert": {"kinds": [], "rule_files": []}, "quality": [], "docs": []})
 }
 
 fn without(mut value: Value, keys: &[&str]) -> Value {
@@ -78,8 +78,9 @@ fn json_decodes(text: &str) -> (String, BTreeMap<String, Value>) {
 }
 
 #[test]
-fn quality_members_list_the_inert_rules() {
+fn quality_members_list_the_followed_attributes_and_the_inert_rules() {
     let core = serde_json::json!({
+        "attr_aspects": {"bundle": ["aspect_hints"], "follows_crate": ["crate"]},
         "inert": {"kinds": ["filegroup"], "rule_files": ["@bazel_lib//lib:transitions.bzl"]},
     });
     assert_eq!(
@@ -87,6 +88,10 @@ fn quality_members_list_the_inert_rules() {
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
              visibility([\"//core/...\"])\n\n\
+             QUALITY_ATTR_ASPECTS = {{\n    \
+             \"bundle\": [\"aspect_hints\"],\n    \
+             \"follows_crate\": [\"crate\"],\n\
+             }}\n\n\
              QUALITY_INERT = {{\n    \
              \"kinds\": [\n        \
              \"filegroup\",\n    \

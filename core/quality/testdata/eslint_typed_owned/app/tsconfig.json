@@ -1,4 +1,10 @@
 {
-  "extends": "./.dx/config/tsconfig/config.json",
-  "compilerOptions": {"declaration": true, "isolatedDeclarations": true, "module": "ESNext", "moduleResolution": "Bundler", "target": "ES2022"}
+	"extends": "./.dx/config/tsconfig/config.json",
+	"compilerOptions": {
+		"declaration": true,
+		"isolatedDeclarations": true,
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
+		"target": "ES2022"
+	}
 }

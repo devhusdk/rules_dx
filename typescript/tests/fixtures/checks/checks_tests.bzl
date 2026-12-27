@@ -9,6 +9,8 @@ visibility(["//typescript/tests/fixtures/checks"])
 
 _SHARDS = {"format": ["biome"], "lint": ["biome", "eslint", "text"], "typecheck": ["js"]}
 
+_CONFIG_SHARDS = {"format": ["biome"], "lint": ["biome", "text"], "typecheck": ["core"]}
+
 def typescript_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""
     library = name + "_library"
@@ -30,6 +32,7 @@ def typescript_checks_tests(name):
         (name + "_unit", name + "_unit", _SHARDS),
         (name + "_fuzz_bin", name + "_fuzz_bin", _SHARDS),
         (name + "_bench", name + "_bench", _SHARDS),
+        ("tsconfig", "tsconfig", _CONFIG_SHARDS),
     ]:
         tests += check_results_tests(name = owner, families = shards, target = target)
     tests.append(name + "_typecheck_error")

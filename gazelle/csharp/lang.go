@@ -46,6 +46,7 @@ func NewLanguage() language.Language {
 		Candidates:     namespaceCandidates,
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName},
 		Dotnet:         true,
+		Mask:           common.MaskCSharpStyle,
 		Projects:       projects,
 	})
 }

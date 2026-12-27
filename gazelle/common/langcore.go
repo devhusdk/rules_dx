@@ -1237,6 +1237,7 @@ type ResolveSpec struct {
 	CompileDeps         []string
 	Origins             map[string][]ImportOrigin
 	Unqualified         []Unqualified
+	Qualified           []string
 	DefaultImport       func(name string) string
 	SourceSets          SourceSetPicker
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
@@ -1602,6 +1603,9 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	}
 	for _, dep := range spec.Implicit {
 		deps[dep] = true
+	}
+	for _, dep := range writtenPackages(spec, dependedLabels(r, spec.Attr, from), from.Repo) {
+		addExternal(dep)
 	}
 	return importedDeps{deps: UnionLabels(from, slices.Sorted(maps.Keys(deps))), locked: locked, placed: placed}
 }

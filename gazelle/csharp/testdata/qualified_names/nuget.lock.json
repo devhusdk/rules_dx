@@ -1,0 +1,9 @@
+{
+	"ecosystem": "nuget",
+	"packages": [
+		{ "name": "google.protobuf", "provides": ["google.protobuf"] },
+		{ "name": "polly", "provides": ["polly"] },
+		{ "name": "serilog", "provides": ["serilog"] },
+		{ "name": "yamldotnet", "provides": ["yaml"] }
+	]
+}

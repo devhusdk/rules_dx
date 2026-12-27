@@ -4,6 +4,7 @@ import (
 	"maps"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -30,6 +31,32 @@ func readParsed(args language.GenerateArgs, files []string, parse func(content [
 		}
 	}
 	return out
+}
+
+var qualifiedNameRe = regexp.MustCompile(`[\pL_][\pL\pN_]*(?:\.[\pL_][\pL\pN_]*)+`)
+
+func qualifiedNames(args language.GenerateArgs, files []string, mask func(content []byte) []byte) []string {
+	names := make(map[string]bool)
+	for _, file := range files {
+		if content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file))); err == nil {
+			for _, name := range qualifiedNameRe.FindAll(mask(content), -1) {
+				names[string(name)] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(names))
+}
+
+func writtenPackages(spec ResolveSpec, written []label.Label, own string) []label.Label {
+	return slices.DeleteFunc(written, func(dep label.Label) bool {
+		return dep.Repo == "" || dep.Repo == own || !slices.ContainsFunc(spec.Qualified, func(name string) bool {
+			if lower := strings.ToLower(name); lower == dep.Pkg || dep.Pkg != "" && strings.HasPrefix(lower, dep.Pkg+".") {
+				return true
+			}
+			provider, _ := spec.External(name)
+			return len(provider) == 1 && provider[0] == dep
+		})
+	})
 }
 
 func (t *TestSpec) projectSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, project string) []string {

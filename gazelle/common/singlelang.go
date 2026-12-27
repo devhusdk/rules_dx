@@ -22,8 +22,9 @@ const rulesDxModule = "rules_dx"
 type ImportSet struct {
 	ImportScope
 
-	Names    []string
-	Optional bool
+	Names     []string
+	Optional  bool
+	Qualified []string
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -417,7 +418,7 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
 		names := set.Names
 		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
-		spec.Origins, spec.Unqualified = set.Origins, set.Unqualified
+		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
 			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {

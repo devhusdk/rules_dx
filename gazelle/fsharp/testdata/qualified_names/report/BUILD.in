@@ -1,0 +1,15 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
+
+fsharp_library(
+    name = "report",
+    srcs = ["Report.fs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@nuget//fsharp.core",
+        "@nuget//google.protobuf",
+        "@nuget//polly",
+        "@nuget//serilog",
+        "@nuget//yamldotnet",
+        "@tools_nuget//newtonsoft.json",
+    ],
+)

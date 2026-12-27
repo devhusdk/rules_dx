@@ -46,6 +46,8 @@ func NewLanguage() language.Language {
 		External:       "nuget",
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName},
 		Dotnet:         true,
+		Mask:           common.MaskFSharpStyle,
+		Runtime:        "FSharp.Core",
 		OrderSrcs: func(_ string, sources []string, contents map[string][]byte, parsed map[string]common.ParsedSource) ([]string, error) {
 			return orderSourcesByDependency(sources, contents, parsed)
 		},

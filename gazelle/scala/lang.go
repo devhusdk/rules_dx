@@ -37,7 +37,7 @@ var sbtFrameworks = []common.SbtFramework{
 
 var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Spec", "Suite"}}
 
-var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, nil)
+var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, nil).WithSourceSets(projectSets)
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{

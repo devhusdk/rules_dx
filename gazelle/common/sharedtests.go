@@ -21,6 +21,9 @@ func (p *ProjectFolders) sharedTestsIn(c *config.Config, rel string) map[string]
 	if m := p.mixtureOfSet(c, rel); m != nil {
 		return p.sharedTestsAt(c, rel, setRoots(c, rel, m.into))
 	}
+	if roots := p.joinedRoots(c, rel); roots != nil {
+		return p.sharedTestsAt(c, rel, roots)
+	}
 	for root := range Ancestors(rel) {
 		if !p.IsRoot(c, root) {
 			continue

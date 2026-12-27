@@ -21,3 +21,19 @@ defmodule DxRuntimeProbe.Paths do
 
   def data(name), do: "#{__DIR__}/data/#{name}"
 end
+
+defmodule DxRuntimeProbe.Priv do
+  @moduledoc false
+
+  @greeting Application.app_dir(:dx_runtime_probe, "priv/greeting.txt")
+  @external_resource @greeting
+  @text File.read!(@greeting)
+
+  def compiled, do: @text
+
+  def loaded,
+    do:
+      :dx_runtime_probe
+      |> Application.app_dir("priv/greeting.txt")
+      |> File.read!()
+end

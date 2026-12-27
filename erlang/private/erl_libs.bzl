@@ -51,6 +51,18 @@ def erl_libs_root_path(root):
     """Returns the execution path of one ERL_LIBS root, for Args.map_each."""
     return root.file.root.path + "/" + root.path
 
+def compile_erl_libs(ctx, app_file, priv, deps):
+    """Returns erl_libs_roots of `deps` with a root of its own for the app being compiled, so its code finds its priv files, and the .app file in that root."""
+    root = "dx_erl_libs/" + ctx.label.name
+    app_name = app_file.basename.removesuffix(".app")
+    files = _link_app(ctx, ctx.label, app_name, [], [app_file], priv, path_join(root, app_name))
+    apps = erl_libs_roots(flat_deps(deps))
+    return struct(
+        app_file = files[0],
+        roots = [erl_libs_root(ctx, files, root)] + apps.roots,
+        files = depset(files, transitive = [apps.files]),
+    )
+
 def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [], license_files = [], srcs = [], deps = []):
     """Links this app once into its own ERL_LIBS root, which every compile that depends on it shares, and returns its ErlangAppInfo and DefaultInfo."""
     root = "dx_erl_libs/" + ctx.label.name

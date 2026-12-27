@@ -54,6 +54,7 @@ PLATFORMS = tuple(
     for machine in machines
 )
 PINNED = ".".join(str(part) for part in sys.version_info[:3])
+MINOR = PINNED.rpartition(".")[0]
 PYPI_HOSTS = frozenset({"pypi.org", "pypi.python.org"})
 BY_HAND = "add it by hand"
 MARKER_KEYS = (
@@ -79,12 +80,20 @@ class Project:
         self.source = source
         self.own = ""
         self.packages: list[dict[str, Dynamic]] = []
-        self.settings: dict[str, str] = {"python": sys.executable}
+        self.settings: dict[str, str] = {
+            "python": sys.executable,
+            "python-version": MINOR,
+        }
         self.unmoved: list[dict[str, Dynamic]] = []
 
     def leave(self, what: str, following: str, line: int | None = None) -> None:
         """Name something that does not move and what to do about it."""
         self.unmoved.append({"line": line, "next": following, "what": what})
+
+    def scripts(self, names: Iterable[str]) -> None:
+        """Name the commands that the old tool ran."""
+        if listed := ", ".join(names):
+            self.leave(f"the scripts {listed}", "write a python_binary for the ones you need")
 
     def name(self, name: str | None) -> None:
         """Set the name of the project itself."""
@@ -128,10 +137,13 @@ class Project:
 
     def local(self, name: str, path: str, line: int | None = None) -> None:
         """Leave a path out, silently when it is a project whose own files count."""
-        folder = self.source.parent / path.partition("[")[0]
-        if any((folder / own).is_file() for own in ("pyproject.toml", "setup.py", "setup.cfg")):
+        below = path.partition("[")[0].removeprefix("/${PROJECT_ROOT}/")
+        folder = self.source.parent / below
+        names = ("pyproject.toml", "setup.py", "setup.cfg")
+        if folder == self.source.parent or any((folder / own).is_file() for own in names):
             return
-        self.leave(f"{name} from the path {path}", "build it with Bazel instead", line)
+        what = f"the path {below}" if name == path else f"{name} from the path {below}"
+        self.leave(what, "build it with Bazel instead", line)
 
     def index(self, url: str, name: str = "", *, default: bool = False, explicit: bool = False) -> str:
         """Add one package index without its login and return its name."""
@@ -198,7 +210,7 @@ def where_needed(marker: Marker | None) -> tuple[bool, str]:
         "implementation_name": "cpython",
         "platform_python_implementation": "CPython",
         "python_full_version": PINNED,
-        "python_version": PINNED.rpartition(".")[0],
+        "python_version": MINOR,
     }
     answers = {marker.evaluate(platform | python) for platform in PLATFORMS}
     return True in answers, str(marker) if len(answers) > 1 else ""
@@ -289,15 +301,15 @@ class MissingModules(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         """Run nothing."""
 
 
-def setup_script(project: Project) -> Dynamic:
+def setup_script(project: Project, script: pathlib.Path) -> Dynamic:
     """Run a setup.py up to the point where setuptools knows the project."""
     from distutils.core import run_setup
 
-    folder = str(project.source.parent)
+    folder = str(script.parent)
     sys.path.insert(0, folder)
 
     def run() -> Dynamic:
-        return run_setup(str(project.source), ["--name"], stop_after="config")
+        return run_setup(str(script), ["--name"], stop_after="config")
 
     loaded = set(sys.modules)
     try:
@@ -329,8 +341,9 @@ def read_setuptools(project: Project) -> None:
         build.extend(parse_strings(attrs.get("setup_requires") or ()))
 
     setuptools._install_setup_requires = keep_setup_requires
-    if project.source.name == "setup.py":
-        found = setup_script(project)
+    script = project.source.with_name("setup.py")
+    if script.is_file():
+        found = setup_script(project, script)
     else:
         found = setuptools.Distribution()
         found.parse_config_files()
@@ -400,6 +413,7 @@ def read_pyproject(project: Project) -> None:
         add_lines(project, "\n".join(listed), canonicalize_name(group))
     for source in pdm.get("source", ()):
         project.index(source["url"], source.get("name", ""), default=source.get("name") == "pypi")
+    project.scripts(name for name in pdm.get("scripts", {}) if name != "_")
     sibling_lock(project, "pdm.lock")
 
 
@@ -435,6 +449,7 @@ def read_poetry(project: Project, data: Table) -> None:
                 groups = [""]
             for each in groups:
                 add_poetry(project, dependency, each)
+    project.scripts(table(data, "tool", "poetry", "scripts"))
     sibling_lock(project, "poetry.lock")
 
 
@@ -500,6 +515,7 @@ def read_pipfile(project: Project) -> None:
             index = names.get(add_table(project, name, value, group))
             if index:
                 project.settings[f"source:{canonicalize_name(name)}"] = index
+    project.scripts(data.get("scripts", {}))
     lock = project.source.with_name("Pipfile.lock")
     if lock.is_file():
         project.lock(
@@ -514,7 +530,8 @@ def read_pipfile(project: Project) -> None:
 def group_of(path: pathlib.Path) -> str | None:
     """Return the group that a requirements file is for, or None for other names."""
     stem = path.stem.lower()
-    if "requirements" not in stem and path.parent.name != "requirements":
+    is_named = stem.startswith("requirements") or stem.endswith("requirements")
+    if not is_named and path.parent.name != "requirements":
         return None
     words = [word for word in re.split(r"[-_.]+", stem) if word not in {"requirements", "in"}]
     name = "-".join(words)
@@ -550,17 +567,18 @@ def requirement_lines(project: Project, text: str | None) -> Iterator[Dynamic]:
 
 
 def add_lines(project: Project, text: str | None, group: str) -> None:
-    """Add what pip reads from the file of the project or from a text."""
+    """Add what pip reads from a file or a text, without files read on their own."""
     for line in requirement_lines(project, text):
         path = pathlib.Path(line.filename)
         own = path == project.source
+        if not own and group_of(path) is not None:
+            continue
         number = line.lineno if own and text is None else None
         if line.requirement is None:
             add_indexes(project, line.opts)
             continue
-        found = group if own else group_of(path)
         try:
-            add_line(project, line, group if found is None else found, number)
+            add_line(project, line, group, number)
         except InvalidRequirement as error:
             message = f"line {line.lineno} of {path.name}: {error}"
             raise InvalidRequirement(message) from error
@@ -583,7 +601,7 @@ def add_line(project: Project, line: Dynamic, group: str, number: int | None) ->
     parts = urllib.parse.urlsplit(address)
     is_path = address.startswith((".", "/", "~", "file:")) or re.search(r"\.(whl|zip|tar\.\w+)$", address)
     if is_path:
-        project.local(address, parts.path, number)
+        project.local(parts.path, parts.path, number)
         return
     if parts.scheme and " @ " not in address and "://" in address:
         egg = urllib.parse.parse_qs(parts.fragment).get("egg", [""])[0]
@@ -623,9 +641,10 @@ def read_conda(project: Project) -> None:
     """Read the pip part of a conda environment."""
     import yaml
 
-    data = yaml.safe_load(project.source.read_text(encoding="utf-8")) or {}
+    data = yaml.safe_load(project.source.read_text(encoding="utf-8"))
+    listed = data.get("dependencies") if isinstance(data, dict) else None
     conda = []
-    for entry in data.get("dependencies") or ():
+    for entry in listed if isinstance(listed, list) else ():
         if isinstance(entry, dict):
             add_lines(project, "\n".join(entry.get("pip") or ()), "")
         else:

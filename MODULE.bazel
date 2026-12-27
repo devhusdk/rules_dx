@@ -3685,6 +3685,11 @@ dx_quality_uv.project(
     lock = "//deploy/private/pypi_attestations:uv.lock",
     pyproject = "//deploy/private/pypi_attestations:pyproject.toml",
 )
+dx_quality_uv.project(
+    hub_name = "dx_quality_pypi",
+    lock = "//python/private/tools/import:uv.lock",
+    pyproject = "//python/private/tools/import:pyproject.toml",
+)
 use_repo(dx_quality_uv, "dx_quality_pypi")
 
 dx_grpc_uv = use_extension("//python:extensions.bzl", "grpc_uv")

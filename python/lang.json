@@ -31,7 +31,26 @@
 				"tag": "project",
 				"hub": "pypi",
 				"resolver": null,
-				"imports": "name"
+				"imports": "name",
+				"import": {
+					"files": [
+						"pyproject.toml",
+						"Pipfile",
+						"setup.py",
+						"setup.cfg",
+						"requirements*.txt",
+						"requirements*.in",
+						"*requirements.txt",
+						"*requirements.in",
+						"requirements/*.txt",
+						"requirements/*.in",
+						"pixi.toml",
+						"environment.yml",
+						"environment.yaml"
+					],
+					"together": true,
+					"tool": "@rules_dx//python/private/tools/import"
+				}
 			}
 		]
 	},

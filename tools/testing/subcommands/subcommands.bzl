@@ -28,6 +28,7 @@ _STDERR = {
     "npm_packer": "usage: npm_pack",
     "oapi_codegen": "usage: dx oapi_codegen",
     "php_lock": "--php-version is missing",
+    "python_import": "--driver is missing",
     "qt_rust_bridge": "usage: dx qt_rust_bridge",
     "release_tool": "usage: release_tool",
     "size_checker": "usage: size_checker",

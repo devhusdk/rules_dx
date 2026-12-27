@@ -1,0 +1,103 @@
+load("@dx_crates//python_import:data.bzl", "all_crate_deps")
+load("@rules_py//py:defs.bzl", "py_binary")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+exports_files(
+    [
+        "pyproject.toml",
+        "uv.lock",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "driver",
+    srcs = ["import.py"],
+    dep_group = "dx-python-import",
+    main = "import.py",
+    deps = [
+        "@dx_quality_pypi//packaging",
+        "@dx_quality_pypi//pip",
+        "@dx_quality_pypi//poetry_core",
+        "@dx_quality_pypi//pyyaml",
+        "@dx_quality_pypi//setuptools",
+    ],
+)
+
+rust_library(
+    name = "python_import_lib",
+    srcs = [
+        "src/lib.rs",
+        "src/lock.rs",
+        "src/manifest.rs",
+        "src/merge.rs",
+        "src/sources.rs",
+    ],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "python_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/code_manifests:dx_code_manifests",
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/manifest:dx_manifest",
+    ],
+)
+
+rust_binary(
+    name = "python_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":python_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {
+        "--driver": ":driver",
+        "--uv": "//core/quality/artifacts:uv",
+    },
+    subcommand = "python_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "medium",
+    srcs = ["import_test.rs"],
+    data = [
+        ":driver",
+        "//core/quality/artifacts:uv",
+    ],
+    env = {
+        "DRIVER": "$(rootpath :driver)",
+        "UV": "$(rootpath //core/quality/artifacts:uv)",
+    },
+    tags = ["block-network"],
+    deps = all_crate_deps(normal = True) + [
+        ":python_import_lib",
+        "//cli/archive/testing:dx_archive_testing",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    python_srcs = ["import.py"],
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = [
+        "Cargo.toml",
+        "pyproject.toml",
+    ],
+)
+
+module_srcs(name = "module_srcs")

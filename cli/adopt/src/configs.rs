@@ -190,11 +190,15 @@ mod tests {
         let patterns =
             ["build.gradle", "pom.xml", "*.csproj", "deps/*.txt"].map(str::to_owned);
         for (together, more) in [(false, None), (true, Some("app/pom.xml"))] {
-            let expected: Vec<&str> = ["app/build.gradle"]
-                .into_iter()
-                .chain(more)
-                .chain(["net/a.csproj", "net/b.csproj", "net/deps/a.txt", "pom.xml"])
-                .collect();
+            let mut expected = vec![
+                "app/build.gradle",
+                "net/a.csproj",
+                "net/b.csproj",
+                "net/deps/a.txt",
+                "pom.xml",
+            ];
+            expected.extend(more);
+            expected.sort_unstable();
             assert_eq!(
                 old_formats(&SourceTree::settled(root), &patterns, together).unwrap(),
                 expected

@@ -1,0 +1,8 @@
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "cli",
+    srcs = ["cli.py"],
+    imports = ["."],
+    deps = ["@shared//click"],
+)

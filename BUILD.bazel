@@ -7,8 +7,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:dx_module_srcs true
 # gazelle:exclude core/quality/tests/fixtures
 # gazelle:exclude core/quality/testdata
-# gazelle:exclude core/quality/artifacts
-# gazelle:exclude core/quality/tools/python
 
 package(default_visibility = ["//:__subpackages__"])
 

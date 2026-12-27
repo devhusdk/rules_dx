@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:resolve python pytest @dx_quality_pypi//pytest
-
 python_test(
     name = "terms_upstream_test",
     srcs = ["terms_check.py"],

@@ -24,7 +24,6 @@ load(":ty_search_tests.bzl", "ty_search_unit_tests")
 load(":wheel_platform_tests.bzl", "wheel_platform_tests")
 
 # gazelle:dx_ignore_import python rpds
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
 package(default_visibility = ["//:__subpackages__"])
 

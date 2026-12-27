@@ -160,7 +160,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		if external == nil || ref.Relative {
 			return false
 		}
-		labels, _ := external(ref.Root)
+		labels, _ := common.ExternalLabels(c, languageName, ref.Root)
 		return len(labels) > 0
 	}
 	spec.Find = func(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
@@ -179,6 +179,19 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			}
 		}
 		return found
+	}
+	if group := r.AttrString(depGroupAttr); external != nil && group != "" {
+		optional := onlyOptional(raw)
+		spec.External = func(name string) ([]label.Label, string) {
+			labels, hint := external(name)
+			if !optional[name] {
+				return labels, hint
+			}
+			return slices.DeleteFunc(slices.Clone(labels), func(l label.Label) bool {
+				_, problem := common.PythonDepGroup(c, group, []label.Label{l})
+				return problem != ""
+			}), hint
+		}
 	}
 	if onlyImpliesCoverage(raw) {
 		lookup := spec.External
@@ -212,6 +225,18 @@ func findStub(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) []r
 		}
 		name = name[:i]
 	}
+}
+
+// Why: a dependency that the dep_group lacks keeps the target from building, which is worse than an optional import that fails.
+func onlyOptional(raw any) map[string]bool {
+	refs, _ := common.UnwrapRefImportSet(raw)
+	optional := make(map[string]bool)
+	for _, ref := range refs {
+		if seen, ok := optional[ref.Root]; !ok || seen {
+			optional[ref.Root] = ref.Optional
+		}
+	}
+	return optional
 }
 
 func onlyImpliesCoverage(raw any) bool {
@@ -630,7 +655,13 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		r := rule.NewRule(kind, p.name)
 		existing := common.ExistingRule(args.File, kind, p.name)
 		srcs := keptSources(args, existing, held, p.srcs)
-		refs = dropLocalRefs(refs, srcs[len(p.srcs):], pkgDotted)
+		kept := srcs[len(p.srcs):]
+		needed, err := keptRefs(args, kept, pkgDotted)
+		if err != nil {
+			rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
+			return language.GenerateResult{}
+		}
+		refs = slices.Concat(dropLocalRefs(refs, kept, pkgDotted), dropLocalRefs(needed, srcs, pkgDotted))
 		r.SetAttr("srcs", srcs)
 		r.SetAttr("imports", imports)
 		if p.plain {
@@ -764,6 +795,28 @@ func keptSources(args language.GenerateArgs, existing *rule.Rule, held map[strin
 		}
 	}
 	return out
+}
+
+func keptRefs(args language.GenerateArgs, srcs []string, pkgDotted string) ([]common.ImportRef, error) {
+	var refs []common.ImportRef
+	for _, src := range srcs {
+		if !strings.HasSuffix(src, ".py") {
+			continue
+		}
+		content, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(src)))
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", src, err)
+		}
+		found, err := importRefs(ParseModule(content).Imports, packageOf(src, pkgDotted))
+		if err != nil {
+			continue
+		}
+		for _, ref := range found {
+			ref.Optional = true
+			refs = append(refs, ref)
+		}
+	}
+	return refs, nil
 }
 
 func localModules(srcs []string, pkgDotted string) []string {

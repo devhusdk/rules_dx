@@ -55,14 +55,14 @@ class TestGriffeDump:
     def test_a_missing_distribution_version_is_written_as_unknown(self) -> None:
         """Runfiles without package metadata still write a string version."""
         self.write("pkg/__init__.py", '"""Doc."""\n')
-        real = griffe_dump.import_tool
+        real = griffe_dump.import_module
 
-        def fake(module: str, name: str) -> Dynamic:
+        def fake(module: str) -> Dynamic:
             if module == "importlib.metadata":
-                return lambda _name: None
-            return real(module, name)
+                return mock.Mock(version=mock.Mock(return_value=None))
+            return real(module)
 
-        with mock.patch.object(griffe_dump, "import_tool", fake):
+        with mock.patch.object(griffe_dump, "import_module", fake):
             assert self.run_driver("pkg") == 0, self.stderr
         document = json.loads(self.out.read_text(encoding="utf-8"))
         assert document["griffe"] == "unknown"

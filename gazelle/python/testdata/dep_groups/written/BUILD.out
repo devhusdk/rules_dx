@@ -57,6 +57,13 @@ python_binary(
     deps = ["@pypi//idna"],
 )
 
+python_binary(
+    name = "trial",
+    srcs = ["trial.py"],
+    dep_group = "one",
+    main = "trial.py",
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

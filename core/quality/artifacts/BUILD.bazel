@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "json_library")
 load("//core:defs.bzl", "starlark_library")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -10,6 +11,7 @@ python_library(
     name = "update_lib",
     srcs = ["update.py"],
     data = ["pins.json"],
+    imports = ["."],
 )
 
 python_binary(
@@ -29,6 +31,7 @@ python_test(
     imports = ["."],
     deps = [
         ":update_lib",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )
@@ -89,5 +92,13 @@ starlark_library(
         "metadata_tests.bzl",
         "tool_repo.bzl",
         "upstream_tests.bzl",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "pins.json",
+        "tools.lock.json",
     ],
 )

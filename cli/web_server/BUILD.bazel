@@ -3,9 +3,6 @@ load("@rules_dx//python:defs.bzl", "python_binary")
 load("//python:defs.bzl", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:resolve python link_directory //core/quality/tools/python:link_directory
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-
 package(default_visibility = ["//visibility:public"])
 
 python_library(

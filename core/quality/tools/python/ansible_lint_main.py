@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterator, MutableMapping, Sequence
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
 import ansible_windows
-from tool_bootstrap import Dynamic, import_tool, site_packages
+from tool_bootstrap import Dynamic, import_module, site_packages
 
 COLLECTIONS_FLAG = "--dx-collections-path"
 COLLECTIONS_ARGS = 2
@@ -75,9 +75,8 @@ def take_defaults_unparsed() -> None:
     It parses the text as Python, which prints a warning for some paths, such as
     one with a part `1if`.
     """
-    import_tool("ansible.config.manager", "ConfigManager")
-    manager: Dynamic = importlib.import_module("ansible.config.manager")
-    environment = import_tool("jinja2", "Environment")()
+    manager = import_module("ansible.config.manager")
+    environment = import_module("jinja2").Environment()
 
     def from_string(text: str) -> Dynamic:
         expression = text.removeprefix("{{").removesuffix("}}")
@@ -103,7 +102,7 @@ def shim_main(name: str, args: Sequence[str]) -> int:
 
     """
     take_defaults_unparsed()
-    entry = import_tool(SHIM_MODULES[name], "main")
+    entry = import_module(SHIM_MODULES[name]).main
     if name == "ansible-doc":
         list_linked_plugins()
     sys.argv = [name, *list(args)]
@@ -270,7 +269,7 @@ def nothing_to_check(rule: Dynamic, file: Dynamic, error: BaseException) -> bool
         because it runs `main()` on import.
 
     """
-    if isinstance(error, import_tool("ansible.parsing.vault", "AnsibleVaultError")):
+    if isinstance(error, import_module("ansible.parsing.vault").AnsibleVaultError):
         return str(file.content).startswith(VAULT_HEADER)
     if rule.id != "args":
         return False
@@ -498,14 +497,14 @@ def crash_findings(
     """
     if not crashes:
         return []
-    runner = import_tool("ansiblelint.runner", "Runner")(
+    runner = import_module("ansiblelint.runner").Runner(
         rules=rules, exclude_paths=rules.options.exclude_paths
     )
     listed = copy.copy(file)
     listed.explicit = False
     if runner.is_excluded(listed):
         return []
-    match_error = import_tool("ansiblelint.errors", "MatchError")
+    match_error = import_module("ansiblelint.errors").MatchError
     findings = []
     for rule, task, error in crashes:
         subject, line = "this file", 1
@@ -535,7 +534,7 @@ def report_rule_errors() -> None:
     `warn_list`, which ansible-lint does not read for its internal rules.
     """
     crashes: list[Crash] = []
-    collection = import_tool("ansiblelint.rules", "RulesCollection")
+    collection = import_module("ansiblelint.rules").RulesCollection
     register, run = collection.register, collection.run
 
     def register_rule(rules: Dynamic, rule: Dynamic, **kwargs: Dynamic) -> None:
@@ -550,8 +549,8 @@ def report_rule_errors() -> None:
         return found + crash_findings(rules, file, crashes)
 
     collection.register, collection.run = register_rule, run_rules
-    options = import_tool("ansiblelint.config", "options")
-    internal_error = import_tool("ansiblelint._internal.rules", "RuntimeErrorRule")
+    options = import_module("ansiblelint.config").options
+    internal_error = import_module("ansiblelint._internal.rules").RuntimeErrorRule
     internal_error.options = property(lambda _rule: options)
 
 
@@ -604,7 +603,7 @@ def answer_without_ansible_commands() -> None:
         return load_config(data=read_config(), **kwargs)
 
     runtime.AnsibleConfig = ansible_config
-    version = runtime.Version(import_tool("ansible.release", "__version__"))
+    version = runtime.Version(import_module("ansible.release").__version__)
     runtime.Runtime.version = property(lambda _runtime: version)
 
 
@@ -637,7 +636,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     shims = prepare_env(os.environ, collections)
     sys.argv = [str(pathlib.Path(shims, "ansible-lint")), *args]
     take_defaults_unparsed()
-    entry = import_tool("ansiblelint.__main__", "_run_cli_entrypoint")
+    entry = import_module("ansiblelint.__main__").__dict__["_run_cli_entrypoint"]
     name_modules_like_ansible()
     report_rule_errors()
     answer_without_ansible_commands()

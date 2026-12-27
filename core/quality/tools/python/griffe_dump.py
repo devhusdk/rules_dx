@@ -15,7 +15,7 @@ from typing import override
 
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
-from tool_bootstrap import Dynamic, import_tool
+from tool_bootstrap import Dynamic, import_module
 
 FORMAT = 1
 DOCSTYLES = ("google", "numpy", "sphinx")
@@ -36,8 +36,8 @@ class _FailOnError(logging.Handler):
 
 def _encoder() -> Dynamic:
     """Return a JSON encoder that writes every griffe expression as source text."""
-    base = import_tool("griffe", "JSONEncoder")
-    expression = import_tool("griffe", "Expr")
+    base = import_module("griffe").JSONEncoder
+    expression = import_module("griffe").Expr
 
     class Encoder(base):
         """Renders expressions as strings so the mapper never parses their tree."""
@@ -173,7 +173,7 @@ def stage(
 
 def _version() -> str:
     """Return the installed griffelib version, or "unknown" without metadata."""
-    metadata = import_tool("importlib.metadata", "version")
+    metadata = import_module("importlib.metadata").version
     return str(metadata("griffelib") or "unknown")
 
 
@@ -221,8 +221,8 @@ def _load(root: str, package: str, docstyle: str) -> Dynamic:
         If griffe fails or logs an error.
 
     """
-    loader_class = import_tool("griffe", "GriffeLoader")
-    griffe_error = import_tool("griffe", "GriffeError")
+    loader_class = import_module("griffe").GriffeLoader
+    griffe_error = import_module("griffe").GriffeError
     handler = _FailOnError()
     logger = logging.getLogger("griffe")
     logger.addHandler(handler)

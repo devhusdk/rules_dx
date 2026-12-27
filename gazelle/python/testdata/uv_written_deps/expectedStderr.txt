@@ -1,0 +1,1 @@
+python: //held:run: unresolved import "absent"; add a local one-source library or an exact # gazelle:resolve mapping; or add "# gazelle:dx_ignore_import python absent" to held/BUILD.bazel

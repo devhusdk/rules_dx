@@ -30,6 +30,7 @@ type externalParser struct {
 	Parse       func(content []byte, path string) (externalManifest, error)
 	Listed      func(m externalManifest, catalog []byte) (externalManifest, error)
 	Catalog     string
+	Renames     bool
 }
 
 func (p externalParser) hubAt(rel string) string {
@@ -62,6 +63,7 @@ var externalParsers = map[string]externalParser{
 		DefaultRepo: registryEntry("uv").Hub,
 		Tag:         &lockTag{Ecosystem: "uv", Upstream: []extensionFile{{"rules_py", "//uv:extensions.bzl"}, {"rules_dx", "//python/private:extensions.bzl"}}, Hub: "hub_name", Lock: "lock", SharedHub: true},
 		Parse:       parseUVLockManifest,
+		Renames:     true,
 	},
 	"pub": {
 		Discover:    registryEntry("pub").Lock,
@@ -463,6 +465,82 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 		return inheritedExternal(c).typesAbove(name), hint
 	}
 	return nil, hint
+}
+
+func writtenExternal(c *config.Config, ecosystem, name string, depended, inPackage []label.Label) ([]label.Label, string) {
+	found, hint := ExternalLabels(c, ecosystem, name)
+	if len(found) == 0 {
+		for _, l := range sharedHubLabels(c, ecosystem, name) {
+			if slices.Contains(depended, l) {
+				return []label.Label{l}, ""
+			}
+		}
+		if externalParsers[ecosystem].Renames {
+			if named := distributionsNamedAfter(c, ecosystem, name, depended); len(named) == 1 {
+				return named, ""
+			}
+		}
+		return nil, hint
+	}
+	for _, written := range [][]label.Label{depended, inPackage} {
+		if len(found) == 1 {
+			break
+		}
+		for _, same := range []func(a, b label.Label) bool{
+			func(a, b label.Label) bool { return a == b },
+			func(a, b label.Label) bool { return a.Repo == b.Repo },
+		} {
+			chosen := slices.DeleteFunc(slices.Clone(found), func(l label.Label) bool {
+				return !slices.ContainsFunc(written, func(dep label.Label) bool { return same(l, dep) })
+			})
+			if len(chosen) == 1 {
+				return chosen, hint
+			}
+		}
+	}
+	return found, hint
+}
+
+// Why: a Python lock does not say that pyyaml provides yaml or that griffelib provides griffe, but a target that already depends on it does.
+func distributionsNamedAfter(c *config.Config, ecosystem, name string, depended []label.Label) []label.Label {
+	squash := func(s string) string { return strings.ReplaceAll(pythonHubName(s), "_", "") }
+	top, _, _ := strings.Cut(name, ".")
+	module := squash(top)
+	sources := readTaggedSources(c, ecosystem).sources
+	if idx := inheritedExternal(c); idx != nil {
+		sources = slices.Concat(sources, idx.sources[ecosystem])
+	}
+	hubs := make(map[string]bool, len(sources))
+	for _, src := range sources {
+		hubs[src.Repo] = true
+	}
+	var same, near []label.Label
+	for _, dep := range depended {
+		switch dist := squash(dep.Pkg); {
+		case !hubs[dep.Repo]:
+		case dist == module:
+			same = append(same, dep)
+		case strings.HasPrefix(dist, module) || strings.HasSuffix(dist, module):
+			near = append(near, dep)
+		}
+	}
+	if len(same) > 0 {
+		return same
+	}
+	return near
+}
+
+// Why: one uv hub can hold several projects, and only the author knows that a target takes a package from another one than its own.
+func sharedHubLabels(c *config.Config, ecosystem, name string) []label.Label {
+	idx, tag := inheritedExternal(c), externalParsers[ecosystem].Tag
+	if idx == nil || idx.directed[ecosystem] || tag == nil || !tag.SharedHub {
+		return nil
+	}
+	shared := slices.DeleteFunc(slices.Clone(readTaggedSources(c, ecosystem).sources), func(src externalSource) bool {
+		return !slices.ContainsFunc(idx.sources[ecosystem], func(own externalSource) bool { return own.Repo == src.Repo })
+	})
+	found, _ := lookupAll(shared, name)
+	return found
 }
 
 // Why: TypeScript looks for a type package in the node_modules of every folder above the file.

@@ -47,11 +47,16 @@ function compileWithoutScriptSetup(sfc, descriptor, id, filename) {
 		});
 		if (template.errors.length > 0) {
 			const [error] = template.errors;
-			throw typeof error === "string" ? new Error(`${filename}: ${error}`) : error;
+			throw typeof error === "string"
+				? new Error(`${filename}: ${error}`)
+				: error;
 		}
 		code += `\n${template.code}\n_sfc_main.render = render;`;
 	}
-	return { code: `${code}\nexport default _sfc_main;\n`, map: script ? script.map : undefined };
+	return {
+		code: `${code}\nexport default _sfc_main;\n`,
+		map: script ? script.map : undefined,
+	};
 }
 
 function process(src, filename, options) {
@@ -66,7 +71,9 @@ function process(src, filename, options) {
 		? compileScriptSetup(sfc, descriptor, id)
 		: compileWithoutScriptSetup(sfc, descriptor, id, filename);
 	return {
-		code: isTypeScript(descriptor) ? stripTypeScriptTypes(compiled.code) : compiled.code,
+		code: isTypeScript(descriptor)
+			? stripTypeScriptTypes(compiled.code)
+			: compiled.code,
 		map: withSources(compiled.map, filename, src),
 	};
 }

@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
-const OWNER_WRITE = 0o200;
+const WRITABLE_MODE = 0o755;
 const MODULE_LINK = /^(?:.*\/)?node_modules\//;
 const BIN = `/${process.env.BAZEL_BINDIR}/`;
 const SCOPE = ".bazel-bin";
@@ -52,7 +52,9 @@ function removeOnExit(dir) {
 }
 
 function scratchDir() {
-	const scratch = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "vite-tool-"));
+	const scratch = fs.mkdtempSync(
+		path.join(fs.realpathSync.native(os.tmpdir()), "vite-tool-"),
+	);
 	removeOnExit(scratch);
 	return scratch;
 }
@@ -130,9 +132,8 @@ function keepBuildTreePaths(root, bin) {
 		name: "vite-tool:keep-build-tree-paths",
 		enforce: "pre",
 		async resolveId(source, importer, options) {
-			const resolve = (specifier) =>
-				this.resolve(specifier, importer, { ...options, skipSelf: true });
-			let resolved = await resolve(source);
+			const skipSelf = { ...options, skipSelf: true };
+			let resolved = await this.resolve(source, importer, skipSelf);
 			if (!resolved) {
 				const dir =
 					source.startsWith(".") && importer
@@ -140,7 +141,11 @@ function keepBuildTreePaths(root, bin) {
 						: "";
 				const inBin = pathInBin(path.posix.join(dir, source));
 				if (inBin !== undefined) {
-					resolved = await resolve(path.posix.join(bin, inBin));
+					resolved = await this.resolve(
+						path.posix.join(bin, inBin),
+						importer,
+						skipSelf,
+					);
 				}
 			}
 			if (!resolved || resolved.external) {
@@ -151,7 +156,8 @@ function keepBuildTreePaths(root, bin) {
 				return resolved;
 			}
 			const inBin = pathInBin(file);
-			const inCopy = inBin === undefined ? undefined : path.posix.join(bin, inBin);
+			const inCopy =
+				inBin === undefined ? undefined : path.posix.join(bin, inBin);
 			if (inCopy && fs.existsSync(inCopy)) {
 				return { ...resolved, id: inCopy + resolved.id.slice(file.length) };
 			}
@@ -159,10 +165,14 @@ function keepBuildTreePaths(root, bin) {
 				fs.existsSync(candidate),
 			);
 			const targets = await Promise.all(
-				locals.map((candidate) => this.resolve(candidate, undefined, { skipSelf: true })),
+				locals.map((candidate) =>
+					this.resolve(candidate, undefined, { skipSelf: true }),
+				),
 			);
 			const local = locals.find((_, index) => targets[index]?.id === file);
-			return local ? { ...resolved, id: local + resolved.id.slice(file.length) } : resolved;
+			return local
+				? { ...resolved, id: local + resolved.id.slice(file.length) }
+				: resolved;
 		},
 	};
 }
@@ -185,7 +195,7 @@ function hashSvelteStylesFrom(rootDir) {
 	};
 }
 
-async function buildVite(prefix, tree, out, config, ssrEntry) {
+async function buildVite({ prefix, tree, out, config, ssrEntry }) {
 	const vite = await importPackage("vite");
 	const { root, bin } = materialize(tree, () => true);
 	const outDir = path.join(root, out);
@@ -225,7 +235,9 @@ function buildTree() {
 	}
 	const bindir = path.normalize(process.env.BAZEL_BINDIR);
 	const root = process.cwd();
-	const at = `${root}${path.sep}`.lastIndexOf(`${path.sep}${bindir}${path.sep}`);
+	const at = `${root}${path.sep}`.lastIndexOf(
+		`${path.sep}${bindir}${path.sep}`,
+	);
 	if (at < 0) {
 		usage(`${root} is not in ${bindir}`);
 	}
@@ -234,11 +246,10 @@ function buildTree() {
 }
 
 function copyWritable(source, target) {
-	const stat = fs.statSync(source);
-	if (!stat.isDirectory()) {
+	if (!fs.statSync(source).isDirectory()) {
 		fs.mkdirSync(path.dirname(target), { recursive: true });
 		fs.copyFileSync(source, target);
-		fs.chmodSync(target, stat.mode | OWNER_WRITE);
+		fs.chmodSync(target, WRITABLE_MODE);
 		return;
 	}
 	fs.mkdirSync(target, { recursive: true });
@@ -280,7 +291,7 @@ function linkOutsideAppScope(root, target) {
 	return link;
 }
 
-async function buildAstro(prefix, tree, out, config) {
+async function buildAstro({ prefix, tree, out, config }) {
 	const astro = await importPackage("astro");
 	const scratch = scratchDir();
 	const app = tree.app ? `${toPosix(tree.app)}/` : "";
@@ -314,7 +325,10 @@ async function reportErrors(prefix, root, build) {
 	try {
 		await build();
 	} catch (error) {
-		const causes = error instanceof Object && Array.isArray(error.errors) ? error.errors : [error];
+		const causes =
+			error instanceof Object && Array.isArray(error.errors)
+				? error.errors
+				: [error];
 		for (const cause of causes) {
 			process.stderr.write(`${formatMessage(prefix, root, cause)}\n`);
 		}
@@ -326,7 +340,9 @@ const BUILDERS = { astro: buildAstro, vite: buildVite };
 
 async function main([builder, out, config, ssrEntry]) {
 	if (!Object.hasOwn(BUILDERS, builder)) {
-		usage(`unknown builder '${builder}'; expected ${Object.keys(BUILDERS).join(" or ")}`);
+		usage(
+			`unknown builder '${builder}'; expected ${Object.keys(BUILDERS).join(" or ")}`,
+		);
 	}
 	if (!out || !config) {
 		usage("a build requires an output directory and a config");
@@ -335,7 +351,13 @@ async function main([builder, out, config, ssrEntry]) {
 	process.on("exit", () => process.chdir(cwd));
 	const outDir = path.resolve(out);
 	const tree = buildTree();
-	const built = await BUILDERS[builder](toPosix(tree.app) || ".", tree, out, config, ssrEntry);
+	const built = await BUILDERS[builder]({
+		prefix: toPosix(tree.app) || ".",
+		tree,
+		out,
+		config,
+		ssrEntry,
+	});
 	if (ssrEntry && !nonEmptyDir(built)) {
 		usage(`SSR build produced an empty ${out}`);
 	}

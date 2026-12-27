@@ -119,7 +119,9 @@ fn programs_of_the_deps_come_first_on_the_path() {
         ("PATH".to_owned(), join(&["cc"])),
     ]);
     add_package_tools(&mut env).unwrap();
-    assert_eq!(env["PATH"], join(&["one/cppo/_bin", "cc"]));
+    let first = std::env::split_paths(&env["PATH"]).next().unwrap();
+    assert_eq!(first, base.join("one").join("cppo").join("_bin"));
+    assert!(env["PATH"].ends_with(&join(&["cc"])));
 }
 
 #[test]

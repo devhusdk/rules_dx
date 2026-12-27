@@ -1,5 +1,5 @@
 {
-  "typedocOptions": {
-    "plugin": ["./plugins/base.mjs"]
-  }
+	"typedocOptions": {
+		"plugin": ["./plugins/base.mjs"]
+	}
 }

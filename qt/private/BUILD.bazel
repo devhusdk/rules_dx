@@ -14,6 +14,11 @@ exports_files(
     ],
 )
 
+exports_files(
+    ["windows_test_console.cc"],
+    visibility = ["//qt/tests:__pkg__"],
+)
+
 module_srcs(name = "module_srcs")
 
 cc_library(

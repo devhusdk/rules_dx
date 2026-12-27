@@ -90,7 +90,8 @@ public final class ToolHostTest {
         reopened.stdout());
 
     final Path source = Files.writeString(Files.createTempFile("source", ".kt"), "a");
-    final HostedTool unclosed = HostedTool.of("dx.quality.host.FixtureTool.unclosed", List.of(jar));
+    final HostedTool unclosed =
+        HostedTool.of("dx.quality.host.FixtureFiles.unclosed", List.of(jar));
     for (final String how :
         List.of("by name", "by file", "by a class that extends the stream", "by name")) {
       final Ran reread = run(unclosed, how, source.toString());
@@ -99,7 +100,7 @@ public final class ToolHostTest {
           "a file a run leaves open is closed at its end, and " + how + " is one read",
           reread.toString());
     }
-    final HostedTool closed = HostedTool.of("dx.quality.host.FixtureTool.closed", List.of(jar));
+    final HostedTool closed = HostedTool.of("dx.quality.host.FixtureFiles.closed", List.of(jar));
     final Ran closedOnce = run(closed, source.toString());
     expect(
         closedOnce.stdout().equals("false"),

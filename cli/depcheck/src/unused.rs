@@ -4,13 +4,14 @@ use crate::ecosystem::{
     ansible, bicep, cc, go, haskell, js, jvm, manifest_json, manifest_text, rust, terraform,
 };
 use crate::entry::entry_lines;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, Language};
 use serde_json::Value;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeclaredDep {
+    pub features: bool,
     pub hub: String,
     pub line: usize,
     pub name: String,
@@ -38,6 +39,12 @@ fn declaration_line(eco: Language, manifest: &Path, text: &str, raw: &str) -> us
 pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, DepcheckError> {
     let text = manifest_text(manifest)?;
     let deps = consistency::own_deps(eco, manifest, &text)?;
+    let featured = match eco {
+        Language::Rust => {
+            rust::featured(&toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?)
+        }
+        _ => BTreeSet::new(),
+    };
     let origins = match eco {
         Language::Rust => {
             rust::origins(&toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?)
@@ -59,6 +66,7 @@ pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, Depc
             info.package.clone()
         };
         out.push(DeclaredDep {
+            features: featured.contains(key),
             name: info.raw.clone(),
             hub,
             line,

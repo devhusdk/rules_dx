@@ -330,6 +330,12 @@ fn a_reason_ends_when_its_issue_is_closed() {
 }
 
 #[test]
+fn a_decision_to_stay_off_waits_for_no_issue() {
+    let entry = json!({"off": "trigger", "workflow": "w.yml", "reason": "why", "stays_off": true});
+    assert_eq!(check(BY_HAND, &[entry], &[], healthy()), Ok(Vec::new()));
+}
+
+#[test]
 fn a_workflow_that_github_does_not_list_is_a_problem() {
     let mut replies = healthy();
     replies.extend([workflows(&[("other.yml", "active")])]);

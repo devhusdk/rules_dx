@@ -1493,7 +1493,7 @@ mod tests {
     }
 
     #[test]
-    fn everything_that_is_off_in_a_workflow_has_a_reason_and_an_issue() {
+    fn everything_that_is_off_in_a_workflow_has_a_reason_and_an_issue_or_a_decision() {
         let listed: Vec<Value> =
             serde_json::from_str(&dx_testing::read_runfiles(OFF)).expect("off.json is a list");
         let hosts: Vec<&str> = input_validation::hosts()
@@ -1737,11 +1737,34 @@ mod tests {
     }
 
     #[test]
-    fn the_list_names_exactly_what_is_off_with_a_reason_and_an_issue() {
+    fn the_list_names_exactly_what_is_off_with_a_reason_and_an_issue_or_a_decision() {
         let off = json!({"off": "trigger", "workflow": "w"});
         let entry = |reason: &str, issue: u64| json!({"off": "trigger", "workflow": "w", "reason": reason, "issue": issue});
+        let decided =
+            json!({"off": "trigger", "workflow": "w", "reason": "why", "stays_off": true});
+        let changed = |mut listed: Value, key: &str, value: Value| {
+            listed[key] = value;
+            listed
+        };
+        let undecided = Some("needs either an open issue or \"stays_off\": true");
         for (listed, found, expected) in [
             (vec![entry("why", 1)], vec![off.clone()], None),
+            (vec![decided.clone()], vec![off.clone()], None),
+            (
+                vec![changed(decided.clone(), "issue", json!(1))],
+                vec![off.clone()],
+                undecided,
+            ),
+            (
+                vec![changed(decided.clone(), "stays_off", json!(false))],
+                vec![off.clone()],
+                undecided,
+            ),
+            (
+                vec![changed(decided, "reason", json!(" "))],
+                vec![off.clone()],
+                Some("has no reason"),
+            ),
             (vec![], vec![off.clone()], Some("is off but not listed")),
             (vec![entry("why", 1)], vec![], Some("is listed but not off")),
             (
@@ -1749,11 +1772,7 @@ mod tests {
                 vec![off.clone()],
                 Some("has no reason"),
             ),
-            (
-                vec![entry("why", 0)],
-                vec![off.clone()],
-                Some("names no issue"),
-            ),
+            (vec![entry("why", 0)], vec![off.clone()], undecided),
             (
                 vec![entry("why", 1)],
                 vec![off.clone(), off.clone()],

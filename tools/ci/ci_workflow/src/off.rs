@@ -288,10 +288,16 @@ pub fn only_github_shows(entry: &Value) -> bool {
         .is_some_and(|off| ONLY_GITHUB_SHOWS.contains(&off))
 }
 
+#[must_use]
+#[inline]
+pub fn stays_off(entry: &Value) -> bool {
+    entry.get("stays_off") == Some(&Value::Bool(true))
+}
+
 fn without_the_reason(entry: &Value) -> Value {
     let mut thing = entry.clone();
     if let Some(fields) = thing.as_object_mut() {
-        fields.retain(|key, _| key != "reason" && key != "issue");
+        fields.retain(|key, _| !["issue", "reason", "stays_off"].contains(&key.as_str()));
     }
     thing
 }
@@ -309,8 +315,14 @@ pub fn unexplained(listed: &[Value]) -> Vec<String> {
         {
             problems.push(format!("{thing} has no reason"));
         }
-        if entry.get("issue").and_then(Value::as_u64).unwrap_or(0) == 0 {
-            problems.push(format!("{thing} names no issue"));
+        let waits = entry.get("issue").map(|issue| issue.as_u64() > Some(0));
+        if !matches!(
+            (waits, stays_off(entry)),
+            (Some(true), false) | (None, true)
+        ) {
+            problems.push(format!(
+                "{thing} needs either an open issue or \"stays_off\": true"
+            ));
         }
     }
     problems

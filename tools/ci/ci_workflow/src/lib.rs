@@ -8,7 +8,8 @@ mod off;
 
 pub use expression::{Outcome, evaluate, string_of, truthy};
 pub use off::{
-    automatic_runs, called_workflow, mismatches, only_github_shows, switched_off, unexplained,
+    automatic_runs, called_workflow, mismatches, only_github_shows, stays_off, switched_off,
+    unexplained,
 };
 
 static NULL: Value = Value::Null;

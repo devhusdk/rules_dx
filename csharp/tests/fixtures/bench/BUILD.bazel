@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-load("//csharp:defs.bzl", "csharp_bench")
+load("//csharp:defs.bzl", "csharp_bench", "csharp_test")
 
 package(default_testonly = True)
 
@@ -27,6 +27,17 @@ dx_runner_attr_test(
     name = "sum_bench_default_size",
     expected = {"size": "small"},
     runner = "sum_bench",
+)
+
+csharp_test(
+    name = "bench_runner_test",
+    srcs = ["BenchRunnerTest.cs"],
+    runner = "xunit",
+    deps = [
+        "//dotnet/private/bench:dx_bench_runner",
+        "@nuget//benchmarkdotnet",
+        "@nuget//xunit.v3",
+    ],
 )
 
 starlark_library(

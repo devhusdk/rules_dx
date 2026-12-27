@@ -168,6 +168,12 @@ func (p *ProjectFolders) Join(args language.GenerateArgs, kinds map[string]rule.
 	if p.leavesOut(args.Config, args.Rel) {
 		return args, false, false
 	}
+	if p.circles != nil && slices.ContainsFunc(args.RegularFiles, func(name string) bool { return HasExt(name, p.Exts) }) {
+		if project := buildCode(args.Config, args.Rel); project.err != nil {
+			FailRead(rep.Fail, languageName, args.Rel, project.file, project.err)
+			return args, false, false
+		}
+	}
 	root, found := p.root(args.Config, args.Rel)
 	if !found {
 		return args, false, true

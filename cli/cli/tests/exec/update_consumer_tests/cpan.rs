@@ -106,16 +106,11 @@ fn consumer_cpan_apply_module_runs_carton_then_the_lock_step() {
     assert_eq!(launches.len(), 3, "{launches:?}");
     for (launch, command) in launches
         .iter()
-        .zip([["install", "--deployment"], ["update", "Text::CSV"]])
+        .zip([["install"].as_slice(), &["update", "Text::CSV"]])
     {
         assert_eq!(
             carton_tail(&launch.argv),
-            &*strings_of(&[
-                "@rules_dx//perl/private/tools:carton",
-                "--",
-                command[0],
-                command[1]
-            ])
+            &*strings_of(&[&["@rules_dx//perl/private/tools:carton", "--"], command].concat())
         );
     }
     assert_eq!(

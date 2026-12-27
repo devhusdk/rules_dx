@@ -1055,10 +1055,11 @@ fn carton_argv(
     workspace: &Path,
     set: &ResolvedSet,
     head: &dx_process::BazelHead,
+    setup: &str,
     command: &[&str],
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
-    let under = format!("--run_under=cd {} &&", shell::quote(&dir));
+    let under = format!("--run_under=cd {} &&{setup}", shell::quote(&dir));
     let mut argv = bazel(
         head,
         "run",

@@ -3,6 +3,8 @@ use super::{
     BackendError, BackendPlan, CheckPlan, Request, Run, Selection, bazel, carton_argv, carton_env,
 };
 
+const EMPTY_INSTALL_DIR: &str = " rm -rf \"$PERL_CARTON_PATH\" &&";
+
 pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     let Request {
         workspace,
@@ -20,11 +22,11 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
             command.extend(modules.iter().map(String::as_str));
             Ok(BackendPlan::Sequence(vec![
                 Run {
-                    argv: carton_argv(workspace, set, head, &["install", "--deployment"])?,
+                    argv: carton_argv(workspace, set, head, EMPTY_INSTALL_DIR, &["install"])?,
                     env: carton_env(set)?,
                 },
                 Run {
-                    argv: carton_argv(workspace, set, head, &command)?,
+                    argv: carton_argv(workspace, set, head, "", &command)?,
                     env: carton_env(set)?,
                 },
                 Run {
@@ -57,7 +59,7 @@ pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
         Selection::Full => {
             request.online()?;
             Ok(CheckPlan::Run {
-                argv: carton_argv(workspace, set, head, &["install", "--deployment"])?,
+                argv: carton_argv(workspace, set, head, "", &["install", "--deployment"])?,
                 env: carton_env(set)?,
             })
         }

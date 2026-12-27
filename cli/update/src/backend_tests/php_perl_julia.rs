@@ -164,22 +164,22 @@ fn cpan_update_runs_carton_then_the_lock_step() {
         panic!("expected a sequence");
     };
     assert_eq!(runs.len(), 3);
-    for (run, command) in runs
-        .iter()
-        .zip([["install", "--deployment"], ["update", "Try::Tiny"]])
-    {
+    for (run, (command, empties_the_folder)) in runs.iter().zip([
+        (["install"].as_slice(), true),
+        (&["update", "Try::Tiny"], false),
+    ]) {
         let carton = &run.argv;
         let tail = carton
             .iter()
-            .position(|arg| arg.starts_with("--run_under="));
+            .position(|arg| arg.starts_with("--run_under="))
+            .expect("run_under");
         assert_eq!(
-            carton[tail.expect("run_under") + 1..],
-            [
-                "@rules_dx//perl/private/tools:carton",
-                "--",
-                command[0],
-                command[1]
-            ]
+            carton[tail].ends_with("&& rm -rf \"$PERL_CARTON_PATH\" &&"),
+            empties_the_folder
+        );
+        assert_eq!(
+            carton[tail + 1..],
+            [&["@rules_dx//perl/private/tools:carton", "--"], command].concat()
         );
         assert!(run.env.iter().any(|entry| {
             let name = &entry.0;

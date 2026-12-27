@@ -62,19 +62,43 @@ fn candidates_agree(workspace: &Path, path: &str, changes: &[(usize, &FileChange
     })
 }
 
+type Edits = Vec<(u64, u64, String)>;
+
+fn union(original: &[u8], mut edits: Edits) -> Option<(Edits, Vec<u8>)> {
+    edits.sort();
+    edits.dedup();
+    let insertion_touches_edit = edits.windows(2).any(|pair| {
+        matches!(pair, [first, second] if first.1 == second.0 && (first.0 == first.1 || second.0 == second.1))
+    });
+    if insertion_touches_edit {
+        return None;
+    }
+    let candidate = apply_to_bytes(original, &edits)?;
+    Some((edits, candidate))
+}
+
 fn compose(workspace: &Path, path: &str, changes: &[(usize, &FileChange)]) -> Option<Composed> {
     let first = changes.first()?.1;
     let SourceRead::Bytes(original) = read_verified(&workspace.join(path), &first.original_digest)
     else {
         return None;
     };
-    let mut edits: Vec<(u64, u64, String)> = changes
-        .iter()
-        .flat_map(|(_, change)| change.edits.iter().cloned())
-        .collect();
-    edits.sort();
-    edits.dedup();
-    let candidate = apply_to_bytes(&original, &edits)?;
+    let (edits, candidate) = union(
+        &original,
+        changes
+            .iter()
+            .flat_map(|(_, change)| change.edits.iter().cloned())
+            .collect(),
+    )
+    .or_else(|| {
+        let text = str::from_utf8(&original).ok()?;
+        let mut by_line = Vec::new();
+        for (_, change) in changes {
+            let candidate = String::from_utf8(apply_to_bytes(&original, &change.edits)?).ok()?;
+            by_line.extend(dx_diff::line_edits(text, &candidate));
+        }
+        union(&original, by_line)
+    })?;
     Some(Composed {
         change: FileChange {
             path: path.to_owned(),
@@ -379,6 +403,74 @@ mod tests {
             let composed = apply_to_bytes(source.as_bytes(), &out.changes[0].edits);
             assert_eq!(composed.as_deref(), Some(&b"AA bb CC\n"[..]));
             assert_eq!(out.digests["a.py"], expected);
+        }
+    }
+
+    fn rewrite_of(source: &str, fixed: &str, tool: &str) -> Producer {
+        editor_of(
+            source,
+            vec![(0, source.len() as u64, fixed.to_owned())],
+            tool,
+        )
+    }
+
+    #[test]
+    fn whole_file_fixes_of_two_targets_join_unless_they_change_a_line_differently() {
+        let source = "one\ntwo\nthree\nfour\n";
+        for (left, right, joined) in [
+            (
+                "ONE\ntwo\nthree\nfour\n",
+                "one\ntwo\nthree\nFOUR\n",
+                Some("ONE\ntwo\nthree\nFOUR\n"),
+            ),
+            (
+                "ONE\nTWO\nthree\nfour\n",
+                "ONE\ntwo\nthree\nFOUR\n",
+                Some("ONE\nTWO\nthree\nFOUR\n"),
+            ),
+            (
+                "two\nthree\nfour\n",
+                "one\ntwo\nthree\nnew\nfour\n",
+                Some("two\nthree\nnew\nfour\n"),
+            ),
+            ("ONE\ntwo\nthree\nFOUR\n", "Uno\ntwo\nthree\nFOUR\n", None),
+            (
+                "one\nleft\ntwo\nthree\nfour\n",
+                "one\nright\ntwo\nthree\nfour\n",
+                None,
+            ),
+            (
+                "one\nnew\ntwo\nthree\nfour\n",
+                "one\nnew\nTWO\nthree\nfour\n",
+                None,
+            ),
+            (
+                "one\ntwo\nnew\nthree\nfour\n",
+                "one\nTWO\nnew\nthree\nfour\n",
+                None,
+            ),
+        ] {
+            for swap in [false, true] {
+                let mut producers = vec![
+                    rewrite_of(source, left, "bin"),
+                    rewrite_of(source, right, "test"),
+                ];
+                if swap {
+                    producers.reverse();
+                }
+                let dir = workspace_with(source);
+                let out = reconcile(dir.path(), producers);
+                let applied = out
+                    .changes
+                    .first()
+                    .and_then(|change| apply_to_bytes(source.as_bytes(), &change.edits));
+                assert_eq!(
+                    applied.as_deref(),
+                    joined.map(str::as_bytes),
+                    "{left:?} {right:?}"
+                );
+                assert_eq!(out.conflicts.len(), usize::from(joined.is_none()));
+            }
         }
     }
 

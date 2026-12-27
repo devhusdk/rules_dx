@@ -3,7 +3,7 @@
 load("//php/private:providers.bzl", "PhpInfo")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE")
 
-visibility("private")
+visibility(["//php/private"])
 
 def _phar_sources_impl(ctx):
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php

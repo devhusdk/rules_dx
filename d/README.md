@@ -90,7 +90,7 @@ Packages from the `@dub` hub keep their warnings as warnings.
 | Check | Default tools |
 | --- | --- |
 | Format | none |
-| Lint | `dscanner`, `typos` |
+| Lint | `ast_grep`, `dscanner`, `typos` |
 | Typecheck | `ldc` |
 
 `ldc` typechecks with the D compiler.

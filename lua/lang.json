@@ -44,7 +44,7 @@
 		"bzl": "lua/private/quality:lua.bzl",
 		"defaults": {
 			"format": ["stylua"],
-			"lint": ["selene", "typos"],
+			"lint": ["ast_grep", "selene", "typos"],
 			"typecheck": ["luals"]
 		},
 		"file_extensions": [".lua"],

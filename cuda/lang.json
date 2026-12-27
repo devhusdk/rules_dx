@@ -65,7 +65,7 @@
 		"bzl": "cc/private/quality:cc.bzl",
 		"defaults": {
 			"format": ["clang_format"],
-			"lint": ["clang_tidy", "typos"],
+			"lint": ["ast_grep", "clang_tidy", "typos"],
 			"typecheck": ["nvcc_syntax"]
 		},
 		"file_extensions": []

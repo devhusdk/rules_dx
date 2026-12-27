@@ -125,7 +125,7 @@ def elixir_app(name, app_name = None, visibility = None, testonly = False, **kwa
     kwargs["app_name"] = app_name or name
     tags = kwargs.pop("tags", None)
     nifs = kwargs.pop("nifs", [])
-    if nifs:
+    if nifs or kwargs.get("priv") == None:
         kwargs["priv"] = nif_priv(kwargs, nifs)
         kwargs.pop("extra_priv", None)
     owned = app_sources(kwargs)

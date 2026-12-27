@@ -237,6 +237,35 @@ func TestGenerateFlutter(t *testing.T) {
 	}
 }
 
+func TestAFlutterTestNamesItsPackage(t *testing.T) {
+	const flutterPubspec = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n"
+	for name, tc := range map[string]struct {
+		build, metadata, pkg string
+	}{
+		"a new test":                        {"", "app", ":" + MetadataName},
+		"a test compiled in an application": {"flutter_test(name = \"app_test\", application = \":shop\", main = \"test/app_test.dart\")\n", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, errs := generate(t, map[string]string{"pubspec.yaml": flutterPubspec, "test/app_test.dart": ""}, tc.build)
+			if len(errs) > 0 {
+				t.Fatalf("errors: %v", errs)
+			}
+			var metadata, pkg string
+			for _, r := range result.Gen {
+				switch r.Kind() {
+				case MetadataKind:
+					metadata = r.AttrString("package_name")
+				case FlutterTestKind:
+					pkg = r.AttrString("package")
+				}
+			}
+			if metadata != tc.metadata || pkg != tc.pkg {
+				t.Errorf("metadata %q, package %q, want %q and %q", metadata, pkg, tc.metadata, tc.pkg)
+			}
+		})
+	}
+}
+
 func TestGenerateNoPubspec(t *testing.T) {
 	result, errs := generate(t, map[string]string{"lib/a.dart": ""}, "")
 	if len(result.Gen) != 0 || len(errs) != 0 {

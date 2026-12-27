@@ -9,6 +9,9 @@
 	"setup": {
 		"cc_toolchains": true
 	},
+	"commands": {
+		"pub": "@rules_dx//flutter:pub"
+	},
 	"tools": [],
 	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
 	"evidence": {

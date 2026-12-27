@@ -3,9 +3,7 @@
 load("//core:resources.bzl", "dx_medium_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//elixir/private:compile.bzl", "elixirc_arguments")
-load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
-load("//erlang/private:providers.bzl", "flat_deps")
+load("//elixir/private:compile.bzl", "ElixirCompileInfo", "elixirc_arguments")
 load("//erlang/private/quality:erlc.bzl", "merged_logs")
 
 visibility(["//erlang/..."])
@@ -39,7 +37,7 @@ def _elixirc_impl(target, ctx):
         return []
 
     name = target.label.name
-    erl_libs = erl_libs_roots(flat_deps(attrs.deps))
+    erl_libs = target[ElixirCompileInfo].erl_libs
     log = ctx.actions.declare_file("dx_elixirc/%s/%s.log" % (name, name))
     status = ctx.actions.declare_file("dx_elixirc/%s/%s.exit" % (name, name))
     args = ctx.actions.args()

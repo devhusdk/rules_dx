@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use dx_lock::{RESOLVER_TIMEOUT, Scratch};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, Write as _};
 
@@ -18,8 +18,6 @@ const GOOGLE_GROUPS: [&str; 4] = [
     "com.google.firebase",
 ];
 pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
-const PACKAGES: &str = "packages";
-const SPLIT_CLASSES: &str = "split_package_classes";
 
 #[derive(Debug)]
 pub struct Tools {
@@ -42,6 +40,11 @@ pub enum Outcome {
     Fresh,
     Stale,
     Written,
+}
+
+struct Index {
+    packages: BTreeMap<String, BTreeSet<String>>,
+    split_package_classes: BTreeMap<String, BTreeMap<String, BTreeSet<String>>>,
 }
 
 fn text<'table>(table: &'table toml::Table, key: &str) -> Option<&'table str> {
@@ -256,26 +259,55 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
         return Ok(Outcome::Stale);
     }
     let config = config(&manifest, &request.repositories)?;
-    let mut resolved = resolve(tools, &config)?;
-    resolved.extend([(MARKER.to_owned(), digest.into())]);
-    let mut written = serde_json::to_vec_pretty(&resolved)
-        .map_err(|error| format!("{}: {error}", lock_path.display()))?;
-    written.push(b'\n');
-    dx_atomic_fs::write_atomic(&lock_path, &written)
+    let (resolved, index) = resolve(tools, &config)?;
+    let Some(body) = resolved.strip_prefix(b"{\n") else {
+        return Err("the maven resolver output does not start with {".to_owned());
+    };
+    let mut marked = format!(
+        "{{\n  \"{MARKER}\": \"{digest}\",\n{}",
+        class_entries(index)?
+    )
+    .into_bytes();
+    marked.extend_from_slice(body);
+    dx_atomic_fs::write_atomic(&lock_path, &marked)
         .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }
 
-fn read_object(path: &Path) -> Result<Map<String, Value>, String> {
-    let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    serde_json::from_slice(&bytes).map_err(|error| format!("{}: {error}", path.display()))
+fn parse_index(content: &[u8]) -> serde_json::Result<Index> {
+    let mut index: BTreeMap<String, Value> = serde_json::from_slice(content)?;
+    let mut entry = |name: &str| index.remove(name).unwrap_or_default();
+    Ok(Index {
+        packages: serde_json::from_value(entry("packages"))?,
+        split_package_classes: serde_json::from_value(entry("split_package_classes"))?,
+    })
 }
 
-fn resolve(tools: &Tools, config: &str) -> Result<Map<String, Value>, String> {
+fn class_entries(index: Index) -> Result<String, String> {
+    let mut packages = index.packages;
+    for (artifact, classes) in &index.split_package_classes {
+        packages
+            .entry(artifact.clone())
+            .or_default()
+            .extend(classes.keys().cloned());
+    }
+    let entries = serde_json::to_string_pretty(&json!({
+        "packages": packages,
+        "split_package_classes": index.split_package_classes,
+    }))
+    .map_err(|error| error.to_string())?;
+    entries
+        .strip_prefix("{\n")
+        .and_then(|entries| entries.strip_suffix("\n}"))
+        .map(|entries| format!("{entries},\n"))
+        .ok_or_else(|| "the class entries of the lock are not an object".to_owned())
+}
+
+fn resolve(tools: &Tools, config: &str) -> Result<(Vec<u8>, Index), String> {
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
     let config_path = scratch.set().join("config.json");
     let output = scratch.set().join("lock.json");
-    let index = scratch.set().join("index.json");
+    let index_path = scratch.set().join("index.json");
     dx_atomic_fs::write_scratch(&config_path, config.as_bytes())
         .map_err(|error| error.to_string())?;
     let mut command = scratch.command(&tools.java);
@@ -288,52 +320,19 @@ fn resolve(tools: &Tools, config: &str) -> Result<Map<String, Value>, String> {
         .arg("--argsfile")
         .arg(&config_path)
         .arg("--use_isolated_cache")
-        .arg("--output")
-        .arg(&output)
         .arg("--dependency-index-output")
-        .arg(&index);
+        .arg(&index_path)
+        .arg("--output")
+        .arg(&output);
     Scratch::run(configured, RESOLVER_TIMEOUT)
         .map(drop)
         .map_err(|error| format!("the maven resolver failed: {error}"))?;
-    let mut lock = read_object(&output)?;
-    let Index {
-        packages,
-        split_classes,
-    } = read_index(&index)?;
-    lock.extend([(PACKAGES.to_owned(), json!(packages))]);
-    if split_classes != json!({}) {
-        lock.extend([(SPLIT_CLASSES.to_owned(), split_classes)]);
-    }
-    Ok(lock)
-}
-
-struct Index {
-    packages: BTreeMap<String, BTreeSet<String>>,
-    split_classes: Value,
-}
-
-fn read_index(path: &Path) -> Result<Index, String> {
-    let mut read = read_object(path)?;
-    let mut section = |key: &str| {
-        read.remove(key)
-            .ok_or_else(|| format!("{}: no {key}", path.display()))
-    };
-    let invalid = |error: serde_json::Error| format!("{}: {error}", path.display());
-    let mut packages: BTreeMap<String, BTreeSet<String>> =
-        serde_json::from_value(section(PACKAGES)?).map_err(invalid)?;
-    let split_classes = section(SPLIT_CLASSES)?;
-    let split: BTreeMap<String, BTreeMap<String, Vec<String>>> =
-        serde_json::from_value(split_classes.clone()).map_err(invalid)?;
-    for (coordinate, classes) in split {
-        packages
-            .entry(coordinate)
-            .or_default()
-            .extend(classes.into_keys());
-    }
-    Ok(Index {
-        packages,
-        split_classes,
-    })
+    let lock = fs::read(&output).map_err(|error| format!("{}: {error}", output.display()))?;
+    let index =
+        fs::read(&index_path).map_err(|error| format!("{}: {error}", index_path.display()))?;
+    let index =
+        parse_index(&index).map_err(|error| format!("{}: {error}", index_path.display()))?;
+    Ok((lock, index))
 }
 
 fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {

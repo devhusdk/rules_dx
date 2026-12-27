@@ -5,11 +5,15 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Output;
+use std::sync::LazyLock;
 
 const DOES_NOT_APPLY: &str = "its patch does not apply";
 const LOCKS: &str = "locks/refresh";
 const RUN_URL: &str = "https://github.example/run";
 const UPDATE: &str = "dx-update/tool";
+
+static START: LazyLock<GitHub> = LazyLock::new(GitHub::start);
+static OPENED: LazyLock<(GitHub, String)> = LazyLock::new(GitHub::open);
 
 type Edit<'run> = dyn Fn(&Path) + 'run;
 
@@ -48,7 +52,17 @@ fn mergeable(title: &str) -> Value {
 
 impl GitHub {
     fn new(name: &str) -> Self {
-        let harness = Harness::new(name, "*) exec bash \"$FAKE_GITHUB_SH\" \"$@\" ;;");
+        START.copy(name)
+    }
+
+    fn copy(&self, name: &str) -> Self {
+        Self {
+            harness: self.harness.copy(name),
+        }
+    }
+
+    fn start() -> Self {
+        let harness = Harness::new("start", "*) exec bash \"$FAKE_GITHUB_SH\" \"$@\" ;;");
         let github = Self { harness };
         let work = github.harness.work();
         init_bare(&github.origin(), work);
@@ -66,9 +80,7 @@ impl GitHub {
             dx_test_scratch::write_file(&clone, file, "old\n");
         }
         commit_all(&clone, work, "start");
-        let origin = github.origin();
-        let url = origin.to_str().expect("utf-8 path");
-        drop(github.git(&["remote", "add", "origin", url]));
+        drop(github.git(&["remote", "add", "origin", "../github/origin.git"]));
         drop(github.git(&["push", "--quiet", "origin", "main"]));
         github
     }
@@ -212,7 +224,12 @@ impl GitHub {
     }
 
     fn opened(name: &str) -> (Self, String) {
-        let github = Self::new(name);
+        let (github, sha) = &*OPENED;
+        (github.copy(name), sha.clone())
+    }
+
+    fn open() -> (Self, String) {
+        let github = Self::new("open");
         github.hand_over_pins(UPDATE, "new\n");
         let published = github.publish();
         assert_eq!(published.numbers(), [1]);

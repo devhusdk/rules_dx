@@ -51,15 +51,7 @@ csharp_test(
     name = "empty_subject_test",
     srcs = ["EmptyTest.cs"],
     tags = ["manual"],
-    deps = [
-        "@nuget//microsoft.testing.platform",
-        "@nuget//xunit.v3.assert",
-        "@nuget//xunit.v3.common",
-        "@nuget//xunit.v3.core.mtp-v2",
-        "@nuget//xunit.v3.extensibility.core",
-        "@nuget//xunit.v3.runner.common",
-        "@nuget//xunit.v3.runner.inproc.console",
-    ],
+    deps = ["@nuget//xunit.v3"],
 )
 
 csharp_binary(

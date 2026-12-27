@@ -4,11 +4,11 @@ load(":real_result_case_kinds.bzl", "shipped_dirty_case", "split_case", "split_c
 
 visibility("private")
 
-def _taplo_case(capability, kind, target, contains, absent):
+def _taplo_case(capability, kind, target, contains, absent, config):
     return {
         "name": "real_result_taplo_%s_%s" % (capability, kind),
         "target": target,
-        "config": "shared",
+        "config": config,
         "tool": "taplo",
         "capability": capability,
         "class": "toml",
@@ -90,10 +90,10 @@ CONFIG_CASES = [
         "macos_arm64": True,
         "windows_x86_64": True,
     },
-    _taplo_case("format", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["not properly formatted", "Fatal error"]),
-    _taplo_case("format", "dirty", "//core/quality/testdata/toml_dirty:unformatted", ["unformatted.toml", "file is not formatted"], ["Fatal error"]),
-    _taplo_case("lint", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["Fatal error"]),
-    _taplo_case("lint", "dirty", "//core/quality/testdata/toml_dirty:broken", ["broken.toml", "expected value"], ["Fatal error"]),
+    _taplo_case("format", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["not properly formatted", "Fatal error"], config = "shared"),
+    _taplo_case("format", "dirty", "//core/quality/testdata/toml_dirty:unformatted", ["unformatted.toml", "file is not formatted"], ["Fatal error"], config = "shared"),
+    _taplo_case("lint", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["Fatal error"], config = "default"),
+    _taplo_case("lint", "dirty", "//core/quality/testdata/toml_dirty:broken", ["broken.toml", "expected value"], ["Fatal error"], config = "default"),
     split_case("schema_check", "typecheck", "yaml", "clean", "//core/quality/testdata:yaml_schema_subject", "core/quality/testdata/schema_check/clean.yaml", "is not of type", config = "default"),
     split_case("schema_check", "typecheck", "yaml", "dirty", "//core/quality/testdata/schema_dirty:mismatch", "core/quality/testdata/schema_dirty/dirty.yaml", "is not of type", config = "default"),
     typecheck_case("cue", "cue", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_cue", ["main.cue", "values.cue"], ["Fatal error"], config = "default"),
@@ -117,9 +117,10 @@ CONFIG_CASES = [
         "contains": ["spelling.toml", "`colour` should be `color`"],
         "absent": ["Fatal error", "`favour` should be `favor`"],
     },
-    split_case("tombi", "lint", "toml", "clean", "//core/quality/testdata/split_sources:toml_clean", "core/quality/testdata/split_sources/clean.toml", "tables-out-of-order", config = "opt_in"),
-    split_case("tombi", "lint", "toml", "dirty", "//core/quality/testdata/split_sources:toml_dirty", "core/quality/testdata/split_sources/dirty.toml", "tables-out-of-order", config = "opt_in"),
-    split_case("tombi", "format", "toml", "unformatted", "//core/quality/testdata/split_sources:toml_unformatted", "core/quality/testdata/split_sources/unformatted.toml", "file is not formatted", config = "opt_in"),
+    split_case("tombi", "lint", "toml", "clean", "//core/quality/testdata/split_sources:toml_clean", "core/quality/testdata/split_sources/clean.toml", "tables-out-of-order", config = "default"),
+    split_case("tombi", "lint", "toml", "dirty", "//core/quality/testdata/split_sources:toml_dirty", "core/quality/testdata/split_sources/dirty.toml", "tables-out-of-order", config = "default"),
+    split_case("tombi", "lint", "toml", "schema_dirty", "//core/quality/testdata/schema_dirty:mismatch_toml", "core/quality/testdata/schema_dirty/dirty.toml", "expected a value of type Integer", config = "default"),
+    split_case("tombi", "format", "toml", "unformatted", "//core/quality/testdata/split_sources:toml_unformatted", "core/quality/testdata/split_sources/unformatted.toml", "file is not formatted", config = "default"),
     split_case("buildifier", "lint", "starlark", "library_clean", "//core/quality/testdata/file_libraries:starlark_clean", "core/quality/testdata/real_clean.bzl", "unused-variable", config = "default"),
     split_case("buildifier", "lint", "starlark", "library_dirty", "//core/quality/testdata/file_libraries:starlark_dirty", "core/quality/testdata/steady_sources/dirty.bzl", "unused-variable", config = "default"),
     split_case("keep_sorted", "lint", "text", "library_clean", "//core/quality/testdata/file_libraries:text_clean", "core/quality/testdata/real_clean.txt", "These lines are out of order", config = "default"),

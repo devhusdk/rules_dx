@@ -436,6 +436,8 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("free_macos_unreg");
         let work = scratch.path();
         let mut mac = mac("no-such-app", work, &["Xcode_16.app", "Xcode_15.app"]);
+        let link = mac.apps.join("Xcode.app");
+        symlink(mac.apps.join("Xcode_15.app"), &link).expect("link");
         set_var(&mut mac, "LS_FAIL_UNREGISTER", "1".to_owned());
         fs::write(work.join("android_go"), "").expect("release the Android delete");
         dx_testing::assert_success(&mac_run(&mac, work, "start"));
@@ -444,6 +446,7 @@ mod tests {
         assert_eq!(trash_entries(&mac), Vec::<String>::new());
         assert!(!work.join("listing_calls").exists());
         assert_eq!(cleanup_status(work), "0");
+        assert!(!link.is_symlink(), "the link to the deleted Xcode stays");
     }
 
     #[test]

@@ -10,6 +10,7 @@ exports_files(glob(
 
 run_binary(
     name = "generated_pbs_index",
+    testonly = True,
     srcs = [
         "pinned_pbs_index.patch",
         "//:MODULE.bazel.lock",
@@ -25,6 +26,7 @@ run_binary(
 
 write_source_files(
     name = "update_pbs_index",
+    testonly = True,
     files = {"pinned_pbs_index.patch": ":generated_pbs_index"},
     visibility = ["//core/modules:__pkg__"],
 )

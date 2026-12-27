@@ -1,6 +1,8 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//php:defs.bzl", "php_library")
+load("//tools/docs/php:phar_sources.bzl", "phar_sources")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":defs.bzl", "PHP_COMPATIBLE_WITH")
 
 # gazelle:exclude BenchTest.php
 
@@ -35,6 +37,14 @@ php_library(
     name = "bench_test_php",
     testonly = True,
     srcs = ["BenchTest.php"],
+    deps = [":phpunit"],
+)
+
+phar_sources(
+    name = "phpunit",
+    directory = "phpunit",
+    phar = "@php_phpunit//:phpunit.phar",
+    target_compatible_with = PHP_COMPATIBLE_WITH,
 )
 
 starlark_library(

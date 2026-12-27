@@ -68,7 +68,7 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 | Check | Default tools |
 | --- | --- |
 | Format | `google_java_format` |
-| Lint | `pmd`, `spotbugs`, `typos` |
+| Lint | `ast_grep`, `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac` |
 
 `pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the

@@ -173,7 +173,7 @@
 		},
 		{
 			"name": "hex",
-			"alt_manifests": ["rebar.config"],
+			"alt_manifests": [],
 			"plan_backend": "hex",
 			"check_backend": "hex",
 			"graph_only": false,

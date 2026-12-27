@@ -74,7 +74,7 @@ with `haskell_cabal_binary`. Haddock is off for these packages.
 | Check | Default tools |
 | --- | --- |
 | Format | `ormolu` |
-| Lint | `hlint`, `typos` |
+| Lint | `ast_grep`, `hlint`, `typos` |
 | Typecheck | `ghc` |
 
 `ghc` typechecks with `ghc -fno-code`.

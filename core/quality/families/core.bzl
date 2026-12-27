@@ -168,6 +168,14 @@ def _taplo_hook(_target, ctx, _resolved, capability, _what, _shared):
     stage(tool_files, inputs, _TAPLO_LINT_SCHEMA, ctx.file._taplo_lint_schema)
     return real_context(tool_files = tool_files, inputs = inputs)
 
+def _schema_lists(ctx):
+    return [real_resolve_list(depset(getattr(ctx.rule.files, "schemas", [])), ["json"])]
+
+def _tombi_hook(_target, ctx, _resolved, capability, _what, _shared):
+    if capability != "lint":
+        return real_context()
+    return real_context(resolve_lists = _schema_lists(ctx))
+
 def _is_helm_data(path, chart):
     """Whether a chart file is plain YAML or JSON. Files under the chart's templates hold Go template text."""
     if path.rpartition(".")[2] not in ["json", "yaml", "yml"]:
@@ -185,15 +193,15 @@ def _schema_check_hook(target, ctx, resolved, _capability, _what, shared):
                 continue
             stage = dict(stage, sources = sources)
         kept.append(stage)
-    schemas = getattr(ctx.rule.files, "schemas", [])
-    return real_context(resolved = kept, resolve_lists = [real_resolve_list(depset(schemas), ["json"])])
+    return real_context(resolved = kept, resolve_lists = _schema_lists(ctx))
 
-HOOK_ORDER = ["actionlint", "schema_check", "taplo", "vale"]
+HOOK_ORDER = ["actionlint", "schema_check", "taplo", "tombi", "vale"]
 
 HOOKS = {
     "actionlint": _actionlint_hook,
     "schema_check": _schema_check_hook,
     "taplo": _taplo_hook,
+    "tombi": _tombi_hook,
     "vale": _vale_hook,
 }
 

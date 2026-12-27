@@ -86,8 +86,8 @@ func (m *pubLockManifest) Lookup(repo, name string) ([]label.Label, string) {
 	switch {
 	case !ok:
 		return nil, "package " + name + " is not in the lock; declare it in the pub manifest and run pub get"
-	case pkg.source == "path" || pkg.source == "sdk":
-		return nil, "package " + name + " comes from a " + pkg.source + " source, not the pub hub"
+	case pkg.source == "path":
+		return nil, "package " + name + " comes from a path source, not the pub hub"
 	case pkg.dependency == "transitive":
 		return nil, "package " + name + " is only a transitive dependency; declare it in the pub manifest"
 	}

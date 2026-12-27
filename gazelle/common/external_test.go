@@ -38,13 +38,9 @@ const testMavenLock = `{
     "com.google.guava:guava": ["com.google.common.base", "com.google.common.collect"],
     "junit:junit": ["org.junit", "junit.framework"],
     "org.junit.jupiter:junit-jupiter-api": ["org.junit.jupiter.api"],
-    "com.split:one": ["com.split.object", "com.split.shared"],
-    "com.split:two-x": ["com.split.object", "com.split.shared"],
+    "com.split:one": ["com.split.shared"],
+    "com.split:two-x": ["com.split.shared"],
     "io.netty:netty-transport-native-epoll:jar:linux-x86_64": ["io.netty.channel.epoll"]
-  },
-  "split_package_classes": {
-    "com.split:one": {"com.split.object": ["Plain", "package"], "com.split.shared": ["Both", "One"]},
-    "com.split:two-x": {"com.split.object": ["Other"], "com.split.shared": ["Both", "Two"]}
   }
 }`
 
@@ -256,14 +252,7 @@ func TestExternalMaven(t *testing.T) {
 		{"org.junit.jupiter.engine.Thing", ""},
 		{"org.junit.Assert.assertEquals", "@maven//:junit_junit"},
 		{"io.netty.channel.epoll.Epoll", "@maven//:io_netty_netty_transport_native_epoll_linux_x86_64"},
-		{"com.split.shared.Both", "@maven//:com_split_one,@maven//:com_split_two_x"},
-		{"com.split.shared.One", "@maven//:com_split_one"},
-		{"com.split.shared.Two.Inner", "@maven//:com_split_two_x"},
-		{"com.split.shared.Unknown", "@maven//:com_split_one,@maven//:com_split_two_x"},
-		{"com.split.shared.*", "@maven//:com_split_one,@maven//:com_split_two_x"},
-		{"com.split.object.Other", "@maven//:com_split_two_x"},
-		{"com.split.object.member", "@maven//:com_split_one"},
-		{"com.split.object.*", "@maven//:com_split_one"},
+		{"com.split.shared.Thing", "@maven//:com_split_one,@maven//:com_split_two_x"},
 		{"com.google.common.Other", ""},
 	} {
 		got, _ := ExternalLabels(cfg, "maven", tc.imp)
@@ -307,6 +296,43 @@ func TestExternalElsewhereNamesTheDirective(t *testing.T) {
 	}
 	if got := ExternalElsewhere(lock, "maven", "com.google.common.base.Joiner"); got != "" {
 		t.Errorf("hint where the lock is in effect = %q, want none", got)
+	}
+}
+
+func TestExternalMavenSharedPackages(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "maven_install.json", `{
+  "packages": {
+    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.members", "org.shared"], "a:right": ["org.members", "org.shared"], "a:alone": ["org.alone"]
+  },
+  "split_package_classes": {
+    "a:direct": {"org.shared": ["Twice"]},
+    "a:other": {"org.shared": ["Once", "Twice", "topLevel"]},
+    "a:left": {"org.members": ["Named", "package"], "org.shared": ["Both"]},
+    "a:right": {"org.members": ["Other"], "org.shared": ["Both"]}
+  }
+}`)
+	dotFile(t, root, "gradle/libs.versions.toml", "[libraries]\ndirect = \"a:direct:1\"\nleft = \"a:left:1\"\nright = \"a:right:1\"\n")
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	const listed = "@maven//:a_direct,@maven//:a_left,@maven//:a_right"
+	for _, tc := range []struct{ imp, want string }{
+		{"org.shared.Once", "@maven//:a_other"},
+		{"org.shared.Once.Inner", "@maven//:a_other"},
+		{"org.shared.topLevel", "@maven//:a_other"},
+		{"org.shared.Twice", "@maven//:a_direct"},
+		{"org.shared.Both", "@maven//:a_left,@maven//:a_right"},
+		{"org.shared.Unlisted", listed},
+		{"org.shared.*", listed},
+		{"org.members.Other", "@maven//:a_right"},
+		{"org.members.inThePackageObject", "@maven//:a_left"},
+		{"org.members.*", "@maven//:a_left"},
+		{"org.alone.Any", "@maven//:a_alone"},
+	} {
+		if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
+			t.Errorf("%s: labels = %q, want %q", tc.imp, labelStrings(got), tc.want)
+		}
 	}
 }
 
@@ -537,6 +563,11 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.25.0"
+  flutter:
+    dependency: "direct main"
+    description: flutter
+    source: sdk
+    version: "0.0.0"
   meta:
     dependency: transitive
     description:
@@ -560,7 +591,7 @@ func TestPubLockLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"collection", "test"} {
+	for _, name := range []string{"collection", "flutter", "test"} {
 		got, hint := m.Lookup("pub_deps", name)
 		if len(got) != 1 || got[0].String() != "@pub_deps//:"+name || hint != "" {
 			t.Errorf("%s: got %v %q", name, got, hint)

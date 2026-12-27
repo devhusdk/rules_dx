@@ -19,7 +19,7 @@
 		"bzl": "dockerfile/private/quality:dockerfile.bzl",
 		"defaults": {
 			"format": ["prettier"],
-			"lint": ["hadolint", "trivy_config", "typos"],
+			"lint": ["ast_grep", "hadolint", "trivy_config", "typos"],
 			"typecheck": []
 		},
 		"file_extensions": [".containerfile", ".dockerfile"],

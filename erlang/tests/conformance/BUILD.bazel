@@ -149,7 +149,7 @@ dx_conformance_suite(
         "ecosystem": "erlang",
         "expected": "hello lock",
         "lockfile": "//erlang/tests/conformance/lock:hex.lock.json",
-        "manifest": "//erlang/tests/conformance/lock:rebar.config",
+        "manifest": "//erlang/tests/conformance/lock:mix.exs",
         "package": "thoas",
         "stale": "hex.lock.stale.json",
     },

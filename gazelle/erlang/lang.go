@@ -58,19 +58,18 @@ type erlangLang struct {
 
 func NewLanguage() language.Language {
 	return &erlangLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
-		LanguageName:     languageName,
-		LibraryKind:      AppKind,
-		ExtraKinds:       []string{NifKind, TestKind},
-		Kinds:            kinds(),
-		DefsPackage:      "erlang:defs.bzl",
-		ImportAttr:       "srcs",
-		Identity:         ModuleName,
-		IsImportSource:   IsErlSource,
-		IsStdLib:         IsStdLib,
-		External:         "hex",
-		ExternalManifest: common.RebarConfig,
-		UnresolvedHint:   UnresolvedHint,
-		Generate:         generateRules,
+		LanguageName:   languageName,
+		LibraryKind:    AppKind,
+		ExtraKinds:     []string{NifKind, TestKind},
+		Kinds:          kinds(),
+		DefsPackage:    "erlang:defs.bzl",
+		ImportAttr:     "srcs",
+		Identity:       ModuleName,
+		IsImportSource: IsErlSource,
+		IsStdLib:       IsStdLib,
+		External:       "hex",
+		UnresolvedHint: UnresolvedHint,
+		Generate:       generateRules,
 	})}
 }
 

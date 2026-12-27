@@ -53,11 +53,11 @@ type lockRegistryEntry struct {
 
 func (e lockRegistryEntry) declared() string { return cmp.Or(e.Declares, e.Lock) }
 
-func (e lockRegistryEntry) declareLock(manifest string) string {
+func (e lockRegistryEntry) declareLock() string {
 	file := e.declared()
 	var steps string
-	if file != manifest {
-		steps = "for a package from " + manifest + ", "
+	if file != e.Manifest {
+		steps = "for a package from " + e.Manifest + ", "
 	}
 	if e.Resolver == "" {
 		steps += "create " + file + ", "
@@ -74,7 +74,7 @@ func unreadLockHint(c *config.Config, ecosystem string) string {
 	if len(found.locks) > 0 {
 		return fmt.Sprintf("dx does not find modules in %s yet, so a package from it needs a mapping", entry.Lock)
 	}
-	return entry.declareLock(entry.Manifest) + "; dx does not find modules in that lock yet, so also add a mapping"
+	return entry.declareLock() + "; dx does not find modules in that lock yet, so also add a mapping"
 }
 
 var registryEntries = func() map[string]lockRegistryEntry {
@@ -184,6 +184,27 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 const fsharpCore = "fsharp.core"
 
 var majorVersionSuffix = regexp.MustCompile(`\.v[0-9]+$`)
+
+func writtenMajor(found label.Label, written []label.Label) []label.Label {
+	family := majorVersionSuffix.ReplaceAllString(found.Pkg, "")
+	if family == found.Pkg {
+		return []label.Label{found}
+	}
+	var others []label.Label
+	for _, dep := range written {
+		if dep.Repo != found.Repo || !strings.HasPrefix(dep.Pkg, family+".") {
+			continue
+		}
+		if dep.Pkg == found.Pkg || strings.HasPrefix(dep.Pkg, found.Pkg+".") {
+			return []label.Label{found}
+		}
+		others = append(others, dep)
+	}
+	if len(others) == 0 {
+		return []label.Label{found}
+	}
+	return others
+}
 
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 	candidate := m.key(name)

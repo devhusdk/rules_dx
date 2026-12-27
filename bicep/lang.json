@@ -34,7 +34,7 @@
 		"bzl": "bicep/private/quality:bicep.bzl",
 		"defaults": {
 			"format": ["bicep"],
-			"lint": ["bicep", "trivy_config", "typos"],
+			"lint": ["ast_grep", "bicep", "trivy_config", "typos"],
 			"typecheck": []
 		},
 		"file_extensions": [".bicep", ".bicepparam"],

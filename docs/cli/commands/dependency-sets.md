@@ -45,7 +45,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `luarocks.lock` of `@rules_dx//lua:extensions.bzl` | `name` | `*.rockspec` beside the lock | `lock` |
 | `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside the lock | `lock` |
 | `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `lock` and `cpanfile.snapshot` beside it |
-| `hex.lock` of `@rules_dx//elixir:extensions.bzl` | `name` | `mix.exs` beside the lock, or `rebar.config` when there is no `mix.exs` | `lock` and `mix.lock` beside it, or rebar.lock for a rebar.config set |
+| `hex.lock` of `@rules_dx//elixir:extensions.bzl` | `name` | `mix.exs` beside the lock | `lock` and `mix.lock` beside it |
 | `pub.from_lock` of `@rules_dx//dart:extensions.bzl`, `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
 | `julia.from_manifest` of `@rules_dx//julia:extensions.bzl` or `pkg.from_manifest` of `@rules_julia//julia/pkg:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
 | `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `Directory.Packages.props` beside the lock | `lock` |
@@ -319,6 +319,7 @@ use_repo(pub, "my_pub_deps")
 - The pub lock step runs `dart pub` of the pinned Dart SDK and writes `pubspec.lock` with a `# dx inputs sha256:` line for `pubspec.yaml`.
 - `dx update --apply <set>` runs the lock step with `dart pub upgrade` for every package. `dx update --apply <set>:<package>` upgrades only that package. `--offline` fails with `offline_required`.
 - A check runs the lock step with `--check` and fails when `pubspec.lock` was not written for the current `pubspec.yaml`. A check takes no `set:package`. `--offline` fails with `offline_required`.
+- For a Flutter project, whose `pubspec.yaml` has `sdk: flutter`, load `pub` from `@rules_dx//flutter:extensions.bzl`. `dx generate --apply` does that, and writes the first `pubspec.lock` with `pub get`.
 - A set whose `pubspec.yaml` has `sdk: flutter` runs `pub` of the pinned Flutter SDK instead: `--apply` runs `pub upgrade [<package>]`, and a check runs `pub get` that fails when `pubspec.lock` would change, offline when you pass `--offline`.
 - `dx update <set>:<package> <version>` rewrites the package's constraint in `dependencies` or `dev_dependencies` of `pubspec.yaml`, keeping the `^`, exact or `>=` form, then upgrades the package as above. A package that is not declared there, or is declared as a map such as `sdk: flutter`, is refused.
 - A package in `pubspec.lock` that is listed twice, has an unknown source, or lacks a version, source or dependency kind is an error that names the file and the line.
@@ -438,10 +439,10 @@ hex.lock(
 use_repo(hex, "hex")
 ```
 
-- A hex set reads `mix.exs` and `mix.lock`, or `rebar.config` and `rebar.lock`, in the directory of the `hex.lock` `lock` label. `hex.lock.json` is built from them.
-- `dx update <set>` checks `mix.lock` with `mix deps.get`, then checks that `hex.lock.json` matches it. `dx update --apply <set>` runs `mix deps.update --all`, then rebuilds `hex.lock.json` with the hex lock step. Both use the pinned mix. A rebar set runs `rebar3 lock` and `rebar3 upgrade --all` instead.
+- A hex set reads `mix.exs` and `mix.lock` in the directory of the `hex.lock` `lock` label. `hex.lock.json` is built from them.
+- `dx update <set>` checks `mix.lock` with `mix deps.get`, then checks that `hex.lock.json` matches it. `dx update --apply <set>` runs `mix deps.update --all`, then rebuilds `hex.lock.json` with the hex lock step. Both use the pinned mix.
 - `dx update <set>:<package> <version>` edits the requirement in the `deps` of `mix.exs`, keeping the operator, then runs `mix deps.update <package>`.
-- `dx update --apply <set>:<package>` runs `mix deps.update <package>`, or `rebar3 upgrade <package>` for a rebar set, then rebuilds `hex.lock.json`. A check takes no `set:package`. `--offline` fails with `offline_required`.
+- `dx update --apply <set>:<package>` runs `mix deps.update <package>`, then rebuilds `hex.lock.json`. A check takes no `set:package`. `--offline` fails with `offline_required`.
 - `dx security` matches the lock against the `hex` advisories. It reads the registry of a package from the URLs of its `archives`.
 
 ## cabal

@@ -66,6 +66,10 @@ php_test(
 php_binary(
     name = "missing",
     main = "bin/missing.php",
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 php_test(

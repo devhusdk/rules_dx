@@ -1,3 +1,4 @@
+use super::MODULE_BAZEL;
 use super::file_checks::{in_dir, optional_toml, read_failed, read_or};
 use super::lock_files::{
     cabal_freeze, composer_lock, cpanfile_snapshot, dub_manifests, dub_selections, gemfile_lock,
@@ -5,13 +6,11 @@ use super::lock_files::{
 };
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
-use super::{MODULE_BAZEL, REBAR_LOCK};
 use crate::lock_hubs::{hub_name, lock_of, manifest_of};
 use crate::source_tree::SourceTree;
 use alloc::rc::Rc;
 use core::slice;
 use dx_atomic_fs::path_io::if_exists;
-use dx_depcheck::REBAR_CONFIG;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location};
 use dx_families::Hub;
@@ -461,19 +460,12 @@ fn cpan_pub_hex_composer_sets(
     for entry in module.file.mix_locks().map_err(hub)? {
         let lock = path(entry.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
-        let mix = in_dir(&dir, manifest_of("hex")?);
-        let rebar = in_dir(&dir, REBAR_CONFIG);
-        let (manifest, state) = if !present(read, &mix) && present(read, &rebar) {
-            (rebar, REBAR_LOCK)
-        } else {
-            (mix, mix_lock()?)
-        };
         sets.push(module.hub_set(
             entry.line,
             entry.name,
             Ecosystem::Hex,
-            vec![manifest],
-            vec![in_dir(&dir, state), lock],
+            vec![in_dir(&dir, manifest_of("hex")?)],
+            vec![in_dir(&dir, mix_lock()?), lock],
         )?);
     }
     for tag in module.file.composer_locks().map_err(hub)? {

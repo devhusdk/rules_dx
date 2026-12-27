@@ -216,8 +216,8 @@ NATIVE_CASES = [
     split_case("swift_format", "format", "swift", "unformatted", "//swift/tests/conformance:format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),
     split_case("swift_format", "format", "swift", "upstream_unformatted", "//swift/tests/conformance:upstream_format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),
     split_case("swift_lint", "lint", "swift", "upstream_dirty", "//swift/tests/conformance:upstream_lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
-    split_case("swiftc", "typecheck", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "cannot find") | EVERY_PLATFORM,
-    split_case("swiftc", "typecheck", "swift", "dirty", "//swift/tests/conformance:type_dirty", "swift/tests/conformance/TypeDirty.swift", "cannot find") | EVERY_PLATFORM,
+    split_case("swiftc", "typecheck", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "cannot find", config = "default") | EVERY_PLATFORM,
+    split_case("swiftc", "typecheck", "swift", "dirty", "//swift/tests/conformance:type_dirty", "swift/tests/conformance/TypeDirty.swift", "cannot find", config = "default") | EVERY_PLATFORM,
     typecheck_case("flang", "fortran", "clean", "//fortran/tests/conformance:greet", ["fortran/tests/conformance/greet.f90"], ["undeclared_name", "Fatal error"]) | _FLANG_PLATFORMS,
     typecheck_case("flang", "fortran", "dirty", "//core/quality/testdata/fortran_owned:dirty", ["core/quality/testdata/fortran_owned/dirty.f90", "undeclared_name"], ["Fatal error"]) | _FLANG_PLATFORMS,
 ]

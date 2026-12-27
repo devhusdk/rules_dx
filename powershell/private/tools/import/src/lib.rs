@@ -4,19 +4,16 @@ mod range;
 use core::fmt::Write as _;
 use dx_import::{Imported, Request, Unmoved, without_login};
 use dx_lock::{Download, Error, HttpFetch};
-use dx_psd1::{Table, Value};
+use dx_psd1::{REQUIRED_MODULES, Table, Value};
 use gallery::Release;
 use range::Range;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-const DEPENDENCY_LISTS: &[&str] = &["requirements.psd1", "requiredmodules.psd1"];
-const DEPENDENCY_SUFFIX: &str = ".depend.psd1";
 const GALLERY: &str = "PSGallery";
 const GALLERY_TYPES: &[&str] = &["PSGalleryModule", "PSGalleryNuget", "PSResourceGet"];
 const NEWEST: &str = "latest";
 const OPTIONS: &str = "PSDependOptions";
-const REQUIRED: &str = "RequiredModules";
 const ROUNDS: usize = 50;
 const COPY: &str =
     "dx takes only modules of the PowerShell Gallery; copy its sources into the repository";
@@ -137,7 +134,7 @@ impl Found {
     }
 
     fn required(&mut self, file: &str, table: &Table, own: &BTreeSet<String>) {
-        let Some(modules) = table.get(REQUIRED) else {
+        let Some(modules) = table.get(REQUIRED_MODULES) else {
             return;
         };
         for (line, module) in modules.items() {
@@ -201,10 +198,10 @@ pub fn import(request: &Request, download: &dyn Download) -> Result<Imported, Er
             fs::read(request.root.join(file)).map_err(|error| failed(&error.to_string()))?;
         let text = dx_psd1::decoded(&bytes);
         let base = file.rsplit('/').next().unwrap_or(file).to_lowercase();
-        let list = DEPENDENCY_LISTS.contains(&base.as_str()) || base.ends_with(DEPENDENCY_SUFFIX);
+        let list = dx_psd1::is_dependency_list(file);
         let table = match dx_psd1::parse(&text) {
             Ok(table) => table,
-            Err(error) if list || text.contains(REQUIRED) => {
+            Err(error) if list || text.contains(REQUIRED_MODULES) => {
                 return Err(failed(&error.to_string()));
             }
             Err(_) => continue,

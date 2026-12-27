@@ -160,6 +160,7 @@
         ],
         "lint": [
           "actionlint",
+          "ast_grep",
           "zizmor"
         ],
         "typecheck": [
@@ -313,6 +314,7 @@
           "djlint"
         ],
         "lint": [
+          "ast_grep",
           "djlint",
           "typos"
         ],
@@ -424,6 +426,7 @@
           "latexindent"
         ],
         "lint": [
+          "ast_grep",
           "chktex",
           "typos"
         ],
@@ -458,6 +461,7 @@
           "nixfmt"
         ],
         "lint": [
+          "ast_grep",
           "deadnix",
           "typos"
         ],
@@ -561,6 +565,7 @@
           "shfmt"
         ],
         "lint": [
+          "ast_grep",
           "shellcheck",
           "typos"
         ],
@@ -689,6 +694,7 @@
           "yamlfmt"
         ],
         "lint": [
+          "ast_grep",
           "typos",
           "yamllint"
         ],
@@ -794,6 +800,7 @@
           "prettier"
         ],
         "lint": [
+          "ast_grep",
           "graphql_eslint",
           "typos"
         ],
@@ -900,6 +907,7 @@
           "clang_format"
         ],
         "lint": [
+          "ast_grep",
           "clang_tidy",
           "typos"
         ],
@@ -940,6 +948,7 @@
           "buildifier"
         ],
         "lint": [
+          "ast_grep",
           "buildifier",
           "typos"
         ],
@@ -966,6 +975,8 @@
           "tombi"
         ],
         "lint": [
+          "ast_grep",
+          "taplo",
           "tombi",
           "typos"
         ],

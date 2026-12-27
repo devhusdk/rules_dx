@@ -1,4 +1,4 @@
-use super::{Value, decoded, parse};
+use super::{Value, decoded, names_dependencies, parse};
 
 fn shown(value: &Value) -> String {
     match value {
@@ -20,6 +20,25 @@ fn shown(value: &Value) -> String {
         }
         Value::Text(text) => format!("{text:?}"),
         Value::Word(word) => word.clone(),
+    }
+}
+
+#[test]
+fn only_a_list_or_a_manifest_with_required_modules_names_dependencies() {
+    for (path, text, want) in [
+        ("a/Requirements.psd1", "@{}", true),
+        ("build.depend.psd1", "@{}", true),
+        ("Greet.psd1", "@{ RootModule = 'Greet.psm1' }", false),
+        ("Greet.psd1", "@{ RequiredModules = @() }", false),
+        ("Greet.psd1", "@{ requiredmodules = 'Pester' }", true),
+        ("Greet.psd1", "@{ RequiredModules = @('Pester'", true),
+        ("Greet.psd1", "Write-Output 1", false),
+    ] {
+        assert_eq!(
+            names_dependencies(path, text.as_bytes()),
+            want,
+            "{path}: {text}"
+        );
     }
 }
 

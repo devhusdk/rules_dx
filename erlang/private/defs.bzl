@@ -76,12 +76,9 @@ def otp_tool_binary_impl(ctx):
     root = ctx.toolchains[_EXEC_TOOLCHAIN_TYPE].otpinfo.version_file
     version_key = runfiles_path(ctx.workspace_name, root.short_path)
     otp_root = version_key.rpartition("/")[0]
-    script = ctx.file.script
-    script_key = runfiles_path(ctx.workspace_name, script.short_path) if script else None
-    script_runfiles = ctx.runfiles([script]) if script else ctx.runfiles()
-    launcher, _, launcher_runfiles = write_native_launcher(ctx, otp_launch_descriptor(otp_root, ctx.attr.tool, script_key, target_is_windows(ctx), version_key))
+    launcher, _, launcher_runfiles = write_native_launcher(ctx, otp_launch_descriptor(otp_root, ctx.attr.tool, None, target_is_windows(ctx), version_key))
     return [
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = launcher_runfiles.merge_all([erlang_runfiles, script_runfiles])),
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = launcher_runfiles.merge(erlang_runfiles)),
         OtpToolInfo(files = erlang_runfiles.files),
     ]
 

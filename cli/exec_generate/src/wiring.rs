@@ -1,6 +1,6 @@
 use core::fmt::Display;
 use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::{Ecosystem, PnpmLayout};
+use dx_adopt::dependency_sets::{Ecosystem, PnpmLayout, ResolvedSet};
 use dx_adopt::{SourceTree, UnlockedManifest};
 use dx_error::Location;
 use dx_error::notice::NoticeCode;
@@ -106,11 +106,17 @@ pub(super) fn wire_module<'tree>(
     for found in &unlocked {
         let UnlockedManifest { dir, manifest } = found;
         let lock = found.beside(lock_for(manifest));
-        let failure = resolver_hub(manifest)
-            .and_then(|hub| dependency_sets::resolver_applies(workspace, hub, ".").err());
-        if let Some(error) = failure {
-            wiring.failed(env.err, unread(manifest, &error));
-        } else if !apply {
+        let applies = match resolver_hub(manifest)
+            .map(|hub| dependency_sets::resolver_applies(workspace, hub, "."))
+            .transpose()
+        {
+            Ok(applies) => applies,
+            Err(error) => {
+                wiring.failed(env.err, unread(manifest, &error));
+                continue;
+            }
+        };
+        if !apply {
             wiring.pending(
                 env.err,
                 format!("would create {lock}; run dx generate --apply"),
@@ -128,7 +134,11 @@ pub(super) fn wire_module<'tree>(
         } else if *manifest == manifest_of(Ecosystem::Npm) {
             seed_pnpm_lock(request, env, &mut wiring, dir, &lock);
         } else if let Some(hub) = resolver_hub(manifest) {
-            seed_resolver_lock(request, env, &mut wiring, hub);
+            if applies == Some(false) && hub.ecosystem == Ecosystem::Pub.name() {
+                seed_flutter_lock(request, env, &mut wiring, hub, &lock);
+            } else {
+                seed_resolver_lock(request, env, &mut wiring, hub);
+            }
         } else {
             let closure = uv_closure.get_or_insert_with(|| {
                 uv_tools::configured_uv_closure(
@@ -511,6 +521,46 @@ pub(super) fn seed_resolver_lock(
         lock,
         &hub.ecosystem,
         env.runner.run(&argv, env.workspace, &run_env_2),
+    );
+}
+
+fn seed_flutter_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    hub: &dx_families::Hub,
+    lock: &str,
+) {
+    let set = ResolvedSet {
+        dir: ".".to_owned(),
+        ecosystem: Ecosystem::Pub,
+        locks: vec![lock.to_owned()],
+        manifests: vec![hub.manifest.clone()],
+        name: hub.hub.clone(),
+        repository: None,
+        unread: None,
+    };
+    let head = lock_tools::keep_analysis_state(request.bazel_head());
+    let run = match backend::plan_flutter_lock(env.workspace, &set, &head) {
+        Ok(run) => run,
+        Err(error) => {
+            wiring.failed(env.err, format!("{lock} not created: {}", error.coded()));
+            return;
+        }
+    };
+    let pairs: Vec<(&str, &str)> = run
+        .env
+        .iter()
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
+        .collect();
+    let status = env.runner.run(&run.argv, env.workspace, &pairs);
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        lock,
+        "flutter pub get",
+        status,
     );
 }
 

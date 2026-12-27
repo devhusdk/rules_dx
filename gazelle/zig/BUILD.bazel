@@ -15,6 +15,7 @@ go_library(
         "parser.go",
         "span.go",
         "stdlib.go",
+        "unittests.go",
         "written.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/zig",
@@ -51,6 +52,7 @@ go_test(
         "naming_test.go",
         "parser_test.go",
         "span_test.go",
+        "unittests_test.go",
     ],
     embed = [":zig"],
     deps = [

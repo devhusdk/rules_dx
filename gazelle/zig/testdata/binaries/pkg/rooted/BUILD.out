@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library")
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 
 zig_library(
     name = "rooted",
@@ -16,6 +16,11 @@ zig_binary(
     srcs = ["flags.zig"],
     main = "cli.zig",
     deps = [":rooted"],
+)
+
+zig_test(
+    name = "rooted_test",
+    module = ":rooted",
 )
 
 starlark_library(

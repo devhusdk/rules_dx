@@ -1,6 +1,7 @@
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library")
 load("//lua:defs.bzl", "lua_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
@@ -19,6 +20,18 @@ cc_binary(
     deps = [
         "@dx_luafilesystem//:lfs",
         "@lua//:liblua",
+    ],
+)
+
+rust_test(
+    name = "shard_test",
+    size = "small",
+    srcs = ["shard_test.rs"],
+    data = ["//tools/docs/lua/fixture:untagged.docs"],
+    env = {"DX_FIXTURE_SHARD": "$(rootpath //tools/docs/lua/fixture:untagged.docs)"},
+    deps = [
+        "//tools/docs/ir/ir:documentation_ir",
+        "//tools/docs/ir/ir:shard_test_support",
     ],
 )
 

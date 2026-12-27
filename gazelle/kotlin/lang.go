@@ -34,7 +34,7 @@ func NewLanguage() language.Language {
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
 		TestNames:      testNames,
-		SourceSets:     common.MavenSourceSets(nil),
+		SourceSets:     common.KotlinSourceSets(),
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,

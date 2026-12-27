@@ -153,7 +153,7 @@ mod tests {
         let moved = scratch.path().join("moved");
         let library = build.join("dx-jet/rf/lib");
         fs::create_dir_all(&library).unwrap();
-        fs::create_dir(&moved).unwrap();
+        fs::create_dir_all(&moved).unwrap();
         fs::write(
             library.join("Helper.jl"),
             concat!(

@@ -22,7 +22,7 @@ check_results_tests(
             "thrift",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["thrift"],
     },
     owner = "api",
 )

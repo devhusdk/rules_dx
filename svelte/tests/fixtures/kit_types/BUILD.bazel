@@ -1,0 +1,65 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+
+javascript_library(
+    name = "svelte_config",
+    testonly = True,
+    srcs = ["svelte.config.js"],
+    deps = [":tsconfig"],
+)
+
+javascript_library(
+    name = "vite_config",
+    testonly = True,
+    srcs = ["vite.config.js"],
+    deps = [
+        ":tsconfig",
+        "//:node_modules/@sveltejs/kit",
+        "//:node_modules/vite",
+    ],
+)
+
+javascript_framework_types(
+    name = "framework_types",
+    testonly = True,
+    data = [
+        "package.json",
+        "svelte.config.js",
+        "tsconfig.json",
+        "vite.config.js",
+        "//svelte/tests/fixtures/kit_types/src:types_srcs",
+        "//svelte/tests/fixtures/kit_types/src/lib:types_srcs",
+        "//svelte/tests/fixtures/kit_types/src/routes:types_srcs",
+    ],
+    framework = "@sveltejs/kit",
+    node_modules = "//:node_modules",
+    packages = [
+        "svelte",
+        "typescript",
+        "vite",
+        "@sveltejs/vite-plugin-svelte",
+    ],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    generated_types = ":framework_types",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@sveltejs/kit",
+        "//:node_modules/@types/node",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

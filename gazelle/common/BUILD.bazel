@@ -27,6 +27,12 @@ copy_file(
 )
 
 copy_file(
+    name = "languages",
+    src = "@dx_langs//:languages.json",
+    out = "languages.json",
+)
+
+copy_file(
     name = "upstream_rules",
     src = "//tools/docs/supported_surface:upstream.json",
     out = "upstream.json",
@@ -133,6 +139,7 @@ go_library(
         "testhelper.go",
         "tsconfig.go",
         "twirl.go",
+        "typessteps.go",
         "vitest.go",
         "walkfollow.go",
         "webcomponent.go",
@@ -146,6 +153,7 @@ go_library(
         "aspnetcore_namespaces.txt",
         "dotnet_namespaces.txt",
         "fsharp_core_namespaces.txt",
+        "languages.json",
         "lock_files.json",
         "lock_registry.json",
         "upstream.json",

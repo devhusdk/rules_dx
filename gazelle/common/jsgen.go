@@ -107,7 +107,7 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			FailManifest(rep, err)
 			return nil
 		}
-		refs := ParseSourceImportRefs(args.Config, src, content, path.Join(args.Rel, path.Dir(src)))
+		refs := withoutGeneratedModules(args.Config, args.Rel, ParseSourceImportRefs(args.Config, src, content, path.Join(args.Rel, path.Dir(src))))
 		sources = append(sources, JSSource{
 			Name:    name,
 			Src:     src,

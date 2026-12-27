@@ -914,7 +914,7 @@ const RUNS: &[Run] = &[
     },
     Run {
         tool: "phpstan",
-        parse: Parse::Stdout(parse_phpstan),
+        parse: Parse::Both(parse_phpstan),
         code: 1,
         files: &["/s/a.php"],
         stdout: r#"{"totals":{"errors":0,"file_errors":2},"files":{"/s/a.php":{"errors":2,"messages":[{"message":"Public method A::f() is never used","line":3,"identifier":"public.method.unused"},{"message":"bad","line":4,"identifier":"x.y"}]}},"errors":[]}"#,

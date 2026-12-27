@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"cmp"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -28,6 +29,12 @@ const (
 	packageName  = "pkg"
 )
 
+var allKinds = func() map[string]rule.KindInfo {
+	kinds := maps.Clone(typescriptKinds)
+	maps.Copy(kinds, typesKinds)
+	return kinds
+}()
+
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
 	testKind:    common.LibraryKindInfo(),
@@ -43,7 +50,7 @@ func configKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"src"},
 		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true},
+		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true, "generated_types": true},
 	}
 }
 
@@ -77,11 +84,13 @@ func newLang() *typescriptLang {
 	return &typescriptLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind},
-		Kinds:        typescriptKinds,
+		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
+		Kinds:        allKinds,
 		DefsPackage:  "typescript:defs.bzl",
 		KindDefs: map[string]string{
-			packageKind: "@aspect_rules_js//npm:defs.bzl",
+			packageKind:      "@aspect_rules_js//npm:defs.bzl",
+			typesKind:        "javascript:defs.bzl",
+			typesSourcesKind: "javascript:defs.bzl",
 		},
 		ImportAttr: "srcs",
 		IsImportSource: func(src string) bool {
@@ -209,7 +218,16 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	sources = naming.WithoutCompiled(args, sources)
 	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
 	var result language.GenerateResult
-	if common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
+	project, inProject, projectErr := common.NearestTypesProject(args.Config, args.Rel)
+	if projectErr != nil {
+		common.FailManifest(rep, projectErr)
+		return language.GenerateResult{}
+	}
+	if err := generateTypes(args, project, inProject, &result, rep); err != nil {
+		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	if (!inProject || project.Dir != args.Rel) && common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
 		deps, err := common.TSConfigDeps(args.Config, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)

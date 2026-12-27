@@ -89,7 +89,7 @@ Per platform, `checks (<platform>)` builds dx once, then runs these in order. A 
 | `license-audit` | `dx license //...`    | none                                                        |
 | `build`         | `dx build --timings`  | `failures.json`                                             |
 
-`check --coverage` runs every test once, under coverage, and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
+`check --coverage` builds everything, runs every test once under coverage, and applies the coverage minimums from `MODULE.bazel`. So there is no separate `build`, `test` or `coverage` step. The summary shows them as skipped.
 
 `check` runs the `generate`, `format`, `lint` and `typecheck` phases in one dx run, and `format`, `lint` and `typecheck` share one Bazel build. Each phase keeps its own findings and exit code, and a phase with findings does not stop the next. See [`dx check`](cli/commands/check.md).
 
@@ -110,7 +110,7 @@ A newer run of a pull request cancels the older run. A push to the default branc
 
 ### Scope
 
-Every event runs `check` and `build` on `//...`. `check` builds only what its phases and the tests need; `build` covers every other target.
+Every event runs `check` on `//...`. Its coverage phase builds every target with coverage on. CI does not build without coverage, so it does not catch an error that only a normal build has. Run `dx build` to check that.
 
 ## Read a failure
 

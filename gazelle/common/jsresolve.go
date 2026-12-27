@@ -149,8 +149,18 @@ func JSFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, ref Impor
 				found.Hint = programHint(c, ix, script, ref)
 			}
 		}
+		if !found.HasOverride && len(found.Matches) == 0 && found.Hint == "" && ref.Ext == ".json" {
+			found.Hint = dataHint(c, found.Matched)
+		}
 		return found
 	}
+}
+
+func dataHint(c *config.Config, file string) string {
+	if !IsFile(c, file) {
+		return ""
+	}
+	return "add " + path.Base(file) + " to the srcs of a javascript_library in //" + strings.TrimPrefix(path.Dir(file), ".")
 }
 
 func findComponent(c *config.Config, ix *resolve.RuleIndex, ref moduleRef) (JSLookup, bool) {

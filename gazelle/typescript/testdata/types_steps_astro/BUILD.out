@@ -1,0 +1,48 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
+)
+
+javascript_library(
+    name = "astro_config",
+    srcs = ["astro.config.mjs"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
+)
+
+javascript_framework_types(
+    name = "framework_types",
+    data = [
+        "astro.config.mjs",
+        "package.json",
+        "tsconfig.json",
+        "//src:types_srcs",
+        "//src/content:types_srcs",
+    ],
+    framework = "astro",
+    node_modules = "//:node_modules",
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    generated_types = ":framework_types",
+    types = ["astro/client"],
+    visibility = ["//visibility:public"],
+    deps = [":node_modules/astro"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

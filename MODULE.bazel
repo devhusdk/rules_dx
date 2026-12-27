@@ -3744,6 +3744,10 @@ pnpm.pnpm(name = "pnpm")
 use_repo(pnpm, "pnpm")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_exclude_package_contents(
+    package = "@sveltejs/kit",
+    presets = [],
+)
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {

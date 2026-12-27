@@ -252,8 +252,9 @@ Rename your target, or turn that check off with its tag.
 
 ### Format with StyLua
 
-StyLua never reads a `stylua.toml` or `.editorconfig` next to the sources.
-Bind a `dx_tool_config(tool = "stylua")` to set indent width or quote style.
+To set indent width or quote style, put a `stylua.toml` in the workspace root.
+See [configs you copy](../docs/cli/commands/config.md#configs-you-copy). StyLua
+never reads an `.editorconfig`, or a `stylua.toml` in a subfolder.
 
 ### Lint with selene
 

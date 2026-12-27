@@ -2576,6 +2576,7 @@ json_library(
         "biome_narrow/narrow.json",
         "biome_profiles/profile.json",
         "eslint_cfg/typed_tsconfig.json",
+        "gplint_cfg/name_length.json",
         "graphql_cfg/graphql.json",
         "graphql_cfg/missing_schema.json",
         "graphql_cfg/unknown_key.json",
@@ -2594,6 +2595,7 @@ json_library(
         "schema_check/outer_ref.schema.json",
         "schema_check/schema.json",
         "stylelint_cfg/profile.stylelintrc.json",
+        "swift_format_cfg/one_rule.json",
     ],
 )
 
@@ -2610,6 +2612,7 @@ toml_library(
         "djlint.toml",
         "ruff_profile/ruff.toml",
         "rustfmt.toml",
+        "stylua_cfg/single_quotes.toml",
     ],
 )
 
@@ -2635,8 +2638,10 @@ yaml_library(
         "api_spec/schemas/pet.yaml",
         "api_spec/schemas/pet_bad.yaml",
         "cfn_lint_cfg/cfn_lint.yaml",
+        "cfn_lint_cfg/templates.yaml",
         "detekt_cfg/one_rule.yml",
         "detekt_cfg/plugin.yml",
+        "hadolint_cfg/one_ignored.yaml",
         "latexindent_cfg/localSettings.yaml",
         "prettier_cfg/tab4.yaml",
         "redocly_cfg/plugins.yaml",

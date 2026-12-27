@@ -34,7 +34,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,kotlin,markdown,php,python,ruby";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=cloudformation,dockerfile,gherkin,javascript,json,kotlin,lua,markdown,perl,php,python,ruby,swift";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -373,6 +373,20 @@ def dx_generated_policy(name, **_kwargs):
                 let files = bound(&case, &listing, "detekt", added);
                 assert_eq!(files, set(want), "{added}");
             }
+        }
+
+        for (tool, file) in [
+            ("cfn_lint", ".cfnlintrc.yml"),
+            ("gplint", ".gplintrc"),
+            ("hadolint", ".hadolint.yml"),
+            ("perlcritic", ".perlcriticrc"),
+            ("stylua", ".stylua.toml"),
+            ("swift_format", ".swift-format"),
+            ("swift_lint", ".swift-format"),
+        ] {
+            case.write(file, "");
+            let listing = format!("--repo_env=DX_CONFIGS={file}");
+            assert_eq!(bound(&case, &listing, tool, file), set(&[file]), "{tool}");
         }
 
         let made = set(&[".cache/dx/config/biome/base.json", "biome.json"]);

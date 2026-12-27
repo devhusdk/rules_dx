@@ -253,7 +253,12 @@ TOOLS = [
         id = "gplint",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["gherkin"]},
-        config = config(suffixes = [".gplintrc", ".json"], ships_config = True, unread = [".gplintrc"]),
+        config = config(
+            suffixes = [".gplintrc", ".json"],
+            files = [".gplintrc"],
+            ext = "json",
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

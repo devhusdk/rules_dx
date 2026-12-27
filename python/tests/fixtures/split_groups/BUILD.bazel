@@ -1,0 +1,34 @@
+# gazelle:resolve python markdown_it @dx_pypi_split//markdown_it_py
+
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(default_visibility = ["//:__subpackages__"])
+
+dx_hello_output_test(
+    name = "ads_test",
+    binary = "//python/tests/fixtures/split_groups/ads:show_ads_bin",
+    expected = "2.2.0",
+)
+
+dx_hello_output_test(
+    name = "cart_test",
+    binary = "//python/tests/fixtures/split_groups/shop/cart:show_cart_bin",
+    expected = "3.0.0",
+)
+
+dx_hello_output_test(
+    name = "mail_test",
+    binary = "//python/tests/fixtures/split_groups/shop/mail:show_mail_bin",
+    expected = "2.2.0",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
+)

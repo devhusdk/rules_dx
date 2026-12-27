@@ -43,6 +43,7 @@ func TestPythonDepGroup(t *testing.T) {
 	)
 	const plain = "[project]\nname = \"App.One\"\ndependencies = [\"idna\"]\n"
 	const groups = plain + "[dependency-groups]\ndev = [\"pytest>=8\", { include-group = \"Net_Work\" }]\nnet-work = [\"requests[socks]>=2 ; python_version > '3'\"]\nlint = [\"attrs\"]\n"
+	const folders = groups + "[tool.dx.dep-group-folders]\nlint = [\"x\"]\nnet-work = [\"x/net\"]\n"
 	for _, tc := range []struct{ name, a, b, rel, written, deps, group, problem string }{
 		{"project name", plain, plain, "a", "", "@a//idna", "App.One", ""},
 		{"no packages, nearest project", plain, plain, "a", "", "", "App.One", ""},
@@ -54,6 +55,11 @@ func TestPythonDepGroup(t *testing.T) {
 		{"included group and extra", groups, plain, "a", "", "@a//pytest @a//pysocks", "dev", ""},
 		{"transitive package", groups, plain, "a", "", "@a//pluggy", "dev", ""},
 		{"only one group has it", groups, plain, "a", "", "@a//attrs", "lint", ""},
+		{"folder, versions exclude each other", folders, plain, "a/x/deep", "", "@a//idna", "lint", ""},
+		{"folder, no packages", folders, plain, "a/x", "", "", "lint", ""},
+		{"nearest folder", folders, plain, "a/x/net", "", "@a//idna", "net-work", ""},
+		{"beside the folder", folders, plain, "a/xy", "", "@a//idna", "dev", ""},
+		{"group of the folder lacks a package", folders, plain, "a/x", "", "@a//pytest", "dev", ""},
 		{"no group has both", groups, plain, "a", "", "@a//attrs @a//pytest", "", "no dependency group has all of @a//attrs, @a//pytest"},
 		{"empty groups table", plain + "[dependency-groups]\n", plain, "a", "", "@a//idna", "", "no dependency group has all of @a//idna"},
 		{"written group fits", groups, plain, "a", "net-work", "@a//idna", "", ""},
@@ -75,13 +81,16 @@ func TestPythonDepGroup(t *testing.T) {
 				}
 			}
 			cfg := taggedConfig(t, files)
-			if tc.rel != "" {
+			for i := range len(tc.rel) + 1 {
+				if tc.rel == "" || i < len(tc.rel) && tc.rel[i] != '/' {
+					continue
+				}
 				cfg = cfg.Clone()
-				if errs := ConfigureExternal(cfg, tc.rel, nil); errs != nil {
+				if errs := ConfigureExternal(cfg, tc.rel[:i], nil); errs != nil {
 					t.Fatal(errs)
 				}
 			}
-			group, problem := PythonDepGroup(cfg, tc.written, depLabels(t, tc.deps))
+			group, problem := PythonDepGroup(cfg, tc.rel, tc.written, depLabels(t, tc.deps))
 			if group != tc.group || problem != tc.problem && (tc.problem == "" || !strings.HasSuffix(tc.problem, ": ") || !strings.HasPrefix(problem, tc.problem)) {
 				t.Errorf("got %q, %q; want %q, %q", group, problem, tc.group, tc.problem)
 			}
@@ -98,7 +107,7 @@ func TestPythonDepGroupOfWorkspaceMembers(t *testing.T) {
 			"api|source = { editable = \"api\" }\ndependencies = [{ name = \"idna\" }]", "root|source = { virtual = \".\" }", "idna"), "version = 1\n"),
 		"pyproject.toml": "[project]\nname = \"root\"\n",
 	})
-	if group, problem := PythonDepGroup(cfg, "", depLabels(t, "@pypi//idna")); group != "root" || problem != "" {
+	if group, problem := PythonDepGroup(cfg, "", "", depLabels(t, "@pypi//idna")); group != "root" || problem != "" {
 		t.Errorf("got %q, %q", group, problem)
 	}
 }

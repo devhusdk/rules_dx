@@ -21,6 +21,11 @@ type pyproject struct {
 		Dependencies []string `toml:"dependencies"`
 	} `toml:"project"`
 	Groups *map[string][]any `toml:"dependency-groups"`
+	Tool   struct {
+		DX struct {
+			Folders map[string][]string `toml:"dep-group-folders"`
+		} `toml:"dx"`
+	} `toml:"tool"`
 }
 
 var pythonSpec = regexp.MustCompile(`^\s*([A-Za-z0-9][-A-Za-z0-9._]*)\s*(?:\[([^\]]*)\])?`)
@@ -88,9 +93,11 @@ func (p pyproject) depGroups(lock *pythonManifest) map[string]map[string]bool {
 type pythonProject struct {
 	hub    string
 	groups map[string]map[string]bool
-	empty  bool
-	known  bool
-	err    error
+	// Why: when the versions of two groups exclude each other, only the folder of a target tells which versions it was written for.
+	folders map[string]string
+	empty   bool
+	known   bool
+	err     error
 }
 
 func (p pythonProject) provides(group string, packages []string) bool {
@@ -102,6 +109,18 @@ func (p pythonProject) largestFirst() []string {
 	return slices.SortedFunc(maps.Keys(p.groups), func(a, b string) int {
 		return cmp.Or(cmp.Compare(len(p.groups[b]), len(p.groups[a])), cmp.Compare(a, b))
 	})
+}
+
+func (p pythonProject) preferred(rel string) []string {
+	groups := p.largestFirst()
+	for dir := path.Clean(rel); ; dir = path.Dir(dir) {
+		if own, ok := p.folders[dir]; ok {
+			return append([]string{own}, groups...)
+		}
+		if dir == "." {
+			return groups
+		}
+	}
 }
 
 func readPythonProject(c *config.Config, src externalSource) pythonProject {
@@ -138,6 +157,12 @@ func readPythonProject(c *config.Config, src externalSource) pythonProject {
 		return project
 	}
 	project.groups, project.known = manifest.depGroups(lock), true
+	project.folders = map[string]string{}
+	for group, folders := range manifest.Tool.DX.Folders {
+		for _, folder := range folders {
+			project.folders[path.Join(packageDir(file), folder)] = group
+		}
+	}
 	return project
 }
 
@@ -191,7 +216,7 @@ func GonePythonDepGroup(c *config.Config, group string) bool {
 	return len(scope.all) > 0 && !slices.ContainsFunc(scope.all, func(p pythonProject) bool { return !p.known }) && !scope.defines(group)
 }
 
-func PythonDepGroup(c *config.Config, written string, deps []label.Label) (group, problem string) {
+func PythonDepGroup(c *config.Config, rel, written string, deps []label.Label) (group, problem string) {
 	scope := pythonScopeOf(c)
 	needs := map[string][]string{}
 	var listed []string
@@ -231,7 +256,7 @@ func PythonDepGroup(c *config.Config, written string, deps []label.Label) (group
 		return "", ""
 	}
 	for _, p := range candidates {
-		for _, group := range p.largestFirst() {
+		for _, group := range p.preferred(rel) {
 			if scope.fits(group, needs) {
 				return group, ""
 			}

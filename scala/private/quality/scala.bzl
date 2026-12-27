@@ -47,7 +47,7 @@ SHARD_SPECS = {
 def _scalafix_context(target, what):
     """Returns the semanticdb jars scalafix reads for one target, in path order."""
     if SemanticdbInfo not in target or not target[SemanticdbInfo].semanticdb_enabled or not target[SemanticdbInfo].is_bundled_in_jar:
-        fail(what + ": scalafix needs semanticdb bundled in the jar; add register_toolchains(\"@rules_dx//scala/private/toolchain/hub:all\") to MODULE.bazel, or set enable_semanticdb = True and semanticdb_bundle_in_jar = True on your own scala_toolchain")
+        fail(what + ": scalafix needs semanticdb bundled in the jar; set enable_semanticdb = True and semanticdb_bundle_in_jar = True on your scala_toolchain, or delete its register_toolchains line from MODULE.bazel to use the toolchain of rules_dx")
     owned = {}
     for output in target[JavaInfo].java_outputs:
         if output.class_jar != None:

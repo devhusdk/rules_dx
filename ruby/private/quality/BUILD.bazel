@@ -1,12 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-label_flag(
-    name = "rubocop",
-    build_setting_default = "@dx_rubocop//bin:rubocop",
-    scope = "universal",
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = glob([

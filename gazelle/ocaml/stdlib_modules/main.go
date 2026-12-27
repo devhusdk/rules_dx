@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/devhusdk/rules_dx/gazelle/ocaml"
+	"github.com/devhusdk/rules_dx/gazelle/ocaml/syntax"
 )
 
 func run(out string, interfaces []string) error {
@@ -17,8 +17,8 @@ func run(out string, interfaces []string) error {
 		if err != nil {
 			return err
 		}
-		module := ocaml.ModuleName(strings.TrimSuffix(filepath.Base(file), ".mli"))
-		lines = append(lines, strings.Join(append([]string{module}, ocaml.InterfaceModules(content)...), " ")+"\n")
+		module := syntax.ModuleName(strings.TrimSuffix(filepath.Base(file), ".mli"))
+		lines = append(lines, strings.Join(append([]string{module}, syntax.InterfaceModules(content)...), " ")+"\n")
 	}
 	slices.Sort(lines)
 	return os.WriteFile(out, []byte(strings.Join(lines, "")), 0o644)

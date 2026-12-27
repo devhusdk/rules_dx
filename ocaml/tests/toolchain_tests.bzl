@@ -1,6 +1,7 @@
 """OCaml toolchain pin and acquisition tests."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
+load("//core/pins:dx_ocaml.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "relocated", "softlink_paths")
@@ -43,6 +44,7 @@ def _checks():
         expect_equal("the hub holds no toolchain", [name for name, call in hub.items() if call.kind == "toolchain"], []),
         expect_equal("linux packages", sorted([p.name for p in linux.packages]), ["ocaml", "zstd", "zstd-static"]),
         expect_contains("ocaml package names the version", ocaml.archive.urls[0], "ocaml_linux-64-" + OCAML_VERSION + "-"),
+        expect_contains("the stdlib source archive is the pinned OCaml", DATA["archives"]["dx_ocaml_src"]["urls"][0], "ocaml-" + OCAML_VERSION + ".tar.gz"),
         expect_equal("macos packages", sorted(macos.keys()), ["ocaml", "zstd", "zstd-static"]),
         expect_contains("macos zstd version", macos["zstd"].archive.urls[0], "/zstd-1.5.7-"),
         expect_contains("macos zstd-static matches the zstd version", macos["zstd-static"].archive.urls[0], "/zstd-static-1.5.7-"),

@@ -984,6 +984,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_5_2",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_5_2/maven_install.json",
     repositories = [
@@ -997,6 +998,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_6_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_6_4/maven_install.json",
     repositories = [
@@ -1010,6 +1012,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_7_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_7_4/maven_install.json",
     repositories = [
@@ -1023,6 +1026,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_8_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_8_4/maven_install.json",
     repositories = [
@@ -1531,6 +1535,11 @@ dx_pins.archive(
 dx_pins.data(
     name = "dx_ruby",
     pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_ocaml_src",
+    build = "//ocaml/private:ocaml_src.BUILD.bazel",
+    pins = "//ocaml:pins.json",
 )
 dx_pins.data(
     name = "dx_ocaml",
@@ -2093,6 +2102,7 @@ dx_pins.archive(
         "//patches:rules_haskell/th_versioned_libraries.patch",
         "//patches:rules_haskell/cabal_dependency_versions.patch",
         "//patches:rules_haskell/th_cxx_runtimes.patch",
+        "//patches:rules_haskell/cabal_llvm_backend.patch",
         "//patches:rules_haskell/binary_cabal_data.patch",
     ],
     pins = "//haskell:pins.json",
@@ -2778,6 +2788,7 @@ use_repo(
     "dx_ninja__windows_arm64",
     "dx_ninja__windows_x86_64",
     "dx_ocaml_dune",
+    "dx_ocaml_src",
     "dx_opam_repository",
     "dx_penlight",
     "dx_powershell_toolchains__linux_arm64",

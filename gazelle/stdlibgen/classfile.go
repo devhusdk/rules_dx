@@ -1,4 +1,4 @@
-package stdlibcheck
+package main
 
 import (
 	"bytes"

@@ -56,7 +56,10 @@ rust_test(
         "DX_SIMCTL_BUNDLE_ID": "dk.devhus.flutterapp",
         "DX_SIMCTL_DEVICE_TYPE": "iPhone 16",
     },
-    tags = ["resources:ios_simulator:1"],
+    tags = [
+        "exclusive",
+        "resources:ios_simulator:1",
+    ],
     target_compatible_with = select({
         "//apple:simulator_undeclared": ["@platforms//:incompatible"],
         "//conditions:default": platform_constraints("macos_arm64"),

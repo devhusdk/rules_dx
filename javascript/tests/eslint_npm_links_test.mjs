@@ -145,3 +145,22 @@ for (const [name, configEnv] of [
 		assert.match(result.stderr, /Cannot find package 'undeclared'/);
 	});
 }
+
+test("a plugin that requires a parser from the working directory finds the one dx ships", () => {
+	const folders = layout({}, {});
+	write(
+		path.join(folders.scratch, "eslint.config.mjs"),
+		[
+			'import { createRequire } from "node:module";',
+			'import path from "node:path";',
+			'const require = createRequire(path.join(process.cwd(), "x.js"));',
+			'const { meta } = require("@typescript-eslint/parser");',
+			'export default [{ rules: meta ? { "no-var": "error" } : {} }];',
+			"",
+		].join("\n"),
+	);
+	write(path.join(folders.scratch, "app.js"), "var a = 1;\n");
+
+	const result = runEslint(folders, ["app.js"]);
+	assert.match(result.stdout, /no-var/, result.stderr);
+});

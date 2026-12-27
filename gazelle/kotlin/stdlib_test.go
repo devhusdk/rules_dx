@@ -3,12 +3,16 @@ package kotlin
 import (
 	"testing"
 
-	"github.com/devhusdk/rules_dx/gazelle/java/stdlibcheck"
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-func TestStdlibPackagesMatchPinnedKotlinStdlib(t *testing.T) {
-	want := make(map[string]bool)
-	stdlibcheck.ClassPackages(t, "KOTLIN_STDLIB_JAR", want)
-	stdlibcheck.SourcePackages(t, "KOTLIN_STDLIB_SOURCES_JAR", ".kt", want)
-	stdlibcheck.Check(t, "gazelle/kotlin/stdlib_packages.txt", stdlibPackagesText, want, externalPackages)
+func TestPlatformPackagesAreNotExternal(t *testing.T) {
+	if !IsStdLib("kotlin.collections") {
+		t.Error("kotlin.collections is not in the standard library")
+	}
+	for pkg := range platformPackages {
+		if common.InPackages(pkg, externalPackages) {
+			t.Errorf("%s ships in the pinned standard library but the external package list excludes it", pkg)
+		}
+	}
 }

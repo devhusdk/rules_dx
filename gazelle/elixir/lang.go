@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/erlang"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -69,8 +70,14 @@ func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	if r.Name() == "" {
 		return nil
 	}
-	return l.Indexed(r, f, l.SingleLang.Imports(c, r, f))
+	specs := l.SingleLang.Imports(c, r, f)
+	if r.Kind() == AppKind {
+		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: common.ErlangAppImport + appName(r)})
+	}
+	return l.Indexed(r, f, specs)
 }
+
+func appName(r *rule.Rule) string { return cmp.Or(r.AttrString("app_name"), r.Name()) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	if common.InMixOutput(args.Config, args.Rel) {
@@ -103,13 +110,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if err != nil {
 		return fail("%v", err)
 	}
-	erlang, err := erlangSources(args)
+	erlangFiles, err := erlangSources(args)
 	if err != nil {
 		return fail("%v", err)
 	}
-	erlang = slices.DeleteFunc(erlang, inErlangRule(common.FileOwners(args, kinds)))
-	if len(lib) > 0 || !common.AllMatch(erlang, isErlangHeader) {
-		lib = append(lib, erlang...)
+	erlangFiles = slices.DeleteFunc(erlangFiles, inErlangRule(common.FileOwners(args, kinds)))
+	if len(lib) > 0 || !common.AllMatch(erlangFiles, isErlangHeader) {
+		lib = append(lib, erlangFiles...)
 		sort.Strings(lib)
 	}
 	tests, err := common.ProjectFiles(args, TestDir, MixFile, IsTestSource)
@@ -149,9 +156,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	owners := common.FileOwners(args, kinds)
-	names := owners.AppTargets(args.File, AppKind, mix.App, name, lib, func(r *rule.Rule) string {
-		return cmp.Or(r.AttrString("app_name"), r.Name())
-	})
+	names := owners.AppTargets(args.File, AppKind, mix.App, name, lib, appName)
 	lib, tests = owners.NotHeld(lib, AppKind, names...), owners.NotHeld(tests, TestKind, testName)
 	helper := TestDir + "/" + TestHelper
 	if len(tests) > 0 && common.IsFile(args.Config, path.Join(args.Rel, helper)) {
@@ -172,7 +177,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	var result language.GenerateResult
 	if len(lib) > 0 {
-		imports, infos, externalErr := external(args.Dir, lib)
+		imports, infos, externalErr := external(args.Dir, mix.App, lib)
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
@@ -200,7 +205,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if len(tests) > 0 {
-		imports, _, externalErr := external(args.Dir, tests)
+		imports, _, externalErr := external(args.Dir, mix.App, tests)
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
@@ -248,27 +253,31 @@ func underTestDir(r *rule.Rule) bool {
 	return true
 }
 
-func external(root string, files []string) ([]common.ImportRef, []fileInfo, error) {
+func external(root, app string, files []string) ([]common.ImportRef, []fileInfo, error) {
+	needs, err := erlang.AppNeeds(root, slices.DeleteFunc(slices.Clone(files), func(file string) bool { return !isErlangSource(file) }))
+	if err != nil {
+		return nil, nil, err
+	}
 	infos := make([]fileInfo, 0, len(files))
 	for _, file := range files {
 		if isErlangSource(file) {
-			infos = append(infos, analyzeErlang(file))
+			infos = append(infos, analyzeErlang(file, needs))
 			continue
 		}
-		content, err := common.ReadSource(filepath.Join(root, file))
-		if err != nil {
-			return nil, nil, err
+		content, readErr := common.ReadSource(filepath.Join(root, file))
+		if readErr != nil {
+			return nil, nil, readErr
 		}
 		infos = append(infos, analyze(content))
 	}
-	return importsOf(infos), infos, nil
+	return importsOf(app, infos), infos, nil
 }
 
-func analyzeErlang(file string) fileInfo {
+func analyzeErlang(file string, needs map[string]bool) fileInfo {
 	if path.Ext(file) == hrlExt {
-		return fileInfo{}
+		return fileInfo{refs: needs}
 	}
-	return fileInfo{defs: []string{erlangModuleOf(file)}}
+	return fileInfo{defs: []string{erlangModuleOf(file)}, refs: needs}
 }
 
 func compileData(args language.GenerateArgs, lib []string, infos []fileInfo) ([]string, error) {
@@ -291,8 +300,8 @@ func compileData(args language.GenerateArgs, lib []string, infos []fileInfo) ([]
 	return slices.Compact(data), nil
 }
 
-func importsOf(infos []fileInfo) []common.ImportRef {
-	defs := make(map[string]bool)
+func importsOf(app string, infos []fileInfo) []common.ImportRef {
+	defs := map[string]bool{common.ErlangAppImport + app: true}
 	refs := make(map[string]bool)
 	for _, info := range infos {
 		for _, d := range info.defs {

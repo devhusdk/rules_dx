@@ -55,14 +55,7 @@ pub fn lock_files<'registry>(
 ) -> Result<LockFiles<'registry>, LockFilesError> {
     let mapping = RepoMapping::read(workspace, runner, startup_options)?;
     let known = lock_extension_imports(workspace)?;
-    let owners: Vec<Owner<'_>> = registry
-        .sets
-        .iter()
-        .map(|set| Owner {
-            repositories: OnceCell::new(),
-            set,
-        })
-        .collect();
+    let owners: Vec<Owner<'_>> = registry.sets.iter().map(Owner::of).collect();
     let visit = |user: &str, repository: &str| {
         let Ok(canonical) = canonical_name(&mapping, repository) else {
             return Visit::Stop;
@@ -149,7 +142,7 @@ pub fn lock_files<'registry>(
 }
 
 #[derive(Clone, Copy)]
-enum Claim {
+pub(crate) enum Claim {
     Beside,
     Holds(usize),
     Inside,
@@ -157,7 +150,7 @@ enum Claim {
 }
 
 impl Claim {
-    const fn length(self) -> Option<usize> {
+    pub(crate) const fn length(self) -> Option<usize> {
         match self {
             Self::Holds(length) => Some(length),
             Self::Beside | Self::Inside | Self::Unrelated => None,
@@ -165,12 +158,19 @@ impl Claim {
     }
 }
 
-struct Owner<'registry> {
+pub(crate) struct Owner<'registry> {
     repositories: OnceCell<Result<HubRepositories, DependencySetsError>>,
-    set: &'registry DependencySet,
+    pub(crate) set: &'registry DependencySet,
 }
 
-impl Owner<'_> {
+impl<'registry> Owner<'registry> {
+    pub(crate) const fn of(set: &'registry DependencySet) -> Self {
+        Self {
+            repositories: OnceCell::new(),
+            set,
+        }
+    }
+
     fn repo<'name>(
         &'name self,
         mapping: &RepoMapping,
@@ -179,7 +179,7 @@ impl Owner<'_> {
         name_in_extension(mapping, &self.set.hub.imports, canonical)
     }
 
-    fn claim(
+    pub(crate) fn claim(
         &self,
         workspace: &Path,
         mapping: &RepoMapping,
@@ -201,7 +201,7 @@ impl Owner<'_> {
     }
 }
 
-fn canonical_name<'name>(
+pub(crate) fn canonical_name<'name>(
     mapping: &'name RepoMapping,
     repository: &'name str,
 ) -> Result<&'name str, ResolveError> {

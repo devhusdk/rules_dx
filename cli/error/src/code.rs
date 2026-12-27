@@ -438,6 +438,12 @@ error_codes! {
         explanation: "`dx sync` builds your development environment and then puts it in the `.cache/dx` directory in one step. The last step failed, so the old environment stays in place.",
         next: "run `dx sync` again; if it still fails, check that .cache/dx is writable.",
     }
+    MixedDependencySets = "mixed_dependency_sets" {
+        cause: Input,
+        summary: "One program uses packages from two dependency sets of the same language.",
+        explanation: "Each dependency set picks its own versions, so a program that links two sets can hold two copies of one package that do not work together. The message names the sets and the target that brings in each one.",
+        next: "use packages from one of the two sets in every target the program links.",
+    }
     ModuleNotFound = "module_not_found" {
         cause: Bazel,
         summary: "A Bazel module is not in any configured registry.",

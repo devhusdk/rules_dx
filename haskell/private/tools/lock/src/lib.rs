@@ -12,6 +12,7 @@ extern crate alloc;
 
 mod freeze;
 mod ghc;
+mod members;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
@@ -24,7 +25,7 @@ use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution,
     Resolver, Scratch, Spec,
 };
-use dx_lockfiles::cabal::{exposed_modules, flag_defaults};
+use dx_lockfiles::cabal::{exposed_modules, flag_defaults, project_packages};
 use dx_path::host::host_filename;
 pub use freeze::Freeze;
 pub use ghc::{
@@ -143,6 +144,11 @@ impl Cabal {
 }
 
 impl Resolver for Cabal {
+    #[inline]
+    fn members(&self, dir: &Path) -> Result<Vec<String>, Error> {
+        members::cabal_files(dir)
+    }
+
     #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let set = scratch.set();
@@ -390,12 +396,11 @@ where
 #[must_use]
 pub fn remote_packages(project: &str) -> Vec<String> {
     let mut urls: Vec<String> = Vec::new();
-    drop(map_packages(project, |token| {
-        if is_url(token) && !urls.iter().any(|url| url == token) {
-            urls.push(token.to_owned());
+    for package in project_packages(project) {
+        if is_url(package) && !urls.iter().any(|url| url == package) {
+            urls.push(package.to_owned());
         }
-        None
-    }));
+    }
     urls
 }
 
@@ -451,14 +456,10 @@ pub fn fetch_packages(
     old: Option<&Lock>,
     download: &dyn Fn(&str) -> Result<Vec<u8>, Error>,
 ) -> Result<(String, Fetched), Error> {
-    let mut plain = None;
-    drop(map_packages(project, |token| {
-        if plain.is_none() && token.starts_with("http://") {
-            plain = Some(token.to_owned());
-        }
-        None
-    }));
-    if let Some(url) = plain {
+    if let Some(url) = project_packages(project)
+        .into_iter()
+        .find(|package| package.starts_with("http://"))
+    {
         return Err(Error::new(format!("{url}: packages must be https URLs")));
     }
     let mut fetched = Fetched::new();

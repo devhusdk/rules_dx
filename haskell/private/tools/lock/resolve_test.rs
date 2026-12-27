@@ -5,10 +5,10 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
 
     use dx_families as _;
-    use dx_lock::{Archive, Error, Lock, Package, SCHEMA};
+    use dx_lock::{Archive, Error, Lock, Package, Resolver as _, SCHEMA};
     use dx_lock_testing::TempDir;
     use haskell_lock::{
-        Fetched, Freeze, GhcTree, Revisions, boot_versions, bundles_zlib, fetch_packages,
+        Cabal, Fetched, Freeze, GhcTree, Revisions, boot_versions, bundles_zlib, fetch_packages,
         index_state, locked_ghc, package_confs, packages, pins_follow_ghc, remote_packages,
         remote_tarballs, revisions, target_settings,
     };
@@ -36,6 +36,46 @@ mod tests {
             writer.add_file(path, bytes).expect("append");
         }
         writer.finish().expect("tar")
+    }
+
+    #[test]
+    fn a_project_locks_the_cabal_files_of_its_packages() {
+        let dir = TempDir::new().expect("dir");
+        for file in [
+            "one/one.cabal",
+            "two/two.cabal",
+            "two/notes.txt",
+            "libs/a/a.cabal",
+            "libs/b/b.cabal",
+            "other/other.cabal",
+        ] {
+            let path = dir.path().join(file);
+            fs::create_dir_all(path.parent().expect("folder")).expect("folder");
+            fs::write(path, "").expect("file");
+        }
+        let cabal = Cabal::new(
+            "cabal".into(),
+            "ghc".into(),
+            "ghc_version".into(),
+            Vec::new(),
+        );
+        for (project, want) in [
+            ("tests: True\n", [].as_slice()),
+            ("packages: one\n", &["one/one.cabal"]),
+            ("packages: ./two/, gone\n", &["two/two.cabal"]),
+            (
+                "packages:\n  libs/*/*.cabal\n  libs/a\n  https://example.com/c-1.tar.gz\n",
+                &["libs/a/a.cabal", "libs/b/b.cabal"],
+            ),
+            ("packages: ../one *.cabal\n", &[]),
+        ] {
+            fs::write(dir.path().join("cabal.project"), project).expect("project");
+            assert_eq!(
+                cabal.members(dir.path()).expect("members"),
+                want,
+                "{project}"
+            );
+        }
     }
 
     #[track_caller]
@@ -682,8 +722,7 @@ mod tests {
     #[cfg(unix)]
     mod resolver {
         use super::*;
-        use dx_lock::{Resolution, Resolver as _, Scratch};
-        use haskell_lock::Cabal;
+        use dx_lock::{Resolution, Scratch};
 
         const FAKE_CABAL: &str = r#"#!/bin/sh
 here=${0%/*}

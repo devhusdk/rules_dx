@@ -67,7 +67,7 @@ func NewLanguage() language.Language {
 }
 
 func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if r.Kind() != LibraryKind {
+	if r.Kind() != LibraryKind || isScriptRule(r) {
 		return nil
 	}
 	name := r.AttrString("import_name")
@@ -153,8 +153,17 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			},
 		},
 	}, rep)
+	for _, r := range result.Gen {
+		if r.Kind() != LibraryKind {
+			continue
+		}
+		if name := importNameBesideManifest(args, r, rep.Fail); name != "" {
+			r.SetAttr("import_name", name)
+		}
+	}
 	if !rep.Failed() {
 		result = addUnitTests(args, files, result)
+		result = addBuildScript(args, rules, result)
 	}
 	return rules, result
 }

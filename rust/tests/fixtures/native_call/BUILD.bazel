@@ -252,6 +252,7 @@ rust_build_script(
     edition = "2021",
     tags = ["manual"],
     use_cc_toolchain = 1,
+    deps = ["@dx_rust_fixture_crates//cc"],
 )
 
 build_script_own_compiler_test(

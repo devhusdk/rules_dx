@@ -530,9 +530,9 @@ error_codes! {
     }
     NotConverged = "not_converged" {
         cause: Operational,
-        summary: "Two tools keep undoing each other's changes to a file.",
-        explanation: "dx runs formatters and fixers again until the file stops changing. This one never did, so its result is not complete.",
-        next: "fix the conflicting tool configuration and run the command again.",
+        summary: "A file keeps changing each time dx runs its tools on it.",
+        explanation: "dx runs formatters, fixers and BUILD file generation again until nothing changes. This file never settled, often because two tools undo each other's changes, so the result is not complete.",
+        next: "fix the conflicting tool configuration, or undo the last change to the BUILD file it names, and run the command again.",
     }
     NotDeployable = "not_deployable" {
         cause: Input,

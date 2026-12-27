@@ -13,9 +13,7 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
-	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/buildtools/build"
 )
 
@@ -266,23 +264,20 @@ func (s span) joined(folder string) bool {
 
 func heldEntries(args language.GenerateArgs) map[string]common.HeldEntries {
 	held := make(map[string]common.HeldEntries)
-	langs := args.Config.Langs
-	if len(langs) > 0 && !slices.Contains(langs, languageName) ||
-		slices.ContainsFunc(args.File.Directives, func(d rule.Directive) bool { return d.Key == "ignore" }) {
+	if !rewrites(args.Config, args.File) {
 		return held
 	}
 	defer common.OriginalKinds(args, zigKinds)()
-	rules, s := rulesOf(args), spanOf(args.Config, args.Rel)
+	settled := settledOf(args.Config, args.Rel)
+	rules, s := rulesOf(args), spanOf(settled.config, args.Rel)
 	changing := slices.DeleteFunc(slices.Clone(args.File.Rules), func(r *rule.Rule) bool {
 		return !rules.named(r) || !rules.lost(r) && !rules.runs(r) && len(s.released(r)) == 0
 	})
-	if len(changing) == 0 {
+	if len(changing) == 0 || settled.refused {
 		return held
 	}
-	file, ok := rewritten(args.Config, args.Rel)
-	if !ok {
-		return held
-	}
+	file := common.BuildFile(settled.config, args.Rel)
+	common.OriginalKinds(language.GenerateArgs{Config: args.Config, File: file}, zigKinds)
 	for _, r := range changing {
 		listed := make(map[string]bool)
 		if left := common.ExistingRule(file, r.Kind(), r.Name()); left != nil {
@@ -297,20 +292,4 @@ func heldEntries(args language.GenerateArgs) map[string]common.HeldEntries {
 		held[r.Name()] = func(entry string) bool { return listed[entry] }
 	}
 	return held
-}
-
-func rewritten(c *config.Config, rel string) (*rule.File, bool) {
-	file := common.BuildFile(c, rel)
-	files, err := listFiles(c, rel, ".")
-	if file == nil || err != nil {
-		return nil, false
-	}
-	args := language.GenerateArgs{Config: c, Dir: filepath.Join(c.RepoRoot, filepath.FromSlash(rel)), Rel: rel, File: file, RegularFiles: files}
-	common.OriginalKinds(args, zigKinds)
-	result, errs := common.MustAs[*zigLang](NewLanguage()).Finish(args, generateRules)
-	if len(errs) > 0 {
-		return nil, false
-	}
-	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, zigKinds, nil)
-	return file, true
 }

@@ -11,8 +11,6 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-# gazelle:exclude edoc_dump.escript
-
 module_srcs(
     name = "module_srcs",
     srcs = ["BUILD.bazel"] + glob(["*.bzl"]),

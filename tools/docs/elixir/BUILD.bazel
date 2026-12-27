@@ -7,8 +7,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
-# gazelle:exclude elixir_dump.exs
-
 elixir_driver(
     name = "elixir_dump",
     driver = "elixir_dump.exs",

@@ -422,7 +422,7 @@ pub fn fetches_no_foreign_repo(var: &str) {
     let fetched = repos_outside_exceptions(&all, &exceptions, lang);
     let owners = repo_owners(&rules);
     let mut problems = stale_exceptions(&all, &exceptions, lang);
-    problems.extend(eager_repos(&fetched, &lazy, &langs));
+    problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
     problems.extend(
         manifest_langs(&rules)
             .iter()

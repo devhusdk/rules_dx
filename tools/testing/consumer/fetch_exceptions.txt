@@ -25,6 +25,11 @@ rules_dx++dx_pins+dx_javabuilder* avro kotlin scala  # Kotlin, Scala and Avro bu
 rules_dx++dx_pins+rules_dotnet csharp fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+rules_powershell msix swift  # leak: cause not traced yet
 rules_dx++erlang+dx_erlang_toolchains__linux_x86_64 elixir  # Elixir runs on Erlang
+rules_dx++dx_pins+dx_elvis elixir  # leak: Elixir shares its quality rules file with Erlang
+rules_dx++dx_pins+dx_elvis_core elixir  # leak: Elixir shares its quality rules file with Erlang
+rules_dx++dx_pins+dx_erlang_getopt elixir  # leak: Elixir shares its quality rules file with Erlang
+rules_dx++dx_pins+dx_erlfmt elixir  # leak: Elixir shares its quality rules file with Erlang
+rules_dx++dx_pins+dx_katana_code elixir  # leak: Elixir shares its quality rules file with Erlang
 rules_dx++go+go_toolchains appimage msix  # leak: cause not traced yet
 rules_dx++go+io_bazel_rules_nogo appimage msix  # leak: cause not traced yet
 rules_dx++go+rules_dx__download_0_linux_amd64 appimage msix  # leak: cause not traced yet

@@ -1,6 +1,7 @@
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_library.bzl", upstream_cc_library = "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_python//python/cc:py_extension.bzl", "py_extension")
+load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//deploy/private:native_probe.bzl", "NATIVE_PROBE_COMPATIBLE", "dx_native_probe_runtime_files")
@@ -21,7 +22,7 @@ py_extension(
     target_compatible_with = NATIVE_PROBE_COMPATIBLE,
 )
 
-cc_library(
+upstream_cc_library(
     name = "helper",
     srcs = ["_helper.cc"],
     target_compatible_with = ["@platforms//os:linux"],
@@ -31,6 +32,18 @@ cc_shared_library(
     name = "dx_probe_helper",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":helper"],
+)
+
+cc_library(
+    name = "extension_files",
+    srcs = [
+        "_helper.cc",
+        "ext_core.cc",
+        "ext_linked.cc",
+    ],
+    target_compatible_with = NATIVE_PROBE_COMPATIBLE,
+    visibility = ["//visibility:private"],
+    deps = ["@rules_python//python/cc:current_py_cc_headers"],
 )
 
 native_runtime(

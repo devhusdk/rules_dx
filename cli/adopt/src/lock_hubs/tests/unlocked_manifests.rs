@@ -47,12 +47,22 @@ fn a_missing_or_empty_cargo_lock_is_unlocked() {
 }
 
 #[test]
-fn a_mix_project_is_unlocked_only_with_a_mix_lock_to_read() {
+fn a_mix_project_is_unlocked_with_a_mix_lock_or_a_package() {
     let manifest = expand("<hex:manifest>");
     let state = state_of("hex").expect("hub");
+    let listed = |deps: &str| {
+        format!(
+            "defmodule Own.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :own, deps: [{deps}]]\n  end\nend\n"
+        )
+    };
     assert_eq!(unlocked(&[(manifest, ""), (state, "%{}\n")]), [manifest]);
+    assert_eq!(
+        unlocked(&[(manifest, &listed("{:jason, \"~> 1.4\"}"))]),
+        [manifest]
+    );
+    let bare = listed("");
     for files in [
-        vec![(manifest, "")],
+        vec![(manifest, bare.as_str())],
         vec![(state, "%{}\n")],
         vec![(manifest, ""), (state, "%{}\n"), (expand("<hex:lock>"), "")],
     ] {

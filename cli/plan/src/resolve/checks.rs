@@ -2,10 +2,12 @@ use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 
+use dx_adopt::SourceTree;
 use dx_path::label::Label;
 use dx_path::pattern::pattern_covers;
 
 use super::exclude::covered;
+use super::placed::Holders;
 use super::query::run_partial_query_file;
 use super::{QueryRunner, ResolveError, ResolvedScope, quote_set};
 use crate::args::Command;
@@ -15,7 +17,7 @@ pub(super) const CHECK_TAG: &str = "dx-check";
 
 const OUTPUT_TAG: &str = "dx-output";
 
-const OWNER_TAG: &str = "dx-has-checks";
+pub(super) const OWNER_TAG: &str = "dx-has-checks";
 
 const MANUAL_OWNER_TAG: &str = "dx-manual-owner";
 
@@ -39,11 +41,19 @@ pub(super) struct Noted<'rule> {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Unchecked {
+    pub(super) files: BTreeSet<String>,
+    pub(super) opted_out: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Checks {
+    files: BTreeSet<String>,
     found: BTreeMap<String, Check>,
     leads_to: BTreeMap<String, BTreeSet<String>>,
     opt_outs: BTreeMap<String, BTreeSet<String>>,
+    unchecked: BTreeMap<String, Unchecked>,
     unsure: BTreeSet<String>,
 }
 
@@ -53,6 +63,7 @@ pub struct SelectedChecks {
     pub manual: BTreeSet<String>,
     pub opted_out: BTreeSet<String>,
     pub owners: BTreeMap<String, String>,
+    pub unchecked: BTreeSet<String>,
     pub unsure: BTreeSet<String>,
 }
 
@@ -68,6 +79,14 @@ impl SelectedChecks {
 #[inline]
 pub fn opt_out_tag(command: Command) -> String {
     format!("no-{}", command.name())
+}
+
+pub(super) fn opt_outs(tags: &BTreeSet<&str>) -> BTreeSet<String> {
+    QUALITY_COMMANDS
+        .into_iter()
+        .map(opt_out_tag)
+        .filter(|tag| tags.contains(tag.as_str()))
+        .collect()
 }
 
 struct Wanted<'scope>(&'scope ResolvedScope);
@@ -88,12 +107,42 @@ impl Wanted<'_> {
 
 impl Checks {
     pub(super) fn add(&mut self, other: Self) {
+        self.files.extend(other.files);
         self.found.extend(other.found);
         self.opt_outs.extend(other.opt_outs);
+        self.unchecked.extend(other.unchecked);
         self.unsure.extend(other.unsure);
         for (name, owners) in other.leads_to {
             self.leads_to.entry(name).or_default().extend(owners);
         }
+    }
+
+    pub(super) fn hold(&mut self, holders: &Holders) {
+        self.files.extend(holders.checked_files());
+        self.unchecked.extend(holders.unchecked());
+    }
+
+    #[inline]
+    pub fn keep_unchecked_sources(&mut self, tree: &SourceTree) -> Result<(), ResolveError> {
+        for target in self.unchecked.values_mut() {
+            target.files.retain(|file| !self.files.contains(file));
+        }
+        self.unchecked.retain(|_, target| !target.files.is_empty());
+        if self.unchecked.is_empty() {
+            return Ok(());
+        }
+        let held: BTreeSet<&str> = self
+            .unchecked
+            .values()
+            .flat_map(|target| &target.files)
+            .map(String::as_str)
+            .collect();
+        let sources = dx_adopt::placeable_files(tree, &|path| held.contains(path))
+            .map_err(|error| ResolveError::adopt(&error))?;
+        let sources = [sources.generated, sources.programs].concat();
+        self.unchecked
+            .retain(|_, target| sources.iter().any(|file| target.files.contains(file)));
+        Ok(())
     }
 
     pub(super) fn find_unsure(
@@ -176,12 +225,7 @@ impl Checks {
             return Ok(true);
         }
         if tags.contains(OWNER_TAG) {
-            let opted_out = QUALITY_COMMANDS
-                .into_iter()
-                .map(opt_out_tag)
-                .filter(|tag| tags.contains(tag.as_str()))
-                .collect();
-            drop(self.opt_outs.insert((*name).to_owned(), opted_out));
+            drop(self.opt_outs.insert((*name).to_owned(), opt_outs(tags)));
             for public in tags
                 .iter()
                 .filter_map(|tag| tag.strip_prefix(PUBLIC_NAME_PREFIX))
@@ -251,6 +295,15 @@ impl Checks {
                 }
             }
         }
+        let tag = opt_out_tag(command);
+        selected.unchecked = self
+            .unchecked
+            .iter()
+            .filter(|(name, target)| {
+                !target.opted_out.contains(&tag) && (named(name) || in_patterns(name))
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
         for (owner, opted_out) in self.without_check(command) {
             if !(named(owner) || in_patterns(owner)) {
                 continue;

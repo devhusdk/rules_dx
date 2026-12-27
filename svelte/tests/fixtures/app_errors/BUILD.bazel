@@ -1,6 +1,6 @@
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("//core:defs.bzl", "css_library", "html_library", "starlark_library")
-load("//javascript:defs.bzl", "javascript_test")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
 
 package(
     default_testonly = True,
@@ -19,11 +19,10 @@ _BUILDS = [
     "undeclared_input",
 ]
 
-js_binary(
+javascript_binary(
     name = "record_build",
+    srcs = ["record_build.mjs"],
     data = ["//javascript/private:vite_tool_entry"],
-    entry_point = "record_build.mjs",
-    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
 )
 
 [
@@ -42,12 +41,14 @@ js_binary(
             "//:node_modules/svelte",
             "//:node_modules/tailwindcss",
             "//:node_modules/vite",
+            "//javascript/private:vite_tool_entry",
         ],
         outs = [build + ".json"],
         args = [
             build,
             "$(rootpath " + build + ".json)",
         ],
+        env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
         mnemonic = "SvelteRecordedBuild",
         resource_set = "mem_2g",
         tool = ":record_build",

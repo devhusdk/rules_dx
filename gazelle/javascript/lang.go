@@ -19,15 +19,14 @@ var (
 )
 
 const (
-	languageName    = "javascript"
-	libraryKind     = "javascript_library"
-	testKind        = "javascript_test"
-	binaryKind      = "javascript_binary"
-	linkKind        = "npm_link_all_packages"
-	linkName        = "node_modules"
-	packageKind     = "npm_package"
-	packageJSONName = "package_json"
-	packageName     = "pkg"
+	languageName = "javascript"
+	libraryKind  = "javascript_library"
+	testKind     = "javascript_test"
+	binaryKind   = "javascript_binary"
+	linkKind     = "npm_link_all_packages"
+	linkName     = "node_modules"
+	packageKind  = "npm_package"
+	packageName  = "pkg"
 )
 
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
@@ -137,7 +136,6 @@ var naming = common.JSNaming{
 	TestKind:    testKind,
 	Exts:        SupportedExts,
 	ModuleName:  ModuleName,
-	TargetName:  TargetName,
 	IsTest:      IsTestFile,
 	IsEntry:     IsEntryFile,
 	CanRun:      func(src string) bool { return common.HasExt(src, SupportedExts) && !IsTestFile(src) },
@@ -173,6 +171,13 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		}
 	}
 	sort.Strings(sources)
+	sources = slices.DeleteFunc(sources, func(src string) bool {
+		from := common.CompiledFrom(args, src)
+		if from != "" {
+			common.NoteCompiled(args, languageName, naming.Kind(common.JSSource{Test: IsTestFile(src)}), src, from)
+		}
+		return from != ""
+	})
 	left := common.WithoutStale(args, javascriptKinds, staleRules(args))
 	var result language.GenerateResult
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
@@ -197,8 +202,13 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 			return language.GenerateResult{}
 		}
 	}
-	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || vitest {
-		pj := rule.NewRule(libraryKind, packageJSONName)
+	exported, err := common.ExportsItself(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, err)
+		return language.GenerateResult{}
+	}
+	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || vitest || exported {
+		pj := rule.NewRule(libraryKind, common.PackageJSONName)
 		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})
 		result.Gen = append(result.Gen, pj)

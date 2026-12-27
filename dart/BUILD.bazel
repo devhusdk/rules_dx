@@ -9,6 +9,12 @@ alias(
     visibility = ["//visibility:public"],
 )
 
+alias(
+    name = "sdk",
+    actual = "//dart/private/toolchain:sdk",
+    visibility = ["//visibility:public"],
+)
+
 exports_files([
     "README.md",
     "defs.bzl",

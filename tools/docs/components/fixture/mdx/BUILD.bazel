@@ -1,5 +1,5 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//mdx:defs.bzl", "mdx_library")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -8,12 +8,12 @@ package(
     default_visibility = VIS_TOOLS,
 )
 
-js_library(
+javascript_library(
     name = "tsconfig",
     srcs = ["tsconfig.json"],
 )
 
-js_library(
+javascript_library(
     name = "side_effect",
     srcs = ["side_effect.mjs"],
 )

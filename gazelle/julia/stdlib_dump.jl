@@ -19,7 +19,10 @@ function main(args)
         missing_lines = setdiff(want, have)
         extra_lines = setdiff(have, want)
         isempty(missing_lines) && isempty(extra_lines) && return 0
-        println(stderr, "stdlib.txt drifted from Julia $(VERSION); regenerate with: bazel run //gazelle/julia:stdlib_dump > gazelle/julia/stdlib.txt")
+        println(
+            stderr,
+            "stdlib.txt drifted from Julia $(VERSION); regenerate with: bazel run //gazelle/julia:stdlib_dump > gazelle/julia/stdlib.txt",
+        )
         foreach(l -> println(stderr, "missing: ", l), missing_lines)
         foreach(l -> println(stderr, "extra: ", l), extra_lines)
         out = get(ENV, "TEST_UNDECLARED_OUTPUTS_DIR", "")

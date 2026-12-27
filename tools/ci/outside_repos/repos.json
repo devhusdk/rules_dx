@@ -74,8 +74,8 @@
 		"commit": "dd42665b94763d5b50c0e59fd7818a31ee365b7c",
 		"languages": ["zig"],
 		"expect_findings": {
-			"tools": ["markdown_check", "typos", "zizmor"],
-			"reason": "problems in the workflows, README.md and a comment in clap/streaming.zig"
+			"tools": ["markdown_check", "typos", "zig_ast_check", "zizmor"],
+			"reason": "problems in the workflows, README.md and a comment in clap/streaming.zig, and casts without a SAFETY comment, catch unreachable and std.debug.print in the Zig files"
 		}
 	},
 	{
@@ -198,6 +198,7 @@
 				"actionlint",
 				"checkmake",
 				"errcheck",
+				"govet",
 				"markdown_check",
 				"staticcheck",
 				"typos",

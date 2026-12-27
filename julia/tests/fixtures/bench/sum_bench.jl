@@ -1,6 +1,6 @@
 import DxBench
 
-numbers = collect(1:1000)
+const numbers = collect(1:1000)
 
 DxBench.run_benchmarks([
     "sum_loop" => () -> sum(numbers),

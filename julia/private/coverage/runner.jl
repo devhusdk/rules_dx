@@ -14,7 +14,7 @@ function read_config(path)
     return config
 end
 
-function manifest_entry(line)
+function manifest_entry(line::AbstractString)
     startswith(line, ' ') || return split(line, ' '; limit = 2)
     key, value = split(line[2:end], ' '; limit = 2)
     unescape(text) = replace(text, "\\s" => " ", "\\n" => "\n", "\\b" => "\\")
@@ -67,9 +67,14 @@ function lcov_records(workspace, sources)
         copies = source_copies("$workspace/$source")
         isempty(copies) && error("instrumented source not in runfiles: $source")
         found = [process_file(file) for file in copies]
-        counts = reduce(CoverageTools.merge_coverage_counts, [record.coverage for record in found])
-        any(count -> count !== nothing && count > 0, counts) ||
-            println(stderr, "dx julia coverage: no hits for $source in $(join(copies, ", "))")
+        counts = reduce(
+            CoverageTools.merge_coverage_counts,
+            [record.coverage for record in found],
+        )
+        any(count -> count !== nothing && count > 0, counts) || println(
+            stderr,
+            "dx julia coverage: no hits for $source in $(join(copies, ", "))",
+        )
         push!(records, FileCoverage(source, found[1].source, counts))
     end
     return records

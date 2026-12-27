@@ -1,14 +1,14 @@
 # gazelle:ignore
 
-load("@aspect_rules_js//js:defs.bzl", "js_binary")
-load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//csharp:defs.bzl", "csharp_binary")
 load("//deploy/private:image.bzl", "oci_image_from_binary")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//go:defs.bzl", "go_binary")
 load("//java:defs.bzl", "java_binary")
+load("//javascript:defs.bzl", "javascript_binary")
 load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -111,9 +111,10 @@ oci_image_from_binary(
     binary = ":hello_java",
 )
 
-js_binary(
+javascript_binary(
     name = "hello_node",
-    entry_point = "hello.js",
+    srcs = ["hello.js"],
+    main = "hello.js",
 )
 
 oci_image_from_binary(

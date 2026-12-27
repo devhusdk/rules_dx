@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "text_library")
 load("//cc:defs.bzl", "cc_binary", "cc_test")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:defs.bzl", "starlark_test")
@@ -360,6 +360,11 @@ cc_test(
 )
 
 module_srcs(name = "module_srcs")
+
+text_library(
+    name = "text_files",
+    srcs = ["wrapper_forward_src.txt"],
+)
 
 starlark_library(
     name = "starlark_files",

@@ -1,5 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(
     default_testonly = True,
@@ -13,6 +14,17 @@ js_library(
         "register.ts",
         "unrelated.ts",
     ],
+)
+
+typescript_library(
+    name = "typescript_files",
+    srcs = [
+        "locales.ts",
+        "register.ts",
+        "unrelated.ts",
+    ],
+    isolated_typecheck = False,
+    tsconfig = {"compilerOptions": {"declaration": True}},
 )
 
 starlark_library(

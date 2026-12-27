@@ -4,14 +4,11 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
-use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dx_module_bazel::{Call, ModuleFile, Value};
 use serde_json::{Map, json};
-
-type GoSdk = (String, BTreeMap<String, (String, String)>);
 
 struct Dep<'module> {
     dev: bool,
@@ -113,40 +110,6 @@ fn extension_host<'module>(module: &'module ModuleFile, binding: &str) -> Option
         .strip_prefix('@')?
         .split_once("//")
         .map(|label| label.0)
-}
-
-fn go_sdk(module: &ModuleFile) -> Result<GoSdk, String> {
-    let call = module
-        .calls()
-        .iter()
-        .find(|call| {
-            call.name
-                .strip_suffix(".download")
-                .and_then(|binding| extension_host(module, binding))
-                == Some("rules_go")
-        })
-        .ok_or("MODULE.bazel downloads no Go SDK")?;
-    let version = text(call, "version")?.ok_or_else(|| at(call, "the Go SDK has no version"))?;
-    let mut archives = BTreeMap::new();
-    for entry in call
-        .arg("sdks")
-        .and_then(Value::as_dict)
-        .ok_or_else(|| at(call, "sdks must be a literal"))?
-    {
-        let platform = literals(call, "sdks", iter::once(&entry.0))?.concat();
-        let items = entry
-            .1
-            .as_list()
-            .ok_or_else(|| at(call, "sdks must be a literal"))?;
-        let [archive, sha] = literals(call, "sdks", items.iter())?[..] else {
-            return Err(at(
-                call,
-                &format!("{platform} needs an archive and its hash"),
-            ));
-        };
-        let _previous = archives.insert(platform, (archive.to_owned(), sha.to_owned()));
-    }
-    Ok((version.to_owned(), archives))
 }
 
 fn row(
@@ -352,7 +315,6 @@ fn quoted(content: &str) -> String {
 
 fn user_patches_rs(
     found: &serde_json::Value,
-    go_sdk: &GoSdk,
     texts: &BTreeMap<String, String>,
 ) -> Result<String, String> {
     let root = root_only_patches(found, texts)?;
@@ -393,24 +355,8 @@ fn user_patches_rs(
             quoted(string(entry, "version")),
         ));
     }
-    let (go_version, archives) = go_sdk;
-    let sdks: Vec<String> = archives
-        .iter()
-        .map(|(platform, (archive, sha))| {
-            format!(
-                "({}, {}, {})",
-                quoted(platform),
-                quoted(archive),
-                quoted(sha)
-            )
-        })
-        .collect();
     Ok(format!(
         "pub const MODULES: &[Module] = &[{}];
-
-pub const GO_SDK_VERSION: &str = {};
-
-pub const GO_SDKS: &[(&str, &str, &str)] = &[{}];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Patch {{
@@ -429,8 +375,6 @@ pub struct Module {{
 }}
 ",
         modules.join(", "),
-        quoted(go_version),
-        sdks.join(", "),
     ))
 }
 
@@ -470,10 +414,9 @@ fn run(args: &[String]) -> Result<(), String> {
     };
     let source = read_file(Path::new(module_path))?;
     let module = ModuleFile::parse(&source).map_err(|error| format!("MODULE.bazel: {error}"))?;
-    let sdk = go_sdk(&module)?;
     let texts = read_patches(&Path::new(patches_build).with_file_name(""))?;
     let found = module_patches(&module)?;
-    let rust = user_patches_rs(&found, &sdk, &texts)?;
+    let rust = user_patches_rs(&found, &texts)?;
     for (out, content) in [(json_out, format!("{found:#}\n")), (rust_out, rust)] {
         fs::write(out, content).map_err(|error| format!("{out}: {error}"))?;
     }
@@ -558,11 +501,6 @@ single_version_override(
     }
 
     fn rust(texts: &[(&str, &str)]) -> Result<String, String> {
-        let archives = [(
-            "linux_amd64".to_owned(),
-            ("go.tar.gz".to_owned(), "abc".to_owned()),
-        )];
-        let sdk = ("1.2".to_owned(), BTreeMap::from(archives));
         let mut patches = BTreeMap::from(
             ["foo/a.patch", "foo/b.patch", "bar/c.patch"]
                 .map(|patch| (patch.to_owned(), String::new())),
@@ -572,7 +510,7 @@ single_version_override(
                 .iter()
                 .map(|&(patch, content)| (patch.to_owned(), content.to_owned())),
         );
-        user_patches_rs(&good(MODULE), &sdk, &patches)
+        user_patches_rs(&good(MODULE), &patches)
     }
 
     #[test]
@@ -586,36 +524,7 @@ single_version_override(
         let (constants, _types) = source.split_once("\n\n#[derive").expect("types");
         assert_eq!(
             constants,
-            r#"pub const MODULES: &[Module] = &[Module { name: "foo", opt_in: true, patch_strip: 1, patches: &[Patch { file: "b.patch", runtimes: false, text: "Why: \"\u{e9}\"\n--- a/x\n+Scope: root\n" }], version: "2.0" }, Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[Patch { file: "c.patch", runtimes: false, text: "c\r\n" }], version: "3.0" }];
-
-pub const GO_SDK_VERSION: &str = "1.2";
-
-pub const GO_SDKS: &[(&str, &str, &str)] = &[("linux_amd64", "go.tar.gz", "abc")];"#
-        );
-    }
-
-    #[test]
-    fn the_go_sdk_is_the_one_module_bazel_downloads() {
-        let sdk = |tag: &str| {
-            let source = format!(
-                "other = use_extension(\"@foo//:foo.bzl\", \"foo\")\nother.download(version = \"9\")\ngo = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\")\n{tag}"
-            );
-            go_sdk(&ModuleFile::parse(&source).expect("parse"))
-        };
-        let archive = ("go.tar.gz".to_owned(), "abc".to_owned());
-        assert_eq!(
-            sdk(
-                "go.download(sdks = {\"linux_amd64\": [\"go.tar.gz\", \"abc\"]}, version = \"1.2\")\n"
-            ),
-            Ok((
-                "1.2".to_owned(),
-                BTreeMap::from([("linux_amd64".to_owned(), archive)])
-            ))
-        );
-        assert_eq!(sdk(""), Err("MODULE.bazel downloads no Go SDK".to_owned()));
-        assert_eq!(
-            sdk("go.download(sdks = {\"linux_amd64\": [\"go.tar.gz\"]}, version = \"1.2\")\n"),
-            Err("MODULE.bazel:4: linux_amd64 needs an archive and its hash".to_owned())
+            r#"pub const MODULES: &[Module] = &[Module { name: "foo", opt_in: true, patch_strip: 1, patches: &[Patch { file: "b.patch", runtimes: false, text: "Why: \"\u{e9}\"\n--- a/x\n+Scope: root\n" }], version: "2.0" }, Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[Patch { file: "c.patch", runtimes: false, text: "c\r\n" }], version: "3.0" }];"#
         );
     }
 
@@ -626,12 +535,7 @@ pub const GO_SDKS: &[(&str, &str, &str)] = &[("linux_amd64", "go.tar.gz", "abc")
         );
         let texts = ["foo/a.patch", "foo/b.patch", "bar/c.patch"]
             .map(|patch| (patch.to_owned(), String::new()));
-        let source = user_patches_rs(
-            &good(&tagged),
-            &("1.2".to_owned(), BTreeMap::new()),
-            &BTreeMap::from(texts),
-        )
-        .expect("source");
+        let source = user_patches_rs(&good(&tagged), &BTreeMap::from(texts)).expect("source");
         for (file, marked) in [("a.patch", true), ("b.patch", false), ("c.patch", false)] {
             let patch = format!("Patch {{ file: \"{file}\", runtimes: {marked}, text: \"\" }}");
             assert!(source.contains(&patch), "no {patch} in {source}");
@@ -701,9 +605,8 @@ pub const GO_SDKS: &[(&str, &str, &str)] = &[("linux_amd64", "go.tar.gz", "abc")
 
     #[test]
     fn a_patch_without_a_file_is_refused() {
-        let archives = ("1.2".to_owned(), BTreeMap::new());
         assert_eq!(
-            user_patches_rs(&good(MODULE), &archives, &BTreeMap::new()),
+            user_patches_rs(&good(MODULE), &BTreeMap::new()),
             Err("MODULE.bazel names patches/foo/a.patch, which does not exist".to_owned())
         );
     }

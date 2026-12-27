@@ -14,13 +14,17 @@ elixir_driver(
 
 rust_library(
     name = "elixir_import_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/rebar.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "elixir_import",
     visibility = ["//cli/lock_tools:__pkg__"],
     deps = [
         "//cli/import:dx_import",
         "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/mix_exs:dx_mix_exs",
     ],
 )

@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", dx_rust_library = "rust_library")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_config_test", "linked_config")
 
 package(
@@ -124,6 +125,19 @@ rust_test(
         ),
     }.items()
 ]
+
+dx_rust_library(
+    name = "rust_files",
+    srcs = ["lib.rs"],
+    crate_name = "nearest_clippy_files",
+)
+
+dx_rust_library(
+    name = "subfolder_files",
+    srcs = ["crates/src/lib.rs"],
+    crate_name = "nearest_clippy_subfolder_files",
+    crate_root = "crates/src/lib.rs",
+)
 
 starlark_library(
     name = "starlark_files",

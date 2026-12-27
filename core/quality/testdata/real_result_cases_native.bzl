@@ -11,7 +11,7 @@ _NOT_WINDOWS = {"windows_arm64": False, "windows_x86_64": False}
 
 _FLANG_PLATFORMS = {"linux_arm64": True, "macos_arm64": True}
 
-def _gcc_case(tool, capability, name, target, contains, absent, config = "cc_syntax"):
+def _gcc_case(tool, capability, name, target, contains, absent, config = "default"):
     return {
         "name": "real_result_" + tool + "_cc_gcc_" + name,
         "target": "//core/quality/testdata/clang_syntax:" + target,
@@ -23,14 +23,14 @@ def _gcc_case(tool, capability, name, target, contains, absent, config = "cc_syn
         "absent": absent,
     }
 
-def _msvc_case(name, target, contains, absent, tool = "clang_syntax", capability = "typecheck", config = "cc_syntax"):
+def _msvc_case(name, target, contains, absent, tool = "clang_syntax", capability = "typecheck", config = "default"):
     case = _gcc_case(tool, capability, name, target, contains, absent, config)
     case["name"] = "real_result_" + tool + "_cc_msvc_" + name
     case["config"] = config + "_msvc"
     case["target_compatible_with"] = platform_constraints("windows_x86_64")
     return case | {"linux_x86_64": False, "windows_x86_64": True}
 
-def _cc_case(tool, capability, name, target, contains, absent, config = "cc_syntax", cls = "c"):
+def _cc_case(tool, capability, name, target, contains, absent, config = "default", cls = "c"):
     return {
         "name": "real_result_" + tool + "_cc_" + name,
         "target": "//core/quality/testdata/clang_syntax:" + target,
@@ -50,21 +50,6 @@ def _objc_case(name, contains, absent):
     return {
         "name": "real_result_clang_syntax_objc_" + name,
         "target": "//core/quality/testdata/clang_syntax:" + name + "_objc",
-        "config": "objc",
-        "tool": "clang_syntax",
-        "capability": "typecheck",
-        "class": "objc",
-        "contains": contains,
-        "absent": absent,
-        "target_compatible_with": _MACOS_ONLY,
-        "linux_x86_64": False,
-        "macos_arm64": True,
-    }
-
-def _objc_default_case(name, contains, absent):
-    return {
-        "name": "real_result_clang_syntax_objc_default_" + name,
-        "target": "//core/quality/testdata/clang_syntax:" + name + "_objc",
         "config": "default",
         "tool": "clang_syntax",
         "capability": "typecheck",
@@ -80,7 +65,7 @@ def _objc_tidy_case(name, target, contains, absent):
     return {
         "name": "real_result_clang_tidy_objc_" + name,
         "target": "//core/quality/testdata/clang_syntax:" + target,
-        "config": "objc",
+        "config": "default",
         "tool": "clang_tidy",
         "capability": "lint",
         "class": "objc",
@@ -95,7 +80,7 @@ def _nvcc_case(name, contains, absent):
     return {
         "name": "real_result_nvcc_syntax_" + name,
         "target": "//core/quality/testdata/nvcc_syntax:" + name,
-        "config": "shared",
+        "config": "default",
         "tool": "nvcc_syntax",
         "capability": "typecheck",
         "class": "cuda",
@@ -107,7 +92,7 @@ def _nvcc_case(name, contains, absent):
 def _nvcc_msvc_case(name, contains, absent):
     return _nvcc_case(name, contains, absent) | {
         "name": "real_result_nvcc_syntax_msvc_" + name,
-        "config": "cc_syntax_msvc",
+        "config": "default_msvc",
         "target_compatible_with": ["@platforms//os:windows"],
         "linux_x86_64": False,
         "linux_arm64": False,
@@ -155,8 +140,6 @@ NATIVE_CASES = [
     _gcc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
     _objc_case("clean", ["clean.m"], ["undeclared_name", "Fatal error"]),
     _objc_case("dirty", ["undeclared identifier 'undeclared_name'"], []),
-    _objc_default_case("clean", ["clean.m"], ["undeclared_name", "Fatal error"]),
-    _objc_default_case("dirty", ["undeclared identifier 'undeclared_name'"], []),
     _objc_tidy_case("clean", "clean_objc", ["clean.m"], ["readability-else-after-return", "clang-diagnostic-error", "file not found"]),
     _objc_case("cpp_dirty", ["dirty.mm", "undeclared identifier 'undeclared_name'"], []) | {"class": "objcpp", "target": "//core/quality/testdata/clang_syntax:dirty_objcpp"},
     _objc_tidy_case("cpp_dirty", "tidy_dirty_objcpp", ["tidy_dirty.mm", "readability-else-after-return"], ["file not found"]) | {"class": "objcpp"},

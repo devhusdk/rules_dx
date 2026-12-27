@@ -414,7 +414,16 @@ type SingleFileSpec struct {
 }
 
 func (spec SingleFileSpec) parseRefs(args language.GenerateArgs, src string, content []byte) []ImportRef {
-	return spec.ParseImports(content, path.Dir(path.Join(args.Rel, src)))
+	refs := spec.ParseImports(content, path.Dir(path.Join(args.Rel, src)))
+	if script := scriptBeside(args, src); script != "" {
+		own := path.Join(args.Rel, strings.TrimSuffix(src, path.Ext(src)))
+		for i := range refs {
+			if ref := &refs[i]; ref.Relative && ref.Root == own && ref.Ext == "" && ref.ModuleExt == "" {
+				ref.ModuleExt = path.Ext(script)
+			}
+		}
+	}
+	return refs
 }
 
 func (spec SingleFileSpec) unresolvedRefs(args language.GenerateArgs, refs []ImportRef) []ImportRef {
@@ -1367,6 +1376,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		var matches []resolve.FindResult
 		var peers [][]resolve.FindResult
+		var with []label.Label
 		found, asset := "", ref.Relative && ref.Ext != ""
 		if spec.Find != nil {
 			lk := spec.Find(c, ix, ref)
@@ -1377,12 +1387,15 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 					continue
 				}
 				add(lk.Override)
+				for _, dep := range lk.With {
+					add(dep)
+				}
 				continue
 			}
 			if !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
 				continue
 			}
-			matches, found, asset = lk.Matches, lk.Hint, asset || lk.Asset
+			matches, with, found, asset = lk.Matches, lk.With, lk.Hint, asset || lk.Asset
 		} else {
 			own, done := lookupOwn(c, ix, spec, ref, from, add)
 			if done {
@@ -1396,6 +1409,9 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			continue
 		}
 		if len(matches) > 0 {
+			for _, dep := range with {
+				add(dep)
+			}
 			place(ref, matches)
 			place(ref, peers...)
 			continue

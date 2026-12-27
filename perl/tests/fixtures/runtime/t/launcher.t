@@ -18,14 +18,13 @@ sub same_path {
     return $OSNAME eq 'MSWin32' ? lc $canon : $canon;
 }
 
-is(
-    same_path( $ENV{RUNFILES_DIR} ),
+is( same_path( $ENV{RUNFILES_DIR} ),
     same_path( $ENV{TEST_SRCDIR} ),
     'perl_test runs from its runfiles tree'
 );
 
-my $probe  = Runfiles->create()->rlocation( $ENV{PROBE_BIN} );
-my $mf = $ENV{RUNFILES_MANIFEST_FILE};
+my $probe     = Runfiles->create()->rlocation( $ENV{PROBE_BIN} );
+my $mf        = $ENV{RUNFILES_MANIFEST_FILE};
 my %child_env = %ENV;
 if ( $OSNAME eq 'MSWin32' && defined $mf && -e $mf ) {
     $child_env{RUNFILES_MANIFEST_FILE} = $mf =~ s{/}{\\}gmsxr;

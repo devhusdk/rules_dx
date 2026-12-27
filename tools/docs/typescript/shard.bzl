@@ -4,6 +4,7 @@ load("@aspect_rules_js//js:libs.bzl", "js_binary_lib", "js_lib_helpers")
 load("@bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS", "copy_files_to_bin_actions")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "docs_option", "docs_package", "extract_shard_action")
 
 visibility(["//tools/docs/components", "//tools/docs/javascript", "//tools/docs/typescript/fixture/..."])
@@ -19,16 +20,8 @@ TYPEDOC_DOCS_ATTRS = JS_DOCS_ATTRS | {
 }
 
 TYPEDOC_TOOL_ATTRS = {
-    "_ts_extract": attr.label(
-        cfg = "exec",
-        default = Label("@dx_prebuilt//dx:typescript_extract"),
-        executable = True,
-    ),
-    "_typedoc": attr.label(
-        cfg = "exec",
-        default = Label("//javascript/private/quality/bin:typedoc"),
-        executable = True,
-    ),
+    "_ts_extract": helper_attr("typescript_extract"),
+    "_typedoc": helper_attr("typedoc"),
 }
 
 JS_DOCS_TOOLCHAINS = COPY_FILE_TO_BIN_TOOLCHAINS
@@ -150,7 +143,7 @@ def typedoc_shard(ctx, tsconfig, entry_points, inputs):
         ctx,
         mnemonic = "DxTypedoc",
         progress_message = "TypeDoc JSON of %{label}",
-        executable = ctx.attr._typedoc[DefaultInfo].files_to_run,
+        executable = helper_target(ctx.attr._typedoc).files_to_run,
         inputs = depset([inputs_file], transitive = [inputs]),
         outputs = [typedoc_json],
         arguments = [arguments],
@@ -164,7 +157,7 @@ def typedoc_shard(ctx, tsconfig, entry_points, inputs):
         "typedoc-json=" + _TYPEDOC_JSON_SCHEMA,
         "options=" + " ".join(options),
     ])
-    shard = extract_shard_action(ctx, ctx.executable._ts_extract, stem, "typescript_extract", "TypeScript", [
+    shard = extract_shard_action(ctx, helper_target(ctx.attr._ts_extract).files_to_run, stem, "typescript_extract", "TypeScript", [
         ("--typedoc", typedoc_json),
         ("--package", package),
         ("--source-prefix", ctx.label.package),

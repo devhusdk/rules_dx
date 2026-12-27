@@ -1,5 +1,6 @@
 """Lua documentation shard aspect."""
 
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//lua/private:providers.bzl", _LuaInfo = "LuaInfo")
 load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
@@ -17,7 +18,7 @@ def _lua_docs_shard(target, ctx):
     own = [f for f in getattr(ctx.rule.files, "srcs", []) if f.extension == "lua"]
     if not own:
         return None
-    return lua_shard_action(ctx, own, docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.executable._lua_runner, ctx.file._lua_ldoc_main, ctx.attr._lua_ldoc[DefaultInfo].files, ctx.file._lua_pl_init, ctx.attr._lua_penlight[DefaultInfo].files, ctx.file._lua_filter, ctx.executable._lua_extract)
+    return lua_shard_action(ctx, own, docs_package(ctx), "_dx_docs/" + ctx.label.name, helper_target(ctx.attr._lua_runner).files_to_run, helper_target(ctx.attr._lua_ldoc_main).files.to_list()[0], helper_target(ctx.attr._lua_ldoc).files, helper_target(ctx.attr._lua_pl_init).files.to_list()[0], helper_target(ctx.attr._lua_penlight).files, ctx.file._lua_filter, helper_target(ctx.attr._lua_extract).files_to_run)
 
 def _real_lua_docs_aspect_impl(target, ctx):
     action = _lua_docs_shard(target, ctx)
@@ -28,38 +29,16 @@ real_lua_docs_aspect = aspect(
     doc = "Puts the Lua docs shard of a target in dx_results and dx_docs_shards.",
     propagation_predicate = language_helper_admits("lua"),
     attrs = {
-        "_lua_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:lua_extract"),
-            executable = True,
-        ),
+        "_lua_extract": helper_attr("lua_extract"),
         "_lua_filter": attr.label(
             allow_single_file = True,
             default = Label("//tools/docs/lua:dx_ldoc_json.lua"),
         ),
-        "_lua_ldoc": attr.label(
-            cfg = "exec",
-            default = Label("@dx_ldoc//:sources"),
-        ),
-        "_lua_ldoc_main": attr.label(
-            allow_single_file = True,
-            cfg = "exec",
-            default = Label("@dx_ldoc//:ldoc.lua"),
-        ),
-        "_lua_penlight": attr.label(
-            cfg = "exec",
-            default = Label("@dx_penlight//:sources"),
-        ),
-        "_lua_pl_init": attr.label(
-            allow_single_file = True,
-            cfg = "exec",
-            default = Label("@dx_penlight//:lua/pl/init.lua"),
-        ),
-        "_lua_runner": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//:ldoc_main"),
-            executable = True,
-        ),
+        "_lua_ldoc": helper_attr("ldoc_files"),
+        "_lua_ldoc_main": helper_attr("ldoc_script"),
+        "_lua_penlight": helper_attr("penlight_files"),
+        "_lua_pl_init": helper_attr("penlight_init"),
+        "_lua_runner": helper_attr("ldoc_runner"),
     },
     fragments = ["cpp"],
 )

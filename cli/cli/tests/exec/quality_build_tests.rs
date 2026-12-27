@@ -346,6 +346,40 @@ fn check_targets_are_built_and_reported_under_their_owner() {
 }
 
 #[test]
+fn a_target_with_sources_that_no_check_covers_is_noted() {
+    let harness = checks_harness("check-targets-bare");
+    harness.write_source("p/BUILD.bazel", "");
+    harness.write_source("p/a.yaml", "a: 1\n");
+    let bare = serde_json::json!({
+        "type": "RULE",
+        "rule": {
+            "name": "//p:bare",
+            "ruleClass": "_config",
+            "ruleClassKey": "//deploy/private:config.bzl%_config",
+            "attribute": [{"name": "srcs", "stringListValue": ["//p:a.yaml"]}],
+        },
+    });
+    harness
+        .query
+        .rules
+        .borrow_mut()
+        .extend(format!("\n{bare}").into_bytes());
+    let plain = checks_harness("check-targets-covered");
+    let (expected, _, _) = plain.run(&["lint", "--output=json"]);
+    let (code, out, err) = harness.run(&["lint", "--output=json"]);
+    assert_eq!(code, expected, "{out}{err}");
+    let events = json_events(&out);
+    let noted: Vec<&serde_json::Value> = events
+        .iter()
+        .filter(|event| {
+            event["code"] == "targets_skipped" && event["labels"] == serde_json::json!(["//p:bare"])
+        })
+        .collect();
+    assert_eq!(noted.len(), 1, "{out}{err}");
+    assert_eq!(noted[0]["severity"], "info", "{out}");
+}
+
+#[test]
 fn a_tagged_target_without_a_check_fails_before_the_build() {
     let harness = checks_harness("check-targets-missing");
     let (code, out, err) = harness.run(&["format", "--output=text"]);

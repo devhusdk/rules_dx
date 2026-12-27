@@ -144,7 +144,7 @@ _BOOTCLASSPATHS = {
     )
     for name, (target, strict) in {
         "dependency": ("@protobuf//java/core", False),
-        "own": ("//java/private/junit:empty_discovery", True),
+        "own": ("//java/private/jmh:jmh_generate", True),
     }.items()
 ]
 

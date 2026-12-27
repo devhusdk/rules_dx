@@ -1,5 +1,5 @@
-load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary", "csharp_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])

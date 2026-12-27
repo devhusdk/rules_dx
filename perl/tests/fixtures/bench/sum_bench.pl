@@ -12,8 +12,7 @@ use constant MAX_NUMBER => 1000;
 my @numbers = ( 1 .. MAX_NUMBER );
 
 run_benchmarks(
-    [
-        sum_loop => sub {
+    [   sum_loop => sub {
             my $total = 0;
             for my $number (@numbers) {
                 $total += $number;

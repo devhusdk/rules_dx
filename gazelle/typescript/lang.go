@@ -150,7 +150,7 @@ func plainDeclarations(pkg string, r *rule.Rule) []string {
 	return out
 }
 
-func ownedDeclarations(pkg string, file *rule.File, other []*rule.Rule) map[string]bool {
+func ownedDeclarations(args language.GenerateArgs) map[string]bool {
 	owned := make(map[string]bool)
 	add := func(r *rule.Rule) {
 		switch r.Kind() {
@@ -158,19 +158,19 @@ func ownedDeclarations(pkg string, file *rule.File, other []*rule.Rule) map[stri
 		default:
 			return
 		}
-		for _, decl := range plainDeclarations(pkg, r) {
-			if name, err := TargetName(decl); err == nil && name == r.Name() {
+		for _, decl := range plainDeclarations(args.Rel, r) {
+			if common.NamedByDx(args, decl, r.Name()) {
 				continue
 			}
 			owned[decl] = true
 		}
 	}
-	if file != nil {
-		for _, r := range file.Rules {
+	if args.File != nil {
+		for _, r := range args.File.Rules {
 			add(r)
 		}
 	}
-	for _, r := range other {
+	for _, r := range args.OtherGen {
 		add(r)
 	}
 	return owned
@@ -186,7 +186,6 @@ var naming = common.JSNaming{
 	TestKind:    testKind,
 	Exts:        SupportedExts,
 	ModuleName:  ModuleName,
-	TargetName:  TargetName,
 	IsTest:      IsTestFile,
 	IsEntry:     IsEntryFile,
 	NodeTypes:   nodeTypes,
@@ -231,7 +230,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	for _, src := range sources {
 		modules[ModuleName(src)] = true
 	}
-	owned := ownedDeclarations(args.Rel, args.File, args.OtherGen)
+	owned := ownedDeclarations(args)
 	var decls []string
 	for _, name := range files {
 		if IsDeclaration(name) && !modules[ModuleName(name)] && !owned[name] {

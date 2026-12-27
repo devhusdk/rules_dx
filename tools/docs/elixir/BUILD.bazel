@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//elixir:defs.bzl", "elixir_library")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//elixir/private:kwargs.bzl", "PLATFORM_SUPPORT")
 load("//elixir/private/tools:driver.bzl", "elixir_driver")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
@@ -11,6 +12,11 @@ elixir_driver(
     name = "elixir_dump",
     driver = "elixir_dump.exs",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+alias(
+    name = "elixir_dump_or_stub",
+    actual = select({setting: ":elixir_dump" for setting in PLATFORM_SUPPORT.settings} | {"//conditions:default": "@dx_prebuilt//dx:capture"}),
 )
 
 module_srcs(

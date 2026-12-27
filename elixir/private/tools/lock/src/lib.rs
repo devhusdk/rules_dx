@@ -2,49 +2,72 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use dx_families::Hub;
-use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+};
 use dx_lockfiles::beam_terms::{Term, elixir, erlang, option};
 use std::fs;
+use std::path::Path;
 
 const HEX_REPO: &str = "https://repo.hex.pm/tarballs/";
 
 const REBAR_LOCK: &str = "rebar.lock";
 
+const COMPLETE: usize = 8;
+
+const GET: &[&str] = &["do", "deps.get", "+", "deps.unlock", "--unused"];
+
 #[derive(Debug)]
-pub struct Hex {
+pub struct Hex<Get> {
+    get: Get,
+    manifest: String,
     mix: String,
 }
 
-impl Hex {
+impl<Get> Hex<Get>
+where
+    Get: Fn(&Scratch) -> Result<(), Error>,
+{
     #[inline]
     #[must_use]
-    pub fn new(spec: &Spec) -> Self {
+    pub fn new(spec: &Spec, get: Get) -> Self {
+        let first = |names: &[String]| names.first().cloned().unwrap_or_default();
         Self {
-            mix: spec.state.first().cloned().unwrap_or_default(),
-        }
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn spec(hub: &Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone(), "rebar.config".to_owned()],
-            state: hub
-                .state
-                .iter()
-                .cloned()
-                .chain([REBAR_LOCK.to_owned()])
-                .collect(),
+            get,
+            manifest: first(&spec.manifest),
+            mix: first(&spec.state),
         }
     }
 }
 
-impl Resolver for Hex {
+#[inline]
+#[must_use]
+pub fn spec(hub: &Hub) -> Spec {
+    Spec {
+        ecosystem: hub.ecosystem.clone(),
+        manifest: vec![hub.manifest.clone(), "rebar.config".to_owned()],
+        state: hub
+            .state
+            .iter()
+            .cloned()
+            .chain([REBAR_LOCK.to_owned()])
+            .collect(),
+    }
+}
+
+impl<Get> Resolver for Hex<Get>
+where
+    Get: Fn(&Scratch) -> Result<(), Error>,
+{
     #[inline]
     fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
         let read = |name: &str| fs::read_to_string(scratch.set().join(name)).ok();
         let mix = &self.mix;
+        if scratch.set().join(&self.manifest).exists()
+            && read(mix).is_none_or(|text| is_incomplete(&text))
+        {
+            (self.get)(scratch)?;
+        }
         let packages = if let Some(text) = read(mix) {
             mix_entries(&text)
                 .and_then(|entries| mix_packages(&entries))
@@ -53,7 +76,7 @@ impl Resolver for Hex {
             rebar_packages(&text).map_err(|error| Error::new(format!("{REBAR_LOCK}: {error}")))?
         } else {
             return Err(Error::new(format!(
-                "the set has no {mix} or {REBAR_LOCK}; run mix deps.get or rebar3 lock first"
+                "the set has no {mix} or {REBAR_LOCK}; run rebar3 lock first"
             )));
         };
         Ok(Resolution { packages })
@@ -68,8 +91,21 @@ impl Resolver for Hex {
 #[inline]
 #[must_use]
 pub fn unsupported_mix_entry(mix_lock: &str) -> Option<String> {
-    let entries = mix_entries(mix_lock).ok()?;
+    let mut entries = mix_entries(mix_lock).ok()?;
+    entries.retain(|(_, entry)| !is_short(entry));
     mix_packages(&entries).err().map(|error| error.to_string())
+}
+
+fn is_incomplete(mix_lock: &str) -> bool {
+    mix_entries(mix_lock).is_ok_and(|entries| entries.iter().any(|(_, entry)| is_short(entry)))
+}
+
+fn is_short(entry: &Term) -> bool {
+    let items = entry.items().unwrap_or_default();
+    let field = |index: usize| items.get(index).and_then(Term::text);
+    items.len() < COMPLETE
+        && field(0) == Some("hex")
+        && field(6).is_none_or(|repository| repository == "hexpm")
 }
 
 fn mix_dependency(dep: &Term) -> Option<String> {
@@ -106,7 +142,7 @@ fn mix_packages(entries: &[(Term, Term)]) -> Result<Vec<Package>, Error> {
             )));
         }
         let field = |index: usize| items.get(index).and_then(Term::text);
-        if items.len() < 8 || field(6) != Some("hexpm") {
+        if items.len() < COMPLETE || field(6) != Some("hexpm") {
             return Err(Error::new(format!(
                 "entry {name} is not from the hexpm repository"
             )));
@@ -201,7 +237,17 @@ fn rebar_packages(text: &str) -> Result<Vec<Package>, Error> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    dx_lock::run_hub("hex", Hex::spec, args, |_, spec, _| {
-        Box::new(Hex::new(spec))
+    dx_lock::with_tools("elixir_lock", ["--mix"], args, |[mix], rest| {
+        dx_lock::run_hub("hex", spec, rest, |_, spec, _| {
+            let program = mix.clone();
+            Box::new(Hex::new(spec, move |scratch: &Scratch| {
+                get(&program, scratch)
+            }))
+        })
     })
+}
+
+fn get(mix: &Path, scratch: &Scratch) -> Result<(), Error> {
+    let _log = Scratch::run(scratch.command(mix).args(GET), RESOLVER_TIMEOUT)?;
+    Ok(())
 }

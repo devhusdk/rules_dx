@@ -22,6 +22,7 @@ _STDERR = {
     "csharp_lock": "--dotnet is missing",
     "dart_lock": "--dart is missing",
     "elixir_import": "--elixir is missing",
+    "elixir_lock": "--mix is missing",
     "deploy_tool": "deploy_tool: DX_DEPLOY_CONFIG not set",
     "haskell_lock": "--cabal is missing",
     "haskell_import": "--ghc-version is missing",

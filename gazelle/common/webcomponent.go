@@ -33,7 +33,7 @@ func NewWebComponentLang(name string, exts []string, parseImports func([]byte, s
 				LanguageName: name,
 				LibraryKind:  kind,
 				IsSource:     isSource,
-				TargetName:   func(n string) (string, error) { return Normalize(Stem(n, exts)) },
+				TargetName:   NewWebNames(args).Of,
 				ParseImports: parseImports,
 				IsStdLib:     IsNodeBuiltin,
 				Wrap:         WrapRefImportSet,

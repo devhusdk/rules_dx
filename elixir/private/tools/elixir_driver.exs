@@ -123,7 +123,11 @@ defmodule DxElixirDriver do
     {erlang, rest} = values("--erlang", rest, [])
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
     File.mkdir_p!(out)
-    Enum.each(erlang, &File.cp!(&1, Path.join(out, Path.basename(&1))))
+
+    Enum.each(
+      erlang,
+      &File.write!(Path.join(out, Path.basename(&1)), File.read!(&1))
+    )
 
     if srcs == [] do
       {"", 0}

@@ -7,6 +7,23 @@ other_home="${RUNNER_TEMP}/other-home"
 other_root="${RUNNER_TEMP}/other-root"
 other_temp="${RUNNER_TEMP}/other-temp"
 mkdir -p "${evidence}" "${bep}"
+if [[ ${RUNNER_OS-} == macOS ]]; then
+  sample() {
+    date -u
+    sysctl -n vm.loadavg
+    top -l 2 -s 5 -n 25 -o cpu -stats pid,command,cpu,th,state,mem | awk '/^Processes:/ { block++ } block == 2'
+    ps -A -o comm= | sort | uniq -c | sort -nr | head -15
+  }
+  for _ in 1 2 3 4; do
+    sample
+    sleep 30
+  done >"${evidence}/processes.txt"
+  while sleep 30; do
+    sample
+  done >>"${evidence}/processes.txt" &
+  sampler=$!
+  trap 'kill "${sampler}"; cat "${evidence}/processes.txt"' EXIT
+fi
 read -ra patterns <<<"${DX_SCOPE:?}"
 read -ra flags <<<"${DX_FLAGS-}"
 startup=()

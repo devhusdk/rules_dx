@@ -1,0 +1,14 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+load("@rules_dx//vue:defs.bzl", "vue_library")
+
+typescript_config(
+    name = "own",
+    src = "own.tsconfig.json",
+)
+
+vue_library(
+    name = "Button",
+    srcs = ["Button.vue"],
+    visibility = ["//visibility:public"],
+    deps = [":own"],
+)

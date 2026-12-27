@@ -107,6 +107,23 @@
 			"kubernetes",
 			"python",
 			"terraform"
+		],
+		"user_steps": [
+			{
+				"path": "src/currencyservice/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript grpc",
+				"reason": "client.js requires grpc, which its package.json does not declare"
+			},
+			{
+				"path": "src/currencyservice/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
+				"reason": "server.js requires it, and its package.json gets it only through other packages"
+			},
+			{
+				"path": "src/paymentservice/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
+				"reason": "index.js requires it, and its package.json gets it only through other packages"
+			}
 		]
 	},
 	{
@@ -321,7 +338,23 @@
 	{
 		"url": "https://github.com/satnaing/astro-paper",
 		"commit": "217c4e3362aa481951a6e1cc8ebde4a468f1074c",
-		"languages": ["astro", "mdx", "typescript"]
+		"languages": ["astro", "mdx", "typescript"],
+		"expect_findings": {
+			"tools": [
+				"ast_grep",
+				"biome",
+				"eslint",
+				"hadolint",
+				"lychee",
+				"markdown_check",
+				"stylelint",
+				"trivy_config",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the source, the Dockerfile, the workflow and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/scopt/scopt",

@@ -22,7 +22,6 @@ pub(super) const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
 const PARSED: &[&str] = &[
     "actionlint",
     "ansible_lint",
-    "ast_grep",
     "cue",
     "deadnix",
     "keep_sorted",
@@ -165,18 +164,6 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
-        id: "ast_grep",
-        invocation: Some(|input| {
-            Ok(commands::ast_grep_check(
-                &input.tool.binary,
-                input.refs,
-                ast_grep_rules(input.config)?,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
         id: "typos",
         invocation: Some(|input| {
             Ok(commands::typos_check(
@@ -206,10 +193,6 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
 ];
-
-fn ast_grep_rules(config: Option<&Path>) -> Result<&Path, RunnerError> {
-    config.ok_or_else(|| execution("ast_grep", "ast_grep needs a rule file".to_owned()))
-}
 
 pub(super) fn trivy_severities(
     tool_id: &str,

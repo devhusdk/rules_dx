@@ -561,12 +561,12 @@ func exactCrateLabels(manifest *cargoManifest, includeDev bool, used, libNames m
 	return labels
 }
 
-func setScriptAttrs(r *rule.Rule, manifest *cargoManifest, owned hubCrates) {
+func setScriptAttrs(r *rule.Rule, manifest *cargoManifest, owned hubCrates, unused, exact bool) {
 	if hasExternal(manifest.buildDeps) {
 		call := cargoBuildCall()
 		call.name = "all_crate_deps"
 		call.cratesOnly = hasPathDep(manifest.buildDeps)
-		r.SetAttr("deps", crateDepsCall{call: call, external: true, owned: owned})
+		r.SetAttr("deps", crateDepsCall{call: call, external: true, unused: unused, exact: exact, owned: owned})
 	}
 	setAliasesForRenamedOrPathDeps(r, manifest, cargoBuildCall())
 }

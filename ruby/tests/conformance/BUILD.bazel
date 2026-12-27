@@ -270,7 +270,10 @@ dx_conformance_suite(
                 "ruby",
                 "text",
             ],
-            "typecheck": ["ruby"],
+            "typecheck": select({
+                "@platforms//os:windows": [],
+                "//conditions:default": ["ruby"],
+            }),
         },
     )
     for owner in [

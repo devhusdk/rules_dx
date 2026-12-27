@@ -1,0 +1,14 @@
+"""Class files of a Java 17 runtime, for compiling at language level 17."""
+
+load("@rules_java//java/toolchains:java_runtime.bzl", "java_runtime")
+
+java_runtime(
+    name = "runtime",
+    srcs = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+    version = 17,
+    visibility = ["//visibility:public"],
+)

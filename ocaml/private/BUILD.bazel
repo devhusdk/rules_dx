@@ -26,6 +26,7 @@ starlark_library(
         "dune.BUILD.bazel",
         "dune.bzl",
         "kwargs.bzl",
+        "ocaml_src.BUILD.bazel",
         "opam_repository.BUILD.bazel",
         "providers.bzl",
     ],

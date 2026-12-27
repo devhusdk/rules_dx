@@ -28,7 +28,6 @@ check_path() {
       core/pins_data.bzl | core/quality_pins_data.bzl | core/pins/*.bzl | \
       gazelle/erlang/otp/modules.txt | \
       gazelle/haskell/boot_modules.txt | \
-      gazelle/ocaml/stdlib_modules.txt | \
       patches/*.patch) return ;;
     *) ;;
     esac

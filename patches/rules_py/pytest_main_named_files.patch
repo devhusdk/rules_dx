@@ -1,0 +1,50 @@
+Upstream: held (aspect-build/rules_py)
+Why: the test files are passed by name, so pytest ignores collect_ignore for them and fails a module that skips itself.
+
+diff --git a/py/private/pytest_main.py b/py/private/pytest_main.py
+index b4b2f2b..c4897b2 100644
+--- a/py/private/pytest_main.py
++++ b/py/private/pytest_main.py
+@@ -107,6 +107,23 @@ def _needs_cacheprovider(caller_args: list[str]) -> bool:
+     return False
+ 
+ 
++class NamedFiles:
++    def __init__(self) -> None:
++        self.skipped = False
++
++    @pytest.hookimpl(tryfirst=True)
++    def pytest_make_collect_report(self, collector):
++        if not isinstance(collector, pytest.Module):
++            return None
++        if not collector.ihook.pytest_ignore_collect(collection_path=collector.path, config=collector.config):
++            return None
++        reason = "Skipped: the pytest settings ignore this file"
++        return pytest.CollectReport(collector.nodeid, "skipped", (str(collector.path), 1, reason), [])
++
++    def pytest_collectreport(self, report) -> None:
++        self.skipped = self.skipped or report.skipped
++
++
+ def main() -> int:
+     # Resolve the explicit test files from the .pytest_paths file written by the
+     # pytest_paths rule before any chdir: the file and the paths it lists are
+@@ -143,7 +160,8 @@ def main() -> int:
+ 
+     os.environ["ENV"] = "testing"
+ 
+-    plugins: list[ShardPlugin] = []
++    named_files = NamedFiles()
++    plugins: list[object] = [named_files]
+     args: list[str] = []
+ 
+     # Apply each default only when the caller has not passed a flag that
+@@ -205,6 +223,8 @@ def main() -> int:
+     args.extend(test_paths)
+ 
+     exit_code = pytest.main(args, plugins=plugins)
++    if exit_code == pytest.ExitCode.NO_TESTS_COLLECTED and named_files.skipped:
++        exit_code = pytest.ExitCode.OK
+ 
+     if exit_code != 0:
+         print("Pytest exit code: " + str(exit_code), file=sys.stderr)

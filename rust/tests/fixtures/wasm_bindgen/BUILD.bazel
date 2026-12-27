@@ -251,7 +251,7 @@ failure_tests(
         "wasm_hello_bare_declarations_test": (":wasm_hello_bare_js", "produces no TypeScript declarations"),
         "wasm_hello_partial_toolchain_test": (":wasm_hello_partial_toolchain", "Not all webdriver attributes provided"),
         "wasm_hello_raw_browser_rejected_test": (":wasm_hello_raw_browser_crate", "to be a rust_wasm_bindgen_binary"),
-        "wasm_hello_raw_shape_test": (":wasm_hello_raw_js", "requires bindgen to provide RustWasmBindgenInfo"),
+        "wasm_hello_raw_shape_test": (":wasm_hello_raw_js", "requires bindgen to be a rust_wasm_bindgen_binary"),
         "wasm_missing_snippets_test": (":wasm_missing_snippets_js", "produces no snippets directory"),
         "wasm_missing_wasm_test": (":wasm_missing_wasm_js", "produces no Wasm output"),
     },

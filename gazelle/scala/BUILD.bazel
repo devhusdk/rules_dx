@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//core/modules:versions.bzl", "SCALA_VERSION")
@@ -17,8 +18,8 @@ go_library(
         "stdlib.go",
     ],
     embedsrcs = [
-        "stdlib_members.txt",
-        "stdlib_packages.txt",
+        ":stdlib_members",
+        ":stdlib_packages",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/scala",
     visibility = [
@@ -43,6 +44,45 @@ exports_files(
     visibility = ["//gazelle/scala/tests:__pkg__"],
 )
 
+SCALA3_LIBRARY_JAR = "@dx_scala3_test//:org/scala-lang/scala3-library_3/3.3.9/scala3-library_3-3.3.9.jar"
+
+SCALA_LIBRARY_JAR = "@dx_scala3_test//:org/scala-lang/scala-library/%s/scala-library-%s.jar" % (
+    SCALA_VERSION,
+    SCALA_VERSION,
+)
+
+run_binary(
+    name = "stdlib_packages",
+    srcs = [
+        SCALA3_LIBRARY_JAR,
+        SCALA_LIBRARY_JAR,
+    ],
+    outs = ["stdlib_packages.txt"],
+    args = [
+        "packages",
+        "$(execpath stdlib_packages.txt)",
+        "$(execpath %s)" % SCALA3_LIBRARY_JAR,
+        "$(execpath %s)" % SCALA_LIBRARY_JAR,
+    ],
+    tool = "//gazelle/stdlibgen",
+)
+
+run_binary(
+    name = "stdlib_members",
+    srcs = [
+        SCALA3_LIBRARY_JAR,
+        SCALA_LIBRARY_JAR,
+    ],
+    outs = ["stdlib_members.txt"],
+    args = [
+        "members",
+        "$(execpath stdlib_members.txt)",
+        "$(execpath %s)" % SCALA3_LIBRARY_JAR,
+        "$(execpath %s)" % SCALA_LIBRARY_JAR,
+    ],
+    tool = "//gazelle/stdlibgen",
+)
+
 language_generation_test(
     name = "generation_test",
     testdata_visibility = ["//gazelle/scala/tests:__pkg__"],
@@ -56,18 +96,9 @@ go_test(
         "parser_test.go",
         "stdlib_test.go",
     ],
-    data = [
-        "@dx_scala3_test//:org_scala_lang_scala3_library_3",
-        "@dx_scala3_test//:org_scala_lang_scala_library",
-    ],
     embed = [":scala"],
-    env = {
-        "SCALA3_LIBRARY_JAR": "$(rlocationpath @dx_scala3_test//:org_scala_lang_scala3_library_3)",
-        "SCALA_LIBRARY_JAR": "$(rlocationpath @dx_scala3_test//:org_scala_lang_scala_library)",
-    },
     deps = [
         "//gazelle/common/fixture",
-        "//gazelle/java/stdlibcheck",
         "@gazelle//v2/rule",
     ],
 )

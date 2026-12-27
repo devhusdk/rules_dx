@@ -300,6 +300,9 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			return o.LeavesOut() || o.Ours() && o.Kind == f.kind && o.Name != f.target && o.Attr == "srcs"
 		})
 		var srcs, subcharts []string
+		if f.collect != nil && listed[helmManifest] && common.ExistingRule(args.File, f.kind, f.target) == nil {
+			continue
+		}
 		if f.collect != nil {
 			srcs, subcharts = f.collect(args, rep)
 		} else {

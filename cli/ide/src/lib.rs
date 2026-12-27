@@ -11,6 +11,7 @@ mod rust_analyzer;
 mod typescript;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::iter;
 use dx_atomic_fs::EntryKind;
 use dx_atomic_fs::path_io::{if_exists, read_reason};
 use dx_error::{DxError, Location};
@@ -265,15 +266,19 @@ fn refresh_with(
 
 fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> Result<String, DxError> {
     let mut bytes = Vec::new();
-    let python_lock = python::lock_name();
     let python_active = active
         .iter()
         .any(|plugin| plugin.name == python::PLUGIN.name);
-    let mut files = vec!["MODULE.bazel", "MODULE.bazel.lock"];
-    if python_active && !python_lock.is_empty() {
-        files.push(python_lock);
+    let mut files = BTreeSet::from(["MODULE.bazel".to_owned(), "MODULE.bazel.lock".to_owned()]);
+    if python_active {
+        let folders = python::folder_hubs(workspace).unwrap_or_default();
+        files.extend(
+            iter::once(python::root_hub())
+                .chain(folders)
+                .map(|hub| hub.lock),
+        );
     }
-    for file in files {
+    for file in &files {
         bytes.extend_from_slice(file.as_bytes());
         bytes.push(0);
         let path = workspace.join(file);
@@ -419,6 +424,7 @@ mod tests {
         groups: Groups,
         lib: PathBuf,
         more: Vec<PathBuf>,
+        queries: RefCell<Vec<String>>,
     }
 
     impl Runner for Fake {
@@ -446,7 +452,8 @@ mod tests {
             Ok(self.lib.clone())
         }
 
-        fn query(&self, _expr: &str) -> Result<Vec<String>, DxError> {
+        fn query(&self, expr: &str) -> Result<Vec<String>, DxError> {
+            self.queries.borrow_mut().push(expr.to_owned());
             Ok(self.groups.keys().map(|&label| label.to_owned()).collect())
         }
     }
@@ -514,6 +521,7 @@ mod tests {
             groups: Groups::new(),
             lib,
             more: Vec::new(),
+            queries: RefCell::default(),
         }
     }
 
@@ -571,6 +579,7 @@ mod tests {
             groups,
             lib: root.join("store/python3"),
             more: Vec::new(),
+            queries: RefCell::default(),
         }
     }
 
@@ -870,6 +879,7 @@ mod tests {
             groups: Groups::new(),
             lib: interpreter,
             more: Vec::new(),
+            queries: RefCell::default(),
         };
         assert!(refresh(root, &["python"], &runner).expect("first").ran);
         assert_eq!(
@@ -902,11 +912,72 @@ mod tests {
             groups: Groups::from([("//:group", Ok(vec![install]))]),
             lib: interpreter,
             more: Vec::new(),
+            queries: RefCell::default(),
         };
         let report = refresh(root, &["python"], &runner).expect("refresh");
         assert_eq!(report.failed, []);
         let linked = root.join(".cache/dx/ide/python/site-packages");
         assert!(linked.join("requests/__init__.py").exists());
+        scratch.close().expect("cleanup");
+    }
+
+    fn uv_projects(dirs: &[&str]) -> String {
+        dirs.iter()
+            .map(|dir| {
+                format!(
+                    "uv = use_extension(\"@rules_dx//python:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi_{dir}\", lock = \"//{dir}:uv.lock\", pyproject = \"//{dir}:pyproject.toml\")\nuse_repo(uv, \"pypi_{dir}\")\n"
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat()
+    }
+
+    #[test]
+    fn python_links_the_packages_of_folders_with_their_own_lock() {
+        const LOCKED: &str = "version = 1\n[[package]]\nname = \"idna\"\nversion = \"3\"\nsource = { registry = \"x\" }\n";
+        let scratch = dx_test_scratch::tempdir("dx-ide-py-folders-");
+        let root = scratch.path();
+        let shared = install(root, "shared", &[("requests/__init__.py", "root")]);
+        let folder = install(
+            root,
+            "folder",
+            &[("requests/__init__.py", "one"), ("idna/__init__.py", "")],
+        );
+        let runner = python_tree(
+            root,
+            Groups::from([
+                ("@pypi_one//:all", Ok(vec![folder])),
+                ("@pypi//:all", Ok(vec![shared])),
+            ]),
+        );
+        dx_test_scratch::write_file(root, "MODULE.bazel", &uv_projects(&["one", "empty"]));
+        dx_test_scratch::write_file(root, "one/uv.lock", LOCKED);
+        dx_test_scratch::write_file(root, "empty/uv.lock", "version = 1\n");
+
+        assert_eq!(
+            refresh(root, &["python"], &runner).expect("first").failed,
+            []
+        );
+        assert_eq!(
+            runner.queries.take(),
+            ["labels(srcs, @pypi//:install_dirs + @pypi_one//:install_dirs)"]
+        );
+        let linked = root.join(".cache/dx/ide/python/site-packages");
+        assert!(linked.join("idna/__init__.py").exists());
+        assert_eq!(
+            std::fs::read_to_string(linked.join("requests/__init__.py")).expect("requests"),
+            "root"
+        );
+
+        assert!(!refresh(root, &["python"], &runner).expect("same").ran);
+        dx_test_scratch::write_file(root, "empty/uv.lock", LOCKED);
+        assert!(refresh(root, &["python"], &runner).expect("changed").ran);
+        assert_eq!(
+            runner.queries.take(),
+            [
+                "labels(srcs, @pypi//:install_dirs + @pypi_empty//:install_dirs + @pypi_one//:install_dirs)"
+            ]
+        );
         scratch.close().expect("cleanup");
     }
 
@@ -1177,6 +1248,7 @@ mod tests {
             groups: Groups::from([("//:group", Ok(vec![root.join("store/requests.install")]))]),
             lib: interpreter,
             more: Vec::new(),
+            queries: RefCell::default(),
         };
         let report = refresh(root, &["python"], &runner).expect("refresh");
         assert_eq!(report.failed, []);
@@ -1199,6 +1271,7 @@ mod tests {
             groups: Groups::new(),
             lib: interpreter,
             more: Vec::new(),
+            queries: RefCell::default(),
         };
         assert!(refresh(root, &["python"], &runner).expect("first").ran);
         assert!(!refresh(root, &["python"], &runner).expect("second").ran);

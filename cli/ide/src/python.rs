@@ -1,11 +1,13 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::{DxError, Location};
 use dx_lockfiles::uv;
+use dx_module_bazel::{ExtensionImports, label_path, workspace_module_files};
 use std::path::{Path, PathBuf};
 
 use crate::link::link_exact;
 use crate::{Ctx, Needs, Plugin, link};
+use core::iter;
 use std::ffi::OsString;
 use std::{fs, io};
 
@@ -14,6 +16,12 @@ const INSTALL_DIRS: &str = "install_dirs";
 const GROUPS: &str = "groups.json";
 
 type Groups = BTreeMap<String, Vec<PathBuf>>;
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct Hub {
+    pub(crate) lock: String,
+    pub(crate) name: String,
+}
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "python",
@@ -31,6 +39,43 @@ pub(crate) fn lock_name() -> &'static str {
     dx_families::hub("uv")
         .and_then(|hub| hub.lock.as_deref())
         .unwrap_or_default()
+}
+
+pub(crate) fn root_hub() -> Hub {
+    Hub {
+        lock: lock_name().to_owned(),
+        name: hub_name().to_owned(),
+    }
+}
+
+pub(crate) fn folder_hubs(workspace: &Path) -> Result<BTreeSet<Hub>, DxError> {
+    let files = workspace_module_files(workspace)?;
+    let imports = ExtensionImports::of(&files);
+    let prefix = format!("{}_", hub_name());
+    let mut hubs = BTreeSet::new();
+    for file in &files {
+        let projects = file
+            .uv_projects()
+            .map_err(|error| DxError::failure(error.to_string()))?;
+        for project in projects {
+            let Ok(lock) = label_path(project.lock) else {
+                continue;
+            };
+            hubs.extend(
+                imports
+                    .of_tag(file, project.line)
+                    .iter()
+                    .filter(|import| {
+                        import.repo == project.hub_name && import.alias.starts_with(&prefix)
+                    })
+                    .map(|import| Hub {
+                        lock: lock.clone(),
+                        name: import.alias.clone(),
+                    }),
+            );
+        }
+    }
+    Ok(hubs)
 }
 
 fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
@@ -53,8 +98,15 @@ fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
     let mut linked = read_groups(&record);
     let mut groups = Groups::new();
     let mut failed = Vec::new();
-    if locks_packages(&ctx.workspace.join(lock_name()))? {
-        let expression = format!("labels(srcs, @{}//:{INSTALL_DIRS})", hub_name());
+    let mut targets = BTreeSet::new();
+    for hub in iter::once(root_hub()).chain(folder_hubs(ctx.workspace)?) {
+        if locks_packages(ctx.workspace, &hub.lock)? {
+            let _new = targets.insert(format!("@{}//:{INSTALL_DIRS}", hub.name));
+        }
+    }
+    if !targets.is_empty() {
+        let targets: Vec<_> = targets.into_iter().collect();
+        let expression = format!("labels(srcs, {})", targets.join(" + "));
         let labels = ctx.runner.query(&expression).map_err(|error| {
             DxError::infra(format!("listing the Python dependency groups: {error}"))
         })?;
@@ -114,13 +166,14 @@ fn clear_dir(dir: &Path) -> io::Result<()> {
     if_exists(fs::remove_dir_all(dir)).map(drop)
 }
 
-fn locks_packages(lock: &Path) -> Result<bool, DxError> {
-    let text = if_exists(fs::read_to_string(lock))
+fn locks_packages(workspace: &Path, name: &str) -> Result<bool, DxError> {
+    let lock = workspace.join(name);
+    let text = if_exists(fs::read_to_string(&lock))
         .map_err(|error| DxError::from_io(format!("reading {}: {error}", lock.display()), &error))?
         .unwrap_or_default();
     let failed = |detail: String, line| {
         DxError::failure(format!("{}: {detail}", lock.display()))
-            .with_location(Some(Location::new(lock_name()).with_line(line)))
+            .with_location(Some(Location::new(name).with_line(line)))
     };
     if text.is_empty() {
         return Ok(false);
@@ -197,13 +250,13 @@ mod tests {
         let lock = scratch.path().join(lock_name());
         let projects = "version = 1\n\n[[package]]\nname = \"app\"\nversion = \"0.1\"\nsource = { editable = \".\" }\n\n[[package]]\nname = \"lib\"\nversion = \"0.1\"\nsource = { virtual = \"libs/lib\" }\n";
         fs::write(&lock, projects).expect("lock");
-        assert!(!locks_packages(&lock).expect("projects"));
+        assert!(!locks_packages(scratch.path(), lock_name()).expect("projects"));
         fs::write(
             &lock,
             format!("{projects}\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = {{ registry = \"https://mirror.example/pypi-virtual/simple\" }}\n"),
         )
         .expect("lock");
-        assert!(locks_packages(&lock).expect("requests"));
+        assert!(locks_packages(scratch.path(), lock_name()).expect("requests"));
         scratch.close().expect("cleanup");
     }
 
@@ -211,12 +264,15 @@ mod tests {
     fn a_lock_it_cannot_read_is_an_error_and_an_absent_one_is_not() {
         let scratch = dx_test_scratch::tempdir("dx-ide-lock-");
         let lock = scratch.path().join(lock_name());
-        assert!(!locks_packages(&lock).expect("absent"));
+        assert!(!locks_packages(scratch.path(), lock_name()).expect("absent"));
         fs::write(&lock, b"[[package]]\nname = \"\xff\"\n").expect("lock");
-        let message = locks_packages(&lock).unwrap_err().message().to_owned();
+        let message = locks_packages(scratch.path(), lock_name())
+            .unwrap_err()
+            .message()
+            .to_owned();
         assert!(message.contains(lock_name()), "{message}");
         fs::write(&lock, "version = 1\n[[package]]\nname = \"a\"\n").expect("lock");
-        let broken = locks_packages(&lock).unwrap_err();
+        let broken = locks_packages(scratch.path(), lock_name()).unwrap_err();
         assert!(broken.message().contains(lock_name()), "{broken:?}");
         assert_eq!(
             broken.location().map(|place| (place.file(), place.line())),

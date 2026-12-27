@@ -54,7 +54,9 @@ pub(crate) fn tokens(syntax: &Syntax, text: &str) -> Vec<Token> {
     let mut lexer = Lexer {
         syntax,
         text,
-        at: 0,
+        at: text
+            .len()
+            .saturating_sub(text.trim_start_matches('\u{feff}').len()),
         line: 1,
         after: None,
     };

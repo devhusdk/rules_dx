@@ -6,7 +6,7 @@ use super::lock_files::{
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
 use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK, STACK_LOCK};
-use crate::lock_hubs::{lock_of, manifest_of};
+use crate::lock_hubs::{hub_name, lock_of, manifest_of};
 use crate::source_tree::SourceTree;
 use alloc::rc::Rc;
 use core::slice;
@@ -346,6 +346,10 @@ fn cargo_maven_sets(
     Ok(())
 }
 
+fn named_after(hub: &str, dir: &str) -> bool {
+    dx_families::hub("uv").is_some_and(|uv| hub_name(&uv.hub, dir, &|_| false) == hub)
+}
+
 fn npm_uv_go_ruby_sets(
     module: &Module,
     sets: &mut Vec<DependencySet>,
@@ -371,6 +375,7 @@ fn npm_uv_go_ruby_sets(
         let dir = manifest_dir(slice::from_ref(&manifest));
         let name = match dir.rsplit('/').next() {
             Some(".") | None => project.hub_name.to_owned(),
+            Some(_) if named_after(project.hub_name, &dir) => project.hub_name.to_owned(),
             Some(base) => format!("{}-{base}", project.hub_name),
         };
         let set = module.hub_set(

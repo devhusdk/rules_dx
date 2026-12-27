@@ -155,6 +155,28 @@ func TestUnusedDirectivesAreNamed(t *testing.T) {
 			},
 		},
 		{
+			name: "a line affects the dx targets of its language in its package and below",
+			files: files{
+				"BUILD.bazel":       "# gazelle:resolve python gone //x:gone\n# gazelle:resolve go gone //x:gone\n",
+				"app/BUILD.bazel":   "# gazelle:exclude gone\n\npython_library(\n    name = \"lib\",\n    srcs = [\"a.py\"],\n)\n",
+				"app/a.py":          "",
+				"other/BUILD.bazel": "# gazelle:resolve python gone //x:gone\n",
+			},
+			want: []unused{
+				{Path: "BUILD.bazel", Line: 1, Directive: "# gazelle:resolve python gone //x:gone", AffectsTargets: true},
+				{Path: "BUILD.bazel", Line: 2, Directive: "# gazelle:resolve go gone //x:gone"},
+				{Path: "app/BUILD.bazel", Line: 1, Directive: "# gazelle:exclude gone", DependsOnPath: "app/gone"},
+				{Path: "other/BUILD.bazel", Line: 1, Directive: "# gazelle:resolve python gone //x:gone"},
+			},
+		},
+		{
+			name: "a line does not affect the targets of another project's rules",
+			files: files{
+				"app/BUILD.bazel": "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\n# gazelle:resolve go gone //x:gone\n\ngo_library(\n    name = \"lib\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/lib\",\n)\n",
+			},
+			want: []unused{{Path: "app/BUILD.bazel", Line: 3, Directive: "# gazelle:resolve go gone //x:gone"}},
+		},
+		{
 			name: "lines of a language dx lacks are not judged",
 			files: files{
 				"BUILD.bazel": "# gazelle:resolve cobol gone //x:gone\n# gazelle:resolve_regexp cobol python gone //x:gone\n",
@@ -277,7 +299,7 @@ func TestUnusedDirectivesAreNamed(t *testing.T) {
 				"alone/BUILD.bazel": "# gazelle:resolve rust old @tools//other\n\nrust_library(\n    name = \"alone\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    deps = [\"@tools//other\"],\n)\n",
 				"alone/src/lib.rs":  "use other::f;\n",
 			},
-			want: []unused{{Path: "alone/BUILD.bazel", Line: 1, Directive: "# gazelle:resolve rust old @tools//other"}},
+			want: []unused{{Path: "alone/BUILD.bazel", Line: 1, Directive: "# gazelle:resolve rust old @tools//other", AffectsTargets: true}},
 		},
 		{
 			name: "Fortran uses the lines for a required and a guarded module",

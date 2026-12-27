@@ -284,11 +284,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, wrapRefs(e.imports))
 	}
-	noticeUnreached(left, kinds, entries, yielded, slices.DeleteFunc(slices.Concat(bin, test), func(file string) bool { return adopt.placed[file] }))
+	noticeUnreached(left, kinds, entries, yielded, adopt.refused, slices.DeleteFunc(slices.Concat(bin, test), func(file string) bool { return adopt.placed[file] || handNamed[file] }))
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
 }
 
-func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo, entries []*entry, yielded map[*entry]bool, files []string) {
+func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo, entries []*entry, yielded map[*entry]bool, refused map[string]string, files []string) {
 	placed := make(map[string]bool)
 	stranded := make(map[string]string)
 	for _, e := range entries {
@@ -318,7 +318,9 @@ func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			continue
 		}
 		cause := "no program, test or library of this package imports it; import it or delete it"
-		if program := stranded[file]; program != "" {
+		if target := refused[file]; target != "" {
+			cause = target + " needs it, and dx leaves the srcs of that target as written; add it there"
+		} else if program := stranded[file]; program != "" {
 			cause = fmt.Sprintf("only %s imports it, and that gets no target", program)
 		}
 		common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: "+cause)

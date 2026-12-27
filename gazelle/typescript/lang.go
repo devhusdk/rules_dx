@@ -101,7 +101,7 @@ func newLang() *typescriptLang {
 		Find:                common.JSFind(languageName),
 		ConfigureExt:        common.ConfigureTSPathsExt,
 		MissingExternalHint: common.NpmMissingHint,
-		UnresolvedHint:      "add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index)",
+		UnresolvedHint:      "add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index, and also search JavaScript targets)",
 		External:            "npm",
 		Generate:            generateRules,
 	})}

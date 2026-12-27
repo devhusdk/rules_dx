@@ -6,7 +6,6 @@ load("//python:defs.bzl", "python_library", "python_test")
 load(":placeholder_tests.bzl", "placeholder_tests")
 load(":sdist_action_tests.bzl", "sdist_action_tests")
 
-# gazelle:resolve python _geohash :geohash_stubs
 # gazelle:resolve python geohash @dx_pypi_sdist//python_geohash
 # gazelle:resolve python pytest @dx_pypi_sdist//pytest
 
@@ -16,6 +15,7 @@ python_library(
     name = "geohash_stubs",
     testonly = True,
     srcs = ["_geohash.pyi"],
+    imports = ["."],
 )
 
 python_test(
@@ -64,6 +64,7 @@ python_test(
     name = "missing_build_dep_test",
     srcs = ["missing_build_dep_test.py"],
     data = [":nodeps_build_tool"],
+    dep_group = "sdist-native",
     env = {"BUILD_TOOL": "$(rootpath :nodeps_build_tool)"},
     main = "missing_build_dep_test.py",
     runner = "plain",
@@ -74,6 +75,7 @@ python_test(
     name = "build_helper_placeholder_test",
     srcs = ["build_helper_placeholder_test.py"],
     data = ["@rules_py//uv/private/pep517_whl/tools:build_helper.py"],
+    dep_group = "sdist-native",
     env = {"BUILD_HELPER": "$(rootpath @rules_py//uv/private/pep517_whl/tools:build_helper.py)"},
     main = "build_helper_placeholder_test.py",
     runner = "plain",

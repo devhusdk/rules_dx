@@ -1,0 +1,34 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "main",
+    srcs = ["main.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//idna"],
+)
+
+python_binary(
+    name = "main_bin",
+    dep_group = "root",
+    imports = ["."],
+    main = "main.py",
+    deps = [":main"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
+    visibility = ["//visibility:public"],
+)

@@ -5,15 +5,17 @@ This page fixes how `dx init` moves the packages of an existing project into the
 ## Terms
 
 - An old format is a file that lists packages and is not the manifest of its ecosystem, such as `pom.xml`, `requirements.txt` or `yarn.lock`.
+- A code manifest is a file with the name of the manifest that dx's strict reader refuses, such as a `Gemfile` with a loop. It counts as an old format.
 - An adapter is the program that turns the old formats of one ecosystem into its manifest.
 
 ## Flow
 
-- `dx init` finds the old formats of every registered adapter. It skips an ecosystem whose manifest exists at the root.
+- `dx init` finds the old formats of every registered adapter. It skips an ecosystem whose manifest exists at the root, unless that file is a code manifest.
 - Without `--apply` it names each file it would import and the manifest it would write. It starts no adapter.
 - With `--apply` it writes its own files, runs the adapters, writes the manifests, and then runs `dx generate --apply`, which makes the locks.
 - An adapter reads all projects of the repository in one run, so they share one manifest.
 - The import happens once. Afterwards no dx command reads, compares or mentions the old file, and dx never changes or deletes it.
+- The one exception is a code manifest: `--apply` renames it to `<file>.old`, because the new manifest takes its name. When that name is taken, the import fails before the tool starts.
 - A failed adapter writes no manifest. Other ecosystems still import, and `dx init` exits non-zero with the reason of the tool.
 
 ## Registry
@@ -50,6 +52,12 @@ This page fixes how `dx init` moves the packages of an existing project into the
 ## Build scripts
 
 - A project with a Makefile, CMake or its own scripts is not converted. `dx init` leaves those files and names the guide for them.
+
+## Code manifests
+
+- The ecosystems whose manifest is a script are the ones in `cli/code_manifests`. dx asks the format there whether a file is plain.
+- Their adapters use `dx_import::code`: it runs one process for each project in the folder of that project, merges the results, and checks the new text with the strict reader.
+- A setting of the project other than its packages is in `unmoved`.
 
 ## Tests
 

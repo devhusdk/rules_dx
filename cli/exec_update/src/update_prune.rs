@@ -25,7 +25,7 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Pruned, DxErr
         let mut text = before.clone();
         let mut refused = Vec::new();
         for item in items {
-            match removal(&path, &text, item) {
+            match removal(&path, &text, &item.name, &item.source) {
                 Removal::Absent => {}
                 Removal::Refused => refused.push(item),
                 Removal::Removed(left) => {
@@ -51,16 +51,14 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Pruned, DxErr
     Ok(pruned)
 }
 
-fn removal(path: &Path, text: &str, item: &Unused) -> Removal {
-    match item.source {
-        Source::Manifest(language) => remove_entry(text, &item.name, language, &|changed| {
+pub(super) fn removal(path: &Path, text: &str, name: &str, source: &Source) -> Removal {
+    match *source {
+        Source::Manifest(language) => remove_entry(text, name, language, &|changed| {
             declared(path, changed, language)
         }),
-        Source::Maven(ref repository) => {
-            remove_entry(text, &item.name, Language::Java, &|changed| {
-                maven_artifacts(changed, repository)
-            })
-        }
+        Source::Maven(ref repository) => remove_entry(text, name, Language::Java, &|changed| {
+            maven_artifacts(changed, repository)
+        }),
     }
 }
 

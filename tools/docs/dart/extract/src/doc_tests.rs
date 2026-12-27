@@ -75,7 +75,7 @@ fn two_sources_staging_as_one_path_fail() {
     assert!(matches!(error, DartDocError::StageClash { .. }));
     assert_eq!(
         error.to_string(),
-        "dart_doc_shard //a:docs: a/lib/x.dart and bazel-out/bin/a/lib/x.dart both stage as p/lib/x.dart"
+        "dart_docs //a:docs: a/lib/x.dart and bazel-out/bin/a/lib/x.dart both stage as p/lib/x.dart"
     );
 }
 

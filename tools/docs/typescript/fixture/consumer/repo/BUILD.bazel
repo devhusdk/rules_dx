@@ -1,11 +1,11 @@
-load("@rules_dx//typescript:defs.bzl", "typescript_doc_shard")
+load("@rules_dx//typescript:defs.bzl", "typescript_docs")
 
 package(
     default_testonly = True,
     default_visibility = ["//visibility:public"],
 )
 
-typescript_doc_shard(
+typescript_docs(
     name = "root_docs",
     srcs = ["src/index.ts"],
     entry_points = ["src/index.ts"],

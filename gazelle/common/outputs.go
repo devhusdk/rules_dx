@@ -67,6 +67,20 @@ func declaredOutputs(r *rule.Rule) []string {
 	return outs
 }
 
+func writtenSources(file *rule.File, r *rule.Rule, attr string) []string {
+	var written []string
+	for _, src := range LocalSources(file, r, attr) {
+		for _, other := range file.Rules {
+			if outs := declaredOutputs(other); other.Name() == src {
+				written = append(written, outs...)
+			} else if slices.Contains(outs, src) {
+				written = append(written, src)
+			}
+		}
+	}
+	return written
+}
+
 func undeclaredOutputs(args language.GenerateArgs, kinds map[string]rule.KindInfo) *macroOutputs {
 	m := &macroOutputs{starlarkReader: starlarkReader{args, kinds}}
 	if args.File == nil {

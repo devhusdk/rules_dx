@@ -62,7 +62,7 @@ pub enum ArgsError {
     )]
     InvalidScope { scope: String },
     #[error(
-        "missing command: want security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock|explain"
+        "missing command: want add|remove|security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock|explain"
     )]
     MissingCommand,
     #[error("missing value for {option:?}")]

@@ -64,7 +64,7 @@ real_source_target(
         "BUILD.bazel",
         "aspect.bzl",
         "defs.bzl",
-        "site.bzl",
+        "library.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

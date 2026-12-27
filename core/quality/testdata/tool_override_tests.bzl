@@ -796,15 +796,15 @@ def qmllint_flag_tests(name, subject):
     ]
 
 def qmlformat_flag_tests(name, subject):
-    """Instantiates the missing qmlformat flag proof."""
+    """Instantiates the proof that a qmlformat flag set to a tool with no file fails."""
     failure_test(
-        name = name + "_unset_test",
+        name = name + "_empty_test",
         size = "small",
-        target = _subject(name + "_unset_test_subject", subject, "shared"),
-        expected_failure_substring = "set --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_fallback",
+        target = _subject(name + "_empty_test_subject", subject, "ruff_empty"),
+        expected_failure_substring = "set --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_default",
     )
     return [
-        ":" + name + "_unset_test",
+        ":" + name + "_empty_test",
     ]
 
 _ToolFlagProbeInfo = provider("The ruff binary basename the tool flag gave a probe, here and in its exec dep.", fields = ["seen", "exec_seen"])

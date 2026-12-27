@@ -21,7 +21,7 @@ def protobuf_shard_action(ctx, proto_info, protoc, windows, package, stem, extra
     root = proto_info.proto_source_root
     sources = proto_info.direct_sources
     if not sources:
-        fail("api_spec_protobuf_doc_shard " + str(ctx.label) + ": proto_library lists no .proto srcs")
+        fail("protobuf_docs " + str(ctx.label) + ": proto_library lists no .proto srcs")
 
     descriptor_sets = proto_info.transitive_descriptor_sets
     descriptor = ctx.actions.declare_file(stem + ".descriptor.pb")
@@ -50,14 +50,14 @@ def protobuf_shard_action(ctx, proto_info, protoc, windows, package, stem, extra
     shard = extract_shard_action(ctx, extract_tool, stem, "protobuf_extract", "Protobuf", flags, [descriptor])
     return struct(shard = shard, descriptor = descriptor)
 
-def _protobuf_doc_shard_impl(ctx):
+def _protobuf_docs_impl(ctx):
     toolchain = ctx.toolchains[PROTO_TOOLCHAIN]
     if toolchain == None:
-        fail("api_spec_protobuf_doc_shard " + str(ctx.label) + ": no protobuf toolchain is registered for this platform")
-    package = ctx.attr.package or ctx.attr.lib.label.name
+        fail("protobuf_docs " + str(ctx.label) + ": no protobuf toolchain is registered for this platform")
+    package = ctx.attr.package or ctx.attr.library.label.name
     action = protobuf_shard_action(
         ctx,
-        ctx.attr.lib[ProtoInfo],
+        ctx.attr.library[ProtoInfo],
         toolchain.proto.proto_compiler,
         ctx.attr._exec_os[ExecOsInfo].windows,
         package,
@@ -70,16 +70,16 @@ def _protobuf_doc_shard_impl(ctx):
         DocsShardInfo(language = "protobuf", package = package, shard = action.shard),
     ]
 
-api_spec_protobuf_doc_shard = rule(
+protobuf_docs = rule(
     doc = "Converts one proto_library's messages, enums and services into a DocIr shard with protoc.",
-    implementation = _protobuf_doc_shard_impl,
+    implementation = _protobuf_docs_impl,
     attrs = {
-        "lib": attr.label(
+        "library": attr.label(
             mandatory = True,
             providers = [ProtoInfo],
             doc = "The documented proto_library; its own .proto srcs are documented.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of library."),
         "_exec_os": attr.label(
             default = Label("//cli/exec_os"),
             cfg = "exec",

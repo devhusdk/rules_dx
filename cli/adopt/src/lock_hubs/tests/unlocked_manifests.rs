@@ -1,9 +1,10 @@
-use super::{MODULE, expand, lock_stanza, plan, unlocked};
+use super::{MODULE, expand, lock_stanza, paths, plan, unlocked};
 use crate::AdoptError;
 #[cfg(unix)]
 use crate::lock_hubs::lock_of;
 use crate::lock_hubs::{MODULE_FILE, manifest_of, state_of, unlocked_manifests};
-use dx_test_scratch::tempdir;
+use crate::source_tree::SourceTree;
+use dx_test_scratch::{tempdir, write};
 use std::fs;
 
 #[test]
@@ -287,8 +288,8 @@ fn a_manifest_it_cannot_read_or_parse_is_an_error_only_while_it_decides() {
         if let Some(rel) = lock {
             fs::write(dir.path().join(rel), "").expect("lock");
         }
-        match (unlocked_manifests(dir.path()), want) {
-            (Ok(found), Some(wanted)) => assert_eq!(found, wanted, "{shown}"),
+        match (unlocked_manifests(&SourceTree::changing(dir.path())), want) {
+            (Ok(found), Some(wanted)) => assert_eq!(paths(&found), wanted, "{shown}"),
             (Err(AdoptError::ParseFile { path, .. }), None) => {
                 assert_eq!(path, manifest, "{shown}");
             }
@@ -306,12 +307,105 @@ fn a_manifest_link_it_cannot_follow_still_needs_a_lock() {
         let looped = dir.path().join(manifest);
         std::os::unix::fs::symlink(&looped, &looped).expect("symlink loop");
         assert_eq!(
-            unlocked_manifests(dir.path()).expect("unlocked"),
+            paths(&unlocked_manifests(&SourceTree::changing(dir.path())).expect("unlocked")),
             [manifest]
         );
         let lock = dir.path().join(lock_of(ecosystem).expect("hub"));
         std::os::unix::fs::symlink(&lock, &lock).expect("symlink loop");
-        let found = unlocked_manifests(dir.path()).expect("unlocked");
+        let found =
+            paths(&unlocked_manifests(&SourceTree::changing(dir.path())).expect("unlocked"));
         assert!(found.is_empty(), "{ecosystem}: {found:?}");
     }
+}
+
+const PROJECT: &str = "[project]\nname = \"app\"\n";
+const PNPM: &str =
+    "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+
+#[test]
+fn a_manifest_in_a_folder_is_unlocked_by_the_rules_of_the_root() {
+    let poetry = format!("{PROJECT}[tool.poetry]\n");
+    assert_eq!(
+        unlocked(&[
+            (MODULE_FILE, MODULE),
+            (expand("one/<uv:manifest>"), PROJECT),
+            (expand("examples/two/<uv:manifest>"), PROJECT),
+            (expand("locked/<uv:manifest>"), PROJECT),
+            (expand("locked/<uv:lock>"), ""),
+            (expand("poetry/<uv:manifest>"), &poetry),
+            (expand("lint/<uv:manifest>"), "[tool.ruff]\n"),
+            (expand("web/<npm:manifest>"), PNPM),
+            (
+                expand("plain/<npm:manifest>"),
+                "{\"dependencies\": {\"a\": \"1\"}}"
+            ),
+            (expand("foreign/<npm:manifest>"), PNPM),
+            ("foreign/package-lock.json", "{}"),
+            (expand("cargo/<cargo:manifest>"), ""),
+        ]),
+        [
+            expand("examples/two/<uv:manifest>"),
+            expand("one/<uv:manifest>"),
+            expand("web/<npm:manifest>"),
+        ]
+    );
+}
+
+#[test]
+fn a_folder_the_generator_does_not_visit_gets_no_first_lock() {
+    let found = unlocked(&[
+        (MODULE_FILE, MODULE),
+        ("BUILD.bazel", "# gazelle:exclude vendored\n"),
+        (expand("vendored/<uv:manifest>"), PROJECT),
+        (expand("a/testdata/<uv:manifest>"), PROJECT),
+        (expand("node_modules/x/<npm:manifest>"), PNPM),
+        ("sub/MODULE.bazel", ""),
+        (expand("sub/<uv:manifest>"), PROJECT),
+    ]);
+    assert_eq!(found, Vec::<String>::new());
+}
+
+#[test]
+fn a_member_of_a_workspace_above_it_gets_no_first_lock() {
+    let workspace = format!("{PROJECT}[tool.uv.workspace]\nmembers = [\"libs/*\"]\n");
+    let found = unlocked(&[
+        (MODULE_FILE, MODULE),
+        (expand("py/<uv:manifest>"), &workspace),
+        (expand("py/<uv:lock>"), ""),
+        (expand("py/libs/one/<uv:manifest>"), PROJECT),
+        ("js/pnpm-workspace.yaml", "packages:\n  - apps/*\n"),
+        (expand("js/<npm:manifest>"), PNPM),
+        (expand("js/<npm:lock>"), ""),
+        (expand("js/apps/web/<npm:manifest>"), PNPM),
+        ("own/pnpm-workspace.yaml", "packages:\n  - .\n"),
+        (expand("own/<npm:manifest>"), PNPM),
+        (expand("own/<npm:lock>"), ""),
+        (expand("own/web/<npm:manifest>"), PNPM),
+    ]);
+    assert_eq!(found, [expand("own/web/<npm:manifest>")]);
+}
+
+#[test]
+fn a_manifest_it_cannot_parse_in_a_folder_is_noted_and_stops_no_other() {
+    let dir = tempdir("unlocked_folder_unreadable");
+    for (rel, text) in [
+        (MODULE_FILE, MODULE),
+        (expand("bad/<uv:manifest>"), "[project\n"),
+        (expand("good/<uv:manifest>"), PROJECT),
+    ] {
+        write(dir.path(), rel, text).expect("write");
+    }
+    let found = unlocked_manifests(&SourceTree::changing(dir.path())).expect("unlocked");
+    let [manifest] = found.manifests.as_slice() else {
+        panic!("one manifest: {found:?}");
+    };
+    assert_eq!(manifest.path(), expand("good/<uv:manifest>"));
+    let [note] = found.notes.as_slice() else {
+        panic!("one note: {found:?}");
+    };
+    assert!(note.contains(expand("bad/<uv:manifest>")), "{note}");
+    assert!(
+        note.ends_with(expand("bad/<uv:lock> not created")),
+        "{note}"
+    );
 }

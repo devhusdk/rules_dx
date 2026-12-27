@@ -6,7 +6,6 @@ use std::path::Path;
 use crate::{DepInfo, DepcheckError};
 
 use dx_ecosystems::Ecosystem;
-use dx_lockfiles::code_chars;
 use dx_lockfiles::package_resolved;
 
 use super::put;
@@ -20,156 +19,61 @@ fn identity(location: &str) -> String {
     last.strip_suffix(".git").unwrap_or(last).to_lowercase()
 }
 
-fn calls<'text>(text: &'text str, head: &str) -> Vec<&'text str> {
-    let mut out = Vec::new();
-    let mut from = 0usize;
-    while let Some(found) = text.get(from..).and_then(|tail| tail.find(head)) {
-        let start = from.saturating_add(found).saturating_add(head.len());
-        let args = text.get(start..).unwrap_or_default();
-        let mut depth = 1usize;
-        let mut end = args.len();
-        for (offset, ch) in code_chars(args) {
-            match ch {
-                '(' => depth = depth.saturating_add(1),
-                ')' => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        end = offset;
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        out.push(args.get(..end).unwrap_or(args));
-        from = start;
-    }
-    out
-}
-
-fn strip_comments(text: &str) -> String {
-    text.lines()
-        .map(|line| {
-            let mut slash = None;
-            for (at, ch) in code_chars(line) {
-                if ch != '/' {
-                    continue;
-                }
-                if let Some(start) = slash
-                    && at.checked_sub(1) == Some(start)
-                {
-                    return line.get(..start).unwrap_or(line);
-                }
-                slash = Some(at);
-            }
-            line
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn bump(version: &str, minor: bool) -> Result<String, DepcheckError> {
-    let parsed = dx_semver::Version::parse(version).map_err(DepcheckError::ManifestVersion)?;
-    Ok(if minor {
-        format!("{}.{}.0", parsed.major(), parsed.minor().saturating_add(1))
-    } else {
-        format!("{}.0.0", parsed.major().saturating_add(1))
-    })
-}
-
-fn package_spec(args: &str) -> Result<String, DepcheckError> {
-    let quoted = r#""([^"]*)""#;
-    let pick = |pattern: String| -> Result<Option<String>, DepcheckError> {
-        let re = Regex::new(&pattern).map_err(DepcheckError::ManifestRegex)?;
-        Ok(re.captures(args).map(|caps| caps[1].to_owned()))
-    };
-    if let Some(version) = pick(format!(r"\.upToNextMinor\(\s*from:\s*{quoted}"))? {
-        return Ok(format!(">= {version}, < {}", bump(&version, true)?));
-    }
-    if let Some(version) = pick(format!(r"\.upToNextMajor\(\s*from:\s*{quoted}"))? {
-        return Ok(format!(">= {version}, < {}", bump(&version, false)?));
-    }
-    if let Some(version) = pick(format!(r"\bfrom:\s*{quoted}"))? {
-        return Ok(format!(">= {version}, < {}", bump(&version, false)?));
-    }
-    let exact = pick(format!(r"\bexact:\s*{quoted}"))?;
-    let exact_call = pick(format!(r"\.exact\(\s*{quoted}"))?;
-    if let Some(version) = exact.or(exact_call) {
-        return Ok(format!("= {version}"));
-    }
-    let range = Regex::new(&format!(r"{quoted}\s*(\.\.\.|\.\.<)\s*{quoted}"))
-        .map_err(DepcheckError::ManifestRegex)?;
-    if let Some(caps) = range.captures(args) {
-        let op = if &caps[2] == "..." { "<=" } else { "<" };
-        return Ok(format!(">= {}, {op} {}", &caps[1], &caps[3]));
-    }
-    Ok("*".to_owned())
-}
-
 #[inline]
 pub fn parse_swift_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let code = strip_comments(text);
-    let url_re = Regex::new(r#"\burl:\s*"([^"]+)""#).map_err(DepcheckError::ManifestRegex)?;
-    let product_re = Regex::new(r#"name:\s*"([^"]+)"\s*,\s*package:\s*"([^"]+)""#)
-        .map_err(DepcheckError::ManifestRegex)?;
-    let mut specs: BTreeMap<String, String> = BTreeMap::new();
-    for args in calls(&code, ".package(") {
-        let Some(caps) = url_re.captures(args) else {
-            continue;
-        };
-        let _previous = specs.insert(identity(&caps[1]), package_spec(args)?);
-    }
+    let contents = dx_package_swift::parse(text).map_err(DepcheckError::Manifest)?;
+    let specs: BTreeMap<String, String> = contents
+        .packages
+        .into_iter()
+        .filter(|package| !package.is_local())
+        .map(|package| {
+            let spec = if package.requirement.is_empty() {
+                "*".to_owned()
+            } else {
+                package.requirement
+            };
+            (identity(&package.location), spec)
+        })
+        .collect();
     let mut deps = BTreeMap::new();
     let mut referenced = Vec::new();
-    for (head, category) in [
-        (".target(", "prod"),
-        (".executableTarget(", "prod"),
-        (".plugin(", "prod"),
-        (".testTarget(", "dev"),
-    ] {
-        for target in calls(&code, head) {
-            for caps in product_re.captures_iter(target) {
-                let package = identity(&caps[2]);
-                let Some(spec) = specs.get(&package) else {
-                    continue;
-                };
-                referenced.push(package.clone());
-                put(
-                    &mut deps,
-                    caps[1].to_owned(),
-                    DepInfo {
-                        category: category.to_owned(),
-                        optional: false,
-                        package,
-                        peer: false,
-                        platform: false,
-                        raw: caps[1].to_owned(),
-                        sha256: String::new(),
-                        spec: spec.clone(),
-                    },
-                );
-            }
-        }
-    }
-    for (package, spec) in &specs {
-        if referenced.contains(package) {
+    for product in contents.products {
+        let Some((package, spec)) = product
+            .package
+            .and_then(|package| specs.get_key_value(&identity(&package)))
+        else {
             continue;
-        }
-        let _previous = deps.insert(
-            package.clone(),
-            DepInfo {
-                category: "prod".to_owned(),
-                optional: false,
-                package: package.clone(),
-                peer: false,
-                platform: false,
-                raw: package.clone(),
-                sha256: String::new(),
-                spec: spec.clone(),
-            },
+        };
+        referenced.push(package);
+        let category = if product.in_test { "dev" } else { "prod" };
+        put(
+            &mut deps,
+            product.name.clone(),
+            dep_info(product.name, category, package, spec),
         );
     }
+    for (package, spec) in &specs {
+        if !referenced.contains(&package) {
+            let _previous = deps.insert(
+                package.clone(),
+                dep_info(package.clone(), "prod", package, spec),
+            );
+        }
+    }
     Ok(deps)
+}
+
+fn dep_info(raw: String, category: &str, package: &str, spec: &str) -> DepInfo {
+    DepInfo {
+        category: category.to_owned(),
+        optional: false,
+        package: package.to_owned(),
+        peer: false,
+        platform: false,
+        raw,
+        sha256: String::new(),
+        spec: spec.to_owned(),
+    }
 }
 
 #[inline]

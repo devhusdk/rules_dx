@@ -28,11 +28,13 @@ use dx_adopt::AdoptError;
 use dx_adopt::Applied;
 use dx_adopt::ModuleEdit;
 use dx_adopt::NeededLicense;
+use dx_adopt::SourceTree;
 use dx_adopt::scaffold::Deployments;
 use dx_adopt::user_patches;
 use dx_adopt::user_patches::{Module, UserPatches};
 use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
 use dx_error::code::ErrorCode;
+use dx_error::docs_url;
 use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::GITLAB_CI;
@@ -205,7 +207,7 @@ fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Lic
     let accepted = dx_adopt::accepted_license_ids(&parsed, &repo);
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing = platform
-        .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
+        .map(|platform| dx_adopt::needed_licenses(&SourceTree::changing(root), platform))
         .transpose()
         .map_err(|error| from_adopt("", &AdoptError::path_io(root, &error)))?
         .unwrap_or_default()
@@ -274,7 +276,7 @@ fn plan_module(
     let mut plan = UserPatches::default();
     let mut text = old.clone();
     if root.is_dir() {
-        let tree = dx_adopt::SourceTree::changing(root);
+        let tree = SourceTree::changing(root);
         let hubs = dx_adopt::plan_lock_hubs_over(&tree, text.clone())?;
         plan.notes.extend(prefixed(prefix, hubs.notes));
         if let Some(edit) = hubs.edit {
@@ -415,6 +417,12 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
     if let Err(error) = init_files::preflight(root, &target.prefix, &planned) {
         return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
     }
+    let scripts = match unmoved_scripts(&target) {
+        Ok(step) => step,
+        Err(error) => {
+            return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
+        }
+    };
     let mut notes = collect_init_notes(root);
     let mut applied = Applied::default();
     let old_pin = match locked_pin(root) {
@@ -481,6 +489,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
                 .contains(&format!("{}.envrc", target.prefix)),
         ));
         steps.extend(github_steps(&planned));
+        steps.extend(scripts);
     }
     let next = next_steps(DX_RUNNER, target.blocker.is_some());
     if json {
@@ -556,6 +565,22 @@ fn github_steps(planned: &[InitFile]) -> Vec<String> {
     }
 }
 
+fn unmoved_scripts(target: &Target) -> Result<Option<String>, DxError> {
+    if target.root.join("MODULE.bazel").exists() || !target.root.exists() {
+        return Ok(None);
+    }
+    let found = dx_adopt::build_scripts(&SourceTree::settled(&target.root))
+        .map_err(|error| from_adopt(&target.prefix, &AdoptError::path_io(&target.root, &error)))?;
+    let scripts: Vec<String> = prefixed(&target.prefix, found).collect();
+    Ok((!scripts.is_empty()).then(|| {
+        format!(
+            "dx leaves {} unchanged; to move the commands to dx, see {}",
+            scripts.join(", "),
+            docs_url!("adopting-without-bazel")
+        )
+    }))
+}
+
 fn next_steps(runner: &str, adopting: bool) -> String {
     if adopting {
         format!("run `{runner} build //...`")
@@ -621,6 +646,30 @@ fn emit_import_plan(
         }
     }
     Ok(())
+}
+
+fn emit_unmoved_scripts(
+    invocation: &Invocation,
+    target: &Target,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(), i32> {
+    let Some(step) = unmoved_scripts(target).map_err(|error| {
+        report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error)
+    })?
+    else {
+        return Ok(());
+    };
+    if invocation.output == OutputMode::Json {
+        emit_built(
+            out,
+            notice_event(&NoticeEvent::info(NoticeCode::InitNextStep, step)),
+        )
+    } else if summaries_suppressed(invocation) {
+        Ok(())
+    } else {
+        check_stdout_write(writeln!(out, "{step}"))
+    }
 }
 
 fn emit_check_plan(
@@ -752,6 +801,9 @@ fn check_init(
     {
         return exit;
     }
+    if let Err(exit) = emit_unmoved_scripts(invocation, target, out, err) {
+        return exit;
+    }
     let settled = wired && invalid_pin.is_none();
     let current = settled && absent.is_empty();
     if let Err(exit) = emit_check_plan(invocation, target, plan.as_ref(), json, current, out) {
@@ -821,6 +873,7 @@ mod tests {
         invocation, json_events, run, run_bazels, run_shipped,
     };
     use alloc::collections::BTreeSet;
+    use dx_adopt::SourceTree;
     use dx_adopt::licenses;
     use dx_adopt::licenses::license_extension_line;
     use dx_error::{DxError, ErrorKind, Location};
@@ -1756,8 +1809,8 @@ mod tests {
                 let kept = fs::read_to_string(root.join(".gitattributes")).expect("attributes");
                 assert_eq!(kept, text);
             }
-            let (report, synced) = dx_adopt::SourceTree::changing(root)
-                .sync_generated(dx_shipped_configs::SHIPPED_CONFIGS);
+            let (report, synced) =
+                SourceTree::changing(root).sync_generated(dx_shipped_configs::SHIPPED_CONFIGS);
             synced.expect("sync");
             assert_eq!(report, dx_generate::SyncReport::default(), "{own:?} {ci}");
             assert_eq!(
@@ -1939,6 +1992,26 @@ mod tests {
         let (code_2, _, err_2) = run(&invocation(&["init", "--apply", "--ci=gitlab"]), &root_2);
         assert_eq!(code_2, 0i32, "{err_2}");
         assert_eq!(next_lines(&err_2), [sync], "{err_2}");
+    }
+
+    #[test]
+    fn the_first_init_leaves_build_scripts_and_names_the_guide() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-build-scripts-");
+        let root = scratch.path().to_path_buf();
+        fs::write(root.join("Makefile"), "all:\n").expect("seed");
+        let step = "dx leaves Makefile unchanged; to move the commands to dx, see https://devhusdk.github.io/rules_dx/docs/adopting-without-bazel.html";
+        let (_, plan, _) = run(&invocation(&["init", "--ci=gitlab"]), &root);
+        assert!(plan.lines().any(|line| line == step), "{plan}");
+        let apply = invocation(&["init", "--apply", "--ci=gitlab"]);
+        let (code, _, err) = run(&apply, &root);
+        assert_eq!(code, 0i32, "{err}");
+        assert!(next_lines(&err).contains(&step), "{err}");
+        assert_eq!(
+            fs::read_to_string(root.join("Makefile")).expect("makefile"),
+            "all:\n"
+        );
+        let (_, _, again) = run(&apply, &root);
+        assert!(!next_lines(&again).contains(&step), "{again}");
     }
 
     #[test]

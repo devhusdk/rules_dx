@@ -301,3 +301,21 @@ fn a_new_package_swift_takes_packages() {
 fn broken_input_never_panics() {
     survives_broken_input(&PackageSwift, SERVER, "https://github.com/a/new");
 }
+
+#[test]
+fn a_new_version_keeps_the_kind_of_requirement() {
+    for (requirement, moved) in [
+        ("= 4.0.0", Some("= 4.2.1")),
+        (">= 1.2.0, < 2.0.0", Some(">= 4.2.1, < 5.0.0")),
+        (">= 1.2.0, < 1.3.0", Some(">= 4.2.1, < 4.3.0")),
+        (">= 1.2.0, < 1.9.0", None),
+        (">= 1.2.0, <= 1.9.0", None),
+        ("", None),
+    ] {
+        assert_eq!(
+            PackageSwift.moved(requirement, "4.2.1").as_deref(),
+            moved,
+            "{requirement}"
+        );
+    }
+}

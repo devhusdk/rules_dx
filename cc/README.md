@@ -5,47 +5,102 @@ The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html)
 
 ## Dependencies
 
-### CMake dependencies
+### CMake and Make projects
 
-`cmake_library` from `@rules_dx//cmake:defs.bzl` only formats and lints CMake
-files. It never builds them.
+Many C and C++ libraries are not in the
+[Bazel Central Registry](https://registry.bazel.build), Bazel's public index of
+ready-made modules. Look there first. If the library is missing, let
+`cmake_library` build it from its own CMake files. You don't install or pin
+CMake or Ninja, rules_dx brings both.
 
-To build a CMake project, use the `cmake` rule from rules_foreign_cc. Add
-`rules_foreign_cc` as a `bazel_dep` and pin cmake and ninja in your
-`MODULE.bazel`. `tools.explicit()` turns off the fallback to a cmake
-installed on the host:
+Download the source in `MODULE.bazel`:
 
 ```starlark
-tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools")
-tools.explicit()
-tools.cmake(mode = "binary", version = "4.0.7")
-tools.ninja(mode = "binary", version = "1.13.2")
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "zlib",
+    build_file = "//third_party:zlib.BUILD.bazel",
+    sha256 = "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
+    strip_prefix = "zlib-1.4",
+    urls = ["https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz"],
+)
 ```
 
-Then build the project and link it like any other library. `lib_source` is a
-filegroup with the project's sources:
+Give its files a name in `third_party/zlib.BUILD.bazel`:
+
+```starlark
+filegroup(
+    name = "all_srcs",
+    srcs = glob(["**"]),
+    visibility = ["//visibility:public"],
+)
+```
+
+Then build the project in `third_party/BUILD.bazel`:
+
+```starlark
+load("@rules_dx//cmake:defs.bzl", "cmake_library")
+
+cmake_library(
+    name = "zlib",
+    cache_entries = {
+        "ZLIB_BUILD_SHARED": "OFF",
+        "ZLIB_BUILD_TESTING": "OFF",
+    },
+    lib_source = "@zlib//:all_srcs",
+    out_static_libs = select({
+        "@platforms//os:windows": ["libzs.lib"],
+        "//conditions:default": ["libz.a"],
+    }),
+    visibility = ["//visibility:public"],
+)
+```
+
+Use it like any other library:
 
 ```starlark
 load("@rules_dx//cc:defs.bzl", "cc_binary")
-load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
-
-cmake(
-    name = "zlib_static",
-    generate_args = ["-GNinja"],
-    lib_source = "@zlib//:all_srcs",
-    out_static_libs = ["libz.a"],
-)
 
 cc_binary(
     name = "app",
     srcs = ["main.c"],
-    deps = [":zlib_static"],
+    deps = ["//third_party:zlib"],
 )
 ```
 
-This works on Linux x86_64 with LLVM or GCC, from Linux x86_64 to Linux arm64
-with LLVM, and on Windows x64 with MSVC through the Ninja generator. On Linux
-the host needs only `bash`.
+These attributes cover most projects:
+
+| Attribute | What you put in it |
+| --- | --- |
+| `lib_source` | The filegroup of the project's files. |
+| `cache_entries` | The project's options, as you pass them to CMake with `-D`. |
+| `out_static_libs`, `out_shared_libs` | The names of the library files that the install step puts in `lib`. |
+| `out_interface_libs` | On Windows, the `.lib` file that belongs to a `.dll`. |
+| `out_headers_only` | `True` for a library that is only headers. |
+| `deps` | Other libraries the project needs. |
+| `srcs` | Your own CMake files that `dx format` and `dx lint` check. |
+
+If the build fails, Bazel prints the end of the CMake log and the path of the
+whole log. If it says an output was not created, the library file has another
+name than the one you gave.
+
+`make_library` from `@rules_dx//make:defs.bzl` does the same for a project with
+a Makefile. It runs `make`, then `make install PREFIX=<output directory>`:
+
+```starlark
+load("@rules_dx//make:defs.bzl", "make_library")
+
+make_library(
+    name = "greet",
+    lib_source = "@greet//:all_srcs",
+    out_static_libs = ["libgreet.a"],
+)
+```
+
+`cmake_library` works on Linux, macOS and Windows, and from Linux x86_64 to
+Linux arm64. `make_library` works on Linux and macOS. Both need `bash`, which
+Git for Windows includes.
 
 ## Quality
 
@@ -143,11 +198,11 @@ unit the benchmark reports.
 Doxygen. You need no setup. To set the package name, declare a shard:
 
 ```starlark
-load("@rules_dx//cc:defs.bzl", "cc_doc_shard")
+load("@rules_dx//cc:defs.bzl", "cc_docs")
 
-cc_doc_shard(
+cc_docs(
     name = "docs",
-    lib = ":lib",
+    library = ":lib",
     package = "mylib",
 )
 ```

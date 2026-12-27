@@ -110,6 +110,8 @@ pub fn spec(command: Command) -> CommandSpec {
         | Command::Docs
         | Command::Sync
         | Command::Update
+        | Command::Add
+        | Command::Remove
         | Command::Bench
         | Command::Lock
         | Command::Init

@@ -141,6 +141,7 @@ mod tests {
                 "deploy/private/release/cosign:cosign",
                 "core/quality/artifacts:gitleaks",
                 "core/quality/artifacts:trivy",
+                "core/quality/artifacts:uv",
                 "dx/launch:dx",
                 "dx:env",
                 "dx:codegen",

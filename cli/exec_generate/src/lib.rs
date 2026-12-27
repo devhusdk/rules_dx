@@ -56,6 +56,7 @@ enum Launch {
     Unchanged,
 }
 
+const MAX_RUNS: usize = 10;
 const CLEAN: &[u8] = b"clean\n";
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -310,18 +311,18 @@ fn run_generate_request(
         checked.as_deref(),
     )
     .and_then(|generated| {
-        let mut again = |env_2: &mut Env<'_>| {
+        let mut again = |env_2: &mut Env<'_>, kind_2: &mut PhaseKind| {
             launch_generate(
                 request,
                 env_2,
-                kind,
+                kind_2,
                 &resolved,
                 Launch::Again,
                 checked.as_deref(),
             )
         };
         if apply {
-            settle_imports(request, &mut env, &mut wiring, generated, &mut again)
+            settle(request, &mut env, &mut wiring, kind, generated, &mut again)
         } else {
             Ok(generated)
         }
@@ -459,29 +460,53 @@ fn clean_stamp<'stamp>(
     )
 }
 
-fn settle_imports(
+type Relaunch<'run> = dyn FnMut(&mut Env<'_>, &mut PhaseKind) -> Result<Generated, i32> + 'run;
+
+fn settle(
     request: &GenerateRequest,
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
+    kind: &mut PhaseKind,
     first: Generated,
-    again: &mut dyn FnMut(&mut Env<'_>) -> Result<Generated, i32>,
+    again: &mut Relaunch<'_>,
 ) -> Result<Generated, i32> {
-    if !first.projected.is_clean() {
-        wiring.wrote();
+    let mut generated = first;
+    let mut all = generated.projected.clone();
+    for run in 1..=MAX_RUNS {
+        if !generated.projected.is_clean() {
+            wiring.wrote();
+        }
+        let mapped = map_imports(env, wiring, &generated.projected.errors);
+        if mapped {
+            wiring.wrote();
+        }
+        let lists = run == 1 && request.list_unresolved && !generated.projected.errors.is_empty();
+        if !mapped && !lists && generated.projected.applied() == 0 {
+            generated.projected = all;
+            return Ok(generated);
+        }
+        if run < MAX_RUNS {
+            generated = again(env, kind)?;
+            all = all.followed_by(generated.projected.clone());
+        }
     }
-    let mapped = map_imports(env, wiring, &first.projected.errors);
-    let lists = request.list_unresolved && !first.projected.errors.is_empty();
-    if !mapped && !lists {
-        return Ok(first);
-    }
-    let mut second = again(env)?;
-    if mapped {
-        wiring.wrote();
-    }
-    let mut files = first.projected.files;
-    files.append(&mut second.projected.files);
-    second.projected.files = files;
-    Ok(second)
+    *kind = PhaseKind::NonConvergence;
+    let paths: Vec<&str> = generated
+        .projected
+        .files
+        .iter()
+        .map(|file| file.change.path.as_str())
+        .collect();
+    Err(operational_output(
+        request.common.output,
+        env.out,
+        env.err,
+        ErrorCode::NotConverged,
+        &format!(
+            "{MAX_RUNS} runs of generate did not settle; the last one still changed {}",
+            paths.join(", ")
+        ),
+    ))
 }
 
 fn launch_generate(

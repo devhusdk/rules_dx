@@ -5,8 +5,20 @@ load("@dx_npm_tools//javascript/private/quality:typescript/package_json.bzl", ty
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+exports_files(
+    ["tsc_or_source.mjs"],
+    visibility = ["//typescript/tests:__pkg__"],
+)
+
 typescript_bin.tsc_binary(
     name = "tsc",
+    visibility = ["//visibility:public"],
+)
+
+js_binary(
+    name = "tsc_or_source",
+    data = ["//javascript/private/quality:node_modules/typescript"],
+    entry_point = "tsc_or_source.mjs",
     visibility = ["//visibility:public"],
 )
 

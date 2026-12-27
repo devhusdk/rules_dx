@@ -1,0 +1,38 @@
+asyncapi: 3.0.0
+info:
+  title: Shop events
+  version: 1.0.0
+  description: What the shop announces.
+channels:
+  shipped:
+    address: orders.shipped
+    description: One message for each order that leaves.
+    messages:
+      OrderShipped:
+        $ref: "#/components/messages/OrderShipped"
+operations:
+  announceShipped:
+    action: send
+    summary: Tells that an order left.
+    security:
+      - $ref: "#/components/securitySchemes/key"
+    channel:
+      $ref: "#/channels/shipped"
+    messages:
+      - $ref: "#/channels/shipped/messages/OrderShipped"
+components:
+  securitySchemes:
+    key:
+      type: apiKey
+      in: user
+      description: The key of the shop.
+  messages:
+    OrderShipped:
+      summary: An order left the shop.
+      payload:
+        type: object
+        required: [id]
+        properties:
+          id:
+            type: string
+            description: The order id.

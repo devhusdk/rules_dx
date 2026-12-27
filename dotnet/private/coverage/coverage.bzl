@@ -50,8 +50,6 @@ def dx_dotnet_coverage_attrs():
     return {
         "_dx_coverlet": attr.label(
             default = Label("//dotnet/private/coverage:coverlet"),
-            executable = True,
-            cfg = "target",
         ),
     }
 

@@ -178,6 +178,7 @@ rust_binary(
         "//tools/docs/python/extract:dx_docs_python_extract",
         "//tools/docs/ruby/extract:dx_docs_ruby_extract",
         "//tools/docs/rust/extract:dx_docs_rust_extract",
+        "//tools/docs/schema/extract:dx_docs_schema_extract",
         "//tools/docs/site/aggregate:dx_site_aggregate",
         "//tools/docs/site/build:dx_site_build",
         "//tools/docs/site/check:dx_site_check",

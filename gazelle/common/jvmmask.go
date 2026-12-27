@@ -397,8 +397,9 @@ func JVMCandidates(name string) []string {
 		if i < 0 {
 			return out
 		}
+		class := isJVMClass(name)
 		name = name[:i]
-		if !strings.Contains(name, ".") {
+		if !class && !strings.Contains(name, ".") {
 			return out
 		}
 		out = append(out, name)

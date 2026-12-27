@@ -1,0 +1,53 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_test")
+
+scala_test(
+    name = "own_suite",
+    srcs = ["OwnSuite.scala"],
+    main_class = "pkg.Main",
+    deps = ["@maven//:org_scalameta_munit_2_13"],
+)
+
+scala_test(
+    name = "flat_spec",
+    srcs = ["FlatSpec.scala"],
+)
+
+scala_test(
+    name = "inherited_suite",
+    srcs = ["InheritedSuite.scala"],
+    runner = "sbt",
+    runtime_deps = ["@maven//:dev_zio_zio_test_sbt_2_13"],
+)
+
+scala_test(
+    name = "jupiter_test",
+    srcs = ["JupiterTest.scala"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+scala_test(
+    name = "munit_suite",
+    srcs = ["MunitSuite.scala"],
+    runner = "sbt",
+    deps = ["@maven//:org_scalameta_munit_2_13"],
+)
+
+scala_test(
+    name = "zio_spec",
+    srcs = ["ZioSpec.scala"],
+    runner = "sbt",
+    runtime_deps = ["@maven//:dev_zio_zio_test_sbt_2_13"],
+    deps = ["@maven//:dev_zio_zio_test_2_13"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

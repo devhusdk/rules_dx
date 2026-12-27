@@ -1,0 +1,47 @@
+load("//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+package(default_testonly = True)
+
+typescript_library(
+    name = "settings",
+    testonly = True,
+    srcs = [
+        "define.ts",
+        "settings.ts",
+    ],
+    isolated_typecheck = False,
+    tsconfig = "tsconfig.json",
+)
+
+typescript_library(
+    name = "title",
+    testonly = True,
+    srcs = ["title.ts"],
+    isolated_typecheck = False,
+    tsconfig = "tsconfig.json",
+    visibility = ["//typescript/tests:__pkg__"],
+    deps = [":settings"],
+)
+
+typescript_library(
+    name = "wrong_title",
+    testonly = True,
+    srcs = ["wrong_title.ts"],
+    isolated_typecheck = False,
+    tags = ["manual"],
+    tsconfig = "tsconfig.json",
+    deps = [":settings"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

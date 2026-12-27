@@ -1,0 +1,14 @@
+[package]
+license = "Apache-2.0"
+name = "schema_extract"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+serde_json = "1"
+thiserror = "2"
+yaml_serde = "0.10"
+
+[lib]
+name = "dx_docs_schema_extract"
+path = "src/lib.rs"

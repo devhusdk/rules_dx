@@ -1609,6 +1609,10 @@ name = "docs_rust"
 version = "0.0.0"
 
 [[package]]
+name = "docs_schema_tests"
+version = "0.0.0"
+
+[[package]]
 name = "docs_swift_tests"
 version = "0.0.0"
 
@@ -5351,6 +5355,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9cb23c424d8ee841bb4d813677ca237e2a610067d594fec130f87d6093495ab5"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "schema_extract"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.20",
+ "yaml_serde",
 ]
 
 [[package]]

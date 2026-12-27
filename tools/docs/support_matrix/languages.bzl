@@ -247,6 +247,7 @@ LANGUAGES = [
     ),
     _language(
         "api_spec",
+        doc = struct(tool = "dx"),
         dead_code = {"redocly": ["no-unused-components"]},
     ),
     _language(
@@ -282,6 +283,7 @@ LANGUAGES = [
     ),
     _language(
         "capnproto",
+        doc = struct(tool = "dx"),
         dead_code = gap("schemas only; `capnp` has no rule for an unused type"),
     ),
     _language(
@@ -362,6 +364,7 @@ LANGUAGES = [
     ),
     _language(
         "flatbuffers",
+        doc = struct(tool = "dx"),
         dead_code = gap("schemas only; `flatc` has no rule for an unused type"),
     ),
     _language(
@@ -632,6 +635,7 @@ LANGUAGES = [
     ),
     _language(
         "thrift",
+        doc = struct(tool = "dx"),
         dead_code = gap("schemas only; `thrift` has no rule for an unused type"),
     ),
     _language(

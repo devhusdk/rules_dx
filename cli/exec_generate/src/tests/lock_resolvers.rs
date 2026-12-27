@@ -835,7 +835,7 @@ fn generate_reports_a_uv_lock_it_cannot_create() {
     assert_eq!(
         dx_notes(&err),
         [format!(
-            "{lock} not created: backend_unavailable: cannot run uv for {lock}: set DX_UV_BIN to the absolute path of the pinned {UV_VERSION_LINE} from @rules_dx//core/quality/artifacts:uv; PATH is never searched; Bazel resolution failed: cquery for @rules_dx//core/quality/artifacts:uv failed: could not run bazel: unscripted query",
+            "{lock} not created: backend_unavailable: cannot run uv for {lock}: set DX_UV_BIN to the absolute path of the pinned {UV_VERSION_LINE} of rules_dx; PATH is never searched; Bazel resolution failed: cquery for @rules_dx//core/quality/artifacts:uv failed: could not run bazel: unscripted query",
             lock = Ecosystem::Uv.lockfile()
         )]
     );

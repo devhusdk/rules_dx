@@ -4,11 +4,21 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
+config_setting(
+    name = "collecting_coverage",
+    values = {"collect_code_coverage": "true"},
+)
+
 alias(
     name = "coverlet",
-    actual = "@nuget//coverlet.console/tools:coverlet",
+    actual = select({
+        ":collecting_coverage": "@nuget//coverlet.console/tools:coverlet",
+        "//conditions:default": ":no_coverlet",
+    }),
     visibility = ["//:__subpackages__"],
 )
+
+filegroup(name = "no_coverlet")
 
 module_srcs(name = "module_srcs")
 

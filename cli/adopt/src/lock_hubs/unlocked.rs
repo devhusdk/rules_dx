@@ -171,7 +171,7 @@ fn wants_resolver_lock(root: &Path, ecosystem: &str) -> Result<bool, AdoptError>
         "cabal" => !binds_extension(root, ecosystem)?,
         "pub" => declares(|_, path| pubspec_declares_dependency(path)),
         "hex" => {
-            has_state(root, ecosystem)?
+            (has_state(root, ecosystem)? || declares(may_declare_dependency))
                 && unsupported_mix_lock(root)?.is_none()
                 && !binds_extension(root, ecosystem)?
         }

@@ -116,6 +116,67 @@ end
 end
 "#;
 
+    const REBAR: &str = r#"%% -*- mode: erlang -*-
+{erl_opts, [debug_info, {d, 'TEST'}]}.
+{minimum_otp_vsn, "26"}.
+{deps, [
+    jsx,
+    {cowboy, "2.10.0"},
+    {hackney, "~> 1.18"},
+    {lager, ">= 3.9 and < 4.0"},
+    {uuid, {pkg, uuid_erl}},
+    {quickrand, "2.0.7", {pkg, quickrand}},
+    {forked, {git, "https://github.com/a/forked.git", {branch, "main"}}},
+    {old, ".*", {git_subdir, "https://github.com/a/old.git", {tag, "1"}, "old"}}
+]}.
+{project_plugins, [erlfmt, {rebar3_hex, "7.0.7"}]}.
+{profiles, [
+    {test, [{deps, [{meck, "0.9.2"}, {cowboy, "2.9.0"}]}, {ct_opts, [verbose]}]},
+    {docs, [{deps, [edown]}]}
+]}.
+"#;
+
+    const REBAR_OUT: &str = r#"defmodule ShopApi.MixProject do
+  use Mix.Project
+
+  def project do
+    [
+      app: :shop_api,
+      version: "1.4.0",
+      deps: deps()
+    ]
+  end
+
+  defp deps do
+    [
+      {:cowboy, "2.10.0"},
+      {:hackney, "~> 1.18"},
+      {:jsx, ">= 0.0.0"},
+      {:lager, ">= 3.9.0 and < 4.0.0"},
+      {:quickrand, "2.0.7"},
+      {:uuid, ">= 0.0.0", hex: :uuid_erl},
+      {:edown, ">= 0.0.0", only: :docs},
+      {:meck, "0.9.2", only: :test}
+    ]
+  end
+end
+"#;
+
+    const REBAR_LOCK: &str = r#"{"1.2.0",
+[{<<"cowboy">>,{pkg,<<"cowboy">>,<<"2.10.0">>},0},
+ {<<"forked">>,{git,"https://github.com/a/forked.git",{ref,"abc"}},0},
+ {<<"uuid">>,{pkg,<<"uuid_erl">>,<<"2.0.5">>},0}]}.
+[{pkg_hash,[{<<"cowboy">>, <<"AA">>}]}].
+"#;
+
+    const REBAR_LOCK_OUT: &str = r#"%{
+  "cowboy": {:hex, :cowboy, "2.10.0"},
+  "uuid": {:hex, :uuid_erl, "2.0.5"},
+}
+"#;
+
+    const APP: &str = "{application, shop_api, [{vsn, \"1.4.0\"}, {applications, [kernel]}]}.\n";
+
     fn import(files: &[(&str, &str)], asked: &[&str]) -> Result<Imported, String> {
         let dir = tempdir("elixir-import-");
         for (rel, text) in files {
@@ -174,6 +235,129 @@ end
                 "apps/child/mix.exs: the settings of this project",
             ]
         );
+    }
+
+    #[test]
+    fn a_rebar_config_becomes_a_mix_exs_with_its_locked_versions() {
+        let imported = import(
+            &[
+                ("rebar.config", REBAR),
+                ("rebar.config.script", "CONFIG.\n"),
+                ("rebar.lock", REBAR_LOCK),
+                ("src/shop_api.app.src", APP),
+            ],
+            &["rebar.config"],
+        )
+        .unwrap();
+        assert_eq!(imported.manifest, REBAR_OUT);
+        assert_eq!(
+            imported.extra,
+            [("mix.lock".to_owned(), REBAR_LOCK_OUT.to_owned())].into()
+        );
+        assert_eq!(
+            left(&imported),
+            [
+                "rebar.config: the package forked",
+                "rebar.config: the package old",
+                "rebar.config: the rebar3 plugin erlfmt",
+                "rebar.config: the rebar3 plugin rebar3_hex",
+                "rebar.config: the settings minimum_otp_vsn, test.ct_opts",
+                "rebar.config: the code in rebar.config.script",
+                "rebar.config: cowboy 2.9.0",
+            ]
+        );
+    }
+
+    #[test]
+    fn rebar_applications_share_one_mix_exs() {
+        let lock = "[{<<\"jsx\">>,{pkg,<<\"jsx\">>,<<\"3.1.0\">>},0}].\n";
+        let files = [
+            ("apps/web/rebar.config", "{deps, [{jsx, \"3.0.0\"}]}.\n"),
+            (
+                "apps/web/src/web.app.src",
+                "{application, web, [{vsn, git}]}.\n",
+            ),
+            (
+                "apps/core/rebar.config",
+                "{deps, [{jsx, \"3.1.0\"}, gproc]}.\n",
+            ),
+            ("apps/core/rebar.lock", lock),
+        ];
+        let asked = ["apps/core/rebar.config", "apps/web/rebar.config"];
+        let one = import(&files, &asked).unwrap();
+        assert!(one.manifest.contains("app: :core"), "{}", one.manifest);
+        assert_eq!(left(&one), ["apps/web/rebar.config: jsx 3.0.0"]);
+        assert_eq!(
+            one.extra,
+            [(
+                "mix.lock".to_owned(),
+                "%{\n  \"jsx\": {:hex, :jsx, \"3.1.0\"},\n}\n".to_owned()
+            )]
+            .into()
+        );
+        let more = [files.as_slice(), &[("apps/web/rebar.lock", lock)]].concat();
+        let two = import(&more, &asked).unwrap();
+        assert!(two.extra.is_empty());
+        assert_eq!(
+            left(&two),
+            [
+                "apps/web/rebar.config: jsx 3.0.0",
+                "apps/core/rebar.lock: the locked versions",
+                "apps/web/rebar.lock: the locked versions",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_rebar_lock_without_packages_locks_nothing() {
+        let config = "{profiles, [{test, [{deps, [meck]}]}]}.\n";
+        for lock in ["", "[].\n", "{\"1.2.0\", []}.\n"] {
+            let files = [("rebar.config", config), ("rebar.lock", lock)];
+            let imported = import(&files, &["rebar.config"]).unwrap();
+            assert!(imported.manifest.contains(":meck"), "{lock}");
+            assert_eq!(imported.extra, [].into(), "{lock}");
+        }
+    }
+
+    #[test]
+    fn a_rebar_config_without_packages_imports_nothing() {
+        for text in ["", "{erl_opts, [debug_info]}.\n", "{deps, []}.\n"] {
+            assert_eq!(
+                import(&[("rebar.config", text)], &["rebar.config"]),
+                Ok(Imported::default()),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn packages_that_cannot_move_are_named_when_none_can() {
+        let config = concat!(
+            "{plugins, [rebar3_hex]}.\n{relx, []}.\n",
+            "{deps, [{ranch, \".*\", {git, \"https://github.com/a/ranch\", \"1.8.0\"}}]}.\n",
+        );
+        let imported = import(&[("rebar.config", config)], &["rebar.config"]).unwrap();
+        assert_eq!(left(&imported), ["rebar.config: the package ranch"]);
+        let nothing_written = Imported {
+            unmoved: imported.unmoved.clone(),
+            ..Imported::default()
+        };
+        assert_eq!(imported, nothing_written);
+    }
+
+    #[test]
+    fn a_broken_rebar_file_is_an_error_that_names_it() {
+        let deps = "{deps, [jsx]}.\n";
+        for (file, text) in [
+            ("rebar.config", "{deps, [\n"),
+            ("rebar.lock", "{\"1.2.0\"}.\n"),
+            ("rebar.lock", "{\"1.2.0\", [\n"),
+            ("src/own.app.src", "{application, own\n"),
+        ] {
+            let error =
+                import(&[("rebar.config", deps), (file, text)], &["rebar.config"]).unwrap_err();
+            assert!(error.starts_with(&format!("{file}: ")), "{error}");
+        }
     }
 
     #[test]

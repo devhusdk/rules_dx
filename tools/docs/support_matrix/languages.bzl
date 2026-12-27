@@ -356,7 +356,7 @@ LANGUAGES = [
         "erlang",
         bench = "erlang_bench",
         fuzz = _unbuilt("ExFuzz"),
-        deps = "`hex` from `" + LOCK_REGISTRY["hex"]["lock"] + "` or an `erlang.rebar` `rebar.lock`",
+        deps = "`hex` from `" + LOCK_REGISTRY["hex"]["lock"] + "`",
         doc = struct(tool = "edoc"),
         dead_code = {"erlc": ["warn_unused_vars", "warn_unused_function"]},
     ),

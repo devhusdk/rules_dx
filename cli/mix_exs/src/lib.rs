@@ -315,7 +315,7 @@ impl MixExs {
 
     #[inline]
     #[must_use]
-    pub fn template(project: &str) -> String {
+    pub fn names(project: &str) -> (String, String) {
         let words: Vec<String> = project
             .split(|ch: char| !ch.is_ascii_alphanumeric())
             .filter(|word| !word.is_empty())
@@ -333,8 +333,15 @@ impl MixExs {
             module.push_str(rest);
             module
         });
+        (app, format!("{module}.MixProject"))
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn template(project: &str) -> String {
+        let (app, module) = Self::names(project);
         format!(
-            r#"defmodule {module}.MixProject do
+            r#"defmodule {module} do
   use Mix.Project
 
   def project do

@@ -1,5 +1,6 @@
 use alloc::collections::BTreeMap;
-use dx_lockfiles::{cpanfile, cpanfile_snapshot};
+use dx_cpanfile::Need;
+use dx_lockfiles::cpanfile_snapshot;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -9,29 +10,27 @@ use super::put;
 #[inline]
 pub fn parse_perl_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
-    for requirement in cpanfile::requirements(text).map_err(DepcheckError::ManifestFile)? {
-        let name = requirement.module;
-        let keyword = requirement.keyword.as_str();
-        let category = match (keyword, requirement.phase.as_str()) {
-            ("test_requires", _) | (_, "test" | "develop" | "author") => "dev",
-            ("build_requires" | "configure_requires", _) | (_, "build" | "configure") => "build",
+    for module in dx_cpanfile::parse(text)
+        .map_err(DepcheckError::Manifest)?
+        .modules
+    {
+        let category = match module.group() {
+            "test" | "dev" => "dev",
+            "build" | "configure" => "build",
             _ => "prod",
         };
-        let version = requirement
-            .version
-            .map_or_else(String::new, |found| found.text);
         put(
             &mut deps,
-            name.clone(),
+            module.name.clone(),
             DepInfo {
                 category: category.to_owned(),
-                optional: matches!(keyword, "recommends" | "suggests"),
+                optional: module.need != Need::Requires,
                 package: String::new(),
                 peer: false,
                 platform: false,
-                raw: name,
+                raw: module.name,
                 sha256: String::new(),
-                spec: perl_spec(&version),
+                spec: perl_spec(&module.version),
             },
         );
     }

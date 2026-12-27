@@ -14,7 +14,7 @@ Each `php_binary` and `php_test` runs one build action on the pinned PHP:
 2. It runs `composer dump-autoload --classmap-authoritative` offline, with
    no network, no git and an empty home directory.
 3. The binary loads the result with `auto_prepend_file`. The test loads it
-   with PHPUnit's `--bootstrap`.
+   with PHPUnit's `--bootstrap`, before a `bootstrap` script of your own.
 
 The class map lists only classes from the target and its `deps`. A class
 from a library that is not in `deps` fails with `Class "..." not found`. You
@@ -129,6 +129,24 @@ assertion, these fail the test:
 
 The `failOn` settings of a `config` file do not change this.
 
+Set `bootstrap` to a script that must run before the tests load, for example one
+that replaces a function such as `header()`:
+
+```python
+php_test(
+    name = "app_test",
+    srcs = ["tests/AppTest.php"],
+    bootstrap = "tests/bootstrap.php",
+    deps = [":app"],
+)
+```
+
+The autoloader is ready when the script starts. The script can also load it
+itself, with `require __DIR__ . "/../vendor/autoload.php"`.
+
+A test runs on a read-only copy of its sources. Write files under
+`sys_get_temp_dir()`, not under `__DIR__`.
+
 A test that expects a deprecation with `expectUserDeprecationMessage()` also
 needs PHPUnit's `#[IgnoreDeprecations]` attribute. The test still fails when the
 deprecation is missing.
@@ -160,6 +178,10 @@ deprecation is missing.
   package. An entry whose file no longer exists is removed. Composer loads
   these files in every test, so each `php_test` depends on the library that
   has them.
+- When the nearest `phpunit.xml`, `phpunit.dist.xml` or `phpunit.xml.dist`
+  names a `bootstrap` script, each `php_test` gets it as `bootstrap`, and the
+  library that lists the script as a dep. Without such a file, a `bootstrap`
+  you set yourself stays.
 - A new library in another directory that `autoload-dev` names is also
   `testonly`.
 - When `autoload-dev.files` names a file outside a test directory and the

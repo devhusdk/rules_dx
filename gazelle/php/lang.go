@@ -27,7 +27,13 @@ const runfilesClass = `Bazel\Runfiles\Runfiles`
 
 var phpKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo("autoload_files"),
-	TestKind:    common.LibraryKindInfo(),
+	TestKind:    testKindInfo(),
+}
+
+func testKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo(bootstrapAttr)
+	info.ResolveAttrs[bootstrapAttr] = true
+	return info
 }
 
 type phpLang struct {
@@ -66,7 +72,7 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 	if names, ok := common.UnwrapImportSet(raw); ok {
 		names = resolveQuoted(c, ix, names, spec.External)
 		if r.Kind() == TestKind {
-			names = slices.Concat(names, loadedInTests(c, ix, from.Pkg))
+			names = slices.Concat(names, loadedInTests(c, ix, from.Pkg), resolveBootstrap(c, ix, r, from))
 		}
 		raw = common.WrapImportSet(names)
 	}
@@ -146,6 +152,13 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 	if len(autoload) > 0 {
 		l.Indexed(r, f, nil)
 	}
+	if file := bootstrapFile(c, f.Pkg); file != "" {
+		for _, src := range slices.Concat(common.LocalSources(f, r, "srcs"), autoload) {
+			if path.Join(f.Pkg, src) == file {
+				specs = append(specs, bootstrapSpec(file))
+			}
+		}
+	}
 	return specs
 }
 
@@ -181,7 +194,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return slices.Concat(pkg.packageLibrary(args, kinds, libName, library), pkg.supportLibrary(args, kinds, libName, support, len(library) > 0))
 		},
 		Test: func(src string) (common.PlannedRule, error) {
-			return common.PlanTest(TestKind, src, TestTargetName, parseTestImports)
+			return planTest(args, src)
 		},
 	})
 	if rep.Failed() {

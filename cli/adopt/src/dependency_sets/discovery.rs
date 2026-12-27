@@ -6,14 +6,14 @@ use super::lock_files::{
 };
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
-use crate::lock_hubs::{hub_name, lock_of, manifest_of};
+use crate::go_work::read_go_work;
+use crate::lock_hubs::{hub_name, lock_of, manifest_of, sources_of};
 use crate::source_tree::SourceTree;
 use alloc::rc::Rc;
 use core::slice;
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location};
-use dx_families::Hub;
 use dx_module_bazel::{ExtensionImports, ModuleError, RULES_DX, RepoImport, is_lock_extension};
 use globset::{Glob, GlobBuilder};
 use std::collections::BTreeSet;
@@ -61,40 +61,6 @@ pub fn named_files(workspace: &Path) -> Result<BTreeSet<String>, DependencySetsE
         .iter()
         .flat_map(|module| module.file.main_repo_files(own, &is_file))
         .collect())
-}
-
-pub(crate) struct HubLock {
-    pub(crate) dir: String,
-    pub(crate) hub: &'static Hub,
-    pub(crate) name: String,
-}
-
-pub(crate) fn hub_locks_without_sets(
-    workspace: &Path,
-) -> Result<Vec<HubLock>, DependencySetsError> {
-    let modules = workspace_modules(workspace)?;
-    let own = own_repo_name(&modules);
-    let mut locks = Vec::new();
-    for hub in dx_families::hubs() {
-        let Some(tag) = hub.tag.as_deref() else {
-            continue;
-        };
-        if Ecosystem::parse(&hub.ecosystem).is_some() {
-            continue;
-        }
-        for module in &modules {
-            let found = module
-                .file
-                .hub_locks(&hub.extension, hub.extension_name(), tag, own)
-                .map_err(|error| module.problem(&error))?;
-            locks.extend(found.into_iter().map(|(name, lock)| HubLock {
-                dir: manifest_dir(&[lock]),
-                hub,
-                name: name.to_owned(),
-            }));
-        }
-    }
-    Ok(locks)
 }
 
 #[inline]
@@ -239,10 +205,11 @@ fn module_sets(
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     cargo_maven_sets(module, read, dirs, sets)?;
-    npm_uv_go_ruby_sets(module, sets)?;
+    npm_uv_ruby_sets(module, sets)?;
+    go_sets(module, read, sets)?;
     cpan_pub_hex_composer_sets(module, read, sets)?;
     fpm_dub_zig_luarocks_powershell_sets(module, read, files, sets)?;
-    opam_cabal_ansible_bicep_sets(module, files, sets)?;
+    opam_cabal_ansible_bicep_terraform_sets(module, files, sets)?;
     julia_swiftpm_nuget_sets(module, sets)
 }
 
@@ -283,7 +250,7 @@ impl Module {
 
     fn lock_extension_imports(&self) -> Vec<RepoImport> {
         let file = &self.file;
-        let mut bindings = file.go_and_maven_bindings();
+        let mut bindings = file.lock_extension_bindings();
         for hub in dx_families::hubs() {
             bindings.extend(file.hub_bindings(&hub.extension, hub.extension_name()));
         }
@@ -350,7 +317,7 @@ fn named_after(hub: &str, dir: &str) -> bool {
     dx_families::hub("uv").is_some_and(|uv| hub_name(&uv.hub, dir, &|_| false) == hub)
 }
 
-fn npm_uv_go_ruby_sets(
+fn npm_uv_ruby_sets(
     module: &Module,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
@@ -393,19 +360,6 @@ fn npm_uv_go_ruby_sets(
             ..set
         });
     }
-    for go in module.file.go_deps_files().map_err(hub)? {
-        let manifest = path(go.go_mod)?;
-        let lock = beside(&manifest, lock_of("go")?);
-        let name = go_set_name(go.isolated);
-        let set = module.hub_set(go.line, name, Ecosystem::Go, vec![manifest], vec![lock])?;
-        sets.push(DependencySet {
-            hub: RepoHub {
-                name: None,
-                ..set.hub
-            },
-            ..set
-        });
-    }
     for tag in module.file.ruby_locks().map_err(hub)? {
         let lock = path(tag.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
@@ -416,6 +370,60 @@ fn npm_uv_go_ruby_sets(
             vec![in_dir(&dir, manifest_of("ruby")?)],
             vec![lock, in_dir(&dir, gemfile_lock()?)],
         )?);
+    }
+    Ok(())
+}
+
+type GoFiles<'module> = (usize, Option<&'module str>, Vec<String>, Vec<String>);
+
+fn go_sets(
+    module: &Module,
+    read: &dyn Fn(&str) -> io::Result<String>,
+    sets: &mut Vec<DependencySet>,
+) -> Result<(), DependencySetsError> {
+    let hub = |error: ModuleError| module.problem(&error);
+    let mut found: Vec<GoFiles<'_>> = Vec::new();
+    for go in module.file.go_deps_files().map_err(hub)? {
+        let manifest = module.label_path(go.go_mod)?;
+        let lock = beside(&manifest, lock_of("go")?);
+        match found.iter_mut().find(|entry| entry.1 == go.isolated) {
+            Some((_, _, manifests, locks)) => {
+                manifests.push(manifest);
+                locks.push(lock);
+            }
+            None => found.push((go.line, go.isolated, vec![manifest], vec![lock])),
+        }
+    }
+    for go in module.file.go_work_files().map_err(hub)? {
+        let work = module.label_path(go.go_work)?;
+        let text = read(&work).map_err(read_failed(&work))?;
+        let folders = read_go_work(&work, &text)
+            .map_err(|detail| DependencySetsError::InvalidToml {
+                detail,
+                line: None,
+                rel: work.clone(),
+            })?
+            .folders;
+        let manifests = folders
+            .iter()
+            .map(|dir| Ok(in_dir(dir, manifest_of("go")?)))
+            .collect::<Result<Vec<_>, DependencySetsError>>()?;
+        let mut locks = vec![format!("{work}.sum")];
+        for manifest in &manifests {
+            locks.push(beside(manifest, lock_of("go")?));
+        }
+        locks.retain(|lock| present(read, lock));
+        found.push((go.line, go.isolated, manifests, locks));
+    }
+    for (line, isolated, manifests, locks) in found {
+        let set = module.hub_set(line, go_set_name(isolated), Ecosystem::Go, manifests, locks)?;
+        sets.push(DependencySet {
+            hub: RepoHub {
+                name: None,
+                ..set.hub
+            },
+            ..set
+        });
     }
     Ok(())
 }
@@ -568,7 +576,7 @@ fn fpm_dub_zig_luarocks_powershell_sets(
     Ok(())
 }
 
-fn opam_cabal_ansible_bicep_sets(
+fn opam_cabal_ansible_bicep_terraform_sets(
     module: &Module,
     files: &dyn Fn(&str) -> io::Result<Vec<String>>,
     sets: &mut Vec<DependencySet>,
@@ -611,6 +619,16 @@ fn opam_cabal_ansible_bicep_sets(
             vec![lock],
         )?);
     }
+    infra_sets(module, files, sets)
+}
+
+fn infra_sets(
+    module: &Module,
+    files: &dyn Fn(&str) -> io::Result<Vec<String>>,
+    sets: &mut Vec<DependencySet>,
+) -> Result<(), DependencySetsError> {
+    let path = |label: &str| module.label_path(label);
+    let hub = |error: ModuleError| module.problem(&error);
     for bicep in module.file.bicep_locks().map_err(hub)? {
         let lock = path(bicep.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
@@ -619,6 +637,30 @@ fn opam_cabal_ansible_bicep_sets(
             bicep.name,
             Ecosystem::Bicep,
             matching(&dir, manifest_of("bicep")?, files)?,
+            vec![lock],
+        )?);
+    }
+    for apt in module.file.apt_locks().map_err(hub)? {
+        sets.push(module.hub_set(
+            apt.line,
+            apt.name,
+            Ecosystem::Apt,
+            vec![Ecosystem::Apt.manifest_name().to_owned()],
+            vec![path(apt.lock)?],
+        )?);
+    }
+    for terraform in module.file.terraform_locks().map_err(hub)? {
+        let lock = path(terraform.lock)?;
+        let dir = manifest_dir(slice::from_ref(&lock));
+        let mut manifests = matching(&dir, manifest_of("terraform")?, files)?;
+        for pattern in sources_of("terraform")? {
+            manifests.extend(matching(&dir, pattern, files)?);
+        }
+        sets.push(module.hub_set(
+            terraform.line,
+            terraform.name,
+            Ecosystem::Terraform,
+            manifests,
             vec![lock],
         )?);
     }

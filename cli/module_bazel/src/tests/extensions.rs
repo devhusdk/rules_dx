@@ -111,7 +111,7 @@ fn every_use_of_an_extension_that_is_no_plain_tag_call_is_found() {
 
 #[test]
 fn lock_tags_follow_their_extensions() {
-    let cases: [LockCase; 16] = [
+    let cases: [LockCase; 18] = [
         (
             |file| pairs(file.ansible_collections(), |entry| (entry.name, entry.lock)),
             r#"ansible = use_extension("//ansible:extensions.bzl", "ansible")
@@ -125,6 +125,27 @@ ansible.lock(name = "cols", lock = "//app:lock.json")
 bicep.lock(name = "bicep", lock = "//infra:bicep.lock.json")
 "#,
             &[("bicep", "//infra:bicep.lock.json")],
+        ),
+        (
+            |file| pairs(file.apt_locks(), |entry| (entry.name, entry.lock)),
+            r#"apt = use_extension("@bazel_linux_packages//apt:extensions.bzl", "apt")
+apt.ubuntu(name = "sysroot", lockfile = "//sys:ubuntu.lock.json")
+apt.ubuntu(name = "unlocked")
+apt.debian(name = "other", lockfile = "//sys:debian.lock.json")
+"#,
+            &[("sysroot", "//sys:ubuntu.lock.json")],
+        ),
+        (
+            |file| pairs(file.terraform_locks(), |entry| (entry.name, entry.lock)),
+            r#"terraform = use_extension("@rules_dx//terraform:extensions.bzl", "terraform")
+terraform.lock(name = "providers", lock = "//infra:terraform.lock.json")
+own = use_extension("//terraform:extensions.bzl", "terraform")
+own.lock(name = "own", lock = "//x:terraform.lock.json")
+"#,
+            &[
+                ("providers", "//infra:terraform.lock.json"),
+                ("own", "//x:terraform.lock.json"),
+            ],
         ),
         (
             |file| pairs(file.composer_locks(), |entry| (entry.name, entry.lock)),
@@ -382,6 +403,30 @@ go_deps.from_file(go_mod = "//third_party/go:go.mod")
             "{source}"
         );
     }
+}
+
+#[test]
+fn go_work_files_name_the_isolated_use_that_reads_them() {
+    let file = parse(
+        r#"go_deps = use_extension("@rules_dx//go:extensions.bzl", "go_deps")
+go_deps.from_file(go_work = "//:go.work")
+svc = use_extension("@rules_dx//go:extensions.bzl", "go_deps", isolate = True)
+svc.from_file(go_work = "//svc:go.work")
+"#,
+    );
+    let files = file.go_work_files().expect("files");
+    assert_eq!(
+        files
+            .iter()
+            .map(|entry| (entry.go_work, entry.isolated, entry.line))
+            .collect::<Vec<_>>(),
+        [("//:go.work", None, 2), ("//svc:go.work", Some("svc"), 4)]
+    );
+    let computed = parse(
+        "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_work = WORK)\n",
+    );
+    let error = computed.go_work_files().expect_err("a computed go_work");
+    assert_eq!(error.line(), Some(2));
 }
 
 #[test]

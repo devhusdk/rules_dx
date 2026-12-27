@@ -5,6 +5,7 @@ python_library(
     name = "show_mail",
     testonly = True,
     srcs = ["show_mail.py"],
+    dep_group = "shared",
     imports = ["."],
     visibility = ["//visibility:public"],
     deps = ["@dx_pypi_split//markdown_it_py"],

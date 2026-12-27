@@ -23,6 +23,12 @@ An import from a module that `go.mod` requires directly resolves to
 `@<repo>//<package>`. A module required only as `// indirect` fails, with a
 hint to require it directly.
 
+If a `go.mod` replaces a module with another folder of the repository
+(`replace example.com/lib => ../lib`), both folders share one `go_deps` with one
+`from_file` each, so a program gets one version of every package they share.
+`dx generate` wires them that way. If you wire them by hand, put both `from_file`
+lines on the same `go_deps`.
+
 ## Protobuf and gRPC
 
 `dx generate` writes a `go_proto_library` for each `protobuf_library` whose

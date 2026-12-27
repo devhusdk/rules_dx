@@ -209,33 +209,6 @@ fn files_of_the_main_repository_are_found_in_every_literal() {
 }
 
 #[test]
-fn hub_locks_are_the_files_of_the_main_repository_that_the_tags_name() {
-    let extension = "@rules_dx//lang:extensions.bzl";
-    let hub = |lock: &str| {
-        let file = parse(&format!(
-            "hub = use_extension(\"{extension}\", \"hub\")\nhub.other(name = \"b\", lock = \"//b:lock\")\nhub.lock(name = \"a\", lock = {lock})\n"
-        ));
-        file.hub_locks(extension, "hub", "lock", Some("own"))
-            .map(|locks| {
-                locks
-                    .into_iter()
-                    .map(|(name, path)| (name.to_owned(), path))
-                    .collect::<Vec<_>>()
-            })
-    };
-    for (label, path) in [
-        ("\"//a:lock\"", "a/lock"),
-        ("\"@own//a:lock\"", "a/lock"),
-        ("\":lock\"", "lock"),
-        ("\"lock\"", "lock"),
-    ] {
-        assert_eq!(hub(label), Ok(vec![("a".to_owned(), path.to_owned())]));
-    }
-    assert_eq!(hub("\"@other//a:lock\""), Ok(Vec::new()));
-    assert_eq!(hub("NAME").map_err(|error| error.line()), Err(Some(3)));
-}
-
-#[test]
 fn tabs_in_strings_are_kept() {
     let source = "module(\n\tname\t=\t\"a\tb\",\n\tversion = '''\t1''',\n)\n";
     let file = parse(source);

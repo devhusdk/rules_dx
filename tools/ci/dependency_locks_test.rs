@@ -65,12 +65,8 @@ mod tests {
             "the dx adopt tests copy it, and no build fetches its packages",
         ),
         (
-            "swift/private/toolchain/",
-            "it pins Ubuntu packages, and dx security reads no Ubuntu lock",
-        ),
-        (
-            "terraform/tests/fixtures/lock/",
-            "it pins Terraform providers, and dx security reads no provider lock",
+            "terraform/tests/fixtures/lock/.terraform.lock.hcl",
+            "the terraform.lock.json beside it locks the same providers",
         ),
         (
             "tools/testing/fixtures/consumer_maven/",

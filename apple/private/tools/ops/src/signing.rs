@@ -5,6 +5,7 @@ use dx_error::tool::{Failure, missing, reject, usage};
 use std::collections::HashMap;
 use std::fs;
 use std::fs::File;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::util::Env;
@@ -233,26 +234,27 @@ pub fn outside_bazel_out(
     Ok(())
 }
 
-#[must_use]
 #[inline]
-pub fn entries(dir: &Path) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|read| {
-            read.filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .collect()
-        })
-        .unwrap_or_default();
+pub fn entries(dir: &Path) -> Result<Vec<PathBuf>, Failure> {
+    let failed = |error: io::Error| usage(format!("cannot list {}: {error}", dir.display()));
+    let read = match fs::read_dir(dir) {
+        Ok(read) => read,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(failed(error)),
+    };
+    let mut found = read
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<io::Result<Vec<_>>>()
+        .map_err(failed)?;
     found.sort();
-    found
+    Ok(found)
 }
 
-#[must_use]
 #[inline]
-pub fn app_bundles(dir: &Path) -> Vec<PathBuf> {
-    let mut found = entries(dir);
+pub fn app_bundles(dir: &Path) -> Result<Vec<PathBuf>, Failure> {
+    let mut found = entries(dir)?;
     found.retain(|path| path.extension().is_some_and(|end| end == "app"));
-    found
+    Ok(found)
 }
 
 #[must_use]
@@ -262,18 +264,17 @@ pub fn is_link(path: &Path) -> bool {
         .is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
-#[must_use]
 #[inline]
-pub fn descendants(dir: &Path) -> Vec<PathBuf> {
+pub fn descendants(dir: &Path) -> Result<Vec<PathBuf>, Failure> {
     let mut found = Vec::new();
-    for entry in entries(dir) {
+    for entry in entries(dir)? {
         let below = !is_link(&entry) && entry.is_dir();
         found.push(entry.clone());
         if below {
-            found.extend(descendants(&entry));
+            found.extend(descendants(&entry)?);
         }
     }
-    found
+    Ok(found)
 }
 
 #[must_use]

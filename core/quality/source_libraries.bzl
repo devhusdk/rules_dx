@@ -78,8 +78,8 @@ cue_library = dx_source_library("cue", SOURCE_EXTENSIONS["cue"], "CUE")
 gherkin_library = dx_source_library("gherkin", SOURCE_EXTENSIONS["gherkin"], "Gherkin")
 go_module_library = named_source_library(
     "go_module",
-    doc = "Owns the go.mod files of one package for dx quality.",
-    srcs_doc = "go.mod files of this package.",
+    doc = "Owns the go.mod and go.work files of one package for dx quality.",
+    srcs_doc = "go.mod and go.work files of this package.",
 )
 graphql_library = dx_source_library("graphql", _extensions("graphql"), "GraphQL")
 html_library = dx_source_library("html", _extensions("html"), "HTML", links = True, generated_links = True)

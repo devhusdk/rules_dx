@@ -1,1 +1,1 @@
-int common_value(void) { return 3; }
+extern "C" int common_value() { return 3; }

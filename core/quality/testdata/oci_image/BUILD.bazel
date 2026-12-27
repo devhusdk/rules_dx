@@ -1,4 +1,4 @@
-load("//core:defs.bzl", "starlark_library", "yaml_library")
+load("//core:defs.bzl", "json_library", "starlark_library", "yaml_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//deploy/private:image_checks.bzl", "checked_image")
 load(":layout.bzl", "fixture_oci_layout")
@@ -56,5 +56,13 @@ yaml_library(
     srcs = [
         "clean.structure.yaml",
         "dirty.structure.yaml",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "clean/index.json",
+        "dirty/index.json",
     ],
 )

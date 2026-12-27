@@ -65,15 +65,65 @@ func Parse(content []byte) common.ParsedSource {
 		class = common.JoinDot(pkg, class)
 	}
 	facade, facadeName := fileFacade(tree)
-	src := common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree), API: treeAPI(tree, pkg, err), Facade: facade, FacadeName: facadeName}
+	src := common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree), API: treeAPI(tree, pkg, err), Facade: facade, FacadeName: facadeName, Definitions: definitions(tree)}
 	if tree.Root != nil && pkg != "" {
 		names := tree.FreeNames([]string{"simple_identifier", "type_identifier"}, []string{"package_header", "import_header"}, []string{"class_declaration", "object_declaration", "type_alias", "type_parameter"})
-		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(names, common.StartsLower), src.Imports)
+		names = append(slices.DeleteFunc(names, common.StartsLower), usedMembers(tree)...)
+		src.Unqualified = common.UnqualifiedNames([]string{pkg}, names, src.Imports)
 	}
 	src.AddQualifiedClasses(tree, "navigation_expression", "user_type")
 	src.TestHelper = onlyAbstract(tree)
 	src.TestCases = common.HasTestCases(tree, "delegation_specifier")
 	return src
+}
+
+func definitions(tree *treesitter.Tree) []string {
+	set := make(map[string]bool)
+	for _, kind := range []string{"class_declaration", "object_declaration", "type_alias", "function_declaration", "property_declaration"} {
+		for _, n := range topLevel(tree, kind) {
+			if visibility(tree, n) == "private" {
+				continue
+			}
+			named := n
+			if variable := tree.FirstChild(n, "variable_declaration"); variable != nil {
+				named = variable
+			}
+			for _, c := range named.Children() {
+				if leaf := tree.Type(c); leaf == "simple_identifier" || leaf == "type_identifier" {
+					set[strings.Trim(tree.Text(c), "`")] = true
+					break
+				}
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(set))
+}
+
+func usedMembers(tree *treesitter.Tree) []string {
+	used, variables := make(map[string]bool), make(map[string]bool)
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		kind := tree.Type(n)
+		if kind == "package_header" || kind == "import_header" {
+			return false
+		}
+		variable := kind == "variable_declaration" || kind == "parameter" || kind == "class_parameter"
+		declares := variable || kind == "function_declaration" || kind == "enum_entry" || kind == "value_argument" && tree.FirstChild(n, "=") != nil
+		for _, c := range n.Children() {
+			name := strings.Trim(tree.Text(c), "`")
+			switch {
+			case tree.Type(c) != "simple_identifier":
+				continue
+			case !declares && common.StartsLower(name):
+				used[name] = true
+			case variable:
+				variables[name] = true
+			}
+			declares, variable = false, false
+		}
+		return true
+	})
+	maps.DeleteFunc(used, func(name string, _ bool) bool { return variables[name] })
+	return slices.Sorted(maps.Keys(used))
 }
 
 func onlyAbstract(tree *treesitter.Tree) bool {

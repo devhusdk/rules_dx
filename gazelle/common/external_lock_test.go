@@ -124,7 +124,12 @@ func TestLockLookupNugetNamespaces(t *testing.T) {
 		{"name": "Polly.v8", "provides": []},
 		{"name": "xunit", "provides": []},
 		{"name": "xunit.v3", "provides": []},
-		{"name": "xunit.runner", "provides": ["Xunit", "xunit.runner"]}]}`)
+		{"name": "xunit.runner", "provides": ["Xunit", "Xunit.Sdk", "xunit.runner"]},
+		{"name": "Shop", "provides": ["Shop", "Shop.Data"]},
+		{"name": "Shop.Extras", "provides": ["Shop.Data", "Shop.Extras", "Shop.Odd"]},
+		{"name": "Rpc.Core.Api", "provides": ["Rpc.Core"]},
+		{"name": "Tools", "provides": ["Rpc.Core", "Split"]},
+		{"name": "Other", "provides": ["Split"]}]}`)
 	dotFile(t, root, "legacy/nuget.lock.json", `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`)
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 		t.Fatal(errs)
@@ -148,6 +153,11 @@ func TestLockLookupNugetNamespaces(t *testing.T) {
 		{"F# core without its package", "Microsoft.FSharp.Reflection", "", legacy},
 		{"package name before an assembly", "Xunit", "@nuget//xunit", cfg},
 		{"package named after its major version", "Polly.Retry", "@nuget//polly.v8", cfg},
+		{"namespace of a package that only refers to others", "Xunit.Sdk", "@nuget//xunit", cfg},
+		{"namespace a package shares with its extension", "Shop.Data", "@nuget//shop", cfg},
+		{"namespace only an extension provides", "Shop.Odd", "@nuget//shop.extras", cfg},
+		{"namespace shorter than its package", "Rpc.Core", "@nuget//rpc.core.api", cfg},
+		{"namespace of unrelated packages", "Split", "@nuget//tools,@nuget//other", cfg},
 		{"namespace above every package", "Azure", "", cfg},
 		{"second set", "Newtonsoft.Json", "@nuget_legacy//newtonsoft.json", legacy},
 		{"directory below the second set", "Newtonsoft.Json", "@nuget_legacy//newtonsoft.json", below},

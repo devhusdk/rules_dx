@@ -23,6 +23,25 @@ typescript_library(
 )
 
 typescript_library(
+    name = "shape",
+    srcs = ["shape.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = [":lib_ts"],
+)
+
+typescript_library(
+    name = "typed",
+    srcs = ["typed.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":lib",
+        ":lib_ts",
+    ],
+)
+
+typescript_library(
     name = "lib_ts",
     declaration_srcs = ["lib.d.ts"],
     isolated_typecheck = False,

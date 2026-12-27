@@ -51,3 +51,9 @@ starlark_library(
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+dart_library(
+    name = "codegen_input",
+    srcs = ["lib/model.dart"],
+    package = ":pubspec-metadata",
+)

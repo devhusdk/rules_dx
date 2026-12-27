@@ -2,6 +2,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//mdx:defs.bzl", "mdx_library")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(
     default_testonly = True,
@@ -11,6 +12,16 @@ package(
 javascript_library(
     name = "tsconfig",
     srcs = ["tsconfig.json"],
+)
+
+typescript_library(
+    name = "node_types",
+    declaration_srcs = ["node_fs.d.ts"],
+    isolated_typecheck = False,
+    tsconfig = {"compilerOptions": {
+        "declaration": True,
+        "skipLibCheck": True,
+    }},
 )
 
 javascript_library(

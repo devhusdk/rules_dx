@@ -27,7 +27,7 @@ pub(crate) fn block() -> String {
     let test = Command::Test.name();
     let config = Command::Config.name();
     format!(
-        "{BEGIN}\n\n\
+        "{BEGIN}\n\
          - Start: `{dx} {worktree} add <branch>`. Finish: `{dx} {worktree} release`. Work in the slot it prints, not in the main checkout.\n\
          - Fix first: `{dx} {check} --apply <paths>`.\n\
          - Then verify: `{dx} {test} <paths>`.\n\
@@ -35,7 +35,7 @@ pub(crate) fn block() -> String {
          - One file: `{dx} {test} <file>`.\n\
          - One test: `{dx} {test} <label> -- --test_filter=<name>`.\n\
          - Read the `--output=json` result.\n\
-         - Lint config: edit the tool's own root file; for tools without extends, run `{dx} {config} override <tool>`; never edit `.dx/` (generated, drift-checked).\n\n\
+         - Lint config: edit the tool's own root file; for tools without extends, run `{dx} {config} override <tool>`; never edit `.dx/` (generated, drift-checked).\n\
          {END}\n"
     )
 }
@@ -128,29 +128,24 @@ mod tests {
     use dx_test_scratch::tempdir;
 
     #[test]
-    fn the_block_is_short_and_names_the_agent_commands() {
+    fn the_block_is_short_and_every_command_in_it_parses() {
         let text = block();
         let written = text.lines().filter(|line| !line.is_empty()).count();
         assert!(written <= 10, "{text}");
-        for want in [
-            "dx worktree add <branch>",
-            "dx worktree release",
-            "dx check --apply <paths>",
-            "dx test <paths>",
-            "dx check <paths>",
-            "CI runs the full gate.",
-            "dx test <file>",
-            "dx test <label> -- --test_filter=<name>",
-            "--output=json",
-        ] {
-            assert!(text.contains(want), "{want}: {text}");
-        }
-    }
-
-    #[test]
-    fn the_block_commands_are_real_dx_commands() {
-        for command in [Command::Worktree, Command::Check, Command::Test] {
-            assert!(Command::parse(command.name()).is_some());
+        let commands: Vec<&str> = text
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|span| span.starts_with("dx "))
+            .collect();
+        assert!(!commands.is_empty(), "{text}");
+        for command in commands {
+            let argv: Vec<String> = command
+                .split_whitespace()
+                .skip(1)
+                .map(str::to_owned)
+                .collect();
+            assert!(args::parse(&argv).is_ok(), "{command}");
         }
     }
 

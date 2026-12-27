@@ -80,7 +80,13 @@ the exact version of every package. Then:
    `Directory.Packages.props`.
 3. Depend on a package as `@nuget//<lowercase package id>`. `dx generate`
    adds the package whose name, or whose assembly name, starts the namespace
-   of an `open`.
+   of an `open`, or else the package that declares the namespace.
+
+A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that opens a
+`Microsoft.AspNetCore` namespace that no package provides, gets
+`framework_references = ["Microsoft.AspNetCore.App"]`. List files such as
+`appsettings.json` in the `content_files` of the `fsharp_binary`. `bazel run`
+then sets `DOTNET_CONTENTROOT`, so ASP.NET finds them.
 
 If two projects need different versions of one package, give one of them its
 own directory with its own `Directory.Packages.props`. Declare its lock with a

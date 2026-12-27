@@ -51,6 +51,20 @@ func TestWriteFormatsThenCheckIsClean(t *testing.T) {
 	}
 }
 
+func TestWriteFormatsAWorkspaceFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "go.work")
+	if err := os.WriteFile(path, []byte("go   1.22\nuse   ./api\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := Main([]string{"-w", path}, &out, &errOut); code != 0 {
+		t.Fatalf("code %d: %s", code, errOut.String())
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "go 1.22\n\nuse ./api\n" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestMalformedIsAnError(t *testing.T) {
 	path := write(t, "module (\n")
 	var out, errOut bytes.Buffer

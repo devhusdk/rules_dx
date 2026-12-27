@@ -35,8 +35,10 @@ fn upgrade_flags<'input>(
         Selection::Full => match set.ecosystem {
             Ecosystem::Fpm | Ecosystem::Julia | Ecosystem::Pub => Ok(vec!["--upgrade-all"]),
             Ecosystem::Ansible
+            | Ecosystem::Apt
             | Ecosystem::Bazel
             | Ecosystem::Bicep
+            | Ecosystem::Terraform
             | Ecosystem::Cabal
             | Ecosystem::Cargo
             | Ecosystem::Composer
@@ -65,8 +67,10 @@ fn upgrade_flags<'input>(
                 reason: "the maven lock step resolves the versions the version catalog names; edit the catalog or update the whole set",
             }),
             Ecosystem::Ansible
+            | Ecosystem::Apt
             | Ecosystem::Bazel
             | Ecosystem::Bicep
+            | Ecosystem::Terraform
             | Ecosystem::Cabal
             | Ecosystem::Cargo
             | Ecosystem::Composer

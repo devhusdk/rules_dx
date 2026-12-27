@@ -28,6 +28,14 @@ fn a_hub_label_names_its_locked_package() {
     let go = BTreeMap::from([("github.com/google/go-cmp", "cmp_renamed")]);
     let cases: &[(Ecosystem, &str, &[Row])] = &[
         (
+            Ecosystem::Terraform,
+            "terraform/tests/fixtures/lock/terraform.lock.json",
+            &[
+                ("@hub//:null", Some("registry.terraform.io/hashicorp/null")),
+                ("@hub//:random", None),
+            ],
+        ),
+        (
             Ecosystem::Ansible,
             "ansible/tests/fixtures/collections/ansible.lock.json",
             &[

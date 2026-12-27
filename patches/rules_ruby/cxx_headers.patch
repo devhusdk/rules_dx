@@ -1,0 +1,18 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: `ruby.h` includes `ruby/backward/cxxanyargs.hpp` in C++, and `@ruby//:headers` held only the `.h` files, so no `cc_library` could compile a C++ extension
+
+diff -ruN a/ruby/private/download/BUILD.tpl b/ruby/private/download/BUILD.tpl
+--- a/ruby/private/download/BUILD.tpl
++++ b/ruby/private/download/BUILD.tpl
+@@ -65,7 +65,10 @@
+ cc_library(
+     name = "headers",
+     hdrs = glob(
+-        ["dist/include/**/*.h"],
++        [
++            "dist/include/**/*.h",
++            "dist/include/**/*.hpp",
++        ],
+         allow_empty = True,
+     ),
+     includes = {includes},

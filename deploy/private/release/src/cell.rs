@@ -679,7 +679,12 @@ fn stage_consumer_in(
     copy(consumer.checkout.join(".bazelversion"), ".bazelversion")?;
     if windows {
         let rc_path = dir.join(".bazelrc");
-        let mut text = fs::read_to_string(&rc_path).unwrap_or_default();
+        let mut text = path_io::if_exists(fs::read_to_string(&rc_path))
+            .map_err(|source| PathIoError::Read {
+                path: rc_path.clone(),
+                source,
+            })?
+            .unwrap_or_default();
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }
@@ -1217,7 +1222,16 @@ pub fn verify_each(
     let mut stray = Vec::new();
     let mut paths: Vec<PathBuf> = match fs::read_dir(records) {
         Ok(entries) => entries
-            .filter_map(|entry| entry.ok().map(|found| found.path()))
+            .filter_map(|entry| match entry {
+                Ok(found) => Some(found.path()),
+                Err(error) => {
+                    stray.push(format!(
+                        "cannot read records {}: {error}",
+                        records.display()
+                    ));
+                    None
+                }
+            })
             .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
             .filter(|path| !path.to_string_lossy().ends_with(".spdx.json"))
             .collect(),

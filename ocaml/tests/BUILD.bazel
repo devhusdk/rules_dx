@@ -9,7 +9,7 @@ load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "ocaml_warnings_rejection", "owned_sources")
-load("//ocaml/private:dune.bzl", "dx_dune_bootstrap", "sdk_root", "xcode_env")
+load("//ocaml/private:dune.bzl", "absolute_flag", "dx_dune_bootstrap", "one_resource_dir", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
 load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
 load("//rust:defs.bzl", "rust_test")
@@ -607,6 +607,35 @@ dx_wrapper_contract_tests(
                 path = "x/sysroot/usr/include/a.h",
             )]),
             "x/sysroot",
+        ),
+        expect_equal(
+            "a flag that names an execroot path becomes absolute",
+            [absolute_flag(flag) for flag in [
+                "--sysroot=external/sysroot",
+                "-Lbazel-out/k8-opt/bin/crt",
+                "external/libs/crt1.o",
+                "--target=x86_64-linux-gnu",
+            ]],
+            [
+                "--sysroot=$ROOT/external/sysroot",
+                "-L$ROOT/bazel-out/k8-opt/bin/crt",
+                "$ROOT/external/libs/crt1.o",
+                "--target=x86_64-linux-gnu",
+            ],
+        ),
+        expect_equal(
+            "a dune C command names the last resource directory only",
+            one_resource_dir([
+                "-resource-dir=compile",
+                "-Wall",
+                "-resource-dir=link",
+                "-lm",
+            ]),
+            [
+                "-Wall",
+                "-resource-dir=link",
+                "-lm",
+            ],
         ),
         expect_equal(
             "an Xcode link env names the SDK",

@@ -140,6 +140,7 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 - When the new targets are written, dx copies the assembly name, `defines` and language version of each project to them, and for C# also the `nullable` and `unsafe` setting. It takes the values for the target framework that it locks.
 - Files that a project copies beside the program go to `content_files`, and embedded files go to `resources`.
 - Implicit usings and `<Using>` items of a C# project go to a `GlobalUsings.cs` file in its folder. If you have a file with that name, dx writes `ImplicitUsings.cs`.
+- A web project builds against ASP.NET, and its program finds `appsettings.json` when you run it with `bazel run`.
 - Compiler warnings fail the build, also for an imported project. Fix them, or set `warnings_as_errors = False` on the target.
 - dx names what you must still do by hand, such as listing files that come from another folder.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
@@ -164,7 +165,6 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 
 Some code needs a target or a dependency that you write yourself. See [how dx sets up Java, Kotlin and Scala](generate.md) and add a dependency to `deps` with `# keep`:
 
-- Java and Kotlin folders that use each other, such as `src/main/java` and `src/main/kotlin`. Write one `kotlin_library` that lists the files of both.
 - Templates that a plugin turns into code, such as Twirl. Write a target that runs the template compiler.
 - Source folders for one Scala version, such as `src/main/scala-2.13`. Keep the folder that matches your Scala version and exclude the others with `# gazelle:exclude`.
 - A test class that a test in another module or source root uses. Move it to a folder that both depend on.

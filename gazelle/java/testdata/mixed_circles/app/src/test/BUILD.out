@@ -1,0 +1,35 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_test")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+
+java_test(
+    name = "java_com_acme_a_plain_test",
+    srcs = ["java/com/acme/a/PlainTest.java"],
+    test_class = "com.acme.a.PlainTest",
+    deps = ["//app/src/main"],
+)
+
+kotlin_library(
+    name = "test",
+    srcs = [
+        "java/com/acme/a/TestSupport.java",
+        "kotlin/com/acme/b/Fakes.kt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+kotlin_test(
+    name = "kotlin_com_acme_b_shapes_test",
+    srcs = ["kotlin/com/acme/b/ShapesTest.kt"],
+    test_class = "com.acme.b.ShapesTest",
+    deps = [
+        ":test",
+        "//app/src/main",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

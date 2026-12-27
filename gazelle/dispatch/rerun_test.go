@@ -1660,6 +1660,21 @@ func TestWebSourcesWithOneStem(t *testing.T) {
 		{"targets with other names stay", mine + library("javascript_library", "b_js", "b.js"), []step{
 			{[]string{"b.js", "b.ts"}, names{"mine": "javascript_library", "b_js": "javascript_library", "b": "typescript_library"}, 1},
 		}},
+		{"a file changes its language", "", []step{
+			{[]string{"b.ts"}, names{"b": "typescript_library"}, 0},
+			{[]string{"b.js"}, names{"b": "javascript_library"}, 0},
+			{[]string{"b.svelte"}, names{"b": "svelte_library"}, 0},
+			{[]string{"b.js"}, names{"b": "javascript_library"}, 0},
+			{[]string{"b.ts"}, names{"b": "typescript_library"}, 0},
+			{[]string{"b.svelte"}, names{"b": "svelte_library"}, 0},
+		}},
+		{"two files of one language", "", []step{
+			{[]string{"b.mjs"}, names{"b": "javascript_library"}, 0},
+			{[]string{"b.js", "b.mjs"}, names{"b": "javascript_library", "b_js": "javascript_library"}, 0},
+		}},
+		{"two files that compile to one", "", []step{
+			{[]string{"b.ts", "b.tsx"}, names{"b": "typescript_library"}, 1},
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			build := tc.build
@@ -1780,7 +1795,7 @@ func TestDeletedSources(t *testing.T) {
 		{"haskell", "Gone", "haskell_binary", `srcs = ["Gone.hs"], main_function = "Gone.main"`, `srcs = ["Gone.hs"], main_function = "Gone.run"`},
 		{"swift", "demo", "swift_library", `srcs = ["Gone.swift"], module_name = "demo"`, `srcs = ["Gone.swift"], module_name = "Other"`},
 		{"typescript", "gone", "typescript_library", `srcs = ["gone.ts"]`, `srcs = ["gone.ts"], declaration = False`},
-		{"typescript", "gone", "typescript_library", `srcs = ["gone.ts"], declaration = True, tsconfig = "//:tsconfig"`, `srcs = ["gone.ts"], declaration = True, tsconfig = "//:strict"`},
+		{"typescript", "gone", "typescript_library", `srcs = ["gone.ts"], tsconfig = "//:tsconfig"`, `srcs = ["gone.ts"], declaration = True`},
 		{"typescript", "gone", "typescript_library", `declaration_srcs = ["gone.d.ts"]`, `declaration_srcs = ["gone.d.ts"], tags = ["manual"]`},
 		{"javascript", "gone_test", "javascript_test", `srcs = ["gone.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"`, `srcs = ["gone.test.js"], node_modules = "//web:node_modules", package_json = "//:package_json"`},
 		{"ocaml", "gone", "ocaml_module", `src = "gone.ml", sig = "gone.mli"`, `src = "gone.ml", opts = ["-w"]`},

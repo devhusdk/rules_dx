@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_test")
+load("//core:defs.bzl", "shell_test")
 load("//csharp:defs.bzl", "csharp_test")
 load("//d:defs.bzl", "d_test")
 load("//dart:defs.bzl", "dart_test")
@@ -194,6 +195,11 @@ default_attrs(
             {"srcs": ["DemoTest.scala"]},
         ),
         (
+            "shell_test",
+            shell_test,
+            {"srcs": ["demo_test.sh"]},
+        ),
+        (
             "swift_test",
             swift_test,
             {"srcs": ["DemoTests.swift"]},
@@ -226,15 +232,12 @@ default_attrs(
             "package_json": "//:package_json",
         },
         "typescript_binary": {
-            "declaration": True,
             "tsconfig": "//:tsconfig",
         },
         "typescript_library": {
-            "declaration": True,
             "tsconfig": "//:tsconfig",
         },
         "typescript_test": {
-            "declaration": True,
             "node_modules": "//:node_modules",
             "package_json": "//:package_json",
             "tsconfig": "//:tsconfig",

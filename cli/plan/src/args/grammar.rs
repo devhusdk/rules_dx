@@ -272,33 +272,40 @@ impl AppTail {
     }
 }
 
-#[derive(Args)]
-pub(crate) struct NoPassthroughTail {
-    #[arg(id = "targets", value_name = "TARGETS", help = "Scopes to run on")]
-    pub scopes: Vec<OsString>,
-    #[arg(hide = true, id = "passthrough", last = true, help = "Args after --")]
-    pub trailing: Vec<String>,
+macro_rules! positional_tail {
+    ($name:ident, $value:literal, $help:literal) => {
+        #[derive(Args)]
+        pub(crate) struct $name {
+            #[arg(id = "targets", value_name = $value, help = $help)]
+            pub scopes: Vec<OsString>,
+            #[arg(hide = true, id = "passthrough", last = true, help = "Args after --")]
+            pub trailing: Vec<String>,
+        }
+
+        impl $name {
+            pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
+                (self.scopes, self.trailing)
+            }
+        }
+    };
 }
 
-impl NoPassthroughTail {
-    pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
-        (self.scopes, self.trailing)
-    }
-}
-
-#[derive(Args)]
-pub(crate) struct ErrorCodeTail {
-    #[arg(id = "targets", value_name = "CODE", help = "Error code to explain")]
-    pub scopes: Vec<OsString>,
-    #[arg(hide = true, id = "passthrough", last = true, help = "Args after --")]
-    pub trailing: Vec<String>,
-}
-
-impl ErrorCodeTail {
-    pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
-        (self.scopes, self.trailing)
-    }
-}
+positional_tail!(ScopeTail, "TARGETS", "Scopes to run on");
+positional_tail!(ErrorCodeTail, "CODE", "Error code to explain");
+positional_tail!(DirTail, "DIR", "Directory to create or adopt");
+positional_tail!(ShellTail, "SHELL", "Shell to print completions for");
+positional_tail!(
+    ToolTail,
+    "TOOL",
+    "Tool, or `diff` or `override` then a tool"
+);
+positional_tail!(ActionTail, "ACTION", "Worktree action and its arguments");
+positional_tail!(
+    SelectorTail,
+    "SELECTOR",
+    "Sets, packages, locks, labels or paths to update"
+);
+positional_tail!(PackageTail, "SET:PACKAGE", "Package, with its set");
 
 #[derive(Args)]
 pub(crate) struct NoScopeTail {
@@ -433,7 +440,7 @@ flag_group! {
             long,
             value_name = "PATH|REF",
             overrides_with = "compare",
-            help = "Compare with a dx-bench/v1 file, or with the dx-bench artifact of the latest CI run on a git ref"
+            help = "Compare with a dx-bench/v1 file, or with the newest dx-bench artifact CI uploaded on a branch"
         )]
         compare: Option<String>,
     }
@@ -988,7 +995,7 @@ command_args! {
         report: ReportFlag,
         here: HereFlag,
     };
-    License => 1, NoPassthroughTail, {
+    License => 1, ScopeTail, {
         output: OutputFlag,
         offline: OfflineFlag,
         fail_on: FailOnFlag,
@@ -1110,7 +1117,7 @@ command_args! {
         bazel: CleanBazelFlag,
         expunge: ExpungeFlag,
     };
-    Update => 14, NoPassthroughTail, {
+    Update => 14, SelectorTail, {
         output: OutputFlag,
         fail_on: FailOnFlag,
         offline: OfflineFlag,
@@ -1126,7 +1133,7 @@ command_args! {
         export: ExportFlag,
     };
     Sync => 15, BazelTail, { output: OutputFlag, };
-    Init => 16, NoPassthroughTail, {
+    Init => 16, DirTail, {
         output: OutputFlag,
         apply: ApplyFlag,
         agents: AgentsFlag,
@@ -1154,13 +1161,13 @@ command_args! {
         poll: PollFlag,
         own: BuildModeArgs,
     };
-    Completion => 20, NoPassthroughTail, {};
+    Completion => 20, ShellTail, {};
     Docs => 21, BazelTail, {
         output: OutputFlag,
         here: HereFlag,
         own: ServeArgs,
     };
-    Worktree => 22, NoPassthroughTail, {
+    Worktree => 22, ActionTail, {
         output: OutputFlag,
         path_only: PathOnlyFlag,
         apply: ApplyFlag,
@@ -1170,13 +1177,13 @@ command_args! {
         bases: BasesFlag,
         download_age: DownloadAgeFlag,
     };
-    Fuzz => 23, NoPassthroughTail, {
+    Fuzz => 23, ScopeTail, {
         output: OutputFlag,
         offline: BazelOfflineFlag,
         own: FuzzArgs,
         here: HereFlag,
     };
-    Config => 24, NoPassthroughTail, { output: OutputFlag, };
+    Config => 24, ToolTail, { output: OutputFlag, };
     Fetch => 25, BazelTail, {
         output: OutputFlag,
         vendor: VendorFlag,
@@ -1185,13 +1192,13 @@ command_args! {
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, };
     Explain => 27, ErrorCodeTail, {};
-    Add => 28, NoPassthroughTail, {
+    Add => 28, PackageTail, {
         output: OutputFlag,
         offline: OfflineFlag,
         apply: ApplyFlag,
         group: GroupFlag,
     };
-    Remove => 29, NoPassthroughTail, {
+    Remove => 29, PackageTail, {
         output: OutputFlag,
         offline: OfflineFlag,
         apply: ApplyFlag,
@@ -1519,7 +1526,7 @@ mod tests {
         let words = ["//a", "//b", "--", "--x", "y"];
         assert_eq!(tail_parts(BazelTail::split, &words), expected);
         assert_eq!(tail_parts(AppTail::split, &words), expected);
-        assert_eq!(tail_parts(NoPassthroughTail::split, &words), expected);
+        assert_eq!(tail_parts(ScopeTail::split, &words), expected);
         assert_eq!(tail_parts(ErrorCodeTail::split, &words), expected);
         assert_eq!(tail_parts(NoScopeTail::split, &words), expected);
     }

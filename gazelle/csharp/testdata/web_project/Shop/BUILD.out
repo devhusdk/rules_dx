@@ -1,0 +1,40 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library")
+
+csharp_library(
+    name = "Shop",
+    srcs = [
+        "GlobalUsings.cs",
+        "Item.cs",
+    ],
+    framework_references = ["Microsoft.AspNetCore.App"],
+    internals_visible_to = ["Program"],
+    visibility = ["//visibility:public"],
+    deps = ["@nuget//acme.redis"],
+)
+
+csharp_binary(
+    name = "Program",
+    srcs = [
+        "GlobalUsings.cs",
+        "Program.cs",
+    ],
+    framework_references = ["Microsoft.AspNetCore.App"],
+    deps = [
+        ":Shop",
+        "//Clock",
+        "@nuget//acme.redis",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["Shop.csproj"],
+    visibility = ["//visibility:public"],
+)

@@ -1,13 +1,13 @@
 use crate::parse::{extension_arg, literal, required};
 use crate::types::{
-    AnsibleCollections, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
-    GoModFile, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock, ModuleError,
-    NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock, UvProject,
-    Value, ZigLock,
+    AnsibleCollections, AptLock, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
+    FpmLock, GoModFile, GoRepoName, GoWorkFile, HaskellPackages, JuliaManifest, LuaRocksLock,
+    MixLock, ModuleError, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock,
+    SwiftPmLock, TerraformLock, UvProject, Value, ZigLock,
 };
 use crate::{
-    DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE,
-    ModuleFile, PY_MODULE, RS_MODULE, RUBY_MODULE,
+    APT_MODULE, DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE,
+    JULIA_MODULE, ModuleFile, PY_MODULE, RS_MODULE, RUBY_MODULE,
 };
 
 impl ModuleFile {
@@ -28,6 +28,22 @@ impl ModuleFile {
     }
 
     #[inline]
+    pub fn apt_locks(&self) -> Result<Vec<AptLock<'_>>, ModuleError> {
+        const TAG: &str = "apt.ubuntu";
+        let mut out = Vec::new();
+        for call in self.tags(APT_MODULE, "apt:extensions.bzl", "apt", "ubuntu") {
+            if let Some(lock) = literal(call, TAG, "lockfile")? {
+                out.push(AptLock {
+                    line: call.line,
+                    lock,
+                    name: required(call, TAG, "name")?,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    #[inline]
     pub fn bicep_locks(&self) -> Result<Vec<BicepLock<'_>>, ModuleError> {
         const TAG: &str = "bicep.lock";
         let own = self.tags_of("//bicep:extensions.bzl", "bicep", "lock");
@@ -35,6 +51,20 @@ impl ModuleFile {
             .chain(own)
             .map(|call| {
                 Ok(BicepLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    #[inline]
+    pub fn terraform_locks(&self) -> Result<Vec<TerraformLock<'_>>, ModuleError> {
+        const TAG: &str = "terraform.lock";
+        self.dx_tags("terraform", "terraform", "lock")
+            .map(|call| {
+                Ok(TerraformLock {
                     line: call.line,
                     lock: required(call, TAG, "lock")?,
                     name: required(call, TAG, "name")?,
@@ -111,6 +141,21 @@ impl ModuleFile {
             if let Some(go_mod) = literal(call, TAG, "go_mod")? {
                 out.push(GoModFile {
                     go_mod,
+                    isolated: self.isolated_binding(call),
+                    line: call.line,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    #[inline]
+    pub fn go_work_files(&self) -> Result<Vec<GoWorkFile<'_>>, ModuleError> {
+        let mut out = Vec::new();
+        for call in self.go_deps_tags("from_file") {
+            if let Some(go_work) = literal(call, "go_deps.from_file", "go_work")? {
+                out.push(GoWorkFile {
+                    go_work,
                     isolated: self.isolated_binding(call),
                     line: call.line,
                 });

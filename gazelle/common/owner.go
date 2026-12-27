@@ -213,8 +213,10 @@ func (o *Owners) Where(match func(Owner) bool) map[string]bool {
 	return files
 }
 
-func (o *Owners) OnlyUpstream(file string) bool {
-	owners := o.files[file]
+func (o *Owners) OnlyUpstreamBeside(file, kind, name string) bool {
+	owners := slices.DeleteFunc(slices.Clone(o.files[file]), func(owner Owner) bool {
+		return owner.Ours() && owner.Kind == kind && owner.Name == name
+	})
 	return len(owners) > 0 && !slices.ContainsFunc(owners, func(owner Owner) bool {
 		return owner.class != thirdPartyRule && owner.class != externalRule
 	})

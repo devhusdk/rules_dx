@@ -305,6 +305,33 @@
 			"uses_repository": false,
 			"osv_source": null,
 			"lock_required": false
+		},
+		{
+			"name": "terraform",
+			"alt_manifests": [],
+			"plan_backend": "resolver",
+			"check_backend": "resolver",
+			"check": true,
+			"update": true,
+			"audit": true,
+			"advisory_family": "go",
+			"uses_repository": false,
+			"osv_source": null,
+			"lock_required": false
+		},
+		{
+			"name": "apt",
+			"manifest": "MODULE.bazel",
+			"alt_manifests": [],
+			"plan_backend": "apt",
+			"check_backend": "apt",
+			"check": false,
+			"update": false,
+			"audit": true,
+			"advisory_family": "ubuntu",
+			"uses_repository": false,
+			"osv_source": "https://osv-vulnerabilities.storage.googleapis.com/Ubuntu%3A{release}%3ALTS/all.zip",
+			"lock_required": false
 		}
 	]
 }

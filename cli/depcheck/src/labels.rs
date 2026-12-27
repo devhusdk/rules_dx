@@ -46,7 +46,7 @@ impl HubLabels {
             | Ecosystem::PowerShell
             | Ecosystem::SwiftPm
             | Ecosystem::Zig => one_directory_each(&path)?,
-            Ecosystem::Bazel => BTreeMap::new(),
+            Ecosystem::Apt | Ecosystem::Bazel => BTreeMap::new(),
             Ecosystem::Cabal => cabal(&lock_json(&path)?)?,
             Ecosystem::Cargo => {
                 let locked = parsed(&path, cargo::packages)?;
@@ -120,6 +120,13 @@ impl HubLabels {
                         format!("//:{}-{}", package.name, package.version),
                     ]
                     .map(|label| (label, package.name.clone()))
+                })
+                .collect(),
+            Ecosystem::Terraform => parsed(&path, hub::packages)?
+                .into_iter()
+                .map(|package| {
+                    let kind = package.name.rsplit('/').next().unwrap_or_default();
+                    (format!("//:{kind}"), package.name.clone())
                 })
                 .collect(),
             Ecosystem::Uv => {

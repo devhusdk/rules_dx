@@ -1328,8 +1328,8 @@ dx_pins.data(
     pins = "//tools/docs/cc:pins.json",
 )
 dx_pins.data(
-    name = "dx_firefox",
-    pins = "//tools/docs/site/browser:pins.json",
+    name = "dx_rust",
+    pins = "//rust:pins.json",
 )
 dx_pins.data(
     name = "dx_playwright",
@@ -3882,8 +3882,8 @@ use_repo(
     wasm_bindgen_browsers,
     "chrome",
     "chromedriver",
-    "firefox",
-    "geckodriver",
+    "dx_firefox",
+    "dx_geckodriver",
     "safaridriver",
 )
 
@@ -4728,18 +4728,6 @@ use_repo(
     "dx_playwright_chromium_linux_x86_64",
     "dx_playwright_chromium_macos_arm64",
     "dx_playwright_chromium_windows_x86_64",
-)
-
-firefox = use_extension("//tools/docs/site/browser:extensions.bzl", "firefox", dev_dependency = True)
-use_repo(
-    firefox,
-    "dx_firefox",
-    "dx_firefox_linux_arm64",
-    "dx_firefox_linux_x86_64",
-    "dx_firefox_macos_arm64",
-    "dx_firefox_macos_x86_64",
-    "dx_firefox_windows_arm64",
-    "dx_firefox_windows_x86_64",
 )
 
 _hub_fixture_repo = use_repo_rule("//core/quality/artifacts/tests/hub:repos.bzl", "hub_fixture_repo")

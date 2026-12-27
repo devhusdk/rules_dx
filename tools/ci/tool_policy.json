@@ -429,7 +429,9 @@
 		],
 		"rust/pins.json": [
 			"archives/dx_selene_src",
-			"archives/shared_tasks_adler2"
+			"archives/shared_tasks_adler2",
+			"firefox",
+			"geckodriver"
 		],
 		"scala/pins.json": [
 			"archives/dx_wartremover_2_12_21",
@@ -449,7 +451,6 @@
 		"tools/coverage/kcov/pins.json": ["archives/kcov"],
 		"tools/docs/cc/pins.json": ["cells"],
 		"tools/docs/ruby/pins.json": ["archives/yard"],
-		"tools/docs/site/browser/pins.json": ["cells"],
 		"typescript/pins.json": ["cells"],
 		"zig/pins.json": ["archives/rules_zig", "archives/zig_app_xxhash"]
 	}

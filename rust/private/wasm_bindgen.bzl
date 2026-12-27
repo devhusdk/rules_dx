@@ -11,8 +11,10 @@ load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/modules:versions.bzl", "RUST_EDITION")
+load("//core/pins:dx_rust.bzl", PINS = "DATA")
 load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
+load("//rust/private/toolchain:browser_pins.bzl", "browser_platforms")
 load(":defs.bzl", "RUST_SOURCE_EXTS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
 load(":upstream.bzl", "rust_upstream", _rust_binary_rule = "rust_binary")
 
@@ -214,13 +216,11 @@ def rust_wasm_bindgen_binary(
 
 _TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
 
-_BROWSER_CELLS = {
-    Label("//core/platforms:linux_x86_64"): "firefox",
-}
+_BROWSER_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for platform in browser_platforms(PINS)], "rust"))
 
 def _browser_compatible_with(kwargs):
-    """Returns the caller's constraints limited to the qualified browser cells."""
-    return (kwargs.get("target_compatible_with") or []) + select(compat_cases(_BROWSER_CELLS.keys(), "rust_browser_test"))
+    """Returns the caller's constraints limited to the platforms with a pinned browser."""
+    return (kwargs.get("target_compatible_with") or []) + _BROWSER_COMPATIBLE_WITH
 
 _RustBrowserCrateInfo = provider(doc = "Marks a crate accepted for a browser test.", fields = [])
 
@@ -238,19 +238,18 @@ rust_browser_crate = rule(
     },
 )
 
-def _browser_transition_impl(settings, attr):
-    """Pins the managed test browser for the qualified platform cell."""
-    browser = attr.browser or settings[_TEST_BROWSER]
-    return coverage_settings(settings) | {_TEST_BROWSER: browser}
+def _browser_transition_impl(settings, _attr):
+    """Pins the managed test browser."""
+    return coverage_settings(settings) | {_TEST_BROWSER: "firefox"}
 
 _browser_transition = transition(
     implementation = _browser_transition_impl,
-    inputs = [_TEST_BROWSER] + COVERAGE_SETTINGS,
+    inputs = COVERAGE_SETTINGS,
     outputs = [_TEST_BROWSER] + COVERAGE_SETTINGS,
 )
 
 def _rust_wasm_bindgen_browser_test_impl(ctx):
-    """Runs the upstream browser test under the qualified cell's browser."""
+    """Runs the upstream browser test under the managed browser."""
     upstream = dx_upstream(ctx)
     providers = [
         dx_symlink_default_info(ctx, "rust_wasm_bindgen_test"),
@@ -264,10 +263,9 @@ def _rust_wasm_bindgen_browser_test_impl(ctx):
 
 _rust_wasm_bindgen_browser_test = rule(
     implementation = _rust_wasm_bindgen_browser_test_impl,
-    doc = "Forwards one upstream rust_wasm_bindgen_test built for the qualified browser.",
+    doc = "Forwards one upstream rust_wasm_bindgen_test built for the managed browser.",
     test = True,
     attrs = {
-        "browser": attr.string(doc = "The managed browser of this platform cell, or empty."),
         "browser_crate": attr.label(doc = "The rust_browser_crate of this test.", mandatory = True, providers = [_RustBrowserCrateInfo]),
         "crate": attr.label(
             doc = "The Rust crate whose providers format and lint checks read.",
@@ -286,7 +284,7 @@ _rust_wasm_bindgen_browser_test = rule(
 _FORWARDER_ONLY_KWARGS = ("tags", "timeout", "shard_count", "size", "local", "flaky", "args", "env", "env_inherit", "target_compatible_with")
 
 def _rust_browser_test(name, wasm, checked, **kwargs):
-    """Runs the bundle under a managed, platform-qualified browser. checked names the target that holds the sources the check targets read."""
+    """Runs the bundle under the managed browser. checked names the target that holds the sources the check targets read."""
     forward = dx_forwarded_test_kwargs(kwargs)
     forward.setdefault("size", "medium")
     upstream = {k: v for k, v in dx_without_platform_kwargs(kwargs).items() if k not in _FORWARDER_ONLY_KWARGS}
@@ -314,7 +312,6 @@ def _rust_browser_test(name, wasm, checked, **kwargs):
         crate = wasm,
         browser_crate = name + "_browser_crate",
         upstream = name + "_upstream",
-        browser = select(_BROWSER_CELLS | {"//conditions:default": ""}),
         tags = dx_without_cpu_tags(user_tags),
         test_cpu = dx_test_cpu(forward["size"], user_tags),
         visibility = kwargs.get("visibility"),

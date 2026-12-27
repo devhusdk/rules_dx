@@ -70,7 +70,7 @@ LANG_RESET = {
         Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
         Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("//rust:toolchain_linker")),
         Label("//rust/private/quality:cross_lint"): False,
-        Label("//rust/private/toolchain:test_browser"): "chrome",
+        Label("//rust/private/toolchain:test_browser"): "firefox",
     },
     "scala": runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False),
 }
@@ -101,7 +101,7 @@ LANG_CARRIED = {
         Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
         Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("@rules_rust//rust/settings:no_toolchain_linker_wrapper")),
         Label("//rust/private/quality:cross_lint"): True,
-        Label("//rust/private/toolchain:test_browser"): "firefox",
+        Label("//rust/private/toolchain:test_browser"): "chrome",
     },
     "scala": runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True),
 }

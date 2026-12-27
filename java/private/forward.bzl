@@ -15,7 +15,7 @@ def _jvm_test_coverage(_ctx, upstream):
         runfiles = None,
     )
 
-def jvm_library_forward_rule(language, required_providers = [], quiet_providers = []):
+def jvm_library_forward_rule(language, required_providers = [], quiet_providers = [], extra_attrs = None):
     """Returns the library forward rule; required_providers adds (provider, name) pairs next to JavaInfo."""
     required = [(JavaInfo, "JavaInfo")] + required_providers
     return dx_library_forward_rule(
@@ -25,6 +25,7 @@ def jvm_library_forward_rule(language, required_providers = [], quiet_providers 
             required_providers = required,
             upstream_providers = [[JavaInfo]],
             quiet_providers = quiet_providers,
+            extra_attrs = extra_attrs,
         ),
     )
 

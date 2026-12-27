@@ -74,6 +74,28 @@ def _want(owner = "x", target = None, kinds = _KINDS, tags = [], compatible_with
 
 _IOS = {"ios": "99.0"}
 
+_OUTPUT_CASES = [
+    ("a library", {}, {"tags": ["dx-check", "dx-output", "manual"], "target": ":x"}),
+    ("a library with tags, a visibility and testonly", {"tags": ["gpu"], "testonly": True, "visibility": ["//a:b"]}, {"tags": ["dx-check", "dx-output", "gpu", "manual"], "target": ":x", "testonly": True, "visibility": ["//a:b"]}),
+    ("a library with min_os", {"min_os": _IOS}, {"tags": ["dx-check", "dx-output", "manual"], "target": ":x_min_os"}),
+    ("a library that turns it off", {"tags": ["no-docs"]}, None),
+]
+
+def _output(**kwargs):
+    """Returns the attributes of the docs target of a library, with sorted tags, or None without one."""
+    declared = {}
+    record = _recorder(declared)
+    dx_declare_library(record, name = "x", outputs = {"docs": record}, **kwargs)
+    attrs = declared.get("x.docs")
+    return dict(attrs, tags = sorted(attrs["tags"])) if attrs else None
+
+def _option_holders():
+    """Returns the targets of a wrapped library that get its docs_package."""
+    declared = {}
+    record = _recorder(declared)
+    dx_wrap(name = "x", upstream_rule = record, forward_rule = record, srcs = [], outputs = {"docs": record}, docs_package = "p")
+    return sorted([name for name, attrs in declared.items() if attrs.get("docs_package") == "p"])
+
 _LIBRARY_CASES = [
     ("copy the tags of their owner", {"tags": ["gpu", "no-remote"]}, _want(tags = ["gpu", "no-remote"])),
     ("say that the user made the owner manual", {"tags": ["manual"]}, _want(tags = ["dx-manual-owner"])),
@@ -117,6 +139,10 @@ def check_targets_tests(name):
             expect_equal("the check targets of a library " + what, want, _checks(_declared(_MACROS["a library"], **kwargs)))
             for what, kwargs, want in _LIBRARY_CASES
         ] + [
+            expect_equal("the docs target of " + what, want, _output(**kwargs))
+            for what, kwargs, want in _OUTPUT_CASES
+        ] + [
+            expect_equal("only the public library holds the options of its outputs", ["x"], _option_holders()),
             expect_equal("the private upstream target gets no owner tag", ["manual"], _tags(_declared(_MACROS["a library"]), "x_upstream")),
             expect_equal("the check targets read the target that holds the sources", _want(target = "x_"), _checks(_declared(_MACROS["a plain rule"], checked_target = "x_"))),
             expect_equal("the check targets of a binary read the target that holds the sources", _want(target = "x_"), _checks(_declared(_MACROS["a binary"], checked_target = "x_"))),

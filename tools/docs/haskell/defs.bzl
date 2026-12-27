@@ -87,7 +87,7 @@ def _haskell_docs_impl(ctx):
             hoogle = depset([action.hoogle]),
             srcs_manifest = depset([action.srcs_manifest]),
         ),
-        DocsShardInfo(language = "haskell", package = package, shard = action.shard),
+        DocsShardInfo(package = package, shard = action.shard),
     ]
 
 haskell_docs = rule(

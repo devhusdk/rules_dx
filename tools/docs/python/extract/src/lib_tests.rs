@@ -228,7 +228,7 @@ fn failures_are_rejected() {
             .retain(|name, _| name.starts_with('_'));
     });
     let unsafe_path = edited(|doc| {
-        doc["module"]["members"]["LIMIT"]["relative_package_filepath"] = json!("../escape.py");
+        doc["module"]["members"]["LIMIT"]["filepath"] = json!("../escape.py");
     });
     let headless = edited(|doc| drop(doc.as_object_mut().unwrap().remove("griffe")));
     let cases: [Case<'_>; 9] = [

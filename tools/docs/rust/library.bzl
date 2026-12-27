@@ -13,7 +13,7 @@ def _rust_docs_impl(ctx):
         fail("rust_docs {}: {} is not a Rust library that rustdoc can document here".format(ctx.label, library.label))
     return [
         DefaultInfo(files = depset(shards)),
-        DocsShardInfo(language = "rust", package = library[rust_common.crate_info].name, shard = shards[0]),
+        DocsShardInfo(package = library[rust_common.crate_info].name, shard = shards[0]),
     ]
 
 rust_docs = rule(

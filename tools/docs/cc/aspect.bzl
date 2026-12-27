@@ -3,9 +3,11 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/cc:defs.bzl", "cc_shard_action", "doxygen_available")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
 
-visibility(["//core/quality/testdata"])
+visibility(["//cc/private", "//core/quality/testdata", "//cuda/private"])
+
+CC_DOCS_ATTRS = DOCS_ATTRS
 
 _CC_DOCS_TOOLCHAIN = "@bazel_tools//tools/cpp:toolchain_type"
 
@@ -21,7 +23,7 @@ def _cc_docs_shard(target, ctx):
     return cc_shard_action(ctx, language, headers, docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.file._doxygen_binary, ctx.attr._doxygen[DefaultInfo].files, ctx.attr._cc_extract[DefaultInfo].files_to_run).shard
 
 def _real_cc_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(_cc_docs_shard(target, ctx))
+    return docs_shard_groups(ctx, _cc_docs_shard(target, ctx))
 
 real_cc_docs_aspect = aspect(
     implementation = _real_cc_docs_aspect_impl,
@@ -47,3 +49,5 @@ real_cc_docs_aspect = aspect(
         config_common.toolchain_type(_CC_DOCS_TOOLCHAIN, mandatory = False),
     ],
 )
+
+cc_library_docs = docs_rule(real_cc_docs_aspect)

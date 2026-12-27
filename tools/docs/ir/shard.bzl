@@ -8,7 +8,7 @@ visibility(["//tools/..."])
 DocsShardInfo = provider(
     doc = "One validated binary documentation IR shard.",
     fields = {
-        "language": "Language prefix of every symbol id.",
+        "groups": "Dict[str, depset[File]]: output groups with what the extractor wrote on the way, for tests.",
         "package": "Package segment of every symbol id.",
         "shard": "The binary DocIr shard file.",
     },
@@ -37,16 +37,58 @@ def scratch_path(output, stem, suffix):
     """Returns the path of a directory beside output that is no output itself: the tool of the action makes and removes it."""
     return output.dirname + "/" + stem.rpartition("/")[2] + suffix
 
+DOCS_ATTRS = {"docs_package": attr.string(doc = "Package segment of the symbol ids in the API reference; defaults to the name of the library.")}
+
+def docs_option(ctx, name, default):
+    """Returns the docs_<name> option of the library a docs aspect visits, or default when the library leaves it out."""
+    return getattr(ctx.rule.attr, "docs_" + name, None) or default
+
 def docs_package(ctx):
-    """Returns the package a docs aspect puts in symbol ids: the target's name, or the library's name when the target is its <name>_min_os."""
+    """Returns the package a docs aspect puts in symbol ids: docs_package, else the target's name, or the library's name when the target is its <name>_min_os."""
+    package = docs_option(ctx, "package", "")
+    if package:
+        return package
     name = ctx.label.name
     return name.removesuffix(LIBRARY_MIN_OS_SUFFIX) if getattr(ctx.rule.attr, "sets_min_os", False) else name
 
-def docs_shard_groups(shard):
-    """Returns the providers of a docs aspect that made shard, which is None when it made none."""
-    if not shard:
+def docs_shard_groups(ctx, shard, groups = {}, package = None):
+    """Returns the providers of a docs aspect that made shard, which is None when it made none. package is the one in the symbol ids when that is not docs_package. A no-docs tag on the library drops them."""
+    if not shard or "no-docs" in ctx.rule.attr.tags:
         return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return [
+        DocsShardInfo(groups = groups, package = package or docs_package(ctx), shard = shard),
+        OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard])),
+    ]
+
+def _library_docs_impl(ctx):
+    target = ctx.attr._target
+    if DocsShardInfo not in target:
+        return [DefaultInfo()]
+    info = target[DocsShardInfo]
+    return [
+        DefaultInfo(files = depset([info.shard])),
+        OutputGroupInfo(**info.groups),
+        info,
+    ]
+
+def _library_docs_initializer(target, **kwargs):
+    return kwargs | {"target": str(native.package_relative_label(target)).removeprefix("@@")}
+
+def _documented_target(target):
+    """Returns the library for the private attribute, which passes no validations on."""
+    return Label("@@" + target)
+
+def docs_rule(docs_aspect):
+    """Makes the rule of the <name>.docs targets of one language, which build the API reference of a library with docs_aspect."""
+    return rule(
+        implementation = _library_docs_impl,
+        initializer = _library_docs_initializer,
+        doc = "Builds the API reference of a library.",
+        attrs = {
+            "target": attr.string(doc = "The label of the library to document.", mandatory = True),
+            "_target": attr.label(aspects = [docs_aspect], default = _documented_target),
+        },
+    )
 
 def srcs_manifest_line(exec_path, rel, generated):
     """Returns one tab-separated srcs manifest line."""

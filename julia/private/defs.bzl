@@ -13,6 +13,7 @@ load("//julia/private:platforms.bzl", JULIA_SUPPORT = "PLATFORM_SUPPORT")
 load("//julia/private:source_specs.bzl", "JULIA_SOURCE_SPECS")
 load("//julia/private/coverage:coverage.bzl", "dx_julia_coverage_aspect", "dx_julia_coverage_attrs", "dx_julia_test_coverage")
 load("//julia/private/quality:checks.bzl", "JULIA_CHECKS")
+load("//tools/docs/julia:aspect.bzl", "JULIA_DOCS_ATTRS", "julia_library_docs")
 
 visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_checks", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/cli", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
 
@@ -38,6 +39,7 @@ _julia_library_forward = dx_library_forward_rule(
         provides = [_JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(_JuliaInfo, "JuliaInfo")],
         upstream_providers = [[_JuliaInfo]],
+        extra_attrs = JULIA_DOCS_ATTRS,
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -82,7 +84,7 @@ def julia_library(name, srcs = None, visibility = None, **kwargs):
         entry = _library_entry(name, srcs)
         if entry:
             upstream["entry"] = entry
-    dx_wrap(name, _julia_library, _julia_library_forward, srcs or [], checks = JULIA_CHECKS, visibility = visibility, upstream_kwargs = upstream, **kwargs)
+    dx_wrap(name, _julia_library, _julia_library_forward, srcs or [], checks = JULIA_CHECKS, outputs = {"docs": julia_library_docs}, visibility = visibility, upstream_kwargs = upstream, **kwargs)
 
 def julia_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over julia_binary. main is name.jl, else the single src; depwarn is an error."""

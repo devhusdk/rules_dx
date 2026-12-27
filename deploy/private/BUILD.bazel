@@ -4,8 +4,7 @@ load("@dx_crates//dx_deploy_tools:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "html_library", "json_library", "markdown_library", "starlark_library", "toml_library", "yaml_library")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//core:defs.bzl", "shell_library")
+load("//core:defs.bzl", "shell_binary")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//java:defs.bzl", "java_library")
@@ -1423,7 +1422,7 @@ deploy_verify_test(
     tags = ["block-network"],
 )
 
-sh_binary(
+shell_binary(
     name = "cloudflare_demo_wrangler",
     srcs = ["cloudflare_demo/wrangler.sh"],
 )
@@ -1976,13 +1975,6 @@ failure_tests(
     "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/opam-demo/opam-demo.1.0.0/opam (build_mode: <unset>)",
     "packagist-demo": "packagist_deploy: would request an update of acme/demo from https://github.com/acme/demo (build_mode: <unset>)",
 }.items()]
-
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "cloudflare_demo/wrangler.sh",
-    ],
-)
 
 html_library(
     name = "html_files",

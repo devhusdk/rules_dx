@@ -8,7 +8,8 @@ jobs:
   dx:
     uses: ./.github/workflows/reusable-consumer.yml
     with:
-      platforms: '["macos_arm64","windows_x86_64"]'
+      platforms: '["windows_x86_64"]'
+      invocation_id: windows-audit
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:

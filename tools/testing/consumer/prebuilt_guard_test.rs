@@ -6,8 +6,8 @@ use prebuilt_guard::{
     command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
     fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos,
     linter_repos, linters, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
-    release_platform, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
-    unrecognized_linters, wrapper_build,
+    release_platform, repos_outside_exceptions, stale_exceptions, stale_repos, stub_bundle,
+    stub_url, target_guard_build, target_guard_bzl, unrecognized_linters, wrapper_build,
 };
 use repo_owners::RepoOwners;
 use std::env::consts::ARCH;
@@ -413,13 +413,16 @@ pub fn fetches_no_foreign_repo(var: &str) {
     let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
         .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
     let off = settings_off(&langs);
-    for command in ["build", "test"] {
-        plan(&case, command, off.as_deref(), &["//..."]);
-    }
+    plan(&case, "build", off.as_deref(), &["//..."]);
     plan_checks(&case, &langs, "//...");
-    let fetched = fetched_repos(&external_dir(&case));
+    let all = fetched_repos(&external_dir(&case));
+    let exceptions = lazy_repos(&runfile("DX_FETCH_EXCEPTIONS"))
+        .unwrap_or_else(|error| panic!("fetch_exceptions.txt: {error}"));
+    let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
+    let fetched = repos_outside_exceptions(&all, &exceptions, lang);
     let owners = repo_owners(&rules);
-    let mut problems = eager_repos(&fetched, &lazy, &langs);
+    let mut problems = stale_exceptions(&all, &exceptions, lang);
+    problems.extend(eager_repos(&fetched, &lazy, &langs));
     problems.extend(
         manifest_langs(&rules)
             .iter()

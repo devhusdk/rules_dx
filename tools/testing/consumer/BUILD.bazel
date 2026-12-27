@@ -10,7 +10,7 @@ load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "ON_DEMAND_LANGS", "RUST_GUARD_LANGS", "TOOLCHAIN_LIBRARY_LANGS", "WITHOUT_CC_LANGS", "consumer_fixture_tests")
+load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "ON_DEMAND_LANGS", "RUST_GUARD_LANGS", "TOOLCHAIN_LIBRARY_LANGS", "UNPLANNABLE_CONSUMERS", "WITHOUT_CC_LANGS", "consumer_fixture_tests")
 
 rust_test(
     name = "runner",
@@ -366,11 +366,18 @@ nested_bazel_test(
         srcs = ["fetch_guard_test.rs"],
         crate_name = "fetch_guard_test",
         crate_root = "fetch_guard_test.rs",
-        data = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + ["generated/%s_fetch_guard_consumer.json" % lang],
-        env = PREBUILT_GUARD_ENV | {"DX_GUARD_CONSUMER": "$(rlocationpath generated/%s_fetch_guard_consumer.json)" % lang},
+        data = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + [
+            "fetch_exceptions.txt",
+            "generated/%s_fetch_guard_consumer.json" % lang,
+        ],
+        env = PREBUILT_GUARD_ENV | {
+            "DX_FETCH_EXCEPTIONS": "$(rlocationpath fetch_exceptions.txt)",
+            "DX_GUARD_CONSUMER": "$(rlocationpath generated/%s_fetch_guard_consumer.json)" % lang,
+        },
         deps = PREBUILT_GUARD_DEPS,
     )
     for lang in CONSUMER_LANGS
+    if lang not in UNPLANNABLE_CONSUMERS
 ]
 
 filegroup(

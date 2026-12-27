@@ -55,6 +55,7 @@ const UMBRELLA_PHASES: [Command; 4] = [
     Command::Lint,
     Command::Typecheck,
 ];
+const RERUN_FORMAT: &str = "rerun/format";
 const RERUN_GENERATE: &str = "rerun/generate";
 const SHARED_BUILD: &str = "build";
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
@@ -394,6 +395,7 @@ struct Run {
     draining: bool,
     failed_code: Option<i32>,
     failed_phases: Vec<(Command, &'static str)>,
+    format_stale: bool,
     generate_clean: bool,
     index: usize,
     last_touched: Option<usize>,
@@ -434,6 +436,7 @@ impl Run {
             draining: false,
             failed_code: None,
             failed_phases: Vec::new(),
+            format_stale: false,
             generate_clean: false,
             index: 0,
             last_touched: None,
@@ -458,14 +461,18 @@ impl Run {
     ) -> Option<Step> {
         let failed_rerun = kind == PhaseKind::GenerateFailed && label == RERUN_GENERATE;
         if !kind.continues(fix_apply) && !failed_rerun {
-            if !self.draining {
+            if !self.draining && self.stop_code.is_none() {
                 self.stop_code = Some(code);
                 self.skip_cause = stop_cause(label, kind, build_finished);
             }
-            if kind == PhaseKind::Compile && self.rerun_due(fix_apply) {
+            if kind == PhaseKind::Compile && (self.format_stale || self.rerun_due(fix_apply)) {
                 self.collector.skip_remaining(self.skip_cause.clone());
                 self.index = self.phases.len();
-                self.plan_rerun();
+                if self.format_due() {
+                    self.plan_format();
+                } else {
+                    self.plan_generate();
+                }
                 return Some(Step::Next);
             }
             if self.next_reads_stopped_build() {
@@ -485,12 +492,28 @@ impl Run {
             .is_some_and(|&(phase, _)| self.shared.holds_stopped(phase))
     }
 
-    fn plan_rerun(&mut self) {
+    fn format_due(&self) -> bool {
+        self.format_stale
+            && !self
+                .phases
+                .iter()
+                .skip(self.index)
+                .any(|&(phase, _)| matches!(phase, Command::Lint | Command::Typecheck))
+    }
+
+    fn plan_format(&mut self) {
+        self.format_stale = false;
+        self.plan_next(Command::Format, RERUN_FORMAT);
+    }
+
+    fn plan_generate(&mut self) {
         self.quality_applied = false;
-        self.phases
-            .insert(self.index, (Command::Generate, RERUN_GENERATE));
-        self.collector
-            .plan_at(self.index, Command::Generate, RERUN_GENERATE);
+        self.plan_next(Command::Generate, RERUN_GENERATE);
+    }
+
+    fn plan_next(&mut self, phase: Command, label: &'static str) {
+        self.phases.insert(self.index, (phase, label));
+        self.collector.plan_at(self.index, phase, label);
     }
 
     fn planned_through(&self, index: usize) -> usize {
@@ -1363,6 +1386,9 @@ fn run_step(
         run.generate_clean |= code == 0i32 && label == phase.name();
     } else {
         run.quality_applied |= effects.applied > 0;
+        run.format_stale |= base.fix_apply
+            && effects.applied > 0
+            && matches!(phase, Command::Lint | Command::Typecheck);
     }
     run.collector.record_exit(index, code, kind);
     match forwarded {
@@ -1382,11 +1408,13 @@ fn run_step(
     if run.draining && !run.next_reads_stopped_build() {
         return Step::Stop;
     }
-    if run.rerun_due(base.fix_apply)
+    if run.format_due() {
+        run.plan_format();
+    } else if run.rerun_due(base.fix_apply)
         && (run.index == run.phases.len()
             || (effects.applied > 0 && current_lock_inputs(base) != locked_from))
     {
-        run.plan_rerun();
+        run.plan_generate();
     }
     Step::Next
 }

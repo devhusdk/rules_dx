@@ -2,10 +2,12 @@
 
 load("@rules_perl//perl:defs.bzl", _PerlInfo = "PerlInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
-load("//tools/docs/perl:defs.bzl", "perl_shard_action")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
+load("//tools/docs/perl:shard.bzl", "perl_shard_action")
 
-visibility(["//core/quality/testdata"])
+visibility(["//core/quality/testdata", "//perl/private"])
+
+PERL_DOCS_ATTRS = DOCS_ATTRS
 
 _PERL_TOOLCHAIN = "@rules_perl//perl:exec_toolchain_type"
 
@@ -17,11 +19,11 @@ def _perl_docs_shard(target, ctx):
     own = [f for f in getattr(ctx.rule.files, "srcs", []) if f.extension in ("pm", "pl")]
     if not own:
         return None
-    action = perl_shard_action(ctx, own, docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.file._perl_driver, ctx.executable._perl_extract)
-    return action.shard if action else None
+    return perl_shard_action(ctx, own, docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.file._perl_driver, ctx.executable._perl_extract)
 
 def _real_perl_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(_perl_docs_shard(target, ctx))
+    action = _perl_docs_shard(target, ctx)
+    return docs_shard_groups(ctx, action.shard, groups = action.groups) if action else []
 
 real_perl_docs_aspect = aspect(
     implementation = _real_perl_docs_aspect_impl,
@@ -43,3 +45,5 @@ real_perl_docs_aspect = aspect(
         config_common.toolchain_type(_PERL_TOOLCHAIN, mandatory = False),
     ],
 )
+
+perl_library_docs = docs_rule(real_perl_docs_aspect)

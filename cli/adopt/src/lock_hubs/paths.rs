@@ -99,7 +99,7 @@ pub(crate) fn in_dir(dir: &str, name: &str) -> String {
     }
 }
 
-pub(super) fn hub_name(hub: &str, dir: &str, is_taken: &dyn Fn(&str) -> bool) -> String {
+pub(crate) fn hub_name(hub: &str, dir: &str, is_taken: &dyn Fn(&str) -> bool) -> String {
     let base = if dir.is_empty() {
         hub.to_owned()
     } else {
@@ -118,12 +118,30 @@ pub(super) fn hub_name(hub: &str, dir: &str, is_taken: &dyn Fn(&str) -> bool) ->
     name
 }
 
+pub(super) fn identifier(name: &str) -> String {
+    name.replace(|ch: char| !ch.is_ascii_alphanumeric(), "_")
+}
+
+pub(super) fn joined(dir: &str, rel: &str) -> Option<String> {
+    let mut parts: Vec<&str> = dir.split('/').filter(|part| !part.is_empty()).collect();
+    for part in rel.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                let _parent = parts.pop()?;
+            }
+            name => parts.push(name),
+        }
+    }
+    Some(parts.join("/"))
+}
+
 pub(crate) fn skipped_dir(name: &str) -> bool {
     name.starts_with('.')
         || name.starts_with("bazel-")
         || matches!(
             name,
-            "node_modules" | "target" | "testdata" | "fixtures" | "fixture" | "examples"
+            "node_modules" | "target" | "testdata" | "fixtures" | "fixture"
         )
 }
 
@@ -132,14 +150,20 @@ pub(super) fn root_label(file: &str) -> String {
 }
 
 pub(crate) fn root_match(root: &Path, pattern: &str) -> io::Result<Option<String>> {
+    Ok(root_matches(root, pattern)?.into_iter().next())
+}
+
+pub(super) fn root_matches(root: &Path, pattern: &str) -> io::Result<Vec<String>> {
     let Some(suffix) = pattern.strip_prefix('*') else {
         let found = if_exists(fs::metadata(root.join(pattern)))?;
         return Ok(found
             .is_some_and(|meta| meta.is_file())
-            .then(|| pattern.to_owned()));
+            .then(|| pattern.to_owned())
+            .into_iter()
+            .collect());
     };
     let Some(entries) = if_exists(fs::read_dir(root))? else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     let mut names = Vec::new();
     for listed in entries {
@@ -149,5 +173,6 @@ pub(crate) fn root_match(root: &Path, pattern: &str) -> io::Result<Option<String
             names.push(name);
         }
     }
-    Ok(names.into_iter().min())
+    names.sort();
+    Ok(names)
 }

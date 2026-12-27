@@ -57,4 +57,15 @@ mod tests {
         assert_eq!(scale.params[0].r#type, "list of int");
         assert_eq!(scale.params[1].doc, "The factor.");
     }
+
+    #[test]
+    fn a_package_of_one_file_is_found_under_its_docs_package() {
+        let shard = shard("DX_FIXTURE_ONE_FILE_SHARD").unwrap();
+        assert_eq!(shard.package, "onefile");
+        let answer = symbol(&shard, "python:onefile:answer").unwrap();
+        assert_eq!(
+            answer.source.as_ref().expect("source").file,
+            "tools/docs/python/fixture/src/onefile.py"
+        );
+    }
 }

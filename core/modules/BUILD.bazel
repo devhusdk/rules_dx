@@ -4,9 +4,9 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
-load("//core:defs.bzl", "json_library")
+load("@rules_dx//core:defs.bzl", "toml_library")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core:platform.bzl", "PLATFORM_LABELS", "PLATFORM_LABEL_PREFIXES")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -76,7 +76,7 @@ rust_test(
     data = [
         "//:MODULE.bazel",
         "//:MODULE.bazel.lock",
-        "//dotnet/private/deps:paket.lock",
+        "//dotnet/private/deps:nuget.lock.json",
         "//go/private/deps:go.sum",
         "@dx_consumer_fixtures//:e2e.json",
     ],
@@ -110,9 +110,14 @@ rust_test(
     ],
 )
 
+filegroup(
+    name = "lang_json_files",
+    srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
+)
+
 json_library(
     name = "lang_json",
-    srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
+    srcs = [":lang_json_files"],
     schemas = ["lang.schema.json"],
 )
 
@@ -292,7 +297,6 @@ PINS_DATA_NAMES = [
     "dx_doxygen",
     "dx_elixir",
     "dx_erlang",
-    "dx_firefox",
     "dx_fortran",
     "dx_haskell",
     "dx_jammy",
@@ -305,6 +309,7 @@ PINS_DATA_NAMES = [
     "dx_python",
     "dx_qt",
     "dx_ruby",
+    "dx_rust",
     "dx_sbom",
     "dx_seven_zip",
 ]
@@ -317,7 +322,9 @@ PINS_DATA_INPUTS = [
     "//cc:pins.json",
     "//cli/bep/proto:pins.json",
     "//cli/sbom/schema:pins.json",
+    "//cmake:pins.json",
     "//core/coreutils:pins.json",
+    "//core/foreign_cc:pins.json",
     "//core/git:pins.json",
     "//core/jammy:pins.json",
     "//core/msys2:pins.json",
@@ -353,7 +360,6 @@ PINS_DATA_INPUTS = [
     "//thrift:pins.json",
     "//tools/coverage/kcov:pins.json",
     "//tools/docs/cc:pins.json",
-    "//tools/docs/site/browser:pins.json",
     "//typescript:pins.json",
     "//zig:pins.json",
 ]
@@ -432,6 +438,7 @@ write_source_files(
         "//core/quality:tools_registry",
         "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",
+        "//patches/rules_py:update_pbs_index",
         "//python/tests:update_stdlib_bytecode",
         "//tools/ci/maintenance:update",
     ] + select({
@@ -497,6 +504,16 @@ rust_test(
     ],
 )
 
+filegroup(
+    name = "toolchain_build_files",
+    srcs = ["//toolchains/{}:BUILD.bazel".format(name) for name in TOOLCHAINS],
+)
+
+starlark_library(
+    name = "toolchain_files",
+    srcs = [":toolchain_build_files"],
+)
+
 write_source_files(
     name = "update_toolchains",
     check_that_out_file_exists = False,
@@ -506,13 +523,22 @@ write_source_files(
 
 exports_files([
     "lock.schema.json",
-    "toolchain_indexes.bzl",
     "versions.bzl",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "lang.schema.json",
+        "lock.schema.json",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "cuda.bzl",
         "extensions.bzl",
@@ -525,21 +551,13 @@ real_source_target(
         "platform_keys.bzl",
         "platforms.bzl",
         "quality_members.bzl",
-        "toolchain_indexes.bzl",
         "versions.bzl",
         "versions_rs.bzl",
         "versions_tests.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
-
-json_library(
-    name = "json_files",
-    srcs = [
-        "lang.schema.json",
-        "lock.schema.json",
-    ],
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

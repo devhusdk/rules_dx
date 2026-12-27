@@ -1,5 +1,5 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//julia:defs.bzl", "julia_pkg_resolve", "julia_pkg_resolve_test")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -8,25 +8,18 @@ exports_files([
     "Project.toml",
 ])
 
-julia_pkg_resolve(
-    name = "resolve",
-    manifest_bazel_json = "Manifest.bazel.json",
-    manifests = {"Manifest.toml": "1.13"},
-    project_toml = "Project.toml",
+dx_lock_check(
+    name = "julia_app_pkgs_lock_check",
+    ecosystem = "julia",
+    set = "julia_app_pkgs",
 )
 
-julia_pkg_resolve_test(
-    name = "resolve_test",
-    resolver = ":resolve",
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = [
-        "Manifest.toml",
-        "Project.toml",
-    ],
+toml_library(
+    name = "toml_files",
+    srcs = ["Project.toml"],
 )

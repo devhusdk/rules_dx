@@ -1,9 +1,9 @@
 use crate::parse::{extension_arg, literal, required};
 use crate::types::{
     AnsibleCollections, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
-    GoModFile, GoPin, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock, ModuleError, NpmLock,
-    NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock, UvProject, Value,
-    ZigLock,
+    GoModFile, GoPin, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock,
+    ModuleError, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock,
+    UvProject, Value, ZigLock,
 };
 use crate::{
     DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE,
@@ -111,6 +111,7 @@ impl ModuleFile {
             if let Some(go_mod) = literal(call, TAG, "go_mod")? {
                 out.push(GoModFile {
                     go_mod,
+                    isolated: self.isolated_binding(call),
                     line: call.line,
                 });
             }
@@ -153,6 +154,7 @@ impl ModuleFile {
         self.go_deps_tags("module")
             .map(|call| {
                 Ok(GoPin {
+                    isolated: self.isolated_binding(call),
                     path: required(call, TAG, "path")?,
                     version: required(call, TAG, "version")?,
                 })
@@ -161,12 +163,16 @@ impl ModuleFile {
     }
 
     #[inline]
-    pub fn go_deps_repo_names(&self) -> Result<Vec<(&str, &str)>, ModuleError> {
+    pub fn go_deps_repo_names(&self) -> Result<Vec<GoRepoName<'_>>, ModuleError> {
         const TAG: &str = "go_deps.module_override";
         let mut out = Vec::new();
         for call in self.go_deps_tags("module_override") {
             if let Some(name) = literal(call, TAG, "repo_name")? {
-                out.push((required(call, TAG, "path")?, name));
+                out.push(GoRepoName {
+                    isolated: self.isolated_binding(call),
+                    name,
+                    path: required(call, TAG, "path")?,
+                });
             }
         }
         Ok(out)
@@ -380,7 +386,7 @@ impl ModuleFile {
             .chain(
                 DX_UV_EXTENSIONS
                     .into_iter()
-                    .flat_map(|name| self.dx_tags("python", name, "project")),
+                    .flat_map(|(package, name)| self.dx_tags(package, name, "project")),
             )
             .map(|call| {
                 Ok(UvProject {

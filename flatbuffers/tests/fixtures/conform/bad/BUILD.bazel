@@ -1,6 +1,4 @@
 load("//core:defs.bzl", "starlark_library")
-
-# gazelle:ignore
 load("//flatbuffers:defs.bzl", "flatbuffers_library")
 
 package(default_visibility = ["//flatbuffers:__subpackages__"])

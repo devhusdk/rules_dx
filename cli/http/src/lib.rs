@@ -2,6 +2,7 @@ extern crate alloc;
 
 pub mod github;
 mod proxy;
+mod remote_file;
 mod rewrites;
 mod ring_provider;
 
@@ -29,6 +30,7 @@ use std::thread;
 use ureq::tls;
 
 pub use proxy::{ProxyInUse, proxy_in_use};
+pub use remote_file::RemoteFile;
 pub use rewrites::Rewrites;
 
 pub use ureq::http::HeaderMap;

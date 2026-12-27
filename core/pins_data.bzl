@@ -12,7 +12,6 @@ load("//core/pins:dx_deploy.bzl", _dx_deploy = "DATA")
 load("//core/pins:dx_doxygen.bzl", _dx_doxygen = "DATA")
 load("//core/pins:dx_elixir.bzl", _dx_elixir = "DATA")
 load("//core/pins:dx_erlang.bzl", _dx_erlang = "DATA")
-load("//core/pins:dx_firefox.bzl", _dx_firefox = "DATA")
 load("//core/pins:dx_fortran.bzl", _dx_fortran = "DATA")
 load("//core/pins:dx_haskell.bzl", _dx_haskell = "DATA")
 load("//core/pins:dx_jammy.bzl", _dx_jammy = "DATA")
@@ -25,12 +24,61 @@ load("//core/pins:dx_portable_git.bzl", _dx_portable_git = "DATA")
 load("//core/pins:dx_python.bzl", _dx_python = "DATA")
 load("//core/pins:dx_qt.bzl", _dx_qt = "DATA")
 load("//core/pins:dx_ruby.bzl", _dx_ruby = "DATA")
+load("//core/pins:dx_rust.bzl", _dx_rust = "DATA")
 load("//core/pins:dx_sbom.bzl", _dx_sbom = "DATA")
 load("//core/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
 
 visibility("//...")
 
 PINS = {
+    "dx_cmake": {
+        "cells": {
+            "linux_arm64": {
+                "binary": "bin/cmake",
+                "executable": True,
+                "sha256": "3bec208f11ed96c173032eeaf97937c54dd246acefee22acd7794a6b4e70d536",
+                "strip_prefix": "cmake-4.5.1-linux-aarch64",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-aarch64.tar.gz",
+                ],
+            },
+            "linux_x86_64": {
+                "binary": "bin/cmake",
+                "executable": True,
+                "sha256": "83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d",
+                "strip_prefix": "cmake-4.5.1-linux-x86_64",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-x86_64.tar.gz",
+                ],
+            },
+            "macos_arm64": {
+                "binary": "bin/cmake",
+                "executable": True,
+                "sha256": "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d",
+                "strip_prefix": "cmake-4.5.1-macos-universal/CMake.app/Contents",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-macos-universal.tar.gz",
+                ],
+            },
+            "windows_arm64": {
+                "binary": "bin/cmake.exe",
+                "sha256": "6782f11382941bb85c406eb3bd32a702222d8956535ae9cec5ee77395be2cc78",
+                "strip_prefix": "cmake-4.5.1-windows-arm64",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-arm64.zip",
+                ],
+            },
+            "windows_x86_64": {
+                "binary": "bin/cmake.exe",
+                "sha256": "bfe6eadb245dc8213e0d3feea316b520cb2aae92f5667ffd76059ba6b05c430c",
+                "strip_prefix": "cmake-4.5.1-windows-x86_64",
+                "urls": [
+                    "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-x86_64.zip",
+                ],
+            },
+        },
+        "version": "4.5.1",
+    },
     "dx_coreutils": {
         "cells": {
             "linux_arm64": {
@@ -149,6 +197,22 @@ PINS = {
                     "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/3.41.0-eisop1/dataflow-errorprone-3.41.0-eisop1.jar",
                 ],
                 "version": "3.41.0-eisop1",
+            },
+            "dx_gradle": {
+                "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
+                "type": "file",
+                "urls": [
+                    "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+                ],
+                "version": "9.9.4",
+            },
+            "dx_gradle_wrapper": {
+                "sha256": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8",
+                "type": "jar",
+                "urls": [
+                    "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradle/wrapper/gradle-wrapper.jar",
+                ],
+                "version": "9.9.4",
             },
             "dx_java17_classes_linux_arm64": {
                 "sha256": "aa21c1ce1ae19bd95538f94c177cd0392c697687c669a21bdd32b151fba58a80",
@@ -337,6 +401,14 @@ PINS = {
                 ],
                 "version": "6.1.3",
             },
+            "dx_sbt_launch": {
+                "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar",
+                ],
+                "version": "2.1.4",
+            },
             "dx_thrift_commons_lang3": {
                 "sha256": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720",
                 "type": "jar",
@@ -507,6 +579,59 @@ PINS = {
             },
         },
         "version": "20260927",
+    },
+    "dx_ninja": {
+        "archives": {
+            "rules_foreign_cc": {
+                "sha256": "3d089c46c1bbd7da10446de457ae3cfbe7b0cfae8836d6225f62a15c90134caa",
+                "strip_prefix": "rules_foreign_cc-0.17.0",
+                "urls": [
+                    "https://github.com/bazel-contrib/rules_foreign_cc/releases/download/0.17.0/rules_foreign_cc-0.17.0.tar.gz",
+                ],
+                "version": "0.17.0",
+            },
+        },
+        "cells": {
+            "linux_arm64": {
+                "binary": "ninja",
+                "executable": True,
+                "sha256": "fd2cacc8050a7f12a16a2e48f9e06fca5c14fc4c2bee2babb67b58be17a607fc",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux-aarch64.zip",
+                ],
+            },
+            "linux_x86_64": {
+                "binary": "ninja",
+                "executable": True,
+                "sha256": "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip",
+                ],
+            },
+            "macos_arm64": {
+                "binary": "ninja",
+                "executable": True,
+                "sha256": "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip",
+                ],
+            },
+            "windows_arm64": {
+                "binary": "ninja.exe",
+                "sha256": "e52f0bdef9dfb1003229dbd6508a508c4073fd017247002adc66e5e806cb0391",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-winarm64.zip",
+                ],
+            },
+            "windows_x86_64": {
+                "binary": "ninja.exe",
+                "sha256": "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65",
+                "urls": [
+                    "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip",
+                ],
+            },
+        },
+        "version": "1.13.2",
     },
     "dx_php": {
         "cells": {
@@ -915,7 +1040,6 @@ DATA = {
     "dx_doxygen": _dx_doxygen,
     "dx_elixir": _dx_elixir,
     "dx_erlang": _dx_erlang,
-    "dx_firefox": _dx_firefox,
     "dx_fortran": _dx_fortran,
     "dx_haskell": _dx_haskell,
     "dx_jammy": _dx_jammy,
@@ -928,6 +1052,7 @@ DATA = {
     "dx_python": _dx_python,
     "dx_qt": _dx_qt,
     "dx_ruby": _dx_ruby,
+    "dx_rust": _dx_rust,
     "dx_sbom": _dx_sbom,
     "dx_seven_zip": _dx_seven_zip,
 }
@@ -1310,6 +1435,22 @@ ARCHIVES = {
         ],
         "version": "0.13.0",
     },
+    "dx_gradle": {
+        "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
+        "type": "file",
+        "urls": [
+            "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+        ],
+        "version": "9.9.4",
+    },
+    "dx_gradle_wrapper": {
+        "sha256": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8",
+        "type": "jar",
+        "urls": [
+            "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradle/wrapper/gradle-wrapper.jar",
+        ],
+        "version": "9.9.4",
+    },
     "dx_hermetic_launcher": {
         "sha256": "b97f9c83015530e7146f9dc3f1f4098f6e2ebccf68380f9bb2a548d962d04ef0",
         "strip_prefix": "hermetic-launcher-0dc01c7a8a4656afb921fd99e1d1014e24daf104",
@@ -1569,15 +1710,6 @@ ARCHIVES = {
         ],
         "version": "691408b00730fcedbd3e30ccdb42c388a83fd304",
     },
-    "dx_paket": {
-        "path": "paket.nupkg",
-        "sha256": "d0820de913117826fb6b34a6bab3a71a0085d07b4f4f49589f114366caa8aff8",
-        "type": "file",
-        "urls": [
-            "https://api.nuget.org/v3-flatcontainer/paket/10.0.0-alpha011/paket.10.0.0-alpha011.nupkg",
-        ],
-        "version": "10.0.0-alpha011",
-    },
     "dx_penlight": {
         "sha256": "b7a2c3e65799a649d29e9927a337f99cca2a5fc46367a0ce101435be74e53b39",
         "strip_prefix": "Penlight-1.15.0",
@@ -1604,6 +1736,14 @@ ARCHIVES = {
             "https://github.com/erlang/rebar3/releases/download/3.28.0/rebar3",
         ],
         "version": "3.28.0",
+    },
+    "dx_sbt_launch": {
+        "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar",
+        ],
+        "version": "2.1.4",
     },
     "dx_selene_src": {
         "sha256": "cd208a4b3bae38decc9c7bb797c19615caaecf67606b3e593ca60b64d3416cd5",
@@ -2053,6 +2193,14 @@ ARCHIVES = {
         ],
         "version": "0.23.0",
     },
+    "rules_foreign_cc": {
+        "sha256": "3d089c46c1bbd7da10446de457ae3cfbe7b0cfae8836d6225f62a15c90134caa",
+        "strip_prefix": "rules_foreign_cc-0.17.0",
+        "urls": [
+            "https://github.com/bazel-contrib/rules_foreign_cc/releases/download/0.17.0/rules_foreign_cc-0.17.0.tar.gz",
+        ],
+        "version": "0.17.0",
+    },
     "rules_fortran": {
         "sha256": "94328baa9c49617dcd9f203b4d1bbacdb5b04e939ea08d21023ce3bb940aedfa",
         "strip_prefix": "rules_fortran-366f16ba04e0f6560b319b85db17132a273223f1",
@@ -2124,6 +2272,38 @@ ARCHIVES = {
         ],
         "version": "2.0.1",
     },
+    "stack_linux_arm64": {
+        "sha256": "1617ae9976a5cd38ad4daec583b026b589eb45d5482afb045cd4ca8c8d0de6d0",
+        "strip_prefix": "stack-3.11.1-linux-aarch64",
+        "urls": [
+            "https://github.com/commercialhaskell/stack/releases/download/v3.11.1/stack-3.11.1-linux-aarch64.tar.gz",
+        ],
+        "version": "3.11.1",
+    },
+    "stack_linux_x86_64": {
+        "sha256": "1fda71e657cd8d355625cc66b61b352699279dfee2664c014a392163bd19a952",
+        "strip_prefix": "stack-3.11.1-linux-x86_64",
+        "urls": [
+            "https://github.com/commercialhaskell/stack/releases/download/v3.11.1/stack-3.11.1-linux-x86_64.tar.gz",
+        ],
+        "version": "3.11.1",
+    },
+    "stack_macos_arm64": {
+        "sha256": "652572ddf74616a7975892de9c61a9e5e6b5979db4f9b00fcd659ac6a15d7330",
+        "strip_prefix": "stack-3.11.1-osx-aarch64",
+        "urls": [
+            "https://github.com/commercialhaskell/stack/releases/download/v3.11.1/stack-3.11.1-osx-aarch64.tar.gz",
+        ],
+        "version": "3.11.1",
+    },
+    "stack_windows_x86_64": {
+        "sha256": "333526925874611fbb9df68825e2980b9623bf1f0cfafa7334f210239b9c4834",
+        "strip_prefix": "stack-3.11.1-windows-x86_64",
+        "urls": [
+            "https://github.com/commercialhaskell/stack/releases/download/v3.11.1/stack-3.11.1-windows-x86_64.tar.gz",
+        ],
+        "version": "3.11.1",
+    },
     "zig_app_xxhash": {
         "sha256": "5738270935e7c3d38a79b3adf7c9692566ce7895a25f67de43ad52ab504acd32",
         "strip_prefix": "xxHash-0.8.4",
@@ -2135,8 +2315,16 @@ ARCHIVES = {
 }
 
 TOOLCHAINS = {
+    "dx_cmake": {
+        "compatible_with": "exec",
+        "toolchain_type": "//cmake:toolchain_type",
+    },
     "dx_coreutils": {
         "compatible_with": "exec",
         "toolchain_type": "//core/coreutils:toolchain_type",
+    },
+    "dx_ninja": {
+        "compatible_with": "exec",
+        "toolchain_type": "//core/foreign_cc:ninja_toolchain_type",
     },
 }

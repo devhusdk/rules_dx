@@ -1,0 +1,7 @@
+load("@rules_dx//rust:defs.bzl", "rust_test")
+
+rust_test(
+    name = "plain_test",
+    srcs = ["tests/plain.rs"],
+    cargo_binaries = {"gone": ":gone"},
+)

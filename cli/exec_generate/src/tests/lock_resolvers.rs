@@ -1,5 +1,6 @@
 use super::*;
-use dx_update::backend::UV_VERSION_LINE;
+use crate::wiring::seed_uv_lock;
+use dx_update::backend::{UV_VERSION_LINE, UvClosure};
 
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
     let mut harness = Harness::new(name);
@@ -448,6 +449,7 @@ fn two_sets(name: &str) -> Harness {
             lock = hub.lock.as_deref().expect("lock"),
         ));
         harness.write_source(&format!("{dir}/{}", hub.manifest), manifest);
+        harness.write_source(&format!("{dir}/BUILD.bazel"), "");
     }
     harness.write_source("MODULE.bazel", &module.concat());
     harness.write_source("BUILD.bazel", "");
@@ -773,9 +775,126 @@ fn generate_reports_a_uv_lock_it_cannot_create() {
     assert_eq!(
         dx_notes(&err),
         [format!(
-            "{lock} not created: backend_unavailable: cannot run uv for {lock}: set DX_UV_BIN to the absolute path of the pinned {UV_VERSION_LINE} from @dx_tools//:uv; PATH is never searched; Bazel resolution failed: cquery for @dx_tools//:uv failed: could not run bazel: unscripted query",
+            "{lock} not created: backend_unavailable: cannot run uv for {lock}: set DX_UV_BIN to the absolute path of the pinned {UV_VERSION_LINE} from @rules_dx//core/quality/artifacts:uv; PATH is never searched; Bazel resolution failed: cquery for @rules_dx//core/quality/artifacts:uv failed: could not run bazel: unscripted query",
             lock = Ecosystem::Uv.lockfile()
         )]
     );
     assert!(!harness.workspace.join(Ecosystem::Uv.lockfile()).exists());
+}
+
+#[test]
+fn the_first_uv_lock_resolves_through_the_proxy() {
+    let harness = Harness::new("generate-seed-uv-proxy");
+    let runner = harness.runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let closure = UvClosure {
+        uv: Some("/pinned/uv".to_owned()),
+        python: Some("/pinned/python".to_owned()),
+        ..UvClosure::default()
+    };
+    seed_uv_lock(
+        &mut harness.env(&runner, &mut out, &mut err),
+        &mut Wiring::default(),
+        &closure,
+        "",
+        Ecosystem::Uv.lockfile(),
+    );
+    let seen = harness.seen_env.borrow();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert!(seen[0].contains(&proxy()), "{seen:?}");
+}
+
+#[test]
+fn generate_seeds_the_first_lock_of_a_folder_in_that_folder() {
+    let manifest = "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"a\": \"1\"}}";
+    for (name, settings, ignores_workspace) in [
+        ("generate-seed-folder", None, false),
+        (
+            "generate-seed-folder-below-settings",
+            Some("packages:\n  - .\n"),
+            true,
+        ),
+    ] {
+        let mut harness = Harness::new(name);
+        harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+        harness.write_source("BUILD.bazel", "");
+        harness.write_source(&format!("web/{}", manifest_of(Ecosystem::Npm)), manifest);
+        if let Some(text) = settings {
+            harness.write_source("pnpm-workspace.yaml", text);
+        }
+        harness.intended = Some(intended_witness("default", true, "", ""));
+        let (code, out, err) = harness.run(&["generate", "--apply"]);
+        assert_eq!(code, 1i32, "{out}{err}");
+        let web = harness.workspace.join("web").display().to_string();
+        let pnpm = backend::pnpm_label();
+        let mut want = vec![pnpm.as_str(), "--", "--dir", web.as_str()];
+        if ignores_workspace {
+            want.push("--ignore-workspace");
+        }
+        want.extend(["install", "--lockfile-only"]);
+        assert!(
+            harness
+                .build_argv
+                .borrow()
+                .contains(&bazel_argv("run", &[], &want)),
+            "{:?}",
+            harness.build_argv.borrow()
+        );
+        assert!(
+            dx_notes(&err).iter().any(|note| *note
+                == format!(
+                    "web/{} is still empty after pnpm install; run dx generate --apply again",
+                    Ecosystem::Npm.lockfile()
+                )),
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn generate_writes_a_build_file_in_the_folder_whose_lock_it_wires() {
+    let mut harness = Harness::new("generate-wired-folder-build");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source(
+        &format!("examples/api/{}", manifest_of(Ecosystem::Uv)),
+        "[project]\nname = \"api\"\nversion = \"1\"\n",
+    );
+    harness.write_source(
+        &format!("examples/api/{}", Ecosystem::Uv.lockfile()),
+        "version = 1\nrevision = 3\nrequires-python = \">=3.12\"\n\n[[package]]\nname = \"api\"\nversion = \"1\"\nsource = { virtual = \".\" }\n",
+    );
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    assert!(
+        module.contains(&format!("//examples/api:{}", Ecosystem::Uv.lockfile())),
+        "{module}{out}{err}"
+    );
+    assert!(
+        dx_notes(&err).contains(&"wrote examples/api/BUILD.bazel"),
+        "{err}"
+    );
+    assert!(harness.workspace.join("examples/api/BUILD.bazel").is_file());
+}
+
+#[test]
+fn generate_without_apply_names_the_first_lock_of_each_folder() {
+    let mut harness = Harness::new("generate-seed-folder-check");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    for dir in ["one", "two"] {
+        harness.write_source(
+            &format!("{dir}/{}", manifest_of(Ecosystem::Uv)),
+            "[project]\nname = \"app\"\n",
+        );
+    }
+    harness.intended = Some(intended_witness("check", true, "", ""));
+    let (code, out, err) = harness.run(&["generate"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let lock = Ecosystem::Uv.lockfile();
+    assert_eq!(
+        dx_notes(&err),
+        ["one", "two"].map(|dir| format!("would create {dir}/{lock}; run dx generate --apply"))
+    );
+    assert!(!harness.workspace.join("one").join(lock).exists());
 }

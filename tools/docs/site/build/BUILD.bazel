@@ -1,5 +1,5 @@
 load("@dx_crates//site_build:data.bzl", "all_crate_deps")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -8,7 +8,10 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 rust_library(
     name = "dx_site_build",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/book.rs",
+        "src/lib.rs",
+    ],
     visibility = VIS_TOOLS_PUBLIC + [
         "//cli/cli:__pkg__",
         "//cli/exec_docs:__pkg__",
@@ -32,11 +35,15 @@ rust_binary(
 rust_test(
     name = "dx_site_build_test",
     srcs = [
+        "src/book.rs",
+        "src/book_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":dx_site_build",
     crate_name = "dx_site_build",
+    data = ["//tools/docs/site/mdbook"],
+    env = {"DX_MDBOOK": "$(rlocationpath //tools/docs/site/mdbook)"},
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -48,11 +55,14 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

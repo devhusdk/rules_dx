@@ -2,30 +2,27 @@
 
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
-load("//tools/docs/beam:shard.bzl", "ELIXIR_DUMP_TOOL", "ELIXIR_TOOLCHAIN", "ESCRIPT_TOOL", "OTP_TOOLCHAIN")
-load("//tools/docs/elixir:defs.bzl", "elixir_shard_action")
-load("//tools/docs/erlang:defs.bzl", "erlang_shard_action")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+load("//tools/docs/beam:shard.bzl", "ELIXIR_DUMP_TOOL", "ELIXIR_TOOLCHAIN", "ESCRIPT_TOOL", "OTP_TOOLCHAIN", "elixir_shard_action", "erlang_shard_action")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_rule", "docs_shard_groups")
 
-visibility(["//core/quality/testdata"])
+visibility(["//core/quality/testdata", "//elixir/private", "//erlang/private"])
 
-def _beam_docs_shard(target, ctx):
+BEAM_DOCS_ATTRS = DOCS_ATTRS
+
+def _real_beam_docs_aspect_impl(target, ctx):
     if ErlangAppInfo not in target or DocsShardInfo in target:
-        return None
+        return []
     if ctx.rule.kind.endswith("_test") or ctx.label.name.endswith("_upstream") or ctx.toolchains[OTP_TOOLCHAIN] == None:
-        return None
-    package = target[ErlangAppInfo].app_name
+        return []
+    package = docs_option(ctx, "package", target[ErlangAppInfo].app_name)
     stem = "_dx_docs/" + ctx.label.name
     action = erlang_shard_action(ctx, target, package, stem + "_erlang", ctx.attr._escript[DefaultInfo].files_to_run, ctx.file._erlang_driver, ctx.executable._beam_extract)
     if action:
-        return action.shard
+        return docs_shard_groups(ctx, action.shard, groups = action.groups, package = package)
     if ctx.toolchains[ELIXIR_TOOLCHAIN] == None:
-        return None
+        return []
     action = elixir_shard_action(ctx, target, package, stem + "_elixir", ctx.attr._elixir_dump[DefaultInfo].files_to_run, ctx.executable._beam_extract)
-    return action.shard if action else None
-
-def _real_beam_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(_beam_docs_shard(target, ctx))
+    return docs_shard_groups(ctx, action.shard, groups = action.groups, package = package) if action else []
 
 real_beam_docs_aspect = aspect(
     implementation = _real_beam_docs_aspect_impl,
@@ -58,3 +55,5 @@ real_beam_docs_aspect = aspect(
         config_common.toolchain_type(OTP_TOOLCHAIN, mandatory = False),
     ],
 )
+
+beam_library_docs = docs_rule(real_beam_docs_aspect)

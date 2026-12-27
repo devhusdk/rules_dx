@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:exclude fixtures/app
 # gazelle:exclude fixtures/app_errors
@@ -37,10 +37,8 @@ test_suite(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,16 +1,17 @@
 use super::file_checks::{in_dir, optional_toml, read_failed, read_or};
 use super::lock_files::{
     cabal_freeze, composer_lock, cpanfile_snapshot, dub_manifests, dub_selections, gemfile_lock,
-    julia_manifest, mix_lock, package_resolved, paket_lock,
+    julia_manifest, mix_lock, package_resolved,
 };
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
-use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK, STACK_LOCK};
-use crate::lock_hubs::{lock_of, manifest_of};
+use super::{MODULE_BAZEL, REBAR_LOCK};
+use crate::lock_hubs::{hub_name, lock_of, manifest_of};
 use crate::source_tree::SourceTree;
 use alloc::rc::Rc;
 use core::slice;
 use dx_atomic_fs::path_io::if_exists;
+use dx_depcheck::REBAR_CONFIG;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location};
 use dx_families::Hub;
@@ -116,10 +117,13 @@ pub fn is_go_config_repository(canonical: &str) -> bool {
 fn extension_repository(canonical: &str) -> Option<(&str, &str, &str)> {
     let mut parts = canonical.splitn(4, '+');
     let (module, _version) = (parts.next()?, parts.next()?);
-    let extension = parts
-        .next()?
-        .trim_end_matches(|digit: char| digit.is_ascii_digit());
-    Some((module, extension, parts.next()?))
+    let (extension, rest) = (parts.next()?, parts.next()?);
+    let (extension, repo) = match extension.strip_prefix('_') {
+        Some(isolated) => (isolated, rest.splitn(4, '+').nth(3)?),
+        None => (extension, rest),
+    };
+    let name = extension.trim_end_matches(|digit: char| digit.is_ascii_digit());
+    Some((module, name, repo))
 }
 
 #[must_use]
@@ -155,8 +159,8 @@ pub fn unlocked_hubs(workspace: &Path) -> Result<Vec<UnlockedHub>, DependencySet
                 add(Ecosystem::Cargo, "cargo_toml", cargo.name, cargo.line);
             }
         }
-        for (name, line) in module.file.maven_unlocked().map_err(problem)? {
-            add(Ecosystem::Maven, "lock_file", name, line);
+        for (name, line, missing) in module.file.maven_incomplete().map_err(problem)? {
+            add(Ecosystem::Maven, missing, name, line);
         }
         for npm in module.file.npm_translate_locks().map_err(problem)? {
             if npm.pnpm_lock.is_none() {
@@ -327,20 +331,22 @@ fn cargo_maven_sets(
         let Some(lock_label) = install.lock_file else {
             continue;
         };
-        let lock = path(lock_label)?;
-        let manifest = match from_tomls.iter().find(|entry| entry.0 == install.name) {
-            Some(entry) => path(entry.1)?,
-            None => MODULE_BAZEL.to_owned(),
+        let Some(&(_, catalog)) = from_tomls.iter().find(|entry| entry.0 == install.name) else {
+            continue;
         };
         sets.push(module.hub_set(
             install.line,
             install.name,
             Ecosystem::Maven,
-            vec![manifest],
-            vec![lock],
+            vec![path(catalog)?],
+            vec![path(lock_label)?],
         )?);
     }
     Ok(())
+}
+
+fn named_after(hub: &str, dir: &str) -> bool {
+    dx_families::hub("uv").is_some_and(|uv| hub_name(&uv.hub, dir, &|_| false) == hub)
 }
 
 fn npm_uv_go_ruby_sets(
@@ -368,6 +374,7 @@ fn npm_uv_go_ruby_sets(
         let dir = manifest_dir(slice::from_ref(&manifest));
         let name = match dir.rsplit('/').next() {
             Some(".") | None => project.hub_name.to_owned(),
+            Some(_) if named_after(project.hub_name, &dir) => project.hub_name.to_owned(),
             Some(base) => format!("{}-{base}", project.hub_name),
         };
         let set = module.hub_set(
@@ -388,7 +395,8 @@ fn npm_uv_go_ruby_sets(
     for go in module.file.go_deps_files().map_err(hub)? {
         let manifest = path(go.go_mod)?;
         let lock = beside(&manifest, lock_of("go")?);
-        let set = module.hub_set(go.line, "go", Ecosystem::Go, vec![manifest], vec![lock])?;
+        let name = go_set_name(go.isolated);
+        let set = module.hub_set(go.line, name, Ecosystem::Go, vec![manifest], vec![lock])?;
         sets.push(DependencySet {
             hub: RepoHub {
                 name: None,
@@ -409,6 +417,10 @@ fn npm_uv_go_ruby_sets(
         )?);
     }
     Ok(())
+}
+
+pub(super) fn go_set_name(isolated: Option<&str>) -> &str {
+    isolated.unwrap_or("go")
 }
 
 fn cpan_pub_hex_composer_sets(
@@ -569,7 +581,6 @@ fn opam_cabal_ansible_bicep_sets(
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| module.label_path(label);
     let hub = |error: ModuleError| module.problem(&error);
-    let list = |dir: &str| files(dir).map_err(read_failed(dir));
     for opam in module.file.opam_packages().map_err(hub)? {
         let lock = path(opam.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
@@ -586,10 +597,7 @@ fn opam_cabal_ansible_bicep_sets(
     for haskell in module.file.haskell_packages().map_err(hub)? {
         let deps = path(haskell.lock)?;
         let dir = manifest_dir(slice::from_ref(&deps));
-        let mut locks = vec![in_dir(&dir, cabal_freeze()?), deps];
-        if list(&dir)?.iter().any(|name| name == STACK_LOCK) {
-            locks.push(in_dir(&dir, STACK_LOCK));
-        }
+        let locks = vec![in_dir(&dir, cabal_freeze()?), deps];
         sets.push(module.hub_set(
             haskell.line,
             haskell.name,
@@ -654,13 +662,12 @@ fn julia_swiftpm_nuget_sets(
     }
     for nuget in module.file.nuget_locks().map_err(hub)? {
         let lock = path(nuget.lock)?;
-        let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(module.hub_set(
             nuget.line,
             nuget.name,
             Ecosystem::Nuget,
-            vec![in_dir(&dir, manifest_of("nuget")?)],
-            vec![lock, in_dir(&dir, paket_lock()?)],
+            vec![beside(&lock, manifest_of("nuget")?)],
+            vec![lock],
         )?);
     }
     Ok(())
@@ -833,13 +840,19 @@ fn names_in(
 }
 
 #[inline]
-pub fn unbuilt_cargo_packages(
+pub fn unbuilt_lock_packages(
     tree: &SourceTree,
 ) -> Result<Vec<Result<String, UnreadCargo>>, DependencySetsError> {
     let Some(registry) = tree.dependency_sets()? else {
         return Ok(Vec::new());
     };
     let workspace = tree.root();
+    let modules = workspace_modules(workspace)?;
+    let own = own_repo_name(&modules);
+    let labelled: BTreeSet<String> = modules
+        .iter()
+        .flat_map(|module| module.file.main_repo_packages(own))
+        .collect();
     let mut packages = Vec::new();
     let cargo_sets = registry
         .sets
@@ -856,13 +869,10 @@ pub fn unbuilt_cargo_packages(
         }
         for manifest in &set.manifests {
             let dir = manifest_dir(slice::from_ref(manifest));
-            let built = ["BUILD.bazel", "BUILD"]
-                .iter()
-                .any(|name| workspace.join(in_dir(&dir, name)).exists());
-            if built {
+            if has_build_file(workspace, &dir) {
                 continue;
             }
-            let holds_lock = dir != "."
+            let holds_lock = labelled.contains(&dir)
                 && set
                     .locks
                     .iter()
@@ -878,5 +888,27 @@ pub fn unbuilt_cargo_packages(
             }
         }
     }
+    let named = registry
+        .sets
+        .iter()
+        .filter(|set| set.ecosystem != Ecosystem::Cargo)
+        .flat_map(|set| set.manifests.iter().chain(&set.locks));
+    for file in named {
+        let dir = manifest_dir(slice::from_ref(file));
+        let package = Ok(dir.clone());
+        if labelled.contains(&dir)
+            && !has_build_file(workspace, &dir)
+            && workspace.join(file).is_file()
+            && !packages.contains(&package)
+        {
+            packages.push(package);
+        }
+    }
     Ok(packages)
+}
+
+fn has_build_file(workspace: &Path, dir: &str) -> bool {
+    ["BUILD.bazel", "BUILD"]
+        .iter()
+        .any(|name| workspace.join(in_dir(dir, name)).exists())
 }

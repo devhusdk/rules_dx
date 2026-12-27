@@ -10,6 +10,7 @@ import (
 )
 
 type ClassLangSpec struct {
+	MixedPackages  bool
 	LanguageName   string
 	LibraryKind    string
 	MainRule       string
@@ -37,6 +38,7 @@ type ClassLangSpec struct {
 	DefaultImport  func(name string) string
 	SourceSets     func(from label.Label, providers, imported, depended []label.Label) []label.Label
 	FileClass      func(stem string) string
+	Projects       *ProjectFolders
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -92,23 +94,30 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		SourceSets:     s.SourceSets,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			if s.Projects != nil {
+				var ok bool
+				if args, ok = s.Projects.join(args, kinds, s.LanguageName, rep); !ok {
+					return language.GenerateResult{}
+				}
+			}
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
-				LanguageName: s.LanguageName,
-				LibraryKind:  s.LibraryKind,
-				IsSource:     func(name string) bool { return isSource(name) && !isTest(name) },
-				DirName:      DirTargetName,
-				Parse:        s.Parse,
-				MainRule:     s.MainRule,
-				IsStdLib:     s.IsStdLib,
-				Candidates:   s.Candidates,
-				OrderSrcs:    s.OrderSrcs,
-				MakeRule:     s.MakeRule,
-				Android:      s.Android,
-				Wrap:         WrapImportSet,
-				Tests:        tests,
-				Binaries:     binaries,
-				Parsed:       parsed,
-				Friends:      s.Friends,
+				MixedPackages: s.MixedPackages,
+				LanguageName:  s.LanguageName,
+				LibraryKind:   s.LibraryKind,
+				IsSource:      func(name string) bool { return isSource(name) && !isTest(name) },
+				DirName:       DirTargetName,
+				Parse:         s.Parse,
+				MainRule:      s.MainRule,
+				IsStdLib:      s.IsStdLib,
+				Candidates:    s.Candidates,
+				OrderSrcs:     s.OrderSrcs,
+				MakeRule:      s.MakeRule,
+				Android:       s.Android,
+				Wrap:          WrapImportSet,
+				Tests:         tests,
+				Binaries:      binaries,
+				Parsed:        parsed,
+				Friends:       s.Friends,
 			}, rep)
 		},
 	}
@@ -138,6 +147,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.Identity = identity
 	}
 	if s.PackageIDs {
+		spec.PackageClass = identity
 		spec.Source = func(path string) ([]string, SourceAPI, error) {
 			src, ok := parsed[path]
 			if ok {
@@ -147,12 +157,19 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = s.Parse(content)
+				src = s.Parse(content).in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil
 			}
-			ids := []string{src.Package, src.Package + "." + identity(filepath.Base(path))}
+			packages := src.Packages
+			if len(packages) == 0 {
+				packages = []string{src.Package}
+			}
+			ids := make([]string, 0, 2*len(packages))
+			for _, pkg := range packages {
+				ids = append(ids, pkg, pkg+"."+identity(filepath.Base(path)))
+			}
 			if src.Facade {
 				ids = append(ids, src.Package+"."+cmp.Or(src.FacadeName, s.FileClass(stemOf(filepath.Base(path)))))
 			}

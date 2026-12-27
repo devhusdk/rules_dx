@@ -1,21 +1,9 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_binary")
-load("//deploy/private:debug_info.bzl", "dsym", "pdb", "split_debug_info")
-load(":gate_tests.bzl", "debug_info_gate_tests")
 
 package(
     default_testonly = True,
     default_visibility = ["//deploy/private/symbols:__subpackages__"],
-)
-
-exports_files(
-    [
-        "BUILD.bazel",
-        "gate_tests.bzl",
-    ],
-    visibility = [
-        "//:__pkg__",
-        "//deploy/private/symbols:__subpackages__",
-    ],
 )
 
 exports_files(["known.c"])
@@ -55,25 +43,15 @@ cc_binary(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-split_debug_info(
-    name = "known_split",
-    binary = ":known",
-)
-
 filegroup(
     name = "known_symbols",
-    srcs = [":known_split"],
+    srcs = [":known.debug_symbols"],
     output_group = "symbols",
-)
-
-split_debug_info(
-    name = "other_split",
-    binary = ":other",
 )
 
 filegroup(
     name = "other_symbols",
-    srcs = [":other_split"],
+    srcs = [":other.debug_symbols"],
     output_group = "symbols",
 )
 
@@ -91,14 +69,9 @@ cc_binary(
     target_compatible_with = ["@platforms//os:macos"],
 )
 
-dsym(
-    name = "known_dsym",
-    binary = ":known_macos",
-)
-
 filegroup(
     name = "known_dsym_symbols",
-    srcs = [":known_dsym"],
+    srcs = [":known_macos.debug_symbols"],
     output_group = "symbols",
     target_compatible_with = ["@platforms//os:macos"],
 )
@@ -121,28 +94,44 @@ cc_binary(
     target_compatible_with = ["@platforms//os:windows"],
 )
 
-pdb(
-    name = "known_pdb",
-    binary = ":known_windows",
-)
-
 filegroup(
     name = "known_pdb_symbols",
-    srcs = [":known_pdb"],
+    srcs = [":known_windows.debug_symbols"],
     output_group = "symbols",
     target_compatible_with = ["@platforms//os:windows"],
-)
-
-pdb(
-    name = "other_pdb",
-    binary = ":other_windows",
 )
 
 filegroup(
     name = "other_pdb_symbols",
-    srcs = [":other_pdb"],
+    srcs = [":other_windows.debug_symbols"],
     output_group = "symbols",
     target_compatible_with = ["@platforms//os:windows"],
 )
 
-debug_info_gate_tests(name = "gate")
+filegroup(
+    name = "known_stripped",
+    srcs = [":known.debug_symbols"],
+    output_group = "binary",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+filegroup(
+    name = "known_dsym_binary",
+    srcs = [":known_macos.debug_symbols"],
+    output_group = "binary",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+filegroup(
+    name = "known_pdb_binary",
+    srcs = [":known_windows.debug_symbols"],
+    output_group = "binary",
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+    ],
+)

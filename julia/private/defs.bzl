@@ -2,8 +2,6 @@
 
 load("@rules_julia//julia:defs.bzl", _julia_binary = "julia_binary", _julia_library = "julia_library", _julia_standalone_binary = "julia_standalone_binary", _julia_test = "julia_test")
 load("@rules_julia//julia:julia_info.bzl", _JuliaInfo = "JuliaInfo")
-load("@rules_julia//julia/pkg:julia_pkg_resolve.bzl", _julia_pkg_resolve = "julia_pkg_resolve")
-load("@rules_julia//julia/pkg:julia_pkg_resolve_test.bzl", _julia_pkg_resolve_test = "julia_pkg_resolve_test")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_support.bzl", "compatible_with")
@@ -13,8 +11,9 @@ load("//julia/private:platforms.bzl", JULIA_SUPPORT = "PLATFORM_SUPPORT")
 load("//julia/private:source_specs.bzl", "JULIA_SOURCE_SPECS")
 load("//julia/private/coverage:coverage.bzl", "dx_julia_coverage_aspect", "dx_julia_coverage_attrs", "dx_julia_test_coverage")
 load("//julia/private/quality:checks.bzl", "JULIA_CHECKS")
+load("//tools/docs/julia:aspect.bzl", "JULIA_DOCS_ATTRS", "julia_library_docs")
 
-visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_checks", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/cli", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
+visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_checks", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/private/tools/lock", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/cli", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
 
 JuliaInfo = _JuliaInfo
 
@@ -38,6 +37,7 @@ _julia_library_forward = dx_library_forward_rule(
         provides = [_JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(_JuliaInfo, "JuliaInfo")],
         upstream_providers = [[_JuliaInfo]],
+        extra_attrs = JULIA_DOCS_ATTRS,
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -82,7 +82,7 @@ def julia_library(name, srcs = None, visibility = None, **kwargs):
         entry = _library_entry(name, srcs)
         if entry:
             upstream["entry"] = entry
-    dx_wrap(name, _julia_library, _julia_library_forward, srcs or [], checks = JULIA_CHECKS, visibility = visibility, upstream_kwargs = upstream, **kwargs)
+    dx_wrap(name, _julia_library, _julia_library_forward, srcs or [], checks = JULIA_CHECKS, outputs = {"docs": julia_library_docs}, visibility = visibility, upstream_kwargs = upstream, **kwargs)
 
 def julia_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over julia_binary. main is name.jl, else the single src; depwarn is an error."""
@@ -107,14 +107,6 @@ def julia_standalone_binary(name, **kwargs):
     """Standalone binary from a dx julia_library that defines julia_main()::Cint; building it on Linux needs a C++ toolchain."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = JULIA_COMPATIBLE_WITH)
     _julia_standalone_binary(name = name, **kwargs)
-
-def julia_pkg_resolve(name, **kwargs):
-    """Run it to resolve Project.toml and rewrite its Manifest.toml and Manifest.bazel.json."""
-    _julia_pkg_resolve(name = name, **dx_language_kwargs(kwargs, compatible_with = JULIA_COMPATIBLE_WITH))
-
-def julia_pkg_resolve_test(name, **kwargs):
-    """Fails when the manifests of a julia_pkg_resolve no longer match its Project.toml."""
-    _julia_pkg_resolve_test(name = name, **dx_language_kwargs(kwargs, compatible_with = JULIA_COMPATIBLE_WITH))
 
 _julia_benchmark_lib = dx_private_dep_rule(
     Label("//julia/private/bench:DxBench"),

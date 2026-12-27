@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
@@ -8,23 +8,12 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 rust_test(
     name = "shard_test",
     srcs = ["shard_test.rs"],
-    data = ["//tools/docs/avro/fixture:shop_docs"],
-    env = {"DX_FIXTURE_SHARD": "$(rootpath //tools/docs/avro/fixture:shop_docs)"},
+    data = ["//tools/docs/avro/fixture:shop_avro.docs"],
+    env = {"DX_FIXTURE_SHARD": "$(rootpath //tools/docs/avro/fixture:shop_avro.docs)"},
     deps = [
         "//tools/docs/ir/ir:documentation_ir",
         "//tools/docs/ir/ir:shard_test_support",
     ],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "aspect.bzl",
-        "defs.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(
@@ -33,4 +22,18 @@ module_srcs(
         "BUILD.bazel",
         "Cargo.toml",
     ] + glob(["*.bzl"]),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aspect.bzl",
+        "shard.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

@@ -1,9 +1,9 @@
-"""The JVM API reference shard action shared by the rules and the docs aspect."""
+"""The JVM API reference shard action of the JVM docs aspects."""
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "file_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups", "extract_shard_action", "srcs_manifest")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_package", "docs_shard_groups", "extract_shard_action", "srcs_manifest")
 
 visibility(["//tools/docs/kotlin", "//tools/docs/scala"])
 
@@ -16,7 +16,13 @@ JVM_LANGUAGES = {
     "scala": struct(extension = "scala", mnemonic = "DxDocsScaladoc"),
 }
 
-def jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, adapter_tool, convert_tool):
+JVM_DOCS_ATTRS = DOCS_ATTRS | {
+    "docs_deps": attr.label_list(doc = "Libraries whose API reference this one extends or links to. For a library in another JVM language, name its <name>.docs target."),
+}
+
+JVM_DOCS_ATTR_ASPECTS = ["docs_deps"]
+
+def _jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, adapter_tool, convert_tool):
     """Runs the language adapter and the DocIr converter for one JVM library."""
     own_jars = []
     compiled = []
@@ -70,6 +76,17 @@ def jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, a
     shard = extract_shard_action(ctx, convert_tool, stem, "jvm_convert", language, flags, [api_json, manifest] + dep_shards)
     return struct(api_json = api_json, manifest = manifest, shard = shard)
 
+def _dep_shards(ctx, package):
+    shards = []
+    for dep in docs_option(ctx, "deps", []):
+        if DocsShardInfo not in dep:
+            fail("docs_deps of {}: {} has no API reference; name a library in the same language or a <name>.docs target".format(ctx.label, dep.label))
+        info = dep[DocsShardInfo]
+        if info.package == package:
+            fail("docs_deps of {}: {} uses the same package '{}'; set docs_package on one of them".format(ctx.label, dep.label, package))
+        shards.append(info.shard)
+    return shards
+
 def jvm_docs_aspect_result(target, ctx, language):
     """Returns the docs aspect output groups for a library written only in `language`."""
     if JavaInfo not in target or DocsShardInfo in target:
@@ -85,5 +102,6 @@ def jvm_docs_aspect_result(target, ctx, language):
     if ctx.toolchains[JAVA_TOOLCHAIN] == None:
         return []
     adapter = getattr(ctx.executable, "_" + language + "_extract")
-    action = jvm_shard_action(ctx, language, target[JavaInfo], srcs, docs_package(ctx), [], "_dx_docs/" + ctx.label.name, adapter, ctx.executable._jvm_convert)
-    return docs_shard_groups(action.shard)
+    package = docs_package(ctx)
+    action = _jvm_shard_action(ctx, language, target[JavaInfo], srcs, package, _dep_shards(ctx, package), "_dx_docs/" + ctx.label.name, adapter, ctx.executable._jvm_convert)
+    return docs_shard_groups(ctx, action.shard, {"api_json": depset([action.api_json]), "srcs_manifest": depset([action.manifest])})

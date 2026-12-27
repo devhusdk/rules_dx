@@ -9,7 +9,7 @@ load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 visibility(["//protobuf/tests/fixtures/checks"])
 
-_SHARDS = {"format": ["protobuf"], "lint": ["protobuf", "text"], "typecheck": []}
+_SHARDS = {"format": ["protobuf"], "lint": ["protobuf", "text"], "typecheck": ["protobuf"]}
 
 def _sources_impl(env, target):
     asserts.equals(env, env.ctx.attr.sources, sorted([f.basename for f in target[ProtoInfo].transitive_sources.to_list()]))

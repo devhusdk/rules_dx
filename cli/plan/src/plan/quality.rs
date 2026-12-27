@@ -109,6 +109,8 @@ const fn capability(command: Command) -> Option<&'static str> {
         | Command::Clean
         | Command::Lock
         | Command::Update
+        | Command::Add
+        | Command::Remove
         | Command::Sync
         | Command::Init
         | Command::Upgrade
@@ -1324,6 +1326,38 @@ mod tests {
             .aspects
             .iter()
             .all(|label| label.starts_with("core/quality:bundles.bzl%"))
+        );
+    }
+
+    #[test]
+    fn check_targets_are_built_when_the_marks_leave_no_family() {
+        let mut marks: BTreeSet<String> = bundles(&QUALITY_COMMANDS, None)
+            .families
+            .iter()
+            .map(|id| dx_families::disabled_mark(id))
+            .collect();
+        marks.extend(extensions(&[".rs"]));
+        let checks = strings(&["//pkg:lib.lint"]);
+        let argv = plan_shared_build(
+            &[Command::Lint],
+            &resolved(&["//pkg:lib"]),
+            &[],
+            "out/bep.json",
+            &[],
+            Selection {
+                checks: &checks,
+                consumer: Some(Consumer { extensions: &marks }),
+                ..Selection::default()
+            },
+        )
+        .expect("plan")
+        .argv;
+        assert_eq!(flag(&argv, "--aspects="), Some(""), "{argv:?}");
+        assert!(argv.contains(&checks[0]), "{argv:?}");
+        let groups = flag(&argv, "--output_groups=").expect("output groups");
+        assert!(
+            groups.split(',').any(|group| group == OUTPUT_GROUP),
+            "{groups}"
         );
     }
 

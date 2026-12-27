@@ -24,6 +24,7 @@ javascript_library(
     deps = [
         ":node_modules/vitest",
         ":setup",
+        "//apps/web/env:browser",
     ],
 )
 

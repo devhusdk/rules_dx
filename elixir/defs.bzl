@@ -8,11 +8,9 @@ load(
     _elixir_library = "elixir_library",
     _elixir_test = "elixir_test",
 )
-load("//tools/docs/elixir:defs.bzl", _elixir_doc_shard = "elixir_doc_shard")
 
 elixir_escript_archive = _elixir_escript_archive
 elixir_app = _elixir_app
 elixir_library = _elixir_library
 elixir_test = _elixir_test
 elixir_bench = _elixir_bench
-elixir_doc_shard = _elixir_doc_shard

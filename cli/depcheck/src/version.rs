@@ -15,7 +15,7 @@ const PRERELEASE_MARKERS: [&str; 9] = [
     "milestone",
 ];
 
-pub(crate) fn comma_bounds(spec: &str) -> String {
+fn comma_bounds(spec: &str) -> String {
     let mut out = String::new();
     for word in spec.split_whitespace() {
         let bound = word.starts_with(['<', '>', '=', '~']);
@@ -54,7 +54,7 @@ pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
         return matched;
     }
     match eco {
-        Language::Csharp | Language::Fsharp => return dotnet::satisfies_paket(spec, locked),
+        Language::Csharp | Language::Fsharp => return dotnet::satisfies_nuget(spec, locked),
         Language::Php => return satisfies_php(spec, locked),
         Language::Perl => return satisfies_perl(spec, locked),
         Language::Ruby => return ruby::satisfies_ruby(spec, locked),
@@ -117,10 +117,6 @@ pub(crate) fn satisfies_non_semver(spec: &str, locked: &str) -> bool {
         return smajor == lmajor;
     }
     smajor == lmajor
-}
-
-pub(crate) fn same_version(left: &str, right: &str) -> bool {
-    version_of(left).is_some_and(|version| version_of(right) == Some(version))
 }
 
 fn satisfies_perl(spec: &str, locked: &str) -> bool {

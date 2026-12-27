@@ -1,13 +1,10 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
-load("@rules_dx//core:defs.bzl", "shell_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_dx//ruby:defs.bzl", "ruby_test")
 load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install", "rb_gem", "rb_gem_build")
 load("@rules_ruby//ruby/private:cc_install.bzl", "REFUSE_NATIVE_GEMS_RB")
-
-# gazelle:dx_ignore_import ruby minitest/autorun
 
 package(
     default_testonly = True,
@@ -105,6 +102,7 @@ ruby_test(
         "GEMS": "$(rootpath :installed_gems)",
     },
     main = "native_gem_test.rb",
+    deps = ["@gems//minitest"],
 )
 
 ruby_test(
@@ -120,6 +118,7 @@ ruby_test(
         "GEMS": "$(rootpath :installed_gems)",
     },
     main = "gem_platform_test.rb",
+    deps = ["@gems//minitest"],
 )
 
 write_file(
@@ -141,6 +140,7 @@ ruby_test(
         "REFUSE": "$(rootpath :refuse_native_gems)",
     },
     main = "refuse_native_gems_test.rb",
+    deps = ["@gems//minitest"],
 )
 
 ruby_test(
@@ -162,15 +162,15 @@ ruby_test(
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    deps = ["@gems//minitest"],
 )
 
 shell_library(
     name = "shell_files",
     srcs = ["ext/configure_probe/configure"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -196,6 +196,23 @@ var languageNames = sync.OnceValue(func() map[string]bool {
 	return names
 })
 
+func managedLanguages(c *config.Config, f *rule.File) map[string]bool {
+	kinds := common.ManagedKinds(c, f)
+	managed := map[string]bool{}
+	if len(kinds) == 0 {
+		return managed
+	}
+	for _, lang := range composedLanguages() {
+		for kind := range lang.Kinds() {
+			if kinds[kind] {
+				managed[lang.Name()] = true
+				break
+			}
+		}
+	}
+	return managed
+}
+
 func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.File) {
 	if l.manifest == nil || !l.manifest.WholeRepo() {
 		return
@@ -207,6 +224,12 @@ func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.Fil
 		}
 	}
 	l.manifest.Directives = append(l.manifest.Directives, own...)
+	managed := managedLanguages(c, f)
+	for line := range visible {
+		if slices.ContainsFunc(line.Langs, func(lang string) bool { return managed[lang] }) {
+			line.AffectsTargets = true
+		}
+	}
 	if len(c.Langs) == 0 {
 		return
 	}
@@ -269,6 +292,9 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		common.Errors.Add(l.filter(l.updated, common.Errors.Drain())...)
 	}
 	all := common.Errors.Take()
+	if os.Getenv(common.EnvListUnresolved) != "" && common.NoticeUnplacedImports(all) {
+		all = nil
+	}
 	if len(all) == 0 {
 		for _, noticeLostDeps := range l.deleted {
 			noticeLostDeps()

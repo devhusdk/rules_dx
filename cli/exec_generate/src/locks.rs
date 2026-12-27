@@ -1,5 +1,5 @@
 use super::wiring::{Wiring, unread};
-use dx_adopt::ResolverSet;
+use dx_adopt::{ResolverSet, UnlockedManifest};
 use dx_exec_core::common::Env;
 use dx_exec_reports::lock_tools;
 use dx_plan::args::GenerateRequest;
@@ -59,7 +59,7 @@ pub(super) fn root_lock(
 pub(super) fn resolver_sets(
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
-    unlocked: &[&str],
+    unlocked: &[UnlockedManifest],
 ) -> Option<Vec<ResolverSet>> {
     let sets = match dx_adopt::resolver_sets(env.tree) {
         Ok(sets) => sets,
@@ -76,8 +76,11 @@ pub(super) fn resolver_sets(
     Some(sets)
 }
 
-fn root_lock_seeded(set: &ResolverSet, unlocked: &[&str]) -> bool {
-    set.dir == "." && unlocked.contains(&set.manifest)
+fn root_lock_seeded(set: &ResolverSet, unlocked: &[UnlockedManifest]) -> bool {
+    set.dir == "."
+        && unlocked
+            .iter()
+            .any(|found| found.dir.is_empty() && found.manifest == set.manifest)
 }
 
 pub(super) fn lock_check_sets(sets: &[ResolverSet]) -> Option<String> {
@@ -102,7 +105,7 @@ pub(super) fn lock_sets(
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
     sets: &[ResolverSet],
-    unlocked: &[&str],
+    unlocked: &[UnlockedManifest],
     resolved: &ResolvedScope,
 ) {
     let head = lock_tools::keep_analysis_state(request.bazel_head());
@@ -160,7 +163,7 @@ pub(super) fn lock_sets(
             );
             continue;
         };
-        let argv = lock_tools::run_argv(&head, &set.resolver, launcher, dir);
+        let argv = lock_tools::run_argv(&head, &set.resolver, launcher, &["--dir", dir]);
         let mut set_env = run_env_3.clone();
         if launcher.is_some() {
             set_env.extend(lock_tools::launcher_env(workspace));

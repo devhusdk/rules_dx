@@ -1,23 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(
-    ["testdata/proto_import/MODULE.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//visibility:private",
-    ],
-)
-
 go_library(
     name = "python",
     srcs = [
         "adopt.go",
+        "depgroup.go",
         "doc.go",
         "lang.go",
         "naming.go",
@@ -91,20 +84,9 @@ go_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "testdata/uv_hubs/MODULE.bazel",
-        "testdata/uv_optional_two_hubs/MODULE.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = [
-        "testdata/pyproject_ruff_ignored/pyproject.toml",
-        "testdata/ruff_init_owned/nested/ruff.toml",
-        "testdata/ruff_init_owned/ruff.toml",
-        "testdata/ruff_toml/ruff.toml",
-    ],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

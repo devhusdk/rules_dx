@@ -1,10 +1,7 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "yaml_library")
-
-# gazelle:exclude fixtures/unlisted
-
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
@@ -110,19 +107,6 @@ check_results_tests(
     owner = "mixed",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "layout_corpus.bzl",
-        "layout_tests.bzl",
-        "lock_tests.bzl",
-    ],
-    tags = ["corpus"],
-    yaml_srcs = ["fixtures/plain/yamlfmt.yaml"],
-)
-
 ansible_library(
     name = "dirty",
     srcs = ["fixtures/dirty/site.yml"],
@@ -173,6 +157,20 @@ filegroup(
 yaml_library(
     name = "yaml_files",
     testonly = True,
-    srcs = ["fixtures/collections/requirements.yml"],
+    srcs = [
+        "fixtures/collections/requirements.yml",
+        "fixtures/plain/yamlfmt.yaml",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "layout_corpus.bzl",
+        "layout_tests.bzl",
+        "lock_tests.bzl",
+    ],
     visibility = ["//visibility:public"],
 )

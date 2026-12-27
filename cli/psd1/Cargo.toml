@@ -1,0 +1,9 @@
+[package]
+license = "Apache-2.0"
+name = "dx_psd1"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_psd1"
+path = "src/lib.rs"

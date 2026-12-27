@@ -10,6 +10,7 @@
 	"lockfiles": ["pnpm-lock.yaml"],
 	"unmanaged_lockfiles": {
 		"bun.lock": "npm",
+		"bun.lockb": "npm",
 		"npm-shrinkwrap.json": "npm",
 		"package-lock.json": "npm",
 		"yarn.lock": "npm"
@@ -25,7 +26,23 @@
 				"tag": "npm_translate_lock",
 				"hub": "npm",
 				"resolver": null,
-				"imports": "name"
+				"imports": "name",
+				"import": {
+					"files": [
+						"bun.lock",
+						"bun.lockb",
+						"yarn.lock",
+						"npm-shrinkwrap.json",
+						"package-lock.json",
+						"package.json"
+					],
+					"locks": true,
+					"tool": "@rules_dx//javascript/private/tools/import",
+					"unlocked": {
+						"key": "workspaces",
+						"not_beside": "pnpm-workspace.yaml"
+					}
+				}
 			},
 			{
 				"ecosystem": "pnpm",

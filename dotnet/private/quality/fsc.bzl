@@ -4,7 +4,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "quality_helper_admits")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load(":tfm.bzl", "merged_tfm_info")
 
 visibility(["//dotnet/..."])
@@ -89,7 +89,7 @@ fsc_aspect = aspect(
     implementation = _fsc_impl,
     doc = "Replays the F# compilation of a target and records the fsc diagnostics.",
     attr_aspects = ["upstream", "dx_tfm_variants"],
-    propagation_predicate = quality_helper_admits("dotnet"),
+    propagation_predicate = language_helper_admits("dotnet"),
     attrs = {
         "_capture": helper_attr("capture"),
     },

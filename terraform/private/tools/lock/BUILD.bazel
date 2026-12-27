@@ -1,7 +1,7 @@
 load("@dx_crates//terraform_lock:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -10,7 +10,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     clippy_config = "//cli:clippy.toml",
     crate_name = "terraform_lock",
-    visibility = ["//cli/lock_tools:__pkg__"],
+    visibility = [
+        "//cli/adopt:__pkg__",
+        "//cli/lock_tools:__pkg__",
+    ],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/families:dx_families",
@@ -66,13 +69,6 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(name = "module_srcs")
 
 json_library(
@@ -83,4 +79,17 @@ json_library(
         "testdata/golden.lock.json",
         "testdata/versions.json",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

@@ -1,9 +1,7 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
-
-# gazelle:exclude fixture
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
@@ -11,14 +9,16 @@ rust_test(
     name = "extract_test",
     srcs = ["extract_test.rs"],
     data = [
-        "//tools/docs/python/fixture:mylib_docs",
-        "//tools/docs/python/fixture:npylib_docs",
+        "//tools/docs/python/fixture:mylib.docs",
+        "//tools/docs/python/fixture:npylib.docs",
+        "//tools/docs/python/fixture:one_file.docs",
         "//tools/docs/python/fixture:src/mylib/shapes.py",
     ],
     env = {
+        "DX_FIXTURE_ONE_FILE_SHARD": "$(rootpath //tools/docs/python/fixture:one_file.docs)",
         "DX_FIXTURE_SHAPES_PY": "$(rootpath //tools/docs/python/fixture:src/mylib/shapes.py)",
-        "DX_FIXTURE_NUMPY_SHARD": "$(rootpath //tools/docs/python/fixture:npylib_docs)",
-        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/python/fixture:mylib_docs)",
+        "DX_FIXTURE_NUMPY_SHARD": "$(rootpath //tools/docs/python/fixture:npylib.docs)",
+        "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/python/fixture:mylib.docs)",
     },
     tags = ["no-coverage"],
     deps = [
@@ -27,23 +27,25 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "aspect.bzl",
-        "defs.bzl",
-        "min_os_tests.bzl",
-        "shard.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "Cargo.toml",
     ] + glob(["*.bzl"]),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aspect.bzl",
+        "min_os_tests.bzl",
+        "shard.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

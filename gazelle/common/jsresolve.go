@@ -22,6 +22,8 @@ type JSLookup struct {
 
 func ModuleNames(root string) []string { return []string{root, path.Join(root, "index")} }
 
+func namesFile(names []string) bool { return len(names) > 1 }
+
 type moduleRef struct{ root, ext string }
 
 type moduleSearch struct {
@@ -81,10 +83,6 @@ func findModule(c *config.Config, ix *resolve.RuleIndex, indexedAs, lang string,
 	return JSLookup{}, false
 }
 
-func FindJSImport(c *config.Config, ix *resolve.RuleIndex, lang, name string, local bool) JSLookup {
-	return findJSImportAs(c, ix, lang, lang, name, local)
-}
-
 func findJSImportAs(c *config.Config, ix *resolve.RuleIndex, indexedAs, lang, name string, local bool) JSLookup {
 	return moduleSearch{
 		exts:   JSModuleExts,
@@ -117,12 +115,27 @@ func IsAssetSource(src string) bool {
 
 func JSFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup {
 	return func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup {
-		found := FindJSImport(c, ix, lang, ref.Root, ref.Relative)
-		if !found.resolved() {
-			found.Hint = programHint(c, ix, lang, ref)
+		found := moduleSearch{
+			exts:   JSModuleExts,
+			mapped: func(name string) (JSLookup, bool) { return findMapped(c, lang, lang, name) },
+			find: func(_ moduleRef, names []string) (JSLookup, bool) {
+				if found, ok := findModule(c, ix, lang, lang, names); ok || !namesFile(names) {
+					return found, ok
+				}
+				return findScript(c, ix, otherScripts(lang), names)
+			},
+		}.run(c, moduleRef{root: ref.Root}, ref.Relative)
+		for _, script := range append([]string{lang}, otherScripts(lang)...) {
+			if !found.resolved() && found.Hint == "" {
+				found.Hint = programHint(c, ix, script, ref)
+			}
 		}
 		return found
 	}
+}
+
+func otherScripts(lang string) []string {
+	return slices.DeleteFunc(slices.Clone(ScriptLanguages), func(script string) bool { return script == lang })
 }
 
 func (l JSLookup) resolved() bool { return l.HasOverride || l.Asset || len(l.Matches) > 0 }

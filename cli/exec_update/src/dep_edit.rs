@@ -1,5 +1,4 @@
 use super::guard::{FileGuard, Rollback};
-use super::julia_targets::julia_closure;
 use super::step;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -19,7 +18,7 @@ use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_reports::uv_tools;
 use dx_output::{FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event};
 use dx_path_resolve::workspace;
-use dx_plan::args::Invocation;
+use dx_plan::args::{Command, Invocation};
 use dx_plan::resolve::QueryRunner;
 use dx_process::root_lock;
 use dx_update::backend;
@@ -45,6 +44,25 @@ pub(crate) struct EditVerb {
     pub noop_note: &'static str,
     pub notice_code: NoticeCode,
     pub noun: &'static str,
+    pub whole_set: bool,
+}
+
+impl EditVerb {
+    fn refresh_command(&self, target: &DepTarget) -> String {
+        if self.whole_set && target.configured.is_some() && !target.is_configured_bazel() {
+            format!("dx update --apply {}", self.refresh_selector(target))
+        } else {
+            target.refresh_command()
+        }
+    }
+
+    fn refresh_selector(&self, target: &DepTarget) -> String {
+        target
+            .configured
+            .as_ref()
+            .filter(|_| self.whole_set)
+            .map_or_else(|| target.refresh_selector(), |set| set.name.clone())
+    }
 }
 
 pub(crate) struct DepEdit<'input> {
@@ -61,6 +79,7 @@ pub(crate) struct ConfiguredTarget {
     pub manifests: Vec<String>,
     pub name: String,
     pub repository: Option<String>,
+    pub resolved: ResolvedSet,
 }
 
 pub(crate) struct EditIo<'input> {
@@ -74,7 +93,7 @@ pub(crate) struct EditIo<'input> {
 pub(crate) fn kept_note(verb: &EditVerb, manifest: &str, target: &DepTarget) -> String {
     let kept = format!("{} kept in {manifest}", verb.noun);
     if target.needs_update_refresh() {
-        format!("{kept}; run `{}` to lock it", target.refresh_command())
+        format!("{kept}; run `{}` to lock it", verb.refresh_command(target))
     } else {
         kept
     }
@@ -177,11 +196,12 @@ pub(crate) fn configured_set(
             } else {
                 &set.manifests
             };
-            let arity_ok = if kind_next == ConfiguredKind::Cargo {
-                !manifests.is_empty()
-            } else {
-                manifests.len() == 1
-            };
+            let arity_ok =
+                if kind_next == ConfiguredKind::Cargo || invocation.command != Command::Update {
+                    !manifests.is_empty()
+                } else {
+                    manifests.len() == 1
+                };
             if !arity_ok {
                 return Err(operational(
                     invocation,
@@ -197,6 +217,7 @@ pub(crate) fn configured_set(
                 ));
             }
             Ok(Some(ConfiguredTarget {
+                resolved: ResolvedSet::of(set),
                 name: set.name.clone(),
                 manifests: manifests.clone(),
                 kind: kind_next,
@@ -432,7 +453,7 @@ pub(crate) fn write_and_refresh(
     let manifest_ref = manifest.as_str();
     if !request.needs_update_refresh() {
         let edited = format!("{}{}", edit.edited, sources.note());
-        return report_edit_only(edit, &edited, invocation, (out, err), manifest_ref, verbose);
+        return report_edit_only(edit, &edited, invocation, out, manifest_ref, verbose);
     }
     let Some((update_name, planned_refresh)) =
         refresh_plan(workspace, invocation, request, Some((runner, query_runner)))
@@ -528,21 +549,11 @@ fn report_edit_only(
     edit: &DepEdit<'_>,
     edited: &str,
     invocation: &Invocation,
-    (out, err): (&mut dyn Write, &mut dyn Write),
+    out: &mut dyn Write,
     manifest: &str,
     verbose: bool,
 ) -> i32 {
-    let request = edit.target;
-    let verb = edit.verb;
-    let message = match request.follow_up() {
-        Err(error) => {
-            return operational(invocation, out, err, verb.failure_code, &error.to_string());
-        }
-        Ok(Some(follow_up)) => format!("{edited} ({follow_up})"),
-        Ok(None) => {
-            format!("{edited} (then run preset flag-diff review plus `bazel build //...`)")
-        }
-    };
+    let message = format!("{edited} (then run preset flag-diff review plus `bazel build //...`)");
     if invocation.output == OutputMode::Json {
         if let Err(exit) = emit_built(out, notice_event(&edited_notice(edit, manifest, &message))) {
             return exit;
@@ -637,8 +648,8 @@ fn run_refresh(
     } = io;
     let verb = edit.verb;
     let request = edit.target;
-    let update_selector = request.refresh_selector();
-    let refresh_command = request.refresh_command();
+    let update_selector = verb.refresh_selector(request);
+    let refresh_command = verb.refresh_command(request);
     let refreshed = |note: &str| {
         format!(
             "{} and refreshed {update_selector} via `{refresh_command}` automatically ({note})",
@@ -930,7 +941,7 @@ fn refresh_failed(
     let mut failure = Failure::new(code, error.message(), error.exit_code())
         .with_next(format!(
             "fix the error above and run `{}`.",
-            edit.target.refresh_command()
+            edit.verb.refresh_command(edit.target)
         ))
         .with_location(error.location().cloned())
         .without_usage();
@@ -985,6 +996,14 @@ fn refresh_plan(
     else {
         return Some((name.clone(), Err(gone())));
     };
+    let removes = invocation.command == Command::Remove;
+    let wanted = || {
+        if removes {
+            Selection::Full
+        } else {
+            Selection::Packages(vec![target.package.clone()])
+        }
+    };
     let (request, closure) = match configured.kind {
         ConfiguredKind::Bazel => {
             let plan = backend::plan_configured_bazel_lock(
@@ -1000,22 +1019,8 @@ fn refresh_plan(
         | ConfiguredKind::Composer
         | ConfiguredKind::SwiftPm
         | ConfiguredKind::Opam
-        | ConfiguredKind::Hex => (
-            Selection::Packages(vec![target.package.clone()]),
-            UvClosure::default(),
-        ),
-        ConfiguredKind::Julia => (
-            Selection::Packages(vec![target.package.clone()]),
-            match tools {
-                Some((_, query_runner)) if !invocation.offline => julia_closure(
-                    workspace,
-                    query_runner,
-                    &invocation.bazel_startup_options,
-                    &set,
-                ),
-                _ => UvClosure::default(),
-            },
-        ),
+        | ConfiguredKind::Julia
+        | ConfiguredKind::Hex => (wanted(), UvClosure::default()),
         ConfiguredKind::Cargo => (
             Selection::Full,
             match tools {
@@ -1030,20 +1035,20 @@ fn refresh_plan(
                 _ => UvClosure::default(),
             },
         ),
-        ConfiguredKind::Maven | ConfiguredKind::Cabal | ConfiguredKind::Go => {
-            (Selection::Full, UvClosure::default())
-        }
+        ConfiguredKind::Maven
+        | ConfiguredKind::Cabal
+        | ConfiguredKind::Go
+        | ConfiguredKind::Nuget => (Selection::Full, UvClosure::default()),
         ConfiguredKind::Ruby => {
             let plan = backend::plan_ruby_lock(
                 workspace,
                 &set,
-                &target.package,
+                (!removes).then_some(target.package.as_str()),
                 invocation.offline,
                 &invocation.bazel_head(),
             );
             return Some((name, plan.map(RefreshPlan::InDir)));
         }
-        ConfiguredKind::Nuget => return None,
         ConfiguredKind::Uv => (
             Selection::Full,
             match tools {
@@ -1074,11 +1079,11 @@ fn refresh_plan(
 fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
     match kind {
         ConfiguredKind::Cargo => format!("at least one {}", ecosystem.manifest_name()),
-        ConfiguredKind::Maven => format!("exactly one {}", Ecosystem::Bazel.manifest_name()),
         ConfiguredKind::Composer => "exactly one composer manifest".to_owned(),
         ConfiguredKind::Cabal => "exactly one .cabal file".to_owned(),
         ConfiguredKind::Opam => "exactly one .opam file".to_owned(),
-        ConfiguredKind::Npm
+        ConfiguredKind::Maven
+        | ConfiguredKind::Npm
         | ConfiguredKind::Uv
         | ConfiguredKind::Bazel
         | ConfiguredKind::Nuget
@@ -1449,6 +1454,7 @@ mod tests {
         notice_code: NoticeCode::UpdateWidened,
         failure_code: ErrorCode::UpdateWidenFailed,
         noop_note: "pinned module lock; no-op success",
+        whole_set: false,
     };
 
     fn json_invocation() -> Invocation {

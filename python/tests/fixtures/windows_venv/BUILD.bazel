@@ -1,9 +1,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
-
-# gazelle:resolve python first_party //python/tests/fixtures/windows_venv:first_party
 
 package(
     default_testonly = True,
@@ -80,14 +78,12 @@ python_test(
     deps = [":first_party"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
-)
-
 javascript_library(
     name = "wait_for_break",
     srcs = ["wait_for_break.mjs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

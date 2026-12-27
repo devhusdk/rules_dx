@@ -11,13 +11,6 @@ use crate::edit::request::ConfiguredKind;
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
 
-pub(super) const MAVEN_HEAD: &str =
-    "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
-
-pub(super) fn maven_module(artifacts: &str) -> String {
-    format!("{MAVEN_HEAD}maven.install(\n    artifacts = [\n{artifacts}    ],\n)\n")
-}
-
 pub(super) fn widen(source: &str) -> Result<String, EditError> {
     UpdateRequest::parse("github-actions:actions/checkout", &"a".repeat(40))?.plan_edit(source)
 }

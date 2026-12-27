@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//perl:defs.bzl", "perl_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
@@ -12,16 +12,6 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "aspect.bzl",
-        "defs.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
@@ -30,4 +20,13 @@ module_srcs(
 perl_binary(
     name = "pod_dump_bin",
     srcs = ["pod_dump.pl"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aspect.bzl",
+        "shard.bzl",
+    ],
 )

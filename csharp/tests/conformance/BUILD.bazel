@@ -1,13 +1,12 @@
 load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_binary = "csharp_binary", upstream_csharp_library = "csharp_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
-
-# gazelle:exclude Greet.cs
 
 package(
     default_testonly = True,
@@ -187,10 +186,10 @@ dx_conformance_suite(
         "binary": ":lock_hello",
         "ecosystem": "csharp",
         "expected": "hello lock",
-        "lockfile": "//dotnet/private/deps:paket.lock",
-        "manifest": "paket.dependencies",
+        "lockfile": "//dotnet/private/deps:nuget.lock.json",
+        "manifest": "Directory.Packages.props",
         "package": "Google.Protobuf",
-        "stale": "paket.stale.lock",
+        "stale": "nuget.stale.lock.json",
     },
     passing_test = ":pass_subject_test",
     quality = {
@@ -285,9 +284,12 @@ dx_typecheck_error_test(
     target = ":typecheck_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["nuget.stale.lock.json"],
 )

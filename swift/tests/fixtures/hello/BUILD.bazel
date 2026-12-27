@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_os", "only_on")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
 load("//swift/private/lock:package.bzl", "swift_package_library")
@@ -218,9 +218,7 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

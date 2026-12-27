@@ -1,9 +1,7 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 load("@rules_py//py:defs.bzl", "py_binary")
-load("//core/modules:versions.bzl", "GO_SDK_SDKS", "GO_SDK_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -27,20 +25,22 @@ rust_test(
     crate = ":module_patches",
 )
 
-write_file(
-    name = "go_sdk",
-    out = "go_sdk.json",
-    content = [json.encode([
-        GO_SDK_VERSION,
-        GO_SDK_SDKS,
-    ])],
+rust_binary(
+    name = "pbs_index",
+    srcs = ["src/pbs_index.rs"],
+    visibility = ["//patches/rules_py:__pkg__"],
+    deps = ["@dx_crates//serde_json"],
+)
+
+rust_test(
+    name = "pbs_index_test",
+    crate = ":pbs_index",
 )
 
 run_binary(
     name = "module_patches_data",
     srcs = [
         "BUILD.bazel",
-        "go_sdk.json",
         ":module_srcs",
         "@dx_module_file//:module_file.txt",
     ],
@@ -51,7 +51,6 @@ run_binary(
     args = [
         "$(execpath @dx_module_file//:module_file.txt)",
         "$(execpath BUILD.bazel)",
-        "$(execpath go_sdk.json)",
         "$(execpath module_patches.json)",
         "$(execpath user_patches.rs)",
     ],
@@ -93,15 +92,11 @@ python_test(
     name = "shipped_index_test",
     srcs = ["shipped_index_test.py"],
     data = [
-        "//core/modules:toolchain_indexes.bzl",
-        "//patches/rules_py:pinned_pbs_index.patch",
         "@rules_py//py/private/interpreter:extension",
     ],
     dep_group = "dx-python-tools-test",
     env = {
         "PY_EXTENSION_LIBRARY": "$(rootpaths @rules_py//py/private/interpreter:extension)",
-        "PY_PATCH": "$(rootpath //patches/rules_py:pinned_pbs_index.patch)",
-        "TOOLCHAIN_INDEXES": "$(rootpath //core/modules:toolchain_indexes.bzl)",
     },
     imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
@@ -145,9 +140,14 @@ rust_library(
     visibility = ["//cli/adopt:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

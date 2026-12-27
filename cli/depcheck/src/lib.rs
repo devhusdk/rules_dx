@@ -14,14 +14,15 @@ mod usage;
 mod version;
 
 pub use consistency::{cmd_consistency, cmd_locks, own_deps};
-pub use ecosystem::ansible::parse_ansible_lock;
+pub use ecosystem::ansible::{parse_ansible_lock, parse_ansible_manifest};
+pub use ecosystem::beam::REBAR_CONFIG;
 pub use ecosystem::cc::{parse_cc_lock, parse_cc_lock_sha};
 pub use ecosystem::common::{normalize_lower, normalize_snake};
 pub use ecosystem::dart::{
     lock_candidates as dart_lock_candidates, parse_dart_lock, parse_dart_manifest_packages,
 };
 pub use ecosystem::dlang::parse_d_lock;
-pub use ecosystem::dotnet::parse_paket_lock;
+pub use ecosystem::dotnet::parse_nuget_lock;
 pub use ecosystem::fortran::parse_fortran_lock;
 pub use ecosystem::go::parse_go_lock;
 pub use ecosystem::haskell::parse_haskell_lock;

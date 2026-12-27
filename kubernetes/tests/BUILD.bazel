@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "json_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
@@ -98,20 +97,10 @@ kubernetes_schemas(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
+        "format": ["yaml"],
         "typecheck": ["core"],
     },
     owner = "app",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 kubernetes_schemas(
@@ -124,6 +113,23 @@ kubernetes_library(
     name = "dirty",
     srcs = ["fixtures/manifests/dirty.yaml"],
     aspect_hints = [":dirty_schemas"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+kubernetes_library(
+    name = "json_manifest",
+    srcs = ["fixtures/manifests/app.json"],
+    aspect_hints = [":dirty_schemas"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+kubernetes_library(
+    name = "json_manifest_beside_yaml",
+    srcs = [
+        "fixtures/manifests/app.json",
+        "fixtures/manifests/dirty.yaml",
+    ],
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
@@ -158,4 +164,14 @@ json_library(
         "fixtures/uppercase/Deployment-apps-v1.json",
         "fixtures/uppercase/Widget_v1.json",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

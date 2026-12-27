@@ -1,10 +1,9 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//erlang:defs.bzl", "erlang_app")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//tools/docs/beam:path_tests.bzl", "beam_shard_path_test")
 load("//tools/docs/beam:scope_tests.bzl", "beam_docs_shards_test")
-load("//tools/docs/erlang:defs.bzl", "erlang_doc_shard")
 
 erlang_app(
     name = "geometry",
@@ -13,22 +12,16 @@ erlang_app(
     app_version = "1.0.0",
 )
 
-erlang_doc_shard(
-    name = "geometry_docs",
-    lib = ":geometry",
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-)
-
 build_test(
     name = "shard_build_test",
-    targets = [":geometry_docs"],
+    targets = [":geometry.docs"],
 )
 
 beam_shard_path_test(
     name = "shard_path_test",
     size = "small",
     language = "erlang",
-    target = ":geometry_docs",
+    target = ":geometry.docs",
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
@@ -40,8 +33,8 @@ beam_docs_shards_test(
     target_under_test = ":geometry",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

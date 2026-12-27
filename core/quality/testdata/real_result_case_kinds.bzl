@@ -21,12 +21,12 @@ def split_case(tool, capability, cls, kind, target, file, finding, config = "sha
         "absent": ["Fatal error"] + ([finding] if clean else []),
     }
 
-def typecheck_case(tool, cls, kind, target, contains, absent):
+def typecheck_case(tool, cls, kind, target, contains, absent, config = "shared"):
     """Returns a typecheck case for one tool on one target."""
     return {
         "name": "real_result_%s_typecheck_%s" % (tool, kind),
         "target": target,
-        "config": "shared",
+        "config": config,
         "tool": tool,
         "capability": "typecheck",
         "class": cls,

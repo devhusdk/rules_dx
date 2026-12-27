@@ -14,6 +14,7 @@ pub const COMMAND_TARGETS: &[&str] = &[
     COSIGN,
     GITLEAKS,
     TRIVY,
+    UV,
     DX,
     ENV,
     CODEGEN,
@@ -29,6 +30,7 @@ pub const GITLEAKS: &str = "@rules_dx//core/quality/artifacts:gitleaks";
 const LANGUAGES: &str = include_str!("../languages.json");
 const QT_TRANSLATION_HEAD_BYTES: u64 = 512;
 pub const TRIVY: &str = "@rules_dx//core/quality/artifacts:trivy";
+pub const UV: &str = "@rules_dx//core/quality/artifacts:uv";
 
 #[derive(Default)]
 struct Core {
@@ -129,6 +131,7 @@ pub struct Hub {
     pub ecosystem: String,
     pub extension: String,
     pub hub: String,
+    pub import: Option<Import>,
     pub imports: String,
     pub lock: Option<String>,
     pub manifest: String,
@@ -136,6 +139,23 @@ pub struct Hub {
     pub sources: Vec<String>,
     pub state: Option<String>,
     pub tag: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Import {
+    pub files: Vec<String>,
+    pub locks: bool,
+    pub together: bool,
+    pub tool: String,
+    pub unlocked: Option<Unlocked>,
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Unlocked {
+    pub key: String,
+    pub not_beside: String,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
@@ -292,6 +312,7 @@ struct Setup {
     build_settings: bool,
     flags: Vec<String>,
     hubs: Vec<Hub>,
+    import: Option<Import>,
     licenses: Vec<License>,
 }
 
@@ -414,6 +435,17 @@ pub fn hubs() -> &'static [Hub] {
             .collect();
         all.sort_by(|left, right| left.ecosystem.cmp(&right.ecosystem));
         all
+    })
+}
+
+#[inline]
+pub fn module_imports() -> &'static [Import] {
+    static ALL: OnceLock<Vec<Import>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        shipped()
+            .into_iter()
+            .filter_map(|manifest| manifest.setup?.import)
+            .collect()
     })
 }
 

@@ -7,7 +7,24 @@ The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) sh
 
 ### NuGet packages
 
-List your packages in a `paket.dependencies` file. Then:
+List your packages in `Directory.Packages.props`, NuGet's file for package
+versions:
+
+```xml
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <PackageVersion Include="Newtonsoft.Json" Version="[13.0.3]" />
+  </ItemGroup>
+</Project>
+```
+
+A plain version such as `3.37.1` is the lowest one you accept. A version in
+brackets, such as `[13.0.3]`, allows only that one. `nuget.lock.json` holds
+the exact version of every package. Then:
 
 1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
@@ -22,12 +39,16 @@ List your packages in a `paket.dependencies` file. Then:
 
    `@nuget` is a hub: one Bazel repository that holds a target for every
    locked package.
-2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
-   beside `paket.dependencies`.
+2. Run `dx generate --apply`. It writes `nuget.lock.json` beside
+   `Directory.Packages.props`.
 3. Depend on a package as `@nuget//<lowercase package id>`.
 
-`csharp_proto_library` needs Google.Protobuf. Add
-`nuget Google.Protobuf 3.37.1` to `paket.dependencies` and put
+If two projects need different versions of one package, give one of them its
+own directory with its own `Directory.Packages.props`. Declare its lock with a
+second `nuget.lock` tag, named after the directory: `nuget_legacy` for
+`legacy/`. Code uses the nearest `Directory.Packages.props` at or above it.
+
+`csharp_proto_library` needs Google.Protobuf. List it as shown above and put
 `@nuget//google.protobuf` in `deps`.
 
 ## Null checks
@@ -44,11 +65,26 @@ To turn this off for one target, set `nullable = "disable"` on it.
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
 targets from your `.cs` files and their `using` directives. A file with a
 `Main` method or top-level statements gets its own `csharp_binary` that
-depends on the library of the directory. The library lists the binary and its
+depends on the library of its folder. The library lists the binary and its
 tests in `internals_visible_to`, so they can use its `internal` types. A
 `using` of a namespace that a local library declares resolves to that library.
-Any other namespace resolves to the package in `nuget.lock.json` named after
-it, so `Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
+Any other namespace resolves to the package in `nuget.lock.json` whose name, or
+whose assembly name, starts it, so `Newtonsoft.Json.Linq` resolves to
+`newtonsoft.json`. A version at the end of a package name does not count, so
+`Xunit` resolves to `xunit.v3`.
+
+A folder with a `.csproj` file gets one library, as in MSBuild: the sources in
+its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
+keeps its own targets, and `bin` and `obj` are left out. A folder that is in no
+project gets a library of its own.
+
+The F# core namespaces, such as `Microsoft.FSharp.Core`, resolve to
+`fsharp.core`. A `using System.…` inside an `#if` that matches nothing is
+skipped, because the framework or an old target framework provides it.
+
+A target can use every package that its packages depend on, so list `xunit.v3`
+and not the packages behind it. A library in `deps` does not pass its own
+packages on: list each one that your code uses.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 

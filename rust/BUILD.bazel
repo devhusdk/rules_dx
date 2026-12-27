@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "json_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_transform")
 load("//core:tool_files.bzl", "tool_files")
 load("//rust:defs.bzl", "rust_library")
@@ -114,23 +113,37 @@ module_srcs(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    testonly = True,
+    srcs = ["README.md"],
     links = [
-        "//docs:cli/commands/fuzz.md",
-        "//docs:cli/commands/quality-tools.md",
+        "//cc:markdown_linked_files",
+        "//deploy:markdown_linked_files",
+        "//docs:markdown_linked_files",
     ],
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
         "wasm_bindgen.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["pins.json"],
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
 )

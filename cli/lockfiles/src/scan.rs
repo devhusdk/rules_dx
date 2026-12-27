@@ -1,4 +1,80 @@
-use core::iter;
+use crate::Error;
+
+#[derive(Debug)]
+pub(crate) struct Cursor<'text> {
+    at: usize,
+    text: &'text str,
+}
+
+impl<'text> Cursor<'text> {
+    pub(crate) const fn new(text: &'text str) -> Self {
+        Self { at: 0, text }
+    }
+
+    pub(crate) fn between(&mut self, open: &str, close: &str) -> Result<&'text str, Error> {
+        let _open = self.skip(open.len());
+        let end = self
+            .rest()
+            .find(close)
+            .ok_or_else(|| self.error(&format!("unclosed {open}")))?;
+        let inner = self.skip(end);
+        let _close = self.skip(close.len());
+        Ok(inner)
+    }
+
+    pub(crate) fn eat(&mut self, token: &str) -> bool {
+        let found = self.rest().starts_with(token);
+        if found {
+            let _token = self.skip(token.len());
+        }
+        found
+    }
+
+    pub(crate) fn error(&self, what: &str) -> Error {
+        let before = self.text.get(..self.at).unwrap_or(self.text);
+        Error::at(before.matches('\n').count().saturating_add(1), what)
+    }
+
+    pub(crate) fn peek(&self) -> Option<char> {
+        self.rest().chars().next()
+    }
+
+    pub(crate) fn quoted(&mut self, quote: char) -> Result<&'text str, Error> {
+        let _open = self.skip(1);
+        let end = string_end(self.rest(), quote).ok_or_else(|| self.error("unclosed string"))?;
+        let value = self.skip(end);
+        let _close = self.skip(1);
+        Ok(value)
+    }
+
+    pub(crate) fn rest(&self) -> &'text str {
+        self.text.get(self.at..).unwrap_or_default()
+    }
+
+    pub(crate) fn rest_of_line(&mut self) -> &'text str {
+        self.until(|ch| ch == '\n')
+    }
+
+    pub(crate) fn skip(&mut self, len: usize) -> &'text str {
+        let skipped = self.rest().get(..len).unwrap_or_default();
+        self.at = self.at.saturating_add(skipped.len());
+        skipped
+    }
+
+    pub(crate) fn until(&mut self, stop: impl Fn(char) -> bool) -> &'text str {
+        let rest = self.rest();
+        self.skip(rest.find(stop).unwrap_or(rest.len()))
+    }
+}
+
+pub(crate) fn unescaped(text: &str) -> String {
+    let mut chars = text.chars();
+    let mut out = String::new();
+    while let Some(ch) = chars.next() {
+        out.extend(if ch == '\\' { chars.next() } else { Some(ch) });
+    }
+    out
+}
 
 pub(crate) fn string_end(text: &str, quote: char) -> Option<usize> {
     let mut escaped = false;
@@ -11,43 +87,21 @@ pub(crate) fn string_end(text: &str, quote: char) -> Option<usize> {
         .map(|(at, _)| at)
 }
 
-#[inline]
-pub fn code_chars(text: &str) -> impl Iterator<Item = (usize, char)> + '_ {
-    let mut next = 0_usize;
-    iter::from_fn(move || {
-        loop {
-            let at = next;
-            let ch = text.get(at..)?.chars().next()?;
-            next = at.saturating_add(ch.len_utf8());
-            if ch != '"' {
-                return Some((at, ch));
-            }
-            let end = string_end(text.get(next..)?, '"')?;
-            next = next.saturating_add(end).saturating_add(1);
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn strings_end_at_the_first_unescaped_quote() {
-        for (text, code) in [
-            ("a(b)", "a(b)"),
-            (r#"a"b"c"#, "ac"),
-            (r#"a"\""c"#, "ac"),
-            (r#"a"\\"c"#, "ac"),
-            (r#"a"\\\"b"c"#, "ac"),
-            (r#"é"é"ü"#, "éü"),
-            (r#"a"b"#, "a"),
+        for (text, end) in [
+            (r#"b"c"#, Some(1)),
+            (r#"\""c"#, Some(2)),
+            (r#"\\"c"#, Some(2)),
+            (r#"\\\"b"c"#, Some(5)),
+            (r#"é"ü"#, Some(2)),
+            ("b", None),
         ] {
-            let found: String = code_chars(text).map(|(_, ch)| ch).collect();
-            assert_eq!(found, code, "{text}");
-            for (at, ch) in code_chars(text) {
-                assert!(text[at..].starts_with(ch), "{text} at {at}");
-            }
+            assert_eq!(string_end(text, '"'), end, "{text}");
         }
     }
 }

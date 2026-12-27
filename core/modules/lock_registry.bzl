@@ -20,7 +20,7 @@ LOCK_REGISTRY = {
         "imports": "name",
         "lock": "cabal.lock.json",
         "manifest": "cabal.project",
-        "sources": ["*.cabal", "stack.yaml.lock"],
+        "sources": ["*.cabal"],
         "state": "cabal.project.freeze",
         "toolchain_inputs": ["@rules_dx//haskell:ghc_version"],
     },
@@ -88,7 +88,7 @@ LOCK_REGISTRY = {
         "hub": "maven",
         "imports": "provides",
         "lock": "maven_install.json",
-        "manifest": "libs.versions.toml",
+        "manifest": "gradle/libs.versions.toml",
     },
     "npm": {
         "hub": "npm",
@@ -100,8 +100,8 @@ LOCK_REGISTRY = {
         "hub": "nuget",
         "imports": "provides",
         "lock": "nuget.lock.json",
-        "manifest": "paket.dependencies",
-        "state": "paket.lock",
+        "manifest": "Directory.Packages.props",
+        "toolchain_inputs": ["@rules_dx//dotnet:target_framework"],
     },
     "opam": {
         "hub": "opam",

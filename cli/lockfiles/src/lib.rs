@@ -6,23 +6,22 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use toml::Spanned;
 
+pub mod beam_terms;
+pub mod bicep;
 pub mod cabal;
 mod cabal_fields;
 pub mod cabal_freeze;
 pub mod cargo;
 pub mod composer;
-pub mod cpanfile;
 pub mod cpanfile_snapshot;
 pub mod dub;
-pub mod gemfile;
 pub mod gemfile_lock;
 pub mod hub;
 pub mod julia;
 pub mod npm_registries;
 pub mod opam;
 pub mod package_resolved;
-pub mod paket;
-mod perl;
+pub mod packages_props;
 pub mod pnpm;
 pub mod pubspec_lock;
 mod scan;
@@ -30,8 +29,6 @@ pub mod stack;
 pub mod uv;
 mod version_range;
 pub mod zon;
-
-pub use scan::code_chars;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Error {

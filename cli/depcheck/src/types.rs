@@ -12,8 +12,6 @@ pub type LockVersions = BTreeMap<String, Vec<String>>;
 pub enum DepcheckError {
     #[error("cc dep entry without name")]
     CcEntry,
-    #[error("jvm dep entry without group/artifact")]
-    JvmEntry,
     #[error("unreadable lock: {0}")]
     LockFile(#[source] dx_lockfiles::Error),
     #[error("unreadable lock: {0}")]
@@ -22,6 +20,8 @@ pub enum DepcheckError {
     LockJson(#[source] serde_json::Error),
     #[error("unreadable lock: {0}")]
     LockParse(String),
+    #[error("unreadable manifest: {0}")]
+    Manifest(#[source] dx_manifest::Error),
     #[error("unreadable manifest: {0}")]
     ManifestFile(#[source] dx_lockfiles::Error),
     #[error("unreadable manifest: {0}")]
@@ -38,8 +38,6 @@ pub enum DepcheckError {
         #[source]
         source: TomlError,
     },
-    #[error("unreadable manifest: {0}")]
-    ManifestVersion(#[source] dx_semver::VersionError),
     #[error("unreadable manifest: no maven coordinates")]
     NoMavenCoords,
     #[error("unreadable sources: {}: {source}", path.display())]
@@ -81,8 +79,8 @@ pub struct WorkspaceLocks<'a> {
     pub go_manifest: &'a Path,
     pub maven_artifacts: &'a Path,
     pub maven_lock: &'a Path,
-    pub paket_lock: &'a Path,
-    pub paket_manifest: &'a Path,
+    pub nuget_lock: &'a Path,
+    pub nuget_manifest: &'a Path,
     pub pnpm_lock: &'a Path,
     pub pnpm_manifest: &'a Path,
     pub ruby_lock: &'a Path,
@@ -98,6 +96,7 @@ impl DepcheckError {
         match *self {
             Self::LockJson(ref error) | Self::ManifestJson(ref error) => Some(error.line()),
             Self::LockFile(ref error) | Self::ManifestFile(ref error) => error.line(),
+            Self::Manifest(ref error) => error.line,
             Self::ManifestToml { line, .. } => line,
             _ => None,
         }
@@ -134,16 +133,15 @@ impl From<DepcheckError> for dx_error::DxError {
             }
             DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),
             DepcheckError::ManifestToml { .. }
+            | DepcheckError::Manifest(_)
             | DepcheckError::ManifestFile(_)
             | DepcheckError::ManifestJson(_)
             | DepcheckError::ManifestRegex(_)
             | DepcheckError::ManifestParse(_)
-            | DepcheckError::ManifestVersion(_)
             | DepcheckError::LockFile(_)
             | DepcheckError::LockJson(_)
             | DepcheckError::LockParse(_)
             | DepcheckError::SourcesRegex(_)
-            | DepcheckError::JvmEntry
             | DepcheckError::CcEntry
             | DepcheckError::NoMavenCoords => Self::failure(error.to_string()),
         }

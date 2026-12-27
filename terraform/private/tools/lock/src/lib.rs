@@ -183,7 +183,7 @@ impl<'a> Terraform<'a> {
 impl Resolver for Terraform<'_> {
     #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-        let wanted = read_requirements(scratch)?;
+        let wanted = read_requirements(scratch.set())?;
         let state_versions = pinned(scratch, &self.state);
         let mut packages = Vec::new();
         for (source, constraints) in &wanted {
@@ -212,10 +212,7 @@ impl Resolver for Terraform<'_> {
             state(&packages, &wanted).as_bytes(),
         )
         .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
+        Ok(Resolution { packages })
     }
 
     #[inline]
@@ -571,9 +568,10 @@ fn text<'a>(value: &'a serde_json::Value, key: &str, what: &str) -> Result<&'a s
         .ok_or_else(|| Error::new(format!("{what}: no {key}")))
 }
 
-fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<String>>, Error> {
-    let entries = fs::read_dir(scratch.set())
-        .map_err(|error| Error::new(format!("{}: {error}", scratch.set().display())))?;
+#[inline]
+pub fn read_requirements(dir: &Path) -> Result<BTreeMap<String, BTreeSet<String>>, Error> {
+    let entries =
+        fs::read_dir(dir).map_err(|error| Error::new(format!("{}: {error}", dir.display())))?;
     let mut files: Vec<(PathBuf, Parse)> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())

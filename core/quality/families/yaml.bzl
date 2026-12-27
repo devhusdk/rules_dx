@@ -16,8 +16,21 @@ TOOLS = {
     },
 }
 
-def _yamlfmt_hook(_target, _ctx, _resolved, _capability, _what, _shared):
-    return real_context(options = {"args": ["document_start"]})
+def _yamlfmt_hook(_target, _ctx, resolved, _capability, _what, _shared):
+    """Keeps JSON files from yamlfmt, which writes them back as YAML that JSON parsers reject."""
+    kept = []
+    json_files = []
+    for stage in resolved:
+        if stage["tool"] == "yamlfmt":
+            json_files = [path for path in stage["sources"] if path.endswith(".json")]
+            stage = dict(stage, sources = [path for path in stage["sources"] if path not in json_files])
+        if stage["sources"]:
+            kept.append(stage)
+    return real_context(
+        resolved = kept,
+        options = {"args": ["document_start"]},
+        notes = ["yamlfmt on " + " ".join(json_files) + ": skipped, it formats YAML only"] if json_files else [],
+    )
 
 HOOK_ORDER = ["yamlfmt"]
 

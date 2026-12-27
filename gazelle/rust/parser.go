@@ -39,6 +39,7 @@ type LocalName struct {
 }
 
 type FileFacts struct {
+	Binaries     []string
 	Modules      []ModuleDecl
 	Uses         []UseDecl
 	Externs      []ExternCrate
@@ -79,11 +80,21 @@ func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	if checkErr := w.checkSyntax(); checkErr != nil {
 		return nil, checkErr
 	}
-	facts := &FileFacts{}
+	facts := &FileFacts{Binaries: namedBinaries(content)}
 	if itemsErr := w.items(tree.root, false, false, facts); itemsErr != nil {
 		return nil, itemsErr
 	}
 	return facts, nil
+}
+
+var namedBinary = regexp.MustCompile(`"CARGO_BIN_EXE_([^"]+)"|\bcargo_bin\w*!?\s*\(\s*"([^"]+)"`)
+
+func namedBinaries(content []byte) []string {
+	var names []string
+	for _, match := range namedBinary.FindAllSubmatch(content, -1) {
+		names = append(names, string(match[1])+string(match[2]))
+	}
+	return names
 }
 
 type walker struct {

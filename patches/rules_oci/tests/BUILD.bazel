@@ -1,6 +1,6 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//deploy:defs.bzl", "oci_image_quality")
-load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//deploy:defs.bzl", "oci_image")
+load("@rules_oci//oci:defs.bzl", "oci_image_index")
 load("//rust:defs.bzl", "rust_test")
 load(":script_command_tests.bzl", "windows_script_command_test")
 load(":windows_exec_copy_tests.bzl", "windows_exec_copy_tests")
@@ -64,19 +64,12 @@ windows_script_command_test(
     target_under_test = ":scratch_index",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "script_command_tests.bzl",
         "windows_exec_copy_tests.bzl",
     ],
-    tags = ["corpus"],
-)
-
-oci_image_quality(
-    name = "scratch_image_quality",
-    build_files = [":BUILD.bazel"],
-    image = ":scratch_image",
+    visibility = ["//visibility:public"],
 )

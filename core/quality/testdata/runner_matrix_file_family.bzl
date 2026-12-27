@@ -385,7 +385,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:chktex",
         source_class = "latex",
         generated = {
-            "matrix/latex_lint_clean.tex": "\\documentclass{article}\n\\begin{document}\nHello world.\n\\end{document}\n",
+            "matrix/latex_lint_clean.tex": "\\documentclass{article}\n\\begin{document}\n\\begin{tabular}{lr}\n\tName & Value \\\\\n\t\\hline\n\tOne & 1 \\\\\n\\end{tabular}\n\\end{document}\n",
         },
     ),
     matrix_case(
@@ -395,7 +395,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:chktex",
         source_class = "latex",
         generated = {
-            "matrix/latex_lint_dirty.tex": "\\documentclass{article}\n\\begin{document}\nSee \\ref{a}.\n\\end{document}\n",
+            "matrix/latex_lint_dirty.tex": "\\documentclass{article}\n\\begin{document}\n\tSee \\ref{a}.\n\\end{document}\n",
         },
         platforms = ["linux_x86_64"],
     ),
@@ -1696,7 +1696,7 @@ FILE_FAMILY_CASES = [
         binary = "//javascript/private/quality/bin:gplint",
         source_class = "gherkin",
         generated = {
-            "matrix/gplint_clean.feature": "Feature: sample\n\n  Scenario: hello\n    Given a greeting\n",
+            "matrix/gplint_clean.feature": "Feature: sample\n\n  Scenario: hello\n    Given a greeting\n\n  Scenario Outline: pay\n    Given card <ID>\n\n    Examples:\n      | ID   |\n      | 4000 |\n",
         },
     ),
     matrix_case(
@@ -1770,7 +1770,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_profile_strict.rb": "puts 1 + 2\n",
@@ -1786,7 +1786,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_clean",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_clean_strict.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n    'hello'\n  end\nend\n",
@@ -1802,7 +1802,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_leaves_layout_to_format",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_layout.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n      'hello'\n  end\nend\n",
@@ -1818,7 +1818,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_metrics",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_metrics.rb": "# frozen_string_literal: true\n# typed: strict\n\ndef busy?(day)\n  day.a? && day.b? && day.c? && day.d? && day.e? && day.f? && day.g? && day.h? && day.i? && day.j? && day.k?\nend\n\n[[1, 2, 3, 4, 5, 6]].each { |a, b, c, d, e, f| puts(a, b, c, d, e, f) }\n\nday = 1\nif day.a?\n  if day.b?\n    if day.c?\n      if day.d?\n        puts(day)\n      end\n    end\n  end\nend\n",
@@ -1834,7 +1834,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ruby_lint_guards",
         capability = "lint",
         tool = "rubocop",
-        binary = "@gems//bin:rubocop",
+        binary = "@dx_rubocop//bin:rubocop",
         source_class = "ruby",
         generated = {
             "matrix/rubocop_guard_debugger.rb": "# frozen_string_literal: true\n# typed: strict\n\nbinding.pry\n",

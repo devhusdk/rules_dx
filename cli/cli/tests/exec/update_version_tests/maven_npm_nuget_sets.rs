@@ -5,21 +5,26 @@ use crate::test_support::events_of_kind;
 use crate::test_support::json_events;
 use dx_update::backend;
 
-const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\"junit:junit:4.13.2\"],\n    lock_file = \"//third_party:maven_install.json\",\n)\nmaven.install(\n    name = \"other\",\n    artifacts = [\"junit:junit:4.12\"],\n)\nuse_repo(maven, \"maven\", \"other\")\n";
+const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.from_toml(name = \"maven\", libs_versions_toml = \"//third_party:gradle/libs.versions.toml\")\nmaven.install(\n    name = \"maven\",\n    lock_file = \"//third_party:maven_install.json\",\n)\nuse_repo(maven, \"maven\")\n";
+const MAVEN_CATALOG_PATH: &str = "third_party/gradle/libs.versions.toml";
+const MAVEN_CATALOG: &str =
+    "[libraries]\njunit = { module = \"junit:junit\", version = \"4.13.2\" }\n";
+const MAVEN_LOCK: &str = "{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2}\n";
 const NPM_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//jobs:pnpm-lock.yaml\")\n";
 const NPM_PACKAGE: &str =
     "{\n  \"name\": \"app\",\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\"\n  }\n}\n";
 const NPM_LOCK: &str = "lockfileVersion: '9.0'\n";
-const PAKET_DEPS: &str =
-    "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 12.0.1\n";
+const PACKAGES_PROPS: &str = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Newtonsoft.Json\" Version=\"12.0.1\" />\n  </ItemGroup>\n</Project>\n";
+const NUGET_LOCK: &str = "{}\n";
 
 fn seed_maven_set(harness: &Harness) {
     harness.write_source("MODULE.bazel", MAVEN_MODULE);
-    harness.write_source("third_party/maven_install.json", "{}\n");
+    harness.write_source(MAVEN_CATALOG_PATH, MAVEN_CATALOG);
+    harness.write_source("third_party/maven_install.json", MAVEN_LOCK);
 }
 
 #[test]
-fn consumer_maven_set_edits_only_its_own_install_and_repins() {
+fn consumer_maven_set_edits_only_its_own_catalog_and_repins() {
     let harness = Harness::new("update-consumer-maven");
     seed_maven_set(&harness);
     let (code, out, err) = harness.run(&["update", "maven:junit:junit", "4.13.3", "--apply"]);
@@ -29,8 +34,8 @@ fn consumer_maven_set_edits_only_its_own_install_and_repins() {
         "{out}"
     );
     assert_eq!(
-        read(&harness, "MODULE.bazel"),
-        MAVEN_MODULE.replace("junit:junit:4.13.2", "junit:junit:4.13.3")
+        read(&harness, MAVEN_CATALOG_PATH),
+        MAVEN_CATALOG.replace("4.13.2", "4.13.3")
     );
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
@@ -49,7 +54,8 @@ fn consumer_maven_set_refusals_write_nothing_and_launch_nothing() {
     seed_maven_set(&harness);
     let files = [
         ("MODULE.bazel", MAVEN_MODULE),
-        ("third_party/maven_install.json", "{}\n"),
+        (MAVEN_CATALOG_PATH, MAVEN_CATALOG),
+        ("third_party/maven_install.json", MAVEN_LOCK),
     ];
     let (code, _, err) = harness.run(&[
         "update",
@@ -70,7 +76,7 @@ fn consumer_maven_set_refusals_write_nothing_and_launch_nothing() {
         unlocked_err.contains("no widen performed"),
         "{unlocked_err}"
     );
-    assert_unchanged(&harness, &[("MODULE.bazel", &module), files[1]]);
+    assert_unchanged(&harness, &[("MODULE.bazel", &module), files[1], files[2]]);
     assert!(harness.build_argv.borrow().is_empty());
     assert!(harness.seen_env.borrow().is_empty());
 }
@@ -84,10 +90,10 @@ fn consumer_maven_set_refresh_failure_keeps_the_widen() {
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("update_failed"), "{err}");
     assert_eq!(
-        read(&harness, "MODULE.bazel"),
-        MAVEN_MODULE.replace("junit:junit:4.13.2", "junit:junit:4.13.3")
+        read(&harness, MAVEN_CATALOG_PATH),
+        MAVEN_CATALOG.replace("4.13.2", "4.13.3")
     );
-    assert_eq!(read(&harness, "third_party/maven_install.json"), "{}\n");
+    assert_eq!(read(&harness, "third_party/maven_install.json"), MAVEN_LOCK);
 }
 
 #[test]
@@ -172,36 +178,75 @@ fn consumer_npm_set_refresh_failure_keeps_the_widen() {
     assert_eq!(read(&harness, "web/pnpm-lock.yaml"), NPM_LOCK);
 }
 
-#[test]
-fn consumer_nuget_set_edits_paket_dependencies_only_and_names_the_follow_up() {
-    let harness = Harness::new("update-consumer-nuget");
+fn seed_nuget_set(harness: &Harness) {
     harness.write_source(
         "MODULE.bazel",
-        "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//dotnet:nuget.lock.json\")\n",
+        "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//dotnet:nuget.lock.json\")\nnuget.lock(name = \"nuget_docs\", lock = \"//dotnet/docs:nuget.lock.json\")\n",
     );
-    let files = [("dotnet/paket.lock", "NUGET\n")];
-    harness.write_source("dotnet/paket.dependencies", PAKET_DEPS);
-    for (rel, text) in files {
-        harness.write_source(rel, text);
+    for dir in ["dotnet", "dotnet/docs"] {
+        harness.write_source(&format!("{dir}/Directory.Packages.props"), PACKAGES_PROPS);
+        harness.write_source(&format!("{dir}/nuget.lock.json"), NUGET_LOCK);
     }
-    let (code_11, out, err_10) = harness.run(&[
+}
+
+#[test]
+fn consumer_nuget_set_edits_its_own_props_and_relocks() {
+    for (name, dir, other) in [
+        ("nuget", "dotnet", "dotnet/docs"),
+        ("nuget_docs", "dotnet/docs", "dotnet"),
+    ] {
+        let harness = Harness::new("update-consumer-nuget");
+        seed_nuget_set(&harness);
+        let selector = format!("{name}:Newtonsoft.Json");
+        let (code, out, err) = harness.run(&["update", &selector, "13.0.3", "--apply"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert!(
+            out.contains(&format!("refreshed {name} via `dx update --apply {name}`")),
+            "{out}"
+        );
+        assert_eq!(
+            read(&harness, &format!("{dir}/Directory.Packages.props")),
+            PACKAGES_PROPS.replace("12.0.1", "13.0.3")
+        );
+        assert_unchanged(
+            &harness,
+            &[
+                (&format!("{other}/Directory.Packages.props"), PACKAGES_PROPS),
+                (&format!("{other}/nuget.lock.json"), NUGET_LOCK),
+            ],
+        );
+        let runs = harness.build_argv.borrow();
+        assert_eq!(runs.len(), 1, "{runs:?}");
+        assert!(
+            runs[0]
+                .iter()
+                .any(|arg| arg == "@rules_dx//csharp/private/tools/lock"),
+            "{:?}",
+            runs[0]
+        );
+    }
+}
+
+#[test]
+fn consumer_nuget_set_offline_refuses_and_writes_nothing() {
+    let harness = Harness::new("update-consumer-nuget-offline");
+    seed_nuget_set(&harness);
+    let (code, _, err) = harness.run(&[
         "update",
         "nuget:Newtonsoft.Json",
         "13.0.3",
         "--offline",
         "--apply",
     ]);
-    assert_eq!(code_11, 0i32, "{out}{err_10}");
-    assert!(
-        out.contains("run `paket update` in dotnet, then `dx update --apply nuget`"),
-        "{out}"
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("offline_required"), "{err}");
+    assert_unchanged(
+        &harness,
+        &[
+            ("dotnet/Directory.Packages.props", PACKAGES_PROPS),
+            ("dotnet/nuget.lock.json", NUGET_LOCK),
+        ],
     );
-    assert!(!out.contains("refreshed"), "{out}");
-    assert_eq!(
-        read(&harness, "dotnet/paket.dependencies"),
-        PAKET_DEPS.replace("12.0.1", "13.0.3")
-    );
-    assert_unchanged(&harness, &files);
     assert!(harness.build_argv.borrow().is_empty());
     assert!(harness.seen_env.borrow().is_empty());
 }

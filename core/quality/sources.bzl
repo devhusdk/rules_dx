@@ -86,11 +86,13 @@ _UPSTREAM_CLASS_BY_EXTENSION = _COMPILED_CLASS_BY_EXTENSION | _class_by_extensio
     {_SHELL: _bare(CORE_FAMILIES[_SHELL]["file_extensions"])},
 )
 
+_TEMPLATE_FAMILY = "html_template"
+
 def _language_class_by_extension():
-    """Maps each file extension to the class with its name in the family that claims it, such as .scss, or else to the first class of that family; an extension no family claims maps to the class with its name. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds."""
+    """Maps each file extension to the class with its name in the family that claims it, such as .scss, or else to the first class of that family; an extension no family claims maps to the class with its name. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds. The template family claims nothing here: a template tag makes an HTML page a template, its extension does not."""
     claims = {}
     by_class = {}
-    families = CORE_FAMILIES.values() + [row.get("quality", {}) for row in LANGS.values()]
+    families = [row for family, row in CORE_FAMILIES.items() if family != _TEMPLATE_FAMILY] + [row.get("quality", {}) for row in LANGS.values()]
     for quality in families:
         extensions = _bare(quality.get("file_extensions", []))
         if quality.get("classes"):
@@ -118,7 +120,9 @@ def spec_extensions(spec):
     return spec[1] if type(spec[1]) == "list" else [spec[1]]
 
 def spec_source_files(files, spec):
-    """Returns the source files that a (class, extension or extensions, optional excluded suffixes) spec matches."""
+    """Returns the source files that a (class, extension or extensions, optional excluded suffixes) spec matches, or the files named like a class in a (class,) spec."""
+    if len(spec) == 1:
+        return [f for f in files if f.is_source and is_named_source(spec[0], f.basename)]
     extensions = spec_extensions(spec)
     excluded = tuple(spec[2]) if len(spec) > 2 else ()
     return [f for f in files if f.is_source and f.extension in extensions and not f.basename.endswith(excluded)]
@@ -374,15 +378,6 @@ def language_helper_admits(language):
 
     def admits(ctx):
         return helper_admits(ctx) and language in _RULE_FILE_LANGUAGES.get(ctx.rule.qualified_kind.file_label, [language])
-
-    return admits
-
-def quality_helper_admits(language):
-    """Returns the propagation predicate of a helper aspect of the bundles: it also skips unregistered rule kinds, except the upstream targets that a registered forwarder reads the helper's result from."""
-    language_admits = language_helper_admits(language)
-
-    def admits(ctx):
-        return language_admits(ctx) and (ctx.rule.label.name.endswith("_upstream") or not unregistered_kind(ctx))
 
     return admits
 

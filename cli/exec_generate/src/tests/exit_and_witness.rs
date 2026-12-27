@@ -77,9 +77,9 @@ fn generate_apply_declares_the_rule_sets_build_files_load() {
     );
     assert!(
         module
-            .use_repos("rules_ts")
+            .repo_imports("rules_ts")
             .iter()
-            .any(|repo| repo.0 == "npm_typescript"),
+            .any(|import| import.alias == "npm_typescript"),
         "{}",
         module.source()
     );

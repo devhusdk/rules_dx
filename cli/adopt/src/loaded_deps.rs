@@ -2,7 +2,7 @@ use alloc::collections::BTreeSet;
 use core::fmt::Display;
 
 use dx_error::DxError;
-use dx_module_bazel::{Arg, ModuleFile, NewTag};
+use dx_module_bazel::{Arg, ExtensionUse, ModuleFile, NewTag, RepoImport};
 use dx_path::label::repo_of;
 
 use crate::AdoptError;
@@ -98,11 +98,14 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
         new = ModuleFile::parse(&new)
             .and_then(|file| {
                 file.insert_extension_block(
-                    TS_BINDING,
-                    &format!("@{ts_repo}//ts:extensions.bzl"),
-                    TS_EXTENSION,
+                    ExtensionUse {
+                        binding: TS_BINDING,
+                        bzl: &format!("@{ts_repo}//ts:extensions.bzl"),
+                        isolate: false,
+                        name: TS_EXTENSION,
+                    },
                     &[deps],
-                    &[TS_COMPILER],
+                    &[RepoImport::unrenamed(TS_COMPILER)],
                 )
             })
             .map_err(refuse)?;
@@ -115,11 +118,14 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
             .and_then(|file| {
                 let rs_repo = repo_of_module(RS_MODULE);
                 file.insert_extension_block(
-                    PROST_REPO,
-                    &format!("@{rs_repo}//rs:{PROST_REPO}.bzl"),
-                    PROST_REPO,
+                    ExtensionUse {
+                        binding: PROST_REPO,
+                        bzl: &format!("@{rs_repo}//rs:{PROST_REPO}.bzl"),
+                        isolate: false,
+                        name: PROST_REPO,
+                    },
                     &[],
-                    &[PROST_REPO],
+                    &[RepoImport::unrenamed(PROST_REPO)],
                 )
             })
             .map_err(refuse)?;
@@ -261,7 +267,7 @@ mod tests {
                 ("MODULE.bazel", module.as_str()),
                 (
                     "ts.MODULE.bazel",
-                    "typescript = use_extension(\"@rules_dx//typescript:extensions.bzl\", \"typescript\")\nuse_repo(typescript, \"npm_typescript\")\n",
+                    "typescript = use_extension(\"@aspect_rules_ts//ts:extensions.bzl\", \"typescript\")\nuse_repo(typescript, \"npm_typescript\")\n",
                 ),
                 (
                     "web/BUILD.bazel",

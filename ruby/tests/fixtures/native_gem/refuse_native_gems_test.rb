@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "minitest/autorun"
 require "open3"
 require "rbconfig"
@@ -6,8 +8,9 @@ require "tmpdir"
 
 class RefuseNativeGemsTest < Minitest::Test
   def install(gem, home)
-    command = [RbConfig.ruby, "-r", File.absolute_path(ENV.fetch("REFUSE")), "-S", "gem", "install", "--local", "--no-document", "--install-dir", home, gem]
-    output, status = Open3.capture2e({ "RUBYOPT" => nil }, *command)
+    ruby = [RbConfig.ruby, "-r", File.absolute_path(ENV.fetch("REFUSE"))]
+    command = ["-S", "gem", "install", "--local", "--no-document", "--install-dir", home, gem]
+    output, status = Open3.capture2e({ "RUBYOPT" => nil }, *ruby, *command)
     [output, status.success?]
   end
 

@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -11,6 +11,7 @@ rust_library(
     crate_name = "perl_lock",
     visibility = ["//cli/lock_tools:__pkg__"],
     deps = [
+        "//cli/cpanfile:dx_cpanfile",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
@@ -50,10 +51,10 @@ rust_test(
     tags = ["block-network"],
     deps = [
         ":perl_lock_lib",
+        "//cli/cpanfile:dx_cpanfile",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock/testing:dx_lock_testing",
-        "//cli/lockfiles:dx_lockfiles",
         "//tools/testing:dx_testing",
     ],
 )
@@ -70,16 +71,22 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(name = "module_srcs")
 
 json_library(
     name = "json_files",
     srcs = ["testdata/golden.lock.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

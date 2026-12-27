@@ -8,6 +8,7 @@ load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE")
 load("//core:cc_driver.bzl", "on_cl")
+load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
@@ -19,6 +20,7 @@ load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wa
 load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 
 visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//qt/private"])
 
@@ -41,7 +43,7 @@ _cc_library_forward = dx_library_forward_rule(
         provides = _DX_CC_LIBRARY_PROVIDES,
         required_providers = [(CcInfo, "CcInfo")],
         upstream_providers = [[CcInfo]],
-        extra_attrs = {
+        extra_attrs = CC_DOCS_ATTRS | {
             "hdrs": attr.label_list(
                 doc = "Header files exported to dependent targets.",
                 allow_files = True,
@@ -288,7 +290,7 @@ def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
     kwargs = _cc_warnings_as_errors(kwargs)
     effective_srcs = srcs if srcs != None else []
     effective_hdrs = hdrs if hdrs != None else []
-    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, checks = CC_CHECKS, **kwargs)
+    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, checks = CC_CHECKS, outputs = {"docs": cc_library_docs}, **kwargs)
 
 def declare_cc_objc_library(name, checks = None, **kwargs):
     """Declares a cc_objc_library, with check targets when checks maps each kind to its check rule."""
@@ -309,6 +311,7 @@ def declare_cc_binary(name, srcs = None, visibility = None, checks = None, **kwa
 def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_binary."""
     declare_cc_binary(name, srcs = srcs, visibility = visibility, checks = CC_CHECKS, **kwargs)
+    dx_debug_symbols(name, kwargs, visibility = visibility)
 
 def declare_cc_test(name, srcs = None, visibility = None, checks = None, **kwargs):
     """Declares a cc_test, with check targets when checks maps each kind to its check rule."""

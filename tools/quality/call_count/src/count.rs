@@ -17,7 +17,7 @@ const GENERATE_TIMEOUT: Duration = Duration::from_mins(30);
 const REPORT_ENV: &str = "PARTIAL_GAZELLE_REPORT";
 const LIST_UPDATED: [&str; 2] = ["-lang=dx_dispatch", "-mode=print"];
 const SHOWN_KINDS: usize = 10;
-const SOURCE_LIST_NAMES: [&str; 2] = ["corpus_sources", "module_srcs"];
+const SOURCE_LIST_NAME: &str = "module_srcs";
 
 pub(crate) struct Generator {
     pub program: PathBuf,
@@ -71,10 +71,7 @@ impl Count {
             self.total = self.total.saturating_add(1);
             if is_generated {
                 self.generated = self.generated.saturating_add(1);
-                if call
-                    .name
-                    .is_some_and(|name| SOURCE_LIST_NAMES.contains(&name.as_str()))
-                {
+                if call.name.is_some_and(|name| name == SOURCE_LIST_NAME) {
                     self.source_lists = self.source_lists.saturating_add(1);
                 }
             } else {
@@ -142,8 +139,7 @@ impl fmt::Display for Count {
         }
         writeln!(
             f,
-            "{total} calls in total, {generated} generated, {source_lists} of those named {}",
-            SOURCE_LIST_NAMES.join(" or ")
+            "{total} calls in total, {generated} generated, {source_lists} of those named {SOURCE_LIST_NAME}"
         )?;
         let mut kinds: Vec<_> = kinds.iter().collect();
         kinds.sort_by_key(|&(_, count)| Reverse(count));
@@ -354,7 +350,7 @@ mod tests {
         let files = [
             (
                 "BUILD.bazel",
-                "package(features = [])\na(name = \"x\")\na(name = \"y\")\nb(name = \"z\")\nmodule_srcs(name = \"module_srcs\")\nreal(name = \"corpus_sources\")\n",
+                "package(features = [])\na(name = \"x\")\na(name = \"y\")\nb(name = \"z\")\nmodule_srcs(name = \"module_srcs\")\n",
             ),
             ("sub/BUILD", "a(name = \"x\")\ne([])\ne([1])\n"),
             ("sub/notes.txt", "kept"),
@@ -366,7 +362,6 @@ cat >> BUILD.bazel <<'EOF'
 a(name = "x")
 a(name = "z")
 module_srcs(name = "module_srcs")
-real(name = "corpus_sources")
 new(name = "new")
 EOF
 echo 'e([2])' >> sub/BUILD
@@ -374,9 +369,9 @@ echo 'e([2])' >> sub/BUILD
         assert_eq!(
             count(&files, script(generator), &["one", "two"]),
             Ok(Count {
-                total: 9,
-                generated: 4,
-                source_lists: 2,
+                total: 8,
+                generated: 3,
+                source_lists: 1,
                 packages: 2,
                 kinds: kinds([("a", 2), ("b", 1), ("e", 1), ("package", 1)]),
                 ..Count::default()
@@ -442,7 +437,7 @@ echo 'e([2])' >> sub/BUILD
                     ("MODULE.bazel", "module(name = \"shop\")\n"),
                     (
                         "BUILD.bazel",
-                        "load(\"@rules_dx//core/quality:fixtures.bzl\", \"real_source_target\")\n\n# gazelle:dx_rust_corpus true\n# gazelle:exclude excluded\n\nreal_source_target(\n    name = \"corpus_sources\",\n    starlark_srcs = [\"BUILD.bazel\"],\n    tags = [\"corpus\"],\n)\n",
+                        "load(\"//tools/testing:module_srcs.bzl\", \"module_srcs\")\n\n# gazelle:dx_module_srcs true\n# gazelle:exclude excluded\n\nmodule_srcs(name = \"module_srcs\")\n",
                     ),
                     (
                         "excluded/BUILD.bazel",
@@ -559,13 +554,13 @@ echo 'e([2])' >> sub/BUILD
         };
         assert_eq!(
             count.to_string(),
-            "5 hand-written calls in 3 packages\n9 calls in total, 4 generated, 2 of those named corpus_sources or module_srcs\nmost hand-written:\n  4 b\n  1 a\n"
+            "5 hand-written calls in 3 packages\n9 calls in total, 4 generated, 2 of those named module_srcs\nmost hand-written:\n  4 b\n  1 a\n"
         );
         assert_eq!(count.to_json()["complete"], true);
         count.not_counted = [("a/b".to_owned(), ["broken\nmore".to_owned()].into())].into();
         assert_eq!(
             count.to_string(),
-            "INCOMPLETE: 5 hand-written calls in 3 packages, 1 packages not counted\n9 calls in total, 4 generated, 2 of those named corpus_sources or module_srcs\nmost hand-written:\n  4 b\n  1 a\nnot counted:\n  //a/b\n    broken\n    more\n"
+            "INCOMPLETE: 5 hand-written calls in 3 packages, 1 packages not counted\n9 calls in total, 4 generated, 2 of those named module_srcs\nmost hand-written:\n  4 b\n  1 a\nnot counted:\n  //a/b\n    broken\n    more\n"
         );
         assert_eq!(
             count.to_json(),

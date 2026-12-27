@@ -1,7 +1,5 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
-
-# gazelle:resolve perl Runfiles @rules_perl//perl/runfiles
 
 package(default_visibility = ["//visibility:public"])
 
@@ -32,7 +30,7 @@ perl_test(
     toolchains = ["@rules_perl//perl:current_toolchain"],
     deps = [
         ":dx_probe",
-        "@rules_perl//perl/runfiles",
+        "//perl:runfiles",
     ],
 )
 
@@ -42,12 +40,10 @@ perl_test(
     srcs = ["t/launcher.t"],
     data = [":probe"],
     env = {"PROBE_BIN": "$(rlocationpath :probe)"},
-    deps = ["@rules_perl//perl/runfiles"],
+    deps = ["//perl:runfiles"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

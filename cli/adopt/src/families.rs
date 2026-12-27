@@ -13,7 +13,7 @@ use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
 use dx_settings::{FamilySelection, Settings};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 thread_local! {
     static SNAPSHOT: RefCell<Option<Shared>> = const { RefCell::new(None) };
@@ -315,20 +315,38 @@ pub fn file_extensions(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoErro
 fn extensions_of<'path>(paths: impl IntoIterator<Item = &'path str>) -> BTreeSet<String> {
     paths
         .into_iter()
-        .filter_map(|path| {
-            let name = path.rsplit('/').next()?;
-            if is_named_file(name) {
-                return Some(name.to_owned());
-            }
-            if let Some((head, _)) = name.split_once('.')
-                && is_named_file(head)
-            {
-                return Some(head.to_owned());
-            }
-            let (stem, ext) = name.rsplit_once('.')?;
-            (!stem.is_empty()).then(|| format!(".{}", ext.to_ascii_lowercase()))
-        })
+        .filter_map(|path| mark_of(path.rsplit('/').next()?))
         .collect()
+}
+
+fn mark_of(name: &str) -> Option<String> {
+    if is_named_file(name) {
+        return Some(name.to_owned());
+    }
+    if let Some((head, _)) = name.split_once('.')
+        && is_named_file(head)
+    {
+        return Some(head.to_owned());
+    }
+    let (stem, ext) = name.rsplit_once('.')?;
+    (!stem.is_empty()).then(|| format!(".{}", ext.to_ascii_lowercase()))
+}
+
+pub(crate) fn is_program_name(name: &str) -> bool {
+    static MARKS: OnceLock<BTreeSet<&str>> = OnceLock::new();
+    let marks = MARKS.get_or_init(|| {
+        dx_families::quality_languages()
+            .iter()
+            .filter(|language| {
+                !language.file_extensions.iter().any(|extension| {
+                    dx_ecosystems::is_generated_source_name(&format!("a{extension}"))
+                })
+            })
+            .flat_map(|language| language.file_extensions.iter().chain(&language.file_names))
+            .map(String::as_str)
+            .collect()
+    });
+    mark_of(name).is_some_and(|mark| marks.contains(mark.as_str()))
 }
 
 #[inline]
@@ -739,8 +757,8 @@ mod tests {
         for text in [
             load(
                 defs,
-                "\"consumer_archive\", \"sbom\"",
-                "consumer_archive(name = \"a\")\nsbom(name = \"b\")\n",
+                "\"consumer_archive\", \"resources\"",
+                "consumer_archive(name = \"a\")\nresources(name = \"b\")\n",
             ),
             load(
                 "@other//:defs.bzl",

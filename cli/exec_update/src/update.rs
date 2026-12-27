@@ -5,6 +5,7 @@ use super::guard::{ApplyGuard, Rollback};
 use super::{step, update_add_missing, update_outdated, update_prune, update_unused};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, ResolvedTarget};
+use dx_adopt::{SourceTree, UnlockedManifest};
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, ErrorKind, Location};
@@ -112,7 +113,7 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     let registry = match dependency_sets::load(env.workspace) {
         Ok(Some(registry)) => registry,
         Ok(None) => {
-            let failure = no_sets(env.workspace);
+            let failure = no_sets(env.tree);
             return report_failure(invocation.output, env.out, env.err, &failure);
         }
         Err(error) => {
@@ -190,6 +191,7 @@ type Generated<'input> = &'input dyn Fn(&mut dyn Write) -> Result<(), DxError>;
 fn check_request(invocation: &Invocation) -> GenerateRequest {
     GenerateRequest {
         drop_deps: false,
+        list_unresolved: false,
         bazel_options: invocation.quiet_bazel_options(),
         bazel_startup_options: invocation.bazel_startup_options.clone(),
         common: CommonOptions {
@@ -256,9 +258,6 @@ fn edit_manifests(
             err,
         )?;
     }
-    if !invocation.offline {
-        add_named(invocation, workspace, targets, &fetch, out, err)?;
-    }
     Ok(())
 }
 
@@ -268,9 +267,13 @@ fn report_restored(err: &mut dyn Write, rollback: &Rollback) {
     }
 }
 
-pub(super) fn no_sets(workspace: &Path) -> Failure {
-    let unlocked = match dx_adopt::unlocked_manifests(workspace) {
-        Ok(unlocked) => unlocked,
+pub(super) fn no_sets(tree: &SourceTree) -> Failure {
+    let unlocked: Vec<String> = match dx_adopt::unlocked_manifests(tree) {
+        Ok(unlocked) => unlocked
+            .manifests
+            .iter()
+            .map(UnlockedManifest::path)
+            .collect(),
         Err(error) => {
             let message = format!("lock hubs not read: {error}");
             return Failure {
@@ -368,22 +371,6 @@ fn add_missing(
             query_runner,
             &invocation.bazel_startup_options,
         ),
-        out,
-        err,
-    )
-}
-
-fn add_named(
-    invocation: &Invocation,
-    workspace: &Path,
-    targets: &[ResolvedTarget],
-    fetch: &dyn Fetch,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Result<(), i32> {
-    report_added(
-        invocation,
-        update_add_missing::add_named(workspace, targets, fetch),
         out,
         err,
     )

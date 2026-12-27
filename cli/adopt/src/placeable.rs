@@ -1,5 +1,5 @@
 use crate::AdoptError;
-use crate::families::{owning_package, package_dirs};
+use crate::families::{is_program_name, owning_package, package_dirs};
 use crate::lock_hubs::sets_refused;
 use crate::module_deps::{is_rules_dx_root, rules_dx_repo};
 use crate::source_tree::{Listing, SourceTree};
@@ -14,11 +14,18 @@ use std::path::Path;
 
 const SHEBANG_BYTES: u64 = 4096;
 
+#[derive(Debug, Default)]
+#[non_exhaustive]
+pub struct Placeable {
+    pub generated: Vec<String>,
+    pub programs: Vec<String>,
+}
+
 #[inline]
 pub fn placeable_files(
     tree: &SourceTree,
     is_wanted: &dyn Fn(&str) -> bool,
-) -> Result<Vec<String>, AdoptError> {
+) -> Result<Placeable, AdoptError> {
     let listing = listing(tree)?;
     let registry = tree
         .dependency_sets()
@@ -29,21 +36,27 @@ pub fn placeable_files(
         .flat_map(|set| &set.locks)
         .collect();
     let packages = package_dirs(&listing.files);
-    let mut files = Vec::new();
+    let mut found = Placeable::default();
     for path in &listing.files {
         let name = base_name(path);
+        let is_program = !dx_ecosystems::is_generated_source_name(name) && is_program_name(name);
         let has_kind = dx_ecosystems::is_generated_source_name(name) || !name.contains('.');
-        if has_kind
+        if (has_kind || is_program)
             && !is_left_alone(path)
             && !is_in_dot_folder(path, owning_package(path, &packages))
             && !locks.contains(path)
             && is_wanted(path)
-            && is_source(tree.root(), path)?
+            && is_source(tree.root(), path, is_program)?
         {
+            let files = if is_program {
+                &mut found.programs
+            } else {
+                &mut found.generated
+            };
             files.push(path.clone());
         }
     }
-    Ok(files)
+    Ok(found)
 }
 
 #[inline]
@@ -125,7 +138,6 @@ fn is_left_alone(path: &str) -> bool {
             .is_some_and(|extension| extension == wanted)
     };
     Path::new(path).starts_with(user_patches::DIR)
-        || (path.starts_with("paket.") && ends_in("bzl"))
         || ends_in("lock")
         || name.contains(".local.")
         || dx_ecosystems::lock_files()
@@ -133,11 +145,14 @@ fn is_left_alone(path: &str) -> bool {
             .any(|pattern| dx_ecosystems::name_matches(pattern, name))
 }
 
-fn is_source(root: &Path, rel: &str) -> Result<bool, AdoptError> {
+fn is_source(root: &Path, rel: &str, is_program: bool) -> Result<bool, AdoptError> {
     let path = root.join(rel);
     let looked = if_exists(fs::symlink_metadata(&path)).and_then(|found| {
         if !found.is_some_and(|found| found.is_file()) {
             return Ok(false);
+        }
+        if is_program {
+            return Ok(dx_families::is_qt_translation_file(&path)? == Some(false));
         }
         if dx_ecosystems::is_generated_source_name(base_name(rel)) {
             return Ok(true);

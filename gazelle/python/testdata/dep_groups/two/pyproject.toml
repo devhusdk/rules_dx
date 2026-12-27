@@ -1,0 +1,7 @@
+[project]
+name = "two"
+dependencies = ["idna"]
+
+[dependency-groups]
+prod = []
+test = ["pytest"]

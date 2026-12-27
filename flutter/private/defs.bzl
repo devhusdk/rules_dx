@@ -7,7 +7,9 @@ load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_applica
 load("@rules_flutter//flutter:ios.bzl", _flutter_ios_app = "flutter_ios_app")
 load("@rules_flutter//flutter:providers.bzl", "FlutterApplicationInfo", "FlutterApplicationInputsInfo", "FlutterInfo")
 load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _flutter_web_bundle = "flutter_web_bundle")
-load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST", "simulator_app_providers")
+load("//android/private/packaging:package_check.bzl", "abis_for_platforms", "apk_file", "package_check_test", "single_apk")
+load("//android/private/packaging:run.bzl", "ANDROID_RUN_ATTRS", "android_run_info")
+load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST", "simulator_app_providers", "simulator_app_rule")
 load("//apple/private/ios:defs.bzl", "ios_app_transition")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "PLATFORM_LABELS", "platform_labels")
@@ -17,6 +19,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dart/private/quality:checks.bzl", "DART_SOURCE_SPECS")
 load("//flutter/private:checks.bzl", "FLUTTER_CHECKS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
+load("//tools/docs/dart:aspect.bzl", "DART_DOCS_ATTRS", "dart_library_docs")
 
 visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
 
@@ -38,6 +41,7 @@ _flutter_library_forward = dx_library_forward_rule(
         provides = [DartAnalyzableInfo, DartInfo, DefaultInfo, FlutterInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(DartInfo, "DartInfo"), (DartAnalyzableInfo, "DartAnalyzableInfo"), (FlutterInfo, "FlutterInfo")],
         upstream_providers = [[DartInfo, DartAnalyzableInfo, FlutterInfo]],
+        extra_attrs = DART_DOCS_ATTRS,
         runtime = "besteffort",
     ),
 )
@@ -96,7 +100,7 @@ def _declare_invalid(name, message, kwargs, visibility):
 
 def flutter_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_library."""
-    dx_wrap(name, _flutter_library, _flutter_library_forward, srcs or [], visibility = visibility, checks = FLUTTER_CHECKS, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
+    dx_wrap(name, _flutter_library, _flutter_library_forward, srcs or [], visibility = visibility, checks = FLUTTER_CHECKS, outputs = {"docs": dart_library_docs}, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
 def flutter_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_test. main is name.dart, then test/name.dart, else the single src."""
@@ -129,6 +133,19 @@ def flutter_web_bundle(name, *, application, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""
     _flutter_web_bundle(name = name, application = application, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
+def _flutter_android_run_impl(ctx):
+    return [android_run_info(ctx, ctx.files.packages, apk = single_apk(ctx.attr.packages), app_id = ctx.attr.app_id)]
+
+_flutter_android_run = rule(
+    implementation = _flutter_android_run_impl,
+    doc = "Builds the packages of one Flutter Android app, which `dx run` installs and opens.",
+    attrs = {
+        "app_id": attr.string(mandatory = True, doc = "The application id."),
+        "packages": attr.label(mandatory = True, doc = "The packages upstream builds."),
+    } | ANDROID_RUN_ATTRS,
+    executable = True,
+)
+
 def flutter_android_app(name, application, app_id, platforms = ["android_arm64"], visibility = None, **kwargs):
     """Thin wrapper over flutter_android_app, one APK that holds the ABI of each of its platforms."""
     android_platforms = platform_labels(platforms)
@@ -150,12 +167,38 @@ def flutter_android_app(name, application, app_id, platforms = ["android_arm64"]
         **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"]),
     )
     _flutter_android_build(
-        name = name,
+        name = name + "_packages",
         android_platforms = android_platforms,
         targets = [":" + name + "_apk"],
+        tags = tags + ["manual"],
+        testonly = app_kwargs.get("testonly"),
+        visibility = ["//visibility:private"],
+    )
+    _flutter_android_run(
+        name = name,
+        app_id = app_id,
+        packages = ":" + name + "_packages",
         tags = tags,
         testonly = app_kwargs.get("testonly"),
         deprecation = app_kwargs.get("deprecation"),
+        visibility = visibility,
+        **dx_platform_kwargs(app_kwargs),
+    )
+    apk_file(
+        name = name + "_unsigned_file",
+        src = ":" + name + "_packages",
+        unsigned = True,
+        tags = tags,
+        testonly = app_kwargs.get("testonly"),
+        visibility = visibility,
+        **dx_platform_kwargs(app_kwargs),
+    )
+    package_check_test(
+        name = name + "_check_test",
+        size = "small",
+        abis = abis_for_platforms(platforms),
+        packages = [":" + name + "_unsigned_file"],
+        tags = tags,
         visibility = visibility,
         **dx_platform_kwargs(app_kwargs),
     )
@@ -163,7 +206,7 @@ def flutter_android_app(name, application, app_id, platforms = ["android_arm64"]
 def _flutter_ios_simulator_app_impl(ctx):
     return simulator_app_providers(ctx, ctx.attr.bundle)
 
-_flutter_ios_simulator_app = rule(
+_flutter_ios_simulator_app = simulator_app_rule(
     implementation = _flutter_ios_simulator_app_impl,
     doc = "Builds one Flutter iOS app for the arm64 simulator in debug mode whatever platform and mode flags are set. Without `-c dbg` it holds no debug map and nothing for flutter_bazel, which both name paths of the configuration.",
     cfg = ios_app_transition(
@@ -180,7 +223,6 @@ _flutter_ios_simulator_app = rule(
             providers = [AppleBundleInfo],
         ),
     } | {name: PLATFORMS_ATTRS[name] for name in ["platforms", "platforms_move_to"]},
-    executable = True,
 )
 
 def flutter_ios_app(name, application, bundle_id, **kwargs):

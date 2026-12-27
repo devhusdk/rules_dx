@@ -1,0 +1,14 @@
+[package]
+license = "Apache-2.0"
+name = "dx_manifest"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_manifest"
+path = "src/lib.rs"
+
+[dependencies]
+saphyr-parser = "0.2"
+serde_json = "1"
+toml_edit = "0.25"

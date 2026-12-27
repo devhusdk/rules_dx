@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "testdata_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -59,7 +59,6 @@ go_library(
         "cargohub.go",
         "classlang.go",
         "computed.go",
-        "corpus.go",
         "cuda.go",
         "deps.go",
         "directive.go",
@@ -110,6 +109,8 @@ go_library(
         "pnpmworkspace.go",
         "policyconfig.go",
         "programs.go",
+        "projectfolders.go",
+        "pythongroups.go",
         "qttranslation.go",
         "registry.go",
         "remedy.go",
@@ -140,6 +141,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/tsx",
         "@com_github_odvcencio_gotreesitter//grammars/typescript",
+        "@com_github_pelletier_go_toml_v2//:go-toml",
         "@com_github_pmezard_go_difflib//difflib",
         "@com_github_tailscale_hujson//:hujson",
         "@gazelle//config",
@@ -189,6 +191,7 @@ go_test(
         "owner_names_test.go",
         "owner_test.go",
         "policyconfig_test.go",
+        "pythongroups_test.go",
         "qttranslation_test.go",
         "readsource_symlink_test.go",
         "registry_test.go",
@@ -217,10 +220,9 @@ testdata_files(
     dir = "testdata",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -1,8 +1,9 @@
 use core::ops::Range;
 use core::slice;
 
+use crate::imports::RepoImport;
 use crate::text::{check_safe, line_end, line_ending, listed, opening_quote, splice, text_at};
-use crate::types::{Call, ModuleError, NewTag, Str, Value};
+use crate::types::{Call, ExtensionUse, ModuleError, NewTag, Str, Value};
 use crate::{FLOOR_MARKER, ModuleFile};
 
 impl ModuleFile {
@@ -172,13 +173,21 @@ impl ModuleFile {
     #[inline]
     pub fn insert_extension_block(
         &self,
-        binding: &str,
-        bzl: &str,
-        ext: &str,
+        extension: ExtensionUse<'_>,
         tags: &[NewTag],
-        repos: &[&str],
+        repos: &[RepoImport],
     ) -> Result<String, ModuleError> {
-        for value in [binding, bzl, ext].into_iter().chain(repos.iter().copied()) {
+        let ExtensionUse {
+            binding,
+            bzl,
+            isolate,
+            name: ext,
+        } = extension;
+        for value in [binding, bzl, ext].into_iter().chain(
+            repos
+                .iter()
+                .flat_map(|import| [import.alias.as_str(), import.repo.as_str()]),
+        ) {
             check_safe(value)?;
         }
         for tag in tags {
@@ -187,7 +196,7 @@ impl ModuleFile {
         let bound = self
             .extension_bindings(bzl, ext)
             .iter()
-            .any(|entry| entry.0 == binding);
+            .any(|entry| entry.0 == binding && self.is_isolated(binding, entry.1) == isolate);
         if !bound
             && self
                 .calls_named("use_extension")
@@ -197,15 +206,17 @@ impl ModuleFile {
                 reason: format!("{binding} is already bound to another extension"),
             });
         }
-        let imported = self.use_repos(binding);
-        let missing: Vec<&str> = repos
+        let imported = self.repo_imports(binding);
+        let missing: Vec<&RepoImport> = repos
             .iter()
-            .copied()
-            .filter(|repo| !imported.iter().any(|entry| entry.0 == *repo))
+            .filter(|import| !imported.iter().any(|entry| entry.repo == import.repo))
             .collect();
-        if let Some(repo) = missing.iter().find(|repo| self.defines_repo(repo)) {
+        if let Some(import) = missing
+            .iter()
+            .find(|import| self.defines_repo(&import.alias))
+        {
             return Err(ModuleError::NoInsertPoint {
-                reason: format!("{repo} already names another repository"),
+                reason: format!("{} already names another repository", import.alias),
             });
         }
         let eol = line_ending(&self.source);
@@ -218,12 +229,22 @@ impl ModuleFile {
         }
         let mut lines = Vec::new();
         if !bound {
-            lines.push(format!("{binding} = use_extension(\"{bzl}\", \"{ext}\")"));
+            let isolate = if isolate { ", isolate = True" } else { "" };
+            lines.push(format!(
+                "{binding} = use_extension(\"{bzl}\", \"{ext}\"{isolate})"
+            ));
         }
         lines.extend(tags.iter().map(|tag| tag.render(binding)));
         if !missing.is_empty() {
-            let quoted: Vec<String> = missing.iter().map(|repo| format!("\"{repo}\"")).collect();
-            lines.push(format!("use_repo({binding}, {})", quoted.join(", ")));
+            let (renamed, kept): (Vec<&RepoImport>, Vec<&RepoImport>) = missing
+                .into_iter()
+                .partition(|import| import.alias != import.repo);
+            let imports: Vec<String> = kept
+                .into_iter()
+                .chain(renamed)
+                .map(RepoImport::render)
+                .collect();
+            lines.push(format!("use_repo({binding}, {})", imports.join(", ")));
         }
         for line in lines {
             for part in line.split('\n') {

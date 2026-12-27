@@ -1,0 +1,78 @@
+load("@dx_crates//dx_manifest:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS", "VIS_LOCK_TOOLS")
+
+package(default_visibility = VIS_CLI_TOOLS + VIS_LOCK_TOOLS + [
+    "//deploy/private:__pkg__",
+    "//java/private/tools/import:__pkg__",
+])
+
+rust_library(
+    name = "dx_manifest",
+    srcs = [
+        "src/cabal.rs",
+        "src/cargo.rs",
+        "src/composer_json.rs",
+        "src/go_mod.rs",
+        "src/json.rs",
+        "src/julia_project.rs",
+        "src/lib.rs",
+        "src/list.rs",
+        "src/opam.rs",
+        "src/package_json.rs",
+        "src/packages_props.rs",
+        "src/pubspec.rs",
+        "src/pyproject.rs",
+        "src/version_catalog.rs",
+    ],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/gomod:dx_gomod",
+        "//cli/lockfiles:dx_lockfiles",
+    ],
+)
+
+rust_test(
+    name = "dx_manifest_test",
+    srcs = [
+        "src/cabal.rs",
+        "src/cargo.rs",
+        "src/composer_json.rs",
+        "src/go_mod.rs",
+        "src/json.rs",
+        "src/julia_project.rs",
+        "src/lib.rs",
+        "src/list.rs",
+        "src/opam.rs",
+        "src/package_json.rs",
+        "src/packages_props.rs",
+        "src/pubspec.rs",
+        "src/pyproject.rs",
+        "src/tests.rs",
+        "src/version_catalog.rs",
+    ],
+    coverage_lib = ":dx_manifest",
+    crate_name = "dx_manifest",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/gomod:dx_gomod",
+        "//cli/lockfiles:dx_lockfiles",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

@@ -1,7 +1,6 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//d:defs.bzl", "d_library")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
-load("//tools/docs/d:defs.bzl", "d_doc_shard")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -16,23 +15,16 @@ d_library(
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 
-d_doc_shard(
-    name = "geometry_docs",
-    lib = ":geometry",
-    target_compatible_with = D_COMPATIBLE_WITH,
-)
-
 dx_extract_test(
     name = "geometry_docs_dx_extract_test",
     size = "small",
     mnemonic = "DxDocsDExtract",
     subcommand = "d_extract",
     target_compatible_with = D_COMPATIBLE_WITH,
-    target_under_test = ":geometry_docs",
+    target_under_test = ":geometry.docs",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

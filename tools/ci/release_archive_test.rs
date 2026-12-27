@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_release_tools::candidate::ships;
+    use dx_release_tools::modules::root_only_override_error;
     use serde_json::Value;
     use std::iter;
     use std::path::Path;
@@ -61,6 +62,12 @@ mod tests {
             "the release archive leaves out what a package in it names; move the file to a shipped package, or mark the target that names it testonly:\n{}",
             found.join("\n")
         );
+    }
+
+    #[test]
+    fn the_release_accepts_the_overrides_of_the_root_module() {
+        root_only_override_error(&dx_testing::read_runfiles("MODULE.bazel"))
+            .unwrap_or_else(|error| panic!("{error}"));
     }
 
     #[test]

@@ -21,13 +21,17 @@
 				"manifest": "cabal.project",
 				"lock": "cabal.lock.json",
 				"state": "cabal.project.freeze",
-				"sources": ["*.cabal", "stack.yaml.lock"],
+				"sources": ["*.cabal"],
 				"toolchain_inputs": ["@rules_dx//haskell:ghc_version"],
 				"extension": "@rules_dx//haskell:extensions.bzl",
 				"tag": "lock",
 				"hub": "hackage",
 				"resolver": "@rules_dx//haskell/private/tools/lock",
-				"imports": "name"
+				"imports": "name",
+				"import": {
+					"files": ["stack.yaml", "package.yaml", "*.cabal"],
+					"tool": "@rules_dx//haskell/private/tools/import"
+				}
 			}
 		]
 	},

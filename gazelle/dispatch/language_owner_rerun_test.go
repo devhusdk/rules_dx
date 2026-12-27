@@ -192,7 +192,7 @@ func TestRunsAgainWithTargetsWhoseFilesDxCannotRead(t *testing.T) {
 		{name: "an application", lang: "elixir", kind: "elixir_app", attr: "srcs", write: files{"mix.exs": "defmodule Demo.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :demo, version: \"1.0.0\"]\n  end\nend\n", "lib/a.ex": "defmodule A do\nend\n"}, want: files{"demo": ""}},
 	} {
 		t.Run(tc.lang+" "+tc.name, func(t *testing.T) {
-			unchecked := []common.UncheckedFile{{Path: "pkg/demo/BUILD.bazel", Reason: "unreadable", Rule: tc.kind + ` "own"`}}
+			unchecked := []common.UncheckedFile{{Path: "pkg/demo/BUILD.bazel", Reason: "unreadable_target", Rule: tc.kind + ` "own"`}}
 			tc.want["own"], tc.want["own."+tc.attr] = tc.kind, "find()"
 			fixture.Rerun(t, composedByName()[tc.lang], load+tc.kind+"(\n    name = \"own\",\n    "+tc.attr+" = find(),\n)\n"+tc.more,
 				fixture.Step{Write: tc.write, Want: tc.want, Unchecked: unchecked},

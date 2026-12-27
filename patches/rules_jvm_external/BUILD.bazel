@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":import_tests.bzl", "stamps_only_the_compile_jar_test")
@@ -7,15 +7,6 @@ exports_files(glob(
     ["*.patch"],
     allow_empty = True,
 ))
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "import_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 module_srcs(name = "module_srcs")
 
@@ -30,4 +21,13 @@ stamps_only_the_compile_jar_test(
     name = "stamps_only_the_compile_jar_test",
     size = "small",
     target_under_test = "@maven//:com_google_code_gson_gson",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "import_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

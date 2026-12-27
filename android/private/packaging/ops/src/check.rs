@@ -14,29 +14,29 @@ const PACKAGE_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_total_bytes: 16 << 30,
 };
 pub(crate) const PREFIX: &str = "dx-android-check";
-const USAGE: &str =
-    "usage: check <bundletool> <package> [--abi <abi>]... [--resource <type/name>]...";
+const USAGE: &str = "usage: check <bundletool> <package>... [--abi <abi>]...";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Wants {
     pub abis: Vec<String>,
-    pub resources: Vec<String>,
+    pub packages: Vec<PathBuf>,
 }
 
 #[inline]
 pub fn parse(args: &[String]) -> Result<Wants, String> {
     let mut wants = Wants::default();
     let mut rest = args.iter();
-    while let Some(flag) = rest.next() {
-        let (list, error) = match flag.as_str() {
-            "--abi" => (&mut wants.abis, "--abi needs an ABI name"),
-            "--resource" => (&mut wants.resources, "--resource needs a type/name"),
-            other => return Err(format!("unknown argument '{other}'")),
-        };
-        match rest.next() {
-            Some(value) if !value.is_empty() => list.push(value.clone()),
-            _ => return Err(error.to_owned()),
+    while let Some(arg) = rest.next() {
+        if arg == "--abi" {
+            match rest.next() {
+                Some(abi) if !abi.is_empty() => wants.abis.push(abi.clone()),
+                _ => return Err("--abi needs an ABI name".to_owned()),
+            }
+        } else if arg.starts_with("--") {
+            return Err(format!("unknown argument '{arg}'"));
+        } else {
+            wants.packages.push(PathBuf::from(arg));
         }
     }
     Ok(wants)
@@ -55,17 +55,29 @@ pub fn signature_entry(name: &str) -> bool {
 
 #[inline]
 #[must_use]
-pub fn base_library(name: &str, abi: &str) -> bool {
-    name.strip_prefix("base/lib/")
-        .and_then(|rest| rest.strip_prefix(abi))
-        .and_then(|rest| rest.strip_prefix('/'))
-        .is_some_and(|file| {
-            !file.contains('/')
-                && file.len() > 3
-                && Path::new(file)
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("so"))
-        })
+pub fn library_abi(name: &str) -> Option<&str> {
+    let (abi, file) = name
+        .strip_prefix("base/")
+        .unwrap_or(name)
+        .strip_prefix("lib/")?
+        .split_once('/')?;
+    (!file.contains('/') && Path::new(file).extension().is_some_and(|end| end == "so"))
+        .then_some(abi)
+}
+
+#[inline]
+#[must_use]
+pub fn unresolved<'a>(manifest: &'a str, resources: &str) -> Vec<&'a str> {
+    let known: Vec<&str> = resources
+        .lines()
+        .filter_map(|line| line.split_once(" - "))
+        .map(|(id, _)| id)
+        .collect();
+    manifest
+        .split('"')
+        .filter(|value| value.len() == 10 && value.starts_with("0x7f"))
+        .filter(|id| !known.contains(id))
+        .collect()
 }
 
 #[inline]
@@ -87,10 +99,7 @@ fn scratch() -> Result<tempfile::TempDir, Failure> {
         .map_err(|error| usage(format!("cannot create a scratch directory: {error}")))
 }
 
-fn check_apk(package: &Path, wants: &Wants) -> Outcome {
-    if !wants.abis.is_empty() || !wants.resources.is_empty() {
-        return Err(usage("--abi and --resource apply to App Bundles only"));
-    }
+fn check_apk(package: &Path) -> Result<Vec<String>, Failure> {
     let shown = package.display();
     let bytes = fs::read(package).unwrap_or_default();
     let names = zip_names(&bytes)
@@ -112,14 +121,10 @@ fn check_apk(package: &Path, wants: &Wants) -> Outcome {
             "{shown} already carries an APK signing block: release signing needs the unsigned package"
         )));
     }
-    drop(writeln!(
-        io::stdout(),
-        "{PREFIX}: {shown} is an unsigned package ready to sign"
-    ));
-    Ok(0)
+    Ok(names)
 }
 
-fn check_aab(bundletool: &Path, package: &Path, wants: &Wants) -> Outcome {
+fn check_aab(bundletool: &Path, package: &Path) -> Result<Vec<String>, Failure> {
     let shown = package.display();
     let work = scratch()?;
     let bundle = format!("--bundle={shown}");
@@ -140,60 +145,88 @@ fn check_aab(bundletool: &Path, package: &Path, wants: &Wants) -> Outcome {
             validated.first_reason()
         )));
     }
-    if !run(&["dump", "manifest", &bundle, "--module=base"]).success() {
+    let manifest = run(&["dump", "manifest", &bundle, "--module=base"]);
+    if !manifest.success() {
         return Err(reject(format!(
             "{shown} has no readable base module manifest"
         )));
     }
-    let names = fs::read(package)
-        .ok()
-        .and_then(|bytes| zip_names(&bytes))
-        .ok_or_else(|| reject(format!("{shown} is not a readable zip bundle")))?;
-    for abi in &wants.abis {
-        if !names.iter().any(|name| base_library(name, abi)) {
-            return Err(reject(format!("{shown} packages no base/lib/{abi}/*.so")));
-        }
-    }
-    for resource in &wants.resources {
-        let found = run(&[
-            "dump",
-            "resources",
-            &bundle,
-            &format!("--resource={resource}"),
-        ]);
-        let name = resource
-            .split_once('/')
-            .map_or(resource.as_str(), |(_, name)| name);
-        if !found.success() || !found.text.contains(name) {
+    if !unresolved(&manifest.text, "").is_empty() {
+        let resources = run(&["dump", "resources", &bundle]);
+        if !resources.success() {
             return Err(reject(format!(
-                "{shown} does not resolve resource {resource}"
+                "{shown} has no readable resources: {}",
+                resources.first_reason()
+            )));
+        }
+        let missing = unresolved(&manifest.text, &resources.text);
+        if !missing.is_empty() {
+            return Err(reject(format!(
+                "the manifest of {shown} names resources it does not hold: {}",
+                missing.join(", ")
             )));
         }
     }
-    drop(writeln!(
-        io::stdout(),
-        "{PREFIX}: {shown} is a valid app bundle"
-    ));
-    Ok(0)
+    fs::read(package)
+        .ok()
+        .and_then(|bytes| zip_names(&bytes))
+        .ok_or_else(|| reject(format!("{shown} is not a readable zip bundle")))
+}
+
+#[inline]
+pub fn missing_abis(packages: &[(&Path, Vec<String>)], abis: &[String]) -> Result<(), String> {
+    let held: Vec<(&Path, Vec<&str>)> = packages
+        .iter()
+        .map(|(path, names)| {
+            (
+                *path,
+                names.iter().filter_map(|name| library_abi(name)).collect(),
+            )
+        })
+        .collect();
+    if held.iter().all(|(_, found)| found.is_empty()) {
+        return Ok(());
+    }
+    for (path, found) in &held {
+        if let Some(abi) = abis.iter().find(|abi| !found.contains(&abi.as_str())) {
+            return Err(format!("{} packages no {abi} library", path.display()));
+        }
+    }
+    Ok(())
 }
 
 #[inline]
 pub fn run(args: &[String]) -> Outcome {
-    let &[ref bundletool_arg, ref package_arg, ref rest @ ..] = args else {
+    let Some((bundletool_arg, rest)) = args.split_first() else {
         return Err(usage(USAGE));
     };
     let wants = parse(rest).map_err(usage)?;
+    if wants.packages.is_empty() {
+        return Err(usage(USAGE));
+    }
     let bundletool = PathBuf::from(bundletool_arg);
-    let package = PathBuf::from(package_arg);
     if !bundletool.is_file() {
         return Err(usage(format!("no bundletool at {}", bundletool.display())));
     }
-    if !package.is_file() {
-        return Err(usage(format!("no package at {}", package.display())));
+    let mut checked: Vec<(&Path, Vec<String>)> = Vec::new();
+    for package in &wants.packages {
+        if !package.is_file() {
+            return Err(usage(format!("no package at {}", package.display())));
+        }
+        let names = match package.extension().and_then(|end| end.to_str()) {
+            Some("apk") => check_apk(package)?,
+            Some("aab") => check_aab(&bundletool, package)?,
+            _ => return Err(usage("a package must end in .apk or .aab")),
+        };
+        checked.push((package, names));
     }
-    match package.extension().and_then(|end| end.to_str()) {
-        Some("apk") => check_apk(&package, &wants),
-        Some("aab") => check_aab(&bundletool, &package, &wants),
-        _ => Err(usage("package must end in .apk or .aab")),
+    missing_abis(&checked, &wants.abis).map_err(reject)?;
+    for package in &wants.packages {
+        drop(writeln!(
+            io::stdout(),
+            "{PREFIX}: {} is valid",
+            package.display()
+        ));
     }
+    Ok(0)
 }

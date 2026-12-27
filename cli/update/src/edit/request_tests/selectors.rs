@@ -135,37 +135,22 @@ fn invalid_versions_fail_without_widen() {
 #[test]
 fn summary_names_selector_version_and_next_step() {
     let update = UpdateRequest::parse_grammar("cargo:anyhow", "1.2.3").expect("cargo");
-    let summary = update.summary().expect("summary");
+    let summary = update.summary();
     assert!(summary.contains("cargo:anyhow"), "{summary}");
     assert!(summary.contains("1.2.3"), "{summary}");
     assert!(summary.contains("dx update --apply cargo"), "{summary}");
     assert!(summary.contains("automatically"), "{summary}");
     let update_2 = UpdateRequest::parse("bazel:rules_rust", "0.74.0").expect("bazel");
-    assert!(
-        update_2.summary().expect("summary").contains("flag-diff"),
-        "{summary}"
-    );
+    assert!(update_2.summary().contains("flag-diff"), "{summary}");
     let update_3 = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.3").expect("maven");
     assert!(
-        update_3
-            .summary()
-            .expect("summary")
-            .contains("dx update --apply maven"),
+        update_3.summary().contains("dx update --apply maven"),
         "{summary}"
     );
-    assert!(
-        update_3
-            .summary()
-            .expect("summary")
-            .contains("automatically"),
-        "{summary}"
-    );
+    assert!(update_3.summary().contains("automatically"), "{summary}");
     let update_4 = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
     assert!(
-        update_4
-            .summary()
-            .expect("summary")
-            .contains("dx update --apply nuget"),
+        update_4.summary().contains("dx update --apply nuget"),
         "{summary}"
     );
 }

@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//terraform:defs.bzl", "terraform_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
@@ -111,7 +111,7 @@ dx_typecheck_error_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
+        "format": ["terraform"],
         "lint": [
             "terraform",
             "text",
@@ -121,9 +121,7 @@ check_results_tests(
     owner = "conformance",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

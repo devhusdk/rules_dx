@@ -22,10 +22,9 @@ _BAD_DIGESTS = {
 def _package(name, deps = [], archive = _PINNED):
     return {"archives": [archive], "deps": deps, "name": name, "version": "1.0.0"}
 
-def _lock(archive, *packages, **groups):
+def _lock(archive, *packages):
     return {
         "ecosystem": "fixture",
-        "groups": groups,
         "inputs": {"fixture.json": _DIGEST},
         "packages": [_package("alpha", archive = archive)] + list(packages),
         "schema": 1,
@@ -42,7 +41,7 @@ def _hubs(*modules):
 
     def create(tag):
         created.append(tag.name)
-        return [tag.name, tag.name + ".tools"]
+        return [tag.name]
 
     metadata = create_hubs(
         struct(
@@ -91,16 +90,12 @@ def _checks():
         expect_equal("a dangling dep fails", lock_problems(_lock(pinned, _package("beta", deps = ["gamma"]))), ["package beta depends on gamma, which is not in the lock"]),
         expect_equal("a package that is not an object fails", lock_problems(_lock(pinned, "beta")), ["has a package that is not a JSON object"]),
         expect_equal("a strip_prefix that is not a string fails", lock_problems(_lock(dict(pinned, strip_prefix = 1))), ["package alpha has an archive whose strip_prefix is not a string"]),
-        expect_equal("a name may repeat across closures", lock_problems(_lock(pinned, tools = [_package("alpha")])), []),
-        expect_equal("a duplicate name in a group fails", lock_problems(_lock(pinned, tools = [_package("beta"), _package("beta")])), ["group tools package beta appears 2 times"]),
-        expect_equal("a group dep resolves only inside its group", lock_problems(_lock(pinned, tools = [_package("beta", deps = ["alpha"])])), ["group tools package beta depends on alpha, which is not in the lock"]),
-        expect_equal("a non-object package in a group fails", lock_problems(_lock(pinned, tools = [1])), ["group tools has a package that is not a JSON object"]),
         expect_equal("a sound lock is read", read_lock(struct(read = json.encode), struct(lock = lock)), lock),
         expect_equal("no lock tag creates nothing", _hubs(_module("app", is_root = True)), ([], _metadata())),
         expect_equal(
             "every tag creates a hub and only the tags of the root module are its direct deps",
             _hubs(_module("app", _tag("prod"), _tag("test", dev = True), is_root = True), _module("dep", _tag("other"))),
-            (["prod", "test", "other"], _metadata(direct = ["prod", "prod.tools"], dev = ["test", "test.tools"])),
+            (["prod", "test", "other"], _metadata(direct = ["prod"], dev = ["test"])),
         ),
         expect_equal("the default hub keeps its name", hub_name("composer", ""), "composer"),
         expect_equal("another set is <hub>_<dir>", hub_name("composer", "tools/web"), "composer_tools.web"),

@@ -18,7 +18,11 @@
 				"tag": "lock",
 				"hub": "gems",
 				"resolver": "@rules_dx//ruby/private/tools/lock",
-				"imports": "provides"
+				"imports": "provides",
+				"import": {
+					"files": ["Gemfile", "gems.rb"],
+					"tool": "@rules_dx//ruby/private/tools/import"
+				}
 			}
 		]
 	},
@@ -50,6 +54,11 @@
 	],
 	"quality": {
 		"bzl": "ruby/private/quality:ruby.bzl",
+		"defaults": {
+			"format": ["rubocop"],
+			"lint": ["ast_grep", "rubocop", "typos"],
+			"typecheck": ["sorbet"]
+		},
 		"file_extensions": [".rb", ".rbs"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

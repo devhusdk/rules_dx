@@ -91,7 +91,16 @@ const LATEXINDENT_DEFAULTS: ToolCase = ToolCase {
 };
 
 const CHKTEX: ToolCase = ToolCase {
-    args: &["-q", "-I0", "-f", "%f:%l:%c:%d:%k:%n:%m\n", "${files}"],
+    args: &[
+        "-q",
+        "-I0",
+        "-n44",
+        "-S",
+        "TabSize=1",
+        "-f",
+        "%f:%l:%c:%d:%k:%n:%m\n",
+        "${files}",
+    ],
     dirty: exit(
         2,
         "${scratch}/docs/a.tex:1:5:5:Warning:2:Non-breaking space (`~') should have been used.\n",

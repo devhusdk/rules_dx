@@ -603,6 +603,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cc_tests"
 version = "0.0.0"
 dependencies = [
@@ -1086,6 +1094,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "csharp_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "csharp_roslyn_fixture"
 version = "0.0.0"
 dependencies = [
@@ -1314,6 +1331,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "d_import"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -1740,6 +1764,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_code_manifests"
+version = "0.0.0"
+dependencies = [
+ "toml_edit",
+]
+
+[[package]]
 name = "dx_codegen"
 version = "0.0.0"
 dependencies = [
@@ -1759,6 +1790,10 @@ dependencies = [
  "clap",
  "serde_json",
 ]
+
+[[package]]
+name = "dx_cpanfile"
+version = "0.0.0"
 
 [[package]]
 name = "dx_depcheck"
@@ -2025,6 +2060,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_gemfile"
+version = "0.0.0"
+
+[[package]]
 name = "dx_generate"
 version = "0.0.0"
 dependencies = [
@@ -2056,6 +2095,14 @@ dependencies = [
 name = "dx_ide"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "dx_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 
@@ -2092,6 +2139,7 @@ version = "0.0.0"
 dependencies = [
  "cargo-lock",
  "nodejs-semver",
+ "quick-xml",
  "serde",
  "serde_json",
  "toml",
@@ -2106,6 +2154,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_manifest"
+version = "0.0.0"
+dependencies = [
+ "saphyr-parser",
+ "serde_json",
+ "toml_edit",
+]
+
+[[package]]
+name = "dx_manifest_code"
+version = "0.0.0"
+
+[[package]]
+name = "dx_manifest_testing"
+version = "0.0.0"
+
+[[package]]
 name = "dx_merge"
 version = "0.0.0"
 dependencies = [
@@ -2114,6 +2179,10 @@ dependencies = [
  "similar 3.2.0",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "dx_mix_exs"
+version = "0.0.0"
 
 [[package]]
 name = "dx_module_bazel"
@@ -2161,6 +2230,10 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
 ]
+
+[[package]]
+name = "dx_package_swift"
+version = "0.0.0"
 
 [[package]]
 name = "dx_path"
@@ -2211,6 +2284,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_psd1"
+version = "0.0.0"
+
+[[package]]
 name = "dx_rc"
 version = "0.0.0"
 
@@ -2224,6 +2301,10 @@ dependencies = [
  "thiserror 2.0.20",
  "yaml_serde",
 ]
+
+[[package]]
+name = "dx_rockspec"
+version = "0.0.0"
 
 [[package]]
 name = "dx_roots"
@@ -2254,6 +2335,10 @@ dependencies = [
  "serde_json",
  "spdx",
 ]
+
+[[package]]
+name = "dx_sdlang"
+version = "0.0.0"
 
 [[package]]
 name = "dx_semver"
@@ -2937,6 +3022,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "haskell_import"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+]
+
+[[package]]
 name = "hcl-edit"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3373,6 +3465,7 @@ version = "0.34.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ecded084f9b9a718d39668a42657c32253663d1f6afb3fbb9134f0305f73f48"
 dependencies = [
+ "serde",
  "serde_json",
 ]
 
@@ -3453,6 +3546,10 @@ version = "0.0.0"
 
 [[package]]
 name = "julia_lint"
+version = "0.0.0"
+
+[[package]]
+name = "julia_lock"
 version = "0.0.0"
 
 [[package]]
@@ -3716,6 +3813,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "maven_import"
+version = "0.0.0"
+dependencies = [
+ "mvn_version",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "maven_lock"
 version = "0.0.0"
 dependencies = [
@@ -3876,6 +3982,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "npm_import"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "jsonc-parser",
+ "serde",
+ "serde_json",
+ "toml",
+ "yaml_serde",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3889,6 +4007,8 @@ name = "nuget_lock"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "quick-xml",
+ "serde",
  "serde_json",
 ]
 
@@ -4377,6 +4497,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "powershell_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+]
+
+[[package]]
 name = "powershell_lock"
 version = "0.0.0"
 
@@ -4510,6 +4637,13 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "python_import"
+version = "0.0.0"
+dependencies = [
+ "toml_edit",
 ]
 
 [[package]]
@@ -5536,6 +5670,7 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.20",
+ "toml",
 ]
 
 [[package]]
@@ -5778,6 +5913,14 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "swift_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

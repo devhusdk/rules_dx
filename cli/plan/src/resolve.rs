@@ -49,9 +49,9 @@ pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
 pub use rule_graph::{
-    OfflineScope, PlatformRound, RuleGraph, UsedRepositories, UsedRepositoriesError, Visit,
-    direct_inputs, is_pattern, languages_in_scope, platform_rounds, resolve_offline,
-    used_repositories,
+    LinkedRule, OfflineScope, PlatformRound, RuleGraph, UsedRepositories, UsedRepositoriesError,
+    Visit, direct_inputs, is_pattern, languages_in_scope, linked_rules, platform_rounds,
+    resolve_offline, used_repositories,
 };
 pub use run_deploy::{
     DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,

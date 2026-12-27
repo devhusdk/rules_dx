@@ -21,7 +21,10 @@ func dartTarget(kind, name string, attrs ...string) string {
 
 func TestDartTargetsWithTheirOwnNames(t *testing.T) {
 	type files = map[string]string
-	const own = `package = ":pubspec-metadata"`
+	const (
+		own        = `package = ":pubspec-metadata"`
+		helpNotice = `pkg/demo/test/help.dart is in no target: dart_test "suite" needs it, and dx leaves the srcs of that target as written; add it there`
+	)
 	build := loadDart + metadata
 	for _, tc := range []struct {
 		name, build string
@@ -101,14 +104,14 @@ func TestDartTargetsWithTheirOwnNames(t *testing.T) {
 			name:  "a target marked keep gets no helper",
 			build: build + "# keep\n" + dartTarget("dart_test", "suite", `main = "test/a_test.dart"`) + "dart_test(\n    name = \"listed\",\n    # keep\n    srcs = [\"test/b_test.dart\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'help.dart';\n", "test/b_test.dart": "import 'help.dart';\n", "test/help.dart": ""}, Want: files{"suite.srcs": "", "listed.srcs": `["test/b_test.dart"]`}, Skipped: []string{"pkg/demo/test/help.dart is in no target: suite imports it, but dx leaves the srcs of that target as written; add it there"}},
+				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'help.dart';\n", "test/b_test.dart": "import 'help.dart';\n", "test/help.dart": ""}, Want: files{"suite.srcs": "", "listed.srcs": `["test/b_test.dart"]`}, Skipped: []string{helpNotice}},
 			},
 		},
 		{
 			name:  "a glob stays as written",
 			build: build + dartTarget("dart_test", "suite", `srcs = glob(["test/support/*.dart"])`, `main = "test/a_test.dart"`),
 			steps: []fixture.Step{
-				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'support/one.dart';\nimport 'help.dart';\n", "test/support/one.dart": "", "test/help.dart": ""}, Want: files{"suite.main": `"test/a_test.dart"`, "a_test": "", "suite.srcs": `glob(["test/support/*.dart"])`}, Skipped: []string{"pkg/demo/test/help.dart is in no target: suite imports it, but dx leaves the srcs of that target as written; add it there"}},
+				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'support/one.dart';\nimport 'help.dart';\n", "test/support/one.dart": "", "test/help.dart": ""}, Want: files{"suite.main": `"test/a_test.dart"`, "a_test": "", "suite.srcs": `glob(["test/support/*.dart"])`}, Skipped: []string{helpNotice}},
 			},
 		},
 		{

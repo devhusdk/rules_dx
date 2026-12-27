@@ -53,23 +53,13 @@ List git dependencies in `fpm.toml`. Each one needs a
 `https://github.com/<owner>/<repo>` URL pinned with `tag` or `rev`. Path
 dependencies are skipped.
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+Run `dx generate --apply`. It reads the git dependencies of `fpm.toml` and of
+every archive they name, writes `fpm.lock.json` and adds the hub to
+`MODULE.bazel`. `@fpm` is a hub: one Bazel repository that holds a target for
+every locked package.
 
-   ```starlark
-   fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")
-   fpm.lock(
-       name = "fpm",
-       lock = "//:fpm.lock.json",
-   )
-   use_repo(fpm, "fpm")
-   ```
-
-   `@fpm` is a hub: one Bazel repository that holds a target for every
-   locked package.
-2. Run `dx generate --apply`. It reads the git dependencies of `fpm.toml` and
-   of every archive they name, and writes `fpm.lock.json`.
-   The lock also records the modules each package provides, so the same command
-   adds `@fpm//<package>` to the `deps` of the targets that `use` one.
+The lock also records the modules each package provides, so the same command
+adds `@fpm//<package>` to the `deps` of the targets that `use` one.
 
 Each package compiles the Fortran sources under the `source-dir` of the
 `[library]` table in its `fpm.toml`, `src` by default, and depends on the
@@ -120,22 +110,29 @@ Each Fortran target that takes sources also declares its checks as targets: `<na
 file already has a target with one of them, Bazel stops with an error that the
 name is already used. Rename your target, or turn that check off with its tag.
 
+## Debug symbols
+
+`bazel build //pkg:app.debug_symbols` gives you the `fortran_binary` to ship and its
+debug symbols in separate files. Compile with `copts = ["-g"]` and set
+`features = ["-strip_debug_symbols"]`. See what each file holds and how to use
+it in [Debug symbols](../cc/README.md#debug-symbols).
+
 ## API docs
 
 `dx docs` documents every `fortran_library` that lists its own sources, with
 no setup. FORD parses the public modules, types and procedures on the pinned
 Python toolchain. Nothing is compiled and no host tool runs.
 
-To build the shard yourself, declare one:
+Build the API reference of one library:
 
-```python
-load("@rules_dx//fortran:defs.bzl", "fortran_doc_shard")
-
-fortran_doc_shard(
-    name = "units_docs",
-    lib = ":units",
-)
+```sh
+bazel build :units.docs
 ```
+
+Set this option on the `fortran_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
 
 ## Toolchain
 

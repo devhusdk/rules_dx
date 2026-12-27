@@ -24,9 +24,9 @@ impl RepoOwners {
                 && let Some(lang) = language(&label.value, manifests)
             {
                 pinned.extend(
-                    file.use_repos(binding)
+                    file.repo_imports(binding)
                         .into_iter()
-                        .map(|(repo, _)| (repo.to_owned(), lang.to_owned())),
+                        .map(|import| (import.repo, lang.to_owned())),
                 );
             }
             if let (Some(repo), Some(pins)) = (call.str("name"), call.str("pins"))
@@ -103,13 +103,13 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const MODULE: &str = "nvcc = use_extension(\"//cuda:extensions.bzl\", \"cuda\")\n\
+    const MODULE: &str = "nvcc = use_extension(\"//cuda/private:extensions.bzl\", \"cuda\")\n\
         use_repo(nvcc, \"cuda\", \"nvcc_hub\")\n\
-        shared = use_extension(\"//core:extensions.bzl\", \"dx_pins\")\n\
+        shared = use_extension(\"//core/private:pins_extension.bzl\", \"dx_pins\")\n\
         use_repo(shared, \"sources\")\n\
         shared.archive(name = \"rules_native\", pins = \"//cuda:pins.json\")\n\
         shared.archive(name = \"tools\", pins = \"//core/quality:lock.json\")\n\
-        other = use_extension(\"@upstream//cuda:extensions.bzl\", \"cuda\")\n\
+        other = use_extension(\"@upstream//cuda/private:extensions.bzl\", \"cuda\")\n\
         use_repo(other, \"foreign\")\n";
 
     fn owners() -> RepoOwners {

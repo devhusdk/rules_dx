@@ -10,7 +10,7 @@ mod worktree_tests;
 use core::time::Duration;
 use dx_adopt::SourceTree;
 use dx_error::code::ErrorCode;
-use dx_exec_adopt::AdoptEnv;
+use dx_exec_adopt::{AdoptEnv, ImportEnv};
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
 use dx_exec_core::failure::Failure;
@@ -37,6 +37,8 @@ pub use dx_exec_core::failure::{
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
 
 const INIT_FILES_PHASE: &str = "files";
+
+const INIT_IMPORT_PHASE: &str = "import";
 
 pub(crate) fn execute_until(
     invocation: &Invocation,
@@ -375,16 +377,35 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
     let changed_tree = SourceTree::changing(&root);
-    let mut generate = invocation.clone();
-    generate.command = Command::Generate;
-    generate.targets = Vec::new();
+    let imported = match dx_exec_check::relay_command(
+        (init, INIT_IMPORT_PHASE),
+        output,
+        out,
+        err,
+        &mut |phase_out, phase_err| {
+            dx_exec_adopt::execute_import(
+                invocation,
+                ImportEnv {
+                    err: phase_err,
+                    out: phase_out,
+                    query_runner,
+                    root: &root,
+                    runner,
+                },
+            )
+        },
+    ) {
+        Ok(code) => code,
+        Err(exit) => return exit,
+    };
+    let generate = invocation.init_generate_request();
     let generated = dx_exec_check::relay_command(
         (init, Command::Generate.name()),
         output,
         out,
         err,
         &mut |phase_out, phase_err| {
-            dx_exec_generate::execute_generate(
+            dx_exec_generate::execute_generate_request(
                 &generate,
                 Env {
                     workspace: &root,
@@ -413,7 +434,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
         dx_adopt::detected(&changed_tree)
     }) {
-        Ok(_) => finish(out, 0),
+        Ok(_) => finish(out, imported),
         Err(error) => common::report_failure(
             output,
             out,
@@ -460,7 +481,9 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             dx_exec_security::execute_verify(invocation, env)
         }
         Command::Security | Command::License => dx_exec_audit::execute_audit(invocation, env),
-        Command::Update => dx_exec_update::execute_update(invocation, env, &dispatch_inner),
+        Command::Add | Command::Remove | Command::Update => {
+            dx_exec_update::execute_update(invocation, env, &dispatch_inner)
+        }
         Command::Docs => dx_exec_docs::execute_docs(invocation, env),
         Command::Lint | Command::Typecheck | Command::Format => {
             dx_exec_quality::execute_quality(invocation, env)
@@ -510,7 +533,9 @@ mod tests {
         (Command::Deploy, &["deploy", "//app:bin"]),
     ];
 
-    const NO_BAZEL_BUILD: [Command; 12] = [
+    const NO_BAZEL_BUILD: [Command; 14] = [
+        Command::Add,
+        Command::Remove,
         Command::Init,
         Command::Security,
         Command::License,
@@ -743,7 +768,7 @@ mod tests {
             let lock = Ecosystem::Maven.lockfiles()[0].as_str();
             harness.write_source(
                 "MODULE.bazel",
-                &format!("bazel_dep(name = \"rules_jvm_external\", version = \"7.1\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", lock_file = \"//third_party/jvm:{lock}\")\n"),
+                &format!("bazel_dep(name = \"rules_jvm_external\", version = \"7.1\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.from_toml(name = \"maven\", libs_versions_toml = \"//third_party/jvm:gradle/libs.versions.toml\")\nmaven.install(name = \"maven\", lock_file = \"//third_party/jvm:{lock}\")\n"),
             );
             harness.write_source(&format!("third_party/jvm/{lock}"), r#"{"artifacts": {}}"#);
             harness.query.outputs.borrow_mut().push(QueryResult {

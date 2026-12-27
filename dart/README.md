@@ -141,9 +141,9 @@ name is already used. Rename your target, or turn that check off with its tag.
 
 `dx docs` runs the pinned `dart doc` on every Dart library with a `lib/`
 source. It works for `flutter_library` targets too. The docs hold each
-symbol's first doc paragraph, not its signature or source location. To
-declare a docs target yourself, use `dart_doc_shard` from
-`@rules_dx//dart:defs.bzl`.
+symbol's first doc paragraph, not its signature or source location. To build
+the docs of one library, run `bazel build //path:name.docs`. The docs use the
+Dart package name. Set `docs_package` on the library to use another one.
 
 ## Toolchain
 

@@ -208,13 +208,23 @@ There is no `elixir_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `elixir_app` with `elixir_doc_shard(name, lib, package)`
-from `@rules_dx//elixir:defs.bzl`. It reads each module's docs
-with `Code.fetch_docs/1` on the pinned Elixir and writes a DocIr shard.
+`dx docs` documents every `elixir_app`. It reads each module's docs
+with `Code.fetch_docs/1` on the pinned Elixir.
 
 - Modules marked `@moduledoc false` and functions marked `@doc false` are
   left out.
 - It does not run on Windows execution platforms.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set this option on the `elixir_app` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  app name.
 
 ## Platforms
 

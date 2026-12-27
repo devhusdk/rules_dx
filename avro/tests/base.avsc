@@ -1,1 +1,6 @@
-{"type": "record", "name": "Base", "namespace": "dx.test", "fields": [{"name": "id", "type": "long"}]}
+{
+  "type": "record",
+  "name": "Base",
+  "namespace": "dx.test",
+  "fields": [{ "name": "id", "type": "long" }]
+}

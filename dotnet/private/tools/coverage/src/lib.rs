@@ -8,7 +8,7 @@ mod tests {
     #[test]
     fn parses_config() {
         let config = parse_config(
-            "workspace\t_main\nupstream\t_main/p/t.sh\ncoverlet\tpaket/tool.sh\ntest_assembly\t_main/p/t.dll\ninstrument\t_main/p/a.dll\ninstrument\t_main/p/b.dll\n",
+            "workspace\t_main\nupstream\t_main/p/t.sh\ncoverlet\tnuget/tool.sh\ntest_assembly\t_main/p/t.dll\ninstrument\t_main/p/a.dll\ninstrument\t_main/p/b.dll\n",
         )
         .unwrap();
         assert_eq!(config.workspace, "_main");

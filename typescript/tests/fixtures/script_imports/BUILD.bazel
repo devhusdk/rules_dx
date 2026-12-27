@@ -1,0 +1,54 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+dx_hello_output_test(
+    name = "main_test",
+    binary = ":main_bin",
+    expected = "HELLO, DX!",
+)
+
+javascript_library(
+    name = "greeting",
+    testonly = True,
+    srcs = ["greeting.mjs"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "main",
+    testonly = True,
+    srcs = ["main.mjs"],
+    visibility = ["//visibility:public"],
+    deps = [":shout"],
+)
+
+javascript_binary(
+    name = "main_bin",
+    testonly = True,
+    data = [":main"],
+    main = "main.mjs",
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "shout",
+    testonly = True,
+    srcs = ["shout.mts"],
+    tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [":greeting"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

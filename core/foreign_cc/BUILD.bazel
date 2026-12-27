@@ -1,0 +1,53 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "ninja.build",
+    "pins.json",
+    "toolchains.BUILD.bazel",
+])
+
+toolchain_type(name = "ninja_toolchain_type")
+
+toolchain_type(name = "make_toolchain_type")
+
+toolchain_type(name = "m4_toolchain_type")
+
+toolchain_type(name = "pkgconfig_toolchain_type")
+
+toolchain_type(name = "shell_toolchain_type")
+
+[toolchain(
+    name = "{}_{}_toolchain".format(tool, os),
+    exec_compatible_with = ["@platforms//os:" + os],
+    toolchain = "//core/foreign_cc/tools:{}_{}".format(tool, os),
+    toolchain_type = ":{}_toolchain_type".format(tool),
+) for tool in [
+    "m4",
+    "make",
+    "pkgconfig",
+    "shell",
+] for os in [
+    "linux",
+    "macos",
+    "windows",
+]]
+
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "library.bzl",
+        "toolchains.BUILD.bazel",
+    ],
+)

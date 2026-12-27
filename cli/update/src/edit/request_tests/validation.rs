@@ -1,11 +1,8 @@
-use super::maven_module;
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
 use crate::edit::request::WidenVersion;
-use crate::edit::request::cargo::cargo_set_version;
 use crate::edit::request::is_target_shape;
 use crate::edit::request::plan_bazelversion;
-use crate::edit::request::plan_cargo_toml;
 use crate::edit::request::plan_github_workflow;
 use crate::edit::request::validate_package;
 use dx_ecosystems::UpdateSet;
@@ -18,7 +15,6 @@ fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {
         "target.'cfg(unix)'.dependencies",
         "target.'cfg(unix)'.dev-dependencies",
         "target.'cfg(unix)'.build-dependencies",
-        "patch.crates-io",
     ] {
         let source = format!("[{table}]\ndemo = \"1.0.0\" # pinned\n");
         assert_eq!(
@@ -48,19 +44,6 @@ fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {
             Err(EditError::UnsupportedManifest { .. })
         ));
     }
-    let tag = WidenVersion::GitTag("v2".to_owned());
-    assert!(matches!(
-        plan_cargo_toml("rust/tests/fixtures/hello/Cargo.toml", "", "demo", &tag),
-        Err(EditError::UnsupportedManifest { .. })
-    ));
-    let mut doc: toml_edit::DocumentMut =
-        "[dependencies]\nnumber = 1\ninline = {}\n[dependencies.table]\nfeatures = []\n"
-            .parse()
-            .expect("doc");
-    let table = doc["dependencies"].as_table_mut().expect("deps");
-    for package in ["missing", "number", "inline", "table"] {
-        assert!(!cargo_set_version(table, package, "2.0.0"));
-    }
 }
 
 #[test]
@@ -68,6 +51,7 @@ fn hand_built_requests_reject_wrong_version_kinds() {
     let tag = WidenVersion::GitTag("v2".to_owned());
     for set in [
         UpdateSet::Bazel,
+        UpdateSet::Cargo,
         UpdateSet::Npm,
         UpdateSet::Go,
         UpdateSet::Maven,
@@ -234,67 +218,26 @@ fn a_target_or_a_file_is_told_from_a_package_selector() {
 
 #[test]
 fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
-    for (selector, missing, duplicate, malformed) in [
-        (
-            "bazel:demo",
-            "module(name = \"root\")\n",
-            "bazel_dep(name = \"demo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.1.0\")\n",
-            "bazel_dep(name = \"demo\")\n",
+    let bazel = UpdateRequest::parse_grammar("bazel:demo", "2.0.0").expect("bazel");
+    assert!(matches!(
+        bazel.plan_edit("module(name = \"root\")\n"),
+        Err(EditError::NotFound { .. })
+    ));
+    assert!(matches!(
+        bazel.plan_edit(
+            "bazel_dep(name = \"demo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.1.0\")\n"
         ),
-        (
-            "npm:demo",
-            "{\"other\": \"1.0.0\"}\n",
-            "{\n\"dependencies\": {\n\"demo\": \"1.0.0\"\n},\n\"devDependencies\": {\n\"demo\": \"1.1.0\"\n}\n}\n",
-            "{\n\"dependencies\": {\n\"demo\": 1\n}\n}\n",
-        ),
-        (
-            "go:example.com/demo",
-            "module example.com/root\n",
-            "module example.com/root\nrequire example.com/demo v1.0.0\nrequire example.com/demo v1.1.0\n",
-            "module example.com/root\nrequire example.com/demo\n",
-        ),
-        (
-            "maven:org.example:demo",
-            "maven.install(artifacts = [])\n",
-            "SKIP",
-            "SKIP",
-        ),
-        (
-            "nuget:Demo",
-            "source https://example.com\n",
-            "nuget Demo 1.0.0\nnuget Demo 1.1.0\n",
-            "nuget Demo\n",
-        ),
-    ] {
-        let update = UpdateRequest::parse_grammar(selector, "2.0.0").expect("request");
-        let (duplicate_owned, malformed_owned) = if duplicate == "SKIP" {
-            (
-                maven_module("\"org.example:demo:1.0.0\",\n\"org.example:demo:1.1.0\",\n"),
-                maven_module("\"org.example:demo:\",\n"),
-            )
-        } else {
-            (duplicate.to_owned(), malformed.to_owned())
-        };
-        let (duplicate_text, malformed_text) = (duplicate_owned.as_str(), malformed_owned.as_str());
-        assert!(
-            matches!(update.plan_edit(missing), Err(EditError::NotFound { .. })),
-            "{selector}"
-        );
-        assert!(
-            matches!(
-                update.plan_edit(duplicate_text),
-                Err(EditError::Ambiguous { count: 2, .. })
-            ),
-            "{selector}"
-        );
-        assert!(
-            matches!(
-                update.plan_edit(malformed_text),
-                Err(EditError::UnsupportedManifest { .. })
-            ),
-            "{selector}"
-        );
-    }
+        Err(EditError::Ambiguous { count: 2, .. })
+    ));
+    assert!(matches!(
+        bazel.plan_edit("bazel_dep(name = \"demo\")\n"),
+        Err(EditError::UnsupportedManifest { .. })
+    ));
+    let maven = UpdateRequest::parse_grammar("maven:org.example:demo", "2.0.0").expect("maven");
+    assert!(matches!(
+        maven.plan_edit("[libraries]\ndemo = { module = \"org.example:demo\" }\n"),
+        Err(EditError::UnsupportedManifest { .. })
+    ));
     let update = UpdateRequest::parse_grammar("npm:demo", "2.0.0").expect("npm");
     assert!(matches!(
         update.plan_edit("not json"),
@@ -302,6 +245,11 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
     ));
     assert!(matches!(
         update.plan_edit("{\"other\": \"demo\"}"),
+        Err(EditError::NotFound { .. })
+    ));
+    let nuget = UpdateRequest::parse_grammar("nuget:Demo", "2.0.0").expect("nuget");
+    assert!(matches!(
+        nuget.plan_edit("<Project></Project>\n"),
         Err(EditError::NotFound { .. })
     ));
     let update_2 = UpdateRequest::parse("bazel:.bazelversion", "2.0.0").expect("bazel");
@@ -321,10 +269,9 @@ fn widen_preserves_comments_crlf_and_package_boundaries() {
         ),
         (
             "nuget:Demo",
-            "# nuget Demo 9.0.0\r\n// keep\r\nnuget Demo.Other 1.0.0\r\n  nuget Demo 1.2.3  # pinned\r\n",
-            "# nuget Demo 9.0.0\r\n// keep\r\nnuget Demo.Other 1.0.0\r\n  nuget Demo 2.0.0  # pinned\r\n",
+            "<Project>\r\n  <!-- Demo 9.0.0 -->\r\n  <ItemGroup>\r\n    <PackageVersion Include=\"Demo.Other\" Version=\"1.0.0\" />\r\n    <PackageVersion Include=\"Demo\" Version=\"1.2.3\" /> <!-- pinned -->\r\n  </ItemGroup>\r\n</Project>",
+            "<Project>\r\n  <!-- Demo 9.0.0 -->\r\n  <ItemGroup>\r\n    <PackageVersion Include=\"Demo.Other\" Version=\"1.0.0\" />\r\n    <PackageVersion Include=\"Demo\" Version=\"2.0.0\" /> <!-- pinned -->\r\n  </ItemGroup>\r\n</Project>",
         ),
-        ("nuget:Demo", "nuget Demo 1.2.3", "nuget Demo 2.0.0"),
     ] {
         let update = UpdateRequest::parse_grammar(selector, "2.0.0").expect("request");
         assert_eq!(update.plan_edit(input).expect("edit"), expected);

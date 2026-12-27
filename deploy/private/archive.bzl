@@ -11,7 +11,7 @@ load(":native_runtime.bzl", "NativeRuntimeInfo")
 load(":validate_archive.bzl", "consumer_identity_error")
 load(":validate_resources.bzl", "resource_path_error")
 
-visibility(["//deploy/private/release", "//deploy/tests/cross", "//deploy/tests/fixtures/consumer_archive"])
+visibility(["//deploy/private/release", "//deploy/private/sbom_demo", "//deploy/tests/cross", "//deploy/tests/fixtures/consumer_archive"])
 
 _ARCHIVER = Label("@dx_prebuilt//dx:archiver")
 _HASHER = Label("@dx_prebuilt//dx:hasher")

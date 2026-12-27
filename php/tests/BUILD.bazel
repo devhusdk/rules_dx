@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal", "label_string", "starlark_test")
 load("//php/private:php.bzl", "autoloader_suffix", "env_flag", "ini_flags", "launcher_descriptor", "lit", "rf", "rf_prefixed")
 load("//php/private/coverage:coverage.bzl", "coverage_descriptor")
@@ -111,19 +111,6 @@ php_version_test(
     size = "small",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "coverage_tests.bzl",
-        "hub_tests.bzl",
-        "toolchain_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -136,5 +123,15 @@ test_suite(
         "//php/tests/fixtures/runfiles:core_coverage_test",
         "//php/tests/fixtures/runfiles:forward_coverage_test",
         "//php/tests/fixtures/runfiles:runfiles_test",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "coverage_tests.bzl",
+        "hub_tests.bzl",
+        "toolchain_tests.bzl",
     ],
 )

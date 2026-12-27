@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -286,14 +287,49 @@ func TestExternalElsewhereNamesTheDirective(t *testing.T) {
 		t.Fatalf("labels = %v, want none outside third_party", got)
 	}
 	want := `third_party/maven_install.json provides it; add "# gazelle:dx_external maven third_party/maven_install.json maven" to BUILD.bazel`
-	if got := ExternalElsewhere(app, "java", "maven", "com.google.common.base.Joiner"); got != want {
+	if got := ExternalElsewhere(app, "maven", "com.google.common.base.Joiner"); got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}
-	if got := ExternalElsewhere(app, "java", "maven", "com.example.Nothing"); got != "" {
+	if got := ExternalElsewhere(app, "maven", "com.example.Nothing"); got != "" {
 		t.Errorf("hint for an unknown import = %q, want none", got)
 	}
-	if got := ExternalElsewhere(lock, "java", "maven", "com.google.common.base.Joiner"); got != "" {
+	if got := ExternalElsewhere(lock, "maven", "com.google.common.base.Joiner"); got != "" {
 		t.Errorf("hint where the lock is in effect = %q, want none", got)
+	}
+}
+
+func TestCatalogSettlesSharedPackages(t *testing.T) {
+	for _, tc := range []struct{ name, catalog, want, unread string }{
+		{"table module", "[libraries]\none = { module = \"com.split:one\", version = \"1\" }\n", "@maven//:com_split_one", ""},
+		{"group and name", "[libraries]\none = { group = \"com.split\", name = \"two-x\" }\n", "@maven//:com_split_two_x", ""},
+		{"short form", "[libraries]\none = \"com.split:one:1\"\n", "@maven//:com_split_one", ""},
+		{"neither", "[libraries]\nguava = \"com.google.guava:guava:1\"\n", "@maven//:com_split_one,@maven//:com_split_two_x", ""},
+		{"both", "[libraries]\none = \"com.split:one:1\"\ntwo = \"com.split:two-x:1\"\n", "@maven//:com_split_one,@maven//:com_split_two_x", ""},
+		{"broken", "[libraries\n", "", "third_party/gradle/libs.versions.toml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dotFile(t, root, "third_party/maven_install.json", testMavenLock)
+			dotFile(t, root, "third_party/gradle/libs.versions.toml", tc.catalog)
+			manifest, err := loadExternal(externalParsers["maven"], filepath.Join(root, "third_party", "maven_install.json"), "third_party/maven_install.json")
+			if tc.unread != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.unread) {
+					t.Fatalf("err = %v, want one about %s", err, tc.unread)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			labels, _ := manifest.Lookup("maven", "com.split.shared.X")
+			var got []string
+			for _, l := range labels {
+				got = append(got, l.String())
+			}
+			if strings.Join(got, ",") != tc.want {
+				t.Errorf("got %v, want %s", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -727,16 +763,16 @@ func TestTaggedLockResolution(t *testing.T) {
 			imp:    "org.joda.time.DateTime", want: "@spark//:joda_time_joda_time,@flink//:joda_time_joda_time",
 		},
 		{
-			name:   "default hub wins over a nearer lock",
+			name:   "nearer lock wins over the default hub",
 			module: testMavenModule + `maven.install(lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//app:two.json")` + "\nuse_repo(maven, \"maven\", \"spark\")\n",
 			files:  map[string]string{"deps/one.json": guava, "app/two.json": guava},
-			imp:    "com.google.common.collect.Lists", want: "@maven//:com_google_guava_guava",
+			imp:    "com.google.common.collect.Lists", want: "@spark//:com_google_guava_guava",
 		},
 		{
 			name:   "nearest lock does not have the import",
 			module: testMavenModule + `maven.install(lock_file = "//app:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//third_party:spark.json")` + "\nuse_repo(maven, \"maven\", \"spark\")\n",
 			files:  map[string]string{"app/one.json": guava, "third_party/spark.json": joda},
-			imp:    "org.joda.time.DateTime", want: "@spark//:joda_time_joda_time",
+			imp:    "org.joda.time.DateTime", want: "",
 		},
 		{
 			name:   "tag through a second name of the extension",
@@ -1007,7 +1043,7 @@ func TestDefaultHubWithoutAReadableLock(t *testing.T) {
 	}
 }
 
-func TestNearestUVLockDoesNotHideOtherHubs(t *testing.T) {
+func TestNearestUVLockHidesOtherLocks(t *testing.T) {
 	cfg := taggedConfig(t, map[string]string{
 		"MODULE.bazel": `uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
 uv.project(hub_name = "py", lock = "//app:uv.lock")
@@ -1023,13 +1059,18 @@ use_repo(uv, "py", "tools")
 	if errs := ConfigureExternal(app, "app", nil); errs != nil {
 		t.Fatal(errs)
 	}
-	for imp, want := range map[string]string{"attrs": "@py//attrs", "black": "@tools//black", "idna": ""} {
+	for imp, want := range map[string]string{"attrs": "@py//attrs", "black": "", "idna": ""} {
 		if got, _ := ExternalLabels(app, "python", imp); labelStrings(got) != want {
 			t.Errorf("%s = %q, want %q", imp, labelStrings(got), want)
 		}
 	}
-	if got := ExternalElsewhere(app, "python", "python", "idna"); got != "" {
-		t.Errorf("hint = %q, want none for a lock of the same hub", got)
+	for imp, want := range map[string]string{
+		"black": "tools/uv.lock provides it, but this package uses app/uv.lock; add the dependency there",
+		"idna":  "",
+	} {
+		if got := ExternalElsewhere(app, "python", imp); got != want {
+			t.Errorf("hint for %s = %q, want %q", imp, got, want)
+		}
 	}
 }
 
@@ -1045,7 +1086,7 @@ func TestUnresolvedHintKeepsTheLocksInUse(t *testing.T) {
 	app := cfg.Clone()
 	l.Configure(app, "app", nil)
 	l.Resolve(app, resolverIndex(l), nil, rule.NewRule(dotKind, "app"), WrapImportSet([]string{"org.joda.time.DateTime"}), label.New("", "app", "app"))
-	const want = `third_party/maven_install.json provides it; add "# gazelle:resolve dot org.joda.time.DateTime @maven//:joda_time_joda_time" to BUILD.bazel`
+	const want = `third_party/maven_install.json provides it, but this package uses app/maven_install.json; add the dependency there`
 	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, want) || strings.Contains(l.errors[0].Message, "# gazelle:dx_external") {
 		t.Errorf("errors = %v, want one with %q", l.errors, want)
 	}

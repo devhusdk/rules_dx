@@ -2,6 +2,9 @@
 
 load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
+load("//php:defs.bzl", "php_library")
+load("//ruby:defs.bzl", "ruby_library")
+load("//sql:defs.bzl", "sql_library")
 load(":check_target_tests.bzl", "check_target_tests")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
@@ -63,7 +66,6 @@ css_library(
     name = "css_tailwind",
     testonly = True,
     srcs = ["tailwind.css"],
-    tags = ["manual"],
 )
 
 graphql_library(
@@ -249,6 +251,18 @@ text_library(
     tags = ["manual"],
 )
 
+json_library(
+    name = "json_suppressed",
+    srcs = ["suppressed.jsonc"],
+    tags = ["manual"],
+)
+
+markdown_library(
+    name = "markdown_marker",
+    srcs = ["marker.md"],
+    tags = ["manual"],
+)
+
 yaml_library(
     name = "workflows",
     srcs = [
@@ -256,6 +270,34 @@ yaml_library(
         "//.github:actions/setup-check/action.yml",
         "//.github:workflows/dx-update.yml",
     ],
+)
+
+php_library(
+    name = "php_misspelled",
+    testonly = True,
+    srcs = ["misspelled.php"],
+    tags = ["manual"],
+)
+
+ruby_library(
+    name = "ruby_misspelled",
+    testonly = True,
+    srcs = ["misspelled.rb"],
+    tags = ["manual"],
+)
+
+ruby_library(
+    name = "ruby_suppressed",
+    testonly = True,
+    srcs = ["suppressed.rb"],
+    tags = ["manual"],
+)
+
+sql_library(
+    name = "sql_misspelled",
+    testonly = True,
+    srcs = ["misspelled.sql"],
+    tags = ["manual"],
 )
 
 check_target_tests(name = "check_targets")
@@ -269,6 +311,24 @@ filegroup(
     name = "broken_files",
     testonly = True,
     srcs = [
+        "lint_dirty.css",
+        "lint_dirty.graphql",
+        "lint_dirty.less",
+        "lint_dirty.scss",
+        "marker.md",
+        "misspelled.feature",
+        "misspelled.jinja",
+        "misspelled.jsonnet",
+        "misspelled.nix",
+        "misspelled.php",
+        "misspelled.pkl",
+        "misspelled.rb",
+        "misspelled.sql",
+        "misspelled.tex",
+        "misspelled.typ",
+        "misspelled.yaml",
+        "suppressed.jsonc",
+        "suppressed.rb",
         "unformatted.bzl",
         "unformatted.css",
         "unformatted.cue",

@@ -543,7 +543,7 @@ typescript_library(
 		depsCase{
 			name: "unresolved beside the config that sync writes", lang: "javascript", build: eslint, deps: one("deps"), want: one("deps"), dropped: one("deps"),
 			files:   configured("import \"../../eslint.config.mjs\";\nimport \"./core.js\";\nimport \"./gone.js\";\n"),
-			refused: []string{`javascript: //pkg/demo:ui: unresolved import "pkg/demo/gone"; add a local one-source library or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index); or add "# gazelle:dx_ignore_import javascript pkg/demo/gone" to pkg/demo/BUILD.bazel`},
+			refused: []string{`javascript: //pkg/demo:ui: unresolved import "pkg/demo/gone"; add a local one-source library or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index, and also search TypeScript targets); or add "# gazelle:dx_ignore_import javascript pkg/demo/gone" to pkg/demo/BUILD.bazel`},
 		},
 	)
 	for _, tc := range cases {

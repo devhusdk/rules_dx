@@ -1,7 +1,7 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc/tests/fixtures/custom_gcc:toolchain.bzl", "custom_gcc_x86_64_toolchain")
 load("//cc/tests/fixtures/external_toolchain:fake_cc_toolchain.bzl", "fake_cc_toolchain")
 load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift/tests/fixtures/windows_linker_inputs:toolchain.bzl", "windows_swift_toolchain")
 load(":defs.bzl", "target_toolchain")
 
@@ -79,12 +79,10 @@ target_toolchain(
     toolchain_type = "@rules_rust//rust/rustfmt:toolchain_type",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
     ],
-    tags = ["corpus"],
 )

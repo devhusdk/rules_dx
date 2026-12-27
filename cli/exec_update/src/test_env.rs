@@ -183,7 +183,7 @@ pub(crate) const HUBS: &[Hub] = &[
     },
     Hub {
         ecosystem: Ecosystem::Nuget,
-        locks: &[("nuget.lock.json", "{}"), ("paket.lock", "")],
+        locks: &[("nuget.lock.json", "{}")],
         module: [
             r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")"#,
             r#"nuget.lock(name = "deps", lock = "//app:nuget.lock.json")"#,
@@ -359,7 +359,10 @@ pub(crate) fn generator_of(command: &[String]) -> Vec<String> {
 }
 
 pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
-    if invocation.command == Command::Update {
+    if matches!(
+        invocation.command,
+        Command::Add | Command::Remove | Command::Update
+    ) {
         crate::execute_update(invocation, env, &dispatch)
     } else {
         1

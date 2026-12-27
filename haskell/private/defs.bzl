@@ -10,9 +10,10 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_coverage_tools", "dx_haskell_test_coverage")
 load("//haskell/private/quality:checks.bzl", "HASKELL_CHECKS", "HASKELL_SOURCE_SPECS")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
+load("//tools/docs/haskell:aspect.bzl", "HASKELL_DOCS_ATTRS", "haskell_library_docs")
 load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
-visibility(["//haskell", "//haskell/private/coverage", "//haskell/private/tools/weeder", "//haskell/tests", "//haskell/tests/conformance", "//haskell/tests/conformance/lock", "//haskell/tests/fixtures/bench", "//haskell/tests/fixtures/coverage", "//haskell/tests/fixtures/hackage_exe", "//haskell/tests/fixtures/runtime", "//haskell/tests/fixtures/stack", "//tools/docs/haskell/fixture"])
+visibility(["//haskell", "//haskell/private/coverage", "//haskell/private/tools/weeder", "//haskell/tests", "//haskell/tests/conformance", "//haskell/tests/conformance/lock", "//haskell/tests/fixtures/bench", "//haskell/tests/fixtures/coverage", "//haskell/tests/fixtures/hackage_exe", "//haskell/tests/fixtures/runtime", "//tools/docs/haskell/fixture"])
 
 HASKELL_COMPATIBLE_WITH = _HASKELL_COMPATIBLE_WITH
 
@@ -29,7 +30,7 @@ _haskell_library_forward = dx_library_forward_rule(
         required_providers = [(HaskellInfo, "HaskellInfo"), (_HaskellLibraryInfo, "HaskellLibraryInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[HaskellInfo, _HaskellLibraryInfo]],
         quiet_providers = [_HaskellCoverageInfo],
-        extra_attrs = GHC_MINGW_ATTRS,
+        extra_attrs = GHC_MINGW_ATTRS | HASKELL_DOCS_ATTRS,
         runtime = "besteffort",
         upstream_cfg = ghc_mingw_transition,
     ),
@@ -71,7 +72,7 @@ def with_gmp(deps):
 def haskell_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_haskell haskell_library macro."""
     kwargs = haskell_kwargs(kwargs)
-    dx_wrap(name, _haskell_library, _haskell_library_forward, srcs or [], visibility = visibility, checks = HASKELL_CHECKS, upstream_kwargs = haskell_upstream_kwargs(kwargs, library = True), extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
+    dx_wrap(name, _haskell_library, _haskell_library_forward, srcs or [], visibility = visibility, checks = HASKELL_CHECKS, outputs = {"docs": haskell_library_docs}, upstream_kwargs = haskell_upstream_kwargs(kwargs, library = True), extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
 
 def _wrap_executable(wrap, upstream_rule, forward_rule, name, srcs, visibility, kwargs):
     kwargs = haskell_kwargs(kwargs)

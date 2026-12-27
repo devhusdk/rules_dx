@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "json_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:exclude tests/tags
@@ -7,24 +6,11 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "defs.bzl",
-    "extensions.bzl",
     "proto.bzl",
     "README.md",
     "lang.json",
     "pins.json",
 ])
-
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-        "proto.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 module_srcs(
     name = "module_srcs",
@@ -39,4 +25,21 @@ module_srcs(
 json_library(
     name = "json_files",
     srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "proto.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

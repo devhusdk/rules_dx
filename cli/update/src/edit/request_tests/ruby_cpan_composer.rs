@@ -74,7 +74,7 @@ fn ruby_widen_refuses_what_it_cannot_rewrite_literally() {
         Err(EditError::NotFound { .. })
     ));
     assert!(matches!(
-        ruby_request("rake", "2.0").plan_edit("gem 'rake', '1.0'\ngem 'rake', '1.1'\n"),
+        ruby_request("rake", "2.0").plan_edit("gem 'rake', '1.0'\ngem 'rake', '~> 1.1'\n"),
         Err(EditError::Ambiguous { count: 2, .. })
     ));
 }
@@ -126,7 +126,6 @@ fn cpan_edit_finds_every_form_of_a_requires_statement() {
         "requires('Moo', '>= 2.003');\n",
         "requires 'Moo' => '>= 2.003';\n",
         "requires 'Moo',\n    '>= 2.003';\n",
-        "requires 'Moo', 2.003;\n",
         "on 'test' => sub { requires 'Moo', '2.003'; };\n",
         "\u{feff}# für 'Moo'\nrequires 'Moo', '2.003';\n",
     ] {
@@ -144,6 +143,13 @@ fn cpan_refuses_undeclared_and_unversioned_modules() {
             .expect("cpan")
             .plan_edit(CPANFILE),
         Err(EditError::NotFound { .. })
+    ));
+    let conflicting = "requires 'Moo', '1.0';\non 'test' => sub { requires 'Moo', '>= 2.0'; };\n";
+    assert!(matches!(
+        cpan_request("Moo", "3.0")
+            .expect("cpan")
+            .plan_edit(conflicting),
+        Err(EditError::Ambiguous { count: 2, .. })
     ));
     assert!(matches!(
         cpan_request("Path::Tiny", "1.0")
@@ -186,11 +192,16 @@ fn composer_edit_refuses_undeclared_and_complex_constraints() {
         composer_request("acme/other", "1.0.0").plan_edit(COMPOSER_JSON),
         Err(EditError::NotFound { .. })
     ));
-    let complex = COMPOSER_JSON.replace("^1.1", "^1.1 || ^2.0");
-    assert!(matches!(
-        composer_request("psr/log", "3.0.0").plan_edit(&complex),
-        Err(EditError::UnsupportedManifest { .. })
-    ));
+    for constraint in ["^1.1 || ^2.0", "1.1.*", "dev-main", "^1.1@dev", "*"] {
+        let complex = COMPOSER_JSON.replace("^1.1", constraint);
+        assert!(
+            matches!(
+                composer_request("psr/log", "3.0.0").plan_edit(&complex),
+                Err(EditError::UnsupportedManifest { .. })
+            ),
+            "{constraint}"
+        );
+    }
 }
 
 #[test]

@@ -177,7 +177,8 @@ check_results_tests(
         "lint": ["oci_image"],
         "typecheck": ["oci_image"],
     },
-    owner = "image_quality",
+    owner = "image",
+    target = "image_quality",
 )
 
 module_srcs(name = "module_srcs")

@@ -590,9 +590,7 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     if let Some(note) = args::bare_scope_note(invocation, &workspace, &cwd) {
         eprintln!("{note}");
     }
-    if invocation.here {
-        *invocation = apply_here(invocation, &workspace, &cwd)?;
-    }
+    *invocation = apply_here(invocation, &workspace, &cwd)?;
     Ok(workspace)
 }
 

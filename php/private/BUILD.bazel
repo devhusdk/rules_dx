@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//php:defs.bzl", "php_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -28,4 +29,21 @@ module_srcs(
 php_library(
     name = "tool",
     srcs = ["tool.php"],
+)
+
+php_library(
+    name = "bench_test_php",
+    testonly = True,
+    srcs = ["BenchTest.php"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "pcov.BUILD.bazel",
+        "php.bzl",
+        "providers.bzl",
+    ],
 )

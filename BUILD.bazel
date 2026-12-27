@@ -1,11 +1,9 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//core:defs.bzl", "toml_library", "yaml_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:dx_fixture_testonly true
-# gazelle:dx_rust_corpus true
 # gazelle:dx_module_srcs true
 # gazelle:exclude core/quality/tests/fixtures
 # gazelle:exclude core/quality/testdata
@@ -74,133 +72,6 @@ filegroup(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    links = [
-        "//docs:README.md",
-        "//docs:adopting-existing-bazel.md",
-        "//docs:adopting-without-bazel.md",
-        "//docs:bazel-for-dx-users.md",
-        "//docs:cli/commands/README.md",
-        "//docs:cli/commands/audit.md",
-        "//docs:cli/commands/init.md",
-        "//docs:cli/commands/upgrade.md",
-        "//docs:design/layout.md",
-        "//docs:github-ci.md",
-        "//docs:proxy-and-ca.md",
-        "//docs:remote-cache.md",
-        "//docs:tutorial.md",
-        "//examples:README.md",
-        "LICENSE",
-    ],
-    markdown_srcs = [
-        "AGENTS.md",
-        "CODE_OF_CONDUCT.md",
-        "CONTRIBUTING.md",
-        "README.md",
-        "SECURITY.md",
-        "CLAUDE.md",
-        "RELEASING.md",
-    ],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "MODULE.bazel",
-        "//cli/cli/tests/fake_generate:BUILD.bazel",
-        "//core/quality/tests/testdata/scalafix_aux:BUILD.bazel",
-        "//core/quality/tests/testdata/scalafix_aux:results.bzl",
-        "//core/quality/tests/testdata/spotbugs_owned/a:BUILD.bazel",
-        "//core/quality/tests/testdata/spotbugs_owned/b:BUILD.bazel",
-        "//core/quality/tests/testdata/spotbugs_owned:BUILD.bazel",
-        "//core/quality/tests/testdata/spotbugs_owned:results.bzl",
-        "//core/quality/tests/testdata:BUILD.bazel",
-        "//cuda/private/gpu:BUILD.bazel",
-        "//cuda/tests/fixtures/cublas:BUILD.bazel",
-        "//cuda/tests/fixtures/executable:BUILD.bazel",
-        "//cuda/tests/fixtures/rdc:BUILD.bazel",
-        "//cuda/tests/fixtures/saxpy:BUILD.bazel",
-        "//deploy/private/pins:BUILD.bazel",
-        "//deploy/private/pins:apicompat.BUILD.bazel",
-        "//deploy/private/pins:conan.BUILD.bazel",
-        "//deploy/private/pins:gh.BUILD.bazel",
-        "//deploy/private/pins:semver_checks.BUILD.bazel",
-        "//deploy/private/symbols/fixture:BUILD.bazel",
-        "//deploy/private/symbols/fixture:gate_tests.bzl",
-        "//gazelle/avro:BUILD.bazel",
-        "//gazelle/avro:testdata/bindings/MODULE.bazel",
-        "//gazelle/capnproto:BUILD.bazel",
-        "//gazelle/capnproto:testdata/bindings/MODULE.bazel",
-        "//gazelle/cc:testdata/proto_import/MODULE.bazel",
-        "//gazelle/common/treesitter:BUILD.bazel",
-        "//gazelle/csharp:testdata/proto_import/MODULE.bazel",
-        "//gazelle/dart:BUILD.bazel",
-        "//gazelle/dotnetplatform:BUILD.bazel",
-        "//gazelle/flatbuffers:BUILD.bazel",
-        "//gazelle/flatbuffers:testdata/bindings/MODULE.bazel",
-        "//gazelle/go:testdata/proto_import/MODULE.bazel",
-        "//gazelle/haskell:BUILD.bazel",
-        "//gazelle/java/tests:BUILD.bazel",
-        "//gazelle/java:testdata/proto_import/MODULE.bazel",
-        "//gazelle/javascript:testdata/npm_workspace_hub/MODULE.bazel",
-        "//gazelle/ownership:BUILD.bazel",
-        "//gazelle/protobuf:BUILD.bazel",
-        "//gazelle/protobuf:testdata/bindings/MODULE.bazel",
-        "//gazelle/protobuf:testdata/grpc/MODULE.bazel",
-        "//gazelle/protobuf:testdata/grpc_cc/MODULE.bazel",
-        "//gazelle/protobuf:testdata/grpc_java/MODULE.bazel",
-        "//gazelle/protobuf:testdata/grpc_py/MODULE.bazel",
-        "//gazelle/protobuf:testdata/grpc_rust/MODULE.bazel",
-        "//gazelle/protobuf:testdata/grpc_rust_dx/MODULE.bazel",
-        "//gazelle/protobuf:testdata/grpc_rust_renamed/MODULE.bazel",
-        "//gazelle/protobuf:testdata/roundtrip/MODULE.bazel",
-        "//gazelle/python:testdata/proto_import/MODULE.bazel",
-        "//gazelle/rust:testdata/consumer_root/MODULE.bazel",
-        "//gazelle/rust:testdata/crate_hub_not_imported/MODULE.bazel",
-        "//gazelle/rust:testdata/crate_hubs/MODULE.bazel",
-        "//gazelle/rust:testdata/crate_hubs_ambiguous/MODULE.bazel",
-        "//gazelle/rust:testdata/crate_other_workspace/MODULE.bazel",
-        "//gazelle/rust:testdata/crate_versions_ambiguous/MODULE.bazel",
-        "//gazelle/rust:testdata/proto_ambiguous/MODULE.bazel",
-        "//gazelle/rust:testdata/proto_import/MODULE.bazel",
-        "//gazelle/scala/tests:BUILD.bazel",
-        "//gazelle/thrift:BUILD.bazel",
-        "//gazelle/thrift:testdata/bindings/MODULE.bazel",
-        "//gazelle/typescript:testdata/proto_import/MODULE.bazel",
-        "//go/private/tools/analysis/dx_go:BUILD.bazel",
-        "//go/private/tools/analysis/errcheck:BUILD.bazel",
-        "//go/private/tools/analysis/gotype:BUILD.bazel",
-        "//go/private/tools/analysis/govet:BUILD.bazel",
-        "//go/private/tools/analysis/staticcheck:BUILD.bazel",
-        "//go/private/tools/analysis/unit:BUILD.bazel",
-        "//go/private/tools/gofumpt:BUILD.bazel",
-        "//go/private/tools/modfmt:BUILD.bazel",
-        "//java/private/jmh:BUILD.bazel",
-        "//toolchains/d:BUILD.bazel",
-        "//toolchains/dotnet:BUILD.bazel",
-        "//toolchains/elixir:BUILD.bazel",
-        "//toolchains/erlang:BUILD.bazel",
-        "//toolchains/fortran:BUILD.bazel",
-        "//toolchains/go:BUILD.bazel",
-        "//toolchains/haskell:BUILD.bazel",
-        "//toolchains/javascript:BUILD.bazel",
-        "//toolchains/lua:BUILD.bazel",
-        "//toolchains/msix:BUILD.bazel",
-        "//toolchains/ocaml:BUILD.bazel",
-        "//toolchains/perl:BUILD.bazel",
-        "//toolchains/php:BUILD.bazel",
-        "//toolchains/powershell:BUILD.bazel",
-        "//toolchains/python:BUILD.bazel",
-        "//toolchains/ruby:BUILD.bazel",
-        "//toolchains/rust:BUILD.bazel",
-        "//toolchains/swift:BUILD.bazel",
-        "//toolchains/zig:BUILD.bazel",
-        "//tools/docs/fortran/fixture:BUILD.bazel",
-        "//gazelle/common/fixture:BUILD.bazel",
-        "//gazelle/common/linktest:BUILD.bazel",
-        "//gazelle/common/treetest:BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)
-
 toml_library(
     name = "toml_files",
     srcs = [
@@ -217,4 +88,32 @@ toml_library(
 yaml_library(
     name = "yaml_files",
     srcs = ["pnpm-workspace.yaml"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    testonly = True,
+    srcs = [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "CODE_OF_CONDUCT.md",
+        "CONTRIBUTING.md",
+        "README.md",
+        "RELEASING.md",
+        "SECURITY.md",
+    ],
+    links = [
+        "//docs:markdown_linked_files",
+        "//examples:markdown_linked_files",
+        "LICENSE",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "REPO.bazel",
+    ],
 )

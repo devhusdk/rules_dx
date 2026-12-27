@@ -5,26 +5,13 @@ mod tests {
     use dx_testing::contains_bytes;
     use std::env;
     use std::fs::File;
-    use std::path::PathBuf;
 
     fn var(name: &str) -> String {
         env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
     }
 
-    fn signed_apk() -> PathBuf {
-        dx_testing::env_rootpaths("DX_APK")
-            .into_iter()
-            .find(|path| {
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("apk"))
-                    && !path.ends_with("_unsigned.apk")
-            })
-            .unwrap_or_else(|| panic!("no signed apk in: {}", var("DX_APK")))
-            .resolve()
-    }
-
     fn names() -> Vec<String> {
-        let path = signed_apk();
+        let path = dx_testing::env_file("DX_APK");
         let file =
             File::open(&path).unwrap_or_else(|error| panic!("open {}: {error}", path.display()));
         zip_names(file).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
@@ -57,7 +44,7 @@ mod tests {
 
     #[test]
     fn manifest_names_the_package_and_the_activity() {
-        let path = signed_apk();
+        let path = dx_testing::env_file("DX_APK");
         let mut manifest = read_zip_member(&path, "AndroidManifest.xml", 0x0010_0000u64)
             .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
             .expect("AndroidManifest.xml");

@@ -1,10 +1,12 @@
+# gazelle:exclude two_unused.pkl
+# gazelle:exclude unused.pkl
+
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//quality_tools_jvm:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "pkl_library")
+load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library", "toml_library")
 load("@rules_java//java:defs.bzl", "java_binary")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "SHORT_RUN_JVM_FLAGS")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
@@ -623,24 +625,6 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "check_log.bzl",
-        "compiler_cases.bzl",
-        "jmh_tests.bzl",
-        "jvm_checks_tests.bzl",
-        "jvm_compile_tests.bzl",
-        "unused_deps_map_test.bzl",
-        "jvm_aspects.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 module_srcs(name = "module_srcs")
 
 _ON = {"warnings_as_errors": True}
@@ -1121,10 +1105,42 @@ java_library(
 
 pkl_library(
     name = "pkl",
+    srcs = ["clean.pkl"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
     srcs = [
-        "clean.pkl",
         "two_unused.pkl",
         "unused.pkl",
     ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "check_log.bzl",
+        "compiler_cases.bzl",
+        "jmh_tests.bzl",
+        "jvm_aspects.bzl",
+        "jvm_checks_tests.bzl",
+        "jvm_compile_tests.bzl",
+        "unused_deps_map_test.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
     visibility = ["//visibility:public"],
 )

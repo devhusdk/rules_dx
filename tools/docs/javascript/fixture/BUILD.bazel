@@ -1,20 +1,11 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
-load("//tools/docs/javascript:defs.bzl", "javascript_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
     default_testonly = True,
     default_visibility = VIS_TOOLS,
-)
-
-javascript_doc_shard(
-    name = "greeting_docs",
-    srcs = glob(["src/*.js"]),
-    entry_points = ["src/index.js"],
-    package = "greeting",
-    tsconfig = "tsconfig.json",
 )
 
 js_library(
@@ -23,13 +14,12 @@ js_library(
 )
 
 javascript_library(
-    name = "greeting_library",
+    name = "greeting",
     srcs = glob(["src/*.js"]),
     deps = [":tsconfig"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

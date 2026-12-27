@@ -33,7 +33,7 @@ def qt_checks_tests(name):
     mixed = _on_qt_platform(name + "_mixed")
     for target, owner, families in [
         (library, _on_qt_platform(library), _SHARDS),
-        (name + "_mixed", mixed, _SHARDS),
+        (name + "_mixed", mixed, _SHARDS | {"typecheck": ["cc"]}),
         (name + "_qml", _on_qt_platform(name + "_qml"), {"lint": ["cc", "text"]}),
     ]:
         tests += check_results_tests(name = target, families = families, owner = owner, target = target)

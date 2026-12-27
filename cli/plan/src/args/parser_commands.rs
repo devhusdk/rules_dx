@@ -22,13 +22,15 @@ fn assert_unsupported(words: &[&str], option: &str) {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 13] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 14] = [
     (
         "--offline",
         &["--offline"],
         &[
             "security",
             "license",
+            "add",
+            "remove",
             "update",
             "build",
             "test",
@@ -42,6 +44,7 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 13] = [
             "format",
         ],
     ),
+    ("--group", &["--group=dev"], &["add"]),
     ("--all-platforms", &["--all-platforms"], &["build"]),
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
@@ -96,6 +99,7 @@ fn required_words(name: &str) -> &'static [&'static str] {
         "upgrade" => &["--to=2.0.0"],
         "run" | "deploy" => &["//:demo"],
         "watch" => &["run", "//:demo"],
+        "add" | "remove" => &["crates:anyhow"],
         "completion" => &["bash"],
         _ => &[],
     }
@@ -247,6 +251,8 @@ fn an_output_mode_is_gated_exactly_where_the_registry_declares_it() {
                 | Command::Clean
                 | Command::Lock
                 | Command::Update
+                | Command::Add
+                | Command::Remove
                 | Command::Sync
                 | Command::Init
                 | Command::Upgrade
@@ -946,10 +952,18 @@ fn update_prune_needs_apply() {
 }
 
 #[test]
-fn update_apply_accepts_a_package_without_a_version() {
-    let got = parse(&strings(&["update", "--apply", "npm:left-pad"])).expect("add");
-    assert!(got.apply && !got.edits_version());
-    assert_eq!(got.targets, ["npm:left-pad"]);
+fn add_takes_a_package_a_version_and_a_group() {
+    let got = parse(&strings(&[
+        "add",
+        "--apply",
+        "--group=dev",
+        "npm:left-pad",
+        "1.3.0",
+    ]))
+    .expect("add");
+    assert!(got.apply);
+    assert_eq!(got.group.as_deref(), Some("dev"));
+    assert_eq!(got.targets, ["npm:left-pad", "1.3.0"]);
 }
 
 #[test]
@@ -1213,6 +1227,8 @@ fn a_missing_or_extra_word_is_named() {
             "<build|test|run|lint|typecheck|format|check>",
         ),
         (&["completion"], "<shell>"),
+        (&["add"], "<set:package>"),
+        (&["remove"], "<set:package>"),
         (&["config", "diff"], "<tool>"),
         (&["config", "override"], "<tool>"),
         (&["worktree", "add"], "<branch>"),
@@ -1236,6 +1252,9 @@ fn a_missing_or_extra_word_is_named() {
         &["config", "diff", "hlint", "extra"],
         &["upgrade", "--to=2.0.0", "extra"],
         &["lock", "extra"],
+        &["add", "crates:anyhow", "extra"],
+        &["add", "crates:anyhow", "1.0.0", "extra"],
+        &["remove", "crates:anyhow", "extra"],
     ] {
         assert_unsupported(words, "extra");
     }

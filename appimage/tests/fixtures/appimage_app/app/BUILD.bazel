@@ -1,7 +1,6 @@
-# gazelle:resolve cc greet.h //appimage/tests/fixtures/appimage_app/greet:greet
 load("@rules_dx//appimage:defs.bzl", "appimage_package")
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 _PUBLIC = ["//visibility:public"]
 
@@ -45,8 +44,7 @@ cc_test(
     deps = ["@rules_cc//cc/runfiles"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

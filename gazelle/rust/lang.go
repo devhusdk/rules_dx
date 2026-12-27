@@ -55,12 +55,11 @@ func isLibraryKind(kind string) bool {
 	return false
 }
 
-var registeredKinds = map[string]rule.KindInfo{moduleSrcsKind: {}}
-
-func init() {
-	maps.Copy(rustKinds, corpusKinds())
-	maps.Copy(registeredKinds, rustKinds)
-}
+var registeredKinds = func() map[string]rule.KindInfo {
+	kinds := maps.Clone(rustKinds)
+	kinds[moduleSrcsKind] = rule.KindInfo{}
+	return kinds
+}()
 
 func kindInfo() rule.KindInfo {
 	return rule.KindInfo{
@@ -71,12 +70,13 @@ func kindInfo() rule.KindInfo {
 		},
 		SubstituteAttrs: map[string]bool{"crate": true},
 		MergeableAttrs: map[string]bool{
-			"aliases":      true,
-			"coverage_lib": true,
-			"crate":        true,
-			"crate_name":   true,
-			"crate_root":   true,
-			"srcs":         true,
+			"aliases":         true,
+			cargoBinariesAttr: true,
+			"coverage_lib":    true,
+			"crate":           true,
+			"crate_name":      true,
+			"crate_root":      true,
+			"srcs":            true,
 		},
 		ResolveAttrs: map[string]bool{"aliases": true, "deps": true},
 	}
@@ -96,7 +96,6 @@ type rustLang struct {
 
 type rustConfig struct {
 	common.IgnoreConfig
-	corpus     bool
 	moduleSrcs bool
 	cratesHub  string
 	mapped     map[label.Label][]string
@@ -158,19 +157,17 @@ func (l *rustLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
 }
 
 func (*rustLang) KnownDirectives() []string {
-	return []string{"dx_ignore_import", corpusDirective, moduleSrcsDirective, cratesHubDirective}
+	return []string{"dx_ignore_import", moduleSrcsDirective, cratesHubDirective}
 }
 
 func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	common.ConfigureExcludes(c, rel, file)
 	common.ConfigureBuildGraph(c, rel, file)
-	corpus := false
 	moduleSrcs := false
 	cratesHub := ""
 	mapped := make(map[label.Label][]string)
 	if raw, ok := c.Exts[languageName]; ok {
 		parent := common.MustAs[*rustConfig](raw)
-		corpus = parent.corpus
 		moduleSrcs = parent.moduleSrcs
 		cratesHub = parent.cratesHub
 		maps.Copy(mapped, parent.mapped)
@@ -198,17 +195,13 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 				cratesHub = directive.Value
 				continue
 			}
-			if directive.Key == corpusDirective || directive.Key == moduleSrcsDirective {
+			if directive.Key == moduleSrcsDirective {
 				enabled, err := common.ParseBoolDirective(directive.Value)
 				if err != nil {
 					l.fail(common.InPackage(rel), "rust: malformed # gazelle:%s: %v", directive.Key, err)
 					continue
 				}
-				if directive.Key == corpusDirective {
-					corpus = enabled
-				} else {
-					moduleSrcs = enabled
-				}
+				moduleSrcs = enabled
 			}
 		}
 	}
@@ -218,7 +211,7 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	}
 	l.ignores = append(l.ignores, declared...)
 	inherited := common.MergeIgnores(common.InheritedIgnores(c, languageName), declared)
-	c.Exts[languageName] = &rustConfig{Ignores: inherited, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub, mapped: mapped}
+	c.Exts[languageName] = &rustConfig{Ignores: inherited, moduleSrcs: moduleSrcs, cratesHub: cratesHub, mapped: mapped}
 }
 
 func resolvedCrate(directive rule.Directive) (name, dep string, ok bool) {
@@ -228,8 +221,6 @@ func resolvedCrate(directive rule.Directive) (name, dep string, ok bool) {
 	}
 	return fields[len(fields)-2], fields[len(fields)-1], true
 }
-
-func (c *rustConfig) CorpusEnabled() bool { return c.corpus }
 
 func moduleSrcsEnabled(c *config.Config) bool {
 	cfg, ok := c.Exts[languageName].(*rustConfig)
@@ -276,7 +267,6 @@ func rustLoads(rulesRepo string) []rule.LoadInfo {
 	return []rule.LoadInfo{
 		{Name: "@" + rulesRepo + "//rust:defs.bzl", Symbols: []string{binaryKind, libraryKind, testKind, benchmarkKind, procMacroKind, sharedKind, staticKind}},
 		{Name: "@" + rulesRepo + "//rust:defs.bzl", Symbols: []string{scriptKind}},
-		corpusLoads(rulesRepo),
 		moduleSrcsLoads(),
 	}
 }
@@ -344,9 +334,6 @@ func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 	failures := len(l.errors)
 	result := l.generateRules(args)
 	omitDefaults(args.File, result.Gen)
-	if !common.CorpusEnabled(args.Config) {
-		result.Empty = append(result.Empty, staleCorpus(args, nil)...)
-	}
 	if len(l.errors) > failures {
 		return result
 	}
@@ -612,6 +599,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, edi
 	common.MarkFixtureTestonly(args, result.Gen...)
 	left := withoutStale(args, walked, edition, names, result.Gen)
 	result = yieldBinaries(args, left, result)
+	setCargoBinaries(args.Config, result.Gen)
 	err = common.CheckClaims(left.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
 	if err == nil {
 		err = checkDerivedNames(args, result.Gen)
@@ -731,8 +719,10 @@ func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 		}
 		for _, r := range gen {
 			if old, ok := existing[r.Name()]; ok && r.Kind() == testKind {
-				if v := old.Attr("coverage_lib"); v != nil {
-					r.SetAttr("coverage_lib", v)
+				for _, attr := range []string{"coverage_lib", cargoBinariesAttr} {
+					if v := old.Attr(attr); v != nil {
+						r.SetAttr(attr, v)
+					}
 				}
 			}
 		}
@@ -747,6 +737,29 @@ func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 	for _, r := range gen {
 		if of := unitTestOf(r); of != "" && r.Attr("crate") == nil && libs[of] {
 			r.SetAttr("coverage_lib", ":"+of)
+		}
+	}
+}
+
+func setCargoBinaries(c *config.Config, gen []*rule.Rule) {
+	if _, mapped := c.KindMap[testKind]; mapped {
+		return
+	}
+	labels := make(map[string]string)
+	for _, r := range gen {
+		if name := common.As[string](r.PrivateAttr(cargoNameAttr)); name != "" {
+			labels[name] = ":" + r.Name()
+		}
+	}
+	for _, r := range gen {
+		used := make(map[string]string)
+		for _, name := range common.As[[]string](r.PrivateAttr(namedBinariesAttr)) {
+			if binary, ok := labels[name]; ok {
+				used[name] = binary
+			}
+		}
+		if len(used) > 0 {
+			r.SetAttr(cargoBinariesAttr, used)
 		}
 	}
 }

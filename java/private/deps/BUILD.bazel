@@ -1,29 +1,14 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "libs.versions.toml",
+    "gradle/libs.versions.toml",
     "maven_install.json",
-    "scalafix/libs.versions.toml",
+    "scalafix/gradle/libs.versions.toml",
 ])
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = [
-        "dokka/libs.versions.toml",
-        "libs.versions.toml",
-        "pmd/libs.versions.toml",
-        "scala3_test/libs.versions.toml",
-        "scalafix/libs.versions.toml",
-    ],
-)
 
 module_srcs(name = "module_srcs")
 
@@ -53,4 +38,21 @@ dx_lock_check(
     dir = "scalafix",
     ecosystem = "maven",
     set = "dx_scalafix",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "dokka/gradle/libs.versions.toml",
+        "gradle/libs.versions.toml",
+        "pmd/gradle/libs.versions.toml",
+        "rules_android/gradle/libs.versions.toml",
+        "scala3_test/gradle/libs.versions.toml",
+        "scalafix/gradle/libs.versions.toml",
+    ],
 )

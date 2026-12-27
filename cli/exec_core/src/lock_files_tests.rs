@@ -253,6 +253,7 @@ x.lock(name = "rocks", lock = "//lua:luarocks.lock.json")"#,
         Ecosystem::Maven,
         r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 x = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+x.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 x.install(name = "maven", lock_file = "//:maven_install.json")"#,
         "maven",
         ["maven", "rules_jvm_external++maven+maven", "@maven//:guava"],
@@ -765,6 +766,7 @@ fn a_gap_is_named_instead_of_dropped() {
     let no_lock = seen(
         r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
 maven.install(name = "loose")
 use_repo(maven, "loose", "maven")
@@ -790,6 +792,7 @@ fn a_lock_file_behind_another_module_is_found() {
     let repo = repo(
         r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
 use_repo(maven, "maven")
 "#,
@@ -938,4 +941,41 @@ fn an_answer_that_cannot_be_read_is_an_error() {
         query.contains(&"--repository_disable_download".to_owned()),
         "{query:?}"
     );
+}
+
+#[test]
+fn a_repository_of_an_isolated_go_use_follows_only_the_pins_of_that_use() {
+    let app = "rules_dx++_go+++go_app+com_github_pkg_errors";
+    for (pinned, expected) in [
+        (
+            "go_svc",
+            Seen {
+                used: uses(&["go_app"]),
+                ..Seen::default()
+            },
+        ),
+        (
+            "go_app",
+            Seen {
+                unlocked: vec![format!("@@{app}")],
+                ..Seen::default()
+            },
+        ),
+    ] {
+        let module = format!(
+            r#"bazel_dep(name = "rules_dx", version = "1.0.0")
+go_app = use_extension("@rules_dx//go:extensions.bzl", "go", isolate = True)
+go_app.from_file(go_mod = "//go:go.mod")
+use_repo(go_app, com_github_pkg_errors_app = "com_github_pkg_errors")
+go_svc = use_extension("@rules_dx//go:extensions.bzl", "go", isolate = True)
+{pinned}.module(path = "github.com/pkg/errors", sum = "h1:x=", version = "v0.10.0")
+"#
+        );
+        let found = seen(
+            &module,
+            &[&format!("@@{app}//:errors")],
+            &[("com_github_pkg_errors_app", app)],
+        );
+        assert_eq!(found, expected, "{pinned}");
+    }
 }

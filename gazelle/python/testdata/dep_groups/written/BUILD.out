@@ -1,0 +1,64 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "fixed",
+    srcs = ["fixed.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//idna"],
+)
+
+python_binary(
+    name = "fixed_bin",
+    dep_group = "one",
+    imports = ["."],
+    main = "fixed.py",
+    deps = [":fixed"],
+)
+
+python_library(
+    name = "gone",
+    srcs = ["gone.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//idna"],
+)
+
+python_binary(
+    name = "gone_bin",
+    dep_group = "root",
+    imports = ["."],
+    main = "gone.py",
+    deps = [":gone"],
+)
+
+python_library(
+    name = "kept",
+    srcs = ["kept.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//idna"],
+)
+
+python_binary(
+    name = "kept_bin",
+    dep_group = "old",  # keep
+    imports = ["."],
+    main = "kept.py",
+    deps = [":kept"],
+)
+
+python_binary(
+    name = "tool",
+    srcs = ["own.py"],
+    dep_group = "root",
+    main = "own.py",
+    deps = ["@pypi//idna"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -29,6 +29,8 @@ type externalParser struct {
 	Below       func(c *config.Config, rel string) (bool, error)
 	Place       func(m externalManifest, rel string) externalManifest
 	Parse       func(content []byte, path string) (externalManifest, error)
+	Listed      func(m externalManifest, catalog []byte) (externalManifest, error)
+	Catalog     string
 }
 
 func (p externalParser) hubAt(rel string) string {
@@ -53,6 +55,8 @@ var externalParsers = map[string]externalParser{
 		DefaultRepo: registryEntry("maven").Hub,
 		Tag:         &lockTag{Ecosystem: "maven", Upstream: []extensionFile{{"rules_jvm_external", "//:extensions.bzl"}}, Class: "install", Hub: "name", DefaultHub: registryEntry("maven").Hub, Lock: "lock_file"},
 		Parse:       parseMavenManifest,
+		Catalog:     registryEntry("maven").Manifest,
+		Listed:      listMavenLibraries,
 	},
 	"python": {
 		Discover:    registryEntry("uv").Lock,
@@ -79,13 +83,6 @@ var externalParsers = map[string]externalParser{
 		HubPerSet:   true,
 		Tag:         &lockTag{Ecosystem: "julia", Upstream: []extensionFile{{"rules_julia", "//julia/pkg:extensions.bzl"}}, Hub: "name", Lock: "lockfile"},
 		Parse:       parseJuliaLockManifest,
-	},
-	"nuget": {
-		Discover:    registryEntry("nuget").Lock,
-		DefaultRepo: registryEntry("nuget").Hub,
-		HubPerSet:   true,
-		Tag:         &lockTag{Ecosystem: "nuget", Hub: "name", Lock: "lock"},
-		Parse:       parseNugetLockManifest,
 	},
 	"npm": {
 		Discover: registryEntry("npm").Manifest,
@@ -401,8 +398,7 @@ func taggedAt(c *config.Config, eco, relPath string) ([]externalSource, string) 
 }
 
 type sourceOrder struct {
-	defaultHub     []externalSource
-	others         [][]externalSource
+	groups         [][]externalSource
 	defaultUnknown string
 }
 
@@ -430,20 +426,19 @@ func sourcesFor(c *config.Config, ecosystem string) (sourceOrder, string) {
 			return sourceOrder{}, src.Unread
 		}
 	}
-	order := sourceOrder{defaultUnknown: tagged.defaultUnknown}
-	split := func(sources []externalSource) {
-		var others []externalSource
-		for _, src := range sources {
-			if parser.inDefaultHub(src) {
-				order.defaultHub = append(order.defaultHub, src)
-			} else {
-				others = append(others, src)
-			}
-		}
-		order.others = append(order.others, others)
+	order, inScope := sourceOrder{}, nearest
+	if len(nearest) == 0 {
+		order.defaultUnknown, inScope = tagged.defaultUnknown, tagged.sources
 	}
-	split(nearest)
-	split(slices.DeleteFunc(slices.Clone(tagged.sources), func(src externalSource) bool { return parser.replacedBy(src, nearest) }))
+	var defaultHub, others []externalSource
+	for _, src := range inScope {
+		if parser.inDefaultHub(src) {
+			defaultHub = append(defaultHub, src)
+		} else {
+			others = append(others, src)
+		}
+	}
+	order.groups = [][]externalSource{defaultHub, others}
 	return order, ""
 }
 
@@ -458,11 +453,8 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 	if problem != "" {
 		return nil, problem
 	}
-	labels, hint := lookupAll(order.defaultHub, name)
-	if anyProvides(order.defaultHub, name) {
-		return labels, hint
-	}
-	for _, sources := range order.others {
+	hint := ""
+	for _, sources := range order.groups {
 		found, otherHint := lookupAll(sources, name)
 		if i := slices.IndexFunc(sources, func(src externalSource) bool { return src.provides(name) }); i >= 0 {
 			if order.defaultUnknown != "" {
@@ -475,10 +467,6 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 		}
 	}
 	return nil, hint
-}
-
-func anyProvides(sources []externalSource, name string) bool {
-	return slices.ContainsFunc(sources, func(src externalSource) bool { return src.provides(name) })
 }
 
 func lookupAll(sources []externalSource, name string) ([]label.Label, string) {
@@ -510,13 +498,12 @@ func ExternalLabelsBeside(c *config.Config, ecosystem, repo, beside, name string
 		return slices.DeleteFunc(slices.Clone(labels), func(l label.Label) bool { return l.Repo != repo })
 	}
 	hasBeside := func(src externalSource) bool { return len(inRepo(src, beside)) > 0 }
-	groups := append([][]externalSource{order.defaultHub}, order.others...)
-	first := slices.IndexFunc(groups, func(sources []externalSource) bool { return slices.ContainsFunc(sources, hasBeside) })
+	first := slices.IndexFunc(order.groups, func(sources []externalSource) bool { return slices.ContainsFunc(sources, hasBeside) })
 	if first < 0 {
 		return nil
 	}
 	var out []label.Label
-	for _, src := range groups[first] {
+	for _, src := range order.groups[first] {
 		if !hasBeside(src) {
 			continue
 		}
@@ -533,7 +520,7 @@ func ExternalLabelsBeside(c *config.Config, ecosystem, repo, beside, name string
 	return out
 }
 
-func ExternalElsewhere(c *config.Config, language, ecosystem, name string) string {
+func ExternalElsewhere(c *config.Config, ecosystem, name string) string {
 	idx := inheritedExternal(c)
 	if idx == nil {
 		return ""
@@ -548,13 +535,7 @@ func ExternalElsewhere(c *config.Config, language, ecosystem, name string) strin
 			continue
 		}
 		if len(inUse) > 0 {
-			target := labels[0].String()
-			if len(labels) > 1 {
-				target = "<label>\" with one of " + formatLabels(labels)
-			} else {
-				target += "\""
-			}
-			return fmt.Sprintf("%s provides it; add \"# gazelle:resolve %s %s %s to BUILD.bazel", src.Path, language, name, target)
+			return fmt.Sprintf("%s provides it, but this package uses %s; add the dependency there", src.Path, inUse[0].Path)
 		}
 		directive := ExternalDirective + " " + ecosystem + " " + src.Path
 		if src.Repo != "" && src.Tag == nil {
@@ -565,13 +546,13 @@ func ExternalElsewhere(c *config.Config, language, ecosystem, name string) strin
 	return ""
 }
 
-func noLockHint(c *config.Config, language, ecosystem, manifest, name string) string {
+func noLockHint(c *config.Config, ecosystem, manifest, name string) string {
 	idx := inheritedExternal(c)
-	if idx == nil || idx.directed[ecosystem] || ExternalElsewhere(c, language, ecosystem, name) != "" {
+	if idx == nil || idx.directed[ecosystem] || ExternalElsewhere(c, ecosystem, name) != "" {
 		return ""
 	}
 	order, problem := sourcesFor(c, ecosystem)
-	if problem != "" || len(slices.Concat(append(order.others, order.defaultHub)...)) > 0 {
+	if problem != "" || len(slices.Concat(order.groups...)) > 0 {
 		return ""
 	}
 	entry := registryEntry(registryName(ecosystem))
@@ -605,6 +586,24 @@ var (
 )
 
 func loadExternal(parser externalParser, abs, relPath string) (externalManifest, error) {
+	manifest, err := loadManifest(parser, abs, relPath)
+	if err != nil || parser.Listed == nil {
+		return manifest, err
+	}
+	catalog, err := os.ReadFile(filepath.Join(filepath.Dir(abs), filepath.FromSlash(parser.Catalog)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return manifest, nil
+	}
+	if err == nil {
+		manifest, err = parser.Listed(manifest, StripBOM(catalog))
+	}
+	if err != nil {
+		return nil, &ManifestError{Path: path.Join(path.Dir(relPath), parser.Catalog), Err: pathCause(err)}
+	}
+	return manifest, nil
+}
+
+func loadManifest(parser externalParser, abs, relPath string) (externalManifest, error) {
 	info, err := os.Stat(abs)
 	if err != nil {
 		if os.IsNotExist(err) {

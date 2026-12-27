@@ -2,9 +2,9 @@ use crate::consistency::load_manifest;
 use crate::{
     DepcheckError, LockVersions, ecosystem::beam::parse_hex_lock, parse_ansible_lock,
     parse_cc_lock, parse_cc_lock_sha, parse_d_lock, parse_dart_lock, parse_fortran_lock,
-    parse_haskell_lock, parse_julia_lock, parse_jvm_lock, parse_lua_lock, parse_ocaml_lock,
-    parse_perl_lock, parse_php_lock, parse_powershell_lock, parse_python_lock, parse_ruby_lock,
-    parse_rust_lock, parse_swift_lock, parse_zig_lock,
+    parse_haskell_lock, parse_julia_lock, parse_jvm_lock, parse_lua_lock, parse_nuget_lock,
+    parse_ocaml_lock, parse_perl_lock, parse_php_lock, parse_powershell_lock, parse_python_lock,
+    parse_ruby_lock, parse_rust_lock, parse_swift_lock, parse_zig_lock,
 };
 use alloc::collections::BTreeMap;
 use core::error::Error;
@@ -133,14 +133,10 @@ fn ecosystem_parse_covers_every_name() {
 #[test]
 fn parser_error_paths_are_typed() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let jvm = dir.path().join("jvm_deps.toml");
-    dx_testing::write(&jvm, "[[dep]]\nversion = \"1.0.0\"\n");
+    let jvm = dir.path().join("libs.versions.toml");
+    dx_testing::write(&jvm, "[libraries]\ngreet = { version = \"1.0.0\" }\n");
     let err = load_manifest(Language::Java, &jvm).expect_err("missing group/artifact");
-    assert!(
-        err.to_string()
-            .contains("jvm dep entry without group/artifact"),
-        "{err}"
-    );
+    assert!(err.to_string().contains("names no module"), "{err}");
 
     let cc = dir.path().join("cc_deps.toml");
     dx_testing::write(&cc, "[[dep]]\nversion = \"1.0.0\"\n");
@@ -154,23 +150,14 @@ fn parser_error_paths_are_typed() {
 #[test]
 fn parsers_skip_unrecognized_lines() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let paket = dir.path().join("paket.dependencies");
+    let props = dir.path().join("Directory.Packages.props");
     dx_testing::write(
-        &paket,
-        "# comment\nsource https://nuget.org/api/v2\nframework: net8.0\npin Something\nnuget Foo 1.0.0\n",
+        &props,
+        "<Project>\n<!-- comment -->\n<PropertyGroup><Nullable>enable</Nullable></PropertyGroup>\n<ItemGroup><PackageVersion Include=\"Foo\" Version=\"1.0.0\" /></ItemGroup>\n</Project>\n",
     );
-    let deps = load_manifest(Language::Csharp, &paket).expect("parse");
+    let deps = load_manifest(Language::Csharp, &props).expect("parse");
     assert_eq!(deps.len(), 1);
     assert_eq!(deps["foo"].spec, "1.0.0");
-
-    let gemfile = dir.path().join("Gemfile");
-    dx_testing::write(
-        &gemfile,
-        "# frozen\nsource \"https://rubygems.org\"\nruby \"3.2.0\"\nputs \"skip\"\ngem \"rake\", \"1.0.0\"\n",
-    );
-    let gem_deps = load_manifest(Language::Ruby, &gemfile).expect("parse");
-    assert_eq!(gem_deps.len(), 1);
-    assert_eq!(gem_deps["rake"].spec, "1.0.0");
 }
 
 #[test]
@@ -266,11 +253,12 @@ type Parse = fn(&Path) -> Result<BTreeMap<String, String>, DepcheckError>;
 fn a_lock_without_packages_or_a_version_is_an_error() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let lock = dir.path().join("hub.lock.json");
-    let parsers: [(&str, Parse); 6] = [
+    let parsers: [(&str, Parse); 7] = [
         ("ansible", parse_ansible_lock),
         ("fortran", parse_fortran_lock),
         ("hex", parse_hex_lock),
         ("lua", parse_lua_lock),
+        ("nuget", parse_nuget_lock),
         ("powershell", parse_powershell_lock),
         ("zig", parse_zig_lock),
     ];
@@ -339,5 +327,43 @@ fn a_conflicted_file_is_refused_with_its_line() {
             load_manifest(Language::Ruby, path).err()
         }),
         Some(format!("unreadable manifest: {want}"))
+    );
+}
+
+#[test]
+fn a_manifest_with_logic_is_refused_at_its_line() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("manifest");
+    let cases = [
+        (
+            Language::Ruby,
+            "gem \"rake\"\ngem \"rack\" if ENV[\"RACK\"]\n",
+            2,
+        ),
+        (Language::Perl, "requires 'Moo';\nrequires $name;\n", 2),
+        (
+            Language::Lua,
+            "package = \"a\"\ndependencies = rocks()\n",
+            2,
+        ),
+        (
+            Language::Elixir,
+            "defmodule A do\n  use Mix.Project\n  def project do\n    [deps: deps() ++ more()]\n  end\nend\n",
+            4,
+        ),
+        (
+            Language::Swift,
+            "import PackageDescription\nlet version = \"1.0.0\"\n",
+            2,
+        ),
+    ];
+    let found = cases.map(|(language, text, _)| {
+        dx_testing::write(&manifest, text);
+        let error = load_manifest(language, &manifest).expect_err(text);
+        (language, error.line())
+    });
+    assert_eq!(
+        found,
+        cases.map(|(language, _, line)| (language, Some(line)))
     );
 }

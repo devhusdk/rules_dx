@@ -1,0 +1,38 @@
+bazel_dep(name = "rules_dx", version = "0.0.0")
+
+uv = use_extension("@rules_dx//python:extensions.bzl", "uv")
+uv.project(
+    hub_name = "pypi_new_py",
+    lock = "//new/py:uv.lock",
+    pyproject = "//new/py:pyproject.toml",
+)
+uv.project(
+    hub_name = "pypi_old_py",
+    lock = "//old/py:uv.lock",
+    pyproject = "//old/py:pyproject.toml",
+)
+use_repo(uv, "pypi_new_py", "pypi_old_py")
+
+cargo = use_extension("@rules_dx//rust:extensions.bzl", "cargo")
+cargo.from_cargo(
+    name = "crates_new_rs",
+    cargo_lock = "//new/rs:Cargo.lock",
+    cargo_toml = "//new/rs:Cargo.toml",
+)
+cargo.from_cargo(
+    name = "crates_old_rs",
+    cargo_lock = "//old/rs:Cargo.lock",
+    cargo_toml = "//old/rs:Cargo.toml",
+)
+use_repo(cargo, "crates_new_rs", "crates_old_rs")
+
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm_new_js",
+    pnpm_lock = "//new/js:pnpm-lock.yaml",
+)
+npm.npm_translate_lock(
+    name = "npm_old_js",
+    pnpm_lock = "//old/js:pnpm-lock.yaml",
+)
+use_repo(npm, "npm_new_js", "npm_old_js")

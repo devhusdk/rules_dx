@@ -1,16 +1,9 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library", "yaml_library")
 load("//dart:defs.bzl", "dart_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//visibility:private",
-    ],
-)
 
 exports_files(
     [
@@ -56,4 +49,9 @@ json_library(
         "dart_cfg/lints_package_config.json",
         "dart_cfg/package_config.json",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

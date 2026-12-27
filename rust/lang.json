@@ -14,7 +14,6 @@
 			"build --@rules_dx//config:clippy_output_diagnostics=true",
 			"build --@rules_dx//config:rustc_output_diagnostics=true",
 			"build:windows --@rules_dx//config:toolchain_linker_preference=rust",
-			"build:linux --@rules_dx//config:rust_test_browser=firefox",
 			"build --@rules_dx//config:toolchain_linker_wrapper=@rules_dx//rust:toolchain_linker",
 			"build --@rules_dx//config:msvc_librarian=@rules_dx//rust:msvc_librarian",
 			"build --@rules_dx//config:transitive_srcs_in_inputs=true",
@@ -47,12 +46,6 @@
 		"windows_x86_64"
 	],
 	"limits": {
-		"rust_browser_test": {
-			"title": "rust_wasm_bindgen_test",
-			"platforms": ["linux_x86_64"],
-			"evidence": { "ours": 20530 },
-			"reason": "rules_dx runs browser tests in Firefox on Linux x86_64 only"
-		},
 		"rust_fuzz": {
 			"title": "rust_fuzz_test",
 			"platforms": [

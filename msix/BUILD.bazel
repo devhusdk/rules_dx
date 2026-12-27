@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//core:defs.bzl", "json_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -7,7 +7,6 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "README.md",
     "defs.bzl",
-    "extensions.bzl",
     "lang.json",
     "pins.json",
 ])
@@ -20,21 +19,6 @@ platform(
         "@platforms//cpu:x86_32",
         "@platforms//os:windows",
     ],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    links = [
-        "//msix/tests/fixtures/msix_app:README.md",
-    ],
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//:__subpackages__"],
 )
 
 module_srcs(
@@ -53,4 +37,23 @@ exports_files(
 json_library(
     name = "json_files",
     srcs = ["pins.json"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
 )

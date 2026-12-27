@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(
@@ -11,13 +11,6 @@ dx_hello_output_test(
     name = "output_test",
     binary = ":Main",
     expected = "hello binary",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 scala_library(
@@ -32,4 +25,9 @@ scala_binary(
     name = "Main",
     main_class = "genbinary.Main",
     runtime_deps = [":genbinary"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

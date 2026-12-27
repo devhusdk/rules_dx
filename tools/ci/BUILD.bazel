@@ -1,6 +1,5 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "yaml_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "starlark_library", "toml_library", "yaml_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -12,6 +11,9 @@ load(":foreign_repos.bzl", "foreign_repos", "foreign_repos_test", "reached_llvm_
 load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS)
+
+# gazelle:exclude actionlint_fixtures/.github/actions/broken/action.yml
+# gazelle:exclude actionlint_fixtures/.github/workflows/invalid.yml
 
 exports_files(
     ["remote_cache_rc.sh"],
@@ -235,7 +237,10 @@ genquery(
 rust_test(
     name = "release_archive_test",
     srcs = ["release_archive_test.rs"],
-    data = [":release_archive_targets"],
+    data = [
+        ":release_archive_targets",
+        "//:MODULE.bazel",
+    ],
     env = {"DX_RELEASE_ARCHIVE_TARGETS": "$(rlocationpath :release_archive_targets)"},
     deps = [
         "//deploy/private/release:dx_release_tools",
@@ -581,28 +586,16 @@ rust_test(
     data = [
         "tool_policy.json",
         "@dx_test_tags_sources//:files.json",
+        "@dx_test_tags_sources//:sources.json",
     ],
-    env = {"DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)"},
+    env = {
+        "DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
+    },
     deps = [
         "//core/modules:dx_platforms",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
-    ],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "foreign_repos.bzl",
-        "repos.bzl",
-        "repos_tests.bzl",
-        "test_tags_sources.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = [
-        "Cargo.toml",
-        "deny.toml",
     ],
 )
 
@@ -786,4 +779,23 @@ json_library(
 yaml_library(
     name = "yaml_sources",
     srcs = ["actionlint_fixtures/.github/workflows/reusable.yml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "foreign_repos.bzl",
+        "repos.bzl",
+        "repos_tests.bzl",
+        "test_tags_sources.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "Cargo.toml",
+        "deny.toml",
+    ],
 )

@@ -312,6 +312,12 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		if target.kind == testKind && !target.harness {
 			r.SetAttr("use_libtest_harness", false)
 		}
+		switch target.kind {
+		case binaryKind:
+			r.SetPrivateAttr(cargoNameAttr, target.logical)
+		case testKind:
+			r.SetPrivateAttr(namedBinariesAttr, binariesNamedIn(tree))
+		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, resultImports)
 		if wantsUnitTest(args, target, r, tree) {
@@ -1330,6 +1336,10 @@ func mayHoldTests(tree map[string]*FileFacts) bool {
 const (
 	unitTestOfAttr  = "dx_unit_test_of"
 	derivedNameAttr = "dx_derived_name"
+
+	cargoBinariesAttr = "cargo_binaries"
+	cargoNameAttr     = "dx_cargo_name"
+	namedBinariesAttr = "dx_named_binaries"
 )
 
 func excludesTestOnly(target cargoTarget) bool {
@@ -1388,6 +1398,14 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)
 	return t
+}
+
+func binariesNamedIn(tree map[string]*FileFacts) []string {
+	var names []string
+	for _, facts := range tree {
+		names = append(names, facts.Binaries...)
+	}
+	return names
 }
 
 func unitTestOf(r *rule.Rule) string {
@@ -1693,9 +1711,6 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
-		if existing.Kind() == corpusKind {
-			return true
-		}
 		if common.HasComputedSources(existing) || names.rivals[existing] || consumesGenerated(existing) {
 			return true
 		}
@@ -2028,4 +2043,21 @@ func sameValue(a, b bzl.Expr) bool {
 		return slices.Equal(x, y)
 	}
 	return bzl.FormatString(a) == bzl.FormatString(b)
+}
+
+func checkRegular(c *config.Config, name string, entry fs.DirEntry) error {
+	if entry.Type().IsRegular() {
+		return nil
+	}
+	if err := common.CheckRegular(filepath.Join(c.RepoRoot, filepath.FromSlash(name))); errors.Is(err, common.ErrNotRegular) {
+		return err
+	}
+	return nil
+}
+
+func relativeTo(base, rel string) string {
+	if base == "" {
+		return rel
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
 }

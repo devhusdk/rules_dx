@@ -1,12 +1,12 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 load("//core/quality:lint_results.bzl", "lint_results")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
-load("//tools/docs/rust:site.bzl", "rust_docs_site")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":render.bzl", "mdbook_book", "mdbook_check")
+load(":site.bzl", "docs_site")
 load(":site_tests.bzl", "scope_tools_test", "site_file_tests", "site_unit_tests", "site_user_file_tests")
 load(":starlark_api.bzl", "starlark_api")
 load(":user/book.bzl", "USER_BOOK")
@@ -18,38 +18,38 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-rust_docs_site(
+docs_site(
     name = "demo_site",
     testonly = True,
     book_toml = "demo/book.toml",
-    libraries = ["//tools/docs/rust/fixture:docs_fixture"],
+    libraries = ["//tools/docs/rust/fixture:docs_fixture.docs"],
     prose = ["demo/demo_prose.md"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
 )
 
-rust_docs_site(
+docs_site(
     name = "demo_polyglot_site",
     testonly = True,
     book_toml = "demo/book.toml",
     libraries = [
-        "//tools/docs/go/fixture:money_docs",
-        "//tools/docs/jvm/fixture:paint_docs",
-        "//tools/docs/jvm/fixture:shapes_docs",
-        "//tools/docs/ruby/fixture:geometry_docs",
-        "//tools/docs/ruby/fixture:geometry_ext_docs",
-        "//tools/docs/powershell/fixture:ledger_docs",
-        "//tools/docs/rust/fixture:docs_fixture",
-        "//tools/docs/typescript/fixture:geometry_docs",
+        "//tools/docs/go/fixture:money.docs",
+        "//tools/docs/jvm/fixture:paint.docs",
+        "//tools/docs/jvm/fixture:shapes.docs",
+        "//tools/docs/ruby/fixture:geometry.docs",
+        "//tools/docs/ruby/fixture:geometry_ext.docs",
+        "//tools/docs/powershell/fixture:ledger.docs",
+        "//tools/docs/rust/fixture:docs_fixture.docs",
+        "//tools/docs/typescript/fixture:geometry.docs",
     ],
     prose = ["demo/demo_prose.md"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
 )
 
-rust_docs_site(
+docs_site(
     name = "demo_changed_site",
     testonly = True,
     book_toml = "demo/book.toml",
-    libraries = ["//tools/docs/rust/fixture:docs_fixture_changed"],
+    libraries = ["//tools/docs/rust/fixture:docs_fixture_changed.docs"],
     prose = ["demo/demo_prose.md"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
 )
@@ -208,8 +208,11 @@ lint_results(
     name = "docs_lint_results",
     testonly = True,
     srcs = [
-        ":corpus_sources",
-        "//docs:corpus_sources",
+        ":markdown_files",
+        ":starlark_files",
+        ":toml_files",
+        "//docs:markdown_files",
+        "//docs:starlark_files",
     ],
 )
 
@@ -290,28 +293,6 @@ site_user_file_tests(
     summary = ":user_site_SUMMARY.md",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = [
-        "demo/demo_prose.md",
-        "demo/guide.md",
-    ],
-    starlark_srcs = [
-        "BUILD.bazel",
-        "render.bzl",
-        "site.bzl",
-        "site_tests.bzl",
-        "starlark_api.bzl",
-        "user/book.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = [
-        "demo/book.toml",
-        "user/book.toml",
-        "Cargo.toml",
-    ],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = [
@@ -321,4 +302,33 @@ module_srcs(
         "*.bzl",
         "user/*.bzl",
     ]),
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = [
+        "demo/demo_prose.md",
+        "demo/guide.md",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "render.bzl",
+        "site.bzl",
+        "site_tests.bzl",
+        "starlark_api.bzl",
+        "user/book.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "Cargo.toml",
+        "demo/book.toml",
+        "user/book.toml",
+    ],
 )

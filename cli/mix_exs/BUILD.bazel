@@ -1,0 +1,42 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
+
+package(default_visibility = VIS_CLI_TOOLS + ["//elixir/private/tools/import:__pkg__"])
+
+rust_library(
+    name = "dx_mix_exs",
+    srcs = ["src/lib.rs"],
+    deps = [
+        "//cli/manifest:dx_manifest",
+        "//cli/manifest_code:dx_manifest_code",
+    ],
+)
+
+rust_test(
+    name = "dx_mix_exs_test",
+    srcs = [
+        "src/lib.rs",
+        "src/tests.rs",
+    ],
+    coverage_lib = ":dx_mix_exs",
+    crate_name = "dx_mix_exs",
+    deps = [
+        "//cli/manifest:dx_manifest",
+        "//cli/manifest_code:dx_manifest_code",
+        "//cli/manifest_code/testing:dx_manifest_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

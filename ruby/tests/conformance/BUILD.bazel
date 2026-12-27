@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "except_on")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
@@ -198,8 +198,8 @@ ruby_test(
 
 ruby_test(
     name = "minitest_spec_test",
-    srcs = ["minitest_spec_test.rb"],
-    main = "minitest_spec_test.rb",
+    srcs = ["minitest_describe_test.rb"],
+    main = "minitest_describe_test.rb",
     deps = ["@gems//minitest"],
 )
 
@@ -233,7 +233,7 @@ dx_conformance_suite(
         "given_toolchains": ["cc"],
         "targets": [
             ":lock_hello",
-            "//tools/docs/ruby/fixture:geometry_ext_docs",
+            "//tools/docs/ruby/fixture:geometry_ext.docs",
         ],
     },
     lang = "ruby",
@@ -268,9 +268,12 @@ dx_conformance_suite(
     check_results_tests(
         name = owner,
         families = {
-            "format": [],
-            "lint": [],
-            "typecheck": [],
+            "format": ["ruby"],
+            "lint": [
+                "ruby",
+                "text",
+            ],
+            "typecheck": ["ruby"],
         },
     )
     for owner in [
@@ -289,9 +292,7 @@ dx_typecheck_error_test(
     target = ":type_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

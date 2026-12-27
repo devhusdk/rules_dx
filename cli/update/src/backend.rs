@@ -5,7 +5,6 @@ mod composer;
 mod cpan;
 mod go;
 mod hex;
-mod julia;
 mod maven;
 mod npm;
 mod opam;
@@ -61,8 +60,6 @@ pub const UV_BIN_VAR: &str = "DX_UV_BIN";
 
 pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
 
-pub const UV_LABEL: &str = "@dx_tools//:uv";
-
 pub const CARGO_BIN_VAR: &str = "DX_CARGO_BIN";
 
 pub const RUSTC_BIN_VAR: &str = "DX_RUSTC_BIN";
@@ -76,7 +73,7 @@ pub const UV_VERSION_LINE: &str = concat!("uv ", env!("DX_UV_VERSION"));
 const UV_BIN_WHAT: &str = concat!(
     "the pinned uv ",
     env!("DX_UV_VERSION"),
-    " from @dx_tools//:uv"
+    " from @rules_dx//core/quality/artifacts:uv"
 );
 
 const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
@@ -96,7 +93,7 @@ const MAVEN_COURSIER_ENV: [&str; 5] = [
 const GO_HOST_ENV_REASON: &str = "unset GOPROXY, GOPRIVATE, GONOPROXY, GONOSUMDB, GONOSUMCHECK, GOSUMDB, GOINSECURE, GOVCS and GOAUTH: go sets always use the default public proxy and checksum database, dx does not read go_deps.config(go_env=...), and private modules are not supported; host values can also weaken checksum verification";
 
 const MAVEN_ONE_PACKAGE: &str =
-    "maven pins are exact in MODULE.bazel; select the set without a package";
+    "the maven lock step resolves the whole set; select the set without a package";
 
 const CARGO_CHECK_SELECTIVE: &str =
     "the crate extension checks the whole lock file; select the set without a package";
@@ -308,27 +305,9 @@ impl From<BackendError> for DxError {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct JuliaTargets {
-    pub resolve: Option<String>,
-    pub resolve_test: Option<String>,
-    pub unread: Option<DxError>,
-}
-
-impl JuliaTargets {
-    fn readable(&self) -> Result<&Self, BackendError> {
-        self.unread.as_ref().map_or(Ok(self), |detail| {
-            Err(BackendError::Graph {
-                detail: detail.clone(),
-            })
-        })
-    }
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UvClosure {
     pub cargo: Option<String>,
     pub cargo_detail: Option<String>,
-    pub julia: JuliaTargets,
     pub rustc: Option<String>,
     pub python: Option<String>,
     pub python_detail: Option<String>,
@@ -407,6 +386,11 @@ fn resolution_suffix(detail: Option<&String>) -> String {
     detail
         .map(|reason| format!("; Bazel resolution failed: {reason}"))
         .unwrap_or_default()
+}
+
+#[inline]
+pub fn uv_label(workspace: &Path) -> Result<String, DxError> {
+    dx_module_bazel::workspace_label(workspace, dx_families::UV)
 }
 
 #[inline]
@@ -676,8 +660,12 @@ pub fn resolver_build_argv(head: &dx_process::BazelHead, resolvers: &[&str]) -> 
 
 #[must_use]
 #[inline]
-pub fn resolver_run_argv(head: &dx_process::BazelHead, resolver: &str, dir: &str) -> Vec<String> {
-    bazel(head, "run", &[resolver, "--", "--dir", dir])
+pub fn resolver_run_argv(
+    head: &dx_process::BazelHead,
+    resolver: &str,
+    args: &[&str],
+) -> Vec<String> {
+    bazel(head, "run", &[&[resolver, "--"], args].concat())
 }
 
 #[inline]
@@ -721,15 +709,17 @@ pub fn plan_configured_bazel_lock(
 pub fn plan_ruby_lock(
     workspace: &Path,
     set: &ResolvedSet,
-    gem: &str,
+    gem: Option<&str>,
     offline: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
     online(set, offline)?;
     let resolver = resolver::resolver(workspace, set)?;
     let dir = workspace.join(&set.dir);
-    let mut argv = resolver_run_argv(head, &resolver, &dir.to_string_lossy());
-    argv.extend(strings(&["--upgrade", gem]));
+    let mut argv = resolver_run_argv(head, &resolver, &["--dir", &dir.to_string_lossy()]);
+    if let Some(name) = gem {
+        argv.extend(strings(&["--upgrade", name]));
+    }
     Ok(DirRun {
         argv,
         dir: set.dir.clone(),
@@ -817,7 +807,6 @@ fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
         "cpan" => (cpan::plan, cpan::check),
         "go" => (go::plan, go::check),
         "hex" => (hex::plan, hex::check),
-        "julia" => (julia::plan, julia::check),
         "maven" => (maven::plan, maven::check),
         "npm" => (npm::plan, npm::check),
         "opam" => (opam::plan, opam::check),
@@ -1201,13 +1190,6 @@ fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> 
     Ok(vec![(
         "PERL_CARTON_PATH".to_owned(),
         tool_cache(&set.name, "carton", "local")?,
-    )])
-}
-
-fn julia_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
-    Ok(vec![(
-        "JULIA_DEPOT_PATH".to_owned(),
-        tool_cache(&set.name, "julia", "depot")?,
     )])
 }
 

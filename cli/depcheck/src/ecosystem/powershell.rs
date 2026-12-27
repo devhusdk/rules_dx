@@ -1,71 +1,49 @@
 use alloc::collections::BTreeMap;
-use regex::Regex;
+use dx_psd1::{Entry, Table, Value};
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::{normalize_lower, put};
 
+const ANY: &str = "*";
+
+fn parsed(raw: &str) -> Result<Table, DepcheckError> {
+    dx_psd1::parse(raw).map_err(|error| DepcheckError::ManifestParse(error.to_string()))
+}
+
+fn spec(fields: &Table) -> String {
+    let (min, max) = fields.text("RequiredVersion").map_or_else(
+        || (fields.text("ModuleVersion"), fields.text("MaximumVersion")),
+        |exact| (Some(exact), Some(exact)),
+    );
+    let bounds: Vec<String> = [(">=", min), ("<=", max)]
+        .into_iter()
+        .filter_map(|(sign, version)| version.map(|found| format!("{sign} {found}")))
+        .collect();
+    if bounds.is_empty() {
+        ANY.to_owned()
+    } else {
+        bounds.join(", ")
+    }
+}
+
 #[inline]
 pub fn parse_powershell_manifest(raw: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = strip_comments(raw);
-    let start_re =
-        Regex::new(r"(?i)\bRequiredModules\s*=\s*@?\(").map_err(DepcheckError::ManifestRegex)?;
-    let field = |name: &str| {
-        Regex::new(&format!(r#"(?i)\b{name}\s*=\s*['"]([^'"]*)['"]"#))
-            .map_err(DepcheckError::ManifestRegex)
-    };
-    let name_re = field("ModuleName")?;
-    let min_re = field("ModuleVersion")?;
-    let exact_re = field("RequiredVersion")?;
-    let max_re = field("MaximumVersion")?;
+    let table = parsed(raw)?;
     let mut deps = BTreeMap::new();
-    let Some(start) = start_re.find(&text) else {
-        return Ok(deps);
-    };
-    let rest = text.get(start.end()..).unwrap_or_default();
-    let chars: Vec<(usize, char)> = rest.char_indices().collect();
-    let mut at = 0usize;
-    let mut depth = 1usize;
-    while depth > 0 {
-        let Some(&(pos, ch)) = chars.get(at) else {
-            break;
+    let modules = table
+        .get("RequiredModules")
+        .map(Entry::items)
+        .unwrap_or_default();
+    for (_, module) in modules {
+        let (name, spec) = match module {
+            Value::Table(fields) => (fields.text("ModuleName"), spec(fields)),
+            Value::List(_) | Value::Null | Value::Text(_) | Value::Word(_) => {
+                (module.text(), ANY.to_owned())
+            }
         };
-        let mut entry: Option<(String, String)> = None;
-        match ch {
-            '(' => depth = depth.saturating_add(1),
-            ')' => depth = depth.saturating_sub(1),
-            '\'' | '"' => {
-                let quoted = rest.get(pos.saturating_add(1)..).unwrap_or_default();
-                let value = quoted.split_once(ch).map_or(quoted, |(value, _)| value);
-                let end = pos.saturating_add(1).saturating_add(value.len());
-                entry = Some((value.to_owned(), String::new()));
-                at = chars.partition_point(|indexed| indexed.0 < end);
-            }
-            '@' if rest.get(pos..).is_some_and(|tail| tail.starts_with("@{")) => {
-                let inner = rest.get(pos.saturating_add(2)..).unwrap_or_default();
-                let body_len = brace_end(inner);
-                let end = pos.saturating_add(2).saturating_add(body_len);
-                let body = inner.get(..body_len).unwrap_or_default();
-                let get = |pattern: &Regex| pattern.captures(body).map(|caps| caps[1].to_owned());
-                let mut bounds = Vec::new();
-                if let Some(version) = get(&exact_re) {
-                    bounds.push(format!(">= {version}"));
-                    bounds.push(format!("<= {version}"));
-                } else if let Some(version) = get(&min_re) {
-                    bounds.push(format!(">= {version}"));
-                }
-                if let (Some(version), false) = (get(&max_re), get(&exact_re).is_some()) {
-                    bounds.push(format!("<= {version}"));
-                }
-                if let Some(name) = get(&name_re) {
-                    entry = Some((name, bounds.join(", ")));
-                }
-                at = chars.partition_point(|indexed| indexed.0 < end);
-            }
-            _ => {}
-        }
-        if let Some((name, spec)) = entry {
+        if let Some(name) = name {
             put(
                 &mut deps,
                 name.to_lowercase(),
@@ -75,17 +53,12 @@ pub fn parse_powershell_manifest(raw: &str) -> Result<BTreeMap<String, DepInfo>,
                     package: String::new(),
                     peer: false,
                     platform: false,
-                    raw: name,
+                    raw: name.to_owned(),
                     sha256: String::new(),
-                    spec: if spec.is_empty() {
-                        "*".to_owned()
-                    } else {
-                        spec
-                    },
+                    spec,
                 },
             );
         }
-        at = at.saturating_add(1);
     }
     Ok(deps)
 }
@@ -97,40 +70,5 @@ pub fn parse_powershell_lock(path: &Path) -> Result<BTreeMap<String, String>, De
 
 pub(crate) fn declares(requirements: &Path) -> Result<bool, DepcheckError> {
     let raw = dx_conflict::read_to_string(requirements).map_err(DepcheckError::ManifestIo)?;
-    Ok(strip_comments(&raw).contains('='))
-}
-
-fn strip_comments(text: &str) -> String {
-    text.lines()
-        .map(|line| {
-            let mut quote = None;
-            for (at, ch) in line.char_indices() {
-                match (quote, ch) {
-                    (None, '\'' | '"') => quote = Some(ch),
-                    (Some(open), _) if open == ch => quote = None,
-                    (None, '#') => return line.get(..at).unwrap_or(line),
-                    _ => {}
-                }
-            }
-            line
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn brace_end(text: &str) -> usize {
-    let mut depth = 1usize;
-    for (at, ch) in text.char_indices() {
-        match ch {
-            '{' => depth = depth.saturating_add(1),
-            '}' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return at;
-                }
-            }
-            _ => {}
-        }
-    }
-    text.len()
+    Ok(!parsed(&raw)?.0.is_empty())
 }

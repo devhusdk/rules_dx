@@ -284,10 +284,10 @@ error_codes! {
         explanation: "Bazel or dx could not write a file. Bazel keeps its outputs and caches outside the workspace, so the full disk can be the one that holds your home directory. `dx worktree prune --apply` removes dx worktrees that nobody uses.",
         next: "free disk space (try `dx worktree prune --apply`) and run the command again.",
     }
-    DocsIndexFailed = "docs_index_failed" {
+    DocsSiteFailed = "docs_site_failed" {
         cause: Operational,
-        summary: "dx could not build the page that links your docs together.",
-        explanation: "When a scope has several documentation sites, dx writes one index for all of them. The sites were built, but writing the index failed.",
+        summary: "dx could not write your docs site.",
+        explanation: "dx puts your own pages and the API reference of your libraries in one site. The API reference was built, but a page, a link or a setting in the book stopped the site.",
         next: "fix the error above and run the command again.",
     }
     FetchFailed = "fetch_failed" {
@@ -438,6 +438,12 @@ error_codes! {
         explanation: "`dx sync` builds your development environment and then puts it in the `.cache/dx` directory in one step. The last step failed, so the old environment stays in place.",
         next: "run `dx sync` again; if it still fails, check that .cache/dx is writable.",
     }
+    MixedDependencySets = "mixed_dependency_sets" {
+        cause: Input,
+        summary: "One program uses packages from two dependency sets of the same language.",
+        explanation: "Each dependency set picks its own versions, so a program that links two sets can hold two copies of one package that do not work together. The message names the sets and the target that brings in each one.",
+        next: "use packages from one of the two sets in every target the program links.",
+    }
     ModuleNotFound = "module_not_found" {
         cause: Bazel,
         summary: "A Bazel module is not in any configured registry.",
@@ -545,6 +551,12 @@ error_codes! {
         summary: "The worktree is in the middle of a git operation.",
         explanation: "A rebase, merge, cherry-pick, revert or bisect has started and has not finished. Releasing the worktree would lose it. With `--force`, dx throws it away.",
         next: "finish or abort the git operation and run the command again.",
+    }
+    PackageEditFailed = "package_edit_failed" {
+        cause: Operational,
+        summary: "dx did not add or remove the package.",
+        explanation: "Without `--apply`, dx only says what it would change and exits with this code. With `--apply`, the message says which manifest dx could not change and why.",
+        next: "follow the message and run the command again.",
     }
     PathTooLong = "path_too_long" {
         cause: Host,

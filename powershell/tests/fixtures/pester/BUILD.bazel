@@ -1,9 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_library", "powershell_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
-# gazelle:resolve powershell DxCoverage //powershell:dx_coverage
 # gazelle:resolve powershell Pester //powershell:pester
 
 package(
@@ -23,7 +22,7 @@ powershell_test(
     data = ["Greeter.Describe.ps1"],
     deps = [
         ":greeter_lib",
-        "//powershell:dx_coverage",
+        "//powershell/private/coverage:dx_coverage",
     ],
 )
 
@@ -86,15 +85,6 @@ powershell_test(
     deps = ["//powershell:pester"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)
-
 powershell_source_library(
     name = "powershell_files",
     srcs = [
@@ -111,4 +101,9 @@ powershell_source_library(
         "DescribeNested.ps1",
         "DescribeSourced.ps1",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

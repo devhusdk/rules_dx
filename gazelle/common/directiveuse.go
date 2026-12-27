@@ -28,7 +28,8 @@ type DirectiveLine struct {
 	pkg       string
 	used      atomic.Bool
 
-	dependsOnPath string
+	AffectsTargets bool
+	dependsOnPath  string
 }
 
 func (d *DirectiveLine) MarkUsed() { d.used.Store(true) }
@@ -51,7 +52,6 @@ type directiveLayer struct {
 	rel        string
 	parent     *directiveLayer
 	updateOnly bool
-	corpus     bool
 	moduleSrcs bool
 	lines      []*DirectiveLine
 	exact      map[exactOverride]*DirectiveLine
@@ -113,7 +113,7 @@ func configureDirectives(c *config.Config, rel string, f *rule.File) *directiveL
 	}
 	layer := &directiveLayer{rel: rel, parent: parent, exact: map[exactOverride]*DirectiveLine{}}
 	if parent != nil {
-		layer.updateOnly, layer.corpus, layer.moduleSrcs = parent.updateOnly, parent.corpus, parent.moduleSrcs
+		layer.updateOnly, layer.moduleSrcs = parent.updateOnly, parent.moduleSrcs
 	}
 	c.Exts[directiveUseKey] = layer
 	if f == nil {
@@ -129,11 +129,10 @@ func configureDirectives(c *config.Config, rel string, f *rule.File) *directiveL
 		case "generation_mode":
 			layer.updateOnly = d.Value == "update_only"
 			continue
-		case "dx_rust_corpus":
-			layer.corpus = switched(d.Value, layer.corpus)
-			continue
 		case "dx_module_srcs":
-			layer.moduleSrcs = switched(d.Value, layer.moduleSrcs)
+			if on, err := ParseBoolDirective(d.Value); err == nil {
+				layer.moduleSrcs = on
+			}
 			continue
 		case "resolve", "resolve_regexp":
 			layer.addOverride(line)
@@ -150,14 +149,6 @@ func configureDirectives(c *config.Config, rel string, f *rule.File) *directiveL
 		layer.lines = append(layer.lines, line)
 	}
 	return layer
-}
-
-func switched(value string, inherited bool) bool {
-	on, err := ParseBoolDirective(value)
-	if err != nil {
-		return inherited
-	}
-	return on
 }
 
 func (l *directiveLayer) addOverride(line *DirectiveLine) {
@@ -243,18 +234,8 @@ func TrackDirectives(c *config.Config, rel string, f *rule.File) (own []*Directi
 		}
 	}
 	for _, line := range layer.lines {
-		switch line.Directive.Key {
-		case "ignore":
-			if layer.corpus || layer.moduleSrcs || ignoreHides(c, rel, f) {
-				line.MarkUsed()
-			}
-		case "exclude":
-			if !layer.corpus {
-				continue
-			}
-			if _, missing := readDir(c, line.dependsOnPath); missing == nil {
-				line.MarkUsed()
-			}
+		if line.Directive.Key == "ignore" && (layer.moduleSrcs || ignoreHides(c, rel, f)) {
+			line.MarkUsed()
 		}
 	}
 	return layer.lines, layer.visible()
@@ -295,11 +276,33 @@ func managedKind(c *config.Config, kind string) bool {
 	return false
 }
 
+func ManagedKinds(c *config.Config, f *rule.File) map[string]bool {
+	if f == nil {
+		return nil
+	}
+	original := writtenKinds(c, registeredKinds())
+	managed := map[string]bool{}
+	for _, r := range f.Rules {
+		kind := r.Kind()
+		if _, foreign := foreignKind(c, f, kind); foreign {
+			continue
+		}
+		if wrapped, aliased := c.AliasMap[kind]; aliased {
+			kind = wrapped
+		}
+		if name, ok := original[kind]; ok {
+			managed[name] = true
+		}
+	}
+	return managed
+}
+
 type UnusedDirective struct {
-	Path          string `json:"path"`
-	Line          int    `json:"line"`
-	Directive     string `json:"directive"`
-	DependsOnPath string `json:"depends_on_path,omitempty"`
+	Path           string `json:"path"`
+	Line           int    `json:"line"`
+	Directive      string `json:"directive"`
+	DependsOnPath  string `json:"depends_on_path,omitempty"`
+	AffectsTargets bool   `json:"affects_targets,omitempty"`
 }
 
 func (r *ManifestRecorder) WholeRepo() bool {
@@ -313,10 +316,11 @@ func (r *ManifestRecorder) unusedDirectives() []UnusedDirective {
 			continue
 		}
 		unused = append(unused, UnusedDirective{
-			Path:          line.Path,
-			Line:          line.Line,
-			Directive:     strings.TrimSpace("# gazelle:" + line.Directive.Key + " " + line.Directive.Value),
-			DependsOnPath: line.dependsOnPath,
+			Path:           line.Path,
+			Line:           line.Line,
+			Directive:      strings.TrimSpace("# gazelle:" + line.Directive.Key + " " + line.Directive.Value),
+			DependsOnPath:  line.dependsOnPath,
+			AffectsTargets: line.AffectsTargets,
 		})
 	}
 	slices.SortFunc(unused, func(a, b UnusedDirective) int {

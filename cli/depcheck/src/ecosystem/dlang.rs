@@ -1,6 +1,7 @@
 use alloc::collections::BTreeMap;
+use core::iter;
 use dx_lockfiles::dub::{self, Selection};
-use regex::Regex;
+use dx_sdlang::Tag;
 use serde_json::Value;
 use std::path::Path;
 
@@ -15,33 +16,20 @@ pub fn parse_d_manifest(
 ) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
     if path.extension().is_some_and(|ext| ext == "sdl") {
-        let line_re =
-            Regex::new(r#"^dependency\s+"([^"]+)"(.*)$"#).map_err(DepcheckError::ManifestRegex)?;
-        let version_re =
-            Regex::new(r#"\bversion\s*=\s*"([^"]*)""#).map_err(DepcheckError::ManifestRegex)?;
-        let optional_re =
-            Regex::new(r"\boptional\s*=\s*true\b").map_err(DepcheckError::ManifestRegex)?;
-        for line in text.lines() {
-            let Some(caps) = line_re.captures(line.trim()) else {
-                continue;
-            };
-            let version = version_re
-                .captures(&caps[2])
-                .map(|found| found[1].to_owned());
-            add_dep(
-                &mut deps,
-                &caps[1],
-                version.as_deref(),
-                optional_re.is_match(&caps[2]),
-            );
-        }
+        let tags = dx_sdlang::parse(text)
+            .map_err(|error| DepcheckError::ManifestParse(error.to_string()))?;
+        add_tags(&mut deps, &tags);
         return Ok(deps);
     }
     let data: Value = serde_json::from_str(text).map_err(DepcheckError::ManifestJson)?;
-    for (name, value) in data
-        .get("dependencies")
-        .and_then(|found| found.as_object())
+    let configurations = data
+        .get("configurations")
+        .and_then(Value::as_array)
         .into_iter()
+        .flatten();
+    for (name, value) in iter::once(&data)
+        .chain(configurations)
+        .filter_map(|block| block.get("dependencies")?.as_object())
         .flatten()
     {
         let version = value.as_str().or_else(|| value.get("version")?.as_str());
@@ -49,6 +37,20 @@ pub fn parse_d_manifest(
         add_dep(&mut deps, name, version, optional);
     }
     Ok(deps)
+}
+
+fn add_tags(deps: &mut BTreeMap<String, DepInfo>, tags: &[Tag]) {
+    for tag in tags {
+        match (tag.name.as_str(), tag.values.first()) {
+            ("configuration", _) => add_tags(deps, &tag.children),
+            ("dependency", Some(name)) => {
+                let attribute = |key| tag.attributes.get(key).map(String::as_str);
+                let optional = matches!(attribute("optional"), Some("true" | "on"));
+                add_dep(deps, name, attribute("version"), optional);
+            }
+            _ => {}
+        }
+    }
 }
 
 fn add_dep(

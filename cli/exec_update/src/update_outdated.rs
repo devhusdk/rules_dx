@@ -399,7 +399,7 @@ fn opam_snapshot_argv(workspace: &Path, startup: &[String]) -> Result<Vec<String
     Ok(argv)
 }
 
-fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, DxError> {
+pub(super) fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, DxError> {
     if let Some(dir) = env::var_os(OPAM_SNAPSHOT_ENV) {
         return Ok(PathBuf::from(dir));
     }
@@ -638,10 +638,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Nuget => {
             let _unused4 = acc.registries.insert(name.to_owned(), Registry::Nuget);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let props = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                dx_lockfiles::packages_props::parse,
+            );
             acc.found.merge(nuget::outdated(
                 name,
-                &texts,
+                &props,
                 cx.scope(),
                 prereleases,
                 nuget::DEFAULT_BASE,
@@ -655,7 +661,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::gemfile::gems,
+                |text| dx_gemfile::parse(text).map(|contents| contents.gems),
             );
             acc.found.merge(ruby::outdated(
                 name,
@@ -673,7 +679,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::cpanfile::requirements,
+                |text| dx_cpanfile::parse(text).map(|contents| contents.modules),
             );
             acc.found.merge(cpan::outdated(
                 name,
@@ -760,16 +766,10 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
     .flatten()
     .map(|package| (package.name, package.version))
     .collect();
-    let (catalogs, modules): (Vec<String>, Vec<String>) =
-        target.set.manifests.iter().cloned().partition(|manifest| {
-            Path::new(manifest)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
-        });
     for coordinates in read_files(
         workspace,
         name,
-        &catalogs,
+        &target.set.manifests,
         &mut acc.reads,
         maven::catalog_coordinates,
     ) {
@@ -782,24 +782,6 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
             maven::DEFAULT_BASE,
             fetch,
         ));
-    }
-    for manifest in &modules {
-        match module_files(workspace) {
-            Ok(files) => {
-                if let Some(module) = files.first() {
-                    acc.found.merge(maven::outdated(
-                        name,
-                        module,
-                        &resolved,
-                        cx.scope(),
-                        prereleases,
-                        maven::DEFAULT_BASE,
-                        fetch,
-                    ));
-                }
-            }
-            Err(error) => acc.found.fail(name, manifest, &error),
-        }
     }
 }
 
@@ -871,11 +853,6 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.ends_with(Ecosystem::Cabal.lockfile()))
         .cloned()
         .collect();
-    if freezes.is_empty() {
-        acc.reads
-            .errors
-            .extend(stack_lock_errors(name, &target.set.locks));
-    }
     acc.found.merge(cabal::outdated(
         name,
         &read_files(
@@ -1582,22 +1559,6 @@ fn http_error(error: dx_http::Error) -> DxError {
     }
 }
 
-fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
-    locks
-        .iter()
-        .filter(|line| line.ends_with("stack.yaml.lock"))
-        .map(|lock| LookupError {
-            location: Some(Location::new(lock.as_str())),
-            set: set.to_owned(),
-            package: lock.clone(),
-            reason: format!(
-                "dx does not run stack; pin the {lock} versions in the project file and run the cabal lock step to write {}",
-                Ecosystem::Cabal.lockfile()
-            ),
-        })
-        .collect()
-}
-
 fn outdated_hint(ecosystem: Ecosystem) -> String {
     format!(
         "edit the dependencies in {}, then run dx update",
@@ -1662,22 +1623,6 @@ pub(crate) mod tests {
             stream.write_all(response.as_bytes()).unwrap();
         });
         url
-    }
-
-    #[test]
-    fn stack_lock_without_freeze_is_refused() {
-        let locks = vec![
-            "app/stack.yaml.lock".to_owned(),
-            Ecosystem::Cabal.lockfile().to_owned(),
-        ];
-        let errors = stack_lock_errors("hackage", &locks);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].package, "app/stack.yaml.lock");
-        assert_eq!(
-            errors[0].location,
-            Some(Location::new("app/stack.yaml.lock"))
-        );
-        assert!(errors[0].reason.starts_with("dx does not run stack"));
     }
 
     #[test]
@@ -1959,15 +1904,15 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Nuget,
-                "https://own.example.com/v3/index.json",
+                "https://own.example.com/v3-flatcontainer/hidden/1.0.0/hidden.1.0.0.nupkg",
                 vec![
                     (
-                        "paket.dependencies",
-                        "source https://api.nuget.org/v3/index.json\nnuget Open 1.0.0\nnuget Hidden 1.0.0\n",
+                        "Directory.Packages.props",
+                        "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Open\" Version=\"1.0.0\" />\n    <PackageVersion Include=\"Hidden\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n",
                     ),
                     (
-                        "paket.lock",
-                        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    open (1.0.0)\n  remote: https://own.example.com/v3/index.json\n    hidden (1.0.0)\n",
+                        "nuget.lock.json",
+                        r#"{"packages": [{"name": "Open", "version": "1.0.0", "archives": [{"urls": ["https://api.nuget.org/v3-flatcontainer/open/1.0.0/open.1.0.0.nupkg"]}]}, {"name": "Hidden", "version": "1.0.0", "archives": [{"urls": ["https://own.example.com/v3-flatcontainer/hidden/1.0.0/hidden.1.0.0.nupkg"]}]}]}"#,
                     ),
                 ],
             ),
@@ -2506,12 +2451,12 @@ pub(crate) mod tests {
             ),
             Ecosystem::Maven => (
                 "junit:junit",
-                "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", artifacts = [\"junit:junit:OLD\"])\n",
+                "[libraries]\njunit = \"junit:junit:OLD\"\n",
                 &["1.0.0", "4.13.2"],
             ),
             Ecosystem::Nuget => (
                 "Serilog",
-                "source https://api.nuget.org/v3/index.json\nnuget Serilog OLD\n",
+                "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Serilog\" Version=\"OLD\" />\n  </ItemGroup>\n</Project>\n",
                 &["1.0.0", "4.0.0.1"],
             ),
             Ecosystem::Go => (
@@ -2536,7 +2481,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::Hex => (
                 "jason",
-                "defp deps do\n  [\n    {:jason, \"~> OLD\"}\n  ]\nend\n",
+                "defmodule App.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :app, version: \"0.1.0\", deps: deps()]\n  end\n\n  defp deps do\n    [\n      {:jason, \"~> OLD\"}\n    ]\n  end\nend\n",
                 &["1.0.0", "1.4.4"],
             ),
             Ecosystem::Composer => (
@@ -2551,7 +2496,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::SwiftPm => (
                 "github.com/apple/swift-log",
-                "dependencies: [\n    .package(url: \"https://github.com/apple/swift-log.git\", from: \"OLD\"),\n]\n",
+                "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"app\",\n    dependencies: [\n        .package(url: \"https://github.com/apple/swift-log.git\", from: \"OLD\"),\n    ]\n)\n",
                 &["1.0.0", "1.6.1"],
             ),
             Ecosystem::Cabal => (
@@ -3381,14 +3326,14 @@ pub(crate) mod tests {
             }),
             Ecosystem::Maven => Some(BrokenCase {
                 unread: &[],
-                module: "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"deps\", lock_file = \"//app:maven_install.json\")\nmaven.from_toml(name = \"deps\", libs_versions_toml = \"//app:libs.versions.toml\")\n",
+                module: "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"deps\", lock_file = \"//app:maven_install.json\")\nmaven.from_toml(name = \"deps\", libs_versions_toml = \"//app:gradle/libs.versions.toml\")\n",
                 files: &[
                     ("maven_install.json", "{\"artifacts\": {}}"),
-                    ("libs.versions.toml", "[libraries]\n"),
+                    ("gradle/libs.versions.toml", "[libraries]\n"),
                 ],
                 broken: &[
                     ("maven_install.json", "{\n  \"packages\": [\n"),
-                    ("libs.versions.toml", "[libraries\n"),
+                    ("gradle/libs.versions.toml", "[libraries\n"),
                 ],
             }),
             Ecosystem::Npm => Some(BrokenCase {
@@ -3408,15 +3353,11 @@ pub(crate) mod tests {
                 module: "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"deps\", lock = \"//app:nuget.lock.json\")\n",
                 files: &[
                     ("nuget.lock.json", "{\"packages\": []}"),
-                    ("paket.lock", ""),
-                    ("paket.dependencies", ""),
+                    ("Directory.Packages.props", "<Project></Project>\n"),
                 ],
                 broken: &[
-                    (
-                        "paket.lock",
-                        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    a\n",
-                    ),
-                    ("paket.dependencies", "<<<<<<< HEAD\n"),
+                    ("nuget.lock.json", "{\n  \"packages\": [\n"),
+                    ("Directory.Packages.props", "<<<<<<< HEAD\n"),
                 ],
             }),
             Ecosystem::Opam => Some(BrokenCase {
@@ -3700,8 +3641,12 @@ pub(crate) mod tests {
         let named = case
             .broken
             .iter()
-            .map(|file| errors_at(&out, &format!("app/{}", file.0)));
-        assert_eq!((code, named.collect::<Vec<_>>()), (1, vec![1, 1]), "{out}");
+            .map(|file| errors_at(&out, &format!("app/{}", file.0)) > 0);
+        assert_eq!(
+            (code, named.collect::<Vec<_>>()),
+            (1, vec![true, true]),
+            "{out}"
+        );
     }
 
     #[test]

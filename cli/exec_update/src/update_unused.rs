@@ -5,52 +5,32 @@ use dx_adopt::dependency_sets::{
     self, Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
     hex_backend,
 };
-use dx_atomic_fs::path_io::if_exists;
 use dx_depcheck::{DeclaredDep, Origin, WorkspaceCrate};
 use dx_ecosystems::Language;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_lockfiles::pnpm::Doubt;
-use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
+use dx_module_bazel::ModuleFile;
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
 use dx_path::posix;
 use dx_plan::resolve::QueryRunner;
-use std::fs;
 use std::io::Write;
 use std::path::Path;
 
 use crate::update_graph::{Graph, package_link};
-use crate::update_outdated::{invalid_module, module_files, named_module_files};
+use crate::update_outdated::{invalid_module, named_module_files};
 use crate::update_peers::{Peers, Suspect};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Unused {
     pub label: Option<String>,
+    pub language: Language,
     pub line: usize,
     pub manifest: String,
     pub name: String,
     pub set: String,
-    pub source: Source,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) enum Source {
-    Manifest(Language),
-    Maven(String),
-}
-
-impl Source {
-    fn of(set: &ResolvedSet, language: Language) -> Self {
-        if set.ecosystem == Ecosystem::Maven
-            && let Some(ref repository) = set.repository
-        {
-            Self::Maven(repository.clone())
-        } else {
-            Self::Manifest(language)
-        }
-    }
 }
 
 #[derive(Debug, Default, Eq, PartialEq)]
@@ -217,37 +197,6 @@ fn uv_hub(modules: &[(String, ModuleFile)], manifest: &str) -> Result<Option<Str
     Ok(found)
 }
 
-fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Result<Vec<String>, DxError> {
-    let Some(lock) = set.locks.iter().find(|lock| lock.ends_with(".lock.json")) else {
-        return Ok(Vec::new());
-    };
-    let Some(text) = if_exists(fs::read_to_string(workspace.join(lock))).map_err(|error| {
-        DxError::from_io(format!("read {lock}: {error}"), &error)
-            .with_location(Some(Location::new(lock.as_str())))
-    })?
-    else {
-        return Ok(Vec::new());
-    };
-    let root: serde_json::Value = serde_json::from_str(&text).map_err(|error| {
-        DxError::failure(format!("read {lock}: {error}")).with_location(Some(
-            Location::new(lock.as_str()).with_line(Some(error.line())),
-        ))
-    })?;
-    let Some(groups) = root.get("groups").and_then(serde_json::Value::as_object) else {
-        return Ok(Vec::new());
-    };
-    Ok(groups
-        .keys()
-        .map(|group| {
-            if group == "main" {
-                format!("@{}", set.name)
-            } else {
-                format!("@{}.{group}", set.name)
-            }
-        })
-        .collect())
-}
-
 fn label_key(label: &str) -> Option<String> {
     let Label {
         package,
@@ -265,7 +214,7 @@ fn label_key(label: &str) -> Option<String> {
 }
 
 pub(super) fn manifest_dir(manifest: &str) -> &str {
-    manifest.rsplit_once('/').map_or("", |(dir, _)| dir)
+    dx_ecosystems::set_folder(manifest)
 }
 
 enum Hub {
@@ -298,21 +247,7 @@ fn hub_of(workspace: &Path, set: &ResolvedSet, manifest: &str) -> Result<Hub, Dx
             }),
         Ecosystem::Uv => Hub::whole(uv_hub(&named_module_files(workspace)?, manifest)?),
         Ecosystem::Npm => Hub::Links,
-        Ecosystem::Nuget => {
-            let hubs = nuget_hubs(workspace, set)?;
-            if hubs.is_empty() {
-                Hub::Absent
-            } else {
-                Hub::Labels {
-                    scope: hubs
-                        .iter()
-                        .map(|hub| format!("{hub}//..."))
-                        .collect::<Vec<_>>()
-                        .join(" + "),
-                    repo: <[String; 1]>::try_from(hubs).ok().map(|[hub]| hub),
-                }
-            }
-        }
+        Ecosystem::Nuget => Hub::whole(Some(set.name.clone())),
         Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -351,52 +286,6 @@ fn hub_labels(
             Some((key, label))
         })
         .collect())
-}
-
-fn maven_declared(module: &ModuleFile, repository: &str) -> Result<Vec<DeclaredDep>, DxError> {
-    let mut out = Vec::new();
-    let artifacts = module
-        .maven_artifacts_of(repository)
-        .map_err(|error| invalid_module(MODULE_BAZEL, &error))?;
-    for artifact in artifacts {
-        let mut parts = artifact.value.split(':');
-        let (Some(group), Some(name)) = (parts.next(), parts.next()) else {
-            continue;
-        };
-        let line = module
-            .source()
-            .bytes()
-            .take(artifact.span.start)
-            .filter(|byte| *byte == b'\n')
-            .count()
-            + 1;
-        let coordinate = format!("{group}:{name}");
-        out.push(DeclaredDep {
-            name: coordinate.clone(),
-            hub: coordinate,
-            line,
-            origin: Origin::Registry,
-        });
-    }
-    Ok(out)
-}
-
-pub(super) fn maven_artifacts(
-    text: &str,
-    repository: &str,
-) -> Option<BTreeMap<String, Vec<String>>> {
-    let module = ModuleFile::parse(text).ok()?;
-    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for artifact in module.maven_artifacts_of(repository).ok()? {
-        let mut parts = artifact.value.split(':');
-        if let (Some(group), Some(name)) = (parts.next(), parts.next()) {
-            found
-                .entry(format!("{group}:{name}"))
-                .or_default()
-                .push(artifact.value.clone());
-        }
-    }
-    Some(found)
 }
 
 fn underscored(text: &str) -> String {
@@ -455,18 +344,10 @@ fn inherited_crates(
 
 fn declared_deps(
     workspace: &Path,
-    set: &ResolvedSet,
     eco: Language,
     manifest: &str,
     inherited: &BTreeMap<String, WorkspaceCrate>,
 ) -> Result<Vec<DeclaredDep>, DxError> {
-    if set.ecosystem == Ecosystem::Maven {
-        let modules = module_files(workspace)?;
-        let (Some(module), Some(repository)) = (modules.first(), set.repository.as_deref()) else {
-            return Ok(Vec::new());
-        };
-        return maven_declared(module, repository);
-    }
     let mut declared = dx_depcheck::declared(eco, &workspace.join(manifest))
         .map_err(|error| depcheck_failed(workspace, manifest, None, error))?;
     for dep in &mut declared {
@@ -518,7 +399,7 @@ fn find_in_graph(
         manifest: manifest.to_owned(),
         name: dep.name,
         set: set.to_owned(),
-        source: Source::of(&target.set, eco),
+        language: eco,
     };
     if declared.is_empty() {
         return Ok(());
@@ -686,7 +567,7 @@ pub(super) fn find(
                     .extend(find_by_scan(&graph, target, eco, manifest)?);
                 continue;
             }
-            let mut declared = declared_deps(workspace, &target.set, eco, manifest, &inherited)?;
+            let mut declared = declared_deps(workspace, eco, manifest, &inherited)?;
             declared.retain(|dep| dep.origin == Origin::Registry && wanted(target, &dep.name));
             find_in_graph(
                 &graph,
@@ -727,7 +608,7 @@ fn find_by_scan(
             manifest: manifest.to_owned(),
             name: dep.name,
             set: target.set.name.clone(),
-            source: Source::Manifest(eco),
+            language: eco,
         })
         .collect())
 }
@@ -854,7 +735,7 @@ fn missing_hubs(
     let mut scopes = BTreeSet::new();
     let mut known = BTreeSet::new();
     for manifest in &target.set.manifests {
-        let declared = declared_deps(workspace, &target.set, eco, manifest, &inherited)?;
+        let declared = declared_deps(workspace, eco, manifest, &inherited)?;
         known.extend(declared.iter().flat_map(|dep| dep_keys(ecosystem, dep)));
         if let Hub::Labels { scope, .. } = hub_of(workspace, &target.set, manifest)? {
             let _new = scopes.insert(scope);
@@ -1009,10 +890,10 @@ mod tests {
     use super::*;
     use crate::test_env::{GraphRules, NoBazel, NoQuery};
     use dx_adopt::dependency_sets::{DependencySet, DependencySetsError, RepoHub};
-    use dx_adopt::lock_hubs;
     use dx_error::ErrorKind;
     use dx_plan::resolve::QueryResult;
     use dx_test_scratch::write_file;
+    use std::fs;
     use std::io;
     use std::sync::Mutex;
 
@@ -1879,15 +1760,19 @@ snapshots:
     }
 
     #[test]
-    fn maven_set_reads_artifacts_and_asks_its_repository() {
+    fn maven_set_reads_its_catalog_and_asks_its_repository() {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         write_file(
             root,
-            "MODULE.bazel",
-            "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\n        \"com.google.guava:guava:33.0.0\",\n        \"org.slf4j:slf4j-api:2.0.0\",\n    ],\n)\n",
+            manifest_of(Ecosystem::Maven),
+            "[versions]\nslf4j = \"2.0.0\"\n\n[libraries]\nguava = \"com.google.guava:guava:33.0.0\"\nslf4j-api = { module = \"org.slf4j:slf4j-api\", version.ref = \"slf4j\" }\n",
         );
-        let mut resolved = [target("maven", Ecosystem::Maven, "MODULE.bazel")];
+        let mut resolved = [target(
+            "maven",
+            Ecosystem::Maven,
+            manifest_of(Ecosystem::Maven),
+        )];
         resolved[0].set.repository = Some("maven".to_owned());
         let hub = &dx_families::hub("maven")
             .expect("setup.hubs entry maven")
@@ -1905,74 +1790,40 @@ snapshots:
     }
 
     #[test]
-    fn nuget_set_asks_its_group_hubs() {
+    fn nuget_set_asks_its_own_hub() {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
+        let manifest = format!("dn/{}", manifest_of(Ecosystem::Nuget));
         write_file(
             root,
-            &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
-            "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 13.0.1\nnuget Serilog 3.0.0\n",
+            &manifest,
+            "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Newtonsoft.Json\" Version=\"13.0.1\" />\n    <PackageVersion Include=\"Serilog\" Version=\"3.0.0\" />\n  </ItemGroup>\n</Project>\n",
         );
-        let mut resolved = [target(
-            "nuget",
-            Ecosystem::Nuget,
-            &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
-        )];
-        write_file(
-            root,
-            &format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]),
-            "{\"groups\": {\"main\": {}, \"docs\": {}}}\n",
-        );
-        resolved[0].set.locks = vec![
-            format!("dn/{}", lock_hubs::state_of("nuget").expect("hub")),
-            format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]),
-        ];
+        let resolved = [target("nuget", Ecosystem::Nuget, &manifest)];
         let query = Labels {
             idle: &at_hub("nuget", "@{hub}//serilog:serilog\n"),
             used: &at_hub("nuget", "@{hub}//newtonsoft.json:newtonsoft.json\n"),
         };
-        let found = find(root, &resolved, &query, &[]).expect("hubs");
+        let found = find(root, &resolved, &query, &[]).expect("hub");
         assert_eq!(names(&found), ["Serilog"]);
     }
 
-    type NugetCase<'input> = (&'input [u8], Option<&'input [u8]>, Option<&'input str>);
-
     #[test]
-    fn a_nuget_file_it_cannot_read_fails_and_an_absent_lock_does_not() {
+    fn a_nuget_manifest_it_cannot_read_fails() {
         let manifest = format!("dn/{}", manifest_of(Ecosystem::Nuget));
-        let lock = format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]);
-        let good_manifest = "source https://api.nuget.org/v3/index.json\nnuget Serilog 3.0.0\n";
-        let good_lock = "{\"groups\": {\"main\": {}}}\n";
-        let cases: [NugetCase<'_>; 4] = [
-            (good_manifest.as_bytes(), None, None),
-            (
-                good_manifest.as_bytes(),
-                Some(b"<<<<<<< ours\n"),
-                Some(&lock),
-            ),
-            (good_manifest.as_bytes(), Some(b"\xff"), Some(&lock)),
-            (b"\xff", Some(good_lock.as_bytes()), Some(&manifest)),
-        ];
-        for (manifest_bytes, lock_bytes, want) in cases {
+        for bytes in [
+            b"<<<<<<< ours\n".as_slice(),
+            b"<Project><ItemGroup></Project>\n",
+            b"\xff",
+        ] {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");
             let root = dir.path();
             write_file(root, &manifest, "");
-            fs::write(root.join(&manifest), manifest_bytes).expect("manifest");
-            if let Some(bytes) = lock_bytes {
-                fs::write(root.join(&lock), bytes).expect("lock");
-            }
-            let mut resolved = [target("nuget", Ecosystem::Nuget, &manifest)];
-            resolved[0].set.locks = vec![lock.clone()];
-            let labels = at_hub("nuget", "@{hub}//newtonsoft.json:newtonsoft.json\n");
-            let query = Labels {
-                idle: "",
-                used: &labels,
-            };
+            fs::write(root.join(&manifest), bytes).expect("manifest");
+            let resolved = [target("nuget", Ecosystem::Nuget, &manifest)];
+            let query = Labels { idle: "", used: "" };
             let found = find(root, &resolved, &query, &[]);
-            match want {
-                Some(path) => assert_unread(found, ErrorKind::Failure, path),
-                None => assert_eq!(found.expect("no lock").unused, []),
-            }
+            assert_unread(found, ErrorKind::Failure, &manifest);
         }
     }
 
@@ -2281,11 +2132,9 @@ snapshots:
     #[test]
     fn a_hub_whose_module_file_cannot_be_read_fails_instead_of_having_no_unused_dep() {
         let uv = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = HUB)\n";
-        let maven = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", artifacts = ARTIFACTS)\n";
         let cargo = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = HUB)\n";
         for (ecosystem, manifest, computed) in [
             (Ecosystem::Uv, "py/pyproject.toml", uv),
-            (Ecosystem::Maven, "MODULE.bazel", maven),
             (Ecosystem::Cargo, "rs/Cargo.toml", cargo),
         ] {
             for module in [Some(computed), Some("module(\n"), None] {
@@ -2295,20 +2144,9 @@ snapshots:
                     Some(text) => write_file(root, "MODULE.bazel", text),
                     None => fs::create_dir_all(root.join("MODULE.bazel")).expect("folder"),
                 }
-                let mut set = target("set", ecosystem, manifest);
-                set.set.repository = Some("maven".to_owned());
-                let wanted = declared_deps(
-                    root,
-                    &set.set,
-                    depcheck_language(&set.set)
-                        .expect("known")
-                        .expect("covered"),
-                    manifest,
-                    &BTreeMap::new(),
-                );
+                let set = target("set", ecosystem, manifest);
                 let error = hub_of(root, &set.set, manifest)
                     .err()
-                    .or_else(|| wanted.err())
                     .unwrap_or_else(|| panic!("{ecosystem:?} {module:?} is no error"));
                 assert!(
                     error.to_string().contains("MODULE.bazel")

@@ -12,6 +12,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
@@ -84,6 +85,9 @@ func bindingKinds() map[string]rule.KindInfo {
 			for attr := range b.grpc.attrs("", "") {
 				grpcAttrs[attr] = true
 			}
+			if b.kind == pyKind {
+				grpcAttrs[grpcioAttr] = true
+			}
 			kinds[b.grpc.kind] = rule.KindInfo{
 				MatchAttrs:     []string{b.grpc.match},
 				NonEmptyAttrs:  map[string]bool{b.grpc.match: true},
@@ -147,6 +151,9 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 				for attr, value := range b.grpc.attrs(":"+lib.Name(), ":"+r.Name()) {
 					g.SetAttr(attr, value)
 				}
+				if b.kind == pyKind {
+					setGrpcio(args, g)
+				}
 				add(g, nil)
 			}
 		}
@@ -176,7 +183,66 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 	return result
 }
 
+const (
+	grpcioAttr    = "grpc"
+	grpcioName    = "grpcio"
+	defaultGrpcio = "@pypi//grpcio"
+)
+
+func setGrpcio(args language.GenerateArgs, r *rule.Rule) {
+	locked, _ := common.ExternalLabels(args.Config, keyPython, grpcioName)
+	written := writtenAttr(args.File, r, grpcioAttr)
+	if written != nil && (len(locked) != 1 || !isHubGrpcio(written)) {
+		r.SetAttr(grpcioAttr, written)
+		return
+	}
+	if len(locked) == 1 && locked[0].String() != defaultGrpcio {
+		r.SetAttr(grpcioAttr, locked[0].String())
+	}
+}
+
+func isHubGrpcio(value build.Expr) bool {
+	text, literal := value.(*build.StringExpr)
+	if !literal {
+		return false
+	}
+	l, err := label.Parse(text.Value)
+	return err == nil && l.Repo != "" && l.Pkg == grpcioName && l.Name == grpcioName
+}
+
+func writtenAttr(f *rule.File, like *rule.Rule, attr string) build.Expr {
+	if f == nil {
+		return nil
+	}
+	for _, r := range f.Rules {
+		if r.Kind() == like.Kind() && r.Name() == like.Name() {
+			return r.Attr(attr)
+		}
+	}
+	return nil
+}
+
 var goGRPCCompilers = []string{"@rules_go//proto:go_proto", "@rules_go//proto:go_grpc_v2"}
+
+var goGRPCImports = []string{"google.golang.org/grpc", "google.golang.org/grpc/codes", "google.golang.org/grpc/status"}
+
+func goGRPCDeps(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label) []string {
+	if r.Attr("compilers") == nil {
+		return nil
+	}
+	var deps []string
+	for _, imp := range goGRPCImports {
+		if own, found := common.ChosenProvider(c, ix, r, from, keyGo, imp); found {
+			deps = append(deps, own.Rel(from.Repo, from.Pkg).String())
+			continue
+		}
+		external, _ := common.ExternalLabels(c, keyGo, imp)
+		for _, dep := range external {
+			deps = append(deps, dep.String())
+		}
+	}
+	return deps
+}
 
 func pascalPackage(pkg string) string {
 	parts := strings.Split(pkg, ".")

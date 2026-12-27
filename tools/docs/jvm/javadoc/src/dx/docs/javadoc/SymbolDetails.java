@@ -1,6 +1,5 @@
 package dx.docs.javadoc;
 
-import com.google.common.collect.ImmutableSet;
 import dx.docs.jvm.ApiRecordWriter;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,10 +14,6 @@ import javax.lang.model.type.TypeMirror;
 
 /** Collects what the record says about one declaration besides its signature. */
 final class SymbolDetails {
-  /** The supertypes every class has without writing them. */
-  private static final ImmutableSet<String> IMPLICIT_SUPERS =
-      ImmutableSet.of("java.lang.Object", "java.lang.Enum", "java.lang.Record");
-
   /** The printer for types and symbol keys. */
   private final Names names;
 
@@ -33,8 +28,10 @@ final class SymbolDetails {
       final ResolvedDoc doc,
       final SourceSpot spot) {
     final List<ApiRecordWriter.Param> params = new ArrayList<>();
+    List<String> overload = null;
     ApiRecordWriter.Returns returns = null;
     if (element instanceof ExecutableElement executable) {
+      overload = names.overload(executable);
       params.addAll(parameters(executable, doc));
       returns = returnsOf(executable, doc);
     }
@@ -45,7 +42,7 @@ final class SymbolDetails {
             doc.markdown(),
             spot.file(),
             spot.line())
-        .withOverload(header.overload())
+        .withOverload(overload)
         .withParams(params)
         .withReturns(returns)
         .withMemberOf(memberOf(element, owner))
@@ -103,8 +100,16 @@ final class SymbolDetails {
       return;
     }
     final String name = names.erasedQualified(type.getSuperclass());
-    if (!IMPLICIT_SUPERS.contains(name)) {
+    if (!isImplicitSuper(name)) {
       supers.add(name);
     }
+  }
+
+  /** Whether a class has the supertype without writing it. */
+  private static boolean isImplicitSuper(final String name) {
+    return switch (name) {
+      case "java.lang.Object", "java.lang.Enum", "java.lang.Record" -> true;
+      default -> false;
+    };
   }
 }

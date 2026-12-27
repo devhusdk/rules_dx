@@ -1,9 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
 
 # gazelle:dx_ignore_import powershell Pester
-# gazelle:resolve powershell Greet :greet
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -31,14 +30,12 @@ powershell_test(
     deps = [":greet"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 powershell_source_library(
     name = "powershell_files",
     srcs = ["Greet.Describe.ps1"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

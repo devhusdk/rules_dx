@@ -5,91 +5,16 @@ load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MS
 load("//core/pins:dx_doxygen.bzl", DOXYGEN = "DATA")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load("//tools/docs/avro:defs.bzl", "avro_doc_shard")
-load("//tools/docs/cc:defs.bzl", "cc_doc_shard", "cuda_doc_shard")
-load("//tools/docs/components:defs.bzl", "astro_doc_shard", "mdx_doc_shard", "svelte_doc_shard", "vue_doc_shard")
-load("//tools/docs/d:defs.bzl", "d_doc_shard")
-load("//tools/docs/dart:defs.bzl", "dart_doc_shard")
-load("//tools/docs/dotnet:defs.bzl", "csharp_doc_shard", "fsharp_doc_shard")
-load("//tools/docs/elixir:defs.bzl", "elixir_doc_shard")
-load("//tools/docs/erlang:defs.bzl", "erlang_doc_shard")
-load("//tools/docs/fortran:defs.bzl", "fortran_doc_shard")
-load("//tools/docs/go:defs.bzl", "go_doc_shard")
-load("//tools/docs/haskell:defs.bzl", "haskell_doc_shard")
-load("//tools/docs/javascript:defs.bzl", "javascript_doc_shard")
-load("//tools/docs/julia:defs.bzl", "julia_doc_shard")
-load("//tools/docs/jvm:defs.bzl", "java_doc_shard", "kotlin_doc_shard", "scala_doc_shard")
-load("//tools/docs/lua:defs.bzl", "lua_doc_shard")
-load("//tools/docs/ocaml:defs.bzl", "ocaml_doc_shard")
-load("//tools/docs/perl:defs.bzl", "perl_doc_shard")
-load("//tools/docs/php:defs.bzl", "php_doc_shard")
-load("//tools/docs/powershell:defs.bzl", "powershell_doc_shard")
-load("//tools/docs/protobuf:defs.bzl", "api_spec_protobuf_doc_shard")
-load("//tools/docs/python:defs.bzl", "python_doc_shard")
-load("//tools/docs/ruby:defs.bzl", "ruby_doc_shard")
-load("//tools/docs/rust:site.bzl", "rust_docs_site")
-load("//tools/docs/swift:defs.bzl", "swift_doc_shard")
-load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
-load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
 load(":facts.bzl", "column_problems", "support_matrix_facts_dict", "tool_not_applicable")
 load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS", "unmanaged_deps")
 
 visibility("private")
 
-_SHARD_RULES = {
-    "avro_doc_shard": avro_doc_shard,
-    "astro_doc_shard": astro_doc_shard,
-    "cc_doc_shard": cc_doc_shard,
-    "csharp_doc_shard": csharp_doc_shard,
-    "dart_doc_shard": dart_doc_shard,
-    "d_doc_shard": d_doc_shard,
-    "cuda_doc_shard": cuda_doc_shard,
-    "fortran_doc_shard": fortran_doc_shard,
-    "elixir_doc_shard": elixir_doc_shard,
-    "erlang_doc_shard": erlang_doc_shard,
-    "fsharp_doc_shard": fsharp_doc_shard,
-    "go_doc_shard": go_doc_shard,
-    "haskell_doc_shard": haskell_doc_shard,
-    "java_doc_shard": java_doc_shard,
-    "julia_doc_shard": julia_doc_shard,
-    "javascript_doc_shard": javascript_doc_shard,
-    "kotlin_doc_shard": kotlin_doc_shard,
-    "lua_doc_shard": lua_doc_shard,
-    "mdx_doc_shard": mdx_doc_shard,
-    "ocaml_doc_shard": ocaml_doc_shard,
-    "perl_doc_shard": perl_doc_shard,
-    "php_doc_shard": php_doc_shard,
-    "powershell_doc_shard": powershell_doc_shard,
-    "api_spec_protobuf_doc_shard": api_spec_protobuf_doc_shard,
-    "python_doc_shard": python_doc_shard,
-    "ruby_doc_shard": ruby_doc_shard,
-    "rust_docs_site": rust_docs_site,
-    "scala_doc_shard": scala_doc_shard,
-    "svelte_doc_shard": svelte_doc_shard,
-    "swift_doc_shard": swift_doc_shard,
-    "typescript_doc_shard": typescript_doc_shard,
-    "vue_doc_shard": vue_doc_shard,
-    "zig_doc_shard": zig_doc_shard,
-}
-
 def _doc_problems(facts):
-    problems = []
-    for row in facts["rows"]:
-        if row["section"] == "languages" and row["name"] not in DOC_TOOLS:
-            problems.append("missing " + row["name"])
+    languages = [row["name"] for row in facts["rows"] if row["section"] == "languages"]
     row_names = [row["name"] for row in facts["rows"]]
-    for name, entry in DOC_TOOLS.items():
-        if name not in row_names:
-            problems.append("unknown row " + name)
-        elif entry and entry["shard"] not in _SHARD_RULES:
-            problems.append(name + " names missing shard " + entry["shard"])
-    for row in facts["rows"]:
-        if row["name"] in DOC_TOOLS:
-            entry = DOC_TOOLS[row["name"]]
-            want = entry["shard"] if entry else ""
-            if row.get("doc_shard") != want:
-                problems.append(row["name"] + " doc_shard " + repr(row.get("doc_shard")) + " is not " + repr(want))
-    return problems
+    problems = ["missing " + name for name in languages if name not in DOC_TOOLS]
+    return problems + ["unknown row " + name for name in DOC_TOOLS if name not in row_names]
 
 def _dependency_problems(facts):
     languages = [row["name"] for row in facts["rows"] if row["section"] == "languages"]

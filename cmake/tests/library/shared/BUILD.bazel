@@ -1,0 +1,33 @@
+load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//cmake:defs.bzl", "cmake_library")
+load("//core:platform_key.bzl", "on_os", "on_windows")
+
+# gazelle:resolve cc cmake_greet.h :greet
+
+cmake_library(
+    name = "greet",
+    lib_source = "//cmake/tests/library:sources",
+    out_interface_libs = on_windows(
+        ["greet.lib"],
+        [],
+    ),
+    out_shared_libs = on_os(
+        ["libgreet.so"],
+        macos = ["libgreet.dylib"],
+        windows = ["greet.dll"],
+    ),
+)
+
+cc_test(
+    name = "shared_test",
+    size = "small",
+    srcs = ["shared_test.cc"],
+    deps = [":greet"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

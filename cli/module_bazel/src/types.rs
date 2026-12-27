@@ -118,8 +118,6 @@ pub enum ModuleError {
     AlreadyDeclared { name: String },
     #[error("{count} bazel_dep calls declare {name:?} in MODULE.bazel")]
     Ambiguous { count: usize, name: String },
-    #[error("maven artifacts at line {line} are not a list of string literals")]
-    ComputedArtifacts { line: usize },
     #[error("crate.from_cargo at line {line} needs literal name, cargo_lock and cargo_toml")]
     ComputedCargoHub { line: usize },
     #[error("{tag} at line {line} needs literal arguments")]
@@ -190,8 +188,7 @@ impl ModuleError {
     #[must_use]
     pub const fn line(&self) -> Option<usize> {
         match *self {
-            Self::ComputedArtifacts { line }
-            | Self::ComputedCargoHub { line }
+            Self::ComputedCargoHub { line }
             | Self::ComputedHub { line, .. }
             | Self::ComputedIgnore { line }
             | Self::ComputedMavenHub { line }
@@ -224,6 +221,14 @@ pub enum Arg {
     Dict(Vec<(String, String)>),
     List(Vec<String>),
     Str(String),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExtensionUse<'use_a> {
+    pub binding: &'use_a str,
+    pub bzl: &'use_a str,
+    pub isolate: bool,
+    pub name: &'use_a str,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -345,13 +350,22 @@ pub struct UvProject<'life_a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GoModFile<'life_a> {
     pub go_mod: &'life_a str,
+    pub isolated: Option<&'life_a str>,
     pub line: usize,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GoPin<'life_a> {
+    pub isolated: Option<&'life_a str>,
     pub path: &'life_a str,
     pub version: &'life_a str,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GoRepoName<'life_a> {
+    pub isolated: Option<&'life_a str>,
+    pub name: &'life_a str,
+    pub path: &'life_a str,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

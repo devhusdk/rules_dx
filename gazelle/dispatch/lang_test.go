@@ -100,14 +100,14 @@ func TestGenerateRulesFinishesPackagesOfLaterLanguages(t *testing.T) {
 		langs []string
 		want  []string
 	}{
-		{"all languages", nil, []string{"corpus_sources", "module_srcs"}},
+		{"all languages", nil, []string{"starlark_files", "module_srcs"}},
 		{"without the finishing language", []string{"swift", languageName}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(common.EnvIntendedManifest, filepath.Join(t.TempDir(), "intended.json"))
 			c := freshConfig(t.TempDir())
 			c.Langs = tc.langs
-			root := mustLoad(t, "BUILD.bazel", "", "# gazelle:dx_rust_corpus true\n# gazelle:dx_module_srcs true\n")
+			root := mustLoad(t, "BUILD.bazel", "", "# gazelle:dx_module_srcs true\n")
 			composedByName()["rust"]().Configure(c, "", root)
 			l := &dispatchLang{}
 			l.Before(context.Background())
@@ -744,6 +744,59 @@ func TestAfterResolvingDepsRestoresBuildFilesOnFailure(t *testing.T) {
 	readFailedManifest(t, out)
 }
 
+func TestAfterResolvingDepsListsUnplacedImports(t *testing.T) {
+	file := common.Fix{File: "a/BUILD.bazel"}
+	unresolved := common.GenerationError{Language: "go", Message: "go: unresolved", Kind: common.KindUnresolvedImport, Fix: file}
+	ambiguous := common.GenerationError{Language: "cc", Message: "cc: ambiguous", Kind: common.KindAmbiguousImport, Fix: file}
+	other := common.GenerationError{Language: "go", Message: "go: cannot parse"}
+	for _, tc := range []struct {
+		name   string
+		list   string
+		errors []common.GenerationError
+		want   []common.BuildNotice
+	}{
+		{"only unplaced imports", "1", []common.GenerationError{unresolved, ambiguous}, []common.BuildNotice{
+			{Path: "a/BUILD.bazel", Message: "cc: ambiguous"},
+			{Path: "a/BUILD.bazel", Message: "go: unresolved"},
+		}},
+		{"beside another error", "1", []common.GenerationError{unresolved, other}, nil},
+		{"not asked to list", "", []common.GenerationError{unresolved}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "intended.json")
+			t.Setenv(common.EnvIntendedManifest, out)
+			t.Setenv(common.EnvListUnresolved, tc.list)
+			dir := t.TempDir()
+			build := filepath.Join(dir, "BUILD.bazel")
+			l := &dispatchLang{}
+			l.Before(context.Background())
+			cfg := testConfig()
+			cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
+			l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir})
+			if err := os.WriteFile(build, []byte("# generated\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			common.Errors.Add(tc.errors...)
+			code, _ := stubExit(t)
+			l.AfterResolvingDeps(context.Background())
+			_, statErr := os.Stat(build)
+			if tc.want == nil {
+				if *code != 1 || !os.IsNotExist(statErr) {
+					t.Fatalf("exit code = %d, BUILD stat = %v, want 1 and no file", *code, statErr)
+				}
+				readFailedManifest(t, out)
+				return
+			}
+			if *code != -1 || statErr != nil {
+				t.Fatalf("exit code = %d, BUILD stat = %v, want no exit and the file", *code, statErr)
+			}
+			if got := readManifest(t, out).DepNotices; !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("dep notices = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFailureManifestCarriesPackages(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "intended.json")
 	t.Setenv(common.EnvIntendedManifest, out)
@@ -814,7 +867,7 @@ func TestConfigureRejectsUnknownDxDirective(t *testing.T) {
 	l := &dispatchLang{}
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
 	f.Directives = []rule.Directive{
-		{Key: "dx_rust_corpus", Value: "true"},
+		{Key: "dx_module_srcs", Value: "true"},
 		{Key: "dx_externl", Value: "go go.mod"},
 		{Key: "resolve", Value: "go x //y"},
 	}

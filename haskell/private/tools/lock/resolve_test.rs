@@ -7,11 +7,10 @@ mod tests {
     use dx_families as _;
     use dx_lock::{Archive, Error, Lock, Package, SCHEMA};
     use dx_lock_testing::TempDir;
-    use dx_lockfiles::stack::{self, Snapshot};
     use haskell_lock::{
-        Freeze, GhcTree, Revisions, boot_versions, check_stack_pins, fetch_packages, freeze_text,
-        index_state, locked_ghc, package_confs, packages, pins_follow_ghc, plan_pins,
-        remote_packages, remote_tarballs, revisions, stack_lock, stack_pins, target_settings,
+        Freeze, GhcTree, Revisions, boot_versions, fetch_packages, index_state, locked_ghc,
+        package_confs, packages, pins_follow_ghc, remote_packages, remote_tarballs, revisions,
+        target_settings,
     };
     use serde_json::{Value, json};
     use std::env;
@@ -24,8 +23,6 @@ mod tests {
     const RANDOM_1: &[u8] = b"name: random\nversion: 1.2.1\nx-revision: 1\n";
 
     const PROJECT: &str = "packages: https://example.com/a-1.tar.gz\n  ./b\n  https://example.com/c-2.tar.gz\nindex-state: 2026-10-01T00:00:00Z\nsource: https://example.com/d.tar.gz\n";
-
-    const SNAPSHOT: &[u8] = b"compiler: ghc-9.10.1\npackages:\n- hackage: safe-0.3.21@sha256:aaaa,1\n  pantry-tree:\n    sha256: bbbb\n    size: 2\n- hackage: split-0.2.4@sha256:cccc,3\n";
 
     fn index() -> Vec<u8> {
         let mut writer = dx_archive_testing::RawTar::new();
@@ -98,7 +95,6 @@ mod tests {
         let found = revisions(index().as_slice(), &wanted).expect("revisions");
         let lock = Lock {
             ecosystem: "cabal".to_owned(),
-            groups: BTreeMap::new(),
             inputs: BTreeMap::new(),
             packages: lock_packages(&both(&plan()), &found),
             schema: SCHEMA,
@@ -126,11 +122,25 @@ mod tests {
     }
 
     #[test]
-    fn the_index_state_comes_from_the_project() {
-        let project = "packages: .\nindex-state: 2026-10-01T00:00:00Z\n";
-        assert_eq!(index_state(project).expect("state"), "2026-10-01T00:00:00Z");
-        let commented = "packages: .\n-- index-state: 2026-10-01T00:00:00Z\n";
-        assert_refused("commented", index_state(commented), "pins no index-state");
+    fn the_index_state_is_the_time_of_the_field() {
+        for (text, wanted) in [
+            (
+                "packages: .\nindex-state: 2026-10-01T00:00:00Z\n",
+                Some("2026-10-01T00:00:00Z"),
+            ),
+            (
+                "index-state: hackage.haskell.org 2026-10-01T00:00:00Z\n",
+                Some("2026-10-01T00:00:00Z"),
+            ),
+            (
+                "index-state:\n  -- a note\n  , hackage.haskell.org @1790000000\n",
+                Some("@1790000000"),
+            ),
+            ("-- index-state: 2026-10-01T00:00:00Z\n", None),
+            ("index-state: HEAD\npackages:\n  2026/app\n", None),
+        ] {
+            assert_eq!(index_state(text).as_deref(), wanted, "{text}");
+        }
     }
 
     fn configured(name: &str, component: &str, depends: &[&str], tools: &[&str]) -> Value {
@@ -455,7 +465,6 @@ mod tests {
     fn a_tarball_that_differs_from_the_lock_fails() {
         let old = Lock {
             ecosystem: "cabal".to_owned(),
-            groups: BTreeMap::new(),
             inputs: BTreeMap::new(),
             packages: vec![Package {
                 archives: vec![Archive {
@@ -563,108 +572,6 @@ mod tests {
         );
     }
 
-    fn stack_text(snapshot_sha256: &str, cabal_sha256: &str) -> String {
-        format!(
-            "# comment\n\npackages:\n- completed:\n    hackage: split-0.2.5@sha256:{cabal_sha256},2625\n    pantry-tree:\n      sha256: {snapshot_sha256}\n      size: 443\n  original:\n    hackage: split-0.2.5\nsnapshots:\n- completed:\n    sha256: {snapshot_sha256}\n    size: 726103\n    url: https://example.invalid/lts.yaml\n  original: lts-24.15\n"
-        )
-    }
-
-    #[test]
-    fn a_stack_lock_gives_its_snapshot_and_extra_dep_pins() {
-        let digest = dx_digest::sha256_hex(SNAPSHOT);
-        let cabal = dx_digest::sha256_hex(SPLITMIX);
-        let lock = stack_lock(&stack_text(&digest, &cabal)).expect("stack lock");
-        assert_eq!(
-            lock.snapshots,
-            vec![Snapshot {
-                sha256: digest,
-                url: "https://example.invalid/lts.yaml".to_owned(),
-            }]
-        );
-        assert_eq!(
-            lock.packages,
-            vec![stack::Package {
-                cabal_sha256: Some(cabal),
-                name: "split".to_owned(),
-                version: "0.2.5".to_owned(),
-            }]
-        );
-        let pins = stack_pins(&lock, &|url| {
-            assert_eq!(url, "https://example.invalid/lts.yaml");
-            Ok(SNAPSHOT.to_vec())
-        })
-        .expect("pins");
-        assert_eq!(
-            freeze_text(&pins, Some("2026-10-01T00:00:00Z")),
-            "constraints: any.safe ==0.3.21,\n             any.split ==0.2.5\nindex-state: hackage.haskell.org 2026-10-01T00:00:00Z\n"
-        );
-    }
-
-    #[test]
-    fn a_snapshot_of_another_sha256_fails() {
-        let lock = stack_lock(&stack_text(&"0".repeat(64), &"1".repeat(64))).expect("stack lock");
-        let error = stack_pins(&lock, &|_| Ok(SNAPSHOT.to_vec())).expect_err("mismatch");
-        assert!(error.to_string().contains("stack.yaml.lock has"), "{error}");
-    }
-
-    #[test]
-    fn a_stack_lock_without_usable_pins_names_the_entry() {
-        let digest = "0".repeat(64);
-        let cabal = "1".repeat(64);
-        for (case, text, wanted) in [
-            (
-                "a snapshot pin that is no sha256",
-                stack_text("feed", &cabal),
-                "https://example.invalid/lts.yaml has the pin \"feed\"",
-            ),
-            (
-                "an extra-dep pin that is no sha256",
-                stack_text(&digest, "abc"),
-                "split-0.2.5 has the pin \"abc\"",
-            ),
-            (
-                "an http snapshot",
-                stack_text(&digest, &cabal).replace("https:", "http:"),
-                "http://example.invalid/lts.yaml is not an https URL",
-            ),
-            (
-                "only the original of a snapshot",
-                "packages: []\nsnapshots:\n- original:\n    sha256: 0\n    url: https://example.invalid/lts.yaml\n".to_owned(),
-                "missing field `completed`",
-            ),
-            (
-                "a snapshot file",
-                "packages: []\nsnapshots:\n- completed:\n    filepath: ../own.yaml\n".to_owned(),
-                "the snapshot ../own.yaml is a file",
-            ),
-            (
-                "no snapshot",
-                "packages: []\nsnapshots: []\n".to_owned(),
-                "names no completed snapshot",
-            ),
-        ] {
-            assert_refused(case, stack_lock(&text), wanted);
-        }
-    }
-
-    #[test]
-    fn an_extra_dep_of_another_cabal_sha256_fails() {
-        let plan = plan();
-        let pins = plan_pins(&plan);
-        assert_eq!(pins.get("splitmix").map(String::as_str), Some("0.1.1"));
-        let pinned = |cabal: &str| stack::Lock {
-            packages: vec![stack::Package {
-                cabal_sha256: Some(cabal.to_owned()),
-                name: "splitmix".to_owned(),
-                version: "0.1.1".to_owned(),
-            }],
-            ..stack::Lock::default()
-        };
-        check_stack_pins(&plan, &pinned(&dx_digest::sha256_hex(SPLITMIX))).expect("same sha256");
-        let error = check_stack_pins(&plan, &pinned(&"2".repeat(64))).expect_err("mismatch");
-        assert!(error.to_string().contains("splitmix-0.1.1"), "{error}");
-    }
-
     #[test]
     fn an_index_with_an_unsafe_member_is_refused() {
         let mut writer = dx_archive_testing::RawTar::new();
@@ -718,7 +625,13 @@ esac
             scratch: Scratch,
         }
 
+        const DATED: &str = "packages: .\nindex-state: 2026-10-01T00:00:00Z\n";
+
         fn resolve(errors: &[(&str, &str)]) -> Run {
+            resolve_set(&[("cabal.project", DATED)], errors)
+        }
+
+        fn resolve_set(set: &[(&str, &str)], errors: &[(&str, &str)]) -> Run {
             let dir = scratch();
             let root = dir.path();
             write_bindist(root, SETTINGS);
@@ -738,11 +651,9 @@ esac
             let cabal = root.join("cabal");
             dx_testing::executable_script(&cabal, FAKE_CABAL);
             let scratch = Scratch::new().expect("scratch");
-            fs::write(
-                scratch.set().join("cabal.project"),
-                "packages: .\nindex-state: 2026-10-01T00:00:00Z\n",
-            )
-            .expect("project");
+            for &(name, text) in set {
+                fs::write(scratch.set().join(name), text).expect("set");
+            }
             let result = Cabal::new(
                 cabal,
                 root.join("bin/ghc"),
@@ -787,6 +698,31 @@ esac
                 merged.text()
             );
             assert!(!run.scratch.set().join("dist-newstyle").exists());
+        }
+
+        #[test]
+        fn a_project_without_an_index_state_takes_the_one_it_was_frozen_at() {
+            let undated = ("cabal.project", "packages: .\n");
+            for (set, wanted) in [
+                (vec![undated], ""),
+                (
+                    vec![
+                        undated,
+                        (
+                            "cabal.project.freeze",
+                            "constraints: any.split ==0.2.5\nindex-state: hackage.haskell.org 2026-09-01T00:00:00Z\n",
+                        ),
+                    ],
+                    "--index-state=2026-09-01T00:00:00Z",
+                ),
+            ] {
+                let run = resolve_set(&set, &[]);
+                drop(run.result.expect("resolution"));
+                assert_eq!(
+                    dx_testing::read(&run.dir.path().join("update")).trim(),
+                    wanted
+                );
+            }
         }
 
         #[test]

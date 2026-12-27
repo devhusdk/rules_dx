@@ -1,6 +1,6 @@
-pub mod adb;
 pub mod apk_set;
 pub mod check;
+pub mod run;
 pub mod sign;
 pub mod util;
 
@@ -23,15 +23,15 @@ pub fn run(args: &[String]) -> u8 {
         None => ("", args),
     };
     let (prefix, outcome) = match name {
-        "adb" => (adb::PREFIX, adb::run(rest)),
         "apk-set" => (apk_set::PREFIX, apk_set::run(rest)),
         "check" => (check::PREFIX, check::run(rest)),
+        "run" => (run::PREFIX, run::run(&run::System, rest)),
         "sign-apk" => (sign::PREFIX, sign::run_apk(rest)),
         "sign-aab" => (sign::PREFIX, sign::run_aab(rest)),
         _ => (
             "dx-android-ops",
             Err(usage(
-                "usage: android_ops <adb|apk-set|check|sign-apk|sign-aab> ...",
+                "usage: android_ops <apk-set|check|run|sign-apk|sign-aab> ...",
             )),
         ),
     };

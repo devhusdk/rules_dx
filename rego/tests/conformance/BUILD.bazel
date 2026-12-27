@@ -1,11 +1,6 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
-
-# gazelle:exclude lint_dirty.rego
-# gazelle:exclude format_dirty.rego
-# gazelle:exclude strict_dirty.rego
-# gazelle:exclude type_dirty.rego
 
 package(
     default_testonly = True,
@@ -110,9 +105,7 @@ dx_typecheck_error_test(
     target = ":type_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

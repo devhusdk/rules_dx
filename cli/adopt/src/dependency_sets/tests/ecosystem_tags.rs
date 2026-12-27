@@ -44,12 +44,8 @@ const HUB_TAGS: &[HubTag] = &[
     },
     HubTag {
         ecosystem: Ecosystem::Cabal,
-        files: &[("hs/stack.yaml.lock", "packages: []\n")],
-        locks: &[
-            "hs/cabal.project.freeze",
-            "hs/cabal.lock.json",
-            "hs/stack.yaml.lock",
-        ],
+        files: &[],
+        locks: &["hs/cabal.project.freeze", "hs/cabal.lock.json"],
         manifests: &["hs/cabal.project"],
         module: [
             r#"cabal = use_extension("//haskell:extensions.bzl", "cabal")"#,
@@ -146,11 +142,8 @@ const HUB_TAGS: &[HubTag] = &[
     HubTag {
         ecosystem: Ecosystem::Nuget,
         files: &[],
-        locks: &[
-            "third_party/dotnet/nuget.lock.json",
-            "third_party/dotnet/paket.lock",
-        ],
-        manifests: &["third_party/dotnet/paket.dependencies"],
+        locks: &["third_party/dotnet/nuget.lock.json"],
+        manifests: &["third_party/dotnet/Directory.Packages.props"],
         module: [
             r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")"#,
             r#"nuget.lock(name = "nuget", lock = "//third_party/dotnet:nuget.lock.json")"#,

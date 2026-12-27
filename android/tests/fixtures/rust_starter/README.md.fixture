@@ -9,21 +9,20 @@ bazel build //...
 bazel test //...
 ```
 
-The APK and its launchers are tagged manual. The APK build fetches the pinned
+The APK is tagged manual. Its build fetches the pinned
 Android SDK and NDK, so it needs no ANDROID_HOME:
 
 ```sh
 bazel build :demo-app_apk_file
-bazel test :demo-app_check_test
+bazel test :demo-app_apk_check_test
 ```
 
-Only the launchers need adb and a running emulator:
+To install the app on a device or emulator and open it, you need adb:
 
 ```sh
-bazel run :demo-app_install
-bazel run :demo-app_start
-bazel run :demo-app_log
+bazel run :demo-app_apk
+bazel run :demo-app_apk -- --log
 ```
 
-The launchers name emulator-5554. The APK is debug-signed, so no keys are needed.
+Add `--device emulator-5554` to pick a device. The APK is debug-signed, so no keys are needed.
 The app ID, platforms and minimum OS are attributes of `:demo-app_apk` in BUILD.bazel.

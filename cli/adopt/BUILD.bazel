@@ -1,6 +1,5 @@
 load("@dx_crates//dx_adopt:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "yaml_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -12,6 +11,7 @@ rust_library(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/build_scripts.rs",
         "src/cargo_members.rs",
         "src/cargo_paths.rs",
         "src/configs.rs",
@@ -45,6 +45,7 @@ rust_library(
         "src/load_graph/module_roots.rs",
         "src/load_graph/source.rs",
         "src/loaded_deps.rs",
+        "src/lock_hubs/folders.rs",
         "src/lock_hubs/lookup.rs",
         "src/lock_hubs/mod.rs",
         "src/lock_hubs/paths.rs",
@@ -122,6 +123,7 @@ rust_library(
         "//core/quality/portable_name:dx_portable_name",
         "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
+        "//terraform/private/tools/lock:terraform_lock_lib",
         "//tools/bazelrc:dx_preset",
     ],
 )
@@ -131,6 +133,7 @@ rust_test(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/build_scripts.rs",
         "src/cargo_members.rs",
         "src/cargo_paths.rs",
         "src/configs.rs",
@@ -184,6 +187,7 @@ rust_test(
         "src/load_graph/tests/mod.rs",
         "src/load_graph/tests/source.rs",
         "src/loaded_deps.rs",
+        "src/lock_hubs/folders.rs",
         "src/lock_hubs/lookup.rs",
         "src/lock_hubs/mod.rs",
         "src/lock_hubs/paths.rs",
@@ -192,6 +196,7 @@ rust_test(
         "src/lock_hubs/tags.rs",
         "src/lock_hubs/tests/cargo_hubs.rs",
         "src/lock_hubs/tests/excludes.rs",
+        "src/lock_hubs/tests/go_folders.rs",
         "src/lock_hubs/tests/go_pub_maven_hubs.rs",
         "src/lock_hubs/tests/js_and_python_hubs.rs",
         "src/lock_hubs/tests/lock_tag_hubs.rs",
@@ -306,6 +311,7 @@ rust_test(
         "//core/quality/portable_name:dx_portable_name",
         "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
+        "//terraform/private/tools/lock:terraform_lock_lib",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],
@@ -319,16 +325,19 @@ exports_files(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 module_srcs(name = "module_srcs")
 
 yaml_library(
     name = "yaml_files",
     srcs = ["templates/.github/workflows/dx-update.yml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

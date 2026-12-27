@@ -38,7 +38,7 @@ kotlin_library(
 
 ### Third-party dependencies
 
-List your Maven artifacts in `libs.versions.toml` at the root:
+List your Maven artifacts in `gradle/libs.versions.toml`:
 
 ```toml
 [libraries]

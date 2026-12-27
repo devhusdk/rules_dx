@@ -6,7 +6,7 @@ load(":archives.bzl", "ldc_repo")
 load(":pins.bzl", "LDC_CELLS", "LDC_CROSS_CELLS", "LDC_VERSION")
 load(":repos.bzl", "HUB_NAME", "cross_build", "ldc_pin", "ldc_repository_name")
 
-visibility(["//d"])
+visibility("private")
 
 def _d_impl(mctx):
     for cell in sorted(LDC_CELLS.keys()):

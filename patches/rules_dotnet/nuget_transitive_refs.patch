@@ -1,0 +1,112 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: MSBuild lets a project use every package its packages depend on; with strict deps a target had to list each of them, and a package without an assembly of its own, such as xunit, gave it nothing
+diff -ruN a/dotnet/private/common.bzl b/dotnet/private/common.bzl
+--- a/dotnet/private/common.bzl
++++ b/dotnet/private/common.bzl
+@@ -11,6 +11,7 @@
+     "//dotnet/private:providers.bzl",
+     "DotnetAssemblyCompileInfo",
+     "DotnetTargetingPackInfo",
++    "NuGetInfo",
+ )
+ load("//dotnet/private:semver.bzl", "semver")
+ load(
+@@ -382,7 +383,8 @@
+         deps: Dependencies that the compilation target depends on.
+         targeting_pack: Targeting pack that the compilation target depends on, or None.
+         exports: Exported targets.
+-        strict_deps: Whether only direct dependencies and their exports are referenced.
++        strict_deps: Whether only direct dependencies, their exports and the
++            dependencies of direct NuGet packages are referenced.
+ 
+     Returns:
+         A tuple of: the reference assemblies to compile against; the public
+@@ -412,29 +414,32 @@
+ 
+         direct_iref.extend(assembly.exports)
+ 
+-    transitive_ref = []
+-    transitive_ref_depsets = []
++    # A project sees every package that its packages depend on, as it does in
++    # MSBuild: a package such as xunit has no assembly of its own.
++    transitive_ref_depsets = [
++        dep[DotnetAssemblyCompileInfo].transitive_refs
++        for dep in deps
++        if not strict_deps or NuGetInfo in dep
++    ]
+     transitive_analyzers = {field: [] for field in _ANALYZER_FIELDS}
+     transitive_compile_data = []
+     if not strict_deps:
+         dep_infos = [dep[DotnetAssemblyCompileInfo] for dep in deps]
+-        transitive_ref_depsets = [assembly.transitive_refs for assembly in dep_infos]
+         for field in _ANALYZER_FIELDS:
+             transitive_analyzers[field] = [getattr(assembly, "transitive_" + field) for assembly in dep_infos]
+         transitive_compile_data = [assembly.transitive_compile_data for assembly in dep_infos]
+ 
+-        # Of the assemblies the targeting pack provides, the compiler only gets
+-        # the pack's copy or a direct dependency that supersedes it, never one
+-        # from the closure. Transitive assembly versions are not compared.
+-        if pack:
+-            transitive_ref = [
+-                ref
+-                for ref in depset(transitive = transitive_ref_depsets).to_list()
+-                if _ref_assembly_name(ref) not in pack.targeting_pack_overrides and
+-                   _ref_assembly_name(ref) not in pack.framework_list
+-            ]
+-        else:
+-            transitive_ref = depset(transitive = transitive_ref_depsets).to_list()
++    # Of the assemblies the targeting pack provides, the compiler only gets
++    # the pack's copy or a direct dependency that supersedes it, never one
++    # from the closure. Transitive assembly versions are not compared.
++    transitive_ref = depset(transitive = transitive_ref_depsets).to_list()
++    if pack:
++        transitive_ref = [
++            ref
++            for ref in transitive_ref
++            if _ref_assembly_name(ref) not in pack.targeting_pack_overrides and
++               _ref_assembly_name(ref) not in pack.framework_list
++        ]
+ 
+     # A friend reaching an assembly through an export or the closure gets its
+     # iref in place of its ref, never both: of two reference assemblies with
+@@ -462,7 +467,7 @@
+         # Filtered and flat: the compiler's reference arguments.
+         depset(direct = direct_iref, transitive = [depset(transitive_ref)]),
+         # Unfiltered and structurally shared: only ever read back out of a provider.
+-        depset(direct = direct_ref, transitive = transitive_ref_depsets),
++        depset(direct = direct_ref, transitive = [] if strict_deps else transitive_ref_depsets),
+         _resolve_analyzers(direct_analyzers["analyzers"], transitive_analyzers["analyzers"]),
+         _resolve_analyzers(direct_analyzers["analyzers_csharp"], transitive_analyzers["analyzers_csharp"]),
+         _resolve_analyzers(direct_analyzers["analyzers_fsharp"], transitive_analyzers["analyzers_fsharp"]),
+diff -ruN a/dotnet/private/providers.bzl b/dotnet/private/providers.bzl
+--- a/dotnet/private/providers.bzl
++++ b/dotnet/private/providers.bzl
+@@ -17,7 +17,7 @@
+         "compile_args": "Args: The compiler's arguments without those that name its outputs, for an aspect to run the compiler again. Not set for an imported assembly.",
+         "compile_inputs": "depset[File]: The files `compile_args` reads. Not set for an imported assembly.",
+         "exports": "list[File]: The reference assemblies of the target's `exports`, which its dependents compile against as if they were their own dependencies.",
+-        "transitive_refs": "depset[File]: Transitive reference-only assemblies containing only public symbols. Only used when strict deps are off.",
++        "transitive_refs": "depset[File]: Transitive reference-only assemblies containing only public symbols. With strict deps on, only those of a direct NuGet package are used.",
+         "transitive_internals": "depset[tuple[File, File, tuple[string]]]: `(ref, iref, internals_visible_to)` for each assembly in `transitive_refs` or `exports` that grants its internals to others.",
+         "transitive_compile_data": "depset[File]: Transitive compile data files. Only used when strict deps are off.",
+         "transitive_analyzers": "depset[File]: Transitive analyzer dlls. Only used when strict deps are off.",
+diff -ruN a/dotnet/private/rules/nuget/imports.bzl b/dotnet/private/rules/nuget/imports.bzl
+--- a/dotnet/private/rules/nuget/imports.bzl
++++ b/dotnet/private/rules/nuget/imports.bzl
+@@ -3,7 +3,6 @@
+ """
+ 
+ load("@bazel_skylib//lib:dicts.bzl", "dicts")
+-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+ load(
+     "//dotnet/private:common.bzl",
+     "collect_compile_info",
+@@ -47,7 +46,7 @@
+         ctx.attr.deps,
+         None,
+         [],
+-        get_toolchain(ctx).strict_deps[BuildSettingInfo].value,
++        False,
+     )
+ 
+     nuget_info = NuGetInfo(

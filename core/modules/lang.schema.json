@@ -55,6 +55,15 @@
 					}
 				},
 				"flags": { "$ref": "#/$defs/strings" },
+				"import": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["files", "tool"],
+					"properties": {
+						"files": { "$ref": "#/$defs/strings" },
+						"tool": { "type": "string", "minLength": 1 }
+					}
+				},
 				"hubs": {
 					"type": "array",
 					"items": {
@@ -83,7 +92,27 @@
 							"tag": { "type": ["string", "null"], "minLength": 1 },
 							"hub": { "type": "string", "minLength": 1 },
 							"resolver": { "type": ["string", "null"], "minLength": 1 },
-							"imports": { "enum": ["name", "provides"] }
+							"imports": { "enum": ["name", "provides"] },
+							"import": {
+								"type": "object",
+								"additionalProperties": false,
+								"required": ["files", "tool"],
+								"properties": {
+									"files": { "$ref": "#/$defs/strings" },
+									"locks": { "const": true },
+									"together": { "const": true },
+									"tool": { "type": "string", "minLength": 1 },
+									"unlocked": {
+										"type": "object",
+										"additionalProperties": false,
+										"required": ["key", "not_beside"],
+										"properties": {
+											"key": { "type": "string", "minLength": 1 },
+											"not_beside": { "type": "string", "minLength": 1 }
+										}
+									}
+								}
+							}
 						}
 					}
 				}

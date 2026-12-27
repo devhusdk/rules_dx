@@ -32,6 +32,7 @@ def testdata_files_test(name):
                     "broken": ["testdata/broken.json"],
                     "html_template": ["testdata/mail.html.j2"],
                     "json": ["testdata/sub/clean.json"],
+                    "programs": ["testdata/sub/main.go"],
                     "shell": ["testdata/run"],
                     "yaml": ["testdata/clean.yaml"],
                 },
@@ -39,6 +40,11 @@ def testdata_files_test(name):
             expect_equal(
                 "no check reads a broken file",
                 sorted(native.existing_rule(files + "_broken")["tags"]),
+                ["negative-fixture", "no-format", "no-lint", "no-typecheck"],
+            ),
+            expect_equal(
+                "no check reads a program that Gazelle takes as input",
+                sorted(native.existing_rule(files + "_programs")["tags"]),
                 ["negative-fixture", "no-format", "no-lint", "no-typecheck"],
             ),
         ],

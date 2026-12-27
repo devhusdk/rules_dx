@@ -1,14 +1,13 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_py//py:defs.bzl", upstream_py_library = "py_library")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//python/tests:dep_group_files.bzl", "dep_group_files")
 load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_format_error_test", "dx_lint_error_test", "dx_typecheck_error_test")
 
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-# gazelle:resolve python python.runfiles @rules_python//python/runfiles
+# gazelle:resolve python click @dx_pypi_fixtures//click
 
 package(
     default_testonly = True,
@@ -89,6 +88,17 @@ python_binary(
     main = "lock_type_dirty.py",
     tags = ["manual"],
     deps = ["@dx_pypi_fixtures//pytest"],
+)
+
+python_library(
+    name = "library_dirty",
+    srcs = ["library_dirty.py"],
+    imports = ["."],
+    tags = ["manual"],
+    deps = [
+        "@dx_pypi_fixtures//click",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 python_binary(
@@ -225,7 +235,7 @@ dx_conformance_suite(
             ":rust_sdist",
             ":sdist",
             "//python/tests:site_merge_test",
-            "//tools/docs/python/fixture:npylib_docs",
+            "//tools/docs/python/fixture:npylib.docs",
         ],
     },
     lang = "python",
@@ -294,6 +304,31 @@ dx_lint_error_test(
     target = ":suppression_dirty.lint",
 )
 
+dx_format_error_test(
+    name = "check_target_library_format_error_test",
+    lang = "python",
+    source = "library_dirty.py",
+    target = ":library_dirty.format",
+)
+
+dx_lint_error_test(
+    name = "check_target_library_lint_error_test",
+    lang = "python",
+    line = 3,
+    rule = "F401",
+    source = "library_dirty.py",
+    target = ":library_dirty.lint",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_library_typecheck_error_test",
+    lang = "python",
+    line = 7,
+    rule = "invalid-assignment",
+    source = "library_dirty.py",
+    target = ":library_dirty.typecheck",
+)
+
 dx_typecheck_error_test(
     name = "check_target_typecheck_error_test",
     lang = "python",
@@ -303,9 +338,7 @@ dx_typecheck_error_test(
     target = ":lock_type_dirty.typecheck",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

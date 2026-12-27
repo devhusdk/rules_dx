@@ -1,11 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load(":quality.bzl", "avro_format_subject")
-
-# gazelle:exclude lint_dirty.avsc
-# gazelle:exclude format_dirty.avsc
 
 package(
     default_testonly = True,
@@ -65,7 +62,7 @@ dx_conformance_suite(
             ":conformance_java",
             "//avro/tests:RoundtripTest",
             "//avro/tests:cc_roundtrip_test",
-            "//tools/docs/avro/fixture:shop_docs",
+            "//tools/docs/avro/fixture:shop_avro.docs",
         ],
         "tools": ["//java/private/quality/tools:avro_tools"],
     },
@@ -116,12 +113,10 @@ avro_java_library(
     deps = [":conformance"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "quality.bzl",
     ],
-    tags = ["corpus"],
 )

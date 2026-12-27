@@ -1148,6 +1148,9 @@ rust_library(name = "b", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")`, nil
 		{"library with features", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_features = ["x"], crate_root = "src/lib.rs")`, nil},
 		{"unit test of a kept library", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_features = ["x"], crate_root = "src/lib.rs")
 rust_test(name = "extra_test", crate = ":extra")`, nil},
+		{"unit test of a deleted crate with the features of another crate", binary, `rust_library(name = "demo", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")
+rust_binary(name = "tool", srcs = ["src/main.rs"], crate_features = ["x"], crate_root = "src/main.rs")
+rust_test(name = "demo_test", crate = ":demo", crate_features = ["x"])`, []string{"demo"}},
 		{"copy of the library", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_root = "src/lib.rs", visibility = [
     "//visibility:public",
 ])`, []string{"extra"}},

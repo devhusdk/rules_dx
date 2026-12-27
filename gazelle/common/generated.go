@@ -181,8 +181,19 @@ func defaultCrateFeatures(_ language.GenerateArgs, r *rule.Rule, _ build.Expr) b
 }
 
 func featuresOfTestedCrate(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
-	return r.Kind() == "rust_test" && args.File != nil && slices.ContainsFunc(args.File.Rules, func(crate *rule.Rule) bool {
-		return crate.Kind() != "rust_test" && slices.Contains(rustCrateKinds, crate.Kind()) && SameExpr(crate.Attr("crate_features"), value)
+	if r.Kind() != "rust_test" || args.File == nil {
+		return false
+	}
+	tests := func(crate *rule.Rule) bool {
+		if r.Attr("crate") != nil {
+			return IsSiblingLabel(args.Config, args.Rel, r.AttrString("crate"), crate.Name())
+		}
+		root := r.AttrString("crate_root")
+		return root != "" && root == crate.AttrString("crate_root")
+	}
+	return slices.ContainsFunc(args.File.Rules, func(crate *rule.Rule) bool {
+		features := crate.Attr("crate_features")
+		return crate.Kind() != "rust_test" && slices.Contains(rustCrateKinds, crate.Kind()) && features != nil && tests(crate) && SameExpr(features, value)
 	})
 }
 

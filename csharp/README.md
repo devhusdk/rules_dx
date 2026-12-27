@@ -31,6 +31,9 @@ hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub is one
 Bazel repository that holds a target for every locked package. Each package is
 the label `@nuget//<lowercase package id>`.
 
+`dx init` also lists the `PackageDownload` items of your projects. A .NET tool or
+targeting pack among them is locked on its own, without dependencies.
+
 To add another package and refresh the lock:
 
 ```sh

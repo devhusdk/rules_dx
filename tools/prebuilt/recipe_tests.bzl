@@ -22,7 +22,6 @@ _DIRTY = {
     str(Label("//cc/private/toolchain:macos_llvm")): False,
     str(Label("//config:cross_tests")): True,
     str(Label("//config:prebuilt")): False,
-    str(Label("//ruby/private/quality:rubocop")): str(Label("//ruby/private/quality:rubocop_unconfigured")),
 }
 
 _split = transition(

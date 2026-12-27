@@ -47,8 +47,6 @@ pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 
 pub const MODULE_BAZEL: &str = "MODULE.bazel";
 
-pub const REBAR_CONFIG: &str = "rebar.config";
-
 pub const REBAR_LOCK: &str = "rebar.lock";
 
 pub const PNPM_WORKSPACE: &str = "pnpm-workspace.yaml";

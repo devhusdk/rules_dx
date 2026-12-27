@@ -177,23 +177,14 @@ own rules: the current namespace and the `use` aliases.
 
 ## Quality
 
-No tool checks PHP until you turn it on in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "php",
-    format = ["prettier"],
-    lint = ["phpcs", "typos"],
-    typecheck = ["phpstan"],
-)
-```
+These tools check PHP by default:
 
 | Tool | What it does | Override flag |
 | --- | --- | --- |
 | `prettier` | formats with `@prettier/plugin-php` | |
-| `phpcs` | PHP_CodeSniffer 4.0.4 lints against PSR12 or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
-| `phpstan` | PHPStan 2.3.5 type checks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+| `phpcs` | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
+| `phpstan` | PHPStan 2.3.5 type checks `php_library` and `php_binary` sources; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+| `typos` | reports spelling mistakes | `--@rules_dx//config:tool_typos` |
 
 Wrap another binary in a `dx_quality_tool` and pass that to the override flag,
 for example:

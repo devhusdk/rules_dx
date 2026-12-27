@@ -69,6 +69,17 @@ impl Imported {
     }
 }
 
+#[inline]
+#[must_use]
+pub fn without_login(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    format!("{scheme}://{host}/{path}")
+}
+
 fn parse(args: &[String]) -> Result<(Request, PathBuf), Error> {
     let mut files = Vec::new();
     let (mut root, mut out) = (None, None);

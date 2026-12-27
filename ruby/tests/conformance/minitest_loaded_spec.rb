@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "minitest"
 
 RSpec.describe "an example next to a loaded Minitest" do

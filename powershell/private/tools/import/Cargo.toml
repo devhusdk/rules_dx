@@ -1,0 +1,20 @@
+[package]
+license = "Apache-2.0"
+name = "powershell_import"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "powershell_import"
+path = "src/lib.rs"
+
+[[bin]]
+name = "powershell_import"
+path = "src/main.rs"
+
+[[test]]
+name = "import_test"
+path = "import_test.rs"
+
+[dependencies]
+quick-xml = "0.41"

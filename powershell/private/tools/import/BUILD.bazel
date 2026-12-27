@@ -1,0 +1,66 @@
+load("@dx_crates//powershell_import:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_library(
+    name = "powershell_import_lib",
+    srcs = [
+        "src/gallery.rs",
+        "src/lib.rs",
+        "src/range.rs",
+    ],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "powershell_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/psd1:dx_psd1",
+        "//cli/semver:dx_semver",
+    ],
+)
+
+rust_binary(
+    name = "powershell_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":powershell_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    subcommand = "powershell_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    tags = ["block-network"],
+    deps = [
+        ":powershell_import_lib",
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

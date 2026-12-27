@@ -16,9 +16,12 @@ ruby_bench(
 check_results_tests(
     name = "sum_bench_checks",
     families = {
-        "format": [],
-        "lint": [],
-        "typecheck": [],
+        "format": ["ruby"],
+        "lint": [
+            "ruby",
+            "text",
+        ],
+        "typecheck": ["ruby"],
     },
     owner = "sum_bench",
 )

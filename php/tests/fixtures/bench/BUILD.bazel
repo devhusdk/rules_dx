@@ -23,8 +23,11 @@ dx_direct_sources_test(
 check_results_tests(
     name = "sum_bench_checks",
     families = {
-        "format": [],
-        "lint": [],
+        "format": ["prettier"],
+        "lint": [
+            "php",
+            "text",
+        ],
         "typecheck": [],
     },
     owner = "sum_bench",

@@ -19,7 +19,7 @@ import (
 
 const runfilesModule = "BazelRunfiles"
 
-const UnresolvedHint = "add a powershell_library that owns that module, an exact # gazelle:resolve powershell mapping; module names match case-sensitively"
+const UnresolvedHint = "add a powershell_library that owns that module, the module to PSGallery.requirements.psd1, or an exact # gazelle:resolve powershell mapping; module names match case-sensitively"
 
 var pwshKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
@@ -46,6 +46,7 @@ func NewLanguage() language.Language {
 		Kinds:          pwshKinds,
 		DefsPackage:    "powershell:defs.bzl",
 		ImportAttr:     "srcs",
+		External:       "powershell",
 		Identity:       ModuleName,
 		IsImportSource: isModuleFile,
 		Places:         isLibraryOrTest,

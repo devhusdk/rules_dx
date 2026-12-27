@@ -15,7 +15,10 @@ ruby_library(
 ruby_library(
     name = "spec_helper",
     srcs = ["spec_helper.rb"],
-    deps = [":greeter_lib"],
+    deps = [
+        ":greeter_lib",
+        "@gems",
+    ],
 )
 
 ruby_test(

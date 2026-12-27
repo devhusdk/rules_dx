@@ -127,9 +127,5 @@
 	{
 		"config": "ci-cov",
 		"reason": "Only the rules_dx CI instruments its coverage run, so local coverage keeps its options and cache."
-	},
-	{
-		"flags": ["build --//ruby/private/quality:rubocop=@gems//bin:rubocop"],
-		"reason": "rubocop runs from the gems of the repository, so each user names their own hub, as the Ruby page shows."
 	}
 ]

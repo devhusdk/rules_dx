@@ -9,16 +9,11 @@ load(":tools.bzl", "TOOLS")
 
 visibility(["//core/quality/tests"])
 
-_OPT_IN = "opt-in family with no curated defaults"
-
 LINT_DEBT = {
     "cue": "cue vet is the typecheck; the pinned cue binary has no linter",
     "go_module": "modfmt formats go.mod; no go.mod linter is pinned",
     "html": "no plain HTML linter is pinned",
     "objc": "clang_tidy is opt-in for Objective-C",
-    "php": _OPT_IN,
-    "ruby": _OPT_IN,
-    "sql": _OPT_IN,
 }
 
 def _families():

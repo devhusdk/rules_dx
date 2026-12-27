@@ -255,6 +255,6 @@ BUNDLED WITH
         let path = env::var_os("GEMFILE_LOCK").expect("GEMFILE_LOCK");
         let text = fs::read_to_string(path).expect("lock");
         let lock = parse(&text).expect("lock");
-        assert!(lock.gems.iter().any(|gem| gem.name == "rubocop-ast"));
+        assert!(lock.gems.iter().any(|gem| gem.name == "rspec-core"));
     }
 }

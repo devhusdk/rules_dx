@@ -1,1 +1,6 @@
-{"type":"record","name":"Base","namespace":"fixtures","fields":[{"name":"a","type":"int"}]}
+{
+  "type": "record",
+  "name": "Base",
+  "namespace": "fixtures",
+  "fields": [{ "name": "a", "type": "int" }]
+}

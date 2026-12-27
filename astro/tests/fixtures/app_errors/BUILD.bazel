@@ -1,6 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("//core:defs.bzl", "starlark_library")
-load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 
 package(default_testonly = True)
 
@@ -68,4 +68,36 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "astro_configs",
+    srcs = [
+        "build_fail/astro.config.mjs",
+        "bundler_checks/astro.config.mjs",
+        "import_fail/astro.config.mjs",
+        "shared/texts.js",
+        "undeclared_input/astro.config.mjs",
+        "undeclared_input/src/notes/declared.js",
+        "undeclared_input/src/notes/undeclared.js",
+    ],
+    deps = ["//:node_modules/astro"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "build_fail/src/pages/index.astro",
+        "bundler_checks/src/pages/index.astro",
+        "import_fail/src/pages/index.astro",
+        "shared/heading.js",
+        "undeclared_input/src/pages/index.astro",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )

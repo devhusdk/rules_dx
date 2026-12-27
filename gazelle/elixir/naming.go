@@ -13,16 +13,36 @@ const (
 	AppKind      = "elixir_app"
 	TestKind     = "elixir_test"
 	LibDir       = "lib"
+	SrcDir       = "src"
+	IncludeDir   = "include"
 	TestDir      = "test"
 	TestHelper   = "test_helper.exs"
 	testSuffix   = "_test"
 	languageName = "elixir"
+	erlExt       = ".erl"
+	hrlExt       = ".hrl"
 )
 
 var MixFile = common.ManifestName("hex")
 
 func IsLibSource(src string) bool {
 	return common.IsLocalPath(src) && strings.HasPrefix(src, LibDir+"/") && strings.HasSuffix(src, ".ex")
+}
+
+func isErlangSource(src string) bool {
+	return common.IsLocalPath(src) && strings.HasPrefix(src, SrcDir+"/") && path.Ext(src) == erlExt || isErlangHeader(src)
+}
+
+func isErlangHeader(src string) bool {
+	return common.IsLocalPath(src) && path.Ext(src) == hrlExt && (strings.HasPrefix(src, SrcDir+"/") || strings.HasPrefix(src, IncludeDir+"/"))
+}
+
+func isAppSource(src string) bool {
+	return IsLibSource(src) || isErlangSource(src)
+}
+
+func erlangModuleOf(file string) string {
+	return strings.TrimSuffix(path.Base(file), erlExt)
 }
 
 func IsTestSource(src string) bool {
@@ -98,7 +118,7 @@ func Owns(r *rule.Rule) bool {
 			return false
 		}
 		for _, src := range srcs {
-			if !IsLibSource(src) {
+			if !isAppSource(src) {
 				return false
 			}
 		}

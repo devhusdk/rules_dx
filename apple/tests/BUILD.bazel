@@ -3,7 +3,6 @@ load("@apple_support//xcode:xcode_version.bzl", "xcode_version")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_apple//apple:macos.bzl", "macos_bundle", "macos_framework")
-load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//apple/private/ios:app.bzl", "apple_ios_app", "apple_ios_xcframework", "ios_xctest_selection")
 load("//apple/private/ios:device.bzl", "apple_ios_export")
@@ -12,6 +11,7 @@ load("//apple/private/signing:defs.bzl", "apple_macos_notarize", "apple_macos_si
 load("//apple/private/toolchain:test_runner.bzl", "ios_simulator_test_runner")
 load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
+load("//cc:defs.bzl", "cc_objc_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on")
 load("//rust:defs.bzl", "rust_test")
@@ -875,7 +875,7 @@ entry_warnings_test(
     target_under_test = ":demo_entry",
 )
 
-objc_library(
+cc_objc_library(
     name = "parts_lib",
     srcs = ["part.m"],
     target_compatible_with = ["@platforms//os:macos"],

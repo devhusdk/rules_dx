@@ -2,16 +2,19 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:common.bzl", "resolve_enable_net_analyzers", "resolve_enforce_code_style_in_build")
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetBinaryInfo", "NuGetInfo")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "DotnetBinaryInfo", "NuGetInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "bound_config_targets", "policy_config_targets")
+load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET")
 load(":tfm.bzl", "merged_tfm_info")
 
 visibility("public")
+
+_TEXT_EXTENSIONS = ["config", "ini", "json", "toml", "xml", "yaml", "yml"]
 
 _TOOLCHAIN = "@rules_dotnet//dotnet/toolchain:toolchain_type"
 
@@ -53,12 +56,60 @@ def _bound_config(attrs, ctx, label):
         fail("roslyn: %s has no roslyn config; bind a dx_tool_config(tool = \"roslyn\") or a policy with the dx base" % label)
     return target[DxNativeConfigInfo].config, target[DxNativeConfigInfo].closure
 
-def _reference_paths(dep, strict_deps):
+def _reference_paths(dep, transitive):
     """Returns the paths of every reference assembly that a dependency can bring into the compile."""
     files = dep.refs + dep.irefs + dep.exports
-    if not strict_deps:
+    if transitive:
         files = files + dep.transitive_refs.to_list()
     return {file.path: None for file in files}.keys()
+
+def _is_code_only_package(dep):
+    """Reports whether a NuGet package brings nothing but assemblies to compile against and load."""
+    compiled = dep[DotnetAssemblyCompileInfo]
+    runtime = dep[DotnetAssemblyRuntimeInfo]
+    return not (runtime.native or runtime.data or compiled.analyzers or compiled.analyzers_csharp)
+
+def _declared_label(dep):
+    """Returns the label that a BUILD file names a dependency by."""
+    label = dep.label
+    name, _, version = label.package.partition("/")
+    if NuGetInfo in dep and version and label.name == version:
+        return "@@%s//%s:%s" % (label.repo_name, name, name)
+    return str(label)
+
+def _closure_line(file):
+    """Returns the line of a file that can load a package by name, or None for any other file."""
+    if file.extension in ["dll", "exe"] or file.extension in _TEXT_EXTENSIONS:
+        return "file\t" + file.path
+    return None
+
+def _runtime_packages(ctx, declared_deps, sections, own_files, sarif, program, deps_map, launch):
+    """Writes the deps map without the packages that the program may load at run time."""
+    closure = ctx.actions.declare_file(deps_map.basename + ".closure", sibling = deps_map)
+    lines = ctx.actions.args()
+    lines.set_param_file_format("multiline")
+    lines.add("target\t")
+    lines.add_all(own_files, map_each = _closure_line)
+    for kind, label, files in sections:
+        lines.add("%s\t%s" % (kind, label))
+        lines.add_all(files, map_each = _closure_line)
+    ctx.actions.write(closure, lines)
+    args = ctx.actions.args()
+    args.add("--runtime_packages")
+    args.add_all([declared_deps, closure, sarif, program, deps_map])
+    args.set_param_file_format("multiline")
+    args.use_param_file("@%s", use_always = True)
+    ctx.actions.run(
+        mnemonic = "CSharpRoslyn",
+        progress_message = "Unused packages %{label}",
+        arguments = launch.arguments + [args],
+        inputs = depset(
+            [declared_deps, closure, sarif, program] + own_files,
+            transitive = [launch.inputs] + [files for _, _, files in sections],
+        ),
+        outputs = [deps_map],
+        **launch.options,
+    )
 
 def _missing_analyzers(attrs, enabled, paths):
     """Returns the paths of the SDK analyzers that the target's own compile does not run."""
@@ -92,17 +143,29 @@ def _roslyn_impl(target, ctx):
     deps_map = ctx.actions.declare_file("dx_roslyn/%s/%s.deps.json" % (target.label.name, tfm))
     declared = ctx.actions.declare_file("dx_roslyn/%s/%s/_ReferenceTrimmer_DeclaredReferences.tsv" % (target.label.name, tfm))
 
+    program = ctx.actions.declare_file("dx_roslyn/%s/%s.out/%s.dll" % (target.label.name, tfm, compile_info.name))
+
     rows = []
     mapped = []
+    sections = []
+    has_package = False
+    labels = [dep.label for dep in attrs.deps]
+    injected = BENCHMARKDOTNET if BENCHMARKDOTNET[-1] in labels else []
     for dep in attrs.deps:
-        # Why: a program can load a package by reflection, so an unused reference does not make the package unused.
-        if DotnetAssemblyCompileInfo not in dep or NuGetInfo in dep:
+        if DotnetAssemblyCompileInfo not in dep or dep.label in injected:
             continue
-        paths = _reference_paths(dep[DotnetAssemblyCompileInfo], toolchain.strict_deps[BuildSettingInfo].value)
+        is_package = NuGetInfo in dep
+        reported = not is_package or _is_code_only_package(dep)
+        label = _declared_label(dep)
+        sections.append(("package" if is_package and reported else "dep", label, dep[DefaultInfo].default_runfiles.files))
+        if not reported:
+            continue
+        has_package = has_package or is_package
+        paths = _reference_paths(dep[DotnetAssemblyCompileInfo], is_package or not toolchain.strict_deps[BuildSettingInfo].value)
         if not paths:
             continue
-        mapped.append({"label": str(dep.label), "refs": paths})
-        rows += ["%s\tReference\t%s\t" % (path, dep.label) for path in paths]
+        mapped.append({"label": label, "refs": paths})
+        rows += ["%s\tReference\t%s\t" % (path, label) for path in paths]
     ctx.actions.write(declared, "".join([row + "\n" for row in rows]))
     assembly_info = []
     if not attrs.version:
@@ -110,7 +173,9 @@ def _roslyn_impl(target, ctx):
         ctx.actions.write(assembly_info[0], '[assembly: global::System.Reflection.AssemblyVersion("1.0.0.0")]\n')
     if "dx-keep" in attrs.tags:
         mapped = []
-    ctx.actions.write(deps_map, json.encode({"package": target.label.package, "target": target.label.name.removesuffix("_upstream"), "deps": mapped}))
+    has_package = has_package and mapped
+    declared_deps = ctx.actions.declare_file(deps_map.basename + ".declared", sibling = deps_map) if has_package else deps_map
+    ctx.actions.write(declared_deps, json.encode({"package": target.label.package, "target": target.label.name.removesuffix("_upstream"), "deps": mapped}))
     trimmer = [f for f in helper_target(ctx.attr._reference_trimmer).files.to_list() if f.basename == "ReferenceTrimmer.Analyzer.dll"]
 
     args = ctx.actions.args()
@@ -138,37 +203,48 @@ def _roslyn_impl(target, ctx):
     args.add(declared, format = "/additionalfile:%s")
     args.add("%s/%s.out/%s.xml" % (sarif.dirname, tfm, compile_info.name), format = "/doc:%s")
     args.add("/warnaserror-")
-    args.add("%s/%s.out/%s.dll" % (sarif.dirname, tfm, compile_info.name), format = "/out:%s")
+    args.add(program, format = "/out:%s")
     args.add(sarif, format = "/errorlog:%s,version=2.1")
     args.add_all(assembly_info)
     args.set_param_file_format("multiline")
     args.use_param_file("@%s", use_always = True)
 
-    inputs = depset(
-        direct = [runtime, csc, declared] + assembly_info + trimmer + analyzer_configs + additionalfiles,
-        transitive = [
-            config_closure,
-            compile_info.compile_inputs,
+    launch = struct(
+        arguments = [worker_dll.path, csc.path],
+        inputs = depset([runtime, csc], transitive = [
             toolchain.runtime.default_runfiles.files,
             toolchain.csharp_compiler.default_runfiles.files,
-        ],
+        ]),
+        options = {
+            "env": {"DOTNET_CLI_HOME": runtime.dirname},
+            "executable": runtime,
+            "execution_requirements": {
+                "requires-worker-protocol": "json",
+                "supports-workers": "1",
+            },
+            "toolchain": _TOOLCHAIN,
+            "tools": [worker_dll, worker_info.runtimeconfig_json],
+        },
     )
     ctx.actions.run(
         mnemonic = "CSharpRoslyn",
         progress_message = "Roslyn analyzers %{label}",
-        executable = runtime,
-        arguments = [worker_dll.path, csc.path, compile_info.compile_args, args],
-        inputs = inputs,
-        tools = [worker_dll, worker_info.runtimeconfig_json],
-        outputs = [sarif, status],
-        env = {"DOTNET_CLI_HOME": runtime.dirname},
-        execution_requirements = {
-            "requires-worker-protocol": "json",
-            "supports-workers": "1",
-        },
+        arguments = launch.arguments + [compile_info.compile_args, args],
+        inputs = depset(
+            direct = [declared] + assembly_info + trimmer + analyzer_configs + additionalfiles,
+            transitive = [launch.inputs, config_closure, compile_info.compile_inputs],
+        ),
+        outputs = [sarif, status, program],
         resource_set = dx_heavy_resources,
-        toolchain = _TOOLCHAIN,
+        **launch.options,
     )
+    if has_package:
+        own_files = [
+            file
+            for file in getattr(ctx.rule.files, "appsetting_files", []) + ctx.rule.files.content_files + ctx.rule.files.data
+            if file.extension in _TEXT_EXTENSIONS
+        ]
+        _runtime_packages(ctx, declared_deps, sections, own_files, sarif, program, deps_map, launch)
     return [RoslynInfo(deps_maps = [deps_map], sarifs = [sarif], statuses = [status], tfms = [tfm])]
 
 roslyn_aspect = aspect(

@@ -10,6 +10,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/erlang/otp"
 )
 
 var (
@@ -80,7 +81,7 @@ func adoption(args language.GenerateArgs, rep common.Reporter) common.Adoption {
 					out.Mentioned = append(out.Mentioned, appImport(name))
 				}
 				for _, app := range includedApps(refs.IncludeLibs) {
-					if !IsOTPApp(app) && !slices.Contains(provided, app) {
+					if !otp.IsApp(app) && !slices.Contains(provided, app) {
 						out.Imports = append(out.Imports, appImport(app))
 						required[appImport(app)] = true
 					}
@@ -90,7 +91,7 @@ func adoption(args language.GenerateArgs, rep common.Reporter) common.Adoption {
 					return out
 				}
 				for _, module := range refs.Modules {
-					if !IsStdLib(module) {
+					if !otp.IsModule(module) {
 						out.Imports = append(out.Imports, module)
 						required[module] = required[module] || !testOnly[module]
 					}

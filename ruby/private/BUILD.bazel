@@ -8,6 +8,7 @@ package(default_visibility = ["//ruby:__subpackages__"])
 
 exports_files([
     "bench_main.rb",
+    "native_gem_settings.rb.tpl",
     "rules_dx_coverage_paths.rb",
     "rules_dx_no_tests.rb",
     "rules_dx_strict_warnings.rb",
@@ -33,6 +34,7 @@ starlark_library(
         "defs.bzl",
         "gems.bzl",
         "gems_repo.bzl",
+        "native_gem.bzl",
         "sorbet.BUILD.bazel",
         "toolchain.bzl",
     ],

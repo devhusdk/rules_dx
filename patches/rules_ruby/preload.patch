@@ -1,0 +1,67 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: `rb_bundle_install` could give the `extconf.rb` of a gem its options only through `env`, as shell or batch code that finds the execroot. Those values also reached every program that runs the bundle. `preload` names Ruby files that every Ruby of the install loads, and their runfiles are inputs of the install
+
+diff -ruN a/ruby/private/bundle_install/bundle_install.cmd.tpl b/ruby/private/bundle_install/bundle_install.cmd.tpl
+--- a/ruby/private/bundle_install/bundle_install.cmd.tpl
++++ b/ruby/private/bundle_install/bundle_install.cmd.tpl
+@@ -12,6 +12,7 @@
+ set "BUNDLE_BIN={relative_dir}%~2"
+ set "BUNDLE_PATH={relative_dir}%bundle_dir%"
+ set "BUNDLE_PATH=%BUNDLE_PATH:/=\%"
++set "RUBYOPT={preload} %RUBYOPT%"
+ 
+ {ruby_path} "%bundler_exe%" install --standalone --local {extra_args}
+ set "install_status=%errorlevel%"
+diff -ruN a/ruby/private/bundle_install/bundle_install.sh.tpl b/ruby/private/bundle_install/bundle_install.sh.tpl
+--- a/ruby/private/bundle_install/bundle_install.sh.tpl
++++ b/ruby/private/bundle_install/bundle_install.sh.tpl
+@@ -33,6 +33,8 @@
+ 
+ export RULES_RUBY_BUILD_ROOT="$(pwd -P)"
+ export RULES_RUBY_BUNDLE_PATH="$RULES_RUBY_BUILD_ROOT/$bundle_dir"
++preload="{preload}"
++if [ -n "$preload" ]; then export RUBYOPT="$preload${RUBYOPT:+ $RUBYOPT}"; fi
+ ruby_options=()
+ case "$PWD" in
+   # RUBYOPT splits at a space. An install without a C++ toolchain still has to refuse native gems.
+@@ -52,7 +54,7 @@
+     echo "The end of $log:"
+     tail -n 40 "$log"
+     if [ -n "${tools_dir:-}" ]; then
+-      echo "Native gems compile with the C++ toolchain of the build. They do not see the headers, libraries, pkg-config or pg_config of this machine. Give a gem its library with \`data\` and BUNDLE_BUILD__<GEM> in \`env\` of rb_bundle_install."
++      echo "Native gems compile with the C++ toolchain of the build. They do not see the headers, libraries, pkg-config or pg_config of this machine. Give a gem its library with a \`native_gem\` tag of the ruby extension."
+     fi
+   done >&2
+ fi
+diff -ruN a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -230,6 +230,7 @@
+             ctx.expand_location(arg, ctx.attr.data)
+             for arg in ctx.attr.extra_args
+         ]),
++        "{preload}": " ".join(["-r{}/{}".format("%CD:\\=/%" if _is_windows(ctx) else "$PWD", file.path) for file in ctx.files.preload]),
+         "{relative_dir}": relative_dir,
+         "{ruby_path}": _normalize_path(ctx, toolchain.ruby.path),
+     }
+@@ -260,7 +261,7 @@
+         exec_group = "ruby",
+         executable = script,
+         arguments = [args],
+-        inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock, reproducible_paths] + ctx.files.srcs + ctx.files.data + ctx.files.gems + jar_files, transitive = [cc_inputs]),
++        inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock, reproducible_paths] + ctx.files.srcs + ctx.files.data + ctx.files.gems + ctx.files.preload + jar_files, transitive = [cc_inputs] + [target[DefaultInfo].default_runfiles.files for target in ctx.attr.preload]),
+         outputs = [binstubs, bundle_path],
+         mnemonic = "BundleInstall",
+         progress_message = "Running bundle install (%{label})",
+@@ -375,6 +376,11 @@
+             doc = "Files referenced from `extra_args` via `$(location ...)` expansion. " +
+                   "They are also added as inputs to the `bundle install` action.",
+         ),
++        "preload": attr.label_list(
++            allow_files = [".rb"],
++            doc = "Ruby files that every Ruby of the install loads, such as one that sets the " +
++                  "build options of a gem. Their runfiles are inputs of the `bundle install` action.",
++        ),
+         "ruby": attr.label(
+             doc = "Override Ruby toolchain to use when installing the gem.",
+             providers = [platform_common.ToolchainInfo],

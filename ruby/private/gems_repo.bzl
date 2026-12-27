@@ -93,15 +93,22 @@ def _ruby_gems_impl(rctx):
     gems = [":" + full_name for full_name in full_names + [bundler]]
     fragments = ["rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, _gem_path(full_name)) for full_name in full_names]
     fragments.append("rb_gem_install(\n    name = %r,\n    gem = %r,\n)\n" % (bundler, _gem_path(bundler)))
+    native_gems = json.decode(rctx.attr.native_gems)
+    for package, gem in zip(packages, contents):
+        if package["name"] in native_gems and not gem.native:
+            fail("ruby.native_gem names the gem %s of hub %s, which has no native extension" % (package["name"], name))
+    settings = {gem: "native_gem-" + gem for gem in native_gems}
+    fragments += ["native_gem(\n    name = %r,\n    gem = %r,\n    libs = %r,\n    options = %r,\n)\n" % (settings[gem], gem, native["libs"], native["options"]) for gem, native in native_gems.items()]
     gemfile = rctx.attr.gemfile
     rctx.file(gemfile, _gemfile(packages))
     rctx.file(gemfile + ".lock", _gemfile_lock(packages))
     rctx.file("BUILD.bazel", "\n".join([
+        "load(\"@rules_dx//ruby/private:native_gem.bzl\", \"native_gem\")",
         "load(\"@rules_ruby//ruby:defs.bzl\", \"rb_bundle_install\", \"rb_gem\", \"rb_gem_install\")",
         "",
         "package(default_visibility = [\"//visibility:public\"])",
         "",
-        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n    native_extensions = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV, any([gem.native for gem in contents])),
+        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n    native_extensions = %r,\n    preload = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV, any([gem.native for gem in contents]), [":" + target for target in settings.values()]),
     ] + fragments))
     for package in packages:
         rctx.file("%s/BUILD.bazel" % package["name"], "\n".join([
@@ -127,5 +134,6 @@ ruby_gems = repository_rule(
     attrs = {
         "gemfile": attr.string(mandatory = True, doc = "The Gemfile path the ruby lang.json hub declares."),
         "lock": attr.string(mandatory = True, doc = "The decoded dx Ruby lock as JSON text."),
+        "native_gems": attr.string(default = "{}", doc = "The `libs` and `options` per gem of the `native_gem` tags, as JSON text."),
     },
 )

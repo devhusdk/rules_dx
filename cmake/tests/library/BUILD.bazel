@@ -1,0 +1,40 @@
+load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//cmake:defs.bzl", "cmake_library")
+load("//core:platform_key.bzl", "on_windows")
+
+# gazelle:resolve cc cmake_greet.h :greet
+
+filegroup(
+    name = "sources",
+    srcs = [
+        "project/CMakeLists.txt",
+        "project/greet.c",
+        "project/include/cmake_greet.h",
+    ],
+    visibility = ["//cmake/tests/library/shared:__pkg__"],
+)
+
+cmake_library(
+    name = "greet",
+    srcs = ["project/CMakeLists.txt"],
+    lib_source = ":sources",
+    out_static_libs = on_windows(
+        ["greet.lib"],
+        ["libgreet.a"],
+    ),
+)
+
+cc_test(
+    name = "greet_test",
+    size = "small",
+    srcs = ["greet_test.cc"],
+    deps = [":greet"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

@@ -56,7 +56,7 @@ def _tool_map(prefix, exec_os, exec_cpu):
         data = select({
             "@llvm//toolchain:runtimes_all": ["@llvm//tools/internal:static-library-validator"],
             "//conditions:default": [],
-        }) + [binary(tool) for tool in ["c++filt", "llvm-nm", "gcov", "llvm-cov", "llvm-profdata"]],
+        }) + [binary(tool) for tool in ["c++filt", "llvm-nm", "gcov", "llvm-cov", "llvm-profdata", "llvm-rc", "llvm-mt"]],
     )
 
     cc_tool(

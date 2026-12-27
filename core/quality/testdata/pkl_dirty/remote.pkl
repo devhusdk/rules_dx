@@ -1,0 +1,3 @@
+import "https://example.com/Settings.pkl"
+
+name = Settings.name

@@ -1,0 +1,13 @@
+amends ".../base.pkl"
+
+import "../lib/text.pkl"
+import "../lib/gone.pkl"
+import "package://example.com/widgets@1.0.0#/Widget.pkl"
+import "@shapes/Circle.pkl"
+import "pkl:json"
+import "near.pkl"
+
+// import "../handmade/unused.pkl"
+name = text.name + near.name
+
+local plugins = import*("../plugins/*/plugin.pkl")

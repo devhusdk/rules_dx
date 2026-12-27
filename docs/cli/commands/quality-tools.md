@@ -416,6 +416,14 @@ Manifests and rendered charts are checked against schemas once the target names 
 
 A problem in a file of a dependency shows up on one of your files and names the other file.
 
+### Pkl
+
+`dx typecheck` evaluates each module. A module that names another one in `import`, `amends` or `extends` needs the target of that module in `deps`. [`dx generate`](generate.md#files-that-are-only-checked) adds it.
+
+- In a module that amends another one, each property needs a value.
+- Any other module can leave a typed property without a value, for the modules that amend it. The properties with a value are checked. A value you forgot in such a module gets no finding.
+- A module that imports or reads `https://`, `package://` or `@dependency/` gets an `info` finding, `not-checked`, because dx evaluates without the network. It does not fail the run.
+
 ## Schema languages
 
 | Tool | Checks | Not on |

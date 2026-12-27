@@ -1,0 +1,3 @@
+import "remote.pkl"
+
+name = remote.name

@@ -51,6 +51,7 @@ type family struct {
 	besideUpstream bool
 	leavesOut      func(c *config.Config, dir string) bool
 	depsByHand     bool
+	references     referencesFunc
 	config         string
 }
 
@@ -97,11 +98,12 @@ var sourceExtensions = func() (declared struct {
 var families = slices.Concat(dedicatedFamilies, sourceFamilies())
 
 func sourceFamilies() []family {
+	references := map[string]referencesFunc{"pkl": pklReferences}
 	var out []family
 	for _, language := range slices.Sorted(maps.Keys(sourceExtensions.Languages)) {
 		kind := language + "_library"
 		if !slices.ContainsFunc(leftoverFamilies, func(f family) bool { return f.kind == kind }) {
-			out = append(out, family{kind: kind, target: language, defs: "core:defs.bzl", isSource: hasExtension(language)})
+			out = append(out, family{kind: kind, target: language, defs: "core:defs.bzl", isSource: hasExtension(language), references: references[language]})
 		}
 	}
 	return out
@@ -279,6 +281,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	heads := newHeadCache(args, rep)
 	entries := common.NewEntries(args, kinds)
 	owners := common.FileOwners(args, kinds)
+	adoptReferences(args, rep)
 	owns := func(f family, entry string) bool { return f.couldWrite(args, entry) }
 	for _, f := range families {
 		listed := owners.Where(func(o common.Owner) bool {
@@ -295,7 +298,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			continue
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, nil)
+		result.Imports = append(result.Imports, f.imports(args, r, rep))
 		claimants = append(claimants, f.claims(args.Rel, srcs)...)
 	}
 	if args.File == nil && len(result.Gen) > 0 {
@@ -651,9 +654,10 @@ func NewLanguage() language.Language {
 		KindDefs:       kindDefs,
 		IndexKinds:     index[1:],
 		ImportAttr:     "srcs",
+		Identity:       func(name string) string { return name },
+		PathIdentity:   true,
 		IsImportSource: func(string) bool { return true },
 		Places:         func(string) bool { return false },
-		UnresolvedHint: "ownership rules have no dependencies",
 		Generate:       generate,
 	})}
 }

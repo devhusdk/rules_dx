@@ -34,6 +34,7 @@ rust_library(
         "src/manifest.rs",
         "src/merge.rs",
         "src/sources.rs",
+        "src/split.rs",
     ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "python_import",

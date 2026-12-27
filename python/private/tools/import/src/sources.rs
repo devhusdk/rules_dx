@@ -29,7 +29,7 @@ fn kind_of(file: &str) -> Kind {
     }
 }
 
-fn project_folder(file: &str) -> &str {
+pub(crate) fn project_folder(file: &str) -> &str {
     let (folder, _) = split(file);
     match split(folder) {
         (parent, "requirements") if kind_of(file) == Kind::Requirements => parent,

@@ -2,18 +2,21 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_import::Unmoved;
 use dx_import::code::{self, Listed, Package, Project};
 
-#[derive(Debug, Default)]
+const LOCKED: &str = "locked:";
+
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Index {
     pub(crate) explicit: bool,
     pub(crate) url: String,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Merged {
+    pub(crate) conflicts: Vec<String>,
     pub(crate) constraints: BTreeSet<String>,
     pub(crate) default_index: Option<String>,
     pub(crate) indexes: BTreeMap<String, Index>,
-    pub(crate) locked: BTreeMap<String, String>,
+    pub(crate) locked: BTreeSet<(String, String)>,
     pub(crate) names: BTreeMap<String, String>,
     pub(crate) only_this_python: bool,
     pub(crate) packages: Vec<Package>,
@@ -27,23 +30,43 @@ impl Merged {
         self.packages.is_empty() && self.names.is_empty()
     }
 
-    pub(crate) fn new(mut projects: Vec<(String, Project)>) -> (Self, Vec<Unmoved>) {
+    pub(crate) fn settings(projects: &mut [(String, Project)]) -> (Self, Vec<Unmoved>) {
         let mut merged = Self::default();
         let mut unmoved = Vec::new();
-        for (file, project) in &mut projects {
-            for (key, value) in core::mem::take(&mut project.settings) {
+        for (file, project) in &mut *projects {
+            let (locked, others): (BTreeMap<_, _>, BTreeMap<_, _>) =
+                core::mem::take(&mut project.settings)
+                    .into_iter()
+                    .partition(|(key, _)| key.starts_with(LOCKED));
+            project.settings = locked;
+            for (key, value) in others {
                 unmoved.extend(merged.set(file, &key, value));
             }
         }
-        for (_, project) in &mut projects {
+        for (_, project) in projects {
             project
                 .packages
                 .retain(|package| !merged.names.contains_key(&package.name));
         }
+        (merged, unmoved)
+    }
+
+    pub(crate) fn with(&self, mut projects: Vec<(String, Project)>) -> (Self, Vec<Unmoved>) {
+        let mut locked = BTreeMap::new();
+        for (_, project) in &mut projects {
+            for (key, version) in core::mem::take(&mut project.settings) {
+                if let Some(name) = key.strip_prefix(LOCKED) {
+                    let _first = locked.entry(name.to_owned()).or_insert(version);
+                }
+            }
+        }
         agree(&mut projects);
-        let (packages, left) = code::merged(projects, Listed::Once);
-        merged.packages = packages;
-        unmoved.extend(left);
+        let (packages, unmoved) = code::merged(projects, Listed::Once);
+        let merged = Self {
+            locked: locked.into_iter().collect(),
+            packages,
+            ..self.clone()
+        };
         (merged, unmoved)
     }
 
@@ -76,9 +99,6 @@ impl Merged {
                         what: format!("the package index {value}"),
                     });
                 }
-            }
-            ("locked", name) => {
-                let _version = self.locked.entry(name.to_owned()).or_insert(value);
             }
             ("name", _) => {
                 let _file = self.names.entry(value).or_insert_with(|| file.to_owned());

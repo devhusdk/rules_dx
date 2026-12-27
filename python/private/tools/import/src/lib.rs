@@ -4,6 +4,7 @@ mod lock;
 mod manifest;
 mod merge;
 mod sources;
+mod split;
 
 use alloc::collections::BTreeMap;
 use dx_import::code::{self, Project};
@@ -11,6 +12,7 @@ use dx_import::{Imported, Request, Unmoved};
 use dx_lock::Error;
 use merge::Merged;
 use std::path::PathBuf;
+use toml_edit::DocumentMut;
 
 const MANIFEST: &str = "pyproject.toml";
 
@@ -25,41 +27,39 @@ pub struct Tools {
 pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     let base = manifest::base(request)?;
     let (files, mut unmoved) = sources::chosen(request);
-    let (projects, failed) = read(tools, request, files)?;
+    let (mut projects, failed) = read(tools, request, files)?;
     unmoved.extend(failed);
-    let (mut merged, left) = Merged::new(projects);
-    unmoved.extend(left);
+    let (settings, kept) = Merged::settings(&mut projects);
+    unmoved.extend(kept);
+    let (merged, mut merge_notes) = settings.with(projects.clone());
     if merged.is_empty() {
         return Ok(Imported {
             unmoved,
             ..Imported::default()
         });
     }
-    let mut manifest = manifest::text(base.clone(), &merged)?;
-    let mut locked = lock::uv_lock(tools, &merged, &manifest);
-    if locked.as_ref().is_err_and(lock::has_no_solution) {
-        merged.only_this_python = true;
-        let narrow = manifest::text(base, &merged)?;
-        if let Ok(lock) = lock::uv_lock(tools, &merged, &narrow) {
-            unmoved.push(Unmoved {
-                file: MANIFEST.to_owned(),
-                line: None,
-                next: format!(
-                    "no versions of the packages fit there; dx runs Python {}",
-                    merged.python_version
-                ),
-                what: format!("Python versions after {}", merged.python_version),
-            });
-            manifest = narrow;
-            locked = Ok(lock);
+    let mut fitted = fit(tools, &base, merged)?;
+    if fitted.lock.as_ref().is_err_and(lock::has_no_solution) {
+        match split::split(tools, &base, &settings, projects) {
+            Ok(None) => {}
+            Ok(Some((apart, notes))) => {
+                let again = fit(tools, &base, apart)?;
+                if again.lock.is_ok() {
+                    fitted = again;
+                    merge_notes = notes;
+                }
+            }
+            Err(error) => fitted.lock = Err(error),
         }
     }
-    let extra = match locked {
+    unmoved.extend(merge_notes);
+    unmoved.extend(fitted.unmoved);
+    let extra = match fitted.lock {
         Ok(lock) => lock
             .map(|text| (lock::FILE.to_owned(), text))
             .into_iter()
             .collect(),
-        Err(_) if merged.locked.is_empty() => BTreeMap::new(),
+        Err(_) if fitted.merged.locked.is_empty() => BTreeMap::new(),
         Err(error) => {
             unmoved.push(Unmoved {
                 file: MANIFEST.to_owned(),
@@ -75,9 +75,46 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     };
     Ok(Imported {
         extra,
-        manifest,
+        manifest: fitted.manifest,
         unmoved,
         ..Imported::default()
+    })
+}
+
+struct Fitted {
+    lock: Result<Option<String>, Error>,
+    manifest: String,
+    merged: Merged,
+    unmoved: Option<Unmoved>,
+}
+
+fn fit(tools: &Tools, base: &DocumentMut, mut merged: Merged) -> Result<Fitted, Error> {
+    let manifest = manifest::text(base.clone(), &merged)?;
+    let lock = lock::uv_lock(tools, &merged, &manifest);
+    if lock.as_ref().is_err_and(lock::has_no_solution) {
+        merged.only_this_python = true;
+        let narrow = manifest::text(base.clone(), &merged)?;
+        if let Ok(found) = lock::uv_lock(tools, &merged, &narrow) {
+            let version = &merged.python_version;
+            let unmoved = Some(Unmoved {
+                file: MANIFEST.to_owned(),
+                line: None,
+                next: format!("no versions of the packages fit there; dx runs Python {version}"),
+                what: format!("Python versions after {version}"),
+            });
+            return Ok(Fitted {
+                lock: Ok(found),
+                manifest: narrow,
+                merged,
+                unmoved,
+            });
+        }
+    }
+    Ok(Fitted {
+        lock,
+        manifest,
+        merged,
+        unmoved: None,
     })
 }
 

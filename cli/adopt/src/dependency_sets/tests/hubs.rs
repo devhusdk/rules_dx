@@ -233,6 +233,34 @@ fn unbuilt_lock_packages_lists_the_folder_of_a_go_mod() {
     assert_eq!(unbuilt(root), Ok(vec!["new".to_owned()]));
 }
 
+#[test]
+fn unbuilt_lock_packages_lists_the_folders_that_uv_and_pnpm_labels_name() {
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-hubs-");
+    let root = scratch.path();
+    for (rel, text) in [
+        (
+            MODULE_BAZEL,
+            "uv = use_extension(\"@rules_dx//python:extensions.bzl\", \"uv\")\n\
+             uv.project(hub_name = \"pypi_api\", pyproject = \"//api:pyproject.toml\", lock = \"//api:uv.lock\")\n\
+             uv.project(hub_name = \"pypi_built\", pyproject = \"//built:pyproject.toml\", lock = \"//built:uv.lock\")\n\
+             uv.project(hub_name = \"pypi_below\", pyproject = \"//:below/pyproject.toml\", lock = \"//:below/uv.lock\")\n\
+             npm = use_extension(\"@rules_dx//javascript:extensions.bzl\", \"npm\")\n\
+             npm.npm_translate_lock(name = \"npm_web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n",
+        ),
+        ("api/pyproject.toml", ""),
+        ("api/uv.lock", ""),
+        ("built/pyproject.toml", ""),
+        ("built/uv.lock", ""),
+        ("built/BUILD.bazel", ""),
+        ("below/pyproject.toml", ""),
+        ("below/uv.lock", ""),
+        ("web/pnpm-lock.yaml", ""),
+    ] {
+        drop(dx_testing::write_at(root, rel, text));
+    }
+    assert_eq!(unbuilt(root), Ok(vec!["web".to_owned(), "api".to_owned()]));
+}
+
 type Paths = Result<Vec<String>, String>;
 
 struct Manifest {
@@ -402,8 +430,11 @@ fn a_broken_manifest_is_not_treated_as_absent() {
             (MODULE_BAZEL, module.as_str()),
             ("rs/Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
             ("rs/a/Cargo.toml", "[package]\nname = \"a\"\n"),
+            ("ex/BUILD.bazel", ""),
             ("ex/rebar.config", "{deps, []}.\n"),
+            ("d/BUILD.bazel", ""),
             ("d/dub.sdl", ""),
+            ("web/BUILD.bazel", ""),
             ("web/pnpm-lock.yaml", ""),
             ("apps/frontend/pyproject.toml", "[project]\n"),
         ] {

@@ -852,6 +852,12 @@ pub fn unbuilt_lock_packages(
         return Ok(Vec::new());
     };
     let workspace = tree.root();
+    let modules = workspace_modules(workspace)?;
+    let own = own_repo_name(&modules);
+    let labelled: BTreeSet<String> = modules
+        .iter()
+        .flat_map(|module| module.file.main_repo_packages(own))
+        .collect();
     let mut packages = Vec::new();
     let cargo_sets = registry
         .sets
@@ -871,7 +877,7 @@ pub fn unbuilt_lock_packages(
             if has_build_file(workspace, &dir) {
                 continue;
             }
-            let holds_lock = dir != "."
+            let holds_lock = labelled.contains(&dir)
                 && set
                     .locks
                     .iter()
@@ -887,15 +893,20 @@ pub fn unbuilt_lock_packages(
             }
         }
     }
-    for manifest in registry
+    let named = registry
         .sets
         .iter()
-        .filter(|set| set.ecosystem == Ecosystem::Go)
-        .flat_map(|set| &set.manifests)
-    {
-        let dir = manifest_dir(slice::from_ref(manifest));
-        if !has_build_file(workspace, &dir) && workspace.join(manifest).is_file() {
-            packages.push(Ok(dir));
+        .filter(|set| set.ecosystem != Ecosystem::Cargo)
+        .flat_map(|set| set.manifests.iter().chain(&set.locks));
+    for file in named {
+        let dir = manifest_dir(slice::from_ref(file));
+        let package = Ok(dir.clone());
+        if labelled.contains(&dir)
+            && !has_build_file(workspace, &dir)
+            && workspace.join(file).is_file()
+            && !packages.contains(&package)
+        {
+            packages.push(package);
         }
     }
     Ok(packages)

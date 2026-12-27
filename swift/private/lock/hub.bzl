@@ -124,6 +124,7 @@ def build_file(package):
                 "    deps = %s," % list_literal(deps),
                 '    aspect_hints = [":%s_hint"],' % name,
                 "    warnings_as_errors = False,",
+                '    copts = ["-w"],',
                 '    visibility = ["//visibility:public"],',
                 ")",
                 "",

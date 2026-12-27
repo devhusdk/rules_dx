@@ -29,6 +29,7 @@ typst_library(
 typst_library(
     name = "typst_dirty",
     srcs = ["dirty.typ"],
+    tags = ["manual"],
 )
 
 typst_library(
@@ -44,11 +45,13 @@ latex_library(
 latex_library(
     name = "latex_dirty",
     srcs = ["dirty.tex"],
+    tags = ["manual"],
 )
 
 latex_library(
     name = "latex_unformatted",
     srcs = ["unformatted.tex"],
+    tags = ["manual"],
 )
 
 joined_sources(
@@ -76,11 +79,13 @@ html_template_library(
 html_template_library(
     name = "html_template_dirty",
     srcs = ["dirty.jinja"],
+    tags = ["manual"],
 )
 
 html_template_library(
     name = "html_template_unformatted",
     srcs = ["unformatted.jinja"],
+    tags = ["manual"],
 )
 
 toml_library(
@@ -132,16 +137,6 @@ quality_family(
     family_id = "toml",
     format = ["tombi"],
     lint = ["tombi"],
-)
-
-quality_family(
-    name = "typst_lint_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
-    family_id = "typst",
-    lint = ["tinymist"],
 )
 
 quality_family(
@@ -203,7 +198,6 @@ workspace_policy(
         ":rst_lychee_family",
         ":terraform_trivy_family",
         ":tombi_family",
-        ":typst_lint_family",
     ],
 )
 
@@ -217,7 +211,12 @@ filegroup(
     name = "broken_files",
     testonly = True,
     srcs = [
+        "dirty.jinja",
+        "dirty.tex",
+        "dirty.typ",
         "mod_dirty/go.mod",
+        "unformatted.jinja",
+        "unformatted.tex",
         "unformatted.toml",
     ],
     tags = [

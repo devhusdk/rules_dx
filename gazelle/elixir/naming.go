@@ -12,12 +12,14 @@ import (
 const (
 	AppKind      = "elixir_app"
 	TestKind     = "elixir_test"
+	EscriptKind  = "elixir_escript_archive"
 	LibDir       = "lib"
 	SrcDir       = "src"
 	IncludeDir   = "include"
 	TestDir      = "test"
 	TestHelper   = "test_helper.exs"
 	testSuffix   = "_test"
+	cliSuffix    = "_cli"
 	languageName = "elixir"
 	erlExt       = ".erl"
 	hrlExt       = ".hrl"
@@ -57,6 +59,7 @@ type Mix struct {
 	App      string
 	Version  string
 	Mod      string
+	Escript  string
 	Umbrella bool
 }
 
@@ -71,6 +74,8 @@ func ParseMix(content []byte) Mix {
 		}
 	}
 	var m Mix
+	var main string
+	escript := false
 	for i, t := range toks {
 		if t.kind != tkKey {
 			continue
@@ -100,9 +105,18 @@ func ParseMix(content []byte) Mix {
 			if m.Mod == "" && next(1).is(tkPunct, "{") && next(2).kind == tkAlias && !strings.HasPrefix(next(2).val, moduleKeyword) {
 				m.Mod = strings.TrimPrefix(next(2).val, "Elixir.")
 			}
+		case "escript":
+			escript = true
+		case "main_module":
+			if main == "" && next(1).kind == tkAlias && !strings.HasPrefix(next(1).val, moduleKeyword) {
+				main = strings.TrimPrefix(next(1).val, "Elixir.")
+			}
 		case "apps_path":
 			m.Umbrella = true
 		}
+	}
+	if escript {
+		m.Escript = main
 	}
 	return m
 }

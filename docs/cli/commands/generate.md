@@ -410,6 +410,8 @@ For `javascript`, `typescript`, `vue`, `svelte`, `astro` and `mdx`, a bare impor
 
 A `.ts` file can import a `.js` file of the workspace by a relative path or an alias, and a `.js` file can import a `.ts` file. When both languages have a file for the import, dx takes the one in the language of the file that imports it.
 
+A `require` or `import()` inside a `try` that has a `catch` is optional. dx adds the package when it finds it, and reports no error when it does not. The same name imported anywhere else in the file is required.
+
 A `.vue`, `.svelte`, `.astro` or `.mdx` file can import a component of any of these four languages with its extension, and any JavaScript or TypeScript module.
 
 When `extends` names a package, such as `astro/tsconfigs/strict`, add the package to `package.json`. A config file that `extends` names must exist, unless Git ignores its path because a tool generates it. While `.svelte-kit/tsconfig.json` is not generated yet, `$lib` means `src/lib`, the default of SvelteKit. When another alias comes from a config that is not generated yet, the error names the config to generate.

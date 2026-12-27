@@ -1837,11 +1837,16 @@ func TestJSImportRefs(t *testing.T) {
 		{Root: "pkg"},
 		{Root: "pkg", Relative: true, Ext: ".json"},
 		{Root: "pkg"},
+		{Root: "tried", Optional: true},
+		{Root: "used", Optional: true},
+		{Root: "used"},
 	})
 	want := []ImportRef{
 		{Root: "fs", Relative: true},
 		{Root: "pkg", Relative: true, Ext: ".json"},
 		{Root: "sqlite"},
+		{Root: "tried", Optional: true},
+		{Root: "used"},
 		{Root: "zeta"},
 	}
 	if !reflect.DeepEqual(got, want) {

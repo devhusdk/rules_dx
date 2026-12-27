@@ -2176,6 +2176,7 @@ dx_pins.archive(
         "//patches:rules_scala/sorted_sdeps.patch",
         "//patches:rules_scala/empty_test_fails.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
+        "//patches:rules_scala/toolchain_classpath_first.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",

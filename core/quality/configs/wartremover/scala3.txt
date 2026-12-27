@@ -2,6 +2,7 @@ Discard$Either
 Discard$Future
 Discard$Try
 Matchable
+Nothing
 OrTypeLeastUpperBound$All
 OrTypeLeastUpperBound$Any
 OrTypeLeastUpperBound$AnyRef

@@ -14,6 +14,12 @@ exports_files([
 ])
 
 alias(
+    name = "toolchain",
+    actual = "//rust/private/toolchain",
+    visibility = ["//visibility:public"],
+)
+
+alias(
     name = "toolchain_linker",
     actual = "//rust/private/tools/msvc_paths:toolchain_linker",
     visibility = ["//visibility:public"],

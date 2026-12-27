@@ -7,7 +7,7 @@ use prebuilt_guard::{
     fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos,
     linter_repos, linters, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
     release_platform, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
-    unrecognized_linters, upstream_rust_repos, wrapper_build,
+    unrecognized_linters, wrapper_build,
 };
 use repo_owners::RepoOwners;
 use std::env::consts::ARCH;
@@ -281,7 +281,6 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let mut problems = problems(&found, &list.labels_for(&langs, &key));
     problems.extend(stale_repos(&rule_set_repos, &matched_repos));
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
-    problems.extend(upstream_rust_repos(&run.stdout));
     let fetched = fetched_repos(&external);
     problems.extend(foreign);
     problems.extend(pins_load);

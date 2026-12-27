@@ -157,7 +157,7 @@ _HOSTS = {
 
 def rust_owner(host_tools):
     """Returns the rules_rs rustc toolchain that runs on host_tools, which compiles for every target triple."""
-    return "rules_rs++toolchains+dx_rust_toolchains//rustc:default_" + host_tools + "_" + RUST_VERSION.replace(".", "_") + "_rust_toolchain"
+    return "+rust+default_rust_toolchains//rustc:default_" + host_tools + "_" + RUST_VERSION.replace(".", "_") + "_rust_toolchain"
 
 def host_select(name, render):
     """Declares one config_setting per host and selects render(host_tools, host_triple) on it."""

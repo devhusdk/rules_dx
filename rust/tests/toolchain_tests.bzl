@@ -13,12 +13,12 @@ _RUSTC = "default_linux_x86_64_" + RUST_VERSION.replace(".", "_") + "_rust_toolc
 _RUSTFMT = "rustfmt_linux_x86_64_" + RUSTFMT_VERSION.replace(".", "_")
 
 EXPECTED_IDENTITY_OBSERVATIONS = """subject //rust/tests:identity_under_test
-field clippy.owner=""" + _AT + """@rules_rs++toolchains+dx_rust_toolchains//rustc:""" + _CLIPPY + """
-field clippy.path=external/rules_rs++toolchains+dx_rust_toolchains/rustc/""" + _CLIPPY + """/bin/clippy-driver
-field rustc.owner=""" + _AT + """@rules_rs++toolchains+dx_rust_toolchains//rustc:""" + _RUSTC + """
-field rustc.path=external/rules_rs++toolchains+dx_rust_toolchains/rustc/""" + _RUSTC + """/bin/rustc
-field rustfmt.owner=""" + _AT + """@rules_rs++toolchains+""" + _RUSTFMT + """//:bin/rustfmt
-field rustfmt.path=external/rules_rs++toolchains+""" + _RUSTFMT + """/bin/rustfmt"""
+field clippy.owner=""" + _AT + """@+rust+default_rust_toolchains//rustc:""" + _CLIPPY + """
+field clippy.path=external/+rust+default_rust_toolchains/rustc/""" + _CLIPPY + """/bin/clippy-driver
+field rustc.owner=""" + _AT + """@+rust+default_rust_toolchains//rustc:""" + _RUSTC + """
+field rustc.path=external/+rust+default_rust_toolchains/rustc/""" + _RUSTC + """/bin/rustc
+field rustfmt.owner=""" + _AT + """@+rust+""" + _RUSTFMT + """//:bin/rustfmt
+field rustfmt.path=external/+rust+""" + _RUSTFMT + """/bin/rustfmt"""
 
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
 

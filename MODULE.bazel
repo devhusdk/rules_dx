@@ -24,7 +24,6 @@ single_version_override(
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
         "//patches/rules_rs:share_registry_spokes.patch",
-        "//patches/rules_rs:registered_toolchains_lazy.patch",
         "//patches/rules_rs:patched_out_dependencies.patch",
         "//patches/rules_rs:crate_directories.patch",
         "//patches/rules_rs:crate_license_texts.patch",
@@ -33,6 +32,7 @@ single_version_override(
         "//patches/rules_rs:clippy_toolchain.patch",
         "//patches/rules_rs:select_labels.patch",
         "//patches/rules_rs:nested_path_dependencies.patch",
+        "//patches/rules_rs:registered_toolchains_lazy.patch",
     ],
     version = "0.2.7",
 )
@@ -3892,14 +3892,9 @@ _used_interpreter(
     interpreter = "@python_x86_64_unknown_linux_gnu//:BUILD.bazel",
 )
 
-toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
-toolchains.toolchain(
-    name = "dx_rust_toolchains",
-    edition = "2024",
-    rustfmt_version = "1.99.1",
-    version = "1.99.1",
-)
-use_repo(toolchains, "dx_rust_toolchains")
+rust = use_extension("//rust:extensions.bzl", "rust")
+rust.toolchain(version = "1.99.1")
+use_repo(rust, "host_cargo", "rust_toolchain_labels", "rust_toolchains")
 
 register_toolchains("//toolchains/rust:all")
 

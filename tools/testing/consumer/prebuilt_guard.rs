@@ -19,9 +19,7 @@ pub const PREBUILT_HUB_REPO: &str = "rules_dx++dx_prebuilt+dx_prebuilt";
 
 pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
-pub const UPSTREAM_RUST_REPO: &str = "rules_rs++toolchains+default_rust_toolchains";
-
-const CRATE_EXTENSION: &str = "rules_rs++crate";
+pub const CRATE_EXTENSION: &str = "rules_rs++crate";
 
 const NPM_EXTENSION: &str = "aspect_rules_js++npm";
 
@@ -741,18 +739,6 @@ pub fn unlisted(
 
 #[inline]
 #[must_use]
-pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
-    cquery_repos(cquery)
-        .into_iter()
-        .filter(|repo| repo.starts_with(UPSTREAM_RUST_REPO))
-        .map(|repo| {
-            format!("resolves rules_rs's default toolchain instead of the rules_dx hub: @@{repo}")
-        })
-        .collect()
-}
-
-#[inline]
-#[must_use]
 pub fn wrapper_build(targets: &[&str]) -> String {
     let deps = targets.iter().fold(String::new(), |mut out, target| {
         writeln!(out, "        \"{target}\",").unwrap_or_default();
@@ -1185,19 +1171,6 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     }
 
     #[test]
-    fn rules_rs_default_toolchain_repos_are_reported() {
-        let cquery = "rustfmt_toolchain rule @@rules_rs++toolchains+default_rust_toolchains//rustfmt:rustfmt_linux_x86_64 (abc)\n\
-                      rustfmt_toolchain rule @@rules_rs++toolchains+dx_rust_toolchains//rustfmt:rustfmt_linux_x86_64 (abc)\n\
-                      rust_toolchain rule @@rules_rs++toolchains+default_rust_toolchains//rustc:default_linux_x86_64_1_92_0_rust_toolchain (abc)\n";
-        assert_eq!(
-            upstream_rust_repos(cquery),
-            [
-                "resolves rules_rs's default toolchain instead of the rules_dx hub: @@rules_rs++toolchains+default_rust_toolchains",
-            ]
-        );
-    }
-
-    #[test]
     fn stale_and_unlisted_split_the_problems() {
         let found = BTreeMap::from([(
             "@@rules_dx+//a:b".to_owned(),
@@ -1255,7 +1228,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
                 "rules_dx++dx_tools+dx_typos_linux_x86_64",
                 "rules_dx++dx_tools+jvm_type_linux",
                 "rules_rs++crate+dx_crates__typos-1.0.0",
-                "rules_rs++toolchains+clippy_linux_x86_64_1_99_1",
+                "rules_dx++rust+clippy_linux_x86_64_1_99_1",
                 "typos",
             ]),
             &some_linters(),
@@ -1266,7 +1239,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
             BTreeMap::from([
                 (
                     "clippy".to_owned(),
-                    repo_set(&["rules_rs++toolchains+clippy_linux_x86_64_1_99_1"])
+                    repo_set(&["rules_dx++rust+clippy_linux_x86_64_1_99_1"])
                 ),
                 (
                     "gofumpt".to_owned(),

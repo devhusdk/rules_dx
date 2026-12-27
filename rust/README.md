@@ -100,7 +100,7 @@ hub:
 4. Delete the `bazel_dep` lines for `rules_rust`, `rules_rust_prost` and
    `rules_rust_wasm_bindgen`, and every `rust.toolchain` tag. To keep a
    toolchain of your own, declare it as in
-   [Your own toolchain](#your-own-toolchain). To keep `@rules_rust` labels,
+   [Another Rust version](#another-rust-version). To keep `@rules_rust` labels,
    import the repository as in [`@rules_rust` labels](#rules_rust-labels).
 5. In each `BUILD.bazel` file, change the hub loads:
 
@@ -248,23 +248,14 @@ It is a `rust_test` built with the `dx_bench` crate feature and tagged
 `dx-bench`. It builds without the libtest harness, so criterion's own `main`
 runs. For nightly `#[bench]` functions, set `use_libtest_harness = True`, add
 a nightly toolchain to your `MODULE.bazel`, and build with
-`--@rules_rust//rust/toolchain/channel=nightly`:
+`--@rules_dx//rust:toolchain=nightly`:
 
 ```starlark
-bazel_dep(name = "rules_rs", version = "0.2.7")
-
-toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
-toolchains.toolchain(
-    name = "nightly_rust_toolchains",
-    edition = "2024",
+rust = use_extension("@rules_dx//rust:extensions.bzl", "rust")
+rust.toolchain(
+    name = "nightly",
     version = "nightly/2026-12-01",
 )
-use_repo(toolchains, "nightly_rust_toolchains")
-
-register_toolchains("@nightly_rust_toolchains//...")
-
-rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
-use_repo(rules_rust, "rules_rust")
 ```
 
 The test runs the binary with `--bench --output-format bencher` and keeps
@@ -305,28 +296,31 @@ fuzz_target!(|data: &[u8]| {
 
 ## Toolchain
 
-### Your own toolchain
+### Another Rust version
 
-rules_dx brings its own Rust toolchains from rules_rs. To build with your own,
-declare it with the rules_rs `toolchains` extension and register it in your
-`MODULE.bazel`:
+rules_dx brings a tested Rust version. To build with another one, name it in
+your `MODULE.bazel`:
 
 ```starlark
-bazel_dep(name = "rules_rs", version = "0.2.7")
-
-toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
-toolchains.toolchain(
-    name = "my_rust_toolchains",
-    edition = "2024",
-    version = "1.99.1",
-)
-use_repo(toolchains, "my_rust_toolchains")
-
-register_toolchains("@my_rust_toolchains//...")
+rust = use_extension("@rules_dx//rust:extensions.bzl", "rust")
+rust.toolchain(version = "1.98.0")
 ```
 
-Bazel then uses yours on every platform it covers, and the rules_dx toolchains
-elsewhere.
+A version is a release such as `1.98.0`, or `beta/<date>` or `nightly/<date>`.
+
+To build with more than one version, give each extra tag a `name` and choose it
+for one build with `--@rules_dx//rust:toolchain=<name>`:
+
+```starlark
+rust.toolchain(version = "1.98.0")
+rust.toolchain(
+    name = "nightly",
+    version = "nightly/2026-12-01",
+)
+```
+
+`rust.use_toolchain(name = "nightly")` makes that one the default for every
+build.
 
 ### `@rules_rust` labels
 

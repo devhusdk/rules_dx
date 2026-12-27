@@ -54,7 +54,7 @@ def versions_contract_tests(name):
         ],
         file_blocks = {
             "//:MODULE.bazel": [
-                "    version = \"" + _RUST_VERSION + "\",\n)\nuse_repo(toolchains, \"dx_rust_toolchains\")",
+                "rust.toolchain(version = \"" + _RUST_VERSION + "\")",
                 "dx_pins.archive(\n    name = \"cuda_redistrib_json\",\n    key = \"redist_manifest\",\n    pins = \"//cuda:pins.json\",\n)",
             ],
             "//tools/bazelrc:src/lib.rs": [
@@ -70,7 +70,6 @@ def versions_contract_tests(name):
                                                            "  typescript@" + _TYPESCRIPT_VERSION + ":\n    resolution: {integrity: " + _DATA["dx_playwright"]["typescript"]["integrity"] + "}\n",
             "//java/private/deps:scalafix/gradle/libs.versions.toml": "module = \"ch.epfl.scala:scalafix-cli_2.13." + _SCALA_VERSION.split(".")[2] + "\", version = \"",
             "//scala/private/toolchain:config_extension.bzl": "SCALA_VERSION = \"" + _SCALA_VERSION + "\"",
-            "//rust:lang.json": "\"@dx_rust_toolchains//rustc:default_{release}_" + _RUST_VERSION.replace(".", "_") + "_rust_toolchain\"",
             "//python:pins.json": "\"versions\": [\n    \"" + _PYTHON_VERSION + "\"",
             "//:MODULE.bazel": "name = \"rules_rs\", version = \"" + _RULES_RS_VERSION + "\"\n" +
                                "name = \"rules_cc\", version = \"" + _RULES_CC_VERSION + "\"\n" +

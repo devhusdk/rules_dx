@@ -228,6 +228,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - Cargo reads one `Cargo.lock` for a whole workspace. When a directory with a `Cargo.lock` belongs to a workspace above it, dx adds no hub for it and prints which workspace covers it.
 - A stanza you wrote is left alone.
 - When `MODULE.bazel` already has another repository with the name in the Hub column, dx adds no hub and prints which name is taken. Remove or rename that repository, then run `dx generate --apply` again.
+- When a `BUILD` file loads `java_proto_library` and the Maven lock has `com.google.protobuf:protobuf-java`, dx adds a `maven.override` that points it at `@protobuf//java/core`. Generated classes and your libraries then share one protobuf runtime. A `maven.override` you wrote for it is left alone.
 - Without `--apply`, dx prints what it would create or add, such as `dx: would create <lock>; run dx generate --apply`, and exits `1`.
 - Each wiring step is also a `notice` in JSON, with code `wiring`, `wiring_pending`, or `wiring_failed`.
 

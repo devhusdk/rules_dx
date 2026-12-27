@@ -1,5 +1,5 @@
 use crate::parse::extension_arg;
-use crate::types::{Call, MavenInstall, ModuleError, RepinPolicy, Value};
+use crate::types::{Call, ExtensionUse, MavenInstall, ModuleError, RepinPolicy, Value};
 use crate::{DX_MAVEN_EXTENSION, MAVEN_MODULE, ModuleFile, RULES_DX};
 use alloc::collections::BTreeMap;
 
@@ -105,6 +105,42 @@ impl ModuleFile {
             });
         }
         Ok(installs)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn maven_extension(&self) -> Option<ExtensionUse<'_>> {
+        let proxies = self.maven_proxies();
+        self.calls_named("use_extension").find_map(|call| {
+            let binding = call.binding.as_deref()?;
+            let name = extension_arg(call, 1, "extension_name")?;
+            (name == "maven" && proxies.contains(&binding)).then_some(ExtensionUse {
+                binding,
+                bzl: extension_arg(call, 0, "extension_bzl_file")?,
+                isolate: self.is_isolated(binding, call.line),
+                name,
+            })
+        })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn maven_overrides(&self) -> Vec<(&str, &str)> {
+        let proxies = self.maven_proxies();
+        self.calls
+            .iter()
+            .filter(|call| {
+                call.name
+                    .rsplit_once('.')
+                    .is_some_and(|(proxy, tag)| tag == "override" && proxies.contains(&proxy))
+            })
+            .filter_map(|call| {
+                Some((
+                    call.str("name").unwrap_or("maven"),
+                    call.str("coordinates")?,
+                ))
+            })
+            .collect()
     }
 
     #[must_use]

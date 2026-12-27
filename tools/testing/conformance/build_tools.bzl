@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:tool_defaults.bzl", "HELPER_DEFAULTS", "RESOLVED_TOOLS", "TOOL_DEFAULTS", "TOOL_FALLBACKS", "carried_tool")
 load("//core/quality:quality_tool.bzl", "DxQualityToolInfo")
 load("//core/quality:workspace_repo.bzl", "flag_tools")
+load("//core/testing:reached.bzl", "ReachedLabelsInfo", "reached_labels_aspect", "rule_deps")
 
 visibility("private")
 
@@ -11,34 +12,21 @@ _TOOL_TOOLCHAINS = {name: Label("//config/toolchains:" + name) for name in RESOL
 
 _TOOL_LABELS = {name: Label(label) for name, label in (HELPER_DEFAULTS | TOOL_DEFAULTS | TOOL_FALLBACKS).items()}
 
-_ReachedInfo = provider(
+_ReachedToolsInfo = provider(
     doc = "What a target and the targets below it reach.",
-    fields = {
-        "labels": "The labels of the targets, with every alias resolved.",
-        "tools": "The quality tools whose toolchains the targets resolve.",
-    },
+    fields = {"tools": "The quality tools whose toolchains the targets resolve."},
 )
-
-def _targets(value):
-    if type(value) == "dict":
-        value = value.keys() + value.values()
-    return [item for item in (value if type(value) == "list" else [value]) if type(item) == "Target"]
 
 def _reached_impl(_target, ctx):
     toolchains = getattr(ctx.rule, "toolchains", None) or {}
-    deps = [dep for name in dir(ctx.rule.attr) for dep in _targets(getattr(ctx.rule.attr, name))]
-    below = [dep[_ReachedInfo] for dep in deps if _ReachedInfo in dep]
-    return [_ReachedInfo(
-        labels = depset([dep.label for dep in deps], transitive = [info.labels for info in below]),
-        tools = depset(
-            [name.removesuffix("_fallback") for name, toolchain in _TOOL_TOOLCHAINS.items() if toolchain in toolchains],
-            transitive = [info.tools for info in below],
-        ),
-    )]
+    return [_ReachedToolsInfo(tools = depset(
+        [name.removesuffix("_fallback") for name, toolchain in _TOOL_TOOLCHAINS.items() if toolchain in toolchains],
+        transitive = [dep[_ReachedToolsInfo].tools for dep in rule_deps(ctx) if _ReachedToolsInfo in dep],
+    ))]
 
 _reached = aspect(
     implementation = _reached_impl,
-    doc = "Collects the labels and the quality tools that a target reaches.",
+    doc = "Collects the quality tools that a target reaches.",
     attr_aspects = ["*"],
     required_aspect_providers = [[]],
     toolchains_aspects = [str(toolchain) for toolchain in _TOOL_TOOLCHAINS.values()],
@@ -46,9 +34,9 @@ _reached = aspect(
 
 def _build_tools_test_impl(ctx):
     env = analysistest.begin(ctx)
-    reached = analysistest.target_under_test(env)[_ReachedInfo]
-    labels = {label: True for label in reached.labels.to_list()}
-    tools = {name: True for name in reached.tools.to_list()}
+    target = analysistest.target_under_test(env)
+    labels = {label: True for label in target[ReachedLabelsInfo].labels.to_list()}
+    tools = {name: True for name in target[_ReachedToolsInfo].tools.to_list()}
     tools.update({name: True for name, label in _TOOL_LABELS.items() if label in labels})
     tools.update({name: True for tool, name in ctx.attr.tools.items() if tool[DxQualityToolInfo].binary.label in labels})
     asserts.equals(env, ctx.attr.expected, sorted(tools))
@@ -63,7 +51,7 @@ _build_tools_test = analysistest.make(
             providers = [DxQualityToolInfo],
         ),
     },
-    extra_target_under_test_aspects = [_reached],
+    extra_target_under_test_aspects = [reached_labels_aspect, _reached],
 )
 
 def _flag_runs(flag, tools):

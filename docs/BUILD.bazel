@@ -185,6 +185,7 @@ markdown_library(
         "own-cc-toolchain.md",
         "proxy-and-ca.md",
         "remote-cache.md",
+        "shell.md",
         "tutorial.md",
     ],
 )

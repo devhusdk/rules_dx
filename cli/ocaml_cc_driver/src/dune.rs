@@ -342,7 +342,6 @@ fn step_env(
     set(&mut env, "TMPDIR", &tmp);
     let lib_dir = root.join(ocaml_bin).join("../lib");
     let lib = fs::canonicalize(&lib_dir).map_or(lib_dir, |path| without_verbatim(&path));
-    set(&mut env, "OCAMLLIB", &lib.join("ocaml"));
     if cfg!(windows) {
         let shell = msvc::command_interpreter()?;
         msvc_env(

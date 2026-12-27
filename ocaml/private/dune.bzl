@@ -273,7 +273,6 @@ def _dune_library_impl(ctx):
             ),
         ]))))
     cc_info = cc_common.merge_cc_infos(cc_infos = cc_infos)
-    folders = {tree.path: True} | {(tree.path + "/" + library).rpartition("/")[0]: True for library in libraries}
     return [
         DefaultInfo(files = depset([tree] + outputs)),
         OCamlDepsInfo(
@@ -282,7 +281,6 @@ def _dune_library_impl(ctx):
             archives = merge("archives", archives.values()),
             afiles = merge("afiles", afiles.values()),
             ofiles = merge("ofiles", []),
-            paths = merge("paths", folders.keys()),
         ),
         cc_info,
         OutputGroupInfo(archive = depset(archives.values())),

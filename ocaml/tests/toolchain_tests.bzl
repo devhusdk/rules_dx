@@ -7,7 +7,7 @@ load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", 
 load("//ocaml/private/toolchain:ocaml.bzl", "dist_program", "msvc_assembler", "native_cc_env", "runtime_lib_globs")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
-load("//ocaml/private/toolchain:repos.bzl", "dist_repository_name", "dune_package_build", "hub_build")
+load("//ocaml/private/toolchain:repos.bzl", "bytecode_fallback_build", "dist_repository_name", "dune_package_build", "hub_build")
 
 visibility("private")
 
@@ -158,6 +158,11 @@ def _checks():
         ),
         expect_contains("dune package build passes hub deps", dune_package_build("a", ["a"], "//d", "//r:d.bzl", ["//b"]), "deps = [\"//b\"]"),
         expect_contains("dune package build names the libraries", dune_package_build("a-b", ["a_b", "unix/a_unix"], "//d", "//r:d.bzl"), "libraries = [\"a_b\", \"unix/a_unix\"]"),
+        expect_equal(
+            "a cell without native code uses the hand-written build",
+            build_targets(bytecode_fallback_build("a", "", "", ["//:arm"]))["a"].kwargs["actual"].args[0],
+            {"//:arm": ":a_by_hand", "//conditions:default": ":a_dune"},
+        ),
         expect_equal("afl-persistent default", str(pick_annotation("afl-persistent", {}).build_file), str(Label("//ocaml/private:afl-persistent.BUILD.bazel"))),
         expect_equal("cmdliner default", str(pick_annotation("cmdliner", {}).build_file), str(Label("//ocaml/private:cmdliner.BUILD.bazel"))),
         expect_equal("crowbar default", str(pick_annotation("crowbar", {}).build_file), str(Label("//ocaml/private:crowbar.BUILD.bazel"))),

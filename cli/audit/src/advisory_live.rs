@@ -67,9 +67,9 @@ pub fn load_advisories(
     offline: bool,
     base: Option<&str>,
 ) -> Result<Vec<Advisory>, AdvisoryLoadError> {
-    let (family, source) = advisory::advisory_family(key)
-        .and_then(|family| Some((family, advisory::advisory_source(family)?)))
-        .ok_or_else(|| AdvisoryLoadError::Unsupported {
+    let family = advisory::advisory_family(key).unwrap_or(key);
+    let source =
+        advisory::advisory_source(family).ok_or_else(|| AdvisoryLoadError::Unsupported {
             set: label.to_owned(),
         })?;
     let file_name = format!("{family}.json");
@@ -83,7 +83,7 @@ pub fn load_advisories(
     } else {
         let path = advisory::day_dir(workspace, today).join(&file_name);
         if !path.is_file() {
-            let url = advisory::source_url(source, base);
+            let url = advisory::source_url(&source, base);
             let records = download(&path, &[url])
                 .and_then(|mut bodies| {
                     let body = bodies.pop().unwrap_or_default();

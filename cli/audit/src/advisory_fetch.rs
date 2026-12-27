@@ -4,11 +4,12 @@ use serde::Deserialize;
 use std::path::PathBuf;
 
 use super::advisory;
+use super::ubuntu;
 use super::vuln::{Advisory, AdvisoryKind};
 use alloc::collections;
 use core::str;
 use std::fs;
-use std::io::Cursor;
+use std::io::{self, Cursor};
 use std::path::Path;
 use std::sync::Mutex;
 use std::thread;
@@ -188,9 +189,13 @@ pub(crate) fn fetch_many_with(
     }
 }
 
-pub(crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
-    let mut entries = Vec::new();
-    dx_archive::visit(
+pub(crate) fn visit_json(
+    family: &str,
+    archive: &[u8],
+    mut add: impl FnMut(&str, Vec<u8>) -> Result<(), FetchError>,
+) -> Result<(), FetchError> {
+    let mut failure = None;
+    let visited = dx_archive::visit(
         Cursor::new(archive),
         dx_archive::Format::Zip,
         ARCHIVE_LIMITS,
@@ -201,14 +206,29 @@ pub(crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, Fetch
             if kind == dx_archive::EntryKind::File && is_json {
                 let mut bytes = Vec::new();
                 let _unused = body.read_to_end(&mut bytes)?;
-                entries.push((name.to_owned(), bytes));
+                add(name, bytes).map_err(|error| {
+                    let stop = io::Error::other(error.to_string());
+                    failure = Some(error);
+                    stop
+                })?;
             }
             Ok(())
         },
-    )
-    .map_err(|error| FetchError::Archive {
+    );
+    if let Some(error) = failure {
+        return Err(error);
+    }
+    visited.map_err(|error| FetchError::Archive {
         detail: error.to_string(),
         family: family.to_owned(),
+    })
+}
+
+pub(crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
+    let mut entries = Vec::new();
+    visit_json(family, archive, |name, bytes| {
+        entries.push((name.to_owned(), bytes));
+        Ok(())
     })?;
     merge_entries(family, &entries)
 }
@@ -262,6 +282,9 @@ pub(crate) fn merge_entries(
 
 #[inline]
 pub fn records(family: &str, body: &[u8]) -> Result<Vec<u8>, FetchError> {
+    if let Some(release) = ubuntu::family_release(family) {
+        return ubuntu::records(family, release, body);
+    }
     if family != "cpan" {
         return osv_records(family, body);
     }

@@ -717,6 +717,7 @@ mod tests {
         let every_host = format!(r#"'["{}"]'"#, names.join(r#"",""#));
         let axis = format!("platform: ${{{{ fromJSON({every_host}) }}}}");
         let fanned_out = [
+            (".github/workflows/ci.yml", "windows-without-symlinks"),
             (".github/workflows/prebuilt.yml", "build"),
             (".github/workflows/release-cells.yml", "cell"),
             (".github/workflows/release-consumer.yml", "consumer"),

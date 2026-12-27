@@ -260,5 +260,13 @@
 		"workflow": ".github/workflows/switched-off.yml",
 		"reason": "Its daily schedule waits until automatic CI on main is back.",
 		"issue": 20572
+	},
+	{
+		"off": "hosts",
+		"workflow": ".github/workflows/ci.yml",
+		"job": "windows-without-symlinks",
+		"hosts": ["linux_x86_64", "linux_arm64", "macos_arm64", "macos_x86_64"],
+		"reason": "Only Windows can be without symlinks.",
+		"stays_off": true
 	}
 ]

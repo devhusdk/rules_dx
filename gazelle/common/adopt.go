@@ -279,8 +279,7 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 			}
 		}
 		var raw, names []string
-		origins := make(map[string][]ImportOrigin)
-		conditional := make(map[string]bool)
+		var scope ImportScope
 		for _, file := range files {
 			known := spec.IsSource(file.Name) || spec.IsHeader != nil && spec.IsHeader(file.Name) ||
 				spec.Tests != nil && spec.Tests.IsSource(file.Name)
@@ -290,13 +289,11 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 			}
 			parsed := spec.parseSource(file.Content, false)
 			out.Partial = out.Partial || parsed.PackageErr != nil
-			for _, name := range parsed.Imports {
-				conditional[name] = parsed.Conditional[name] && (conditional[name] || !slices.Contains(raw, name))
+			if test {
+				parsed.ImportScope = spec.Tests.scope(parsed)
 			}
+			scope.merge(parsed, func(name string) bool { return slices.Contains(raw, name) })
 			raw = append(raw, parsed.Imports...)
-			for name, more := range parsed.Origins {
-				origins[name] = MergeOrigins(origins[name], more...)
-			}
 			if spec.Siblings != nil {
 				for sibling, id := range spec.Siblings(file.Content) {
 					out.Mentioned = append(out.Mentioned, id)
@@ -315,11 +312,11 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 			return slices.ContainsFunc(files, func(file SourceFile) bool { return name == file.Name || name == path.Join(args.Rel, file.Name) })
 		})
 		if test {
-			out.Imports = spec.wrap(names, spec.unresolvedImports(args, raw, spec.Tests.IsImplicit), origins, conditional)
+			out.Imports = spec.wrap(names, spec.unresolvedImports(args, raw, spec.Tests.IsImplicit), scope)
 			return out
 		}
 		imports, _ := spec.libraryImports(args, raw)
-		out.Imports = spec.wrap(names, imports, origins, conditional)
+		out.Imports = spec.wrap(names, imports, scope)
 		return out
 	}}
 }

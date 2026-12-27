@@ -9,6 +9,7 @@ java_test(
         "BTest.java",
     ],
     test_class = "demo.ATest",
+    deps = [":demo"],
 )
 
 java_library(

@@ -20,6 +20,14 @@ DATA = {
             ],
             "version": "12.2.1",
         },
+        "dx_gazelle_cc": {
+            "sha256": "413aa8fb75dcb9ff6218de3e46a33c410a1cae007a0e41b70180adfc63381aec",
+            "strip_prefix": "gazelle_cc-0.6.0",
+            "urls": [
+                "https://github.com/EngFlow/gazelle_cc/releases/download/v0.6.0/gazelle_cc-v0.6.0.tar.gz",
+            ],
+            "version": "0.6.0",
+        },
         "foreign_cmake_zlib": {
             "sha256": "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
             "strip_prefix": "zlib-1.4",

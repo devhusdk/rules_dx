@@ -11,7 +11,7 @@ SCALA_DOTNET_CASES = [
         "tool_names": ["scalafix"],
         "tool_binaries": ["//java/private/quality/tools:scalafix"],
         "toolfile_tools": ["scalafix", "scalafix", "scalafix"],
-        "toolfile_srcs": ["//core/quality/testdata/profiles/scala:strict", "@maven//:org_scala_lang_scala_library_2_13_10", "//core/quality/configs/scalafix:config.conf"],
+        "toolfile_srcs": ["//core/quality/testdata/profiles/scala:strict", "@maven//:org_scala_lang_scala_library", "//core/quality/configs/scalafix:config.conf"],
         "toolfile_rels": ["dx-scalafix/owned/core/quality/testdata/profiles/scala/libstrict.jar", "dx-scalafix/aux/0-scala-library.jar", ""],
         "config_tools": ["scalafix"],
         "config_files": ["//core/quality/configs/scalafix:config.conf"],

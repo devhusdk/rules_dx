@@ -30,7 +30,7 @@ rust_test(
     ],
     crate = ":dx_preset",
     env = {"DX_PRESET_SETTINGS": " ".join(PRESET_SETTINGS)},
-    deps = [],
+    deps = ["@dx_crates//serde_json"],
 )
 
 genquery(

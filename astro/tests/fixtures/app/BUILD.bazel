@@ -2,7 +2,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@aspect_rules_js//npm:defs.bzl", "npm_link_package")
 load("//astro:defs.bzl", "astro_build", "astro_library")
 load("//core:defs.bzl", "css_library", "json_library", "starlark_library")
-load("//javascript:defs.bzl", "javascript_test")
+load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 
@@ -107,4 +107,14 @@ typescript_config(
     types = ["astro/client"],
     visibility = ["//visibility:public"],
     deps = ["//:node_modules/astro"],
+)
+
+javascript_library(
+    name = "astro_config",
+    srcs = ["astro.config.mjs"],
+    deps = [
+        "//:node_modules/@astrojs/preact",
+        "//:node_modules/@tailwindcss/vite",
+        "//:node_modules/astro",
+    ],
 )

@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -12,11 +13,15 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/buildtools/build"
 )
 
-const languageName = "cc"
+const (
+	languageName = "cc"
+	needsMainKey = "_cc_needs_main"
+)
 
 func libraryKindInfo() rule.KindInfo {
 	return rule.KindInfo{
@@ -94,6 +99,20 @@ func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve
 	return append(slices.Clip(l.headerImports(c, r, f)), swiftModules(r, f)...)
 }
 
+func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if set, ok := raw.(common.ImportSet); ok && r.PrivateAttr(needsMainKey) != nil && !common.DependsOn(r, "deps", hasMain) {
+		for _, include := range set.Names {
+			if library, found := declaredProvider(c, headerMains(), include); found && !slices.Contains(set.Projects, library) {
+				set.Projects = append(slices.Clip(set.Projects), library)
+			}
+		}
+		raw = set
+	}
+	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
+}
+
+func hasMain(dep label.Label) bool { return strings.Contains(dep.Name, "main") }
+
 func swiftModules(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if f == nil || r.Kind() != LibraryKind {
 		return nil
@@ -170,7 +189,7 @@ func NewLanguage() language.Language {
 		PathIdentity:   true,
 		QualifiedIDs:   func(path string) ([]string, error) { return HeaderBasename(path), nil },
 		Lookups:        IncludeKeys,
-		WellKnown:      wellKnownHeaders,
+		WellKnown:      wellKnown,
 		IsImportSource: isCudaLibraryHeader,
 		IsIndexSource:  isCudaLibraryHeader,
 		Places:         isPlaced,
@@ -184,6 +203,20 @@ func NewLanguage() language.Language {
 
 var wellKnownHeaders = map[string]string{
 	"rules_cc/cc/runfiles/runfiles.h": "@rules_cc//cc/runfiles",
+}
+
+func isOCamlHeader(name string) bool { return strings.HasPrefix(name, "caml/") }
+
+func wellKnown(c *config.Config, includes []string) map[string]string {
+	known := maps.Clone(wellKnownHeaders)
+	for _, name := range includes {
+		if isOCamlHeader(name) {
+			known[name] = common.RulesDxLabel(c, "ocaml", "headers").String()
+		} else if library, ok := moduleLibrary(c, name); ok {
+			known[name] = library
+		}
+	}
+	return known
 }
 
 func isCudaLibraryHeader(name string) bool { return IsHeader(name) || IsCudaHeader(name) }
@@ -264,11 +297,19 @@ func setMocHeaders(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 func (l lexed) resolvableIncludes(c *config.Config) []string {
 	imports := slices.Clone(l.quoted)
 	for _, inc := range l.systems {
-		if common.MappedByOverride(c, languageName, inc.Path) && !slices.Contains(imports, inc.Path) {
+		if !slices.Contains(imports, inc.Path) && comesFromTarget(c, inc.Path) {
 			imports = append(imports, inc.Path)
 		}
 	}
 	return imports
+}
+
+func comesFromTarget(c *config.Config, include string) bool {
+	if isOCamlHeader(include) || common.MappedByOverride(c, languageName, include) {
+		return true
+	}
+	_, ok := moduleLibrary(c, include)
+	return ok
 }
 
 func (l lexed) systemPaths() []string {
@@ -339,7 +380,11 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			Kind:     TestKind,
 			AltKinds: []string{QtTestKind},
 			Make: func(name, src string, content []byte, _ common.ParsedSource) (*rule.Rule, error) {
-				return makeTest(args, name, src, content, parsed)
+				r, err := makeTest(args, name, src, content, parsed)
+				if err == nil && !parsed.get(content).main {
+					r.SetPrivateAttr(needsMainKey, true)
+				}
+				return r, err
 			},
 			IsSource: func(name string) bool { return IsSource(name) && IsTestSource(name) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedSrcExts) },

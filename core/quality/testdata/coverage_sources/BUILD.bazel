@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_aarch64")
@@ -214,4 +215,18 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+dx_cc_library(
+    name = "cc_files",
+    testonly = True,
+    srcs = [
+        "arm.cc",
+        "common.cc",
+        "dep.cc",
+        "dep_test.cc",
+        "header.cc",
+        "helper.cc",
+    ],
+    hdrs = ["header.h"],
 )

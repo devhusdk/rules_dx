@@ -61,6 +61,13 @@ php_test(
 )
 
 php_test(
+    name = "bootstrap_test",
+    size = "small",
+    srcs = ["test/BootstrapTest.php"],
+    bootstrap = "test/bootstrap.php",
+)
+
+php_test(
     name = "fail_subject_test",
     testonly = True,
     srcs = ["test/FailTest.php"],
@@ -175,4 +182,10 @@ starlark_library(
         "BUILD.bazel",
         "quality.bzl",
     ],
+)
+
+php_library(
+    name = "conformance_test_support",
+    testonly = True,
+    srcs = ["test/bootstrap.php"],
 )

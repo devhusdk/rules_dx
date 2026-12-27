@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fortran:defs.bzl", "fortran_test")
+load("//cc:defs.bzl", "cc_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//fortran/private:defs.bzl", "fpm_package")
 
@@ -34,4 +35,11 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "twice",
+    srcs = ["src/twice.c"],
+    hdrs = ["src/headers/twice.h"],
+    includes = ["src/headers"],
 )

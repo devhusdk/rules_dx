@@ -4,6 +4,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, is_manifest_path, name_matches};
 use dx_module_bazel::identity;
 
+const APT_PACKAGE_CHARSET: &str = "apt package names use [a-z0-9+.:-] only";
+
 const BAZEL_PACKAGE_CHARSET: &str = "bazel module names use [A-Za-z0-9_.-] only";
 
 const CPAN_PACKAGE_CHARSET: &str = "cpan module names are words joined by '::'";
@@ -167,7 +169,11 @@ pub(super) fn check_conflicts(sets: &[DependencySet]) -> Result<(), DependencySe
     }
     let mut writers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for set in sets {
-        for path in set.manifests.iter().chain(&set.locks) {
+        let written = set
+            .manifests
+            .iter()
+            .filter(|_| set.ecosystem != Ecosystem::Apt);
+        for path in written.chain(&set.locks) {
             writers
                 .entry(path.as_str())
                 .or_default()
@@ -274,8 +280,23 @@ pub(super) fn validate_package(ecosystem: Ecosystem, package: &str) -> Result<()
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible => charset_package(ecosystem, package),
+        Ecosystem::Apt => apt_package(package),
         Ecosystem::Bicep => path_package(package, BICEP_PACKAGE_CHARSET),
         Ecosystem::Terraform => path_package(package, TERRAFORM_PACKAGE_CHARSET),
+    }
+}
+
+fn apt_package(package: &str) -> Result<(), &'static str> {
+    let is_name = !package.is_empty()
+        && package.chars().all(|char| {
+            char.is_ascii_lowercase()
+                || char.is_ascii_digit()
+                || matches!(char, '+' | '.' | '-' | ':')
+        });
+    if is_name {
+        Ok(())
+    } else {
+        Err(APT_PACKAGE_CHARSET)
     }
 }
 
@@ -318,6 +339,7 @@ fn charset_package(ecosystem: Ecosystem, package: &str) -> Result<(), &'static s
         | Ecosystem::Cabal
         | Ecosystem::Ansible
         | Ecosystem::Bicep
+        | Ecosystem::Apt
         | Ecosystem::Terraform => UV_PACKAGE_CHARSET,
     };
     if package.is_empty() {

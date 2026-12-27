@@ -286,3 +286,8 @@ starlark_library(
         "defs_tests.bzl",
     ],
 )
+
+avro_library(
+    name = "same_names",
+    srcs = ["fixtures/same_names.avsc"],
+)

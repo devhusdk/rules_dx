@@ -91,3 +91,29 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+julia_library(
+    name = "clean_files",
+    testonly = True,
+    srcs = [
+        "clean.jl",
+        "runtime_error.jl",
+    ],
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "missing_dep.jl",
+        "syntax_error.jl",
+        "unformatted.jl",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)

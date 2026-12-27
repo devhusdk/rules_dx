@@ -3,7 +3,7 @@ use super::{
     error_event, findings, hub_lock, manifest_of, named, results_complete, run_with,
 };
 use crate::audit_live_tests::{stand_go_builds, write_advisory, write_cached};
-use crate::test_support::Harness;
+use crate::test_support::{Harness, TEST_AUDIT_TODAY};
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_audit::advisory_fetch;
 use dx_audit::exception::ExceptionProblem;
@@ -26,6 +26,14 @@ const SWIFT_ADVISORY: &str = r#"[{
             "package": {"ecosystem": "SwiftURL", "name": "github.com/apple/swift-argument-parser"},
             "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.8.3"}]}]
         }]
+    }]"#;
+const UBUNTU_ADVISORY: &str = r#"[{
+        "fixed": ["2.35-0ubuntu3.8"],
+        "id": "USN-1-1",
+        "package": "libc6",
+        "set": "apt",
+        "severity": "high",
+        "versions": "<2.35-0ubuntu3.8"
     }]"#;
 const HEX_ADVISORY: &str = r#"[{
         "id": "GHSA-hex-0001",
@@ -225,6 +233,41 @@ fn a_terraform_provider_is_checked_against_the_advisories_of_its_go_module() {
             let lock = "infra/terraform.lock.json".to_owned();
             assert_eq!(found, [("vuln/GHSA-go-0001".to_owned(), lock)], "{name}");
         }
+    }
+}
+
+#[test]
+fn an_apt_lock_is_checked_against_the_notices_of_its_ubuntu_release() {
+    let lock = |suite: &str, version: &str| {
+        serde_json::json!({
+            "input_data": {"sources": [{"components": ["main"], "suites": [suite]}]},
+            "packages": [{"arch": "amd64", "name": "libc6", "version": version}],
+            "version": 2
+        })
+        .to_string()
+    };
+    for (name, suite, version, found, code) in [
+        ("apt-vuln", "jammy-security", "2.35-0ubuntu3", true, 1i32),
+        ("apt-fixed", "jammy", "2.35-0ubuntu3.10", false, 0i32),
+        ("apt-unknown", "no-such-suite", "2.35-0ubuntu3", false, 1i32),
+    ] {
+        let harness = consumer_harness(
+            name,
+            "apt = use_extension(\"@bazel_linux_packages//apt:extensions.bzl\", \"apt\")\napt.ubuntu(name = \"sysroot\", lockfile = \"//sys:ubuntu.lock.json\")\napt.ubuntu(name = \"other\", lockfile = \"//sys:other.lock.json\")\n",
+            false,
+        );
+        harness.write_source("sys/ubuntu.lock.json", &lock(suite, version));
+        harness.write_source("sys/other.lock.json", &lock("jammy", "2.35-0ubuntu3.10"));
+        write_cached(&harness, "ubuntu-22.04", TEST_AUDIT_TODAY, UBUNTU_ADVISORY);
+        let (got, out, err) = run_with(
+            &["security", "--output=json", "sysroot"],
+            &clean_runner(),
+            &harness,
+        );
+        assert_eq!(got, code, "{name}: {out}{err}");
+        assert!(!out.contains("not checked"), "{name}: {out}");
+        let notice = ("vuln/USN-1-1".to_owned(), "sys/ubuntu.lock.json".to_owned());
+        assert_eq!(findings(&out).contains(&notice), found, "{name}: {out}");
     }
 }
 
@@ -670,7 +713,7 @@ fn cpan_harness(name: &str, release: &str) -> Harness {
     write_cached(
         &harness,
         "cpan",
-        super::super::test_support::TEST_AUDIT_TODAY,
+        TEST_AUDIT_TODAY,
         core::str::from_utf8(&records).expect("utf8"),
     );
     harness

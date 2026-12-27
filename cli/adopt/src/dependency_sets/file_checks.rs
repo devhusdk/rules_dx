@@ -183,7 +183,8 @@ pub fn check_backend_settings(
         }
         Ecosystem::Maven => check_maven_hub(workspace, set).map(|_| ()),
         Ecosystem::Go => check_go_layout(workspace, set),
-        other @ (Ecosystem::Bazel
+        other @ (Ecosystem::Apt
+        | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
         | Ecosystem::Nuget

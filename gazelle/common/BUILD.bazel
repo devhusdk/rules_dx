@@ -213,8 +213,10 @@ go_test(
         "testdata/intended_manifest.json",
         "testdata/intended_manifest_failed.json",
         "testdata/shebang_cases.json",
+        "//:MODULE.bazel",
     ],
     embed = [":common"],
+    env = {"MODULE_FILE": "$(rlocationpath //:MODULE.bazel)"},
     deps = [
         "//gazelle/common/linktest",
         "//gazelle/common/treetest",

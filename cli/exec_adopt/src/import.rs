@@ -370,10 +370,9 @@ impl Done {
                         import.tool
                     )),
                     Some(Resolver::Unbuilt(detail)) => Err(detail.clone()),
-                    Some(Resolver::Built(launcher)) => {
+                    Some(&Resolver::Built(_)) => {
                         let program = Program {
                             head: &head,
-                            launcher: launcher.as_deref(),
                             run_env: &run_env,
                         };
                         program.run(root, runner, import)
@@ -393,7 +392,6 @@ impl Done {
 
 struct Program<'run> {
     head: &'run dx_process::BazelHead,
-    launcher: Option<&'run str>,
     run_env: &'run [(&'run str, &'run str)],
 }
 
@@ -414,12 +412,8 @@ impl Program<'_> {
         for file in &import.files {
             words.extend(["--file", file]);
         }
-        let argv = lock_tools::run_argv(self.head, import.tool, self.launcher, &words);
-        let mut run_env = self.run_env.to_vec();
-        if self.launcher.is_some() {
-            run_env.extend(lock_tools::launcher_env(workspace));
-        }
-        match runner.run_quietly(&argv, root, &run_env) {
+        let argv = backend::resolver_run_argv(self.head, import.tool, &words);
+        match runner.run_quietly(&argv, root, self.run_env) {
             Ok(status) if status.code == Some(0i32) => {
                 Imported::read(&result).map_err(|error| error.to_string())
             }

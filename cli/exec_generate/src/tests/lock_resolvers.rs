@@ -1,5 +1,6 @@
 use super::*;
-use dx_update::backend::UV_VERSION_LINE;
+use crate::wiring::seed_uv_lock;
+use dx_update::backend::{UV_VERSION_LINE, UvClosure};
 
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
     let mut harness = Harness::new(name);
@@ -778,6 +779,28 @@ fn generate_reports_a_uv_lock_it_cannot_create() {
         )]
     );
     assert!(!harness.workspace.join(Ecosystem::Uv.lockfile()).exists());
+}
+
+#[test]
+fn the_first_uv_lock_resolves_through_the_proxy() {
+    let harness = Harness::new("generate-seed-uv-proxy");
+    let runner = harness.runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let closure = UvClosure {
+        uv: Some("/pinned/uv".to_owned()),
+        python: Some("/pinned/python".to_owned()),
+        ..UvClosure::default()
+    };
+    seed_uv_lock(
+        &mut harness.env(&runner, &mut out, &mut err),
+        &mut Wiring::default(),
+        &closure,
+        "",
+        Ecosystem::Uv.lockfile(),
+    );
+    let seen = harness.seen_env.borrow();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert!(seen[0].contains(&proxy()), "{seen:?}");
 }
 
 #[test]

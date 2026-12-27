@@ -1,0 +1,26 @@
+{
+  "version": "2",
+  "packages": {
+    "org.playframework.twirl:twirl-api_2.13": [
+      "play.twirl.api"
+    ],
+    "org.scala-lang.modules:scala-xml_2.13": [
+      "scala.xml"
+    ],
+    "org.playframework:play_2.13": [
+      "play.api.data",
+      "play.api.i18n",
+      "play.api.mvc",
+      "play.api.templates",
+      "play.core.j",
+      "play.mvc",
+      "views.html.helper",
+      "models",
+      "controllers",
+      "views"
+    ],
+    "org.playframework:play-java-forms_2.13": [
+      "play.data"
+    ]
+  }
+}

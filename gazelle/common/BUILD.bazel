@@ -130,6 +130,7 @@ go_library(
         "testgen.go",
         "testhelper.go",
         "tsconfig.go",
+        "twirl.go",
         "vitest.go",
         "walkfollow.go",
         "webcomponent.go",

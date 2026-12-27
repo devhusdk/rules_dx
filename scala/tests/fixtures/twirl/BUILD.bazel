@@ -2,6 +2,9 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test", "twirl_library")
 load("//scala/private/toolchain:releases.bzl", "version_suffix")
 
+# gazelle:exclude mail
+# gazelle:exclude views
+
 package(default_testonly = True)
 
 _API = {

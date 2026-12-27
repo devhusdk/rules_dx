@@ -215,9 +215,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						return !slices.ContainsFunc(references, func(reference projectReference) bool { return reference.name == name })
 					})
 				}
-				set = set.withOptional(enclosing...)
+				set = set.WithOptional(enclosing...)
 				if s.External == "nuget" {
-					set = set.withOptional(slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return !isRuntimeExtension(name) })...)
+					set = set.WithOptional(slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return !isRuntimeExtension(name) })...)
 				}
 				set.Qualified = qualifiedNames(args, r.AttrStrings("srcs"), s.Mask)
 				if s.Runtime != "" {

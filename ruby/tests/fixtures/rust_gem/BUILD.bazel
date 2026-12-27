@@ -1,0 +1,39 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//ruby:defs.bzl", "ruby_test")
+
+package(default_testonly = True)
+
+exports_files([
+    "Gemfile",
+    "ruby.lock.json",
+])
+
+dx_lock_check(
+    name = "gems_lock_check",
+    ecosystem = "ruby",
+    set = "rust_gem_fixture",
+)
+
+ruby_test(
+    name = "digest_test",
+    size = "small",
+    srcs = ["digest_test.rb"],
+    main = "digest_test.rb",
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = ["@rust_gem_fixture//blake3-rb"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+dx_lock_check(
+    name = "rust_gem_fixture_lock_check",
+    ecosystem = "ruby",
+    set = "rust_gem_fixture",
+)

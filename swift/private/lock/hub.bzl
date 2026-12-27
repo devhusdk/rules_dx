@@ -134,6 +134,7 @@ def build_file(package):
             "swift_package_library(",
             '    name = "%s",' % name,
             '    module_name = "%s",' % target["module"],
+            '    package_name = "%s",' % package["name"],
             "    srcs = %s," % list_literal(target["srcs"]),
             "    deps = %s," % list_literal(deps),
             "    settings = %s," % json.encode({key: target[key] for key in _SWIFT_SETTINGS if key in target}),

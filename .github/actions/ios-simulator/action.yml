@@ -1,9 +1,9 @@
 ---
-description: Declare the iOS simulator runtime to Bazel in user.bazelrc and boot the simulator that the tests share, so no test boots one inside its own time.
+description: Declare the iOS simulator runtime to Bazel in user.bazelrc and create the simulator that the tests share. It is not booted, because a booted simulator overloads a hosted runner.
 inputs:
   runtime:
     default: ""
-    description: The iOS version of the simulator. Empty means the version boot.sh names.
+    description: The iOS version of the simulator. Empty means the version create.sh names.
     required: false
 name: ios-simulator
 runs:
@@ -11,7 +11,7 @@ runs:
     - env:
         ACTION_PATH: ${{ github.action_path }}
         RUNTIME: ${{ inputs.runtime }}
-      name: Declare and boot the iOS simulator
-      run: bash "$ACTION_PATH/boot.sh" "$RUNTIME"
+      name: Declare and create the iOS simulator
+      run: bash "$ACTION_PATH/create.sh" "$RUNTIME"
       shell: bash
   using: composite

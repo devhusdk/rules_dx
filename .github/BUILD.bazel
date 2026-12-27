@@ -27,7 +27,7 @@ exports_files([
     "actions/assert-clean-tree/clean.cjs",
     "actions/assert-no-secret/scan.cjs",
     "actions/free-disk-report/report.sh",
-    "actions/ios-simulator/boot.sh",
+    "actions/ios-simulator/create.sh",
     "actions/remote-cache-helper/helper.cjs",
     "actions/setup-bazel/build_dx.sh",
     "actions/setup-bazel/free_macos.sh",
@@ -139,8 +139,8 @@ shell_binary(
 )
 
 shell_binary(
-    name = "actions_ios_simulator_boot_bin",
-    srcs = ["actions/ios-simulator/boot.sh"],
+    name = "actions_ios_simulator_create_bin",
+    srcs = ["actions/ios-simulator/create.sh"],
 )
 
 shell_binary(

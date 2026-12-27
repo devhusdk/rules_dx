@@ -347,6 +347,7 @@ def default_request():
         enabled = True,
         extra_packages = [],
         mirror = "",
+        use_android_home = False,
     )
 
 def select_request(modules, default):
@@ -359,6 +360,7 @@ def select_request(modules, default):
         enabled = chosen.enabled,
         extra_packages = list(tag.extra_packages) if tag else merged_list(modules, "toolchain", "extra_packages", OPT_IN_PACKAGES),
         mirror = chosen.mirror,
+        use_android_home = chosen.use_android_home,
     )
 
 def license_errors(request):
@@ -377,7 +379,7 @@ def request_errors(request):
     errors = []
     if not request.enabled:
         return errors
-    if request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS:
+    if request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS and not request.use_android_home:
         levels = ", ".join([str(level) for level in sorted(PLATFORM_ARTIFACTS.keys())])
         errors.append("android: api_level " + str(request.api_level) + " is not pinned; want one of " + levels)
     seen = []
@@ -396,6 +398,16 @@ def sdk_level(request):
     """Returns the platform API level one request resolves to."""
     return request.api_level if request.api_level != 0 else DEFAULT_PLATFORM_LEVEL
 
+def newest_build_tools(versions):
+    """Returns the newest release of versions that rules_android can build with, or an empty string."""
+    parsed = [
+        ([int(part) for part in version.split(".")], version)
+        for version in versions
+        if all([part.isdigit() for part in version.split(".")])
+    ]
+    floor = [int(part) for part in BUILD_TOOLS.split(".")]
+    return max([([0], "")] + [entry for entry in parsed if entry[0] >= floor])[1]
+
 def app_sdk_layout(request, host):
     """Returns the SDK directories rules_android's @androidsdk is assembled from on one host."""
     if not request.enabled or host not in SDK_HOSTS:
@@ -408,13 +420,13 @@ def app_sdk_layout(request, host):
         struct(dest = "platform-tools", kind = "platform-tools", artifact = PLATFORM_TOOLS_ARTIFACTS[host]),
     ]
 
-def app_sdk_substitutions(request = None):
+def app_sdk_substitutions(level, build_tools = BUILD_TOOLS):
     """Returns the template keys rules_android's SDK BUILD template takes."""
-    level = str(sdk_level(request) if request else DEFAULT_PLATFORM_LEVEL)
+    level = str(level)
     return {
         "__api_levels__": '"' + level + '"',
-        "__build_tools_directory__": BUILD_TOOLS,
-        "__build_tools_version__": BUILD_TOOLS,
+        "__build_tools_directory__": build_tools,
+        "__build_tools_version__": build_tools,
         "__default_api_level__": level,
         "__system_image_dirs__": "",
     }
@@ -499,7 +511,7 @@ def package_repositories(request):
     repos = {
         "build_tools": build_tools_repositories(),
         "ndk": ndk_repositories(),
-        "platform": {level: platform_repository_name()},
+        "platform": {level: APP_SDK_FILES_NAME if request.use_android_home else platform_repository_name()},
     }
     if "platform-tools" in request.extra_packages:
         repos["platform_tools"] = platform_tools_repositories()

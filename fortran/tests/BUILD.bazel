@@ -1,6 +1,6 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:cells.bzl", "cell_setting")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH", "library_name")
 load("//fortran/private:kwargs.bzl", "STRICT_COPTS", "WARNINGS_AS_ERRORS_COPTS", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_strict_copts", "fortran_with_defaults")
@@ -172,17 +172,6 @@ rebuilt_identical_test(
     targets = ["@dx_fortran_flang_rt//:intrinsic_modules"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "toolchain_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -197,5 +186,13 @@ test_suite(
         "//fortran/tests/fixtures/runtime:io_test",
         "//fortran/tests/fixtures/runtime:same_basename_test",
         "//fortran/tests/fixtures/runtime:stats_test",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "toolchain_tests.bzl",
     ],
 )

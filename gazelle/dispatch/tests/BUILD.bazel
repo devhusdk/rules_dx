@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc:defs.bzl", "cc_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp:defs.bzl", "csharp_test")
 load("//d:defs.bzl", "d_test")
 load("//dart:defs.bzl", "dart_test")
@@ -242,12 +242,10 @@ default_attrs(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "defs.bzl",
     ],
-    tags = ["corpus"],
 )

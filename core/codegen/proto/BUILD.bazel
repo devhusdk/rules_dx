@@ -1,5 +1,5 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -29,10 +29,7 @@ rust_prost_library(
 
 module_srcs(name = "module_srcs")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -598,7 +598,7 @@ func TestResolveLockedPackage(t *testing.T) {
 	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
 		Kind:    LibraryKind,
 		Lock:    common.LockName("nuget"),
-		Content: `{"ecosystem": "nuget", "groups": {"main": [{"name": "Newtonsoft.Json"}]}}`,
+		Content: `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`,
 		Imports: common.WrapImportSet([]string{"Newtonsoft.Json.Linq"}),
 		Deps:    "@nuget//newtonsoft.json",
 	})

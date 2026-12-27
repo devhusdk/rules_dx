@@ -1,11 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_library", "go_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 copy_file(
     name = "lock_registry",
@@ -36,3 +32,9 @@ go_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

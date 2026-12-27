@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check", "yaml_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "markdown_library", "starlark_library", "yaml_library")
 load("//haskell:defs.bzl", "haskell_binary")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 
@@ -19,14 +18,6 @@ haskell_binary(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    markdown_srcs = ["README.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
 dx_lock_check(
     name = "haskell_stack_hackage_lock_check",
     ecosystem = "cabal",
@@ -36,4 +27,14 @@ dx_lock_check(
 yaml_library(
     name = "yaml_files",
     srcs = ["stack.yaml"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

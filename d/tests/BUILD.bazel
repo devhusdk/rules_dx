@@ -1,7 +1,7 @@
 # gazelle:exclude fixtures
 
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH", "d_quality_srcs")
 load("//d/private:kwargs.bzl", "D_CELLS", "d_dopts_rejection", "d_kwargs", "d_unchecked_dopts")
@@ -193,17 +193,16 @@ rebuilt_identical_test(
     targets = ["@dx_d_libdparse//:dparse"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
         "compiler_tests.bzl",
         "dscanner_tests.bzl",
-        "BUILD.bazel",
         "hub_tests.bzl",
         "macos_minimum_tests.bzl",
         "resolution_tests.bzl",
         "toolchain_tests.bzl",
     ],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ["//visibility:public"],
 )

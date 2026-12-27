@@ -127,7 +127,7 @@ fn lock_name(eco: Language) -> &'static str {
         Language::Js | Language::Ts => "pnpm-lock.yaml",
         Language::Go => "go.sum",
         Language::Java | Language::Kotlin | Language::Scala => "maven_install.json",
-        Language::Csharp | Language::Fsharp => "paket.lock",
+        Language::Csharp | Language::Fsharp => "nuget.lock.json",
         Language::Cc => "cc_lock.json",
         Language::Ruby => "Gemfile.lock",
         Language::Perl => "cpanfile.snapshot",
@@ -154,7 +154,7 @@ fn manifest_name(eco: Language) -> &'static str {
         Language::Js | Language::Ts => "package.json",
         Language::Go => "go.mod",
         Language::Java | Language::Kotlin | Language::Scala => "jvm_deps.toml",
-        Language::Csharp | Language::Fsharp => "paket.dependencies",
+        Language::Csharp | Language::Fsharp => "Directory.Packages.props",
         Language::Cc => "cc_deps.toml",
         Language::Lua => "mixed-1.0-1.rockspec",
         Language::Ruby => "Gemfile",
@@ -185,6 +185,19 @@ pub(super) fn testdata_root() -> &'static Path {
             }
         }
     })
+}
+
+pub(super) fn packages_props(packages: &[(&str, &str)]) -> String {
+    let items: Vec<String> = packages
+        .iter()
+        .map(|(name, version)| {
+            format!("<PackageVersion Include=\"{name}\" Version=\"{version}\" />\n")
+        })
+        .collect();
+    format!(
+        "<Project>\n<PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>\n<ItemGroup>\n{}</ItemGroup>\n</Project>\n",
+        items.concat()
+    )
 }
 
 fn unpack(archive: &str, root: &Path) {

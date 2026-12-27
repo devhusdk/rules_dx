@@ -1,8 +1,3 @@
-<!-- Foreign SDK-style project marker: one pinned test dep (xunit.v3.assert
-     4.0.0, matching dotnet/private/deps/paket.lock plus @paket.main hub).
-     The C# Gazelle extension reads only `.cs` sources; generation never
-     writes this file. Tests use Xunit.Assert without MTP shims so the plain
-     Main stays generation-stable. -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

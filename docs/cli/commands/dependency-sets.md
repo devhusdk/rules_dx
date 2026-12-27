@@ -48,7 +48,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `hex.lock` of `@rules_dx//elixir:extensions.bzl` | `name` | `mix.exs` beside the lock, or `rebar.config` when there is no `mix.exs` | `lock` and `mix.lock` beside it, or rebar.lock for a rebar.config set |
 | `pub.from_lock` of `@rules_dx//dart:extensions.bzl`, `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
 | `julia.from_manifest` of `@rules_dx//julia:extensions.bzl` or `pkg.from_manifest` of `@rules_julia//julia/pkg:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
-| `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `paket.dependencies` beside the lock | `lock` and `paket.lock` beside it |
+| `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `Directory.Packages.props` beside the lock | `lock` |
 | `opam.lock` of `@rules_dx//ocaml:extensions.bzl` | `name` | every .opam file beside the lock | `lock` and every .opam.locked file beside it |
 | `swiftpm.lock` of `@rules_dx//swift:extensions.bzl` | `name` | `Package.swift` beside the lock | `lock` and `Package.resolved` beside it |
 | `cabal.lock` of `@rules_dx//haskell:extensions.bzl` | `name` | `cabal.project` beside the lock | `lock` and `cabal.project.freeze` beside it, and a stack.yaml.lock when there is one |
@@ -92,7 +92,7 @@ use_repo(pnpm, "pnpm")
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
 - `dx security` reads the registry of a package from its `tarball` in the lock. A package without one comes from the registry that `.npmrc` or `pnpm-workspace.yaml` in the set directory sets for its scope, or else from npmjs.
 - dx cannot see a registry that only your own `.npmrc` or your environment sets. If you wrote the lock with one, `dx security` treats its packages as npmjs packages and can report a private package as clean. Set the registry in the `.npmrc` or `pnpm-workspace.yaml` of the set directory instead.
-- `pnpm_lock` must name a `pnpm-lock.yaml`. Any other file name is an `invalid_config` error, and dx exits `2`. `pnpm import` writes the lock from a `package-lock.json`, `npm-shrinkwrap.json` or `yarn.lock`. The `npm_package_lock` and `yarn_lock` attributes of `npm_translate_lock` run it for you on Linux and macOS; then set `pnpm_lock` instead.
+- `pnpm_lock` must name a `pnpm-lock.yaml`. Any other file name is an `invalid_config` error, and dx exits `2`. [`dx init --apply`](init.md#npm-and-yarn-locks) writes the lock from a `package-lock.json`, `npm-shrinkwrap.json` or `yarn.lock` when the root has no `pnpm-lock.yaml`. Otherwise run `pnpm import` in the folder of the old lock. The `npm_package_lock` and `yarn_lock` attributes of `npm_translate_lock` run it for you on Linux and macOS; then set `pnpm_lock` instead.
 - The set is unsupported when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
 - `pnpm-lock.yaml` holds no licenses, so `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `family = "npm"`.
 
@@ -152,10 +152,27 @@ nuget.lock(
 use_repo(nuget, "nuget")
 ```
 
-- The manifest is `paket.dependencies` beside the lock. The locks are `nuget.lock.json` and the `paket.lock` beside it.
-- `dx update --apply <set>` runs the pinned paket resolver, which writes both locks. `dx update` runs it in check mode.
-- `--offline` fails with `offline_required`. A set takes no `set:package` for update.
-- `dx security` matches `paket.lock` against the `nuget` advisories. `dx license` needs `[[inventory]]` with `family = "nuget"`.
+The manifest is `Directory.Packages.props` beside the lock:
+
+```xml
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <PackageVersion Include="Newtonsoft.Json" Version="[13.0.3]" />
+  </ItemGroup>
+</Project>
+```
+
+- A plain version such as `3.37.1` is the lowest one you accept. NuGet picks a higher one only when another package needs it. A version in brackets, such as `[13.0.3]`, allows only that one. Every entry names one version: a floating version such as `2.*` fails.
+- The lock, `nuget.lock.json`, holds the exact version of each package and of everything it needs.
+- NuGet resolves for the `TargetFramework` or `TargetFrameworks` in the manifest. Without either, it uses the framework rules_dx pins.
+- `dx update --apply <set>` runs the restore of the pinned .NET SDK and writes the lock. `dx update` runs it in check mode.
+- To use other versions in one project, put a second `Directory.Packages.props` in its directory and declare its lock with another `nuget.lock` tag. Name the hub after the directory, such as `nuget_legacy` for `legacy/`. Code uses the nearest set at or above it.
+- `--offline` fails with `offline_required`. To move one package, run `dx update --apply <set>:<package> <version>`.
+- `dx security` matches `nuget.lock.json` against the `nuget` advisories. `dx license` needs `[[inventory]]` with `family = "nuget"`.
 
 ## uv
 

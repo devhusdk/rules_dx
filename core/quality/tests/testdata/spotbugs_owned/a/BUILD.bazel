@@ -1,13 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//java:defs.bzl", "java_library")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 java_library(
     name = "lib",
     srcs = ["Shape.java"],
     tags = ["manual"],
     visibility = ["//core/quality/tests/testdata/spotbugs_owned:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

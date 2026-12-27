@@ -1,11 +1,11 @@
 use super::consistency::MODULE_EMPTY;
-use super::support::{exit_code, testdata_root};
+use super::support::{packages_props, testdata_root};
 use crate::consistency::load_manifest;
 use crate::ecosystem::swift;
 use crate::{
-    cmd_consistency, parse_cc_lock, parse_d_lock, parse_haskell_lock, parse_julia_lock,
-    parse_jvm_lock, parse_lua_lock, parse_maven_artifacts_list, parse_paket_lock, parse_perl_lock,
-    parse_php_lock, parse_ruby_lock, parse_swift_lock,
+    parse_cc_lock, parse_d_lock, parse_haskell_lock, parse_julia_lock, parse_jvm_lock,
+    parse_lua_lock, parse_maven_artifacts_list, parse_nuget_lock, parse_perl_lock, parse_php_lock,
+    parse_ruby_lock, parse_swift_lock,
 };
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
@@ -82,60 +82,38 @@ fn d_manifest_reads_json_and_sdl() {
 }
 
 #[test]
-fn dotnet_lock_ignores_nested_constraints() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    dx_testing::write(
-        &dir.path().join("paket.dependencies"),
-        "source https://nuget.org/api/v2\nnuget xunit.v3 4.0.0\nnuget xunit.analyzers 2.0.0\n",
-    );
-    dx_testing::write(
-        &dir.path().join("paket.lock"),
-        "NUGET\n  remote: https://nuget.org/api/v2\n    xunit.analyzers (2.0)\n    xunit.v3 (4.0)\n      xunit.analyzers (>= 2.0)\n",
-    );
-    let mut out = String::new();
-    let mut err = String::new();
-    let code = exit_code(cmd_consistency(
-        Language::Csharp,
-        &dir.path().join("paket.dependencies"),
-        &dir.path().join("paket.lock"),
-        &mut out,
-        &mut err,
-    ));
-    assert_eq!(code, 0, "{err}");
-}
-
-#[test]
 fn dotnet_manifest_and_lock() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let man = dir.path().join("paket.dependencies");
+    let man = dir.path().join("Directory.Packages.props");
     dx_testing::write(
         &man,
-        "source https://api.nuget.org/v3/index.json\nnuget Foo 1.0.0\ngroup Test\nnuget Bar 2.0.0 // optional\nnuget Foo 0.9.0\n",
+        packages_props(&[("Foo", "1.0.0"), ("Bar.Baz", "[2.0.0]")]),
     );
     let deps = load_manifest(Language::Csharp, &man).expect("parse");
-    assert_eq!(deps["foo"].category, "prod");
-    assert_eq!(deps["foo"].spec, "1.0.0");
-    assert_eq!(deps["bar"].category, "dev");
-    assert_eq!(deps["bar"].spec, "2.0.0");
-    assert!(deps["bar"].optional && !deps["foo"].optional);
-    let lock = dir.path().join("paket.lock");
+    let found: Vec<(&str, &str, &str)> = deps
+        .iter()
+        .map(|(key, dep)| (key.as_str(), dep.raw.as_str(), dep.spec.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [("bar.baz", "Bar.Baz", "2.0.0"), ("foo", "Foo", "1.0.0")]
+    );
+    let lock = dir.path().join("nuget.lock.json");
     dx_testing::write(
         &lock,
-        "NUGET\n  remote: x\n    Foo (1.0.0)\n      Dep.Only (>= 1.0)\nGIT\n  remote: y\n    Lib (abc)\nGROUP Test\nNUGET\n  remote: x\n    Foo (0.9.0)\n",
+        r#"{"packages": [{"deps": ["Dep.Only"], "name": "Foo", "version": "1.0.0"}, {"name": "Dep.Only", "version": "1.1.0"}]}"#,
     );
-    let pkgs = parse_paket_lock(&lock).expect("parse");
     assert_eq!(
-        pkgs,
+        parse_nuget_lock(&lock).expect("parse"),
         BTreeMap::from([
+            ("dep.only".to_owned(), "1.1.0".to_owned()),
             ("foo".to_owned(), "1.0.0".to_owned()),
-            ("lib".to_owned(), "abc".to_owned()),
-            ("test/foo".to_owned(), "0.9.0".to_owned())
         ])
     );
-    dx_testing::write(&lock, "NUGET\n  remote: x\n    Foo\n");
+    dx_testing::write(&man, "<Project>\n<ItemGroup>\n");
     assert!(matches!(
-        parse_paket_lock(&lock),
-        Err(crate::DepcheckError::LockFile(_))
+        load_manifest(Language::Csharp, &man),
+        Err(crate::DepcheckError::ManifestFile(_))
     ));
 }
 

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//core:defs.bzl", "json_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -28,4 +29,22 @@ module_srcs(
 json_library(
     name = "json_files",
     srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    links = ["//docs:markdown_linked_files"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

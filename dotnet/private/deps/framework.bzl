@@ -1,13 +1,12 @@
-"""Pins .NET tool drivers to one target framework, matching the net10.0 lines of the nuget manifest."""
+"""Pins .NET tool drivers to one target framework."""
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetBinaryInfo")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 
 visibility(["//dotnet/private/quality/tools/fsharplint", "//dotnet/private/quality/tools/roslyn_worker", "//tools/docs/dotnet", "//tools/docs/dotnet/csharp", "//tools/docs/dotnet/fsharp"])
 
-DOTNET_TOOL_FRAMEWORK = "net10.0"
-
 def _pin_impl(_settings, _attr):
-    return {"@rules_dotnet//dotnet:target_framework": DOTNET_TOOL_FRAMEWORK}
+    return {"@rules_dotnet//dotnet:target_framework": DOTNET_FRAMEWORK}
 
 _pin = transition(
     implementation = _pin_impl,

@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//flatbuffers:__subpackages__"])
@@ -6,22 +6,6 @@ package(default_visibility = ["//flatbuffers:__subpackages__"])
 exports_files(
     ["library.bzl"],
     visibility = ["//tools/api:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "codegen.bzl",
-        "conform.bzl",
-        "defs.bzl",
-        "library.bzl",
-        "bitflags.BUILD.bazel",
-        "java_runtime.BUILD.bazel",
-        "providers.bzl",
-        "rust_runtime.BUILD.bazel",
-    ],
-    tags = ["corpus"],
 )
 
 module_srcs(
@@ -32,6 +16,21 @@ module_srcs(
         "BUILD.bazel",
         "bitflags.BUILD.bazel",
         "java_runtime.BUILD.bazel",
+        "rust_runtime.BUILD.bazel",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "bitflags.BUILD.bazel",
+        "codegen.bzl",
+        "conform.bzl",
+        "defs.bzl",
+        "java_runtime.BUILD.bazel",
+        "library.bzl",
+        "providers.bzl",
         "rust_runtime.BUILD.bazel",
     ],
 )

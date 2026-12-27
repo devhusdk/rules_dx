@@ -224,7 +224,7 @@ pub fn cmd_locks(
             stderr,
         ),
         check_pair(
-            lock_pair(Language::Csharp, locks.paket_manifest, locks.paket_lock),
+            lock_pair(Language::Csharp, locks.nuget_manifest, locks.nuget_lock),
             stdout,
             stderr,
         ),
@@ -254,7 +254,7 @@ fn load_lock(eco: Language, lock: &Path) -> Result<LockVersions, DepcheckError> 
         )),
         Language::Go => single(go::parse_go_lock(lock)),
         Language::Java | Language::Kotlin | Language::Scala => single(jvm::parse_jvm_lock(lock)),
-        Language::Csharp | Language::Fsharp => single(dotnet::parse_paket_lock(lock)),
+        Language::Csharp | Language::Fsharp => single(dotnet::parse_nuget_lock(lock)),
         Language::Ruby => single(ruby::parse_ruby_lock(lock)),
         Language::Cc => single(cc::parse_cc_lock(lock)),
         Language::Perl => single(perl::parse_perl_lock(lock)),
@@ -334,21 +334,11 @@ fn parse_manifest(
 pub(crate) fn lock_pair<'a>(eco: Language, manifest: &'a Path, lock: &'a Path) -> Pair<'a> {
     Pair {
         eco,
-        load_deps: match eco {
-            Language::Csharp | Language::Fsharp => dotnet_groups,
-            _ => load_own,
-        },
+        load_deps: load_own,
         load_pkgs: load_lock,
         lock,
         manifest,
     }
-}
-
-fn dotnet_groups(
-    _eco: Language,
-    manifest: &Path,
-) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    dotnet::parse_dotnet_groups(&manifest_text(manifest)?)
 }
 
 fn maven_deps(

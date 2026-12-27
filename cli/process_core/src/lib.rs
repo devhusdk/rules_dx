@@ -36,6 +36,17 @@ pub const BAZEL_CHILD_ENV: &str = "DX_BAZEL_CHILD";
 
 pub const CA_BUNDLE_ENV: &str = "SSL_CERT_FILE";
 
+pub const NETWORK_ENV: [&str; 8] = [
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+    "https_proxy",
+    "http_proxy",
+    "no_proxy",
+    CA_BUNDLE_ENV,
+    "SSL_CERT_DIR",
+];
+
 pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
 
 pub const WORKTREE_HOLDER_ENV: &str = "DX_WORKTREE_HOLDER";

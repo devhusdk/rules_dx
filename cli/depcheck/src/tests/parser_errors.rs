@@ -2,9 +2,9 @@ use crate::consistency::load_manifest;
 use crate::{
     DepcheckError, LockVersions, ecosystem::beam::parse_hex_lock, parse_ansible_lock,
     parse_cc_lock, parse_cc_lock_sha, parse_d_lock, parse_dart_lock, parse_fortran_lock,
-    parse_haskell_lock, parse_julia_lock, parse_jvm_lock, parse_lua_lock, parse_ocaml_lock,
-    parse_perl_lock, parse_php_lock, parse_powershell_lock, parse_python_lock, parse_ruby_lock,
-    parse_rust_lock, parse_swift_lock, parse_zig_lock,
+    parse_haskell_lock, parse_julia_lock, parse_jvm_lock, parse_lua_lock, parse_nuget_lock,
+    parse_ocaml_lock, parse_perl_lock, parse_php_lock, parse_powershell_lock, parse_python_lock,
+    parse_ruby_lock, parse_rust_lock, parse_swift_lock, parse_zig_lock,
 };
 use alloc::collections::BTreeMap;
 use core::error::Error;
@@ -154,12 +154,12 @@ fn parser_error_paths_are_typed() {
 #[test]
 fn parsers_skip_unrecognized_lines() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let paket = dir.path().join("paket.dependencies");
+    let props = dir.path().join("Directory.Packages.props");
     dx_testing::write(
-        &paket,
-        "# comment\nsource https://nuget.org/api/v2\nframework: net8.0\npin Something\nnuget Foo 1.0.0\n",
+        &props,
+        "<Project>\n<!-- comment -->\n<PropertyGroup><Nullable>enable</Nullable></PropertyGroup>\n<ItemGroup><PackageVersion Include=\"Foo\" Version=\"1.0.0\" /></ItemGroup>\n</Project>\n",
     );
-    let deps = load_manifest(Language::Csharp, &paket).expect("parse");
+    let deps = load_manifest(Language::Csharp, &props).expect("parse");
     assert_eq!(deps.len(), 1);
     assert_eq!(deps["foo"].spec, "1.0.0");
 }
@@ -257,11 +257,12 @@ type Parse = fn(&Path) -> Result<BTreeMap<String, String>, DepcheckError>;
 fn a_lock_without_packages_or_a_version_is_an_error() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let lock = dir.path().join("hub.lock.json");
-    let parsers: [(&str, Parse); 6] = [
+    let parsers: [(&str, Parse); 7] = [
         ("ansible", parse_ansible_lock),
         ("fortran", parse_fortran_lock),
         ("hex", parse_hex_lock),
         ("lua", parse_lua_lock),
+        ("nuget", parse_nuget_lock),
         ("powershell", parse_powershell_lock),
         ("zig", parse_zig_lock),
     ];

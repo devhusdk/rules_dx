@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load(":pub_graph_tests.bzl", "dependency_graph_levels_test", "fetch_pubspec_dependencies_test")
 
 dependency_graph_levels_test(
@@ -11,12 +11,11 @@ fetch_pubspec_dependencies_test(
     size = "small",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "pub_graph_tests.bzl",
     ],
-    tags = ["corpus"],
+    visibility = ["//visibility:public"],
 )

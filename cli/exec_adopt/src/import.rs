@@ -46,9 +46,16 @@ impl std::fmt::Debug for ImportEnv<'_> {
 
 struct Found<'hub> {
     files: Vec<String>,
+    lock: Option<&'hub str>,
     manifest: String,
     renamed: Vec<String>,
     tool: &'hub str,
+}
+
+impl Found<'_> {
+    fn target(&self) -> &str {
+        self.lock.unwrap_or(&self.manifest)
+    }
 }
 
 fn base(path: &str) -> &str {
@@ -57,6 +64,16 @@ fn base(path: &str) -> &str {
 
 fn kept_as(file: &str) -> String {
     format!("{file}.old")
+}
+
+fn free_to_keep(root: &Path, files: &[String]) -> Result<(), String> {
+    files
+        .iter()
+        .map(|file| kept_as(file))
+        .find(|kept| fs::symlink_metadata(root.join(kept)).is_ok())
+        .map_or(Ok(()), |kept| {
+            Err(format!("{kept} exists; move or delete it first"))
+        })
 }
 
 fn dx_reads(root: &Path, hub: &Hub, file: &str) -> Result<bool, DxError> {
@@ -101,6 +118,10 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
         let Some(import) = &hub.import else {
             continue;
         };
+        let lock = hub.lock.as_deref().filter(|_| import.locks);
+        if lock.is_some_and(|lock| root.join(lock).exists()) {
+            continue;
+        }
         let mut files = Vec::new();
         let mut renamed = Vec::new();
         for file in dx_adopt::old_formats(&tree, &import.files)
@@ -115,7 +136,7 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
             files.push(file);
         }
         let there = root_manifests(root, &hub.manifest)?;
-        if there.iter().any(|name| !renamed.contains(name)) {
+        if lock.is_none() && there.iter().any(|name| !renamed.contains(name)) {
             continue;
         }
         let Some(first) = files.first() else {
@@ -129,6 +150,7 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
         all.push(Found {
             manifest: manifest.to_owned(),
             files,
+            lock,
             renamed,
             tool: &import.tool,
         });
@@ -153,7 +175,7 @@ pub(super) fn planned(root: &Path, prefix: &str, hubs: &[Hub]) -> Result<Vec<Str
             format!(
                 "would import {} into {}{}",
                 files.join(", "),
-                named(&import.manifest),
+                named(import.target()),
                 renamed.concat()
             )
         })
@@ -193,7 +215,17 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, hubs: &[Hub]) -> i32
 impl Done {
     fn keep(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
         let manifest = found.manifest.as_str();
-        for file in &found.renamed {
+        let root_manifest = root.join(manifest);
+        let is_same = found.lock.is_some()
+            && root_manifest.exists()
+            && fs::read(&root_manifest).map_err(|error| format!("{manifest}: {error}"))?
+                == imported.manifest.as_bytes();
+        let mut renamed = found.renamed.clone();
+        if found.lock.is_some() && root_manifest.exists() && !is_same {
+            renamed.push(manifest.to_owned());
+        }
+        free_to_keep(root, &renamed)?;
+        for file in &renamed {
             let kept = kept_as(file);
             fs::rename(root.join(file), root.join(&kept))
                 .map_err(|error| format!("{file} could not become {kept}: {error}"))?;
@@ -208,7 +240,9 @@ impl Done {
             let rel = format!("{folder}{name}");
             (rel, text)
         });
-        for (rel, text) in extras.chain([(manifest.to_owned(), &imported.manifest)]) {
+        for (rel, text) in
+            extras.chain((!is_same).then(|| (manifest.to_owned(), &imported.manifest)))
+        {
             let path = root.join(&rel);
             if path.exists() {
                 self.notes.push(format!(
@@ -298,15 +332,8 @@ impl Done {
         let tools: Vec<&str> = tools.into_iter().collect();
         let ready = lock_tools::ready(query_runner, runner, root, &head, &run_env, &tools);
         for import in imports {
-            let taken = import
-                .renamed
-                .iter()
-                .map(|file| kept_as(file))
-                .find(|kept| fs::symlink_metadata(root.join(kept)).is_ok());
-            let imported = if let Some(kept) = taken {
-                Err(format!("{kept} exists; move or delete it first"))
-            } else {
-                match ready.get(import.tool) {
+            let imported =
+                free_to_keep(root, &import.renamed).and_then(|()| match ready.get(import.tool) {
                     Some(&Resolver::Incompatible) => Err(format!(
                         "{} is incompatible with this platform",
                         import.tool
@@ -321,13 +348,12 @@ impl Done {
                         program.run(root, runner, import)
                     }
                     None => Err(format!("{} was not built", import.tool)),
-                }
-            };
+                });
             if let Err(detail) = imported.and_then(|result| self.keep(root, import, &result)) {
                 self.failures.push(format!(
                     "{} not imported into {}: {detail}",
                     import.files.join(", "),
-                    import.manifest
+                    import.target()
                 ));
             }
         }
@@ -442,6 +468,7 @@ mod tests {
         hub.manifest = manifest.to_owned();
         hub.import = Some(Import {
             files: files.iter().map(|file| (*file).to_owned()).collect(),
+            locks: false,
             tool: tool.to_owned(),
         });
         hub
@@ -634,5 +661,61 @@ mod tests {
             (read("Gemfile"), read("Gemfile.old")),
             ("Gemfile".to_owned(), text.to_owned())
         );
+    }
+
+    #[test]
+    fn a_lock_is_imported_beside_a_manifest_that_changes_only_when_it_must() {
+        let mut locks = hub("package.json", &["yarn.lock"], "//javascript:import");
+        locks.lock = Some("notes.txt".to_owned());
+        locks.import.as_mut().unwrap().locks = true;
+        let locks = [locks];
+        let apply = ["init", "--apply"];
+        for (manifest, wrote, kept) in [
+            (None, "wrote notes.txt\nwrote package.json\n", None),
+            (Some("yarn.lock"), "wrote notes.txt\n", None),
+            (
+                Some("{}"),
+                "wrote notes.txt\nwrote package.json\n",
+                Some("{}"),
+            ),
+        ] {
+            let dir = tempdir("dx-import-locks-");
+            let root = dir.path();
+            write(root, "yarn.lock", "old\n").unwrap();
+            if let Some(text) = manifest {
+                write(root, "package.json", text).unwrap();
+            }
+            assert_eq!(
+                planned(root, "", &locks).unwrap(),
+                ["would import yarn.lock into notes.txt"]
+            );
+            let (code, out, err) = import_hubs(root, &apply, "", &locks);
+            assert_eq!((code, out.as_str()), (0i32, wrote), "{err}");
+            assert_eq!(
+                fs::read_to_string(root.join("package.json")).unwrap(),
+                "yarn.lock"
+            );
+            assert_eq!(
+                fs::read_to_string(root.join("package.json.old"))
+                    .ok()
+                    .as_deref(),
+                kept
+            );
+            assert_eq!(planned(root, "", &locks).unwrap(), Vec::<String>::new());
+        }
+        let dir = tempdir("dx-import-locks-taken-");
+        let root = dir.path();
+        for name in ["yarn.lock", "package.json", "package.json.old"] {
+            write(root, name, "{}").unwrap();
+        }
+        let (code, _, err) = import_hubs(root, &apply, "", &locks);
+        assert_eq!(code, 1i32);
+        assert!(
+            err.contains(
+                "yarn.lock not imported into notes.txt: package.json.old exists; move or delete it first"
+            ),
+            "{err}"
+        );
+        assert!(!root.join("notes.txt").exists());
     }
 }

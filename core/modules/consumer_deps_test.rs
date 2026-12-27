@@ -292,7 +292,7 @@ mod tests {
         }
     }
 
-    fn protobuf_violations(source: &str, paket_lock: &str) -> Vec<String> {
+    fn protobuf_violations(source: &str, lock_json: &str) -> Vec<String> {
         let module = match ModuleFile::parse(source) {
             Ok(module) => module,
             Err(error) => return vec![error.to_string()],
@@ -302,18 +302,22 @@ mod tests {
             Err(error) => return vec![error.to_string()],
         };
         let release = version.split('-').next().unwrap_or_default();
-        let expected = format!("3.{}", release.trim_end_matches(".0"));
-        let locked = paket_lock.lines().find_map(|line| {
-            line.trim()
-                .strip_prefix("Google.Protobuf (")?
-                .strip_suffix(')')
-                .filter(|locked| locked.starts_with(|first: char| first.is_ascii_digit()))
-        });
+        let expected = format!("3.{release}");
+        let lock: serde_json::Value = match serde_json::from_str(lock_json) {
+            Ok(lock) => lock,
+            Err(error) => return vec![error.to_string()],
+        };
+        let locked = lock["packages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|package| package["name"] == "Google.Protobuf")
+            .and_then(|package| package["version"].as_str());
         if locked == Some(expected.as_str()) {
             Vec::new()
         } else {
             vec![format!(
-                "protobuf {version} needs Google.Protobuf {expected}, but paket.lock has {locked:?}"
+                "protobuf {version} needs Google.Protobuf {expected}, but nuget.lock.json has {locked:?}"
             )]
         }
     }
@@ -322,7 +326,7 @@ mod tests {
     fn the_nuget_protobuf_runtime_matches_the_protobuf_module() {
         let problems = protobuf_violations(
             &dx_testing::read_runfiles("MODULE.bazel"),
-            &dx_testing::read_runfiles("dotnet/private/deps/paket.lock"),
+            &dx_testing::read_runfiles("dotnet/private/deps/nuget.lock.json"),
         );
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
@@ -332,22 +336,25 @@ mod tests {
         let source =
             |version: &str| format!("bazel_dep(name = \"protobuf\", version = \"{version}\")\n");
         let lock = |version: &str| {
-            format!("      Google.Protobuf (>= 3.2)\n    Google.Protobuf ({version})\n")
+            format!(
+                r#"{{"packages":[{{"deps":["Google.Protobuf"],"name":"Grpc","version":"3.2.0"}},{{"name":"Google.Protobuf","version":"{version}"}}]}}"#
+            )
         };
-        for (module, runtime) in [("37.0-rc3", "3.37"), ("37.1", "3.37.1")] {
+        for (module, runtime) in [("37.0-rc3", "3.37.0"), ("37.1", "3.37.1")] {
             assert_eq!(
                 protobuf_violations(&source(module), &lock(runtime)),
                 Vec::<String>::new(),
                 "{module} {runtime}"
             );
         }
-        for (module, paket_lock) in [
-            ("37.0", lock("3.36")),
-            ("37.1", lock("3.37")),
+        for (module, lock_json) in [
+            ("37.0", lock("3.36.0")),
+            ("37.1", lock("3.37.0")),
+            ("37.0", r#"{"packages":[]}"#.to_owned()),
             ("37.0", String::new()),
         ] {
-            let problems = protobuf_violations(&source(module), &paket_lock);
-            assert_eq!(problems.len(), 1, "{module} {paket_lock:?}: {problems:?}");
+            let problems = protobuf_violations(&source(module), &lock_json);
+            assert_eq!(problems.len(), 1, "{module} {lock_json:?}: {problems:?}");
         }
     }
 

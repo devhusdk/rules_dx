@@ -5,6 +5,7 @@ use dx_error::DxError;
 use dx_lockfiles::hub;
 
 const HEX: &str = "https://repo.hex.pm";
+const NUGET: &str = "https://api.nuget.org";
 
 #[inline]
 pub fn parse_dx_lock(set: &str, text: &str) -> Result<Vec<LockedPackage>, DxError> {
@@ -13,9 +14,21 @@ pub fn parse_dx_lock(set: &str, text: &str) -> Result<Vec<LockedPackage>, DxErro
 
 #[inline]
 pub fn parse_hex_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    locked("hex", text, |package| {
-        all_sources(package.urls.iter().map(|url| download_source(url, &[HEX])))
-    })
+    locked("hex", text, |package| archive_sources(package, HEX))
+}
+
+#[inline]
+pub fn parse_nuget_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    locked("nuget", text, |package| archive_sources(package, NUGET))
+}
+
+fn archive_sources(package: &hub::Package, public: &str) -> Vec<PackageSource> {
+    all_sources(
+        package
+            .urls
+            .iter()
+            .map(|url| download_source(url, &[public])),
+    )
 }
 
 fn locked(

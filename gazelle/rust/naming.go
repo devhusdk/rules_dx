@@ -18,7 +18,7 @@ func IntegrationTestName(stem string) string {
 	return common.UnitTestName(stem)
 }
 
-func separateTestNames(args language.GenerateArgs, files []string, edition string, names adoption, gen []*rule.Rule) {
+func separateTestNames(args language.GenerateArgs, files []string, defaults crateDefaults, names adoption, gen []*rule.Rule) {
 	used := make(map[string]bool, len(gen))
 	var settled, integration, unit []*rule.Rule
 	for _, r := range gen {
@@ -32,7 +32,7 @@ func separateTestNames(args language.GenerateArgs, files []string, edition strin
 			unit = append(unit, r)
 		}
 	}
-	stays := remainingRules(args, files, edition, names, gen, settled)
+	stays := remainingRules(args, files, defaults, names, gen, settled)
 	mayBeOutput := common.MayBeOutput(args, rustKinds)
 	dangling := func(old *rule.Rule) bool {
 		crate, sibling := common.SiblingName(args.Config, args.Rel, old.AttrString("crate"))

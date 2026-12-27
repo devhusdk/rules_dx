@@ -345,7 +345,7 @@ func TestTargetsOutsideTheManifestAcrossRuns(t *testing.T) {
 	const cdylib = manifest + "[lib]\ncrate-type = [\"cdylib\"]\n"
 	const both = manifest + "[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n"
 	const libraryOnly = "pkg/demo/src/lib.rs is built only as a rust_library: pkg/demo/Cargo.toml also asks for crate-type \"cdylib\"; write a rust_shared_library by hand if you need it"
-	const needsFeatures = "pkg/demo/src/cli.rs is in no target: Cargo builds cli only with the features http, and dx turns on no features; write the target by hand with crate_features"
+	const needsFeatures = "pkg/demo/src/cli.rs is in no target: Cargo builds cli only with the features http, and dx turns on only the default features; write the target by hand with crate_features"
 	first := map[string][]string{both: {libraryOnly}, gated: {needsFeatures}}
 	const shared = `rust_shared_library(name = "tok_shared", srcs = ["src/lib.rs"])` + "\n"
 	files := map[string]string{"src/lib.rs": "pub fn tok() {}\n", "src/cli.rs": "mod args;\nfn main() {}\n#[test]\nfn runs() {}\n", "src/args.rs": ""}
@@ -398,6 +398,47 @@ func TestTargetsOutsideTheManifestAcrossRuns(t *testing.T) {
 			build := string(fixture.Rerun(t, newLanguage, "", fixture.Step{Write: write, Skipped: first[tc.before]}).Format())
 			write["Cargo.toml"] = tc.after
 			fixture.Rerun(t, newLanguage, build+tc.add, fixture.Step{Write: write, Want: tc.want, Skipped: tc.skipped}, fixture.Step{Want: tc.want, Skipped: tc.skipped})
+		})
+	}
+}
+
+func TestDefaultFeaturesOfTheManifest(t *testing.T) {
+	const manifest = "[package]\nname = \"tok\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"http\"]\nhttp = []\n[[bin]]\nname = \"cli\"\npath = \"src/cli.rs\"\nrequired-features = [\"http\"]\n"
+	const features = `["default","http"]`
+	files := map[string]string{
+		"Cargo.toml":   manifest,
+		"build.rs":     "fn main() {}\n",
+		"src/lib.rs":   "pub mod fake;\n#[test]\nfn works() {}\n",
+		"src/fake.rs":  "#![cfg(test)]\n",
+		"src/cli.rs":   "fn main() {}\n#[test]\nfn runs() {}\n",
+		"tests/api.rs": "#[test]\nfn works() {}\n",
+	}
+	for _, tc := range []struct {
+		name, build, own, untested string
+	}{
+		{"a new package", "", features, ""},
+		{"targets without features", `rust_library(name = "tok", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")
+rust_binary(name = "cli", srcs = ["src/cli.rs"], crate_root = "src/cli.rs")
+rust_test(name = "cli_bin_test", crate = ":cli")
+`, features, ""},
+		{"a library and a binary with their own features", `rust_library(name = "tok", srcs = ["src/lib.rs"], crate_features = ["x"], crate_root = "src/lib.rs")
+rust_binary(name = "cli", srcs = ["src/cli.rs"], crate_features = ["x"], crate_root = "src/cli.rs")
+`, `["x"]`, "rust_test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := map[string]string{
+				"tok.crate_features":              tc.own,
+				"tok_test.crate_features":         tc.own,
+				"cli.crate_features":              tc.own,
+				"cli_bin_test.crate_features":     tc.own,
+				"api_test.crate_features":         features,
+				"tok_build_script.crate_features": features,
+			}
+			fixture.Rerun(t, func() language.Language { return NewLanguage() }, tc.build,
+				fixture.Step{Write: files, Want: want},
+				fixture.Step{Want: want},
+				fixture.Step{Write: map[string]string{"src/cli.rs": "fn main() {}\n"}, Want: map[string]string{"cli.crate_features": tc.own, "cli_bin_test": tc.untested}},
+			)
 		})
 	}
 }
@@ -1300,7 +1341,7 @@ rust_library(name = "demo", srcs = ["src/lib.rs"], deps = ["@crates//log"])`))
 	r := rule.NewRule(libraryKind, "demo")
 	r.SetAttr("crate_root", "src/lib.rs")
 	args := language.GenerateArgs{Config: &config.Config{RepoRoot: t.TempDir()}, Rel: "crates/demo", File: f}
-	if got := plainStrings(existingDeps(args, rulesDxEdition, r)); !slices.Equal(got, []string{"@crates//log"}) {
+	if got := plainStrings(existingDeps(args, crateDefaults{edition: rulesDxEdition}, r)); !slices.Equal(got, []string{"@crates//log"}) {
 		t.Errorf("deps = %q, want the deps of the rule with the same name", got)
 	}
 }

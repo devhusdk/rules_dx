@@ -18,6 +18,7 @@ type JSLookup struct {
 	Matched     string
 	Hint        string
 	Asset       bool
+	With        []label.Label
 }
 
 func ModuleNames(root string) []string { return []string{root, path.Join(root, "index")} }
@@ -47,6 +48,18 @@ func (s moduleSearch) run(c *config.Config, name moduleRef, local bool) JSLookup
 			}
 			if s.isAsset(c, cand) {
 				return JSLookup{Matched: cand, Asset: true}
+			}
+		}
+		if self, ok := selfImportOf(c, name.root); ok {
+			for _, file := range self.files {
+				ref := aliasRef(file, s.exts)
+				if found, foundOK := s.find(ref, ModuleNames(ref.root)); foundOK {
+					found.With = []label.Label{self.manifest}
+					return found
+				}
+				if s.isAsset(c, file) {
+					return JSLookup{Matched: file, Asset: true}
+				}
 			}
 		}
 	}

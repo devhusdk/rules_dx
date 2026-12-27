@@ -53,7 +53,7 @@ var externalParsers = map[string]externalParser{
 	"maven": {
 		Discover:    registryEntry("maven").Lock,
 		DefaultRepo: registryEntry("maven").Hub,
-		Tag:         &lockTag{Ecosystem: "maven", Upstream: []extensionFile{{"rules_jvm_external", "//:extensions.bzl"}}, Class: "install", Hub: "name", DefaultHub: registryEntry("maven").Hub, Lock: "lock_file"},
+		Tag:         &lockTag{Ecosystem: "maven", Upstream: []extensionFile{{"rules_jvm_external", "//:extensions.bzl"}, {"rules_dx", "//java/private/quality:extensions.bzl"}}, Class: "install", Hub: "name", DefaultHub: registryEntry("maven").Hub, Lock: "lock_file"},
 		Parse:       parseMavenManifest,
 		Catalog:     registryEntry("maven").Manifest,
 		Listed:      listMavenLibraries,
@@ -61,7 +61,7 @@ var externalParsers = map[string]externalParser{
 	"python": {
 		Discover:    registryEntry("uv").Lock,
 		DefaultRepo: registryEntry("uv").Hub,
-		Tag:         &lockTag{Ecosystem: "uv", Upstream: []extensionFile{{"rules_py", "//uv:extensions.bzl"}}, Hub: "hub_name", Lock: "lock", SharedHub: true},
+		Tag:         &lockTag{Ecosystem: "uv", Upstream: []extensionFile{{"rules_py", "//uv:extensions.bzl"}, {"rules_dx", "//python/private:extensions.bzl"}}, Hub: "hub_name", Lock: "lock", SharedHub: true},
 		Parse:       parseUVLockManifest,
 	},
 	"pub": {

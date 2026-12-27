@@ -303,14 +303,9 @@ _MSVC_CL = Label("@rules_cc//cc/compiler:msvc-cl")
 
 def _werror(kwargs):
     """Returns -Werror for the compilers whose toolchain has no treat_warnings_as_errors feature: LLVM and GCC."""
-    setting = kwargs.get("warnings_as_errors")
-    if setting == None:
-        return select({
-            _MSVC_CL: [],
-            Label("//config:warnings_as_errors_off"): [],
-            "//conditions:default": ["-Werror"],
-        })
-    return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]}) if setting else []
+    if kwargs.get("warnings_as_errors") == False:
+        return []
+    return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]})
 
 def _cc_warnings_as_errors(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])

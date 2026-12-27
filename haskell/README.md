@@ -201,12 +201,7 @@ flags and family setup.
 
 `haskell_library`, `haskell_binary` and `haskell_test` compile with the
 rules_dx warning set ahead of your `ghcopts`. Warnings fail the build. Set
-`warnings_as_errors = False` on a target to allow them. For the whole
-repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+`warnings_as_errors = False` on a target to allow them.
 
 The warning set passes `-Weverything` and turns off
 `-Wimplicit-prelude`, `-Wmissing-safe-haskell-mode`, `-Wunsafe`, `-Wsafe`,

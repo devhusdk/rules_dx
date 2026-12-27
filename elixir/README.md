@@ -343,12 +343,7 @@ dx.tools(language = "elixir", lint = ["-credo"])
 ```
 
 Compiler warnings in an `elixir_app` fail the build. Set
-`warnings_as_errors = False` on the `elixir_app` to allow them. For the whole
-repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+`warnings_as_errors = False` on the `elixir_app` to allow them.
 
 ### Formatting
 

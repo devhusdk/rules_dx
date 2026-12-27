@@ -35,11 +35,6 @@ _WERROR_ATTRS = {"expected": attr.bool(default = True)}
 
 _warnings_as_errors_test = analysistest.make(_warnings_as_errors_impl, attrs = _WERROR_ATTRS)
 
-_warnings_flag_off_test = analysistest.make(
-    _warnings_as_errors_impl,
-    attrs = _WERROR_ATTRS,
-    config_settings = {str(Label("//config:warnings_as_errors")): False},
-)
 _has_attrs = {
     "file": attr.string(),
     "present": attr.bool(),
@@ -73,9 +68,6 @@ _nif_lint_results = rule(
 
 def erlc_warnings_as_errors_test(name, target, expected = True):
     _warnings_as_errors_test(name = name, size = "small", target_under_test = target, expected = expected, target_compatible_with = LINUX_X86_64)
-
-def erlc_warnings_flag_off_test(name, target, expected = False):
-    _warnings_flag_off_test(name = name, size = "small", target_under_test = target, expected = expected, target_compatible_with = LINUX_X86_64)
 
 def erlc_input_test(name, target, file, present):
     action_input_test(name, target, "ERLC", file, present)

@@ -117,8 +117,8 @@ apple_ios_app_test(
 - `srcs`: the native entry point that calls `UIApplicationMain`. For a
   Swift `@main` module, set `entry` instead. Never set both. Compiler
   warnings in `srcs` fail the build, also in `apple_ios_app_test` and
-  `apple_macos_app`. `--@rules_dx//config:warnings_as_errors=false` keeps
-  them as warnings.
+  `apple_macos_app`. `warnings_as_errors = False` on the target keeps them as
+  warnings.
 - `platforms`: exactly one of `ios_arm64`, `ios_sim_arm64` and
   `ios_sim_x86_64`.
 - `min_os`: the

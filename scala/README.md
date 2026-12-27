@@ -50,12 +50,7 @@ reads that one.
 Targets compile with `-deprecation` and `-feature`, and Scala 2.13 also with
 `-Xlint:_`. Warnings fail the build. In Scala 2.13, using a class from a
 dependency that is not in the target's own `deps` is such a warning. Set
-`warnings_as_errors = False` on a target to allow warnings. For the whole
-repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+`warnings_as_errors = False` on a target to allow warnings.
 
 The Java sources of a target get the same lint as `java_library`. Other
 attributes pass through to `rules_scala`.

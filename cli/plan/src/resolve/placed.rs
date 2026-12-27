@@ -304,6 +304,12 @@ impl Holders {
         file_paths(reached).collect()
     }
 
+    pub(super) fn note_translations<'held>(&mut self, held: impl Iterator<Item = &'held str>) {
+        let held = local(held);
+        self.checked.extend(held.iter().cloned());
+        self.placing.extend(held);
+    }
+
     pub(super) fn note<'held>(
         &mut self,
         holder: &Holder<'_>,

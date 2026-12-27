@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
-# gazelle:exclude test_runner.zig
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//zig:defs.bzl", "zig_library")
 load(":mode.bzl", "zig_release_fast")
 
 package(default_visibility = ["//zig:__subpackages__"])
@@ -19,6 +19,11 @@ zig_release_fast(
 )
 
 module_srcs(name = "module_srcs")
+
+zig_library(
+    name = "test_runner",
+    main = "test_runner.zig",
+)
 
 starlark_library(
     name = "starlark_files",

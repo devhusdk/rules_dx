@@ -366,10 +366,12 @@ func HasComputedSources(r *rule.Rule) bool {
 }
 
 func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
-	return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
-		name, local := LocalSource(args.Rel, src)
-		return local && Excluded(args.Config, path.Join(args.Rel, name))
-	})
+	return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool { return excludedSource(args, src) })
+}
+
+func excludedSource(args language.GenerateArgs, src string) bool {
+	name, local := LocalSource(args.Rel, src)
+	return local && Excluded(args.Config, path.Join(args.Rel, name))
 }
 
 func FormatMatches(matches []resolve.FindResult) string {

@@ -6,9 +6,6 @@ load("//python:defs.bzl", "python_library", "python_test")
 load(":placeholder_tests.bzl", "placeholder_tests")
 load(":sdist_action_tests.bzl", "sdist_action_tests")
 
-# gazelle:resolve python geohash @dx_pypi_sdist//python_geohash
-# gazelle:resolve python pytest @dx_pypi_sdist//pytest
-
 package(default_visibility = ["//:__subpackages__"])
 
 python_library(

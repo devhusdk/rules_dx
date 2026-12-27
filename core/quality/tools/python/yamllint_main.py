@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).absolute().parent))
 
-from tool_bootstrap import import_tool
+from tool_bootstrap import import_module
 
 if __name__ == "__main__":
-    sys.exit(import_tool("yamllint.cli", "run")())
+    sys.exit(import_module("yamllint.cli").run())

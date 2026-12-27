@@ -24,7 +24,11 @@ python_test(
         ":fixtures",
     ],
     dep_group = "hello",
-    deps = ["@dx_pypi_fixtures//pytest"],
+    imports = ["."],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 nested_sources(

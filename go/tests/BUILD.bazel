@@ -19,9 +19,9 @@ cgo_toolchain_tests(name = "cgo_toolchain_test")
 diff_test(
     name = "gopls_current_test",
     size = "small",
-    failure_message = "gopls.json is stale: run bazel build //go/private/quality/gopls:gen_gopls and copy bazel-bin/go/private/quality/gopls/gen_gopls.json over it",
+    failure_message = "gopls.json is stale: run bazel build //core/quality/configs/gopls:gen_gopls and copy bazel-bin/core/quality/configs/gopls/gen_gopls.json over it",
     file1 = "//core/quality/configs/gopls:gopls.json",
-    file2 = "//go/private/quality/gopls:gen_gopls",
+    file2 = "//core/quality/configs/gopls:gen_gopls",
 )
 
 ide_acquisition_test(

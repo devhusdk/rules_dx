@@ -42,3 +42,10 @@ python_binary(
     main = "own.py",
     deps = ["@pypi//idna"],
 )
+
+python_binary(
+    name = "trial",
+    srcs = ["trial.py"],
+    dep_group = "one",
+    main = "trial.py",
+)

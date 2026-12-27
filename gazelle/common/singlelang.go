@@ -465,7 +465,9 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	}
 	var external func(name string) ([]label.Label, string)
 	if eco := l.spec.External; eco != "" {
-		external = func(name string) ([]label.Label, string) { return ExternalLabels(c, eco, name) }
+		external = func(name string) ([]label.Label, string) {
+			return writtenExternal(c, eco, name, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
+		}
 	}
 	var missing func(pkg, name string) string
 	if l.spec.External != "" {

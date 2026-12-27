@@ -2,6 +2,7 @@ package common
 
 import (
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -20,6 +21,7 @@ const computedKey = "dx_computed_attrs"
 
 const (
 	dependedKey = "dx_depended_labels"
+	packageKey  = "dx_package_labels"
 	settledKey  = "dx_settled_imports"
 )
 
@@ -422,18 +424,33 @@ func dependedIn(r *rule.Rule, attr string) map[label.Label]string {
 
 func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
 	entries := NewEntries(args, kinds)
-	for r, old := range regenerated(args.File, gen) {
+	labels := func(r *rule.Rule, kind string) dependedValues {
 		from := label.New(args.Config.RepoName, args.Rel, r.Name())
-		depended := make(dependedValues)
-		for attr := range kinds[r.Kind()].ResolveAttrs {
-			depended[attr] = make(map[label.Label]string)
-			for _, dep := range ExprSources(args.File, old.Attr(attr)) {
+		found := make(dependedValues)
+		for attr := range kinds[kind].ResolveAttrs {
+			found[attr] = make(map[label.Label]string)
+			for _, dep := range ExprSources(args.File, r.Attr(attr)) {
 				if !entries.Gone(dep) {
-					depended[attr][CanonicalLabel(from, dep)] = dep
+					found[attr][CanonicalLabel(from, dep)] = dep
 				}
 			}
 		}
-		r.SetPrivateAttr(dependedKey, depended)
+		return found
+	}
+	for r, old := range regenerated(args.File, gen) {
+		r.SetPrivateAttr(dependedKey, labels(old, r.Kind()))
+	}
+	if args.File == nil {
+		return
+	}
+	used := make(map[label.Label]string)
+	for _, old := range args.File.Rules {
+		for _, deps := range labels(old, old.Kind()) {
+			maps.Copy(used, deps)
+		}
+	}
+	for _, r := range gen {
+		r.SetPrivateAttr(packageKey, slices.Collect(maps.Keys(used)))
 	}
 }
 

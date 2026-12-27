@@ -43,6 +43,7 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         "@dx_quality_pypi//pydoclint",
         "@dx_quality_pypi//pytest",
@@ -70,10 +71,9 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
-    deps = [
-        "@dx_quality_pypi//docutils",
-        "@dx_quality_pypi//pytest",
-    ],
+    imports = ["."],
+    runner = "plain",
+    deps = ["@dx_quality_pypi//docutils"],
 )
 
 python_binary(
@@ -167,7 +167,11 @@ python_binary(
     dep_group = "dx-python-tools",
     main = "check_jsonschema_main.py",
     visibility = ["//visibility:public"],
-    deps = ["@dx_quality_pypi//check_jsonschema"],
+    deps = [
+        "@dx_quality_pypi//check_jsonschema",
+        "@dx_quality_pypi//referencing",
+        "@dx_quality_pypi//requests",
+    ],
 )
 
 python_test(
@@ -179,9 +183,13 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
+    runner = "plain",
     deps = [
         "@dx_quality_pypi//check_jsonschema",
-        "@dx_quality_pypi//pytest",
+        "@dx_quality_pypi//jsonschema",
+        "@dx_quality_pypi//referencing",
+        "@dx_quality_pypi//requests",
     ],
 )
 
@@ -215,6 +223,7 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         "@dx_quality_pypi//cmakelint",
         "@dx_quality_pypi//pytest",
@@ -256,8 +265,10 @@ python_binary(
     main = "ansible_lint_main.py",
     target_compatible_with = except_on([":macos_x86_64"]),
     deps = [
+        "@dx_quality_pypi//ansible_compat",
         "@dx_quality_pypi//ansible_core",
         "@dx_quality_pypi//ansible_lint",
+        "@dx_quality_pypi//jinja2",
     ],
 )
 
@@ -291,6 +302,7 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
 )
 
@@ -308,8 +320,10 @@ python_binary(
     main = "ansible_lint_on_windows.py",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "@dx_quality_pypi//ansible_compat",
         "@dx_quality_pypi//ansible_core",
         "@dx_quality_pypi//ansible_lint",
+        "@dx_quality_pypi//jinja2",
     ],
 )
 
@@ -320,29 +334,42 @@ python_library(
     imports = ["."],
 )
 
-[
-    python_test(
-        name = test,
-        srcs = [test + ".py"],
-        data = [":ansible_lint"],
-        dep_group = "dx-python-tools-test",
-        env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
-        shard_count = shard_count,
-        target_compatible_with = only_on([
-            "//core/env:linux_arm64",
-            "//core/env:linux_x86_64",
-            "//core/env:macos_arm64",
-        ]),
-        deps = [
-            ":ansible_lint_runner",
-            "@dx_quality_pypi//pytest",
-        ],
-    )
-    for test, shard_count in [
-        ("ansible_lint_rule_error_test", None),
-        ("ansible_lint_run_test", 6),
-    ]
-]
+python_test(
+    name = "ansible_lint_rule_error_test",
+    srcs = ["ansible_lint_rule_error_test.py"],
+    data = [":ansible_lint"],
+    dep_group = "dx-python-tools-test",
+    env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
+    imports = ["."],
+    target_compatible_with = only_on([
+        "//core/env:linux_arm64",
+        "//core/env:linux_x86_64",
+        "//core/env:macos_arm64",
+    ]),
+    deps = [
+        ":ansible_lint_runner",
+        "@dx_quality_pypi//pytest",
+    ],
+)
+
+python_test(
+    name = "ansible_lint_run_test",
+    srcs = ["ansible_lint_run_test.py"],
+    data = [":ansible_lint"],
+    dep_group = "dx-python-tools-test",
+    env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
+    imports = ["."],
+    shard_count = 6,
+    target_compatible_with = only_on([
+        "//core/env:linux_arm64",
+        "//core/env:linux_x86_64",
+        "//core/env:macos_arm64",
+    ]),
+    deps = [
+        ":ansible_lint_runner",
+        "@dx_quality_pypi//pytest",
+    ],
+)
 
 python_test(
     name = "ansible_lint_run_on_windows_test",
@@ -350,6 +377,7 @@ python_test(
     data = [":ansible_lint_on_windows"],
     dep_group = "dx-python-tools-test",
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint_on_windows)"},
+    imports = ["."],
     shard_count = 6,
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
@@ -409,6 +437,7 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         ":link_directory",
         "@dx_quality_pypi//griffelib",
@@ -437,6 +466,7 @@ python_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         "@dx_quality_pypi//griffelib",
         "@dx_quality_pypi//pytest",
@@ -450,6 +480,7 @@ python_test(
         "tool_bootstrap_test.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = [
         ":link_directory",
         "@dx_quality_pypi//pytest",

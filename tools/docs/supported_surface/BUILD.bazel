@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-
 python_library(
     name = "supported_surface",
     srcs = ["supported_surface.py"],

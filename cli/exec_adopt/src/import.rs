@@ -96,6 +96,13 @@ fn folder(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
+fn has_manifest(root: &Path, hub: &Hub, lock: &str) -> Result<bool, DxError> {
+    let manifest = root.join(folder(lock)).join(base(&hub.manifest));
+    manifest
+        .try_exists()
+        .map_err(|error| DxError::infra(format!("could not read {}: {error}", manifest.display())))
+}
+
 fn lists_workspaces(root: &Path, unlocked: &Unlocked, file: &str) -> Result<bool, DxError> {
     if root.join(folder(file)).join(&unlocked.not_beside).is_file() {
         return Ok(false);
@@ -153,7 +160,9 @@ fn found<'hub>(root: &Path, hubs: &'hub [Hub]) -> Result<Vec<Found<'hub>>, DxErr
             .map_err(|error| DxError::infra(error.to_string()))?
         {
             if !name_matches(base(&hub.manifest), base(&file)) {
-                files.push(file);
+                if lock.is_none() || has_manifest(root, hub, &file)? {
+                    files.push(file);
+                }
                 continue;
             }
             if let Some(unlocked) = &import.unlocked {
@@ -876,6 +885,16 @@ mod tests {
                 ],
                 Some("app/yarn.lock, web/package.json"),
             ),
+            (&[("kotlin-js-store/yarn.lock", "")], None),
+            (
+                &[
+                    ("app/package.json", "{}"),
+                    ("app/yarn.lock", ""),
+                    ("kotlin-js-store/yarn.lock", ""),
+                    ("yarn.lock", ""),
+                ],
+                Some("app/yarn.lock"),
+            ),
             (
                 &[("package.json", LISTS), ("pnpm-workspace.yaml", "")],
                 None,
@@ -906,20 +925,13 @@ mod tests {
         let locks = [locks];
         let apply = ["init", "--apply"];
         for (manifest, wrote, kept) in [
-            (None, "wrote notes.txt\nwrote package.json\n", None),
-            (Some("yarn.lock"), "wrote notes.txt\n", None),
-            (
-                Some("{}"),
-                "wrote notes.txt\nwrote package.json\n",
-                Some("{}"),
-            ),
+            ("yarn.lock", "wrote notes.txt\n", None),
+            ("{}", "wrote notes.txt\nwrote package.json\n", Some("{}")),
         ] {
             let dir = tempdir("dx-import-locks-");
             let root = dir.path();
             write(root, "yarn.lock", "old\n").unwrap();
-            if let Some(text) = manifest {
-                write(root, "package.json", text).unwrap();
-            }
+            write(root, "package.json", manifest).unwrap();
             assert_eq!(
                 planned(root, "", &locks).unwrap(),
                 ["would import yarn.lock into notes.txt"]

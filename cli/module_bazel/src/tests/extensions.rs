@@ -1,7 +1,6 @@
 use super::parse;
 use crate::ExtensionImports;
 use crate::GoModFile;
-use crate::GoPin;
 use crate::GoRepoName;
 use crate::LoadError;
 use crate::ModuleError;
@@ -415,19 +414,11 @@ fn go_deps_env_reads_set_and_inherited_names_and_refuses_computed_ones() {
 }
 
 #[test]
-fn packages_pinned_beside_a_lock_file_are_read_and_computed_ones_refused() {
+fn names_of_repositories_beside_a_lock_file_are_read_and_computed_ones_refused() {
     let go = "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n";
     let file = parse(&format!(
-        "{go}go_deps.module(path = \"a.com/b\", sum = \"h1:x=\", version = \"v1.0.0\")\ngo_deps.module_override(path = \"a.com/b\", repo_name = \"b\")\ngo_deps.module_override(path = \"a.com/c\")\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_import(name = \"left\", package = \"left-pad\", version = \"1.3.0\")\n"
+        "{go}go_deps.module_override(path = \"a.com/b\", repo_name = \"b\")\ngo_deps.module_override(path = \"a.com/c\")\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_import(name = \"left\", package = \"left-pad\", version = \"1.3.0\")\n"
     ));
-    assert_eq!(
-        file.go_deps_pins(),
-        Ok(vec![GoPin {
-            isolated: None,
-            path: "a.com/b",
-            version: "v1.0.0",
-        }])
-    );
     assert_eq!(
         file.go_deps_repo_names(),
         Ok(vec![GoRepoName {
@@ -438,13 +429,13 @@ fn packages_pinned_beside_a_lock_file_are_read_and_computed_ones_refused() {
     );
     assert_eq!(file.npm_imports(), Ok(vec!["left"]));
     let computed = parse(&format!(
-        "{go}go_deps.module(path = OWN, version = \"v1.0.0\")\n"
+        "{go}go_deps.module_override(path = OWN, repo_name = \"b\")\n"
     ));
     assert_eq!(
-        computed.go_deps_pins(),
+        computed.go_deps_repo_names(),
         Err(ModuleError::ComputedHub {
             line: 2,
-            tag: "go_deps.module",
+            tag: "go_deps.module_override",
         })
     );
 }
@@ -566,12 +557,7 @@ fn an_isolated_use_keeps_its_own_tags_and_repositories() {
             ("//svc:go.mod", uses[2]),
         ]
     );
-    let pins = file.go_deps_pins().expect("pins");
     let names = file.go_deps_repo_names().expect("names");
-    assert_eq!(
-        pins.iter().map(|pin| pin.isolated).collect::<Vec<_>>(),
-        uses
-    );
     assert_eq!(
         names.iter().map(|name| name.isolated).collect::<Vec<_>>(),
         uses

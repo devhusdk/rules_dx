@@ -11,3 +11,9 @@ starlark_library(
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+filegroup(
+    name = "schema_linked_files",
+    srcs = ["s.json"],
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+
+json_library(
+    name = "json_files",
+    srcs = ["config.json"],
+    schemas = [
+        "//common:schema_linked_files",
+        "//schemas:schema_linked_files",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

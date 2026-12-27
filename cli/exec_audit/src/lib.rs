@@ -21,6 +21,7 @@ mod audit_spdx;
 mod audit_thresholds;
 mod audit_unchecked;
 mod audit_uncovered;
+mod go_builds;
 mod npm_advice;
 mod package_origins;
 
@@ -54,10 +55,12 @@ use crate::audit_reports::severity_counts;
 use crate::audit_reports::text_summary;
 use crate::audit_reports::write_reports;
 use crate::audit_uncovered::{AuditTree, FoundFiles};
+use crate::go_builds::read_go_builds;
 use core::mem;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedSet};
+use dx_audit::locks::GoBuilds;
 use dx_audit::outcome;
 use dx_audit::outcome::AuditReport;
 use dx_error::code::ErrorCode;
@@ -76,13 +79,14 @@ use dx_plan::reports::Destination;
 use dx_plan::reports::PlannedReport;
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{QueryRunner, exclude};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
 struct LoadedAudit {
     configured_sets: Vec<ResolvedSet>,
     excludes: Vec<String>,
     found: FoundFiles,
+    go_builds: BTreeMap<String, GoBuilds>,
     lock_lines: Vec<String>,
     targets: Vec<String>,
 }
@@ -165,16 +169,25 @@ fn load_audit(
     }
     found.broken.extend(broken);
     note_gaps(&chosen, &mut found.unchecked);
+    let go_builds = read_go_builds(
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+        registry.sets.iter().filter(|set| is_in_run(set)),
+        &mut found,
+    );
     Ok(LoadedAudit {
         configured_sets,
         excludes,
         found,
+        go_builds,
         lock_lines: lock_lines(&chosen),
         targets: chosen.targets,
     })
 }
 
 #[inline]
+#[must_use]
 pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(
         matches!(invocation.command, Command::Security | Command::License),
@@ -221,7 +234,10 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     let sets: Vec<AuditTarget<'_>> = loaded
         .configured_sets
         .iter()
-        .map(AuditTarget::Configured)
+        .map(|set| AuditTarget {
+            go_builds: loaded.go_builds.get(&set.name),
+            set,
+        })
         .collect();
     if invocation.output == OutputMode::Json
         && let Err(code) = emit_built(out, command_started(invocation.command.name(), "default"))

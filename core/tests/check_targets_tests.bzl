@@ -137,6 +137,10 @@ def check_targets_tests(name):
             expect_equal("without checks " + what + " gets no check target and no tag", ({}, []), (_checks(_declared(macro, checked = False)), _tags(_declared(macro, checked = False), "x")))
             for what, macro in _MACROS.items()
         ] + [
+            expect_equal("the check targets of " + what + " read the target that holds the sources", _want(target = "x_"), _checks(_declared(macro, checked_target = "x_")))
+            for what, macro in _MACROS.items()
+            if what != "a library"
+        ] + [
             expect_equal("the check targets of a library " + what, want, _checks(_declared(_MACROS["a library"], **kwargs)))
             for what, kwargs, want in _LIBRARY_CASES
         ] + [
@@ -145,8 +149,6 @@ def check_targets_tests(name):
         ] + [
             expect_equal("only the public library holds the options of its outputs", ["x"], _option_holders()),
             expect_equal("the private upstream target gets no owner tag", ["manual"], _tags(_declared(_MACROS["a library"]), "x_upstream")),
-            expect_equal("the check targets read the target that holds the sources", _want(target = "x_"), _checks(_declared(_MACROS["a plain rule"], checked_target = "x_"))),
-            expect_equal("the check targets of a binary read the target that holds the sources", _want(target = "x_"), _checks(_declared(_MACROS["a binary"], checked_target = "x_"))),
             expect_equal("the check targets have the limits that the target with the sources lacks", _want(target = "x_", compatible_with = ["@platforms//:incompatible"]), _checks(_declared(_MACROS["a plain rule"], checked_target = "x_", checks_compatible_with = ["@platforms//:incompatible"]))),
             expect_equal("both targets of a min_os library are owners", (["dx-has-checks", "manual"], ["dx-has-checks"]), (_tags(min_os, "x"), _tags(min_os, "x_min_os"))),
             expect_equal("a fuzz binary leads to its public name", ["dx-has-checks", "dx-public-" + name + "_fuzz", "gpu", "manual"], _tags(fuzz, fuzz_owner)),

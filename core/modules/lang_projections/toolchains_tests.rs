@@ -1,7 +1,8 @@
 use crate::platforms::platform_table;
 use crate::tests::{sample_platforms, two_platforms};
-use crate::toolchains::{build_header, toolchain_rows, toolchains_build};
-use serde_json::Value;
+use crate::toolchains::{build_header, toolchain_files_bzl, toolchain_rows, toolchains_build};
+use alloc::collections::BTreeMap;
+use serde_json::{Value, json};
 
 const ARM64: [&str; 2] = ["@platforms//os:linux", "@platforms//cpu:aarch64"];
 const X86_64: [&str; 2] = ["@platforms//os:linux", "@platforms//cpu:x86_64"];
@@ -658,5 +659,21 @@ toolchain(
             "{}\ntoolchain(\n    name = \"r99_x\",\n    toolchain = \"@l//:one\",\n    toolchain_type = \"@l//:a\",\n)\n",
             build_header("x")
         ))
+    );
+}
+
+#[test]
+fn toolchain_files_name_each_language_with_a_toolchains_block() {
+    let languages = BTreeMap::from([
+        ("a".to_owned(), json!({"toolchains": {}})),
+        ("b".to_owned(), json!({})),
+        ("c".to_owned(), json!({"toolchains": {}})),
+    ]);
+    let text = toolchain_files_bzl(&languages).unwrap();
+    assert!(
+        text.ends_with(
+            "TOOLCHAIN_FILES = [\n    \"//toolchains/a:BUILD.bazel\",\n    \"//toolchains/c:BUILD.bazel\",\n]\n"
+        ),
+        "{text}"
     );
 }

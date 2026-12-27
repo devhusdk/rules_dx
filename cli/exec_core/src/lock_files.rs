@@ -216,12 +216,6 @@ pub(crate) fn canonical_name<'name>(
     }
 }
 
-fn extension_prefix<'name>(canonical: &'name str, repo: &str) -> Option<&'name str> {
-    canonical
-        .strip_suffix(repo)
-        .filter(|prefix| prefix.ends_with('+'))
-}
-
 fn name_in_extension<'name>(
     mapping: &RepoMapping,
     imports: &'name [RepoImport],
@@ -232,7 +226,7 @@ fn name_in_extension<'name>(
         if imported == canonical {
             return Some(import.repo.as_str());
         }
-        canonical.strip_prefix(extension_prefix(imported, &import.repo)?)
+        canonical.strip_prefix(mapping.extension_prefix(import)?)
     })
 }
 
@@ -250,10 +244,9 @@ fn match_length(hub: &RepoHub, repo: &str) -> Option<usize> {
 
 fn is_mapped(mapping: &RepoMapping, hub: &RepoHub) -> bool {
     hub.imports.iter().any(|import| {
-        mapping.canonical(&import.alias).is_some_and(|canonical| {
-            extension_prefix(canonical, &import.repo).is_some()
-                || hub.name.as_deref() == Some(import.repo.as_str())
-        })
+        mapping.extension_prefix(import).is_some()
+            || (hub.name.as_deref() == Some(import.repo.as_str())
+                && mapping.canonical(&import.alias).is_some())
     })
 }
 

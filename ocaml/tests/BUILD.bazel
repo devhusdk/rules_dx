@@ -6,7 +6,6 @@ load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
 load("//core/exec:exec_tool.bzl", "exec_tool")
-load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "ocaml_warnings_rejection", "owned_sources")
@@ -107,13 +106,10 @@ rust_test(
         "//ocaml/coverage:bisect_driver_exe",
         "//ocaml/private/coverage:bisect_report",
         "//ocaml/private/quality:zanuda_tool",
-        "//tools/docs/ocaml:odoc_tool",
     ],
     env = {
         "BISECT_DRIVER": "$(rootpath //ocaml/coverage:bisect_driver_exe)",
         "BISECT_REPORT": "$(rootpath //ocaml/private/coverage:bisect_report)",
-        "GLIBC_FLOOR": GLIBC_FLOOR,
-        "ODOC": "$(rootpath //tools/docs/ocaml:odoc_tool)",
         "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda_tool)",
     },
     tags = ["no-coverage"],

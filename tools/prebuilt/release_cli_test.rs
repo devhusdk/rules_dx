@@ -80,6 +80,7 @@ if [ -e "published/${9##*/}" ]; then cp "published/${9##*/}" "$8"; else cp "asse
             for asset in registry.lines().filter_map(|line| line.split(' ').nth(2)) {
                 for (suffix, text) in [
                     ("", asset),
+                    (".fingerprint", "f0"),
                     (".SOURCE", "repo rules_dx\n"),
                     (".source.tar.gz", "sources"),
                     (".licenses.tar.gz", "texts"),
@@ -663,7 +664,13 @@ if [ -e "published/${9##*/}" ]; then cp "published/${9##*/}" "$8"; else cp "asse
         };
         let workspace = Workspace::new();
         for build in ["assets", "second"] {
-            for suffix in ["", ".SOURCE", ".source.tar.gz", ".licenses.tar.gz"] {
+            for suffix in [
+                "",
+                ".SOURCE",
+                ".source.tar.gz",
+                ".licenses.tar.gz",
+                ".fingerprint",
+            ] {
                 for missing in [false, true] {
                     let file = format!("{asset}{suffix}");
                     let path = workspace.0.path().join(build).join(&file);

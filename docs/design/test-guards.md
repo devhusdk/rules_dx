@@ -51,6 +51,7 @@ These guards check `docs/design/tests.md`.
 - A repository belongs to the language whose module extension or pin file declares it, else to the one its name holds.
 - A setting in `RUNTIME_RESET_SETTINGS` and a toolchain type live in a package that loads no rule set, because every build loads it.
 - `prebuilt_guard_consumer_test` measures for its languages, against `lazy_repos.txt`, what the test does not see: a repository that only a toolchain, a label or another module's BUILD file fetches.
+- `on_demand_consumer_test` fails when a Java, Kotlin, C# and F# build fetches a `none` repository of `lazy_repos.txt`, or coverage fetches none.
 - It first analyses the format, lint and typecheck targets of each of its languages, each in an empty output base, and fails when that fetched a linter whose adapters check no file class of the language. `e2e_prebuilt_test` also checks each of `dx format`, `dx lint` and `dx typecheck` on a Lua target beside files of other languages, and that each fetched its own Lua linter.
 - It then analyses the Go package with its checks, first without those of Markdown and YAML files. It fails for a repository that Rust owns, and when loading the package reads `core/quality_pins_data.bzl`, the pins of every tool. Only the Markdown and YAML checks may fetch Node.js, for Prettier, and only the YAML checks Python, for yamllint.
 - It also queries the `deps` of every target, first without the format, lint and typecheck targets, and fails when those targets fetch a repository that the others do not.

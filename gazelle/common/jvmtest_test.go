@@ -47,7 +47,7 @@ func TestJVMTestRunner(t *testing.T) {
 			args := language.GenerateArgs{Config: cfg, File: &rule.File{Rules: []*rule.Rule{old}}}
 			r := rule.NewRule(kind, "app_test")
 			r.SetPrivateAttr(junitKey, junitOf(ParsedSource{Imports: strings.Fields(tc.imports)}))
-			setJVMRunner(args, r)
+			setJVMRunner(args, r, junitRunner(cfg, As[string](r.PrivateAttr(junitKey))))
 			if r.AttrString(runnerAttr) != tc.want {
 				t.Errorf("runner = %q, want %q", r.AttrString(runnerAttr), tc.want)
 			}

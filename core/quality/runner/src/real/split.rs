@@ -389,7 +389,8 @@ fn split_stage_in(
     let root = text(tool_id, scratch.root().as_os_str())?;
     let config = RealBackend::config_abs(tool_id, tool, scratch)?;
     let refs = [Path::new(FILES)];
-    let read = read_sources::facts(tool_id, files, sources)?;
+    let subject = super::parse_subject(tool_id, tool);
+    let read = read_sources::facts(tool_id, files, sources, subject.as_deref())?;
     let read_files = read.files;
     let staged: Vec<&str> = tool_files.iter().map(|pair| pair.0.as_str()).collect();
     let input = CheckInput {

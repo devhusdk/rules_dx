@@ -412,7 +412,7 @@ A `.ts` file can import a `.js` file of the workspace by a relative path or an a
 
 A `.vue`, `.svelte`, `.astro` or `.mdx` file can import a component of any of these four languages with its extension, and any JavaScript or TypeScript module.
 
-A config that `extends` names must exist, unless Git ignores its path because a tool generates it. While `.svelte-kit/tsconfig.json` is not generated yet, `$lib` means `src/lib`, the default of SvelteKit. When another alias comes from a config that is not generated yet, the error names the config to generate.
+When `extends` names a package, such as `astro/tsconfigs/strict`, add the package to `package.json`. A config file that `extends` names must exist, unless Git ignores its path because a tool generates it. While `.svelte-kit/tsconfig.json` is not generated yet, `$lib` means `src/lib`, the default of SvelteKit. When another alias comes from a config that is not generated yet, the error names the config to generate.
 
 ## Third-party imports
 

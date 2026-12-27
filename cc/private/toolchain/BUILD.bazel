@@ -8,8 +8,6 @@ load(":runtime_libs.bzl", "gcc_runtime_libs")
 load(":select.bzl", "gcov_tool")
 load(":unavailable.bzl", "GCC_UNSUPPORTED", "cc_toolchain_unavailable")
 
-package(default_visibility = ["//:__subpackages__"])
-
 cc_toolchain_unavailable(
     name = "gcc_unsupported_impl",
     error = GCC_UNSUPPORTED,

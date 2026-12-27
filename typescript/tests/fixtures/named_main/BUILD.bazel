@@ -2,10 +2,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//core/tests:entry_point.bzl", "entry_point_test")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_config")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 typescript_binary(
     name = "greeter",

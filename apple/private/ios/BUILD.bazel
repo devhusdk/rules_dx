@@ -3,8 +3,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":binary_check.bzl", "ios_binary_check")
 load(":cell.bzl", "TARGET_PLATFORM")
 
-package(default_visibility = ["//:__subpackages__"])
-
 ios_binary_check(
     name = "binary_check",
     platform = TARGET_PLATFORM,

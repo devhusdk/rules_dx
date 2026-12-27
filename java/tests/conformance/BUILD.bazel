@@ -3,10 +3,7 @@ load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_libra
 load("//java:defs.bzl", "java_binary", "java_library", "java_test")
 load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 java_library(
     name = "conformance",

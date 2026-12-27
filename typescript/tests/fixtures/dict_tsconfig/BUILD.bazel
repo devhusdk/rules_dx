@@ -4,10 +4,7 @@ load("//tools/testing/conformance:defs.bzl", "dx_lint_error_test")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _TSCONFIG = {
     "compilerOptions": {

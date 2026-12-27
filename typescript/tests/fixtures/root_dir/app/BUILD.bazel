@@ -2,10 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_config")
 load("//typescript/tests/fixtures/typecheck_gate:gate_tests.bzl", "typecheck_gate_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 typescript_binary(
     name = "app",

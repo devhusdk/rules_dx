@@ -4,8 +4,6 @@ load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//dotnet/private/deps:framework.bzl", "framework_pinned")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 csharp_binary(
     name = "roslyn_worker",
     srcs = ["Program.cs"],

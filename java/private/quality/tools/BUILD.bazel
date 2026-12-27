@@ -7,8 +7,6 @@ load("//java/private/quality/tools:jar_lsp_tool.bzl", "jar_lsp_tool")
 load("//java/private/quality/tools:java_runtime_files.bzl", "java_runtime_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 LINT_JVM_FLAGS = [
     "-Xmx384m",
     "-XX:+UseSerialGC",

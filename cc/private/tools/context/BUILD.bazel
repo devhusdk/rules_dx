@@ -4,8 +4,6 @@ load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//cc/private/tools/context:identity.bzl", "cc_compiler_banner", "cc_context_exec_identity", "cc_context_identity")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "BUILD.bazel",
 ])

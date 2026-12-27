@@ -4,10 +4,7 @@ load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//csharp:defs.bzl", "csharp_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_library(
     name = "roslyn",

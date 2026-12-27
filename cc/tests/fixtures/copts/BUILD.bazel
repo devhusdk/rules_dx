@@ -2,10 +2,7 @@ load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _CXX23 = on_windows(
     ["/std:c++23preview"],

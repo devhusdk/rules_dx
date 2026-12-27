@@ -3,10 +3,7 @@ load("//core:defs.bzl", "json_library")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_library(
     name = "greet",

@@ -1,0 +1,4 @@
+package(
+    default_testonly = True,
+    features = ["-layering_check"],
+)

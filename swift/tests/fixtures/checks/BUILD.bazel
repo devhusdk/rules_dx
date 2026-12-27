@@ -1,10 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load(":checks_tests.bzl", "swift_checks_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 swift_checks_tests(name = "checks")
 

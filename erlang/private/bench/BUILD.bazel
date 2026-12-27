@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_app")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 erlang_app(
     name = "dx_bench",
     testonly = True,

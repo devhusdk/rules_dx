@@ -6,10 +6,7 @@ load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//core/tests:thin_compare.bzl", "run_env_compare_subject", "thin_compare_cc_env_tests", "thin_compare_cc_tests", "thin_compare_subject")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_library(
     name = "hello_lib",

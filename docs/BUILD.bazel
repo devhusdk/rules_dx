@@ -6,8 +6,6 @@ load("//tools/docs/site:render.bzl", "mdbook_package_pages")
 load("//tools/docs/site:user/book.bzl", "USER_BOOK")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 _EXPORTED = [
     "README.md",
     "adopting-existing-bazel.md",

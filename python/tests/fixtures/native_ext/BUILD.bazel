@@ -6,10 +6,7 @@ load("//core:platform_key.bzl", "on_windows", "only_on", "platform_constraints")
 load("//python:defs.bzl", "python_extension", "python_library", "python_test")
 load(":rejected_tests.bzl", "rejected_compiler_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 python_extension(
     name = "dxnative",

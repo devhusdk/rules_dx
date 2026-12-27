@@ -31,8 +31,6 @@ load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolc
 load(":toolchain_tests.bzl", "cc_toolchain_identity_tests")
 load(":windows_extensions_tests.bzl", "windows_extensions_tests")
 
-package(default_visibility = ["//:__subpackages__"])
-
 rust_test(
     name = "driver_policy_test",
     testonly = True,

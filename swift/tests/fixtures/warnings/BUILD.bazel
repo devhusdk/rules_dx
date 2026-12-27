@@ -2,10 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "only_on")
 load("//rust:defs.bzl", "rust_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_test(
     name = "warnings_as_errors_test",

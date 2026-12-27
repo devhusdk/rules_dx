@@ -3,10 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_bench")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_bench(
     name = "parse_bench",

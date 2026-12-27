@@ -2,10 +2,7 @@ load("@rules_go//proto:def.bzl", "go_proto_library")
 load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 go_proto_library(
     name = "greeter_go_proto",

@@ -1,10 +1,7 @@
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:defs.bzl", "starlark_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_library(
     name = "corpus",

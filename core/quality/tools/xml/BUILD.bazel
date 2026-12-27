@@ -5,8 +5,6 @@ load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
-package(default_visibility = ["//:__subpackages__"])
-
 rust_library(
     name = "quality_xml_check",
     srcs = ["src/lib.rs"],

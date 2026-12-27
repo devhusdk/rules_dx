@@ -5,10 +5,7 @@ load("//tools/testing:android_rebuilt_identical.bzl", "android_rebuilt_identical
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "java_format_subject", "java_lint_subject")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 java_library(
     name = "conformance",

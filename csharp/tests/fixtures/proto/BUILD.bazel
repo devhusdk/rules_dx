@@ -3,10 +3,7 @@ load("//csharp:defs.bzl", "csharp_test")
 load("//csharp:proto.bzl", "csharp_proto_library")
 load("//protobuf:defs.bzl", "protobuf_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 protobuf_library(
     name = "order_proto",

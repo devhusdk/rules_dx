@@ -3,8 +3,6 @@ load("//core/modules:versions.bzl", "TYPESCRIPT_VERSION")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 filegroup(
     name = "tsdk",
     srcs = ["//javascript/private/quality:node_modules/typescript"],

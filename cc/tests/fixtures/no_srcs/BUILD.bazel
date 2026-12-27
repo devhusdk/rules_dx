@@ -3,10 +3,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_library(
     name = "main_lib",

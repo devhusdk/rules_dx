@@ -2,10 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//python:defs.bzl", "python_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 python_library(
     name = "impl",

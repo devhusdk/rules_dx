@@ -5,8 +5,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:prost_crate.bzl", "prost_crate")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
-package(default_visibility = ["//:__subpackages__"])
-
 protobuf_library(
     name = "marker_proto",
     srcs = ["dx/env/v1/marker.proto"],

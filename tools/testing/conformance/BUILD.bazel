@@ -10,8 +10,6 @@ load(":build_tools.bzl", "build_tools_test", "tool_carrier")
 load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_issues")
 load(":defs_tests.bzl", "conformance_defs_tests")
 
-package(default_visibility = ["//:__subpackages__"])
-
 platform_settings(
     name = "platform_settings",
     names = SUPPORTED_PLATFORMS,

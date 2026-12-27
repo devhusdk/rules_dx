@@ -33,7 +33,7 @@ Files the program or test reads while it runs. Bazel only makes the files you li
 
 ## visibility
 
-Which packages may depend on the target. Without it, the package's `default_visibility` applies, and if that is not set either, only the same `BUILD.bazel` file can use the target.
+Which packages may depend on the target. Without it, the `default_visibility` of the package applies, or else that of `repo()` in `REPO.bazel`. If neither is set, only the same `BUILD.bazel` file can use the target.
 
 | Value | Who can use the target |
 | --- | --- |

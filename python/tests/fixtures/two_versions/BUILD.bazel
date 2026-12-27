@@ -1,8 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
-package(default_visibility = ["//:__subpackages__"])
-
 dx_hello_output_test(
     name = "one_test",
     binary = "//python/tests/fixtures/two_versions/one:show_one_bin",

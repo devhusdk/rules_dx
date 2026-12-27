@@ -7,7 +7,9 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 func TestBazelIgnored(t *testing.T) {
@@ -34,6 +36,36 @@ func TestBazelIgnored(t *testing.T) {
 			}
 			if !slices.Equal(got, tc.ignored) || refused != tc.refused {
 				t.Errorf("ignored %q, refused %v; want %q, %v", got, refused, tc.ignored, tc.refused)
+			}
+		})
+	}
+}
+
+func TestShouldSetVisibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, repo, build string
+		want              bool
+	}{
+		{"no REPO.bazel", "", "", true},
+		{"other settings", "repo(features = [\"a\"])\nignore_directories([\"default_visibility\"])\n", "", true},
+		{"repo default", "repo(default_visibility = [\"//visibility:private\"])\n", "", false},
+		{"empty repo default", "repo(\n    features = [],\n    default_visibility = [],\n)\n", "", false},
+		{"repo default and testonly package", "repo(default_visibility = [])\n", "package(default_testonly = True)\n", false},
+		{"package default", "", "package(default_visibility = [])\n", false},
+		{"broken", "repo(default_visibility = [\n", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if tc.repo != "" {
+				treetest.Write(t, root, map[string]string{"REPO.bazel": tc.repo})
+			}
+			file, err := rule.LoadData("BUILD.bazel", "", []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, Exts: map[string]any{}}, File: file}
+			if got := ShouldSetVisibility(args); got != tc.want {
+				t.Errorf("ShouldSetVisibility() = %v, want %v", got, tc.want)
 			}
 		})
 	}

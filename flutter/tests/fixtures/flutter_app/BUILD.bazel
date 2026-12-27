@@ -4,8 +4,6 @@ load("@rules_dx//flutter:defs.bzl", "flutter_ios_app")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_test")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(["pubspec.lock"])
 
 flutter_ios_app(

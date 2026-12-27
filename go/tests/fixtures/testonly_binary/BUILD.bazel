@@ -2,8 +2,6 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_binary")
 
-package(default_visibility = ["//:__subpackages__"])
-
 go_binary(
     name = "testonly_main",
     testonly = True,

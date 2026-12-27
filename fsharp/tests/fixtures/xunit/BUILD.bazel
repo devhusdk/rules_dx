@@ -2,10 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//dotnet/private:coverage_check.bzl", "dx_dotnet_coverage_tests")
 load("//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 fsharp_library(
     name = "xunit",

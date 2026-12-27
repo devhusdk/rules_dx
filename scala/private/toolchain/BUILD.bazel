@@ -3,8 +3,6 @@ load("@rules_scala//scala:scala_toolchain.bzl", "scala_toolchain")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":releases.bzl", "SCALA_RELEASES", "semanticdb_impl")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(["config_extension.bzl"])
 
 [

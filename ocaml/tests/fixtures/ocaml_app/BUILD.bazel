@@ -1,8 +1,6 @@
 load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//core:defs.bzl", "markdown_library", "starlark_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(
     [
         "README.md",

@@ -3,8 +3,6 @@ load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//perl:defs.bzl", "perl_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "cpan.lock.json",
     "critic/testdata/clean.pl",

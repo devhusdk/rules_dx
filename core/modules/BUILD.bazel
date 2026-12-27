@@ -14,8 +14,6 @@ load(":lang_data_tests.bzl", "lang_data_tests")
 load(":versions_rs.bzl", "versions_rs")
 load(":versions_tests.bzl", "versions_contract_tests")
 
-package(default_visibility = ["//:__subpackages__"])
-
 versions_contract_tests(name = "versions_contract")
 
 lang_data_tests(name = "lang_data")

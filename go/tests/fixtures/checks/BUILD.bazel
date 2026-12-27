@@ -2,10 +2,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//tools/testing/conformance:defs.bzl", "dx_format_error_test", "dx_lint_error_test")
 load(":checks_tests.bzl", "go_checks_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 go_checks_tests(name = "checks")
 

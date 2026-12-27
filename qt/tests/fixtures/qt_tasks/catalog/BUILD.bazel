@@ -1,8 +1,6 @@
 load("@rules_dx//qt:defs.bzl", "qt_qml_module")
 load("//core:defs.bzl", "json_library", "starlark_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 _VISIBILITY = ["//qt/tests/fixtures/qt_tasks:__subpackages__"]
 
 qt_qml_module(

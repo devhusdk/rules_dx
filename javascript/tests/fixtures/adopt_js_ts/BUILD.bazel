@@ -1,7 +1,5 @@
 load("//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "package.json",
     "pnpm-lock.yaml",

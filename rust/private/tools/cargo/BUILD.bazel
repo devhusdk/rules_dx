@@ -4,8 +4,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 _TOOLS = {
     "DX_CARGO": "@rules_rust//cargo:current_cargo_toolchain",
     "DX_RUSTC": "@rules_rust//rust/toolchain:current_rustc_files",

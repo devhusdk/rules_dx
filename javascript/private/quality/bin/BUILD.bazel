@@ -4,8 +4,6 @@ load("//core:defs.bzl", "json_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":package_binary.bzl", "package_binary")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(
     [
         "asciidoctor.mjs",

@@ -6,10 +6,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//dotnet/private:sharpfuzz_check.bzl", "dx_sharpfuzz_transitive_test")
 load("//fsharp:defs.bzl", "fsharp_fuzz_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 fsharp_fuzz_test(
     name = "parse_fuzz",

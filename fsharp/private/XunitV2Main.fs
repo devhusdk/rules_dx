@@ -11,7 +11,9 @@ let main _ =
     let output = Console.Out
     let errors = Console.Error
     use finished = new ManualResetEventSlim()
-    use runner = AssemblyRunner.WithoutAppDomain(Assembly.GetExecutingAssembly().Location)
+
+    use runner =
+        AssemblyRunner.WithoutAppDomain(Assembly.GetExecutingAssembly().Location)
 
     runner.OnTestFailed <-
         Action<_>(fun test ->
@@ -20,7 +22,7 @@ let main _ =
     runner.OnErrorMessage <-
         Action<_>(fun error ->
             Interlocked.Increment(failed) |> ignore
-            errors.WriteLine("{0}: {1}\n{2}", error.MesssageType, error.ExceptionMessage, error.ExceptionStackTrace))
+            errors.WriteLine("{0}: {1}\n{2}", error.ExceptionType, error.ExceptionMessage, error.ExceptionStackTrace))
 
     runner.OnExecutionComplete <-
         Action<_>(fun result ->
@@ -37,5 +39,8 @@ let main _ =
 
     runner.Start()
     finished.Wait()
-    SpinWait.SpinUntil((fun () -> runner.Status = AssemblyRunnerStatus.Idle), -1) |> ignore
+
+    SpinWait.SpinUntil((fun () -> runner.Status = AssemblyRunnerStatus.Idle), -1)
+    |> ignore
+
     if failed.Value = 0 then 0 else 1

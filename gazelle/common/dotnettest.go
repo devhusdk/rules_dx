@@ -1,6 +1,7 @@
 package common
 
 import (
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -65,9 +66,7 @@ func keepLibrarySettings(args language.GenerateArgs, test *rule.Rule, libraryKin
 
 func (s ImportSet) withOptional(names ...string) ImportSet {
 	optional := make(map[string]bool, len(s.Conditional)+len(names))
-	for name, on := range s.Conditional {
-		optional[name] = on
-	}
+	maps.Copy(optional, s.Conditional)
 	for _, name := range names {
 		optional[name] = true
 	}

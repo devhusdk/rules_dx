@@ -479,7 +479,11 @@ impl Done {
     }
 
     pub(crate) fn report(
-        self, invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+        self,
+        invocation: &Invocation,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+    ) -> i32 {
         match self.print(invocation, out, err) {
             Err(exit) => exit,
             Ok(()) if self.failures.is_empty() => {

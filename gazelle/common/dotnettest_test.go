@@ -29,7 +29,7 @@ func TestDotnetTestRunner(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, root := externalConfig(t)
 			var packages []string
-			for _, name := range strings.Fields(tc.packages) {
+			for name := range strings.FieldsSeq(tc.packages) {
 				packages = append(packages, `{"name": "`+name+`", "provides": ["`+name+`"]}`)
 			}
 			dotFile(t, root, LockName("nuget"), `{"ecosystem": "nuget", "packages": [`+strings.Join(packages, ",")+`]}`)

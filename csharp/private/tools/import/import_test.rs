@@ -316,7 +316,10 @@ mod tests {
     #[test]
     fn only_mstest_tests_need_an_entry_point_of_their_own() {
         for (package, want) in [
-            ("MSTest", &["its MSTest tests, which need an entry point"][..]),
+            (
+                "MSTest",
+                &["its MSTest tests, which need an entry point"][..],
+            ),
             ("NUnit", &[]),
             ("xunit", &[]),
         ] {
@@ -326,7 +329,8 @@ mod tests {
             );
             for file in ["T.csproj", "T.fsproj"] {
                 let imported = import(&[(file, &project)], &[file]).unwrap();
-                let notes: Vec<String> = want.iter().map(|note| format!("{file}: {note}")).collect();
+                let notes: Vec<String> =
+                    want.iter().map(|note| format!("{file}: {note}")).collect();
                 assert_eq!(left(&imported), notes, "{package}");
             }
         }

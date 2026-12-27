@@ -8,6 +8,11 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files([
+    "XunitFailing.cs",
+    "XunitFailing.fs",
+])
+
 csharp_test(
     name = "csharp_nunit_subject_test",
     size = "small",
@@ -43,27 +48,6 @@ dx_conformance_fail_test(
     text = "the test ran",
 )
 
-csharp_test(
-    name = "csharp_xunit_v2_subject_test",
-    size = "small",
-    srcs = ["XunitFailing.cs"],
-    runner = "xunit_v2",
-    tags = ["manual"],
-    deps = [
-        "@nuget//xunit.abstractions",
-        "@nuget//xunit.assert",
-        "@nuget//xunit.extensibility.core",
-        "@nuget//xunit.extensibility.execution",
-        "@nuget//xunit.runner.utility",
-    ],
-)
-
-dx_conformance_fail_test(
-    name = "csharp_xunit_v2_test",
-    subject = ":csharp_xunit_v2_subject_test",
-    text = "the test ran",
-)
-
 fsharp_test(
     name = "fsharp_nunit_subject_test",
     size = "small",
@@ -96,27 +80,6 @@ fsharp_test(
 dx_conformance_fail_test(
     name = "fsharp_xunit_test",
     subject = ":fsharp_xunit_subject_test",
-    text = "the test ran",
-)
-
-fsharp_test(
-    name = "fsharp_xunit_v2_subject_test",
-    size = "small",
-    srcs = ["XunitFailing.fs"],
-    runner = "xunit_v2",
-    tags = ["manual"],
-    deps = [
-        "@nuget//xunit.abstractions",
-        "@nuget//xunit.assert",
-        "@nuget//xunit.extensibility.core",
-        "@nuget//xunit.extensibility.execution",
-        "@nuget//xunit.runner.utility",
-    ],
-)
-
-dx_conformance_fail_test(
-    name = "fsharp_xunit_v2_test",
-    subject = ":fsharp_xunit_v2_subject_test",
     text = "the test ran",
 )
 

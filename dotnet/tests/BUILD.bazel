@@ -85,20 +85,38 @@ starlark_test(
         ),
         expect_equal(
             "a runner adds its entry point",
-            dotnet_test_main("csharp_test", "t", "nunit", {"nunit": "NUnitMain.cs"}),
-            (["NUnitMain.cs"], None),
+            dotnet_test_main(
+                "csharp_test",
+                "t",
+                "nunit",
+                {"nunit": "NUnitMain.cs"},
+            ),
+            (
+                ["NUnitMain.cs"],
+                None,
+            ),
         ),
         expect_equal(
             "a test without a runner keeps its own entry point",
-            dotnet_test_main("csharp_test", "t", None, {"nunit": "NUnitMain.cs"}),
+            dotnet_test_main(
+                "csharp_test",
+                "t",
+                None,
+                {"nunit": "NUnitMain.cs"},
+            ),
             ([], None),
         ),
         expect_equal(
             "an unknown runner is rejected",
-            dotnet_test_main("csharp_test", "t", "mstest", {
-                "nunit": "NUnitMain.cs",
-                "xunit": "XunitMain.cs",
-            }),
+            dotnet_test_main(
+                "csharp_test",
+                "t",
+                "mstest",
+                {
+                    "nunit": "NUnitMain.cs",
+                    "xunit": "XunitMain.cs",
+                },
+            ),
             ([], "csharp_test //dotnet/tests:t runner must be \"nunit\" or \"xunit\", got \"mstest\"."),
         ),
         expect_equal(

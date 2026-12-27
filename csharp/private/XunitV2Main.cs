@@ -12,7 +12,7 @@ namespace RulesDx
             int failed = 0;
             TextWriter output = Console.Out;
             TextWriter errors = Console.Error;
-            using (ManualResetEventSlim done = new ManualResetEventSlim())
+            using (ManualResetEventSlim done = new())
             using (
                 AssemblyRunner runner = AssemblyRunner.WithoutAppDomain(
                     typeof(XunitV2Main).Assembly.Location
@@ -31,7 +31,7 @@ namespace RulesDx
                     _ = Interlocked.Increment(ref failed);
                     errors.WriteLine(
                         "{0}: {1}\n{2}",
-                        error.MesssageType,
+                        error.ExceptionType,
                         error.ExceptionMessage,
                         error.ExceptionStackTrace
                     );

@@ -4,9 +4,7 @@ use crate::ModuleFile;
 use crate::text::splice;
 use crate::types::ModuleError;
 
-const FIRST: [&str; 7] = [
-    "name", "size", "timeout", "testonly", "src", "srcs", "out",
-];
+const FIRST: [&str; 7] = ["name", "size", "timeout", "testonly", "src", "srcs", "out"];
 const LAST: &str = "deps";
 
 #[derive(Clone, Debug, Eq, PartialEq)]

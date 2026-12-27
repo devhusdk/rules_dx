@@ -55,7 +55,8 @@ fn attributes(properties: &Properties) -> Vec<Attribute> {
     }
     let version = properties.lang_version.to_ascii_lowercase();
     let is_newest = NEWEST.contains(&version.as_str())
-        || version.trim_end_matches(".0") == properties.max_supported_lang_version.trim_end_matches(".0");
+        || version.trim_end_matches(".0")
+            == properties.max_supported_lang_version.trim_end_matches(".0");
     let nullable = properties.nullable.to_ascii_lowercase();
     let mut found = Vec::new();
     if !properties.assembly_name.is_empty() {
@@ -145,7 +146,9 @@ impl Settings {
             ),
             Some("compile") if included.starts_with("..") => self.manual(
                 file,
-                &format!("the files of <Compile Include=\"{included}\">, which are in another folder"),
+                &format!(
+                    "the files of <Compile Include=\"{included}\">, which are in another folder"
+                ),
                 "make a `csharp_library` of them and list it in `deps`",
             ),
             Some("using") if !included.is_empty() => self.manual(
@@ -159,10 +162,7 @@ impl Settings {
                 "list them in `resources` of the BUILD target",
             ),
             Some(
-                "none/copytooutputdirectory"
-                | "content/copytooutputdirectory"
-                | "none"
-                | "content",
+                "none/copytooutputdirectory" | "content/copytooutputdirectory" | "none" | "content",
             ) if element.path.ends_with("copytooutputdirectory")
                 || !element.attribute("copytooutputdirectory").is_empty() =>
             {

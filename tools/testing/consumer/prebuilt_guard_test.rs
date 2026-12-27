@@ -394,11 +394,11 @@ pub fn builds_fetch_no_on_demand_repo(var: &str) {
     plan(&case, "build", None, &["//..."]);
     assert_none(
         &langs,
-        &eager_repos(&fetched_repos(&external), &lazy, &langs),
+        &eager_repos(&fetched_repos(&external), &lazy, &langs, OS),
     );
     plan(&case, "coverage", None, &["//..."]);
     assert!(
-        !eager_repos(&fetched_repos(&external), &lazy, &langs).is_empty(),
+        !eager_repos(&fetched_repos(&external), &lazy, &langs, OS).is_empty(),
         "coverage fetched nothing that a build leaves out, so lazy_repos.txt names a stale repository"
     );
 }

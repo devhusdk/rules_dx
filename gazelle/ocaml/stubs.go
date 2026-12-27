@@ -9,6 +9,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
+	"github.com/devhusdk/rules_dx/gazelle/ocaml/syntax"
 	"github.com/odvcencio/gotreesitter/grammars/cpp"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -22,7 +23,7 @@ const (
 )
 
 func Externals(content []byte) []string {
-	tree := treesitter.Parse(grammar(), content)
+	tree := treesitter.Parse(syntax.Grammar(), content)
 	defer tree.Release()
 	var names []string
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {

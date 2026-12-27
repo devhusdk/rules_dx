@@ -1850,6 +1850,14 @@ ARCHIVES = {
         ],
         "version": "3.24.2",
     },
+    "dx_ocaml_src": {
+        "sha256": "bb3ffef5e4fce4f04915b9f254f570663311e1f227fd669aa87a5ef7de9a1523",
+        "strip_prefix": "ocaml-5.5.2",
+        "urls": [
+            "https://github.com/ocaml/ocaml/releases/download/5.5.2/ocaml-5.5.2.tar.gz",
+        ],
+        "version": "5.5.2",
+    },
     "dx_opam_repository": {
         "sha256": "f6c38ba5a0ef7facfedaf046358b722e63ae9d1a1aa7ebc773a17ecb5752473a",
         "strip_prefix": "opam-repository-691408b00730fcedbd3e30ccdb42c388a83fd304",

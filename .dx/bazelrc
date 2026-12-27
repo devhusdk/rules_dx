@@ -191,11 +191,8 @@ build --experimental_worker_sandbox_inmemory_tracking=DxQualityPlan
 # Track the sandbox contents of quality parse workers in memory instead of reading them from disk.
 build --experimental_worker_sandbox_inmemory_tracking=DxQualityParse
 
-# On Linux, drop the configuration from output paths of actions that support it.
-common:linux --experimental_output_paths=strip
-
-# On macOS, drop the configuration from output paths of actions that support it.
-common:macos --experimental_output_paths=strip
+# Drop the configuration from output paths of actions that support it.
+common --experimental_output_paths=strip
 
 # Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.
 common:rules_xcodeproj --experimental_output_paths=off

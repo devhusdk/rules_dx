@@ -1,20 +1,6 @@
 use super::quality_platforms_tests::platform_options;
 use super::test_support::*;
 
-fn aspects_of(argv: &[String]) -> Vec<String> {
-    argv.iter()
-        .find_map(|arg| arg.strip_prefix("--aspects="))
-        .expect("aspects flag")
-        .split(',')
-        .map(|aspect| {
-            aspect
-                .rsplit_once('%')
-                .map_or(aspect, |(_, name)| name)
-                .to_owned()
-        })
-        .collect()
-}
-
 fn clean_harness(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
@@ -24,68 +10,6 @@ fn clean_harness(name: &str) -> Harness {
         harness.valid_result(vec![], vec![]),
     ));
     harness
-}
-
-fn families(argv: &[String]) -> Vec<String> {
-    argv.iter()
-        .rev()
-        .find_map(|arg| arg.strip_prefix("--repo_env=DX_QUALITY_SET="))
-        .expect("quality set")
-        .split(',')
-        .map(str::to_owned)
-        .collect()
-}
-
-#[test]
-fn a_target_takes_the_families_of_the_sources_it_reads_from_other_packages() {
-    for (index, (rule, sources, family, present)) in [
-        ("//app:lib", "//app/gen:x.sh", "shell", true),
-        ("//app:lib", "//app:notes.md", "shell", false),
-        (
-            "//gazelle/java:compile_test",
-            "//tools/testing:defaults.nix",
-            "nix",
-            true,
-        ),
-        (
-            "//gazelle/java:compile_test",
-            "//gazelle/java:notes.md",
-            "nix",
-            false,
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let mut harness = Harness::new(&format!("cross-package-sources-{index}"));
-        for (path, text) in [
-            ("app/BUILD.bazel", ""),
-            ("app/notes.md", "# notes\n"),
-            ("app/gen/BUILD.bazel", ""),
-            ("app/gen/x.sh", "true\n"),
-            ("gazelle/java/BUILD.bazel", ""),
-            ("gazelle/java/notes.md", "# notes\n"),
-            ("tools/testing/BUILD.bazel", ""),
-            ("tools/testing/defaults.nix", "{ }\n"),
-        ] {
-            harness.write_source(path, text);
-        }
-        drop(
-            harness
-                .results
-                .insert(rule.to_owned(), harness.valid_result(vec![], vec![])),
-        );
-        harness.query.stand_sources(0, &[sources]);
-        let (exit, out, err) = harness.run(&["lint", rule, "--output=text"]);
-        assert_eq!(exit, 0i32, "{rule} {sources}: {out}{err}");
-        let builds = harness.build_argv.borrow();
-        assert_eq!(builds.len(), 1, "{builds:?}");
-        assert_eq!(
-            families(&builds[0]).iter().any(|id| id == family),
-            present,
-            "{rule} reading {sources}: {builds:?}"
-        );
-    }
 }
 
 #[test]
@@ -114,22 +38,18 @@ fn a_label_scope_survives_a_broken_unrelated_package_only_as_a_partial_result() 
 }
 
 #[test]
-fn each_quality_command_runs_one_build_over_the_families_in_scope() {
-    for (command, family) in [("lint", "shell"), ("format", "shell"), ("typecheck", "cue")] {
+fn each_quality_command_runs_one_build_over_its_own_checks() {
+    for command in CHECK_KINDS {
         let harness = clean_harness(&format!("one-build-{command}"));
-        harness.write_source("src/a.cue", "a: 1\n");
         let (code, out, err) = harness.run(&[command, "--output=text"]);
         assert_eq!(code, 0i32, "{command}: {out}{err}");
         let builds = harness.build_argv.borrow();
         assert_eq!(builds.len(), 1, "{command}: {builds:?}");
-        let sets = builds[0]
-            .iter()
-            .filter(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
-            .count();
-        let found = families(&builds[0]);
-        assert!(found.iter().any(|id| id == family), "{command}: {found:?}");
-        assert!(!found.iter().any(|id| id == "nix"), "{command}: {found:?}");
-        assert_eq!(sets, 1, "{command}: {builds:?}");
+        let checks: Vec<String> = build_labels(&builds[0])
+            .into_iter()
+            .filter(|label| check_kind(label).is_some())
+            .collect();
+        assert_eq!(checks, [format!("//test:corpus.{command}")], "{builds:?}");
     }
 }
 
@@ -140,12 +60,12 @@ fn a_repeated_command_runs_the_same_single_build() {
     assert_eq!(harness.run(&["lint", "--output=text"]).0, 0i32);
     let builds = harness.build_argv.borrow();
     assert_eq!(builds.len(), 2, "{builds:?}");
-    assert_eq!(aspects_of(&builds[0]), aspects_of(&builds[1]));
+    assert_eq!(build_labels(&builds[0]), build_labels(&builds[1]));
 }
 
 #[test]
 fn unsafe_reaches_the_build_argv_and_the_started_event() {
-    const GROUPS: &str = "--output_groups=dx_results_unsafe,dx_skips,dx_unrecognized";
+    const GROUPS: &str = "--output_groups=dx_results_unsafe,dx_skips";
     let harness = clean_harness("build-unsafe");
     let (code, out, _) = harness.run(&["lint", "--apply", "--unsafe", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
@@ -191,56 +111,6 @@ fn unsafe_apply_prints_one_text_notice() {
     let harness_2 = Harness::umbrella_findings("safe-no-notice");
     let (_, out_2, _) = harness_2.run(&["lint", "--apply", "--output=text"]);
     assert_eq!(unsafe_notices(&out_2), Vec::<&str>::new(), "{out_2}");
-}
-
-fn carried_run(harness: &Harness, words: &[&str]) -> Vec<String> {
-    let mut invocation = harness.parse_words(words, false).expect("parse");
-    dx_exec_quality::quality_set::carry_remembered(&mut invocation, &harness.workspace);
-    let runner = harness.runner();
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = harness.run_streams(&invocation, &runner, &mut out, &mut err);
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out),
-        String::from_utf8_lossy(&err)
-    );
-    assert_eq!(code, 0i32, "{output}");
-    let builds = harness.build_argv.borrow();
-    assert_eq!(builds.len(), 1, "{builds:?}");
-    families(&builds[0])
-}
-
-#[test]
-fn a_recorded_set_grows_by_the_sources_a_target_reads_from_another_package() {
-    let mut harness = Harness::new("recorded-set-cross-package");
-    let record = dx_path::state::quality_set_path(&harness.workspace);
-    for (path, text) in [
-        ("app/BUILD.bazel", ""),
-        ("app/x.sh", "true\n"),
-        ("lib/BUILD.bazel", ""),
-        ("lib/x.yaml", "x: 1\n"),
-    ] {
-        harness.write_source(path, text);
-    }
-    drop(
-        harness
-            .results
-            .insert("//app:x".to_owned(), harness.valid_result(vec![], vec![])),
-    );
-    std::fs::create_dir_all(record.parent().expect("local dir")).expect("local dir");
-    std::fs::write(&record, "nix,shell\n").expect("record");
-    harness
-        .query
-        .stand_sources(0, &["//app:x.sh", "//lib:x.yaml"]);
-    let built = carried_run(&harness, &["lint", "//app:x", "--output=text"]);
-    let recorded = dx_path::state::read_quality_set(&record).expect("recorded");
-    for id in ["nix", "shell", "yaml"] {
-        assert!(built.iter().any(|found| found == id), "{id}: {built:?}");
-        assert!(
-            recorded.split(',').any(|found| found == id),
-            "{id}: {recorded}"
-        );
-    }
 }
 
 fn dirty_build_output(name: &str) -> Harness {

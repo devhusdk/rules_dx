@@ -8,7 +8,7 @@ load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//dotnet/private/quality:fsc.bzl", "FSHARP_KINDS", "FscInfo", "fsc_aspect")
 load("//dotnet/private/quality:roslyn.bzl", "CSharpAnalyzerInfo", "RoslynInfo", "is_csharp_compilation", "roslyn_aspect")
 
-visibility(["//core/quality/testdata", "//csharp/private", "//csharp/tests", "//fsharp/private", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//csharp/private", "//csharp/tests", "//fsharp/private", "//tools/testing/conformance"])
 
 TOOLS = {
     "csharpier": {

@@ -1124,9 +1124,6 @@ use_repo(dx_module_file, "dx_module_file")
 dx_licenses = use_extension("//core:extensions.bzl", "dx_licenses")
 use_repo(dx_licenses, "dx_licenses")
 
-dx_quality = use_extension("//core/private:quality_extension.bzl", "dx_quality")
-use_repo(dx_quality, "dx_quality")
-
 dx = use_extension("//core:extensions.bzl", "dx")
 dx.settings(
     cache_key_header = "x-buildbuddy-api-key",

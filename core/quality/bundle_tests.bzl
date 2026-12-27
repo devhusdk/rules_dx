@@ -4,22 +4,18 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER")
 load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER")
 load("//core/quality/testdata:request_args.bzl", "action_requests", "check_unsafe_runs", "config_free")
-load("//core/quality/testdata:unregistered_subject.bzl", "elixir_bytecode", "unregistered_subject")
 load("//core/testing:defs.bzl", "expect_equal", "output_group_contents", "starlark_test", "target_test")
-load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER")
 load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER")
 load("//java/private/quality:jvm.bzl", _JVM_MEMBER = "MEMBER")
 load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
 load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
 load(":adapters.bzl", "REAL_ADAPTERS")
-load(":compile_check.bzl", "COMPILE_CHECK_MNEMONICS")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
-load(":families/shell.bzl", _SHELL_MEMBER = "MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER")
 load(":pipeline.bzl", "restrict_pipeline_classes")
-load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_make_guard_aspect", "real_member", "real_member_of_classes", "real_merged_config", "real_merged_toolchains", "real_shard_requires", "real_tool_table_error")
+load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_member", "real_member_of_classes", "real_merged_config", "real_merged_toolchains", "real_shard_requires", "real_tool_table_error")
 
 visibility(["//core/quality/..."])
 
@@ -127,7 +123,6 @@ def bundle_unit_tests(name):
             expect_equal("an attr that one core tool needs goes with that tool", [["_actionlint", "_actionlint_shellcheck"], ["_taplo", "_taplo_config", "_taplo_lint_schema"]], [_lint_attrs([class_id]) for class_id in ["github_workflow", "toml"]]),
             expect_equal("an aspect that one tool reads goes with that tool", [1, 2], [_cc_typecheck_requires(classes) for classes in [["c", "cpp"], ["c", "cuda"]]]),
             expect_equal("a check of some classes still follows the crate of a test", True, real_member_of_classes(real_member(_RUST_MEMBER.cfg, follows_crate = True), "format", ["rust"]).follows_crate),
-            expect_equal("a consumer, which cannot edit the registry, gets no guard", None, real_make_guard_aspect(_GUARDED_MEMBERS, own_repo = "rules_dx+")),
             expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),
             expect_equal("a shard without a tool is rejected, also next to one that runs a tool", "e runs no tool", real_bundle_error("format", [_YAML_MEMBER, real_member(_fake_cfg("e", "-e", {}, "format"))])),
             expect_equal("every family that wires trivy_config keeps it in its own shard", {"real_bicep_lint": ["trivy_config"], "real_kubernetes_lint": ["trivy_config"], "real_terraform_lint": ["trivy_config"]}, _shard_tools(_TRIVY_MERGED)),
@@ -168,12 +163,12 @@ def _summary(env):
 def _results(env, group):
     return sorted([f.basename for f in analysistest.target_under_test(env)[OutputGroupInfo][group].to_list()])
 
-FORMAT_ROWS = [
+_FORMAT_ROWS = [
     "DxRealQualityFormat real_format -> fixture_real_mixed-real-format.pb",
     "DxRealQualityFormat real_rust_format -> fixture_real_mixed-real-format-rust.pb",
 ]
 
-LINT_ROWS = [
+_LINT_ROWS = [
     "DxRealQualityLint real_lint -> fixture_real_mixed-real-lint.pb",
     "DxRealQualityLint real_rust_lint -> fixture_real_mixed-real-lint-rust.pb",
     "DxRealQualityLint real_text_lint -> fixture_real_mixed-real-lint-text.pb",
@@ -204,7 +199,7 @@ def _rows_impl(rows, bundle):
 
     return _impl
 
-def bundle_rows_test(rows, aspects, bundle = False):
+def _bundle_rows_test(rows, aspects, bundle = False):
     """Makes an analysis test that the aspects produce exactly the quality action rows, and those of the unsafe runs."""
     return analysistest.make(_rows_impl(rows, bundle), extra_target_under_test_aspects = aspects)
 
@@ -265,10 +260,10 @@ _built_tool_dependency_reads_test = target_test(
     **_DEPENDENCY_READS,
 )
 
-_separate_format_test = bundle_rows_test(FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
-_bundle_format_test = bundle_rows_test(FORMAT_ROWS, [_FORMAT_BUNDLE], bundle = True)
-_separate_lint_test = bundle_rows_test(LINT_ROWS, [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_rust_lint_aspect, real_text_lint_aspect])
-_bundle_lint_test = bundle_rows_test(LINT_ROWS, [_LINT_BUNDLE], bundle = True)
+_separate_format_test = _bundle_rows_test(_FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
+_bundle_format_test = _bundle_rows_test(_FORMAT_ROWS, [_FORMAT_BUNDLE], bundle = True)
+_separate_lint_test = _bundle_rows_test(_LINT_ROWS, [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_rust_lint_aspect, real_text_lint_aspect])
+_bundle_lint_test = _bundle_rows_test(_LINT_ROWS, [_LINT_BUNDLE], bundle = True)
 
 _ClassifiedInfo = provider(doc = "Whether real_classify_aspect ran on a target.", fields = {"classified": "bool"})
 
@@ -290,21 +285,8 @@ def _classified_impl(expected):
 _classified_test = target_test(_classified_impl(True), extra_target_under_test_aspects = [_classified_probe])
 _unclassified_test = target_test(_classified_impl(False), extra_target_under_test_aspects = [_classified_probe])
 
-_GUARDED_MEMBERS = [_BEAM_MEMBER, _CC_MEMBER, _RUST_MEMBER, _ZIG_MEMBER]
-_GUARD = real_make_guard_aspect(_GUARDED_MEMBERS)
-_GUARDED_BUNDLE = real_make_bundle_aspect("lint", _GUARDED_MEMBERS, _GUARD)
-
-_JS_BUNDLE = real_make_bundle_aspect("format", [_BIOME_MEMBER, _JS_MEMBER, _CC_MEMBER])
-_SHELL_BUNDLE = real_make_bundle_aspect("format", [_SHELL_MEMBER])
-_RUST_CHECK = real_make_bundle_aspect("format", [_RUST_MEMBER], require_tools = True)
-_CC_BUNDLE = real_make_bundle_aspect("format", [_CC_MEMBER])
+_JS_BUNDLE = real_make_bundle_aspect("format", [_BIOME_MEMBER, _JS_MEMBER])
 _CGO_BUNDLE = real_make_bundle_aspect("lint", [_CC_MEMBER, _GO_MEMBER, _TEXT_MEMBER])
-
-def _unrecognized_impl(expected):
-    def check(env, target):
-        asserts.equals(env, expected, output_group_contents(target, "dx_unrecognized"))
-
-    return check
 
 def _tool_sources(target, tool):
     """Returns the sources of each stage that runs the tool on the target."""
@@ -343,25 +325,6 @@ def _cgo_impl(env, target):
     )
 
 _cgo_test = target_test(_cgo_impl, extra_target_under_test_aspects = [_CGO_BUNDLE])
-
-_names_unrecognized_test = target_test(_unrecognized_impl(["attribute_shapes\tcore/quality/testdata/real_dirty.js\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
-_names_web_test = target_test(_unrecognized_impl(["attribute_shapes\tcore/quality/testdata/real_clean.graphql\nattribute_shapes\tcore/quality/testdata/real_clean.html\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
-_names_every_shape_test = target_test(
-    _unrecognized_impl(["".join(["attribute_shapes\tcore/quality/testdata/" + name + "\n" for name in ["real_clean.js", "real_clean.jsx", "real_clean.ts", "real_clean.tsx", "real_dirty.js"]])]),
-    extra_target_under_test_aspects = [_JS_BUNDLE],
-)
-_CARRIED = ["rust_library\tcore/quality/testdata/real_clean.js\n"]
-_names_carried_test = target_test(_unrecognized_impl(_CARRIED), extra_target_under_test_aspects = [_JS_BUNDLE])
-_check_names_carried_test = target_test(_unrecognized_impl(_CARRIED), extra_target_under_test_aspects = [_RUST_CHECK])
-_names_attributes_test = target_test(
-    _unrecognized_impl(["attribute_shapes\tcore/quality/testdata/real_clean.js\nattribute_shapes\tcore/quality/testdata/real_dirty.js\n"]),
-    extra_target_under_test_aspects = [_JS_BUNDLE],
-)
-_names_nothing_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_JS_BUNDLE])
-_names_no_dependency_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_SHELL_BUNDLE])
-_names_no_unselected_language_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_CC_BUNDLE])
-
-_names_unrecognized_part_test = target_test(_unrecognized_impl(["js_library\tcore/quality/testdata/real_clean.c\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
 
 _CheckedInfo = provider(doc = "The targets behind a wrapper that a bundle checks.", fields = {"names": "depset of target names"})
 
@@ -410,75 +373,6 @@ _several_configs_test = target_test(
     extra_target_under_test_aspects = [_JS_TYPECHECK_BUNDLE],
 )
 
-def _unrecognized_tests(name):
-    _names_unrecognized_part_test(name = name + "_part_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_part")
-    for case, test in {"carried": _names_carried_test, "carried_check": _check_names_carried_test}.items():
-        test(name = name + "_" + case + "_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_carried")
-    _names_attributes_test(name = name + "_attributes_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js_names")
-    _names_unrecognized_test(name = name + "_named_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
-    _names_no_unselected_language_test(name = name + "_unselected_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
-    _names_no_dependency_test(name = name + "_dependency_test", size = "small", target_under_test = "//core/quality/testdata:fixture_packaged_script")
-    _names_every_shape_test(name = name + "_shapes_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_shapes")
-    _names_web_test(name = name + "_web_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_web")
-    silent = {
-        "blocked": "//core/quality/testdata:fixture_unrecognized_js_blocked",
-        "data": "//core/quality/testdata:fixture_unrecognized_js_data",
-        "owned": "//core/quality/testdata:fixture_real_mixed",
-        "recognized": "//core/quality/testdata:fixture_upstream_cc",
-        "wrapped": "//core/quality/testdata:fixture_unrecognized_js_upstream",
-    }
-    for case, target in silent.items():
-        _names_nothing_test(name = name + "_" + case + "_test", size = "small", target_under_test = target)
-    return [name + "_" + case + "_test" for case in ["attributes", "carried", "carried_check", "dependency", "named", "part", "shapes", "unselected", "web"] + silent.keys()]
-
-def _guard_fails_impl(ctx):
-    env = analysistest.begin(ctx)
-    for part in ["rule kind " + ctx.attr.problem, "carriers in core/quality/core_aspects.json"]:
-        asserts.expect_failure(env, part)
-    return analysistest.end(env)
-
-def _guard_fails(aspect):
-    return analysistest.make(
-        _guard_fails_impl,
-        attrs = {"problem": attr.string(doc = "The kind and the problem the failure names.")},
-        expect_failure = True,
-        extra_target_under_test_aspects = [aspect],
-    )
-
-_guard_fails_test = _guard_fails(_GUARD)
-_guarded_bundle_fails_test = _guard_fails(_GUARDED_BUNDLE)
-
-def _guard_passes_impl(env, target):
-    asserts.true(env, DefaultInfo in target)
-
-_guard_passes_test = target_test(_guard_passes_impl, extra_target_under_test_aspects = [_GUARD])
-
-def _guard_tests(name):
-    owns = "unregistered_subject owns quality sources that no check visits: core/quality/testdata/clean.rs"
-    replays = "{} has compile actions that no check replays"
-    subjects = {
-        "cc_info": owns,
-        "compile_action": replays.format("unregistered_subject"),
-        "nothing": "",
-        "sources": owns,
-    }
-    for carries in subjects:
-        unregistered_subject(name = name + "_" + carries, srcs = ["//core/quality/testdata:plain"], carries = carries, mnemonic = COMPILE_CHECK_MNEMONICS[0], tags = ["manual"])
-    elixir_bytecode(name = name + "_replayed_kind", tags = ["manual"])
-    subjects["replayed_kind"] = replays.format("elixir_bytecode")
-    tests = [name + "_registered_test"]
-    _guard_passes_test(name = name + "_registered_test", size = "small", target_under_test = "//core/quality/testdata:fixture_real_mixed")
-    for subject, problem in subjects.items():
-        test = name + "_" + subject + "_test"
-        tests.append(test)
-        if problem == "":
-            _guard_passes_test(name = test, size = "small", target_under_test = ":" + name + "_" + subject)
-            continue
-        _guard_fails_test(name = test, size = "small", problem = problem, target_under_test = ":" + name + "_" + subject)
-        tests.append(name + "_" + subject + "_bundle_test")
-        _guarded_bundle_fails_test(name = tests[-1], size = "small", problem = problem, target_under_test = ":" + name + "_" + subject)
-    return tests
-
 def bundle_analysis_tests(name):
     """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""
     target = "//core/quality/testdata:fixture_real_mixed"
@@ -504,7 +398,6 @@ def bundle_analysis_tests(name):
         )
     _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
     _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
-    guard_tests = _guard_tests(name + "_guard")
     _cgo_test(name = name + "_plain_cgo", size = "small", target_under_test = "//go/tests/fixtures/cgo:upstream_cgo")
     _unsafe_biome_test(name = name + "_unsafe_biome", size = "small", target_under_test = "//javascript/tests/conformance:upstream_lint_dirty")
     _unsafe_clippy_test(name = name + "_unsafe_clippy", size = "small", target_under_test = target)
@@ -520,4 +413,4 @@ def bundle_analysis_tests(name):
     for subject in ["several_configs", "several_configs_plain"]:
         several.append(name + "_" + subject)
         _several_configs_test(name = several[-1], size = "small", target_under_test = "//javascript/tests/fixtures/typecheck:" + subject)
-    native.test_suite(name = name, tests = guard_tests + dependency_reads + once + several + _unrecognized_tests(name + "_unrecognized") + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_unsafe_biome", name + "_unsafe_clippy", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    native.test_suite(name = name, tests = dependency_reads + once + several + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_unsafe_biome", name + "_unsafe_clippy", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

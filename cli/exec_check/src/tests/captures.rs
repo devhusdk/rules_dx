@@ -15,7 +15,6 @@ use super::support::umbrella_with_broken_capture;
 use super::support::{collection_failed, without_phase_noise};
 use crate::test_support::Harness;
 use alloc::collections::BTreeMap;
-use dx_cli_testing::TYPECHECK_ASPECT;
 use dx_cli_testing::event;
 use dx_cli_testing::events_of_kind;
 use dx_cli_testing::intended_witness;
@@ -306,7 +305,7 @@ fn collector_ignores_a_capture_a_failed_phase_never_owed() {
 #[test]
 fn check_failure_after_findings_keeps_both_facts() {
     let harness = Harness::umbrella_findings("umbrella-failure-after-findings");
-    let runner = fail_shared_build_under(&harness, TYPECHECK_ASPECT, 1);
+    let runner = fail_shared_build_under(&harness, "typecheck", 1);
     let inv = umbrella_invocation(
         &harness,
         &[

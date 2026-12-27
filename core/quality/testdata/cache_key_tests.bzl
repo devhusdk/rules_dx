@@ -4,11 +4,12 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//avro:defs.bzl", "AvroInfo")
 load("//capnproto:defs.bzl", "CapnprotoInfo")
 load("//core:resources.bzl", "dx_quality_worker_resources")
-load("//core/quality:bundles.bzl", "format", "lint")
+load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
-load("//core/quality:real_core.bzl", "quality_execution_requirements")
+load("//core/quality:real_core.bzl", "quality_execution_requirements", "real_make_bundle_aspect")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
+load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER")
 load("//thrift:defs.bzl", "ThriftInfo")
 load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_latex_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_rust_typecheck_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":request_args.bzl", "action_requests", "config_free", "quality_requests")
@@ -43,9 +44,12 @@ def _cache_key_impl(env, target):
             asserts.equals(env, [], _volatile(arg), "%s argv holds an absolute or volatile path: %s" % (action.mnemonic, arg))
     asserts.true(env, len(quality_requests(actions)) > 0, "no action on the target carries a request")
 
+_FORMAT_BUNDLE = real_make_bundle_aspect("format", [_RUST_MEMBER])
+_LINT_BUNDLE = real_make_bundle_aspect("lint", [_RUST_MEMBER, _TEXT_MEMBER])
+
 quality_cache_key_test = target_test(
     _cache_key_impl,
-    extra_target_under_test_aspects = [format, lint],
+    extra_target_under_test_aspects = [_FORMAT_BUNDLE, _LINT_BUNDLE],
 )
 
 quality_cache_key_shared_test = target_test(

@@ -19,7 +19,6 @@ starlark_library(
         "licenses_extension.bzl",
         "pins_extension.bzl",
         "platform_constraints.bzl",
-        "quality_extension.bzl",
         "toolchain_target.bzl",
         "toolchains_hub.bzl",
     ],

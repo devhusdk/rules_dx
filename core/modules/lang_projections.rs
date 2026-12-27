@@ -110,7 +110,7 @@ fn render(
         "families_languages.json" => families_languages_json(languages, core),
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(languages)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(languages)?),
-        "quality_members.bzl" => quality_members_bzl(languages, core),
+        "quality_members.bzl" => quality_members_bzl(core),
         "typos_config.toml" => {
             let src = named
                 .get("typos_config_src")

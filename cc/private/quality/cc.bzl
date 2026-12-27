@@ -1,14 +1,14 @@
 """C, C++, Objective-C, CUDA and QML real quality aspects."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:clang_syntax.bzl", "CLANG_SYNTAX_MNEMONICS", "ClangSyntaxInfo", "TEXTUAL_EXTENSIONS", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
+load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "TEXTUAL_EXTENSIONS", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
-visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "//zig/private/quality", "@dx_quality//..."])
+visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "//zig/private/quality"])
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
@@ -77,7 +77,6 @@ TOOLS = {
 
 SHARD_SPECS = {
     "real_cc_lint": {
-        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
         "tool_requires": {
             "clang_tidy": [clang_syntax_aspect],
             "qmllint": [_qml_context_aspect],
@@ -85,7 +84,6 @@ SHARD_SPECS = {
     },
     "real_cc_typecheck": {
         "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
-        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
         "tool_requires": {
             "clang_syntax": [clang_syntax_aspect],
             "nvcc_syntax": [nvcc_syntax_aspect],

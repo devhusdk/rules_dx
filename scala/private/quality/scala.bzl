@@ -8,7 +8,7 @@ load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
 load(":dialect.bzl", "ScalaDialectInfo", "scala_dialect_aspect")
 load(":scalac_check.bzl", "ScalacCheckInfo", "scalac_check_aspect")
 
-visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conformance"])
 
 TOOLS = {
     "scalac": {

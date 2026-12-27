@@ -15,8 +15,7 @@ use dx_lcov::SOURCES_ASPECT;
 use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
 use dx_plan::args::{Command, Invocation, QualityRequest, UmbrellaRequest, every_test_covered};
 use dx_plan::plan::{
-    Consumer, QUALITY_COMMANDS, Selection, bundle_event_key, bundles, plan_checks_with_tests,
-    plan_shared_build, results_group,
+    QUALITY_COMMANDS, Selection, plan_checks_with_tests, plan_shared_build, results_group,
 };
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve_for_check,
@@ -45,7 +44,6 @@ pub(crate) struct Notified {
     pub(crate) unplaced: bool,
     pub(crate) unplaced_fails: bool,
     pub(crate) unread: BTreeSet<String>,
-    pub(crate) unrecognized: BTreeSet<String>,
 }
 
 impl Notified {
@@ -264,7 +262,7 @@ impl ScopeMemo {
         }
         self.learn_ahead(targets, startup, tree, runner);
         let sources = self.sources.entry(startup.to_vec()).or_default();
-        let found = crate::quality_marks(sources, targets, startup, tree, runner)?;
+        let found = crate::mark_scope(sources, targets, startup, tree, runner)?;
         drop(self.marks.insert(key, found.clone()));
         Ok(found)
     }
@@ -322,7 +320,6 @@ struct SharedBuild {
 
 #[derive(Debug)]
 struct Member {
-    aspects: BTreeSet<String>,
     checks: BTreeMap<String, String>,
     command: Command,
     resolved: ResolvedScope,
@@ -526,23 +523,13 @@ impl SharedBuild {
             .members
             .iter()
             .partition(|member| member.command == command);
-        let own_aspects: BTreeSet<&String> = own
-            .iter()
-            .flat_map(|member| member.aspects.iter())
-            .collect();
         let own_labels: BTreeSet<String> = own
             .iter()
             .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
             .chain(own.iter().flat_map(|member| member.checks.keys().cloned()))
             .collect();
         Foreign {
-            aspects: others
-                .iter()
-                .flat_map(|member| member.aspects.iter())
-                .filter(|aspect| !own_aspects.contains(aspect))
-                .cloned()
-                .chain([SOURCES_ASPECT.to_owned()])
-                .collect(),
+            aspects: BTreeSet::from([SOURCES_ASPECT.to_owned()]),
             labels: others
                 .iter()
                 .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
@@ -576,7 +563,6 @@ impl SharedBuild {
         kind: &mut PhaseKind,
         memo: &mut ScopeMemo,
     ) -> Result<Option<SharedRun>, i32> {
-        let commands: Vec<Command> = members.iter().map(|(command, _)| *command).collect();
         let Some(scope) = union_scope(members) else {
             return Ok(None);
         };
@@ -619,9 +605,6 @@ impl SharedBuild {
             Some(_) => exclude_inert(scope, &marked.inert.without_tests()),
             None => exclude_inert(scope, &marked.inert),
         };
-        let consumer = Some(Consumer {
-            extensions: &marked.extensions,
-        });
         let file = EventFile(
             env.temp_dir
                 .join(format!("dx-bep-{}-{}-shared.bin", env.pid, env.nonce)),
@@ -632,28 +615,15 @@ impl SharedBuild {
         };
         let selection = Selection {
             checks: &check_labels,
-            consumer,
             unsafe_fixes: request.unsafe_fixes,
             online: request.online,
         };
         let startup = &request.bazel_startup_options;
         let planned = match joined {
-            Some((tests, options)) => plan_checks_with_tests(
-                (&commands, *tests),
-                &kept,
-                options,
-                bep_text,
-                startup,
-                selection,
-            ),
-            None => plan_shared_build(
-                &commands,
-                &kept,
-                &request.bazel_options,
-                bep_text,
-                startup,
-                selection,
-            ),
+            Some((tests, options)) => {
+                plan_checks_with_tests(*tests, &kept, options, bep_text, startup, selection)
+            }
+            None => plan_shared_build(&kept, &request.bazel_options, bep_text, startup, selection),
         };
         let Ok(plan) = planned else {
             return Ok(None);
@@ -692,11 +662,6 @@ impl SharedBuild {
             .map(|((command, resolved), checks)| Member {
                 checks,
                 command: *command,
-                aspects: bundles(&[*command], consumer)
-                    .aspects
-                    .into_iter()
-                    .filter_map(bundle_event_key)
-                    .collect(),
                 resolved: resolved.clone(),
             })
             .collect();
@@ -714,7 +679,7 @@ impl SharedBuild {
             failures,
             stopped,
             unbuilt_tests,
-            unread: commands.len(),
+            unread: members.len(),
         };
         Ok(Some((Ok(build), readout)))
     }

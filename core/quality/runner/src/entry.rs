@@ -65,11 +65,6 @@ pub(crate) fn auxiliary_classpath(tool_id: &str, jars: &[ClasspathJar]) -> Vec<(
         }
         let _unused = auxiliary.insert(&jar.exec, jar);
     }
-    for jar in of(ClasspathRole::Extra) {
-        if !owned.contains(jar.exec.as_str()) {
-            let _unused = auxiliary.entry(&jar.exec).or_insert(jar);
-        }
-    }
     auxiliary
         .values()
         .copied()

@@ -2,7 +2,7 @@
 
 load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
-load("//core/modules:quality_members.bzl", "QUALITY_CARRIERS", "QUALITY_INERT")
+load("//core/modules:quality_members.bzl", "QUALITY_INERT")
 load(":taxonomy.bzl", "TAXONOMY_CLASSES")
 load(":tool_defs.bzl", "is_canonical_token")
 
@@ -338,14 +338,9 @@ def _is_inert(kind):
         return kind.rule_name in _INERT_NATIVE_KINDS
     return kind.file_label in _INERT_RULE_FILES
 
-def unregistered_kind(ctx):
-    """Propagation predicate of the guard aspect: a rule of rules_dx whose .bzl file is neither inert nor a registered carrier of quality sources."""
-    kind = ctx.rule.qualified_kind
-    return kind.file_label != None and kind.file_label.repo_name == OWN_REPO and kind.file_label not in _CARRIER_RULE_FILES and not _is_inert(kind)
-
 def quality_admits(ctx):
-    """Propagation predicate for the bundle aspects: visits the rules_dx rule files registered as carriers, and every other repository's rule kinds except those known to carry no sources."""
-    return not _is_inert(ctx.rule.qualified_kind) and not unregistered_kind(ctx)
+    """Propagation predicate for the bundle aspects: visits every rule kind except those known to carry no sources."""
+    return not _is_inert(ctx.rule.qualified_kind)
 
 def helper_admits(ctx):
     """Propagation predicate for docs aspects: visits every rule kind except those known to carry no sources and the QualitySourcesInfo fixtures."""
@@ -379,8 +374,6 @@ _RULE_FILE_LANGUAGES = {
     for lang, helper in _HELPER_LANGUAGES.items()
     for f in ["//{}/private:defs.bzl".format(lang)] + LANGS[lang]["rule_files"]
 }
-
-_CARRIER_RULE_FILES = {Label(f): True for f in QUALITY_CARRIERS}
 
 def language_helper_admits(language):
     """Returns the propagation predicate of a helper aspect that reads only one language's targets: it also skips rule kinds whose rule file defines only targets that cannot carry that language, so cc helpers still visit every kind that may return CcInfo."""

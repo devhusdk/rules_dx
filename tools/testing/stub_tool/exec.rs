@@ -6,6 +6,9 @@ use std::process::{self, Command, ExitCode};
 
 const BEP_FLAG: &str = "--build_event_binary_file=";
 const HOLD: &str = "--hold";
+const CHECKED_OWNER: &str = r#"{"type":"RULE","rule":{"name":"//src:lib","ruleClass":"some_rule","attribute":[{"name":"tags","type":"STRING_LIST","stringListValue":["dx-has-checks","no-lint","no-typecheck"]}]}}
+{"type":"RULE","rule":{"name":"//src:lib.format","ruleClass":"some_rule","attribute":[{"name":"tags","type":"STRING_LIST","stringListValue":["dx-check","dx-format","manual"]},{"name":"owner","type":"STRING","stringValue":"lib"},{"name":"target","type":"LABEL","stringValue":"//src:lib_upstream"}]}}
+"#;
 
 fn var(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
@@ -60,6 +63,10 @@ fn query() -> io::Result<ExitCode> {
                 "Loading: 1 package\nINFO: still loading\nERROR: no such target //src:gone\n"
             )?;
             Ok(ExitCode::from(7))
+        }
+        Some("checked") => {
+            write!(io::stdout(), "{CHECKED_OWNER}")?;
+            Ok(ExitCode::SUCCESS)
         }
         Some("owner") => {
             writeln!(

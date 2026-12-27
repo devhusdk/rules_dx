@@ -1,18 +1,13 @@
 use std::path::Path;
 
-use dx_path::state::{quality_set_option, quality_set_path, read_quality_set};
 use dx_plan::args::{BuildMode, Command};
 use dx_plan::plan;
 use dx_shim::spec::{Flags, Spec, VERB};
 
 #[must_use]
 #[inline]
-pub fn own_build_flags(workspace: &Path) -> Flags {
-    let mut options = vec![BuildMode::default_for(Command::Build).config_flag()];
-    options.extend(
-        read_quality_set(&quality_set_path(workspace))
-            .map(|families| quality_set_option(&families)),
-    );
+pub fn own_build_flags() -> Flags {
+    let options = vec![BuildMode::default_for(Command::Build).config_flag()];
     Flags::of_build(
         &dx_process::BazelHead::new(options, plan::shared_settings(VERB), Vec::new()).argv(VERB),
     )
@@ -22,8 +17,7 @@ pub fn own_build_flags(workspace: &Path) -> Flags {
 #[inline]
 pub fn record(workspace: &Path) -> Option<String> {
     let spec = Spec::read(workspace).ok()?;
-    spec.write_flags(workspace, &own_build_flags(workspace))
-        .err()
+    spec.write_flags(workspace, &own_build_flags()).err()
 }
 
 #[cfg(test)]
@@ -44,18 +38,12 @@ mod tests {
             r#"{"binary": "out/dx", "flags": "state/flags.json", "target": "//app:dx"}"#,
         )
         .expect("spec");
-        let set = quality_set_path(workspace);
-        fs::create_dir_all(set.parent().expect("local dir")).expect("local dir");
-        fs::write(&set, "rust,text\n").expect("set");
         assert_eq!(record(workspace), None);
         let spec = Spec::read(workspace).expect("spec");
         let flags = spec.flags(workspace).expect("flags");
-        assert_eq!(flags, own_build_flags(workspace));
+        assert_eq!(flags, own_build_flags());
         let mut dx = dx_process::BazelHead::new(
-            vec![
-                BuildMode::default_for(Command::Build).config_flag(),
-                quality_set_option("rust,text"),
-            ],
+            vec![BuildMode::default_for(Command::Build).config_flag()],
             plan::shared_settings(VERB),
             Vec::new(),
         )
@@ -69,7 +57,6 @@ mod tests {
         let spec_file = dx_testing::env_file("DX_SHIM_SPEC");
         let spec: Spec =
             serde_json::from_slice(&fs::read(spec_file).expect("shim.json")).expect("spec");
-        let scratch = dx_test_scratch::tempdir("dx-shim-flags-");
-        assert_eq!(spec.options, own_build_flags(scratch.path()).options);
+        assert_eq!(spec.options, own_build_flags().options);
     }
 }

@@ -122,7 +122,7 @@ fn jar(role: ClasspathRole, owner: &str, short_path: &str, exec: &str) -> Classp
 
 #[test]
 fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
-    use ClasspathRole::{Compile, Extra, Owned, Runtime};
+    use ClasspathRole::{Compile, Owned, Runtime};
     let jars = [
         jar(Owned, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
         jar(Runtime, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
@@ -170,9 +170,6 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
             "bin/api/libapi-hjar.jar",
         ),
         jar(Compile, "", "neverlink.jar", "neverlink.jar"),
-        jar(Extra, "", "sdk/android.jar", "external/sdk/android.jar"),
-        jar(Extra, "//dep:dep", "dep/libdep.jar", "bin/dep/libdep.jar"),
-        jar(Extra, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
     ];
     assert_eq!(
         auxiliary_classpath("spotbugs", &jars),
@@ -183,8 +180,7 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
             ),
             ("dx-spotbugs/aux/1-libdep.jar", "bin/dep/libdep.jar"),
             ("dx-spotbugs/aux/2-guava.jar", "external/maven/guava.jar"),
-            ("dx-spotbugs/aux/3-android.jar", "external/sdk/android.jar"),
-            ("dx-spotbugs/aux/4-neverlink.jar", "neverlink.jar"),
+            ("dx-spotbugs/aux/3-neverlink.jar", "neverlink.jar"),
         ]
         .map(|(rel, exec)| (rel.to_owned(), exec.to_owned()))
     );
@@ -215,7 +211,7 @@ fn auxiliary_classpath_reads_roles_in_order_whatever_the_line_order() {
 fn auxiliary_classpath_puts_fallback_jars_after_every_other_jar() {
     let list = listed(
         "fallback\t//jdk:classes\tjdk/platformclasspath.jar\tbazel-out/exec/jdk/platformclasspath.jar\n\
-         extra\t//sdk:android\t../sdk/android.jar\texternal/sdk/android.jar\n\
+         compile\t//sdk:android\t../sdk/android.jar\texternal/sdk/android.jar\n\
          runtime\t//dep:dep\tdep/libdep.jar\tbazel-out/target/dep/libdep.jar\n",
     );
     let jars = read_classpath_list("spotbugs", &list).expect("jars");

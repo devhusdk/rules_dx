@@ -20,7 +20,6 @@ rust_test(
     srcs = ["tests/analysis_consistency.rs"],
     crate_name = "analysis_consistency",
     deps = [
-        "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
     ],

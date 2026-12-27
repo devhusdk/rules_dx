@@ -9,7 +9,7 @@ use crate::plan::QUALITY_COMMANDS;
 use super::checks::{OWNER_TAG, Unchecked, opt_out_tag, opt_outs};
 use super::config_scope::EVERYTHING;
 use super::exclude::covered;
-use super::inert::{query_inert, query_listed, rule_file};
+use super::inert::{query_inert, query_listed};
 use super::{QueryRunner, ResolveError, ResolvedScope};
 
 const TREE_WILDCARD: &str = "/...";
@@ -59,10 +59,8 @@ pub(super) fn read_attributes() -> impl Iterator<Item = &'static str> {
 
 pub(super) struct Holder<'rule> {
     pub(super) class: &'rule str,
-    pub(super) class_key: &'rule str,
     pub(super) inert: bool,
     pub(super) name: &'rule str,
-    pub(super) rules_dx_root: bool,
     pub(super) tags: &'rule BTreeSet<&'rule str>,
 }
 
@@ -73,13 +71,6 @@ impl Holder<'_> {
         } else {
             holding_attributes().contains(attribute)
         }
-    }
-
-    fn has_rules_dx_rule(&self) -> bool {
-        self.class_key
-            .split_once('%')
-            .and_then(|(file, _)| rule_file(file, self.rules_dx_root))
-            .is_some_and(|file| file.starts_with("//"))
     }
 
     fn lists(&self) -> bool {
@@ -114,6 +105,7 @@ pub struct Placed {
 pub struct Unplaced {
     pub files: Vec<String>,
     pub is_uncertain: bool,
+    pub unread: BTreeMap<String, String>,
 }
 
 #[inline]
@@ -148,6 +140,7 @@ pub fn unplaced_files(
         Unplaced {
             is_uncertain: !found.generated.is_empty() && !placed.complete,
             files: found.generated,
+            unread: BTreeMap::new(),
         }
     } else {
         let near = |package: &str| !covered(&trees, package);
@@ -163,6 +156,7 @@ pub fn unplaced_files(
     Ok(Unplaced {
         files,
         is_uncertain: generated.is_uncertain || programs.is_uncertain,
+        unread: found.unread,
     })
 }
 
@@ -191,6 +185,7 @@ fn without_owners(
     Ok(Unplaced {
         is_uncertain: !files.is_empty() && !everywhere.complete,
         files,
+        unread: BTreeMap::new(),
     })
 }
 
@@ -295,7 +290,7 @@ impl Holders {
         }
         if holder.tags.contains(OWNER_TAG) {
             self.checked.extend(held.iter().cloned());
-        } else if holder.places() && holder.has_rules_dx_rule() {
+        } else if holder.places() {
             let unchecked = Unchecked {
                 files: held.clone(),
                 opted_out: opt_outs(holder.tags),

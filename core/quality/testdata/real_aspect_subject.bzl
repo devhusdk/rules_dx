@@ -1,6 +1,5 @@
 """Analysis subject observing real-aspect dx_results."""
 
-load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
 load("//core:canonical.bzl", "strip_canonical")
 load(
     "//core/quality/testdata:all_languages.bzl",
@@ -311,7 +310,7 @@ real_haskell_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_haskell_li
 
 real_ocaml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_ocaml_lint_aspect, real_ocaml_format_aspect, real_ocaml_typecheck_aspect])
 
-real_jvm_aspect_subject = real_subject_rule([android_sdk_aspect] + _CORE_ASPECTS + [real_jvm_lint_aspect, real_jvm_format_aspect, real_jvm_typecheck_aspect])
+real_jvm_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_jvm_lint_aspect, real_jvm_format_aspect, real_jvm_typecheck_aspect])
 
 real_kotlin_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_kotlin_format_aspect, real_kotlin_lint_aspect, real_kotlin_typecheck_aspect])
 

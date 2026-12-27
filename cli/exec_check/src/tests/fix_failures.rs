@@ -11,11 +11,8 @@ use super::support::umbrella_invocation;
 use super::support::verified_phases;
 use crate::test_support::Harness;
 use core::cell::Cell;
-use dx_cli_testing::FORMAT_ASPECT;
 use dx_cli_testing::FakeRunner;
-use dx_cli_testing::LINT_ASPECT;
 use dx_cli_testing::RENDERED_E0308;
-use dx_cli_testing::TYPECHECK_ASPECT;
 use dx_cli_testing::event_codes;
 use dx_cli_testing::events_of_kind;
 use dx_cli_testing::failed_action;
@@ -40,7 +37,13 @@ fn compile_fail_at_lint(harness: &Harness) -> FailAt<FakeRunner> {
     let uri = stderr_file(harness, "lint-clippy", RENDERED_E0308);
     FailAt {
         at: 2,
-        bep_line: failed_action("//app:bin", "c1", "Clippy", "out/bin.clippy", &uri),
+        bep_line: failed_action(
+            "//test:corpus_upstream",
+            "c1",
+            "Clippy",
+            "out/bin.clippy",
+            &uri,
+        ),
         code: 1,
         inner: harness.runner(),
         launches: Cell::new(0),
@@ -101,7 +104,7 @@ fn fix_apply_fails_when_format_refuses_a_stale_source() {
 #[test]
 fn fix_runs_every_phase_after_a_tool_failure() {
     let harness = Harness::umbrella_clean("umbrella-fix-tool-failure");
-    let runner = fail_shared_build_under(&harness, FORMAT_ASPECT, 1);
+    let runner = fail_shared_build_under(&harness, "format", 1);
     let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
@@ -244,7 +247,7 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
     staged.clean_after_format();
     let runner = FailAt {
         at: 2,
-        bep_line: failed_target("//app:bin", TYPECHECK_ASPECT),
+        bep_line: failed_target("//test:corpus.typecheck"),
         code: 1,
         inner: staged,
         launches: Cell::new(0),
@@ -280,7 +283,7 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
 #[test]
 fn check_runs_every_phase_after_a_tool_failure() {
     let harness = Harness::umbrella_clean("umbrella-check-tool-failure");
-    let runner = fail_shared_build_under(&harness, LINT_ASPECT, 1);
+    let runner = fail_shared_build_under(&harness, "lint", 1);
     let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=text"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
@@ -312,7 +315,7 @@ fn check_runs_every_phase_after_a_lint_compile_error() {
     runner.bep_line = format!(
         "{}\n{}",
         runner.bep_line,
-        failed_target("//app:bin", LINT_ASPECT)
+        failed_target("//test:corpus.lint")
     );
     let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);

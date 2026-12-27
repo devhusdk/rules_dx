@@ -9,7 +9,6 @@ load("//elixir:defs.bzl", "elixir_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS")
 load("//powershell:defs.bzl", "powershell_source_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":config_javascript.bzl", "config_javascript_library")
 
 dx_declare_checked(
@@ -187,14 +186,6 @@ javascript_library(
 
 starlark_library(
     name = "starlark_files",
-    srcs = [
-        "BUILD.bazel",
-        "config_javascript.bzl",
-    ],
-)
-
-module_srcs(
-    name = "module_srcs",
     srcs = [
         "BUILD.bazel",
         "config_javascript.bzl",

@@ -5,15 +5,15 @@ load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "CHECK_ONLY_CLASSES", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "UNSAFE_FIX_TOOLS")
 load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
-load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "check_only_sources", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources")
+load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "check_only_sources", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "spec_extensions", "spec_source_files", "unregistered_kind", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "spec_extensions", "spec_source_files", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "lists_findings", "native_config_scratch_rel", "policy_config_targets", "preferred_config_rels", "staged_config_rel", "takes_config")
 
-visibility(["//android/...", "//ansible/...", "//avro/...", "//bicep/...", "//capnproto/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//flatbuffers/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//qt/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//thrift/...", "//zig/...", "@dx_quality//..."])
+visibility(["//android/...", "//ansible/...", "//avro/...", "//bicep/...", "//capnproto/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//flatbuffers/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//qt/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//thrift/...", "//zig/..."])
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
@@ -464,7 +464,7 @@ def real_context(
         note_files = note_files,
     )
 
-def real_classpath(owned, runtime = [], compile = [], extra = [], fallback = []):
+def real_classpath(owned, runtime = [], compile = [], fallback = []):
     """A JVM classpath the runner stages as dx-<tool>/aux/<index>-<basename> jars.
 
     owned lists the target's own jars; the others are lists of depsets. They
@@ -473,7 +473,7 @@ def real_classpath(owned, runtime = [], compile = [], extra = [], fallback = [])
     classpath. Tools take a class from the first jar that has it: the runner sorts the jars by path
     and puts the fallback jars last.
     """
-    return struct(owned = owned, runtime = runtime, compile = compile, extra = extra, fallback = fallback)
+    return struct(owned = owned, runtime = runtime, compile = compile, fallback = fallback)
 
 def _classpath_line(f):
     return "%s\t%s\t%s" % (str(f.owner) if f.owner != None else "", f.short_path, f.path)
@@ -486,7 +486,6 @@ def _classpath_list(lists, classpath):
             ("owned", depset(classpath.owned)),
             ("runtime", depset(transitive = classpath.runtime)),
             ("compile", depset(transitive = classpath.compile)),
-            ("extra", depset(transitive = classpath.extra)),
             ("fallback", depset(transitive = classpath.fallback)),
         ]
     ])
@@ -734,9 +733,6 @@ def _real_classify_impl(target, ctx):
 
 def _bundle_admits(ctx):
     return real_in_main_repo(ctx) and quality_admits(ctx)
-
-def _untagged_bundle_admits(ctx):
-    return _bundle_admits(ctx) and HAS_CHECKS_TAG not in ctx.rule.attr.tags.value
 
 real_classify_aspect = aspect(
     implementation = _real_classify_impl,
@@ -1081,7 +1077,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             if found.classpath != None:
                 classpath_lists.append(_classpath_list(lists, found.classpath))
                 inputs.extend(found.classpath.owned)
-                staged_inputs.extend(found.classpath.runtime + found.classpath.compile + found.classpath.extra + found.classpath.fallback)
+                staged_inputs.extend(found.classpath.runtime + found.classpath.compile + found.classpath.fallback)
         tool_file_inputs.extend([f for (_, f) in tool_files])
         request_tools[tool] = real_request_tool(
             binary_path = binary_path,
@@ -1176,7 +1172,7 @@ def real_tool_table_error(cfg):
         return cfg.merge_error
     return real_tool_table_shape_error(cfg.tools, cfg.toolchain.files if cfg.toolchain != None else [])
 
-_OUTPUT_GROUPS = ["dx_results", "dx_results_unsafe", "dx_skips", "dx_unrecognized", "dx_link_requests", "dx_inputs"]
+_OUTPUT_GROUPS = ["dx_results", "dx_results_unsafe", "dx_skips", "dx_link_requests", "dx_inputs"]
 
 def real_merged_output_groups(groups):
     """Merges the dx output groups of several targets, declaring each one even when empty so requesting it never warns."""
@@ -1312,42 +1308,6 @@ def _union_unique(lists):
                 out.append(value)
     return out
 
-def _owned_sources(cfgs, target, ctx, what):
-    """Returns the paths of the quality sources the members' configs would find on the target."""
-    owned = target[QualitySourcesInfo].direct_sources if QualitySourcesInfo in target else None
-    if owned == None and target.label.name.endswith("_upstream"):
-        return []
-    paths = {}
-    for cfg in cfgs:
-        direct_sources = owned
-        if direct_sources == None:
-            (recognized, direct_sources, error) = real_upstream_direct_sources(cfg.source_recognizers, target, ctx)
-            if error != "":
-                fail(what + ": " + error)
-            if not recognized:
-                continue
-        for capability in CAPABILITIES:
-            if aspect_capability_blocked(ctx.rule.attr, capability):
-                continue
-            harness = _harness(cfg, target, capability, direct_sources)
-            for path in aspect_direct_maps(harness.sources if harness != None else direct_sources, what)[3]:
-                paths[path] = True
-    return sorted(paths.keys())
-
-def _recognized_paths(pairs, target, ctx, capability, what):
-    """Returns the paths that the shards check on a plain target, with those that a recognizer names but leaves out, such as type declarations."""
-    paths = {}
-    for (cfg, shard_name) in pairs:
-        for path in ordered_pipeline_paths(_shard_stages(cfg, target, ctx, capability, cfg.shards[shard_name]["tools"], what)[0]):
-            paths[path] = True
-    for recognize in _union_unique([cfg.source_recognizers for (cfg, _) in pairs]):
-        found = recognize(target, ctx)
-        for spec in (getattr(found, "specs", None) or []):
-            for f in found.files:
-                if f.extension in spec_extensions(spec):
-                    paths[f.short_path] = True
-    return paths
-
 def _plain_stages(target, ctx, capability):
     """Returns the stages the policy selects for the source files of a plain target, as if a dx rule owned them, and the paths of each class."""
     if QualitySourcesInfo in target or target.label.repo_name != "" or target.label.name.endswith("_upstream") or aspect_capability_blocked(ctx.rule.attr, capability):
@@ -1410,54 +1370,8 @@ def _require_tools(run_classes, recognizers, target, ctx, capability, what):
         fail(what + ": the policy selects " + "; ".join(missing) + ", but no member of the " + capability + " check runs it; add the member of the tool to the checks of this rule")
     return sorted([class_id for class_id, found in paths.items() if found])
 
-def _unrecognized_paths(pairs, tools, target, ctx, capability, what):
-    """Returns the source files of a plain target that the capability would check if a dx rule owned them, but that no shard checks."""
-    stages = _plain_stages(target, ctx, capability)[0]
-    if len(stages) == 0:
-        return []
-    recognized = _recognized_paths(pairs, target, ctx, capability, what)
-    return [path for path in ordered_pipeline_paths(filter_pipeline_by_tools(stages, tools)) if path not in recognized]
-
-def _unrecognized_groups(paths, target, ctx, stem):
-    """Writes the rule kind and path of each unrecognized source for the CLI, which knows whether another target checks it."""
-    if len(paths) == 0:
-        return []
-    out = ctx.actions.declare_file(target.label.name + stem + "-unrecognized.txt")
-    ctx.actions.write(out, "".join([ctx.rule.kind + "\t" + path + "\n" for path in paths]))
-    return [OutputGroupInfo(dx_unrecognized = depset([out]))]
-
-def _guard_admits(ctx):
-    return real_in_main_repo(ctx) and unregistered_kind(ctx)
-
-def _fail_unregistered(what, ctx, problem):
-    fail(what + ": rule kind " + ctx.rule.kind + " " + problem + "; list the .bzl file that exports the rule under carriers in core/quality/core_aspects.json")
-
-def real_make_guard_aspect(members, own_repo = OWN_REPO):
-    """Builds the aspect that fails for a target the bundles skip although a check would read its sources or replay its compile actions; returns None in a consumer, which cannot edit the list the failure names."""
-    if own_repo != "":
-        return None
-    cfgs = [member.cfg for member in members]
-    shards = [shard for cfg in cfgs for shard in cfg.shards.values()]
-    kinds = {kind: True for shard in shards for kind in shard.get("replayed_kinds", [])}
-    mnemonics = {mnemonic: True for shard in shards for mnemonic in shard.get("replayed_mnemonics", [])}
-
-    def _impl(target, ctx):
-        what = "real_aspect (" + str(target.label) + ")"
-        paths = _owned_sources(cfgs, target, ctx, what)
-        if len(paths) > 0:
-            _fail_unregistered(what, ctx, "owns quality sources that no check visits: " + ", ".join(paths))
-        if ctx.rule.kind in kinds or any([action.mnemonic in mnemonics for action in getattr(target, "actions", [])]):
-            _fail_unregistered(what, ctx, "has compile actions that no check replays")
-        return []
-
-    return aspect(
-        implementation = _impl,
-        doc = "Fails for a rules_dx rule kind that owns quality sources, or compile actions a check replays, but is no registered carrier.",
-        propagation_predicate = _guard_admits,
-    )
-
-def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = False, require_tools = False):
-    """Builds one aspect that runs the capability shards of several family members, next to the guard aspect of the kinds it skips. skip_tagged leaves targets with check targets to those. require_tools fails for a source and tool the policy pairs but no member runs, so the members may have no shard."""
+def real_make_bundle_aspect(capability, members, require_tools = False):
+    """Builds one aspect that runs the capability shards of several family members. require_tools fails for a source and tool the policy pairs but no member runs, so the members may have no shard."""
     if not require_tools or len(_bundle_shards(capability, members)) > 0:
         error = real_bundle_error(capability, members)
         if error != "":
@@ -1471,10 +1385,8 @@ def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = Fal
     follows_crate = capability == "format" and any([member.follows_crate for member in members])
     names = ", ".join([shard_name for (_, shard_name) in pairs])
     live = _live_pairs(pairs)
-    tools = REAL_ADAPTERS.keys() if require_tools else _union_unique([shard["tools"] for shard in shards])
     run_classes = _run_classes(pairs) if require_tools else {}
     suffixes = {shard["shard"]: shard["suffix"] for shard in shards} if require_tools else {}
-    unrecognized_stem = "-real-" + capability + (shards[0]["suffix"] if shards else "")
 
     def _impl(target, ctx):
         found = []
@@ -1491,7 +1403,6 @@ def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = Fal
             batch = [split for split in splits if split.unsafe_fixes == unsafe_fixes]
             if len(batch) > 0:
                 found += _split_actions(ctx, batch)
-        found += _unrecognized_groups(_unrecognized_paths(run, tools, target, ctx, capability, what), target, ctx, unrecognized_stem)
         found = [OutputGroupInfo(**real_merged_output_groups(found))]
         return (_follow_crate(found, ctx) if follows_crate else found) + checked
 
@@ -1499,11 +1410,10 @@ def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = Fal
         implementation = _impl,
         doc = shards[0]["doc"] if len(shards) == 1 else "Bundle of the " + capability + " shards: " + names + ".",
         attr_aspects = QUALITY_ATTR_ASPECTS["bundle"] + (QUALITY_ATTR_ASPECTS["follows_crate"] if follows_crate else []),
-        propagation_predicate = _untagged_bundle_admits if skip_tagged else _bundle_admits,
+        propagation_predicate = _bundle_admits,
         attrs = attrs,
         toolchains = real_merged_toolchains([shard.get("toolchains", []) for shard in shards]),
-        requires = _union_unique([[real_classify_aspect] + ([guard] if guard != None else [])] + [real_shard_requires(shard) for shard in shards]),
-        required_aspect_providers = _union_unique([shard.get("required_aspect_providers", []) for shard in shards]),
+        requires = _union_unique([[real_classify_aspect]] + [real_shard_requires(shard) for shard in shards]),
     )
 
 def real_make_aspect(cfg, shard_name):

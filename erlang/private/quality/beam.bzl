@@ -4,10 +4,10 @@ load("//core/quality:family_hooks.bzl", "not_planned", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
-load("//erlang/private/quality:elixirc.bzl", "ELIXIRC_KINDS", "ElixircInfo", "elixirc_aspect")
-load("//erlang/private/quality:erlc.bzl", "ERLC_KINDS", "ErlcInfo", "erlc_aspect")
+load("//erlang/private/quality:elixirc.bzl", "ElixircInfo", "elixirc_aspect")
+load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 
-visibility(["//core/quality", "//core/quality/testdata", "//elixir/private", "//elixir/tests", "//erlang/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//elixir/private", "//elixir/tests", "//erlang/tests", "//tools/testing/conformance"])
 
 TOOLS = {
     "credo": {
@@ -120,7 +120,6 @@ HOOKS = {
 
 SHARD_SPECS = {
     "real_erlang_typecheck": {
-        "replayed_kinds": ERLC_KINDS + ELIXIRC_KINDS,
         "tool_requires": {"elixirc": [elixirc_aspect], "erlc": [erlc_aspect]},
     },
 }

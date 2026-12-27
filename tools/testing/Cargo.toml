@@ -41,10 +41,6 @@ name = "module_extension_srcs_test"
 path = "module_extension_srcs_test.rs"
 
 [[test]]
-name = "quality_carriers_test"
-path = "quality_carriers_test.rs"
-
-[[test]]
 name = "repo_rule_closure_test"
 path = "repo_rule_closure_test.rs"
 

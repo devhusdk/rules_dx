@@ -30,7 +30,7 @@ load("//kubernetes:defs.bzl", "kubernetes_library")
 load("//python:defs.bzl", "python_library")
 load("//rego:defs.bzl", "rego_library")
 load("//rst:defs.bzl", "rst_library")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("//scala:defs.bzl", "scala_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
@@ -82,7 +82,7 @@ load(
     "zig_subject",
 )
 load(":unpipelined_fixture.bzl", "unpipelined_fixture")
-load(":upstream_ownership.bzl", "no_context_cc", "upstream_android_ownership_tests", "upstream_cgo_ownership_tests", "upstream_ownership_subject", "upstream_ownership_tests")
+load(":upstream_ownership.bzl", "no_context_cc", "upstream_cgo_ownership_tests", "upstream_ownership_subject", "upstream_ownership_tests")
 
 package(default_visibility = VIS_QUALITY)
 
@@ -357,6 +357,12 @@ upstream_rust_library(
     edition = "2021",
 )
 
+rust_library(
+    name = "upstream_clean",
+    srcs = ["upstream_clean.rs"],
+    crate_name = "fixture_upstream_rust",
+)
+
 upstream_rust_library(
     name = "fixture_upstream_rust_noclippy",
     srcs = ["upstream_clean.rs"],
@@ -421,15 +427,6 @@ attribute_shapes(
     tags = ["manual"],
 )
 
-upstream_rust_library(
-    name = "fixture_unrecognized_carried",
-    srcs = ["upstream_clean.rs"],
-    compile_data = ["real_clean.js"],
-    crate_root = "upstream_clean.rs",
-    edition = "2021",
-    tags = ["manual"],
-)
-
 attribute_shapes(
     name = "fixture_unrecognized_js_upstream",
     label_list = ["real_dirty.js"],
@@ -482,6 +479,12 @@ upstream_py_binary(
 
 upstream_cc_library(
     name = "fixture_upstream_cc",
+    srcs = ["upstream_hello.cc"],
+    hdrs = ["upstream_hello.h"],
+)
+
+dx_cc_library(
+    name = "upstream_hello",
     srcs = ["upstream_hello.cc"],
     hdrs = ["upstream_hello.h"],
 )
@@ -672,18 +675,6 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
-    name = "upstream_java_android_subject",
-    testonly = True,
-    target = "//android/tests/fixtures/android_library:java_raw",
-)
-
-upstream_ownership_subject(
-    name = "upstream_kotlin_android_subject",
-    testonly = True,
-    target = "//android/tests/fixtures/android_library:kotlin_raw",
-)
-
-upstream_ownership_subject(
     name = "upstream_cc_subject",
     target = ":fixture_upstream_cc",
 )
@@ -754,15 +745,6 @@ upstream_cgo_ownership_tests(
     name = "upstream_cgo_ownership_presence",
     size = "small",
     subjects = [":upstream_cgo_subject"],
-)
-
-upstream_android_ownership_tests(
-    name = "upstream_android_ownership_presence",
-    size = "small",
-    subjects = [
-        ":upstream_java_android_subject",
-        ":upstream_kotlin_android_subject",
-    ],
 )
 
 starlark_library(
@@ -2176,6 +2158,12 @@ upstream_rust_binary(
     deps = [":fixture_upstream_rust"],
 )
 
+rust_binary(
+    name = "upstream_bin_main",
+    srcs = ["upstream_bin_main.rs"],
+    deps = [":upstream_clean"],
+)
+
 upstream_rust_binary(
     name = "fixture_upstream_rust_bin_noclippy",
     srcs = ["upstream_bin_main.rs"],
@@ -2192,6 +2180,11 @@ upstream_rust_proc_macro(
     srcs = ["upstream_proc_macro.rs"],
     crate_name = "fixture_upstream_rust_proc_macro",
     edition = "2021",
+)
+
+rust_proc_macro(
+    name = "upstream_proc_macro",
+    srcs = ["upstream_proc_macro.rs"],
 )
 
 clippy_rmeta_inputs_test(

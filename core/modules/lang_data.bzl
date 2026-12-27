@@ -15,7 +15,7 @@ _STARLARK_KEYS = [
     "unsupported",
 ]
 
-_CORE_FAMILY_KEYS = ["classes", "file_extensions", "file_names", "no_linter"]
+_CORE_FAMILY_KEYS = ["bzl", "classes", "file_extensions", "file_names", "no_linter"]
 
 _LANGS_VISIBILITY = [
     "@rules_dx//ansible/...",
@@ -87,7 +87,7 @@ def core_families_error(core):
     return ""
 
 def core_families(core):
-    """Returns the classes, file marks and missing-linter reason of each family in core_aspects.json."""
+    """Returns the quality file, classes, file marks and missing-linter reason of each family in core_aspects.json."""
     return {
         row["family"]: {key: row[key] for key in _CORE_FAMILY_KEYS if key in row}
         for row in core["quality"]

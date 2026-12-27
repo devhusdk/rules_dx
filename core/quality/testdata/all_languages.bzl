@@ -1,7 +1,6 @@
 """Target-scoped real capability aspects over real adapters; refresh the GENERATED blocks with `bazel run //core/modules:update_lang_projections`."""
 
 # BEGIN GENERATED LANG ASPECT LOADS
-load("//android/private/quality:android_sdk.bzl", _ANDROID_SDK_MEMBER = "MEMBER", _android_sdk_aspect = "android_sdk_aspect")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_MEMBER = "MEMBER", _real_ansible_format_aspect = "real_ansible_format_aspect", _real_ansible_lint_aspect = "real_ansible_lint_aspect")
 load("//avro/private/quality:avro.bzl", _AVRO_MEMBER = "MEMBER", _real_avro_lint_aspect = "real_avro_lint_aspect", _real_avro_typecheck_aspect = "real_avro_typecheck_aspect")
 load("//bicep/private/quality:bicep.bzl", _BICEP_MEMBER = "MEMBER", _real_bicep_format_aspect = "real_bicep_format_aspect", _real_bicep_lint_aspect = "real_bicep_lint_aspect")
@@ -90,8 +89,6 @@ load("//zig/private/quality:zig.bzl", _ZIG_MEMBER = "MEMBER", _real_zig_format_a
 visibility(["//core/..."])
 
 # BEGIN GENERATED LANG ASPECT EXPORTS
-android_sdk_aspect = _android_sdk_aspect
-
 real_ansible_format_aspect = _real_ansible_format_aspect
 
 real_ansible_lint_aspect = _real_ansible_lint_aspect
@@ -425,7 +422,6 @@ real_zig_typecheck_aspect = _real_zig_typecheck_aspect
 
 # BEGIN GENERATED FAMILY TABLES
 FAMILY_MEMBERS = {
-    "@rules_dx//android/private/quality:android_sdk.bzl": _ANDROID_SDK_MEMBER,
     "@rules_dx//ansible/private/quality:ansible.bzl": _ANSIBLE_MEMBER,
     "@rules_dx//avro/private/quality:avro.bzl": _AVRO_MEMBER,
     "@rules_dx//bicep/private/quality:bicep.bzl": _BICEP_MEMBER,

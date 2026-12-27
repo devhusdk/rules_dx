@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
 load(":families/core.bzl", "real_typecheck_aspect")
 load(":source_libraries.bzl", "shell_name_error")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "single_target", "site_root_error", "sources_schema_error", "unregistered_kind", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "single_target", "site_root_error", "sources_schema_error", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -74,7 +74,7 @@ _INERT_KINDS = [
     _kind(Label("//platforms/tests:subject.bzl"), "platform_subject"),
 ]
 
-_UNREGISTERED_KINDS = [
+_UNKNOWN_KINDS = [
     _kind(Label("//newlang/private:rules.bzl"), "newlang_library"),
     _kind(Label("//core/quality:sources_tests.bzl"), "_subject"),
 ]
@@ -159,7 +159,7 @@ def sources_registry_tests(name):
             ),
             expect_equal(
                 "bundle aspects visit every rule kind that may carry sources",
-                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _SOURCE_FIXTURE_KINDS if not quality_admits(k)],
+                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _SOURCE_FIXTURE_KINDS + _UNKNOWN_KINDS if not quality_admits(k)],
                 [],
             ),
             expect_equal(
@@ -168,18 +168,8 @@ def sources_registry_tests(name):
                 [],
             ),
             expect_equal(
-                "bundle aspects skip rules_dx kinds that no registry lists, and the guard aspect visits them",
-                [k.rule.qualified_kind.rule_name for k in _UNREGISTERED_KINDS if quality_admits(k) or not unregistered_kind(k)],
-                [],
-            ),
-            expect_equal(
-                "the guard aspect leaves out registered, inert and other repositories' kinds",
-                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _INERT_KINDS + _SOURCE_FIXTURE_KINDS + _RUST_KINDS + _CC_INFO_KINDS + _NO_CC_INFO_KINDS if unregistered_kind(k)],
-                [],
-            ),
-            expect_equal(
-                "a language helper visits rules_dx kinds that no registry lists",
-                [k.rule.qualified_kind.rule_name for k in _UNREGISTERED_KINDS if not language_helper_admits("rust")(k)],
+                "a language helper visits rules_dx kinds that it does not know",
+                [k.rule.qualified_kind.rule_name for k in _UNKNOWN_KINDS if not language_helper_admits("rust")(k)],
                 [],
             ),
             expect_equal(

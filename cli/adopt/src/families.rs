@@ -1,9 +1,8 @@
 extern crate alloc;
 
 use crate::AdoptError;
-use crate::licenses;
 use crate::module_deps;
-use crate::module_pin::{listed_text, parse_error, read_error, read_listed};
+use crate::module_pin::read_listed;
 use crate::source_tree::SourceTree;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
@@ -11,7 +10,6 @@ use core::cell::RefCell;
 use dx_atomic_fs::path_io::PathIoError;
 use dx_generate::SyncError;
 use dx_module_bazel::{MODULE_BAZEL, ModuleFile, RULES_DX, read_module};
-use dx_settings::{FamilySelection, Settings};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
@@ -22,39 +20,7 @@ thread_local! {
 
 type IsTranslation = dyn Fn(&Path) -> io::Result<Option<bool>>;
 
-type ReadText = dyn Fn(&Path) -> io::Result<Option<String>>;
-
-type Unread = BTreeMap<String, String>;
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct QualityMarks {
-    pub found: BTreeSet<String>,
-    pub unread: Unread,
-}
-
-enum PackageScope<'src> {
-    Everything,
-    Package(&'src str),
-    Tree(&'src str),
-}
-
-impl<'src> PackageScope<'src> {
-    fn split(scopes: Vec<Self>) -> (bool, Vec<&'src str>, BTreeSet<&'src str>) {
-        let mut everything = false;
-        let mut trees = Vec::new();
-        let mut packages = BTreeSet::new();
-        for scope in scopes {
-            match scope {
-                Self::Everything => everything = true,
-                Self::Tree(dir) => trees.push(dir),
-                Self::Package(dir) => {
-                    let _new = packages.insert(dir);
-                }
-            }
-        }
-        (everything, trees, packages)
-    }
-}
+pub(crate) type Unread = BTreeMap<String, String>;
 
 #[derive(Debug)]
 pub(crate) struct Listed {
@@ -241,7 +207,7 @@ fn without_qt_translations<'path>(
     Ok((kept, unread))
 }
 
-fn untracked_unread<'path>(
+pub(crate) fn untracked_unread<'path>(
     tree: &SourceTree,
     denied: Vec<(&'path String, io::Error)>,
 ) -> Result<Unread, (&'path String, io::Error)> {
@@ -370,18 +336,13 @@ fn is_named_file(name: &str) -> bool {
         .any(|language| language.file_names.iter().any(|file| file == name))
 }
 
-#[inline]
-pub fn file_extensions(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoError> {
+pub(crate) fn file_extensions(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoError> {
     let listing = tree.listing()?;
-    without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)
-        .map(|(paths, _)| extensions_of(paths))
-}
-
-fn extensions_of<'path>(paths: impl IntoIterator<Item = &'path str>) -> BTreeSet<String> {
-    paths
-        .into_iter()
+    let (paths, _) =
+        without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)?;
+    Ok(paths
         .filter_map(|path| mark_of(path.rsplit('/').next()?))
-        .collect()
+        .collect())
 }
 
 fn mark_of(name: &str) -> Option<String> {
@@ -414,152 +375,6 @@ pub(crate) fn is_program_name(name: &str) -> bool {
     mark_of(name).is_some_and(|mark| marks.contains(mark.as_str()))
 }
 
-#[inline]
-pub fn quality_marks(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> {
-    let root = tree.root();
-    let mut marks = file_extensions(tree).map_err(|error| AdoptError::path_io(root, &error))?;
-    marks.extend(license_marks(
-        &module_deps::module_text(root)?,
-        &module_deps::rules_dx_repo(root)?,
-    )?);
-    Ok(marks)
-}
-
-fn license_marks(
-    module: &str,
-    repo: &str,
-) -> Result<impl Iterator<Item = String> + use<>, AdoptError> {
-    let file = ModuleFile::parse(module)
-        .map_err(|error| parse_error(MODULE_BAZEL, error.line())(error))?;
-    Ok(licenses::accepted_license_ids(&file, repo)
-        .into_iter()
-        .map(|id| dx_families::license_mark(&id)))
-}
-
-#[inline]
-pub fn consumer_quality_marks(
-    tree: &SourceTree,
-    targets: &[String],
-) -> Result<QualityMarks, AdoptError> {
-    let listing = tree
-        .listing()
-        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
-    let all = &listing.files;
-    let packages = package_dirs(all);
-    let (everything, trees, scoped) =
-        PackageScope::split(targets.iter().map(|target| package_scope(target)).collect());
-    let files: Vec<String> = all
-        .iter()
-        .filter(|path| {
-            everything
-                || trees.iter().any(|dir| under_tree(dir, path))
-                || (!scoped.is_empty() && scoped.contains(owning_package(path, &packages)))
-        })
-        .cloned()
-        .collect();
-    quality_marks_of(tree, &files)
-}
-
-#[inline]
-pub fn owned_quality_marks(
-    tree: &SourceTree,
-    owned: &[String],
-) -> Result<QualityMarks, AdoptError> {
-    let owned: BTreeSet<&str> = owned.iter().map(String::as_str).collect();
-    let files: Vec<String> = tree
-        .listing()
-        .map_err(|error| AdoptError::path_io(tree.root(), &error))?
-        .files
-        .iter()
-        .filter(|path| owned.contains(path.as_str()))
-        .cloned()
-        .collect();
-    quality_marks_of(tree, &files)
-}
-
-fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks, AdoptError> {
-    let root = tree.root();
-    let module = module_deps::module_text(root)?;
-    let repo = module_deps::rules_dx_repo(root)?;
-    let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
-    let mut marks = content_marks_of(tree, files, &listed_text)?;
-    let (paths, unread) =
-        without_qt_translations(tree, files, &dx_families::is_qt_translation_file)
-            .map_err(|error| AdoptError::path_io(root, &error))?;
-    marks.unread.extend(unread);
-    marks
-        .found
-        .extend(project_quality_marks(paths, &module, &repo, &settings)?);
-    Ok(marks)
-}
-
-fn content_marks_of(
-    tree: &SourceTree,
-    paths: &[String],
-    read: &ReadText,
-) -> Result<QualityMarks, AdoptError> {
-    let mut pending: Vec<&[String]> = dx_families::quality_languages()
-        .iter()
-        .map(|language| language.aspect_yaml_keys.as_slice())
-        .filter(|keys| !keys.is_empty())
-        .collect();
-    let mut marks = QualityMarks::default();
-    let mut denied: Vec<(&String, io::Error)> = Vec::new();
-    let yaml = paths.iter().filter(|path| {
-        let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext);
-        ext.eq_ignore_ascii_case("yaml") || ext.eq_ignore_ascii_case("yml")
-    });
-    for path in yaml {
-        if pending.is_empty() {
-            break;
-        }
-        let text = match read(&tree.root().join(path)) {
-            Ok(Some(text)) => text,
-            Ok(None) => continue,
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                denied.push((path, error));
-                continue;
-            }
-            Err(error) => return Err(read_error(tree.root(), path)(error)),
-        };
-        let (found, rest): (Vec<&[String]>, Vec<&[String]>) = pending
-            .into_iter()
-            .partition(|keys| has_top_level_keys(&text, keys));
-        marks
-            .found
-            .extend(found.into_iter().map(dx_families::yaml_keys_mark));
-        pending = rest;
-    }
-    marks.unread = untracked_unread(tree, denied)
-        .map_err(|(path, error)| read_error(tree.root(), path)(error))?;
-    Ok(marks)
-}
-
-fn has_top_level_keys(text: &str, keys: &[String]) -> bool {
-    text.split("\n---").any(|document| {
-        let top: BTreeSet<&str> = document
-            .lines()
-            .filter(|line| !line.starts_with([' ', '\t', '#', '-']))
-            .filter_map(|line| line.split_once(':'))
-            .map(|(key, _)| key.trim().trim_matches(['"', '\'']))
-            .collect();
-        keys.iter().all(|key| top.contains(key.as_str()))
-    })
-}
-
-fn package_scope(target: &str) -> PackageScope<'_> {
-    use dx_path::label::{Label, Repo};
-    match Label::parse(target) {
-        Some(label) if label.repo == Repo::Local && !label.relative => label
-            .package
-            .strip_suffix("...")
-            .map_or(PackageScope::Package(label.package), |dir| {
-                PackageScope::Tree(dir.trim_end_matches('/'))
-            }),
-        _ => PackageScope::Everything,
-    }
-}
-
 pub(crate) fn package_dirs(files: &[String]) -> BTreeSet<&str> {
     files
         .iter()
@@ -576,39 +391,6 @@ pub(crate) fn owning_package<'src>(path: &'src str, packages: &BTreeSet<&str>) -
         dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
     }
     dir
-}
-
-fn under_tree(dir: &str, path: &str) -> bool {
-    dir.is_empty()
-        || path
-            .strip_prefix(dir)
-            .is_some_and(|rest| rest.starts_with('/'))
-}
-
-#[inline]
-pub fn project_quality_marks<'path>(
-    paths: impl IntoIterator<Item = &'path str>,
-    module: &str,
-    repo: &str,
-    settings: &Settings,
-) -> Result<BTreeSet<String>, AdoptError> {
-    let mut marks = extensions_of(paths);
-    marks.extend(license_marks(module, repo)?);
-    marks.extend(
-        settings
-            .families
-            .values()
-            .flat_map(FamilySelection::tools)
-            .map(|id| dx_families::tool_mark(id)),
-    );
-    marks.extend(
-        settings
-            .families
-            .iter()
-            .filter(|(_, selection)| selection.tools().next().is_none())
-            .map(|(id, _)| dx_families::disabled_mark(id)),
-    );
-    Ok(marks)
 }
 
 pub(crate) fn has_deployment(tree: &SourceTree) -> Result<bool, AdoptError> {
@@ -660,50 +442,6 @@ mod tests {
 
     const MODULE: &str =
         "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
-    #[test]
-    fn a_family_without_tools_adds_its_mark() {
-        let settings = |tags: &str| {
-            dx_settings::parse(&format!(
-                "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tags}\n"
-            ))
-            .expect("settings")
-        };
-        let paths = ["a/main.go".to_owned(), "b/lib.rs".to_owned()];
-        let marks = project_quality_marks(
-            paths.iter().map(String::as_str),
-            "",
-            RULES_DX,
-            &settings("dx.tools(language = \"go\", lint = [], format = [], typecheck = [])"),
-        )
-        .expect("marks");
-        assert!(
-            marks.contains(&dx_families::disabled_mark("go")),
-            "{marks:?}"
-        );
-        assert!(
-            !marks.contains(&dx_families::disabled_mark("rust")),
-            "{marks:?}"
-        );
-        let plain_marks = project_quality_marks(
-            paths.iter().map(String::as_str),
-            "",
-            RULES_DX,
-            &settings(""),
-        )
-        .expect("marks");
-        assert!(
-            !plain_marks.contains(&dx_families::disabled_mark("go")),
-            "{plain_marks:?}"
-        );
-    }
-
-    fn content_marks(tree: &SourceTree) -> Result<QualityMarks, AdoptError> {
-        let listing = tree
-            .listing()
-            .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
-        content_marks_of(tree, &listing.files, &listed_text)
-    }
-
     fn walked(dir: &Path) -> Vec<String> {
         let mut rels = Vec::new();
         load_graph::walk_workspace(dir, &[".git"], |_name, rel, _dir| {
@@ -919,10 +657,8 @@ mod tests {
             let tree = SourceTree::changing(dir.path());
             let found = detected_families(&tree).unwrap();
             assert_eq!(found.contains("typescript"), typescript, "{files:?}");
-            let marks = consumer_quality_marks(&tree, &["//...".to_owned()]).unwrap();
-            for extensions in [file_extensions(&tree).unwrap(), marks.found] {
-                assert_eq!(extensions.contains(".ts"), typescript, "{files:?}");
-            }
+            let extensions = file_extensions(&tree).unwrap();
+            assert_eq!(extensions.contains(".ts"), typescript, "{files:?}");
         }
     }
 
@@ -973,6 +709,49 @@ mod tests {
             });
             assert_eq!(found.ok(), want, "{files:?} {kind:?}");
         }
+    }
+
+    #[test]
+    fn a_file_it_may_not_read_is_an_error_if_git_fails_in_a_repository() {
+        for (case, repository, linked) in [
+            ("a clone", "app/.git", false),
+            ("a linked worktree", "app/.git", true),
+            ("a folder below a clone", ".git", false),
+        ] {
+            let scratch = tempdir("families");
+            let root = scratch.path().join("app");
+            fs::create_dir_all(&root).unwrap();
+            let entry = scratch.path().join(repository);
+            if linked {
+                fs::write(&entry, "gitdir: elsewhere\n").unwrap();
+            } else {
+                fs::create_dir_all(&entry).unwrap();
+            }
+            let absent = scratch.path().join("absent-git");
+            let tree = SourceTree::with_git(
+                &root,
+                Box::new(move |command| *command = Command::new(&absent)),
+            );
+            let path = "left/run".to_owned();
+            let denied = vec![(&path, io::ErrorKind::PermissionDenied.into())];
+            let (failed, _) = untracked_unread(&tree, denied).expect_err(case);
+            assert_eq!(failed, &path, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_nested_workspace_knows_the_files_its_repository_tracks() {
+        let outer = tempdir("families");
+        let nested = outer.path().join("nested");
+        write(&nested, "kept/run", "").unwrap();
+        dx_test_git::init_main(outer.path(), outer.path());
+        dx_test_git::commit_all(outer.path(), outer.path(), "init");
+        let tree = SourceTree::changing(&nested);
+        let [kept, left] = ["kept/run", "left/run"].map(str::to_owned);
+        let denied = |path| vec![(path, io::ErrorKind::PermissionDenied.into())];
+        let _denied = untracked_unread(&tree, denied(&kept)).expect_err("tracked");
+        let unread = untracked_unread(&tree, denied(&left)).expect("untracked");
+        assert_eq!(Vec::from_iter(unread.into_keys()), [left]);
     }
 
     #[cfg(unix)]
@@ -1135,213 +914,6 @@ mod tests {
         assert_eq!(marks.get("css"), Some(&vec![".css", ".less", ".scss"]));
     }
 
-    #[test]
-    fn quality_marks_add_the_accepted_licenses_to_the_extensions() {
-        let dir = workspace(&["app/Main.java"], false);
-        assert!(
-            !quality_marks(&SourceTree::changing(dir.path()))
-                .expect("marks")
-                .contains("license:android-sdk-license")
-        );
-        write(
-            dir.path(),
-            MODULE_FILE,
-            "lic = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\nlic.accept(ids = [\"android-sdk-license\"])\n",
-        )
-        .unwrap();
-        let marks = quality_marks(&SourceTree::changing(dir.path())).expect("marks");
-        assert!(marks.contains(".java"), "{marks:?}");
-        assert!(marks.contains("license:android-sdk-license"), "{marks:?}");
-    }
-
-    #[test]
-    fn every_workspace_marks_only_the_files_in_scope_rules_dx_included() {
-        let dir = tempdir("families");
-        write(dir.path(), "src/a.py", "").unwrap();
-        write(dir.path(), "src/BUILD.bazel", "").unwrap();
-        write(dir.path(), "tools/b.rs", "").unwrap();
-        write(dir.path(), "tools/BUILD.bazel", "").unwrap();
-        for module in ["", "module(name = \"rules_dx\")\n"] {
-            write(dir.path(), MODULE_FILE, module).unwrap();
-            let marks =
-                consumer_quality_marks(&SourceTree::changing(dir.path()), &["//src:a".to_owned()])
-                    .expect("marks")
-                    .found;
-            assert!(marks.contains(".py"), "{module:?}: {marks:?}");
-            assert!(!marks.contains(".rs"), "{module:?}: {marks:?}");
-        }
-    }
-
-    #[test]
-    fn only_yaml_with_top_level_api_version_and_kind_marks_a_kubernetes_manifest() {
-        let manifest = dx_families::yaml_keys_mark(&["apiVersion".to_owned(), "kind".to_owned()]);
-        let whole = ["//...".to_owned()];
-        let dir = tempdir("dx-yaml-keys-");
-        write(dir.path(), MODULE_FILE, "").unwrap();
-        write(dir.path(), "ci.yml", "name: ci\non:\n  push: {}\n").unwrap();
-        write(
-            dir.path(),
-            "nested.yaml",
-            "spec:\n  apiVersion: v1\n  kind: Pod\n",
-        )
-        .unwrap();
-        write(
-            dir.path(),
-            "data.json",
-            "{\"apiVersion\": \"v1\", \"kind\": \"Pod\"}",
-        )
-        .unwrap();
-        let plain = consumer_quality_marks(&SourceTree::changing(dir.path()), &whole)
-            .expect("marks")
-            .found;
-        assert!(
-            plain.contains(".yml") && plain.contains(".json"),
-            "{plain:?}"
-        );
-        assert!(!plain.contains(&manifest), "{plain:?}");
-        write(
-            dir.path(),
-            "deploy/app.yaml",
-            "# app\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: app\n",
-        )
-        .unwrap();
-        let found = consumer_quality_marks(&SourceTree::changing(dir.path()), &whole)
-            .expect("marks")
-            .found;
-        assert!(found.contains(&manifest), "{found:?}");
-        assert!(
-            content_marks(&SourceTree::changing(dir.path()))
-                .expect("marks")
-                .found
-                .contains(&manifest)
-        );
-    }
-
-    #[test]
-    fn consumer_quality_marks_name_the_tools_a_tag_turns_on() {
-        let dir = workspace(&["README.md"], false);
-        let whole = ["//...".to_owned()];
-        let marks = || {
-            consumer_quality_marks(&SourceTree::changing(dir.path()), &whole)
-                .expect("marks")
-                .found
-        };
-        let defaults = marks();
-        assert!(defaults.contains(".md"), "{defaults:?}");
-        let settings = dx_settings::load(dir.path()).expect("default settings");
-        let default_tools: BTreeSet<String> = settings
-            .families
-            .values()
-            .flat_map(FamilySelection::tools)
-            .map(|id| dx_families::tool_mark(id))
-            .collect();
-        assert!(!default_tools.is_empty(), "no tool runs by default");
-        assert!(default_tools.is_subset(&defaults), "{defaults:?}");
-        let add_tag = |tag: &str| {
-            let module = format!(
-                "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tag}\n"
-            );
-            write(dir.path(), MODULE_FILE, &module).unwrap();
-        };
-        let taplo = dx_families::tool_mark("taplo");
-        add_tag("dx.tools(language = \"toml\", format = [], lint = [])");
-        let without = marks();
-        assert!(!without.contains(&taplo), "{without:?}");
-        add_tag("dx.tools(language = \"toml\", format = [], lint = [\"taplo\"])");
-        let opted = marks();
-        assert!(opted.contains(&taplo), "{opted:?}");
-        for rejected in [
-            "dx.tools(language = \"nope\")",
-            "dx.tools(language = \"rust\", lint = [\"yamllint\"])",
-        ] {
-            add_tag(rejected);
-            let failure =
-                consumer_quality_marks(&SourceTree::changing(dir.path()), &whole).unwrap_err();
-            assert!(
-                matches!(failure, AdoptError::Settings { .. }),
-                "{rejected}: {failure:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn consumer_quality_marks_hold_only_the_files_under_the_scoped_packages() {
-        let dir = workspace(
-            &[
-                "app/lib.rs",
-                "app/BUILD.bazel",
-                "app/sub/BUILD.bazel",
-                "app/sub/c.go",
-                "apple/x.json",
-                "web/a.ts",
-                "web/BUILD.bazel",
-                "README.md",
-            ],
-            false,
-        );
-        let marks = |scoped: &[&str]| {
-            let targets: Vec<String> = scoped.iter().map(|target| (*target).to_owned()).collect();
-            consumer_quality_marks(&SourceTree::changing(dir.path()), &targets)
-                .expect("marks")
-                .found
-        };
-        for (scope, subpackages) in [
-            (&["//app/..."][..], true),
-            (&["//app:app"], false),
-            (&["//app"], false),
-            (&["//app/...:all"], true),
-        ] {
-            let scoped = marks(scope);
-            assert_eq!(scoped.contains(".go"), subpackages, "{scope:?}: {scoped:?}");
-            assert!(
-                scoped.contains(".rs") && scoped.contains(".bazel"),
-                "{scope:?}: {scoped:?}"
-            );
-            assert!(
-                !scoped.contains(".json") && !scoped.contains(".ts"),
-                "{scope:?}: {scoped:?}"
-            );
-            assert!(!scoped.contains(".md"), "{scope:?}: {scoped:?}");
-        }
-        let both = marks(&["//app/...", "//web:a"]);
-        assert!(both.contains(".rs") && both.contains(".ts"), "{both:?}");
-        for (scope, subpackages) in [
-            (&["//..."][..], true),
-            (&["@other//x:y"], true),
-            (&["//:all"], false),
-            (&["//:readme"], false),
-        ] {
-            let scoped_marks = marks(scope);
-            assert!(
-                scoped_marks.contains(".md") && scoped_marks.contains(".json"),
-                "{scope:?}: {scoped_marks:?}"
-            );
-            assert_eq!(
-                scoped_marks.contains(".rs"),
-                subpackages,
-                "{scope:?}: {scoped_marks:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn owned_quality_marks_hold_only_the_owned_workspace_files() {
-        let dir = workspace(
-            &["app/lib.rs", "app/BUILD.bazel", "app/testdata/a.jl"],
-            false,
-        );
-        let owned = owned_quality_marks(
-            &SourceTree::changing(dir.path()),
-            &["app/lib.rs".to_owned(), "gone/b.go".to_owned()],
-        )
-        .expect("marks")
-        .found;
-        assert!(owned.contains(".rs"), "{owned:?}");
-        for mark in [".bazel", ".jl", ".go"] {
-            assert!(!owned.contains(mark), "{mark}: {owned:?}");
-        }
-    }
-
     fn workspace(files: &[&str], with_git: bool) -> dx_test_scratch::TempDir {
         let dir = tempdir("families");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
@@ -1355,19 +927,45 @@ mod tests {
     }
 
     #[test]
+    fn a_deployment_shows_despite_a_non_utf8_byte() {
+        let dir = workspace(&[], false);
+        fs::write(
+            dir.path().join("BUILD.bazel"),
+            b"# caf\xe9\nload(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"npm\")\n",
+        )
+        .unwrap();
+        assert!(has_deployment(&SourceTree::changing(dir.path())).expect("deployment"));
+    }
+
+    #[test]
+    fn a_program_is_known_by_its_whole_name_its_first_part_or_its_extension() {
+        for (name, known) in [
+            ("App.TS", true),
+            ("CMakeLists.txt", true),
+            ("Dockerfile.prod", true),
+            ("Makefile", true),
+            ("README", false),
+            ("app.Dockerfile", true),
+            ("app.prod", false),
+        ] {
+            assert_eq!(is_program_name(name), known, "{name}");
+        }
+    }
+
+    #[test]
     fn dx_directory_files_are_not_sources() {
-        let dir = workspace(&["A.java", ".dx/config/ruff/extra.toml"], true);
-        let extensions = file_extensions(&SourceTree::changing(dir.path())).unwrap();
-        assert!(extensions.contains(".java"));
-        assert!(!extensions.contains(".toml"));
+        let dir = workspace(&["A.java", ".dx/config/extra.go"], true);
+        let families = detected_families(&SourceTree::changing(dir.path())).unwrap();
+        assert!(families.contains("java"));
+        assert!(!families.contains("go"));
     }
 
     #[test]
     fn a_tree_without_git_is_walked() {
         let dir = workspace(&["src/A.java", ".git/x.go", "bazel-out/y.go"], false);
-        let extensions = file_extensions(&SourceTree::changing(dir.path())).unwrap();
-        assert!(extensions.contains(".java"));
-        assert!(!extensions.contains(".go"));
+        let families = detected_families(&SourceTree::changing(dir.path())).unwrap();
+        assert!(families.contains("java"));
+        assert!(!families.contains("go"));
     }
 
     #[test]
@@ -1379,35 +977,17 @@ mod tests {
         for file in ["src/A.java", ".git/x.go", "bazel-out/y.go"] {
             write(&root, file, "").unwrap();
         }
-        let extensions = file_extensions(&SourceTree::changing(&root)).unwrap();
-        assert!(extensions.contains(".java"));
-        assert!(!extensions.contains(".go"));
-    }
-
-    #[test]
-    fn lang_json_file_names_are_reported() {
-        let dir = workspace(&["CMakeLists.txt", "sub/Makefile", "README"], true);
-        let extensions = file_extensions(&SourceTree::changing(dir.path())).unwrap();
-        assert!(extensions.contains("CMakeLists.txt"));
-        assert!(extensions.contains("Makefile"));
-        assert!(!extensions.contains("README"));
-    }
-
-    #[test]
-    fn a_file_name_before_a_dot_is_reported() {
-        let dir = workspace(&["Dockerfile.prod", "web/app.Dockerfile"], true);
-        let extensions = file_extensions(&SourceTree::changing(dir.path())).unwrap();
-        assert!(extensions.contains("Dockerfile"));
-        assert!(extensions.contains(".dockerfile"));
-        assert!(!extensions.contains(".prod"));
+        let families = detected_families(&SourceTree::changing(&root)).unwrap();
+        assert!(families.contains("java"));
+        assert!(!families.contains("go"));
     }
 
     #[test]
     fn upper_case_extensions_and_nested_bazel_named_directories_count() {
         let dir = workspace(&["App.TS", "tools/bazel-lint/a.go"], true);
-        let extensions = file_extensions(&SourceTree::changing(dir.path())).unwrap();
-        assert!(extensions.contains(".ts"), "{extensions:?}");
-        assert!(extensions.contains(".go"), "{extensions:?}");
+        let families = detected_families(&SourceTree::changing(dir.path())).unwrap();
+        assert!(families.contains("typescript"), "{families:?}");
+        assert!(families.contains("go"), "{families:?}");
     }
 
     #[test]
@@ -1419,162 +999,9 @@ mod tests {
         )
         .unwrap();
         assert!(
-            !file_extensions(&SourceTree::changing(dir.path()))
+            !detected_families(&SourceTree::changing(dir.path()))
                 .unwrap()
-                .contains(".ts")
-        );
-    }
-
-    #[test]
-    fn a_non_utf8_byte_does_not_hide_what_a_file_declares() {
-        let dir = workspace(&[], false);
-        for (path, bytes) in [
-            (
-                MODULE_FILE,
-                &b"# caf\xe9\nlic = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\nlic.accept(ids = [\"android-sdk-license\"])\n"[..],
-            ),
-            ("app.yaml", b"# caf\xe9\napiVersion: v1\nkind: ConfigMap\n"),
-            (
-                "BUILD.bazel",
-                b"# caf\xe9\nload(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"npm\")\n",
-            ),
-        ] {
-            fs::write(dir.path().join(path), bytes).unwrap();
-        }
-        let tree = SourceTree::changing(dir.path());
-        let whole = ["//...".to_owned()];
-        for marks in [
-            quality_marks(&tree).expect("marks"),
-            consumer_quality_marks(&tree, &whole).expect("marks").found,
-        ] {
-            assert!(marks.contains("license:android-sdk-license"), "{marks:?}");
-        }
-        let manifest = dx_families::yaml_keys_mark(&["apiVersion".to_owned(), "kind".to_owned()]);
-        let found = content_marks(&tree).expect("marks").found;
-        assert!(found.contains(&manifest), "{found:?}");
-        assert!(has_deployment(&tree).expect("deployment"));
-    }
-
-    #[test]
-    fn an_unreadable_module_file_is_an_error_and_not_a_missing_license() {
-        let dir = tempdir("families");
-        fs::create_dir_all(dir.path().join(MODULE_FILE)).unwrap();
-        let whole = ["//...".to_owned()];
-        for result in [
-            quality_marks(&SourceTree::changing(dir.path())),
-            consumer_quality_marks(&SourceTree::changing(dir.path()), &whole)
-                .map(|marks| marks.found),
-        ] {
-            let error = result.expect_err("unreadable module file");
-            assert!(error.to_string().contains(MODULE_FILE), "{error}");
-        }
-        fs::remove_dir(dir.path().join(MODULE_FILE)).unwrap();
-        let broken = "module(name = \"m\")\nx = = 1\n";
-        let defaults = dx_settings::load(dir.path()).unwrap();
-        fs::write(dir.path().join(MODULE_FILE), broken).unwrap();
-        let tree = SourceTree::changing(dir.path());
-        for result in [
-            quality_marks(&tree),
-            consumer_quality_marks(&tree, &whole).map(|marks| marks.found),
-            project_quality_marks(core::iter::empty(), broken, RULES_DX, &defaults),
-        ] {
-            let error = result.expect_err("broken module file");
-            assert_eq!(
-                error.location(),
-                Some(dx_error::Location::new(MODULE_FILE).with_line(Some(2)))
-            );
-        }
-    }
-
-    #[test]
-    fn a_yaml_file_it_may_not_read_is_an_error_only_if_git_tracks_it() {
-        let outer = tempdir("families");
-        for root in [outer.path().to_path_buf(), outer.path().join("nested")] {
-            write(&root, "kept/app.yaml", "").unwrap();
-        }
-        dx_test_git::init_main(outer.path(), outer.path());
-        dx_test_git::commit_all(outer.path(), outer.path(), "init");
-        let bare = tempdir("families");
-        for (root, tracks) in [
-            (outer.path().to_path_buf(), true),
-            (outer.path().join("nested"), true),
-            (bare.path().to_path_buf(), false),
-        ] {
-            let tree = SourceTree::changing(&root);
-            let marks = |rel: &str, kind: io::ErrorKind| {
-                content_marks_of(&tree, &[rel.to_owned()], &move |_| Err(kind.into()))
-            };
-            let denied = io::ErrorKind::PermissionDenied;
-            assert_eq!(
-                marks("left/app.yaml", denied).expect("untracked"),
-                QualityMarks {
-                    unread: BTreeMap::from([(
-                        "left/app.yaml".to_owned(),
-                        io::Error::from(denied).to_string()
-                    )]),
-                    ..QualityMarks::default()
-                },
-                "{root:?}"
-            );
-            assert_eq!(marks("kept/app.yaml", denied).is_err(), tracks, "{root:?}");
-            let error = marks("left/app.yaml", io::ErrorKind::Other).expect_err("not a denial");
-            assert!(
-                matches!(error, AdoptError::ReadFile { ref path, .. } if path == "left/app.yaml"),
-                "{error}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_yaml_file_it_may_not_read_is_an_error_if_git_fails_in_a_repository() {
-        for (case, repository, linked) in [
-            ("a clone", "app/.git", false),
-            ("a linked worktree", "app/.git", true),
-            ("a folder below a clone", ".git", false),
-        ] {
-            let scratch = tempdir("families");
-            let root = scratch.path().join("app");
-            fs::create_dir_all(&root).unwrap();
-            let entry = scratch.path().join(repository);
-            if linked {
-                fs::write(&entry, "gitdir: elsewhere\n").unwrap();
-            } else {
-                fs::create_dir_all(&entry).unwrap();
-            }
-            let absent = scratch.path().join("absent-git");
-            let tree = SourceTree::with_git(
-                &root,
-                Box::new(move |command| *command = Command::new(&absent)),
-            );
-            let error = content_marks_of(&tree, &["left/app.yaml".to_owned()], &|_| {
-                Err(io::ErrorKind::PermissionDenied.into())
-            })
-            .expect_err(case);
-            assert!(
-                matches!(error, AdoptError::ReadFile { ref path, .. } if path == "left/app.yaml"),
-                "{case}: {error}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_yaml_file_it_may_not_read_hides_no_other_file() {
-        let dir = tempdir("families");
-        let paths = ["denied.yaml".to_owned(), "pod.yaml".to_owned()];
-        let marks = content_marks_of(&SourceTree::changing(dir.path()), &paths, &|path| {
-            if path.ends_with("denied.yaml") {
-                return Err(io::ErrorKind::PermissionDenied.into());
-            }
-            Ok(Some("apiVersion: v1\nkind: Pod\n".to_owned()))
-        })
-        .expect("marks");
-        assert!(marks.unread.keys().eq(["denied.yaml"]), "{marks:?}");
-        assert!(
-            marks.found.contains(&dx_families::yaml_keys_mark(&[
-                "apiVersion".to_owned(),
-                "kind".to_owned()
-            ])),
-            "{marks:?}"
+                .contains("typescript")
         );
     }
 
@@ -1588,9 +1015,9 @@ mod tests {
         )
         .unwrap();
         assert!(
-            !file_extensions(&SourceTree::changing(dir.path()))
+            !detected_families(&SourceTree::changing(dir.path()))
                 .unwrap()
-                .contains(".java")
+                .contains("java")
         );
     }
 }

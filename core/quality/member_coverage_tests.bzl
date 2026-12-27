@@ -1,6 +1,6 @@
 """Tests that the members of a language run every tool a policy can select for its sources."""
 
-load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
 load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools")
@@ -15,9 +15,15 @@ load(":sources.bzl", "CAPABILITIES")
 
 visibility(["//core/quality/tests/all_languages"])
 
+_FAMILY_FILES = {
+    row["quality"].get("family", lang): row["quality"]["bzl"]
+    for lang, row in LANGS.items()
+    if "quality" in row
+} | {family: row["bzl"] for family, row in CORE_FAMILIES.items()}
+
 def _own(family):
     """Returns the member that the family's manifest row names."""
-    return FAMILY_MEMBERS[QUALITY_MEMBERS[family]["bzl"]]
+    return FAMILY_MEMBERS["@rules_dx//" + _FAMILY_FILES[family]]
 
 _SHARED = [BIOME_MEMBER, _own("core"), _own("text")]
 

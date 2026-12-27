@@ -1,11 +1,10 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//quality_tools_jvm:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library", "toml_library")
-load("@rules_java//java:defs.bzl", "java_binary")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "SHORT_RUN_JVM_FLAGS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
-load("//java:defs.bzl", "java_library", "java_test")
+load("//java:defs.bzl", "java_binary", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
 load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
@@ -197,7 +196,7 @@ java_binary(
 hosted_jars(
     name = "host_fixture_tool_jar",
     testonly = True,
-    tool = ":host_fixture_tool",
+    tool = ":host_fixture_tool_upstream",
 )
 
 java_test(

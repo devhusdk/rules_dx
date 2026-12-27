@@ -1,3 +1,4 @@
+load("//zig:defs.bzl", "zig_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_zig//zig:toolchain.bzl", "zig_toolchain")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
@@ -327,6 +328,11 @@ typecheck_outputs(
     group = "dx_results",
     targets = ["//zig/tests/fixtures/hello:greet_test"],
     visibility = ["//cli/exec_quality:__pkg__"],
+)
+
+zig_binary(
+    name = "test_runner",
+    main = "//zig/private:test_runner.zig",
 )
 
 starlark_library(

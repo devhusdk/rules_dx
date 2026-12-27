@@ -1,6 +1,5 @@
-load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//csharp:defs.bzl", "csharp_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//dotnet/private/deps:framework.bzl", "framework_pinned")

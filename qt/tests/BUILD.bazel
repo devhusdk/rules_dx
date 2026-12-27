@@ -1,3 +1,4 @@
+load("//cc:defs.bzl", "cc_library")
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_transition_filegroup")
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@dx_crates//qt_tests:data.bzl", "all_crate_deps")
@@ -699,6 +700,13 @@ dx_wrapper_contract_tests(
         ),
     ],
     file_classes = [file_class for file_class, _ in QT_SOURCE_SPECS],
+)
+
+cc_library(
+    name = "windows_test_console_check",
+    srcs = ["//qt/private:windows_test_console.cc"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 module_srcs(name = "module_srcs")

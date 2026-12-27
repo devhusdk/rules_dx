@@ -1,6 +1,7 @@
 extern crate alloc;
 
 mod modules;
+mod requirements;
 
 use alloc::collections::BTreeMap;
 use core::fmt;
@@ -14,6 +15,8 @@ use std::io;
 use std::path::Path;
 
 const HEX_REPO: &str = "https://repo.hex.pm/tarballs/";
+
+const HEX_REPOSITORY: &str = "hexpm";
 
 const COMPLETE: usize = 8;
 
@@ -65,6 +68,18 @@ where
             mix: first(&spec.state),
         }
     }
+
+    fn unmet(&self, scratch: &Scratch, mix_lock: &str) -> Result<Option<String>, Error> {
+        let Ok(entries) = mix_entries(mix_lock) else {
+            return Ok(None);
+        };
+        if mix_packages(&entries).is_err() {
+            return Ok(None);
+        }
+        let manifest = fs::read_to_string(scratch.set().join(&self.manifest))
+            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
+        Ok(requirements::unmet(&manifest, &entries))
+    }
 }
 
 #[inline]
@@ -85,8 +100,18 @@ where
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let read = |name: &str| fs::read_to_string(scratch.set().join(name)).ok();
         let mix = &self.mix;
-        if read(mix).is_none_or(|text| is_incomplete(&text, old)) {
-            (self.get)(scratch)?;
+        match read(mix).filter(|text| !is_incomplete(text, old)) {
+            None => (self.get)(scratch)?,
+            Some(kept) => {
+                if let Some(problem) = self.unmet(scratch, &kept)? {
+                    (self.get)(scratch).map_err(|error| {
+                        Error::new(format!(
+                            "{mix} is not known to meet {}: {problem}. Run `dx update --apply hex`. Mix could not lock it: {error}",
+                            self.manifest
+                        ))
+                    })?;
+                }
+            }
         }
         let text = read(mix).ok_or_else(|| {
             Error::new(format!(
@@ -171,7 +196,7 @@ fn is_short(entry: &Term) -> bool {
     let field = |index: usize| items.get(index).and_then(Term::text);
     items.len() < COMPLETE
         && field(0) == Some("hex")
-        && field(6).is_none_or(|repository| repository == "hexpm")
+        && field(6).is_none_or(|repository| repository == HEX_REPOSITORY)
 }
 
 fn mix_dependency(dep: &Term) -> Option<String> {
@@ -212,7 +237,7 @@ fn mix_packages(entries: &[(Term, Term)]) -> Result<Vec<Package>, Error> {
             )));
         }
         let field = |index: usize| items.get(index).and_then(Term::text);
-        if items.len() < COMPLETE || field(6) != Some("hexpm") {
+        if items.len() < COMPLETE || field(6) != Some(HEX_REPOSITORY) {
             return Err(Error::new(format!(
                 "entry {name} is not from the hexpm repository"
             )));

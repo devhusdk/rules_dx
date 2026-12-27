@@ -91,6 +91,124 @@ scala_test(
     srcs = ["IgnoredSpec.scala"],
 )
 
+scala_test(
+    name = "munit_suite_test",
+    srcs = ["MunitSuite.scala"],
+    runner = "sbt",
+    deps = [
+        ":conformance",
+        "@maven//:org_scalameta_munit_2_13",
+    ],
+)
+
+scala_test(
+    name = "utest_tests_test",
+    srcs = ["UtestTests.scala"],
+    runner = "sbt",
+    deps = [
+        ":conformance",
+        "@maven//:com_lihaoyi_utest_2_13",
+    ],
+)
+
+scala_test(
+    name = "jupiter_test",
+    srcs = ["JupiterTest.scala"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":conformance",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+scala_test(
+    name = "filtered_munit_test",
+    srcs = [
+        "FailMunitSuite.scala",
+        "MunitSuite.scala",
+    ],
+    env = {"TESTBRIDGE_TEST_ONLY": "conformance.MunitSuite"},
+    runner = "sbt",
+    deps = [
+        ":conformance",
+        "@maven//:org_scalameta_munit_2_13",
+    ],
+)
+
+scala_test(
+    name = "fail_munit_subject_test",
+    srcs = ["FailMunitSuite.scala"],
+    runner = "sbt",
+    tags = ["manual"],
+    deps = [
+        ":conformance",
+        "@maven//:org_scalameta_munit_2_13",
+    ],
+)
+
+scala_test(
+    name = "fail_utest_subject_test",
+    srcs = ["FailUtestTests.scala"],
+    runner = "sbt",
+    tags = ["manual"],
+    deps = [
+        ":conformance",
+        "@maven//:com_lihaoyi_utest_2_13",
+    ],
+)
+
+scala_test(
+    name = "fail_jupiter_subject_test",
+    srcs = ["FailJupiterTest.scala"],
+    runner = "junit_platform",
+    tags = ["manual"],
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":conformance",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+scala_test(
+    name = "empty_sbt_subject_test",
+    srcs = ["EmptyConsoleTest.scala"],
+    runner = "sbt",
+    tags = ["manual"],
+)
+
+scala_test(
+    name = "empty_jupiter_subject_test",
+    srcs = ["EmptyConsoleTest.scala"],
+    runner = "junit_platform",
+    tags = ["manual"],
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+)
+
+[
+    dx_conformance_fail_test(
+        name = name + "_test",
+        subject = ":%s_subject_test" % name,
+        text = text,
+    )
+    for name, text in {
+        "empty_jupiter": EMPTY_TEXT,
+        "empty_sbt": EMPTY_TEXT,
+        "fail_jupiter": "failingCase",
+        "fail_munit": "failingCase",
+        "fail_utest": "failingCase",
+    }.items()
+]
+
 scala_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.scala"],

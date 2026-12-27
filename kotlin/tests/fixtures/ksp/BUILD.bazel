@@ -1,0 +1,39 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+load("@rules_kotlin//kotlin:core.bzl", "kt_ksp_plugin")
+
+package(default_testonly = True)
+
+kotlin_library(
+    name = "processor_lib",
+    srcs = ["GreetingProcessorProvider.kt"],
+    resource_strip_prefix = package_name(),
+    resources = [":services"],
+    deps = ["@rules_kotlin//kotlin/compiler:symbol-processing-api"],
+)
+
+genrule(
+    name = "services",
+    srcs = ["com.google.devtools.ksp.processing.SymbolProcessorProvider"],
+    outs = ["META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider"],
+    cmd = "cp $< $@",
+)
+
+kt_ksp_plugin(
+    name = "greeting_plugin",
+    processor_class = "ksp.GreetingProcessorProvider",
+    deps = [":processor_lib"],
+)
+
+kotlin_test(
+    name = "greeting_test",
+    srcs = ["GreetingTest.kt"],
+    plugins = [":greeting_plugin"],
+    test_class = "ksp.GreetingTest",
+    deps = ["@maven//:junit_junit"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

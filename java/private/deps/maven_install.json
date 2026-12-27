@@ -16,6 +16,7 @@
     "com.google.re2j:re2j": 1525409503,
     "com.google.s2a.proto.v2:s2a-proto": 898932763,
     "com.google.truth:truth": 1696781452,
+    "com.lihaoyi:utest_2.13": 814956249,
     "com.squareup.okhttp:okhttp": -1467174407,
     "com.squareup.okio:okio": -729141035,
     "dev.cel:common": -1788353211,
@@ -53,6 +54,7 @@
     "org.openjdk.jmh:jmh-core": 983716932,
     "org.openjdk.jmh:jmh-generator-annprocess": -1162360421,
     "org.scalactic:scalactic_2.13": 2098629600,
+    "org.scalameta:munit_2.13": -1162222964,
     "org.scalatest:scalatest-compatible": 1338267964,
     "org.scalatest:scalatest-core_2.13": -1134327214,
     "org.scalatest:scalatest-diagrams_2.13": -326680909,
@@ -91,6 +93,7 @@
     "com.google.re2j:re2j": -1688126233,
     "com.google.s2a.proto.v2:s2a-proto": 1357372104,
     "com.google.truth:truth": -1891362111,
+    "com.lihaoyi:utest_2.13": 1203874922,
     "com.squareup.okhttp:okhttp": 1034478382,
     "com.squareup.okio:okio": -1644009784,
     "commons-codec:commons-codec": -1543128303,
@@ -157,25 +160,30 @@
     "org.opentest4j.reporting:open-test-reporting-tooling-spi": -1725000643,
     "org.opentest4j:opentest4j": -1711174392,
     "org.ow2.asm:asm": 611381606,
-    "org.scala-lang.modules:scala-xml_2.13": 1165836426,
-    "org.scala-lang:scala-library": -48171973,
-    "org.scala-lang:scala-reflect": 10941165,
-    "org.scalactic:scalactic_2.13": 1326315825,
+    "org.portable-scala:portable-scala-reflect_2.13": 415715027,
+    "org.scala-lang.modules:scala-xml_2.13": 499741643,
+    "org.scala-lang:scala-library": -1379085745,
+    "org.scala-lang:scala-reflect": 399695659,
+    "org.scala-sbt:test-interface": -896079610,
+    "org.scalactic:scalactic_2.13": 569698786,
+    "org.scalameta:junit-interface": -461979474,
+    "org.scalameta:munit-diff_2.13": 623790176,
+    "org.scalameta:munit_2.13": -1223136356,
     "org.scalatest:scalatest-compatible": 861355270,
-    "org.scalatest:scalatest-core_2.13": 2105970795,
-    "org.scalatest:scalatest-diagrams_2.13": -461844068,
-    "org.scalatest:scalatest-featurespec_2.13": -430806824,
-    "org.scalatest:scalatest-flatspec_2.13": -493019388,
-    "org.scalatest:scalatest-freespec_2.13": -1117813494,
-    "org.scalatest:scalatest-funspec_2.13": -1137403284,
-    "org.scalatest:scalatest-funsuite_2.13": 1656186101,
-    "org.scalatest:scalatest-matchers-core_2.13": 1970646071,
-    "org.scalatest:scalatest-mustmatchers_2.13": -1020653003,
-    "org.scalatest:scalatest-propspec_2.13": 736040714,
-    "org.scalatest:scalatest-refspec_2.13": 1228476170,
-    "org.scalatest:scalatest-shouldmatchers_2.13": 872525628,
-    "org.scalatest:scalatest-wordspec_2.13": 1970620516,
-    "org.scalatest:scalatest_2.13": 1653561738,
+    "org.scalatest:scalatest-core_2.13": 2108144671,
+    "org.scalatest:scalatest-diagrams_2.13": 102999886,
+    "org.scalatest:scalatest-featurespec_2.13": 1315567250,
+    "org.scalatest:scalatest-flatspec_2.13": -928022298,
+    "org.scalatest:scalatest-freespec_2.13": 219026720,
+    "org.scalatest:scalatest-funspec_2.13": 735145086,
+    "org.scalatest:scalatest-funsuite_2.13": 975219029,
+    "org.scalatest:scalatest-matchers-core_2.13": 1728512723,
+    "org.scalatest:scalatest-mustmatchers_2.13": -686455667,
+    "org.scalatest:scalatest-propspec_2.13": -594722016,
+    "org.scalatest:scalatest-refspec_2.13": -2058335456,
+    "org.scalatest:scalatest-shouldmatchers_2.13": 1782576678,
+    "org.scalatest:scalatest-wordspec_2.13": 967203718,
+    "org.scalatest:scalatest_2.13": -1721585732,
     "org.threeten:threeten-extra": 322422590
   },
   "conflict_resolution": {
@@ -314,6 +322,12 @@
         "jar": "a6409e90fdd6b31f239b0c02065c43b53e1b09c72f2e08c3a86d04fe5910cf4b"
       },
       "version": "1.4.5"
+    },
+    "com.lihaoyi:utest_2.13": {
+      "shasums": {
+        "jar": "0bb698c7fbe11f0cd21706e0ec639d396e5ce389ca947b1bbcdc25a8b5989ad2"
+      },
+      "version": "0.8.5"
     },
     "com.squareup.okhttp:okhttp": {
       "shasums": {
@@ -681,6 +695,12 @@
       },
       "version": "9.8"
     },
+    "org.portable-scala:portable-scala-reflect_2.13": {
+      "shasums": {
+        "jar": "920f62979293069cf721865f931e42f9f7b0b2720ee9f6a9ddff76a19ecf8d4e"
+      },
+      "version": "1.1.3"
+    },
     "org.scala-lang.modules:scala-xml_2.13": {
       "shasums": {
         "jar": "d122cbf93115ee714570de6a9c18e53001fedb474911d4cb5091758ee51f053a"
@@ -689,21 +709,45 @@
     },
     "org.scala-lang:scala-library": {
       "shasums": {
-        "jar": "e6ca607c3fce03e8fa38af3374ce1f8bb098e316e8bf6f6d27331360feddb1c1"
+        "jar": "8e4dbc3becf70d59c787118f6ad06fab6790136a0699cd6412bc9da3d336944e"
       },
-      "version": "2.13.10"
+      "version": "2.13.15"
     },
     "org.scala-lang:scala-reflect": {
       "shasums": {
-        "jar": "62bd7a7198193c5373a992c122990279e413af3307162472a5d3cbb8ecadb35e"
+        "jar": "8846baaa8cf43b1b19725ab737abff145ca58d14a4d02e75d71ca8f7ca5f2926"
       },
-      "version": "2.13.10"
+      "version": "2.13.14"
+    },
+    "org.scala-sbt:test-interface": {
+      "shasums": {
+        "jar": "15f70b38bb95f3002fec9aea54030f19bb4ecfbad64c67424b5e5fea09cd749e"
+      },
+      "version": "1.0"
     },
     "org.scalactic:scalactic_2.13": {
       "shasums": {
         "jar": "b564916c28af4e104c0e5614a3d1b2304e12563ef19c802c25975ee1ce03baba"
       },
       "version": "3.2.20"
+    },
+    "org.scalameta:junit-interface": {
+      "shasums": {
+        "jar": "a0e11c03139329213842449664e1ff8d3a9aeb6a23402e2d0d923e5e9caf7d6e"
+      },
+      "version": "1.0.4"
+    },
+    "org.scalameta:munit-diff_2.13": {
+      "shasums": {
+        "jar": "0382cc4f4297d6d091f9508bf4ed608e8ddbd56f199cc8d7f88b656b979f9ead"
+      },
+      "version": "1.0.4"
+    },
+    "org.scalameta:munit_2.13": {
+      "shasums": {
+        "jar": "574209ab1f63b378b4ce6d2d304336e1b6fbb39d96a35bf7f482db46be525b07"
+      },
+      "version": "1.0.4"
     },
     "org.scalatest:scalatest-compatible": {
       "shasums": {
@@ -860,6 +904,12 @@
       "junit:junit",
       "org.jspecify:jspecify",
       "org.ow2.asm:asm"
+    ],
+    "com.lihaoyi:utest_2.13": [
+      "org.portable-scala:portable-scala-reflect_2.13",
+      "org.scala-lang:scala-library",
+      "org.scala-lang:scala-reflect",
+      "org.scala-sbt:test-interface"
     ],
     "com.squareup.okhttp:okhttp": [
       "com.squareup.okio:okio"
@@ -1125,6 +1175,9 @@
     "org.opentest4j.reporting:open-test-reporting-tooling-spi": [
       "org.apiguardian:apiguardian-api"
     ],
+    "org.portable-scala:portable-scala-reflect_2.13": [
+      "org.scala-lang:scala-library"
+    ],
     "org.scala-lang.modules:scala-xml_2.13": [
       "org.scala-lang:scala-library"
     ],
@@ -1134,6 +1187,19 @@
     "org.scalactic:scalactic_2.13": [
       "org.scala-lang:scala-library",
       "org.scala-lang:scala-reflect"
+    ],
+    "org.scalameta:junit-interface": [
+      "junit:junit",
+      "org.scala-sbt:test-interface"
+    ],
+    "org.scalameta:munit-diff_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scalameta:munit_2.13": [
+      "junit:junit",
+      "org.scala-lang:scala-library",
+      "org.scalameta:junit-interface",
+      "org.scalameta:munit-diff_2.13"
     ],
     "org.scalatest:scalatest-core_2.13": [
       "org.scala-lang.modules:scala-xml_2.13",
@@ -1366,6 +1432,13 @@
     ],
     "com.google.truth:truth": [
       "com.google.common.truth"
+    ],
+    "com.lihaoyi:utest_2.13": [
+      "utest",
+      "utest.asserts",
+      "utest.framework",
+      "utest.runner",
+      "utest.ufansi"
     ],
     "com.squareup.okhttp:okhttp": [
       "com.squareup.okhttp",
@@ -1998,6 +2071,11 @@
       "org.objectweb.asm",
       "org.objectweb.asm.signature"
     ],
+    "org.portable-scala:portable-scala-reflect_2.13": [
+      "org.portablescala.reflect",
+      "org.portablescala.reflect.annotation",
+      "org.portablescala.reflect.internal"
+    ],
     "org.scala-lang.modules:scala-xml_2.13": [
       "scala.xml",
       "scala.xml.dtd",
@@ -2055,11 +2133,28 @@
       "scala.reflect.macros.whitebox",
       "scala.reflect.runtime"
     ],
+    "org.scala-sbt:test-interface": [
+      "org.scalatools.testing",
+      "sbt.testing"
+    ],
     "org.scalactic:scalactic_2.13": [
       "org.scalactic",
       "org.scalactic.anyvals",
       "org.scalactic.exceptions",
       "org.scalactic.source"
+    ],
+    "org.scalameta:junit-interface": [
+      "munit.internal.junitinterface"
+    ],
+    "org.scalameta:munit-diff_2.13": [
+      "munit.diff",
+      "munit.diff.console"
+    ],
+    "org.scalameta:munit_2.13": [
+      "munit",
+      "munit.internal",
+      "munit.internal.console",
+      "munit.internal.io"
     ],
     "org.scalatest:scalatest-compatible": [
       "org.scalatest.compatible"
@@ -2143,6 +2238,7 @@
       "com.google.re2j:re2j",
       "com.google.s2a.proto.v2:s2a-proto",
       "com.google.truth:truth",
+      "com.lihaoyi:utest_2.13",
       "com.squareup.okhttp:okhttp",
       "com.squareup.okio:okio",
       "commons-codec:commons-codec",
@@ -2209,10 +2305,15 @@
       "org.opentest4j.reporting:open-test-reporting-tooling-spi",
       "org.opentest4j:opentest4j",
       "org.ow2.asm:asm",
+      "org.portable-scala:portable-scala-reflect_2.13",
       "org.scala-lang.modules:scala-xml_2.13",
       "org.scala-lang:scala-library",
       "org.scala-lang:scala-reflect",
+      "org.scala-sbt:test-interface",
       "org.scalactic:scalactic_2.13",
+      "org.scalameta:junit-interface",
+      "org.scalameta:munit-diff_2.13",
+      "org.scalameta:munit_2.13",
       "org.scalatest:scalatest-compatible",
       "org.scalatest:scalatest-core_2.13",
       "org.scalatest:scalatest-diagrams_2.13",
@@ -2251,6 +2352,7 @@
       "com.google.re2j:re2j",
       "com.google.s2a.proto.v2:s2a-proto",
       "com.google.truth:truth",
+      "com.lihaoyi:utest_2.13",
       "com.squareup.okhttp:okhttp",
       "com.squareup.okio:okio",
       "commons-codec:commons-codec",
@@ -2317,10 +2419,15 @@
       "org.opentest4j.reporting:open-test-reporting-tooling-spi",
       "org.opentest4j:opentest4j",
       "org.ow2.asm:asm",
+      "org.portable-scala:portable-scala-reflect_2.13",
       "org.scala-lang.modules:scala-xml_2.13",
       "org.scala-lang:scala-library",
       "org.scala-lang:scala-reflect",
+      "org.scala-sbt:test-interface",
       "org.scalactic:scalactic_2.13",
+      "org.scalameta:junit-interface",
+      "org.scalameta:munit-diff_2.13",
+      "org.scalameta:munit_2.13",
       "org.scalatest:scalatest-compatible",
       "org.scalatest:scalatest-core_2.13",
       "org.scalatest:scalatest-diagrams_2.13",

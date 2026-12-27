@@ -24,7 +24,7 @@ ocaml_dune_library(
     name = "bisect_ppx_rewriter",
     srcs = ["@dx_ocaml_tools_duniverse//:srcs"],
     dune = "//ocaml/private/toolchain:dune",
-    library = "bisect_ppx",
+    libraries = ["bisect_ppx"],
     package = "bisect_ppx",
     visibility = VIS_PUBLIC,
     workspace = "@dx_ocaml_tools_duniverse//:dune-project",

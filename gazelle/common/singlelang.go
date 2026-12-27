@@ -301,7 +301,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			}
 		}
 	}
-	return l.Indexed(r, f, specs)
+	return l.Indexed(r, f, append(specs, webFiles(r, f)...))
 }
 
 func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }

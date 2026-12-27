@@ -713,6 +713,8 @@ single_version_override(
         "//patches/rules_kotlin:binary_coverage_runfiles.patch",
         "//patches/rules_kotlin:options_base.patch",
         "//patches/rules_kotlin:jvm_target_of_java_toolchain.patch",
+        "//patches/rules_kotlin:ksp_jars_of_plugin.patch",
+        "//patches/rules_kotlin:ksp_output_path_mapping.patch",
     ],
     version = "2.5.0",
 )
@@ -784,7 +786,7 @@ single_version_override(
 
 dotnet = use_extension("//dotnet:extensions.bzl", "dotnet")
 dotnet.toolchain(dotnet_version = "10.0.403")
-dotnet.bootstrap_toolchain(dotnet_version = "11.0.100")
+dotnet.bootstrap_toolchain(dotnet_version = "10.0.403")
 use_repo(
     dotnet,
     "dotnet.apphost_packs",
@@ -1527,6 +1529,10 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_sbt_test_interface",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_thrift_commons_lang3",
     pins = "//java:pins.json",
 )
@@ -1580,6 +1586,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:nuget_transitive_refs.patch",
         "//patches/rules_dotnet:nuget_references.patch",
         "//patches/rules_dotnet:startup_hook.patch",
+        "//patches/rules_dotnet:tools_registered_sdk.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -2172,6 +2179,7 @@ dx_pins.archive(
         "//patches/rules_ruby:install_without_coverage.patch",
         "//patches/rules_ruby:cc_toolchain_when_needed.patch",
         "//patches/rules_ruby:preload.patch",
+        "//patches/rules_ruby:java_runtime_of_jruby.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -2576,6 +2584,7 @@ use_repo(
     "dx_powershell_toolchains__windows_x86_64",
     "dx_psscriptanalyzer",
     "dx_sbt_launch",
+    "dx_sbt_test_interface",
     "dx_selene_src",
     "dx_sorbet",
     "dx_swift_format__macos_arm64",
@@ -3209,6 +3218,9 @@ register_toolchains("//toolchains/ocaml:all")
 
 fortran = use_extension("//fortran/private/toolchain:extensions.bzl", "fortran")
 use_repo(fortran, "dx_fortran_flang_rt")
+
+fortran_dev = use_extension("//fortran/private/toolchain:extensions.bzl", "fortran", dev_dependency = True)
+use_repo(fortran_dev, "dx_fortran_flang_rt_source")
 
 fpm = use_extension("//fortran:extensions.bzl", "fpm", dev_dependency = True)
 fpm.lock(

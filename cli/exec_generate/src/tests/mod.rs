@@ -11,7 +11,7 @@ use dx_cli_testing::{
     FakeRunner, bazel_argv, change_effects, dx_notes, event, event_codes, events_of_kind,
     finished_event, generated_files, intended_create, intended_ignored, intended_modify,
     intended_witness, intended_witness_failed, intended_witness_with_result, invocation,
-    json_events, plan_summaries, refused_change, stderr_diagnostics,
+    json_events, plan_summaries, refused_change, settled_witness, stderr_diagnostics,
 };
 use dx_plan::resolve::QueryResult;
 use dx_testing::cli;
@@ -109,5 +109,6 @@ mod exit_and_witness;
 mod host_inputs;
 mod lock_resolvers;
 mod lock_wiring;
+mod settles;
 mod targets;
 mod wheel_imports;

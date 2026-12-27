@@ -22,6 +22,19 @@ func TestTargetName(src string) (string, error) {
 	return common.SnakeName(strings.ReplaceAll(src, "/", "_"), SupportedExts)
 }
 
+var sbtFrameworks = []common.SbtFramework{
+	{Import: "munit", Package: "munit"},
+	{Import: "utest", Package: "utest.runner"},
+	{Import: "org.specs2", Package: "org.specs2.runner"},
+	{Import: "zio.test", Package: "zio.test.sbt"},
+	{Import: "weaver", Package: "weaver.framework"},
+	{Import: "hedgehog", Package: "hedgehog.sbt"},
+	{Import: "minitest", Package: "minitest.runner"},
+	{Import: "org.junit", Package: "com.novocode.junit"},
+	{Import: "org.junit.jupiter", Package: "com.github.sbt.junit.jupiter.api"},
+	{Import: "org.scalacheck", Package: "org.scalacheck"},
+}
+
 var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Spec", "Suite"}}
 
 var sourceRoots = common.NewJVMSourceRoots(SupportedExts, testNames, Parse)
@@ -47,6 +60,7 @@ func NewLanguage() language.Language {
 		SourceSets:     common.MavenSourceSets(sourceSets),
 		External:       "maven",
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName, IsImplicit: isTestImplicit},
+		SbtFrameworks:  sbtFrameworks,
 	})
 }
 

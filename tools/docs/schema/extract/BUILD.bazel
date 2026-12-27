@@ -1,0 +1,65 @@
+load("@dx_crates//schema_extract:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
+
+package(default_visibility = VIS_TOOLS_PUBLIC)
+
+rust_library(
+    name = "dx_docs_schema_extract",
+    srcs = [
+        "src/capnproto.rs",
+        "src/flatbuffers.rs",
+        "src/item.rs",
+        "src/lexer.rs",
+        "src/lib.rs",
+        "src/openapi.rs",
+        "src/thrift.rs",
+    ],
+    visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
+    deps = all_crate_deps(normal = True) + ["//tools/docs/ir/ir:documentation_ir"],
+)
+
+rust_binary(
+    name = "schema_extract",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_docs_schema_extract",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+rust_test(
+    name = "dx_docs_schema_extract_test",
+    size = "small",
+    srcs = [
+        "src/capnproto.rs",
+        "src/flatbuffers.rs",
+        "src/item.rs",
+        "src/lexer.rs",
+        "src/lib.rs",
+        "src/lib_tests.rs",
+        "src/openapi.rs",
+        "src/thrift.rs",
+    ],
+    coverage_lib = ":dx_docs_schema_extract",
+    crate_name = "dx_docs_schema_extract",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/docs/ir/ir:documentation_ir"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

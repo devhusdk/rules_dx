@@ -16,7 +16,6 @@ def _ocaml_import_impl(ctx):
             cli_link_deps = deps_depset([archive], deps.cli_link_deps),
             archives = deps_depset([archive], deps.archives),
             afiles = deps_depset(ctx.files.afiles, deps.afiles),
-            paths = deps_depset([ctx.files.sigs[0].dirname], deps.paths),
         ),
         OutputGroupInfo(archive = depset([archive])),
     ]

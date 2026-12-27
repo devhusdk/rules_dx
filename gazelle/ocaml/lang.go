@@ -66,7 +66,7 @@ func NewLanguage() language.Language {
 		ImportAttr:     "src",
 		Places:         func(name string) bool { return common.HasExt(name, []string{sourceExt, interfaceExt}) },
 		IsStdLib:       IsStdLib,
-		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Lwt_list @" + common.HubName(ecosystem) + "//lwt",
+		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Greet //greet",
 		External:       ecosystem,
 		Generate:       generateRules,
 		Resolve:        l.Resolve,

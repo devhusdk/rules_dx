@@ -67,7 +67,7 @@ fn a_failed_change_record_ends_the_stream_without_a_terminal_event() {
         );
         assert_eq!(code, want, "{kind:?}");
         assert_eq!(sink.names(), ["command_started"]);
-        assert_eq!(launches(&harness), 1, "no second child");
+        assert_eq!(launches(&harness), 2, "no child after the files settled");
     }
 }
 

@@ -39,7 +39,7 @@ type LocalName struct {
 }
 
 type FileFacts struct {
-	Binaries     []string
+	Binaries     binaryUse
 	Modules      []ModuleDecl
 	Uses         []UseDecl
 	Externs      []ExternCrate
@@ -82,21 +82,52 @@ func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	if checkErr := w.checkSyntax(); checkErr != nil {
 		return nil, checkErr
 	}
-	facts := &FileFacts{Binaries: namedBinaries(content)}
+	facts := &FileFacts{Binaries: binariesUsed(content)}
 	if itemsErr := w.items(tree.root, false, false, facts); itemsErr != nil {
 		return nil, itemsErr
 	}
 	return facts, nil
 }
 
-var namedBinary = regexp.MustCompile(`"CARGO_BIN_EXE_([^"]+)"|\bcargo_bin\w*!?\s*\(\s*"([^"]+)"`)
+type binaryUse struct {
+	names       []string
+	computed    bool
+	packageName bool
+}
 
-func namedBinaries(content []byte) []string {
-	var names []string
-	for _, match := range namedBinary.FindAllSubmatch(content, -1) {
-		names = append(names, string(match[1])+string(match[2]))
+func (u *binaryUse) add(other binaryUse) {
+	u.names = append(u.names, other.names...)
+	u.computed = u.computed || other.computed
+	u.packageName = u.packageName || other.packageName
+}
+
+var (
+	binaryVariable = regexp.MustCompile(`"CARGO_BIN_EXE_([^"{]*)(["{])`)
+	binaryCall     = regexp.MustCompile(`(\bfn\s+)?\bcargo_bin(?:_cmd|_str)?(!?)\s*\(\s*(?:"([^"]+)"|(\))|[^"\s)])`)
+)
+
+func binariesUsed(content []byte) binaryUse {
+	var use binaryUse
+	name := func(found []byte, computed bool) {
+		if computed {
+			use.computed = true
+			return
+		}
+		use.names = append(use.names, string(found))
 	}
-	return names
+	for _, match := range binaryVariable.FindAllSubmatch(content, -1) {
+		name(match[1], len(match[1]) == 0 || string(match[2]) == "{")
+	}
+	for _, match := range binaryCall.FindAllSubmatch(content, -1) {
+		switch {
+		case len(match[1]) > 0:
+		case len(match[4]) == 0:
+			name(match[3], len(match[3]) == 0)
+		case len(match[2]) > 0:
+			use.packageName = true
+		}
+	}
+	return use
 }
 
 type walker struct {

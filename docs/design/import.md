@@ -19,17 +19,17 @@ This page fixes how `dx init` moves the packages of an existing project into the
 ## Registry
 
 - An adapter is the `import` field of a hub in `<lang>/lang.json`: `files`, the names of the old formats, and `tool`, a runnable rules_dx target.
-- `files` lists files in order of preference. In one folder dx passes only the first match to the adapter.
+- `files` lists files in order of preference. In one folder dx passes only the matches of the first name that matches.
 - The tool is a `dx_subcommand` target named `import`, built like the lock tool in `locks.md`: the crate `<lang>_import` in `<lang>/private/tools/import`.
 - Nothing else names an adapter. `dx init` and the docs read the field.
 
 ## Adapter
 
-- dx runs `bazel run <tool> -- --root <workspace> --file <path>...`, with one `--file` for each old file, sorted, relative to the workspace.
-- The adapter prints one JSON object on stdout: `manifest`, the full text of the new file, and `unmoved`, a sorted list of `file`, optional `line`, `what` and `next`. It writes nothing in the workspace.
+- dx runs `bazel run <tool> -- --root <workspace> --out <file> --file <path>...`, with one `--file` for each old file, sorted, relative to the workspace.
+- The adapter writes one JSON object to the `--out` file: `manifest`, the full text of the new file, and `unmoved`, a sorted list of `file`, optional `line`, `what` and `next`. It writes nothing in the workspace.
 - `extra`, an optional map from name to text, holds further files that belong to the manifest, such as a lock with the old versions. dx writes them beside the manifest and never over an existing file.
 - The crate `dx_import` holds the flags, the output and the errors. An adapter is one function from the found files to that result.
-- Every adapter runs with stdin closed. Its log goes to stderr, and dx shows it only when the adapter fails.
+- Every adapter runs with stdin closed. dx shows its log only when the adapter fails.
 
 ## What moves
 

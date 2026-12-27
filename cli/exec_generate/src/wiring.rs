@@ -474,7 +474,7 @@ pub(super) fn seed_resolver_lock(
         );
         return;
     }
-    let argv = backend::resolver_run_argv(&head, &resolver, dir);
+    let argv = backend::resolver_run_argv(&head, &resolver, &["--dir", dir]);
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_2: Vec<(&str, &str)> = run_env
         .iter()

@@ -1,4 +1,4 @@
-"""The lock tool of every language: the dx subcommand <lang>_lock and the resolver package its lang.json names."""
+"""The lock and import tools of every language: the dx subcommands <lang>_lock and <lang>_import and the packages its lang.json names."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
 
@@ -9,4 +9,9 @@ LOCK_TOOLS = {
     for name, lang in LANGS.items()
     for hub in lang.get("setup", {}).get("hubs", [])
     if hub["resolver"]
+} | {
+    name + "_import": hub["import"]["tool"]
+    for name, lang in LANGS.items()
+    for hub in lang.get("setup", {}).get("hubs", [])
+    if "import" in hub
 }

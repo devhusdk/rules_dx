@@ -6,6 +6,7 @@ mod completion;
 mod config;
 mod copilot_md;
 mod explain;
+mod import;
 mod init;
 mod init_files;
 mod pinned_lock;
@@ -30,6 +31,7 @@ use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::resolve::QueryRunner;
 
+pub use import::{ImportEnv, execute_import};
 pub use init::questions::ask_init;
 
 pub(crate) use dx_exec_core::common::{operational, pre_exec};

@@ -86,9 +86,31 @@ You choose no language up front. dx wires each language when its sources appear.
 
 Init writes every path in the [fixed file set](#fixed-file-set). You can rerun `dx init --apply` at any time. It keeps your edits outside the parts dx owns.
 
-When the writes succeed, `--apply` runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`. It does not run when a write or the lockfile refresh fails, or with `--no-generate`.
+When the writes succeed, `--apply` [imports](#import) the packages of an old build and runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`, unless an import failed. It does not run when a write or the lockfile refresh fails, or with `--no-generate`.
 
 Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.toml`. Those are yours. When the repo uses ruff or biome, it writes a root [`ruff.toml` or `biome.json`](config.md#root-files) that extends the shipped config. Every language runs its default tools with the shipped config; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from the `dx` tags, or from the defaults when there are none, for the languages it finds.
+
+## Import
+
+`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped.
+
+Without `--apply`, the check names the files and starts nothing:
+
+```text
+would import app/pom.xml, pom.xml into libs.versions.toml
+```
+
+With `--apply`, dx asks the old build's own tool which packages and versions the projects use. This runs the code in those build files. It then writes the manifest and says on stderr what you must move by hand:
+
+```text
+wrote libs.versions.toml
+dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for it
+```
+
+- The import runs once. dx never reads the old files again and never changes them. Delete them when you no longer need them.
+- When projects ask for different versions of a package, the newest one moves, and dx names each project that had another.
+- When an import fails, dx writes nothing for that language and gives the reason. The other languages still import, `dx generate --apply` still runs, and init exits non-zero.
+- `--no-generate` imports nothing. A later `dx init --apply` does.
 
 ## Licenses
 
@@ -220,7 +242,7 @@ With `--apply`, the events are:
 - `notice` with code `wiring` for each stderr note, and with code `init_next_step` for each next step.
 - `error` when init fails, after the changes it already made.
 
-`--apply` runs in two phases, `files` and `generate`. Each has a `phase_started` and a `phase_finished` event. The events of the second phase are those of [`dx generate`](generate.md). With a `<dir>`, their paths start at that directory. `--no-generate` has no phases.
+`--apply` runs in three phases, `files`, `import` and `generate`. An `init_import` notice names each thing the import could not move, and without `--apply` each import it would run. Each has a `phase_started` and a `phase_finished` event. The events of the last phase are those of [`dx generate`](generate.md). With a `<dir>`, their paths start at that directory. `--no-generate` has no phases.
 
 `dx init` writes no reports.
 
@@ -229,7 +251,7 @@ With `--apply`, the events are:
 | Code | Meaning |
 | --- | --- |
 | `0` | The check passed, perhaps naming absent paths on stderr, or `--apply` succeeded. |
-| `1` | The check found drift, `--apply` failed on content dx refuses, a needed license id is not accepted, or you answered no to `Write these files?`. |
+| `1` | The check found drift, `--apply` failed on content dx refuses, an import failed, a needed license id is not accepted, or you answered no to `Write these files?`. |
 | `2` | Usage error, including an extra positional, an unknown flag, or an invalid directory. |
 | `36` | `--apply` could not read, write or start something. |
 | `130` | You stopped at a question. Nothing was written. |

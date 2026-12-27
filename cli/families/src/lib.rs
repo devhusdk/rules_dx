@@ -129,6 +129,7 @@ pub struct Hub {
     pub ecosystem: String,
     pub extension: String,
     pub hub: String,
+    pub import: Option<Import>,
     pub imports: String,
     pub lock: Option<String>,
     pub manifest: String,
@@ -136,6 +137,13 @@ pub struct Hub {
     pub sources: Vec<String>,
     pub state: Option<String>,
     pub tag: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Import {
+    pub files: Vec<String>,
+    pub tool: String,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]

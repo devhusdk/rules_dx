@@ -3,6 +3,7 @@ use super::{
     license_ids, licenses, locked_pin, plan_module, validate_init_args,
 };
 use crate::from_adopt;
+use crate::import;
 use crate::init_files;
 use crate::init_files::{InitFile, agent_paths, provider};
 use crate::prompt::{Prompt, is_cancel, on_a_terminal};
@@ -316,9 +317,18 @@ impl Questions<'_, '_> {
             let _listed = writes.changed.insert(ROOT_LOCK.to_owned());
         }
         let rest = if chosen.no_generate {
-            ""
+            String::new()
         } else {
-            "\nThen `dx generate --apply` writes its own files and may change these again.\n"
+            let mut rest = String::new();
+            for line in import::planned(root, prefix, dx_families::hubs())
+                .map_err(|error| self.failed(chosen, &error))?
+            {
+                rest.push('\n');
+                rest.push_str(&line);
+                rest.push('\n');
+            }
+            rest.push_str("\nThen `dx generate --apply` writes its own files and may change these again.\n");
+            rest
         };
         Ok(format!(
             "{}{}{}{rest}\n{}\n",

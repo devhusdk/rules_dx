@@ -53,6 +53,7 @@ notice_codes! {
     IdeRefreshFailed = "ide_refresh_failed",
     IgnoredImport = "ignored_import",
     InitAbsent = "init_absent",
+    InitImport = "init_import",
     InitNextStep = "init_next_step",
     InitPlanPartial = "init_plan_partial",
     LockCurrent = "lock_current",

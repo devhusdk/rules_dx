@@ -411,9 +411,9 @@ name is already used. Rename your target, or turn that check off with its tag.
 Every OCaml source compiles with the rules_dx warning set, and every warning
 is an error.
 
-| Compiler warnings                                                                | `zanuda`                                                                                                              |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `exc_failwith`, `mutability_check`, `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
+| Compiler warnings                                                                                                                           | `zanuda`                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `+a` minus 4 (fragile match), 40 (name out of scope), 42 (disambiguated name), 44 and 45 (`open` shadows a name) and 70 (missing interface) | Every lint except `exc_failwith`, `mutability_check`, `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
 
 A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.
 To use your own warning flags, for example on third-party code, set

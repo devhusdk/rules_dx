@@ -35,7 +35,7 @@ _LIBRARIES = {
     "shell": struct(library = shell_library, dirty = _TESTDATA + "real_format_dirty.sh", tool = "shfmt"),
     "starlark": struct(library = starlark_library, dirty = "unformatted.bzl", tool = "buildifier"),
     "text": struct(library = text_library, dirty = _TESTDATA + "real_dirty.txt", tool = "keep_sorted", kind = "lint"),
-    "toml": struct(library = toml_library, dirty = _SPLIT + "unformatted.toml", tool = "taplo", config = "shared"),
+    "toml": struct(library = toml_library, dirty = _SPLIT + "unformatted.toml", tool = "tombi"),
     "typst": struct(library = typst_library, dirty = _STEADY + "unformatted.typ", tool = "typstyle", misspelled = "misspelled.typ"),
     "xml": struct(library = xml_library, dirty = "unformatted.xml", tool = "prettier"),
     "yaml": struct(library = yaml_library, classes = [".github/workflows/nested.yaml", "//.github:actions/setup-check/action.yml"], dirty = "unformatted.yaml", tool = "yamlfmt", misspelled = "misspelled.yaml"),

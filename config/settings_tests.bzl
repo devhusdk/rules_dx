@@ -56,8 +56,6 @@ _PINNED_SHIPPED_CONFIGS = {
 
 _WORKSPACE_FAMILY_OVERRIDES = {
     "family.markdown.lint": "lychee,markdown_check,typos,vale",
-    "family.toml.format": "taplo",
-    "family.toml.lint": "taplo,typos",
 }
 
 def _expected_workspace_fields():

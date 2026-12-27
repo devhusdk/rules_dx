@@ -15,6 +15,7 @@ use dx_plan::args::{Agent, Invocation};
 
 use dx_error::ErrorKind;
 
+use super::import;
 use super::init_files;
 use super::init_files::InitFile;
 use super::init_files::Mode;
@@ -599,6 +600,29 @@ fn absent_message(absent: &[String], apply: &str) -> String {
     )
 }
 
+fn emit_import_plan(
+    invocation: &Invocation,
+    target: &Target,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(), i32> {
+    let planned =
+        import::planned(&target.root, &target.prefix, dx_families::hubs()).map_err(|error| {
+            report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error)
+        })?;
+    for line in planned {
+        if invocation.output == OutputMode::Json {
+            emit_built(
+                out,
+                notice_event(&NoticeEvent::info(NoticeCode::InitImport, line)),
+            )?;
+        } else if !summaries_suppressed(invocation) {
+            check_stdout_write(writeln!(out, "{line}"))?;
+        }
+    }
+    Ok(())
+}
+
 fn emit_check_plan(
     invocation: &Invocation,
     target: &Target,
@@ -720,6 +744,11 @@ fn check_init(
     let json = invocation.output == OutputMode::Json;
     if json
         && let Err(exit) = emit_built(out, command_started(invocation.command.name(), "default"))
+    {
+        return exit;
+    }
+    if !invocation.no_generate
+        && let Err(exit) = emit_import_plan(invocation, target, out, err)
     {
         return exit;
     }

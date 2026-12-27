@@ -108,6 +108,7 @@ members = [
   "cli/host_env",
   "cli/http",
   "cli/ide",
+  "cli/import",
   "deploy/private/install",
   "cli/lcov",
   "cli/lock",

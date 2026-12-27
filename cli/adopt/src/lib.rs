@@ -35,7 +35,7 @@ pub mod watch;
 
 pub use avro_cpp::plan_avro_cpp;
 pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
-pub use configs::{detected, selected_tools};
+pub use configs::{detected, old_formats, selected_tools};
 pub use error::AdoptError;
 pub use exclude::{excluded_scopes, packages_in};
 pub use families::{

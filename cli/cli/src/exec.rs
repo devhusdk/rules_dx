@@ -10,7 +10,7 @@ mod worktree_tests;
 use core::time::Duration;
 use dx_adopt::SourceTree;
 use dx_error::code::ErrorCode;
-use dx_exec_adopt::AdoptEnv;
+use dx_exec_adopt::{AdoptEnv, ImportEnv};
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
 use dx_exec_core::failure::Failure;
@@ -37,6 +37,8 @@ pub use dx_exec_core::failure::{
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
 
 const INIT_FILES_PHASE: &str = "files";
+
+const INIT_IMPORT_PHASE: &str = "import";
 
 pub(crate) fn execute_until(
     invocation: &Invocation,
@@ -375,6 +377,27 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
     let changed_tree = SourceTree::changing(&root);
+    let imported = match dx_exec_check::relay_command(
+        (init, INIT_IMPORT_PHASE),
+        output,
+        out,
+        err,
+        &mut |phase_out, phase_err| {
+            dx_exec_adopt::execute_import(
+                invocation,
+                ImportEnv {
+                    err: phase_err,
+                    out: phase_out,
+                    query_runner,
+                    root: &root,
+                    runner,
+                },
+            )
+        },
+    ) {
+        Ok(code) => code,
+        Err(exit) => return exit,
+    };
     let mut generate = invocation.clone();
     generate.command = Command::Generate;
     generate.targets = Vec::new();
@@ -413,7 +436,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
         dx_adopt::detected(&changed_tree)
     }) {
-        Ok(_) => finish(out, 0),
+        Ok(_) => finish(out, imported),
         Err(error) => common::report_failure(
             output,
             out,

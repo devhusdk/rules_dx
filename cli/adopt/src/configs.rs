@@ -2,8 +2,9 @@ use crate::error::AdoptError;
 use crate::exclude::is_excluded;
 use crate::families::detected_families;
 use crate::source_tree::{Listing, SourceTree};
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_ecosystems::name_matches;
 use dx_generate::{Detected, is_clippy_name, is_config_name};
 use std::fs;
 use std::path::Path;
@@ -27,6 +28,47 @@ pub fn detected(tree: &SourceTree) -> Result<Detected, PathIoError> {
         configs,
         families: detected_families(tree)?,
     })
+}
+
+#[inline]
+pub fn old_formats(tree: &SourceTree, patterns: &[String]) -> Result<Vec<String>, PathIoError> {
+    let listing = tree.listing()?;
+    let mut picked: BTreeMap<&str, (usize, Vec<String>)> = BTreeMap::new();
+    for rel in &listing.files {
+        let (dir, name) = rel.rsplit_once('/').unwrap_or(("", rel));
+        let Some(rank) = patterns
+            .iter()
+            .position(|pattern| name_matches(pattern, name))
+        else {
+            continue;
+        };
+        if picked.get(dir).is_some_and(|best| best.0 < rank)
+            || is_test_data(dir)
+            || !tree.root().join(rel).is_file()
+            || listing.in_nested_module(rel)
+            || in_excluded_folder(tree, &listing, rel)?
+        {
+            continue;
+        }
+        let best = picked.entry(dir).or_insert((rank, Vec::new()));
+        if best.0 > rank {
+            *best = (rank, Vec::new());
+        }
+        best.1.push(rel.clone());
+    }
+    let mut found: Vec<String> = picked.into_values().flat_map(|best| best.1).collect();
+    found.sort();
+    Ok(found)
+}
+
+fn is_test_data(dir: &str) -> bool {
+    let parts: Vec<&str> = dir.split('/').collect();
+    parts
+        .iter()
+        .any(|part| matches!(*part, "testdata" | "fixtures"))
+        || parts
+            .windows(3)
+            .any(|window| matches!(*window, ["src", _, "resources"]))
 }
 
 #[inline]
@@ -108,6 +150,39 @@ mod tests {
             ["pkg/deep/biome.json", "pyproject.toml", "ruff.toml"]
         );
         assert!(found.families.contains("toml"), "{:?}", found.families);
+    }
+
+    #[test]
+    fn old_formats_are_the_first_match_of_each_folder_the_workspace_builds() {
+        let dir = tempdir("dx-old-formats-");
+        let root = dir.path();
+        for rel in [
+            "app/build.gradle",
+            "app/pom.xml",
+            "app/src/test/resources/demo/pom.xml",
+            "nested/MODULE.bazel",
+            "nested/pom.xml",
+            "pom.xml",
+            "net/a.csproj",
+            "net/b.csproj",
+            "testdata/pom.xml",
+        ] {
+            write(root, rel, "").unwrap();
+        }
+        write(root, "vendor/BUILD.bazel", "# dx:exclude\n").unwrap();
+        write(root, "vendor/pom.xml", "").unwrap();
+        dx_test_git::init_main(root, root);
+        drop(dx_test_git::git_ok(root, root, &["add", "."]));
+        let patterns = ["build.gradle", "pom.xml", "*.csproj"].map(str::to_owned);
+        assert_eq!(
+            old_formats(&SourceTree::settled(root), &patterns).unwrap(),
+            [
+                "app/build.gradle",
+                "net/a.csproj",
+                "net/b.csproj",
+                "pom.xml"
+            ]
+        );
     }
 
     #[cfg(unix)]

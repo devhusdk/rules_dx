@@ -410,6 +410,7 @@
 				"markdown_check",
 				"staticcheck",
 				"typos",
+				"vale",
 				"yamllint",
 				"zizmor"
 			],

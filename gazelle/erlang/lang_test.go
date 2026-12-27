@@ -87,20 +87,6 @@ func TestRootAppWithoutRepoName(t *testing.T) {
 	}
 }
 
-func TestStdLib(t *testing.T) {
-	for mod, app := range map[string]string{"lists": "stdlib", "gen_server": "stdlib", "crypto": "crypto", "ssl": "ssl"} {
-		if got, ok := OTPApp(mod); !ok || got != app {
-			t.Errorf("OTPApp(%q) = %q, %v, want %q", mod, got, ok, app)
-		}
-	}
-	if IsStdLib("thoas") {
-		t.Error("thoas is not an OTP module")
-	}
-	if !IsOTPApp("ssl") || IsOTPApp("thoas") {
-		t.Error("IsOTPApp mismatch")
-	}
-}
-
 func TestImportsPublishAppName(t *testing.T) {
 	for _, tc := range []struct{ target, appName string }{{"kv_base", ""}, {"base", "kv_base"}} {
 		t.Run(tc.target, func(t *testing.T) {

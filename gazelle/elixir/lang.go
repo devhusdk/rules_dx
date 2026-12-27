@@ -44,18 +44,23 @@ func NewLanguage() language.Language {
 		Kinds:          elixirKinds,
 		DefsPackage:    "elixir:defs.bzl",
 		ImportAttr:     "srcs",
-		IsImportSource: func(src string) bool { return strings.HasSuffix(src, ".ex") },
+		IsImportSource: func(src string) bool { return path.Ext(src) == ".ex" || path.Ext(src) == erlExt },
 		QualifiedIDs:   definedModules,
 		IsStdLib:       IsStdLib,
 		External:       "hex",
 		Candidates:     Candidates,
 		OneProvider:    true,
+		LockedPrefixes: true,
+		Peers:          []string{"erlang"},
 		UnresolvedHint: UnresolvedHint,
 		Generate:       generateRules,
 	})}
 }
 
 func definedModules(path string) ([]string, error) {
+	if filepath.Ext(path) == erlExt {
+		return []string{erlangModuleOf(filepath.ToSlash(path))}, nil
+	}
 	content, err := common.ReadOptional(path)
 	return ParseDefinitions(content), err
 }
@@ -97,6 +102,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	lib, err := common.ProjectFiles(args, LibDir, MixFile, IsLibSource)
 	if err != nil {
 		return fail("%v", err)
+	}
+	erlang, err := erlangSources(args)
+	if err != nil {
+		return fail("%v", err)
+	}
+	if len(lib) > 0 || !common.AllMatch(erlang, isErlangHeader) {
+		lib = append(lib, erlang...)
+		sort.Strings(lib)
 	}
 	tests, err := common.ProjectFiles(args, TestDir, MixFile, IsTestSource)
 	if err != nil {
@@ -198,6 +211,21 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests)...))
 }
 
+func erlangSources(args language.GenerateArgs) ([]string, error) {
+	if slices.Contains(args.RegularFiles, common.RebarConfig) || common.AppSrcFile(args.Config, args.Rel) != "" {
+		return nil, nil
+	}
+	var out []string
+	for _, dir := range []string{SrcDir, IncludeDir} {
+		files, err := common.ProjectFiles(args, dir, MixFile, isErlangSource)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, files...)
+	}
+	return out, nil
+}
+
 func underTestDir(r *rule.Rule) bool {
 	srcs := r.AttrStrings("srcs")
 	if len(srcs) == 0 {
@@ -214,6 +242,10 @@ func underTestDir(r *rule.Rule) bool {
 func external(root string, files []string) ([]common.ImportRef, []fileInfo, error) {
 	infos := make([]fileInfo, 0, len(files))
 	for _, file := range files {
+		if isErlangSource(file) {
+			infos = append(infos, analyzeErlang(file))
+			continue
+		}
 		content, err := common.ReadSource(filepath.Join(root, file))
 		if err != nil {
 			return nil, nil, err
@@ -221,6 +253,13 @@ func external(root string, files []string) ([]common.ImportRef, []fileInfo, erro
 		infos = append(infos, analyze(content))
 	}
 	return importsOf(infos), infos, nil
+}
+
+func analyzeErlang(file string) fileInfo {
+	if path.Ext(file) == hrlExt {
+		return fileInfo{}
+	}
+	return fileInfo{defs: []string{erlangModuleOf(file)}}
 }
 
 func compileData(args language.GenerateArgs, lib []string, infos []fileInfo) ([]string, error) {
@@ -233,7 +272,7 @@ func compileData(args language.GenerateArgs, lib []string, infos []fileInfo) ([]
 	for i, info := range infos {
 		for _, text := range info.strings {
 			for _, file := range []string{path.Join(path.Dir(lib[i]), text), path.Clean(text)} {
-				if !IsLibSource(file) && !strings.HasPrefix(file, "priv/") && common.OwnsFile(args, file) {
+				if !isAppSource(file) && !strings.HasPrefix(file, "priv/") && common.OwnsFile(args, file) {
 					data = append(data, file)
 				}
 			}
@@ -265,5 +304,5 @@ func importsOf(infos []fileInfo) []common.ImportRef {
 
 func init() {
 	common.RegisterLanguage(NewLanguage)
-	common.RegisterDefaultSources(AppKind, []string{"lib/**/*.ex"})
+	common.RegisterDefaultSources(AppKind, []string{"lib/**/*.ex", "src/**/*.erl", "src/**/*.hrl", "include/**/*.hrl"})
 }

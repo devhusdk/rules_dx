@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/erlang/otp"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -66,7 +67,7 @@ func NewLanguage() language.Language {
 		ImportAttr:     "srcs",
 		Identity:       ModuleName,
 		IsImportSource: IsErlSource,
-		IsStdLib:       IsStdLib,
+		IsStdLib:       otp.IsModule,
 		External:       "hex",
 		UnresolvedHint: UnresolvedHint,
 		Generate:       generateRules,
@@ -310,7 +311,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if defined[m] {
 			continue
 		}
-		if app, ok := OTPApp(m); ok {
+		if app, ok := otp.App(m); ok {
 			apps[app] = true
 			continue
 		}
@@ -319,7 +320,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	appIncludes := includedApps(refs.IncludeLibs)
 	for _, a := range appIncludes {
 		switch {
-		case IsOTPApp(a):
+		case otp.IsApp(a):
 			apps[a] = true
 		case a != meta.Name:
 			imports = append(imports, appRef(a))
@@ -327,7 +328,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	var testImports []common.ImportRef
 	for _, a := range includedApps(testRefs.IncludeLibs) {
-		if !IsOTPApp(a) && a != meta.Name && !slices.Contains(appIncludes, a) {
+		if !otp.IsApp(a) && a != meta.Name && !slices.Contains(appIncludes, a) {
 			testImports = append(testImports, appRef(a))
 		}
 	}
@@ -584,3 +585,5 @@ func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterDefaultSources(AppKind, []string{"src/**/*.erl", "src/**/*.hrl", "include/**/*.hrl"}, "beam_files")
 }
+
+func implicitApp(app string) bool { return app == "kernel" || app == "stdlib" || app == "erts" }

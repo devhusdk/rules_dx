@@ -6,7 +6,7 @@ load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER")
 
 visibility(["//elixir/private"])
 
-ELIXIR_SOURCE_SPECS = [("elixir", ["ex", "exs"])]
+ELIXIR_SOURCE_SPECS = [("elixir", ["ex", "exs"]), ("erlang", ["erl", "hrl"])]
 
 _ELIXIR_MEMBERS = [_BEAM_MEMBER, _TEXT_MEMBER]
 

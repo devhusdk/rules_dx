@@ -325,16 +325,18 @@ func (l *SingleLang) Indexed(r *rule.Rule, f *rule.File, specs []resolve.ImportS
 	if f == nil {
 		return specs
 	}
-	if len(specs) == 0 {
+	names := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		if spec.Lang != webFileIndex {
+			names = append(names, spec.Imp)
+		}
+	}
+	if len(names) == 0 {
 		delete(l.provided, label.New("", f.Pkg, r.Name()))
 		return specs
 	}
 	if l.provided == nil {
 		l.provided = make(map[label.Label][]string)
-	}
-	names := make([]string, 0, len(specs))
-	for _, spec := range specs {
-		names = append(names, spec.Imp)
 	}
 	l.provided[label.New("", f.Pkg, r.Name())] = names
 	return specs

@@ -109,7 +109,7 @@ A newer run of a pull request cancels the older run. A push to the default branc
 
 ### Scope
 
-Every event runs `check` on `//...`. Its coverage phase builds every target.
+Every event runs `check` on `//...`. Its coverage phase builds every target with coverage on. CI does not build without coverage, so it does not catch an error that only a normal build has. Run `dx build` to check that.
 
 ## Read a failure
 

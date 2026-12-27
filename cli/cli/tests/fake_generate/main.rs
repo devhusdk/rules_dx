@@ -82,12 +82,20 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
         let unresolved = env::var("DX_FAKE_UNRESOLVED").unwrap_or_default();
         let listed = env::var("DX_GENERATE_LIST_UNRESOLVED").is_ok_and(|value| !value.is_empty());
         if !unresolved.is_empty() && !listed {
+            write(
+                &intended,
+                &format!(
+                    "{{\"mode\":\"{mode}\",\"result\":\"failed\",\"scopes\":[{{\"value\":\"//...\",\"results_complete\":false}}],\"errors\":[{{\"language\":\"python\",\"kind\":\"unresolved_import\",\"message\":\"unresolved import {unresolved}\",\"package\":\"\",\"import\":\"{unresolved}\"}}]}}"
+                ),
+            )?;
             return Ok(Some(1));
         }
-        let notices = if unresolved.is_empty() {
+        let mapped = fs::read_to_string("BUILD.bazel")
+            .is_ok_and(|text| text.contains(&format!("resolve python {unresolved} ")));
+        let notices = if unresolved.is_empty() || mapped {
             String::new()
         } else {
-            format!("{{\"path\":\"BUILD.bazel\",\"message\":\"{unresolved}\"}}")
+            format!("{{\"path\":\"BUILD.bazel\",\"message\":\"unresolved import {unresolved}\"}}")
         };
         write(
             &intended,

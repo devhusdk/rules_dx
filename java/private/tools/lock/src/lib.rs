@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use dx_lock::{RESOLVER_TIMEOUT, Scratch};
@@ -39,6 +40,11 @@ pub enum Outcome {
     Fresh,
     Stale,
     Written,
+}
+
+struct Index {
+    packages: BTreeMap<String, BTreeSet<String>>,
+    split_package_classes: BTreeMap<String, BTreeMap<String, BTreeSet<String>>>,
 }
 
 fn text<'table>(table: &'table toml::Table, key: &str) -> Option<&'table str> {
@@ -253,21 +259,55 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
         return Ok(Outcome::Stale);
     }
     let config = config(&manifest, &request.repositories)?;
-    let resolved = resolve(tools, &config)?;
+    let (resolved, index) = resolve(tools, &config)?;
     let Some(body) = resolved.strip_prefix(b"{\n") else {
         return Err("the maven resolver output does not start with {".to_owned());
     };
-    let mut marked = format!("{{\n  \"{MARKER}\": \"{digest}\",\n").into_bytes();
+    let mut marked = format!(
+        "{{\n  \"{MARKER}\": \"{digest}\",\n{}",
+        class_entries(index)?
+    )
+    .into_bytes();
     marked.extend_from_slice(body);
     dx_atomic_fs::write_atomic(&lock_path, &marked)
         .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }
 
-fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
+fn parse_index(content: &[u8]) -> serde_json::Result<Index> {
+    let mut index: BTreeMap<String, Value> = serde_json::from_slice(content)?;
+    let mut entry = |name: &str| index.remove(name).unwrap_or_default();
+    Ok(Index {
+        packages: serde_json::from_value(entry("packages"))?,
+        split_package_classes: serde_json::from_value(entry("split_package_classes"))?,
+    })
+}
+
+fn class_entries(index: Index) -> Result<String, String> {
+    let mut packages = index.packages;
+    for (artifact, classes) in &index.split_package_classes {
+        packages
+            .entry(artifact.clone())
+            .or_default()
+            .extend(classes.keys().cloned());
+    }
+    let entries = serde_json::to_string_pretty(&json!({
+        "packages": packages,
+        "split_package_classes": index.split_package_classes,
+    }))
+    .map_err(|error| error.to_string())?;
+    entries
+        .strip_prefix("{\n")
+        .and_then(|entries| entries.strip_suffix("\n}"))
+        .map(|entries| format!("{entries},\n"))
+        .ok_or_else(|| "the class entries of the lock are not an object".to_owned())
+}
+
+fn resolve(tools: &Tools, config: &str) -> Result<(Vec<u8>, Index), String> {
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
     let config_path = scratch.set().join("config.json");
     let output = scratch.set().join("lock.json");
+    let index_path = scratch.set().join("index.json");
     dx_atomic_fs::write_scratch(&config_path, config.as_bytes())
         .map_err(|error| error.to_string())?;
     let mut command = scratch.command(&tools.java);
@@ -280,12 +320,19 @@ fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
         .arg("--argsfile")
         .arg(&config_path)
         .arg("--use_isolated_cache")
+        .arg("--dependency-index-output")
+        .arg(&index_path)
         .arg("--output")
         .arg(&output);
     Scratch::run(configured, RESOLVER_TIMEOUT)
         .map(drop)
         .map_err(|error| format!("the maven resolver failed: {error}"))?;
-    fs::read(&output).map_err(|error| format!("{}: {error}", output.display()))
+    let lock = fs::read(&output).map_err(|error| format!("{}: {error}", output.display()))?;
+    let index =
+        fs::read(&index_path).map_err(|error| format!("{}: {error}", index_path.display()))?;
+    let index =
+        parse_index(&index).map_err(|error| format!("{}: {error}", index_path.display()))?;
+    Ok((lock, index))
 }
 
 fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {

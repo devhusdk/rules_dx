@@ -8,15 +8,9 @@ exports_files([
     "Cargo.toml",
 ])
 
-filegroup(
-    name = "crate_carrier",
-    srcs = ["src/lib.rs"],
-    tags = [
-        "issue-20864",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
+exports_files(
+    ["src/lib.rs"],
+    visibility = ["//rust/tests/crate_carriers:__pkg__"],
 )
 
 alias(

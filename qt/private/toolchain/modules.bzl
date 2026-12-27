@@ -10,12 +10,12 @@ MODULES = {
     "qtbase": struct(
         files = [],
         requires = [],
-        targets = ["core", "count_tests", "display_cocoa", "display_wayland", "display_xcb", "fonts", "gui", "moc", "network", "platforms", "plugins_imageformats", "plugins_platformthemes", "plugins_tls", "rcc", "test", "uic", "widgets"],
+        targets = ["core", "count_tests", "display_cocoa", "display_wayland", "display_xcb", "fonts", "gui", "moc", "network", "platforms", "plugins_imageformats", "plugins_platformthemes", "plugins_tls", "rcc", "test", "test_private_headers", "uic", "widgets"],
     ),
     "qtdeclarative": struct(
         files = [],
         requires = ["qtbase"],
-        targets = ["metatypes", "qml", "qml_imports", "qml_meta", "qmlformat", "qmllint", "qmltyperegistrar", "qtqml_qmldir", "quick", "quick_test"],
+        targets = ["count_quick_tests", "metatypes", "qml", "qml_imports", "qml_meta", "qmlformat", "qmllint", "qmltyperegistrar", "qtqml_qmldir", "quick", "quick_test", "quick_test_private_headers"],
     ),
     "qttools": struct(
         files = ["bin/lrelease", "modules/Linguist.json", "sbom/qttools-{version}.spdx.json"],

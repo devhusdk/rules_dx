@@ -298,38 +298,37 @@ def _library(name, spec, layout, closures, prefix):
         "",
     ]
 
-def _count_tests(version):
-    private = ", ".join(['"include/%s/%s%s"' % (headers, version, inner) for headers in ["QtCore", "QtTest"] for inner in ["", "/" + headers]])
+def _count_tests(name, test, headers, version, deps):
+    private = ", ".join(['"include/%s/%s%s"' % (header, version, inner) for header in headers for inner in ["", "/" + header]])
     return [
         "cc_library(",
-        '    name = "test_private_headers",',
+        '    name = "%s_private_headers",' % test,
         "    includes = [%s]," % private,
         '    features = ["external_include_paths"],',
-        '    visibility = ["//visibility:private"],',
-        '    deps = [":test"],',
+        "    deps = [%s]," % ", ".join(['"%s"' % dep for dep in [":" + test] + deps]),
         ")",
         "",
         "cc_library(",
-        '    name = "count_tests_compile",',
+        '    name = "%s_compile",' % name,
         '    srcs = ["%s"],' % Label("//qt/private:count_tests.cc"),
         '    features = ["external_include_paths"],',
         "    linkstatic = True,",
         '    visibility = ["//visibility:private"],',
-        '    deps = [":test_private_headers"],',
+        '    deps = [":%s_private_headers"],' % test,
         ")",
         "",
         "filegroup(",
-        '    name = "count_tests_object",',
-        '    srcs = [":count_tests_compile"],',
+        '    name = "%s_object",' % name,
+        '    srcs = [":%s_compile"],' % name,
         '    output_group = "compilation_outputs",',
         '    visibility = ["//visibility:private"],',
         ")",
         "",
         "cc_library(",
-        '    name = "count_tests",',
-        '    additional_linker_inputs = [":count_tests_object"],',
-        '    linkopts = ["$(execpath :count_tests_object)"],',
-        '    deps = [":test"],',
+        '    name = "%s",' % name,
+        '    additional_linker_inputs = [":%s_object"],' % name,
+        '    linkopts = ["$(execpath :%s_object)"],' % name,
+        '    deps = [":%s"],' % test,
         ")",
         "",
     ]
@@ -436,7 +435,9 @@ def cell_build(cell, entry, module, rules_cc, unsupported, needs, tool, reposito
         if _LIBRARIES[name].module == module:
             lines.extend(_library(name, _LIBRARIES[name], layout, entry.runtime != None, prefix))
     if "count_tests" in owned:
-        lines.extend(_count_tests(_release_version(entry)))
+        lines.extend(_count_tests("count_tests", "test", ["QtCore", "QtTest"], _release_version(entry), []))
+    if "count_quick_tests" in owned:
+        lines.extend(_count_tests("count_quick_tests", "quick_test", ["QtQuickTest"], _release_version(entry), [_dep_label(":test_private_headers", module, prefix)]))
     if "metatypes" in owned:
         lines.extend(_filegroup("metatypes", 'glob(["metatypes/*.json"])'))
     if "qml_imports" in owned:

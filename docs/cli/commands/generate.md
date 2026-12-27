@@ -486,6 +486,8 @@ A new library is public. When the package's `package()` or the `repo()` in your 
 
 Gazelle sets these attributes only when the rule lacks them. Set one yourself to keep your value. Gazelle never removes them. A rule marked `# keep` owns the sources in its `srcs`; Gazelle generates no rule for them. A `genrule`, a `filegroup` or `exports_files` does not own the files it lists, so they get a target too.
 
+When a target in another package lists the file in its sources, that target checks it. For a file exported to exactly that package, as in `exports_files(["main.rs"], visibility = ["//tools:__pkg__"])`, Gazelle writes no second target, unless a rule in the file's own package lists it. An export that is public or names `__subpackages__` does not count.
+
 When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds only the dependencies it lacks. Gazelle reads a constant only when the same BUILD file assigns it once. For any other constant or call it adds nothing and prints the dependencies to check.
 
 - When another target in the package already has the name of a new binary, generate leaves that target as it is and adds no binary. Every run prints both targets until you rename or delete the target, or rename the file. A Rust binary without a target gets no unit test either. A target that generate removes in the same run does not keep its name. When another language removes it, the binary can take one more run.

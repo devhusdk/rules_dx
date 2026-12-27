@@ -290,7 +290,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	owns := func(f family, entry string) bool { return f.couldWrite(args, entry) }
 	for _, f := range families {
 		listed := owners.Where(func(o common.Owner) bool {
-			return o.Unchecked() || o.Ours() && o.Kind == f.kind && o.Name != f.target && o.Attr == "srcs"
+			return o.LeavesOut() || o.Ours() && o.Kind == f.kind && o.Name != f.target && o.Attr == "srcs"
 		})
 		var srcs []string
 		for _, name := range args.RegularFiles {

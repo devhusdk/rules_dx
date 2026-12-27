@@ -72,7 +72,7 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 		t.Errorf("library imports = %v", got)
 	}
 	if lib.AttrString("strip_import_prefix") != "" {
-		t.Error("generation must never emit strip_import_prefix")
+		t.Error("a module named by its path needs no strip_import_prefix")
 	}
 }
 
@@ -180,5 +180,41 @@ func TestResolveSelfImportAddsNoDep(t *testing.T) {
 	l, r := resolveImports(t, index, []string{"app.parse"})
 	if l.Failed() || len(r.AttrStrings("deps")) != 0 {
 		t.Errorf("self import: errors %v deps %v", l.Errors(), r.AttrStrings("deps"))
+	}
+}
+
+func TestGenerateStripsTheFolderTheRockspecLeavesOut(t *testing.T) {
+	for _, tc := range []struct{ name, rockspec, pkg, want string }{
+		{"listed", `build = { modules = { ["textkit.slug"] = "src/textkit/slug.lua" } }`, "src/textkit", "/src"},
+		{"builtin", `build = { type = "builtin" }`, "src/textkit", "/src"},
+		{"named by path", `build = { modules = { ["src.textkit.slug"] = "src/textkit/slug.lua" } }`, "src/textkit", ""},
+		{"other folder", `build = { type = "builtin" }`, "app/textkit", ""},
+		{"no rockspec", "", "src/textkit", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{tc.pkg + "/slug.lua": "return {}\n"}
+			if tc.rockspec != "" {
+				files["textkit-0.1.0-1.rockspec"] = tc.rockspec
+			}
+			result := generate(t, tc.pkg, "", files, []string{"slug.lua"})
+			if len(result.Gen) != 1 {
+				t.Fatalf("generated %d rules, want the library", len(result.Gen))
+			}
+			if got := result.Gen[0].AttrString("strip_import_prefix"); got != tc.want {
+				t.Errorf("strip_import_prefix = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMisnamedNamesTheLibraryThatHasTheFile(t *testing.T) {
+	l := common.MustAs[*luaLang](NewLanguage())
+	l.libraries["code/pk/x.lua"] = "//code/pk:pk"
+	want := `//code/pk:pk has code/pk/x.lua; set strip_import_prefix = "/code" on it`
+	if got := l.misnamed("pk.x"); got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+	if got := l.misnamed("other"); got != "" {
+		t.Errorf("hint = %q, want none", got)
 	}
 }

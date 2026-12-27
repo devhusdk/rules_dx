@@ -191,6 +191,11 @@ jobs:
           for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
             echo "$var=" >> "$GITHUB_ENV"
           done
+      - name: Prepare the Linux runner
+        if: ${{ runner.os == 'Linux' }}
+        uses: devhusdk/rules_dx/.github/actions/linux-runner@c48ce72eacd196281878a61316a745eee3c2a6d2  # main
+        with:
+          free-disk: ${{ runner.environment == 'github-hosted' }}
       - name: Pin the base for the changed-line minimum
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
@@ -331,6 +336,11 @@ jobs:
             fi
           done <<< "$lines"
           exit "$failed"
+      - name: Report the Linux disk cleanup without failing the checks
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
+        with:
+          on-failure: warning
       - name: Check the upload holds no secret
         id: scan-lint
         if: ${{ always() && (env.DX_LINK_CHECK_ONLINE == 'true' || env.DX_BUF_BREAKING == 'true') }}

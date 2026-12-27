@@ -1,6 +1,6 @@
 """The Scala releases rules_dx supports, with the options of each."""
 
-visibility(["//core/quality/testdata", "//java/tests", "//scala/..."])
+visibility(["//core/quality/testdata", "//core/quality/tests/testdata/scalafix_aux", "//java/tests", "//scala/..."])
 
 SCALA2_STRICT_FLAGS = [
     "-deprecation",
@@ -91,3 +91,11 @@ def version_suffix(version):
 def semanticdb_impl(version):
     """Returns the name of the semanticdb toolchain of a Scala version."""
     return "semanticdb{}_impl".format(version_suffix(version))
+
+_SCALAFIX_BUILDS = {"3.4.3": "3.5.2"}
+
+SCALAFIX_VERSIONS = [version for version in SCALA_RELEASES if version not in _SCALAFIX_BUILDS]
+
+def scalafix_version(version):
+    """Returns the Scala version of the scalafix build that reads a Scala version."""
+    return _SCALAFIX_BUILDS.get(version, version)

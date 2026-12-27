@@ -47,13 +47,6 @@ java_binary(
 )
 
 java_binary(
-    name = "scalafix",
-    jvm_flags = SHORT_RUN_JVM_FLAGS + UNSAFE_MEMORY_JVM_FLAGS + ["-Xmx384m"],
-    main_class = "scalafix.cli.Cli",
-    runtime_deps = ["@dx_scalafix//:ch_epfl_scala_scalafix_cli_2_13_18"],
-)
-
-java_binary(
     name = "spotbugs",
     jvm_flags = LINT_JVM_FLAGS,
     main_class = "edu.umd.cs.findbugs.LaunchAppropriateUI",
@@ -94,7 +87,6 @@ java_binary(
         "google_java_format",
         "ktfmt",
         "pmd",
-        "scalafix",
         "spotbugs",
     ]
 ]

@@ -2,9 +2,9 @@
 
 #include <string>
 
-std::string DXNonArcGreeting() {
-  DXGreeter *greeter = [[DXGreeter alloc] init];
-  std::string out = [[greeter greet:@"non_arc"] UTF8String];
+NSString *DXNonArcGreeting(void) {
+  DXGreeter *const greeter = [[DXGreeter alloc] init];
+  const std::string out = [[greeter greet:@"non_arc"] UTF8String];
   [greeter release];
-  return out;
+  return [NSString stringWithUTF8String:out.c_str()];
 }

@@ -5,12 +5,16 @@ load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest")
 
 visibility(["//tools/docs/lua"])
 
-def lua_shard_action(ctx, own, package, stem, runner, ldoc_main, ldoc, pl_init, penlight, filter, extract_tool):
+def lua_shard_action(ctx, modules, package, stem, runner, ldoc_main, ldoc, pl_init, penlight, filter, extract_tool):
     """Runs LDoc and the extractor for one Lua library."""
-    own = sorted(own, key = lambda f: f.path)
+    modules = sorted(modules, key = lambda module: module[1].path)
+    own = [f for _, f in modules]
     manifest = srcs_manifest(ctx, stem, own)
     config = ctx.actions.declare_file(stem + ".config.ld")
     ctx.actions.write(config, "file = {\n" + "".join(["  [[" + f.path + "]],\n" for f in own]) + "}\nignore = true\nformat = 'plain'\n")
+
+    module_names = ctx.actions.declare_file(stem + ".modules.tsv")
+    ctx.actions.write(module_names, "".join([f.path + "\t" + name + "\n" for name, f in modules]))
 
     ldoc_root = ldoc_main.dirname
     pl_root = pl_init.dirname[:-len("/pl")]
@@ -31,12 +35,13 @@ def lua_shard_action(ctx, own, package, stem, runner, ldoc_main, ldoc, pl_init, 
     ctx.actions.run(
         executable = runner,
         arguments = [args],
-        inputs = depset(own + [manifest, config, filter], transitive = [ldoc, penlight]),
+        inputs = depset(own + [manifest, module_names, config, filter], transitive = [ldoc, penlight]),
         outputs = [doc_json],
         mnemonic = "DxDocsLDoc",
         progress_message = "Reading Lua API docs for %{label}",
         use_default_shell_env = False,
         env = {
+            "DX_LDOC_MODULES": module_names.path,
             "DX_LDOC_OUT": doc_json.path,
             "DX_LDOC_SRCS": manifest.path,
             "DX_LDOC_VERSION": ARCHIVES["dx_ldoc"]["version"],

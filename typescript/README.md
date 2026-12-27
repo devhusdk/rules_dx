@@ -23,6 +23,11 @@ To add another package and refresh the lock:
 dx add --apply npm:zod
 ```
 
+### Type errors in tests
+
+A type error in a test file does not stop `dx test` from running the test.
+The type check of that test fails on its own, in `dx test` and `dx typecheck`.
+
 ### Files that import each other
 
 Files in one folder that import each other, directly or through other files,

@@ -2,8 +2,8 @@
 
 module Main (main) where
 
-import Greeting.Setup (greeting, greetingLength)
-import Language.Haskell.TH (integerL, litE, runIO)
+import Greeting.Setup (greeting)
+import Tools.Length (greetingSize)
 
 main :: IO ()
-main = putStrLn (greeting <> show ($(runIO greetingLength >>= litE . integerL . fromIntegral) :: Int))
+main = putStrLn (greeting <> show ($greetingSize :: Int))

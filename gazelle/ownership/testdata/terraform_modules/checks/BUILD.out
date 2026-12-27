@@ -7,7 +7,11 @@ terraform_library(
         "main.tf",
         "tests/checks.tftest.hcl",
     ],
-    providers = ["@dx_terraform_providers//:null"],
+    providers = [
+        "@dx_terraform_providers//:aws",
+        "@dx_terraform_providers//:null",
+        "@dx_terraform_providers//:time",
+    ],
     visibility = ["//visibility:public"],
     deps = ["//checks/setup:terraform"],
 )

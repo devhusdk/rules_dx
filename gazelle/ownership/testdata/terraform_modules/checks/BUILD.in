@@ -6,5 +6,6 @@ terraform_library(
         "main.tf",
         "tests/checks.tftest.hcl",
     ],
+    providers = ["@dx_terraform_providers//:time"],
     visibility = ["//visibility:public"],
 )

@@ -1,3 +1,4 @@
+load("@rules_dx//haskell:defs.bzl", "haskell_cabal_paths")
 load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_library")
 load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "starlark_library")
@@ -11,13 +12,14 @@ package(default_testonly = True)
 # gazelle:exclude Greeting
 # gazelle:exclude cbits
 # gazelle:exclude configure
+# gazelle:exclude data
 # gazelle:exclude mtl
 # gazelle:resolve haskell Greeting.Setup :greeting
 
 dx_hello_output_test(
     name = "output_test",
     binary = ":Tools/Hello",
-    expected = "hello-configure!16",
+    expected = "hello-configure!16?",
 )
 
 haskell_cabal_library(
@@ -29,6 +31,7 @@ haskell_cabal_library(
         "cbits/length.cpp",
         "cbits/libc.c",
         "configure",
+        "data/ending.txt",
         "greeting.cabal",
     ],
     haddock = False,
@@ -98,4 +101,9 @@ filegroup(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+haskell_cabal_paths(
+    name = "greeting_paths",
+    src = "greeting.cabal",
 )

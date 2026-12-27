@@ -1971,6 +1971,7 @@ dx_pins.archive(
         "//patches:rules_haskell/th_versioned_libraries.patch",
         "//patches:rules_haskell/cabal_dependency_versions.patch",
         "//patches:rules_haskell/th_cxx_runtimes.patch",
+        "//patches:rules_haskell/binary_cabal_data.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",

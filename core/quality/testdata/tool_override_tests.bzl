@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:canonical.bzl", "strip_canonical")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "except_on")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
@@ -1085,11 +1086,13 @@ def sorbet_flag_tests(name, subject):
     _sorbet_default_test(
         name = name + "_default_test",
         size = "small",
+        target_compatible_with = except_on(["@platforms//os:windows"]),
         target_under_test = _subject(name + "_default_test_subject", subject, "shared"),
     )
     _sorbet_set_test(
         name = name + "_set_test",
         size = "small",
+        target_compatible_with = except_on(["@platforms//os:windows"]),
         target_under_test = _subject(name + "_set_test_subject", subject, "tool_overrides"),
     )
     return [

@@ -60,7 +60,6 @@ UNPLANNABLE_CONSUMERS = {
     "apple": "its targets build on macOS only",
     "dart": "the Dart pubspec reader fails to compile in the consumer",
     "flutter": "the Dart pubspec reader fails to compile in the consumer",
-    "ocaml": "the OCaml toolchain repository fails to load: it declares headers twice",
 }
 
 CONSUMER_ROWS = [

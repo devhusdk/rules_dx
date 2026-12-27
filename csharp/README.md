@@ -31,6 +31,12 @@ hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub is one
 Bazel repository that holds a target for every locked package. Each package is
 the label `@nuget//<lowercase package id>`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply nuget:Serilog
+```
+
 If two projects need different versions of one package, give one of them its
 own directory with its own `Directory.Packages.props`. Declare its lock with a
 second `nuget.lock` tag, named after the directory: `nuget_legacy` for

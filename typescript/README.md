@@ -17,6 +17,12 @@ An import of a package listed in
 the root `package.json` resolves to `//:node_modules/<package>`. Imports that
 match `paths` in the nearest `tsconfig.json` resolve to local targets.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply npm:zod
+```
+
 ### JSON files
 
 `dx generate` does not add an imported JSON file to a target. Put the file in a

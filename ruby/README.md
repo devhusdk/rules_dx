@@ -31,6 +31,12 @@ an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
 3. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
    `dx generate` adds the gem that a `require` names.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply gems:rack
+```
+
 The hub downloads each gem by the sha256 in `ruby.lock.json` and installs the
 bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
 with `BUNDLE_FROZEN=true`, so Bundler never rewrites the lock.

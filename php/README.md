@@ -209,12 +209,12 @@ own rules: the current namespace and the `use` aliases.
 
 These tools check PHP by default:
 
-| Tool | What it does | Override flag |
-| --- | --- | --- |
-| `prettier` | formats with `@prettier/plugin-php` | |
-| `phpcs` | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
-| `phpstan` | PHPStan 2.3.5 type checks the sources, also of tests and benchmarks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
-| `typos` | reports spelling mistakes | `--@rules_dx//config:tool_typos` |
+| Tool       | What it does                                                                                           | Override flag                      |
+| ---------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| `prettier` | formats with `@prettier/plugin-php`                                                                    |                                    |
+| `phpcs`    | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind                               | `--@rules_dx//config:tool_phpcs`   |
+| `phpstan`  | PHPStan 2.3.5 type checks the sources, also of tests and benchmarks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+| `typos`    | reports spelling mistakes                                                                              | `--@rules_dx//config:tool_typos`   |
 
 Wrap another binary in a `dx_quality_tool` and pass that to the override flag,
 for example:

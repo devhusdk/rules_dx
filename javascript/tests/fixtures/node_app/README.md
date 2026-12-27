@@ -2,11 +2,11 @@
 
 A multi-package TypeScript and JavaScript app. It has a package registry CLI, a `registry` library that checks versions through `semver`, a generated `build_info` module and a packaged `packages.json` resource.
 
-| Package | Role |
-| --- | --- |
-| `registry` | Typed registry model, `semver` helpers, generated `build_info.ts`, `packages.json` |
-| `cli` | `registry` binary with `list`, `latest`, `next`, `satisfy`, `schema` and `where` |
-| `diagnostics` | Files with deliberate errors, and the checks that must reject them |
+| Package       | Role                                                                               |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `registry`    | Typed registry model, `semver` helpers, generated `build_info.ts`, `packages.json` |
+| `cli`         | `registry` binary with `list`, `latest`, `next`, `satisfy`, `schema` and `where`   |
+| `diagnostics` | Files with deliberate errors, and the checks that must reject them                 |
 
 ```sh
 bazel build //javascript/tests/fixtures/node_app/...

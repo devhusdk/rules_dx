@@ -27,6 +27,7 @@ You need a directory with `.cabal` files and a `cabal.project`. Then:
    Cabal compiles the packages with `-O1`. For tools that take longer to build
    than to run, set `unoptimized = True` on `cabal.lock`: a `fastbuild` build
    then compiles them with `-O0`.
+
 2. Import a module of the package and run `dx generate --apply`: it finds the
    package in the lock and adds it to `deps`. By hand, depend on
    `@hackage//:<package>` for a library, or on
@@ -90,11 +91,11 @@ with `haskell_cabal_binary`. Haddock is off for these packages.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `ormolu` |
-| Lint | `ast_grep`, `hlint`, `typos`, `weeder` |
-| Typecheck | `ghc` |
+| Check     | Default tools                          |
+| --------- | -------------------------------------- |
+| Format    | `ormolu`                               |
+| Lint      | `ast_grep`, `hlint`, `typos`, `weeder` |
+| Typecheck | `ghc`                                  |
 
 `ghc` typechecks with `ghc -fno-code`.
 
@@ -200,10 +201,10 @@ GHC and the programs it links load two shared libraries that are not part
 of glibc. Both come from pinned Debian 10 `amd64` or `arm64` packages and
 ship next to GHC, with their license texts in `dx_closure/licenses`:
 
-| Library | Package | License |
-| --- | --- | --- |
-| `libgmp.so.10` | `libgmp10` 6.1.2 | LGPL-3.0-or-later OR GPL-2.0-or-later |
-| `libtinfo.so.6` | `libtinfo6` 6.1 | X11 |
+| Library         | Package          | License                               |
+| --------------- | ---------------- | ------------------------------------- |
+| `libgmp.so.10`  | `libgmp10` 6.1.2 | LGPL-3.0-or-later OR GPL-2.0-or-later |
+| `libtinfo.so.6` | `libtinfo6` 6.1  | X11                                   |
 
 `haskell_binary` and `haskell_test` link GMP dynamically and carry
 `libgmp.so.10` in their runfiles, the files Bazel places beside a program

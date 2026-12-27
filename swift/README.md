@@ -22,6 +22,7 @@ List your packages in `Package.swift`. Then:
 
    `@swiftpkg` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Run `dx generate --apply` on Linux or macOS. It writes
    `swiftpm.lock.json` and `Package.resolved` beside `Package.swift`.
 3. Put a product in `deps` as `@swiftpkg//<package>:<product>`, for example
@@ -213,12 +214,12 @@ run of characters other than ASCII letters, digits and `_` becomes one `_`, or
 nothing at the start and the end. A name that starts with a digit gets a `_` in
 front, and so does `Swift` and a Swift keyword that `import` does not accept:
 
-| Target name | Module name |
-| --- | --- |
-| `greeter` | `greeter` |
+| Target name      | Module name      |
+| ---------------- | ---------------- |
+| `greeter`        | `greeter`        |
 | `http-client.v2` | `http_client_v2` |
-| `2fast` | `_2fast` |
-| `default` | `_default` |
+| `2fast`          | `_2fast`         |
+| `default`        | `_default`       |
 
 Set `module_name` to use another name:
 

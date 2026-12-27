@@ -101,11 +101,11 @@ common --@rules_dx//config:warnings_as_errors=false
 
 All these tools and `typos` run by default:
 
-| Command | Tool | Override flag |
-| --- | --- | --- |
-| `dx format` | JuliaFormatter | |
-| `dx lint` | the Julia VS Code linter (JuliaWorkspaces.jl) | `--@rules_dx//config:tool_julialint` |
-| `dx typecheck` | JET | `--@rules_dx//config:tool_jet` |
+| Command        | Tool                                          | Override flag                        |
+| -------------- | --------------------------------------------- | ------------------------------------ |
+| `dx format`    | JuliaFormatter                                |                                      |
+| `dx lint`      | the Julia VS Code linter (JuliaWorkspaces.jl) | `--@rules_dx//config:tool_julialint` |
+| `dx typecheck` | JET                                           | `--@rules_dx//config:tool_jet`       |
 
 - The formatter and its packages are fetched only for Julia targets.
 - A syntax error is reported with its line and column, and the file is never

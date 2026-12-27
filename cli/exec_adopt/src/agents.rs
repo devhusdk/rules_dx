@@ -27,7 +27,7 @@ pub(crate) fn block() -> String {
     let test = Command::Test.name();
     let config = Command::Config.name();
     format!(
-        "{BEGIN}\n\
+        "{BEGIN}\n\n\
          - Start: `{dx} {worktree} add <branch>`. Finish: `{dx} {worktree} release`. Work in the slot it prints, not in the main checkout.\n\
          - Fix first: `{dx} {check} --apply <paths>`.\n\
          - Then verify: `{dx} {test} <paths>`.\n\
@@ -35,7 +35,7 @@ pub(crate) fn block() -> String {
          - One file: `{dx} {test} <file>`.\n\
          - One test: `{dx} {test} <label> -- --test_filter=<name>`.\n\
          - Read the `--output=json` result.\n\
-         - Lint config: edit the tool's own root file; for tools without extends, run `{dx} {config} override <tool>`; never edit `.dx/` (generated, drift-checked).\n\
+         - Lint config: edit the tool's own root file; for tools without extends, run `{dx} {config} override <tool>`; never edit `.dx/` (generated, drift-checked).\n\n\
          {END}\n"
     )
 }
@@ -130,7 +130,8 @@ mod tests {
     #[test]
     fn the_block_is_short_and_every_command_in_it_parses() {
         let text = block();
-        assert!(text.lines().count() <= 10, "{text}");
+        let written = text.lines().filter(|line| !line.is_empty()).count();
+        assert!(written <= 10, "{text}");
         let commands: Vec<&str> = text
             .split('`')
             .skip(1)

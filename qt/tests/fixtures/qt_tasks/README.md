@@ -4,13 +4,13 @@ A Qt 6 task browser. Four QML modules, C++ models, a Qt Quick board, a pinned
 `fmt` dependency, a German translation and JSON storage. It builds against the
 pinned `@dx_qt` SDK on Linux x86_64 and Linux arm64 and packages into relocatable archives.
 
-| Package | Role |
-| --- | --- |
-| `store` | `Tasks.Store`: `TaskModel`, a list model with signals and JSON load and save |
-| `catalog` | `Tasks.Catalog`: `AssetCatalog`, read from the embedded `assets.json` resource |
-| `browser` | `Tasks.Browser`: `Main.qml` drives both models; `tasks_de.ts` compiles to `:/i18n/tasks_de.qm` |
-| `board` | `Tasks.Board`: `Board.qml` and `TaskRow.qml`, a Qt Quick list of tasks with click and keyboard toggling |
-| `app` | `tasks` and `board` binaries, `browser_test` QtTest suite, `board_quick_test` Qt Quick Test suite, `runtime` and `board_runtime` bundles, `tasks_release` and `board_release` archives |
+| Package   | Role                                                                                                                                                                                   |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store`   | `Tasks.Store`: `TaskModel`, a list model with signals and JSON load and save                                                                                                           |
+| `catalog` | `Tasks.Catalog`: `AssetCatalog`, read from the embedded `assets.json` resource                                                                                                         |
+| `browser` | `Tasks.Browser`: `Main.qml` drives both models; `tasks_de.ts` compiles to `:/i18n/tasks_de.qm`                                                                                         |
+| `board`   | `Tasks.Board`: `Board.qml` and `TaskRow.qml`, a Qt Quick list of tasks with click and keyboard toggling                                                                                |
+| `app`     | `tasks` and `board` binaries, `browser_test` QtTest suite, `board_quick_test` Qt Quick Test suite, `runtime` and `board_runtime` bundles, `tasks_release` and `board_release` archives |
 
 ```sh
 bazel build //qt/tests/fixtures/qt_tasks/...

@@ -47,14 +47,19 @@ java_binary(
 rust_library(
     name = "java_import_lib",
     srcs = [
+        "src/builds.rs",
         "src/catalog.rs",
         "src/gradle.rs",
         "src/lib.rs",
         "src/merge.rs",
         "src/projects.rs",
+        "src/sbt.rs",
     ],
     clippy_config = "//cli:clippy.toml",
-    compile_data = ["src/dx.init.gradle"],
+    compile_data = [
+        "src/dx.import.sbt",
+        "src/dx.init.gradle",
+    ],
     crate_name = "java_import",
     visibility = ["//cli/lock_tools:__pkg__"],
     deps = all_crate_deps(normal = True) + [
@@ -97,9 +102,17 @@ dx_subcommand(
         "--gradle-wrapper-properties": ":gradle_wrapper_properties",
         "--java": "//java/private/quality/tools:jdk_java",
         "--reader-jar": "@dx_prebuilt//:maven_projects_deploy.jar",
+        "--sbt-launcher": "@dx_sbt_launch//jar",
     },
     subcommand = "java_import",
     visibility = ["//:__subpackages__"],
+)
+
+java_binary(
+    name = "sbt_stand_in",
+    testonly = True,
+    srcs = ["stand_in/SbtStandIn.java"],
+    main_class = "dx.java.sbt.SbtStandIn",
 )
 
 rust_test(
@@ -107,6 +120,7 @@ rust_test(
     size = "medium",
     srcs = ["import_test.rs"],
     data = [
+        ":sbt_stand_in_deploy.jar",
         "//java/private/quality/tools:jdk",
         "//java/private/quality/tools:jdk_java",
         "@dx_gradle//file",
@@ -118,6 +132,7 @@ rust_test(
         "DX_GRADLE_WRAPPER": "$(rootpath @dx_gradle_wrapper//jar)",
         "DX_MAVEN_JAVA": "$(rootpath //java/private/quality/tools:jdk_java)",
         "DX_MAVEN_PROJECTS": "$(rootpath @dx_prebuilt//:maven_projects_deploy.jar)",
+        "DX_SBT": "$(rootpath :sbt_stand_in_deploy.jar)",
     },
     tags = ["block-network"],
     target_compatible_with = except_on(["@platforms//os:windows"]),

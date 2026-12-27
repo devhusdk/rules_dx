@@ -1573,6 +1573,10 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_sbt_launch",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_thrift_commons_lang3",
     pins = "//java:pins.json",
 )
@@ -2621,6 +2625,7 @@ use_repo(
     "dx_powershell_toolchains__windows_x86_64",
     "dx_psscriptanalyzer",
     "dx_rebar3",
+    "dx_sbt_launch",
     "dx_selene_src",
     "dx_sorbet",
     "dx_swift_format__macos_arm64",

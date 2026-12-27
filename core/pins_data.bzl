@@ -401,6 +401,14 @@ PINS = {
                 ],
                 "version": "6.1.3",
             },
+            "dx_sbt_launch": {
+                "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar",
+                ],
+                "version": "2.1.4",
+            },
             "dx_thrift_commons_lang3": {
                 "sha256": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720",
                 "type": "jar",
@@ -1728,6 +1736,14 @@ ARCHIVES = {
             "https://github.com/erlang/rebar3/releases/download/3.28.0/rebar3",
         ],
         "version": "3.28.0",
+    },
+    "dx_sbt_launch": {
+        "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar",
+        ],
+        "version": "2.1.4",
     },
     "dx_selene_src": {
         "sha256": "cd208a4b3bae38decc9c7bb797c19615caaecf67606b3e593ca60b64d3416cd5",

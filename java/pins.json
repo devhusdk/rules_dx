@@ -219,6 +219,14 @@
         "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar"
       ]
     },
+    "dx_sbt_launch": {
+      "version": "2.1.4",
+      "type": "jar",
+      "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
+      "urls": [
+        "https://repo1.maven.org/maven2/org/scala-sbt/sbt-launch/2.1.4/sbt-launch-2.1.4.jar"
+      ]
+    },
     "dx_thrift_commons_lang3": {
       "version": "3.18.0",
       "type": "jar",

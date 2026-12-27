@@ -36,7 +36,7 @@ pub(crate) fn uv_lock(
     merged: &Merged,
     manifest: &str,
 ) -> Result<Option<String>, Error> {
-    if merged.locked.is_empty() {
+    if merged.locked.is_empty() && merged.packages.is_empty() {
         return Ok(None);
     }
     let failed = |error: std::io::Error| Error::new(error.to_string());

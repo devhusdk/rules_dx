@@ -471,15 +471,20 @@ dependencies = { file = ["deps.txt"] }
         ] {
             let wanted = format!("capped\nkept=={kept}\n");
             let pins = format!("{head}capped==1.0\nkept=={kept}\n");
-            let imported =
-                run(&[("requirements.in", &wanted), ("requirements.txt", &pins)]).unwrap();
-            assert_eq!(unmoved(&imported), left);
-            let lock = imported.extra.get("uv.lock").unwrap();
-            for text in [&imported.manifest, lock] {
-                let doc: toml_edit::DocumentMut = text.parse().unwrap();
-                let table = doc.get("project").unwrap_or(doc.as_item());
-                let found = table.get("requires-python").unwrap().as_str();
-                assert_eq!(found, Some(range), "{text}");
+            let files = [
+                ("requirements.in", wanted.as_str()),
+                ("requirements.txt", &pins),
+            ];
+            for count in 1..=files.len() {
+                let imported = run(files.get(..count).unwrap()).unwrap();
+                assert_eq!(unmoved(&imported), left);
+                let lock = imported.extra.get("uv.lock").unwrap();
+                for text in [&imported.manifest, lock] {
+                    let doc: toml_edit::DocumentMut = text.parse().unwrap();
+                    let table = doc.get("project").unwrap_or(doc.as_item());
+                    let found = table.get("requires-python").unwrap().as_str();
+                    assert_eq!(found, Some(range), "{text}");
+                }
             }
         }
     }

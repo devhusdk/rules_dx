@@ -717,8 +717,44 @@ fn sub_package<'recipe>(recipe: &'recipe Value, name: &str) -> Option<&'recipe V
 
 fn parse_manifest(name: &str, bytes: &[u8]) -> Result<Value, String> {
     let text = String::from_utf8_lossy(bytes);
-    serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|error| format!("{name}: {error}"))
+    serde_json::from_str(&without_trailing_commas(
+        text.trim_start_matches('\u{feff}'),
+    ))
+    .map_err(|error| format!("{name}: {error}"))
+}
+
+fn without_trailing_commas(text: &str) -> String {
+    let mut kept = text.to_owned();
+    let mut in_string = false;
+    let mut is_escaped = false;
+    let mut follows_value = false;
+    let mut comma = None;
+    for (at, byte) in text.bytes().enumerate() {
+        if in_string {
+            in_string = is_escaped || byte != b'"';
+            is_escaped = !is_escaped && byte == b'\\';
+            continue;
+        }
+        match byte {
+            b' ' | b'\t' | b'\r' | b'\n' => {}
+            b',' => {
+                comma = follows_value.then_some(at);
+                follows_value = false;
+            }
+            b'}' | b']' => {
+                if let Some(trailing) = comma.take() {
+                    kept.replace_range(trailing..=trailing, " ");
+                }
+                follows_value = true;
+            }
+            _ => {
+                in_string = byte == b'"';
+                comma = None;
+                follows_value = !matches!(byte, b'{' | b'[' | b':');
+            }
+        }
+    }
+    kept
 }
 
 fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {

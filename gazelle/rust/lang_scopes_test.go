@@ -522,6 +522,29 @@ func TestBuildScriptSharesModulesWithTheCrate(t *testing.T) {
 	}
 }
 
+func TestTestsOfAGatedCrateRootAllowNoTests(t *testing.T) {
+	cases := map[string]bool{
+		"#![cfg(feature = \"slow\")]":               true,
+		"#![cfg(unix)]":                             true,
+		"#![cfg(all(test, target_os = \"linux\"))]": true,
+		"#![cfg(test)]":                             false,
+		"":                                          false,
+	}
+	for attribute, want := range cases {
+		root := t.TempDir()
+		fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"tool\"\n[features]\nslow = []\n")
+		fixture.Write(t, root, "tests/slow.rs", attribute+"\n#[test]\nfn slow() {}\n")
+		l := &rustLang{}
+		result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml", "tests/slow.rs"}}))
+		if len(l.errors) != 0 || len(result.Gen) != 1 {
+			t.Fatalf("%q: errors = %v, rules = %d", attribute, common.Messages(l.errors), len(result.Gen))
+		}
+		if got := result.Gen[0].Attr("allow_empty") != nil; got != want {
+			t.Errorf("%q: allow_empty = %v, want %v", attribute, got, want)
+		}
+	}
+}
+
 func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 	l := &rustLang{}
 	result := &language.GenerateResult{}

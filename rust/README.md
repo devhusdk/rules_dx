@@ -216,6 +216,10 @@ A `rust_test` without a `#[test]` or `#[bench]` function fails, and so does a
 that matches nothing, an empty shard or an ignored test does not. With
 `use_libtest_harness = False`, your own `main` decides what fails.
 
+A file that starts with a `#![cfg(...)]` line can compile to no tests, for
+example when its feature is off. Set `allow_empty = True` on such a
+`rust_test`. `dx generate` writes it for you.
+
 `dx generate` adds a unit `rust_test` when it sees a test, or a macro or derive
 under `#[cfg(test)]` that may write one. When only a macro or derive outside
 `#[cfg(test)]` writes your tests, add the `rust_test` yourself. `dx generate`

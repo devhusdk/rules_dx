@@ -1432,7 +1432,16 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("crate_root", packageRelative(pkg, root))
 	r.SetAttr("crate_name", crateName)
 	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
+	if kind == testKind {
+		allowEmptyWhenGated(r, tree[root])
+	}
 	return r
+}
+
+func allowEmptyWhenGated(test *rule.Rule, root *FileFacts) {
+	if root != nil && root.Gated {
+		test.SetAttr("allow_empty", true)
+	}
 }
 
 type crateDefaults struct {
@@ -1487,6 +1496,7 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
 		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
+		allowEmptyWhenGated(t, tree[root])
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)
 	return t

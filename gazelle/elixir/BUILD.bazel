@@ -23,6 +23,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "//gazelle/erlang",
         "//gazelle/erlang/otp",
         "@gazelle//config",
         "@gazelle//language",

@@ -14,12 +14,14 @@ go_library(
         "doc.go",
         "lang.go",
         "naming.go",
+        "needs.go",
         "options.go",
         "parser.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/erlang",
     visibility = [
         "//gazelle/dispatch:__pkg__",
+        "//gazelle/elixir:__pkg__",
         "@dx_gazelle//:__pkg__",
     ],
     deps = [

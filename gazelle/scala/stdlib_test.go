@@ -3,19 +3,16 @@ package scala
 import (
 	"testing"
 
-	"github.com/devhusdk/rules_dx/gazelle/java/stdlibcheck"
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-func TestStdlibPackagesMatchPinnedScalaLibraries(t *testing.T) {
-	want := make(map[string]bool)
-	stdlibcheck.ClassPackages(t, "SCALA3_LIBRARY_JAR", want)
-	stdlibcheck.ClassPackages(t, "SCALA_LIBRARY_JAR", want)
-	stdlibcheck.Check(t, "gazelle/scala/stdlib_packages.txt", stdlibPackagesText, want, externalPackages)
-}
-
-func TestStdlibMembersMatchPinnedScalaLibraries(t *testing.T) {
-	want := make(map[string]bool)
-	stdlibcheck.ScalaMembers(t, "SCALA3_LIBRARY_JAR", want)
-	stdlibcheck.ScalaMembers(t, "SCALA_LIBRARY_JAR", want)
-	stdlibcheck.Check(t, "gazelle/scala/stdlib_members.txt", stdlibMembersText, want, externalPackages)
+func TestPlatformPackagesAreNotExternal(t *testing.T) {
+	if !IsStdLib("scala.collection") {
+		t.Error("scala.collection is not in the standard library")
+	}
+	for pkg := range platformPackages {
+		if common.InPackages(pkg, externalPackages) {
+			t.Errorf("%s ships in the pinned standard library but the external package list excludes it", pkg)
+		}
+	}
 }

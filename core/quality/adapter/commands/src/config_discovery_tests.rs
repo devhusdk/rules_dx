@@ -116,7 +116,13 @@ fn table_head() -> Vec<(&'static str, How)> {
         (
             "lychee",
             Arg(|binary, file, config| {
-                lychee_check(binary, &[file], Path::new("/scratch"), false, Some(config))
+                lychee_check(
+                    binary,
+                    &[file],
+                    Some(Path::new("/scratch")),
+                    false,
+                    Some(config),
+                )
             }),
         ),
         ("markdown_check", Staged),

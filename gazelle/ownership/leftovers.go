@@ -59,7 +59,7 @@ var leftoverFamilies = []family{
 	{kind: "css_library", target: "css_files", defs: "core:defs.bzl", isSource: isLeftover("css")},
 	{kind: "elixir_library", target: "elixir_files", defs: "elixir:defs.bzl", isSource: isLeftover("elixir"), leavesOut: common.InMixOutput},
 	{kind: "graphql_library", target: "graphql_files", defs: "core:defs.bzl", isSource: isLeftover("graphql")},
-	{kind: "html_library", target: "html_files", defs: "core:defs.bzl", isSource: isHTML, sniff: func(page []byte) bool { return !hasTemplateTag(page) }, sniffAll: true},
+	{kind: htmlKind, target: htmlName, defs: "core:defs.bzl", isSource: isHTML, sniff: func(page []byte) bool { return !hasTemplateTag(page) }, sniffAll: true},
 	{kind: "html_template_library", target: "html_template_files", defs: "core:defs.bzl", isSource: isHTMLTemplate, isCertain: func(name string) bool { return !isHTML(name) }, sniff: hasTemplateTag, sniffAll: true},
 	{kind: "powershell_source_library", target: "powershell_files", defs: "powershell:defs.bzl", isSource: isLeftover("powershell"), depsByHand: true},
 	{kind: "xml_library", target: "xml_files", defs: "core:defs.bzl", isSource: hasExtension("xml")},
@@ -167,7 +167,7 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 		if f.schemas {
 			entries.SetInherited(r, "schemas", nil, schemas.schemas, schemas.owns)
 		}
-		if f.kind == markdownKind && f.config == "" {
+		if pageTargets[f.kind] != "" && f.config == "" {
 			l.planLinks(r, srcs)
 		}
 		generated[f.target] = r

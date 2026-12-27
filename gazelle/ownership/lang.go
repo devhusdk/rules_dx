@@ -253,7 +253,7 @@ func kinds() map[string]rule.KindInfo {
 		if f.schemas {
 			info = common.LibraryKindInfo("schemas")
 		}
-		if f.kind == markdownKind {
+		if pageTargets[f.kind] != "" {
 			info.ResolveAttrs["links"] = true
 		}
 		if f.depsByHand {

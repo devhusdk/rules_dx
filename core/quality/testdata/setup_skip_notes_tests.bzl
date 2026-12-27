@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
-load(":all_languages.bzl", "real_cc_lint_aspect", "real_cc_typecheck_aspect", "real_kubernetes_lint_aspect", "real_pkl_lint_aspect", "real_vale_lint_aspect", "real_yaml_format_aspect")
+load(":all_languages.bzl", "real_cc_lint_aspect", "real_cc_typecheck_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_pkl_lint_aspect", "real_vale_lint_aspect", "real_yaml_format_aspect")
 load(":request_args.bzl", "quality_requests")
 
 visibility("private")
@@ -45,6 +45,7 @@ def _setup_test(aspect, flags):
 _kubernetes_setup_test = _setup_test(real_kubernetes_lint_aspect, TEST_CONFIGS["default"])
 _clang_syntax_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["default"])
 _clang_tidy_setup_test = _setup_test(real_cc_lint_aspect, TEST_CONFIGS["default"])
+_lychee_setup_test = _setup_test(real_lint_aspect, TEST_CONFIGS["default"])
 _nvcc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["default"])
 _nvcc_msvc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["default_msvc"])
 _pkl_lsp_off_test = _setup_test(real_pkl_lint_aspect, TEST_CONFIGS["default"] | {"//config:tool_pkl_lsp": str(Label("//config:off_tool"))})
@@ -79,6 +80,13 @@ _CLANG_TIDY_CASES = {
     "clang_tidy_textual_only": dict(target = "//core/quality/testdata/clang_syntax:textual_only", tool = "clang_tidy", skipped = ["clang_tidy on " + _TEXTUAL_CC], fix = "include as text"),
 }
 
+_WEB_APP_PAGE = "javascript/tests/fixtures/web_app/index.html"
+
+_LYCHEE_CASES = {
+    "page_in_html_library": dict(target = "//core/quality/testdata/html_links:no_root", tool = "lychee", checked = ["core/quality/testdata/html_links/site/about/index.html", "core/quality/testdata/html_links/site/index.html"]),
+    "page_in_web_app": dict(target = "//javascript/tests/fixtures/web_app:app", tool = "lychee", skipped = ["lychee on " + _WEB_APP_PAGE], fix = "html_library"),
+}
+
 _NVCC_CASES = {
     "cuda_with_compile_command": dict(target = "//core/quality/testdata/nvcc_syntax:clean", tool = "nvcc_syntax", checked = ["core/quality/testdata/nvcc_syntax/" + name for name in ["clean.cu", "clean.cuh"]]),
     "cuda_with_only_headers": dict(target = "//core/quality/testdata/nvcc_syntax:dep", tool = "nvcc_syntax", skipped = ["nvcc_syntax on core/quality/testdata/nvcc_syntax/dep.cuh core/quality/testdata/nvcc_syntax/host_only.cuh"], fix = "compiles no CUDA source"),
@@ -105,7 +113,7 @@ _VALE_CASES = {
 def setup_skip_notes_tests(name, **kwargs):
     """Declares one test per target that has or lacks the setup of its tool."""
     tests = []
-    for rule, cases in [(_clang_syntax_setup_test, _CLANG_SYNTAX_CASES), (_clang_tidy_setup_test, _CLANG_TIDY_CASES), (_kubernetes_setup_test, _KUBERNETES_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_pkl_lsp_off_test, _PKL_LSP_OFF_CASES), (_vale_setup_test, _VALE_CASES), (_yamlfmt_setup_test, _YAMLFMT_CASES)]:
+    for rule, cases in [(_clang_syntax_setup_test, _CLANG_SYNTAX_CASES), (_clang_tidy_setup_test, _CLANG_TIDY_CASES), (_kubernetes_setup_test, _KUBERNETES_CASES), (_lychee_setup_test, _LYCHEE_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_pkl_lsp_off_test, _PKL_LSP_OFF_CASES), (_vale_setup_test, _VALE_CASES), (_yamlfmt_setup_test, _YAMLFMT_CASES)]:
         for case, attrs in cases.items():
             tests.append(name + "_" + case)
             rule(

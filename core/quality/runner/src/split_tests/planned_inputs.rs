@@ -308,6 +308,29 @@ fn lychee_goes_online_only_when_the_request_sets_the_env() {
 }
 
 #[test]
+fn lychee_resolves_from_the_site_root_that_the_request_names() {
+    let shard = Shard {
+        class: "html",
+        files: &[("site/a.html", "fine\n")],
+        id: "lychee",
+        ..LINT
+    };
+    let rooted = |root: &str| {
+        let planned = shard.planned_with(|_, doc| {
+            doc["tools"]["lychee"]["env"] = json!([{"key": "DX_SITE_ROOT", "value": root}]);
+        });
+        let found = arguments(planned.check());
+        found
+            .iter()
+            .position(|arg| arg == "--root-dir")
+            .map(|flag| found[flag + 1].clone())
+    };
+    assert_eq!(rooted("site"), Some("${scratch}/site".to_owned()));
+    assert_eq!(rooted("."), Some("${scratch}".to_owned()));
+    assert_eq!(rooted(""), None);
+}
+
+#[test]
 fn a_fix_is_unsafe_only_when_the_request_asks_for_it() {
     let rubocop = Shard {
         class: "ruby",

@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
 load(":families/core.bzl", "real_typecheck_aspect")
 load(":source_libraries.bzl", "shell_name_error")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "single_target", "site_root_error", "sources_schema_error", "unregistered_kind", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -297,7 +297,7 @@ def links_unit_tests(name):
             expect_equal(
                 "links without markdown sources are rejected",
                 links_error("real_source_target //q:docs", [_link("q/doc.proto")], [], "markdown_srcs"),
-                "real_source_target //q:docs: links needs markdown_srcs; links are the targets of links in checked markdown, never sources",
+                "real_source_target //q:docs: links needs markdown_srcs; links are the targets of links in checked pages, never sources",
             ),
             expect_equal(
                 "generated links are rejected",
@@ -312,6 +312,16 @@ def links_unit_tests(name):
                     links_error("markdown_library //q:docs", [], [], "srcs"),
                 ],
                 ["", "", ""],
+            ),
+            expect_equal(
+                "a page may link to a file that a build makes when its rule says so",
+                links_error("html_library //q:site", [_link("q/app.js", is_source = False)], ["index.html"], "srcs", generated_links = True),
+                "",
+            ),
+            expect_equal(
+                "a site root is a clean path from the workspace root",
+                [site_root for site_root in ["", ".", "docs/site", "/docs", "docs/", "../site", "docs/./site", "docs\\site"] if site_root_error("html_library //q:site", site_root) == ""],
+                ["", ".", "docs/site"],
             ),
         ],
     )

@@ -299,7 +299,7 @@ TOOLS = [
             comment = "#",
             ships_config = True,
         ),
-        severity = severity(default = "warning"),
+        severity = severity(default = "warning", categories = {"no-site-root": "info"}),
         support = [
             row(
                 capability = "lint",

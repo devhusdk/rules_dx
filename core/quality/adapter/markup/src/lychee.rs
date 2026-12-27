@@ -5,6 +5,7 @@ use quality_finding::common::{
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "lychee";
+const NO_ROOT: &str = "Cannot resolve root-relative link '";
 
 #[inline]
 pub fn parse_lychee(
@@ -75,11 +76,25 @@ fn link_finding(file: &str, link: &serde_json::Value) -> Result<FileFinding, Par
         .and_then(|status| status.get("text"))
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| ParseError::shape(TOOL, "missing status text"))?;
+    let unrooted = status
+        .split_once(NO_ROOT)
+        .map(|(_, rest)| rest.strip_suffix('\'').unwrap_or(rest));
+    let (rule, message) = unrooted.map_or_else(
+        || ("broken-link", format!("{url}: {status}")),
+        |target| {
+            (
+                "no-site-root",
+                format!(
+                    "{target}: not checked, because the link starts with / and no site root is set; set site_root on the target, or root_dir in lychee.toml"
+                ),
+            )
+        },
+    );
     Ok(finding(
         TOOL,
         file,
-        "broken-link".to_owned(),
-        format!("{url}: {status}"),
+        rule.to_owned(),
+        message,
         ToolSeverity::Error,
         link.get("span").map_or(TextPosition::FILE, json_position),
         ColumnEncoding::Scalars,
@@ -117,6 +132,20 @@ mod tests {
             "file:///s/docs/x.md#nope: Cannot find fragment"
         );
         assert_eq!(found[1].finding.start.line, 4);
+    }
+
+    #[test]
+    fn lychee_names_a_link_it_could_not_check_for_want_of_a_root() {
+        let report = r#"{"error_map":{"/s/a.html":[{"url":"error:","status":{"text":"Error building URL for \"/it's\" (Attribute: Some(\"href\")): Cannot resolve root-relative link '/it's'","details":"x"},"span":{"line":2,"column":5}}]}}"#;
+        let found =
+            parse_lychee(report.as_bytes(), b"", Some(2i32), &["/s/a.html"]).expect("parsed");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].finding.rule_id, "no-site-root");
+        assert!(
+            found[0].finding.message.starts_with("/it's: not checked"),
+            "{}",
+            found[0].finding.message
+        );
     }
 
     #[test]

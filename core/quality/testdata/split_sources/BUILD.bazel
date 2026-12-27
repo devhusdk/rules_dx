@@ -97,6 +97,10 @@ toml_library(
 toml_library(
     name = "toml_dirty",
     srcs = ["dirty.toml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+    ],
 )
 
 dx_tool_config(

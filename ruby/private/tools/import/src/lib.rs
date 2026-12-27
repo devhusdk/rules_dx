@@ -19,6 +19,7 @@ pub fn import(ruby: &Path, request: &Request) -> Result<Imported, Error> {
         extra: code::state(request, state, "Gemfile.lock")?,
         manifest,
         unmoved,
+        ..Imported::default()
     })
 }
 

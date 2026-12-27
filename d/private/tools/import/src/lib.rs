@@ -27,6 +27,7 @@ pub fn import(request: &Request) -> Result<Imported, Error> {
         extra: code::state(request, |_| Some(STATE), STATE)?,
         manifest,
         unmoved,
+        ..Imported::default()
     })
 }
 

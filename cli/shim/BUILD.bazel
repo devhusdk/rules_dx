@@ -129,6 +129,9 @@ rust_test(
 rust_test(
     name = "e2e_test",
     srcs = ["tests/e2e.rs"],
+    cargo_binaries = {
+        "dx": ":dx_shim_bin",
+    },
     data = [
         ":dx_shim_bin",
         ":fake_dx",

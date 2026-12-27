@@ -179,6 +179,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         .into(),
         manifest,
         unmoved,
+        ..Imported::default()
     })
 }
 

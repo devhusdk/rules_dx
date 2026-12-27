@@ -1158,6 +1158,25 @@ func TestMergeKeepsHandSetTSConfig(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsFoldersNoLockInstalls(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "package.json", `{"devDependencies":{"typescript":"1"}}`)
+	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	fixture.Write(t, root, "template/package.json", `{"devDependencies":{"cypress":"1"}}`)
+	fixture.Write(t, root, "template/e2e/support.ts", "export {};\n")
+	common.TakeSkippedFiles()
+	result, l := generateAt(t, root, "template/e2e", "support.ts")
+	fixture.WantErrors(t, l.Errors())
+	if ruleOf(result, libraryKind, "support") != nil {
+		t.Errorf("generated %v, want no library", result.Gen)
+	}
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "template/e2e/support.ts" || !strings.Contains(notices[0].Message, `template/package.json declares "cypress", which no lock installs`) {
+		t.Errorf("notices = %v, want the missing dependency", notices)
+	}
+}
+
 func TestGenerateESMJestOptionAndPreflight(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.json", "{}\n")

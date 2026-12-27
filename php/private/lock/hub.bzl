@@ -5,6 +5,8 @@ load(":repo.bzl", "composer_problems")
 
 visibility(["//php", "//php/tests"])
 
+_FILES_ROOT = "files"
+
 _PHP_BZL = str(Label("//php/private:php.bzl"))
 
 def build_file(package):
@@ -17,7 +19,8 @@ def build_file(package):
         "",
         "php_composer_package(",
         '    name = "%s",' % name.split("/")[-1],
-        '    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"]),',
+        '    srcs = glob(["%s/**"]),' % _FILES_ROOT,
+        '    files_root = "%s",' % _FILES_ROOT,
         "    manifest_json = %s," % repr(json.encode(package["extra"]["composer_manifest"])),
         "    package = %s," % repr(name),
         "    version = %s," % repr(package["version"]),
@@ -26,4 +29,4 @@ def build_file(package):
         "",
     ])
 
-composer = lock_extension("composer", build_file, composer_problems)
+composer = lock_extension("composer", build_file, composer_problems, files_root = _FILES_ROOT)

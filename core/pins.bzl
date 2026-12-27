@@ -106,21 +106,22 @@ def list_literal(items):
     """Returns the Starlark list literal of a list of strings."""
     return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
 
-def _lock_hub(mctx, kind, build_file, validate):
+def _lock_hub(mctx, kind, build_file, validate, files_root):
     def create(tag):
         lock = read_lock(mctx, tag, validate)
         lock_repo(
             name = tag.name,
             lock = json.encode(lock),
             builds = {package["name"]: build_file(package) for package in lock["packages"]},
+            files_root = files_root,
         )
         return [tag.name]
 
     return create_hubs(mctx, kind, create)
 
-def lock_extension(kind, build_file, validate = None):
-    """Returns the hub module extension that creates one repository per `lock` tag; `kind` names the hub in errors."""
+def lock_extension(kind, build_file, validate = None, files_root = ""):
+    """Returns the hub module extension that creates one repository per `lock` tag; `kind` names the hub in errors, and the archives unpack into the folder `files_root` of each package."""
     return module_extension(
-        implementation = lambda mctx: _lock_hub(mctx, kind, build_file, validate),
+        implementation = lambda mctx: _lock_hub(mctx, kind, build_file, validate, files_root),
         tag_classes = {"lock": lock_tag},
     )

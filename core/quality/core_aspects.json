@@ -274,6 +274,7 @@
           "cue"
         ]
       },
+      "no_linter": "cue vet reports what CUE itself can find, and runs as the typecheck. There is no separate linter for CUE.",
       "file_extensions": [
         ".cue"
       ],
@@ -787,7 +788,8 @@
           "typos"
         ],
         "typecheck": []
-      }
+      },
+      "no_linter": "modfmt reports a go.mod that does not parse. go mod tidy and go mod verify need the downloaded modules, so they cannot run as an offline check."
     },
     {
       "bzl": "core/quality:families/core.bzl",

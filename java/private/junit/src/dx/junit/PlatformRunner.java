@@ -39,7 +39,9 @@ public final class PlatformRunner {
     TestExecutionSummary summary = listener.getSummary();
     try (PrintWriter out =
         new PrintWriter(
-            new FileOutputStream(FileDescriptor.out), /* autoFlush= */ false, Charset.defaultCharset())) {
+            new FileOutputStream(FileDescriptor.out),
+            /* autoFlush= */ false,
+            Charset.defaultCharset())) {
       summary.printFailuresTo(out, MAX_FRAMES);
       summary.printTo(out);
     }

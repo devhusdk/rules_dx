@@ -7,6 +7,8 @@ use mvn_version::ComparableVersion;
 
 pub const DEFAULT_BASE: &str = "https://repo1.maven.org/maven2";
 
+const NOT_ON_CENTRAL: &str = "not on Maven Central";
+
 const PRERELEASE: [&str; 6] = ["snapshot", "alpha", "beta", "rc", "cr", "preview"];
 
 #[inline]
@@ -76,6 +78,12 @@ pub fn outdated_coordinates(
                     });
                 }
             }
+            Err(reason) if reason.message() == "HTTP 404" => found.unknown.push(LookupError {
+                location: None,
+                package,
+                reason: NOT_ON_CENTRAL.to_owned(),
+                set: set.to_owned(),
+            }),
             Err(reason) => found.errors.push(LookupError {
                 location: None,
                 package,
@@ -147,6 +155,7 @@ mod tests {
             "org.apache.commons:commons-lang3:3.12.0",
             "com.x:fresh:1.0",
             "com.x:gone:1.0",
+            "com.x:down:1.0",
             "bad:coordinate",
             "g:a:jar:sources:1.0",
         ]
@@ -182,6 +191,7 @@ mod tests {
             }
             "com/x/fresh/maven-metadata.xml" => metadata(&["1.0", "1.0-RC1"]),
             "g/a/maven-metadata.xml" => metadata(&["1.0", "2.0"]),
+            "com/x/down/maven-metadata.xml" => return Err(DxError::failure("HTTP 503")),
             _ => return Err(DxError::failure("HTTP 404")),
         })
     }
@@ -266,10 +276,13 @@ mod tests {
     }
 
     #[test]
-    fn failed_lookups_are_errors() {
+    fn an_artifact_that_central_lacks_is_unknown_and_a_failed_read_is_an_error() {
         let found = run(&[]);
-        assert_eq!(found.errors.len(), 1);
-        assert_eq!(found.errors[0].package, "com.x:gone");
+        let names = |listed: &[LookupError]| -> Vec<String> {
+            listed.iter().map(|entry| entry.package.clone()).collect()
+        };
+        assert_eq!(names(&found.unknown), ["com.x:gone"]);
+        assert_eq!(names(&found.errors), ["com.x:down"]);
     }
 
     #[test]

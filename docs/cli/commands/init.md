@@ -156,7 +156,7 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 - dx takes the versions that Gradle, Maven or sbt picks for you, such as those of a BOM (a list of versions that a project imports).
 - A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
 - dx reads your `~/.m2/settings.xml`, the `gradle.properties` and init scripts in your Gradle home, and the global settings and `repositories` in `~/.sbt`.
-- dx names each repository other than Maven Central. The lock reads Maven Central. When the catalog lists a library of `androidx`, `com.android`, `com.google.android` or `com.google.firebase`, it also reads `https://maven.google.com`. When the name of a library has the word `gradle` in it, as in `jmh-gradle-plugin`, it also reads the Gradle plugin portal, `https://plugins.gradle.org/m2`.
+- dx names each repository other than Maven Central. The lock reads Maven Central. When the catalog lists a library of `androidx`, `com.android`, `com.google.android` or `com.google.firebase`, it also reads `https://maven.google.com`. When the name of a library has the word `gradle` in it, as in `jmh-gradle-plugin`, it takes what those repositories do not have from the Gradle plugin portal, `https://plugins.gradle.org/m2`.
 - Projects that build plugins for Gradle or sbt, such as `buildSrc`, are not imported. Neither are the libraries of Scala.js and Scala Native projects.
 
 Some code needs a target or a dependency that you write yourself. See [how dx sets up Java, Kotlin and Scala](generate.md) and add a dependency to `deps` with `# keep`:

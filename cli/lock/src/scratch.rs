@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Error;
+use dx_http::github::encode_path;
 use dx_process_core::owned_dir::OwnedDir;
 use dx_process_core::{NETWORK_ENV, capture};
 use std::env;
@@ -93,6 +94,13 @@ impl Scratch {
     #[inline]
     pub fn set(&self) -> &Path {
         &self.set
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn set_url(&self) -> String {
+        let path = dx_path::posix(&dx_path::without_verbatim(&self.set));
+        format!("file:/{}/", encode_path(path.trim_start_matches('/')))
     }
 
     #[must_use]

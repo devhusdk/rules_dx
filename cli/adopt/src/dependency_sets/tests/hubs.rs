@@ -217,7 +217,7 @@ fn unbuilt_lock_packages_lists_the_folder_of_a_go_mod() {
     let root = scratch.path();
     let folder = |name: &str| {
         format!(
-            "go_{name} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\", isolate = True)\ngo_{name}.from_file(go_mod = \"//{name}:go.mod\")\n"
+            "go_{name} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\", isolate = True)\ngo_{name}.from_file(go_mod = \"//{name}:go.mod\")\n"
         )
     };
     for (rel, text) in [
@@ -765,7 +765,8 @@ fn cpan_installs_become_cpan_sets() {
     let lock = hub.lock.as_ref().expect("cpan lock");
     let module = format!(
         "cpan = use_extension(\"{}\", \"{}\")\ncpan.{tag}(name = \"perl_cpan\", lock = \"//perl/private/tools:{lock}\")\n",
-        hub.extension, hub.ecosystem
+        hub.extension,
+        hub.extension_name()
     );
     let registry = discover(&module, &|_: &str| Err(ErrorKind::NotFound.into()))
         .expect("discovers")

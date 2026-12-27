@@ -28,7 +28,8 @@ fn cpan_module() -> String {
     let lock = hub.lock.as_ref().expect("cpan lock");
     format!(
         "cpan = use_extension(\"{}\", \"{}\")\ncpan.{tag}(name = \"cpan_deps\", lock = \"//{CPAN_DIR}:{lock}\")\n",
-        hub.extension, hub.ecosystem
+        hub.extension,
+        hub.extension_name()
     )
 }
 

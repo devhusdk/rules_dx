@@ -17,12 +17,12 @@ For a `Project.toml` in another directory, declare the hub yourself, then run
 `dx generate --apply` to write its lock:
 
 ```python
-julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
-julia.from_manifest(
+julia_pkg = use_extension("@rules_dx//julia:extensions.bzl", "julia_pkg")
+julia_pkg.from_manifest(
     name = "my_julia_deps",
     lockfile = "//third_party/julia:Manifest.bazel.json",
 )
-use_repo(julia, "my_julia_deps")
+use_repo(julia_pkg, "my_julia_deps")
 ```
 
 Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for those `<arch>-<os>` pairs. On other platforms a package that needs a non-lazy artifact is incompatible.

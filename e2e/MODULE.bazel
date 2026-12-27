@@ -5,8 +5,6 @@ bazel_dep(name = "platforms", version = "1.1.0")
 
 bazel_dep(name = "rules_dx", dev_dependency = True)
 
-bazel_dep(name = "aspect_rules_js", version = "3.6.1")
-
 include(
     "//third_party/rules_dx:rules_dx.MODULE.bazel",
     dev_dependency = True,

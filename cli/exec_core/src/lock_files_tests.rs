@@ -945,7 +945,7 @@ fn an_answer_that_cannot_be_read_is_an_error() {
 
 #[test]
 fn a_repository_of_an_isolated_go_use_follows_only_the_pins_of_that_use() {
-    let app = "rules_dx++_go+++go_app+com_github_pkg_errors";
+    let app = "rules_dx++_go_deps+++go_app+com_github_pkg_errors";
     for (pinned, expected) in [
         (
             "go_svc",
@@ -964,10 +964,10 @@ fn a_repository_of_an_isolated_go_use_follows_only_the_pins_of_that_use() {
     ] {
         let module = format!(
             r#"bazel_dep(name = "rules_dx", version = "1.0.0")
-go_app = use_extension("@rules_dx//go:extensions.bzl", "go", isolate = True)
+go_app = use_extension("@rules_dx//go:extensions.bzl", "go_deps", isolate = True)
 go_app.from_file(go_mod = "//go:go.mod")
 use_repo(go_app, com_github_pkg_errors_app = "com_github_pkg_errors")
-go_svc = use_extension("@rules_dx//go:extensions.bzl", "go", isolate = True)
+go_svc = use_extension("@rules_dx//go:extensions.bzl", "go_deps", isolate = True)
 {pinned}.module(path = "github.com/pkg/errors", sum = "h1:x=", version = "v0.10.0")
 "#
         );

@@ -106,6 +106,7 @@ pub struct FamilyMarks {
 pub struct Hub {
     pub ecosystem: String,
     pub extension: String,
+    pub extension_name: Option<String>,
     pub hub: String,
     pub import: Option<Import>,
     pub imports: String,
@@ -115,6 +116,14 @@ pub struct Hub {
     pub sources: Vec<String>,
     pub state: Option<String>,
     pub tag: Option<String>,
+}
+
+impl Hub {
+    #[inline]
+    #[must_use]
+    pub fn extension_name(&self) -> &str {
+        self.extension_name.as_deref().unwrap_or(&self.ecosystem)
+    }
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]

@@ -1124,7 +1124,8 @@ fn disk_space_without_an_existing_ancestor_is_none() {
 fn local_disk_space_matches_disk_space_on_a_local_directory() {
     let scratch = dx_test_scratch::tempdir("dx-local-disk-space-");
     let missing = scratch.path().join("dx-missing").join("child");
-    let local = local_disk_space(&missing).expect("the temp dir is local");
+    let local = local_disk_space_within(&missing, dx_test_wait::time_left())
+        .expect("the temp dir is local");
     let space = disk_space(&missing).expect("reads the temp dir");
     assert_eq!(local.total, space.total);
 }

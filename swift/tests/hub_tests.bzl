@@ -184,6 +184,11 @@ def _checks():
             _attrs(targets["LibCore"], ["module_name", "srcs", "deps", "settings"]),
             struct(kind = "swift_package_library", module_name = "LibCore", srcs = ["Sources/LibCore/a.swift"], deps = [":Helper", "//other:Other"], settings = {"language_mode": "6"}),
         ),
+        expect_equal(
+            "the targets of a package share its name, so one can use the `package` declarations of another",
+            [_attrs(targets[name], ["package_name"]) for name in ["LibCore", "Helper"]],
+            [struct(kind = "swift_package_library", package_name = "lib-pkg")] * 2,
+        ),
         expect_equal("a product with another name is an alias", _attrs(targets["Lib"], ["actual"]), struct(kind = "alias", actual = ":LibCore")),
         expect_equal("the only product is the package label", _attrs(targets["lib-pkg"], ["actual"]), struct(kind = "alias", actual = ":Lib")),
         expect_equal(

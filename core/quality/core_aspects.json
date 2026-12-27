@@ -966,6 +966,7 @@
           "tombi"
         ],
         "lint": [
+          "taplo",
           "tombi",
           "typos"
         ],

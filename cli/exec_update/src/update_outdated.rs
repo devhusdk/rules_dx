@@ -744,7 +744,8 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         | Ecosystem::Fpm
         | Ecosystem::Zig
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => acc.unsupported.push(name.to_owned()),
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => acc.unsupported.push(name.to_owned()),
     }
 }
 
@@ -2514,7 +2515,8 @@ pub(crate) mod tests {
             | Ecosystem::Zig
             | Ecosystem::LuaRocks
             | Ecosystem::Ansible
-            | Ecosystem::Bicep => return None,
+            | Ecosystem::Bicep
+            | Ecosystem::Terraform => return None,
         };
         Some(Listed {
             manifest,
@@ -3462,6 +3464,15 @@ pub(crate) mod tests {
                     ("main.bicep", ""),
                 ],
                 broken: &[],
+            }),
+            Ecosystem::Terraform => Some(BrokenCase {
+                unread: &[("main.tf", "--outdated does not cover Terraform")],
+                module: "terraform = use_extension(\"@rules_dx//terraform:extensions.bzl\", \"terraform\")\nterraform.lock(name = \"deps\", lock = \"//app:terraform.lock.json\")\n",
+                files: &[
+                    ("terraform.lock.json", "{\"packages\": []}"),
+                    ("main.tf", ""),
+                ],
+                broken: &[("terraform.lock.json", "{\n")],
             }),
             Ecosystem::Fpm => Some(BrokenCase {
                 unread: &[],

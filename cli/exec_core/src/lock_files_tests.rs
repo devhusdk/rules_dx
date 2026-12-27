@@ -169,6 +169,17 @@ x.lock(name = "bicep", lock = "//infra:bicep.lock.json")"#,
         ],
     ),
     hub(
+        Ecosystem::Terraform,
+        r#"x = use_extension("@rules_dx//terraform:extensions.bzl", "terraform")
+x.lock(name = "providers", lock = "//infra:terraform.lock.json")"#,
+        "providers",
+        [
+            "providers",
+            "rules_dx++terraform+providers",
+            "@providers//:null",
+        ],
+    ),
+    hub(
         Ecosystem::Cabal,
         r#"x = use_extension("@rules_dx//haskell:extensions.bzl", "cabal")
 x.lock(name = "hackage", lock = "//hs:cabal.lock.json")"#,

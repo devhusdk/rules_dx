@@ -8,6 +8,12 @@ const BAZEL_PACKAGE_CHARSET: &str = "bazel module names use [A-Za-z0-9_.-] only"
 
 const CPAN_PACKAGE_CHARSET: &str = "cpan module names are words joined by '::'";
 
+const BICEP_PACKAGE_CHARSET: &str =
+    "bicep module names use [A-Za-z0-9_.:-] segments joined by '/' only";
+
+const TERRAFORM_PACKAGE_CHARSET: &str =
+    "terraform provider names use [A-Za-z0-9_.:-] segments joined by '/' only";
+
 const UV_PACKAGE_CHARSET: &str = "uv package names use [A-Za-z0-9_.-] only";
 
 pub(super) const RUBY_PACKAGE_CHARSET: &str = "gem names use [A-Za-z0-9_.-] only";
@@ -73,7 +79,12 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
         let allowed = set.ecosystem.alt_manifests().iter().any(|alt| alt == file)
             || (pattern_matches(set.ecosystem.manifest_pattern(), file)
                 && is_manifest_path(set.ecosystem.manifest_pattern(), manifest))
-            || is_manifest_path(set.ecosystem.manifest_name(), manifest);
+            || is_manifest_path(set.ecosystem.manifest_name(), manifest)
+            || dx_families::hub(set.ecosystem.name()).is_some_and(|hub| {
+                hub.sources
+                    .iter()
+                    .any(|source| pattern_matches(source, file))
+            });
         if !allowed {
             return Err(DependencySetsError::InvalidManifest {
                 ecosystem: set.ecosystem.name(),
@@ -262,8 +273,23 @@ pub(super) fn validate_package(ecosystem: Ecosystem, package: &str) -> Result<()
         | Ecosystem::Opam
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
-        | Ecosystem::Ansible
-        | Ecosystem::Bicep => charset_package(ecosystem, package),
+        | Ecosystem::Ansible => charset_package(ecosystem, package),
+        Ecosystem::Bicep => path_package(package, BICEP_PACKAGE_CHARSET),
+        Ecosystem::Terraform => path_package(package, TERRAFORM_PACKAGE_CHARSET),
+    }
+}
+
+fn path_package(package: &str, charset: &'static str) -> Result<(), &'static str> {
+    let is_segment = |segment: &str| {
+        !segment.is_empty()
+            && segment
+                .chars()
+                .all(|char| char.is_ascii_alphanumeric() || matches!(char, '_' | '.' | '-' | ':'))
+    };
+    if package.split('/').all(is_segment) {
+        Ok(())
+    } else {
+        Err(charset)
     }
 }
 
@@ -291,7 +317,8 @@ fn charset_package(ecosystem: Ecosystem, package: &str) -> Result<(), &'static s
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => UV_PACKAGE_CHARSET,
+        | Ecosystem::Bicep
+        | Ecosystem::Terraform => UV_PACKAGE_CHARSET,
     };
     if package.is_empty() {
         return Err(charset);

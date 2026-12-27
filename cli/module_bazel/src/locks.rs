@@ -2,8 +2,8 @@ use crate::parse::{extension_arg, literal, required};
 use crate::types::{
     AnsibleCollections, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
     GoModFile, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock, ModuleError,
-    NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock, UvProject,
-    Value, ZigLock,
+    NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock,
+    TerraformLock, UvProject, Value, ZigLock,
 };
 use crate::{
     DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE,
@@ -35,6 +35,20 @@ impl ModuleFile {
             .chain(own)
             .map(|call| {
                 Ok(BicepLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    #[inline]
+    pub fn terraform_locks(&self) -> Result<Vec<TerraformLock<'_>>, ModuleError> {
+        const TAG: &str = "terraform.lock";
+        self.dx_tags("terraform", "terraform", "lock")
+            .map(|call| {
+                Ok(TerraformLock {
                     line: call.line,
                     lock: required(call, TAG, "lock")?,
                     name: required(call, TAG, "name")?,

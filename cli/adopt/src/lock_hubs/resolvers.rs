@@ -48,12 +48,6 @@ pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> 
         let applies = dependency_sets::resolver_applies(root, hub, &dir);
         out.extend(resolver_set(hub, &repo, dir, &set.name, applies));
     }
-    for lock in
-        dependency_sets::hub_locks_without_sets(root).map_err(|error| sets_refused(&error))?
-    {
-        let applies = dependency_sets::has_inputs(root, lock.hub, &lock.dir);
-        out.extend(resolver_set(lock.hub, &repo, lock.dir, &lock.name, applies));
-    }
     Ok(out)
 }
 

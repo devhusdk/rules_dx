@@ -437,6 +437,12 @@ pub struct BicepLock<'life_a> {
     pub name: &'life_a str,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TerraformLock<'life_a> {
+    pub line: usize,
+    pub lock: &'life_a str,
+    pub name: &'life_a str,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpamPackages<'life_a> {
     pub line: usize,
     pub lock: &'life_a str,

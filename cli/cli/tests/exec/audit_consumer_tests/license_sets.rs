@@ -202,6 +202,19 @@ swiftpm.lock(name = "swiftpm", lock = "//swift:swiftpm.lock.json")"#,
         versions: ">=1.8.0, <2.0.0",
     },
     LicensedSet {
+        ecosystem: Ecosystem::Terraform,
+        files: &[(
+            "tf/terraform.lock.json",
+            r#"{"schema": 1, "packages": [{"name": "registry.terraform.io/hashicorp/null", "version": "3.2.4"}]}"#,
+        )],
+        lock: "tf/terraform.lock.json",
+        module: r#"terraform = use_extension("@rules_dx//terraform:extensions.bzl", "terraform")
+terraform.lock(name = "providers", lock = "//tf:terraform.lock.json")"#,
+        package: "registry.terraform.io/hashicorp/null",
+        version: "3.2.4",
+        versions: ">=3.0.0, <4.0.0",
+    },
+    LicensedSet {
         ecosystem: Ecosystem::Uv,
         files: &[("py/uv.lock", UV_LOCK)],
         lock: "py/uv.lock",

@@ -23,6 +23,7 @@ _STDERR = {
     "deploy_tool": "deploy_tool: DX_DEPLOY_CONFIG not set",
     "haskell_lock": "--cabal is missing",
     "hasher": "usage: hasher",
+    "java_import": "--java is missing",
     "java_lock": "--java is missing",
     "npm_packer": "usage: npm_pack",
     "oapi_codegen": "usage: dx oapi_codegen",

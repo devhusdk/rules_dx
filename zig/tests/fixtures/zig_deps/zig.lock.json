@@ -1,7 +1,7 @@
 {
   "ecosystem": "zig",
   "inputs": {
-    "build.zig.zon": "1d9003da3675504bf9c656f8057193d816be3077d6d6ff84751fc5c34c631c05"
+    "build.zig.zon": "764d7a00338cb8abcd591e24870baddb3a2622311b7ac247a0e585150871768c"
   },
   "packages": [
     {
@@ -22,7 +22,7 @@
       "provides": [
         "clap"
       ],
-      "version": "clap-05faf39"
+      "version": "clap-0.12.0-oBajB4XpAQCF1WRKnD5KOKPsnwwT_NNdAJ7Ww3irYJac"
     }
   ],
   "schema": 1

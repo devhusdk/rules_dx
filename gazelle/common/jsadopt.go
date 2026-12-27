@@ -44,7 +44,7 @@ func (n JSNaming) ReadWritten(args language.GenerateArgs, files []SourceFile, co
 		module := ModuleIdentity(args.Rel, n.ModuleName(file.Name))
 		own[module] = true
 		out.Mentioned = append(out.Mentioned, ModuleNames(module)...)
-		found := ParseSourceImportRefs(file.Name, file.Content, path.Dir(name))
+		found := ParseSourceImportRefs(args.Config, file.Name, file.Content, path.Dir(name))
 		for _, ref := range found {
 			out.Mentioned = append(out.Mentioned, ModuleNames(ref.Root)...)
 		}

@@ -1,0 +1,9 @@
+{
+	"name": "old-js",
+	"private": true,
+	"packageManager": "pnpm@10.34.5",
+	"type": "module",
+	"dependencies": {
+		"is-odd": "3.0.0"
+	}
+}

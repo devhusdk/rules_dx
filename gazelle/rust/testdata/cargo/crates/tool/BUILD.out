@@ -1,0 +1,63 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+rust_test(
+    name = "plain_test",
+    srcs = ["tests/plain.rs"],
+    deps = [],
+)
+
+rust_library(
+    name = "tool_lib",
+    srcs = ["src/lib.rs"],
+    crate_name = "tool",
+    visibility = ["//visibility:public"],
+    deps = [],
+)
+
+rust_binary(
+    name = "tool",
+    srcs = ["src/main.rs"],
+    deps = [":tool_lib"],
+)
+
+rust_binary(
+    name = "extra",
+    srcs = ["src/bin/extra.rs"],
+    deps = [],
+)
+
+rust_test(
+    name = "both_test",
+    srcs = [
+        "tests/both.rs",
+        "tests/common/mod.rs",
+    ],
+    cargo_binaries = {
+        "extra": ":extra",
+        "tool": ":tool",
+    },
+    crate_root = "tests/both.rs",
+    deps = [],
+)
+
+rust_test(
+    name = "cli_test",
+    srcs = ["tests/cli.rs"],
+    cargo_binaries = {
+        "tool": ":tool",
+    },
+    deps = [],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

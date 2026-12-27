@@ -1,9 +1,6 @@
 use super::*;
 use crate::edit::request::{ConfiguredKind, EditPlanOutcome};
 
-const MAVEN_HEAD: &str =
-    "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
-
 fn parse(selector: &str, version: &str) -> UpdateRequest {
     let (head, _) = selector.split_once(':').expect("set prefix");
     let (kind, manifest) = match head {
@@ -12,7 +9,7 @@ fn parse(selector: &str, version: &str) -> UpdateRequest {
             "rust/tests/fixtures/hello/Cargo.toml",
         ),
         "go" => (ConfiguredKind::Go, "third_party/go/go.mod"),
-        "maven" => (ConfiguredKind::Maven, "MODULE.bazel"),
+        "maven" => (ConfiguredKind::Maven, "gradle/libs.versions.toml"),
         "npm" => (ConfiguredKind::Npm, "package.json"),
         "nuget" => (
             ConfiguredKind::Nuget,
@@ -121,25 +118,17 @@ fn configured_bazel_sets_insert_into_their_manifest() {
 }
 
 #[test]
-fn maven_appends_to_the_default_install() {
-    let before = format!(
-        "{MAVEN_HEAD}maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n    ],\n)\n"
-    );
-    let after = add("maven:com.example:demo", "1.2.3", &before).expect("insert");
+fn maven_adds_a_library_to_the_catalog() {
+    let before = "[libraries]\njunit = \"junit:junit:4.13.2\"\n";
+    let after = add("maven:com.example:demo", "1.2.3", before).expect("insert");
     assert_eq!(
         after,
-        format!(
-            "{MAVEN_HEAD}maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n        \"com.example:demo:1.2.3\",\n    ],\n)\n"
-        )
+        "[libraries]\ndemo = { module = \"com.example:demo\", version = \"1.2.3\" }\njunit = \"junit:junit:4.13.2\"\n"
     );
     assert_edit_round_trip("maven:com.example:demo", "1.2.3", "2.0.0", &after);
-    assert_declared("maven:junit:junit", &before, "MODULE.bazel");
+    assert_declared("maven:junit:junit", before, "gradle/libs.versions.toml");
     assert!(matches!(
-        add(
-            "maven:com.example:demo",
-            "1.2.3",
-            &format!("{MAVEN_HEAD}maven.install(artifacts = ARTIFACTS)\n")
-        ),
+        add("maven:com.example:demo", "1.2.3", "libraries = 1\n"),
         Err(AddError::UnsupportedManifest { .. })
     ));
 }
@@ -352,35 +341,6 @@ fn configured_foreign_sets_insert_like_their_builtin_grammar() {
             Err(AddError::Declared { .. })
         ));
     }
-}
-
-#[test]
-fn configured_maven_adds_to_the_named_repository_install() {
-    let content = format!(
-        "{MAVEN_HEAD}maven.install(artifacts = [\"junit:junit:4.13.2\"])\nmaven.install(name = \"tools\", artifacts = [\"x:y:1\"])\n"
-    );
-    let named = configured(
-        ConfiguredKind::Maven,
-        Some("tools"),
-        "tools:com.example:demo",
-    )
-    .expect("request")
-    .plan_insert(&content)
-    .expect("insert");
-    assert_eq!(
-        named,
-        format!(
-            "{MAVEN_HEAD}maven.install(artifacts = [\"junit:junit:4.13.2\"])\nmaven.install(name = \"tools\", artifacts = [\"x:y:1\", \"com.example:demo:1.2.3\"])\n"
-        )
-    );
-    let missing = configured(
-        ConfiguredKind::Maven,
-        Some("other"),
-        "tools:com.example:demo",
-    )
-    .expect("request")
-    .plan_insert(&content);
-    assert!(matches!(missing, Err(AddError::UnsupportedManifest { .. })));
 }
 
 #[test]

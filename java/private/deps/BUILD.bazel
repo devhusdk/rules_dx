@@ -50,6 +50,7 @@ toml_library(
         "dokka/gradle/libs.versions.toml",
         "gradle/libs.versions.toml",
         "pmd/gradle/libs.versions.toml",
+        "rules_android/gradle/libs.versions.toml",
         "scala3_test/gradle/libs.versions.toml",
         "scalafix/gradle/libs.versions.toml",
     ],

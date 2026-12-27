@@ -249,41 +249,28 @@ keychain, even when `signing_certificate_name` is set. The build fails
 when the profile has expired, does not cover `bundle_id`, or does not
 allow an entitlement.
 
-#### Simulator operations
+#### Run on a simulator
 
-Boot, install, and launch are launchers: targets that do their work
-only when you `bazel run` them.
-
-```python
-load(
-    "@rules_dx//apple:defs.bzl",
-    "apple_simulator_boot",
-    "apple_simulator_install",
-    "apple_simulator_launch",
-)
-
-apple_simulator_boot(name = "boot", simulator = "iPhone 16")
-
-apple_simulator_install(name = "install", app = ":ledger_app", simulator = "iPhone 16")
-
-apple_simulator_launch(name = "launch", bundle_id = "com.example.ledger", simulator = "iPhone 16")
-```
+Install the app on a simulator and open it:
 
 ```sh
-bazel run //:boot
-bazel run //:install
-bazel run //:launch
+dx run //:ledger_app
 ```
 
-`simulator` is an available simulator's name or UDID. A non-empty
-`DX_SIMCTL_DEVICE` in the environment replaces it. Each launcher
-exits with:
+dx uses the simulator that is running. If none is, it starts an iPhone with
+the newest iOS you have. To pick one, pass its name or UDID:
 
-- `0` when `xcrun simctl` succeeds;
-- `2` when no available simulator matches, a name matches several, or
-  an input is missing;
-- `127` when the selected Xcode or `xcrun` is missing;
-- `simctl`'s own code when it fails.
+```sh
+dx run //:ledger_app -- --device "iPhone 16"
+```
+
+- `--log` follows the app's log until you press Ctrl-C.
+- `--no-install` opens the copy that is already on the simulator.
+- `--no-open` installs the app and does not open it.
+- Arguments after a second `--` go to the app itself.
+
+See [Run a phone app](../docs/cli/commands/run.md#run-a-phone-app) for the
+exit codes.
 
 #### Export a signed IPA
 

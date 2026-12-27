@@ -755,7 +755,14 @@ fn parity_usage_truth_table() {
         let (cat_ok_code, _) = usage(eco, "category_ok");
         assert_eq!(cat_ok_code, 0, "{eco:?} category_ok usage");
         let (cat_code, cat_err) = usage(eco, "category");
-        if matches!(eco, Language::Csharp | Language::Fsharp) {
+        if matches!(
+            eco,
+            Language::Csharp
+                | Language::Fsharp
+                | Language::Java
+                | Language::Kotlin
+                | Language::Scala
+        ) {
             assert_eq!(cat_code, 0, "{eco:?} has no test-only group: {cat_err}");
             continue;
         }

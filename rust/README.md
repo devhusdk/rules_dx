@@ -191,6 +191,29 @@ rust_test(
 )
 ```
 
+When a test runs a program of its own Cargo package, name the program in
+`cargo_binaries`. The test then finds its path in `CARGO_BIN_EXE_<name>`, as
+with `cargo test`. `dx generate` writes it for you when the test names the
+program, as in `env!("CARGO_BIN_EXE_greet")` or `cargo_bin("greet")`:
+
+```python
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+
+rust_binary(
+    name = "greet",
+    srcs = ["src/main.rs"],
+)
+
+rust_test(
+    name = "cli_test",
+    srcs = ["tests/cli.rs"],
+    cargo_binaries = {"greet": ":greet"},
+)
+```
+
+`env!` gives a path from the folder where the test starts. To run the program
+from another folder, read the full path with `std::env::var`.
+
 ## Debug symbols and SBOM
 
 Every `rust_binary` also has two targets that are built only when you name

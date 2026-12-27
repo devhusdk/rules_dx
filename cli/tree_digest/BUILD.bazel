@@ -2,9 +2,9 @@ load("@dx_crates//dx_tree_digest:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_CLI")
+load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
 
-package(default_visibility = VIS_CLI)
+package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
 
 rust_library(
     name = "dx_tree_digest",

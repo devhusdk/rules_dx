@@ -11,7 +11,10 @@ const CARGO_A: &str =
 const CARGO_B: &str =
     "[package]\nname = \"b\"\nversion = \"0.1.0\"\n\n[dependencies]\nanyhow = \"1\"\n";
 const CARGO_SET_MODULE: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//rs/a:Cargo.lock\", cargo_toml = \"//rs/a:Cargo.toml\")\ncrate.from_cargo(name = \"tools\", cargo_lock = \"//rs/b:Cargo.lock\", cargo_toml = \"//rs/b:Cargo.toml\")\nuse_repo(crate, \"crates\", \"tools\")\n";
-const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\"junit:junit:4.13.2\"],\n)\nmaven.install(\n    name = \"maven_tools\",\n    artifacts = [\"junit:junit:4.12\"],\n    lock_file = \"//third_party:maven_install.json\",\n)\nuse_repo(maven, \"maven\", \"maven_tools\")\n";
+const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.from_toml(name = \"maven_tools\", libs_versions_toml = \"//third_party:gradle/libs.versions.toml\")\nmaven.install(\n    name = \"maven_tools\",\n    lock_file = \"//third_party:maven_install.json\",\n)\nuse_repo(maven, \"maven_tools\")\n";
+const MAVEN_CATALOG: &str =
+    "[libraries]\njunit = { module = \"junit:junit\", version = \"4.12\" }\n";
+const MAVEN_LOCK: &str = "{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2}\n";
 const PACKAGES_PROPS: &str = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Newtonsoft.Json\" Version=\"12.0.1\" />\n  </ItemGroup>\n</Project>\n";
 const NPM_SET_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//jobs:pnpm-lock.yaml\")\n";
 const PACKAGE_JSON: &str = "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\"\n}\n";
@@ -210,21 +213,28 @@ fn configured_cargo_set_add_refusals_write_nothing_and_launch_nothing() {
 }
 
 #[test]
-fn configured_maven_set_adds_to_its_repository_install_only() {
+fn configured_maven_set_adds_to_its_own_catalog_only() {
     let harness = Harness::new("update-add-consumer-maven");
     harness.write_source("MODULE.bazel", MAVEN_MODULE);
-    harness.write_source("third_party/maven_install.json", "{}\n");
+    harness.write_source("third_party/gradle/libs.versions.toml", MAVEN_CATALOG);
+    harness.write_source("third_party/maven_install.json", MAVEN_LOCK);
     let (code, out, err) =
         harness.run(&["add", "maven_tools:com.example:demo", "1.2.3", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
-        read(&harness, "MODULE.bazel"),
-        MAVEN_MODULE.replace(
-            "artifacts = [\"junit:junit:4.12\"]",
-            "artifacts = [\"junit:junit:4.12\", \"com.example:demo:1.2.3\"]"
+        read(&harness, "third_party/gradle/libs.versions.toml"),
+        MAVEN_CATALOG.replace(
+            "junit =",
+            "demo = { module = \"com.example:demo\", version = \"1.2.3\" }\njunit ="
         )
     );
-    assert_unchanged(&harness, &[("third_party/maven_install.json", "{}\n")]);
+    assert_unchanged(
+        &harness,
+        &[
+            ("MODULE.bazel", MAVEN_MODULE),
+            ("third_party/maven_install.json", MAVEN_LOCK),
+        ],
+    );
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
     assert!(

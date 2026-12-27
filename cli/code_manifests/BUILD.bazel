@@ -1,14 +1,18 @@
+load("@dx_crates//dx_code_manifests:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("//rust:defs.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_CLI")
+load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
 
-package(default_visibility = VIS_CLI)
+package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
 
 rust_library(
     name = "dx_code_manifests",
-    srcs = ["src/lib.rs"],
-    deps = [
+    srcs = [
+        "src/lib.rs",
+        "src/pyproject.rs",
+    ],
+    deps = all_crate_deps(normal = True) + [
         "//cli/cpanfile:dx_cpanfile",
         "//cli/gemfile:dx_gemfile",
         "//cli/manifest:dx_manifest",
@@ -16,6 +20,15 @@ rust_library(
         "//cli/package_swift:dx_package_swift",
         "//cli/rockspec:dx_rockspec",
     ],
+)
+
+rust_test(
+    name = "dx_code_manifests_test",
+    crate = ":dx_code_manifests",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
 )
 
 module_srcs(name = "module_srcs")

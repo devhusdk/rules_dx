@@ -12,6 +12,7 @@ use base64::engine::general_purpose;
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use dx_lockfiles::packages_props;
 use restore::{Folder, Project};
+pub use restore::{dotnet, run_dotnet};
 use serde_json::Value;
 
 pub const SOURCE: &str = "https://api.nuget.org/v3/index.json";

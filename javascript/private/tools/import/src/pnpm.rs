@@ -30,6 +30,7 @@ pub struct Tools {
 pub(crate) struct Set<'run> {
     pub(crate) credentials: &'run [String],
     pub(crate) manifest: &'run str,
+    pub(crate) patches: &'run [String],
     pub(crate) settings: &'run str,
     pub(crate) yarn_lock: &'run str,
 }
@@ -158,6 +159,13 @@ pub(crate) fn import(
         while let Some(next) = open.pop() {
             open.extend(copies.locals(&next)?);
         }
+    }
+    for patch in set.patches {
+        let rel = inside("", patch)
+            .ok_or_else(|| Error::new(format!("the patch {patch} is outside the repository")))?;
+        let bytes =
+            fs::read(root.join(&rel)).map_err(|error| Error::new(format!("{patch}: {error}")))?;
+        write(&scratch.set().join(rel), &bytes)?;
     }
     let mut npmrc = read_optional(root, NPMRC)?.unwrap_or_default();
     for line in set.credentials {

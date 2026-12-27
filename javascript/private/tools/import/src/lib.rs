@@ -13,9 +13,11 @@ use dx_lock::{Error, with_tools};
 use locks::Locked;
 use pnpm::{PNPM_LOCK, Set};
 use settings::{Settings, WORKSPACE_YAML};
-use workspace::Workspace;
+use workspace::{PACKAGE_JSON, Workspace};
 
 pub use pnpm::Tools;
+
+const BUN_BINARY: &str = "bun.lockb";
 
 fn refused(name: &str, range: &str) -> Option<String> {
     let (protocol, rest) = range.split_once(':')?;
@@ -129,11 +131,20 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     let mut projects = BTreeMap::new();
     let mut locked = BTreeMap::new();
     for file in &request.files {
+        let (dir, name) = file.rsplit_once('/').unwrap_or(("", file));
+        let _same = projects.insert(dir.to_owned(), file.clone());
+        if name == PACKAGE_JSON {
+            continue;
+        }
+        if name == BUN_BINARY {
+            let place = if dir.is_empty() { "the root" } else { dir };
+            return Err(Error::new(format!(
+                "{file} is a binary lock; run `bun install --save-text-lockfile --frozen-lockfile --lockfile-only` in {place}, which writes bun.lock, then delete {file}"
+            )));
+        }
         let text = workspace::read_optional(root, file)?
             .ok_or_else(|| Error::new(format!("{file} does not exist")))?;
         let _new = locked.insert(file, locks::read(file, &text)?);
-        let dir = file.rsplit_once('/').map_or("", |(dir, _)| dir);
-        let _same = projects.insert(dir.to_owned(), file.clone());
     }
     let workspace = Workspace::read(root, &projects.keys().cloned().collect())?;
     check_ranges(&workspace)?;
@@ -151,6 +162,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     let set = Set {
         credentials: &settings.credentials,
         manifest: &manifest,
+        patches: &settings.patches(),
         settings: &yaml,
         yarn_lock: &locks::yarn_lock(&locked.values().flatten().cloned().collect()),
     };

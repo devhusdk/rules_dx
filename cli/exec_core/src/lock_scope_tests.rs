@@ -12,9 +12,13 @@ use std::path::Path;
 
 const MODULE: &str = r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
+maven.from_toml(name = "idle", libs_versions_toml = "//tools:gradle/libs.versions.toml")
 maven.install(name = "idle", lock_file = "//tools:idle_install.json")
+maven.from_toml(name = "nested", libs_versions_toml = "//apps/old:gradle/libs.versions.toml")
 maven.install(name = "nested", lock_file = "//apps/old:nested_install.json")
+maven.from_toml(name = "skipped", libs_versions_toml = "//old:gradle/libs.versions.toml")
 maven.install(name = "skipped", lock_file = "//old:skipped_install.json")
 use_repo(maven, "idle", "maven", "nested", "skipped")
 zig = use_extension("@rules_dx//zig:extensions.bzl", "zig")

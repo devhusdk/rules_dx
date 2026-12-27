@@ -38,6 +38,7 @@ module_srcs(
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = ["README.md"],
     links = [
         "//cc:markdown_linked_files",

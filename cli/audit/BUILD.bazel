@@ -174,7 +174,6 @@ rust_test(
         "//d/tests/fixtures/dub:dub.selections.json",
         "//dart/private/deps:pubspec.lock",
         "//deploy/private/sbom_demo:go.mod",
-        "//haskell/tests/fixtures/stack:stack.yaml.lock",
         "//javascript/tests/fixtures/node_app:pnpm-lock.yaml",
         "//julia/tests/fixtures/julia_app/third_party:Manifest.toml",
         "//ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked",
@@ -195,7 +194,6 @@ rust_test(
         "PACKAGE_RESOLVED": "$(rootpath //swift/tests/fixtures/swift_app:Package.resolved)",
         "PNPM_LOCK": "$(rootpath //javascript/tests/fixtures/node_app:pnpm-lock.yaml)",
         "PUBSPEC_LOCK": "$(rootpath //dart/private/deps:pubspec.lock)",
-        "STACK_LOCK": "$(rootpath //haskell/tests/fixtures/stack:stack.yaml.lock)",
         "UV_LOCK": "$(rootpath //python/tests/fixtures/hello:uv.lock)",
     },
     visibility = VIS_CLI + [

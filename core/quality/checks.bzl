@@ -2,6 +2,7 @@
 
 load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/quality:real_core.bzl", "DxCheckToolsInfo", "real_make_bundle_aspect", "real_member_of_classes", "real_merged_output_groups")
+load("//core/quality:sources.bzl", "single_target")
 
 visibility(["//core/...", "//deploy/...", "//tools/coverage/..."] + ["//" + lang + "/..." for lang in LANGS])
 
@@ -18,7 +19,7 @@ def dx_check_aspects(members, classes):
     return [dx_check_aspect(kind, members, specs) for kind in _KINDS]
 
 def _check_impl(ctx):
-    target = ctx.attr._target
+    target = single_target(ctx.attr._target)
     checked = [target[OutputGroupInfo]] if OutputGroupInfo in target else []
     tools = [target[DxCheckToolsInfo]] if DxCheckToolsInfo in target else []
     return [DefaultInfo(), OutputGroupInfo(**real_merged_output_groups(checked))] + tools
@@ -30,8 +31,8 @@ def _checked_target(target):
     """Returns the target of a check for its private attribute, which passes no validations on, so a check builds only its results."""
     return Label("@@" + target)
 
-def dx_check_rule(kind, check_aspect):
-    """Makes the rule whose targets give the results of check_aspect on another target."""
+def dx_check_rule(kind, check_aspect, target_cfg = None):
+    """Makes the rule whose targets give the results of check_aspect on another target, which target_cfg, a transition, configures."""
     return rule(
         implementation = _check_impl,
         initializer = _check_initializer,
@@ -39,7 +40,7 @@ def dx_check_rule(kind, check_aspect):
         attrs = {
             "owner": attr.string(doc = "The name of the target, in this package, that dx reports the results under.", mandatory = True),
             "target": attr.string(doc = "The label of the target to check.", mandatory = True),
-            "_target": attr.label(aspects = [check_aspect], default = _checked_target),
+            "_target": attr.label(aspects = [check_aspect], cfg = target_cfg, default = _checked_target),
         },
     )
 

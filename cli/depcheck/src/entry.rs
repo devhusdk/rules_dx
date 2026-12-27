@@ -144,6 +144,13 @@ fn holds_one_entry(lines: &[String], at: usize, name: &str, language: Language) 
     if matches!(language, Language::Csharp | Language::Fsharp) {
         return body.starts_with('<') && body.ends_with("/>") && body.matches('<').count() == 1;
     }
+    let start = found.text.len() - body.len();
+    if matches!(
+        language,
+        Language::Java | Language::Kotlin | Language::Scala
+    ) {
+        return !found.quoted && starts_statement(body) && is_single(&found.plain, start, language);
+    }
     let opened = before.strip_prefix('{');
     if opened.unwrap_or(before).contains(['[', '{']) || opened.is_none() && before.contains('=') {
         return false;
@@ -176,7 +183,6 @@ fn holds_one_entry(lines: &[String], at: usize, name: &str, language: Language) 
         | Language::Lua
         | Language::Ocaml => true,
     };
-    let start = found.text.len() - body.len();
     whole && !found.quoted && is_single(&found.plain, start, language)
 }
 

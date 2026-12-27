@@ -1,4 +1,3 @@
-use super::consistency::MODULE_EMPTY;
 use super::support::{packages_props, testdata_root};
 use crate::consistency::load_manifest;
 use crate::ecosystem::swift;
@@ -163,21 +162,12 @@ fn fortran_manifest_reads_tables_and_versions() {
 }
 
 #[test]
-fn haskell_lock_reads_freeze_and_stack() {
+fn haskell_lock_reads_the_freeze() {
     let root = testdata_root().join("haskell/mixed/cabal.project.freeze");
     let lock = parse_haskell_lock(&root).expect("parse");
     assert_eq!(lock["text"], ["2.0.2"]);
     assert_eq!(lock["hspec"], ["2.10.10"]);
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let stack = dir.path().join("stack.yaml.lock");
-    dx_testing::write(
-        &stack,
-        "packages:\n- completed:\n    hackage: acme-widgets-1.2.3@sha256:abc,100\n    pantry-tree:\n      size: 1\n",
-    );
-    assert_eq!(
-        parse_haskell_lock(&stack).expect("parse")["acme-widgets"],
-        ["1.2.3"]
-    );
     let broken = dir.path().join("cabal.project.freeze");
     dx_testing::write(&broken, "index-state: x\n");
     assert!(matches!(
@@ -245,13 +235,10 @@ fn julia_manifest_reads_deps_extras_and_weakdeps() {
 #[test]
 fn jvm_manifest_and_lock() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let man = dir.path().join("jvm_deps.toml");
-    dx_testing::write(
-        &man,
-        "[[dep]]\ngroup = \"example\"\nartifact = \"greet\"\nversion = \"1.0.0\"\nscope = \"compile\"\n",
-    );
+    let man = dir.path().join("libs.versions.toml");
+    dx_testing::write(&man, "[libraries]\ngreet = \"example:greet:1.0.0\"\n");
     let deps = load_manifest(Language::Java, &man).expect("parse");
-    assert_eq!(deps["example:greet"].category, "prod");
+    assert_eq!(deps["example:greet"].spec, "1.0.0");
     let lock = dir.path().join("maven_install.json");
     dx_testing::write(
         &lock,
@@ -310,19 +297,6 @@ fn maven_artifacts_list_parses_a_version_catalog() {
 }
 
 #[test]
-fn maven_artifacts_list_parses_coordinates() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    dx_testing::write(
-        &dir.path().join("MODULE.bazel"),
-        "bazel_dep(name = \"a:b:c\")\nmaven.install(\n    name = \"other\",\n    artifacts = [\"x:y:1\"],\n    lock_file = \"//other:lock.json\",\n)\nmaven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n        \"org.junit.jupiter:junit-jupiter-api:6.1.3\",\n    ],\n    lock_file = \"//java/private/deps:maven_install.json\",\n    repositories = [\"https://r.example/maven2\"],\n)\n",
-    );
-    let deps = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).expect("coords");
-    assert_eq!(deps.len(), 2);
-    assert_eq!(deps["junit:junit"].spec, "4.13.2");
-    assert_eq!(deps["org.junit.jupiter:junit-jupiter-api"].spec, "6.1.3");
-}
-
-#[test]
 fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let catalog = dir.path().join("libs.versions.toml");
@@ -332,23 +306,6 @@ fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
         error.to_string().contains("no maven coordinates"),
         "{error}"
     );
-}
-
-#[test]
-fn maven_artifacts_list_rejects_empty() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    dx_testing::write(&dir.path().join("MODULE.bazel"), MODULE_EMPTY);
-    let _error = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).unwrap_err();
-}
-
-#[test]
-fn maven_artifacts_list_rejects_missing_install() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    dx_testing::write(
-        &dir.path().join("MODULE.bazel"),
-        "bazel_dep(name = \"x\")\n",
-    );
-    let _error = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).unwrap_err();
 }
 
 #[test]

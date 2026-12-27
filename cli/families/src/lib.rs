@@ -146,7 +146,16 @@ pub struct Hub {
 pub struct Import {
     pub files: Vec<String>,
     pub locks: bool,
+    pub together: bool,
     pub tool: String,
+    pub unlocked: Option<Unlocked>,
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Unlocked {
+    pub key: String,
+    pub not_beside: String,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]

@@ -8,7 +8,6 @@
 /haskell/tests/fixtures/bench/*.cabal
 /haskell/tests/fixtures/hackage_exe/*.cabal
 /haskell/tests/fixtures/haskell_app/third_party/*.cabal
-/haskell/tests/fixtures/stack/*.cabal
 Cargo.lock
 Cargo.toml
 Directory.Packages.props
@@ -57,7 +56,6 @@ rebar.config
 rebar.lock
 requirements.yml
 ruby.lock.json
-rules_android_maven_install.json
 swiftpm.lock.json
 uv.lock
 zig.lock.json

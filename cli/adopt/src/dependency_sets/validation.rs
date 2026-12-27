@@ -156,12 +156,7 @@ pub(super) fn check_conflicts(sets: &[DependencySet]) -> Result<(), DependencySe
     }
     let mut writers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for set in sets {
-        let manifests: &[String] = if set.ecosystem.shared_manifest() {
-            &[]
-        } else {
-            &set.manifests
-        };
-        for path in manifests.iter().chain(set.locks.iter()) {
+        for path in set.manifests.iter().chain(&set.locks) {
             writers
                 .entry(path.as_str())
                 .or_default()

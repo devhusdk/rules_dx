@@ -210,6 +210,38 @@ DATA = {
             ],
             "version": "4a7c826a71e62169504426aece2486c47363430b",
         },
+        "stack_linux_arm64": {
+            "sha256": "1617ae9976a5cd38ad4daec583b026b589eb45d5482afb045cd4ca8c8d0de6d0",
+            "strip_prefix": "stack-3.11.1-linux-aarch64",
+            "urls": [
+                "https://github.com/commercialhaskell/stack/releases/download/v3.11.1/stack-3.11.1-linux-aarch64.tar.gz",
+            ],
+            "version": "3.11.1",
+        },
+        "stack_linux_x86_64": {
+            "sha256": "1fda71e657cd8d355625cc66b61b352699279dfee2664c014a392163bd19a952",
+            "strip_prefix": "stack-3.11.1-linux-x86_64",
+            "urls": [
+                "https://github.com/commercialhaskell/stack/releases/download/v3.11.1/stack-3.11.1-linux-x86_64.tar.gz",
+            ],
+            "version": "3.11.1",
+        },
+        "stack_macos_arm64": {
+            "sha256": "652572ddf74616a7975892de9c61a9e5e6b5979db4f9b00fcd659ac6a15d7330",
+            "strip_prefix": "stack-3.11.1-osx-aarch64",
+            "urls": [
+                "https://github.com/commercialhaskell/stack/releases/download/v3.11.1/stack-3.11.1-osx-aarch64.tar.gz",
+            ],
+            "version": "3.11.1",
+        },
+        "stack_windows_x86_64": {
+            "sha256": "333526925874611fbb9df68825e2980b9623bf1f0cfafa7334f210239b9c4834",
+            "strip_prefix": "stack-3.11.1-windows-x86_64",
+            "urls": [
+                "https://github.com/commercialhaskell/stack/releases/download/v3.11.1/stack-3.11.1-windows-x86_64.tar.gz",
+            ],
+            "version": "3.11.1",
+        },
     },
     "boot_packages": {
         "posix": {

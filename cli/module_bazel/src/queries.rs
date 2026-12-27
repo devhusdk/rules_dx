@@ -1,7 +1,7 @@
 use alloc::collections::BTreeSet;
 
 use crate::includes::{label_path, workspace_label_parts};
-use crate::parse::{extension_arg, required};
+use crate::parse::extension_arg;
 use crate::types::{Call, ModuleError, Str, Value};
 use crate::{ModuleFile, RUBY_MODULE, UPSTREAM_HUBS};
 
@@ -248,30 +248,6 @@ impl ModuleFile {
             found.extend(self.extension_bindings(&format!("@{repo}//{}", hub.file), hub.extension));
         }
         found
-    }
-
-    #[inline]
-    pub fn hub_locks(
-        &self,
-        extension: &str,
-        name: &str,
-        tag: &str,
-        own: Option<&str>,
-    ) -> Result<Vec<(&str, String)>, ModuleError> {
-        const TAG: &str = "a hub lock tag";
-        let tags: Vec<String> = self
-            .hub_bindings(extension, name)
-            .iter()
-            .map(|found| format!("{}.{tag}", found.0))
-            .collect();
-        let mut locks = Vec::new();
-        for call in self.calls.iter().filter(|call| tags.contains(&call.name)) {
-            let lock = required(call, TAG, "lock")?;
-            if let Some(path) = main_repo_path(lock, own) {
-                locks.push((required(call, TAG, "name")?, path));
-            }
-        }
-        Ok(locks)
     }
 
     #[inline]

@@ -1,4 +1,5 @@
 use super::{Advisory, AdvisoryKind, is_version_family};
+use crate::terraform_provider::provider_advisories;
 use dx_error::DxError;
 use osv::schema;
 use osv::schema::Ecosystem;
@@ -344,7 +345,11 @@ pub(crate) fn project_osv_snapshot(vulns: &[schema::Vulnerability]) -> Vec<Advis
                     .as_ref()
                     .and_then(|package| ecosystem_to_set(&package.ecosystem))
                 {
-                    out.extend(project_osv_affected(vuln, affected, set));
+                    let advisories = project_osv_affected(vuln, affected, set);
+                    if set == "go" {
+                        out.extend(provider_advisories(&advisories));
+                    }
+                    out.extend(advisories);
                 }
             }
         }

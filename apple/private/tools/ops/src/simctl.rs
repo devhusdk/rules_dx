@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::Path;
 
 use clap::Parser;
@@ -7,6 +6,7 @@ use dx_error::exit_byte;
 use dx_error::stdio::eprint_line;
 use dx_error::tool::{Failure, Outcome, missing, reject, usage};
 
+use crate::signing::app_bundles;
 use crate::util::{Env, has_extension, scratch, unzip};
 use crate::xcode::{Tools, XCRUN, components};
 
@@ -224,16 +224,8 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
     let work = scratch(env, "simctl")?;
     unzip(app_path, work.path())
         .map_err(|error| reject(format!("{app} does not unpack: {error}")))?;
-    let mut bundles: Vec<_> = fs::read_dir(work.path().join("Payload"))
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|end| end == "app") && path.is_dir())
-                .collect()
-        })
-        .unwrap_or_default();
-    bundles.sort();
+    let mut bundles = app_bundles(&work.path().join("Payload"))?;
+    bundles.retain(|path| path.is_dir());
     let Some(bundle) = bundles.first() else {
         return Err(usage(format!("{app} holds no Payload/*.app bundle")));
     };

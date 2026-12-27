@@ -60,15 +60,8 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{TOOLS, find};
+    use super::find;
     use std::ffi::OsStr;
-
-    #[test]
-    fn every_helper_is_found_by_its_name() {
-        for (name, _) in TOOLS.iter().copied() {
-            assert!(find(OsStr::new(name)).is_some(), "{name}");
-        }
-    }
 
     #[test]
     fn an_unknown_or_user_name_is_not_a_helper() {

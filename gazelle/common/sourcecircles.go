@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"path"
 	"path/filepath"
@@ -12,14 +13,23 @@ import (
 )
 
 type sourceCircles struct {
+	language   string
+	fileClass  func(stem string) string
 	parse      func(content []byte) ParsedSource
 	candidates func(name string) []string
 	names      TestNames
 	read       sync.Map
 }
 
-func NewJVMSourceRoots(exts []string, tests TestNames, parse func(content []byte) ParsedSource) *ProjectFolders {
-	circles := &sourceCircles{parse: parse, candidates: JVMCandidates, names: tests}
+type circleSource struct {
+	by       *sourceCircles
+	src      ParsedSource
+	node     string
+	provides []string
+}
+
+func NewJVMSourceRoots(languageName string, exts []string, tests TestNames, parse func(content []byte) ParsedSource, fileClass func(stem string) string) *ProjectFolders {
+	circles := &sourceCircles{language: languageName, fileClass: fileClass, parse: parse, candidates: JVMCandidates, names: tests}
 	p := &ProjectFolders{Exts: exts, IsRoot: isJVMSourceRoot, circles: circles}
 	p.closes = func(c *config.Config, root string, files []string) bool {
 		return circles.closes(absPath(c, root), files, exts, p.sharedTests(c, root))
@@ -85,58 +95,66 @@ func (p *ProjectFolders) circular(c *config.Config, root string) bool {
 	if len(found.files) == 0 {
 		return false
 	}
-	files := found.files
-	entries, err := readDir(c, root)
-	if err != nil {
-		return false
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() && HasExt(entry.Name(), p.Exts) && !Excluded(c, path.Join(root, entry.Name())) {
-			files = append(slices.Clip(files), entry.Name())
-		}
-	}
-	return p.closes(c, root, files)
+	return p.closes(c, root, slices.Concat(found.files, p.direct(c, root)))
 }
 
 func (s *sourceCircles) closes(dir string, files, exts []string, shared map[string]bool) bool {
-	provided := make(map[string]map[string]bool)
-	provide := func(name, folder string) {
-		if provided[name] == nil {
-			provided[name] = make(map[string]bool)
-		}
-		provided[name][folder] = true
-	}
-	sources := make(map[string][]ParsedSource)
+	var sources []circleSource
 	for _, file := range files {
-		content, err := ReadSource(filepath.Join(dir, file))
-		if err != nil {
-			continue
-		}
-		parsed := s.keep(content)
-		if s.names.isTest(file, exts, parsed) && !shared[file] {
-			continue
-		}
-		folder := path.Dir(file)
-		parsed = parsed.in(filepath.Join(dir, folder))
-		if parsed.PackageErr != nil || parsed.Package == "" {
-			continue
-		}
-		sources[folder] = append(sources[folder], parsed)
-		provide(parsed.Package, folder)
-		provide(parsed.Package+"."+ClassIdentity(path.Base(file), exts), folder)
-		for _, name := range parsed.Definitions {
-			provide(parsed.Package+"."+name, folder)
+		if src, ok := s.load(dir, file, exts, shared); ok {
+			src.node = path.Dir(file)
+			sources = append(sources, src)
 		}
 	}
-	needs := make(map[string]map[string]bool, len(sources))
-	for folder, parsed := range sources {
-		needs[folder] = make(map[string]bool)
-		for _, src := range parsed {
-			for _, name := range s.needed(src, provided) {
-				for provider := range provided[name] {
-					if provider != folder {
-						needs[folder][provider] = true
-					}
+	return circleAmong(sources)
+}
+
+func (s *sourceCircles) load(dir, file string, exts []string, shared map[string]bool) (circleSource, bool) {
+	content, err := ReadSource(filepath.Join(dir, file))
+	if err != nil {
+		return circleSource{}, false
+	}
+	src := s.keep(content)
+	if s.names.isTest(file, exts, src) && !shared[file] {
+		return circleSource{}, false
+	}
+	src = src.in(filepath.Join(dir, path.Dir(file)))
+	found := circleSource{by: s, src: src}
+	if src.PackageErr != nil || src.Package == "" {
+		return found, true
+	}
+	found.provides = []string{src.Package, src.Package + "." + ClassIdentity(path.Base(file), exts)}
+	if src.Facade && s.fileClass != nil {
+		found.provides = append(found.provides, src.Package+"."+cmp.Or(src.FacadeName, s.fileClass(stemOf(path.Base(file)))))
+	}
+	for _, name := range src.Definitions {
+		found.provides = append(found.provides, src.Package+"."+name)
+	}
+	return found, true
+}
+
+func circleAmong(sources []circleSource) bool {
+	provided := make(map[string]map[string]bool)
+	for _, source := range sources {
+		for _, name := range source.provides {
+			if provided[name] == nil {
+				provided[name] = make(map[string]bool)
+			}
+			provided[name][source.node] = true
+		}
+	}
+	needs := make(map[string]map[string]bool)
+	for _, source := range sources {
+		if len(source.provides) == 0 {
+			continue
+		}
+		if needs[source.node] == nil {
+			needs[source.node] = make(map[string]bool)
+		}
+		for _, name := range source.by.needed(source.src, provided) {
+			for provider := range provided[name] {
+				if provider != source.node {
+					needs[source.node][provider] = true
 				}
 			}
 		}

@@ -385,6 +385,25 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
 }
 
 #[inline]
+pub fn builds_fetch_no_on_demand_repo(var: &str) {
+    let Guarded { case, guard, .. } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
+        .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
+    let external = external_dir(&case);
+    plan(&case, "build", None, &["//..."]);
+    assert_none(
+        &langs,
+        &eager_repos(&fetched_repos(&external), &lazy, &langs),
+    );
+    plan(&case, "coverage", None, &["//..."]);
+    assert!(
+        !eager_repos(&fetched_repos(&external), &lazy, &langs).is_empty(),
+        "coverage fetched nothing that a build leaves out, so lazy_repos.txt names a stale repository"
+    );
+}
+
+#[inline]
 pub fn commands_analyse_without_cc(var: &str) {
     let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
     let mut composed =

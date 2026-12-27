@@ -122,7 +122,7 @@ pub(super) fn identifier(name: &str) -> String {
     name.replace(|ch: char| !ch.is_ascii_alphanumeric(), "_")
 }
 
-pub(super) fn joined(dir: &str, rel: &str) -> Option<String> {
+pub(crate) fn joined(dir: &str, rel: &str) -> Option<String> {
     let mut parts: Vec<&str> = dir.split('/').filter(|part| !part.is_empty()).collect();
     for part in rel.split(['/', '\\']) {
         match part {

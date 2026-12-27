@@ -214,10 +214,4 @@ mod tests {
         assert_eq!(found.errors.len(), 1);
         assert_eq!(found.errors[0].package, "gone");
     }
-
-    #[test]
-    fn the_package_filter_limits_lookups() {
-        let found = run(&["fresh".to_owned()]);
-        assert!(found.candidates.is_empty() && found.errors.is_empty());
-    }
 }

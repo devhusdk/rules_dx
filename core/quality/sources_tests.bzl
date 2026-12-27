@@ -239,9 +239,9 @@ def sources_registry_tests(name):
                 [],
             ),
             expect_equal(
-                "go_module matcher accepts only go.mod",
-                [n for n in ["go.mod", "go.sum", "a.mod"] if is_named_source("go_module", n)],
-                ["go.mod"],
+                "go_module matcher accepts only go.mod and go.work",
+                [n for n in ["go.mod", "go.work", "go.sum", "go.work.sum", "a.mod"] if is_named_source("go_module", n)],
+                ["go.mod", "go.work"],
             ),
             expect_equal(
                 "shell library takes the shell extensions and names without one",

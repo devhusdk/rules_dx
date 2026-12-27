@@ -131,7 +131,7 @@ your gem lock as `main`, unless it requires `minitest/autorun`,
 A file gets a `ruby_binary` when it checks that it is the program that runs:
 
 ```ruby
-require_relative "../lib/geometry"
+require "geometry"
 
 if __FILE__ == $PROGRAM_NAME
   puts Geometry::Rectangle.new(2, 5).area
@@ -140,9 +140,15 @@ end
 
 Run it with `dx run` and its label, such as `dx run //exe:area`.
 
-Load your own files with `require_relative`, also from tests. The `lib` folder
-is not on Ruby's load path, so `require "geometry"` does not find
-`lib/geometry.rb` when the program runs.
+A program or test can also `require` a file by its path below the last `lib`
+folder: `require "geometry"` loads `lib/geometry.rb`, and
+`require "geometry/rectangle"` loads `lib/geometry/rectangle.rb`. This works for
+its own `srcs`, for its `deps` and for what those depend on. Load a file that is
+not in a `lib` folder with `require_relative`.
+
+When two `lib` folders have a file with the same path, Ruby takes the first one
+in this order: a `RUBYLIB` in `env`, the target's own `srcs`, then `deps` in the
+order you list them.
 
 The [generate command page](../docs/cli/commands/generate.md) covers the flags.
 The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.

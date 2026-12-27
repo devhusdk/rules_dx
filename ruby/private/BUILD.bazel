@@ -62,6 +62,7 @@ starlark_library(
         "gems.bzl",
         "gems_repo.bzl",
         "libclang.BUILD.bazel",
+        "load_path.bzl",
         "native_gem.bzl",
         "rust_gems.bzl",
         "sorbet.BUILD.bazel",

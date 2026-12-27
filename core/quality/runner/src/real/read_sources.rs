@@ -48,6 +48,7 @@ pub(super) fn facts(
     tool_id: &str,
     files: Vec<String>,
     sources: &[FileInput],
+    subject: Option<&str>,
 ) -> Result<Facts, RunnerError> {
     let bytes_of = |path: &str| {
         sources
@@ -88,7 +89,8 @@ pub(super) fn facts(
             for file in files {
                 let bytes = bytes_of(&file)?;
                 let runs = if tool_id == "shfmt" {
-                    shell_preflight::check_format(&file, bytes).is_empty()
+                    shell_preflight::check_format(&file, bytes, subject.unwrap_or_default())
+                        .is_empty()
                 } else {
                     shell_preflight::check_script(&file, bytes).is_none()
                 };

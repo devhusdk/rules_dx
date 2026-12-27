@@ -105,11 +105,13 @@ pub fn lock_extension_imports(workspace: &Path) -> Result<Vec<RepoImport>, Depen
         .collect())
 }
 
+pub const GO_CONFIG_REPOSITORY: &str = "bazel_gazelle_go_repository_config";
+
 #[must_use]
 #[inline]
 pub fn is_go_config_repository(canonical: &str) -> bool {
     extension_repository(canonical).is_some_and(|(_module, extension, repo)| {
-        extension == "go_deps" && repo == "bazel_gazelle_go_repository_config"
+        extension == "go_deps" && repo == GO_CONFIG_REPOSITORY
     })
 }
 

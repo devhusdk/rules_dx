@@ -1,0 +1,1 @@
+{ "properties": { "app": { "$ref": "../common/name.json" } } }

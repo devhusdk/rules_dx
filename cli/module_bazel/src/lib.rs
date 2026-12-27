@@ -40,9 +40,9 @@ pub use repo_names::rules_dx_repo_in;
 pub use text::{local_rules_dx, starlark_string};
 pub use types::{
     AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
-    ExtensionUse, FpmLock, GoModFile, GoPin, GoRepoName, HaskellPackages, JuliaManifest,
-    LuaRocksLock, MavenInstall, MixLock, ModuleError, NewTag, NpmLock, NugetLock, OpamPackages,
-    PowerShellLock, PubLock, RepinPolicy, RubyLock, Str, SwiftPmLock, UvProject, Value, ZigLock,
+    ExtensionUse, FpmLock, GoModFile, GoRepoName, HaskellPackages, JuliaManifest, LuaRocksLock,
+    MavenInstall, MixLock, ModuleError, NewTag, NpmLock, NugetLock, OpamPackages, PowerShellLock,
+    PubLock, RepinPolicy, RubyLock, Str, SwiftPmLock, UvProject, Value, ZigLock,
 };
 pub use version::compare_module_versions;
 

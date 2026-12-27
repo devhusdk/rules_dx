@@ -6,7 +6,14 @@
 		"expect_findings": {
 			"tools": ["checkmake", "clang_syntax", "clang_tidy", "typos"],
 			"reason": "problems in kilo.c and the Makefile"
-		}
+		},
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "kilo.c has compiler warnings, and the Makefile of kilo allows them"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/apple/swift-argument-parser",

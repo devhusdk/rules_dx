@@ -7,7 +7,7 @@ use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::locks;
-use dx_audit::locks::BazelInventory;
+use dx_audit::locks::{BazelInventory, GoBuilds};
 use dx_audit::vuln::LockedPackage;
 use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
@@ -24,21 +24,18 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-pub(crate) enum AuditTarget<'input> {
-    Configured(&'input ResolvedSet),
+pub(crate) struct AuditTarget<'input> {
+    pub(crate) go_builds: Option<&'input GoBuilds>,
+    pub(crate) set: &'input ResolvedSet,
 }
 
 impl AuditTarget<'_> {
     pub(crate) fn advisory_covered(&self) -> bool {
-        match *self {
-            AuditTarget::Configured(set) => set.ecosystem.advisory_family().is_some(),
-        }
+        self.set.ecosystem.advisory_family().is_some()
     }
 
     pub(crate) const fn name(&self) -> &str {
-        match *self {
-            AuditTarget::Configured(set) => set.name.as_str(),
-        }
+        self.set.name.as_str()
     }
 }
 
@@ -323,9 +320,10 @@ fn cargo_path_packages(
 
 pub(crate) fn parse_locked_for_configured(
     workspace: &Path,
-    set: &ResolvedSet,
+    target: &AuditTarget<'_>,
     locks: &[(String, String)],
 ) -> Result<(Vec<LockedPackage>, LockPaths), AuditError> {
+    let set = target.set;
     let expected = expected_lock(set.ecosystem)?;
     if let Some((label, exact)) = expected {
         let parsed = locks.iter().any(|entry| {
@@ -350,7 +348,16 @@ pub(crate) fn parse_locked_for_configured(
     let mut by_package: BTreeMap<(String, String), String> = BTreeMap::new();
     for entry in locks {
         let (rel, text) = (&entry.0, &entry.1);
-        let mut packages = parse_one_lock(workspace, set.ecosystem, rel, text)?;
+        let mut packages = match target.go_builds {
+            Some(builds) => {
+                locks::go_built_packages(text, &dependency_sets::go_settings(workspace)?, builds)
+                    .map_err(|detail| AuditError::LockParse {
+                        rel: rel.to_owned(),
+                        detail,
+                    })?
+            }
+            None => parse_one_lock(workspace, set.ecosystem, rel, text)?,
+        };
         if set.ecosystem == Ecosystem::Cargo && set.unread.is_none() {
             packages.append(&mut cargo_path_packages(workspace, set, rel, text)?);
         }

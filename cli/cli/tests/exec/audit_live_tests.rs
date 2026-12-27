@@ -3,7 +3,7 @@ use super::test_support::{
 };
 use alloc::rc::Rc;
 use core::cell::RefCell;
-use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::{Ecosystem, GO_CONFIG_REPOSITORY};
 use dx_audit::AuditFamily;
 use dx_audit::advisory;
 use dx_audit::advisory_live::AdvisoryLoadError;
@@ -19,6 +19,7 @@ use dx_plan::resolve::QueryRunner;
 use dx_process::{ChildStatus, Runner};
 use dx_process_core::capture;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
+use serde_json::json;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -390,6 +391,22 @@ use_repo(nuget, "nuget")
     )
 }
 
+pub(super) fn stand_go_builds(harness: &Harness, prefix: &str, builds: &[(&str, &str)]) {
+    let mut paths = Vec::new();
+    for &(module, version) in builds {
+        let name = dx_gomod::repository_name(module);
+        paths.push(json!({"key": name, "value": module}));
+        harness.query.stand_repo_definition(
+            &format!("{prefix}{name}"),
+            &json!([{"name": "version", "stringValue": version}]),
+        );
+    }
+    harness.query.stand_repo_definition(
+        &format!("{prefix}{GO_CONFIG_REPOSITORY}"),
+        &json!([{"name": "importpaths", "stringDictValue": paths}]),
+    );
+}
+
 pub(super) fn write_hubs(harness: &Harness) {
     harness.write_source("MODULE.bazel", &hubs_module());
     harness.query.stand_repo_mapping(&[
@@ -408,6 +425,18 @@ pub(super) fn write_hubs(harness: &Harness) {
         ("npm-tools", "aspect_rules_js++npm+npm-tools"),
         ("nuget", "+nuget+nuget"),
     ]);
+    stand_go_builds(
+        harness,
+        "gazelle++go_deps+",
+        &[
+            (
+                "github.com/bazelbuild/buildtools",
+                "v0.0.0-20250930140053-2eb4fccefb52",
+            ),
+            ("github.com/google/go-cmp", "v0.6.0"),
+            ("github.com/pmezard/go-difflib", "v1.0.0"),
+        ],
+    );
     for (target, input) in [
         ("//:demo", "@npm//:react"),
         ("//cc/private/tools/context:hello", "@cargo//:serde"),
@@ -763,7 +792,9 @@ fn run_unpinned(
         .borrow()
         .iter()
         .zip(expressions.iter())
-        .filter(|&(_, expression)| !expression.contains("_oci_config"))
+        .filter(|&(call, expression)| {
+            !expression.contains("_oci_config") && !call.contains(&"mod".to_owned())
+        })
         .map(|(call, _)| call.clone())
         .collect();
     let info_calls = harness.query.info_calls.borrow().clone();
@@ -1388,6 +1419,11 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
             "//third_party/go:go",
             &["@@gazelle++go_deps+com_example_hello//:hello"],
         );
+        stand_go_builds(
+            harness,
+            "gazelle++go_deps+",
+            &[("example.com/hello", "v1.0.0")],
+        );
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
             "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",
@@ -1404,6 +1440,11 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
         harness.query.stand_inputs(
             "//third_party/go:go",
             &["@@gazelle++go_deps+com_example_hello//:hello"],
+        );
+        stand_go_builds(
+            harness,
+            "gazelle++go_deps+",
+            &[("example.com/hello", "v1.0.0")],
         );
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),

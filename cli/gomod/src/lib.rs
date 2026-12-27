@@ -277,7 +277,7 @@ fn check_block(verb: &Token, is_alone: bool, line: usize) -> Result<(), String> 
 
 #[inline]
 #[must_use]
-pub fn compare_go_versions(left: &str, right: &str) -> Ordering {
+fn compare_go_versions(left: &str, right: &str) -> Ordering {
     match (parse_go_version(left), parse_go_version(right)) {
         (None, None) => left.cmp(right),
         (None, Some(_)) => Ordering::Less,

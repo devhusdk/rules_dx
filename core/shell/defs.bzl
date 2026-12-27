@@ -1,0 +1,108 @@
+"""shell_binary and shell_test: bash and sh scripts started by the native launcher."""
+
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//core:coverage_tools.bzl", "coverage_tool")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tools", "dx_native_test_coverage")
+load("//core:platform_key.bzl", "on_os", "on_windows")
+load("//core:rlocation.bzl", "rlocation_path")
+load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_upstream_tags", "dx_wrap_binary", "dx_wrap_test")
+load("//core/quality:checked_source_libraries.bzl", "SHELL_CHECKS")
+load("//core/quality:source_libraries.bzl", "shell_name_error", _shell_sources = "shell_library")
+
+visibility(["//core/..."])
+
+_COMPATIBLE_WITH = on_os([Label("@platforms//:incompatible")], windows = [], macos = [], linux = [])
+
+def _shell_impl(ctx):
+    if len(ctx.files.srcs) != 1:
+        fail("%s: srcs must hold the one script to run, got %d files; list the scripts it sources in deps" % (ctx.label, len(ctx.files.srcs)))
+    script = ctx.files.srcs[0]
+    error = shell_name_error(script.basename)
+    if error:
+        fail("%s: %s" % (ctx.label, error))
+    lines = ["script=" + rlocation_path(ctx, script)]
+    if ctx.file.bash:
+        bash = rlocation_path(ctx, ctx.file.bash)
+        lines += ["program=" + bash, "path_dir=" + bash]
+    launcher, _, runfiles = write_native_launcher(ctx, "\n".join(lines) + "\n")
+    needed = ctx.attr.data + ctx.attr.deps + ([ctx.attr.bash] if ctx.attr.bash else [])
+    return [
+        DefaultInfo(
+            executable = launcher,
+            files = depset([launcher]),
+            runfiles = runfiles.merge_all(
+                [ctx.runfiles(files = [script], transitive_files = depset(transitive = [target.files for target in needed]))] +
+                [target[DefaultInfo].default_runfiles for target in needed],
+            ),
+        ),
+        coverage_common.instrumented_files_info(ctx, dependency_attributes = ["data", "deps"]),
+    ]
+
+_ATTRS = NATIVE_LAUNCHER_ATTRS | {
+    "bash": attr.label(allow_single_file = True, doc = "The bash that runs the script, with its programs beside it. Without one, the first line of the script names the shell of the machine."),
+    "data": attr.label_list(allow_files = True, doc = "Files and programs the script uses at run time."),
+    "deps": attr.label_list(providers = [DefaultInfo], doc = "The shell_library targets whose scripts this script sources."),
+    "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "The one script to run."),
+}
+
+_shell_binary = rule(
+    implementation = _shell_impl,
+    doc = "Runs one bash or sh script.",
+    attrs = _ATTRS,
+    executable = True,
+)
+
+_shell_test = rule(
+    implementation = _shell_impl,
+    doc = "Runs one bash or sh script as a test.",
+    attrs = _ATTRS,
+    test = True,
+)
+
+_SHELL = dx_language_spec(what = "shell_*", quality_specs = [("shell", ["sh", "bash", ""])], allow_files = True)
+
+_shell_forward_binary = dx_executable_forward_rule(_SHELL, "executable", dx_forward_spec())
+
+_shell_forward_test = dx_executable_forward_rule(
+    _SHELL,
+    "test",
+    dx_forward_spec(
+        extra_attrs = dx_lcov_merger_attr() | dx_native_coverage_attrs(),
+        upstream_aspects = [dx_data_coverage_aspect],
+        coverage_providers = dx_native_test_coverage,
+        coverage_tools = dx_native_coverage_tools() | {
+            "cc_toolchain": coverage_tool(Label("//core/shell:coverage_cc_toolchain"), executable = False),
+        },
+    ),
+)
+
+def _declare(wrap, upstream_rule, forward_rule, name, srcs, kwargs):
+    """Declares a shell target whose checks read the sources only, so that they need neither its data nor the bash for Windows."""
+    kwargs = dx_language_kwargs(kwargs, compatible_with = _COMPATIBLE_WITH)
+    sources = name + "_sources"
+    _shell_sources(
+        name = sources,
+        srcs = srcs,
+        deps = kwargs.get("deps"),
+        tags = dx_upstream_tags(kwargs.get("tags")),
+        testonly = kwargs.get("testonly"),
+        visibility = ["//visibility:private"],
+    )
+    wrap(
+        name = name,
+        upstream_rule = upstream_rule,
+        forward_rule = forward_rule,
+        srcs = srcs,
+        upstream_kwargs = kwargs | {"bash": on_windows(Label("//core/msys2:bash"), None)},
+        checks = SHELL_CHECKS,
+        checked_target = sources,
+        **kwargs,
+    )
+
+def shell_binary(name, *, srcs, **kwargs):
+    """Runs one bash or sh script, with the shell of the machine on Linux and macOS and the pinned bash on Windows."""
+    _declare(dx_wrap_binary, _shell_binary, _shell_forward_binary, name, srcs, kwargs)
+
+def shell_test(name, *, srcs, **kwargs):
+    """A test that passes when its bash or sh script exits with 0. The script runs as that of shell_binary does."""
+    _declare(dx_wrap_test, _shell_test, _shell_forward_test, name, srcs, kwargs)

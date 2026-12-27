@@ -1,6 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-
-# gazelle:exclude DxCoverage
 load("//powershell/private:defs.bzl", "powershell_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

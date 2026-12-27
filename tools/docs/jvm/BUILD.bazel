@@ -6,8 +6,6 @@ load("//tools/docs/jvm:scala_version_tests.bzl", "scala_version_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
-# gazelle:exclude fixture
-
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 filegroup(

@@ -8,8 +8,6 @@ load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 
-# gazelle:exclude Greet.cs
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

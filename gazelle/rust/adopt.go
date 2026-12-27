@@ -285,7 +285,7 @@ func (h handDeps) labels(file *rule.File) []string {
 	return labels
 }
 
-func (h handDeps) covers() bool { return h.call != nil || h.callInRest || len(h.unread) > 0 }
+func (h handDeps) covers() bool { return h.call != nil || len(h.callsInRest) > 0 || len(h.unread) > 0 }
 
 func aliasedDeps(aliases bzl.Expr) map[string]string {
 	deps := make(map[string]string)
@@ -323,6 +323,9 @@ func (found writtenManifest) place(written *writtenImports, kind string, aliased
 		for name, dep := range scope {
 			if placed[name] {
 				continue
+			}
+			if kind == testKind {
+				dep = found.manifest.testDependency(name)
 			}
 			placed[name], external[name] = true, dep.external
 			written.place(name, dep, found, aliased)

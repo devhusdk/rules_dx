@@ -2492,7 +2492,8 @@ func TestGenerateCargoBinSkipsUnusedSiblingAndCrates(t *testing.T) {
 func TestGenerateCargoTestLinksSiblingAndMirror(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "MODULE.bazel", cratesModule)
-	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\nlocal = { path = \"../local\" }\n")
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\nlocal = { path = \"local\" }\n")
+	fixture.Write(t, root, "local/Cargo.toml", "[package]\nname = \"local\"\n")
 	fixture.Write(t, root, "src/lib.rs", "#[test]\nfn probe() {}\n")
 	fixture.Write(t, root, "tests/smoke.rs", "use app as _;\n#[test]\nfn t() {}\n")
 	l := &rustLang{}

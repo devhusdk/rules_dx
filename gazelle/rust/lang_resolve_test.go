@@ -650,6 +650,31 @@ func TestCrateDepsLeavePathDepsToResolvedLabels(t *testing.T) {
 	}
 }
 
+func TestCallInAConstantHoldsPathDeps(t *testing.T) {
+	manifest := &cargoManifest{
+		packageName: "app",
+		normalDeps:  map[string]cargoDependency{"serde": {external: true, label: "serde"}, "wide": {label: "wide", depPath: "../wide"}},
+		devDeps:     map[string]cargoDependency{"fakes": {label: "fakes", depPath: "../fakes"}},
+	}
+	for name, tc := range map[string]struct{ constant, hand, want string }{
+		"every normal crate": {"all_crate_deps(normal = True)", `CRATES`, `CRATES + ["//fakes"]`},
+		"no scope":           {"all_crate_deps()", `CRATES`, `CRATES + ["//fakes"]`},
+		"both scopes":        {"all_crate_deps(normal = True, normal_dev = True)", `CRATES`, `CRATES`},
+		"written twice":      {"all_crate_deps(normal = True)", `CRATES + ["//wide"]`, `CRATES + ["//fakes"]`},
+		"registry only":      {"all_crate_deps(normal = True, cargo_only = True)", `CRATES`, `CRATES + ["//fakes", "//wide"]`},
+	} {
+		file, err := rule.LoadData("BUILD.bazel", "app", []byte("CRATES = "+tc.constant+"\nrust_library(name = \"app\", deps = "+tc.hand+")\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		policy := setCargoAttrs(rule.NewRule(testKind, "app"), manifest, true, map[string]bool{"serde": true}, nil, hubCrates{}, false)
+		policy.file, policy.from = file, label.New("", "app", "app")
+		if got := exprString(depsConcatExpr{extra: []string{"//fakes", "//wide"}, policy: policy}.Merge(file.Rules[0].Attr("deps"))); got != tc.want {
+			t.Errorf("%s: deps = %s, want %s", name, got, tc.want)
+		}
+	}
+}
+
 func TestCargoImportResolveOverrides(t *testing.T) {
 	manifest := &cargoManifest{
 		packageName: "demo",

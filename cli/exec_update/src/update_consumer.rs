@@ -112,6 +112,9 @@ pub(super) fn execute_configured(
             .map(|name| (name.clone(), apply.changed_in(workspace, name)))
             .collect()
     });
+    if guard.is_some() && mode == RunMode::Update {
+        settle_unchanged(&mut outcomes, resolved, &changed);
+    }
     let packages: BTreeMap<String, Vec<String>> = resolved
         .iter()
         .filter_map(|target| match target.request {
@@ -681,6 +684,26 @@ fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {
         }
     }
     format!("{command} {}", parts.join(", "))
+}
+
+fn settle_unchanged(
+    outcomes: &mut Outcomes,
+    resolved: &[ResolvedTarget],
+    changed: &BTreeMap<String, Vec<String>>,
+) {
+    for target in resolved {
+        let set = &target.set;
+        if changed.get(&set.name).is_none_or(Vec::is_empty) {
+            for outcome in &mut outcomes.attempted {
+                if outcome.set == set.name && outcome.status == SetStatus::Updated {
+                    outcome.status = SetStatus::Current;
+                    if let Some(detail) = outcomes.details.get_mut(&set.name) {
+                        detail.message = current_line(set);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn current_line(set: &ResolvedSet) -> String {

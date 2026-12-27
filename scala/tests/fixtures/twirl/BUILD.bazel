@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "html_template_library", "starlark_library")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test", "twirl_library")
 load("//scala/private/toolchain:releases.bzl", "version_suffix")
 
@@ -54,6 +54,14 @@ _XML = {
     )
     for version, api in _API.items()
 ]
+
+html_template_library(
+    name = "template_files",
+    srcs = [
+        "views/main.scala.html",
+        "views/users/list.scala.html",
+    ],
+)
 
 starlark_library(
     name = "starlark_files",

@@ -608,6 +608,16 @@ def host_cxx_library_dirs(conf, closure):
         out.append(line)
     return "\n".join(out)
 
+def llvm_cxx_library(conf):
+    """Returns the package .conf text with GNU's C++ library replaced by linker options for LLVM's, which GHC's own loader skips."""
+    out = []
+    for line in conf.split("\n"):
+        field, _, value = line.partition(":")
+        if field == "extra-libraries" and value.strip() == "stdc++":
+            line = "ld-options: \"-Wl,-lc++\" \"-Wl,-lc++abi\" \"-Wl,-lunwind\""
+        out.append(line)
+    return "\n".join(out)
+
 def _apk_closure(rctx, cell):
     for package in cell.apks:
         scratch = "_apks/" + package.package
@@ -726,6 +736,8 @@ def _ghc_repo_impl(rctx):
         stripped = host_cxx_library_dirs(drop_host_sdk_dirs(conf), CLOSURE_DIR)
         if apks and links_extra_libraries(stripped):
             stripped = closure_library_dirs(stripped, CLOSURE_DIR)
+        if cell.host.startswith("linux_"):
+            stripped = llvm_cxx_library(stripped)
         if lists_directories:
             stripped = profiling_dirs(stripped)
         if stripped != conf:

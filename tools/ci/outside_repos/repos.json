@@ -133,7 +133,14 @@
 	{
 		"url": "https://github.com/jaspervdj/patat",
 		"commit": "867b2ac535d4402acb3b5fb48f9b061fb76b4c5c",
-		"languages": ["haskell"]
+		"languages": ["haskell"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "patat.cabal asks for -Wall and allows the warnings, and the warning set of rules_dx also asks for import lists and deriving strategies"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/JuliaLang/Example.jl",

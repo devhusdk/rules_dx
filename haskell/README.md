@@ -65,6 +65,8 @@ chose, is in `cabal_flags` when it differs from the default of the package.
 `zlib` builds its own copy of the C library. To change that, set
 `flags: -bundled-c-zlib` in a `package zlib` stanza.
 
+The packages that a custom `Setup.hs` needs are in `cabal_setup_deps`.
+
 ### Import a Stack or cabal project
 
 `dx init --apply` writes `cabal.project` for a project that has a `stack.yaml`,

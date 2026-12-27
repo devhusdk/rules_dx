@@ -81,6 +81,7 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - When none of the selected targets checks the file, such as a file listed only in a `filegroup`, dx warns with `files_unchecked`. Run `dx check //...` to include the targets of other packages.
 - `dx check` exits `1` for a dx target in scope whose sources dx [cannot read](generate.md#output), such as `srcs = my_function()`.
 - With `//...`, `dx check` exits `1` for an [unused `resolve` line](generate.md#unused-directives).
+- With `//...`, `dx check` exits `1` with `mixed_dependency_sets` when one binary or test uses packages from two [dependency sets of the same language](dependency-sets.md#keep-one-set-per-program). The message names both sets and the targets that use them. Not with `--apply`.
 - With `//...`, `//pkg/...` or a directory, `dx check` exits `1` when no target checks a file in that tree that is in the table of [Files that are only checked](generate.md#files-that-are-only-checked). It prints one `files_unchecked` line for each file. Run `dx generate --apply` to add the file to a target.
   - A file listed only in `data`, a `genrule`, a `dx_tool_config`, a `dart_config`, a plain `filegroup` or a target tagged `manual` counts as unchecked. A `filegroup` tagged `no-format`, `no-lint` and `no-typecheck` turns the checks off for its files, and dx does not report them.
   - dx does not report lock files, symbolic links, files that Git ignores, files with `.local.` in their name, the files dx writes in `third_party/rules_dx`, files in a directory that starts with a dot and is not `.github` or a package, directories under `ignore_directories` in `REPO.bazel`, or packages that you leave out with `# dx:exclude`.
@@ -178,7 +179,7 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, no target checks a file in scope, the change adds build output or a large file, or a report could not be written. |
+| `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, a program mixes two dependency sets of one language, no target checks a file in scope, the change adds build output or a large file, or a report could not be written. |
 | `2` | Usage or scope error. |
 | `3` | Tests failed. |
 | `4` | The scope selected no tests. |

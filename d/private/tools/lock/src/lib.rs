@@ -11,7 +11,10 @@ use std::path::Path;
 
 mod settings;
 
-use settings::{Picks, Recipe, configurations, has_configuration, layers, package_path, platforms, sub_configurations};
+use settings::{
+    Picks, Recipe, configurations, has_configuration, layers, package_path, platforms,
+    sub_configurations,
+};
 
 pub const BASE: &str = "https://code.dlang.org";
 

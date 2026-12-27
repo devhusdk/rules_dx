@@ -408,13 +408,7 @@ mod tests {
             .expect("json")
             .packages
             .iter()
-            .map(|package| {
-                json!([
-                    package.name,
-                    package.deps,
-                    package.extra.get("d_library")
-                ])
-            })
+            .map(|package| json!([package.name, package.deps, package.extra.get("d_library")]))
             .collect()
     }
 

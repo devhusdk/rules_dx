@@ -368,8 +368,7 @@ pub(crate) fn layers<'recipe>(
     });
     let configuration = by_name.or_else(|| {
         usable.find(|configuration| {
-            is_root
-                || configuration.get("targetType").and_then(Value::as_str) != Some("executable")
+            is_root || configuration.get("targetType").and_then(Value::as_str) != Some("executable")
         })
     });
     core::iter::once(manifest).chain(configuration).collect()
@@ -503,9 +502,8 @@ fn glob_matches(pattern: &str, path: &str) -> bool {
     let mut ends = BTreeSet::from([0_usize]);
     for wanted in pattern.chars() {
         ends = if wanted == '*' {
-            ends.first().map_or_else(BTreeSet::new, |first| {
-                (*first..=letters.len()).collect()
-            })
+            ends.first()
+                .map_or_else(BTreeSet::new, |first| (*first..=letters.len()).collect())
         } else {
             ends.into_iter()
                 .filter(|end| {

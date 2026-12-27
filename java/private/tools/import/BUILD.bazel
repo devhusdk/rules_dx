@@ -54,6 +54,7 @@ rust_library(
         "src/merge.rs",
         "src/projects.rs",
         "src/sbt.rs",
+        "src/scala.rs",
     ],
     clippy_config = "//cli:clippy.toml",
     compile_data = [

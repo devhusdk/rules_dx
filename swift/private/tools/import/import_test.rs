@@ -22,7 +22,12 @@ let package = Package(
         .package(id: "mona.link", .upToNextMinor(from: "1.2.0")),
         .package(path: "../near"),
     ],
-    targets: [.target(name: "own")]
+    targets: ["own", "extra"].map { .target(name: $0, exclude: ["notes.txt"], swiftSettings: [.define("FAST")]) } + [
+        .executableTarget(name: "run", path: "Examples/run", sources: ["main.swift"], resources: [.copy("data"), .process("icons")]),
+        .testTarget(name: "ownTests", dependencies: ["own"]),
+        .plugin(name: "tool", capability: .buildTool()),
+        .target(name: "gone"),
+    ]
 )
 "#;
 
@@ -40,7 +45,12 @@ let package = Package(
         .package(url: "https://github.com/apple/traits", "1.0.0"..<"1.5.0", traits: ["X", .trait(name: "Y", condition: .when(traits: ["Z"])), .defaults]),
         .package(id: "mona.link", .upToNextMinor(from: "1.2.0")),
     ],
-    targets: []
+    targets: [
+        .target(name: "extra", path: "app/Source/extra", exclude: ["notes.txt"]),
+        .target(name: "own", path: "app/Sources/own", exclude: ["notes.txt"]),
+        .testTarget(name: "ownTests", path: "app/Tests"),
+        .executableTarget(name: "run", path: "app/Examples/run", sources: ["main.swift"], resources: [.copy("data")]),
+    ]
 )
 "#;
 
@@ -51,7 +61,7 @@ let package = Package(name: "child", dependencies: [.package(url: "https://githu
 
     const PARENT: &str = r#"// swift-tools-version: 5.10
 import PackageDescription
-let package = Package(name: "parent", dependencies: [.package(url: "https://github.com/apple/swift-log", from: "1.4.0")])
+let package = Package(name: "parent", dependencies: [.package(url: "https://github.com/apple/swift-log", from: "1.4.0")], targets: [.target(name: "Parent")])
 "#;
 
     const PARENT_OUT: &str = r#"// swift-tools-version: 5.10.0
@@ -62,7 +72,9 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-log", from: "1.4.0"),
     ],
-    targets: []
+    targets: [
+        .target(name: "Parent"),
+    ]
 )
 "#;
 
@@ -93,6 +105,9 @@ let package = Package(
             &[
                 ("app/Package.swift", LOGIC),
                 ("app/Package.resolved", "{}\n"),
+                ("app/Source/extra/extra.swift", ""),
+                ("app/Sources/own/own.swift", ""),
+                ("app/Tests/own.swift", ""),
             ],
             &["app/Package.swift"],
         )
@@ -102,7 +117,9 @@ let package = Package(
             left(&logic),
             [
                 "app/Package.swift: the package near",
-                "app/Package.swift: the targets, products, platforms",
+                "app/Package.swift: the products, platforms",
+                "app/Package.swift: the targets tool, gone",
+                "app/Package.swift: the build settings of own, extra",
             ]
         );
         assert_eq!(

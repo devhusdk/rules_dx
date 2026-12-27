@@ -47,7 +47,7 @@ pub enum Listed {
 pub fn projects(
     request: &Request,
     mut command: impl FnMut(&Scratch, &Path, &Path) -> Command,
-    read: impl Fn(&[u8]) -> Result<Project, Error>,
+    mut read: impl FnMut(&[u8]) -> Result<Project, Error>,
 ) -> Result<Vec<(String, Project)>, Error> {
     let path = env::var_os("PATH").unwrap_or_default();
     let mut all = Vec::new();

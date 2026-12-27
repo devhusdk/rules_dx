@@ -1,14 +1,6 @@
-load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_library")
-load("@rules_dx//rust:defs.bzl", "rust_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-exports_files(
-    ["gopls.json"],
-    visibility = [
-        "//cli/adopt:__pkg__",
-        "//go/tests:__pkg__",
-    ],
-)
 
 genrule(
     name = "gen_gopls",
@@ -16,10 +8,18 @@ genrule(
         "//core/quality/configs/govet:config.json",
         "//core/quality/configs/staticcheck:config.conf",
     ],
-    outs = ["gen_gopls.json"],
+    outs = ["gopls.json"],
     cmd = "$(execpath :gen) $(execpath //core/quality/configs/govet:config.json) $(execpath //core/quality/configs/staticcheck:config.conf) > $@",
     tools = [":gen"],
-    visibility = ["//go/tests:__pkg__"],
+    visibility = ["//visibility:private"],
+)
+
+rust_library(
+    name = "dx_gopls",
+    srcs = ["lib.rs"],
+    compile_data = [":gen_gopls"],
+    visibility = ["//cli/adopt:__pkg__"],
+    deps = [],
 )
 
 module_srcs(name = "module_srcs")
@@ -33,12 +33,6 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
-    visibility = ["//visibility:public"],
-)
-
-json_library(
-    name = "json_files",
-    srcs = ["gopls.json"],
     visibility = ["//visibility:public"],
 )
 

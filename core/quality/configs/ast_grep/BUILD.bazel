@@ -1,60 +1,32 @@
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pack.bzl", "ast_grep_pack")
 
-exports_files(
-    glob(
-        ["**"],
-        exclude = [
-            "BUILD.bazel",
-            "pack.bzl",
-        ],
-    ),
-    visibility = ["//visibility:public"],
-)
-
 filegroup(
     name = "files",
-    srcs = glob(
-        ["**"],
-        exclude = [
-            "BUILD.bazel",
-            "pack.bzl",
-        ],
-    ),
+    srcs = [":config.yml"],
     visibility = ["//visibility:public"],
 )
 
 write_file(
-    name = "pack_gen",
-    out = "config.yml.out",
+    name = "pack",
+    out = "config.yml",
     content = ast_grep_pack() + [""],
     newline = "unix",
-)
-
-write_source_files(
-    name = "pack",
-    files = {"config.yml": ":pack_gen"},
-    visibility = ["//core/modules:__pkg__"],
+    visibility = ["//visibility:public"],
 )
 
 dx_tool_config(
     name = "config",
     src = "config.yml",
+    allow_generated = True,
     tool = "ast_grep",
     visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")
-
-yaml_library(
-    name = "yaml_files",
-    srcs = ["config.yml"],
-    visibility = ["//visibility:public"],
-)
 
 starlark_library(
     name = "starlark_files",

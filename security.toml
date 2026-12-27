@@ -1,4 +1,4 @@
-#:schema ./cli/audit/schema/security.schema.json
+#:schema ./.dx/schema/security.schema.json
 
 [[exception]]
 advisory = "RUSTSEC-2023-0089"

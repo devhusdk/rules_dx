@@ -58,11 +58,11 @@ attributes pass through to `rules_scala`.
 
 A `scala_test` runs ScalaTest suites. For another test framework, set `runner`:
 
-| Framework | `runner` | `runtime_deps` |
-| --- | --- | --- |
-| MUnit, uTest | `sbt` | none |
-| ZIO Test, specs2 and others that run in sbt | `sbt` | the library that connects it to sbt, such as `zio-test-sbt` |
-| JUnit Jupiter | `junit_platform` | the Jupiter engine and the JUnit launcher |
+| Framework                                   | `runner`         | `runtime_deps`                                              |
+| ------------------------------------------- | ---------------- | ----------------------------------------------------------- |
+| MUnit, uTest                                | `sbt`            | none                                                        |
+| ZIO Test, specs2 and others that run in sbt | `sbt`            | the library that connects it to sbt, such as `zio-test-sbt` |
+| JUnit Jupiter                               | `junit_platform` | the Jupiter engine and the JUnit launcher                   |
 
 ```starlark
 load("@rules_dx//scala:defs.bzl", "scala_test")

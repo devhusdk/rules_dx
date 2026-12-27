@@ -66,6 +66,7 @@ go_library(
         "markup_links.go",
         "references.go",
         "schemas.go",
+        "shell.go",
         "terraform.go",
     ],
     embedsrcs = [
@@ -120,7 +121,10 @@ language_generation_test(
             "testdata/web_files/plain/list.htm",
             "testdata/web_files/plain/mail.html",
         ],
-        "shell": ["testdata/leftover_files/app/run"],
+        "shell": [
+            "testdata/leftover_files/app/run",
+            "testdata/shell_programs/app/tool",
+        ],
     },
     schemas = [
         "testdata/leftover_files/app/one.schema.json",
@@ -229,6 +233,7 @@ go_test(
         "links_test.go",
         "markup_links_test.go",
         "schemas_test.go",
+        "shell_test.go",
     ],
     data = ["schema_testdata/cases.json"],
     embed = [":ownership"],

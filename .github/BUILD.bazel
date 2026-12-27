@@ -1,6 +1,6 @@
 """Repository GitHub metadata corpus."""
 
-load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "shell_library", "starlark_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "shell_binary", "starlark_library", "yaml_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -56,20 +56,6 @@ module_srcs(
     srcs = [
         "BUILD.bazel",
         "workflows/dx-update.yml",
-    ],
-)
-
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "actions/free-disk-report/report.sh",
-        "actions/ios-simulator/boot.sh",
-        "actions/setup-bazel/build_dx.sh",
-        "actions/setup-bazel/free_linux.sh",
-        "actions/setup-bazel/free_macos.sh",
-        "actions/setup-bazel/roots.sh",
-        "actions/setup-bazel/startup.sh",
-        "actions/setup-bazel/windows.sh",
     ],
 )
 
@@ -144,4 +130,44 @@ javascript_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+shell_binary(
+    name = "actions_free_disk_report_report_bin",
+    srcs = ["actions/free-disk-report/report.sh"],
+)
+
+shell_binary(
+    name = "actions_ios_simulator_boot_bin",
+    srcs = ["actions/ios-simulator/boot.sh"],
+)
+
+shell_binary(
+    name = "actions_setup_bazel_build_dx_bin",
+    srcs = ["actions/setup-bazel/build_dx.sh"],
+)
+
+shell_binary(
+    name = "actions_setup_bazel_free_linux_bin",
+    srcs = ["actions/setup-bazel/free_linux.sh"],
+)
+
+shell_binary(
+    name = "actions_setup_bazel_free_macos_bin",
+    srcs = ["actions/setup-bazel/free_macos.sh"],
+)
+
+shell_binary(
+    name = "actions_setup_bazel_roots_bin",
+    srcs = ["actions/setup-bazel/roots.sh"],
+)
+
+shell_binary(
+    name = "actions_setup_bazel_startup_bin",
+    srcs = ["actions/setup-bazel/startup.sh"],
+)
+
+shell_binary(
+    name = "actions_setup_bazel_windows_bin",
+    srcs = ["actions/setup-bazel/windows.sh"],
 )

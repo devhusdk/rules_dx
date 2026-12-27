@@ -10,6 +10,7 @@ go_library(
     srcs = [
         "doc.go",
         "lang.go",
+        "types.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/avro",
     visibility = [
@@ -27,7 +28,10 @@ language_generation_test(name = "generation_test")
 go_test(
     name = "avro_test",
     size = "small",
-    srcs = ["lang_test.go"],
+    srcs = [
+        "lang_test.go",
+        "types_test.go",
+    ],
     embed = [":avro"],
 )
 

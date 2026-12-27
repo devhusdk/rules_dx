@@ -24,6 +24,7 @@ type IDLSpec struct {
 	StdPrefix   string
 	AbsoluteDep bool
 	Bindings    []IDLBinding
+	TypeNames   func(path string) ([]string, error)
 }
 
 type IDLBinding struct {
@@ -330,6 +331,7 @@ func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) lang
 		Identity:       func(name string) string { return name },
 		PathIdentity:   true,
 		IsImportSource: isSource,
+		QualifiedIDs:   spec.TypeNames,
 		IsStdLib: func(name string) bool {
 			return spec.StdPrefix != "" && strings.HasPrefix(name, spec.StdPrefix)
 		},

@@ -18,6 +18,9 @@ var SupportedExts = []string{".avsc", ".avdl"}
 var include = regexp.MustCompile(common.QuotedString + `|\bimport\s+(?:idl|schema)\s*"([^"\n]+)"\s*;`)
 
 func ParseImports(content []byte) []string {
+	if types, ok := parseSchema(content); ok {
+		return types.imported()
+	}
 	return common.ParseIDLStatements(content, include, false)
 }
 
@@ -30,7 +33,8 @@ func NewLanguage() language.Language {
 		StdPrefix:   "",
 		Bindings:    common.IDLBindings("avro", false),
 		AbsoluteDep: false,
-	}, ParseImports, "add an avro_library that owns that file or an exact # gazelle:resolve avro mapping")
+		TypeNames:   typeNames,
+	}, ParseImports, "add an avro_library that owns that file or type, or an exact # gazelle:resolve avro mapping")
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

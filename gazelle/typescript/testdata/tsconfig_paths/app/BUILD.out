@@ -4,6 +4,7 @@ load("@rules_dx//typescript:defs.bzl", "typescript_binary")
 typescript_binary(
     name = "main_bin",
     srcs = ["main.ts"],
+    isolated_typecheck = False,
     main = "main.ts",
     deps = ["//lib:util"],
 )

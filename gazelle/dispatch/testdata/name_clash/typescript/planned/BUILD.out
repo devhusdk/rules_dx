@@ -4,12 +4,14 @@ load("@rules_dx//typescript:defs.bzl", "typescript_library")
 typescript_library(
     name = "main",
     srcs = ["main.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "main_bin",
     srcs = ["main_bin.ts"],
+    isolated_typecheck = False,
     visibility = ["//visibility:public"],
 )
 

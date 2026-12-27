@@ -10,6 +10,7 @@ typescript_binary(
 typescript_library(
     name = "one",
     srcs = ["one.ts"],
+    isolated_typecheck = False,
     tsconfig = "//typescript:tsconfig",
     visibility = ["//visibility:public"],
 )

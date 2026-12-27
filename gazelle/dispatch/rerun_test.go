@@ -650,7 +650,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n", "cli.ts": "export {};\n"}, Want: files{"main_bin.main": `"cli.ts"`}},
 				{Remove: []string{"cli.ts"}, Want: files{"cli": "", "main_bin.srcs": `["main.ts"]`, "main_bin.main": `"main.ts"`}},
-				{Replace: "srcs = [\"main.ts\"],\n    main = \"main.ts\"", New: "srcs = [\"cli.ts\"],\n    main = \"cli.ts\"", Write: files{"cli.ts": "export {};\n"}, Want: files{"main_bin.main": `"cli.ts"`}},
+				{Replace: "srcs = [\"main.ts\"],\n    isolated_typecheck = False,\n    main = \"main.ts\"", New: "srcs = [\"cli.ts\"],\n    isolated_typecheck = False,\n    main = \"cli.ts\"", Write: files{"cli.ts": "export {};\n"}, Want: files{"main_bin.main": `"cli.ts"`}},
 				{Remove: []string{"cli.ts", "main.ts"}, Want: files{"cli": "", "main_bin": ""}},
 			},
 		},

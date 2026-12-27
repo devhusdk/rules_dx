@@ -1,1 +1,1 @@
-{"extends": ["astro/tsconfigs/base", "not-declared"]}
+{ "extends": ["astro/tsconfigs/base", "not-declared"] }

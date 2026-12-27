@@ -1,1 +1,1 @@
-{"extends": ["../tsconfig.base.json", "../tsconfig.json", "tsconfig-solo"]}
+{ "extends": ["../tsconfig.base.json", "../tsconfig.json", "tsconfig-solo"] }

@@ -31,7 +31,7 @@ _OCI_IMAGE_CHECKS = {
 }
 
 def _declare_image(name, image_rule, structure_tests, tags, target_compatible_with = None, testonly = None, **kwargs):
-    """Declares an image and the private target that owns its config. The owner alone gets the tag of a checked target, because the image rule passes its tags on to targets that have no checks."""
+    """Declares an image and the target that owns its config. The owner alone gets the tag of a checked target, because the image rule passes its tags on to targets that have no checks."""
     image_rule(
         name = name,
         tags = [tag for tag in tags if tag != HAS_CHECKS_TAG],
@@ -47,7 +47,7 @@ def _declare_image(name, image_rule, structure_tests, tags, target_compatible_wi
         tags = dx_upstream_tags(tags) + ["dx-public-" + name],
         target_compatible_with = target_compatible_with,
         testonly = testonly,
-        visibility = ["//visibility:private"],
+        visibility = kwargs.get("visibility"),
     )
 
 def checked_image(name, image_rule, structure_tests = [], **kwargs):

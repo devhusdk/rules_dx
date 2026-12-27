@@ -62,6 +62,7 @@ def run_in(
         env={
             **os.environ,
             "HOME": str(scratch),
+            "PYTHONWARNINGS": "",
             "RUNFILES_DIR": os.environ["TEST_SRCDIR"],
             "TMPDIR": str(scratch),
             **environ,

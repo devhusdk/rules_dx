@@ -30,7 +30,6 @@ TOOLS = [
                 family = "ansible",
                 fix = "supported",
                 platforms = LANGS["ansible"]["platforms"],
-                unsupported = LANGS["ansible"]["unsupported"],
             ),
         ],
         unsafe_fixes = True,

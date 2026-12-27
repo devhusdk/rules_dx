@@ -72,21 +72,27 @@ repeated_hub = rule(
 )
 
 def _package_files(files, files_root):
-    """Returns the files of `pkg` after its BUILD files are written, with their text, on a disk that ignores case."""
-    entries = {"pkg/files/" + name: "of the archive" for name in files}
+    """Returns the files of `pkg` after its BUILD files are written, with their text."""
+    entries = {"/".join([part for part in ["pkg", files_root, name] if part]): "of the archive" for name in files}
 
-    def find(path):
-        return [entry for entry in entries if entry.lower() == path.lower()]
+    def below(folder):
+        return [entry for entry in entries if entry.startswith(folder + "/")]
 
     def file(path, content):
-        entries[(find(path) or [path])[0]] = "of the hub" if content else ""
+        if below(path):
+            fail("%s is a folder" % path)
+        entries[path] = "of the hub" if content else ""
 
-    def path(name):
-        return struct(exists = bool(find(name)), is_dir = False, name = name)
+    def path(folder):
+        names = {entry[len(folder) + 1:].split("/")[0]: True for entry in below(folder)}
+        return struct(
+            exists = bool(names),
+            readdir = lambda: [struct(basename = name, path = folder + "/" + name) for name in names],
+        )
 
-    def delete(path):
-        for entry in find(path.name):
-            entries.pop(entry)
+    def delete(entry):
+        for gone in below(entry.path) + [entry.path]:
+            entries.pop(gone, None)
 
     write_build_files(struct(delete = delete, file = file, path = path), "pkg", "build text", files_root)
     return entries
@@ -130,6 +136,27 @@ def _checks():
                 }
                 for name in ["build", "BUILD"]
             ],
+        ),
+        expect_equal(
+            "a file or folder of the archive named BUILD.bazel in any case makes way for that of the hub",
+            [
+                _package_files([name, "a.php", "src/build.bazel"], files_root)
+                for name in ["build.bazel", "Build.Bazel", "BUILD.bazel/x.php", "build.bazel/x.php"]
+                for files_root in ["files", ""]
+            ],
+            [
+                {
+                    "pkg/BUILD.bazel": "of the hub",
+                    "pkg/files/BUILD.bazel": "of the hub",
+                    "pkg/files/a.php": "of the archive",
+                    "pkg/files/src/build.bazel": "of the archive",
+                },
+                {
+                    "pkg/BUILD.bazel": "of the hub",
+                    "pkg/a.php": "of the archive",
+                    "pkg/src/build.bazel": "of the archive",
+                },
+            ] * 4,
         ),
         expect_equal("a hub without a files folder writes one BUILD file", _package_files([], ""), {"pkg/BUILD.bazel": "of the hub"}),
         expect_equal("the default hub keeps its name", hub_name("composer", ""), "composer"),

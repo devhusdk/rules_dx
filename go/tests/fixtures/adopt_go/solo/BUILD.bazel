@@ -5,6 +5,7 @@ go_library(
     name = "solo",
     srcs = ["pure.go"],
     importpath = "example.com/adopt-go/solo",
+    visibility = ["//visibility:public"],
 )
 
 go_test(
@@ -16,4 +17,5 @@ go_test(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

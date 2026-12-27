@@ -6,6 +6,7 @@ go_library(
     testonly = True,
     srcs = ["samepkg.go"],
     importpath = "github.com/devhusdk/rules_dx/go/tests/fixtures/samepkg",
+    visibility = ["//visibility:public"],
 )
 
 go_test(
@@ -18,4 +19,5 @@ go_test(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

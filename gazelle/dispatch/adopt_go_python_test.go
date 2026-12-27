@@ -82,6 +82,28 @@ python_library(
 			},
 		},
 		{
+			name: "a folder with two packages keeps targets that have every file", lang: "go",
+			build: goLoad + goLibrary + "\ngo_binary(\n    name = \"demo\",\n    srcs = [\"main.go\"],\n    deps = [\":engine\"],\n)\n\ngo_test(\n    name = \"demo_test\",\n    srcs = [\"a_test.go\"],\n    embed = [\":engine\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"a.go": "package demo\n", "main.go": "package main\n\nimport _ \"example.test/demo\"\n\nfunc main() {}\n", "a_test.go": goTest}, Want: files{"engine.srcs": `["a.go"]`, "demo.srcs": `["main.go"]`, "demo.deps": `[":engine"]`, "demo_test.srcs": `["a_test.go"]`}},
+				{Remove: []string{"a_test.go"}, Want: files{"engine.srcs": `["a.go"]`, "demo.srcs": `["main.go"]`, "demo_test": ""}},
+			},
+		},
+		{
+			name: "a folder with only tests keeps the test that has them", lang: "go",
+			build: goLoad + "go_test(\n    name = \"demo_test\",\n    srcs = [\"a_test.go\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"a_test.go": goTest}, Want: files{"demo_test.srcs": `["a_test.go"]`, "demo": ""}},
+			},
+		},
+		{
+			name: "a cgo library keeps its files and its name", lang: "go",
+			build: goLoad + "go_library(\n    name = \"demo\",\n    srcs = [\"a.go\"],\n    cgo = True,\n    importpath = \"example.test/demo\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"a.go": "package demo\n\nimport \"C\"\n"}, Want: files{"demo.srcs": `["a.go"]`, "demo.cgo": "True"}},
+			},
+		},
+		{
 			name: "a python binary keeps its library", lang: "python",
 			build: pythonLoad + pythonLibraries + "\npython_binary(\n    name = \"serve\",\n    args = [\"--port=80\"],\n    imports = [\".\"],\n    main = \"a.py\",\n    deps = [\":a\"],\n)\n",
 			steps: []fixture.Step{
@@ -208,4 +230,50 @@ python_library(
 		Write:    map[string]string{"../__init__.py": "", "core.py": "CORE = 1\n", "serve.py": "from .core import CORE\n"},
 		Resolved: build("    imports = [\"../..\"],\n", "    deps = [\":core\"],\n"),
 	})
+}
+
+func TestAWrittenDepInAnotherRepositoryProvidesTheGoImport(t *testing.T) {
+	const module = `go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//:go.mod")
+use_repo(go_deps, "com_github_other_errors", cmp_dev = "com_github_google_go_cmp", errs = "com_github_pkg_errors")
+`
+	unresolved := func(name string) []string {
+		return []string{`go: //pkg/demo: unresolved import "` + name + `"; add a go_library with that importpath, require its module directly in go.mod, or an exact # gazelle:resolve mapping; or add "# gazelle:dx_ignore_import go ` + name + `" to pkg/demo/BUILD.bazel`}
+	}
+	for name, tc := range map[string]struct {
+		imported, dep string
+		refused       []string
+	}{
+		"a repository of no module extension":       {imported: "example.test/helper", dep: "@elsewhere//pkg:helper"},
+		"another package of that repository":        {imported: "example.test/faults", dep: "@elsewhere//pkg:helper", refused: unresolved("example.test/faults")},
+		"a module that go.mod does not require":     {imported: "github.com/pkg/errors", dep: "@errs//:errors"},
+		"a module with the same last path element":  {imported: "github.com/pkg/errors", dep: "@com_github_other_errors//:errors", refused: unresolved("github.com/pkg/errors")},
+		"a required module under its use_repo name": {imported: "github.com/google/go-cmp/cmp", dep: "@cmp_dev//cmp"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			build := `load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "demo",
+    srcs = ["a.go"],
+    importpath = "example.test/pkg/demo",
+    visibility = ["//visibility:public"],
+    deps = ["` + tc.dep + `"],
+)
+`
+			resolved := build
+			if len(tc.refused) > 0 {
+				resolved = ""
+			}
+			fixture.Rerun(t, composedByName()["go"], build, fixture.Step{
+				Write: map[string]string{
+					"../../MODULE.bazel": module,
+					"../../go.mod":       "module example.test\n\ngo 1.22\n\nrequire github.com/google/go-cmp v0.6.0\n",
+					"a.go":               "package demo\n\nimport _ \"" + tc.imported + "\"\n",
+				},
+				Resolved: resolved,
+				Refused:  tc.refused,
+			})
+		})
+	}
 }

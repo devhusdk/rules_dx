@@ -119,6 +119,21 @@ func TestGeneratePackageMainMixedFails(t *testing.T) {
 	fixture.WantRefusal(t, got, "go: pkg/demo: package main is mixed with another package in one directory;")
 }
 
+func TestGenerateMixedPackagesWithAFileInNoTargetFails(t *testing.T) {
+	existing, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\ngo_library(name = \"engine\", srcs = [\"demo.go\"])\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := newLang()
+	args := fixture.Args(t, "pkg/demo", map[string]string{
+		"pkg/demo/demo.go": "package demo\n",
+		"pkg/demo/main.go": "package main\n\nfunc main() {}\n",
+	}, []string{"demo.go", "main.go"})
+	args.File = existing
+	fixture.GenerateAndFinish(l, args)
+	fixture.WantRefusal(t, fixture.Refusal(t, l), "go: pkg/demo: package main is mixed with another package in one directory;")
+}
+
 func TestGenerateMixedPackagesFail(t *testing.T) {
 	regular := []string{"a.go", "b.go"}
 	got := fixture.Refuse(t, NewLanguage(), map[string]string{

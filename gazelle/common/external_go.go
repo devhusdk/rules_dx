@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"golang.org/x/mod/modfile"
 )
@@ -160,6 +161,47 @@ func (m *goModManifest) Lookup(_, imp string) ([]label.Label, string) {
 	}
 	pkg := strings.TrimPrefix(strings.TrimPrefix(imp, mod), "/")
 	return []label.Label{label.New(label.ImportPathToBazelRepoName(mod), pkg, goLibName(imp))}, ""
+}
+
+func WrittenGoPackage(c *config.Config, r *rule.Rule, attr string, from label.Label, imp string, found []label.Label) []label.Label {
+	repos := importedRepos(c)
+	written := slices.DeleteFunc(dependedLabels(r, attr, from), func(dep label.Label) bool {
+		if dep.Repo == "" || dep.Repo == from.Repo || dep.Name != goLibName(imp) {
+			return true
+		}
+		if repo, imported := repos[dep.Repo]; imported {
+			return !isGoPackage(repo, dep.Pkg, imp)
+		}
+		return len(found) > 0
+	})
+	if len(written) == 0 || slices.ContainsFunc(found, func(dep label.Label) bool { return slices.Contains(written, dep) }) {
+		return found
+	}
+	slices.SortFunc(written, func(a, b label.Label) int { return strings.Compare(a.String(), b.String()) })
+	return slices.Compact(written)
+}
+
+func importedRepos(c *config.Config) map[string]string {
+	return Cached(c, "imported repos", "", func() map[string]string {
+		repos := make(map[string]string)
+		for _, tag := range ModuleTags(c.RepoRoot) {
+			for repo, apparent := range tag.imports.names {
+				repos[apparent] = repo
+			}
+		}
+		return repos
+	})
+}
+
+func isGoPackage(repo, pkg, imp string) bool {
+	mod := imp
+	if pkg != "" {
+		var inside bool
+		if mod, inside = strings.CutSuffix(imp, "/"+pkg); !inside {
+			return false
+		}
+	}
+	return repo == label.ImportPathToBazelRepoName(mod)
 }
 
 func goLibName(imp string) string {

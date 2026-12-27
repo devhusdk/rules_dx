@@ -446,7 +446,8 @@ def erlang_app(name, app_name = None, visibility = None, testonly = False, **kwa
     """Compiles the application app_name, by default name, from src/ and include/, and writes its .app file. Tests use <name>_test_app, the same app built with TEST defined."""
     kwargs["app_name"] = app_name or name
     _declare_app(_erlang_app, _DEFAULT_ERLC_OPTS, name, testonly, visibility, kwargs)
-    _declare_app(_erlang_test_app, DEFAULT_TEST_ERLC_OPTS, name + TEST_APP_SUFFIX, True, visibility, _test_opts(kwargs))
+    test_kwargs = _test_opts(kwargs) | {"tags": dx_with_tag(kwargs.get("tags"), "no-docs")}
+    _declare_app(_erlang_test_app, DEFAULT_TEST_ERLC_OPTS, name + TEST_APP_SUFFIX, True, visibility, test_kwargs)
 
 def _warning_erlc_opts_impl(ctx):
     base = ctx.attr.base[_ErlcOptsInfo].values if ctx.attr.base else []

@@ -20,6 +20,15 @@ _FLAT = build_file({
     "version": "1-1",
 })
 
+_NATIVE = build_file({
+    "extra": {
+        "c_modules": {"lfs": {"linux": {"libraries": ["rt"], "sources": ["src/lfs.c"]}}},
+        "lua_modules": {},
+    },
+    "name": "luafilesystem",
+    "version": "1-1",
+})
+
 def _package(name, modules):
     return {"extra": {"lua_modules": modules}, "name": name, "version": "1-1"}
 
@@ -41,8 +50,15 @@ def _lock_checks():
 def _target(text, name):
     return build_targets(text)[name]
 
+def _native_checks():
+    calls = {call.kwargs.get("name"): call.kind for call in parse_build(_NATIVE).calls if call.kwargs.get("name")}
+    return [
+        expect_equal("a C module is a library and a Lua target", [calls.get("lfs_cc"), calls.get("lfs_c")], ["cc_library", "lua_c_module"]),
+        expect_equal("a package of only C modules has no problem", _problems({"extra": {"c_modules": {"lfs": {}}, "lua_modules": {}}, "name": "lfs", "version": "1-1"}), []),
+    ]
+
 def _checks():
-    return _lock_checks() + [
+    return _lock_checks() + _native_checks() + [
         expect_equal("a package is a lua_library of its name", _target(_NESTED, "pkg").kind, "lua_library"),
         expect_equal("the sources are the module files", _target(_NESTED, "pkg").kwargs["srcs"], ["src/pkg.lua", "src/pkg/sub.lua"]),
         expect_equal("module names start below the source directory", _target(_NESTED, "pkg").kwargs["strip_import_prefix"], "/pkg/src"),

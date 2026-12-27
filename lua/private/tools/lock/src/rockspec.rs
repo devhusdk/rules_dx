@@ -1,7 +1,9 @@
 use alloc::collections::BTreeMap;
 use core::iter;
 
-const PUNCT: [&str; 10] = ["..", "{", "}", "[", "]", "(", ")", "=", ",", ";"];
+const PUNCT: [&str; 12] = [
+    "..", "==", "~=", "{", "}", "[", "]", "(", ")", "=", ",", ";",
+];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Value {
@@ -26,6 +28,10 @@ impl Value {
         }
     }
 
+    const fn truthy(&self) -> bool {
+        !matches!(*self, Self::Nil | Self::Flag(false))
+    }
+
     #[must_use]
     pub(crate) fn text(&self) -> Option<&str> {
         match *self {
@@ -43,19 +49,30 @@ enum Token {
     Text(String),
 }
 
-struct Parser<'a> {
-    at: usize,
-    tokens: Vec<Token>,
-    vars: &'a mut BTreeMap<String, Value>,
+#[derive(Clone, Debug)]
+struct Function {
+    body: usize,
+    params: Vec<String>,
 }
 
-impl Parser<'_> {
+struct Parser {
+    at: usize,
+    tokens: Vec<Token>,
+    vars: BTreeMap<String, Value>,
+    functions: BTreeMap<String, Function>,
+}
+
+impl Parser {
     fn chunk(&mut self) -> Result<BTreeMap<String, Value>, String> {
         let mut globals = BTreeMap::new();
         while let Some(token) = self.peek().cloned() {
             let local = token == Token::Name("local".to_owned());
             if local {
                 self.at += 1;
+            }
+            if local && self.eat_word("function") {
+                self.function()?;
+                continue;
             }
             let Some(Token::Name(name)) = self.peek().cloned() else {
                 return Err(format!("unsupported statement at {token:?}"));
@@ -88,7 +105,111 @@ impl Parser<'_> {
         }
     }
 
+    fn eat_word(&mut self, word: &str) -> bool {
+        if matches!(self.peek(), Some(Token::Name(found)) if found == word) {
+            self.at += 1;
+            return true;
+        }
+        false
+    }
+
+    fn name(&mut self) -> Result<String, String> {
+        let Some(Token::Name(name)) = self.peek().cloned() else {
+            return Err(format!("expected a name, found {:?}", self.peek()));
+        };
+        self.at += 1;
+        Ok(name)
+    }
+
+    fn function(&mut self) -> Result<(), String> {
+        let name = self.name()?;
+        self.expect("(")?;
+        let mut params = Vec::new();
+        while !self.eat(")") {
+            params.push(self.name()?);
+            let _unused6 = self.eat(",");
+        }
+        let body = self.at;
+        while !self.eat_word("end") {
+            if self.peek().is_none() {
+                return Err(format!("function {name} has no end"));
+            }
+            self.at += 1;
+        }
+        let _unused7 = self.functions.insert(name, Function { body, params });
+        Ok(())
+    }
+
+    fn call(&mut self, name: &str) -> Result<Value, String> {
+        let Some(function) = self.functions.remove(name) else {
+            return Err(format!("{name} is not a local function"));
+        };
+        let mut args = Vec::new();
+        while !self.eat(")") {
+            args.push(self.expression()?);
+            let _unused8 = self.eat(",");
+        }
+        let resume = self.at;
+        let outer = self.vars.clone();
+        let mut args = args.into_iter();
+        for param in &function.params {
+            let _unused9 = self
+                .vars
+                .insert(param.clone(), args.next().unwrap_or(Value::Nil));
+        }
+        self.at = function.body;
+        let value = loop {
+            if self.eat_word("return") {
+                break self.expression()?;
+            }
+            if !self.eat_word("local") {
+                return Err(format!("function {name} may only set locals and return"));
+            }
+            let local = self.name()?;
+            self.expect("=")?;
+            let value = self.expression()?;
+            let _unused10 = self.vars.insert(local, value);
+        };
+        self.at = resume;
+        self.vars = outer;
+        let _unused11 = self.functions.insert(name.to_owned(), function);
+        Ok(value)
+    }
+
     fn expression(&mut self) -> Result<Value, String> {
+        let mut value = self.conjunction()?;
+        while self.eat_word("or") {
+            let right = self.conjunction()?;
+            if !value.truthy() {
+                value = right;
+            }
+        }
+        Ok(value)
+    }
+
+    fn conjunction(&mut self) -> Result<Value, String> {
+        let mut value = self.comparison()?;
+        while self.eat_word("and") {
+            let right = self.comparison()?;
+            if value.truthy() {
+                value = right;
+            }
+        }
+        Ok(value)
+    }
+
+    fn comparison(&mut self) -> Result<Value, String> {
+        let value = self.concatenation()?;
+        if self.eat("==") {
+            return Ok(Value::Flag(value == self.concatenation()?));
+        }
+        if self.eat("~=") {
+            return Ok(Value::Flag(value != self.concatenation()?));
+        }
+        Ok(value)
+    }
+
+    fn concatenation(&mut self) -> Result<Value, String> {
         let mut value = self.primary()?;
         while self.eat("..") {
             let right = self.primary()?;
@@ -120,12 +241,14 @@ impl Parser<'_> {
                     "true" => Ok(Value::Flag(true)),
                     "false" => Ok(Value::Flag(false)),
                     "nil" => Ok(Value::Nil),
-                    _ => self.vars.get(&name).cloned().ok_or_else(|| {
-                        format!(
-                            "{name} is not a plain value; rockspecs may only use strings and tables"
-                        )
-                    }),
+                    _ => self.named(&name),
                 }
+            }
+            Token::Punct("(") => {
+                self.at += 1;
+                let value = self.expression()?;
+                self.expect(")")?;
+                Ok(value)
             }
             Token::Punct("{") => {
                 self.at += 1;
@@ -133,6 +256,26 @@ impl Parser<'_> {
             }
             other @ Token::Punct(_) => Err(format!("unsupported expression at {other:?}")),
         }
+    }
+
+    fn named(&mut self, name: &str) -> Result<Value, String> {
+        if self.eat("(") {
+            return self.call(name);
+        }
+        let mut value = self.vars.get(name).cloned().ok_or_else(|| {
+            format!("{name} is not a plain value; rockspecs may only use strings and tables")
+        })?;
+        while self.eat("[") {
+            let key = self.expression()?;
+            self.expect("]")?;
+            let key = key.text().ok_or("a table key must be a string")?;
+            value = value
+                .table()
+                .and_then(|table| table.map.get(key))
+                .cloned()
+                .unwrap_or(Value::Nil);
+        }
+        Ok(value)
     }
 
     fn table(&mut self) -> Result<Value, String> {
@@ -336,12 +479,12 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
 }
 
 pub(crate) fn parse(text: &str) -> Result<BTreeMap<String, Value>, String> {
-    let mut vars = BTreeMap::new();
     let tokens = tokenize(text)?;
     Parser {
         at: 0,
         tokens,
-        vars: &mut vars,
+        vars: BTreeMap::new(),
+        functions: BTreeMap::new(),
     }
     .chunk()
 }

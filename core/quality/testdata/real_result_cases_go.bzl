@@ -30,6 +30,7 @@ GO_CASES = [
     _go_case("gotype", "typecheck", "clean", "//go/tests/fixtures/gotype:clean", ["gotype"], ["cannot use"]),
     _go_case("gotype", "typecheck", "dirty", "//go/tests/fixtures/gotype:broken", ["cannot use"], [], typecheck_subject = True),
     _go_case("gotype", "typecheck", "test_clean", "//go/tests/fixtures/gotype:external_test", ["gotype"], ["cannot use"]),
+    _go_case("gotype", "typecheck", "test_helper", "//go/tests/fixtures/xtest_helper:xtest_helper_test", ["gotype"], ["cannot use"]),
     _go_case("gotype", "typecheck", "deep", "//go/tests/fixtures/gotype:deep", ["gotype"], ["no export data", "could not import", "cannot use"]),
     _go_case("govet", "lint", "deep", "//go/tests/fixtures/gotype:deep", ["govet"], ["no export data", "could not import"]),
     _go_case("staticcheck", "lint", "clean", "//go/tests/fixtures/staticcheck:clean", ["staticcheck"], ["SA4017"]),

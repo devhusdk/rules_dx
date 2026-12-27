@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//quality_tools_jvm:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "pkl_library", "starlark_library", "toml_library")
+load("//config:tool_flag.bzl", "TOOL_HOSTED_JARS")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "SHORT_RUN_JVM_FLAGS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
@@ -234,15 +235,6 @@ runtime_jars_rule(
     deps = ["//scala/tests/fixtures/adopt_scala/solo"],
 )
 
-_HOSTED_TOOLS = [
-    "detekt",
-    "google_java_format",
-    "ktfmt",
-    "pmd",
-    "scalafix",
-    "spotbugs",
-]
-
 java_library(
     name = "tool_batch_lib",
     testonly = True,
@@ -276,7 +268,7 @@ java_test(
         "//core/quality/configs/pmd:config.xml",
         "//core/quality/tests/testdata/spotbugs_owned:dep",
         "//scala/tests/fixtures/adopt_scala/solo:Pure.scala",
-    ] + ["//java/private/quality/tools:%s_hosted" % tool for tool in _HOSTED_TOOLS],
+    ] + TOOL_HOSTED_JARS.values(),
     env = {
         "DETEKT_CONFIG": "$(rlocationpath //core/quality/configs/detekt:config.yml)",
         "DIRTY_JAR": "$(rlocationpath //core/quality/tests/testdata/spotbugs_owned:dep)",
@@ -284,8 +276,8 @@ java_test(
         "SCALA_JARS": "$(rlocationpaths :scala_fixture_jars)",
         "SCALA_SOURCE": "$(rlocationpath //scala/tests/fixtures/adopt_scala/solo:Pure.scala)",
     } | {
-        tool.upper() + "_JARS": "$(rlocationpaths //java/private/quality/tools:%s_hosted)" % tool
-        for tool in _HOSTED_TOOLS
+        flag.removeprefix("tool_").upper() + "_JARS": "$(rlocationpaths %s)" % jars
+        for flag, jars in TOOL_HOSTED_JARS.items()
     },
     main_class = "dx.quality.host.HostedInputsTest",
     use_testrunner = False,

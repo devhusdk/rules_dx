@@ -44,7 +44,7 @@ def _elixirc_impl(target, ctx):
     args.add("check")
     args.add(log)
     args.add(status)
-    elixirc_arguments(args, target.label, erl_libs, ctx.rule.files.erlang, [opt for opt in attrs.elixirc_opts if opt != "--warnings-as-errors"], ctx.rule.files.srcs, target[ElixirCompileInfo].config)
+    elixirc_arguments(args, target.label, erl_libs, ctx.rule.files.erlang, [opt for opt in attrs.elixirc_opts if opt != "--warnings-as-errors"], ctx.rule.files.srcs, target[ElixirCompileInfo].config, attrs.no_warn_undefined)
     ctx.actions.run(
         mnemonic = "ElixircWarnings",
         progress_message = "elixirc diagnostics %{label}",

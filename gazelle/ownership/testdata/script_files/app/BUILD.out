@@ -5,6 +5,7 @@ elixir_app(
     name = "app",
     srcs = ["lib/app.ex"],
     app_version = "0.1.0",
+    mix_config = ["config/config.exs"],
     visibility = ["//visibility:public"],
 )
 

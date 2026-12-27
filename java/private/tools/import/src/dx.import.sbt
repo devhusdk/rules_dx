@@ -113,7 +113,10 @@ def dxWrite(state: State): State = {
         ),
         "repositories" -> dxTexts(repositories.flatMap(root => dxWithoutLogin(root))),
         "unused" -> dxTexts(unused.map(dxModule))
-      )
+      ) ++
+        Some(extracted.get(ref / scalaVersion))
+          .filter(_ => isWanted && extracted.get(ref / autoScalaLibrary))
+          .map(found => "scala" -> dxText(found))
     )
     Files.write(File.createTempFile("project", ".json", out).toPath, report.getBytes(UTF_8))
   }

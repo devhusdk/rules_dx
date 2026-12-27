@@ -27,6 +27,7 @@ go_library(
     name = "rust",
     srcs = [
         "adopt.go",
+        "askama.go",
         "cargo.go",
         "cargo_lock.go",
         "cargo_toml.go",

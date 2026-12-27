@@ -20,7 +20,7 @@ use std::path::Path;
 
 pub const RELEASE_CALLER: &str = ".github/workflows/release.yml";
 pub const GITHUB_SETTINGS_STEPS: [&str; 5] = [
-    "in GitHub branch protection, require the check `dx-ci (aggregate)`, not the per-platform jobs",
+    "in GitHub branch protection, require the check `dx / dx-ci (aggregate)`, not the per-platform jobs",
     "set the Actions variable DX_REMOTE_CACHE to your remote cache URL",
     "set the Actions secret BUILDBUDDY_API_KEY for the remote cache",
     "allow Actions to create and approve pull requests (Settings, Actions, General, Workflow permissions) so dx-update and release can open PRs and auto-merge",

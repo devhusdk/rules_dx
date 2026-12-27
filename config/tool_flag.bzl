@@ -5,7 +5,7 @@ load("@dx_workspace//:tool_resolvers.bzl", "TOOL_RESOLVERS")
 load("//core/quality:quality_tool.bzl", "check_helper", "dx_quality_tool", "hosted_quality_tool")
 load(":tool_defaults.bzl", "HELPER_DEFAULTS", "TOOL_DEFAULTS")
 
-visibility(["//config", "//core/testing"])
+visibility(["//config", "//core/testing", "//java/tests"])
 
 TOOL_HOSTED_JARS = {
     "tool_detekt": "//java/private/quality/tools:detekt_hosted",

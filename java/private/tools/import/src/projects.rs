@@ -23,6 +23,7 @@ pub(crate) struct Project {
     pub(crate) plugins: Vec<String>,
     pub(crate) profiles: BTreeMap<String, Vec<String>>,
     pub(crate) repositories: Vec<String>,
+    pub(crate) scala: Option<String>,
     pub(crate) system: Vec<Library>,
     pub(crate) unused: Vec<String>,
 }

@@ -58,8 +58,6 @@ TOOLCHAIN_LIBRARY_LANGS = [
 UNPLANNABLE_CONSUMERS = {
     "android": "needs the Android SDK licence, which only a user accepts",
     "apple": "its targets build on macOS only",
-    "dart": "the consumer fetches repos of other languages that no list allows yet",
-    "flutter": "the consumer fetches repos of other languages that no list allows yet",
 }
 
 CONSUMER_ROWS = [

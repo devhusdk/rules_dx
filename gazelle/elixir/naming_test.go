@@ -38,6 +38,9 @@ def project, do: [app: :e, env: [ignored: 1]]`, Mix{App: "e", ExtraApps: []strin
 		{"computed env", `def application, do: [env: [key: System.get_env("K")], extra_applications: extra(Mix.env())]`, Mix{}},
 		{"appended env", `def application, do: [env: [a: 1] ++ more()]`, Mix{}},
 		{"interpolated version", `def project, do: [app: :z, version: "#{@v}-dev"]`, Mix{App: "z"}},
+		{"undefined allowed", `@optional [Plug.Cowboy, :ssl]
+def project, do: [elixirc_options: [no_warn_undefined: @optional], xref: [exclude: [{A.B, :c, 2}, Plug.Cowboy]]]`, Mix{NoWarnUndefined: []string{":ssl", "Plug.Cowboy", "{A.B, :c, 2}"}}},
+		{"computed undefined", `def project, do: [elixirc_options: [no_warn_undefined: optional()], xref: [exclude: [skip()]]]`, Mix{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

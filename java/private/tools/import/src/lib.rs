@@ -6,6 +6,7 @@ mod gradle;
 mod merge;
 mod projects;
 mod sbt;
+mod scala;
 
 use dx_import::{Imported, Request};
 use dx_lock::{Error, RESOLVER_TIMEOUT, Scratch};
@@ -46,7 +47,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     let mut projects = maven_projects(&tools.maven, &request.root, &maven)?;
     projects.extend(builds::projects(&tools.gradle, &request.root, &gradle)?);
     projects.extend(builds::projects(&tools.sbt, &request.root, &sbt)?);
-    merge::imported(&Output { projects })
+    merge::imported(Output { projects })
 }
 
 fn maven_projects(

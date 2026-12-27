@@ -46,6 +46,7 @@ fn an_rc_sandbox_base_keeps_dx_from_adding_its_own() {
         "build --sandbox_base /mnt/fast\n",
         "build:fast --sandbox_base=/mnt/fast\n",
         "common:ci --sandbox_base=/mnt/fast\n",
+        "build --experimental_sandbox_base=/mnt/fast\n",
     ] {
         for path in ["/ws/.bazelrc", "/home/u/.bazelrc", SYSTEM_RC] {
             let machine = Machine::local().file(path, text);
@@ -71,7 +72,11 @@ fn a_command_line_sandbox_base_keeps_dx_from_adding_its_own() {
         policy.verb_options("test", &[]).last().map(String::as_str),
         Some("--sandbox_base=/dev/shm")
     );
-    for user in [&["--sandbox_base=/x"][..], &["--sandbox_base", "/x"]] {
+    for user in [
+        &["--sandbox_base=/x"][..],
+        &["--sandbox_base", "/x"],
+        &["--experimental_sandbox_base=/x"],
+    ] {
         let tokens: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
         assert!(
             !policy

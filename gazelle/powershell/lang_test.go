@@ -231,7 +231,7 @@ func TestResolveModuleNamesAreCaseSensitive(t *testing.T) {
 	}
 }
 
-func TestResolveMapsRunfilesModuleToRulesDx(t *testing.T) {
+func TestResolveMapsOwnModulesToRulesDx(t *testing.T) {
 	lang := common.MustAs[*pwshLang](NewLanguage())
 	cfg := fixture.ResolverConfig(t, nil)
 	lang.Configure(cfg, "app", nil)
@@ -240,10 +240,12 @@ func TestResolveMapsRunfilesModuleToRulesDx(t *testing.T) {
 
 	for repo, apparentName := range fixture.RulesDxNames() {
 		cfg.ModuleToApparentName = apparentName
-		r := rule.NewRule(LibraryKind, "app")
-		lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"BazelRunfiles"}), label.New("", "app", "app"))
-		if got, want := strings.Join(r.AttrStrings("deps"), ","), "@"+repo+"//powershell:runfiles"; got != want || lang.Failed() {
-			t.Errorf("deps = %s (failed=%v), want %s", got, lang.Failed(), want)
+		for module, target := range map[string]string{"BazelRunfiles": "runfiles", "DxCoverage": "dx_coverage"} {
+			r := rule.NewRule(LibraryKind, "app")
+			lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{module}), label.New("", "app", "app"))
+			if got, want := strings.Join(r.AttrStrings("deps"), ","), "@"+repo+"//powershell:"+target; got != want || lang.Failed() {
+				t.Errorf("%s: deps = %s (failed=%v), want %s", module, got, lang.Failed(), want)
+			}
 		}
 	}
 }

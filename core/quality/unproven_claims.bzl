@@ -14,7 +14,7 @@ UNPROVEN_CLAIMS = {
         (["github_workflow"], _NOT_LINUX_X86_64),
     ],
     "bicep:format": [
-        (["bicep"], _EVERY_PLATFORM),
+        (["bicep"], _NOT_LINUX_X86_64),
     ],
     "biome:format": [
         (["javascript", "jsonc", "jsx", "tsx"], _NOT_LINUX_X86_64),
@@ -133,6 +133,6 @@ UNPROVEN_CLAIMS = {
         (["zig"], _NOT_LINUX_X86_64),
     ],
     "zizmor:lint": [
-        (["github_workflow"], _EVERY_PLATFORM),
+        (["github_workflow"], _NOT_LINUX_X86_64),
     ],
 }

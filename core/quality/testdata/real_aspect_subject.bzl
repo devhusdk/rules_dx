@@ -412,6 +412,7 @@ REAL_SUBJECT_BY_CLASS = {
     "thrift": _real_aspect_subject,
     "typst": _real_aspect_subject,
     "vue": real_js_aspect_subject,
+    "github_workflow": real_yaml_aspect_subject,
     "yaml": real_yaml_aspect_subject,
     "zig": real_zig_aspect_subject,
 }

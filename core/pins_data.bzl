@@ -1443,6 +1443,14 @@ ARCHIVES = {
         ],
         "version": "26.12.11",
     },
+    "dx_gazelle_cc": {
+        "sha256": "413aa8fb75dcb9ff6218de3e46a33c410a1cae007a0e41b70180adfc63381aec",
+        "strip_prefix": "gazelle_cc-0.6.0",
+        "urls": [
+            "https://github.com/EngFlow/gazelle_cc/releases/download/v0.6.0/gazelle_cc-v0.6.0.tar.gz",
+        ],
+        "version": "0.6.0",
+    },
     "dx_gcc_toolchain": {
         "sha256": "4bba3c6639c575d56529f6bffd30aa3c9c33e678f06514e64bb36c1790790203",
         "strip_prefix": "gcc-toolchain-0.13.0",

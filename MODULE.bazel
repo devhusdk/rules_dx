@@ -1325,6 +1325,13 @@ dx_pins.archive(
     starlark = "BUILD.bazel",
 )
 dx_pins.archive(
+    name = "dx_gazelle_cc",
+    build = "//gazelle/cc:module_headers.BUILD.bazel",
+    dropped = ["language/cc/BUILD.bazel"],
+    license = "Apache-2.0",
+    pins = "//cc:pins.json",
+)
+dx_pins.archive(
     name = "dx_ldoc",
     build = "//lua/private:ldoc.BUILD.bazel",
     pins = "//lua:pins.json",
@@ -2540,6 +2547,7 @@ use_repo(
     "dx_fortran_toolchains__linux_arm64",
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
+    "dx_gazelle_cc",
     "dx_gcc_toolchain",
     "dx_gradle",
     "dx_gradle_wrapper",

@@ -14,16 +14,29 @@ Bazel's public index of ready-made modules. Add it to `MODULE.bazel`:
 bazel_dep(name = "fmt", version = "11.0.2")
 ```
 
-Then list it in `deps`. dx does not add these labels for you. The page of the
-module in the registry links to its targets:
+Include its header and run `dx generate`. dx finds the target that has the header
+and adds it to `deps`:
 
 ```starlark
 cc_binary(
     name = "app",
     srcs = ["main.cpp"],
-    deps = ["@fmt//:fmt"],
+    deps = ["@fmt"],
 )
 ```
+
+A test file without a `main` also gets `@googletest//:gtest_main` or
+`@catch2//:catch2_main`. If a header of your own has the same path, yours is used.
+
+If dx does not know a header, or you want another target of the module, name the
+target once in a `BUILD.bazel` file. The line works for that folder and the
+folders below it:
+
+```starlark
+# gazelle:resolve cc fmt/core.h @fmt//:fmt_header_only
+```
+
+The page of the module in the registry links to its targets.
 
 If you come from Conan or vcpkg, `dx init --apply` adds your packages to
 `MODULE.bazel`, see

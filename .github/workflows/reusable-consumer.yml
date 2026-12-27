@@ -108,6 +108,7 @@ jobs:
           disk-cache: false
           repository-cache: false
           external-cache: false
+          bazelrc: startup --experimental_remote_repo_contents_cache
       - &remote-cache-helper
         name: Configure the remote cache credential helper
         uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
@@ -219,6 +220,7 @@ jobs:
           repository-cache: ${{ env.BAZEL_CONFIG == '' }}
           external-cache: false
           bazelrc: |
+            startup --experimental_remote_repo_contents_cache
             build --notrack_incremental_state
             build --nokeep_state_after_build
             cquery --track_incremental_state
@@ -526,7 +528,9 @@ jobs:
           disk-cache: ${{ env.BAZEL_CONFIG == '' }}
           repository-cache: ${{ env.BAZEL_CONFIG == '' }}
           external-cache: false
-          bazelrc: ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
+          bazelrc: |
+            startup --experimental_remote_repo_contents_cache
+            ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
       - *free-disk-report
       - name: Resolve hermetic Gitleaks

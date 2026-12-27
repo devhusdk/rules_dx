@@ -162,27 +162,34 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 				return result
 			}
+			dir, unread, readErr := dir.withGlobals(args)
+			if readErr != nil {
+				FailRead(rep.Fail, s.LanguageName, args.Rel, unread, readErr)
+				return language.GenerateResult{}
+			}
+			shared := dir.Tests
 			project := false
 			var references []projectReference
 			var testProjects []string
 			if s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) {
 				var file string
-				var readErr error
 				if references, file, readErr = s.Projects.references(args); readErr != nil {
 					FailRead(rep.Fail, s.LanguageName, args.Rel, file, readErr)
 					return language.GenerateResult{}
 				}
-				files, all := s.projectParsed(args, kinds, tests, parseFile)
+				files, all := s.projectParsed(args, kinds, shared, parseFile)
 				project = slices.ContainsFunc(all, ParsedSource.hasTests)
-				testProjects = s.testProjects(args, kinds, tests, references)
+				testProjects = s.testProjects(args, kinds, shared, references)
 				switch {
 				case project:
 					args.RegularFiles = files
-					dir = dir.asProjectTest(tests, isSource)
+					dir = dir.asProjectTest(shared, isSource)
+					dir.Globals = nil
 				case !slices.ContainsFunc(all, ParsedSource.mayTest):
 					dir.IsSource, dir.Tests = isSource, nil
 				}
 			}
+			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
 			for i, r := range result.Gen {
 				set, ok := result.Imports[i].(ImportSet)
@@ -214,6 +221,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					}
 					set = setDotnetRunner(args, r, set, sources)
 				}
+				set.Web = s.setFramework(args, r, sources, settings.web)
+				if ExistingRule(args.File, r.Kind(), r.Name()) == nil {
+					set.Packages = settings.packages
+				}
 				result.Imports[i] = set
 			}
 			return result
@@ -222,7 +233,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if tests != nil {
 		if s.TestClass {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(testClassAttr, runnerAttr)
-		} else if s.Dotnet || len(s.SbtFrameworks) > 0 {
+		} else if s.Dotnet {
+			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr, frameworkAttr)
+		} else if len(s.SbtFrameworks) > 0 {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(runnerAttr)
 		} else {
 			spec.Kinds[tests.Kind] = LibraryKindInfo()
@@ -237,10 +250,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
 	}
 	if s.Friends {
-		spec.Kinds[s.LibraryKind] = LibraryKindInfo(friendsAttr)
+		spec.Kinds[s.LibraryKind] = LibraryKindInfo(friendsAttr, frameworkAttr)
 	}
 	if s.Binaries != nil {
-		spec.Kinds[s.MainRule] = LibraryKindInfo()
+		spec.Kinds[s.MainRule] = LibraryKindInfo(frameworkAttr)
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
 	}
 	if s.ClassIDs {

@@ -39,6 +39,7 @@ exports_files(
 
 exports_files(
     [
+        "aspnetcore_namespaces.txt",
         "dotnet_namespaces.txt",
         "fsharp_core_namespaces.txt",
     ],
@@ -67,6 +68,7 @@ go_library(
         "doc.go",
         "dotnetplatform.go",
         "dotnettest.go",
+        "dotnetweb.go",
         "entries.go",
         "erlangnif.go",
         "errors.go",
@@ -135,6 +137,7 @@ go_library(
         "xmldecoder.go",
     ],
     embedsrcs = [
+        "aspnetcore_namespaces.txt",
         "dotnet_namespaces.txt",
         "fsharp_core_namespaces.txt",
         "lock_files.json",

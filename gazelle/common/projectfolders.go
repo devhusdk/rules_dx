@@ -58,25 +58,12 @@ func (p *ProjectFolders) references(args language.GenerateArgs) (found []project
 		if strings.Contains(file, "/") || !strings.HasSuffix(file, p.fileExt) {
 			continue
 		}
-		content, readErr := ReadSource(filepath.Join(args.Dir, file))
+		project, readErr := readDotnetProject(filepath.Join(args.Dir, file))
 		if readErr != nil {
 			return nil, file, readErr
 		}
-		var project struct {
-			Items []struct {
-				References []struct {
-					Include string `xml:"Include,attr"`
-				} `xml:"ProjectReference"`
-			} `xml:"ItemGroup"`
-		}
-		if err = NewXMLDecoder(content).Decode(&project); err != nil {
-			return nil, file, err
-		}
-		for _, item := range project.Items {
-			for _, reference := range item.References {
-				target := path.Join(args.Rel, strings.ReplaceAll(reference.Include, "\\", "/"))
-				found = append(found, projectReference{name: strings.TrimSuffix(path.Base(target), p.fileExt), dir: strings.TrimPrefix(path.Dir(target), ".")})
-			}
+		for _, target := range project.referenced(args.Rel) {
+			found = append(found, projectReference{name: strings.TrimSuffix(path.Base(target), p.fileExt), dir: strings.TrimPrefix(path.Dir(target), ".")})
 		}
 	}
 	return found, "", nil

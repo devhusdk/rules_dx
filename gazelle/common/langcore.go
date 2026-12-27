@@ -414,7 +414,16 @@ type SingleFileSpec struct {
 }
 
 func (spec SingleFileSpec) parseRefs(args language.GenerateArgs, src string, content []byte) []ImportRef {
-	return spec.ParseImports(content, path.Dir(path.Join(args.Rel, src)))
+	refs := spec.ParseImports(content, path.Dir(path.Join(args.Rel, src)))
+	if script := scriptBeside(args, src); script != "" {
+		own := path.Join(args.Rel, strings.TrimSuffix(src, path.Ext(src)))
+		for i := range refs {
+			if ref := &refs[i]; ref.Relative && ref.Root == own && ref.Ext == "" && ref.ModuleExt == "" {
+				ref.ModuleExt = path.Ext(script)
+			}
+		}
+	}
+	return refs
 }
 
 func (spec SingleFileSpec) unresolvedRefs(args language.GenerateArgs, refs []ImportRef) []ImportRef {
@@ -624,6 +633,7 @@ func ReadImports(args language.GenerateArgs, languageName string, files []string
 
 type ParsedSource struct {
 	Package    string
+	Packages   []string
 	PackageErr error
 	Main       bool
 	MainClass  string
@@ -634,39 +644,51 @@ type ParsedSource struct {
 	Facade     bool
 	FacadeName string
 
-	Origins     map[string][]ImportOrigin
+	ImportScope
+
 	Definitions []string
+	TestHelper  bool
+
+	PackageObject *ParsedSource
+}
+
+func (p ParsedSource) in(dir string) ParsedSource {
+	if object := p.PackageObject; object != nil && object.Package[strings.LastIndexByte(object.Package, '.')+1:] == filepath.Base(dir) {
+		return *object
+	}
+	return p
 }
 
 type SingleDirSpec struct {
-	Android      bool
-	LanguageName string
-	LibraryKind  string
-	IsSource     func(name string) bool
-	IsHeader     func(name string) bool
-	IsMainFile   func(name string) bool
-	IsEntryFile  func(name string) bool
-	DirName      func(dir string) (string, error)
-	NameSuffix   string
-	RootHint     func(args language.GenerateArgs) string
-	Parse        func(content []byte) ParsedSource
-	DefinesMain  func(content []byte) bool
-	MainRule     string
-	ParseImports func(content []byte) []string
-	IsStdLib     func(name string) bool
-	Candidates   func(name string) []string
-	OrderSrcs    func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
-	MakeRule     func(name string, sources []string, headers []string) *rule.Rule
-	Extend       func(r *rule.Rule, files []string, contents map[string][]byte) error
-	Wrap         func(imports []string) any
-	WrapFiles    func(files, imports []string) any
-	Mentions     func(content []byte) []string
-	Siblings     func(content []byte) map[string]string
-	Tests        *TestSpec
-	Binaries     *BinarySpec
-	Parsed       map[string]ParsedSource
-	Friends      bool
-	Stale        func(r *rule.Rule) bool
+	MixedPackages bool
+	Android       bool
+	LanguageName  string
+	LibraryKind   string
+	IsSource      func(name string) bool
+	IsHeader      func(name string) bool
+	IsMainFile    func(name string) bool
+	IsEntryFile   func(name string) bool
+	DirName       func(dir string) (string, error)
+	NameSuffix    string
+	RootHint      func(args language.GenerateArgs) string
+	Parse         func(content []byte) ParsedSource
+	DefinesMain   func(content []byte) bool
+	MainRule      string
+	ParseImports  func(content []byte) []string
+	IsStdLib      func(name string) bool
+	Candidates    func(name string) []string
+	OrderSrcs     func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
+	MakeRule      func(name string, sources []string, headers []string) *rule.Rule
+	Extend        func(r *rule.Rule, files []string, contents map[string][]byte) error
+	Wrap          func(imports []string) any
+	WrapFiles     func(files, imports []string) any
+	Mentions      func(content []byte) []string
+	Siblings      func(content []byte) map[string]string
+	Tests         *TestSpec
+	Binaries      *BinarySpec
+	Parsed        map[string]ParsedSource
+	Friends       bool
+	Stale         func(r *rule.Rule) bool
 }
 
 func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
@@ -707,13 +729,13 @@ func (spec SingleDirSpec) libraryImports(args language.GenerateArgs, raw []strin
 	}), android
 }
 
-func (spec SingleDirSpec) wrap(files, imports []string, origins map[string][]ImportOrigin) any {
+func (spec SingleDirSpec) wrap(files, imports []string, scope ImportScope) any {
 	if spec.WrapFiles != nil {
 		return spec.WrapFiles(files, imports)
 	}
 	wrapped := spec.Wrap(imports)
 	if set, ok := wrapped.(ImportSet); ok {
-		set.Origins = origins
+		set.ImportScope = scope
 		return set
 	}
 	return wrapped
@@ -864,11 +886,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		var r, holder *rule.Rule
 		var err error
 		var names []string
+		var scope ImportScope
 		if spec.Binaries.MainClass {
 			r, holder = spec.makeClassBinary(args, remaining, entries, lib, main, named)
 		} else {
 			r, holder, err = spec.makeBinary(args, remaining, lib, main, binaries, named)
 			names = spec.unresolvedImports(args, spec.Binaries.imports(main.src, main.parsed), nil)
+			scope = main.parsed.ImportScope
 		}
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, main.src, err)
@@ -878,7 +902,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			continue
 		}
 		named = append(named, r)
-		imports := spec.wrap([]string{main.src}, names, main.parsed.Origins)
+		imports := spec.wrap([]string{main.src}, names, scope)
 		if set, ok := imports.(ImportSet); ok {
 			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name), spec.Binaries.Implicit)
 			imports = set
@@ -924,7 +948,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				src:     src,
 				rule:    r,
 				kinds:   append([]string{spec.Tests.Kind}, spec.Tests.AltKinds...),
-				imports: spec.wrap([]string{src}, spec.unresolvedImports(args, parsed.Imports, spec.Tests.IsImplicit), parsed.Origins),
+				imports: spec.wrap([]string{src}, spec.unresolvedImports(args, parsed.Imports, spec.Tests.IsImplicit), spec.Tests.scope(parsed)),
 			})
 		}
 	}
@@ -958,7 +982,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			MarkProgramLibrary(lib.rule)
 		}
 		result.Gen = append(result.Gen, lib.rule)
-		result.Imports = append(result.Imports, spec.wrap(lib.sources, lib.imports, lib.origins))
+		result.Imports = append(result.Imports, spec.wrap(lib.sources, lib.imports, lib.scope))
 	}
 	for i, p := range plans {
 		if i < planned {
@@ -1034,7 +1058,7 @@ type dirLibrary struct {
 	rule    *rule.Rule
 	sources []string
 	imports []string
-	origins map[string][]ImportOrigin
+	scope   ImportScope
 	mains   []mainSource
 	empty   bool
 
@@ -1090,7 +1114,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
 	launchable := make(map[string]bool)
-	origins := make(map[string][]ImportOrigin)
+	var scope ImportScope
 	contents := make(map[string][]byte, len(sources))
 	parsedSources := make(map[string]ParsedSource, len(sources))
 	var raw []string
@@ -1100,7 +1124,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, file, readErr)
 			continue
 		}
-		parsed := spec.parseFile(file, content)
+		parsed := spec.parseFile(file, content).in(args.Dir)
 		if parsed.Main {
 			if owned(file) && binaries[file].Rule == nil {
 				skipped[file] = true
@@ -1136,9 +1160,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 				spec.Parsed[filepath.Join(args.Dir, file)] = parsed
 			}
 		}
-		for name, more := range parsed.Origins {
-			origins[name] = MergeOrigins(origins[name], more...)
-		}
+		scope.merge(parsed, func(root string) bool { return seen[root] })
 		for _, root := range parsed.Imports {
 			if seen[root] {
 				continue
@@ -1150,7 +1172,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	if rep.Failed() {
 		return dirLibrary{}, false
 	}
-	if len(packages) > 1 {
+	if len(packages) > 1 && !spec.MixedPackages {
 		names := slices.Sorted(maps.Keys(packages))
 		rep.Fail(InPackage(args.Rel), "%s: %s: mixed packages %s in one directory; split the directory before adopting generation", spec.LanguageName, args.Rel, strings.Join(names, ", "))
 		return dirLibrary{}, false
@@ -1195,7 +1217,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	if android {
 		lib.SetAttr("platforms", []string{"android"})
 	}
-	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, sources: sources, imports: imports, origins: origins, mains: mains, launchable: launchable}, true
+	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, sources: sources, imports: imports, scope: scope, mains: mains, launchable: launchable}, true
 }
 
 type ResolveSpec struct {
@@ -1204,8 +1226,9 @@ type ResolveSpec struct {
 	Attr                string
 	CompileDeps         []string
 	Origins             map[string][]ImportOrigin
+	Unqualified         []Unqualified
 	DefaultImport       func(name string) string
-	SourceSets          func(from label.Label, providers, imported, depended []label.Label) []label.Label
+	SourceSets          SourceSetPicker
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Peers               []string
@@ -1353,6 +1376,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		var matches []resolve.FindResult
 		var peers [][]resolve.FindResult
+		var with []label.Label
 		found, asset := "", ref.Relative && ref.Ext != ""
 		if spec.Find != nil {
 			lk := spec.Find(c, ix, ref)
@@ -1363,12 +1387,15 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 					continue
 				}
 				add(lk.Override)
+				for _, dep := range lk.With {
+					add(dep)
+				}
 				continue
 			}
 			if !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
 				continue
 			}
-			matches, found, asset = lk.Matches, lk.Hint, asset || lk.Asset
+			matches, with, found, asset = lk.Matches, lk.With, lk.Hint, asset || lk.Asset
 		} else {
 			own, done := lookupOwn(c, ix, spec, ref, from, add)
 			if done {
@@ -1382,6 +1409,9 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			continue
 		}
 		if len(matches) > 0 {
+			for _, dep := range with {
+				add(dep)
+			}
 			place(ref, matches)
 			place(ref, peers...)
 			continue
@@ -1442,6 +1472,13 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			continue
 		}
 		failures = append(failures, failedImport{name: name, hint: hint})
+	}
+	for _, scope := range spec.Unqualified {
+		for _, name := range scope.Names {
+			if groups := lookupUnqualified(c, ix, spec, scope.Packages, name, from); len(groups) > 0 {
+				place(ImportRef{Spec: name, Root: name, Optional: true}, groups...)
+			}
+		}
 	}
 	if spec.SourceSets != nil {
 		imported, depended := canonicalLabels(from, slices.Collect(maps.Keys(deps))), dependedLabels(r, spec.Attr, from)
@@ -1647,6 +1684,29 @@ func lookupEnclosing(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, 
 		}
 	}
 	return ownMatches{}, false
+}
+
+func lookupUnqualified(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, packages []string, name string, from label.Label) [][]resolve.FindResult {
+	for _, pkg := range packages {
+		var groups [][]resolve.FindResult
+		full := pkg + "." + name
+		for _, lang := range append([]string{spec.LanguageName}, spec.Peers...) {
+			matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: full}, lang)
+			if slices.Contains(matchedLabels(matches), from) {
+				return nil
+			}
+			if len(matches) > 0 {
+				groups = append(groups, matches)
+			}
+		}
+		if len(groups) > 0 {
+			if spec.MarkUsed(full) {
+				return nil
+			}
+			return groups
+		}
+	}
+	return nil
 }
 
 func unwrapRefs(raw any, spec ResolveSpec) ([]ImportRef, bool) {

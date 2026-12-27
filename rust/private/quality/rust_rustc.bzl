@@ -2,7 +2,7 @@
 
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_rust//rust:defs.bzl", "rust_check_action", "rust_common")
-load("//core/quality:sources.bzl", "quality_helper_admits")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect", "forwarded_info")
 load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
 
@@ -48,7 +48,7 @@ def _crate_info(target):
 dx_rustc_aspect = aspect(
     implementation = _dx_rustc_aspect_impl,
     attr_aspects = ["upstream", "wasm_file"],
-    propagation_predicate = quality_helper_admits("rust"),
+    propagation_predicate = language_helper_admits("rust"),
     doc = "Keeps a crate's rustc JSON diagnostics, from Clippy when Clippy runs.",
     fragments = ["cpp"],
     attrs = {

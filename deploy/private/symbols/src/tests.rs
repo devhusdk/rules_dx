@@ -86,6 +86,23 @@ fn elf(machine: u16, id: Option<&[u8]>) -> Vec<u8> {
     image
 }
 
+fn debug_info_segment() -> Vec<u8> {
+    let name = |text: &str| {
+        let mut padded = text.as_bytes().to_vec();
+        padded.resize(16, 0);
+        padded
+    };
+    let mut segment = [le32(0x19), le32(152)].concat();
+    segment.extend_from_slice(&name("__DWARF"));
+    segment.extend_from_slice(&[0; 40]);
+    segment.extend_from_slice(&le32(1));
+    segment.extend_from_slice(&le32(0));
+    segment.extend_from_slice(&name("__debug_info"));
+    segment.extend_from_slice(&name("__DWARF"));
+    segment.extend_from_slice(&[0; 48]);
+    segment
+}
+
 fn macho(cputype: u32, filetype: u32, uuid: Option<[u8; 16]>) -> Vec<u8> {
     let mut cmds = Vec::new();
     if let Some(bytes) = uuid {
@@ -93,12 +110,17 @@ fn macho(cputype: u32, filetype: u32, uuid: Option<[u8; 16]>) -> Vec<u8> {
         cmds.extend_from_slice(&le32(24));
         cmds.extend_from_slice(&bytes);
     }
+    if filetype == MH_DSYM {
+        cmds.extend_from_slice(&debug_info_segment());
+    }
     let mut image = Vec::new();
     image.extend_from_slice(&le32(0xfeed_facf));
     image.extend_from_slice(&le32(cputype));
     image.extend_from_slice(&le32(0));
     image.extend_from_slice(&le32(filetype));
-    image.extend_from_slice(&le32(u32::from(uuid.is_some())));
+    image.extend_from_slice(&le32(
+        u32::from(uuid.is_some()) + u32::from(filetype == MH_DSYM),
+    ));
     image.extend_from_slice(&len32(cmds.len()));
     image.extend_from_slice(&le32(0));
     image.extend_from_slice(&le32(0));
@@ -232,6 +254,7 @@ fn every_mismatch_or_malformed_input_is_rejected_by_name() {
             .unwrap_err()
             .to_string(),
         pe_codeview(&elf_1).unwrap_err().to_string(),
+        check_debug_info(&elf_1, "binary").unwrap_err().to_string(),
     ];
     assert_eq!(
         rejected,
@@ -252,6 +275,7 @@ fn every_mismatch_or_malformed_input_is_rejected_by_name() {
             "pdb is not a PDB file",
             "pdb has no DBI stream",
             "binary is not a PE file",
+            "binary has no debug info: compile with debug info on and do not strip the binary",
         ]
     );
 }

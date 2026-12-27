@@ -1,5 +1,4 @@
 use super::guard::{FileGuard, Rollback};
-use super::julia_targets::julia_closure;
 use super::step;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -1020,19 +1019,8 @@ fn refresh_plan(
         | ConfiguredKind::Composer
         | ConfiguredKind::SwiftPm
         | ConfiguredKind::Opam
+        | ConfiguredKind::Julia
         | ConfiguredKind::Hex => (wanted(), UvClosure::default()),
-        ConfiguredKind::Julia => (
-            wanted(),
-            match tools {
-                Some((_, query_runner)) if !invocation.offline => julia_closure(
-                    workspace,
-                    query_runner,
-                    &invocation.bazel_startup_options,
-                    &set,
-                ),
-                _ => UvClosure::default(),
-            },
-        ),
         ConfiguredKind::Cargo => (
             Selection::Full,
             match tools {
@@ -1091,11 +1079,11 @@ fn refresh_plan(
 fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
     match kind {
         ConfiguredKind::Cargo => format!("at least one {}", ecosystem.manifest_name()),
-        ConfiguredKind::Maven => format!("exactly one {}", Ecosystem::Bazel.manifest_name()),
         ConfiguredKind::Composer => "exactly one composer manifest".to_owned(),
         ConfiguredKind::Cabal => "exactly one .cabal file".to_owned(),
         ConfiguredKind::Opam => "exactly one .opam file".to_owned(),
-        ConfiguredKind::Npm
+        ConfiguredKind::Maven
+        | ConfiguredKind::Npm
         | ConfiguredKind::Uv
         | ConfiguredKind::Bazel
         | ConfiguredKind::Nuget

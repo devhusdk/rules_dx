@@ -30,7 +30,6 @@ go_library(
         "cargo.go",
         "cargo_lock.go",
         "cargo_toml.go",
-        "corpus.go",
         "crate_hubs.go",
         "doc.go",
         "includes.go",
@@ -38,6 +37,7 @@ go_library(
         "lang_generate.go",
         "lang_resolve.go",
         "layout.go",
+        "module_srcs.go",
         "naming.go",
         "package_tests.go",
         "parser.go",
@@ -62,7 +62,6 @@ go_library(
         "@gazelle//language",
         "@gazelle//repo",
         "@gazelle//resolve",
-        "@gazelle//rule",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
@@ -106,7 +105,6 @@ go_test(
     size = "small",
     srcs = [
         "cargo_test.go",
-        "corpus_symlink_test.go",
         "crate_hubs_test.go",
         "lang_resolve_test.go",
         "lang_scopes_test.go",
@@ -116,6 +114,7 @@ go_test(
         "naming_test.go",
         "package_tests_test.go",
         "parser_test.go",
+        "symlink_test.go",
     ],
     data = [
         "//core/modules:versions.bzl",
@@ -126,6 +125,7 @@ go_test(
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
         "@gazelle//merger",
+        "@gazelle//rule",
     ],
 )
 

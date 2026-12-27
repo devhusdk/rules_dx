@@ -165,6 +165,7 @@ fn a_failed_clippy_build_lists_the_rustc_error_in_text_and_json() {
     let build = || {
         let harness = Harness::new("text-clippy-compile");
         harness.write_source("app/src/main.rs", "fn main() {}\n");
+        harness.query.stand_checked(&["//app:src/main.rs"]);
         let uri = stderr_file(&harness, "clippy", RENDERED_E0308);
         let action = failed_action(
             "//app:bin",

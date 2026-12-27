@@ -5,10 +5,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Path;
-import java.util.Collection;
 import java.util.List;
 import java.util.stream.Stream;
-import org.apache.maven.artifact.versioning.ComparableVersion;
 import org.apache.maven.settings.building.SettingsBuildingException;
 
 /** Prints the dependencies that a set of Maven projects declares, as Maven itself reads them. */
@@ -23,17 +21,7 @@ public final class MavenProjects {
     final List<Project> projects =
         Stream.concat(files.broken().stream(), files.paths().stream().map(reader::read)).toList();
     try (OutputStream stream = new FileOutputStream(FileDescriptor.out)) {
-      Report.write(stream, projects, versions(projects));
+      Report.write(stream, projects);
     }
-  }
-
-  private static List<String> versions(final Collection<Project> projects) {
-    return projects.stream()
-        .flatMap(project -> project.versions().stream())
-        .distinct()
-        .map(ComparableVersion::new)
-        .sorted()
-        .map(ComparableVersion::toString)
-        .toList();
   }
 }

@@ -6,9 +6,10 @@ use dx_ecosystems::Language;
 use dx_error::{ErrorKind, Location};
 use std::path::{Path, PathBuf};
 
-pub(super) const MODULE_EMPTY: &str = "maven.install(\n    artifacts = [],\n    lock_file = \"//java/private/deps:maven_install.json\",\n)\n";
+const CATALOG_EMPTY: &str = "[libraries]\n";
 
-const MODULE_JUNIT: &str = "maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n    ],\n    lock_file = \"//java/private/deps:maven_install.json\",\n)\n";
+const CATALOG_JUNIT: &str =
+    "[libraries]\njunit = { module = \"junit:junit\", version = \"4.13.2\" }\n";
 
 pub(super) const RENAMED_MANIFEST: &str =
     "[dependencies]\njson = { package = \"serde_json\", version = \"1\" }\n";
@@ -402,7 +403,7 @@ fn locks_case(dir: &Path, stale_cargo: bool) -> i32 {
         dir.join("pnpm-lock.yaml"),
         dir.join("go.mod"),
         dir.join("go.sum"),
-        dir.join("MODULE.bazel"),
+        dir.join("libs.versions.toml"),
         dir.join("maven_install.json"),
         dir.join("Directory.Packages.props"),
         dir.join("nuget.lock.json"),
@@ -450,9 +451,9 @@ fn locks_cmd_error_paths() {
             "cargo_manifest_missing" => paths[0] = dir.path().join("MISSING.toml"),
             "cargo_manifest_bad" => dx_testing::write(&paths[0], "not = [valid"),
             "cargo_lock_bad" => dx_testing::write(&paths[1], "[[package]"),
-            "maven_artifacts_missing" => paths[8] = dir.path().join("MISSING.bazel"),
+            "maven_artifacts_missing" => paths[8] = dir.path().join("MISSING.toml"),
             "maven_lock_missing" => paths[9] = dir.path().join("MISSING.json"),
-            "maven_artifacts_empty" => dx_testing::write(&paths[8], MODULE_EMPTY),
+            "maven_artifacts_empty" => dx_testing::write(&paths[8], CATALOG_EMPTY),
             "maven_lock_bad" => dx_testing::write(&paths[9], "{not json"),
             _ => {}
         }
@@ -494,7 +495,7 @@ fn locks_missing_file_is_actionable() {
     let pnpm_lock = dir.path().join("pnpm-lock.yaml");
     let go_manifest = dir.path().join("go.mod");
     let go_lock = dir.path().join("go.sum");
-    let maven_artifacts = dir.path().join("MODULE.bazel");
+    let maven_artifacts = dir.path().join("libs.versions.toml");
     let maven_lock = dir.path().join("maven_install.json");
     let nuget_manifest = dir.path().join("Directory.Packages.props");
     let nuget_lock = dir.path().join("nuget.lock.json");
@@ -744,7 +745,7 @@ fn workspace_paths(dir: &Path) -> [PathBuf; 14] {
         dir.join("pnpm-lock.yaml"),
         dir.join("go.mod"),
         dir.join("go.sum"),
-        dir.join("MODULE.bazel"),
+        dir.join("libs.versions.toml"),
         dir.join("maven_install.json"),
         dir.join("Directory.Packages.props"),
         dir.join("nuget.lock.json"),
@@ -787,7 +788,7 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
         &dir.join("go.sum"),
         "github.com/google/go-cmp v0.5.0 h1:abc=\ngithub.com/google/go-cmp v0.5.0/go.mod h1:def=\n",
     );
-    dx_testing::write(&dir.join("MODULE.bazel"), MODULE_JUNIT);
+    dx_testing::write(&dir.join("libs.versions.toml"), CATALOG_JUNIT);
     dx_testing::write(
         &dir.join("maven_install.json"),
         "{\"artifacts\": {\"junit:junit\": {\"version\": \"4.13.2\"}}}",

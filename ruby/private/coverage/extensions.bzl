@@ -3,7 +3,7 @@
 load(":pins.bzl", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_REPOSITORY")
 load(":repos.bzl", "ruby_bench_gems", "ruby_coverage_gems")
 
-visibility(["//ruby"])
+visibility("private")
 
 def _ruby_coverage_impl(module_ctx):
     if len(module_ctx.modules) == 0:

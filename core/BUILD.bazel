@@ -43,6 +43,7 @@ starlark_library(
         "conformance.bzl",
         "coverage_tools.bzl",
         "deb_closure.bzl",
+        "debug_symbols.bzl",
         "defs.bzl",
         "deploy_pins.bzl",
         "drop.bzl",

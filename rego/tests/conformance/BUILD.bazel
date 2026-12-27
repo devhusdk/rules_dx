@@ -2,11 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-# gazelle:exclude lint_dirty.rego
-# gazelle:exclude format_dirty.rego
-# gazelle:exclude strict_dirty.rego
-# gazelle:exclude type_dirty.rego
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

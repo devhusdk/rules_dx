@@ -167,3 +167,34 @@ fn pubspec_lock_gets_a_pub_deps_hub() {
 fn pubspec_lock_without_its_manifest_is_left_alone() {
     assert_eq!(plan(&[(lock_of("pub").expect("hub"), "")]).edit, None);
 }
+
+#[test]
+fn a_catalog_in_a_package_of_its_own_is_named_by_that_package() {
+    for (build, label) in [
+        (None, "//:gradle/libs.versions.toml"),
+        (Some("gradle/BUILD.bazel"), "//gradle:libs.versions.toml"),
+        (Some("gradle/BUILD"), "//gradle:libs.versions.toml"),
+    ] {
+        let mut files = vec![
+            ("gradle/libs.versions.toml", "[libraries]\n"),
+            (lock_of("maven").expect("hub"), "{}"),
+        ];
+        files.extend(build.map(|path| (path, "")));
+        let hubs = plan(&files);
+        let named = planned(&hubs)
+            .into_iter()
+            .flat_map(|block| block.tags)
+            .find(|tag| tag.name == "from_toml")
+            .expect("from_toml");
+        assert_eq!(
+            named,
+            tag(
+                "from_toml",
+                vec![
+                    ("name", string("maven")),
+                    ("libs_versions_toml", string(label)),
+                ]
+            )
+        );
+    }
+}

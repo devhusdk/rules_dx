@@ -131,17 +131,6 @@ const CASES: &[Case] = &[
     },
     Case {
         added: &[(
-            "\npackages:\n",
-            "- completed:\n    commit: COMMIT\n    git: https://github.com/o/forked.git\n    name: forked\n    version: 0.1.0\n  original:\n    commit: COMMIT\n    git: https://github.com/o/forked.git\n",
-        )],
-        env: "STACK_LOCK",
-        package: ("forked", "0.1.0"),
-        parse: locks::parse_stack_lock,
-        reason: "comes from the Git repository https://github.com/o/forked.git",
-        revision: Some(COMMIT),
-    },
-    Case {
-        added: &[(
             "",
             "\n[[package]]\nname = \"forked\"\nversion = \"0.1.0\"\nsource = { git = \"https://github.com/o/forked.git?rev=main#COMMIT\" }\n",
         )],

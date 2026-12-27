@@ -131,7 +131,6 @@ fn module_error(package: &str) -> impl Fn(ModuleError) -> EditError + '_ {
         | ModuleError::HiddenRepo { .. }
         | ModuleError::InvalidRepoName { .. }
         | ModuleError::ComputedVersion { .. }
-        | ModuleError::ComputedArtifacts { .. }
         | ModuleError::ComputedCargoHub { .. }
         | ModuleError::ComputedMavenHub { .. }
         | ModuleError::ComputedHub { .. }
@@ -149,69 +148,5 @@ fn module_error(package: &str) -> impl Fn(ModuleError) -> EditError + '_ {
             manifest: "MODULE.bazel".to_owned(),
             reason: other.to_string(),
         },
-    }
-}
-
-pub(crate) fn plan_maven_module_bazel(
-    manifest: &str,
-    content: &str,
-    package: &str,
-    version: &WidenVersion,
-    install: Option<&str>,
-) -> Result<String, EditError> {
-    let new = version
-        .exact()
-        .ok_or_else(|| EditError::UnsupportedManifest {
-            manifest: manifest.to_owned(),
-            reason: "expected an exact version".to_owned(),
-        })?;
-    let module = ModuleFile::parse(content).map_err(module_error(package))?;
-    let artifacts = install
-        .map_or_else(
-            || module.maven_artifacts(),
-            |selected| module.maven_artifacts_of(selected),
-        )
-        .map_err(module_error(package))?;
-    let mut selected = Vec::new();
-    for literal in artifacts {
-        let parts: Vec<&str> = literal.value.split(':').collect();
-        let identity = matches!(parts.as_slice(), [group, artifact, ..] if format!("{group}:{artifact}") == package);
-        if !identity {
-            continue;
-        }
-        if !(3_usize..=5_usize).contains(&parts.len())
-            || parts.iter().any(|part| part.trim().is_empty())
-        {
-            return Err(EditError::UnsupportedManifest {
-                manifest: manifest.to_owned(),
-                reason: format!("malformed Maven coordinate {:?}", literal.value),
-            });
-        }
-        selected.push((literal, parts));
-    }
-    match *selected.as_slice() {
-        [] => Err(EditError::NotFound {
-            manifest: manifest.to_owned(),
-            package: package.to_owned(),
-        }),
-        [(literal, ref parts)] => {
-            let Some((_, kept)) = parts.split_last() else {
-                return Err(EditError::UnsupportedManifest {
-                    manifest: manifest.to_owned(),
-                    reason: format!("{package:?} has no version"),
-                });
-            };
-            let mut next = kept.join(":");
-            next.push(':');
-            next.push_str(&new);
-            module
-                .replace(literal, &next)
-                .map_err(module_error(package))
-        }
-        ref many => Err(EditError::Ambiguous {
-            manifest: manifest.to_owned(),
-            package: package.to_owned(),
-            count: many.len(),
-        }),
     }
 }

@@ -94,6 +94,7 @@ fn split_paths([objcopy, input, stripped, debug, manifest]: &[PathBuf; 5]) -> Re
     let stripped_bytes = path_io::read(stripped)?;
     let debug_bytes = path_io::read(debug)?;
     let pair = crate::check_pair(&stripped_bytes, &debug_bytes)?;
+    crate::check_debug_info(&debug_bytes, "binary")?;
     let version = run_tool(objcopy, &["--version".as_ref()], SPLIT_TIMEOUT)?.stdout_text();
     let json = serde_json::json!({
         "build_id": pair.build_id,

@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "minitest/autorun"
 require "fileutils"
 require "open3"
@@ -6,14 +8,16 @@ require "tmpdir"
 
 class GemPlatformTest < Minitest::Test
   def check(bundle)
-    output, status = Open3.capture2e({ "RUBYOPT" => nil }, RbConfig.ruby, ENV.fetch("CHECK"), bundle, "x86_64 Linux", "arm64 Linux")
+    command = [RbConfig.ruby, ENV.fetch("CHECK"), bundle, "x86_64 Linux", "arm64 Linux"]
+    output, status = Open3.capture2e({ "RUBYOPT" => nil }, *command)
     [output, status.success?]
   end
 
   def test_native_gem_is_named_with_both_platforms
     output, success = check(ENV.fetch("GEMS"))
     refute success
-    assert_includes output, "x86_64 Linux, but the build is for arm64 Linux: configure_probe-1.0.0, native_probe-1.0.0\n"
+    gems = "configure_probe-1.0.0, native_probe-1.0.0"
+    assert_includes output, "x86_64 Linux, but the build is for arm64 Linux: #{gems}\n"
   end
 
   def test_gem_whose_extension_does_not_build_is_named

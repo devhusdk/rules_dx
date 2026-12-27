@@ -449,6 +449,33 @@ func TestParseCargoExampleBenchFailures(t *testing.T) {
 	}
 }
 
+func TestCargoDefaultFeatures(t *testing.T) {
+	const dependencies = "[package]\nname = \"demo\"\n[dependencies]\nureq = { version = \"3\", optional = true }\njson = { version = \"1\", optional = true }\n"
+	for _, tc := range []struct {
+		name, features string
+		want           []string
+		missing        []string
+	}{
+		{"no features", "", nil, []string{"ureq"}},
+		{"no default", "[features]\nhttp = []\n", nil, []string{"ureq"}},
+		{"features of features", "[features]\ndefault = [\"net\"]\nnet = [\"http\"]\nhttp = [\"net\", \"ureq\"]\nother = []\n", []string{"default", "http", "net", "ureq"}, nil},
+		{"a dependency without its feature", "[features]\ndefault = [\"dep:json\"]\n", []string{"default"}, []string{"ureq"}},
+		{"a feature of a dependency", "[features]\ndefault = [\"ureq/tls\", \"json?/std\"]\n", []string{"default", "ureq"}, nil},
+	} {
+		manifest, err := cargoTargetsOf(dependencies + tc.features + "[[example]]\nname = \"e\"\nrequired-features = [\"ureq\"]\n")
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if got := manifest.defaults().features; !slices.Equal(got, tc.want) {
+			t.Errorf("%s: default features = %q, want %q", tc.name, got, tc.want)
+		}
+		if got := manifest.targets[0].missingFeatures; !slices.Equal(got, tc.missing) {
+			t.Errorf("%s: missing features = %q, want %q", tc.name, got, tc.missing)
+		}
+	}
+}
+
 func TestParseCargoRequiredFeatures(t *testing.T) {
 	const manifest = `[package]
 name = "demo"

@@ -43,20 +43,12 @@ type writtenManifest struct {
 	locked   lockedCrates
 }
 
-func crateKinds() map[string]rule.KindInfo {
-	kinds := maps.Clone(rustKinds)
-	for kind := range corpusKinds() {
-		delete(kinds, kind)
-	}
-	return kinds
-}
-
 func (l *rustLang) adopter() *common.SingleLang {
 	if l.written == nil {
 		l.written = common.NewSingleLang(common.SingleLangSpec{
 			LanguageName:   languageName,
 			LibraryKind:    libraryKind,
-			ExtraKinds:     slices.Sorted(maps.Keys(crateKinds())),
+			ExtraKinds:     slices.Sorted(maps.Keys(rustKinds)),
 			Kinds:          rustKinds,
 			CompileDeps:    compileDepAttrs,
 			UnresolvedHint: unresolvedHint,
@@ -69,7 +61,7 @@ func (l *rustLang) adopter() *common.SingleLang {
 func (l *rustLang) adoptWritten(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	manifest := sync.OnceValues(func() (writtenManifest, error) { return l.manifestFor(args) })
 	return l.adopter().AdoptInto(args, result, common.Adoption{
-		Kinds: crateKinds(),
+		Kinds: rustKinds,
 		Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
 			return l.readWritten(args, manifest, r, files)
 		},

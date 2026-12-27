@@ -67,10 +67,8 @@ alias(
 exports_files([
     "README.md",
     "defs.bzl",
-    "extensions.bzl",
     "lang.json",
     "pins.json",
-    "windows_extensions.bzl",
 ])
 
 module_srcs(
@@ -78,9 +76,7 @@ module_srcs(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "extensions.bzl",
         "pins.json",
-        "windows_extensions.bzl",
     ],
 )
 
@@ -92,6 +88,7 @@ json_library(
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = ["README.md"],
     links = ["//docs:markdown_linked_files"],
     visibility = ["//visibility:public"],
@@ -102,8 +99,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "extensions.bzl",
-        "windows_extensions.bzl",
     ],
     visibility = ["//visibility:public"],
 )

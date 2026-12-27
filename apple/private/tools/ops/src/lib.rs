@@ -43,12 +43,15 @@ pub fn run(args: &[String]) -> u8 {
     match name {
         "simctl" => report(
             simctl::PREFIX,
-            xcode::for_launcher(&process_env).and_then(|developer_dir| {
+            simctl::cli(rest).and_then(|parsed| {
+                let Some(cli) = parsed else {
+                    return Ok(0);
+                };
                 let tools = Tools {
-                    developer_dir: Some(developer_dir),
+                    developer_dir: Some(xcode::for_launcher(&process_env)?),
                     runner: &System,
                 };
-                simctl::run(&tools, rest, &process_env)
+                simctl::run(&tools, &cli, &process_env)
             }),
         ),
         "spawn-test" => report(

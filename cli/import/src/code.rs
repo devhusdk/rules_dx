@@ -28,6 +28,7 @@ pub struct Package {
     pub name: String,
     pub options: Vec<String>,
     pub requirement: String,
+    pub when: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
@@ -93,6 +94,16 @@ pub fn driver(request: &Request, program: &Path) -> Result<Vec<(String, Project)
 #[must_use]
 #[inline]
 pub fn merged(projects: Vec<(String, Project)>, listed: Listed) -> (Vec<Package>, Vec<Unmoved>) {
+    merged_by(projects, listed, newest)
+}
+
+#[must_use]
+#[inline]
+pub fn merged_by<K: Ord>(
+    projects: Vec<(String, Project)>,
+    listed: Listed,
+    order: impl Fn(&str) -> K,
+) -> (Vec<Package>, Vec<Unmoved>) {
     let mut unmoved = Vec::new();
     let mut found: BTreeMap<_, Vec<(String, Package)>> = BTreeMap::new();
     for (file, project) in projects {
@@ -108,7 +119,7 @@ pub fn merged(projects: Vec<(String, Project)>, listed: Listed) -> (Vec<Package>
                 Listed::PerGroup => package.groups.clone(),
             };
             found
-                .entry((groups, package.name.clone()))
+                .entry((groups, package.name.clone(), package.when.clone()))
                 .or_default()
                 .push((file.clone(), package));
         }
@@ -121,7 +132,7 @@ pub fn merged(projects: Vec<(String, Project)>, listed: Listed) -> (Vec<Package>
             .filter(|_| !everywhere)
             .flat_map(|(_, package)| package.groups.iter().cloned())
             .collect();
-        asked.sort_by_cached_key(|(_, package)| newest(&package.requirement));
+        asked.sort_by_cached_key(|(_, package)| order(&package.requirement));
         let Some((from, mut taken)) = asked.pop() else {
             continue;
         };
@@ -144,7 +155,9 @@ pub fn merged(projects: Vec<(String, Project)>, listed: Listed) -> (Vec<Package>
         taken.groups = groups;
         packages.push(taken);
     }
-    packages.sort_by(|left, right| (&left.groups, &left.name).cmp(&(&right.groups, &right.name)));
+    packages.sort_by(|left, right| {
+        (&left.groups, &left.name, &left.when).cmp(&(&right.groups, &right.name, &right.when))
+    });
     (packages, unmoved)
 }
 

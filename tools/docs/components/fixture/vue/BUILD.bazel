@@ -1,33 +1,20 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "json_library", "starlark_library")
-load("//tools/docs/components:defs.bzl", "vue_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load("//vue:defs.bzl", "vue_library")
 
 package(default_visibility = VIS_TOOLS)
 
-vue_docs(
-    name = "ui_docs",
+vue_library(
+    name = "ui_loose",
+    testonly = True,
     srcs = glob(["src/*.vue"]),
-    entry_points = [
-        "src/ActionButton.vue",
-        "src/StatusBadge.vue",
+    docs_package = "ui",
+    docs_tsconfig = "tsconfig.loose.json",
+    deps = [
+        ":tsconfig",
+        "//:node_modules/vue",
     ],
-    node_modules = "//:node_modules",
-    package = "ui",
-    tsconfig = "tsconfig.json",
-)
-
-vue_docs(
-    name = "ui_docs_loose",
-    srcs = glob(["src/*.vue"]) + ["tsconfig.json"],
-    entry_points = [
-        "src/ActionButton.vue",
-        "src/StatusBadge.vue",
-    ],
-    node_modules = "//:node_modules",
-    package = "ui",
-    tsconfig = "tsconfig.loose.json",
 )
 
 js_library(
@@ -36,7 +23,7 @@ js_library(
 )
 
 vue_library(
-    name = "ui_library",
+    name = "ui",
     testonly = True,
     srcs = glob(["src/*.vue"]),
     deps = [
@@ -56,4 +43,18 @@ json_library(
     name = "json_files",
     testonly = True,
     srcs = ["tsconfig.loose.json"],
+)
+
+filegroup(
+    name = "ui_loose_meta",
+    testonly = True,
+    srcs = [":ui_loose.docs"],
+    output_group = "component_meta_json",
+)
+
+filegroup(
+    name = "ui_meta",
+    testonly = True,
+    srcs = [":ui.docs"],
+    output_group = "component_meta_json",
 )

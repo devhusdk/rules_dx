@@ -1,6 +1,5 @@
 package dx.docs.javadoc;
 
-import com.google.common.collect.ImmutableSet;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -38,9 +37,6 @@ final class Modifiers {
   static final List<String> FIELD =
       List.of(PUBLIC, PROTECTED, STATIC, FINAL, "transient", "volatile");
 
-  /** The modifiers an interface member has without writing them. */
-  private static final ImmutableSet<String> IMPLICIT = ImmutableSet.of(PUBLIC, ABSTRACT);
-
   private Modifiers() {}
 
   static String render(
@@ -51,11 +47,16 @@ final class Modifiers {
     }
     final StringBuilder out = new StringBuilder();
     for (final String name : allowed) {
-      if (present.contains(name) && !(inInterface && IMPLICIT.contains(name))) {
+      if (present.contains(name) && !(inInterface && isImplicit(name))) {
         out.append(name).append(' ');
       }
     }
     return out.toString();
+  }
+
+  /** Whether an interface member has the modifier without writing it. */
+  private static boolean isImplicit(final String name) {
+    return name.equals(PUBLIC) || name.equals(ABSTRACT);
   }
 
   static List<String> allowedForType(final ElementKind kind) {

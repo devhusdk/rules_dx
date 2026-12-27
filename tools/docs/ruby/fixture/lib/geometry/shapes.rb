@@ -27,6 +27,7 @@ module Geometry
     #
     # @param radius [Float] the radius.
     def initialize(radius)
+      super()
       @radius = radius
       @label = nil
     end

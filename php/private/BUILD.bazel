@@ -31,6 +31,12 @@ php_library(
     srcs = ["tool.php"],
 )
 
+php_library(
+    name = "bench_test_php",
+    testonly = True,
+    srcs = ["BenchTest.php"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [

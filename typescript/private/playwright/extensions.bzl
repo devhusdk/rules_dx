@@ -5,7 +5,7 @@ load(":archives.bzl", "chromium_repo")
 load(":closure.bzl", "chromium_closure")
 load(":repos.bzl", "hub_build", "repository_name")
 
-visibility(["//..."])
+visibility("private")
 
 def _playwright_impl(module_ctx):
     pins = json.decode(module_ctx.read(Label("//typescript:pins.json")))

@@ -4,7 +4,7 @@ use super::{
 };
 use crate::audit_live_tests::{write_advisory, write_cached};
 use crate::test_support::Harness;
-use dx_adopt::dependency_sets::{Ecosystem, STACK_LOCK};
+use dx_adopt::dependency_sets::Ecosystem;
 use dx_audit::advisory_fetch;
 use dx_audit::exception::ExceptionProblem;
 use dx_error::code::ErrorCode;
@@ -204,7 +204,7 @@ fn consumer_hex_set_reports_a_vulnerable_lock_and_passes_the_fixed_one() {
 fn maven_module() -> String {
     let v0 = Ecosystem::Maven.lockfile();
     format!(
-        "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(lock_file = \"//third_party:{v0}\")\nuse_repo(maven, \"maven\")\n"
+        "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.from_toml(libs_versions_toml = \"//third_party:gradle/libs.versions.toml\")\nmaven.install(lock_file = \"//third_party:{v0}\")\nuse_repo(maven, \"maven\")\n"
     )
 }
 
@@ -611,9 +611,9 @@ fn consumer_cabal_set_with_a_broken_lock_fails_and_is_never_clean() {
     let freeze = Ecosystem::Cabal.lockfile();
     let cases: [(&str, &[u8], String); 2] = [
         (
-            STACK_LOCK,
-            b"packages: []\n\xff\n",
-            format!("could not read hs/{STACK_LOCK}: "),
+            freeze,
+            b"constraints: any.base ==4.20.2.0\n\xff\n",
+            format!("could not read hs/{freeze}: "),
         ),
         (
             freeze,

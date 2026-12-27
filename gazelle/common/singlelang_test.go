@@ -816,6 +816,8 @@ func TestJVMCandidates(t *testing.T) {
 		{"com.x.runBlocking", []string{"com.x"}},
 		{"a.b.c.*", []string{"a.b.c"}},
 		{"p.*", []string{"p"}},
+		{"org.mockito.Mockito.*", []string{"org.mockito.Mockito", "org.mockito"}},
+		{"com.a.Outer.Inner.*", []string{"com.a.Outer.Inner", "com.a.Outer", "com.a"}},
 		{"grades.helper", nil},
 		{"Widget", nil},
 		{".*", nil},

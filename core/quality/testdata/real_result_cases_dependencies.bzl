@@ -15,7 +15,7 @@ DEPENDENCY_CASES = [
     _dependency_case("gotype", "go", "//go/tests/conformance:lock_type_dirty", "lock_type_dirty.go", "cannot use", typecheck_subject = True),
     _dependency_case("jet", "julia", "//julia/tests/conformance:LockTypeDirty", "LockTypeDirty.jl", "MethodError") | EVERY_PLATFORM,
     _dependency_case("luals", "lua", "//lua/tests/conformance:lock_type_dirty", "lock_type_dirty.lua", "redundant-parameter") | EVERY_PLATFORM,
-    _dependency_case("phpstan", "php", "//php/tests/fixtures/composer:factory_type_dirty", "FactoryTypeDirty.php", "expects string, int given"),
+    _dependency_case("phpstan", "php", "//php/tests/fixtures/composer:factory_type_dirty", "FactoryTypeDirty.php", "expects string, int given", config = "default"),
     _dependency_case("terraform", "terraform", "//terraform/tests/conformance:provider_type_dirty", "provider_type_dirty/main.tf", "Unsupported argument"),
     _dependency_case("tsc", "typescript", "//typescript/tests/conformance:lock_type_dirty", "lock_type_dirty.ts", "TS2322") | EVERY_PLATFORM,
     typecheck_case("tsc", "typescript", "upstream_dependency", "//typescript/tests/conformance:upstream_lock_type_dirty", ["lock_type_dirty.ts", "TS2322"], ["Fatal error"]) | EVERY_PLATFORM,

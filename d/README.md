@@ -7,7 +7,9 @@ The [D page](https://devhusdk.github.io/rules_dx/docs/languages/d.html) shows se
 
 ### DUB packages
 
-List your dependencies in `dub.json`. Then:
+List your dependencies in `dub.json`. Is your project described by a `dub.sdl`?
+`dx init --apply` writes the `dub.json` from it and keeps the versions of your
+`dub.selections.json`. Then:
 
 1. Run `dx generate --apply`. It resolves exact versions from the
    `code.dlang.org` API and writes `dub.lock.json` and `dub.selections.json`
@@ -15,7 +17,8 @@ List your dependencies in `dub.json`. Then:
    hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
    for every locked package.
 2. Put the package in the `deps` of a `d_library`, `d_binary` or `d_test`,
-   as `@dub//<name>`, for example `@dub//silly`.
+   as `@dub//<name>`, for example `@dub//silly`. A sub-package `<name>:<sub>`
+   is `@dub//<name>.<sub>`, for example `@dub//vibe-d.http`.
 
 How each package builds:
 
@@ -24,8 +27,11 @@ How each package builds:
   `dub.json` set the sources and imports.
 - Without `sourcePaths`, the `source` or `src` directory is used.
 - Without `stringImportPaths`, the `views` directory is used if it exists.
+- `configurations`, `versions`, `libs` and `excludedSourceFiles` are ignored. A
+  package that needs one of them to compile or link, such as `openssl`, fails.
 
-Only registry versions work. A `path` or `repository` dependency fails. A
+A `path` dependency and a sub-package of your own project are not locked: put
+the `d_library` of that directory in `deps`. A `repository` dependency fails. A
 package that has a `dub.sdl` instead of a `dub.json` works.
 
 ## Generate
@@ -119,9 +125,20 @@ become LCOV.
 ## API docs
 
 `dx docs` documents every `d_library` in scope with the pinned LDC. Nothing
-needs to be installed. `ldc2 -D -X` reads the ddoc comments, and
-`d_docs` from `@rules_dx//d:defs.bzl` turns them into the
+needs to be installed. `ldc2 -D -X` reads the ddoc comments for the
 API reference.
+
+Build the API reference of one library:
+
+```sh
+bazel build :geometry.docs
+```
+
+Set these options on the `d_library` to change it:
+
+- `docs_package` is the package name in the API reference. It defaults to the
+  library name.
+- `docs_config` is an extra configuration name recorded on every symbol.
 
 ## Platforms
 

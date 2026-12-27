@@ -11,7 +11,7 @@ use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_lockfiles::pnpm::Doubt;
-use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
+use dx_module_bazel::ModuleFile;
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
 use dx_path::posix;
@@ -20,35 +20,17 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::update_graph::{Graph, package_link};
-use crate::update_outdated::{invalid_module, module_files, named_module_files};
+use crate::update_outdated::{invalid_module, named_module_files};
 use crate::update_peers::{Peers, Suspect};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Unused {
     pub label: Option<String>,
+    pub language: Language,
     pub line: usize,
     pub manifest: String,
     pub name: String,
     pub set: String,
-    pub source: Source,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) enum Source {
-    Manifest(Language),
-    Maven(String),
-}
-
-impl Source {
-    fn of(set: &ResolvedSet, language: Language) -> Self {
-        if set.ecosystem == Ecosystem::Maven
-            && let Some(ref repository) = set.repository
-        {
-            Self::Maven(repository.clone())
-        } else {
-            Self::Manifest(language)
-        }
-    }
 }
 
 #[derive(Debug, Default, Eq, PartialEq)]
@@ -232,7 +214,7 @@ fn label_key(label: &str) -> Option<String> {
 }
 
 pub(super) fn manifest_dir(manifest: &str) -> &str {
-    manifest.rsplit_once('/').map_or("", |(dir, _)| dir)
+    dx_ecosystems::set_folder(manifest)
 }
 
 enum Hub {
@@ -306,52 +288,6 @@ fn hub_labels(
         .collect())
 }
 
-fn maven_declared(module: &ModuleFile, repository: &str) -> Result<Vec<DeclaredDep>, DxError> {
-    let mut out = Vec::new();
-    let artifacts = module
-        .maven_artifacts_of(repository)
-        .map_err(|error| invalid_module(MODULE_BAZEL, &error))?;
-    for artifact in artifacts {
-        let mut parts = artifact.value.split(':');
-        let (Some(group), Some(name)) = (parts.next(), parts.next()) else {
-            continue;
-        };
-        let line = module
-            .source()
-            .bytes()
-            .take(artifact.span.start)
-            .filter(|byte| *byte == b'\n')
-            .count()
-            + 1;
-        let coordinate = format!("{group}:{name}");
-        out.push(DeclaredDep {
-            name: coordinate.clone(),
-            hub: coordinate,
-            line,
-            origin: Origin::Registry,
-        });
-    }
-    Ok(out)
-}
-
-pub(super) fn maven_artifacts(
-    text: &str,
-    repository: &str,
-) -> Option<BTreeMap<String, Vec<String>>> {
-    let module = ModuleFile::parse(text).ok()?;
-    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for artifact in module.maven_artifacts_of(repository).ok()? {
-        let mut parts = artifact.value.split(':');
-        if let (Some(group), Some(name)) = (parts.next(), parts.next()) {
-            found
-                .entry(format!("{group}:{name}"))
-                .or_default()
-                .push(artifact.value.clone());
-        }
-    }
-    Some(found)
-}
-
 fn underscored(text: &str) -> String {
     text.chars()
         .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
@@ -408,18 +344,10 @@ fn inherited_crates(
 
 fn declared_deps(
     workspace: &Path,
-    set: &ResolvedSet,
     eco: Language,
     manifest: &str,
     inherited: &BTreeMap<String, WorkspaceCrate>,
 ) -> Result<Vec<DeclaredDep>, DxError> {
-    if set.ecosystem == Ecosystem::Maven {
-        let modules = module_files(workspace)?;
-        let (Some(module), Some(repository)) = (modules.first(), set.repository.as_deref()) else {
-            return Ok(Vec::new());
-        };
-        return maven_declared(module, repository);
-    }
     let mut declared = dx_depcheck::declared(eco, &workspace.join(manifest))
         .map_err(|error| depcheck_failed(workspace, manifest, None, error))?;
     for dep in &mut declared {
@@ -471,7 +399,7 @@ fn find_in_graph(
         manifest: manifest.to_owned(),
         name: dep.name,
         set: set.to_owned(),
-        source: Source::of(&target.set, eco),
+        language: eco,
     };
     if declared.is_empty() {
         return Ok(());
@@ -639,7 +567,7 @@ pub(super) fn find(
                     .extend(find_by_scan(&graph, target, eco, manifest)?);
                 continue;
             }
-            let mut declared = declared_deps(workspace, &target.set, eco, manifest, &inherited)?;
+            let mut declared = declared_deps(workspace, eco, manifest, &inherited)?;
             declared.retain(|dep| dep.origin == Origin::Registry && wanted(target, &dep.name));
             find_in_graph(
                 &graph,
@@ -680,7 +608,7 @@ fn find_by_scan(
             manifest: manifest.to_owned(),
             name: dep.name,
             set: target.set.name.clone(),
-            source: Source::Manifest(eco),
+            language: eco,
         })
         .collect())
 }
@@ -807,7 +735,7 @@ fn missing_hubs(
     let mut scopes = BTreeSet::new();
     let mut known = BTreeSet::new();
     for manifest in &target.set.manifests {
-        let declared = declared_deps(workspace, &target.set, eco, manifest, &inherited)?;
+        let declared = declared_deps(workspace, eco, manifest, &inherited)?;
         known.extend(declared.iter().flat_map(|dep| dep_keys(ecosystem, dep)));
         if let Hub::Labels { scope, .. } = hub_of(workspace, &target.set, manifest)? {
             let _new = scopes.insert(scope);
@@ -1832,15 +1760,19 @@ snapshots:
     }
 
     #[test]
-    fn maven_set_reads_artifacts_and_asks_its_repository() {
+    fn maven_set_reads_its_catalog_and_asks_its_repository() {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         write_file(
             root,
-            "MODULE.bazel",
-            "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\n        \"com.google.guava:guava:33.0.0\",\n        \"org.slf4j:slf4j-api:2.0.0\",\n    ],\n)\n",
+            manifest_of(Ecosystem::Maven),
+            "[versions]\nslf4j = \"2.0.0\"\n\n[libraries]\nguava = \"com.google.guava:guava:33.0.0\"\nslf4j-api = { module = \"org.slf4j:slf4j-api\", version.ref = \"slf4j\" }\n",
         );
-        let mut resolved = [target("maven", Ecosystem::Maven, "MODULE.bazel")];
+        let mut resolved = [target(
+            "maven",
+            Ecosystem::Maven,
+            manifest_of(Ecosystem::Maven),
+        )];
         resolved[0].set.repository = Some("maven".to_owned());
         let hub = &dx_families::hub("maven")
             .expect("setup.hubs entry maven")
@@ -2200,11 +2132,9 @@ snapshots:
     #[test]
     fn a_hub_whose_module_file_cannot_be_read_fails_instead_of_having_no_unused_dep() {
         let uv = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = HUB)\n";
-        let maven = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", artifacts = ARTIFACTS)\n";
         let cargo = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = HUB)\n";
         for (ecosystem, manifest, computed) in [
             (Ecosystem::Uv, "py/pyproject.toml", uv),
-            (Ecosystem::Maven, "MODULE.bazel", maven),
             (Ecosystem::Cargo, "rs/Cargo.toml", cargo),
         ] {
             for module in [Some(computed), Some("module(\n"), None] {
@@ -2214,20 +2144,9 @@ snapshots:
                     Some(text) => write_file(root, "MODULE.bazel", text),
                     None => fs::create_dir_all(root.join("MODULE.bazel")).expect("folder"),
                 }
-                let mut set = target("set", ecosystem, manifest);
-                set.set.repository = Some("maven".to_owned());
-                let wanted = declared_deps(
-                    root,
-                    &set.set,
-                    depcheck_language(&set.set)
-                        .expect("known")
-                        .expect("covered"),
-                    manifest,
-                    &BTreeMap::new(),
-                );
+                let set = target("set", ecosystem, manifest);
                 let error = hub_of(root, &set.set, manifest)
                     .err()
-                    .or_else(|| wanted.err())
                     .unwrap_or_else(|| panic!("{ecosystem:?} {module:?} is no error"));
                 assert!(
                     error.to_string().contains("MODULE.bazel")

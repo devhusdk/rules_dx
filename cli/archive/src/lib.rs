@@ -1,7 +1,10 @@
+extern crate alloc;
+
 #[cfg(test)]
 mod tests;
 mod write;
 
+use alloc::borrow::Cow;
 use core::fmt::Display;
 use dx_os_sys_core::fs::{link_dir, link_file, set_file_executable};
 use dx_portable_name::member_name_error;
@@ -807,17 +810,11 @@ pub fn zip_names<Source>(source: Source) -> io::Result<Vec<String>>
 where
     Source: Read + Seek,
 {
-    let mut zip = zip::ZipArchive::new(source).map_err(|error| invalid(format!("zip: {error}")))?;
-    (0..zip.len())
-        .map(|index| {
-            let entry = zip
-                .by_index_raw(index)
-                .map_err(|error| invalid(format!("zip: {error}")))?;
-            let name = entry
-                .name()
-                .map_err(|error| invalid(format!("zip: {error}")))?;
-            Ok(name.into_owned())
-        })
+    let failed = |error| invalid(format!("zip: {error}"));
+    zip::ZipArchive::new(source)
+        .map_err(failed)?
+        .file_names()
+        .map(|name| name.map(Cow::into_owned).map_err(failed))
         .collect()
 }
 

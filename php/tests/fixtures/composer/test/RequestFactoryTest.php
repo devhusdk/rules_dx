@@ -10,11 +10,17 @@ final class RequestFactoryTest extends TestCase
 {
     public function testImplementsThePsrInterface(): void
     {
-        $this->assertInstanceOf(RequestFactoryInterface::class, new RequestFactory());
+        $this->assertInstanceOf(
+            RequestFactoryInterface::class,
+            new RequestFactory(),
+        );
     }
 
     public function testRequireEdgeAndFilesAutoload(): void
     {
-        $this->assertSame('RequestFactoryInterface=loaded deprecation=files', RequestFactory::describe());
+        $this->assertSame(
+            "RequestFactoryInterface=loaded deprecation=files",
+            RequestFactory::describe(),
+        );
     }
 }

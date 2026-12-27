@@ -1,109 +1,12 @@
-"""Simulator launchers that never run at build time, and the simulator runtime a test machine declares."""
+"""The simulator runtime a test machine declares, and the simulator an app test runs on."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("//apple/private/bundle:validate.bzl", "bundle_id_errors")
-load("//apple/private/xcode:launcher.bzl", "APPLE_OPS_LAUNCHER_ATTRS", "apple_ops_launcher")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//apple/private/xcode:version.bzl", "xcode_transition")
 
 visibility(["//apple", "//apple/private/toolchain", "//apple/tests"])
 
 DECLARED_SIMULATOR_DEVICE = "iPhone 16"
-
-def simulator_errors(simulator):
-    """Returns one error string when the simulator is missing or spans lines."""
-    if simulator == "":
-        return ["apple_simulator: simulator names the target simulator by name or UDID"]
-    if "\n" in simulator or "\r" in simulator:
-        return ["apple_simulator: simulator must be one line"]
-    return []
-
-def _built_app(app):
-    bundles = [
-        file
-        for file in app[DefaultInfo].files.to_list()
-        if file.extension in ["ipa", "app"]
-    ]
-    if len(bundles) != 1:
-        fail("apple_simulator: '{}' built {} .ipa or .app outputs, want exactly one".format(app.label, len(bundles)))
-    return bundles[0]
-
-def _simctl_impl(ctx):
-    failures = simulator_errors(ctx.attr.simulator)
-    if ctx.attr.check_bundle_id:
-        failures.extend(bundle_id_errors("apple_simulator", ctx.attr.bundle_id))
-    if len(failures) > 0:
-        fail("; ".join(failures))
-    args = ["simctl", ctx.attr.op]
-    env = ["env_default=DX_SIMCTL_DEVICE\t" + ctx.attr.simulator]
-    if ctx.attr.bundle_id:
-        env.append("env=DX_SIMCTL_BUNDLE_ID\t" + ctx.attr.bundle_id)
-    if ctx.attr.app:
-        args.append(_built_app(ctx.attr.app))
-    return apple_ops_launcher(ctx, args, env)
-
-_simctl = rule(
-    implementation = _simctl_impl,
-    doc = "A launcher that runs one simctl operation on one simulator.",
-    cfg = xcode_transition,
-    attrs = {
-        "app": attr.label(
-            doc = "App target whose single built ipa or app output is installed.",
-        ),
-        "bundle_id": attr.string(
-            doc = "Bundle identifier of the app on the simulator, validated when requested.",
-            default = "",
-        ),
-        "check_bundle_id": attr.bool(
-            doc = "Whether to validate bundle_id as a reverse DNS identifier.",
-            default = False,
-        ),
-        "op": attr.string(
-            doc = "The simctl operation: boot, install or launch.",
-            mandatory = True,
-            values = ["boot", "install", "launch"],
-        ),
-        "simulator": attr.string(
-            doc = "Name or UDID of the simulator to target.",
-            mandatory = True,
-        ),
-    } | APPLE_OPS_LAUNCHER_ATTRS,
-    executable = True,
-    fragments = ["apple"],
-)
-
-def apple_simulator_boot(name, simulator = "", visibility = None):
-    """Declares an explicit launcher that boots one simulator and waits for it."""
-    _simctl(
-        name = name,
-        op = "boot",
-        simulator = simulator,
-        tags = ["manual"],
-        visibility = visibility,
-    )
-
-def apple_simulator_install(name, app, simulator = "", visibility = None):
-    """Declares an explicit launcher that installs one built app on one simulator."""
-    _simctl(
-        name = name,
-        app = app,
-        op = "install",
-        simulator = simulator,
-        tags = ["manual"],
-        visibility = visibility,
-    )
-
-def apple_simulator_launch(name, bundle_id, simulator = "", visibility = None):
-    """Declares an explicit launcher that starts one installed app on one simulator."""
-    _simctl(
-        name = name,
-        bundle_id = bundle_id,
-        check_bundle_id = True,
-        op = "launch",
-        simulator = simulator,
-        tags = ["manual"],
-        visibility = visibility,
-    )
 
 _RUNTIME_ATTR = attr.label(
     default = Label("//apple:simulator_runtime"),

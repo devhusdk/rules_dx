@@ -133,14 +133,10 @@ fn ecosystem_parse_covers_every_name() {
 #[test]
 fn parser_error_paths_are_typed() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let jvm = dir.path().join("jvm_deps.toml");
-    dx_testing::write(&jvm, "[[dep]]\nversion = \"1.0.0\"\n");
+    let jvm = dir.path().join("libs.versions.toml");
+    dx_testing::write(&jvm, "[libraries]\ngreet = { version = \"1.0.0\" }\n");
     let err = load_manifest(Language::Java, &jvm).expect_err("missing group/artifact");
-    assert!(
-        err.to_string()
-            .contains("jvm dep entry without group/artifact"),
-        "{err}"
-    );
+    assert!(err.to_string().contains("names no module"), "{err}");
 
     let cc = dir.path().join("cc_deps.toml");
     dx_testing::write(&cc, "[[dep]]\nversion = \"1.0.0\"\n");

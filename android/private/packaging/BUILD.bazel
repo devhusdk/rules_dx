@@ -29,7 +29,9 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "package_check.bzl",
         "repos.bzl",
+        "run.bzl",
         "validate.bzl",
     ],
 )

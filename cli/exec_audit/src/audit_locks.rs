@@ -6,7 +6,6 @@ use dx_adopt::cargo_paths::cargo_path_crates;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
-use dx_adopt::dependency_sets::STACK_LOCK;
 use dx_audit::locks;
 use dx_audit::locks::BazelInventory;
 use dx_audit::vuln::LockedPackage;
@@ -188,7 +187,6 @@ pub(crate) fn parse_one_lock(
             Some(name) if name == dependency_sets::cabal_freeze()? => {
                 locks::parse_cabal_freeze(text)
             }
-            Some(STACK_LOCK) => locks::parse_stack_lock(text),
             _ => Ok(Vec::new()),
         },
         Ecosystem::Opam => match rel.rsplit('/').next() {
@@ -432,7 +430,7 @@ pub(crate) fn check_is_current(
     let pattern = set.ecosystem.manifest_pattern();
     let spec = Spec {
         ecosystem: set.ecosystem.name().to_owned(),
-        manifest: if pattern.contains('*') {
+        manifest: if pattern.contains(['*', '/']) {
             vec![pattern.to_owned()]
         } else {
             set.manifests.iter().map(file_name).collect()

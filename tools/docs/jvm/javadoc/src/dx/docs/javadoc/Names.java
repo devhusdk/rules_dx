@@ -1,6 +1,5 @@
 package dx.docs.javadoc;
 
-import com.google.common.collect.ImmutableList;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -117,12 +116,12 @@ final class Names {
     return erased.toString();
   }
 
-  ImmutableList<String> overload(final ExecutableElement executable) {
-    final ImmutableList.Builder<String> out = ImmutableList.builder();
+  List<String> overload(final ExecutableElement executable) {
+    final List<String> out = new ArrayList<>();
     for (final VariableElement parameter : executable.getParameters()) {
       out.add(erasedSimple(parameter.asType()));
     }
-    return out.build();
+    return List.copyOf(out);
   }
 
   static String qualified(final Element element) {

@@ -1,4 +1,5 @@
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_psd1::{Entry, Value};
 use std::fs;
 
 const SOURCE: &str = "https://www.powershellgallery.com/api/v2";
@@ -46,38 +47,27 @@ impl Resolver for Powershell {
 #[inline]
 pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
     let mut entries: Vec<(String, String)> = Vec::new();
-    for raw in text.lines() {
-        let line = raw.split('#').next().unwrap_or_default().trim();
-        if line.is_empty() || line == "@{" || line == "}" {
-            continue;
-        }
-        let entry = line.split_once('=').and_then(|(name, spec)| {
-            let spec_text = spec.trim();
-            let quote = spec_text
-                .chars()
-                .next()
-                .filter(|ch| matches!(ch, '\'' | '"'))?;
-            let version = spec_text.strip_prefix(quote)?.strip_suffix(quote)?;
-            Some((name.trim().trim_matches(['\'', '"']), version))
-        });
-        let Some((name, version)) = entry else {
-            return Err(Error::new(format!(
-                "{line:?} is not a Name = 'version' entry"
-            )));
-        };
+    let table = dx_psd1::parse(text).map_err(|error| Error::new(error.to_string()))?;
+    for Entry { name, value, .. } in table.0 {
         let valid = !name.is_empty()
             && name
                 .chars()
                 .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'));
-        if !valid || version.is_empty() {
-            return Err(Error::new(format!(
-                "{line:?} is not a Name = 'version' entry"
-            )));
-        }
-        if entries.iter().any(|entry_pair| entry_pair.0 == name) {
+        let version = match value {
+            Value::Text(version) if valid && !version.is_empty() => version,
+            Value::List(_) | Value::Null | Value::Table(_) | Value::Text(_) | Value::Word(_) => {
+                return Err(Error::new(format!(
+                    "{name:?} is not a Name = 'version' entry"
+                )));
+            }
+        };
+        if entries
+            .iter()
+            .any(|entry| entry.0.eq_ignore_ascii_case(&name))
+        {
             return Err(Error::new(format!("{name} is listed twice")));
         }
-        entries.push((name.to_owned(), version.to_owned()));
+        entries.push((name, version));
     }
     if entries.is_empty() {
         return Err(Error::new("no module is listed"));

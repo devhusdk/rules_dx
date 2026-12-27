@@ -10,8 +10,6 @@ use std::process::ExitCode;
 use dx_module_bazel::{Call, ModuleFile, Value};
 use serde_json::{Map, json};
 
-type GoSdk = (String, BTreeMap<String, (String, String)>);
-
 struct Dep<'module> {
     dev: bool,
     version: Option<&'module str>,
@@ -317,7 +315,6 @@ fn quoted(content: &str) -> String {
 
 fn user_patches_rs(
     found: &serde_json::Value,
-    go_sdk: &GoSdk,
     texts: &BTreeMap<String, String>,
 ) -> Result<String, String> {
     let root = root_only_patches(found, texts)?;
@@ -358,24 +355,8 @@ fn user_patches_rs(
             quoted(string(entry, "version")),
         ));
     }
-    let (go_version, archives) = go_sdk;
-    let sdks: Vec<String> = archives
-        .iter()
-        .map(|(platform, (archive, sha))| {
-            format!(
-                "({}, {}, {})",
-                quoted(platform),
-                quoted(archive),
-                quoted(sha)
-            )
-        })
-        .collect();
     Ok(format!(
         "pub const MODULES: &[Module] = &[{}];
-
-pub const GO_SDK_VERSION: &str = {};
-
-pub const GO_SDKS: &[(&str, &str, &str)] = &[{}];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Patch {{
@@ -394,8 +375,6 @@ pub struct Module {{
 }}
 ",
         modules.join(", "),
-        quoted(go_version),
-        sdks.join(", "),
     ))
 }
 
@@ -427,19 +406,17 @@ fn read_patches(dir: &Path) -> Result<BTreeMap<String, String>, String> {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let [module_path, patches_build, sdk_path, json_out, rust_out] = args else {
+    let [module_path, patches_build, json_out, rust_out] = args else {
         return Err(
-            "usage: module_patches <MODULE.bazel> <patches/BUILD.bazel> <go_sdk.json> <out.json> <out.rs>"
+            "usage: module_patches <MODULE.bazel> <patches/BUILD.bazel> <out.json> <out.rs>"
                 .to_owned(),
         );
     };
     let source = read_file(Path::new(module_path))?;
     let module = ModuleFile::parse(&source).map_err(|error| format!("MODULE.bazel: {error}"))?;
-    let sdk = serde_json::from_str(&read_file(Path::new(sdk_path))?)
-        .map_err(|error| format!("{sdk_path}: {error}"))?;
     let texts = read_patches(&Path::new(patches_build).with_file_name(""))?;
     let found = module_patches(&module)?;
-    let rust = user_patches_rs(&found, &sdk, &texts)?;
+    let rust = user_patches_rs(&found, &texts)?;
     for (out, content) in [(json_out, format!("{found:#}\n")), (rust_out, rust)] {
         fs::write(out, content).map_err(|error| format!("{out}: {error}"))?;
     }
@@ -524,11 +501,6 @@ single_version_override(
     }
 
     fn rust(texts: &[(&str, &str)]) -> Result<String, String> {
-        let archives = [(
-            "linux_amd64".to_owned(),
-            ("go.tar.gz".to_owned(), "abc".to_owned()),
-        )];
-        let sdk = ("1.2".to_owned(), BTreeMap::from(archives));
         let mut patches = BTreeMap::from(
             ["foo/a.patch", "foo/b.patch", "bar/c.patch"]
                 .map(|patch| (patch.to_owned(), String::new())),
@@ -538,7 +510,7 @@ single_version_override(
                 .iter()
                 .map(|&(patch, content)| (patch.to_owned(), content.to_owned())),
         );
-        user_patches_rs(&good(MODULE), &sdk, &patches)
+        user_patches_rs(&good(MODULE), &patches)
     }
 
     #[test]
@@ -552,11 +524,7 @@ single_version_override(
         let (constants, _types) = source.split_once("\n\n#[derive").expect("types");
         assert_eq!(
             constants,
-            r#"pub const MODULES: &[Module] = &[Module { name: "foo", opt_in: true, patch_strip: 1, patches: &[Patch { file: "b.patch", runtimes: false, text: "Why: \"\u{e9}\"\n--- a/x\n+Scope: root\n" }], version: "2.0" }, Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[Patch { file: "c.patch", runtimes: false, text: "c\r\n" }], version: "3.0" }];
-
-pub const GO_SDK_VERSION: &str = "1.2";
-
-pub const GO_SDKS: &[(&str, &str, &str)] = &[("linux_amd64", "go.tar.gz", "abc")];"#
+            r#"pub const MODULES: &[Module] = &[Module { name: "foo", opt_in: true, patch_strip: 1, patches: &[Patch { file: "b.patch", runtimes: false, text: "Why: \"\u{e9}\"\n--- a/x\n+Scope: root\n" }], version: "2.0" }, Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[Patch { file: "c.patch", runtimes: false, text: "c\r\n" }], version: "3.0" }];"#
         );
     }
 
@@ -567,12 +535,7 @@ pub const GO_SDKS: &[(&str, &str, &str)] = &[("linux_amd64", "go.tar.gz", "abc")
         );
         let texts = ["foo/a.patch", "foo/b.patch", "bar/c.patch"]
             .map(|patch| (patch.to_owned(), String::new()));
-        let source = user_patches_rs(
-            &good(&tagged),
-            &("1.2".to_owned(), BTreeMap::new()),
-            &BTreeMap::from(texts),
-        )
-        .expect("source");
+        let source = user_patches_rs(&good(&tagged), &BTreeMap::from(texts)).expect("source");
         for (file, marked) in [("a.patch", true), ("b.patch", false), ("c.patch", false)] {
             let patch = format!("Patch {{ file: \"{file}\", runtimes: {marked}, text: \"\" }}");
             assert!(source.contains(&patch), "no {patch} in {source}");
@@ -642,9 +605,8 @@ pub const GO_SDKS: &[(&str, &str, &str)] = &[("linux_amd64", "go.tar.gz", "abc")
 
     #[test]
     fn a_patch_without_a_file_is_refused() {
-        let archives = ("1.2".to_owned(), BTreeMap::new());
         assert_eq!(
-            user_patches_rs(&good(MODULE), &archives, &BTreeMap::new()),
+            user_patches_rs(&good(MODULE), &BTreeMap::new()),
             Err("MODULE.bazel names patches/foo/a.patch, which does not exist".to_owned())
         );
     }

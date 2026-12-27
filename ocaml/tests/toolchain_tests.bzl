@@ -12,7 +12,7 @@ load("//ocaml/private/toolchain:repos.bzl", "dist_repository_name", "dune_packag
 visibility("private")
 
 def _annotation(package, library):
-    return struct(build_file = None, library = library, package = package, strip_prefix = "")
+    return struct(build_file = None, library = library, package = package)
 
 def _annotated_module(name, hubs, annotations, is_root = False):
     return struct(name = name, is_root = is_root, tags = struct(annotation = annotations, lock = [struct(name = hub) for hub in hubs]))
@@ -166,10 +166,10 @@ def _checks():
         ),
         expect_contains("dune package build passes hub deps", dune_package_build("a", "a", "//d", "//r:d.bzl", ["b"]), "deps = [\"//b\"]"),
         expect_contains("dune package build names the library", dune_package_build("a-b", "a_b", "//d", "//r:d.bzl"), "library = \"a_b\""),
-        expect_equal("afl-persistent default", [str(pick_annotation("afl-persistent", {}).build_file), pick_annotation("afl-persistent", {}).strip_prefix], [str(Label("//ocaml/private:afl-persistent.BUILD.bazel")), "ocaml-afl-persistent-1.4"]),
-        expect_equal("cmdliner default", [str(pick_annotation("cmdliner", {}).build_file), pick_annotation("cmdliner", {}).strip_prefix], [str(Label("//ocaml/private:cmdliner.BUILD.bazel")), ""]),
-        expect_equal("crowbar default", [str(pick_annotation("crowbar", {}).build_file), pick_annotation("crowbar", {}).strip_prefix], [str(Label("//ocaml/private:crowbar.BUILD.bazel")), ""]),
-        expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x", library = "", strip_prefix = "")}).build_file, "x"),
+        expect_equal("afl-persistent default", str(pick_annotation("afl-persistent", {}).build_file), str(Label("//ocaml/private:afl-persistent.BUILD.bazel"))),
+        expect_equal("cmdliner default", str(pick_annotation("cmdliner", {}).build_file), str(Label("//ocaml/private:cmdliner.BUILD.bazel"))),
+        expect_equal("crowbar default", str(pick_annotation("crowbar", {}).build_file), str(Label("//ocaml/private:crowbar.BUILD.bazel"))),
+        expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x", library = "")}).build_file, "x"),
         expect_equal("unknown package has no annotation", pick_annotation("astring", {}), None),
         expect_equal(
             "a dependency annotates only its own hubs and the root replaces it there",

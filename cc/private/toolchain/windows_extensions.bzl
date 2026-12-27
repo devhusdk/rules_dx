@@ -6,7 +6,7 @@ load("//cc/private/toolchain/msvc:repos.bzl", "ASAN_NAME", "RUNTIME_NAME", "SDK_
 load("//core:license.bzl", "ACCEPTED_LABEL")
 load("//core:module_tags.bzl", "merged_list", "only_tag", "root_tags")
 
-visibility(["//cc", "//cc/tests"])
+visibility(["//cc/tests"])
 
 _HOSTS = ["arm64", "x64"]
 

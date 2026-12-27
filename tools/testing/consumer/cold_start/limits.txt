@@ -11,6 +11,7 @@
 apple_support *  # every build fetches it
 aspect_rules_jest build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # the test rule of these languages runs Jest
 aspect_rules_js build:astro build:mdx build:svelte build:typescript build:vue check:astro check:mdx check:svelte check:typescript check:vue docs:astro docs:mdx docs:svelte docs:typescript docs:vue  # their targets are JavaScript libraries
+bazel_lib build:astro build:javascript build:mdx build:svelte build:typescript build:vue docs:astro docs:javascript docs:mdx docs:svelte docs:typescript docs:vue  # aspect_rules_js loads it itself
 bazel_skylib *  # every build fetches it
 bazel_tools *  # part of Bazel
 dx_apple_xcode build:flutter  # a Flutter app for iOS or macOS is an Apple bundle

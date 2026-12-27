@@ -398,16 +398,14 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(code) => code,
         Err(exit) => return exit,
     };
-    let mut generate = invocation.clone();
-    generate.command = Command::Generate;
-    generate.targets = Vec::new();
+    let generate = invocation.init_generate_request();
     let generated = dx_exec_check::relay_command(
         (init, Command::Generate.name()),
         output,
         out,
         err,
         &mut |phase_out, phase_err| {
-            dx_exec_generate::execute_generate(
+            dx_exec_generate::execute_generate_request(
                 &generate,
                 Env {
                     workspace: &root,
@@ -770,7 +768,7 @@ mod tests {
             let lock = Ecosystem::Maven.lockfiles()[0].as_str();
             harness.write_source(
                 "MODULE.bazel",
-                &format!("bazel_dep(name = \"rules_jvm_external\", version = \"7.1\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", lock_file = \"//third_party/jvm:{lock}\")\n"),
+                &format!("bazel_dep(name = \"rules_jvm_external\", version = \"7.1\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.from_toml(name = \"maven\", libs_versions_toml = \"//third_party/jvm:gradle/libs.versions.toml\")\nmaven.install(name = \"maven\", lock_file = \"//third_party/jvm:{lock}\")\n"),
             );
             harness.write_source(&format!("third_party/jvm/{lock}"), r#"{"artifacts": {}}"#);
             harness.query.outputs.borrow_mut().push(QueryResult {

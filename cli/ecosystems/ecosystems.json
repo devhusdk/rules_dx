@@ -3,7 +3,6 @@
 		{
 			"name": "uv",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "uv",
 			"check_backend": "uv",
 			"graph_only": false,
@@ -18,7 +17,6 @@
 		{
 			"name": "npm",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "npm",
 			"check_backend": "npm",
 			"graph_only": false,
@@ -34,7 +32,6 @@
 			"name": "bazel",
 			"manifest": "MODULE.bazel",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "bazel",
 			"check_backend": "bazel",
 			"graph_only": false,
@@ -49,7 +46,6 @@
 		{
 			"name": "ruby",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "ruby",
 			"check_backend": "ruby",
 			"graph_only": false,
@@ -64,7 +60,6 @@
 		{
 			"name": "powershell",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "resolver",
 			"check_backend": "resolver",
 			"graph_only": false,
@@ -79,7 +74,6 @@
 		{
 			"name": "cargo",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "cargo",
 			"check_backend": "cargo",
 			"graph_only": false,
@@ -93,8 +87,7 @@
 		},
 		{
 			"name": "maven",
-			"alt_manifests": ["MODULE.bazel"],
-			"shared_manifest": true,
+			"alt_manifests": [],
 			"plan_backend": "maven",
 			"check_backend": "maven",
 			"graph_only": true,
@@ -109,7 +102,6 @@
 		{
 			"name": "nuget",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "resolver",
 			"check_backend": "resolver",
 			"graph_only": true,
@@ -124,7 +116,6 @@
 		{
 			"name": "go",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "go",
 			"check_backend": "go",
 			"graph_only": false,
@@ -139,7 +130,6 @@
 		{
 			"name": "cpan",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "cpan",
 			"check_backend": "cpan",
 			"graph_only": false,
@@ -155,7 +145,6 @@
 		{
 			"name": "pub",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "resolver",
 			"check_backend": "resolver",
 			"graph_only": false,
@@ -170,9 +159,8 @@
 		{
 			"name": "julia",
 			"alt_manifests": [],
-			"shared_manifest": false,
-			"plan_backend": "julia",
-			"check_backend": "julia",
+			"plan_backend": "resolver",
+			"check_backend": "resolver",
 			"graph_only": false,
 			"check": true,
 			"update": true,
@@ -186,7 +174,6 @@
 		{
 			"name": "hex",
 			"alt_manifests": ["rebar.config"],
-			"shared_manifest": false,
 			"plan_backend": "hex",
 			"check_backend": "hex",
 			"graph_only": false,
@@ -201,7 +188,6 @@
 		{
 			"name": "composer",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "composer",
 			"check_backend": "composer",
 			"graph_only": false,
@@ -218,7 +204,6 @@
 			"name": "opam",
 			"manifest": "<name>.opam",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "opam",
 			"check_backend": "opam",
 			"graph_only": false,
@@ -233,7 +218,6 @@
 		{
 			"name": "swiftpm",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "swiftpm",
 			"check_backend": "swiftpm",
 			"graph_only": false,
@@ -249,7 +233,6 @@
 		{
 			"name": "cabal",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "cabal",
 			"check_backend": "cabal",
 			"graph_only": false,
@@ -265,7 +248,6 @@
 		{
 			"name": "dub",
 			"alt_manifests": ["dub.sdl"],
-			"shared_manifest": false,
 			"plan_backend": "resolver",
 			"check_backend": "resolver",
 			"graph_only": false,
@@ -280,7 +262,6 @@
 		{
 			"name": "fpm",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "resolver",
 			"check_backend": "resolver",
 			"graph_only": false,
@@ -295,7 +276,6 @@
 		{
 			"name": "zig",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "resolver",
 			"check_backend": "resolver",
 			"graph_only": false,
@@ -310,7 +290,6 @@
 		{
 			"name": "luarocks",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "resolver",
 			"check_backend": "resolver",
 			"graph_only": false,
@@ -325,7 +304,6 @@
 		{
 			"name": "ansible",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "resolver",
 			"check_backend": "resolver",
 			"graph_only": false,
@@ -340,7 +318,6 @@
 		{
 			"name": "bicep",
 			"alt_manifests": [],
-			"shared_manifest": false,
 			"plan_backend": "resolver",
 			"check_backend": "resolver",
 			"graph_only": false,

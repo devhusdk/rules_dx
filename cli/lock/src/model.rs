@@ -18,6 +18,8 @@ pub struct Archive {
     pub platform: String,
     #[serde(default)]
     pub sha256: String,
+    #[serde(skip)]
+    pub sha512: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub strip_prefix: String,
     pub urls: Vec<String>,

@@ -320,7 +320,7 @@ impl Questions<'_, '_> {
             String::new()
         } else {
             let mut rest = String::new();
-            for line in import::planned(root, prefix, dx_families::hubs())
+            for line in import::planned(root, prefix, &import::Adapters::shipped())
                 .map_err(|error| self.failed(chosen, &error))?
             {
                 rest.push('\n');

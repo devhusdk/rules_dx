@@ -1,13 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_macos_app")
-
-# gazelle:exclude format_dirty.m
-# gazelle:exclude greet.rs
-# gazelle:exclude lint_dirty.m
-# gazelle:exclude main.m
-# gazelle:exclude test_dirty.m
-# gazelle:exclude test_typecheck_dirty.m
-# gazelle:exclude typecheck_dirty.m
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
@@ -71,6 +63,7 @@ dx_conformance_suite(
         "compiles": ["ObjcCompile"],
         "given_toolchains": [
             "cc",
+            "launcher",
             "rust",
         ],
         "rule": apple_rebuilt_identical_test,

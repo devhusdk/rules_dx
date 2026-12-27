@@ -22,6 +22,7 @@ def _lock_repo_impl(rctx):
                 urls = archive["urls"],
                 sha256 = archive["sha256"],
                 output = files,
+                strip_components = rctx.attr.strip_components,
                 strip_prefix = archive.get("strip_prefix", ""),
                 type = archive.get("type", ""),
             )
@@ -37,5 +38,6 @@ lock_repo = repository_rule(
         "builds": attr.string_dict(mandatory = True, doc = "The BUILD file text of each package, by package name."),
         "files_root": attr.string(doc = "The folder of each package that its archives unpack into. A BUILD file at the top of an archive is removed there, because it would hide the files."),
         "lock": attr.string(mandatory = True, doc = "The decoded dx lock as JSON text."),
+        "strip_components": attr.int(doc = "How many leading directories to strip from each archive of a lock that names no strip_prefix."),
     },
 )

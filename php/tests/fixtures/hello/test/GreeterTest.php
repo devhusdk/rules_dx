@@ -12,16 +12,16 @@ final class GreeterTest extends TestCase
 {
     public function testGreetsInUpperCase(): void
     {
-        $this->assertSame('Hello, WORLD!', (new Greeter())->greet(" world\n"));
+        $this->assertSame("Hello, WORLD!", new Greeter()->greet(" world\n"));
     }
 
     public function testUpperTrims(): void
     {
-        $this->assertSame('PHP', (new Upper())->apply(' php '));
+        $this->assertSame("PHP", new Upper()->apply(" php "));
     }
 
     public function testIniReachesTheTest(): void
     {
-        $this->assertSame('7', ini_get('precision'));
+        $this->assertSame("7", ini_get("precision"));
     }
 }

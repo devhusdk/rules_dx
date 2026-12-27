@@ -85,11 +85,11 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - `go` sets compare a freshly generated `go.sum` with the committed one.
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
 - Checks that run Bazel restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
-- When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. When sets share `MODULE.bazel` and one of them was updated, dx keeps the edits of the updated sets and puts the `maven.install` calls of the failed set back: `MODULE.bazel (this set's edits undone)`. If dx cannot put a file back, the line names the file and what to do.
+- When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. If dx cannot put a file back, the line names the file and what to do.
 - When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune` or `--add-missing` fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
 - When the updated sets are fine but `MODULE.bazel.lock` cannot be refreshed, the run fails, restores that file and prints the `bazel mod deps` command to run after you fix the error.
 - If you stop dx during an update, it restores nothing. Review the changes with `git diff`.
-- A check with `--offline` runs without downloads for `cargo`, `npm` and `uv` sets, for `maven` sets that use `maven.install`, and for Flutter `pub` sets. A `composer` check ignores the flag. The other sets fail with `offline_required`.
+- A check with `--offline` runs without downloads for `cargo`, `npm` and `uv` sets, for `maven` sets whose lock rules_jvm_external wrote, and for Flutter `pub` sets. A `composer` check ignores the flag. The other sets fail with `offline_required`.
 - For every set, `--apply --offline` fails with `offline_required`, unless [Dependency Sets](dependency-sets.md) says otherwise.
 
 ### Prune and add missing
@@ -179,7 +179,7 @@ This table says what dx reads and skips where that is not obvious:
 | `hex` | `packages` of `hex.lock.json` against hex.pm. |
 | `julia` | `[deps]` of `Project.toml`, as locked in `Manifest.toml`, against the General registry (`Versions.toml`). Skips standard libraries without a locked version. |
 | `luarocks` | Packages of `luarocks.lock.json` against luarocks.org. Prints no apply command. |
-| `maven` | Literal `maven.install` coordinates, and version catalogs, at their locked version, against Maven Central. Ignores snapshot, alpha, beta, rc and milestone versions. |
+| `maven` | Entries of `gradle/libs.versions.toml`, at their locked version, against Maven Central. Ignores snapshot, alpha, beta, rc and milestone versions. |
 | `npm` | `dependencies`, `devDependencies` and `optionalDependencies` against the npm registry. |
 | `nuget` | `PackageVersion` entries of `Directory.Packages.props` against nuget.org. Lists the newest stable version also when in range. |
 | `opam` | Packages of the set's locks against the opam package list. |
@@ -395,7 +395,7 @@ Before the sets, dx closes open `dx-update/<set>` pull requests on the base bran
 
 ### Generated files
 
-In a rules_dx checkout, each pull request that bumps a Bazel module runs `//core/modules:update_all` before `dx check`. That target runs every `write_source_files` target of the checkout, such as the one for the digests of the Python bytecode. It leaves out the Erlang module list on a platform without Erlang. To add a target, list it in `additional_update_targets`. When its output depends on modules or pins, list the output in `tools/ci/maintenance/update_paths.sh` too. A `pins` update runs it too. After a pin you change by hand, such as `release` in `python/pins.json`, run `dx generate --apply`. It runs the `generate_targets` of `MODULE.bazel`: first `//core/modules:update_lang_projections` and `//core/quality:tools_registry`, because the other targets load the `.bzl` files these two write, then `//core/modules:update_all`.
+In a rules_dx checkout, each pull request that bumps a Bazel module runs `//core/modules:update_all` before `dx check`. That target runs every `write_source_files` target of the checkout, such as the ones for the digests of the Python bytecode and for the Python download index in `patches/rules_py/pinned_pbs_index.patch`, which dx copies from `MODULE.bazel.lock`. It leaves out the Erlang module list on a platform without Erlang. To add a target, list it in `additional_update_targets`. When its output depends on modules or pins, list the output in `tools/ci/maintenance/update_paths.sh` too. A `pins` update runs it too. After a pin you change by hand, such as `release` in `python/pins.json`, run `dx generate --apply`. It runs the `generate_targets` of `MODULE.bazel`: first `//core/modules:update_lang_projections` and `//core/quality:tools_registry`, because the other targets load the `.bzl` files these two write, then `//core/modules:update_all`.
 
 ### Patches
 
@@ -433,7 +433,7 @@ One `set:package` and one version move that requirement to the new version, whic
 | `go` | `require` line of `go.mod`, then regenerates `go.sum`. If go fails or would change `go.mod`, the widen stays, `go.sum` is untouched, and the report names `dx update --apply <set>`, and `go mod tidy` for a `go.mod` that is out of date. |
 | `hex` | Requirement of the `{:name, "<op> x.y.z"}` tuple in `mix.exs`, keeping the operator, then `mix deps.update <package>` with the pinned mix. |
 | `julia` | `[compat]` entry in `Project.toml`. See [julia](dependency-sets.md#julia). |
-| `maven` | Literal coordinate in the set's `maven.install`, then `@<set>//:pin`. Use `<set>:<group>:<artifact> <version>`. |
+| `maven` | Version of the entry in `gradle/libs.versions.toml`, then the maven lock step. Use `<set>:<group>:<artifact> <version>`. |
 | `npm`, `uv` | `package.json` or `pyproject.toml`, then refreshes the lock. |
 | `nuget` | `Version` of the `PackageVersion` entry in `Directory.Packages.props`, keeping the brackets of an exact version such as `[1.2.3]`, then the nuget lock step. |
 | `opam` | Constraint in `depends:` of the `.opam` file. See [opam](dependency-sets.md#opam). |

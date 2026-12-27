@@ -1,5 +1,6 @@
 pub mod check;
 mod http;
+mod marked;
 mod model;
 mod scratch;
 
@@ -48,6 +49,12 @@ mod tests {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .peak
+        }
+    }
+
+    impl Download for Counting {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            Ok(url.as_bytes().to_vec())
         }
     }
 
@@ -246,18 +253,30 @@ mod tests {
 
     #[test]
     fn every_pattern_adds_its_files() {
-        let dir = dir_with(&["a.cabal", "b.cabal", "stack.yaml.lock", "README.md"]);
+        let dir = dir_with(&["a.cabal", "b.cabal", "mix.lock", "README.md"]);
         assert_eq!(
             all_matches(
                 &file_names(dir.path()).expect("list"),
-                &patterns(&["*.cabal", "stack.yaml.lock"])
+                &patterns(&["*.cabal", "mix.lock"])
             ),
             Ok(vec![
                 "a.cabal".to_owned(),
                 "b.cabal".to_owned(),
-                "stack.yaml.lock".to_owned()
+                "mix.lock".to_owned()
             ])
         );
+    }
+
+    #[test]
+    fn a_pattern_with_a_folder_finds_the_file_inside_it() {
+        let dir = dir_with(&["libs.versions.toml", "other.toml"]);
+        let wanted = patterns(&["gradle/libs.versions.toml"]);
+        let found = || first_matches(&set_files(dir.path(), &wanted)?, &wanted);
+        assert_eq!(found(), Ok(Vec::new()));
+        let inner = dir.path().join("gradle");
+        fs::create_dir_all(&inner).expect("folder");
+        fs::write(inner.join("libs.versions.toml"), "").expect("file");
+        assert_eq!(found(), Ok(wanted.clone()));
     }
 
     #[test]
@@ -327,6 +346,38 @@ mod tests {
     }
 
     #[test]
+    fn a_download_counts_only_with_the_sha512_of_its_package() {
+        let mirror = "https://example.com/mirror";
+        let filled = |urls: &[&str]| {
+            let mut wanted = package("a", mirror);
+            wanted.archives = vec![Archive {
+                sha512: dx_digest::sha512_hex(mirror.as_bytes()),
+                urls: strings(urls),
+                ..Archive::default()
+            }];
+            let mut lock = lock_of(vec![wanted]);
+            fill_all_digests(&mut lock, None, &Counting::default())
+                .map(|()| lock.packages.swap_remove(0).archives.swap_remove(0))
+        };
+        let urls = ["https://example.com/busy", mirror];
+        assert_eq!(
+            filled(&urls),
+            Ok(Archive {
+                sha256: dx_digest::sha256_hex(mirror.as_bytes()),
+                urls: strings(&urls),
+                ..Archive::default()
+            })
+        );
+        assert_eq!(
+            filled(&urls[..1]).map_err(|error| error.to_string()),
+            Err(
+                "package a 1.0.0 has no archive to read:\nhttps://example.com/busy: the download does not have the sha512 that the package names"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
     fn the_same_urls_in_two_packages_are_fetched_once() {
         let shared = "https://example.com/shared";
         let mut lock = lock_of(vec![package("a", shared), package("b", shared)]);
@@ -387,6 +438,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::error;
 use core::fmt;
 use core::iter::repeat_n;
+use core::mem;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::path::{Path, PathBuf};
 
@@ -397,6 +449,7 @@ pub use dx_conflict::is_conflict_marker;
 use dx_error::stdio;
 use dx_families::Hub;
 pub use http::HttpFetch;
+pub use marked::{INPUTS_MARKER, MarkedSet, recorded, run_marked};
 pub use model::{Archive, Lock, Package, Resolution, SCHEMA};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
 use std::fs;
@@ -509,7 +562,7 @@ pub trait Download {
     fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
-pub trait Fetch: Sync {
+pub trait Fetch: Download + Sync {
     fn sha256(&self, url: &str) -> Result<String, Error>;
 }
 
@@ -594,7 +647,7 @@ impl Inputs {
         check::digests(&paths)
     }
     fn of(spec: &Spec, sources: &[String], dir: &Path) -> Result<Self, Error> {
-        let names = file_names(dir)?;
+        let names = set_files(dir, &spec.manifest)?;
         let manifest = first_matches(&names, &spec.manifest)?;
         if manifest.is_empty() {
             return Err(Error::new(format!(
@@ -618,6 +671,7 @@ impl Inputs {
 
 struct Job {
     name: String,
+    sha512: String,
     urls: Vec<String>,
     version: String,
 }
@@ -637,6 +691,25 @@ fn file_names(dir: &Path) -> Result<Vec<String>, Error> {
         }
     }
     names.sort();
+    Ok(names)
+}
+
+fn set_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
+    let mut names = file_names(dir)?;
+    let folders: BTreeSet<&str> = patterns
+        .iter()
+        .filter_map(|pattern| Some(pattern.rsplit_once('/')?.0))
+        .collect();
+    for folder in folders {
+        let inner = dir.join(folder);
+        if inner.is_dir() {
+            names.extend(
+                file_names(&inner)?
+                    .into_iter()
+                    .map(|name| format!("{folder}/{name}")),
+            );
+        }
+    }
     Ok(names)
 }
 
@@ -708,6 +781,7 @@ fn queue_missing(
             .copied()
             .unwrap_or_default();
         for wanted in archives {
+            let sha512 = mem::take(&mut wanted.sha512);
             if !wanted.sha256.is_empty() {
                 continue;
             }
@@ -715,6 +789,7 @@ fn queue_missing(
                 Some(archive) => archive.sha256.clone_into(&mut wanted.sha256),
                 None if queued.insert(wanted.urls.clone()) => jobs.push(Job {
                     name: name.clone(),
+                    sha512,
                     urls: wanted.urls.clone(),
                     version: version.clone(),
                 }),
@@ -797,10 +872,24 @@ fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, 
     }
 }
 
+fn digest(fetch: &dyn Fetch, url: &str, sha512: &str) -> Result<String, Error> {
+    if sha512.is_empty() {
+        return fetch.sha256(url);
+    }
+    let body = fetch.bytes(url)?;
+    if dx_digest::sha512_hex(&body) == sha512 {
+        Ok(dx_digest::sha256_hex(&body))
+    } else {
+        Err(Error::new(
+            "the download does not have the sha512 that the package names",
+        ))
+    }
+}
+
 fn fetched(fetch: &dyn Fetch, job: &Job) -> Result<String, Error> {
     let mut failures = Vec::new();
     for url in &job.urls {
-        match fetch.sha256(url) {
+        match digest(fetch, url, &job.sha512) {
             Ok(digest) if dx_digest::is_sha256_hex(&digest) => return Ok(digest),
             Ok(digest) => failures.push(format!("{url}: got the digest {digest:?}")),
             Err(error) => failures.push(format!("{url}: {error}")),

@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "rbconfig"
 
 HELLO_SF = "ruby/tests/fixtures/hello/hello.rb".freeze

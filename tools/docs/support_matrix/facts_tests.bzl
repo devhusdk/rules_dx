@@ -5,91 +5,16 @@ load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MS
 load("//core/pins:dx_doxygen.bzl", DOXYGEN = "DATA")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load("//tools/docs/avro:defs.bzl", "avro_docs")
-load("//tools/docs/cc:defs.bzl", "cc_docs", "cuda_docs")
-load("//tools/docs/components:defs.bzl", "astro_docs", "mdx_docs", "svelte_docs", "vue_docs")
-load("//tools/docs/d:defs.bzl", "d_docs")
-load("//tools/docs/dart:defs.bzl", "dart_docs")
-load("//tools/docs/dotnet:defs.bzl", "csharp_docs", "fsharp_docs")
-load("//tools/docs/elixir:defs.bzl", "elixir_docs")
-load("//tools/docs/erlang:defs.bzl", "erlang_docs")
-load("//tools/docs/fortran:defs.bzl", "fortran_docs")
-load("//tools/docs/go:defs.bzl", "go_docs")
-load("//tools/docs/haskell:defs.bzl", "haskell_docs")
-load("//tools/docs/javascript:defs.bzl", "javascript_docs")
-load("//tools/docs/julia:defs.bzl", "julia_docs")
-load("//tools/docs/jvm:defs.bzl", "java_docs", "kotlin_docs", "scala_docs")
-load("//tools/docs/lua:defs.bzl", "lua_docs")
-load("//tools/docs/ocaml:defs.bzl", "ocaml_docs")
-load("//tools/docs/perl:defs.bzl", "perl_docs")
-load("//tools/docs/php:defs.bzl", "php_docs")
-load("//tools/docs/powershell:defs.bzl", "powershell_docs")
-load("//tools/docs/protobuf:defs.bzl", "protobuf_docs")
-load("//tools/docs/python:defs.bzl", "python_docs")
-load("//tools/docs/ruby:defs.bzl", "ruby_docs")
-load("//tools/docs/rust:library.bzl", "rust_docs")
-load("//tools/docs/swift:defs.bzl", "swift_docs")
-load("//tools/docs/typescript:defs.bzl", "typescript_docs")
-load("//tools/docs/zig:defs.bzl", "zig_docs")
 load(":facts.bzl", "column_problems", "support_matrix_facts_dict", "tool_not_applicable")
 load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS", "unmanaged_deps")
 
 visibility("private")
 
-_SHARD_RULES = {
-    "avro_docs": avro_docs,
-    "astro_docs": astro_docs,
-    "cc_docs": cc_docs,
-    "csharp_docs": csharp_docs,
-    "dart_docs": dart_docs,
-    "d_docs": d_docs,
-    "cuda_docs": cuda_docs,
-    "fortran_docs": fortran_docs,
-    "elixir_docs": elixir_docs,
-    "erlang_docs": erlang_docs,
-    "fsharp_docs": fsharp_docs,
-    "go_docs": go_docs,
-    "haskell_docs": haskell_docs,
-    "java_docs": java_docs,
-    "julia_docs": julia_docs,
-    "javascript_docs": javascript_docs,
-    "kotlin_docs": kotlin_docs,
-    "lua_docs": lua_docs,
-    "mdx_docs": mdx_docs,
-    "ocaml_docs": ocaml_docs,
-    "perl_docs": perl_docs,
-    "php_docs": php_docs,
-    "powershell_docs": powershell_docs,
-    "protobuf_docs": protobuf_docs,
-    "python_docs": python_docs,
-    "ruby_docs": ruby_docs,
-    "rust_docs": rust_docs,
-    "scala_docs": scala_docs,
-    "svelte_docs": svelte_docs,
-    "swift_docs": swift_docs,
-    "typescript_docs": typescript_docs,
-    "vue_docs": vue_docs,
-    "zig_docs": zig_docs,
-}
-
 def _doc_problems(facts):
-    problems = []
-    for row in facts["rows"]:
-        if row["section"] == "languages" and row["name"] not in DOC_TOOLS:
-            problems.append("missing " + row["name"])
+    languages = [row["name"] for row in facts["rows"] if row["section"] == "languages"]
     row_names = [row["name"] for row in facts["rows"]]
-    for name, entry in DOC_TOOLS.items():
-        if name not in row_names:
-            problems.append("unknown row " + name)
-        elif entry and entry["shard"] not in _SHARD_RULES:
-            problems.append(name + " names missing shard " + entry["shard"])
-    for row in facts["rows"]:
-        if row["name"] in DOC_TOOLS:
-            entry = DOC_TOOLS[row["name"]]
-            want = entry["shard"] if entry else ""
-            if row.get("docs_rule") != want:
-                problems.append(row["name"] + " docs_rule " + repr(row.get("docs_rule")) + " is not " + repr(want))
-    return problems
+    problems = ["missing " + name for name in languages if name not in DOC_TOOLS]
+    return problems + ["unknown row " + name for name in DOC_TOOLS if name not in row_names]
 
 def _dependency_problems(facts):
     languages = [row["name"] for row in facts["rows"] if row["section"] == "languages"]

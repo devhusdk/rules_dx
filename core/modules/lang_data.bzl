@@ -30,6 +30,7 @@ _LANGS_VISIBILITY = [
     "@rules_dx//ocaml/...",
     "@rules_dx//perl/...",
     "@rules_dx//ruby/...",
+    "@rules_dx//rust/tests",
     "@rules_dx//tools/...",
 ]
 

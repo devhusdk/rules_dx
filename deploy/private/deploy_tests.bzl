@@ -7,19 +7,19 @@ load("//core/testing:defs.bzl", "starlark_test", "target_test")
 
 visibility(["//deploy/tests/fixtures/pub_package"])
 
-def deploy_observations(label, app = "", artifacts = [], build_mode = "release", file = "deploy_tool"):
+def deploy_observations(label, app = "", artifacts = [], build_mode = "release", files = ["deploy_tool"]):
     """Renders the expected analysis observations for one deployment subject."""
     fields = {
         "app": app,
         "artifacts": ",".join(artifacts),
         "build_mode": build_mode,
     }
-    lines = ["subject " + label, "file " + file]
+    lines = ["subject " + label] + ["file " + file for file in sorted(files)]
     for key in sorted(fields.keys()):
         lines.append("field " + key + "=" + fields[key])
     return "\n".join(lines)
 
-def deploy_analysis_test(name, subject, app = "", artifacts = [], build_mode = "release", file = "deploy_tool"):
+def deploy_analysis_test(name, subject, app = "", artifacts = [], build_mode = "release", file = None):
     """Checks the DeployInfo one deployment subject in this package exposes."""
     starlark_test(
         name = name,
@@ -30,18 +30,22 @@ def deploy_analysis_test(name, subject, app = "", artifacts = [], build_mode = "
             app = app,
             artifacts = artifacts,
             build_mode = build_mode,
-            file = file,
+            files = [file or "deploy_tool"] + ([subject + ".spdx.json"] if artifacts and not file else []),
         ),
     )
 
-_RELEASE_DEMO_CONFIG = "_main/deploy/private/release_demo_config.deploy.json"
+def _deploy_environment(name):
+    return {
+        "DX_DEPLOY_CONFIG": "_main/deploy/private/%s_config.deploy.json" % name,
+        "DX_DEPLOY_SBOM": "_main/deploy/private/%s.sbom/%s.spdx.json" % (name, name),
+    }
 
 def _config_env_test_impl(env, target):
     asserts.true(env, RunEnvironmentInfo in target, "a configured deployment must set its run environment")
     if RunEnvironmentInfo in target:
         asserts.equals(
             env,
-            {"DX_DEPLOY_CONFIG": _RELEASE_DEMO_CONFIG},
+            _deploy_environment("release_demo"),
             target[RunEnvironmentInfo].environment,
         )
     exe = target[DefaultInfo].files_to_run.executable
@@ -85,12 +89,11 @@ def deploy_config_tests(name):
 def _config_runfiles_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    want = "_main/deploy/private/" + ctx.attr.config_name + ".deploy.json"
     asserts.true(env, RunEnvironmentInfo in target, "a configured deployment must set its run environment")
     if RunEnvironmentInfo in target:
         asserts.equals(
             env,
-            {"DX_DEPLOY_CONFIG": want},
+            _deploy_environment(ctx.attr.demo),
             target[RunEnvironmentInfo].environment,
         )
     runfiles = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()]
@@ -105,7 +108,7 @@ def _config_runfiles_test_impl(ctx):
 _config_runfiles_test = analysistest.make(
     _config_runfiles_test_impl,
     attrs = {
-        "config_name": attr.string(mandatory = True),
+        "demo": attr.string(mandatory = True),
         "pins": attr.string_list(mandatory = True),
     },
 )
@@ -119,7 +122,7 @@ def config_runfiles_tests(name, demos):
             name = test,
             size = "small",
             target_under_test = ":" + demo,
-            config_name = demo + "_config",
+            demo = demo,
             pins = pins,
         )
         tests.append(test)

@@ -2,12 +2,12 @@
 
 load("@rules_haskell//haskell:providers.bzl", _HaskellInfo = "HaskellInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/haskell:defs.bzl", "HASKELL_TOOLCHAIN", "haskell_shard_action")
-load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_package", "docs_rule", "docs_shard_groups")
+load("//tools/docs/haskell:shard.bzl", "HASKELL_TOOLCHAIN", "haskell_shard_action")
+load("//tools/docs/ir:shard.bzl", "DOCS_ATTRS", "DocsShardInfo", "docs_option", "docs_package", "docs_rule", "docs_shard_groups")
 
 visibility(["//core/quality/testdata", "//haskell/private"])
 
-HASKELL_DOCS_ATTRS = DOCS_ATTRS
+HASKELL_DOCS_ATTRS = DOCS_ATTRS | {"docs_config": attr.string(doc = "Extra configuration identity recorded on every symbol of the API reference.")}
 
 def _haskell_docs_shard(target, ctx):
     if _HaskellInfo not in target or DocsShardInfo in target:
@@ -16,10 +16,11 @@ def _haskell_docs_shard(target, ctx):
         return None
     if ctx.toolchains[HASKELL_TOOLCHAIN] == None or not target[_HaskellInfo].source_files:
         return None
-    return haskell_shard_action(ctx, target[_HaskellInfo], docs_package(ctx), "", "_dx_docs/" + ctx.label.name, ctx.executable._haskell_extract).shard
+    return haskell_shard_action(ctx, target[_HaskellInfo], docs_package(ctx), docs_option(ctx, "config", ""), "_dx_docs/" + ctx.label.name, ctx.executable._haskell_extract)
 
 def _real_haskell_docs_aspect_impl(target, ctx):
-    return docs_shard_groups(ctx, _haskell_docs_shard(target, ctx))
+    action = _haskell_docs_shard(target, ctx)
+    return docs_shard_groups(ctx, action.shard, groups = action.groups) if action else []
 
 real_haskell_docs_aspect = aspect(
     implementation = _real_haskell_docs_aspect_impl,

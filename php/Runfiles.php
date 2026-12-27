@@ -6,10 +6,13 @@ namespace Bazel\Runfiles;
 
 final class Runfiles
 {
+    /** @var array<string, string> */
     private array $repoMapping = [];
 
+    /** @var list<array{string, string, string}> */
     private array $prefixMapping = [];
 
+    /** @param array<string, string>|null $manifest */
     private function __construct(
         private readonly ?string $directory,
         private readonly ?array $manifest,
@@ -20,100 +23,114 @@ final class Runfiles
 
     public static function create(): self
     {
-        $manifest = self::env('RUNFILES_MANIFEST_FILE');
-        if ($manifest !== null && getenv('RUNFILES_MANIFEST_ONLY') === '1') {
+        $manifest = self::env("RUNFILES_MANIFEST_FILE");
+        if ($manifest !== null && getenv("RUNFILES_MANIFEST_ONLY") === "1") {
             return self::fromManifest($manifest);
         }
-        $directory = self::env('RUNFILES_DIR') ?? self::env('TEST_SRCDIR');
+        $directory = self::env("RUNFILES_DIR") ?? self::env("TEST_SRCDIR");
         if ($directory !== null && is_dir($directory)) {
             return self::fromDirectory($directory);
         }
         if ($manifest !== null) {
             return self::fromManifest($manifest);
         }
-        $script = $_SERVER['SCRIPT_FILENAME'] ?? '';
-        if (is_string($script) && $script !== '') {
-            if (is_dir($script . '.runfiles')) {
-                return self::fromDirectory($script . '.runfiles');
+        $script = $_SERVER["SCRIPT_FILENAME"] ?? "";
+        if (is_string($script) && $script !== "") {
+            if (is_dir($script . ".runfiles")) {
+                return self::fromDirectory($script . ".runfiles");
             }
-            if (is_file($script . '.runfiles_manifest')) {
-                return self::fromManifest($script . '.runfiles_manifest');
+            if (is_file($script . ".runfiles_manifest")) {
+                return self::fromManifest($script . ".runfiles_manifest");
             }
         }
-        throw new \RuntimeException('cannot find runfiles: set RUNFILES_DIR or RUNFILES_MANIFEST_FILE');
+        throw new \RuntimeException(
+            "cannot find runfiles: set RUNFILES_DIR or RUNFILES_MANIFEST_FILE",
+        );
     }
 
     public static function fromDirectory(string $directory): self
     {
-        return new self(rtrim($directory, '/\\'), null, null);
+        return new self(rtrim($directory, "/\\"), null, null);
     }
 
     public static function fromManifest(string $path): self
     {
-        $lines = @file($path, FILE_IGNORE_NEW_LINES);
+        $lines =
+            is_file($path) && is_readable($path)
+                ? file($path, FILE_IGNORE_NEW_LINES)
+                : false;
         if ($lines === false) {
-            throw new \RuntimeException("cannot read runfiles manifest {$path}");
+            throw new \RuntimeException(
+                "cannot read runfiles manifest {$path}",
+            );
         }
         $entries = [];
         foreach ($lines as $line) {
             $line = rtrim($line, "\r");
-            if ($line === '') {
+            if ($line === "") {
                 continue;
             }
-            if ($line[0] === ' ') {
-                [$key, $target] = array_pad(explode(' ', substr($line, 1), 2), 2, '');
+            if ($line[0] === " ") {
+                [$key, $target] = array_pad(
+                    explode(" ", substr($line, 1), 2),
+                    2,
+                    "",
+                );
                 $key = self::unescape($key, true);
                 $target = self::unescape($target, false);
             } else {
-                [$key, $target] = array_pad(explode(' ', $line, 2), 2, '');
+                [$key, $target] = array_pad(explode(" ", $line, 2), 2, "");
             }
             $entries[$key] = $target;
         }
         return new self(null, $entries, $path);
     }
 
-    public function rlocation(string $path, string $sourceRepo = ''): ?string
+    public function rlocation(string $path, string $sourceRepo = ""): ?string
     {
-        if ($path === '') {
-            throw new \InvalidArgumentException('runfiles path is empty');
+        if ($path === "") {
+            throw new \InvalidArgumentException("runfiles path is empty");
         }
         if (self::isAbsolute($path)) {
             return $path;
         }
-        foreach (explode('/', $path) as $segment) {
-            if ($segment === '..' || $segment === '.') {
-                throw new \InvalidArgumentException("runfiles path {$path} is not normalized");
+        foreach (explode("/", $path) as $segment) {
+            if ($segment === ".." || $segment === ".") {
+                throw new \InvalidArgumentException(
+                    "runfiles path {$path} is not normalized",
+                );
             }
         }
-        $parts = explode('/', $path, 2);
+        $parts = explode("/", $path, 2);
         $mapped = $this->mappedRepo($sourceRepo, $parts[0]);
         if ($mapped !== null) {
-            $path = count($parts) === 2 ? $mapped . '/' . $parts[1] : $mapped;
+            $path = count($parts) === 2 ? $mapped . "/" . $parts[1] : $mapped;
         }
         return $this->lookup($path);
     }
 
+    /** @return array<string, string> */
     public function envVars(): array
     {
         if ($this->manifestFile !== null) {
-            return ['RUNFILES_MANIFEST_FILE' => $this->manifestFile];
+            return ["RUNFILES_MANIFEST_FILE" => $this->manifestFile];
         }
-        return ['RUNFILES_DIR' => (string) $this->directory];
+        return ["RUNFILES_DIR" => (string) $this->directory];
     }
 
     private function lookup(string $key): ?string
     {
         if ($this->manifest === null) {
-            return $this->directory . '/' . $key;
+            return $this->directory . "/" . $key;
         }
         if (array_key_exists($key, $this->manifest)) {
-            return $this->manifest[$key] === '' ? null : $this->manifest[$key];
+            return $this->manifest[$key] === "" ? null : $this->manifest[$key];
         }
         $prefix = $key;
-        while (($cut = strrpos($prefix, '/')) !== false) {
+        while (($cut = strrpos($prefix, "/")) !== false) {
             $prefix = substr($prefix, 0, $cut);
-            $target = $this->manifest[$prefix] ?? '';
-            if ($target !== '') {
+            $target = $this->manifest[$prefix] ?? "";
+            if ($target !== "") {
                 return $target . substr($key, $cut);
             }
         }
@@ -122,7 +139,7 @@ final class Runfiles
 
     private function mappedRepo(string $sourceRepo, string $apparent): ?string
     {
-        $mapped = $this->repoMapping[$sourceRepo . ',' . $apparent] ?? null;
+        $mapped = $this->repoMapping[$sourceRepo . "," . $apparent] ?? null;
         if ($mapped !== null) {
             return $mapped;
         }
@@ -136,44 +153,52 @@ final class Runfiles
 
     private function readRepoMapping(): void
     {
-        $file = $this->lookup('_repo_mapping');
+        $file = $this->lookup("_repo_mapping");
         if ($file === null || !is_file($file)) {
             return;
         }
-        $lines = @file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        $lines = is_readable($file)
+            ? file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES)
+            : false;
         if ($lines === false) {
             throw new \RuntimeException("cannot read repo mapping {$file}");
         }
         foreach ($lines as $line) {
-            $fields = explode(',', rtrim($line, "\r"));
+            $fields = explode(",", rtrim($line, "\r"));
             if (count($fields) !== 3) {
                 continue;
             }
-            if (str_ends_with($fields[0], '*')) {
-                $this->prefixMapping[] = [substr($fields[0], 0, -1), $fields[1], $fields[2]];
+            if (str_ends_with($fields[0], "*")) {
+                $this->prefixMapping[] = [
+                    substr($fields[0], 0, -1),
+                    $fields[1],
+                    $fields[2],
+                ];
             } else {
-                $this->repoMapping[$fields[0] . ',' . $fields[1]] = $fields[2];
+                $this->repoMapping[$fields[0] . "," . $fields[1]] = $fields[2];
             }
         }
     }
 
     private static function unescape(string $field, bool $key): string
     {
-        $pairs = ['\\n' => "\n", '\\b' => '\\'];
+        $pairs = ['\\n' => "\n", "\\b" => "\\"];
         if ($key) {
-            $pairs['\\s'] = ' ';
+            $pairs["\\s"] = " ";
         }
         return strtr($field, $pairs);
     }
 
     private static function isAbsolute(string $path): bool
     {
-        return $path[0] === '/' || $path[0] === '\\' || preg_match('/^[A-Za-z]:[\\\\\/]/', $path) === 1;
+        return $path[0] === "/" ||
+            $path[0] === "\\" ||
+            preg_match("/^[A-Za-z]:[\\\\\/]/", $path) === 1;
     }
 
     private static function env(string $name): ?string
     {
         $value = getenv($name);
-        return $value === false || $value === '' ? null : $value;
+        return $value === false || $value === "" ? null : $value;
     }
 }

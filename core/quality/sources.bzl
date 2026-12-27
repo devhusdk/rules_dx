@@ -381,15 +381,6 @@ def language_helper_admits(language):
 
     return admits
 
-def quality_helper_admits(language):
-    """Returns the propagation predicate of a helper aspect of the bundles: it also skips unregistered rule kinds, except the upstream targets that a registered forwarder reads the helper's result from."""
-    language_admits = language_helper_admits(language)
-
-    def admits(ctx):
-        return language_admits(ctx) and (ctx.rule.label.name.endswith("_upstream") or not unregistered_kind(ctx))
-
-    return admits
-
 def forwarded_upstream(attrs, provider):
     """Returns the upstream target when it carries the provider."""
     if not hasattr(attrs, "upstream"):

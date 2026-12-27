@@ -4,12 +4,6 @@ import ast
 import os
 from pathlib import Path
 
-
-def read(var: str) -> str:
-    """Return the text of the file named by the environment variable."""
-    return Path(os.environ[var]).read_text(encoding="utf-8")
-
-
 EXTENSION = "py/private/interpreter/extension.bzl"
 
 
@@ -24,12 +18,6 @@ def extension_path() -> str:
     return paths[0]
 
 
-def added_lines(patch: str, path: str) -> list[str]:
-    """Return the lines the patch adds to `path`."""
-    section = patch.split("+++ b/" + path + "\n", 1)[1].split("\ndiff --git ", 1)[0]
-    return [line[1:] for line in section.splitlines() if line.startswith("+")]
-
-
 def load_labels(source: str) -> list[str]:
     """Return the label of each load() statement in the Starlark source."""
     return [
@@ -42,17 +30,6 @@ def load_labels(source: str) -> list[str]:
         and isinstance(node.value.args[0], ast.Constant)
         and isinstance(node.value.args[0].value, str)
     ]
-
-
-def index(source: str, name: str) -> object:
-    """Return the literal assigned to `name` in the Starlark source."""
-    for node in ast.parse(source).body:
-        if isinstance(node, ast.Assign) and [
-            target.id for target in node.targets if isinstance(target, ast.Name)
-        ] == [name]:
-            return ast.literal_eval(node.value)
-    msg = name + " is not assigned"
-    raise AssertionError(msg)
 
 
 def extension_loads() -> list[str]:
@@ -98,12 +75,3 @@ class TestShippedIndex:
         assert loaded - carried == set(), (
             "add the files to the bzl_library deps of @rules_py//py/private/interpreter:extension"
         )
-
-    def test_pbs_index_matches_source(self) -> None:
-        """Check the shipped PBS_INDEX equals the one in toolchain_indexes.bzl."""
-        shipped = "\n".join(
-            added_lines(read("PY_PATCH"), "py/private/interpreter/pinned_pbs_index.bzl")
-        )
-        assert index(shipped, "PBS_INDEX") == index(
-            read("TOOLCHAIN_INDEXES"), "PBS_INDEX"
-        ), "regenerate the patch's new file from core/modules/toolchain_indexes.bzl"

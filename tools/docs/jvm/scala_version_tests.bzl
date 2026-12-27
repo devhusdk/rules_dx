@@ -1,7 +1,6 @@
-"""Analysis tests for the Scala docs shards on a Scala toolchain other than 2.13."""
+"""Analysis tests for the Scala docs aspect on a Scala toolchain other than 2.13."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:failure_test.bzl", "failure_test_rule")
 load("//tools/docs/scala:aspect.bzl", "real_scala_docs_aspect")
 
 visibility("private")
@@ -31,10 +30,8 @@ _scala3_aspect_test = analysistest.make(
     extra_target_under_test_aspects = [real_scala_docs_aspect],
 )
 
-_scala3_shard_failure_test = failure_test_rule(config_settings = _SCALA3)
-
-def scala_version_tests(name, lib, shard, size = "small"):
-    """Checks the docs aspect skips and scala_docs rejects a Scala library on Scala 3."""
+def scala_version_tests(name, lib, size = "small"):
+    """Checks the docs aspect skips a Scala library on Scala 3."""
     _default_aspect_test(
         name = name + "_default_aspect",
         target_under_test = lib,
@@ -47,17 +44,10 @@ def scala_version_tests(name, lib, shard, size = "small"):
         shards = 0,
         size = size,
     )
-    _scala3_shard_failure_test(
-        name = name + "_scala3_shard",
-        target_under_test = shard,
-        expected_failure_substring = "only Scala 2.13 is supported; the toolchain is 3.3.9",
-        size = size,
-    )
     native.test_suite(
         name = name,
         tests = [
             name + "_default_aspect",
             name + "_scala3_aspect",
-            name + "_scala3_shard",
         ],
     )

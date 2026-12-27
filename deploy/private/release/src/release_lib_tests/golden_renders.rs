@@ -1,15 +1,15 @@
 use super::{scratch_dir, write_artifact};
 use crate::{
-    BcrError, PROVENANCE_BUILDER_RELEASE, SbomEntry, SbomError, basename, lock_entries,
-    parse_notice_manifest, pretty_json, render_bcr_source, render_provenance, render_spdx,
-    render_spdx_full, render_spdx_with_crates, runtimes, write_bcr_source, write_provenance,
-    write_spdx_locked,
+    BcrError, PROVENANCE_BUILDER_RELEASE, SbomEntry, SbomError, SbomFile, SbomSubject, basename,
+    lock_entries, parse_notice_manifest, pretty_json, render_bcr_source, render_provenance,
+    render_spdx, render_spdx_full, render_spdx_with_crates, runtimes, write_bcr_source,
+    write_provenance, write_spdx_locked,
 };
 use alloc::collections::{BTreeMap, BTreeSet};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use core::error::Error;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const PNPM_LOCK: &str = include_str!("../../../sbom_demo/pnpm-lock.yaml");
 
@@ -343,6 +343,78 @@ fn spdx_lists_inventory_crates() {
     assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
 }
 
+fn artifact() -> SbomSubject {
+    SbomSubject::Artifact(SbomFile {
+        digest: DIGEST.to_owned(),
+        name: "artifact.bin".to_owned(),
+    })
+}
+
+#[test]
+fn a_file_list_describes_every_file_of_a_deploy() {
+    let scratch = scratch_dir();
+    let listed =
+        [("pkg/app.tar.gz", "app"), ("pkg/app.tar.gz.sha256", "sum")].map(|(name, body)| {
+            let path = write_artifact(scratch.path(), &format!("{body}.bin"), body.as_bytes());
+            (name, path)
+        });
+    let out = scratch.path().join("out.spdx.json");
+    for (files, names, package_digests) in [
+        (&listed[..1], &["app.tar.gz"][..], 1),
+        (
+            &listed[..],
+            &["pkg/app.tar.gz", "pkg/app.tar.gz.sha256"][..],
+            0,
+        ),
+    ] {
+        let listing = files
+            .iter()
+            .map(|(name, path)| format!("{name}\n{}", path.display()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let list = write_artifact(scratch.path(), "list", listing.as_bytes());
+        let source = PathBuf::from(format!("@{}", list.display()));
+        write_spdx_locked(&source, &out, "app", "NOASSERTION", None, None, &[]).expect("spdx");
+        let text = fs::read_to_string(&out).expect("spdx text");
+        assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
+        let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+        let described = value["files"].as_array().expect("files");
+        let got: Vec<&str> = described
+            .iter()
+            .map(|file| file["fileName"].as_str().expect("name"))
+            .collect();
+        assert_eq!(got, names);
+        for (file, (_, path)) in described.iter().zip(files) {
+            assert_eq!(
+                file["checksums"][0]["checksumValue"],
+                dx_digest::sha256_file_hex(path).expect("digest")
+            );
+            assert!(
+                value["relationships"]
+                    .as_array()
+                    .expect("relationships")
+                    .iter()
+                    .any(|edge| edge["relationshipType"] == "CONTAINS"
+                        && edge["relatedSpdxElement"] == file["SPDXID"]),
+                "{file} is not contained"
+            );
+        }
+        let package = &value["packages"][0];
+        assert_eq!(package["supplier"], "NOASSERTION");
+        assert_eq!(
+            package["checksums"].as_array().map_or(0, Vec::len),
+            package_digests
+        );
+    }
+    for bad in ["", "name only\n"] {
+        let list = write_artifact(scratch.path(), "list", bad.as_bytes());
+        let source = PathBuf::from(format!("@{}", list.display()));
+        let err = write_spdx_locked(&source, &out, "app", "s", None, None, &[])
+            .expect_err("incomplete list");
+        assert!(matches!(err, SbomError::Listing { .. }), "got {err:?}");
+    }
+}
+
 #[test]
 fn spdx_lists_runtimes_with_file_hashes() {
     let record = |name: &str, redistribution: &str, files: Vec<runtimes::RuntimeFile>| {
@@ -366,8 +438,7 @@ fn spdx_lists_runtimes_with_file_hashes() {
             }],
         ),
     ];
-    let text =
-        render_spdx_full("artifact.bin", DIGEST, "dx", "rules_dx", &[], &records).expect("render");
+    let text = render_spdx_full(&artifact(), "dx", "rules_dx", &[], &records).expect("render");
     let value: serde_json::Value = serde_json::from_str(&text).expect("json");
     let packages = value["packages"].as_array().expect("packages");
     assert_eq!(packages.len(), 3);
@@ -388,7 +459,7 @@ fn spdx_lists_runtimes_with_file_hashes() {
     assert_eq!(rels[3]["relationshipType"], "CONTAINS");
     assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
     assert_eq!(
-        render_spdx_full("artifact.bin", DIGEST, "dx", "rules_dx", &[], &[]).expect("render"),
+        render_spdx_full(&artifact(), "dx", "rules_dx", &[], &[]).expect("render"),
         render_spdx("artifact.bin", DIGEST, "dx", "rules_dx").expect("render")
     );
 }

@@ -79,8 +79,8 @@ def _fetch_fake():
         calls.append(["download", url, output, sha256, integrity, executable, canonical_id, headers, auth, allow_fail])
         return struct(success = not allow_fail)
 
-    def download_and_extract(url, output, sha256, integrity, canonical_id, stripPrefix, type, headers, auth, allow_fail):
-        calls.append(["download_and_extract", url, output, sha256, integrity, canonical_id, stripPrefix, type, headers, auth, allow_fail])
+    def download_and_extract(url, output, sha256, integrity, canonical_id, stripPrefix, strip_components, type, headers, auth, allow_fail):
+        calls.append(["download_and_extract", url, output, sha256, integrity, canonical_id, stripPrefix, strip_components, type, headers, auth, allow_fail])
         return struct(success = not allow_fail)
 
     return struct(name = "fake", calls = calls, download = download, download_and_extract = download_and_extract)
@@ -90,13 +90,13 @@ def _fetch_pinned_checks():
     fetch_pinned(rctx, urls = ["https://a.test/x.tgz", "https://b.test/x.tgz"], sha256 = "abc", canonical_id = "dx-x:1", strip_prefix = "x-1", type = "tar.gz")
     fetch_pinned(rctx, urls = ["https://a.test/tool"], integrity = "sha512-abc", canonical_id = "dx-tool:1", download_as = "tool", executable = True)
     probe = fetch_pinned(rctx, urls = "https://ghcr.test/blob", sha256 = "def", canonical_id = "dx-blob:1", download_as = "blob", allow_fail = True)
-    retry = fetch_pinned(rctx, urls = "https://ghcr.test/blob", sha256 = "def", canonical_id = "dx-blob:1", headers = {"Authorization": ["Bearer t"]}, auth = {"https://ghcr.test/blob": {"type": "basic"}})
+    retry = fetch_pinned(rctx, urls = "https://ghcr.test/blob", sha256 = "def", canonical_id = "dx-blob:1", strip_components = 1, headers = {"Authorization": ["Bearer t"]}, auth = {"https://ghcr.test/blob": {"type": "basic"}})
     return [
         expect_equal("fetch_pinned passes the digest, canonical id, mirror order, headers, auth and allow_fail to the downloader", rctx.calls, [
-            ["download_and_extract", ["https://a.test/x.tgz", "https://b.test/x.tgz"], "", "abc", "", "dx-x:1", "x-1", "tar.gz", {}, {}, False],
+            ["download_and_extract", ["https://a.test/x.tgz", "https://b.test/x.tgz"], "", "abc", "", "dx-x:1", "x-1", 0, "tar.gz", {}, {}, False],
             ["download", ["https://a.test/tool"], "tool", "", "sha512-abc", True, "dx-tool:1", {}, {}, False],
             ["download", "https://ghcr.test/blob", "blob", "def", "", False, "dx-blob:1", {}, {}, True],
-            ["download_and_extract", "https://ghcr.test/blob", "", "def", "", "dx-blob:1", "", "", {"Authorization": ["Bearer t"]}, {"https://ghcr.test/blob": {"type": "basic"}}, False],
+            ["download_and_extract", "https://ghcr.test/blob", "", "def", "", "dx-blob:1", "", 1, "", {"Authorization": ["Bearer t"]}, {"https://ghcr.test/blob": {"type": "basic"}}, False],
         ]),
         expect_equal("fetch_pinned returns the result of an allowed failure so callers can fall back", probe.success, False),
         expect_equal("fetch_pinned returns the download result", retry.success, True),

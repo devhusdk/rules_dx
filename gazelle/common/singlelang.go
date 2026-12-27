@@ -20,8 +20,9 @@ import (
 const rulesDxModule = "rules_dx"
 
 type ImportSet struct {
+	ImportScope
+
 	Names    []string
-	Origins  map[string][]ImportOrigin
 	Optional bool
 }
 
@@ -67,6 +68,7 @@ type SingleLangSpec struct {
 	PathIdentity        bool
 	IsImportSource      func(name string) bool
 	IsTestSource        func(name string) bool
+	IsTestHelper        func(path string) (bool, error)
 	Places              func(name string) bool
 	IsStdLib            func(name string) bool
 	ShadowsStdLib       bool
@@ -80,7 +82,7 @@ type SingleLangSpec struct {
 	ImplicitDeps        []string
 	CompileDeps         []string
 	DefaultImport       func(name string) string
-	SourceSets          func(from label.Label, providers, imported, depended []label.Label) []label.Label
+	SourceSets          SourceSetPicker
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
@@ -250,7 +252,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		if !isSource(src) {
 			continue
 		}
-		if l.spec.IsTestSource != nil && l.spec.IsTestSource(src) {
+		if l.spec.IsTestSource != nil && l.spec.IsTestSource(src) && !l.isTestHelper(f, src) {
 			continue
 		}
 		if l.spec.Identity != nil {
@@ -291,6 +293,17 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		}
 	}
 	return l.Indexed(r, f, specs)
+}
+
+func (l *SingleLang) isTestHelper(f *rule.File, src string) bool {
+	if l.spec.IsTestHelper == nil || f == nil {
+		return false
+	}
+	helper, err := l.spec.IsTestHelper(filepath.Join(filepath.Dir(f.Path), src))
+	if err != nil {
+		l.FailRead(f.Pkg, src, err)
+	}
+	return helper
 }
 
 func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
@@ -411,8 +424,8 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 	}
 	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
 		names := set.Names
-		spec.Optional = func(string) bool { return set.Optional }
-		spec.Origins = set.Origins
+		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
+		spec.Origins, spec.Unqualified = set.Origins, set.Unqualified
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
 			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {

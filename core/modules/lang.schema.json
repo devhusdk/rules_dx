@@ -55,6 +55,15 @@
 					}
 				},
 				"flags": { "$ref": "#/$defs/strings" },
+				"import": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["files", "tool"],
+					"properties": {
+						"files": { "$ref": "#/$defs/strings" },
+						"tool": { "type": "string", "minLength": 1 }
+					}
+				},
 				"hubs": {
 					"type": "array",
 					"items": {
@@ -91,7 +100,17 @@
 								"properties": {
 									"files": { "$ref": "#/$defs/strings" },
 									"locks": { "const": true },
-									"tool": { "type": "string", "minLength": 1 }
+									"together": { "const": true },
+									"tool": { "type": "string", "minLength": 1 },
+									"unlocked": {
+										"type": "object",
+										"additionalProperties": false,
+										"required": ["key", "not_beside"],
+										"properties": {
+											"key": { "type": "string", "minLength": 1 },
+											"not_beside": { "type": "string", "minLength": 1 }
+										}
+									}
 								}
 							}
 						}

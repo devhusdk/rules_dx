@@ -253,6 +253,7 @@ x.lock(name = "rocks", lock = "//lua:luarocks.lock.json")"#,
         Ecosystem::Maven,
         r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 x = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+x.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 x.install(name = "maven", lock_file = "//:maven_install.json")"#,
         "maven",
         ["maven", "rules_jvm_external++maven+maven", "@maven//:guava"],
@@ -765,6 +766,7 @@ fn a_gap_is_named_instead_of_dropped() {
     let no_lock = seen(
         r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
 maven.install(name = "loose")
 use_repo(maven, "loose", "maven")
@@ -790,6 +792,7 @@ fn a_lock_file_behind_another_module_is_found() {
     let repo = repo(
         r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.from_toml(name = "maven", libs_versions_toml = "//:gradle/libs.versions.toml")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
 use_repo(maven, "maven")
 "#,

@@ -54,28 +54,25 @@ mod tests {
         for (text, want) in [
             (
                 "@{\n    Pester = 5.7.1\n}\n",
-                "\"Pester = 5.7.1\" is not a Name = 'version' entry",
+                "\"Pester\" is not a Name = 'version' entry",
             ),
             (
                 "@{\n    Pester = '5.7.1\n}\n",
-                "\"Pester = '5.7.1\" is not a Name = 'version' entry",
+                "line 2: a string has no end",
             ),
             (
                 "@{\n    Pester = ''\n}\n",
-                "\"Pester = ''\" is not a Name = 'version' entry",
+                "\"Pester\" is not a Name = 'version' entry",
             ),
             (
                 "@{\n    '../Pester' = '5.7.1'\n}\n",
-                "\"'../Pester' = '5.7.1'\" is not a Name = 'version' entry",
+                "\"../Pester\" is not a Name = 'version' entry",
             ),
-            (
-                "@{\n    Pester\n}\n",
-                "\"Pester\" is not a Name = 'version' entry",
-            ),
+            ("@{\n    Pester\n}\n", "line 2: an entry has no value"),
             ("@{\n    # Pester = '5.7.1'\n}\n", "no module is listed"),
             (
-                "@{\n    Pester = '1'\n    'Pester' = '2'\n}\n",
-                "Pester is listed twice",
+                "@{\n    Pester = '1'\n    'pester' = '2'\n}\n",
+                "pester is listed twice",
             ),
         ] {
             let error = parse_requirements(text).expect_err(want);

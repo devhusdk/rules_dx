@@ -1,7 +1,7 @@
 """bicep_library ownership and provider proofs."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//bicep:extensions.bzl", "manifest_problems")
+load("//bicep/private:extensions.bzl", "manifest_problems")
 load("//bicep/private:providers.bzl", "BicepInfo")
 load("//bicep/private:registry.bzl", "cache_directory", "fetch_failure", "is_digest", "module_layer")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")

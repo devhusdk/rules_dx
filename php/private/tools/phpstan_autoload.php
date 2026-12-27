@@ -38,3 +38,48 @@ foreach ($phars ?: [] as $name) {
     $autoload = "phar://" . $phar . "/vendor/autoload.php";
     require_once is_file($autoload) ? $autoload : $phar;
 }
+
+(static function (mixed $argv): void {
+    $config = null;
+    $flag = null;
+    foreach (is_array($argv) ? $argv : [] as $argument) {
+        $config ??= $flag === "-c" ? $argument : null;
+        $flag = $argument;
+    }
+    if (!is_string($config)) {
+        return;
+    }
+    $work = dirname($config);
+    $unchecked = $work . "/unchecked.neon";
+    file_put_contents($unchecked, "parameters:\n    __validate: false\n");
+    try {
+        $container = new PHPStan\DependencyInjection\ContainerFactory(
+            dirname($work),
+        )->create($work . "/unchecked", [$config, $unchecked], []);
+    } catch (Exception) {
+        return;
+    }
+    $root =
+        $container
+            ->getByType(PHPStan\File\FileHelper::class)
+            ->normalizePath(dirname($work)) . DIRECTORY_SEPARATOR;
+    $named = [$container->getParameter("excludePaths")];
+    $ignored = $container->getParameter("ignoreErrors");
+    foreach (is_array($ignored) ? $ignored : [] as $entry) {
+        if (is_array($entry)) {
+            $named[] = [$entry["path"] ?? null, $entry["paths"] ?? null];
+        }
+    }
+    array_walk_recursive($named, static function (mixed $path) use (
+        $root,
+    ): void {
+        if (
+            is_string($path) &&
+            str_starts_with($path, $root) &&
+            strpbrk($path, "*?[]") === false &&
+            !file_exists($path)
+        ) {
+            mkdir($path, 0o777, true);
+        }
+    });
+})($_SERVER["argv"] ?? null);

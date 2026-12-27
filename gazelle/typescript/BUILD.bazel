@@ -12,6 +12,7 @@ go_library(
         "doc.go",
         "lang.go",
         "naming.go",
+        "types.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/typescript",
     visibility = [

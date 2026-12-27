@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+
+javascript_types_sources(
+    name = "types_srcs",
+    data = ["post.md"],
+    visibility = ["//:__pkg__"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["post.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

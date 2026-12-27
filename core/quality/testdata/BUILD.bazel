@@ -30,6 +30,7 @@ load("//java:defs.bzl", "java_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//kubernetes:defs.bzl", "kubernetes_library")
+load("//php:defs.bzl", "php_library")
 load("//python:defs.bzl", "python_library")
 load("//qt:defs.bzl", "qt_qml_module")
 load("//rego:defs.bzl", "rego_library")
@@ -2644,6 +2645,12 @@ yaml_library(
         "yamllint_profile/yamllint.yaml",
     ],
     schemas = ["schema_check/schema.json"],
+)
+
+php_library(
+    name = "php_files",
+    testonly = True,
+    srcs = ["phpstan_cfg/baseline.php"],
 )
 
 ruby_library(

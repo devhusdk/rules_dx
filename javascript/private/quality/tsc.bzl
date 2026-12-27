@@ -220,7 +220,7 @@ def _project_files_impl(target, ctx):
         return [upstream[_CheckedSourcesInfo]] if upstream != None else []
     deps = ctx.rule.attr.deps
     copies = [f for action in target.actions for f in action.outputs.to_list()]
-    generated = [f for f in ctx.rule.files.deps if not f.is_source]
+    generated = [f for f in ctx.rule.files.deps if not f.is_source] + getattr(ctx.rule.files, "generated_types", [])
     transitive = [target[DefaultInfo].files]
     for dep in deps:
         if JsInfo in dep:

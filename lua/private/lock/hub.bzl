@@ -7,15 +7,27 @@ visibility(["//lua", "//lua/tests"])
 _LUA_DEFS = str(Label("//lua:defs.bzl"))
 _CC_LIBRARY = str(Label("@rules_cc//cc:cc_library.bzl"))
 _LIBLUA = str(Label("@lua//:liblua"))
+_COPY_FILE = str(Label("@bazel_skylib//rules:copy_file.bzl"))
 _SYSTEM_LABELS = {
     "linux": str(Label("@platforms//os:linux")),
     "macos": str(Label("@platforms//os:macos")),
     "windows": str(Label("@platforms//os:windows")),
 }
 
-def _root(modules):
-    module, path = sorted(modules.items())[0]
-    return path[:len(path) - len(module.replace(".", "/") + ".lua")].rstrip("/")
+_MODULES = "_modules"
+
+def _module_file(module):
+    return "%s/%s.lua" % (_MODULES, module.replace(".", "/"))
+
+def _copy(module, source):
+    return [
+        "copy_file(",
+        '    name = "%s_file",' % module,
+        '    src = "%s",' % source,
+        '    out = "%s",' % _module_file(module),
+        ")",
+        "",
+    ]
 
 def _by_system(values):
     return "select({%s})" % ", ".join([
@@ -78,12 +90,16 @@ def build_file(package):
         })
     else:
         loads = ['load("%s", "lua_library")' % _LUA_DEFS]
+    if modules:
+        loads = ['load("%s", "copy_file")' % _COPY_FILE] + loads
+    for module, source in sorted(modules.items()):
+        targets.extend(_copy(module, source))
     attrs = [
         '    name = "%s",' % name,
-        "    srcs = %s," % list_literal(sorted(modules.values())),
+        "    srcs = %s," % list_literal([_module_file(module) for module in sorted(modules)]),
     ]
     if modules:
-        attrs.append('    strip_import_prefix = "/%s",' % "/".join([part for part in [name, _root(modules)] if part]))
+        attrs.append('    strip_import_prefix = "/%s/%s",' % (name, _MODULES))
     return "\n".join(loads + [""] + targets + ["lua_library("] + attrs + [
         "    deps = %s," % deps,
         '    visibility = ["//visibility:public"],',
@@ -105,8 +121,8 @@ def luarocks_problems(lock):
             problems.append("package %s has no lua_modules object" % name)
             continue
         for module, path in sorted(modules.items()):
-            if type(path) != "string" or not ("/" + path).endswith("/" + module.replace(".", "/") + ".lua"):
-                problems.append("package %s module %s has path %r, which does not end in %s.lua" % (name, module, path, module.replace(".", "/")))
+            if type(path) != "string" or not path.endswith(".lua"):
+                problems.append("package %s module %s has path %r, which is not a .lua file" % (name, module, path))
     return problems
 
-luarocks = lock_extension("luarocks", build_file, luarocks_problems)
+luarocks = lock_extension("luarocks", build_file, luarocks_problems, strip_components = 1)

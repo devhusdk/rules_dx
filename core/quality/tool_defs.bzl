@@ -27,6 +27,7 @@ def config(
         root_key = "",
         pyproject_table = "",
         references = [],
+        provided = [],
         kind = "file",
         ships_config = False,
         binds_base = None,
@@ -37,7 +38,7 @@ def config(
         init_order = 0,
         rule_keys = [],
         lists_findings = False):
-    """Returns a tool's config metadata; base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, and lists_findings marks a config that quotes the text its tool reports, so the tool never checks it."""
+    """Returns a tool's config metadata; base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the starts of the references that dx or the tool itself supplies, and lists_findings marks a config that quotes the text its tool reports, so the tool never checks it."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
@@ -58,6 +59,7 @@ def config(
         init_order = init_order,
         kind = kind,
         lists_findings = lists_findings,
+        provided = provided,
         pyproject_table = pyproject_table,
         references = references,
         root_key = root_key,

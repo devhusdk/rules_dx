@@ -1,0 +1,23 @@
+load("//core:defs.bzl", "starlark_library")
+load("//go:defs.bzl", "go_library", "go_test")
+
+package(default_testonly = True)
+
+go_library(
+    name = "xtest_helper",
+    srcs = ["lg.go"],
+    importpath = "rules_dx/go/tests/fixtures/xtest_helper",
+    visibility = ["//go/tests/fixtures/xtest_helper:__subpackages__"],
+)
+
+go_test(
+    name = "xtest_helper_test",
+    srcs = ["lg_test.go"],
+    embed = [":xtest_helper"],
+    deps = ["//go/tests/fixtures/xtest_helper/hook"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

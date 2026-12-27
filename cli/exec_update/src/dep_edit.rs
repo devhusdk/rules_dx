@@ -154,11 +154,24 @@ pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
         "unknown dependency set \"{head}\"; expected {}",
         names.join(", ")
     );
-    for reason in unwired_reasons(workspace, head) {
+    let reasons = unwired_reasons(workspace, head);
+    let reasons = if reasons.is_empty() {
+        missing_manifest(workspace, head).into_iter().collect()
+    } else {
+        reasons
+    };
+    for reason in reasons {
         message.push('\n');
         message.push_str(&reason);
     }
     message
+}
+
+fn missing_manifest(workspace: &Path, set: &str) -> Option<String> {
+    let manifest = lock_hubs::manifest_of(set).ok()?;
+    (!workspace.join(manifest).exists()).then(|| {
+        format!("to start the {set} set, create {manifest}, then run `dx generate --apply`")
+    })
 }
 
 fn unwired_reasons(workspace: &Path, set: &str) -> Vec<String> {
@@ -1873,6 +1886,10 @@ mod tests {
         );
         let other = unknown_set_error(&env.workspace, "maven");
         assert!(!other.contains("go.sum"), "{other}");
+        assert!(
+            other.contains("create gradle/libs.versions.toml"),
+            "{other}"
+        );
     }
 
     #[test]

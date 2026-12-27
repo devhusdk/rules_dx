@@ -105,7 +105,7 @@ kotlin_library(
 			"Extra.kt": "package demo.extra\n\nclass Extra\n",
 		},
 		Resolved: build,
-		Notices:  []string{`kotlin: //pkg/demo:ui: unresolved import "nowhere.Gone"; no maven_install.json is in scope; for a package from gradle/libs.versions.toml, declare maven_install.json in MODULE.bazel with a from_toml tag of @rules_dx//java:extensions.bzl, and run dx generate --apply; add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import kotlin nowhere.Gone" to pkg/demo/BUILD.bazel`},
+		Notices:  []string{`kotlin: //pkg/demo:ui: unresolved import "nowhere.Gone"; no maven_install.json is in scope; for a package from gradle/libs.versions.toml, list it there and run dx generate --apply, which writes maven_install.json and declares it in MODULE.bazel; add a local library, a Maven artifact with dx add maven:<group>:<artifact> <version>, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import kotlin nowhere.Gone" to pkg/demo/BUILD.bazel`},
 	})
 }
 

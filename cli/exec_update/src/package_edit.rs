@@ -315,11 +315,12 @@ fn plan_remove(
     set: Option<&ConfiguredTarget>,
 ) -> Result<Planned, DxError> {
     let found = set.ok_or_else(|| {
-        failed(
-            "remove",
-            selector,
-            "no dependency set in MODULE.bazel owns it",
-        )
+        let reason = if selector.starts_with("bazel:") {
+            "no dependency set in MODULE.bazel owns it; delete its `bazel_dep` line from MODULE.bazel by hand"
+        } else {
+            "no dependency set in MODULE.bazel owns it"
+        };
+        failed("remove", selector, reason)
     })?;
     let mut manifests = Vec::new();
     for manifest in &found.manifests {

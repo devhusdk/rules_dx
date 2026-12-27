@@ -35,11 +35,6 @@
 	"rule_files": ["@rules_julia//julia/private:julia.bzl"],
 	"quality": {
 		"bzl": "julia/private/quality:julia.bzl",
-		"defaults": {
-			"format": ["julia_format"],
-			"lint": ["julialint", "typos"],
-			"typecheck": ["jet"]
-		},
 		"file_extensions": [".jl"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

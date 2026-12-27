@@ -1,14 +1,10 @@
-"""Curated quality defaults."""
+"""The quality tools that run by default: every tool, except where its support row says why it is off."""
 
-load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES")
+load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "family_tools")
+load(":tools.bzl", "TOOLS")
 
 visibility(["//config/...", "//core/quality/..."])
-
-CORE_DEFAULTS = {
-    family: row["defaults"]
-    for family, row in CORE_FAMILIES.items()
-    if "defaults" in row
-}
 
 NO_LINTER = {
     family: row["no_linter"]
@@ -16,12 +12,30 @@ NO_LINTER = {
     if "no_linter" in row
 }
 
-LANG_JSON_DEFAULTS = {
-    row["quality"].get("family", lang): row["quality"]["defaults"]
-    for lang, row in LANGS.items()
-    if "defaults" in row.get("quality", {})
-}
+def off_rows(tools = TOOLS):
+    """Returns the support rows of the tools that do not run by default, in the order of the tools."""
+    return [
+        record
+        for tool in tools
+        for record in tool.support
+        if "collides_with" in record or "off" in record
+    ]
 
-_ROWS = CORE_DEFAULTS | LANG_JSON_DEFAULTS
+def default_tools(tools = TOOLS, class_to_family = REAL_CLASS_TO_FAMILY):
+    """Maps each family that has a tool to its default tools, per capability."""
+    off = {
+        (record["tool"], record["capability"], class_id): True
+        for record in off_rows(tools)
+        for class_id in record["classes"]
+    }
+    adapters = {
+        tool.id: {
+            capability: [class_id for class_id in classes if (tool.id, capability, class_id) not in off]
+            for capability, classes in tool.adapters.items()
+        }
+        for tool in tools
+    }
+    families = family_tools(adapters, class_to_family)
+    return {family: families[family] for family in sorted(families) if any(families[family].values())}
 
-CURATED_DEFAULTS = {family: _ROWS[family] for family in sorted(_ROWS.keys())}
+CURATED_DEFAULTS = default_tools()

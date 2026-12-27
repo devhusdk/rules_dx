@@ -127,6 +127,7 @@ examples/   tested examples
 - `rule_files` lists the `.bzl` files of other modules whose rules belong to the language. dx reads the language of a target from the file that defines its rule; a rule from `<lang>/` of rules_dx needs no entry.
 - `shared_rule_files` lists rule files that belong to another language. A rule from one also counts for this language when its `srcs` has a file with an extension in `file_extensions`, such as a `js_library` with a `.vue` file. A language whose docs aspect accepts rules of other modules must fill one of the two lists.
 - `docs.aspects` defaults to `real_<name>_docs_aspect`.
+- A tool runs by default for every class in its `tool()` row. To keep it off, its support row names the tool it collides with in `collides_with`, or the open problem in `off`.
 - `core/modules/lang_data.bzl` fills in the defaults. A manifest writes only the exceptions.
 - The `dx_langs` extension reads the `lang.json` of every top-level directory that has one. Starlark gets them from `@dx_langs//:langs.bzl`, and the generators from `@dx_langs//:languages.json`.
 - Its `commands` entry maps a tool name to the `@rules_dx` label a dx command runs for the language.

@@ -18,11 +18,6 @@
 	"shared_rule_files": ["@aspect_rules_js//js/private:js_library.bzl"],
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
-		"defaults": {
-			"format": ["remark"],
-			"lint": ["ast_grep", "eslint", "lychee", "typos"],
-			"typecheck": ["tsc"]
-		},
 		"file_extensions": [".mdx"]
 	},
 	"docs": {

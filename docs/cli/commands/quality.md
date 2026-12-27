@@ -194,7 +194,7 @@ Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools`
 
 ### Default tools
 
-[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each language. A language that is not in that table, such as `csharp` or `ruby`, runs no tool until you list some in a `dx.tools` tag.
+[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each language. Every tool runs by default, except the few that the page lists with the reason.
 
 dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `lint = []` to that tag.
 

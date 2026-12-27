@@ -185,11 +185,6 @@
 	],
 	"quality": {
 		"bzl": "rust/private/quality:rust.bzl",
-		"defaults": {
-			"format": ["rustfmt"],
-			"lint": ["clippy", "typos"],
-			"typecheck": ["rustc"]
-		},
 		"file_extensions": [".rs"],
 		"source_edges": {
 			"crate": ["rust_test"]

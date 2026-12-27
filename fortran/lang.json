@@ -53,11 +53,6 @@
 	],
 	"quality": {
 		"bzl": "fortran/private/quality:fortran.bzl",
-		"defaults": {
-			"format": [],
-			"lint": ["ast_grep", "fortitude", "typos"],
-			"typecheck": ["flang"]
-		},
 		"file_extensions": [".f", ".f03", ".f08", ".f90", ".f95"],
 		"capabilities": ["lint", "typecheck"]
 	},

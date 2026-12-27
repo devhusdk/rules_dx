@@ -42,11 +42,6 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "lua/private/quality:lua.bzl",
-		"defaults": {
-			"format": ["stylua"],
-			"lint": ["ast_grep", "selene", "typos"],
-			"typecheck": ["luals"]
-		},
 		"file_extensions": [".lua"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

@@ -117,11 +117,6 @@
 	],
 	"quality": {
 		"bzl": "zig/private/quality:zig.bzl",
-		"defaults": {
-			"format": ["zig_fmt"],
-			"lint": ["typos", "zig_ast_check"],
-			"typecheck": ["zig"]
-		},
 		"file_extensions": [".zig"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},

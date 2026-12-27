@@ -51,11 +51,6 @@
 	"pins": ["pins.json"],
 	"quality": {
 		"bzl": "erlang/private/quality:beam.bzl",
-		"defaults": {
-			"format": ["mix_format"],
-			"lint": ["ast_grep", "credo", "typos"],
-			"typecheck": ["dialyzer", "elixirc"]
-		},
 		"file_extensions": [".ex", ".exs"],
 		"capabilities": ["format", "lint"]
 	},

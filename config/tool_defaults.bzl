@@ -135,6 +135,7 @@ HELPER_DEFAULTS = {
     "helper_avro_extract": "@dx_prebuilt//dx:avro_extract",
     "helper_beam_extract": "@dx_prebuilt//dx:beam_extract",
     "helper_buf_diff": "@dx_prebuilt//:buf_diff",
+    "helper_busted_types": "//lua/private/quality:busted_types",
     "helper_capture": "@dx_prebuilt//dx:capture",
     "helper_cc_extract": "@dx_doxygen//:extract_or_none",
     "helper_clang_tidy": "@llvm//tools:clang-tidy",

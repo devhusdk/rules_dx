@@ -1,6 +1,7 @@
 """Lua real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//lua/private:providers.bzl", "LuaEntryInfo", "LuaInfo")
 
@@ -31,7 +32,7 @@ SHARD_SPECS = {
     },
     "real_lua_typecheck": {
         "extra_attrs": {
-            "_busted_types": attr.label_list(default = ["@dx_luacats_busted//:library", "@dx_luacats_luassert//:library"], allow_files = True, doc = "Type definitions luals reads for busted spec files."),
+            "_busted_types": helper_attr("busted_types", doc = "Type definitions luals reads for busted spec files."),
         },
     },
 }
@@ -46,7 +47,7 @@ def _luals_hook(target, ctx, _resolved, _capability, _what, shared):
     inputs = []
     seen_modules = {}
     if _has_specs(shared):
-        for definition in ctx.files._busted_types:
+        for definition in helper_target(ctx.attr._busted_types)[DefaultInfo].files.to_list():
             path = definition.path.split("/library/", 1)[1]
             seen_modules[path.removesuffix(".lua").replace("/", ".")] = True
             stage(tool_files, inputs, "dx-luals/mod/" + path, definition)

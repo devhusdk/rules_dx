@@ -1,0 +1,111 @@
+mod cargo;
+mod go_mod;
+mod json;
+mod list;
+mod package_json;
+mod pyproject;
+#[cfg(test)]
+mod tests;
+
+pub use cargo::CargoToml;
+pub use go_mod::GoMod;
+pub use json::JsonScan;
+pub use package_json::PackageJson;
+pub use pyproject::Pyproject;
+
+pub const DEV: &str = "dev";
+pub const NORMAL: &str = "";
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Manifest {
+    pub dependencies: Vec<Dependency>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Dependency {
+    pub group: String,
+    pub line: usize,
+    pub name: String,
+    pub options: Vec<String>,
+    pub requirement: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct New<'a> {
+    pub group: &'a str,
+    pub name: &'a str,
+    pub requirement: &'a str,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Error {
+    pub line: Option<usize>,
+    pub message: String,
+}
+
+impl Error {
+    #[inline]
+    #[must_use]
+    pub fn at(line: usize, message: impl Into<String>) -> Self {
+        Self {
+            line: Some(line),
+            message: message.into(),
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            line: None,
+            message: message.into(),
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn absent(name: &str) -> Self {
+        Self::new(format!("{name:?} is not in the manifest"))
+    }
+}
+
+impl core::fmt::Display for Error {
+    #[inline]
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        if let Some(line) = self.line {
+            write!(f, "line {line}: ")?;
+        }
+        f.write_str(&self.message)
+    }
+}
+
+impl core::error::Error for Error {}
+
+pub trait Format: Sync {
+    fn add(&self, text: &str, new: &New<'_>) -> Result<String, Error>;
+
+    fn read(&self, text: &str) -> Result<Manifest, Error>;
+
+    fn remove(&self, text: &str, name: &str) -> Result<String, Error>;
+
+    #[inline]
+    fn requirement(&self, version: &str) -> String {
+        version.to_owned()
+    }
+
+    #[inline]
+    fn same_name(&self, left: &str, right: &str) -> bool {
+        left == right
+    }
+
+    fn set_requirement(&self, text: &str, name: &str, requirement: &str) -> Result<String, Error>;
+
+    #[inline]
+    fn declares(&self, text: &str, name: &str) -> Result<bool, Error> {
+        Ok(self
+            .read(text)?
+            .dependencies
+            .iter()
+            .any(|dependency| self.same_name(&dependency.name, name)))
+    }
+}

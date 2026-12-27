@@ -1,0 +1,40 @@
+load("@rules_go//proto:def.bzl", "go_proto_library")
+load("//core:defs.bzl", "starlark_library")
+load("//go:defs.bzl", "go_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+go_proto_library(
+    name = "greeter_go_proto",
+    compilers = [
+        "@rules_go//proto:go_proto",
+        "@rules_go//proto:go_grpc_v2",
+    ],
+    importpath = "example.com/shared_grpc/greeter",
+    proto = "//gazelle/protobuf/tests/grpc:greeter_proto",
+    deps = [
+        "@reexported_grpc//:grpc",
+        "@reexported_grpc//codes",
+        "@reexported_grpc//status",
+    ],
+)
+
+go_test(
+    name = "shared_grpc_test",
+    srcs = ["shared_grpc_test.go"],
+    deps = [
+        ":greeter_go_proto",
+        "@reexported_grpc//:grpc",
+        "@reexported_grpc//credentials/insecure",
+        "@reexported_grpc//test/bufconn",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

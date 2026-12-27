@@ -1,0 +1,53 @@
+Upstream: held (bazel-contrib/rules_go)
+Why: the `go_grpc_v2` compiler brings gRPC from the `go_deps` of rules_go, so a server that imports `google.golang.org/grpc` from a `go_deps` that another module reexports got every package twice and failed to link; a package in the `deps` of `go_proto_library` now replaces the one that a compiler brings for the same import path, as `deps` already do for an embedded library. The compiler no longer brings `golang.org/x/net/context`, which its generated code does not import
+--- a/go/private/context.bzl
++++ b/go/private/context.bzl
+@@ -328,7 +328,7 @@
+         source["cxxopts"] = s.cxxopts
+         source["clinkopts"] = s.clinkopts
+ 
+-def _dedup_archives(archives):
++def dedup_archives(archives):
+     """Returns a list of archives without duplicate import paths.
+ 
+     Earlier archives take precedence over later targets. This is intended to
+@@ -461,7 +461,7 @@
+     for e in getattr(attr, "embed", []):
+         _merge_embed(go_info, e)
+ 
+-    go_info["deps"] = _dedup_archives(go_info["deps"])
++    go_info["deps"] = dedup_archives(go_info["deps"])
+ 
+     x_defs = go_info["x_defs"]
+ 
+--- a/proto/BUILD.bazel
++++ b/proto/BUILD.bazel
+@@ -55,7 +55,6 @@
+         "@org_golang_google_grpc//:go_default_library",
+         "@org_golang_google_grpc//codes:go_default_library",
+         "@org_golang_google_grpc//status:go_default_library",
+-        "@org_golang_x_net//context:go_default_library",
+     ],
+ )
+ 
+--- a/proto/def.bzl
++++ b/proto/def.bzl
+@@ -35,6 +35,7 @@
+     "CGO_ATTRS",
+     "CGO_FRAGMENTS",
+     "CGO_TOOLCHAINS",
++    "dedup_archives",
+     "new_go_info",
+     rule_maybe_needs_cc_toolchain = "maybe_needs_cc_toolchain",
+ )
+@@ -115,6 +116,10 @@
+         if GoInfo in compiler:
+             merge(source, compiler[GoInfo])
+ 
++    # The packages in deps come first, so they replace the ones that the compilers bring for the same
++    # import path. A program can then use its own version of a runtime library such as gRPC.
++    source["deps"] = dedup_archives(source["deps"])
++
+ def _go_proto_library_maybe_needs_cc_toolchain(ctx):
+     compilers = [ctx.attr.compiler] if ctx.attr.compiler else ctx.attr.compilers
+     return rule_maybe_needs_cc_toolchain(ctx.attr, go_infos = compilers)

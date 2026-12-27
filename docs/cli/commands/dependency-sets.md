@@ -37,7 +37,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `maven.install` with `lock_file` | `name`, default `maven` | `MODULE.bazel` | `lock_file` |
 | `npm.npm_translate_lock` with `pnpm_lock` | `name` | `package.json` beside the lock | `pnpm_lock` |
 | `uv.project` | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject` | `lock` |
-| `go_deps.from_file` with `go_mod` | `go` | `go_mod` | `go.sum` beside it |
+| `go_deps.from_file` or `go.from_file` of `@rules_dx//go:extensions.bzl`, with `go_mod` | `go`, or the name you give `use_extension` when it has `isolate = True` | `go_mod` | `go.sum` beside it |
 | `ruby.lock` of `@rules_dx//ruby:extensions.bzl` | `name` | `Gemfile` beside the lock | `lock` and `Gemfile.lock` beside it |
 | `composer.lock` of `@rules_dx//php:extensions.bzl` | `name` | `composer.json` beside the lock | `lock` and `composer.lock` beside it |
 | `dub.lock` of `@rules_dx//d:extensions.bzl` | `name` | `dub.json` or `dub.sdl` beside the lock | `lock` and `dub.selections.json` beside it |

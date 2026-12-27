@@ -379,6 +379,7 @@ single_version_override(
         "//patches/rules_go:stdlib_path_mapping.patch",
         "//patches/rules_go:empty_test_fails.patch",
         "//patches/rules_go:cgo_toolchain_when_needed.patch",
+        "//patches/rules_go:proto_deps_replace_compiler_deps.patch",
     ],
     version = "0.66.0",
 )
@@ -533,7 +534,36 @@ go.module(
     sum = "h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=",
     version = "v1.36.12",
 )
-use_repo(go, "com_github_pkg_errors", reexported_protobuf = "org_golang_google_protobuf")
+go.module(
+    path = "google.golang.org/grpc",
+    sum = "h1:6fjQ2dP70r1tBE0hu+9JwTqJQFM4DtwWP/nh21yt97k=",
+    version = "v1.86.0",
+)
+go.module(
+    indirect = True,
+    path = "google.golang.org/genproto/googleapis/rpc",
+    sum = "h1:b0xCahf3FK2m2Cv0p4vTozGPWncCvLfwV86UNg8xWU8=",
+    version = "v0.0.0-20260921155816-b14227669459",
+)
+go.module(
+    indirect = True,
+    path = "golang.org/x/net",
+    sum = "h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw=",
+    version = "v0.65.0",
+)
+go.module(
+    indirect = True,
+    path = "golang.org/x/sys",
+    sum = "h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=",
+    version = "v0.51.0",
+)
+go.module(
+    indirect = True,
+    path = "golang.org/x/text",
+    sum = "h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=",
+    version = "v0.45.0",
+)
+use_repo(go, "com_github_pkg_errors", reexported_grpc = "org_golang_google_grpc", reexported_protobuf = "org_golang_google_protobuf")
 
 bazel_dep(name = "go_deps_reexport", dev_dependency = True)
 local_path_override(

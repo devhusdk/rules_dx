@@ -3,7 +3,6 @@ package scala
 import (
 	"context"
 	"fmt"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -378,16 +377,12 @@ func TestResolveSourceSets(t *testing.T) {
 		in         []string
 		deps, err  string
 	}{
-		{"js", "lib/js/src/test", all, "//lib/js/src/main //lib/shared/src/main", ""},
-		{"native", "lib/native/src/test", all, "//lib/native/src/main //lib/shared/src/main", ""},
 		{"jvm", "lib/jvm/src/test", all, "//lib/jvm/src/main //lib/shared/src/main", ""},
 		{"shared", "lib/shared/src/test", all, "//lib/jvm/src/main //lib/shared/src/main", ""},
-		{"js of another project", "app/js/src/main", all, "//lib/js/src/main //lib/shared/src/main", ""},
 		{"no cross project", "app", all, "//lib/jvm/src/main //lib/shared/src/main", ""},
-		{"platform library itself", "lib/js/src/main", all, "//lib/shared/src/main", ""},
 		{"shared library itself", "lib/shared/src/main", all, "", ""},
+		{"platform library itself", "lib/jvm/src/main", all, "//lib/shared/src/main", ""},
 		{"only platforms", "lib/shared/src/test", all[:3], "//lib/jvm/src/main", ""},
-		{"no set for the platform", "lib/js/src/test", all[1:3], "", "ambiguous import"},
 		{"two shared libraries", "app", append([]string{"lib/shared/src/other"}, all...), "", "ambiguous import"},
 		{"two projects", "app", []string{"one/shared/src/main", "two/jvm/src/main"}, "", "ambiguous import"},
 		{"unrelated folders", "app", []string{"js/lib", "jvm/lib"}, "", "ambiguous import"},
@@ -403,65 +398,45 @@ func TestResolveSourceSets(t *testing.T) {
 	}
 }
 
-func TestResolveSourceSetsOfAWrittenTarget(t *testing.T) {
-	const (
-		all   = "package com.acme\n\nobject Platform\n"
-		files = "package com.acme.io\n\nobject Files\n"
-	)
-	for _, tc := range []struct{ name, from, source, written, deps, err string }{
-		{"no deps", "app", "import com.acme._", "", "//lib/jvm/src/main //lib/shared/src/main", ""},
-		{"js", "app", "import com.acme._", `"//lib/js/src/main"`, "//lib/js/src/main //lib/shared/src/main", ""},
-		{"js and shared", "app", "import com.acme._", `"//lib/js/src/main", "//lib/shared/src/main"`, "//lib/js/src/main //lib/shared/src/main", ""},
-		{"native in shared", "lib/shared/src/test", "import com.acme._", `"//lib/native/src/main"`, "//lib/native/src/main //lib/shared/src/main", ""},
-		{"js of another import", "app", "import com.acme.io._", `"//lib/js/src/main"`, "//lib/shared/src/io", ""},
-		{"js and jvm", "app", "import com.acme._", `"//lib/js/src/main", "//lib/jvm/src/main"`, "", "ambiguous import"},
-		{"folder of the target", "lib/js/src/test", "import com.acme._", `"//lib/jvm/src/main"`, "//lib/js/src/main //lib/shared/src/main", ""},
+func TestLeftOut(t *testing.T) {
+	for _, tc := range []struct {
+		name, module, rel string
+		folders           []string
+		want              bool
+	}{
+		{"js beside shared", "", "lib/js/src/main/scala", []string{"lib/shared/src"}, true},
+		{"native beside jvm", "", "lib/native/src/test/scala/a", []string{"lib/jvm/src"}, true},
+		{"js at the root", "", "js/src/main/scala", []string{"shared/src"}, true},
+		{"js without other platforms", "", "lib/js/src/main/scala", []string{"lib/core/src"}, false},
+		{"jvm", "", "lib/jvm/src/main/scala", []string{"lib/shared/src"}, false},
+		{"folder without a version", "", "src/main/scala", nil, false},
+		{"other version", "", "src/main/scala-2.12/a", nil, true},
+		{"next major version", "", "src/main/scala-3", nil, true},
+		{"same version", "", "src/main/scala-2.13", nil, false},
+		{"same major version", "", "src/main/scala-2", nil, false},
+		{"from an older version", "", "src/main/scala-2.12+", nil, false},
+		{"from a newer version", "", "src/main/scala-3+", nil, true},
+		{"up to an older version", "", "src/main/scala-2.12-", nil, true},
+		{"up to the same version", "", "src/main/scala-2.13-", nil, false},
+		{"not a version", "", "src/main/scala-jvm", nil, false},
+		{"not a source root", "", "tools/scala-3", nil, false},
+		{"version of the module", "3.3.9", "src/main/scala-3", nil, false},
+		{"old version of the module", "3.3.9", "src/main/scala-2.13", nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			lang := common.MustAs[*common.SingleLang](NewLanguage())
-			build := fmt.Sprintf("load(\"@rules_dx//scala:defs.bzl\", \"scala_library\")\n\nscala_library(\n    name = %q,\n    srcs = [\"Demo.scala\"],\n    deps = [%s],\n)\n", path.Base(tc.from), tc.written)
-			srcs := map[string]string{"lib/jvm/src/io/Files.scala": files, "lib/shared/src/io/Files.scala": files}
-			for _, dir := range []string{"js", "jvm", "native", "shared"} {
-				srcs["lib/"+dir+"/src/main/Platform.scala"] = all
+			root := t.TempDir()
+			for _, folder := range append(tc.folders, tc.rel) {
+				fixture.Write(t, root, folder+"/A.scala", "package a\n")
 			}
-			r := fixture.ResolveWritten(t, lang, LibraryKind, tc.from, build, map[string]string{"Demo.scala": "package demo\n\n" + tc.source + "\n"}, srcs)
-			checkResolved(t, strings.Join(r.AttrStrings("deps"), " "), lang.Errors(), tc.deps, tc.err)
-		})
-	}
-}
-
-func TestResolveSourceSetsTwice(t *testing.T) {
-	const platform = "package com.acme\n\nobject Platform\n"
-	srcs := map[string]string{
-		"lib/js/src/dom/Dom.scala":      "package com.acme.dom\n\nobject Dom\n",
-		"lib/jvm/src/files/Files.scala": "package com.acme.files\n\nobject Files\n",
-	}
-	for _, dir := range []string{"js", "jvm", "native", "shared"} {
-		srcs["lib/"+dir+"/src/main/Platform.scala"] = platform
-	}
-	for _, tc := range []struct{ name, imports, written, deps, err string }{
-		{"only shared names", "import com.acme._", "", "//lib/jvm/src/main //lib/shared/src/main", ""},
-		{"js", "import com.acme._\nimport com.acme.dom._", "", "//lib/js/src/dom //lib/js/src/main //lib/shared/src/main", ""},
-		{"js after jvm", "import com.acme._\nimport com.acme.dom._", "//lib/jvm/src/main //lib/shared/src/main", "//lib/js/src/dom //lib/js/src/main //lib/shared/src/main", ""},
-		{"js and jvm", "import com.acme._\nimport com.acme.dom._\nimport com.acme.files._", "", "//lib/js/src/dom //lib/jvm/src/files", "ambiguous import"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			written := tc.written
-			for range 2 {
-				build := "load(\"@rules_dx//scala:defs.bzl\", \"scala_library\")\n\nscala_library(\n    name = \"app\",\n    srcs = [\"Demo.scala\"],\n"
-				for i, dep := range strings.Fields(written) {
-					if i == 0 {
-						build += "    deps = [\n"
-					}
-					build += fmt.Sprintf("        %q,\n", dep)
-				}
-				if written != "" {
-					build += "    ],\n"
-				}
-				lang := common.MustAs[*common.SingleLang](NewLanguage())
-				r := fixture.ResolveWritten(t, lang, LibraryKind, "app", build+")\n", map[string]string{"Demo.scala": "package demo\n\n" + tc.imports + "\n"}, srcs)
-				written = strings.Join(r.AttrStrings("deps"), " ")
-				checkResolved(t, written, lang.Errors(), tc.deps, tc.err)
+			module := "bazel_dep(name = \"rules_dx\")\n"
+			if tc.module != "" {
+				module += fmt.Sprintf("scala = use_extension(\"@rules_dx//scala:extensions.bzl\", \"scala\")\nscala.toolchain(scala_version = %q)\n", tc.module)
+			}
+			fixture.Write(t, root, "MODULE.bazel", module)
+			cfg := config.New()
+			cfg.RepoRoot = root
+			if got := leftOut(cfg, tc.rel); got != tc.want {
+				t.Errorf("leftOut(%s) = %t, want %t", tc.rel, got, tc.want)
 			}
 		})
 	}

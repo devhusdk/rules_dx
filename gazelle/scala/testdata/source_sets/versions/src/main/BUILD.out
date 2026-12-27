@@ -2,11 +2,10 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//scala:defs.bzl", "scala_library")
 
 scala_library(
-    name = "scala_3",
+    name = "main",
     srcs = [
-        "shop/Cart.scala",
-        "shop/item/Item.scala",
-        "shop/package.scala",
+        "scala-2.13/ordering/Compat.scala",
+        "scala/ordering/Order.scala",
     ],
     visibility = ["//visibility:public"],
 )

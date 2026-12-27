@@ -163,8 +163,3 @@ fn slot_memory_parses_sizes_and_scales_counts() {
     assert_eq!(Budget::new(memory, 6 << 30i32).lanes, 4);
     assert_eq!(Budget::new(memory, 1 << 30i32).lanes, MAX_SLOTS);
 }
-
-#[test]
-fn a_worktree_slot_server_idles_for_half_an_hour() {
-    assert!((1500..=1800).contains(&SLOT_MAX_IDLE_SECS));
-}

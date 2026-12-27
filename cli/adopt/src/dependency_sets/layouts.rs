@@ -250,6 +250,12 @@ pub(super) fn check_go_layout(
         detail,
         name: set.name.clone(),
     };
+    let [manifest] = set.manifests.as_slice() else {
+        return Err(unsupported(format!(
+            "its go.work joins {}, and dx updates one go.mod at a time; run `go get` in their folders, then `go work sync`",
+            set.manifests.join(", ")
+        )));
+    };
     check_pinned_lock(set, lock_of("go")?)?;
     let sum = in_dir(&set.dir, lock_of("go")?);
     if !matches!(set.locks.as_slice(), [lock] if *lock == sum) {
@@ -257,11 +263,6 @@ pub(super) fn check_go_layout(
             "locks must list exactly {sum} (the run writes the lock only)"
         )));
     }
-    let Some(manifest) = set.manifests.first().filter(|_| set.manifests.len() == 1) else {
-        return Err(unsupported(
-            "a go set needs exactly one go manifest".to_owned(),
-        ));
-    };
     let text = fs::read_to_string(workspace.join(manifest))
         .map_err(read_or(manifest, |error| {
             unsupported(format!("cannot read {manifest}: {error}"))

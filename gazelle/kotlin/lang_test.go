@@ -251,13 +251,65 @@ func TestTopLevelFunctionResolvesToPackage(t *testing.T) {
 			t.Fatalf("%s: deps = %v, want //util", imp, got)
 		}
 	}
-	r, lang := resolveImports(t, "", srcs, "grades.BuildInfo")
-	if lang.Failed() || strings.Join(r.AttrStrings("deps"), ",") != "//grades" {
-		t.Fatalf("grades.BuildInfo: deps = %v", r.AttrStrings("deps"))
+	for _, imp := range []string{"grades.BuildInfo", "grades.shout"} {
+		r, lang := resolveImports(t, "", srcs, imp)
+		if lang.Failed() || strings.Join(r.AttrStrings("deps"), ",") != "//grades" {
+			t.Fatalf("%s: deps = %v", imp, r.AttrStrings("deps"))
+		}
 	}
-	r, lang = resolveImports(t, "", srcs, "grades.shout")
+	r, lang := resolveImports(t, "", srcs, "grades.whisper")
 	if !lang.Failed() || len(r.AttrStrings("deps")) != 0 {
-		t.Fatalf("grades.shout: deps = %v", r.AttrStrings("deps"))
+		t.Fatalf("grades.whisper: deps = %v", r.AttrStrings("deps"))
+	}
+}
+
+func TestResolveNamesOfTheSamePackage(t *testing.T) {
+	const defs = `class Holder
+class Extra
+object Single
+typealias Alias = Int
+fun shout(s: String) = s
+fun String.loud() = this
+infix fun Int.near(n: Int) = n
+val limit = 1
+var String.mark: Int
+  get() = 1
+  set(v) {}
+private fun hidden() = 1
+`
+	for _, tc := range []struct{ name, source, deps string }{
+		{"function", "fun run() = shout(\"a\")", "//defs"},
+		{"function reference", "val run = ::shout", "//defs"},
+		{"function in a class", "class App { fun run() { println(shout(\"a\")) } }", "//defs"},
+		{"function called by a method of its name", "class App { fun shout() = shout(\"a\") }", "//defs"},
+		{"function in a default value", "class App(val run: Int = shout(\"a\").length)", "//defs"},
+		{"function in a named argument", "val run = listOf(element = shout(\"a\"))", "//defs"},
+		{"function in a string", "val run = \"${shout(\"a\")}\"", "//defs"},
+		{"extension function", "val run = \"a\".loud()", "//defs"},
+		{"infix function", "val run = 1 near 2", "//defs"},
+		{"property", "val run = limit + 1", "//defs"},
+		{"property as a default value", "class App(val run: Int = limit)", "//defs"},
+		{"extension property", "val run = \"a\".mark", "//defs"},
+		{"second class of a file", "val run = Extra()", "//defs"},
+		{"object", "val run = Single", "//defs"},
+		{"type alias", "val run: Alias = 1", "//defs"},
+		{"private function", "val run = hidden()", ""},
+		{"named argument", "val run = make(limit = 1)", ""},
+		{"parameter", "fun run(limit: Int) = limit", ""},
+		{"local variable", "fun run() { val limit = 2; println(limit) }", ""},
+		{"imported name", "import kotlin.text.shout\nval run = shout(\"a\")", ""},
+		{"method declaration", "class App { fun shout() {} }", ""},
+		{"comment", "// shout(limit)", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := common.MustAs[*common.SingleLang](NewLanguage())
+			parsed := Parse([]byte("package com.acme\n" + tc.source + "\n"))
+			srcs := map[string]string{"defs/All.kt": "package com.acme\n" + defs}
+			r := fixture.ResolveSet(t, lang, LibraryKind, "consumer", "", srcs, common.ImportSet{Names: parsed.Imports, ImportScope: parsed.ImportScope})
+			if deps := strings.Join(r.AttrStrings("deps"), " "); deps != tc.deps || lang.Failed() {
+				t.Errorf("deps = %q, want %q; errors = %q", deps, tc.deps, lang.Errors())
+			}
+		})
 	}
 }
 

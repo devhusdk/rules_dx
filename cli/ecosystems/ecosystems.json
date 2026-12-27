@@ -305,6 +305,19 @@
 			"uses_repository": false,
 			"osv_source": null,
 			"lock_required": false
+		},
+		{
+			"name": "terraform",
+			"alt_manifests": [],
+			"plan_backend": "resolver",
+			"check_backend": "resolver",
+			"check": true,
+			"update": true,
+			"audit": true,
+			"advisory_family": "go",
+			"uses_repository": false,
+			"osv_source": null,
+			"lock_required": false
 		}
 	]
 }

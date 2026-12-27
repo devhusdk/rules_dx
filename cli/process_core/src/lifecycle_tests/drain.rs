@@ -1,7 +1,7 @@
 use crate::lifecycle::{Drain, await_drained, collect, drain_pipe};
 use alloc::sync::Arc;
-use core::time::Duration;
 use std::io;
+use std::sync::mpsc;
 use std::time::Instant;
 
 struct FlakyPipe {
@@ -81,10 +81,13 @@ impl io::Read for FlakyPipe {
 }
 
 #[test]
-fn waiting_with_nothing_pending_returns() {
-    let mut pending = Vec::new();
-    await_drained(&mut pending, Instant::now() + Duration::from_millis(10));
-    assert!(pending.is_empty());
+fn waiting_drops_the_finished_pipes_and_keeps_the_open_ones() {
+    let (finished, finished_rx) = mpsc::channel();
+    let (_open, open_rx) = mpsc::channel();
+    finished.send(()).expect("receiver");
+    let mut pending = vec![finished_rx, open_rx];
+    await_drained(&mut pending, Instant::now());
+    assert_eq!(pending.len(), 1);
 }
 
 #[test]

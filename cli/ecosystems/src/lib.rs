@@ -18,7 +18,7 @@ const LOCK_FILES: &str = include_str!("../lock_files.json");
 
 const SOURCE_NAMES: &str = include_str!("../source_extensions.json");
 
-pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep";
+pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep, terraform";
 
 const TABLE: &str = include_str!("../ecosystems.json");
 
@@ -46,6 +46,7 @@ pub enum Ecosystem {
     Pub,
     Ruby,
     SwiftPm,
+    Terraform,
     Uv,
     Zig,
 }
@@ -276,7 +277,7 @@ impl PartialOrd for Ecosystem {
 }
 
 impl Ecosystem {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Uv,
         Self::Npm,
         Self::Bazel,
@@ -297,6 +298,7 @@ impl Ecosystem {
         Self::LuaRocks,
         Self::Opam,
         Self::SwiftPm,
+        Self::Terraform,
         Self::Cabal,
         Self::Ansible,
         Self::Bicep,
@@ -471,9 +473,8 @@ fn language_rows() -> &'static [LanguageRow] {
 pub fn osv_source_of_family(family: &str) -> Option<&'static str> {
     rows()
         .iter()
-        .find(|row| row.advisory_family.as_deref() == Some(family))?
-        .osv_source
-        .as_deref()
+        .filter(|row| row.advisory_family.as_deref() == Some(family))
+        .find_map(|row| row.osv_source.as_deref())
 }
 
 #[must_use]

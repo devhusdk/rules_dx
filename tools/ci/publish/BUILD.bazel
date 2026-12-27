@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -75,4 +75,114 @@ module_srcs(name = "module_srcs")
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+shell_binary(
+    name = "attestation_subjects_bin",
+    srcs = ["attestation_subjects.sh"],
+)
+
+shell_binary(
+    name = "bcr_ledger_bin",
+    srcs = ["bcr_ledger.sh"],
+)
+
+shell_binary(
+    name = "check_inputs_bin",
+    srcs = ["check_inputs.sh"],
+)
+
+shell_binary(
+    name = "check_published_bin",
+    srcs = ["check_published.sh"],
+)
+
+shell_binary(
+    name = "check_release_pins_bin",
+    srcs = ["check_release_pins.sh"],
+)
+
+shell_binary(
+    name = "check_starter_pin_bin",
+    srcs = ["check_starter_pin.sh"],
+)
+
+shell_binary(
+    name = "check_sums_bin",
+    srcs = ["check_sums.sh"],
+)
+
+shell_binary(
+    name = "check_versions_bin",
+    srcs = ["check_versions.sh"],
+)
+
+shell_binary(
+    name = "collect_checksums_bin",
+    srcs = ["collect_checksums.sh"],
+)
+
+shell_binary(
+    name = "consumer_names_bin",
+    srcs = ["consumer_names.sh"],
+)
+
+shell_binary(
+    name = "consumer_resolve_bin",
+    srcs = ["consumer_resolve.sh"],
+)
+
+shell_binary(
+    name = "consumer_run_bin",
+    srcs = ["consumer_run.sh"],
+)
+
+shell_binary(
+    name = "consumer_verify_bin",
+    srcs = ["consumer_verify.sh"],
+)
+
+shell_binary(
+    name = "dry_run_bin",
+    srcs = ["dry_run.sh"],
+)
+
+shell_binary(
+    name = "keep_bundles_bin",
+    srcs = ["keep_bundles.sh"],
+)
+
+shell_binary(
+    name = "list_assets_bin",
+    srcs = ["list_assets.sh"],
+)
+
+shell_binary(
+    name = "pin_main_bin",
+    srcs = ["pin_main.sh"],
+)
+
+shell_binary(
+    name = "plan_attestation_bin",
+    srcs = ["plan_attestation.sh"],
+)
+
+shell_binary(
+    name = "source_archive_bin",
+    srcs = ["source_archive.sh"],
+)
+
+shell_binary(
+    name = "upload_assets_bin",
+    srcs = ["upload_assets.sh"],
+)
+
+shell_binary(
+    name = "verify_bundle_bin",
+    srcs = ["verify_bundle.sh"],
+)
+
+shell_binary(
+    name = "verify_published_bin",
+    srcs = ["verify_published.sh"],
 )

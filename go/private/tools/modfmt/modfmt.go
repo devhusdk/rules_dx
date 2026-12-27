@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 
 	"golang.org/x/mod/modfile"
 )
@@ -26,12 +27,12 @@ func Main(args []string, stdout, stderr io.Writer) int {
 			log.New(stderr, "", 0).Printf("modfmt: %v", err)
 			return 2
 		}
-		file, err := modfile.Parse(path, src, nil)
+		syntax, err := parse(path, src)
 		if err != nil {
 			log.New(stderr, "", 0).Printf("modfmt: %v", err)
 			return 2
 		}
-		out := modfile.Format(file.Syntax)
+		out := modfile.Format(syntax)
 		if bytes.Equal(src, out) {
 			continue
 		}
@@ -49,4 +50,19 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return status
+}
+
+func parse(path string, src []byte) (*modfile.FileSyntax, error) {
+	if filepath.Base(path) == "go.work" {
+		work, err := modfile.ParseWork(path, src, nil)
+		if err != nil {
+			return nil, err
+		}
+		return work.Syntax, nil
+	}
+	mod, err := modfile.Parse(path, src, nil)
+	if err != nil {
+		return nil, err
+	}
+	return mod.Syntax, nil
 }

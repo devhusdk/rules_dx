@@ -47,7 +47,7 @@ type externalManifest interface {
 var externalParsers = map[string]externalParser{
 	"go": {
 		Discover: registryEntry("go").Manifest,
-		Tag:      &lockTag{Ecosystem: "go", Upstream: []extensionFile{{"gazelle", "//:extensions.bzl"}}, Lock: "go_mod"},
+		Tag:      &lockTag{Ecosystem: "go", Upstream: []extensionFile{{"gazelle", "//:extensions.bzl"}}, Lock: "go_mod", Workspace: "go_work", Members: goWorkMembers},
 		Parse:    parseGoModManifest,
 	},
 	"maven": {

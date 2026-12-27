@@ -1,0 +1,1 @@
+app/tool.sh gets no shell_binary "tool_bin": generated shell_binary "tool_bin" (app/tool) has that name; rename one of the files

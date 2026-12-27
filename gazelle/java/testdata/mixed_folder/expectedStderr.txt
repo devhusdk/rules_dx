@@ -1,1 +1,1 @@
-//both:both_kotlin needs //both, but //both already depends on //both:both_kotlin, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third
+//apart:apart_kotlin needs //apart, but //apart already depends on //apart:apart_kotlin, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third

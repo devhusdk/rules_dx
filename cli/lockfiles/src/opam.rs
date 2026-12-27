@@ -32,6 +32,7 @@ pub struct Dependency {
     pub item: Range<usize>,
     pub line: usize,
     pub name: String,
+    pub tooling: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -185,6 +186,7 @@ pub fn dependencies(text: &str, key: &str) -> Result<Vec<Dependency>, Error> {
             item: name.at.start..end(filter, list).unwrap_or(name.at.end),
             line: name.line,
             name: name.text.clone(),
+            tooling: needs(filter, &TOOL_FLAGS),
         })
         .collect())
 }

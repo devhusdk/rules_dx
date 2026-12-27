@@ -61,6 +61,7 @@ def _ocaml_library_impl(ctx):
             afiles = deps_depset(transitive = deps.afiles),
             ofiles = deps_depset(transitive = deps.ofiles),
             cc_dsos = deps_depset(transitive = deps.cc_dsos),
+            dllibs = deps_depset(transitive = deps.dllibs),
         ),
         cc_info,
     ]

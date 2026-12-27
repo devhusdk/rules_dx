@@ -1,5 +1,6 @@
 use alloc::collections::BTreeMap;
 use alloc::collections::btree_map;
+use core::ops::Range;
 
 use dx_conflict::is_conflict_marker;
 
@@ -20,8 +21,12 @@ const TOOLCHAIN_PACKAGES: [&str; 6] = [
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Dependency {
+    pub bounds: Vec<Range<usize>>,
+    pub condition: Option<Range<usize>>,
     pub dev: bool,
     pub filter: String,
+    pub item: Range<usize>,
+    pub line: usize,
     pub name: String,
 }
 
@@ -48,6 +53,7 @@ enum Kind {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Token {
+    at: Range<usize>,
     kind: Kind,
     line: usize,
     text: String,
@@ -158,15 +164,53 @@ pub fn dependencies(text: &str, key: &str) -> Result<Vec<Dependency>, Error> {
     Ok(entries(list, true)?
         .into_iter()
         .map(|Entry { filter, name }| Dependency {
+            bounds: bounds(filter),
+            condition: range(filter),
             dev: is_dev(filter),
             filter: filter
                 .iter()
                 .map(Token::render)
                 .collect::<Vec<_>>()
                 .join(" "),
+            item: name.at.start..end(filter, list).unwrap_or(name.at.end),
+            line: name.line,
             name: name.text.clone(),
         })
         .collect())
+}
+
+#[inline]
+pub fn field_range(text: &str, key: &str) -> Result<Option<Range<usize>>, Error> {
+    Ok(field(&tokens(text)?, key)?.and_then(range))
+}
+
+fn range(tokens: &[Token]) -> Option<Range<usize>> {
+    Some(tokens.first()?.at.start..tokens.last()?.at.end)
+}
+
+fn end(filter: &[Token], list: &[Token]) -> Option<usize> {
+    let after = filter.last()?.at.end;
+    list.iter()
+        .find(|token| token.at.start >= after)
+        .map(|close| close.at.end)
+}
+
+fn bounds(filter: &[Token]) -> Vec<Range<usize>> {
+    filter
+        .iter()
+        .enumerate()
+        .filter(|&(at, token)| {
+            let is_left_free = at
+                .checked_sub(1)
+                .and_then(|left| filter.get(left))
+                .is_none_or(|left| left.is_joint() || left.kind == Kind::Open);
+            token.is_comparison() && is_left_free
+        })
+        .filter_map(|(at, sign)| {
+            let value = filter.get(at.saturating_add(1))?;
+            (value.kind == Kind::Str).then_some(sign.at.start..value.at.end)
+        })
+        .collect()
 }
 
 #[inline]
@@ -199,6 +243,7 @@ fn tokens(source: &str) -> Result<Vec<Token>, Error> {
     let mut open: Vec<Token> = Vec::new();
     let mut rest = chars.as_slice();
     let mut line = 1usize;
+    let mut offset = source.len().saturating_sub(text.len());
     while let Some(&ch) = rest.first() {
         let (length, found) = if ch.is_whitespace() {
             (1, None)
@@ -238,8 +283,11 @@ fn tokens(source: &str) -> Result<Vec<Token>, Error> {
             }
             (length, Some((Kind::Word, word)))
         };
+        let (read, tail) = rest.split_at_checked(length).unwrap_or((rest, &[]));
+        let next_offset = offset.saturating_add(read.iter().map(|next| next.len_utf8()).sum());
         if let Some((kind, word)) = found {
             let token = Token {
+                at: offset..next_offset,
                 kind,
                 line,
                 text: word,
@@ -260,7 +308,7 @@ fn tokens(source: &str) -> Result<Vec<Token>, Error> {
             }
             out.push(token);
         }
-        let (read, tail) = rest.split_at_checked(length).unwrap_or((rest, &[]));
+        offset = next_offset;
         line = line.saturating_add(read.iter().filter(|next| **next == '\n').count());
         rest = tail;
     }

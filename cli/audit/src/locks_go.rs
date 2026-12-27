@@ -31,7 +31,7 @@ pub fn go_locked_packages(
             None => (&requirement.module, &requirement.version),
         };
         out.extend(
-            sources(module, settings)
+            configured_go_sources(module, settings)
                 .into_iter()
                 .map(|source| LockedPackage {
                     source,
@@ -43,7 +43,9 @@ pub fn go_locked_packages(
     Ok(out)
 }
 
-fn sources(module: &str, settings: &[GoSetting]) -> Vec<PackageSource> {
+#[inline]
+#[must_use]
+pub fn configured_go_sources(module: &str, settings: &[GoSetting]) -> Vec<PackageSource> {
     let is_private = settings.iter().any(|setting| {
         setting.lists_private_modules()
             && setting

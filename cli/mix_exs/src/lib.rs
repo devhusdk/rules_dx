@@ -39,7 +39,6 @@ const SYNTAX: Syntax = Syntax {
 };
 
 const FILE: &str = "mix.exs";
-const ANY_VERSION: &str = ">= 0.0.0";
 
 #[derive(Clone, Copy, Debug)]
 pub struct MixExs;
@@ -306,12 +305,14 @@ impl Contents {
 
 fn wanted(requirement: &str) -> &str {
     match requirement.trim() {
-        "" => ANY_VERSION,
+        "" => MixExs::ANY_VERSION,
         requirement => requirement,
     }
 }
 
 impl MixExs {
+    pub const ANY_VERSION: &str = ">= 0.0.0";
+
     #[inline]
     #[must_use]
     pub fn template(project: &str) -> String {

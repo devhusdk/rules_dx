@@ -32,6 +32,12 @@ pub(crate) fn line_start(text: &str, at: usize) -> Result<usize, Error> {
         .map_or(0, |index| index.saturating_add(1)))
 }
 
+pub(crate) fn line_end(text: &str, at: usize) -> Result<usize, Error> {
+    Ok(part(text, at..)?.find('\n').map_or(text.len(), |index| {
+        at.saturating_add(index).saturating_add(1)
+    }))
+}
+
 pub(crate) fn indent(text: &str, at: usize) -> Result<&str, Error> {
     let line = part(text, line_start(text, at)?..at)?;
     let blank = line

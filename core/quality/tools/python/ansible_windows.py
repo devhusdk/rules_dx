@@ -30,8 +30,10 @@ SOURCE_FIXES = {
     "ansible.cli": (
         (
             "if not os.get_blocking(fd):",
-            "if __import__('stat').S_ISFIFO(os.fstat(fd).st_mode)"
-            " and not os.get_blocking(fd):",
+            (
+                "if __import__('stat').S_ISFIFO(os.fstat(fd).st_mode)"
+                " and not os.get_blocking(fd):"
+            ),
         ),
     ),
     "ansible.config.manager": (

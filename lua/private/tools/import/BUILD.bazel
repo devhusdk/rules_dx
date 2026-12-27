@@ -1,0 +1,64 @@
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//lua:defs.bzl", "lua_binary")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+lua_binary(
+    name = "driver",
+    srcs = ["import.lua"],
+    main = "import.lua",
+)
+
+rust_library(
+    name = "lua_import_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "lua_import",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = [
+        "//cli/import:dx_import",
+        "//cli/lock:dx_lock",
+        "//cli/rockspec:dx_rockspec",
+    ],
+)
+
+rust_binary(
+    name = "lua_import",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":lua_import_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "import",
+    path_args = {"--lua": ":driver"},
+    subcommand = "lua_import",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "import_test",
+    size = "small",
+    srcs = ["import_test.rs"],
+    data = [":driver"],
+    env = {"DRIVER": "$(rootpath :driver)"},
+    tags = ["block-network"],
+    deps = [
+        ":lua_import_lib",
+        "//cli/import:dx_import",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

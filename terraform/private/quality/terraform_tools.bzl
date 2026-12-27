@@ -12,6 +12,7 @@ TOOLS = [
             "format": ["terraform"],
             "typecheck": ["terraform"],
         },
+        severity = severity(categories = {"not-checked": "info"}),
         support = [
             row(
                 capability = "format",
@@ -24,10 +25,10 @@ TOOLS = [
             row(
                 capability = "typecheck",
                 classes = ["terraform"],
-                off = "It stops on a module whose providers or local modules the target does not name (#20803).",
                 context = "target_coupled",
                 family = "terraform",
                 fix = "check_only",
+                state = "qualified",
                 transport = "single",
             ),
         ],

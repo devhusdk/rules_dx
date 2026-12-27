@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_terraform_typecheck_missing_provider_notice
+capability TYPECHECK
+stages 1
+stage terraform classes=terraform sources=matrix/terraform_tc_missing_provider.tf
+completed_rounds 1
+convergence STABLE
+initial 1
+initial INFO terraform not-checked matrix/terraform_tc_missing_provider.tf - - fixable=false "not checked, because the target has no provider hashicorp/null: lock it in terraform.lock.json, then run dx generate or add it to providers"
+terminal 1
+terminal INFO terraform not-checked matrix/terraform_tc_missing_provider.tf - - fixable=false "not checked, because the target has no provider hashicorp/null: lock it in terraform.lock.json, then run dx generate or add it to providers"
+replacements 0

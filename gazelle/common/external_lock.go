@@ -204,7 +204,7 @@ func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 			return labels, ""
 		}
 		i := strings.LastIndexAny(candidate, m.separators())
-		if i < 0 || m.listsModules() {
+		if i < 0 || m.flatHub() {
 			break
 		}
 		candidate = candidate[:i]
@@ -216,14 +216,14 @@ func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 }
 
 func (m *lockManifest) label(repo, pkg string) label.Label {
-	if m.listsModules() {
-		return label.New(repo, "", pkg)
+	if m.flatHub() {
+		return label.New(repo, "", path.Base(pkg))
 	}
 	return label.New(repo, pkg, path.Base(pkg))
 }
 
-func (m *lockManifest) listsModules() bool {
-	return m.entry.Ecosystem == "cabal"
+func (m *lockManifest) flatHub() bool {
+	return m.entry.Ecosystem == "cabal" || m.entry.Ecosystem == "terraform"
 }
 
 func (m *lockManifest) ignoresCase() bool {

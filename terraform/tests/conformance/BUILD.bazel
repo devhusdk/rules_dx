@@ -30,6 +30,13 @@ terraform_library(
 )
 
 terraform_library(
+    name = "passed_provider",
+    srcs = ["passed_provider/main.tf"],
+    providers = ["@dx_terraform_providers//:null"],
+    tags = ["manual"],
+)
+
+terraform_library(
     name = "provider_type_dirty",
     srcs = ["provider_type_dirty/main.tf"],
     providers = ["@dx_terraform_providers//:null"],
@@ -116,7 +123,7 @@ check_results_tests(
             "terraform",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["terraform"],
     },
     owner = "conformance",
 )

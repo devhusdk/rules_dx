@@ -52,6 +52,8 @@ type family struct {
 	leavesOut      func(c *config.Config, dir string) bool
 	depsByHand     bool
 	references     referencesFunc
+	plan           func(args language.GenerateArgs, r *rule.Rule, files []common.SourceFile)
+	resolved       []string
 	config         string
 }
 
@@ -73,7 +75,7 @@ var dedicatedFamilies = []family{
 	{kind: "rst_library", target: "rst", defs: "rst:defs.bzl", isSource: isRst},
 	{kind: "sql_library", target: "sql", defs: "sql:defs.bzl", isSource: isSQL},
 	{kind: "make_library", target: "make", defs: "make:defs.bzl", isSource: isMake},
-	{kind: "terraform_library", target: "terraform", defs: "terraform:defs.bzl", isSource: isTerraform},
+	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}},
 	{kind: "kubernetes_library", target: "kubernetes", defs: "kubernetes:defs.bzl", isSource: isYAML, sniff: isKubernetes},
 	{kind: "api_spec_library", target: "api_spec", defs: "api_spec:defs.bzl", isSource: isYAML, sniff: isAPISpec},
 	{kind: "helm_library", target: "helm", defs: "helm:defs.bzl", isSource: isHelmChart},
@@ -254,6 +256,9 @@ func kinds() map[string]rule.KindInfo {
 		}
 		if pageTargets[f.kind] != "" {
 			info.ResolveAttrs["links"] = true
+		}
+		for _, attr := range f.resolved {
+			info.ResolveAttrs[attr] = true
 		}
 		if f.depsByHand {
 			delete(info.MergeableAttrs, "deps")
@@ -660,6 +665,11 @@ func NewLanguage() language.Language {
 		Places:         func(string) bool { return false },
 		UnresolvedHint: "add a library with that file in srcs or an exact # gazelle:resolve ownership mapping",
 		Generate:       generate,
+		ConfigureExt: func(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
+			for _, failure := range common.ConfigureExternal(c, rel, f) {
+				rep.Fail(failure.Package, "%s", failure.Message)
+			}
+		},
 	})}
 }
 

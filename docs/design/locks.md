@@ -118,7 +118,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 - `uv.lock` has no import names. `dx generate --apply` reads them from the locked wheels, only for imports that failed, and writes `# gazelle:resolve` lines. Gazelle itself uses no network.
 - `cabal` lists the modules each main library exposes, and only an exact match counts. A module that no locked package has resolves to the GHC boot package that owns it.
 - `opam` lists the main module of the library that has the name of the package. Other modules need `# gazelle:resolve ocaml`.
-- No Gazelle language reads the `terraform` lock: `provides` holds provider addresses.
+- `terraform` lists provider addresses, such as `registry.terraform.io/hashicorp/null`, and only an exact match counts.
 - A Gazelle language reads the lock by naming its ecosystem in `External`. A locked import then needs no `# gazelle:resolve` line, and an import no lock provides fails generation and names the manifest to edit.
 
 ## Checks

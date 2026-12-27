@@ -23,7 +23,7 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 				t.Fatal(errs)
 			}
 			hub, below := "@"+e.Hub+"//", "@"+e.Hub+"//alpha"
-			if e.Ecosystem == "cabal" {
+			if e.Ecosystem == "cabal" || e.Ecosystem == "terraform" {
 				hub, below = "@"+e.Hub+"//:", ""
 			}
 			for imp, want := range map[string]string{

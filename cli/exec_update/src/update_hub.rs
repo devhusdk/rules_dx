@@ -36,6 +36,7 @@ pub(super) struct Hub {
     siblings: Vec<Table>,
     unknown: Option<String>,
     used: BTreeSet<String>,
+    vouched: BTreeSet<String>,
     visible: BTreeMap<String, String>,
 }
 
@@ -87,7 +88,8 @@ impl Hub {
 
     pub(super) fn undeclared(&self) -> impl Iterator<Item = (&str, &str)> {
         let brought: BTreeSet<String> = self
-            .declared_packages()
+            .vouched
+            .iter()
             .flat_map(|package| self.brought_by(package))
             .collect();
         self.visible
@@ -127,16 +129,13 @@ impl Hub {
         if self.is_declared(package) {
             return Vec::new();
         }
-        if MAVEN_ADDED_BY_DX.contains(&package) {
-            return self
-                .requires(package)
-                .filter(|wanted| self.is_declared(wanted))
-                .map(str::to_owned)
-                .collect();
-        }
+        let added = MAVEN_ADDED_BY_DX.contains(&package);
         let bringing: Vec<&str> = self
             .declared_packages()
-            .filter(|declared| self.brought_by(declared).contains(package))
+            .filter(|declared| {
+                self.brought_by(declared).contains(package)
+                    || (added && self.requires(package).any(|wanted| wanted == *declared))
+            })
             .collect();
         if bringing
             .iter()
@@ -162,6 +161,12 @@ impl Hub {
                     .into_iter()
                     .map(|provider| (provider, file.clone()))
             })
+            .collect();
+        self.vouched = used
+            .iter()
+            .chain(named.iter().map(|(provider, _)| provider))
+            .filter(|provider| !self.used.contains(*provider))
+            .cloned()
             .collect();
         self.used.extend(used);
         for (provider, file) in named {
@@ -286,6 +291,7 @@ impl<'q> Hubs<'q> {
             siblings,
             unknown: None,
             used: BTreeSet::new(),
+            vouched: BTreeSet::new(),
             visible: BTreeMap::new(),
         };
         let modules = if own.ecosystem == Ecosystem::Go {

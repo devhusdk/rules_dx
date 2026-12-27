@@ -631,7 +631,23 @@ const SPECIAL: &[Special] = &[
         )],
         name: "a maven artifact another used one already brings in",
         rules: &[("//app:bin", &["@deps//:acme_used", "@deps//:acme_extra"])],
-        want: "unused: deps: acme:idle (declared in app/gradle/libs.versions.toml:3): no target uses it; if needed, add @deps//:acme_idle to deps or data\n",
+        want: "unused: deps: acme:idle (declared in app/gradle/libs.versions.toml:3): no target uses it; if needed, add @deps//:acme_idle to deps or data\nmissing: deps: acme:extra (used by //app:bin)\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[(
+            "app/maven_install.json",
+            r#"{"artifacts": {"acme:used": {"version": "1"}, "acme:idle": {"version": "1"}, "acme:mid": {"version": "1"}, "acme:extra": {"version": "1"}, "org.junit.platform:junit-platform-launcher": {"version": "1"}, "org.junit.jupiter:junit-jupiter-engine": {"version": "1"}}, "dependencies": {"acme:idle": ["org.junit.jupiter:junit-jupiter-engine"], "org.junit.jupiter:junit-jupiter-engine": ["acme:mid"]}}"#,
+        )],
+        name: "a maven artifact that brings in the engine dx would add",
+        rules: &[(
+            "//app:bin",
+            &[
+                "@deps//:acme_used",
+                "@deps//:org_junit_jupiter_junit_jupiter_engine",
+            ],
+        )],
+        want: "",
     },
     Special {
         ecosystem: Ecosystem::Maven,

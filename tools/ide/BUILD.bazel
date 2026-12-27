@@ -5,19 +5,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-rust_binary(
-    name = "ide_acquisition_check",
-    testonly = True,
-    srcs = ["ide_acquisition_check.rs"],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "ide_acquisition_check_test",
-    crate = ":ide_acquisition_check",
-    deps = ["//tools/testing:dx_testing"],
-)
-
 rust_test(
     name = "lsp_headless_clangd_test",
     srcs = ["lsp_headless_clangd_test.rs"],
@@ -69,4 +56,17 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+)
+
+rust_binary(
+    name = "ide_acquisition_check",
+    testonly = True,
+    srcs = ["src/bin/ide_acquisition_check.rs"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "ide_acquisition_check_bin_test",
+    crate = ":ide_acquisition_check",
+    deps = [],
 )

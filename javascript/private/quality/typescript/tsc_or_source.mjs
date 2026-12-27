@@ -2,6 +2,35 @@ import path from "node:path";
 import ts from "typescript";
 
 const JAVASCRIPT = /\.[cm]?jsx?$/;
+const TYPESCRIPT = /(?<!\.d)\.(?:([cm]?)ts|tsx)$/;
+
+function projectFiles(args) {
+	const { options, fileNames } = ts.parseCommandLine(args, ts.sys.readFile);
+	if (!options.project) {
+		return fileNames;
+	}
+	const project = ts.sys.directoryExists(options.project)
+		? path.join(options.project, "tsconfig.json")
+		: options.project;
+	return (
+		ts.getParsedCommandLineOfConfigFile(project, options, {
+			...ts.sys,
+			onUnRecoverableConfigFileDiagnostic: () => undefined,
+		})?.fileNames ?? []
+	);
+}
+
+function isSourceOfDependency(args) {
+	const key = (file) => {
+		const full = path.resolve(file);
+		return ts.sys.useCaseSensitiveFileNames ? full : full.toLowerCase();
+	};
+	const own = new Set(projectFiles(args).map(key));
+	return (file) =>
+		TYPESCRIPT.test(file) &&
+		!own.has(key(file)) &&
+		ts.sys.fileExists(file.replace(TYPESCRIPT, ".d.$1ts"));
+}
 
 function setsDeclaration(options) {
 	const file = options.configFilePath;
@@ -111,8 +140,10 @@ function main(args) {
 	let compiled;
 	let status = 0;
 	let isWritten = true;
+	const isHidden = isSourceOfDependency(args);
 	const system = {
 		...ts.sys,
+		fileExists: (file) => ts.sys.fileExists(file) && !isHidden(file),
 		exit: (code) => {
 			status = code;
 		},

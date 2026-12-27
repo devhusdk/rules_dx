@@ -171,6 +171,7 @@ use dx_families::Hub;
 use dx_module_bazel::REPO_BAZEL;
 use dx_output::{DiagnosticEvent, Severity};
 use dx_path::state::is_dx_dir;
+use dx_plan::plan::rules_dx_repo;
 use dx_plan::resolve::{QueryRunner, exclude};
 use std::collections::BTreeSet;
 use std::fs;
@@ -485,7 +486,11 @@ impl Uncovered {
                 format!("{}; to check it, {}", self.problem, self.advice)
             }
             Kind::Lock | Kind::Manifest => {
-                format!("{}\n\n{}", self.problem, no_dependency_sets())
+                format!(
+                    "{}\n\n{}",
+                    self.problem,
+                    no_dependency_sets(rules_dx_repo())
+                )
             }
         };
         DxError::failure(message).with_location(self.problem.location().cloned())

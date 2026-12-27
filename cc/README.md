@@ -331,9 +331,11 @@ unit the benchmark reports.
 
 ## API docs
 
-`dx docs` documents the public `hdrs` of each `cc_library` with the pinned
-Doxygen. You need no setup. To build the docs of one library, run
-`bazel build //path:lib.docs`. To set the package name, set `docs_package`:
+`dx docs` documents the public `hdrs` of each `cc_library` and
+`cc_objc_library` with the pinned Doxygen. You need no setup. To build the
+docs of one library, run
+`bazel build //path:lib.docs`. To set the package name of a
+`cc_library`, set `docs_package`:
 
 ```starlark
 load("@rules_dx//cc:defs.bzl", "cc_library")

@@ -708,14 +708,14 @@ flag_group! {
 
 flag_group! {
     PruneFlag, {
-        #[arg(long, overrides_with = "prune", help = "Remove unused dependencies from the manifests (needs --apply)")]
+        #[arg(long, overrides_with = "prune", help = "Remove dependencies that no target uses from the manifests (needs --apply)")]
         prune: bool,
     }
 }
 
 flag_group! {
     AddMissingFlag, {
-        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare imported but undeclared dependencies at their latest stable version (needs --apply; not with --offline)")]
+        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare dependencies that a target uses but no manifest declares, at their latest stable version (needs --apply; not with --offline)")]
         add_missing: bool,
     }
 }

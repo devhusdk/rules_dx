@@ -351,7 +351,9 @@ pub fn rules_dx_label(rest: &str) -> String {
     format!("@{}//{rest}", rules_dx_repo())
 }
 
-pub(crate) fn rules_dx_repo() -> &'static str {
+#[must_use]
+#[inline]
+pub fn rules_dx_repo() -> &'static str {
     RULES_DX_REPO.get().map_or(RULES_DX, String::as_str)
 }
 

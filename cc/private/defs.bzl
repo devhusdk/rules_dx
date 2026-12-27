@@ -19,7 +19,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
@@ -355,14 +355,14 @@ def cc_shared_library(name, *, visibility = None, exports_filter = None, shared_
         **kwargs,
     )
 
-def declare_cc_objc_library(name, checks = None, **kwargs):
-    """Declares a cc_objc_library, with check targets when checks maps each kind to its check rule."""
+def declare_cc_objc_library(name, checks = None, outputs = None, **kwargs):
+    """Declares a cc_objc_library, with check targets when checks maps each kind to its check rule and the targets of outputs."""
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    dx_declare_checked(_objc_library, name = name, checks = checks, **dx_append_flags(rest, "features", flag))
+    dx_declare_library(_objc_library, name = name, checks = checks, outputs = outputs, **dx_append_flags(rest, "features", flag))
 
 def cc_objc_library(name, visibility = None, **kwargs):
     """The upstream objc_library under the caller's name, so rules_apple and rules_swift see it unchanged."""
-    declare_cc_objc_library(name, checks = CC_CHECKS, visibility = visibility, **kwargs)
+    declare_cc_objc_library(name, checks = CC_CHECKS, outputs = {"docs": cc_library_docs}, visibility = visibility, **kwargs)
 
 def declare_cc_binary(name, srcs = None, visibility = None, checks = None, **kwargs):
     """Declares a cc_binary, with check targets when checks maps each kind to its check rule."""

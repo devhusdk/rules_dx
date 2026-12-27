@@ -33,14 +33,14 @@ impl GoModFile {
     pub fn direct_modules(&self) -> impl Iterator<Item = &str> {
         self.require
             .iter()
-            .filter(|requirement| {
-                !requirement.indirect
-                    || self
-                        .tool
-                        .iter()
-                        .any(|tool| is_package_of(tool, &requirement.module))
-            })
+            .filter(|requirement| !requirement.indirect || self.has_tool_in(&requirement.module))
             .map(|requirement| requirement.module.as_str())
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn has_tool_in(&self, module: &str) -> bool {
+        self.tool.iter().any(|tool| is_package_of(tool, module))
     }
 
     #[inline]
@@ -813,6 +813,14 @@ pub fn repository_name(module: &str) -> String {
             }
         })
         .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn imported_repository_name(module: &str, overrides: &BTreeMap<&str, &str>) -> String {
+    overrides
+        .get(module)
+        .map_or_else(|| repository_name(module), |name| (*name).to_owned())
 }
 
 #[must_use]

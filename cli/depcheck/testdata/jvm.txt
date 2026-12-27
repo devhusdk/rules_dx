@@ -7,52 +7,12 @@
 [libraries]
 greet = { module = "example:greet", version = "1.0.0" }
 testhelper = { module = "example:testhelper", version = "1.0.0" }
--- java/category/src/Hello.java --
-package hello;
-
-public class Hello {
-  public static String hello(String name) { return "hello " + name; }
-}
--- java/category/test/HelloTest.java --
--- java/category_ok/test/HelloTest.java --
-package hello;
-
-import example.greet.Greeter;
-import example.testhelper.TestHelper;
-import org.junit.Test;
-
-public class HelloTest {
-  @Test public void testHello() { Greeter.greet("world"); TestHelper.check("world"); }
-}
--- java/category_ok/src/Hello.java --
-package hello;
-
-import example.greet.Greeter;
-import example.testhelper.TestHelper;
-
-public class Hello {
-  public static String hello(String name) { return Greeter.greet(name) + TestHelper.check(name); }
-}
 -- java/exception/libs.versions.toml --
 -- kotlin/exception/libs.versions.toml --
 -- scala/exception/libs.versions.toml --
 [libraries]
 greet = { module = "example:greet", version = "1.0.0" }
 buildplugin = { module = "example:buildplugin", version = "0.3.0" }
--- java/exception/src/Hello.java --
--- java/ok_used/src/Hello.java --
--- java/platform_optional_unused/src/Hello.java --
--- java/stale/src/Hello.java --
--- java/unused/src/Hello.java --
-package hello;
-
-import example.greet.Greeter;
-
-public class Hello {
-  public static String hello(String name) {
-    return Greeter.greet(name);
-  }
-}
 -- java/ok_used/libs.versions.toml --
 -- java/stale/libs.versions.toml --
 -- java/transitive_shared/libs.versions.toml --
@@ -64,17 +24,6 @@ public class Hello {
 -- scala/transitive_shared/libs.versions.toml --
 [libraries]
 greet = { module = "example:greet", version = "1.0.0" }
--- java/ok_used/src/Main.java --
--- java/stale/src/Main.java --
-package hello;
-
-import example.greet.Greeter;
-
-public class Main {
-  public static void main(String[] args) {
-    System.out.println(Greeter.greet("world"));
-  }
-}
 -- java/platform_optional/libs.versions.toml --
 -- kotlin/platform_optional/libs.versions.toml --
 -- scala/platform_optional/libs.versions.toml --
@@ -82,154 +31,12 @@ public class Main {
 greet = { module = "example:greet", version = "1.0.0" }
 winonly = { module = "example:winonly", version = "1.0.0" }
 optionalfeat = { module = "example:optionalfeat", version = "1.0.0" }
--- java/platform_optional/src/Hello.java --
-package hello;
-
-import example.greet.Greeter;
-import example.optionalfeat.OptionalFeat;
-
-public class Hello {
-  public static String hello(String name) {
-    return Greeter.greet(name) + OptionalFeat.label();
-  }
-}
--- java/platform_optional/src/HelloWindows.java --
-package hello;
-
-import example.winonly.WinOnly;
-
-public class HelloWindows {
-  public static String platform() { return WinOnly.label(); }
-}
--- java/platform_optional_unused/libs.versions.toml --
--- kotlin/platform_optional_unused/libs.versions.toml --
--- scala/platform_optional_unused/libs.versions.toml --
-[libraries]
-greet = { module = "example:greet", version = "1.0.0" }
-winonly = { module = "example:winonly", version = "1.0.0" }
--- java/transitive_shared/pkg_a/A.java --
-package a;
-
-import example.greet.Greeter;
-
-public class A {
-  public static String a() { return Greeter.greet("a"); }
-}
--- java/transitive_shared/pkg_b/B.java --
-package b;
-
-import example.greet.Greeter;
-
-public class B {
-  public static String b() { return Greeter.greet("b"); }
-}
 -- java/unused/libs.versions.toml --
 -- kotlin/unused/libs.versions.toml --
 -- scala/unused/libs.versions.toml --
 [libraries]
 greet = { module = "example:greet", version = "1.0.0" }
 unusedextra = { module = "example:unusedextra", version = "9.0.0" }
--- kotlin/category/src/Hello.kt --
--- scala/category/src/Hello.scala --
-package hello
-
-public class Hello {
-  public static String hello(String name) { return "hello " + name }
-}
--- kotlin/category/test/HelloTest.kt --
--- kotlin/category_ok/test/HelloTest.kt --
--- scala/category/test/HelloTest.scala --
--- scala/category_ok/test/HelloTest.scala --
-package hello
-
-import example.greet.Greeter
-import example.testhelper.TestHelper
-import org.junit.Test
-
-public class HelloTest {
-  @Test public void testHello() { Greeter.greet("world") TestHelper.check("world") }
-}
--- kotlin/category_ok/src/Hello.kt --
--- scala/category_ok/src/Hello.scala --
-package hello
-
-import example.greet.Greeter
-import example.testhelper.TestHelper
-
-public class Hello {
-  public static String hello(String name) { return Greeter.greet(name) + TestHelper.check(name) }
-}
--- kotlin/exception/src/Hello.kt --
--- kotlin/ok_used/src/Hello.kt --
--- kotlin/platform_optional_unused/src/Hello.kt --
--- kotlin/stale/src/Hello.kt --
--- kotlin/unused/src/Hello.kt --
--- scala/exception/src/Hello.scala --
--- scala/ok_used/src/Hello.scala --
--- scala/platform_optional_unused/src/Hello.scala --
--- scala/stale/src/Hello.scala --
--- scala/unused/src/Hello.scala --
-package hello
-
-import example.greet.Greeter
-
-public class Hello {
-  public static String hello(String name) {
-    return Greeter.greet(name)
-  }
-}
--- kotlin/ok_used/src/Main.kt --
--- kotlin/stale/src/Main.kt --
--- scala/ok_used/src/Main.scala --
--- scala/stale/src/Main.scala --
-package hello
-
-import example.greet.Greeter
-
-public class Main {
-  public static void main(String[] args) {
-    System.out.println(Greeter.greet("world"))
-  }
-}
--- kotlin/platform_optional/src/Hello.kt --
--- scala/platform_optional/src/Hello.scala --
-package hello
-
-import example.greet.Greeter
-import example.optionalfeat.OptionalFeat
-
-public class Hello {
-  public static String hello(String name) {
-    return Greeter.greet(name) + OptionalFeat.label()
-  }
-}
--- kotlin/platform_optional/src/HelloWindows.kt --
--- scala/platform_optional/src/HelloWindows.scala --
-package hello
-
-import example.winonly.WinOnly
-
-public class HelloWindows {
-  public static String platform() { return WinOnly.label() }
-}
--- kotlin/transitive_shared/pkg_a/A.kt --
--- scala/transitive_shared/pkg_a/A.scala --
-package a
-
-import example.greet.Greeter
-
-public class A {
-  public static String a() { return Greeter.greet("a") }
-}
--- kotlin/transitive_shared/pkg_b/B.kt --
--- scala/transitive_shared/pkg_b/B.scala --
-package b
-
-import example.greet.Greeter
-
-public class B {
-  public static String b() { return Greeter.greet("b") }
-}
 -- maven/category/maven_install.json --
 -- maven/category_ok/maven_install.json --
 {
@@ -295,23 +102,6 @@ public class B {
       "version": "1.0.0",
       "shasums": {
         "jar": "fixture-sha-example-optionalfeat-1.0.0"
-      }
-    }
-  }
-}
--- maven/platform_optional_unused/maven_install.json --
-{
-  "artifacts": {
-    "example:greet": {
-      "version": "1.0.0",
-      "shasums": {
-        "jar": "fixture-sha-example-greet-1.0.0"
-      }
-    },
-    "example:winonly": {
-      "version": "1.0.0",
-      "shasums": {
-        "jar": "fixture-sha-example-winonly-1.0.0"
       }
     }
   }

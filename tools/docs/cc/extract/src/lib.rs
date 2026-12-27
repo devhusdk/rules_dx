@@ -164,6 +164,25 @@ struct Context<'a> {
     sources: &'a Sources,
 }
 
+struct Owner<'a> {
+    id: &'a str,
+    in_class: bool,
+    objective_c: bool,
+    path: &'a [String],
+}
+
+impl Owner<'_> {
+    fn is_objective_c_type(&self) -> bool {
+        is_objective_c_type(self.id)
+    }
+
+    fn shows(&self, member: &Node) -> bool {
+        let access = member.attr("prot");
+        access == "public"
+            || (access == "protected" && self.objective_c && !self.is_objective_c_type())
+    }
+}
+
 struct Callable {
     head: String,
     params: Vec<Param>,
@@ -616,11 +635,46 @@ fn define_signature(member: &Node, name: &str, described: &Described) -> (String
     (signature, params)
 }
 
-fn function_signature(member: &Node, name: &str, ty: &str, described: &Described) -> Callable {
+fn is_objective_c_type(compound_id: &str) -> bool {
+    ["interface", "protocol", "category"]
+        .iter()
+        .any(|kind| compound_id.starts_with(kind))
+}
+
+fn selector_head(member: &Node, name: &str, ty: &str) -> String {
+    let mut head = if member.attr("static") == "yes" {
+        "+".to_owned()
+    } else {
+        "-".to_owned()
+    };
+    write!(head, " ({ty})").unwrap_or_default();
+    let mut params = member.all("param");
+    for (index, label) in name.split_inclusive(':').enumerate() {
+        if index > 0 {
+            head.push(' ');
+        }
+        head.push_str(label);
+        if let Some(param) = label.ends_with(':').then(|| params.next()).flatten() {
+            write!(
+                head,
+                "({}){}",
+                type_text(param.first("type")),
+                type_text(param.first("declname"))
+            )
+            .unwrap_or_default();
+        }
+    }
+    for variadic in params {
+        write!(head, ", {}", type_text(variadic.first("type"))).unwrap_or_default();
+    }
+    head
+}
+
+fn function_head(member: &Node, name: &str, ty: &str) -> String {
+    if type_text(member.first("qualifiedname")).starts_with(['-', '+']) {
+        return selector_head(member, name, ty);
+    }
     let mut head = template_prefix(member);
-    let mut params = Vec::new();
-    let mut returns = None;
-    let mut undocumented = Vec::new();
     if member.attr("static") == "yes" {
         head.push_str("static ");
     }
@@ -635,7 +689,48 @@ fn function_signature(member: &Node, name: &str, ty: &str, described: &Described
         head.push(' ');
     }
     head.push_str(name);
-    head.push_str(&squeeze(&type_text(member.first("argsstring"))));
+    head.push_str(&type_text(member.first("argsstring")));
+    head
+}
+
+fn property_signature(member: &Node, name: &str, ty: &str, objective_c: bool) -> String {
+    let read = type_text(member.first("read"));
+    let write = type_text(member.first("write"));
+    let mut parts = Vec::new();
+    if objective_c {
+        if !matches!(member.attr("accessor"), "" | "assign") {
+            parts.push(member.attr("accessor").to_owned());
+        }
+        if member.attr("writable") == "no" {
+            parts.push("readonly".to_owned());
+        }
+        if !read.is_empty() {
+            parts.push(format!("getter={read}"));
+        }
+        if !write.is_empty() {
+            parts.push(format!("setter={write}"));
+        }
+        let attributes = if parts.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", parts.join(", "))
+        };
+        return format!("@property{attributes} {ty} {name}");
+    }
+    if !read.is_empty() {
+        parts.push(format!(" READ {read}"));
+    }
+    if !write.is_empty() {
+        parts.push(format!(" WRITE {write}"));
+    }
+    format!("Q_PROPERTY({ty} {name}{})", parts.concat())
+}
+
+fn function_signature(member: &Node, name: &str, ty: &str, described: &Described) -> Callable {
+    let head = function_head(member, name, ty);
+    let mut params = Vec::new();
+    let mut returns = None;
+    let mut undocumented = Vec::new();
     let mut missing = Vec::new();
     for param in member.all("param") {
         let pname = param
@@ -703,13 +798,11 @@ fn variable_signature(member: &Node, name: &str, ty: &str, in_class: bool) -> (S
 
 fn member_draft(
     member: &Node,
-    compound_path: &[String],
-    compound_id: &str,
-    in_class: bool,
+    owner: &Owner<'_>,
     context: &Context<'_>,
     prefix: &str,
 ) -> Option<Draft> {
-    if member.attr("prot") != "public" {
+    if !owner.shows(member) {
         return None;
     }
     let name = squeeze(&member.first("name")?.text());
@@ -732,19 +825,23 @@ fn member_draft(
             params = defined;
             (SymbolKind::Macro, signature)
         }
-        "function" => {
+        "function" | "signal" | "slot" => {
             let callable = function_signature(member, &name, &ty, &described);
             params = callable.params;
             returns = callable.returns;
             undocumented.extend(callable.undocumented);
-            let callable_kind = if in_class {
+            let callable_kind = if owner.in_class {
                 SymbolKind::Method
             } else {
                 SymbolKind::Function
             };
             (callable_kind, callable.head)
         }
-        "variable" => variable_signature(member, &name, &ty, in_class),
+        "property" => (
+            SymbolKind::Property,
+            property_signature(member, &name, &ty, owner.is_objective_c_type()),
+        ),
+        "variable" => variable_signature(member, &name, &ty, owner.in_class),
         "typedef" => {
             let definition = squeeze(&type_text(member.first("definition")));
             let args = type_text(member.first("argsstring"));
@@ -769,12 +866,12 @@ fn member_draft(
         }
         _ => return None,
     };
-    let mut path = compound_path.to_vec();
+    let mut path = owner.path.to_vec();
     path.push(name);
     let mut extensions = incomplete_extensions(context, &undocumented);
     extensions.sort_by(|item, right| item.key.cmp(&right.key));
-    let owner_id = (!compound_path.is_empty() && !compound_id.is_empty())
-        .then(|| format!("{prefix}{}", qualified(compound_path)));
+    let owner_id = (!owner.path.is_empty() && !owner.id.is_empty())
+        .then(|| format!("{prefix}{}", qualified(owner.path)));
     let symbol = Symbol {
         id: String::new(),
         kind: i32::from(symbol_kind),
@@ -788,8 +885,8 @@ fn member_draft(
             generated,
         }),
         visibility: i32::from(Visibility::Public),
-        relations: owner_id.map(|owner| Relations {
-            member_of: vec![owner],
+        relations: owner_id.map(|id| Relations {
+            member_of: vec![id],
             implements: Vec::new(),
             reexported_as: Vec::new(),
         }),
@@ -862,6 +959,40 @@ fn enum_values(
         .collect()
 }
 
+fn objective_c_head(compound: &Node, name: &str) -> String {
+    let mut generics = Vec::new();
+    let mut parents = Vec::new();
+    let mut protocols = Vec::new();
+    for base in compound.all("basecompoundref") {
+        let text = squeeze(&base.text());
+        match text
+            .strip_prefix('<')
+            .and_then(|rest| rest.strip_suffix('>'))
+        {
+            None => parents.push(text),
+            Some(inner) if compound.attr("kind") == "class" && parents.is_empty() => {
+                generics.push(inner.to_owned());
+            }
+            Some(inner) => protocols.push(inner.to_owned()),
+        }
+    }
+    let mut head = if compound.attr("kind") == "protocol" {
+        format!("@protocol {name}")
+    } else {
+        format!("@interface {}", name.replacen('(', " (", 1))
+    };
+    if !generics.is_empty() {
+        write!(head, "<{}>", generics.join(", ")).unwrap_or_default();
+    }
+    if !parents.is_empty() {
+        write!(head, " : {}", parents.join(", ")).unwrap_or_default();
+    }
+    if !protocols.is_empty() {
+        write!(head, " <{}>", protocols.join(", ")).unwrap_or_default();
+    }
+    head
+}
+
 fn class_draft(
     compound: &Node,
     path: &[String],
@@ -895,13 +1026,23 @@ fn class_draft(
         implements,
         reexported_as: Vec::new(),
     });
-    let head = format!("{}{} {}", template_prefix(compound), kind, path.join("::"));
+    let display_name = path.join("::");
+    let head = if is_objective_c_type(compound.attr("id")) {
+        objective_c_head(compound, &display_name)
+    } else {
+        format!("{}{kind} {display_name}", template_prefix(compound))
+    };
+    let symbol_kind = if kind == "protocol" {
+        SymbolKind::Interface
+    } else {
+        SymbolKind::Class
+    };
     Some(Draft {
         order: (0, file.clone(), line),
         path: path.to_vec(),
         symbol: Symbol {
             id: String::new(),
-            kind: i32::from(SymbolKind::Class),
+            kind: i32::from(symbol_kind),
             signature_text: head,
             doc_markdown: described.markdown,
             source: Some(SourceRef {
@@ -912,7 +1053,7 @@ fn class_draft(
             visibility: i32::from(Visibility::Public),
             relations,
             extensions: incomplete_extensions(context, &undocumented),
-            display_name: path.join("::"),
+            display_name,
             ..Symbol::default()
         },
     })
@@ -986,10 +1127,27 @@ fn compound_names_of(compounds: &[Node]) -> BTreeMap<String, Vec<String>> {
     compounds
         .iter()
         .filter_map(|item| {
-            let name = item.first("compoundname")?.text();
-            Some((item.attr("id").to_owned(), segments(&squeeze(&name))))
+            let name = squeeze(&item.first("compoundname")?.text());
+            let shown = if item.attr("kind") == "protocol" {
+                name.trim_end_matches("-p")
+            } else {
+                &name
+            };
+            Some((item.attr("id").to_owned(), segments(shown)))
         })
         .collect()
+}
+
+fn member_key(member: &Node, owner: &Owner<'_>) -> String {
+    match member.first("location") {
+        Some(at) if owner.is_objective_c_type() => format!(
+            "{}:{}:{}",
+            at.attr("file"),
+            at.attr("line"),
+            type_text(member.first("name"))
+        ),
+        _ => member.attr("id").to_owned(),
+    }
 }
 
 fn compound_drafts(
@@ -1000,13 +1158,20 @@ fn compound_drafts(
 ) -> Vec<Draft> {
     let mut drafts: Vec<Draft> = Vec::new();
     let mut seen_members: BTreeSet<String> = BTreeSet::new();
-    for compound in compounds {
+    let (categories, types): (Vec<&Node>, Vec<&Node>) = compounds
+        .iter()
+        .partition(|compound| compound.attr("kind") == "category");
+    for compound in types.into_iter().chain(categories) {
         let kind = compound.attr("kind");
         let path = compound_names
             .get(compound.attr("id"))
             .cloned()
             .unwrap_or_default();
-        let scoped = matches!(kind, "class" | "struct" | "union" | "namespace");
+        let in_class = matches!(
+            kind,
+            "class" | "struct" | "union" | "interface" | "protocol" | "category"
+        );
+        let scoped = in_class || kind == "namespace";
         if scoped
             && (path.is_empty()
                 || path.iter().any(|path| path.starts_with('@'))
@@ -1014,7 +1179,6 @@ fn compound_drafts(
         {
             continue;
         }
-        let in_class = matches!(kind, "class" | "struct" | "union");
         if in_class {
             drafts.extend(class_draft(
                 compound,
@@ -1024,16 +1188,18 @@ fn compound_drafts(
                 prefix,
             ));
         }
-        let member_path: &[String] = if scoped { &path } else { &[] };
+        let owner = Owner {
+            id: if scoped { compound.attr("id") } else { "" },
+            in_class,
+            objective_c: compound.attr("language") == "Objective-C",
+            path: if scoped { &path } else { &[] },
+        };
         for section in compound.all("sectiondef") {
             for member in section.all("memberdef") {
-                if !seen_members.insert(member.attr("id").to_owned()) {
+                if !seen_members.insert(member_key(member, &owner)) {
                     continue;
                 }
-                let compound_id = if scoped { compound.attr("id") } else { "" };
-                if let Some(draft) =
-                    member_draft(member, member_path, compound_id, in_class, context, prefix)
-                {
+                if let Some(draft) = member_draft(member, &owner, context, prefix) {
                     if member.attr("kind") == "enum" {
                         drafts.extend(enum_values(member, &draft.path, context, prefix));
                     }

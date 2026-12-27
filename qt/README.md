@@ -298,6 +298,13 @@ fails in the same way.
 `dx lint` and `dx format` see only the hand-written C, C++ and QML files.
 Generated `moc`, `uic`, `rcc` and registration sources are never checked.
 
+### API docs
+
+`dx docs` documents the `hdrs` and `moc_hdrs` of each `qt_cc_library` and
+`qt_qml_module`, with the properties, signals and slots of each class. A
+`qt_rust_library` gets the docs of its Rust crate. To build the docs of one
+library, run `bazel build //path:lib.docs`.
+
 ### Rust
 
 `qt_rust_library` builds a Rust crate with CXX-Qt bridges and the Qt C++

@@ -1,4 +1,4 @@
-use crate::{MissingDep, UnusedDep, cmd_consistency, cmd_usage, find_missing, find_unused};
+use crate::{DeclaredDep, cmd_consistency, declared};
 use core::fmt::Write as _;
 use dx_ecosystems::Language;
 use dx_error::DxError;
@@ -70,11 +70,7 @@ pub(super) fn js_consistency(dir: &Path) -> (i32, String, String) {
     (code, out, err)
 }
 
-pub(super) fn js_fixture(
-    manifest: &str,
-    lock_pkgs: &[(&str, &str)],
-    source: &str,
-) -> dx_test_scratch::TempDir {
+pub(super) fn js_fixture(manifest: &str, lock_pkgs: &[(&str, &str)]) -> dx_test_scratch::TempDir {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     dx_testing::write(&dir.path().join("package.json"), manifest);
     let data: serde_json::Value = serde_json::from_str(manifest).unwrap_or_default();
@@ -103,21 +99,7 @@ pub(super) fn js_fixture(
         .expect("format");
     }
     dx_testing::write(&dir.path().join("pnpm-lock.yaml"), &lock);
-    dx_testing::write(&dir.path().join("src/index.js"), source);
     dir
-}
-
-pub(super) fn js_usage(dir: &Path) -> (i32, String) {
-    let mut out = String::new();
-    let mut err = String::new();
-    let code = exit_code(cmd_usage(
-        Language::Js,
-        &dir.join("package.json"),
-        dir,
-        &mut out,
-        &mut err,
-    ));
-    (code, err)
 }
 
 fn lock_name(eco: Language) -> &'static str {
@@ -244,25 +226,7 @@ fn an_archive_writes_one_body_to_every_path_above_it() {
     }
 }
 
-pub(super) fn unused_and_missing(eco: Language, case: &str) -> (Vec<UnusedDep>, Vec<MissingDep>) {
+pub(super) fn declared_in(eco: Language, case: &str) -> Vec<DeclaredDep> {
     let base = testdata_root().join(eco_dir(eco)).join(case);
-    let manifest = base.join(manifest_name(eco));
-    let lock = base.join(match eco {
-        Language::Swift => "swiftpm.lock.json",
-        _ => lock_name(eco),
-    });
-    (
-        find_unused(eco, &manifest, &base, &[]).expect("unused"),
-        find_missing(eco, &manifest, &lock, &base, &[]).expect("missing"),
-    )
-}
-
-pub(super) fn usage(eco: Language, case: &str) -> (i32, String) {
-    let root = testdata_root();
-    let base = root.join(eco_dir(eco)).join(case);
-    let man = base.join(manifest_name(eco));
-    let mut out = String::new();
-    let mut err = String::new();
-    let code = exit_code(cmd_usage(eco, &man, &base, &mut out, &mut err));
-    (code, err)
+    declared(eco, &base.join(manifest_name(eco))).expect("declared")
 }

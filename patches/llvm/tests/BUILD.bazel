@@ -47,6 +47,7 @@ load(
     "staged_fuzzer_test",
     "staged_plain_test",
 )
+load(":prebuilt_glibc_test.bzl", "newer_glibc_test", "runtime_repos")
 load(":prebuilt_runtimes_key_test.bzl", "key_test", "sha256_test")
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
 load(":runtime_roots_test.bzl", "import_library_batches", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test", "unix_batches_test", "windows_batches_test")
@@ -121,6 +122,41 @@ constraint_value(
         "unread_by_runtimes": ":linux_arm64_unread_by_runtimes",
     }.items()
 ]
+
+[
+    platform_transition_filegroup(
+        name = "newer_glibc_" + name,
+        srcs = [runtime],
+        tags = ["manual"],
+        target_compatible_with = ["@platforms//os:linux"],
+        target_platform = ":linux_arm64_gnu_2_39",
+    )
+    for name, runtime in {
+        "builtins": "@llvm//runtimes/compiler-rt:clang_rt.builtins.static",
+        "libcxx": "@llvm//runtimes/libcxx:libcxx.static",
+        "scrt1": "@llvm//runtimes/glibc:glibc_Scrt1.object",
+        "libraries": "@llvm//runtimes/glibc:glibc_library_search_directory",
+    }.items()
+]
+
+runtime_repos(
+    name = "newer_glibc_runtimes",
+    runtimes = [
+        ":newer_glibc_builtins",
+        ":newer_glibc_libcxx",
+        ":newer_glibc_libraries",
+        ":newer_glibc_scrt1",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+newer_glibc_test(
+    name = "newer_glibc_prebuilt_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":newer_glibc_runtimes",
+)
 
 runtime_roots(
     name = "same_name_runtimes",
@@ -733,6 +769,7 @@ starlark_library(
         "fuzzer_build.bzl",
         "glibc_include_order_test.bzl",
         "msvc_analysis.bzl",
+        "prebuilt_glibc_test.bzl",
         "prebuilt_runtimes_key_test.bzl",
         "prebuilt_runtimes_parity.bzl",
         "runtime_roots_test.bzl",

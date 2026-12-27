@@ -15,11 +15,3 @@
     "silly": "1.1.1"
   }
 }
--- d/mixed/source/app.d --
-module app;
-
-import std.stdio;
-import vibe.core.core;
-import silly;
-
-void main() { runApplication(); }

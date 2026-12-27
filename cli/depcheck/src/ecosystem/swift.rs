@@ -1,9 +1,9 @@
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
-use dx_lockfiles::{hub, package_resolved};
+use dx_lockfiles::package_resolved;
 
 use super::put;
 
@@ -83,23 +83,5 @@ pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, Depchec
             let locked = pin.version.or(pin.branch).or(pin.revision);
             (identity(&pin.identity), locked.unwrap_or_default())
         })
-        .collect())
-}
-
-pub(crate) fn undeclared_modules(
-    lock: &Path,
-    declared: &BTreeMap<String, DepInfo>,
-) -> Result<Vec<String>, DepcheckError> {
-    let text = dx_conflict::read_to_string(lock).map_err(DepcheckError::LockIo)?;
-    let taken: BTreeSet<&str> = declared.values().map(|dep| dep.package.as_str()).collect();
-    let (known, undeclared): (Vec<_>, Vec<_>) = hub::provides(&text)
-        .map_err(DepcheckError::LockFile)?
-        .into_iter()
-        .partition(|entry| taken.contains(identity(&entry.0).as_str()));
-    let covered: BTreeSet<String> = known.into_iter().flat_map(|entry| entry.1).collect();
-    Ok(undeclared
-        .into_iter()
-        .flat_map(|entry| entry.1)
-        .filter(|module| !covered.contains(module))
         .collect())
 }

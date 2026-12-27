@@ -62,10 +62,10 @@ fn go_repositories(
     set: &DependencySet,
 ) -> Result<BTreeSet<String>, DependencySetsError> {
     let modules = load_modules(workspace, &refused)?;
-    let names: BTreeMap<&str, &str> = of_modules(&modules, ModuleFile::go_deps_repo_names)?
-        .into_iter()
-        .filter(|entry| go_set_name(entry.isolated) == set.name)
-        .map(|entry| (entry.path, entry.name))
+    let names = repository_names(&modules, &set.name)?;
+    let names = names
+        .iter()
+        .map(|(path, name)| (path.as_str(), name.as_str()))
         .collect();
     let mut found = BTreeSet::new();
     for manifest in &set.manifests {
@@ -73,14 +73,32 @@ fn go_repositories(
         let file = dx_gomod::parse_mod(&text).map_err(|error| {
             refused(DxError::failure(error).with_location(Some(Location::new(manifest))))
         })?;
-        found.extend(file.require.iter().map(|entry| {
-            names.get(entry.module.as_str()).map_or_else(
-                || dx_gomod::repository_name(&entry.module),
-                |name| (*name).to_owned(),
-            )
-        }));
+        found.extend(
+            file.require
+                .iter()
+                .map(|entry| dx_gomod::imported_repository_name(&entry.module, &names)),
+        );
     }
     Ok(found)
+}
+
+fn repository_names(
+    modules: &[ModuleFile],
+    set: &str,
+) -> Result<BTreeMap<String, String>, DependencySetsError> {
+    Ok(of_modules(modules, ModuleFile::go_deps_repo_names)?
+        .into_iter()
+        .filter(|entry| go_set_name(entry.isolated) == set)
+        .map(|entry| (entry.path.to_owned(), entry.name.to_owned()))
+        .collect())
+}
+
+#[inline]
+pub fn go_repository_names(
+    workspace: &Path,
+    set: &str,
+) -> Result<BTreeMap<String, String>, DependencySetsError> {
+    repository_names(&load_modules(workspace, &refused)?, set)
 }
 
 fn of_modules<'file, Item>(

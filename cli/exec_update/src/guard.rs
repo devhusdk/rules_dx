@@ -1,8 +1,10 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_adopt::dependency_sets::{ResolvedSet, ResolvedTarget};
+use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, ResolvedTarget};
 use dx_atomic_fs::path_io::read_if_exists;
+use dx_error::DxError;
 use dx_path_resolve::workspace;
 use dx_process::root_lock;
+use dx_update::discover::cabal;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -125,8 +127,31 @@ impl FileGuard {
     }
 }
 
-pub(super) fn set_files(set: &ResolvedSet) -> impl Iterator<Item = &str> {
-    set.manifests.iter().chain(&set.locks).map(String::as_str)
+// Why: a Cabal project names no packages itself, the `.cabal` files beside it do.
+pub(super) fn package_manifests(
+    workspace: &Path,
+    ecosystem: Ecosystem,
+    manifests: &[String],
+) -> Result<Vec<String>, DxError> {
+    if ecosystem == Ecosystem::Cabal {
+        cabal::cabal_files(workspace, manifests)
+    } else {
+        Ok(manifests.to_vec())
+    }
+}
+
+fn set_files(workspace: &Path, set: &ResolvedSet) -> BTreeSet<String> {
+    let packages = package_manifests(workspace, set.ecosystem, &set.manifests);
+    if let Err(ref error) = packages {
+        tracing::warn!(%error, set = set.name, "cannot guard the files that declare packages");
+    }
+    let listed = set.manifests.iter().chain(&set.locks).cloned();
+    listed.chain(packages.unwrap_or_default()).collect()
+}
+
+pub(super) fn guard_set(workspace: &Path, set: &ResolvedSet) -> FileGuard {
+    let files = set_files(workspace, set);
+    FileGuard::take(workspace, files.iter().map(String::as_str))
 }
 
 pub(super) struct ApplyGuard {
@@ -170,7 +195,7 @@ impl ApplyGuard {
                 .iter()
                 .map(|target| {
                     let set = &target.set;
-                    (set.name.clone(), FileGuard::take(workspace, set_files(set)))
+                    (set.name.clone(), guard_set(workspace, set))
                 })
                 .collect(),
         }

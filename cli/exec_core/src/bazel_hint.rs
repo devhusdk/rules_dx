@@ -1,12 +1,12 @@
 use dx_error::code::ErrorCode;
 use dx_error::docs_url;
 use dx_module_bazel::RULES_DX;
+use dx_plan::plan::rules_dx_repo;
 use dx_plan::resolve::no_targets;
 use dx_process::bazel_place::toplevel_call;
 use dx_tool_sys::text::strip_ansi;
 use std::path::Path;
 
-const ALLOW_WARNINGS: &str = "common --@rules_dx//config:warnings_as_errors=false";
 const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub fn classify(stderr: &str) -> Option<Hint> {
         .or_else(|| lockfile_drift(stderr))
         .or_else(|| no_toolchain(stderr))
         .or_else(|| stale_generated(stderr))
-        .or_else(|| warnings_as_errors(stderr))
+        .or_else(|| warnings_as_errors(stderr, rules_dx_repo()))
         .or_else(|| fetch_failed(stderr))
 }
 
@@ -256,7 +256,7 @@ fn path_too_long(stderr: &str) -> Option<Hint> {
     })
 }
 
-fn warnings_as_errors(stderr: &str) -> Option<Hint> {
+fn warnings_as_errors(stderr: &str, repo: &str) -> Option<Hint> {
     const SIGNS: &[&str] = &[
         "[-Werror",
         ", -Werror=",
@@ -270,7 +270,7 @@ fn warnings_as_errors(stderr: &str) -> Option<Hint> {
     SIGNS.iter().any(|sign| stderr.contains(sign)).then(|| Hint {
         code: ErrorCode::WarningsAsErrors,
         next: format!(
-            "next: fix the compiler warnings above; or allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `{ALLOW_WARNINGS}` in .bazelrc; then run the command again."
+            "next: fix the compiler warnings above; or allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `common --@{repo}//config:warnings_as_errors=false` in .bazelrc; then run the command again."
         ),
     })
 }
@@ -408,6 +408,14 @@ mod tests {
                 "{output}"
             );
         }
+        let renamed = warnings_as_errors("-Werror specified", "dx").expect("hint");
+        assert!(
+            renamed
+                .next
+                .contains("`common --@dx//config:warnings_as_errors=false`"),
+            "{}",
+            renamed.next
+        );
         let strict_command = "ERROR: /w/BUILD.bazel:3:10: Compiling a.c failed: (Exit 1): clang failed: error executing CppCompile command clang -Wall -Werror -c a.c\na.c:1:1: error: unknown type name 'x'\n";
         assert_eq!(classify(strict_command), None);
     }

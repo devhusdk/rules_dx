@@ -309,7 +309,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             (
                 NoticeCode::ThirdPartyFile,
                 format!(
-                    "{} is in {}, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx",
+                    "{} is in {}, a rule of another project; dx does not check it. To check it, list it in a target loaded from rules_dx",
                     file.path, file.rule
                 ),
             )
@@ -492,7 +492,7 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
     }
     if third_party > 0 {
         lines.push(format!(
-            "Not checked: {} in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files",
+            "Not checked: {} in rules of other projects. To check a file, list it in a target loaded from rules_dx; --output json names the files",
             counted(third_party, "file", "files")
         ));
     }
@@ -1180,7 +1180,7 @@ mod tests {
             [
                 unreadable,
                 foreign,
-                "Not checked: 2 files in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files"
+                "Not checked: 2 files in rules of other projects. To check a file, list it in a target loaded from rules_dx; --output json names the files"
             ]
         );
         let found: Vec<_> = projected
@@ -1203,13 +1203,13 @@ mod tests {
                 (
                     third,
                     "pkg/b.go",
-                    "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
+                    "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from rules_dx"
                 ),
                 (NoticeCode::ForeignSchema, "pkg/d.json", foreign),
                 (
                     third,
                     "pkg/c.go",
-                    "pkg/c.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
+                    "pkg/c.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from rules_dx"
                 ),
             ]
         );

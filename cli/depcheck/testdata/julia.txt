@@ -30,15 +30,3 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
 test = ["Test"]
--- julia/mixed/src/Hello.jl --
-module Hello
-using JSON
-using Known: thing
-
-hello() = JSON.json("hello")
-end
--- julia/mixed/test/runtests.jl --
-using Test
-using Hello
-
-@test Hello.hello() == "\"hello\""

@@ -8,8 +8,7 @@ use dx_lock::{Error, Scratch};
 use serde::Deserialize;
 
 const ITEMS: &str = "-getItem:PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference";
-const PROPERTIES: &str =
-    "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion";
+const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,ImplicitUsings,LangVersion,MaxSupportedLangVersion,Nullable,TreatWarningsAsErrors";
 const JOBS: usize = 8;
 
 #[derive(Debug, Deserialize)]
@@ -51,11 +50,19 @@ pub(crate) struct Item {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub(crate) struct Properties {
+    pub(crate) allow_unsafe_blocks: String,
+    pub(crate) assembly_name: String,
+    pub(crate) define_constants: String,
     #[serde(rename = "FSCorePackageVersion")]
     pub(crate) fsharp_core: String,
+    pub(crate) implicit_usings: String,
+    pub(crate) lang_version: String,
+    pub(crate) max_supported_lang_version: String,
+    pub(crate) nullable: String,
     pub(crate) target_framework: String,
     pub(crate) target_framework_version: String,
     pub(crate) target_frameworks: String,
+    pub(crate) treat_warnings_as_errors: String,
 }
 
 impl Properties {

@@ -1,0 +1,15 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
+
+csharp_library(
+    name = "suite",
+    srcs = [
+        "Base.cs",
+        "nested/DecimalTest.cs",
+    ],
+    defines = ["MODERN"],
+)
+
+csharp_test(
+    name = "nested_api_tests",
+    srcs = ["nested/ApiTests.cs"],
+)

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -35,6 +36,34 @@ func (p *ProjectFolders) hasProject(c *config.Config, rel string) bool {
 	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
 		return !e.IsDir() && strings.HasSuffix(e.Name(), p.FileExt)
 	})
+}
+
+func (p *ProjectFolders) references(args language.GenerateArgs) (names []string, file string, err error) {
+	for _, file = range args.RegularFiles {
+		if strings.Contains(file, "/") || !strings.HasSuffix(file, p.FileExt) {
+			continue
+		}
+		content, readErr := ReadSource(filepath.Join(args.Dir, file))
+		if readErr != nil {
+			return nil, file, readErr
+		}
+		var project struct {
+			Items []struct {
+				References []struct {
+					Include string `xml:"Include,attr"`
+				} `xml:"ProjectReference"`
+			} `xml:"ItemGroup"`
+		}
+		if err = NewXMLDecoder(content).Decode(&project); err != nil {
+			return nil, file, err
+		}
+		for _, item := range project.Items {
+			for _, reference := range item.References {
+				names = append(names, strings.TrimSuffix(path.Base(strings.ReplaceAll(reference.Include, "\\", "/")), p.FileExt))
+			}
+		}
+	}
+	return names, "", nil
 }
 
 func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {

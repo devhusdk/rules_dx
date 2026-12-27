@@ -1,12 +1,15 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:exclude BenchMain.fs
+# gazelle:exclude *Main.fs
 
 package(default_visibility = ["//fsharp:__subpackages__"])
 
 exports_files([
     "BenchMain.fs",
+    "NUnitMain.fs",
+    "XunitMain.fs",
+    "XunitV2Main.fs",
 ])
 
 module_srcs(name = "module_srcs")

@@ -1628,6 +1628,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:target_platform_rid.patch",
         "//patches/rules_dotnet:compile_args.patch",
         "//patches/rules_dotnet:nuget_transitive_refs.patch",
+        "//patches/rules_dotnet:nuget_references.patch",
         "//patches/rules_dotnet:startup_hook.patch",
     ],
     pins = "//dotnet:pins.json",

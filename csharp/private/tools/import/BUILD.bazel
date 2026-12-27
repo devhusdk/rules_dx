@@ -14,6 +14,7 @@ rust_library(
         "src/evaluate.rs",
         "src/lib.rs",
         "src/paket.rs",
+        "src/settings.rs",
         "src/xml.rs",
     ],
     clippy_config = "//cli:clippy.toml",

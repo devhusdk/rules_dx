@@ -10,6 +10,7 @@ rust_library(
     name = "dx_exec_adopt",
     srcs = [
         "src/agents.rs",
+        "src/attributes.rs",
         "src/claude_md.rs",
         "src/completion.rs",
         "src/config.rs",
@@ -65,6 +66,7 @@ rust_test(
     name = "dx_exec_adopt_test",
     srcs = [
         "src/agents.rs",
+        "src/attributes.rs",
         "src/claude_md.rs",
         "src/completion.rs",
         "src/config.rs",

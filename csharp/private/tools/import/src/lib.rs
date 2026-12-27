@@ -2,6 +2,7 @@ extern crate alloc;
 
 mod evaluate;
 mod paket;
+mod settings;
 mod xml;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -17,6 +18,7 @@ use dx_manifest::PackagesProps;
 use dx_version_order::NugetVersion;
 use evaluate::{Evaluation, Evaluator, Item};
 use serde::Deserialize;
+use settings::{MSTEST, Settings, is_csharp};
 
 const CONFIG: &str = "packages.config";
 const EXCLUDE: &str = "to leave out a folder, write `# dx:exclude` in its BUILD.bazel";
@@ -36,6 +38,11 @@ struct NugetLock {
 struct Locked {
     resolved: Option<String>,
 }
+
+const TEST_RUNNERS: [(&str, &str, &str); 2] = [
+    ("nunit", "3.0.0", "NUnitLite"),
+    ("xunit", "2.0.0", "xunit.runner.utility"),
+];
 
 type Versions = BTreeMap<String, String>;
 
@@ -215,6 +222,26 @@ impl Found {
                 });
             }
         }
+        for project in self.files.values_mut() {
+            let runners: Vec<Package> = TEST_RUNNERS
+                .iter()
+                .filter_map(|&(library, oldest, runner)| {
+                    let asked = project
+                        .packages
+                        .iter()
+                        .find(|package| key(&package.name) == library)
+                        .filter(|package| {
+                            order(&package.requirement) >= NugetVersion::parse(oldest)
+                        })?;
+                    Some(Package {
+                        name: runner.to_owned(),
+                        requirement: asked.requirement.clone(),
+                        ..Package::default()
+                    })
+                })
+                .collect();
+            project.packages.extend(runners);
+        }
         let framework = self.framework(default_framework);
         let mut spelled: BTreeMap<String, String> = BTreeMap::new();
         for package in self
@@ -234,9 +261,7 @@ impl Found {
                 .retain(|package| seen.insert((package.name.clone(), package.requirement.clone())));
         }
         let (packages, unmoved) =
-            code::merged_by(self.files.into_iter().collect(), Listed::Once, |version| {
-                NugetVersion::parse(version.trim_matches(['[', ']']))
-            });
+            code::merged_by(self.files.into_iter().collect(), Listed::Once, order);
         let mut lines = vec!["<Project>\n".to_owned()];
         let settings: Vec<String> = [
             is_central.then(|| ("ManagePackageVersionsCentrally", "true".to_owned())),
@@ -305,6 +330,7 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
     let root = request.root.as_path();
     let folders: BTreeSet<&str> = request.files.iter().map(|file| folder(file)).collect();
     let mut found = Found::default();
+    let mut settings = Settings::default();
     let mut failures = Vec::new();
     let mut evaluated: Vec<(String, bool)> = Vec::new();
     for dir in &folders {
@@ -354,6 +380,11 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
                 for evaluation in &all {
                     found.evaluated(&source, evaluation);
                 }
+                if is_csharp(&file) {
+                    let elements = xml::elements(&read(root, &file)?)
+                        .map_err(|error| Error::new(format!("{file}: {error}")))?;
+                    settings.project(&file, framework, &all, &elements);
+                }
             }
             Some(Err(error)) if is_old => found.left(
                 &file,
@@ -373,9 +404,27 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
         return Err(Error::new(lines.join("\n")));
     }
     found.sources(root, &folders)?;
+    for (file, project) in &found.files {
+        let has_mstest = project
+            .packages
+            .iter()
+            .any(|package| MSTEST.contains(&key(&package.name).as_str()));
+        if has_mstest && file != PROPS {
+            settings.manual(
+                file,
+                "its MSTest tests, which need an entry point",
+                "write a `Main` method that starts them",
+            );
+        }
+    }
+    let (attributes, manual) = settings.finished();
+    for (file, left) in manual {
+        found.project(&file, |project| project.unmoved.push(left));
+    }
     let is_central = request.files.iter().any(|file| file == PROPS);
     let (manifest, unmoved) = found.finished(framework, is_central)?;
     Ok(Imported {
+        attributes,
         manifest,
         unmoved,
         ..Imported::default()
@@ -488,6 +537,10 @@ impl Found {
         }
         Ok(())
     }
+}
+
+fn order(requirement: &str) -> Option<NugetVersion> {
+    NugetVersion::parse(requirement.trim_matches(['[', ']']))
 }
 
 fn folder(file: &str) -> &str {

@@ -78,6 +78,11 @@ its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
 keeps its own targets, and `bin` and `obj` are left out. A folder that is in no
 project gets a library of its own.
 
+When a source of the project has a test method, such as one with `[Test]`,
+`[Fact]` or `[TestMethod]`, the whole project becomes one `csharp_test` in place
+of the library. It keeps the settings of the library, such as `defines`. Sources
+that a `csharp_test` of yours lists stay in that target.
+
 The F# core namespaces, such as `Microsoft.FSharp.Core`, resolve to
 `fsharp.core`. A `using System.…` inside an `#if` that matches nothing is
 skipped, because the framework or an old target framework provides it.
@@ -149,6 +154,28 @@ target with one of them, Bazel stops with an error that the name is already used
 Rename your target, or turn that check off with its tag.
 
 ## Tests
+
+A file whose name ends in `Test` or `Tests`, such as `ParserTests.cs`, gets its own
+`csharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
+the runner's package to `deps` when your lock has it:
+
+| `runner` | Tests | Package |
+| --- | --- | --- |
+| `"nunit"` | NUnit | `NUnitLite` |
+| `"xunit"` | xUnit v3 | `xunit.v3` |
+| `"xunit_v2"` | xUnit v2 | `xunit.runner.utility` |
+
+Add a missing package, then generate again:
+
+```sh
+dx add --apply nuget:NUnitLite <version>
+dx generate --apply
+```
+
+A test with its own `Main` method starts itself and sets no `runner`, as does a
+test of MSTest. When a file uses both NUnit and xUnit
+and your lock has both packages, choose the `runner` yourself. `dx generate` then
+adds its package.
 
 A `csharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails.
 So does one that runs MSTest: its own runner reports this. A filter that matches

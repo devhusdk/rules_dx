@@ -1,6 +1,7 @@
 extern crate alloc;
 
 mod agents;
+mod attributes;
 mod claude_md;
 mod completion;
 mod config;
@@ -31,6 +32,7 @@ use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::resolve::QueryRunner;
 
+pub use attributes::execute_attributes;
 pub use import::{ImportEnv, execute_import};
 pub use init::questions::ask_init;
 

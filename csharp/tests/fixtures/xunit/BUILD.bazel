@@ -14,11 +14,8 @@ csharp_library(
 
 csharp_test(
     name = "greeter_test",
-    srcs = [
-        "GreeterTest.cs",
-        "SelfRegisteredExtensions.cs",
-        "XunitEntryPoint.cs",
-    ],
+    srcs = ["GreeterTest.cs"],
+    runner = "xunit",
     deps = [
         ":greeter_lib",
         "@nuget//xunit.v3",

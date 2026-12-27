@@ -293,3 +293,23 @@ func TestParseMarksFrameworkImportsInsideIf(t *testing.T) {
 		})
 	}
 }
+
+func TestParseFindsTestMethods(t *testing.T) {
+	for method, want := range map[string]bool{
+		"[Test] void A() {}":                                       true,
+		"[Fact(Skip = \"x\")] void A() {}":                         true,
+		"[Xunit.TheoryAttribute, Trait(\"a\", \"b\")] void A() {}": true,
+		"[Trait(\"a\", \"b\")] [SkippableFact] void A() {}":        true,
+		"[TestCase(1)] void A(int i) {}":                           true,
+		"[DataTestMethod] void A() {}":                             true,
+		"[SetUp] void A() {}":                                      false,
+		"[return: NotNull] object A() => 1;":                       false,
+		"void A() {}":                                              false,
+		"// [Test]\n  void A() {}":                                 false,
+		"[Test] int B;":                                            false,
+	} {
+		if got := Parse([]byte("namespace Demo;\n\nclass C\n{\n  " + method + "\n}\n")).Tests; got != want {
+			t.Errorf("Parse(%q).Tests = %v, want %v", method, got, want)
+		}
+	}
+}

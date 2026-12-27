@@ -38,13 +38,14 @@ func NewLanguage() language.Language {
 		DefsPackage:    "@rules_dx//csharp:defs.bzl",
 		UnresolvedHint: unresolvedHint,
 		Exts:           SupportedExts,
-		TestSuffixes:   []string{"Test"},
+		TestSuffixes:   []string{"Test", "Tests"},
 		PackageIDs:     true,
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,
 		External:       "nuget",
 		Candidates:     namespaceCandidates,
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName},
+		Dotnet:         true,
 		Projects:       projects,
 	})
 }

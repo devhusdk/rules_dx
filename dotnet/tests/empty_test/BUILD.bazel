@@ -10,10 +10,8 @@ package(
 csharp_test(
     name = "nunit_empty_subject_test",
     size = "small",
-    srcs = [
-        "NUnitEmpty.cs",
-        "NUnitMain.cs",
-    ],
+    runner = "nunit",
+    srcs = ["NUnitEmpty.cs"],
     tags = ["manual"],
     deps = [
         "@nuget//nunit",
@@ -30,10 +28,8 @@ dx_conformance_fail_test(
 csharp_test(
     name = "nunit_skipped_test",
     size = "small",
-    srcs = [
-        "NUnitMain.cs",
-        "NUnitSkipped.cs",
-    ],
+    runner = "nunit",
+    srcs = ["NUnitSkipped.cs"],
     deps = [
         "@nuget//nunit",
         "@nuget//nunitlite",
@@ -43,10 +39,8 @@ csharp_test(
 csharp_test(
     name = "xunitv2_empty_subject_test",
     size = "small",
-    srcs = [
-        "XunitV2Empty.cs",
-        "XunitV2Main.cs",
-    ],
+    runner = "xunit_v2",
+    srcs = ["XunitV2Empty.cs"],
     tags = ["manual"],
     deps = [
         "@nuget//xunit.abstractions",
@@ -66,10 +60,8 @@ dx_conformance_fail_test(
 csharp_test(
     name = "xunitv2_skipped_test",
     size = "small",
-    srcs = [
-        "XunitV2Main.cs",
-        "XunitV2Skipped.cs",
-    ],
+    runner = "xunit_v2",
+    srcs = ["XunitV2Skipped.cs"],
     deps = [
         "@nuget//xunit.abstractions",
         "@nuget//xunit.assert",
@@ -105,10 +97,8 @@ csharp_library(
 csharp_test(
     name = "nunit_derived_test",
     size = "small",
-    srcs = [
-        "NUnitDerived.cs",
-        "NUnitMain.cs",
-    ],
+    runner = "nunit",
+    srcs = ["NUnitDerived.cs"],
     deps = [
         ":nunit_attribute",
         "@nuget//nunit",
@@ -125,10 +115,8 @@ csharp_library(
 csharp_test(
     name = "xunitv2_derived_test",
     size = "small",
-    srcs = [
-        "XunitV2Derived.cs",
-        "XunitV2Main.cs",
-    ],
+    runner = "xunit_v2",
+    srcs = ["XunitV2Derived.cs"],
     deps = [
         ":xunitv2_attribute",
         "@nuget//xunit.abstractions",

@@ -14,6 +14,7 @@ package(default_visibility = VIS_CLI_TOOLS + [
 rust_library(
     name = "dx_module_bazel",
     srcs = [
+        "src/build_edits.rs",
         "src/edits.rs",
         "src/flow.rs",
         "src/identity.rs",
@@ -39,6 +40,7 @@ rust_library(
 rust_test(
     name = "dx_module_bazel_test",
     srcs = [
+        "src/build_edits.rs",
         "src/edits.rs",
         "src/flow.rs",
         "src/identity.rs",
@@ -51,6 +53,7 @@ rust_test(
         "src/parse.rs",
         "src/queries.rs",
         "src/repo_names.rs",
+        "src/tests/build_edits.rs",
         "src/tests/extensions.rs",
         "src/tests/flow_reads.rs",
         "src/tests/hubs.rs",

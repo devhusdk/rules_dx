@@ -1,4 +1,4 @@
-# gazelle:exclude BenchMain.cs
+# gazelle:exclude *Main.cs
 
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -7,6 +7,9 @@ package(default_visibility = ["//csharp:__subpackages__"])
 
 exports_files([
     "BenchMain.cs",
+    "NUnitMain.cs",
+    "XunitMain.cs",
+    "XunitV2Main.cs",
 ])
 
 module_srcs(name = "module_srcs")

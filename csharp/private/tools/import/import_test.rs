@@ -2,7 +2,7 @@
 mod tests {
     use std::env;
 
-    use dx_import::{Imported, Request};
+    use dx_import::{AttributeValue, Imported, Request};
     use dx_test_scratch::{tempdir, write_file};
     use dx_testing::resolve_runfiles;
 
@@ -23,7 +23,7 @@ mod tests {
 
     fn sdk(framework: &str, body: &str) -> String {
         format!(
-            "<Project Sdk=\"Microsoft.NET.Sdk\">\n<PropertyGroup>{framework}</PropertyGroup>\n<ItemGroup>\n{body}\n</ItemGroup>\n</Project>\n"
+            "<Project Sdk=\"Microsoft.NET.Sdk\">\n<PropertyGroup><TreatWarningsAsErrors>true</TreatWarningsAsErrors>{framework}</PropertyGroup>\n<ItemGroup>\n{body}\n</ItemGroup>\n</Project>\n"
         )
     }
 
@@ -96,6 +96,7 @@ mod tests {
                 r#"<PackageVersion Include="Ranged" Version="1.2.0" />"#,
                 r#"<PackageVersion Include="Serilog" Version="4.10.0" />"#,
                 r#"<PackageVersion Include="xunit" Version="[2.9.0]" />"#,
+                r#"<PackageVersion Include="xunit.runner.utility" Version="[2.9.0]" />"#,
             ]
         );
         assert_eq!(
@@ -166,7 +167,7 @@ mod tests {
                 (
                     "old/Old.csproj",
                     r#"<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-<PropertyGroup><TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion></PropertyGroup>
+<PropertyGroup><TreatWarningsAsErrors>true</TreatWarningsAsErrors><TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion></PropertyGroup>
 <ItemGroup><Reference Include="nunit"><HintPath>..\packages\NUnit.3.14.0\lib\nunit.dll</HintPath></Reference></ItemGroup>
 </Project>
 "#,
@@ -200,6 +201,7 @@ mod tests {
             [
                 r#"<PackageVersion Include="FsCheck" Version="3.3.1" />"#,
                 r#"<PackageVersion Include="NUnit" Version="3.14.0" />"#,
+                r#"<PackageVersion Include="NUnitLite" Version="3.14.0" />"#,
                 r#"<PackageVersion Include="jQuery" Version="3.7.1" />"#,
             ]
         );
@@ -212,6 +214,122 @@ mod tests {
                 && notes[1].contains("missing.targets"),
             "{notes:?}"
         );
+    }
+
+    fn settings(imported: &Imported, folder: &str) -> Vec<String> {
+        let found = imported.attributes.get(folder);
+        found
+            .into_iter()
+            .flatten()
+            .map(|attribute| match &attribute.value {
+                AttributeValue::Flag(value) => format!("{} = {value}", attribute.name),
+                AttributeValue::Names(names) => {
+                    format!("{} = {}", attribute.name, names.join(" "))
+                }
+                AttributeValue::Text(text) => format!("{} = {text}", attribute.name),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_project_keeps_its_compiler_settings_for_the_framework_that_dx_locks() {
+        let old = sdk(
+            "<TargetFrameworks>net8.0;net10.0</TargetFrameworks><AssemblyName>App.Core</AssemblyName><LangVersion>9.0</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks><DefineConstants Condition=\"'$(TargetFramework)' == 'net8.0'\">OLD</DefineConstants><DefineConstants Condition=\"'$(TargetFramework)' == 'net10.0'\">$(DefineConstants);NEW;NEW;SPAN</DefineConstants>",
+            "",
+        );
+        let new = sdk(
+            &format!("{NET10}<Nullable>enable</Nullable><LangVersion>latest</LangVersion>"),
+            "",
+        );
+        let library = sdk(NET10, "");
+        let imported = import(
+            &[
+                ("old/Old.csproj", &old),
+                ("new/New.Name.csproj", &new),
+                ("lib/Lib.fsproj", &library),
+                ("two/One.csproj", &new),
+                ("two/Two.csproj", &new),
+            ],
+            &[
+                "old/Old.csproj",
+                "new/New.Name.csproj",
+                "lib/Lib.fsproj",
+                "two/One.csproj",
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            settings(&imported, "old"),
+            [
+                "out = App.Core",
+                "allow_unsafe_blocks = true",
+                "defines = NEW SPAN",
+                "langversion = 9.0",
+                "nullable = disable",
+            ]
+        );
+        assert_eq!(settings(&imported, "new"), ["out = New.Name"]);
+        assert_eq!(settings(&imported, "lib"), [""; 0]);
+        assert_eq!(settings(&imported, "two"), [""; 0]);
+        assert!(
+            left(&imported)
+                .iter()
+                .any(|note| note.starts_with("two/Two.csproj: its compiler settings")),
+            "{:?}",
+            left(&imported)
+        );
+    }
+
+    #[test]
+    fn what_a_project_asks_of_the_sdk_is_listed_once_for_all_projects() {
+        let app = r#"<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+<ItemGroup>
+<Compile Remove="Skipped.cs" />
+<Compile Include="../shared/Shared.cs" />
+<EmbeddedResource Include="logo.png" />
+<Using Include="System.Text" />
+<None Update="data.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></None>
+</ItemGroup>
+</Project>
+"#;
+        let imported = import(
+            &[("a/A.csproj", app), ("b/B.csproj", app)],
+            &["a/A.csproj", "b/B.csproj"],
+        )
+        .unwrap();
+        assert_eq!(
+            left(&imported),
+            [
+                "<ImplicitUsings>",
+                "<Using Include=\"System.Text\">",
+                "compiler warnings, which fail the build here",
+                "files that it copies beside the program",
+                "the embedded files logo.png",
+                "the files of <Compile Include=\"../shared/Shared.cs\">, which are in another folder",
+                "the files that <Compile Remove=\"Skipped.cs\"> leaves out",
+            ]
+            .map(|what| format!("a/A.csproj: {what} (1 more project has the same)"))
+        );
+    }
+
+    #[test]
+    fn only_mstest_tests_need_an_entry_point_of_their_own() {
+        for (package, want) in [
+            ("MSTest", &["its MSTest tests, which need an entry point"][..]),
+            ("NUnit", &[]),
+            ("xunit", &[]),
+        ] {
+            let project = sdk(
+                NET10,
+                &format!("<PackageReference Include=\"{package}\" Version=\"3.0.0\" />"),
+            );
+            for file in ["T.csproj", "T.fsproj"] {
+                let imported = import(&[(file, &project)], &[file]).unwrap();
+                let notes: Vec<String> = want.iter().map(|note| format!("{file}: {note}")).collect();
+                assert_eq!(left(&imported), notes, "{package}");
+            }
+        }
     }
 
     #[test]

@@ -1,0 +1,126 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//csharp:defs.bzl", "csharp_test")
+load("//fsharp:defs.bzl", "fsharp_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+csharp_test(
+    name = "csharp_nunit_subject_test",
+    size = "small",
+    srcs = ["NUnitFailing.cs"],
+    runner = "nunit",
+    tags = ["manual"],
+    deps = [
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "csharp_nunit_test",
+    subject = ":csharp_nunit_subject_test",
+    text = "the test ran",
+)
+
+csharp_test(
+    name = "csharp_xunit_subject_test",
+    size = "small",
+    srcs = ["XunitFailing.cs"],
+    runner = "xunit",
+    tags = ["manual"],
+    deps = [
+        "@nuget//xunit.v3",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "csharp_xunit_test",
+    subject = ":csharp_xunit_subject_test",
+    text = "the test ran",
+)
+
+csharp_test(
+    name = "csharp_xunit_v2_subject_test",
+    size = "small",
+    srcs = ["XunitFailing.cs"],
+    runner = "xunit_v2",
+    tags = ["manual"],
+    deps = [
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "csharp_xunit_v2_test",
+    subject = ":csharp_xunit_v2_subject_test",
+    text = "the test ran",
+)
+
+fsharp_test(
+    name = "fsharp_nunit_subject_test",
+    size = "small",
+    srcs = ["NUnitFailing.fs"],
+    runner = "nunit",
+    tags = ["manual"],
+    deps = [
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "fsharp_nunit_test",
+    subject = ":fsharp_nunit_subject_test",
+    text = "the test ran",
+)
+
+fsharp_test(
+    name = "fsharp_xunit_subject_test",
+    size = "small",
+    srcs = ["XunitFailing.fs"],
+    runner = "xunit",
+    tags = ["manual"],
+    deps = [
+        "@nuget//xunit.v3",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "fsharp_xunit_test",
+    subject = ":fsharp_xunit_subject_test",
+    text = "the test ran",
+)
+
+fsharp_test(
+    name = "fsharp_xunit_v2_subject_test",
+    size = "small",
+    srcs = ["XunitFailing.fs"],
+    runner = "xunit_v2",
+    tags = ["manual"],
+    deps = [
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "fsharp_xunit_v2_test",
+    subject = ":fsharp_xunit_v2_subject_test",
+    text = "the test ran",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

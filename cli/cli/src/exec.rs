@@ -36,6 +36,7 @@ pub use dx_exec_core::failure::{
 };
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
 
+const INIT_ATTRIBUTES_PHASE: &str = "attributes";
 const INIT_FILES_PHASE: &str = "files";
 
 const INIT_IMPORT_PHASE: &str = "import";
@@ -377,6 +378,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
     let changed_tree = SourceTree::changing(&root);
+    let mut attributes = dx_import::Attributes::new();
     let imported = match dx_exec_check::relay_command(
         (init, INIT_IMPORT_PHASE),
         output,
@@ -386,6 +388,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             dx_exec_adopt::execute_import(
                 invocation,
                 ImportEnv {
+                    attributes: &mut attributes,
                     err: phase_err,
                     out: phase_out,
                     query_runner,
@@ -430,6 +433,28 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(0) => {}
         Ok(code) => return finish(out, code),
         Err(exit) => return exit,
+    }
+    if !attributes.is_empty() {
+        let copied = dx_exec_check::relay_command(
+            (init, INIT_ATTRIBUTES_PHASE),
+            output,
+            out,
+            err,
+            &mut |phase_out, phase_err| {
+                dx_exec_adopt::execute_attributes(
+                    invocation,
+                    &root,
+                    &attributes,
+                    phase_out,
+                    phase_err,
+                )
+            },
+        );
+        match copied {
+            Ok(0) => {}
+            Ok(code) => return finish(out, code),
+            Err(exit) => return exit,
+        }
     }
     match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
         dx_adopt::detected(&changed_tree)

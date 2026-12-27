@@ -2770,14 +2770,18 @@ alias(name = "renamed", actual = ":native")
 			)
 		})
 	}
-	t.Run("a library beside the shared one", func(t *testing.T) {
-		build := `rust_shared_library(name = "so", srcs = ["src/lib.rs"])
+	for _, kind := range []string{"rust_static_library", "rust_shared_library", "rust_proc_macro"} {
+		t.Run("a library beside a "+kind, func(t *testing.T) {
+			build := kind + `(name = "ffi", srcs = ["src/lib.rs"])
+rust_test(name = "ffi_test", crate = ":ffi")
 rust_library(name = "lib", srcs = ["src/lib.rs"])
 `
-		want := map[string]string{"lib": "rust_library", "demo": ""}
-		fixture.Rerun(t, func() language.Language { return NewLanguage() }, build,
-			fixture.Step{Write: map[string]string{"src/lib.rs": ""}, Want: want},
-			fixture.Step{Want: want},
-		)
-	})
+			want := map[string]string{"lib": "rust_library", "ffi": kind, "ffi_test": "rust_test", "demo": ""}
+			fixture.Rerun(t, func() language.Language { return NewLanguage() }, build,
+				fixture.Step{Write: map[string]string{"src/lib.rs": files["src/lib.rs"]}, Want: want},
+				fixture.Step{Want: want},
+				fixture.Step{Remove: []string{"src/lib.rs"}, Want: map[string]string{"lib": "", "ffi": ""}},
+			)
+		})
+	}
 }

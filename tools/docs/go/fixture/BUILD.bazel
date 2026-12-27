@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_dx//go:defs.bzl", "go_library")
 load("//tools/docs/go:defs.bzl", "go_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 

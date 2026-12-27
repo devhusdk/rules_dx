@@ -1,5 +1,3 @@
-#nullable enable
-
 namespace Dx.Fixture.Ledger
 {
     /// <summary>Looks up an account name.</summary>

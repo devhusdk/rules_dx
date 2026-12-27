@@ -1,6 +1,6 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//astro:defs.bzl", "astro_library")
 load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/docs/components:defs.bzl", "astro_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -18,7 +18,7 @@ astro_docs(
     tsconfig = "tsconfig.json",
 )
 
-js_library(
+javascript_library(
     name = "tsconfig",
     srcs = ["tsconfig.json"],
 )

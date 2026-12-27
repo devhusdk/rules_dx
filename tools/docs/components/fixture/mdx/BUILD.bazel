@@ -1,5 +1,5 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//mdx:defs.bzl", "mdx_library")
 load("//tools/docs/components:defs.bzl", "mdx_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -20,12 +20,12 @@ mdx_docs(
     tsconfig = "tsconfig.json",
 )
 
-js_library(
+javascript_library(
     name = "tsconfig",
     srcs = ["tsconfig.json"],
 )
 
-js_library(
+javascript_library(
     name = "side_effect",
     srcs = ["side_effect.mjs"],
 )

@@ -1,5 +1,4 @@
 # gazelle:ignore
-load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:defs.bzl", "starlark_library")
@@ -116,13 +115,17 @@ javascript_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-js_test(
+javascript_test(
     name = "tsc_gate_test",
     size = "small",
-    data = ["//typescript/private/quality:tsc_gate.mjs"],
-    entry_point = "tsc_gate_test.mjs",
+    srcs = [
+        "tsc_gate_test.mjs",
+        "//typescript/private/quality:tsc_gate.mjs",
+    ],
     env = {"DX_TSC_GATE": "$(rlocationpath //typescript/private/quality:tsc_gate.mjs)"},
+    main = "tsc_gate_test.mjs",
     no_copy_to_bin = ["//typescript/private/quality:tsc_gate.mjs"],
+    runner = "node",
 )
 
 dx_wrapper_contract_tests(

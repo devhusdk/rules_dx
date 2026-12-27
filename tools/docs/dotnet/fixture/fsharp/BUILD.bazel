@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@rules_dotnet//dotnet:defs.bzl", "fsharp_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
 load("//tools/docs/dotnet:defs.bzl", "fsharp_docs")
 load("//tools/docs/dotnet:testing.bzl", "fsharp_runfiles_only_docs")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")

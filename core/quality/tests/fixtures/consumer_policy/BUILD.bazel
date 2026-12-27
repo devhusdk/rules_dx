@@ -12,6 +12,7 @@ load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//core/quality/testdata:joined_sources.bzl", "joined_sources")
+load("//haskell:defs.bzl", "haskell_binary")
 load("//javascript:defs.bzl", "javascript_library")
 load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
 load("//lua:defs.bzl", "lua_library")
@@ -775,6 +776,16 @@ filegroup(
 joined_sources(
     name = "clean_haskell",
     srcs = {":haskell_module": "haskell"},
+)
+
+haskell_binary(
+    name = "haskell_files",
+    srcs = [
+        "haskell_module/Lib/Greeting.hs",
+        "haskell_module/Main.hs",
+    ],
+    src_strip_prefix = "haskell_module",
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 quality_family(

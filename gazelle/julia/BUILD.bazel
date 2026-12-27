@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
-load("@rules_julia//julia:defs.bzl", "julia_binary", "julia_test")
+load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")

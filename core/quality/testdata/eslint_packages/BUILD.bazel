@@ -1,4 +1,3 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@aspect_rules_js//npm:defs.bzl", "npm_link_package", "npm_package")
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
@@ -16,7 +15,7 @@ exports_files(
     visibility = ["//core/quality/testdata:__subpackages__"],
 )
 
-js_library(
+javascript_library(
     name = "words",
     srcs = glob(["words/**"]),
 )
@@ -34,7 +33,7 @@ npm_link_package(
     src = ":words_pkg",
 )
 
-js_library(
+javascript_library(
     name = "plugin",
     srcs = glob(["plugin/**"]),
     deps = [":node_modules/acme-words"],
@@ -53,7 +52,7 @@ npm_link_package(
     src = ":plugin_pkg",
 )
 
-js_library(
+javascript_library(
     name = "scoped",
     srcs = glob(["scoped/**"]),
 )

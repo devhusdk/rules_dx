@@ -1,10 +1,11 @@
 # gazelle:ignore
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
+load("@rules_cc//cc:defs.bzl", "cc_shared_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//appimage:defs.bzl", "appimage_package")
-load("//core:defs.bzl", "starlark_library", "toml_library")
+load("//cc:defs.bzl", "cc_binary", "cc_library")
+load("//core:defs.bzl", "shell_library", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_aarch64")
 load("//rust:defs.bzl", "rust_test")
@@ -26,7 +27,7 @@ cc_library(
 cc_shared_library(
     name = "greet_shared",
     target_compatible_with = _LINUX,
-    deps = [":greet"],
+    deps = [":greet_upstream"],
 )
 
 cc_binary(
@@ -35,7 +36,7 @@ cc_binary(
     dynamic_deps = [":greet_shared"],
     linkopts = ["-Wl,-rpath,$ORIGIN/../lib"],
     target_compatible_with = _LINUX,
-    deps = [":greet"],
+    deps = [":greet_upstream"],
 )
 
 appimage_package(
@@ -339,6 +340,11 @@ appimage_metadata_tests(
 )
 
 module_srcs(name = "module_srcs")
+
+shell_library(
+    name = "shell_files",
+    srcs = ["fixtures/dxhello/any.sh"],
+)
 
 starlark_library(
     name = "starlark_files",

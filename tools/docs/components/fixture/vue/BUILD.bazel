@@ -1,5 +1,5 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "json_library", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/docs/components:defs.bzl", "vue_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load("//vue:defs.bzl", "vue_library")
@@ -30,7 +30,7 @@ vue_docs(
     tsconfig = "tsconfig.loose.json",
 )
 
-js_library(
+javascript_library(
     name = "tsconfig",
     srcs = ["tsconfig.json"],
 )

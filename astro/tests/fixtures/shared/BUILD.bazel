@@ -1,7 +1,8 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//astro:defs.bzl", "astro_library")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(
     default_testonly = True,
@@ -36,6 +37,21 @@ astro_library(
         "Notice.astro",
     ],
     deps = [":support"],
+)
+
+typescript_library(
+    name = "typescript_files",
+    srcs = [
+        "fields.ts",
+        "types.ts",
+    ],
+    isolated_typecheck = False,
+    tsconfig = {"compilerOptions": {"declaration": True}},
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
 )
 
 starlark_library(

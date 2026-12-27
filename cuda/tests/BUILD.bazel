@@ -1,7 +1,6 @@
 load("@dx_crates//cuda_tests:data.bzl", "all_crate_deps")
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("//cc:defs.bzl", "cc_test")
+load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")

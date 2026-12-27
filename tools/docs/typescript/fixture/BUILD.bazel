@@ -3,7 +3,7 @@ load("//tools/docs/typescript:defs.bzl", "typescript_docs")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
-load("//typescript/private:defs.bzl", "dx_ts_project")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(
     default_testonly = True,
@@ -25,12 +25,10 @@ no_build_paths_test(
     targets = [":geometry_docs_typedoc"],
 )
 
-dx_ts_project(
+typescript_library(
     name = "geometry_library",
     srcs = glob(["src/*.ts"]),
-    declaration = True,
-    no_emit = True,
-    transpiler = "tsc",
+    isolated_typecheck = False,
     tsconfig = "tsconfig.json",
 )
 

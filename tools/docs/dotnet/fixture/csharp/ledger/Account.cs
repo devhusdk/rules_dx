@@ -26,7 +26,7 @@ namespace Dx.Fixture.Ledger
         }
 
         /// <summary>Raised when the balance changes.</summary>
-        public event EventHandler Changed;
+        public event EventHandler? Changed;
 
         /// <summary>Gets the current balance.</summary>
         public decimal Balance { get; private set; }

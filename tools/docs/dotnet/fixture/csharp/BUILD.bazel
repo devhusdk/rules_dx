@@ -1,5 +1,5 @@
-load("@rules_dotnet//dotnet:defs.bzl", "csharp_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
 load("//tools/docs/dotnet:defs.bzl", "csharp_docs")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")

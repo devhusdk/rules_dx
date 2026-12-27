@@ -1,4 +1,5 @@
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_shared_library")
+load("@rules_cc//cc:defs.bzl", "cc_shared_library")
+load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 _PUBLIC = ["//visibility:public"]
@@ -17,7 +18,7 @@ cc_library(
 cc_shared_library(
     name = "greet_shared",
     target_compatible_with = ["@platforms//os:linux"],
-    deps = [":greet"],
+    deps = [":greet_upstream"],
 )
 
 starlark_library(

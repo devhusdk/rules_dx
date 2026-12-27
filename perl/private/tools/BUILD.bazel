@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
-load("@rules_perl//perl:perl_binary.bzl", "perl_binary")
+load("@rules_dx//perl:defs.bzl", "perl_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])

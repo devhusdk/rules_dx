@@ -68,18 +68,20 @@ _flutter_probe = rule(
 def _config_content_test_impl(ctx):
     env = analysistest.begin(ctx)
     content = sole_file_write(env)
-    asserts.true(env, "\"api_compat\":\"fail\"" in content, "config must default api_compat to fail: " + content)
-    asserts.true(env, "\"api_baseline\":\"registry\"" in content, "config must default api_baseline to registry: " + content)
-    apitool = json.decode(content)["config"]["apitool_rloc"] if content else ""
+    config = json.decode(content)["config"]
+    asserts.equals(env, "fail", config["api_compat"], "config must default api_compat to fail")
+    asserts.equals(env, "registry", config["api_baseline"], "config must default api_baseline to registry")
+    apitool = config["apitool_rloc"]
     asserts.true(
         env,
         apitool.startswith("_main/dart/private/tools/dart_apitool/") and apitool.endswith(".dill"),
         "config must carry the dart_apitool kernel: " + apitool,
     )
     flutter = ctx.attr.flutter_probe[_FlutterProbeInfo].present
-    asserts.equals(env, flutter, "flutter_dart_rloc" in content, "config carries the pinned flutter dart iff a flutter toolchain resolves: " + content)
-    asserts.equals(env, flutter, "flutter_dart_apitool.dill" in content, "config carries the dart_apitool kernel of the flutter dart iff a flutter toolchain resolves: " + content)
-    asserts.equals(env, flutter, "flutter.version.json" in content, "config carries the flutter root iff a flutter toolchain resolves: " + content)
+    paths = [str(value) for value in config.values()]
+    asserts.equals(env, flutter, "flutter_dart_rloc" in config, "config carries the pinned flutter dart iff a flutter toolchain resolves: " + content)
+    asserts.equals(env, flutter, any([path.endswith("flutter_dart_apitool.dill") for path in paths]), "config carries the dart_apitool kernel of the flutter dart iff a flutter toolchain resolves: " + content)
+    asserts.equals(env, flutter, any([path.endswith("flutter.version.json") for path in paths]), "config carries the flutter root iff a flutter toolchain resolves: " + content)
     return analysistest.end(env)
 
 _config_content_test = analysistest.make(

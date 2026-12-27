@@ -1,9 +1,9 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@dx_cc_toolchains//:gcc.bzl", "GCC_IDENTITIES")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints", "platform_settings")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":pins.bzl", "GCC_GLIBC", "GCC_VERSION")
 load(":runtime_libs.bzl", "gcc_runtime_libs")
 load(":select.bzl", "gcov_tool")
 load(":unavailable.bzl", "GCC_UNSUPPORTED", "cc_toolchain_unavailable")
@@ -41,11 +41,21 @@ gcov_tool(
     visibility = ["//visibility:private"],
 )
 
+_GCC_ARM64 = GCC_IDENTITIES["dx_gcc_linux_aarch64_cross"]
+
+_GCC_X86_64 = GCC_IDENTITIES["dx_gcc_linux_x86_64"]
+
 native_runtime(
     name = "gcc_linux_glibc",
     redistribution = "os_supplied",
-    source = "gcc " + GCC_VERSION + " sysroot",
-    version = GCC_GLIBC.removeprefix("glibc_"),
+    source = select({
+        ":linux_arm64": "gcc " + _GCC_ARM64.version + " sysroot",
+        "//conditions:default": "gcc " + _GCC_X86_64.version + " sysroot",
+    }),
+    version = select({
+        ":linux_arm64": _GCC_ARM64.glibc,
+        "//conditions:default": _GCC_X86_64.glibc,
+    }),
     visibility = ["//visibility:public"],
 )
 
@@ -62,8 +72,14 @@ native_runtime(
     srcs = [":gcc_linux_libstdcxx_libs"],
     notice = "@dx_gcc_runtime_notice//:NOTICE.txt",
     redistribution = "app_local",
-    source = "gcc " + GCC_VERSION,
-    version = GCC_VERSION,
+    source = select({
+        ":linux_arm64": "gcc " + _GCC_ARM64.version,
+        "//conditions:default": "gcc " + _GCC_X86_64.version,
+    }),
+    version = select({
+        ":linux_arm64": _GCC_ARM64.version,
+        "//conditions:default": _GCC_X86_64.version,
+    }),
     visibility = ["//visibility:public"],
 )
 
@@ -105,6 +121,7 @@ starlark_library(
         "bindings.bzl",
         "extensions.bzl",
         "gcc_files.bzl",
+        "gcc_releases.bzl",
         "hub.bzl",
         "hub_repo.bzl",
         "pins.bzl",

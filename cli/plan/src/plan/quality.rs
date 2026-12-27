@@ -109,6 +109,8 @@ const fn capability(command: Command) -> Option<&'static str> {
         | Command::Clean
         | Command::Lock
         | Command::Update
+        | Command::Add
+        | Command::Remove
         | Command::Sync
         | Command::Init
         | Command::Upgrade

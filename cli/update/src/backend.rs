@@ -728,7 +728,7 @@ pub fn plan_configured_bazel_lock(
 pub fn plan_ruby_lock(
     workspace: &Path,
     set: &ResolvedSet,
-    gem: &str,
+    gem: Option<&str>,
     offline: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
@@ -736,7 +736,9 @@ pub fn plan_ruby_lock(
     let resolver = resolver::resolver(workspace, set)?;
     let dir = workspace.join(&set.dir);
     let mut argv = resolver_run_argv(head, &resolver, &["--dir", &dir.to_string_lossy()]);
-    argv.extend(strings(&["--upgrade", gem]));
+    if let Some(name) = gem {
+        argv.extend(strings(&["--upgrade", name]));
+    }
     Ok(DirRun {
         argv,
         dir: set.dir.clone(),

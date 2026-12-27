@@ -546,6 +546,12 @@ error_codes! {
         explanation: "A rebase, merge, cherry-pick, revert or bisect has started and has not finished. Releasing the worktree would lose it. With `--force`, dx throws it away.",
         next: "finish or abort the git operation and run the command again.",
     }
+    PackageEditFailed = "package_edit_failed" {
+        cause: Operational,
+        summary: "dx did not add or remove the package.",
+        explanation: "Without `--apply`, dx only says what it would change and exits with this code. With `--apply`, the message says which manifest dx could not change and why.",
+        next: "follow the message and run the command again.",
+    }
     PathTooLong = "path_too_long" {
         cause: Host,
         summary: "A file path is longer than Windows allows.",

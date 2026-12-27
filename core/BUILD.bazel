@@ -87,6 +87,7 @@ starlark_library(
         "resources.bzl",
         "rlocation.bzl",
         "seven_zip.bzl",
+        "seven_zip_host.bzl",
         "stage.bzl",
         "tag_probe.bzl",
         "target_toolchain.bzl",

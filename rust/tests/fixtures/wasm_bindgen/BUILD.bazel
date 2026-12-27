@@ -188,6 +188,37 @@ rust_wasm_bindgen_test(
     warnings_as_errors = True,
 )
 
+raw_wasm_proxy(
+    name = "wasm_hello_browser_test_wasm",
+    target = ":wasm_hello_browser_test_upstream.bin",
+)
+
+rust_test(
+    name = "geckodriver_args_test",
+    size = "small",
+    srcs = ["src/geckodriver_args_test.rs"],
+    crate_root = "src/geckodriver_args_test.rs",
+    data = [
+        ":wasm_hello_browser_test_wasm",
+        "//tools/testing/stub_tool",
+        "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner",
+        "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner_wrapper",
+        "@rules_rust//extensions/wasm_bindgen:webdriver.json",
+    ],
+    edition = "2021",
+    env = {
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+        "DX_WASM": "$(rlocationpath :wasm_hello_browser_test_wasm)",
+        "DX_WASM_RUNNER": "$(rlocationpath @rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner)",
+        "DX_WASM_WRAPPER": "$(rlocationpath @rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner_wrapper)",
+        "DX_WEBDRIVER_JSON": "$(rlocationpath @rules_rust//extensions/wasm_bindgen:webdriver.json)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//tempfile",
+    ],
+)
+
 rust_browser_cell_tests(
     name = "wasm_hello_browser_cell_test",
     target = ":wasm_hello_browser_test",

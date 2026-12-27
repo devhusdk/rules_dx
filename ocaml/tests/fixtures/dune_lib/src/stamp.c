@@ -1,6 +1,6 @@
-#include <caml/mlvalues.h>
+#include "stamp.h"
 
-value dx_farewell_stamp(value unit);
+#include <caml/mlvalues.h>
 
 value dx_farewell_stamp(value unit) {
   (void)unit;

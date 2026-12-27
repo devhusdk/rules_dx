@@ -1,3 +1,5 @@
-int bundled_answer(void);
+#include "bundled.h"
 
-int bundled_answer(void) { return 42; }
+enum { kBundledAnswer = 42 };
+
+int bundled_answer(void) { return kBundledAnswer; }

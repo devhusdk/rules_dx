@@ -43,7 +43,6 @@ qt_cc_test(
     name = "board_quick_test",
     srcs = ["board_quick_test.cc"],
     data = ["tst_board.qml"],
-    moc_hdrs = ["board_quick_test.h"],
     modules = ["quick_test"],
     deps = [
         "//qt/tests/fixtures/qt_tasks/board",

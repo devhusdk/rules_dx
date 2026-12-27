@@ -16,8 +16,10 @@ rb_gem_build(
     srcs = ["ext/configure_probe/extconf.rb"],
     data = [
         "ext/configure_probe/bundled/bundled.c",
+        "ext/configure_probe/bundled/bundled.h",
         "ext/configure_probe/configure",
         "ext/configure_probe/configure_probe.c",
+        "ext/configure_probe/configure_probe.h",
     ],
     gemspec = "configure_probe.gemspec",
 )
@@ -177,13 +179,18 @@ ruby_library(
 cc_library(
     name = "configure_probe_ext",
     srcs = ["ext/configure_probe/configure_probe.c"],
+    hdrs = ["ext/configure_probe/configure_probe.h"],
     local_defines = ["PROBE_FLAG=1"],
-    deps = ["@ruby//:headers"],
+    deps = [
+        ":bundled",
+        "@ruby//:headers",
+    ],
 )
 
 cc_library(
     name = "bundled",
     srcs = ["ext/configure_probe/bundled/bundled.c"],
+    hdrs = ["ext/configure_probe/bundled/bundled.h"],
 )
 
 cc_library(

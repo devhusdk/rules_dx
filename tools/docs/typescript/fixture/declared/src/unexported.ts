@@ -1,8 +1,8 @@
 interface Hidden {
-  size: number;
+	size: number;
 }
 
 /** Returns a type that the module does not export. */
 export function reveal(): Hidden {
-  return { size: 1 };
+	return { size: 1 };
 }

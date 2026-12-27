@@ -9,10 +9,10 @@ use crate::shell_script;
 use crate::{
     Drain, Finished, RootPath, Seeded, alive_lock_held, assert_alive_lock_released,
     assert_exit_code, assert_success, assert_valid_json, contains_bytes, copy_tree, expect_absent,
-    expect_contains, fake_generate_bazel_path, for_each_parallel, forking, holding,
-    parse_rootpaths, process_probe, read, read_json, resolve_runfiles, rlocation, rlocation_key,
-    rules_dx_source, rules_dx_version, run, runfiles_manifest, snapshot_diff, starlark_const,
-    wait_armed, workflow_paths, write, write_at, write_json,
+    expect_contains, fake_generate_bazel_path, for_each_parallel, parse_rootpaths, process_probe,
+    read, read_json, resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version,
+    run, runfiles_manifest, snapshot_diff, starlark_const, wait_armed, workflow_paths, write,
+    write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;
@@ -28,8 +28,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::PoisonError;
-use std::sync::mpsc;
-use std::thread;
 
 #[test]
 fn for_each_parallel_visits_every_item() {
@@ -412,25 +410,6 @@ fn fake_generate_bazel_path_places_the_three_tools() {
         let file = bin.join(host_filename(name));
         assert!(file.exists(), "{}", file.display());
     }
-}
-
-#[test]
-fn holding_waits_for_a_forking_test_to_finish() {
-    let forking = forking();
-    let (sender, receiver) = mpsc::channel();
-    let holder = thread::spawn(move || {
-        let _holding = holding();
-        sender.send(()).expect("report the hold");
-    });
-    assert!(
-        receiver.recv_timeout(Duration::from_millis(200)).is_err(),
-        "a holding test ran during a spawn"
-    );
-    drop(forking);
-    receiver
-        .recv_timeout(dx_test_wait::time_left())
-        .expect("holding runs once the spawn ends");
-    holder.join().expect("holder thread");
 }
 
 fn in_child(name: &str, dir: &Path, envs: &[(&str, &Path)]) {

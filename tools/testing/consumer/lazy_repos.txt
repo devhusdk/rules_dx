@@ -3,6 +3,7 @@
 # `<canonical repo> <lang>...  # reason`, or `<canonical repo> *  # reason` for any consumer.
 # `<lang>@<os>` holds on that host only.
 # The language `none` marks a repository that a build must not fetch for any of them.
+# The language `coverage` marks a repository that only `bazel coverage` may fetch.
 rules_android+ android flutter kotlin  # registered_toolchains_lazy.patch
 rules_android++android_sdk_repository_extension+androidsdk android flutter  # registered_toolchains_lazy.patch
 rules_apple+ apple swift  # registered_toolchains_lazy.patch
@@ -28,7 +29,7 @@ rules_nodejs+ api_spec astro javascript mdx svelte typescript vue  # registered_
 rules_nodejs++node+nodejs_toolchains javascript  # registered_toolchains_lazy.patch
 rules_py++py_tools+rules_py_tools python  # registered_toolchains_lazy.patch
 rules_py++python_interpreters+python_interpreters python  # registered_toolchains_lazy.patch
-rules_python+ api_spec haskell javascript@windows python  # patches/llvm/tools_no_rules_python.patch; the build of the Windows js_binary launcher runs Python
+rules_python+ api_spec haskell javascript@windows python scala  # patches/llvm/tools_no_rules_python.patch; the build of the Windows js_binary launcher runs Python
 rules_python++config+rules_python_tools python  # registered_toolchains_lazy.patch
 rules_python++uv+uv python  # registered_toolchains_lazy.patch
 rules_rs+ android apple astro capnproto flatbuffers javascript mdx qt rust svelte thrift typescript vue  # registered_toolchains_lazy.patch; the Rust rules and the rules that build Rust code load it
@@ -36,3 +37,4 @@ rules_rs++rules_rust+rules_rust android apple astro capnproto flatbuffers javasc
 rules_rs++rules_rust_bindgen+rules_rust_bindgen rust  # registered_toolchains_lazy.patch
 rules_rs++rules_rust_wasm_bindgen+rules_rust_wasm_bindgen astro javascript mdx rust svelte typescript vue  # //rust:wasm_bindgen.bzl and the javascript rules load it
 rules_swift+ apple swift  # registered_toolchains_lazy.patch
+bazel_tools+remote_coverage_tools_extension+remote_coverage_tools coverage  # only a test under coverage runs it

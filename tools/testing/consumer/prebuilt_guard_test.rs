@@ -364,7 +364,8 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         &registry_linters,
         &linters_in(&fetched),
     ));
-    problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
+    let with_coverage = [langs.as_slice(), &["coverage"]].concat();
+    problems.extend(eager_repos(&fetched, &lazy, &with_coverage, OS));
     problems.extend(placeholder_inputs(
         &case.root().join("MODULE.bazel.lock"),
         &external,

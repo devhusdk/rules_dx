@@ -1,0 +1,29 @@
+Upstream: held (bazel-contrib/rules_scala)
+Why: a test downloads the coverage output generator only when coverage collects it
+diff --git a/scala/private/rules/scala_junit_test.bzl b/scala/private/rules/scala_junit_test.bzl
+--- a/scala/private/rules/scala_junit_test.bzl
++++ b/scala/private/rules/scala_junit_test.bzl
+@@ -96,9 +96,8 @@
+         allow_files = True,
+     ),
+     "_lcov_merger": attr.label(
+-        default = (
+-            "@bazel_tools//tools/test/CoverageOutputGenerator/java/com/google/devtools/coverageoutputgenerator:Main"
+-        ),
++        default = configuration_field(fragment = "coverage", name = "output_generator"),
++        cfg = "exec",
+     ),
+ }
+ 
+diff --git a/scala/private/rules/scala_test.bzl b/scala/private/rules/scala_test.bzl
+--- a/scala/private/rules/scala_test.bzl
++++ b/scala/private/rules/scala_test.bzl
+@@ -81,7 +81,7 @@
+         default = "//scala/support:test_reporter",
+     ),
+     "_lcov_merger": attr.label(
+-        default = "@bazel_tools//tools/test/CoverageOutputGenerator/java/com/google/devtools/coverageoutputgenerator:Main",
++        default = configuration_field(fragment = "coverage", name = "output_generator"),
+         cfg = "exec",
+     ),
+     "env": attr.string_dict(default = {}),

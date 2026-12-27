@@ -4,6 +4,7 @@ load("@rules_dx//php:defs.bzl", "php_test")
 php_test(
     name = "feature_test",
     srcs = ["FeatureTest.php"],
+    bootstrap = "//slim:tests/bootstrap.php",
     deps = ["//slim:slim_test_support"],
 )
 

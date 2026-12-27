@@ -19,4 +19,6 @@ async function meet() {
 	await allHere();
 }
 
-export default defineConfig({ plugins: [{ name: "meeting", buildStart: meet }] });
+export default defineConfig({
+	plugins: [{ name: "meeting", buildStart: meet }],
+});

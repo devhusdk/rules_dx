@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
-load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
+load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_library", "rust_test")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_exec_pair_test", "path_mapping_test")
 
 package(default_testonly = True)
@@ -13,7 +12,7 @@ genrule(
     tools = ["//rust/tests/fixtures/native_call:make_bindings"],
 )
 
-cargo_build_script(
+rust_build_script(
     name = "consumer_native_build_script",
     srcs = ["build.rs"],
     build_script_env = {

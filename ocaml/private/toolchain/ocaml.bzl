@@ -320,6 +320,12 @@ def dx_ocaml_dist(name, emitters, licenses, version_file, windows = False):
         data = [":runtime_libs", ":stublibs", STDLIB + "/ld.conf"],
     )
     native.filegroup(name = "tree", srcs = native.glob(["bin/**", "lib/**", "include/**", "share/**"], exclude = ["**/*.conda"]))
+    cc_library(
+        name = "headers",
+        hdrs = native.glob([STDLIB + "/caml/*.h"]),
+        includes = [STDLIB],
+        textual_hdrs = native.glob([STDLIB + "/caml/*.tbl"]),
+    )
     native.filegroup(name = "licenses", srcs = licenses)
     native.filegroup(name = "version_file", srcs = [version_file])
     for emitter in emitters:

@@ -1,0 +1,14 @@
+Upstream: held (bazel-contrib/rules_kotlin)
+Why: a test downloads the coverage output generator only when coverage collects it
+diff --git a/kotlin/internal/jvm/kt_jvm_test.bzl b/kotlin/internal/jvm/kt_jvm_test.bzl
+--- a/kotlin/internal/jvm/kt_jvm_test.bzl
++++ b/kotlin/internal/jvm/kt_jvm_test.bzl
+@@ -64,7 +64,7 @@
+     ),
+     "_lcov_merger": attr.label(
+         cfg = "exec",
+-        default = Label("@bazel_tools//tools/test/CoverageOutputGenerator/java/com/google/devtools/coverageoutputgenerator:Main"),
++        default = configuration_field(fragment = "coverage", name = "output_generator"),
+     ),
+ })
+ 

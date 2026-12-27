@@ -197,7 +197,7 @@ fn silent_server_fails_closed_on_timeout() {
     let (_scratch, file) = temp_file("silent", "x = 1\n");
     let (writer, reader, _handle) = fake_server(|_| Vec::new(), false);
     let mut short = options();
-    short.timeout = Duration::from_millis(300u64);
+    short.timeout = Duration::ZERO;
     let error = check(reader, writer, &[file], &short).unwrap_err();
     assert!(error.contains("timed out"), "{error}");
 }

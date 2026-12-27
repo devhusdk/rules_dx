@@ -17,6 +17,7 @@ php_library(
         "tests/TestCase.php",
         "tests/Unit/AbstractAppTest.php",
         "tests/Unit/LexerTest.php",
+        "tests/bootstrap.php",
     ],
     autoload_files = [
         "tests/functions.php",
@@ -29,12 +30,14 @@ php_library(
 php_test(
     name = "answer_test",
     srcs = ["tests/Unit/AnswerTest.php"],
+    bootstrap = "tests/bootstrap.php",
     deps = [":slim_test_support"],
 )
 
 php_test(
     name = "app_test",
     srcs = ["tests/Unit/AppTest.php"],
+    bootstrap = "tests/bootstrap.php",
     deps = [
         ":slim",
         ":slim_test_support",
@@ -44,12 +47,14 @@ php_test(
 php_test(
     name = "emulative_test",
     srcs = ["tests/Unit/EmulativeTest.php"],
+    bootstrap = "tests/bootstrap.php",
     deps = [":slim_test_support"],
 )
 
 php_test(
     name = "lexer_test",
     srcs = ["tests/Unit/LexerTest.php"],
+    bootstrap = "tests/bootstrap.php",
     deps = [":slim_test_support"],
 )
 

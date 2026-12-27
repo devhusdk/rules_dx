@@ -9,7 +9,7 @@ mod tests;
 
 use core::{mem, slice};
 use dx_adopt::dependency_sets::load as load_sets;
-use dx_adopt::{FileSnapshot, SourceTree};
+use dx_adopt::{FileSnapshot, SourceTree, lock_inputs, resolver_sets};
 use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
 use dx_error::code::ErrorCode;
@@ -42,6 +42,7 @@ use dx_process_core::interrupted;
 use dx_sarif::Sarif;
 use relay::{Relay, Tee};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;
@@ -190,13 +191,20 @@ impl PhaseCollector {
     }
 
     fn plan(&mut self, phase: Command, label: &'static str) {
-        self.phases.push(PhaseOutcome {
-            capture: None,
-            kind: None,
-            label,
-            phase,
-            state: PhaseState::Planned,
-        });
+        self.plan_at(self.phases.len(), phase, label);
+    }
+
+    fn plan_at(&mut self, index: usize, phase: Command, label: &'static str) {
+        self.phases.insert(
+            index,
+            PhaseOutcome {
+                capture: None,
+                kind: None,
+                label,
+                phase,
+                state: PhaseState::Planned,
+            },
+        );
     }
 
     fn reasons(&self) -> Vec<String> {
@@ -392,7 +400,6 @@ struct Run {
     phases: Vec<(Command, &'static str)>,
     quality_applied: bool,
     reports_ok: bool,
-    rerun_planned: bool,
     shared: UmbrellaChecks,
     skip_cause: String,
     stdout_exit: Option<i32>,
@@ -433,7 +440,6 @@ impl Run {
             phases,
             quality_applied: false,
             reports_ok: true,
-            rerun_planned: false,
             shared: UmbrellaChecks::new(request),
             skip_cause: String::from("an earlier phase failed"),
             stdout_exit: None,
@@ -458,8 +464,8 @@ impl Run {
             }
             if kind == PhaseKind::Compile && self.rerun_due(fix_apply) {
                 self.collector.skip_remaining(self.skip_cause.clone());
+                self.index = self.phases.len();
                 self.plan_rerun();
-                self.index = self.phases.len().saturating_sub(1);
                 return Some(Step::Next);
             }
             if self.next_reads_stopped_build() {
@@ -480,13 +486,24 @@ impl Run {
     }
 
     fn plan_rerun(&mut self) {
-        self.rerun_planned = true;
-        self.phases.push((Command::Generate, RERUN_GENERATE));
-        self.collector.plan(Command::Generate, RERUN_GENERATE);
+        self.quality_applied = false;
+        self.phases
+            .insert(self.index, (Command::Generate, RERUN_GENERATE));
+        self.collector
+            .plan_at(self.index, Command::Generate, RERUN_GENERATE);
+    }
+
+    fn planned_through(&self, index: usize) -> usize {
+        self.phases
+            .iter()
+            .take(index.saturating_add(1))
+            .filter(|&&(phase, label)| label == phase.name())
+            .count()
+            .saturating_sub(1)
     }
 
     const fn rerun_due(&self, fix_apply: bool) -> bool {
-        fix_apply && self.generate_clean && self.quality_applied && !self.rerun_planned
+        fix_apply && self.generate_clean && self.quality_applied
     }
 }
 
@@ -1263,6 +1280,9 @@ fn run_step(
     if let Some(path) = capture {
         run.collector.require_capture(index, path);
     }
+    let locked_from = (base.fix_apply && phase != Command::Generate)
+        .then(|| current_lock_inputs(base))
+        .flatten();
     let started = Instant::now();
     let (
         PhaseRun {
@@ -1324,7 +1344,7 @@ fn run_step(
         ),
     ));
     if effects.touched() {
-        run.last_touched = Some(index);
+        run.last_touched = Some(run.planned_through(index));
     }
     if base.fix_apply
         && (code != 0i32
@@ -1362,10 +1382,22 @@ fn run_step(
     if run.draining && !run.next_reads_stopped_build() {
         return Step::Stop;
     }
-    if run.index == run.phases.len() && run.rerun_due(base.fix_apply) {
+    if run.rerun_due(base.fix_apply)
+        && (run.index == run.phases.len()
+            || (effects.applied > 0 && current_lock_inputs(base) != locked_from))
+    {
         run.plan_rerun();
     }
     Step::Next
+}
+
+fn current_lock_inputs(base: &Base<'_>) -> Option<BTreeMap<String, Vec<u8>>> {
+    let sets = resolver_sets(base.tree)
+        .inspect_err(|error| tracing::info!(%error, "cannot list the lock sets"))
+        .ok()?;
+    lock_inputs(base.workspace, &sets)
+        .inspect_err(|error| tracing::info!(%error, "cannot read the lock inputs"))
+        .ok()
 }
 
 fn stop_cause(label: &str, kind: PhaseKind, build_finished: bool) -> String {

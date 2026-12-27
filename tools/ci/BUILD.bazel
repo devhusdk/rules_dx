@@ -291,6 +291,7 @@ genquery(
         except attr(testonly, 1, $targets)
         except attr(tags, "[\[ ]corpus[,\]]", $targets)
         except filter(":module_srcs$", $targets)
+        except filter("^//:\.dx/", kind("source file", $targets))
         except //:MODULE.bazel.lock
     """,
     opts = [

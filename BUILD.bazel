@@ -70,14 +70,15 @@ filegroup(
 
 toml_library(
     name = "toml_files",
+    testonly = True,
     srcs = [
         "Cargo.toml",
         "license.toml",
         "security.toml",
     ],
     schemas = [
-        "//cli/audit/schema:license.schema.json",
-        "//cli/audit/schema:security.schema.json",
+        ".dx/schema/license.schema.json",
+        ".dx/schema/security.schema.json",
     ],
 )
 

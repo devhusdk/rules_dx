@@ -14,6 +14,11 @@ javascript_library(
 )
 
 javascript_library(
+    name = "node_types",
+    srcs = ["node_fs.d.ts"],
+)
+
+javascript_library(
     name = "side_effect",
     srcs = ["side_effect.mjs"],
 )

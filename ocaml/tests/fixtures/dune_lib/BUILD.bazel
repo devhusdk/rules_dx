@@ -1,6 +1,7 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "only_on")
-load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_test")
+load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_compiler_headers_test", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
@@ -74,6 +75,32 @@ rebuilt_identical_test(
     ],
     target_compatible_with = ["@platforms//os:linux"],
     targets = [":greet"],
+)
+
+cc_library(
+    name = "stamp",
+    srcs = ["src/stamp.c"],
+    deps = ["@dx_ocaml_toolchains//:headers"],
+)
+
+ocaml_module(
+    name = "shout",
+    src = "src/shout.ml",
+)
+
+ocaml_module(
+    name = "greet_module",
+    src = "src/greet.ml",
+    module_name = "greet",
+    deps = [":shout"],
+)
+
+ocaml_module(
+    name = "farewell_module",
+    src = "src/farewell.ml",
+    cc_deps = [":stamp"],
+    module_name = "farewell",
+    deps = [":greet_module"],
 )
 
 starlark_library(

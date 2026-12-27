@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:platform_key.bzl", "exe_name", "path_list_separator", "target_is_windows", "windows_os_attr")
@@ -312,6 +313,12 @@ def dx_ocaml_dist(name, emitters, licenses, version_file, windows = False):
         data = [":runtime_libs", ":stublibs", STDLIB + "/ld.conf"],
     )
     native.filegroup(name = "tree", srcs = native.glob(["bin/**", "lib/**", "include/**", "share/**"], exclude = ["**/*.conda"]))
+    cc_library(
+        name = "headers",
+        hdrs = native.glob([STDLIB + "/caml/*.h"]),
+        includes = [STDLIB],
+        textual_hdrs = native.glob([STDLIB + "/caml/*.tbl"]),
+    )
     native.filegroup(name = "licenses", srcs = licenses)
     native.filegroup(name = "version_file", srcs = [version_file])
     for emitter in emitters:

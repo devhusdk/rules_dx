@@ -48,6 +48,11 @@ main.ts(23,2): error TS4114: This member must have an 'override' modifier becaus
     report = ":project_report",
 )
 
+typescript_library(
+    name = "label",
+    srcs = ["src/lib/label.ts"],
+)
+
 typescript_config(
     name = "alias_config",
     src = "alias.tsconfig.json",
@@ -86,6 +91,17 @@ tsc_stdout_test(
 """,
     expected = "aliased.stdout.expected",
     report = ":aliased_report",
+)
+
+filegroup(
+    name = "type_error",
+    srcs = ["src/alias.ts"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 starlark_library(

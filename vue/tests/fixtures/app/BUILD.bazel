@@ -1,9 +1,9 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
-load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 load("//typescript:defs.bzl", "typescript_library")
 load("//vue:defs.bzl", "vue_build", "vue_library")
+load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 
 package(default_testonly = True)
 
@@ -76,6 +76,27 @@ javascript_test(
 html_library(
     name = "html_files",
     srcs = ["index.html"],
+)
+
+javascript_library(
+    name = "entries",
+    srcs = [
+        "src/entry-server.ts",
+        "src/main.ts",
+    ],
+    deps = [
+        "//:node_modules/pinia",
+        "//:node_modules/vue",
+    ],
+)
+
+javascript_library(
+    name = "vite_config",
+    srcs = ["vite.config.mjs"],
+    deps = [
+        "//:node_modules/@vitejs/plugin-vue",
+        "//:node_modules/vite",
+    ],
 )
 
 starlark_library(

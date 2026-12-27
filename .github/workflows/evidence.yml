@@ -24,7 +24,7 @@ on:
         required: false
         default: false
       flags:
-        description: "Extra Bazel flags, only --//label=value and --config flags, such as --//cc:compiler=msvc."
+        description: "Extra Bazel flags, only --//label=value and --config flags, such as --//cc:compiler=msvc. A test or coverage run on macOS boots and declares an iOS simulator; --//apple:simulator_runtime=<version> picks another version."
         required: false
         default: ""
       qualify:
@@ -162,7 +162,7 @@ jobs:
       - name: Boot the emulator
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
         run: bash tools/ci/evidence/android/boot_emulator.sh
-      - if: ${{ runner.os == 'macOS' && inputs.task != 'check' && steps.inputs.outputs.simulator_runtime != '' }}
+      - if: ${{ runner.os == 'macOS' && inputs.task != 'check' && steps.inputs.outputs.simulator == 'true' }}
         uses: ./.github/actions/ios-simulator
         with:
           runtime: ${{ steps.inputs.outputs.simulator_runtime }}

@@ -611,9 +611,13 @@ fn unmoved_scripts(target: &Target) -> Result<Option<String>, DxError> {
 
 fn next_steps(runner: &str, adopting: bool) -> String {
     if adopting {
-        format!("run `{runner} build //...`")
+        format!(
+            "run `{runner} check --apply` to format and fix your files, then `{runner} build //...`"
+        )
     } else {
-        format!("add your code, then run `{runner} generate --apply` and `{runner} build //...`")
+        format!(
+            "add your code, then run `{runner} check --apply` to write its BUILD files and format it, and `{runner} build //...`"
+        )
     }
 }
 
@@ -2011,9 +2015,12 @@ mod tests {
     fn next_steps_name_the_global_dx() {
         assert_eq!(
             next_steps(DX_RUNNER, false),
-            "add your code, then run `dx generate --apply` and `dx build //...`"
+            "add your code, then run `dx check --apply` to write its BUILD files and format it, and `dx build //...`"
         );
-        assert_eq!(next_steps(DX_RUNNER, true), "run `dx build //...`");
+        assert_eq!(
+            next_steps(DX_RUNNER, true),
+            "run `dx check --apply` to format and fix your files, then `dx build //...`"
+        );
     }
 
     #[test]

@@ -1,7 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//avro:defs.bzl", "avro_library")
-load("//tools/docs/avro:defs.bzl", "avro_docs")
-load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -12,21 +10,7 @@ avro_library(
         "service.avdl",
         "shop.avsc",
     ],
-)
-
-avro_docs(
-    name = "shop_docs",
-    testonly = True,
-    library = ":shop_avro",
-    package = "shop",
-)
-
-dx_extract_test(
-    name = "shop_docs_dx_extract_test",
-    size = "small",
-    mnemonic = "DxDocsAvroExtract",
-    subcommand = "avro_extract",
-    target_under_test = ":shop_docs",
+    docs_package = "shop",
 )
 
 starlark_library(

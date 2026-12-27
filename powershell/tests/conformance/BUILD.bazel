@@ -115,7 +115,7 @@ dx_conformance_suite(
         ],
         "targets": [
             ":lock_hello",
-            "//tools/docs/powershell/fixture:ledger_docs",
+            "//tools/docs/powershell/fixture:ledger.docs",
         ],
     },
     lang = "powershell",

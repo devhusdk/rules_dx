@@ -1,7 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//ruby:defs.bzl", "ruby_library")
-load("//tools/docs/ruby:defs.bzl", "ruby_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(
@@ -33,6 +32,7 @@ ruby_library(
         "changed/geometry.rb",
         "changed/geometry/shapes.rb",
     ],
+    docs_package = "geometry",
 )
 
 ruby_library(
@@ -41,35 +41,14 @@ ruby_library(
         "crlf/shapes.rb",
         "lib/geometry.rb",
     ],
+    docs_package = "geometry",
 )
 
 ruby_library(
     name = "geometry_ext",
     srcs = ["ext/square.rb"],
+    docs_deps = [":geometry"],
     deps = [":geometry"],
-)
-
-ruby_docs(
-    name = "geometry_docs",
-    library = ":geometry",
-)
-
-ruby_docs(
-    name = "geometry_changed_docs",
-    library = ":geometry_changed",
-    package = "geometry",
-)
-
-ruby_docs(
-    name = "geometry_crlf_docs",
-    library = ":geometry_crlf",
-    package = "geometry",
-)
-
-ruby_docs(
-    name = "geometry_ext_docs",
-    library = ":geometry_ext",
-    deps = [":geometry_docs"],
 )
 
 filegroup(

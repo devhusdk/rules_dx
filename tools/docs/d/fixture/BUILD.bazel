@@ -1,7 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//d:defs.bzl", "d_library")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
-load("//tools/docs/d:defs.bzl", "d_docs")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -16,19 +15,13 @@ d_library(
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 
-d_docs(
-    name = "geometry_docs",
-    library = ":geometry",
-    target_compatible_with = D_COMPATIBLE_WITH,
-)
-
 dx_extract_test(
     name = "geometry_docs_dx_extract_test",
     size = "small",
     mnemonic = "DxDocsDExtract",
     subcommand = "d_extract",
     target_compatible_with = D_COMPATIBLE_WITH,
-    target_under_test = ":geometry_docs",
+    target_under_test = ":geometry.docs",
 )
 
 starlark_library(

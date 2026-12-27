@@ -8,8 +8,8 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 rust_test(
     name = "shard_test",
     srcs = ["shard_test.rs"],
-    data = ["//tools/docs/avro/fixture:shop_docs"],
-    env = {"DX_FIXTURE_SHARD": "$(rootpath //tools/docs/avro/fixture:shop_docs)"},
+    data = ["//tools/docs/avro/fixture:shop_avro.docs"],
+    env = {"DX_FIXTURE_SHARD": "$(rootpath //tools/docs/avro/fixture:shop_avro.docs)"},
     deps = [
         "//tools/docs/ir/ir:documentation_ir",
         "//tools/docs/ir/ir:shard_test_support",
@@ -29,7 +29,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "aspect.bzl",
-        "defs.bzl",
+        "shard.bzl",
     ],
 )
 

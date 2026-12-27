@@ -1,6 +1,6 @@
 use crate::locks::{
     parse_cabal_freeze, parse_cpanfile_snapshot, parse_gemfile_lock, parse_julia_manifest,
-    parse_maven_install, parse_nuget_lock, parse_opam_locked, parse_stack_lock,
+    parse_maven_install, parse_nuget_lock, parse_opam_locked,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -34,18 +34,12 @@ fn malformed_package_entries_fail_closed() {
 
 #[test]
 fn a_merge_conflict_marker_between_two_packages_fails_closed() {
-    let rows: [(&str, Parser, &str, &str); 6] = [
+    let rows: [(&str, Parser, &str, &str); 5] = [
         (
             "cabal freeze",
             parse_cabal_freeze,
             "constraints: any.base ==4.20.2.0,\n",
             "             any.split ==0.2.5\n",
-        ),
-        (
-            "stack lock",
-            parse_stack_lock,
-            "packages:\n- completed:\n    hackage: acme-1.2.3@sha256:aa,100\n",
-            "- completed:\n    hackage: safe-0.3.21@sha256:bb,100\n",
         ),
         (
             "cpanfile snapshot",

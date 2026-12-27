@@ -44,12 +44,8 @@ const HUB_TAGS: &[HubTag] = &[
     },
     HubTag {
         ecosystem: Ecosystem::Cabal,
-        files: &[("hs/stack.yaml.lock", "packages: []\n")],
-        locks: &[
-            "hs/cabal.project.freeze",
-            "hs/cabal.lock.json",
-            "hs/stack.yaml.lock",
-        ],
+        files: &[],
+        locks: &["hs/cabal.project.freeze", "hs/cabal.lock.json"],
         manifests: &["hs/cabal.project"],
         module: [
             r#"cabal = use_extension("//haskell:extensions.bzl", "cabal")"#,

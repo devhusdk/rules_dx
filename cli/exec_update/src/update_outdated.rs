@@ -877,11 +877,6 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.ends_with(Ecosystem::Cabal.lockfile()))
         .cloned()
         .collect();
-    if freezes.is_empty() {
-        acc.reads
-            .errors
-            .extend(stack_lock_errors(name, &target.set.locks));
-    }
     acc.found.merge(cabal::outdated(
         name,
         &read_files(
@@ -1588,22 +1583,6 @@ fn http_error(error: dx_http::Error) -> DxError {
     }
 }
 
-fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
-    locks
-        .iter()
-        .filter(|line| line.ends_with("stack.yaml.lock"))
-        .map(|lock| LookupError {
-            location: Some(Location::new(lock.as_str())),
-            set: set.to_owned(),
-            package: lock.clone(),
-            reason: format!(
-                "dx does not run stack; pin the {lock} versions in the project file and run the cabal lock step to write {}",
-                Ecosystem::Cabal.lockfile()
-            ),
-        })
-        .collect()
-}
-
 fn outdated_hint(ecosystem: Ecosystem) -> String {
     format!(
         "edit the dependencies in {}, then run dx update",
@@ -1668,22 +1647,6 @@ pub(crate) mod tests {
             stream.write_all(response.as_bytes()).unwrap();
         });
         url
-    }
-
-    #[test]
-    fn stack_lock_without_freeze_is_refused() {
-        let locks = vec![
-            "app/stack.yaml.lock".to_owned(),
-            Ecosystem::Cabal.lockfile().to_owned(),
-        ];
-        let errors = stack_lock_errors("hackage", &locks);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].package, "app/stack.yaml.lock");
-        assert_eq!(
-            errors[0].location,
-            Some(Location::new("app/stack.yaml.lock"))
-        );
-        assert!(errors[0].reason.starts_with("dx does not run stack"));
     }
 
     #[test]

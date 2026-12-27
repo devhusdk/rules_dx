@@ -2494,6 +2494,34 @@ dx_pins.archive(
     name = "opam_windows_x86_64",
     pins = "//deploy/private/pins:pins.json",
 )
+dx_pins.archive(
+    name = "stack_linux_arm64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
+dx_pins.archive(
+    name = "stack_linux_x86_64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
+dx_pins.archive(
+    name = "stack_macos_arm64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
+dx_pins.archive(
+    name = "stack_windows_x86_64",
+    build = "//haskell/private:stack.BUILD.bazel",
+    license = "BSD-3-Clause",
+    license_texts = ["LICENSE"],
+    pins = "//haskell:pins.json",
+)
 use_repo(
     dx_pins,
     "apicompat_tool",
@@ -2644,6 +2672,10 @@ use_repo(
     "rules_ruby",
     "rules_scala",
     "rules_zig",
+    "stack_linux_arm64",
+    "stack_linux_x86_64",
+    "stack_macos_arm64",
+    "stack_windows_x86_64",
 )
 
 dx_pins_dev = use_extension("//core:extensions.bzl", "dx_pins", dev_dependency = True)
@@ -3311,14 +3343,10 @@ cabal_dev.lock(
     lock = "//haskell/tests/fixtures/hackage_exe:cabal.lock.json",
 )
 cabal_dev.lock(
-    name = "haskell_stack_hackage",
-    lock = "//haskell/tests/fixtures/stack:cabal.lock.json",
-)
-cabal_dev.lock(
     name = "haskell_bench_hackage",
     lock = "//haskell/tests/fixtures/bench:cabal.lock.json",
 )
-use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage", "haskell_stack_hackage")
+use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage")
 
 d = use_extension("//d:extensions.bzl", "d")
 use_repo(

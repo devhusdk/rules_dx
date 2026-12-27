@@ -3,6 +3,11 @@ load("//core/quality:native_config.bzl", "dx_tool_config")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
+_LINKS = [
+    "site/logo.png",
+    "site/style.css",
+]
+
 _PAGES = [
     "site/about/index.html",
     "site/index.html",
@@ -17,7 +22,7 @@ dx_tool_config(
 html_library(
     name = "site_root",
     srcs = _PAGES,
-    links = ["site/style.css"],
+    links = _LINKS,
     site_root = "core/quality/testdata/html_links/site",
 )
 
@@ -25,20 +30,20 @@ html_library(
     name = "root_dir",
     srcs = _PAGES,
     aspect_hints = [":root_dir_cfg"],
-    links = ["site/style.css"],
+    links = _LINKS,
 )
 
 html_library(
     name = "no_root",
     srcs = _PAGES,
-    links = ["site/style.css"],
+    links = _LINKS,
     tags = ["manual"],
 )
 
 html_library(
     name = "broken",
     srcs = ["broken.html"],
-    links = ["site/style.css"],
+    links = _LINKS,
     site_root = "core/quality/testdata/html_links/site",
     tags = ["manual"],
 )

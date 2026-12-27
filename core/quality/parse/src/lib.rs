@@ -180,7 +180,7 @@ pub struct Batch<'a> {
     pub around: &'a [(&'a str, &'a str)],
     pub config: Option<&'a str>,
     pub cwd: &'a Path,
-    pub docs: &'a [(&'a str, &'a str)],
+    pub docs: &'a [(&'a str, &'a [u8])],
     pub names: &'a [&'a str],
     pub rels: &'a [&'a str],
     pub staged: &'a [&'a str],
@@ -870,7 +870,12 @@ fn redocly(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFin
     let docs: BTreeMap<String, String> = batch
         .docs
         .iter()
-        .map(|(path, text)| ((*path).to_owned(), (*text).to_owned()))
+        .map(|(path, bytes)| {
+            (
+                (*path).to_owned(),
+                String::from_utf8_lossy(bytes).into_owned(),
+            )
+        })
         .collect();
     let problems = api_spec_preflight::check_root(rel, &docs);
     if !problems.is_empty() {
@@ -2007,7 +2012,7 @@ pub fn diagnose(
     stage: &ParseStage,
     runs: &[Run],
     files: &BTreeMap<String, String>,
-    around: &BTreeMap<&String, &String>,
+    around: &BTreeMap<&str, &[u8]>,
     scratch: &Scratch,
     execroot: &str,
 ) -> Result<Vec<Diagnostic>, Failed> {
@@ -2026,13 +2031,16 @@ pub fn diagnose(
     let root_text = root
         .to_str()
         .ok_or_else(|| execution(format!("scratch root is not UTF-8: {}", root.display())))?;
-    let resolved = |rel: &String| {
+    let resolved = |rel: &str| {
         scratch
             .resolve(Path::new(rel))
-            .map(|absolute| (rel.clone(), absolute))
+            .map(|absolute| (rel.to_owned(), absolute))
             .map_err(|err| execution(format!("scratch file: {err}")))
     };
-    let pairs = files.keys().map(resolved).collect::<Result<Vec<_>, _>>()?;
+    let pairs = files
+        .keys()
+        .map(|rel| resolved(rel))
+        .collect::<Result<Vec<_>, _>>()?;
     let config = match &stage.config {
         Some(rel) => Some(
             resolved(rel)?
@@ -2053,10 +2061,10 @@ pub fn diagnose(
         .map(|pair| pair.1.to_string_lossy().into_owned())
         .collect();
     let staged: Vec<&str> = staged_names.iter().map(String::as_str).collect();
-    let docs: Vec<(&str, &str)> = files
+    let docs: Vec<(&str, &[u8])> = files
         .iter()
-        .chain(around.iter().map(|(rel, text)| (*rel, *text)))
-        .map(|(rel, text)| (rel.as_str(), text.as_str()))
+        .map(|(rel, text)| (rel.as_str(), text.as_bytes()))
+        .chain(around.iter().map(|(rel, bytes)| (*rel, *bytes)))
         .collect();
     let around_names = around
         .keys()
@@ -2065,7 +2073,7 @@ pub fn diagnose(
     let around: Vec<(&str, &str)> = around_names
         .iter()
         .zip(around.keys())
-        .map(|(name, rel)| (name.as_str(), rel.as_str()))
+        .map(|(name, rel)| (name.as_str(), *rel))
         .collect();
     let parse_run = |run: &Run| -> Result<Vec<FileFinding>, Failed> {
         let out = replayed(tool_id, run, root_text, execroot).map_err(quiet)?;

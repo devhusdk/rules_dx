@@ -89,7 +89,7 @@ func definitions(tree *treesitter.Tree) []string {
 				named = variable
 			}
 			for _, c := range named.Children() {
-				if kind := tree.Type(c); kind == "simple_identifier" || kind == "type_identifier" {
+				if leaf := tree.Type(c); leaf == "simple_identifier" || leaf == "type_identifier" {
 					set[strings.Trim(tree.Text(c), "`")] = true
 					break
 				}

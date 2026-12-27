@@ -382,6 +382,7 @@ single_version_override(
         "//patches/rules_go:proto_deps_replace_compiler_deps.patch",
         "//patches/rules_go:go_sdk_from_any_module.patch",
         "//patches/rules_go:nogo_from_rules_dx.patch",
+        "//patches/rules_go:extensions_bzl_library.patch",
     ],
     version = "0.66.0",
 )

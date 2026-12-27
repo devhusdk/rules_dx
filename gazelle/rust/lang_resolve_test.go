@@ -1336,7 +1336,7 @@ use_repo(rules_rust_prost, "rules_rust_prost")
 	t.Run("dependency", func(t *testing.T) {
 		root := moduleRoot(t, withProst)
 		l := &rustLang{}
-		for _, name := range []string{"prost", "prost_types", "tonic"} {
+		for _, name := range []string{"prost", "prost_types", "tonic", "tokio", "tokio_stream"} {
 			c := newCfg(t, root, "", nil, nil)
 			if err := validateCargoImports(c, bare, libraryKind, targetImports{production: []string{name}}); err != nil {
 				t.Errorf("builtin %s rejected: %v", name, err)

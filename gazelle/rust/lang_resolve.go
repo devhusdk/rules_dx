@@ -44,15 +44,14 @@ func resolveImportOverride(c *config.Config, name string) (bool, error) {
 	return false, nil
 }
 
-const (
-	builtinRunfilesImport = "runfiles"
-	rustProstRepo         = "rules_rust_prost"
-)
+const rustProstRepo = "rules_rust_prost"
 
-var builtinProstCrates = map[string]bool{"prost": true, "prost_types": true, "tonic": true}
+var builtinCrates = map[string]bool{"runfiles": true, "wasm_bindgen": true, "wasm_bindgen_test": true}
+
+var builtinProstCrates = map[string]bool{"prost": true, "prost_types": true, "tonic": true, "tokio": true, "tokio_stream": true}
 
 func builtinCrate(c *config.Config, name string) bool {
-	if name == builtinRunfilesImport {
+	if builtinCrates[name] {
 		return true
 	}
 	return builtinProstCrates[name] && c != nil && c.RepoRoot != "" && common.ModuleRepos(c.RepoRoot)[rustProstRepo]
@@ -505,7 +504,7 @@ func externalDepsUsed(manifest *cargoManifest, includeDev bool, used, libNames m
 
 func exactCrateLabels(manifest *cargoManifest, includeDev bool, used, libNames map[string]bool, hub string, locked lockedCrates, follow bool) map[string]string {
 	picked, all, targeted := externalDepsUsed(manifest, includeDev, used, libNames)
-	if len(picked) == 0 || targeted || (all && !follow) {
+	if len(picked) == 0 || targeted || (all && !follow && !manifest.outsidePathDep) {
 		return nil
 	}
 	labels := make(map[string]string, len(picked))
@@ -534,7 +533,11 @@ func setScriptAttrs(r *rule.Rule, manifest *cargoManifest, owned hubCrates) {
 }
 
 func setAliasesForRenamedOrPathDeps(r *rule.Rule, manifest *cargoManifest, call cargoCallExpr) {
-	for _, deps := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps, manifest.buildDeps} {
+	scopes := []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps, manifest.buildDeps}
+	if !slices.ContainsFunc(scopes, hasExternal) {
+		return
+	}
+	for _, deps := range scopes {
 		for _, dep := range deps {
 			if dep.renamed || !dep.external {
 				r.SetAttr("aliases", call)
@@ -906,10 +909,15 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	itself := func(dep string, _ bool) bool {
 		return common.CanonicalLabel(from, dep) == common.CanonicalLabel(from, from.String())
 	}
-	maps.DeleteFunc(deps, itself)
-	maps.DeleteFunc(androidDeps, itself)
+	macros := make(map[label.Label]bool)
+	for _, macro := range imports.macroDeps {
+		macros[common.CanonicalLabel(from, macro)] = true
+	}
+	placed := func(dep string, set bool) bool { return itself(dep, set) || macros[common.CanonicalLabel(from, dep)] }
+	maps.DeleteFunc(deps, placed)
+	maps.DeleteFunc(androidDeps, placed)
 	for _, set := range platformDeps {
-		maps.DeleteFunc(set, itself)
+		maps.DeleteFunc(set, placed)
 	}
 	labels := common.UnionLabels(from, slices.Sorted(maps.Keys(deps)))
 	listed := make(map[label.Label]bool, len(labels))

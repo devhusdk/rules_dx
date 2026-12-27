@@ -49,6 +49,7 @@ type FileFacts struct {
 	HasTests     bool
 	HasExpansion bool
 	InnerCfgTest bool
+	TestFeature  bool
 	CfgTest      bool
 	TestOnly     bool
 	Parent       string
@@ -226,6 +227,9 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 		case "inner_attribute_item":
 			if !inFn && parent.n == w.tree.root.n && isCfgTestAttr(child.attribute()) {
 				facts.InnerCfgTest = true
+			}
+			if parent.n == w.tree.root.n && enablesTestCrate(child.attribute()) {
+				facts.TestFeature = true
 			}
 			w.attributeIncludes(child.attribute(), testScope, facts)
 			continue
@@ -637,6 +641,11 @@ func isTestAttr(attr syntaxNode) bool {
 func isTestMacro(attr syntaxNode) bool {
 	kids := attr.children()
 	return len(kids) > 0 && isScopedPath(kids[0]) && kids[0].field("name").text() == "test"
+}
+
+// enablesTestCrate reports #![feature(test)], which gives the crate the compiler's own test crate.
+func enablesTestCrate(attr syntaxNode) bool {
+	return attr.valid() && attr.firstToken() == "feature" && slices.Contains(attr.tokens()[1:], testCrate)
 }
 
 func isCfgAttr(attr syntaxNode) bool {

@@ -4,8 +4,6 @@ load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:ignore
-
 protobuf_library(
     name = "greeter_proto",
     srcs = ["dx/tonic/v1/greeter.proto"],
@@ -35,10 +33,12 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )
 
 toml_library(
     name = "toml_files",
     testonly = True,
     srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

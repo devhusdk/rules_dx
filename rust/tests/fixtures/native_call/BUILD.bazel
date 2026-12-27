@@ -76,6 +76,7 @@ rust_build_script(
     use_cc_toolchain = 0,
     use_default_shell_env = 0,
     version = "0.1.0",
+    deps = all_crate_deps(build = True),
 )
 
 rust_build_script(
@@ -97,6 +98,15 @@ rust_build_script(
     deps = all_crate_deps(
         build = True,
     ),
+)
+
+cc_library(
+    name = "native_cc_sources",
+    srcs = [
+        "native_cc.c",
+        "native_cc.cc",
+    ],
+    hdrs = ["native_cc.h"],
 )
 
 rust_library(
@@ -331,13 +341,17 @@ rust_library(
 rust_binary(
     name = "native_call_bin",
     srcs = ["src/main.rs"],
+    crate_name = "native_call",
     crate_root = "src/main.rs",
     edition = "2021",
     visibility = [
         "//:__subpackages__",
         "@rules_dx//cc/tests/gcc_cross:__pkg__",
     ],
-    deps = [":native_call"],
+    deps = [
+        ":native_call",
+        ":native_call_build_script",
+    ],
 )
 
 rust_test(

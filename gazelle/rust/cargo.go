@@ -110,6 +110,9 @@ type cargoManifest struct {
 	workspaceEdition string
 	workspaceMembers []string
 	workspaceExclude []string
+
+	// outsidePathDep says that a path dependency is in another Cargo workspace. all_crate_deps lists it as a crate.
+	outsidePathDep bool
 }
 
 type cargoBuild struct {

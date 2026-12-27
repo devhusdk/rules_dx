@@ -30,8 +30,6 @@ load(":rustfmt_platform_tests.bzl", "rustfmt_platform_tests")
 load(":toolchain_tests.bzl", "toolchain_identity_tests")
 load(":unwind_table_tests.bzl", "unwind_table_tests")
 
-# gazelle:exclude fixtures
-
 toolchain_identity_subject(
     name = "identity_under_test",
 )
@@ -199,23 +197,6 @@ path_mapping_unmapped_test(
     name = "generated_linker_input_unmapped_test",
     size = "small",
     target_under_test = ":generated_linker_input_test_upstream",
-)
-
-rust_library(
-    name = "path_dep_inner",
-    testonly = True,
-    srcs = ["fixtures/path_dep/outside/inner/src/lib.rs"],
-    crate_name = "inner",
-    edition = "2024",
-)
-
-rust_library(
-    name = "path_dep_outer",
-    testonly = True,
-    srcs = ["fixtures/path_dep/outside/src/lib.rs"],
-    crate_name = "outer",
-    edition = "2024",
-    deps = [":path_dep_inner"],
 )
 
 rust_library(

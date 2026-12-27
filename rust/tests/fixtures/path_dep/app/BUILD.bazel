@@ -1,4 +1,5 @@
-load("@dx_rust_fixture_crates//app:data.bzl", "aliases", "all_crate_deps")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@dx_rust_fixture_crates//app:data.bzl", "aliases")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 
@@ -11,19 +12,19 @@ rust_library(
     name = "app",
     srcs = ["src/lib.rs"],
     aliases = aliases() | {"//rust/tests/fixtures/path_dep/narrow": "slim"},
-    edition = "2024",
-    deps = all_crate_deps(
-        cargo_only = True,
-        normal = True,
-    ) + [
+    deps = [
         "//rust/tests/fixtures/path_dep/narrow",
+        "//rust/tests/fixtures/path_dep/outside:outer",
         "//rust/tests/fixtures/path_dep/wide",
+        "@dx_rust_fixture_crates//anyhow",
     ],
 )
 
 rust_test(
     name = "app_test",
+    aliases = aliases(),
     crate = ":app",
+    deps = ["@dx_rust_fixture_crates//anyhow"],
 )
 
 starlark_library(
@@ -34,4 +35,9 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
+)
+
+build_test(
+    name = "hub_outer_build_test",
+    targets = ["@dx_rust_fixture_crates//outer"],
 )

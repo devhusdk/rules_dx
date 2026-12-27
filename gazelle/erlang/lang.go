@@ -227,7 +227,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v", err)
 	}
 	sources := newReader(args.Dir)
-	refs, testOnly, err := sources.scanApp(appFiles, ownHeaders(appFiles), options)
+	refs, _, err := sources.scanApp(appFiles, ownHeaders(appFiles), options)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -250,7 +250,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		names, testable = nil, ruleNames(args.File, AppKind)
 	}
 	appFiles = slices.Concat(erls, hdrs)
-	if refs, testOnly, err = sources.scanApp(appFiles, ownHeaders(appFiles), options); err != nil {
+	refs, testOnly, err := sources.scanApp(appFiles, ownHeaders(appFiles), options)
+	if err != nil {
 		return fail("%v", err)
 	}
 	ownNifs := writtenNifs(args, nifSrcs, len(names) > 0)

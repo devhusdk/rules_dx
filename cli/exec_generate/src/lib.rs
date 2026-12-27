@@ -31,9 +31,9 @@ use dx_plan::args::{GenerateRequest, Invocation, stamp_options};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
 use dx_plan::plan::{
-    GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED, GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE,
-    GENERATE_ENV_SCOPE, generate_scope_json, generate_scope_visits, intended_path, patch_path,
-    plan_generate,
+    GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED, GENERATE_ENV_LIST_UNRESOLVED,
+    GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
+    generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::resolve::{ResolveError, ResolvedScope, module_head, resolve_for_generate};
 use dx_process::root_lock::require_workspace_registries_to_build;
@@ -317,7 +317,7 @@ fn run_generate_request(
             )
         };
         if apply {
-            settle_imports(&mut env, &mut wiring, generated, &mut again)
+            settle_imports(request, &mut env, &mut wiring, generated, &mut again)
         } else {
             Ok(generated)
         }
@@ -456,6 +456,7 @@ fn clean_stamp<'stamp>(
 }
 
 fn settle_imports(
+    request: &GenerateRequest,
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
     first: Generated,
@@ -464,11 +465,15 @@ fn settle_imports(
     if !first.projected.is_clean() {
         wiring.wrote();
     }
-    if !map_imports(env, wiring, &first.projected.errors) {
+    let mapped = map_imports(env, wiring, &first.projected.errors);
+    let lists = request.list_unresolved && !first.projected.errors.is_empty();
+    if !mapped && !lists {
         return Ok(first);
     }
     let mut second = again(env)?;
-    wiring.wrote();
+    if mapped {
+        wiring.wrote();
+    }
     let mut files = first.projected.files;
     files.append(&mut second.projected.files);
     second.projected.files = files;
@@ -535,6 +540,9 @@ fn launch_generate(
     ];
     if request.drop_deps {
         dispatch.push((GENERATE_ENV_DROP_DEPS, "1"));
+    }
+    if request.list_unresolved && launch == Launch::Again {
+        dispatch.push((GENERATE_ENV_LIST_UNRESOLVED, "1"));
     }
     dispatch.extend(lock_check_sets.map(|sets| (GENERATE_ENV_LOCK_SETS, sets)));
     let bazel_code = match run_bazel_output(

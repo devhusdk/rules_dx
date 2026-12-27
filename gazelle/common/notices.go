@@ -55,6 +55,16 @@ func NoticeSkippedFile(file, cause string) {
 	skippedSources.add(BuildNotice{Path: file, Message: file + " " + cause})
 }
 
+func NoticeUnplacedImports(entries []GenerationError) bool {
+	if slices.ContainsFunc(entries, func(e GenerationError) bool { return !e.IsUnplacedImport() }) {
+		return false
+	}
+	for _, e := range entries {
+		depNotices.add(BuildNotice{Path: e.Fix.File, Message: e.Message})
+	}
+	return true
+}
+
 func NoticeMissingDep(file *rule.File, r *rule.Rule, dep, cause string) {
 	buildFile := fileBuildPath(file)
 	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf("%s %q in %s needs %s in deps: %s", r.Kind(), r.Name(), buildFile, dep, cause)})

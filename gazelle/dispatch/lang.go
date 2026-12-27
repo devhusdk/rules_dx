@@ -292,6 +292,9 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		common.Errors.Add(l.filter(l.updated, common.Errors.Drain())...)
 	}
 	all := common.Errors.Take()
+	if os.Getenv(common.EnvListUnresolved) != "" && common.NoticeUnplacedImports(all) {
+		all = nil
+	}
 	if len(all) == 0 {
 		for _, noticeLostDeps := range l.deleted {
 			noticeLostDeps()

@@ -398,16 +398,14 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(code) => code,
         Err(exit) => return exit,
     };
-    let mut generate = invocation.clone();
-    generate.command = Command::Generate;
-    generate.targets = Vec::new();
+    let generate = invocation.init_generate_request();
     let generated = dx_exec_check::relay_command(
         (init, Command::Generate.name()),
         output,
         out,
         err,
         &mut |phase_out, phase_err| {
-            dx_exec_generate::execute_generate(
+            dx_exec_generate::execute_generate_request(
                 &generate,
                 Env {
                     workspace: &root,

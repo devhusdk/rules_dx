@@ -54,16 +54,7 @@ pub fn execute_clean(
         runner,
         out,
         err,
-        query_runner: _query_runner,
-        temp_dir: _temp_dir,
-        tree: _tree,
-        pid: _pid,
-        nonce: _nonce,
-        ci: _ci,
-        audit_today: _audit_today,
-        actions: _actions,
-        proc_root: _proc_root,
-        edit_commit_json: _edit_commit_json,
+        ..
     } = env;
     let bazel_clean = bazel_clean_argv(invocation);
     if let Some(argv) = bazel_clean.as_ref()

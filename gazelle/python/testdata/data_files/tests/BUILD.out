@@ -1,0 +1,44 @@
+load("@rules_dx//core:defs.bzl", "html_library", "json_library", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+
+python_library(
+    name = "conftest",
+    testonly = True,
+    srcs = ["conftest.py"],
+    data = [
+        "config.json",
+        "templates/nested/page.html",
+    ],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//pytest"],
+)
+
+python_test(
+    name = "test_value",
+    srcs = ["test_value.py"],
+    imports = ["."],
+    deps = [
+        ":conftest",
+        "//pkg",
+        "@pypi//pytest",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["config.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["templates/nested/page.html"],
+    visibility = ["//visibility:public"],
+)

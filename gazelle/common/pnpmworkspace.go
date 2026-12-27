@@ -2,8 +2,10 @@ package common
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -45,6 +47,43 @@ func IsPnpmPackage(c *config.Config, rel string) (bool, error) {
 		return member, err
 	}
 	return isPnpmLinked(c, rel)
+}
+
+func UninstalledNpmDependency(c *config.Config, rel string) (string, string, error) {
+	dir, ok := NearestDir(c, rel, npmManifestFile)
+	if !ok || dir == "" {
+		return "", "", nil
+	}
+	if locked, err := npmBelow(c, dir); locked || err != nil {
+		return "", "", err
+	}
+	if linked, err := isPnpmLinked(c, dir); linked || err != nil {
+		return "", "", err
+	}
+	var declared struct {
+		Dependencies    map[string]string `json:"dependencies"`
+		DevDependencies map[string]string `json:"devDependencies"`
+	}
+	manifest := path.Join(dir, npmManifestFile)
+	if err := ReadManifest(c.RepoRoot, manifest, func(content []byte) error {
+		return json.Unmarshal(content, &declared)
+	}); err != nil {
+		return "", "", err
+	}
+	versions := maps.Clone(declared.DevDependencies)
+	if versions == nil {
+		versions = map[string]string{}
+	}
+	maps.Copy(versions, declared.Dependencies)
+	for _, name := range slices.Sorted(maps.Keys(versions)) {
+		if strings.HasPrefix(versions[name], "workspace:") {
+			continue
+		}
+		if labels, _ := ExternalLabels(c, "npm", name); len(labels) == 0 {
+			return name, manifest, nil
+		}
+	}
+	return "", "", nil
 }
 
 func isPnpmLinked(c *config.Config, rel string) (bool, error) {

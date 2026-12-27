@@ -14,6 +14,7 @@ go_library(
         "doc.go",
         "lang.go",
         "parser.go",
+        "sourceset.go",
         "stdlib.go",
     ],
     embedsrcs = ["stdlib_packages.txt"],
@@ -27,6 +28,7 @@ go_library(
         "//gazelle/common/treesitter",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/kotlin",
+        "@gazelle//config",
         "@gazelle//language",
     ],
 )
@@ -119,7 +121,6 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/java/stdlibcheck",
-        "@gazelle//config",
         "@gazelle//v2/rule",
     ],
 )

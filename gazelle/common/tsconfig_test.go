@@ -305,6 +305,18 @@ func TestNpmConfigsWithBOM(t *testing.T) {
 	}
 }
 
+func TestAmbientTSTypesNeedDeclaredPackage(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"tsconfig.json": `{"extends": "astro/tsconfigs/strict"}`, "package.json": "{}"})
+	c := cachedConfig(root)
+	if err := ConfigureTSPaths(c, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := AmbientTSTypes(c); got != nil {
+		t.Errorf("AmbientTSTypes = %q, want none without astro in package.json", got)
+	}
+}
+
 func TestGitIgnoredTSConfigParent(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{

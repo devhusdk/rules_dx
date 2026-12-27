@@ -1,0 +1,65 @@
+load("@aspect_rules_js//js:defs.bzl", upstream_js_library = "js_library")
+load("//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//astro/tests:__pkg__"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    types = ["astro/client"],
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/astro"],
+)
+
+typescript_library(
+    name = "posts",
+    srcs = ["posts.ts"],
+    isolated_typecheck = False,
+    tags = ["manual"],
+    tsconfig = ":tsconfig",
+    deps = ["//:node_modules/astro"],
+)
+
+upstream_js_library(
+    name = "page",
+    srcs = [
+        "page.astro",
+        "posts.ts",
+    ],
+    tags = ["manual"],
+    deps = [":tsconfig"],
+)
+
+[
+    tsc_report(
+        name = name + "_report",
+        kind = "stdout",
+        target = ":" + name,
+    )
+    for name in [
+        "page",
+        "posts",
+    ]
+]
+
+[
+    tsc_stdout_test(
+        name = name + "_test",
+        expected = "stdout.expected",
+        report = ":" + name + "_report",
+    )
+    for name in [
+        "page",
+        "posts",
+    ]
+]
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

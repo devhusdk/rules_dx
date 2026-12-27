@@ -158,7 +158,7 @@ func TSConfigDeps(c *config.Config, rel string) ([]string, error) {
 	if err := addTSConfigParents(c, rel, file, map[string]bool{file: true}, &out); err != nil {
 		return nil, err
 	}
-	for _, name := range tsPathsFor(c).typeNames() {
+	for _, name := range slices.Concat(tsPathsFor(c).typeNames(), AmbientTSTypes(c)) {
 		for _, pkg := range []string{typesPackage(name), name} {
 			labels, _ := ExternalLabels(c, "npm", pkg)
 			for _, l := range labels {

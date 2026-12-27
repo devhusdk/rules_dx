@@ -43,7 +43,7 @@ func configKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"src"},
 		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true},
+		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true},
 	}
 }
 
@@ -218,6 +218,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		common.CarryAttr(args.File, cfg, "src")
 		if len(deps) > 0 {
 			cfg.SetAttr("deps", deps)
+		}
+		if types := common.AmbientTSTypes(args.Config); len(types) > 0 {
+			cfg.SetAttr("types", types)
 		}
 		result.Gen = append(result.Gen, cfg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
@@ -490,6 +493,7 @@ func configGoes(args language.GenerateArgs) bool {
 	}
 	want := newConfig()
 	common.CarryAttr(args.File, want, "deps")
+	common.CarryAttr(args.File, want, "types")
 	return common.SameAttrs(args.File, cfg, want)
 }
 

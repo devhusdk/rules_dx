@@ -4,6 +4,7 @@ load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", _js_binary = "js_binary", _js_test = "js_test")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("@aspect_rules_ts//ts:defs.bzl", _TsConfigInfo = "TsConfigInfo", _ts_config = "ts_config", _ts_project = "ts_project")
+load("@bazel_lib//lib:paths.bzl", "relative_file")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
@@ -237,16 +238,34 @@ def typescript_library(name, srcs = None, declaration_srcs = None, visibility = 
     _typescript_wrap_library(name, srcs, declaration_srcs = declaration_srcs, visibility = visibility, **kwargs)
 
 def _ts_config_impl(ctx):
-    return ctx.super() + [dx_quality_sources([ctx.file.src], JSON_SPECS, str(ctx.label))]
+    quality = dx_quality_sources([ctx.file.src], JSON_SPECS, str(ctx.label))
+    if not ctx.attr.types:
+        return ctx.super() + [quality]
+    default, js, config = ctx.super()
+    src = default.files.to_list()[0]
+    typed = ctx.actions.declare_file("dx_tsconfig/%s.json" % ctx.label.name)
+    ctx.actions.write(typed, json.encode({
+        "compilerOptions": {"types": ctx.attr.types},
+        "extends": relative_file(src.path, typed.path),
+    }))
+    return [
+        DefaultInfo(files = depset([typed]), runfiles = default.default_runfiles),
+        js,
+        _TsConfigInfo(deps = depset([typed], transitive = [config.deps])),
+        quality,
+    ]
 
 ts_config = rule(
     implementation = _ts_config_impl,
     doc = "The upstream ts_config that also owns its src for dx quality.",
     parent = _ts_config,
+    attrs = {
+        "types": attr.string_list(doc = "The compilerOptions.types of every target that uses this config, in place of those of src. Empty keeps those of src."),
+    },
 )
 
 def typescript_config(name, **kwargs):
-    """Declares a tsconfig.json target over ts_config; takes the same attributes and provides TsConfigInfo. dx formats and lints src."""
+    """Declares a tsconfig.json target over ts_config; takes the same attributes and provides TsConfigInfo. types replaces the compilerOptions.types of src. dx formats and lints src."""
     dx_declare_checked(ts_config, name = name, checks = TYPESCRIPT_CONFIG_CHECKS, **kwargs)
 
 _TS_PROJECT_ATTR = {

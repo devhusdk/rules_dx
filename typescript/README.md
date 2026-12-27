@@ -56,6 +56,10 @@ typescript_config(
 
 `dx check` formats and lints `src`, so it needs no `json_library`.
 
+`types` replaces `compilerOptions.types` of `src` for every target that uses the
+config. `dx generate` writes it for an Astro project, and removes other entries
+unless you mark them with `# keep`.
+
 For another config, set `tsconfig` to a `tsconfig.json` file, a
 `typescript_config` target or a dictionary with the content of a
 `tsconfig.json`. A `tsconfig.json` next to the target is not used on its own;

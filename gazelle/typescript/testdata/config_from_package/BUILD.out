@@ -11,6 +11,7 @@ javascript_library(
 typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
+    types = ["astro/client"],
     visibility = ["//visibility:public"],
     deps = [":node_modules/astro"],
 )

@@ -1,6 +1,7 @@
 """Analysis tests for the rules_py dep_group flags."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("@rules_py//uv/private/extension:dep_groups.bzl", "resolve_dependency_group_specs")
 
 visibility(["//gazelle/protobuf/tests/grpc", "//python/tests/fixtures/split_groups/..."])
 
@@ -116,3 +117,19 @@ def checked_release_test(name, check, release, other_release):
         release = release,
         target_under_test = check,
     )
+
+def _repeated_include_impl(ctx):
+    env = unittest.begin(ctx)
+    groups = {
+        "dev": [{"include-group": "tests"}, {"include-group": "ty"}],
+        "tests": ["pytest"],
+        "ty": ["ty", {"include-group": "tests"}],
+    }
+    asserts.equals(env, ["pytest", "ty"], resolve_dependency_group_specs(groups, "dev"))
+    return unittest.end(env)
+
+_repeated_include_test = unittest.make(_repeated_include_impl)
+
+def repeated_include_test(name):
+    """Asserts that a dependency group which include-group reaches twice is resolved once."""
+    _repeated_include_test(name = name, size = "small")

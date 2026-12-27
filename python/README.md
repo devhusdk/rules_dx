@@ -136,6 +136,10 @@ The check stays silent when the rest of the file uses anything imported, even a
 functions. Every other test gets `@pypi//pytest`. With either runner,
 `tempfile` writes under `TEST_TMPDIR`.
 
+pytest reads its settings from the nearest `pytest.ini`, `pyproject.toml`,
+`tox.ini` or `setup.cfg` above the test. `dx generate` makes a `pytest_config`
+target for that file and adds it to the `data` of each `python_test` under it.
+
 Each folder with an `__init__.py` gets one `python_library` with its files. Add
 the file to a folder that other code imports: `from tools.hosts import load`
 needs `tools/__init__.py`. When

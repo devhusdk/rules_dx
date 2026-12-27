@@ -1,0 +1,5 @@
+filegroup(
+    name = "pytest_config",
+    srcs = ["setup.cfg"],
+    visibility = ["//switched:__subpackages__"],
+)

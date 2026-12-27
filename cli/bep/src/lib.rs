@@ -43,6 +43,18 @@ use std::path::{Path, PathBuf};
 
 const MAX_VARINT_BYTES: usize = 10;
 
+#[must_use]
+#[inline]
+pub fn configured_target(event: &BuildEvent) -> Option<(&str, &str)> {
+    let Some(build_event_id::Id::TargetConfigured(id)) = event.id.as_ref()?.id.as_ref() else {
+        return None;
+    };
+    let Some(build_event::Payload::Configured(configured)) = event.payload.as_ref() else {
+        return None;
+    };
+    Some((&id.label, &configured.target_kind))
+}
+
 pub trait ArtifactReader {
     fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>>;
 }

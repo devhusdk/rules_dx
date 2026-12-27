@@ -146,7 +146,8 @@ pub(crate) fn text(mut doc: DocumentMut, merged: &Merged) -> Result<String, Erro
         };
         let _group = table.insert(name, list(lines));
     }
-    if !merged.constraints.is_empty() || !merged.indexes.is_empty() {
+    if !merged.constraints.is_empty() || !merged.indexes.is_empty() || !merged.conflicts.is_empty()
+    {
         let tool = table_in(&mut doc, "tool")?;
         tool.set_implicit(true);
         let settings = table_in(tool, "uv")?;
@@ -162,6 +163,15 @@ fn uv(uv: &mut Table, merged: &Merged) -> Result<(), Error> {
             "constraint-dependencies",
             list(merged.constraints.iter().cloned()),
         );
+    }
+    if !merged.conflicts.is_empty() {
+        let mut groups = Array::new();
+        for name in &merged.conflicts {
+            let mut group = InlineTable::new();
+            let _name = group.insert("group", name.as_str().into());
+            groups.push(group);
+        }
+        let _conflicts = uv.insert("conflicts", value(Array::from_iter([groups])));
     }
     let sources: Vec<(&String, &String)> = merged
         .sources

@@ -63,6 +63,10 @@ Run `dx init --apply` in a project that has no `pyproject.toml` with a
 - dx keeps the versions of an old lock in `uv.lock` when they still fit.
 - When the packages fit no later Python than the one dx runs, dx locks them for
   that one only and writes its range in `requires-python`.
+- When the packages of some folders exclude each other on every Python, dx makes
+  a dependency group for each set of folders that fits together, and lists the
+  groups under `conflicts` in `[tool.uv]`. Such a group also holds the
+  development packages and extras of its folders.
 - Development packages become dependency groups. Extras stay extras.
 - dx names what it can't move, such as conda packages, scripts and the login of
   a private package index, and says what to do about it.

@@ -217,6 +217,7 @@ struct Event {
     fix: Option<Fix>,
     target: Option<String>,
     status: Option<String>,
+    cases_error: Option<usize>,
     cases_failed: Option<usize>,
     #[serde(default)]
     failing_cases: Vec<FailingCase>,
@@ -249,6 +250,12 @@ impl Event {
             tool: self.tool.clone(),
             severity: self.severity.clone(),
         }
+    }
+
+    fn cases_red(&self) -> usize {
+        self.cases_failed
+            .unwrap_or(0)
+            .saturating_add(self.cases_error.unwrap_or(0))
     }
 
     fn is_problem(&self) -> bool {
@@ -303,7 +310,7 @@ enum Rule<'run> {
     Tests(&'run [FailedTest]),
     UserFlags(&'run [UserStep]),
     UserSteps(&'run [UserStep]),
-    Baseline,
+    Baseline(&'run [FailedTest]),
     Findings(&'run Judge<'run>),
 }
 
@@ -311,7 +318,7 @@ impl Rule<'_> {
     const fn judges_red(&self) -> bool {
         match self {
             Self::ExitCode | Self::Events => false,
-            Self::UserFlags(_) | Self::UserSteps(_) | Self::Baseline => true,
+            Self::UserFlags(_) | Self::UserSteps(_) | Self::Baseline(_) => true,
             Self::Findings(judge) => judge.expected.is_some(),
             Self::Tests(expected) => !expected.is_empty(),
         }
@@ -636,7 +643,7 @@ impl Runner {
                 workspace,
                 Step::Baseline,
                 &["check", "--output=json", "--max-findings=0"],
-                &Rule::Baseline,
+                &Rule::Baseline(&repo.expect_failed_tests),
             )?);
             save(steps)?;
             self.events(repo, Step::Baseline)?
@@ -948,11 +955,14 @@ impl Runner {
         if let Rule::UserFlags(steps) = rule {
             return Ok(not_asked(steps, &events).or_else(|| cut_off(&events, status)));
         }
-        if let Rule::Tests(expected @ [_, ..]) = rule {
-            return Ok(other_failed_tests(expected, &events, status));
-        }
-        if let Some(broken) = broken(&events, status) {
-            return Ok(Some(broken));
+        let broken =
+            if let Rule::Tests(expected @ [_, ..]) | Rule::Baseline(expected @ [_, ..]) = rule {
+                other_failed_tests(expected, &events, status)
+            } else {
+                broken(&events, status)
+            };
+        if broken.is_some() {
+            return Ok(broken);
         }
         if matches!(rule, Rule::Events | Rule::Tests(_)) {
             return Ok(None);
@@ -1162,7 +1172,7 @@ fn other_failed_tests(
             )
     }) {
         let target = event.target.as_deref().unwrap_or("an unknown target");
-        if event.failing_cases.is_empty() || event.cases_failed != Some(event.failing_cases.len()) {
+        if event.failing_cases.is_empty() || event.cases_red() != event.failing_cases.len() {
             return Some(format!("{target} does not name every case that failed"));
         }
         for case in &event.failing_cases {

@@ -346,10 +346,12 @@ esac
         let two = outcome(&["TestBuild", "TestRun"], 2);
         let cut = outcome(&["TestBuild"], 2);
         let silent = outcome(&[], 0);
+        let crashed = one.replace("cases_failed", "cases_error");
         let retried = r#"{"event":"test_outcome","status":"passed_after_retry","target":"//:a"}"#;
         let empty = r#"{"event":"test_outcome","status":"no_cases","target":"//:b"}"#;
         for (lines, exit, want) in [
             (vec![one.as_str(), retried, empty, red, finished], 3, None),
+            (vec![&crashed, red, finished], 3, None),
             (
                 vec![&two, red, finished],
                 3,
@@ -386,6 +388,39 @@ esac
                 summary.contains("//:cli_test TestBuild: runs go build"),
                 "{summary}"
             );
+        }
+    }
+
+    #[test]
+    fn only_the_named_test_cases_may_fail_in_the_baseline() {
+        let red = r#"{"event":"error","code":"tests_failed","message":"1 test failed"}"#;
+        for (case, want) in [
+            ("TestBuild", None),
+            ("TestRun", Some("does not name //:cli_test TestRun")),
+        ] {
+            let outcome = json!({"event": "test_outcome", "status": "failed", "target": "//:cli_test", "cases_failed": 1i32, "failing_cases": [{"name": case}]})
+                .to_string();
+            let tested = r#"{"event":"command_finished","exit_code":3,"results_complete":true}"#;
+            let mut fixture = fixture(
+                "outside-baseline-test",
+                &format!(
+                    "if [ \"$1$2\" = check--output=json ]; then\ncat <<'EOF'\n{}\nEOF\nexit 1\nfi\nif [ \"$1\" = test ]; then\ncat <<'EOF'\n{}\nEOF\nexit 3\nfi\n{}",
+                    [FINDING, &outcome, red, RED].join("\n"),
+                    [&outcome, red, tested].join("\n"),
+                    only("check", &[FINDING, LINT, RED], 1)
+                ),
+            );
+            fixture.repo.expect_findings = Some(expect("finds an import"));
+            fixture.repo.expect_failed_tests = vec![FailedTest {
+                target: "//:cli_test".to_owned(),
+                case: "TestBuild".to_owned(),
+                reason: "runs go build".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            match want {
+                Some(want) => assert_fails(&report, "baseline", want),
+                None => assert_eq!(report["repos"][0]["passed"], json!(true), "{report}"),
+            }
         }
     }
 

@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//helm:defs.bzl", "helm_library")
+
+helm_library(
+    name = "app",
+    srcs = [
+        "Chart.yaml",
+        "templates/cm.yaml",
+        "values.yaml",
+    ],
+    values = ["values-prod.yaml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

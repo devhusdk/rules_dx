@@ -3,10 +3,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_binary")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_playwright_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 javascript_binary(
     name = "server",

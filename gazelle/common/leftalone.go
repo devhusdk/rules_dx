@@ -3,11 +3,15 @@ package common
 import (
 	"errors"
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/buildtools/build"
 )
+
+const repoFile = "REPO.bazel"
 
 var errComputedIgnore = errors.New("ignore_directories needs one list of string literals")
 
@@ -63,29 +67,22 @@ func BazelIgnored(c *config.Config, languageName string, fail FailFunc) *Ignored
 			ignored.paths[path.Clean(line)] = true
 		}
 	}
-	data, _ = ReadReported(fail, languageName, c.RepoRoot, "", "REPO.bazel")
+	data, _ = ReadReported(fail, languageName, c.RepoRoot, "", repoFile)
 	patterns, err := ignorePatterns(data)
 	if err != nil {
-		FailRead(fail, languageName, "", "REPO.bazel", err)
+		FailRead(fail, languageName, "", repoFile, err)
 	}
 	ignored.patterns = patterns
 	return ignored
 }
 
 func ignorePatterns(data []byte) ([]string, error) {
-	file, err := build.ParseDefault("REPO.bazel", data)
+	calls, err := repoFileCalls(data, "ignore_directories")
 	if err != nil {
 		return nil, err
 	}
 	var patterns []string
-	for _, stmt := range file.Stmt {
-		call, isCall := stmt.(*build.CallExpr)
-		if !isCall {
-			continue
-		}
-		if name, isName := call.X.(*build.Ident); !isName || name.Name != "ignore_directories" {
-			continue
-		}
+	for _, call := range calls {
 		if len(call.List) != 1 {
 			return nil, errComputedIgnore
 		}
@@ -102,6 +99,45 @@ func ignorePatterns(data []byte) ([]string, error) {
 		}
 	}
 	return patterns, nil
+}
+
+func repoFileCalls(data []byte, function string) ([]*build.CallExpr, error) {
+	file, err := build.ParseDefault(repoFile, data)
+	if err != nil {
+		return nil, err
+	}
+	var calls []*build.CallExpr
+	for _, stmt := range file.Stmt {
+		call, isCall := stmt.(*build.CallExpr)
+		if !isCall {
+			continue
+		}
+		if name, isName := call.X.(*build.Ident); isName && name.Name == function {
+			calls = append(calls, call)
+		}
+	}
+	return calls, nil
+}
+
+// Why: BazelIgnored reports a REPO.bazel that cannot be read, so the error is not reported twice.
+func repoDefaultVisibility(c *config.Config) bool {
+	return Cached(c, "repo_default_visibility", "", func() bool {
+		data, err := ReadOptional(filepath.Join(c.RepoRoot, repoFile))
+		if err != nil {
+			return false
+		}
+		calls, err := repoFileCalls(data, "repo")
+		return err == nil && slices.ContainsFunc(calls, func(call *build.CallExpr) bool {
+			return slices.ContainsFunc(call.List, func(arg build.Expr) bool {
+				assign, named := arg.(*build.AssignExpr)
+				if !named {
+					return false
+				}
+				name, isName := assign.LHS.(*build.Ident)
+				return isName && name.Name == "default_visibility"
+			})
+		})
+	})
 }
 
 func MatchesAnyGlob(patterns []string, target string) bool {

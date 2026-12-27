@@ -3,10 +3,7 @@ load("//python:defs.bzl", "python_binary", "python_library")
 load(":coverage_tests.bzl", "instrumented_sources_test")
 load(":runfiles_tests.bzl", "declared_dep_test", "no_click_runfiles_test", "undeclared_dep_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 python_library(
     name = "dep",

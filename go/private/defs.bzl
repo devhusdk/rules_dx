@@ -144,8 +144,8 @@ def go_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs["env"] = {"GO_TEST_WRAP_TESTV": "1"} | kwargs.get("env", {})
     dx_wrap_test(name, _go_test, _go_forward_test, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
 
-def go_fuzz_test(name, *, srcs = None, target = "", visibility = None, tags = None, **kwargs):
-    """A go_test plus a `<name>_run` runner that fuzzes `target`, or the only fuzz function, for `dx fuzz`."""
+def go_fuzz_test(name, *, srcs = None, target_function = "", visibility = None, tags = None, **kwargs):
+    """A go_test plus a `<name>_run` runner that fuzzes `target_function`, or the only fuzz function, for `dx fuzz`."""
     dx_require_srcs("go_fuzz_test", name, srcs or kwargs.get("embed"))
     dx_fuzz_test(
         name,
@@ -156,7 +156,7 @@ def go_fuzz_test(name, *, srcs = None, target = "", visibility = None, tags = No
         fuzz_rule = native_test,
         fuzz_kwargs = {"src": ":" + name + "_bin"},
         engine = "go",
-        target = target,
+        target = target_function,
         test = True,
         **kwargs,
     )

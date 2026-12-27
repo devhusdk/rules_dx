@@ -6,8 +6,6 @@ load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 alias(
     name = "opam_binary",
     actual = select({cell_setting("//ocaml/private/toolchain", cell): "@opam_%s//file" % EMULATED_BY.get(cell, cell) for cell in lang_cells("ocaml")}),

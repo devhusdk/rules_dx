@@ -4,8 +4,6 @@ load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "shell_libr
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 filegroup(
     name = "workflows",
     srcs = glob(

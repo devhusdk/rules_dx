@@ -1,10 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 java_test(
     name = "hello_jupiter_test",

@@ -3,10 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _WINDOWS = ["@platforms//os:windows"]
 

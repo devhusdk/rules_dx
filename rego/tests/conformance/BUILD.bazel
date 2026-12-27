@@ -2,10 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files(
     ["type_dirty.rego"],

@@ -28,6 +28,12 @@ yaml_library(
     tags = ["manual"],
 )
 
+yaml_library(
+    name = "workflow",
+    srcs = [".github/workflows/dirty.yaml"],
+    tags = ["manual"],
+)
+
 sql_library(
     name = "sql_strict",
     srcs = ["dirty_strict.sql"],
@@ -45,6 +51,7 @@ filegroup(
     name = "broken_files",
     testonly = True,
     srcs = [
+        ".github/workflows/dirty.yaml",
         "dirty.sql",
         "dirty.yaml",
         "dirty_strict.sql",

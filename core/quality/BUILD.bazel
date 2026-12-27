@@ -6,8 +6,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":hosted_env.bzl", "HOSTED_ENV")
 load(":unsupported_rs.bzl", "unsupported_rs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "BUILD.bazel",
     "core_aspects.json",

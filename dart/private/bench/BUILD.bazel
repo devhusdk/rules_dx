@@ -3,8 +3,6 @@ load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 dart_package_metadata(
     name = "pubspec-metadata",
     package_name = "dx_bench",

@@ -73,14 +73,14 @@ func (p pyproject) depGroups(lock *pythonManifest) map[string]map[string]bool {
 		if len(members) == 0 {
 			members = []string{p.Project.Name}
 		}
-		var needs []pythonRequirement
+		needs := lock.extraRequirements(members)
 		for _, member := range members {
 			needs = append(needs, requirementsOf(member, nil)...)
 		}
 		groups[p.Project.Name] = lock.reached(needs)
 		return groups
 	}
-	var shared []pythonRequirement
+	shared := lock.extraRequirements([]string{p.Project.Name})
 	for _, spec := range p.Project.Dependencies {
 		shared = append(shared, parseRequirement(spec)...)
 	}

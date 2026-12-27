@@ -44,6 +44,7 @@ type FileFacts struct {
 	Uses         []UseDecl
 	Externs      []ExternCrate
 	Locals       []LocalName
+	Macros       []string
 	PathRefs     []UseDecl
 	Includes     []IncludeRef
 	HasTests     bool
@@ -246,7 +247,11 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 			w.attributeIncludes(a.attribute(), itemTest, facts)
 		}
 		switch child.kind() {
-		case "token_tree", "macro_definition":
+		case "token_tree":
+		case "macro_definition":
+			if name := child.field("name"); name.valid() {
+				facts.Macros = append(facts.Macros, name.text())
+			}
 		case "macro_invocation":
 			if m := child.field("macro"); isScopedPath(m) {
 				w.pathRef(m, itemTest, facts)
@@ -484,6 +489,7 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	facts.Uses = append(facts.Uses, sub.Uses...)
 	facts.Externs = append(facts.Externs, sub.Externs...)
 	facts.Locals = append(facts.Locals, sub.Locals...)
+	facts.Macros = append(facts.Macros, sub.Macros...)
 	facts.PathRefs = append(facts.PathRefs, sub.PathRefs...)
 	facts.Includes = append(facts.Includes, sub.Includes...)
 	facts.HasTests = facts.HasTests || sub.HasTests

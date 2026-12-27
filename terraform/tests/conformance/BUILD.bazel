@@ -5,10 +5,7 @@ load("//terraform:defs.bzl", "terraform_library")
 load("//terraform/private:missing_provider.bzl", "missing_terraform_provider")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 terraform_library(
     name = "conformance",

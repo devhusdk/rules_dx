@@ -4,10 +4,7 @@ load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
 load("@rules_dx//tools/testing:javac_lint.bzl", "javac_lint_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 scala_library(
     name = "hello_lib",

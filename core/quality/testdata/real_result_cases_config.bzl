@@ -21,9 +21,12 @@ def _taplo_case(capability, kind, target, contains, absent, config):
     }
 
 _MISSPELLED = {
+    "cue": "cue",
     "gherkin": "feature",
     "html_template": "jinja",
+    "json": "json",
     "jsonnet": "jsonnet",
+    "jupyter": "ipynb",
     "latex": "tex",
     "nix": "nix",
     "php": "php",
@@ -37,6 +40,7 @@ _MISSPELLED = {
 CONFIG_CASES = [
     shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]) | {"config": "default"},
     shipped_dirty_case("yamllint", "yaml", "yaml", ["dirty.yaml", "quoted-strings", "document-end"], ["Fatal error"]),
+    shipped_dirty_case("zizmor", "github_workflow", "workflow", ["dirty.yaml", "template-injection"], ["Fatal error"]) | {"config": "default"},
     dict(shipped_dirty_case("sqlfluff", "sql", "sql_strict", ["dirty_strict.sql", "AM05", "CV06", "ST05"], ["Fatal error"]), config = "default", name = "real_result_sqlfluff_shipped_dirty_strict"),
     {
         "name": "real_result_yamllint_shipped_clean",
@@ -142,4 +146,12 @@ CONFIG_CASES = [
 ] + [
     split_case("typos", "lint", language, language + "_dirty", "//core/quality/testdata/file_libraries:%s_misspelled" % language, "core/quality/testdata/file_libraries/misspelled." + extension, "` should be `the`", config = "default")
     for language, extension in _MISSPELLED.items()
+] + [
+    split_case("typos", "lint", class_id, class_id + "_dirty", "//core/quality/testdata/file_libraries:%s_misspelled" % library, "core/quality/testdata/file_libraries/" + file, "` should be `the`", config = "default")
+    for class_id, library, file in [
+        ("api_spec_ref", "api_spec", "misspelled_ref.json"),
+        ("github_workflow", "workflow", ".github/workflows/misspelled.yaml"),
+        ("json5", "json", "misspelled.json5"),
+        ("jsonc", "json", "misspelled.jsonc"),
+    ]
 ]

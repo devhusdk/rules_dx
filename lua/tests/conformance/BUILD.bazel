@@ -3,10 +3,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tes
 load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 lua_library(
     name = "conformance",

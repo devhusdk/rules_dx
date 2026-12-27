@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//lua:defs.bzl", "lua_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 config_setting(
     name = "coverage_on",
     values = {"collect_code_coverage": "true"},

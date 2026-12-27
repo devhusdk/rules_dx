@@ -1,8 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 
-package(default_visibility = ["//:__subpackages__"])
-
 java_test(
     name = "greet_test",
     srcs = ["GreetTest.java"],

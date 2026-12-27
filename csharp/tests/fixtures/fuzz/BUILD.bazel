@@ -7,10 +7,7 @@ load("//csharp:defs.bzl", "csharp_fuzz_test", "csharp_library")
 load("//dotnet/private:sharpfuzz_check.bzl", "dx_sharpfuzz_transitive_test")
 load("//rust:defs.bzl", "rust_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_library(
     name = "parser",

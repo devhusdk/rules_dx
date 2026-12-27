@@ -4,10 +4,7 @@ load("@rules_dx//core/quality:native_config.bzl", "dx_tool_config")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 [
     scala_test(

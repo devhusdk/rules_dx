@@ -6,8 +6,6 @@ load("//julia/private/tools:julia_tool.bzl", "dx_julia_tool")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 julia_binary(
     name = "lint_bin",
     srcs = ["lint.jl"],

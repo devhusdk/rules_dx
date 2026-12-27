@@ -1,12 +1,18 @@
 #[cfg(test)]
 mod tests {
+    use core::time::Duration;
     use dx_import::{Imported, Request};
+    use dx_lock::Scratch;
     use dx_test_scratch::{tempdir, write_file};
     use java_import::{Gradle, Maven, Sbt, Tools, import, run_process};
     use mvn_version as _;
     use serde as _;
     use serde_json as _;
+    use std::env;
+    use std::fs;
+    use std::os::unix::fs::symlink;
     use std::path::Path;
+    use std::process::Command;
 
     const CENTRAL: [(&str, &str); 3] = [
         (
@@ -275,6 +281,24 @@ part = { module = "org.bom:part", version = "2.5" }
                 "web/build.gradle: only this use of a:lib excludes b:c; add the exclusion in the catalog if every module can do without it",
             ]
         );
+    }
+
+    #[test]
+    fn the_jars_of_gradle_are_left_out_when_the_temporary_folder_is_a_link() {
+        let dir = tempdir("java-import-link-");
+        let real = dir.path().join("real");
+        let link = dir.path().join("link");
+        fs::create_dir_all(&real).expect("temporary folder");
+        symlink(&real, &link).expect("link");
+        let own = env::current_exe().expect("test binary");
+        let run = Scratch::run(
+            Command::new(own)
+                .args(["--exact", "tests::a_gradle_build_becomes_one_catalog"])
+                .env("TMPDIR", &link),
+            Duration::from_secs(240),
+        );
+        let log = String::from_utf8(run.expect("import")).expect("text");
+        assert!(log.contains("1 passed"), "{log}");
     }
 
     #[test]

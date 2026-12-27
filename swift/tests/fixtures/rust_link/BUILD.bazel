@@ -2,10 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 swift_library(
     name = "add",

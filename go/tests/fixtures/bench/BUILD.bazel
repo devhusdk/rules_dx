@@ -2,10 +2,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_bench", "go_library", "go_test")
 load("//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 go_library(
     name = "parse",

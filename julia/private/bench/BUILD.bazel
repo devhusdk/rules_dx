@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//julia/private:defs.bzl", "julia_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 julia_library(
     name = "DxBench",
     srcs = ["src/DxBench.jl"],

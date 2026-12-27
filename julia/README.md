@@ -155,7 +155,7 @@ julia_library(
 
 julia_package_test(
     name = "stats_package_test",
-    lib = ":Stats",
+    library = ":Stats",
 )
 ```
 

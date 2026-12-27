@@ -386,8 +386,13 @@ fn lychee_reads_a_made_page_for_rst_and_asciidoc() {
     let planned = shard.planned();
     let check = planned.check();
     let made = |path: &str, text: &str| (format!("${{scratch}}/{path}"), text.to_owned());
+    let planned_files: Vec<_> = check
+        .make_files
+        .iter()
+        .map(|(path, text)| (slashed(path), text.clone()))
+        .collect();
     assert_eq!(
-        check.make_files,
+        planned_files,
         [
             made("docs/a.rst.dx-links.html", "<a href=\"gone.rst\"></a>\n"),
             made("docs/b.adoc.dx-links.html", "<a href=\"gone.pdf\"></a>\n"),

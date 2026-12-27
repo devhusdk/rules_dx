@@ -7,10 +7,7 @@ load("//typescript:proto.bzl", "typescript_proto_library")
 load(":commonjs_srcs.bzl", "commonjs_srcs")
 load(":proto_args_tests.bzl", "proto_args_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 protobuf_library(
     name = "user_proto",

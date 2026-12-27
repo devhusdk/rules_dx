@@ -9,10 +9,7 @@ load("//go:defs.bzl", "go_library", "go_test")
 load(":toolchain_test.bzl", "cgo_toolchain_tests")
 load(":unsupported_tests.bzl", "cgo_unsupported_toolchain_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _UNIX = only_on([
     "@platforms//os:linux",

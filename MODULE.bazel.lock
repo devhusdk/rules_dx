@@ -419,7 +419,7 @@
   "moduleExtensions": {
     "//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "VqpYe5a3Eru4aObOPXE5WShWLvw47+vvycCFdKuSAxs=",
+        "bzlTransitiveDigest": "0VXS8fyzmmjMzeVHSImGsJNqx59M4HKtn1Q0VLRFo2U=",
         "usagesDigest": "gTBbyx6z57Nxw0y1IkBcLsRSAGe0WwI/rdp7R/F3iCo=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools",
@@ -2052,7 +2052,7 @@
     },
     "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
       "general": {
-        "bzlTransitiveDigest": "aJGk9D/aWtyiQWU6Lhk8CizHLwUkSEeMZoD+eqRWecA=",
+        "bzlTransitiveDigest": "CKbzqRUaJyjMittH8GJx4ICa9AwjlOaNaCInZ1xE9gI=",
         "usagesDigest": "C8LTEJ1/3xMuWGJAGrH+0UKMrkswVxtipTnkSzcaosI=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",

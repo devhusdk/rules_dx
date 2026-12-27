@@ -2,10 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:platform_key.bzl", "except_on")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 [
     genrule(

@@ -4,10 +4,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 perl_library(
     name = "conformance",

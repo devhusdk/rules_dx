@@ -3,10 +3,7 @@ load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//csharp:defs.bzl", "csharp_library")
 load(":sarif.bzl", "roslyn_sarif")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 dx_tool_config(
     name = "config",

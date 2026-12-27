@@ -1,13 +1,9 @@
-load("@rules_cc//cc:defs.bzl", "cc_shared_library")
-load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library", "cc_test")
 load("//cc/tests:action_tests.bzl", "cc_msvc_action_tests")
 load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "only_on")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files([
     "add.c",

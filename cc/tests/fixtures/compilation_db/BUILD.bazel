@@ -1,10 +1,7 @@
 load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "json_library", "starlark_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files([
     ".clang-tidy",

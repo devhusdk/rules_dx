@@ -1,10 +1,7 @@
 load("//core:defs.bzl", "starlark_library")
 load("//csharp:defs.bzl", "csharp_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_test(
     name = "main_set_test",

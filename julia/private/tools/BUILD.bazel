@@ -7,8 +7,6 @@ load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":julia_tool.bzl", "dx_julia_tool")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files([
     "Manifest.bazel.json",
     "Manifest.toml",

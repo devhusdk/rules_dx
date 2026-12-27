@@ -19,7 +19,7 @@ _STEADY = "//core/quality/testdata/steady_sources:"
 
 _LIBRARIES = {
     "css": struct(library = css_library, classes = ["clean.css", "clean.less", "clean.scss"], dirty = "unformatted.css", tool = "prettier"),
-    "cue": struct(library = cue_library, dirty = "unformatted.cue", tool = "cue"),
+    "cue": struct(library = cue_library, dirty = "unformatted.cue", tool = "cue", misspelled = "misspelled.cue"),
     "gherkin": struct(library = gherkin_library, dirty = "unformatted.feature", tool = "prettier", misspelled = "misspelled.feature"),
     "go_module": struct(library = go_module_library, dirty = _SPLIT + "mod_dirty/go.mod", tool = "modfmt"),
     "graphql": struct(library = graphql_library, dirty = _TESTDATA + "real_dirty.graphql", tool = "prettier"),
@@ -27,7 +27,7 @@ _LIBRARIES = {
     "html_template": struct(library = html_template_library, dirty = _SPLIT + "unformatted.jinja", tool = "djlint", misspelled = "misspelled.jinja"),
     "json": struct(library = json_library, classes = ["clean.json", "clean.json5", "clean.jsonc"], dirty = _TESTDATA + "real_dirty.json", tool = "biome"),
     "jsonnet": struct(library = jsonnet_library, dirty = _STEADY + "dirty.jsonnet", tool = "jsonnetfmt", misspelled = "misspelled.jsonnet"),
-    "jupyter": struct(library = jupyter_library, dirty = _TESTDATA + "jupyter/format_dirty.ipynb", tool = "ruff"),
+    "jupyter": struct(library = jupyter_library, dirty = _TESTDATA + "jupyter/format_dirty.ipynb", tool = "ruff", misspelled = "misspelled.ipynb"),
     "latex": struct(library = latex_library, dirty = _SPLIT + "unformatted.tex", tool = "latexindent", misspelled = "misspelled.tex"),
     "markdown": struct(library = markdown_library, dirty = "unformatted.md", tool = "prettier", config = "steady"),
     "nix": struct(library = nix_library, dirty = _STEADY + "dirty.nix", tool = "nixfmt", misspelled = "misspelled.nix"),

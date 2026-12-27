@@ -1,7 +1,5 @@
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 exports_files(["README.md"])
 
 markdown_library(

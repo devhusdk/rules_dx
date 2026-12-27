@@ -4,10 +4,7 @@ load("//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite")
 load(":quality.bzl", "php_format_subject")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _PHPUNIT_ISSUES = [
     "deprecation",

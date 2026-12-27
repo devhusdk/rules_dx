@@ -5,10 +5,7 @@ load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ocaml:defs.bzl", "ocaml_fuzz_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files(
     [

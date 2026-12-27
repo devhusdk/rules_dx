@@ -3,7 +3,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use dx_lock as _;
+    use dx_lock::{Download, Error};
     use java_lock::{
         MARKER, Outcome, Request, Tools, config, lock, run_process, with_junit_runner,
     };
@@ -13,6 +13,19 @@ mod tests {
     const MANIFEST: &str = "[versions]\nlib = \"2.0\"\n\n[libraries]\napp = \"com.example:app:1.0\"\nlib = { module = \"com.example:lib\", version.ref = \"lib\" }\n";
 
     const CANONICAL: &str = "https://repo.example/maven2/";
+
+    const EMPTY_JAR: [u8; 22] = [
+        b'P', b'K', 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+
+    struct Files;
+
+    impl Download for Files {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            let path = url.strip_prefix("file:").expect("a file URL");
+            fs::read(path).map_err(|_error| Error::missing("no such file"))
+        }
+    }
 
     fn repository() -> String {
         let marker = dx_testing::env_file("REPO");
@@ -48,7 +61,7 @@ mod tests {
             jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
             java: dx_testing::env_file("DX_MAVEN_JAVA"),
         };
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Written));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Written));
         let lock_path = dir.path().join(&request.lock);
         let written = fs::read_to_string(&lock_path).expect("lock");
         let canonical = dir.path().join("canonical.json");
@@ -59,7 +72,7 @@ mod tests {
             "java/tests/fixtures/maven_lock/golden.lock.json",
         );
         assert_eq!(
-            lock(&tools, &set_request(dir.path(), true)),
+            lock(&tools, &set_request(dir.path(), true), &Files),
             Ok(Outcome::Fresh)
         );
     }
@@ -113,13 +126,117 @@ mod tests {
                 java: dx_testing::env_file("DX_MAVEN_JAVA"),
             };
             assert_eq!(
-                lock(&tools, &request),
+                lock(&tools, &request, &Files),
                 Ok(Outcome::Written),
                 "{requested:?}"
             );
             let written = fs::read_to_string(dir.path().join(&request.lock)).expect("lock");
             let parsed: Value = from_str(&written).expect("json");
             assert_eq!(parsed["dependencies"], want, "{requested:?}");
+        }
+    }
+
+    #[test]
+    fn a_multiplatform_library_brings_the_jar_for_the_jvm() {
+        let variant = |platform: &str, module: &str| {
+            json!({
+                "attributes": {"org.jetbrains.kotlin.platform.type": platform},
+                "available-at": {"group": "com.example", "module": module, "version": "1.0"},
+            })
+        };
+        let both = json!([
+            variant("js", "lib-js"),
+            variant("jvm", "lib-jvm"),
+            variant("jvm", "lib-jvm")
+        ]);
+        for (name, metadata, jvm_needs, want) in [
+            (
+                "the metadata names the jvm module",
+                Some(json!({"variants": both})),
+                "",
+                Some(json!({"com.example:lib": ["com.example:lib-jvm"]})),
+            ),
+            (
+                "the jvm module needs the library",
+                Some(json!({"variants": both})),
+                "lib",
+                Some(json!({"com.example:lib-jvm": ["com.example:lib"]})),
+            ),
+            (
+                "two jvm modules",
+                Some(json!({"variants": [variant("jvm", "lib-jvm"), variant("jvm", "lib-other")]})),
+                "",
+                None,
+            ),
+            (
+                "android only",
+                Some(json!({"variants": [variant("androidJvm", "lib-jvm")]})),
+                "",
+                None,
+            ),
+            ("no metadata", None, "", None),
+        ] {
+            let hub = dx_families::hub("maven").expect("maven is registered");
+            let dir = dx_lock_testing::dir_with(&[(
+                &hub.manifest,
+                "[libraries]\nlib = \"com.example:lib:1.0\"\n",
+            )]);
+            let root = dir.path().join("maven");
+            let classes =
+                fs::read(dx_testing::env_file("REPO").with_extension("jar")).expect("jar");
+            for (artifact, jar, needs) in [
+                ("lib", EMPTY_JAR.as_slice(), ""),
+                ("lib-jvm", classes.as_slice(), jvm_needs),
+            ] {
+                let version = root.join(format!("com/example/{artifact}/1.0"));
+                fs::create_dir_all(&version).expect("version directory");
+                fs::write(version.join(format!("{artifact}-1.0.jar")), jar).expect("jar");
+                let dependency = if needs.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        "<dependencies><dependency><groupId>com.example</groupId><artifactId>{needs}</artifactId><version>1.0</version></dependency></dependencies>"
+                    )
+                };
+                fs::write(
+                    version.join(format!("{artifact}-1.0.pom")),
+                    format!("<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>{artifact}</artifactId><version>1.0</version>{dependency}</project>"),
+                )
+                .expect("pom");
+            }
+            if let Some(metadata) = metadata {
+                fs::write(
+                    root.join("com/example/lib/1.0/lib-1.0.module"),
+                    metadata.to_string(),
+                )
+                .expect("module metadata");
+            }
+            let url = dx_path::posix(&root);
+            let request = Request {
+                repositories: vec![format!("file:/{}/", url.trim_start_matches('/'))],
+                ..set_request(dir.path(), false)
+            };
+            let tools = Tools {
+                jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+                java: dx_testing::env_file("DX_MAVEN_JAVA"),
+            };
+            assert_eq!(
+                lock(&tools, &request, &Files),
+                Ok(Outcome::Written),
+                "{name}"
+            );
+            let written = fs::read_to_string(dir.path().join(&request.lock)).expect("lock");
+            let parsed: Value = from_str(&written).expect("json");
+            assert_eq!(
+                parsed["packages"].get("com.example:lib-jvm"),
+                want.is_some().then_some(&json!(["com.example.lib"])),
+                "{name}"
+            );
+            assert_eq!(
+                parsed["dependencies"],
+                want.unwrap_or_else(|| json!({})),
+                "{name}"
+            );
         }
     }
 
@@ -274,7 +391,7 @@ mod tests {
             jar: dir.path().join("resolver.jar"),
             java: dir.path().join("java"),
         };
-        let error = lock(&tools, &request).expect_err("no java");
+        let error = lock(&tools, &request, &Files).expect_err("no java");
         assert!(error.starts_with("the maven resolver failed: "), "{error}");
         assert_eq!(
             fs::read_to_string(&lock_path).expect("lock"),
@@ -395,20 +512,20 @@ mod tests {
             jar: "/nonexistent/resolver.jar".into(),
             java: "/nonexistent/java".into(),
         };
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Stale));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
         let lock_path = dir.path().join(&request.lock);
         fs::write(&lock_path, "{\n  \"artifacts\": {}\n}\n").expect("lock");
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Stale));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
         let digest = dx_digest::sha256_hex(MANIFEST.as_bytes());
         let fresh = format!("{{\n  \"{MARKER}\": \"{digest}\",\n  \"artifacts\": {{}}\n}}\n");
         fs::write(&lock_path, &fresh).expect("lock");
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Fresh));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Fresh));
         assert_eq!(
-            lock(&tools, &set_request(dir.path(), false)),
+            lock(&tools, &set_request(dir.path(), false), &Files),
             Ok(Outcome::Fresh)
         );
         fs::write(dir.path().join(&request.manifest), format!("{MANIFEST}\n")).expect("edit");
-        assert_eq!(lock(&tools, &request), Ok(Outcome::Stale));
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
         assert_eq!(fs::read_to_string(&lock_path).expect("lock"), fresh);
     }
 }

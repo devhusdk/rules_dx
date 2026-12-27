@@ -6,8 +6,6 @@ load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//dotnet/private/deps:framework.bzl", "framework_pinned")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 fsharp_binary(
     name = "runner",
     srcs = ["Program.fs"],

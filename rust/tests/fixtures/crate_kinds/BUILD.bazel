@@ -2,10 +2,7 @@ load("@dx_rust_fixture_crates//crate_kinds:data.bzl", "aliases")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_library(
     name = "crate_kinds_lib",

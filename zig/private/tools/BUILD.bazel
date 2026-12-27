@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":zig_tool.bzl", "zig_lib_marker", "zig_tool")
 
-package(default_visibility = ["//:__subpackages__"])
-
 zig_tool(name = "zig")
 
 zig_lib_marker(name = "zig_lib_marker")

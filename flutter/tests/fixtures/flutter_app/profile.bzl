@@ -1,4 +1,4 @@
-"""Builds a flutter_application in profile mode."""
+"""Builds a flutter_app in profile mode."""
 
 visibility(["//flutter/tests/fixtures/flutter_app/app"])
 
@@ -23,6 +23,6 @@ def _profile_app_impl(ctx):
 
 profile_app = rule(
     implementation = _profile_app_impl,
-    doc = "Links the files of one flutter_application built in profile mode.",
+    doc = "Links the files of one flutter_app built in profile mode.",
     attrs = {"app": attr.label(mandatory = True, cfg = _profile)},
 )

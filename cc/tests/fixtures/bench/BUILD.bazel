@@ -3,10 +3,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
 load("//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_bench(
     name = "parse_bench",

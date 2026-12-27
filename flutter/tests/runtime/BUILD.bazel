@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
-load("@rules_dx//flutter:defs.bzl", "flutter_application", "flutter_library", "flutter_test", "flutter_web_app")
+load("@rules_dx//flutter:defs.bzl", "flutter_app", "flutter_library", "flutter_test", "flutter_web_app")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(default_visibility = ["//visibility:public"])
@@ -21,7 +21,7 @@ flutter_library(
     deps = _DEPS,
 )
 
-flutter_application(
+flutter_app(
     name = "app",
     main = "lib/main.dart",
     package = ":pubspec-metadata",
@@ -30,7 +30,7 @@ flutter_application(
 
 flutter_web_app(
     name = "web",
-    application = ":app",
+    app = ":app",
 )
 
 dx_direct_sources_test(

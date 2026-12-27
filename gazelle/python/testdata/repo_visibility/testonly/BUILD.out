@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+package(
+    default_testonly = True,
+    features = ["-layering_check"],
+)
+
+python_library(
+    name = "helper",
+    srcs = ["helper.py"],
+    imports = ["."],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

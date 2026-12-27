@@ -1,8 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 rust_library(
     name = "run_test_crate",
     testonly = True,

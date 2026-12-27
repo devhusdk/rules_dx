@@ -22,6 +22,10 @@ type uvLock struct {
 	Manifest struct {
 		Members []string `toml:"members"`
 	} `toml:"manifest"`
+	Conflicts [][]struct {
+		Package string `toml:"package"`
+		Extra   string `toml:"extra"`
+	} `toml:"conflicts"`
 	Package []uvPackage `toml:"package"`
 }
 
@@ -57,9 +61,10 @@ func requirementsOf(name string, extras []string) []pythonRequirement {
 }
 
 type pythonManifest struct {
-	names    map[string]bool
-	members  []string
-	requires map[pythonRequirement][]pythonRequirement
+	names     map[string]bool
+	members   []string
+	requires  map[pythonRequirement][]pythonRequirement
+	conflicts map[pythonRequirement]bool
 }
 
 func parseUVLockManifest(content []byte, _ string) (externalManifest, error) {
@@ -67,7 +72,12 @@ func parseUVLockManifest(content []byte, _ string) (externalManifest, error) {
 	if err := toml.Unmarshal(content, &lock); err != nil {
 		return nil, err
 	}
-	m := &pythonManifest{names: map[string]bool{}, members: lock.Manifest.Members, requires: map[pythonRequirement][]pythonRequirement{}}
+	m := &pythonManifest{names: map[string]bool{}, members: lock.Manifest.Members, requires: map[pythonRequirement][]pythonRequirement{}, conflicts: map[pythonRequirement]bool{}}
+	for _, set := range lock.Conflicts {
+		for _, item := range set {
+			m.conflicts[pythonRequirement{pythonNormalize(item.Package), pythonNormalize(item.Extra)}] = true
+		}
+	}
 	for _, pkg := range lock.Package {
 		name := pythonNormalize(pkg.Name)
 		if name != "" && !pkg.local() {
@@ -85,6 +95,25 @@ func parseUVLockManifest(content []byte, _ string) (externalManifest, error) {
 		}
 	}
 	return m, nil
+}
+
+func (m *pythonManifest) extraRequirements(projects []string) []pythonRequirement {
+	own := map[string]bool{}
+	for _, project := range projects {
+		own[pythonNormalize(project)] = true
+	}
+	var needs []pythonRequirement
+	for from, deps := range m.requires {
+		if !own[from.name] || from.extra == "" || m.conflicts[from] {
+			continue
+		}
+		for _, dep := range deps {
+			if !own[dep.name] {
+				needs = append(needs, dep)
+			}
+		}
+	}
+	return needs
 }
 
 func (m *pythonManifest) reached(open []pythonRequirement) map[string]bool {

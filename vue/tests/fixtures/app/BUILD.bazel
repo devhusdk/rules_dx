@@ -5,10 +5,7 @@ load("//tools/testing:web_hello.bzl", "dx_web_app")
 load("//typescript:defs.bzl", "typescript_library")
 load("//vue:defs.bzl", "vue_build", "vue_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 js_library(
     name = "support",

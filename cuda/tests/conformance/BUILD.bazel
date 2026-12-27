@@ -4,10 +4,7 @@ load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//tools/testing/conformance:quality.bzl", "cc_format_subject", "cc_lint_subject")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _ARCHS = [
     "sm_89",

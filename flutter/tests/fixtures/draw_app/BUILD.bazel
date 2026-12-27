@@ -2,7 +2,7 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
-load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_library", "flutter_web_app", "flutter_web_bundle")
+load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_library", "flutter_web_app", "flutter_web_bundle")
 
 package(default_visibility = ["//flutter/tests:__subpackages__"])
 
@@ -32,7 +32,7 @@ flutter_library(
     shaders = ["shaders/square.frag"],
 )
 
-flutter_application(
+flutter_app(
     name = "draw",
     main = "lib/draw.dart",
     package = ":draw_app-metadata",
@@ -44,12 +44,12 @@ flutter_application(
 
 flutter_web_app(
     name = "web",
-    application = ":draw",
+    app = ":draw",
 )
 
 flutter_web_bundle(
     name = "web_canvaskit",
-    application = ":draw",
+    app = ":draw",
     compiler = "dart2js",
     pwa = False,
     renderer = "canvaskit",
@@ -58,8 +58,8 @@ flutter_web_bundle(
 
 flutter_android_app(
     name = "apk",
+    app = ":draw",
     app_id = "dk.devhus.draw",
-    application = ":draw",
     platforms = ["android_x86_64"],
     tags = ["manual"],
 )

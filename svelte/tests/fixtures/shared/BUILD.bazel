@@ -4,10 +4,7 @@ load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//svelte:defs.bzl", "svelte_library")
 load("//typescript:defs.bzl", "typescript_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 js_library(
     name = "support",

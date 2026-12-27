@@ -2,8 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 _PROJECT = ["cabal.project"]
 
 exports_files(_PROJECT + ["cabal.lock.json"])

@@ -2,10 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//csharp:defs.bzl", "csharp_library", "csharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 csharp_test(
     name = "nunit_empty_subject_test",

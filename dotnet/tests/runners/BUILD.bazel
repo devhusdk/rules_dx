@@ -3,10 +3,7 @@ load("//csharp:defs.bzl", "csharp_test")
 load("//fsharp:defs.bzl", "fsharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files([
     "XunitFailing.cs",

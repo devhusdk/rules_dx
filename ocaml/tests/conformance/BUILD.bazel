@@ -5,10 +5,7 @@ load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_module", "ocaml_test")
 load("//ocaml/private:defs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 ocaml_module(
     name = "greet",

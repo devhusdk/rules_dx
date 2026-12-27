@@ -5,8 +5,6 @@ load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", "cuda_library")
 load("//cuda/private/toolchain:check.bzl", "cuda_gpu_device")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = ["//:__subpackages__"])
-
 cc_library(
     name = "gpu_facts",
     srcs = ["gpu_facts.cc"],

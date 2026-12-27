@@ -5,8 +5,6 @@ load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":coverage.bzl", "php_pcov_runtimes")
 
-package(default_visibility = ["//:__subpackages__"])
-
 php_pcov_runtimes(
     name = "runtime",
     coverage_cells = PINS["dx_php"]["coverage"].keys(),

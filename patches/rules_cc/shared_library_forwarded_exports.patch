@@ -1,0 +1,61 @@
+Upstream: held (bazelbuild/rules_cc)
+Why: `CcSharedLibraryHintInfo` gets an `exports` field: the targets whose linker inputs a target forwards. `cc_shared_library` exports them together with the target itself. The public `cc_library` of rules_dx forwards a private one that owns the linker inputs, so a `cc_shared_library` of it exported a label that owns nothing, and a binary with the library in `deps` and the shared library in `dynamic_deps` linked it twice.
+
+
+diff -ruN a/cc/private/cc_shared_library_hint_info.bzl b/cc/private/cc_shared_library_hint_info.bzl
+--- a/cc/private/cc_shared_library_hint_info.bzl
++++ b/cc/private/cc_shared_library_hint_info.bzl
+@@ -52,5 +52,7 @@
+                    "rules keep as close to the original ctx.label as possible, to avoid conflicts with linker_inputs " +
+                    "created by other targets keep the original repository name, the original package name and re-use " +
+                    "the original name as part of your new name, limiting your custom addition to a prefix or suffix."),
++        "exports": ("[Label] - Targets whose linker inputs this target forwards. A cc_shared_library " +
++                    "that has this target in deps exports them together with ctx.label."),
+     },
+ )
+diff -ruN a/cc/private/rules_impl/cc_shared_library_impl.bzl b/cc/private/rules_impl/cc_shared_library_impl.bzl
+--- a/cc/private/rules_impl/cc_shared_library_impl.bzl
++++ b/cc/private/rules_impl/cc_shared_library_impl.bzl
+@@ -19,6 +19,7 @@
+ load("//cc/common:cc_common.bzl", "cc_common")
+ load("//cc/common:cc_helper.bzl", "artifact_category", "cc_helper")
+ load("//cc/common:cc_info.bzl", "CcInfo")
++load("//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")
+ load("//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
+ load("//cc/common:feature_names.bzl", "feature_names")
+ load("//cc/common:semantics.bzl", "semantics")
+@@ -564,6 +565,10 @@
+ 
+     return deps
+ 
++def _exported_labels(dep):
++    forwarded = getattr(dep[CcSharedLibraryHintInfo], "exports", []) if CcSharedLibraryHintInfo in dep else []
++    return [str(label) for label in [dep.label] + forwarded]
++
+ def _build_map_direct_dynamic_dep_to_transitive_dynamic_deps(direct_dynamic_deps):
+     all_dynamic_dep_linker_inputs = {}
+     direct_dynamic_dep_to_transitive_dynamic_deps = {}
+@@ -639,9 +644,10 @@
+         # a dynamic_dep then it won't be linked statically (therefore not give
+         # an error either) in the current target. The rule will intentionally
+         # not throw an error in these cases.
+-        if str(export.label) in exports_map:
+-            fail("Trying to export a library already exported by a different shared library: " +
+-                 str(export.label))
++        for label in _exported_labels(export):
++            if label in exports_map:
++                fail("Trying to export a library already exported by a different shared library: " +
++                     label)
+ 
+     link_once_static_libs_map = _build_link_once_static_libs_map(merged_cc_shared_library_infos_list)
+ 
+@@ -776,7 +782,8 @@
+     runfiles = runfiles.merge(ctx.runfiles(files = precompiled_only_dynamic_libraries_runfiles))
+ 
+     for export in deps:
+-        exports[str(export.label)] = True
++        for label in _exported_labels(export):
++            exports[label] = True
+ 
+     if not semantics.get_experimental_link_static_libraries_once(ctx):
+         curr_link_once_static_libs_set = {}

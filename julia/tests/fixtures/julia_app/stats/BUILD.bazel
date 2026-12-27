@@ -23,7 +23,7 @@ julia_test(
 
 julia_package_test(
     name = "stats_package_test",
-    lib = ":Stats",
+    library = ":Stats",
 )
 
 starlark_library(

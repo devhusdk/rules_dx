@@ -4,8 +4,6 @@ load("//swift/tests/fixtures/windows_linker_inputs:toolchain.bzl", "windows_swif
 load(":defs.bzl", "target_toolchain")
 load(":failing_toolchain.bzl", "failing_toolchain")
 
-package(default_visibility = ["//:__subpackages__"])
-
 [
     (
         fake_cc_toolchain(

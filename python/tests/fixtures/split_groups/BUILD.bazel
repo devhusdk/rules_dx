@@ -3,8 +3,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
-package(default_visibility = ["//:__subpackages__"])
-
 dx_hello_output_test(
     name = "ads_test",
     binary = "//python/tests/fixtures/split_groups/ads:show_ads_bin",

@@ -8,10 +8,7 @@ load("@rules_dx//rust/tests:defs_tests.bzl", "rust_default_crate_name_tests", "r
 load("@rules_rust//rust:defs.bzl", "rust_lint_config")
 load("//core:platform_key.bzl", "except_on")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 rust_library(
     name = "hello_lib",

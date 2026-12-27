@@ -8,10 +8,7 @@ load("//deploy/private:native_runtime.bzl", "native_runtime")
 load("//deploy/private:resources.bzl", "resources")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cc_library(
     name = "greet",

@@ -125,6 +125,7 @@ single_version_override(
         "//patches/rules_cc:toolchain_args_convert_once.patch",
         "//patches/rules_cc:parse_headers_main_repo.patch",
         "//patches/rules_cc:windows_arm64_target_name.patch",
+        "//patches/rules_cc:shared_library_forwarded_exports.patch",
     ],
     version = "0.2.31",
 )
@@ -3548,6 +3549,7 @@ single_version_override(
         "//patches/rules_py:native_sdist_paths.patch",
         "//patches/rules_py:hub_install_dirs.patch",
         "//patches/rules_py:hub_any_dep_group.patch",
+        "//patches/rules_py:hub_project_extras.patch",
     ],
     version = "2.0.0-rc1",
 )

@@ -1,7 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 
-package(default_visibility = ["//:__subpackages__"])
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

@@ -4,8 +4,6 @@ load("//dart:defs.bzl", "dart_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":flutter_kernel.bzl", "flutter_dart_kernel")
 
-package(default_visibility = ["//:__subpackages__"])
-
 _DEPS = [
     "@dart_apitool_deps//:args",
     "@dart_apitool_deps//:colorize_lumberdash",

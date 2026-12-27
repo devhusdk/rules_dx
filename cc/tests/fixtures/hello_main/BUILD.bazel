@@ -1,10 +1,7 @@
 load("@rules_dx//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 exports_files([
     "hello_c.c",

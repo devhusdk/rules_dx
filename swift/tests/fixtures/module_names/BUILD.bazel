@@ -7,10 +7,7 @@ load("//swift:defs.bzl", "swift_binary", "swift_interop_hint", "swift_library", 
 load("//swift/private:module_name.bzl", "SWIFT_RESERVED_NAMES", "swift_module_name")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 write_file(
     name = "module_names",

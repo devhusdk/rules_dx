@@ -13,10 +13,7 @@ load(
 )
 load(":transition.bzl", "wrong_arch_link")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 _THIRD_PARTY = ["no-coverage"]
 

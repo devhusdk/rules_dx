@@ -7,10 +7,7 @@ load("@rules_rust//rust:toolchain.bzl", "rustfmt_toolchain")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_proto_exec_pair_test", "prost_rustfmt_libraries_test")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 protobuf_library(
     name = "base_proto",

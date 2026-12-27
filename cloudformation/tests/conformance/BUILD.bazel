@@ -3,10 +3,7 @@ load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 cloudformation_library(
     name = "conformance",

@@ -72,12 +72,12 @@ there is no Flutter SDK.
 ### Apps
 
 `dx generate` writes the libraries and tests of a Flutter package. Write the
-app by hand: one `flutter_application`, and a target for each platform.
+app by hand: one `flutter_app`, and a target for each platform.
 
 ```python
-load("@rules_dx//flutter:defs.bzl", "flutter_application", "flutter_web_app")
+load("@rules_dx//flutter:defs.bzl", "flutter_app", "flutter_web_app")
 
-flutter_application(
+flutter_app(
     name = "shop",
     main = "lib/main.dart",
     package = ":pubspec-metadata",
@@ -86,7 +86,7 @@ flutter_application(
 
 flutter_web_app(
     name = "web",
-    application = ":shop",
+    app = ":shop",
 )
 ```
 
@@ -117,7 +117,7 @@ to [`android_sign`](../android/README.md#release-signing), and
 
 ### Profile builds
 
-To build a `flutter_application` in profile mode, write a transition that
+To build a `flutter_app` in profile mode, write a transition that
 sets `@rules_dx//flutter:profile` to `True` and `//command_line_option:compilation_mode`
 to `opt`, and apply it to the app's label attribute.
 

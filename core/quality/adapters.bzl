@@ -53,9 +53,6 @@ def uncovered_tools(capability, families, runs):
     ]
 
 NOT_APPLICABLE = {
-    "lint": {
-        "cue": "cue vet is the only CUE analysis and it is already the typecheck capability; the pinned cue binary has no separate linter",
-    },
     "format": {
         "asciidoc": "markup; no maintained AsciiDoc formatter exists, asciidoctor only lints and converts",
         "capnp": "schema IDL; no maintained .capnp formatter exists, capnp only validates",

@@ -10,10 +10,7 @@ load("//typescript:defs.bzl", "typescript_config")
 load(":package_tests.bzl", "proto_package_tests")
 load(":protoc_flag_tests.bzl", "protoc_flag_tests")
 
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
-)
+package(default_testonly = True)
 
 protobuf_library(
     name = "greeter_proto",

@@ -206,7 +206,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `cabal.project` | `cabal.lock.json` | `@hackage` |
 | `go.mod` | `go.sum`, which `go mod tidy` writes | one repository per module |
 
-- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A `package-lock.json` or `yarn.lock` beside it stops that; [`dx init --apply`](init.md#npm-and-yarn-locks) imports those.
+- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A lock of npm, Yarn or Bun beside it stops that; [`dx init --apply`](init.md#npm-yarn-and-bun-locks) imports those.
 - A `pyproject.toml` that uses Poetry or PDM gets no lock. [`dx init --apply`](init.md#import) moves such a project to the standard form.
 - `hex.lock.json` is made from `mix.lock`. Without a `mix.lock`, run `mix deps.get` first. When `mix.lock` has an entry that is not from `hexpm`, such as a `:git` dependency, dx prints a note that names it, writes no lock and does not fail. When `MODULE.bazel` already uses the `hex` extension, for example for a lock in another directory, dx writes no lock at the root.
 - For any other manifest, such as `Gemfile`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.

@@ -143,6 +143,7 @@ fn a_lock_file_without_a_hub_is_an_error_when_module_bazel_uses_it() {
         ("rebar.lock", "hex"),
         ("pdm.lock", "pypi"),
         ("bun.lock", "npm"),
+        ("bun.lockb", "npm"),
         ("npm-shrinkwrap.json", "npm"),
         ("package-lock.json", "npm"),
         ("yarn.lock", "npm"),
@@ -153,7 +154,7 @@ fn a_lock_file_without_a_hub_is_an_error_when_module_bazel_uses_it() {
         harness.write_source(&path, "");
         let step = match lock {
             "pnpm-lock.yaml" => Some(""),
-            "bun.lock" => Some("run `pnpm install --lockfile-only` in app, then "),
+            "bun.lock" | "bun.lockb" => Some("run `pnpm install --lockfile-only` in app, then "),
             "npm-shrinkwrap.json" | "package-lock.json" | "yarn.lock" => {
                 Some("run `pnpm import` in app, then ")
             }

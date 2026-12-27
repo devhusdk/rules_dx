@@ -759,7 +759,7 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 		"haskell":    {ecosystem: "cabal", unread: true},
 		"java":       {ecosystem: "maven"},
 		"javascript": {ecosystem: "npm", create: true},
-		"julia":      {ecosystem: "julia", create: true},
+		"julia":      {ecosystem: "julia"},
 		"kotlin":     {ecosystem: "maven"},
 		"lua":        {ecosystem: "luarocks"},
 		"mdx":        {ecosystem: "npm", create: true},

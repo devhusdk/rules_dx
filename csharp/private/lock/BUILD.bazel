@@ -7,6 +7,7 @@ module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
+        "extensions.bzl",
         "hub.bzl",
     ],
 )
@@ -15,6 +16,7 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "extensions.bzl",
         "hub.bzl",
     ],
 )

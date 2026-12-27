@@ -2,7 +2,7 @@
 
 load(":hub.bzl", "platforms_hub")
 
-visibility(["//platforms/..."])
+visibility("private")
 
 def _dx_platforms_impl(mctx):
     platforms_hub(name = "dx_platforms")

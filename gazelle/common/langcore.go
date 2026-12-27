@@ -637,6 +637,16 @@ type ParsedSource struct {
 
 	Origins     map[string][]ImportOrigin
 	Definitions []string
+	Conditional map[string]bool
+
+	PackageObject *ParsedSource
+}
+
+func (p ParsedSource) in(dir string) ParsedSource {
+	if object := p.PackageObject; object != nil && object.Package[strings.LastIndexByte(object.Package, '.')+1:] == filepath.Base(dir) {
+		return *object
+	}
+	return p
 }
 
 type SingleDirSpec struct {
@@ -709,13 +719,13 @@ func (spec SingleDirSpec) libraryImports(args language.GenerateArgs, raw []strin
 	}), android
 }
 
-func (spec SingleDirSpec) wrap(files, imports []string, origins map[string][]ImportOrigin) any {
+func (spec SingleDirSpec) wrap(files, imports []string, origins map[string][]ImportOrigin, conditional map[string]bool) any {
 	if spec.WrapFiles != nil {
 		return spec.WrapFiles(files, imports)
 	}
 	wrapped := spec.Wrap(imports)
 	if set, ok := wrapped.(ImportSet); ok {
-		set.Origins = origins
+		set.Origins, set.Conditional = origins, conditional
 		return set
 	}
 	return wrapped
@@ -880,7 +890,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			continue
 		}
 		named = append(named, r)
-		imports := spec.wrap([]string{main.src}, names, main.parsed.Origins)
+		imports := spec.wrap([]string{main.src}, names, main.parsed.Origins, main.parsed.Conditional)
 		if set, ok := imports.(ImportSet); ok {
 			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name), spec.Binaries.Implicit)
 			imports = set
@@ -926,7 +936,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				src:     src,
 				rule:    r,
 				kinds:   append([]string{spec.Tests.Kind}, spec.Tests.AltKinds...),
-				imports: spec.wrap([]string{src}, spec.unresolvedImports(args, parsed.Imports, spec.Tests.IsImplicit), parsed.Origins),
+				imports: spec.wrap([]string{src}, spec.unresolvedImports(args, parsed.Imports, spec.Tests.IsImplicit), parsed.Origins, parsed.Conditional),
 			})
 		}
 	}
@@ -960,7 +970,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			MarkProgramLibrary(lib.rule)
 		}
 		result.Gen = append(result.Gen, lib.rule)
-		result.Imports = append(result.Imports, spec.wrap(lib.sources, lib.imports, lib.origins))
+		result.Imports = append(result.Imports, spec.wrap(lib.sources, lib.imports, lib.origins, lib.conditional))
 	}
 	for i, p := range plans {
 		if i < planned {
@@ -1040,7 +1050,8 @@ type dirLibrary struct {
 	mains   []mainSource
 	empty   bool
 
-	launchable map[string]bool
+	launchable  map[string]bool
+	conditional map[string]bool
 }
 
 func exportedFiles(file *rule.File) map[string]bool {
@@ -1092,6 +1103,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
 	launchable := make(map[string]bool)
+	conditional := make(map[string]bool)
 	origins := make(map[string][]ImportOrigin)
 	contents := make(map[string][]byte, len(sources))
 	parsedSources := make(map[string]ParsedSource, len(sources))
@@ -1102,7 +1114,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, file, readErr)
 			continue
 		}
-		parsed := spec.parseFile(file, content)
+		parsed := spec.parseFile(file, content).in(args.Dir)
 		if parsed.Main {
 			if owned(file) && binaries[file].Rule == nil {
 				skipped[file] = true
@@ -1142,6 +1154,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 			origins[name] = MergeOrigins(origins[name], more...)
 		}
 		for _, root := range parsed.Imports {
+			conditional[root] = parsed.Conditional[root] && (conditional[root] || !seen[root])
 			if seen[root] {
 				continue
 			}
@@ -1197,7 +1210,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	if android {
 		lib.SetAttr("platforms", []string{"android"})
 	}
-	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, sources: sources, imports: imports, origins: origins, mains: mains, launchable: launchable}, true
+	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, sources: sources, imports: imports, origins: origins, mains: mains, launchable: launchable, conditional: conditional}, true
 }
 
 type ResolveSpec struct {

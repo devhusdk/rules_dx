@@ -38,6 +38,7 @@ type ClassLangSpec struct {
 	DefaultImport  func(name string) string
 	SourceSets     func(from label.Label, providers, imported, depended []label.Label) []label.Label
 	FileClass      func(stem string) string
+	Projects       *ProjectFolders
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -93,6 +94,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		SourceSets:     s.SourceSets,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			if s.Projects != nil {
+				var ok bool
+				if args, ok = s.Projects.join(args, kinds, s.LanguageName, rep); !ok {
+					return language.GenerateResult{}
+				}
+			}
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
 				MixedPackages: s.MixedPackages,
 				LanguageName:  s.LanguageName,
@@ -150,7 +157,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = s.Parse(content)
+				src = s.Parse(content).in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil

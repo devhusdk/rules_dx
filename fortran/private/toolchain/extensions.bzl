@@ -3,7 +3,7 @@
 load(":pins.bzl", "FLANG_RT")
 load(":repos.bzl", "FLANG_RT_NAME", "flang_rt_repo")
 
-visibility(["//fortran"])
+visibility("private")
 
 def _fortran_impl(mctx):
     flang_rt_repo(

@@ -200,7 +200,7 @@ func defined(tree *treesitter.Tree, n *treesitter.Node) []string {
 	return nil
 }
 
-func treeDefinitions(tree *treesitter.Tree) []string {
+func treeDefinitions(tree *treesitter.Tree, root *treesitter.Node) []string {
 	set := make(map[string]bool)
 	var visit func(scope *treesitter.Node)
 	visit = func(scope *treesitter.Node) {
@@ -219,9 +219,7 @@ func treeDefinitions(tree *treesitter.Tree) []string {
 			}
 		}
 	}
-	if tree.Root != nil {
-		visit(tree.Root)
-	}
+	visit(root)
 	return slices.Sorted(maps.Keys(set))
 }
 

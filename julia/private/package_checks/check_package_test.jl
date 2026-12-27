@@ -62,7 +62,7 @@ push!(LOAD_PATH, ROOT)
 
 const faulty = Base.require(Main, :Faulty)
 const found = @testset FailedNames "all" begin
-    check_package(faulty)
+    check_package(faulty; tmax = 5)
 end
 
 @test sort(unique(found.names)) == sort([

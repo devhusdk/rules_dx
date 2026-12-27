@@ -35,14 +35,14 @@ common --@rules_dx//cc:compiler=gcc
 
 The archive must have the layout of the [gcc-builds releases](https://github.com/f0rmiga/gcc-builds/releases): `bin/` with the prefixed tools and a `sysroot/` with glibc.
 
-| Attribute | What it sets | Default |
-| --- | --- | --- |
-| `url` | Where to download the archive | required |
-| `sha256` | The sha256 of the archive | required |
-| `version` | The GCC version in the archive | required |
-| `platform` | The platform the compiler builds for: `linux_x86_64` or `linux_arm64` | `linux_x86_64` |
-| `exec_platform` | The platform the compiler runs on, for a cross compiler | the value of `platform` |
-| `glibc` | The glibc version in the sysroot | `2.28` |
+| Attribute       | What it sets                                                          | Default                 |
+| --------------- | --------------------------------------------------------------------- | ----------------------- |
+| `url`           | Where to download the archive                                         | required                |
+| `sha256`        | The sha256 of the archive                                             | required                |
+| `version`       | The GCC version in the archive                                        | required                |
+| `platform`      | The platform the compiler builds for: `linux_x86_64` or `linux_arm64` | `linux_x86_64`          |
+| `exec_platform` | The platform the compiler runs on, for a cross compiler               | the value of `platform` |
+| `glibc`         | The glibc version in the sysroot                                      | `2.28`                  |
 
 Write one `cc.gcc` tag for each platform you replace. The other platforms keep the GCC that rules_dx brings.
 

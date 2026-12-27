@@ -1,5 +1,5 @@
 use super::*;
-use crate::wheel_imports::{Wheel, read_all, top_module, with_directives};
+use crate::wheel_imports::{Wheel, modules, read_all, with_directives};
 
 const UNRESOLVED: &str =
     r#"{"language":"python","kind":"unresolved_import","message":"no package","#;
@@ -54,8 +54,24 @@ fn write_hubs(harness: &Harness, dirs: &[&str]) {
                 "markdown_it_py-1.dist-info/RECORD",
             ],
         );
-        write_wheel(harness, &at("google-api.whl"), &["google/api/a.py"]);
-        write_wheel(harness, &at("google-auth.whl"), &["google/auth/a.py"]);
+        write_wheel(
+            harness,
+            &at("google-api.whl"),
+            &[
+                "google/__init__.py",
+                "google/api/a.py",
+                "google/cloud/log.py",
+            ],
+        );
+        write_wheel(
+            harness,
+            &at("google-auth.whl"),
+            &[
+                "google/__init__.py",
+                "google/auth/a.py",
+                "google/cloud/key/__init__.py",
+            ],
+        );
     }
     harness.write_source("MODULE.bazel", &module);
 }
@@ -107,6 +123,39 @@ fn an_import_maps_to_the_locked_package_whose_wheel_holds_it() {
         ),
         (launches.saturating_add(1), false),
         "a mapping that is there launches nothing more: {again}"
+    );
+}
+
+#[test]
+fn packages_that_share_a_folder_map_by_the_shortest_name_only_one_has() {
+    let mut harness = Harness::new("wheel-imports-shared");
+    write_hubs(&harness, &[""]);
+    harness.bazel_code = 1i32;
+    harness.intended = Some(intended_witness_failed(
+        "default",
+        &format!(
+            "{UNRESOLVED}\"package\":\"app\",\"import\":\"google\",\"modules\":[{}]}}",
+            [
+                "google.api.a.Call",
+                "google.auth.a.Login",
+                "google.auth.b",
+                "google.cloud",
+                "google.cloud.key.Key",
+                "google.cloud.log.write",
+                "google.missing.a",
+            ]
+            .map(|module| format!("\"{module}\""))
+            .join(",")
+        ),
+    ));
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        build(&harness, "BUILD.bazel"),
+        "# gazelle:resolve python google.api @pypi//google_api\n\
+         # gazelle:resolve python google.auth @pypi//google_auth\n\
+         # gazelle:resolve python google.cloud.key @pypi//google_auth\n\
+         # gazelle:resolve python google.cloud.log @pypi//google_api\n"
     );
 }
 
@@ -195,16 +244,19 @@ fn wheels_are_listed_in_lock_order() {
 }
 
 #[test]
-fn top_modules_come_from_module_files_only() {
+fn modules_come_from_module_files_only() {
     for (file, wanted) in [
-        ("yaml/__init__.py", Some("yaml")),
-        ("six.py", Some("six")),
+        ("yaml/__init__.py", Some(&["yaml"][..])),
+        ("six.py", Some(&["six"])),
+        ("a/b/c.py", Some(&["a", "a.b", "a.b.c"])),
+        ("a/b-c/d.py", Some(&["a"])),
+        ("__init__.py", None),
         (
             "_cffi_backend.cpython-313-x86_64-linux-gnu.so",
-            Some("_cffi_backend"),
+            Some(&["_cffi_backend"]),
         ),
-        ("a-1.data/purelib/a/b.py", Some("a")),
-        ("a-1.data/platlib/c.pyd", Some("c")),
+        ("a-1.data/purelib/a/b.py", Some(&["a", "a.b"])),
+        ("a-1.data/platlib/c.pyd", Some(&["c"])),
         ("a-1.data/scripts/run.py", None),
         ("a-1.dist-info/METADATA", None),
         ("yaml-stubs/__init__.pyi", None),
@@ -212,7 +264,11 @@ fn top_modules_come_from_module_files_only() {
         ("share/readme.txt", None),
         ("LICENSE", None),
     ] {
-        assert_eq!(top_module(file), wanted, "{file}");
+        assert_eq!(
+            modules(file),
+            wanted.map(|names| names.iter().map(ToString::to_string).collect()),
+            "{file}"
+        );
     }
 }
 

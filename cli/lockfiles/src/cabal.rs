@@ -1,4 +1,4 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::ops::Range;
 
 use crate::cabal_fields::{Item, Items, field, is_name, lines};
@@ -87,6 +87,35 @@ pub fn exposed_modules(text: &str) -> Result<BTreeSet<String>, Error> {
         }
     }
     Ok(modules)
+}
+
+#[inline]
+pub fn flag_defaults(text: &str) -> Result<BTreeMap<String, bool>, Error> {
+    let mut flags = BTreeMap::new();
+    let mut within: Option<String> = None;
+    for line in lines(checked(text)?).filter(|line| !line.code.is_empty()) {
+        if line.indent == 0 && stanza(line.code).is_some() {
+            within = flag_name(line.code);
+            if let Some(name) = &within {
+                let _new = flags.insert(name.clone(), true);
+            }
+        }
+        if let Some(name) = &within
+            && let Some(value) = field(line.code, "default")
+        {
+            let word = value.trim_matches(|ch: char| ch.is_whitespace() || ch == '}');
+            let _default = flags.insert(name.clone(), !word.eq_ignore_ascii_case("false"));
+        }
+    }
+    Ok(flags)
+}
+
+fn flag_name(code: &str) -> Option<String> {
+    let mut words = code.split('{').next()?.split_whitespace();
+    let kind = words.next()?;
+    let name = words.next()?;
+    kind.eq_ignore_ascii_case("flag")
+        .then(|| name.to_lowercase())
 }
 
 fn is_module_part(text: &str) -> bool {

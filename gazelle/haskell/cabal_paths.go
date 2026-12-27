@@ -19,13 +19,13 @@ const (
 
 func cabalPathsModule(cabalFile string) string {
 	name := cabalFile[strings.LastIndexAny(cabalFile, "/:")+1:]
-	return cabalPathsPrefix + strings.ReplaceAll(strings.TrimSuffix(name, ".cabal"), "-", "_")
+	return cabalPathsPrefix + strings.ReplaceAll(strings.TrimSuffix(name, cabalExt), "-", "_")
 }
 
 func addCabalPaths(args language.GenerateArgs, result *language.GenerateResult, rep common.Reporter) {
 	present := make(map[string]bool)
 	for _, file := range args.RegularFiles {
-		if path.Ext(file) != ".cabal" {
+		if path.Ext(file) != cabalExt {
 			continue
 		}
 		present[file] = true
@@ -38,7 +38,7 @@ func addCabalPaths(args language.GenerateArgs, result *language.GenerateResult, 
 		if len(found.files[module]) == 0 || found.paths[module] {
 			continue
 		}
-		name := strings.TrimSuffix(path.Base(file), ".cabal")
+		name := strings.TrimSuffix(path.Base(file), cabalExt)
 		r := rule.NewRule(CabalPathsKind, strings.ReplaceAll(name, "-", "_")+"_paths")
 		r.SetAttr("src", file)
 		result.Gen = append(result.Gen, r)

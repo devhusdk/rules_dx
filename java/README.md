@@ -117,11 +117,11 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `google_java_format` |
-| Lint | `ast_grep`, `pmd`, `spotbugs`, `typos` |
-| Typecheck | `javac` |
+| Check     | Default tools                          |
+| --------- | -------------------------------------- |
+| Format    | `google_java_format`                   |
+| Lint      | `ast_grep`, `pmd`, `spotbugs`, `typos` |
+| Typecheck | `javac`                                |
 
 `pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
 ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
@@ -130,8 +130,8 @@ and assignments as info. See the
 
 ### Shipped config
 
-| `javac` | `pmd` | `spotbugs` |
-| --- | --- | --- |
+| `javac`                                                                                                                                                                                                   | `pmd`                                                                                                                                                                                                                                                                                                               | `spotbugs`                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `OnlyOneReturn` (forbids early returns), `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
 
 Error Prone leaves out the nullness annotation checks, checks that need an

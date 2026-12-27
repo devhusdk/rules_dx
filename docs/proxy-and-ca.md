@@ -15,14 +15,14 @@ Then import the CA into a Java trust store for Bazel, and install it in the OS t
 
 ## Which setting each download reads
 
-| Download | Proxy | CA trust |
-| --- | --- | --- |
-| Bazel | `HTTPS_PROXY`, `NO_PROXY` | Java trust store |
-| `dx` shim | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
-| `dx update` and lock tools | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
-| Java, Kotlin and Scala lock and import | `JAVA_TOOL_OPTIONS` | `JAVA_TOOL_OPTIONS` |
-| `dx security` advisory downloads | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
-| Deploy uploads | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
+| Download                               | Proxy                     | CA trust                           |
+| -------------------------------------- | ------------------------- | ---------------------------------- |
+| Bazel                                  | `HTTPS_PROXY`, `NO_PROXY` | Java trust store                   |
+| `dx` shim                              | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
+| `dx update` and lock tools             | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
+| Java, Kotlin and Scala lock and import | `JAVA_TOOL_OPTIONS`       | `JAVA_TOOL_OPTIONS`                |
+| `dx security` advisory downloads       | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
+| Deploy uploads                         | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
 
 ## Bazel
 

@@ -72,9 +72,9 @@ def curated_defaults_unit_tests(name):
                 [("d", "format", "toml")],
             ),
             expect_equal(
-                "every tool runs by default or names the tool it collides with, except the one with an open problem",
+                "every tool runs by default or names the tool it collides with",
                 _off_without_collision(TOOLS),
-                [("prettier", "format", "markdown")],
+                [],
             ),
             expect_equal(
                 "the list of tools that are off names the family, the capability and the reason",

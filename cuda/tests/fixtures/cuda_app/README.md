@@ -2,12 +2,12 @@
 
 A multi-package CUDA app. A `cuda_library` holds three kernels behind a C ABI header, and a C++ `cuda_app` binary calls them. Each kernel has a CPU version, so the app gives the same output on a host without a GPU.
 
-| Package | Role |
-| --- | --- |
-| `kernels` | Vector add, block reduction and 1D stencil kernels, shared `common.cuh`, C ABI `kernels.h` |
-| `app` | `cuda_app` binary and its output test |
-| `gpu` | `gpu_test`, a GPU `cuda_test` that checks the three kernels against their CPU versions on a real GPU |
-| `checks` | Device code checks |
+| Package   | Role                                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------------- |
+| `kernels` | Vector add, block reduction and 1D stencil kernels, shared `common.cuh`, C ABI `kernels.h`           |
+| `app`     | `cuda_app` binary and its output test                                                                |
+| `gpu`     | `gpu_test`, a GPU `cuda_test` that checks the three kernels against their CPU versions on a real GPU |
+| `checks`  | Device code checks                                                                                   |
 
 ```sh
 bazel build //tests/fixtures/cuda_app/...

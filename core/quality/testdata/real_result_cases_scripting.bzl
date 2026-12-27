@@ -43,6 +43,7 @@ SCRIPTING_CASES = [
     typecheck_case("ty", "jupyter", "notebook_clean", "//core/quality/tests/fixtures/consumer_policy:clean_jupyter", ["clean.ipynb"], ["Fatal error", "invalid-assignment"]),
     typecheck_case("ty", "jupyter", "notebook_dirty", "//core/quality/testdata/file_libraries:jupyter_type_dirty", ["jupyter/typecheck_dirty.ipynb", "invalid-assignment"], ["Fatal error"]),
     typecheck_case("ty", "python", "dirty", "//core/quality/testdata/ty_typecheck:mismatch", ["ty_typecheck/mismatch.py", "invalid-assignment"], ["Fatal error"]),
+    typecheck_case("ty", "python", "shadowing", "//core/quality/testdata/ty_typecheck:shadowing", ["ty_typecheck/src/shop/cart.py"], ["Fatal error", "unresolved-", "invalid-"]),
     {
         "name": "real_result_eslint_typed",
         "target": "//core/quality/testdata/eslint_typed_owned/app:app",

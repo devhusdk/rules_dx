@@ -65,6 +65,7 @@ notice_codes! {
     OrphanProcessGroupStopped = "orphan_process_group_stopped",
     PatchUpstreamReleased = "patch_upstream_released",
     PruneFailed = "prune_failed",
+    RemoteCacheFileUnread = "remote_cache_file_unread",
     RemoteCacheOff = "remote_cache_off",
     RemoveDeclared = "remove_declared",
     ScopeExcluded = "scope_excluded",

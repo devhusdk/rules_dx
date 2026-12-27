@@ -186,7 +186,7 @@ dx: vcpkg.json: libmagic 5.45; the Bazel Central Registry does not have it; buil
 - dx takes the version you ask for, or the next newer one that the registry has, and names each package whose version changed. A Conan range takes the version in `conan.lock`, or the newest one that fits. A vcpkg package without a version takes the one of your baseline.
 - dx reads `conanfile.py` and does not run it. It names each line it can't read, such as a version from a variable.
 - dx names what does not move: options, features, tools such as CMake, and packages from your own registry, user or channel.
-- Add each package to the `deps` of your targets yourself, see [C and C++](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#dependencies).
+- dx adds the packages to the `deps` of your targets from the headers you include. For a header it does not know, see [C and C++](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#dependencies).
 
 ### npm, Yarn and Bun locks
 

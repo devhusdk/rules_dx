@@ -1,0 +1,4 @@
+exports_files(
+    ["language/cc/bzldep-index.json"],
+    visibility = ["//visibility:public"],
+)

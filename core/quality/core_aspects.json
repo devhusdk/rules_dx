@@ -687,6 +687,7 @@
           "yamlfmt"
         ],
         "lint": [
+          "typos",
           "yamllint"
         ],
         "typecheck": [
@@ -831,9 +832,11 @@
       ],
       "defaults": {
         "format": [
-          "biome"
+          "biome",
+          "prettier"
         ],
         "lint": [
+          "ast_grep",
           "biome"
         ],
         "typecheck": [
@@ -874,7 +877,8 @@
         "lint": [
           "lychee",
           "markdown_check",
-          "typos"
+          "typos",
+          "vale"
         ],
         "typecheck": []
       },

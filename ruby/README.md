@@ -138,7 +138,7 @@ To use the `rubocop` of your own lock, add it to your `Gemfile` with
 which the shipped config loads. Then point dx at it in `.bazelrc`:
 
 ```text
-common --@rules_dx//ruby/private/quality:rubocop=@gems//bin:rubocop
+common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop
 ```
 
 Run the checks:

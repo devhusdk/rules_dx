@@ -6,9 +6,40 @@ The [TypeScript page](https://devhusdk.github.io/rules_dx/docs/languages/typescr
 ## Dependencies
 
 Add the package to the root `package.json`, then run `dx generate --apply`.
-dx writes `pnpm-lock.yaml` if it is missing. An import of a package listed in
+dx writes `pnpm-lock.yaml` if it is missing. For that first lock,
+`package.json` must name the pnpm version:
+
+```json
+"packageManager": "pnpm@10.18.0"
+```
+
+An import of a package listed in
 the root `package.json` resolves to `//:node_modules/<package>`. Imports that
 match `paths` in the nearest `tsconfig.json` resolve to local targets.
+
+To add another package and refresh the lock:
+
+```sh
+dx add --apply npm:zod
+```
+
+### JSON files
+
+`dx generate` does not add an imported JSON file to a target. Put the file in a
+`javascript_library` in its own folder:
+
+```starlark
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+javascript_library(
+    name = "prices",
+    srcs = ["prices.json"],
+    visibility = ["//visibility:public"],
+)
+```
+
+Then add it to the `deps` of the target that imports the file, for example
+`"//catalog:prices"`. `dx generate` keeps both.
 
 ### Writing targets
 
@@ -191,11 +222,11 @@ One build generates one style. It cannot mix the two.
 
 ### Format, lint and typecheck
 
-| Check | Tools |
-| --- | --- |
-| Format | `biome` |
-| Lint | `ast_grep`, `biome`, `eslint`, `typos` |
-| Typecheck | `tsc` |
+| Check     | Tools                                  |
+| --------- | -------------------------------------- |
+| Format    | `biome`                                |
+| Lint      | `ast_grep`, `biome`, `eslint`, `typos` |
+| Typecheck | `tsc`                                  |
 
 `biome` reads `biome.json` at the workspace root, and `eslint` reads
 `eslint.config.mjs` there. `ast_grep` reports comments that turn off a check,
@@ -257,7 +288,10 @@ config starts the app, waits for that line and uses the URL:
 
 ```ts
 export default defineConfig({
-  use: { baseURL: process.env.DX_PLAYWRIGHT_URL, screenshot: "only-on-failure" },
+  use: {
+    baseURL: process.env.DX_PLAYWRIGHT_URL,
+    screenshot: "only-on-failure",
+  },
   webServer: {
     command: process.env.DX_PLAYWRIGHT_APP ?? "",
     wait: { stdout: /listening on (?<dx_playwright_url>http:\/\/\S+)/ },

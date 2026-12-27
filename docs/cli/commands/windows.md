@@ -92,11 +92,14 @@ Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
 
 ## Long paths
 
-Use a short output root. Add this to `.bazelrc`:
+The consumer preset keeps Bazel output in `C:/bz`, a short folder, so you have nothing to set
+for it. To use another folder, add a line like this to `.bazelrc`, below the preset import:
 
 ```text
-startup:windows --output_user_root=C:/bz
+startup:windows --output_user_root=D:/bz
 ```
+
+Without the preset, add `startup:windows --output_user_root=C:/bz` yourself.
 
 Turn on long paths in Windows (administrator):
 
@@ -124,4 +127,7 @@ Use the path from `--output_user_root` if you chose another one.
 
 ## C/C++ toolchain
 
-The default C/C++ toolchain needs no Visual Studio install.
+The default C/C++ toolchain needs no Visual Studio install. It is Clang with the
+MSVC runtime and the Windows SDK, which Bazel downloads after you accept the
+license in [Linker](#linker). To compile with MSVC itself, see
+[MSVC](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#msvc).

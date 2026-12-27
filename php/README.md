@@ -53,6 +53,12 @@ List your requirements in `composer.json`. Then:
    `php_test` as `@composer//<vendor>/<name>`, for example
    `@composer//psr/http-factory`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply composer:monolog/monolog
+```
+
 Bazel fetches every package through its repository cache. Composer never
 runs at fetch time, and package scripts never run.
 
@@ -202,19 +208,39 @@ own rules: the current namespace and the `use` aliases.
   adds the Composer package that has the class. A string that names no locked
   package, or a class of another target, adds nothing.
 - Unqualified function and constant names are skipped. `require` and `include` are not read.
-- `php_binary` targets and `bin/` scripts stay hand-written. A hand-set
-  `autoload_files` stays out of `srcs`, and its declarations are indexed.
+- A hand-set `autoload_files` stays out of `srcs`, and its declarations are
+  indexed.
+
+### Programs
+
+`dx generate` does not write `php_binary` targets or change their `deps`. Write
+the target yourself, in the `BUILD.bazel` file beside the script:
+
+```starlark
+load("@rules_dx//php:defs.bzl", "php_binary")
+
+php_binary(
+    name = "area",
+    srcs = ["area.php"],
+    deps = ["//:geometry"],
+)
+```
+
+List in `deps` each library and Composer package that the script uses. If
+`dx generate` already made a `php_library` for the script, replace that library
+with the `php_binary`. Run the program with `dx run` and its label, such as
+`dx run //bin:area`.
 
 ## Quality
 
 These tools check PHP by default:
 
-| Tool | What it does | Override flag |
-| --- | --- | --- |
-| `prettier` | formats with `@prettier/plugin-php` | |
-| `phpcs` | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
-| `phpstan` | PHPStan 2.3.5 type checks the sources, also of tests and benchmarks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
-| `typos` | reports spelling mistakes | `--@rules_dx//config:tool_typos` |
+| Tool       | What it does                                                                                           | Override flag                      |
+| ---------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| `prettier` | formats with `@prettier/plugin-php`                                                                    |                                    |
+| `phpcs`    | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind                               | `--@rules_dx//config:tool_phpcs`   |
+| `phpstan`  | PHPStan 2.3.5 type checks the sources, also of tests and benchmarks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+| `typos`    | reports spelling mistakes                                                                              | `--@rules_dx//config:tool_typos`   |
 
 Wrap another binary in a `dx_quality_tool` and pass that to the override flag,
 for example:

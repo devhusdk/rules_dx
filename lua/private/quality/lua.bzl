@@ -2,7 +2,7 @@
 
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
-load("//lua/private:providers.bzl", "LuaInfo")
+load("//lua/private:providers.bzl", "LuaEntryInfo", "LuaInfo")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance"])
 
@@ -30,17 +30,16 @@ SHARD_SPECS = {
     },
 }
 
-def _luals_hook(target, ctx, _resolved, _capability, _what, shared):
+def _luals_hook(target, _ctx, _resolved, _capability, _what, shared):
     owned_paths = {f.path: True for f in shared.path_to_file.values()}
-    infos = [target[LuaInfo]] if LuaInfo in target else [dep[LuaInfo] for dep in getattr(ctx.rule.attr, "deps", []) if LuaInfo in dep]
+    info = target[LuaInfo] if LuaInfo in target else target[LuaEntryInfo]
     tool_files = []
     inputs = []
     seen_modules = {}
-    for info in infos:
-        for (module, module_file) in sorted(info.modules.to_list(), key = lambda m: m[0]):
-            if module_file.path not in owned_paths and module not in seen_modules:
-                seen_modules[module] = True
-                stage(tool_files, inputs, "dx-luals/mod/" + module.replace(".", "/") + ".lua", module_file)
+    for (module, module_file) in sorted(info.modules.to_list(), key = lambda m: m[0]):
+        if module_file.path not in owned_paths and module not in seen_modules:
+            seen_modules[module] = True
+            stage(tool_files, inputs, "dx-luals/mod/" + module.replace(".", "/") + ".lua", module_file)
     return real_context(tool_files = tool_files, inputs = inputs)
 
 def _selene_hook(_target, ctx, _resolved, _capability, _what, _shared):

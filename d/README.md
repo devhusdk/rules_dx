@@ -133,11 +133,11 @@ d_binary(
 
 Packages from the `@dub` hub keep their warnings as warnings.
 
-| Check | Default tools |
-| --- | --- |
-| Format | none |
-| Lint | `ast_grep`, `dscanner`, `typos` |
-| Typecheck | `ldc` |
+| Check     | Default tools                   |
+| --------- | ------------------------------- |
+| Format    | none                            |
+| Lint      | `ast_grep`, `dscanner`, `typos` |
+| Typecheck | `ldc`                           |
 
 `ldc` typechecks with the D compiler.
 

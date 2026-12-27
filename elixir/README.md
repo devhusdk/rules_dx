@@ -11,8 +11,9 @@ This is the usual way to get Hex packages. List them in the `deps` of a
 `mix.exs`. Then:
 
 1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`, and
-   makes the `mix.lock` when there is none. When `mix.exs` is at the workspace
-   root, it also adds this to `MODULE.bazel`:
+   makes the `mix.lock` when there is none. When `mix.lock` no longer meets
+   `mix.exs`, it runs Mix to lock the packages again. When `mix.exs` is at the
+   workspace root, it also adds this to `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
@@ -27,11 +28,29 @@ This is the usual way to get Hex packages. List them in the `deps` of a
    locked package.
    In another directory, add it yourself before you run the command, with the
    label of that directory.
+
 2. Depend on a package as `@hex//jason`.
 
-The hub holds one `elixir_app` per locked package. An entry that is not from
-`hexpm`, such as a `:git` or `:path` dependency, fails with a message that
-names it.
+To add another package and refresh the lock:
+
+```sh
+dx add --apply hex:jason
+```
+
+The hub holds one `elixir_app` per locked package.
+
+### Packages from git
+
+A package from GitHub works like one from Hex:
+
+```elixir
+{:cowlib, github: "ninenines/cowlib", tag: "2.16.0"}
+```
+
+The lock pins its commit and a checksum. A package that follows a branch keeps
+the commit in `mix.lock`. `sparse`, `subdir`, `submodules`, other git
+hosts, `:path` packages and private Hex repositories fail with a message that
+names the package.
 
 ### Your own BUILD file for a package
 
@@ -108,15 +127,37 @@ What `dx generate` reads and skips:
   after `mix deps.get` generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
 
+## Run a program
+
+An `elixir_app` is a library, so `dx run` can't start it. To run a program, add
+an escript to `BUILD.bazel`. It calls `main/1` of `main_module`:
+
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_escript_archive")
+
+elixir_escript_archive(
+    name = "tally_cli",
+    app = ":tally",
+    main_module = "Tally.CLI",
+)
+```
+
+```sh
+dx run //:tally_cli -- one two one
+```
+
+`dx generate` does not write this rule from the `escript:` option of `mix.exs`,
+and it keeps the one you write.
+
 ## Quality
 
 `dx check` runs these tools on Elixir:
 
-| Check | Default tools |
-| --- | --- |
-| Format | `mix_format` |
-| Lint | `ast_grep`, `credo`, `typos` |
-| Typecheck | `dialyzer`, `elixirc` |
+| Check     | Default tools                |
+| --------- | ---------------------------- |
+| Format    | `mix_format`                 |
+| Lint      | `ast_grep`, `credo`, `typos` |
+| Typecheck | `dialyzer`, `elixirc`        |
 
 To turn one off, remove it in `MODULE.bazel`:
 

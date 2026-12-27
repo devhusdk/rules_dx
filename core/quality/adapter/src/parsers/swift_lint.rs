@@ -7,6 +7,17 @@ use super::common::{FileFinding, ParseError, as_text, exit_agrees, finding, loca
 
 const TOOL: &str = "swift_lint";
 
+const FORMATTER_RULES: [&str; 8] = [
+    "AddLines",
+    "Indentation",
+    "LineLength",
+    "RemoveLine",
+    "Spacing",
+    "SpacingCharacter",
+    "TrailingComma",
+    "TrailingWhitespace",
+];
+
 #[inline]
 pub fn parse_swift_lint(
     stdout: &[u8],
@@ -33,7 +44,9 @@ pub fn parse_swift_lint_for(
     for line in text.lines() {
         out.push(diagnostic(line, files, os)?);
     }
-    exit_agrees(TOOL, out, code, 1, "diagnostic")
+    let mut found = exit_agrees(TOOL, out, code, 1, "diagnostic")?;
+    found.retain(|one| !FORMATTER_RULES.contains(&one.finding.rule_id.as_str()));
+    Ok(found)
 }
 
 fn shape(detail: String) -> ParseError {
@@ -101,6 +114,19 @@ mod tests {
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(found[0].finding.start.line, 2);
         assert_eq!(found[0].finding.start.column, 13);
+    }
+
+    #[test]
+    fn swift_lint_leaves_layout_to_the_formatter() {
+        let err = b"/s/a.swift:2:1: error: [Indentation] unindent by 2 spaces\n\
+            /s/a.swift:3:9: error: [Spacing] add 1 space\n\
+            /s/a.swift:4:1: error: [EndOfLineComment] move end-of-line comment\n";
+        let found = parse_swift_lint(b"", err, Some(1i32), &FILES).expect("parsed");
+        let rules: Vec<&str> = found
+            .iter()
+            .map(|one| one.finding.rule_id.as_str())
+            .collect();
+        assert_eq!(rules, ["EndOfLineComment"]);
     }
 
     #[test]

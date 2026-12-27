@@ -3,6 +3,7 @@ package perl
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -375,6 +376,13 @@ func TestLibraryListsTheFilesBesideItsModules(t *testing.T) {
 			steps: []fixture.Step{{Write: files{"lib/Demo.pm": "1;\n", "lib/words.txt": "", "t/a.t": "1;\n"}, Want: files{"demo.data": `["lib/words.txt"]`}}},
 		},
 		{
+			name: "templates and public files of a web app are data", rel: "demo",
+			steps: []fixture.Step{{
+				Write: files{"lib/Demo.pm": "1;\n", "templates/a.html.ep": "", "public/css/a.txt": "", "other/b.txt": ""},
+				Want:  files{"demo.data": `["public/css/a.txt","templates/a.html.ep"]`},
+			}},
+		},
+		{
 			name: "files leave when their folder becomes a package", rel: "demo",
 			steps: []fixture.Step{
 				{Write: files{"lib/Demo.pm": "1;\n", "lib/res/a.txt": "", "lib/b.txt": ""}, Want: files{"demo.data": `["lib/b.txt","lib/res/a.txt"]`}},
@@ -394,6 +402,97 @@ func TestLibraryListsTheFilesBesideItsModules(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) { fixture.RerunAt(t, NewLanguage, tc.rel, tc.build, tc.steps...) })
+	}
+}
+
+func TestTestsBelowFoldersShareASupportLibrary(t *testing.T) {
+	type files = map[string]string
+	for _, tc := range []struct {
+		name, rel, build string
+		steps            []fixture.Step
+	}{
+		{
+			name: "helpers and data come and go", rel: "demo",
+			steps: []fixture.Step{
+				{
+					Write: files{"lib/Demo.pm": "1;\n", "t/a.t": "use Demo;\n", "t/web/b.t": "1;\n"},
+					Want:  files{"web_b_test.srcs": `["t/web/b.t"]`, "demo_test_support": ""},
+				},
+				{
+					Write: files{"t/web/lib/My/Helper.pm": "use Demo;\nuse My::Other;\n", "t/web/lib/My/Other.pm": "1;\n", "t/web/b.t": "use My::Helper;\n", "t/web/certs/a.pem": ""},
+					Want: files{
+						"demo.data": "", "demo_test_support.srcs": `["t/web/lib/My/Helper.pm","t/web/lib/My/Other.pm"]`,
+						"demo_test_support.data": `["t/web/certs/a.pem"]`, "demo_test_support.includes": `[".","t/web/lib"]`, "demo_test_support.testonly": "True",
+					},
+				},
+				{
+					Remove: []string{"t/web/lib/My/Helper.pm", "t/web/lib/My/Other.pm"}, Write: files{"t/web/b.t": "1;\n"},
+					Want: files{"demo_test_support.srcs": "", "demo_test_support.includes": "", "demo_test_support.data": `["t/web/certs/a.pem"]`},
+				},
+				{Remove: []string{"t/web/certs/a.pem"}, Want: files{"demo_test_support": ""}},
+			},
+		},
+		{
+			name: "a folder that is a package keeps its tests", rel: "demo",
+			steps: []fixture.Step{{
+				Write: files{"t/a.t": "1;\n", "t/own/BUILD.bazel": "", "t/own/b.t": "1;\n", "t/own/words.txt": ""},
+				Want:  files{"a_test.srcs": `["t/a.t"]`, "own_b_test": "", "demo_test_support": ""},
+			}},
+		},
+		{
+			name: "a written helper library keeps its modules", rel: "demo",
+			build: "perl_library(\n    name = \"helpers\",\n    srcs = [\"t/lib/Helper.pm\"],\n    includes = [\"t/lib\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"t/lib/Helper.pm": "1;\n", "t/a.t": "use Helper;\n"},
+				Want:  files{"helpers.includes": `["t/lib"]`, "demo_test_support": ""},
+			}},
+		},
+		{
+			name: "written includes stay", rel: "demo",
+			build: "perl_library(\n    name = \"demo\",\n    srcs = [\"lib/Demo.pm\"],\n    includes = [\"share\"],\n)\n\n" +
+				"perl_library(\n    name = \"demo_test_support\",\n    srcs = [\"t/lib/Helper.pm\"],\n    includes = [\n        \"share\",\n        \"t/old\",\n    ],\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"lib/Demo.pm": "1;\n", "t/lib/Helper.pm": "1;\n", "t/a.t": "1;\n"},
+				Want:  files{"demo.includes": `["share"]`, "demo_test_support.includes": `[".","share","t/lib"]`, "demo_test_support.testonly": ""},
+			}},
+		},
+		{
+			name: "a package below lib keeps test files out of its library", rel: "lib/demo",
+			steps: []fixture.Step{{
+				Write: files{"Demo.pm": "1;\n", "t/a.t": "1;\n", "t/words.txt": ""},
+				Want:  files{"demo.data": "", "demo_test_support.data": `["t/words.txt"]`},
+			}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) { fixture.RerunAt(t, NewLanguage, tc.rel, tc.build, tc.steps...) })
+	}
+}
+
+func TestTestsImportNoHelperByName(t *testing.T) {
+	type files = map[string]string
+	for _, tc := range []struct {
+		name, test string
+		files      files
+		want       []string
+	}{
+		{"no helpers", "use Near;\n", nil, []string{"Near"}},
+		{"every path to a helper", "use t::Near;\nuse Near;\nuse Beside;\nuse web::Beside;\n", files{"demo/t/Near.pm": "1;\n", "demo/t/web/Beside.pm": "1;\n"}, []string{":demo_test_support"}},
+		{"a helper below lib", "use My::JSON;\nuse JSON;\n", files{"demo/t/lib/My/JSON.pm": "1;\n"}, []string{"JSON", ":demo_test_support"}},
+		{"a module of the package", "use Demo;\n", files{"demo/lib/Demo.pm": "1;\n", "demo/t/lib/Demo.pm": "1;\n"}, []string{"Demo", ":demo_test_support"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			all := files{"demo/t/web/a.t": tc.test}
+			maps.Copy(all, tc.files)
+			result := fixture.GenerateAt(t, NewLanguage(), "demo", all, nil)
+			i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Name() == "web_a_test" })
+			if i < 0 {
+				t.Fatal("no web_a_test")
+			}
+			slices.Sort(tc.want)
+			if got := common.MustAs[common.ImportSet](result.Imports[i]).Names; !slices.Equal(got, tc.want) {
+				t.Errorf("imports = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

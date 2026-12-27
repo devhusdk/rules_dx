@@ -1,0 +1,12 @@
+cabal-version:      2.4
+name:               greeting
+version:            1
+build-type:         Configure
+extra-source-files: configure
+
+library
+  exposed-modules:  Greeting.Setup
+  build-depends:    base, mtl, system-cxx-std-lib
+  c-sources:        cbits/libc.c
+  cxx-sources:      cbits/length.cpp
+  default-language: Haskell2010

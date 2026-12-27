@@ -66,29 +66,29 @@ directory and everything under it.
 
 ## Commands
 
-| You ran | Run |
-| --- | --- |
-| `cargo build`, `npm run build` | `dx build` |
-| `cargo test`, `pytest`, `npm test` | `dx test` |
-| `cargo clippy`, `ruff check`, `ty`, `tsc`, `biome check` | `dx check` |
-| `ruff format`, `cargo fmt`, `biome format` | `dx check --apply` |
-| `cargo update`, `uv lock --upgrade`, `npm update` | `dx update --apply` |
+| You ran                                                  | Run                 |
+| -------------------------------------------------------- | ------------------- |
+| `cargo build`, `npm run build`                           | `dx build`          |
+| `cargo test`, `pytest`, `npm test`                       | `dx test`           |
+| `cargo clippy`, `ruff check`, `ty`, `tsc`, `biome check` | `dx check`          |
+| `ruff format`, `cargo fmt`, `biome format`               | `dx check --apply`  |
+| `cargo update`, `uv lock --upgrade`, `npm update`        | `dx update --apply` |
 
 `dx update` without `--apply` only checks. Python type checking is `ty`. The
 JavaScript and TypeScript lint default is `biome`.
 
 From a Makefile, CMake, Gradle or Maven:
 
-| You ran | Run |
-| --- | --- |
-| `make`, `cmake --build build`, `gradle assemble`, `mvn package` | `dx build` |
-| `make test`, `ctest`, `gradle test`, `mvn test` | `dx test` |
-| `make run`, `gradle run`, `mvn exec:java` | `dx run <label>` |
-| `make lint`, `gradle check`, `mvn verify` | `dx check`, then `dx test` |
-| `make format`, `gradle spotlessApply` | `dx check --apply` |
-| `make publish`, `gradle publish`, `mvn deploy` | [`dx deploy <label>`](cli/commands/deploy.md) |
-| `make clean`, `gradle clean`, `mvn clean` | nothing: Bazel rebuilds what changed |
-| `cmake -B build`, `./configure` | nothing: the compiler comes with rules_dx |
+| You ran                                                         | Run                                           |
+| --------------------------------------------------------------- | --------------------------------------------- |
+| `make`, `cmake --build build`, `gradle assemble`, `mvn package` | `dx build`                                    |
+| `make test`, `ctest`, `gradle test`, `mvn test`                 | `dx test`                                     |
+| `make run`, `gradle run`, `mvn exec:java`                       | `dx run <label>`                              |
+| `make lint`, `gradle check`, `mvn verify`                       | `dx check`, then `dx test`                    |
+| `make format`, `gradle spotlessApply`                           | `dx check --apply`                            |
+| `make publish`, `gradle publish`, `mvn deploy`                  | [`dx deploy <label>`](cli/commands/deploy.md) |
+| `make clean`, `gradle clean`, `mvn clean`                       | nothing: Bazel rebuilds what changed          |
+| `cmake -B build`, `./configure`                                 | nothing: the compiler comes with rules_dx     |
 
 A label names one thing Bazel can build, test or run. `//app:server` is the
 target `server` in the directory `app`.
@@ -118,12 +118,12 @@ You or an AI agent can follow these steps:
 
 4. Move each step that is left:
 
-   | The step | What to use |
-   | --- | --- |
-   | makes a file that the build needs | [a `genrule`](#turn-a-custom-step-into-a-rule) |
-   | does something for you, such as starting a server or filling a database | a program that you start with `dx run <label>` |
-   | uploads or publishes | a target from the [deploy rules](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md), with `dx deploy` |
-   | builds outside C or C++ code with CMake or Make | [`cmake_library` or `make_library`](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#cmake-and-make-projects) |
+   | The step                                                                | What to use                                                                                                              |
+   | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+   | makes a file that the build needs                                       | [a `genrule`](#turn-a-custom-step-into-a-rule)                                                                           |
+   | does something for you, such as starting a server or filling a database | a program that you start with `dx run <label>`                                                                           |
+   | uploads or publishes                                                    | a target from the [deploy rules](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md), with `dx deploy`      |
+   | builds outside C or C++ code with CMake or Make                         | [`cmake_library` or `make_library`](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#cmake-and-make-projects) |
 
 5. Compare the results: run the old build and `dx build`, and check that both
    make the same programs and run the same tests.
@@ -178,12 +178,12 @@ app/version.h: app/version.txt
 
 Each part of the old step has its place:
 
-| In the old build | In the `genrule` |
-| --- | --- |
-| Make prerequisites, CMake `DEPENDS`, Gradle `inputs` | `srcs`: every file the command reads |
-| Make target, CMake `OUTPUT`, Gradle `outputs` | `outs`: every file the command writes |
-| The program it starts | `tools`, and `$(execpath <label>)` in `cmd` |
-| The command line | `cmd`, where `$@` is the output file when there is one |
+| In the old build                                     | In the `genrule`                                       |
+| ---------------------------------------------------- | ------------------------------------------------------ |
+| Make prerequisites, CMake `DEPENDS`, Gradle `inputs` | `srcs`: every file the command reads                   |
+| Make target, CMake `OUTPUT`, Gradle `outputs`        | `outs`: every file the command writes                  |
+| The program it starts                                | `tools`, and `$(execpath <label>)` in `cmd`            |
+| The command line                                     | `cmd`, where `$@` is the output file when there is one |
 
 Follow these rules, or the step works on one machine only:
 
@@ -209,7 +209,9 @@ discover and flycheck launchers that `dx sync` copies to
 
 - `MODULE.bazel`, `MODULE.bazel.lock` and `.bazelversion`
 - `.bazelrc`, `REPO.bazel`, `.gitignore`, `.gitattributes` and `.envrc`
-- every `BUILD.bazel`, and `.dx/bazelrc`
+- every `BUILD.bazel`
+- `.dx/bazelrc`, `.dx/.gitattributes` and, when dx wrote it, `.dx/schema/`
+- `third_party/rules_dx/`, when dx wrote it
 - `AGENTS.md`, `.vscode/` and `.devcontainer/`
 - `.github/workflows/` or `.gitlab-ci.yml`, and the agent files from `--agents`
 - root tool configs such as `ruff.toml`, when you write or edit them

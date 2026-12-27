@@ -3,7 +3,7 @@ use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
 use super::paths::{Excludes, dir_label, hub_name, identifier, in_dir, root_label, root_match};
 use super::resolvers::sets_refused;
 use super::tags::{string, tag};
-use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
+use super::unlocked::{npm_folder_declares, package_json, unsupported_mix_lock};
 use super::{LockHubs, MODULE_FILE, joined};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
@@ -11,7 +11,7 @@ use crate::dependency_sets::flutter_pubspec;
 use crate::go_work::{GO_WORK, read_go_work};
 use crate::includes::module_include;
 use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
-use crate::preset::own_rc_lines;
+use crate::preset::{inspect_preset, own_rc_lines};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
@@ -127,6 +127,7 @@ fn requires_two_versions<'used>(
 struct Planner<'plan> {
     files: &'plan [&'plan ModuleFile],
     notes: Vec<String>,
+    preset_comes: bool,
     repo: String,
     root: &'plan Path,
     text: String,
@@ -710,7 +711,7 @@ impl Planner<'_> {
             if wired.contains(&lock) {
                 continue;
             }
-            match declares_dependency(self.root, &in_dir(&dir, npm_manifest)) {
+            match npm_folder_declares(self.root, &dir) {
                 Ok(true) => dirs.push(dir),
                 Ok(false) => {}
                 Err(error) => self.notes.push(format!("{error}; {lock} not wired")),
@@ -739,6 +740,7 @@ impl Planner<'_> {
                     ));
                 }
             }
+            self.note_ignored_lock(&in_dir(&dir, lock_of("npm")?), &hub);
             tags.push(tag("npm_translate_lock", attributes));
             names.push(hub.clone());
             hubs.push(hub);
@@ -892,6 +894,9 @@ impl Planner<'_> {
     }
 
     fn allows_isolated_uses(&mut self, path: &str) -> Result<bool, AdoptError> {
+        if self.preset_comes {
+            return Ok(true);
+        }
         let lines = own_rc_lines(self.root).map_err(|unread| AdoptError::ReadFile {
             detail: unread.error.to_string(),
             path: unread.rel,
@@ -990,6 +995,7 @@ impl Planner<'_> {
                     ("lock", string(&dir_label(&dir, lock_of("uv")?))),
                 ],
             ));
+            self.note_ignored_lock(&in_dir(&dir, lock_of("uv")?), &hub);
             hubs.push(hub);
         }
         if tags.is_empty() {
@@ -997,6 +1003,14 @@ impl Planner<'_> {
         }
         let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
         self.add(uv, &tags, &hub_names)
+    }
+
+    fn note_ignored_lock(&mut self, lock: &str, hub: &str) {
+        if git_ignores(self.root, Path::new(lock)) {
+            self.notes.push(format!(
+                "{lock} is git-ignored, but {MODULE_FILE} has to name it; {hub} fails in a clone or CI without that file. Commit it"
+            ));
+        }
     }
 
     fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
@@ -1030,27 +1044,30 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
 
 #[inline]
 pub fn plan_lock_hubs(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
-    match read_if_exists(tree.root(), MODULE_FILE)? {
-        Some(text) => plan_lock_hubs_over(tree, text),
-        None => Ok(LockHubs::default()),
-    }
+    plan_with(tree, add_hubs)
 }
 
 #[inline]
-pub fn plan_lock_hubs_over(tree: &SourceTree, module: String) -> Result<LockHubs, AdoptError> {
+pub fn plan_lock_hubs_for_init(tree: &SourceTree, module: String) -> Result<LockHubs, AdoptError> {
+    let preset_comes = inspect_preset(tree.root())?.will_import();
     plan_over(tree, module, |plan| {
-        plan.report_missing_locks();
-        plan.cargo()?;
-        plan.uv()?;
-        plan.npm()?;
-        plan.pub_()?;
-        plan.go()?;
-        plan.maven()?;
-        for ecosystem in lock_tag_ecosystems() {
-            plan.lock_tag(ecosystem)?;
-        }
-        Ok(())
+        plan.preset_comes = preset_comes;
+        add_hubs(plan)
     })
+}
+
+fn add_hubs(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
+    plan.report_missing_locks();
+    plan.cargo()?;
+    plan.uv()?;
+    plan.npm()?;
+    plan.pub_()?;
+    plan.go()?;
+    plan.maven()?;
+    for ecosystem in lock_tag_ecosystems() {
+        plan.lock_tag(ecosystem)?;
+    }
+    Ok(())
 }
 
 #[inline]
@@ -1079,7 +1096,7 @@ pub fn wires_npm_folder(tree: &SourceTree, dir: &str) -> Result<bool, AdoptError
             dir,
             manifest,
             &mut Excludes::new(plan.root),
-        )? && declares_dependency(plan.root, &in_dir(dir, manifest))?;
+        )? && npm_folder_declares(plan.root, dir)?;
         Ok(())
     })?);
     Ok(is_wired)
@@ -1121,6 +1138,7 @@ fn plan_over(
     let mut plan = Planner {
         files: &files,
         notes: Vec::new(),
+        preset_comes: false,
         repo,
         root,
         text: text.clone(),

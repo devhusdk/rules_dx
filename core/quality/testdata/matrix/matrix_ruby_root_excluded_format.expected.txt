@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_ruby_root_excluded_format
+capability FORMAT
+stages 1
+stage rubocop classes=ruby sources=matrix/rubocop_other.rb,matrix/rubocop_root.rb
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING rubocop Layout/ExtraSpacing matrix/rubocop_other.rb 1 1 fixable=true "Unnecessary spacing detected."
+terminal 0
+replacements 1
+replacement matrix/rubocop_other.rb 2 3 ""

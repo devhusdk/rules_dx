@@ -1,12 +1,14 @@
 load("@rules_dotnet//dotnet/private/rules/nuget:package_metadata.bzl", "ANY_FRAMEWORK", "parse_nuspec")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:pins_data.bzl", "ARCHIVES")
+load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
 load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
 load("//dotnet/private:wrapper.bzl", "dotnet_test_main", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
+load(":fsharplint_tests.bzl", "fsharplint_unit_tests")
 
 toolchain_tests(
     name = "toolchain",
@@ -20,6 +22,11 @@ nuget_unit_tests(
 
 fsc_unit_tests(
     name = "fsc_unit",
+    size = "small",
+)
+
+fsharplint_unit_tests(
+    name = "fsharplint_unit",
     size = "small",
 )
 
@@ -55,9 +62,9 @@ starlark_test(
     name = "wrapper_defaults",
     checks = [
         expect_equal(
-            "empty kwargs gain net10.0",
+            "empty kwargs gain the framework of the pinned SDK",
             dotnet_with_defaults({})["target_frameworks"],
-            ["net10.0"],
+            [DOTNET_FRAMEWORK],
         ),
         expect_equal(
             "empty kwargs follow the warnings flag",
@@ -199,6 +206,7 @@ starlark_library(
         "content_root_tests.bzl",
         "fsc_logs.bzl",
         "fsc_tests.bzl",
+        "fsharplint_tests.bzl",
         "rid_tests.bzl",
     ],
     visibility = ["//visibility:public"],

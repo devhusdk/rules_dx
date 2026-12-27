@@ -1,0 +1,13 @@
+Upstream: held (tweag/rules_haskell)
+Why: The name of a target can hold a slash, and the name of a GHC package cannot
+--- a/haskell/private/cc_libraries.bzl
++++ b/haskell/private/cc_libraries.bzl
+@@ -262,7 +262,7 @@
+         pic = pic,
+     )
+ 
+-    package_name = target_unique_name(hs, "link-config").replace("_", "-").replace("@", "-")
++    package_name = target_unique_name(hs, "link-config").replace("_", "-").replace("@", "-").replace("/", "-")
+     conf_path = paths.join(dirprefix, package_name, package_name + ".conf")
+     conf_file = hs.actions.declare_file(conf_path)
+     libs = cc_static_libs + cc_dynamic_libs

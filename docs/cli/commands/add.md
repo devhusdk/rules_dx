@@ -11,6 +11,10 @@ dx add --apply go:github.com/google/go-cmp
 
 The part before the first `:` is the [dependency set](dependency-sets.md): the name `MODULE.bazel` gives to one lock file and its manifests. The rest is the package. The command is the same in every language.
 
+The set must exist before you can add to it. For the first package of a language, write the package in the manifest yourself and run [`dx generate --apply`](generate.md), which makes the lock file and the set for most languages.
+
+After you import the new package in your code, run `dx generate --apply` to add it to the `deps` of your targets.
+
 To move a package to another version, use [`dx update`](update.md). To stop using one, use [`dx remove`](remove.md).
 
 ## Usage
@@ -33,41 +37,41 @@ When the set has more than one manifest, dx uses the nearest one at or above the
 
 A group says what you need the package for. Without `--group`, your code needs it at run time.
 
-| Set | Groups |
-| --- | --- |
-| `cabal` | `dev`, for the first test suite in the file. |
-| `cargo` | `dev`, `build` and `workspace`, for the `[workspace.dependencies]` table. |
-| `composer` | `dev`. |
-| `cpan` | `dev`, or a phase such as `test` or `build`. |
-| `hex` | Any environment name, such as `dev` or `test`. |
-| `npm` | `dev`, `peer` and `optional`. |
-| `opam` | `dev`, for packages your tests need. |
-| `pub` | `dev`. |
-| `ruby` | Any group name, such as `dev` or `test`. |
-| `uv` | Any name, for that entry in `[dependency-groups]`. `extra:<name>` is for `[project.optional-dependencies]`. |
+| Set        | Groups                                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| `cabal`    | `dev`, for the first test suite in the file.                                                                |
+| `cargo`    | `dev`, `build` and `workspace`, for the `[workspace.dependencies]` table.                                   |
+| `composer` | `dev`.                                                                                                      |
+| `cpan`     | `dev`, or a phase such as `test` or `build`.                                                                |
+| `hex`      | Any environment name, such as `dev` or `test`.                                                              |
+| `npm`      | `dev`, `peer` and `optional`.                                                                               |
+| `opam`     | `dev`, for packages your tests need.                                                                        |
+| `pub`      | `dev`.                                                                                                      |
+| `ruby`     | Any group name, such as `dev` or `test`.                                                                    |
+| `uv`       | Any name, for that entry in `[dependency-groups]`. `extra:<name>` is for `[project.optional-dependencies]`. |
 
 Other sets have no groups.
 
 ### What it can add
 
-| Set | Edit |
-| --- | --- |
-| `bazel` | A `bazel_dep` in `MODULE.bazel`. |
-| `cabal` | An entry in the `build-depends` of your `.cabal` file. |
-| `cargo` | An entry in `Cargo.toml`. |
-| `composer` | An entry in `composer.json`. |
-| `cpan` | A `requires` line in the `cpanfile`. |
-| `go` | A `require` line in `go.mod`. |
-| `hex` | An entry in the `deps` of `mix.exs`. |
-| `julia` | An entry in the `[deps]` and `[compat]` of `Project.toml`. dx needs the network to look up the UUID of the package. |
-| `maven` | An entry under `[libraries]` in `gradle/libs.versions.toml`. Write it as `<set>:<group>:<artifact> <version>`. |
-| `npm` | An entry in `package.json`. |
-| `nuget` | A `PackageVersion` in `Directory.Packages.props`. |
-| `opam` | An entry in the `depends` of your `.opam` file. |
-| `pub` | An entry in `pubspec.yaml`. |
-| `ruby` | A `gem` line in the `Gemfile`. |
-| `swiftpm` | A `.package` in `Package.swift`. Write it as `<set>:github.com/<owner>/<repo>`. |
-| `uv` | A requirement in `pyproject.toml`. |
+| Set        | Edit                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| `bazel`    | A `bazel_dep` in `MODULE.bazel`.                                                                                    |
+| `cabal`    | An entry in the `build-depends` of your `.cabal` file.                                                              |
+| `cargo`    | An entry in `Cargo.toml`.                                                                                           |
+| `composer` | An entry in `composer.json`.                                                                                        |
+| `cpan`     | A `requires` line in the `cpanfile`.                                                                                |
+| `go`       | A `require` line in `go.mod`.                                                                                       |
+| `hex`      | An entry in the `deps` of `mix.exs`.                                                                                |
+| `julia`    | An entry in the `[deps]` and `[compat]` of `Project.toml`. dx needs the network to look up the UUID of the package. |
+| `maven`    | An entry under `[libraries]` in `gradle/libs.versions.toml`. Write it as `<set>:<group>:<artifact> <version>`.      |
+| `npm`      | An entry in `package.json`.                                                                                         |
+| `nuget`    | A `PackageVersion` in `Directory.Packages.props`.                                                                   |
+| `opam`     | An entry in the `depends` of your `.opam` file.                                                                     |
+| `pub`      | An entry in `pubspec.yaml`.                                                                                         |
+| `ruby`     | A `gem` line in the `Gemfile`.                                                                                      |
+| `swiftpm`  | A `.package` in `Package.swift`. Write it as `<set>:github.com/<owner>/<repo>`.                                     |
+| `uv`       | A requirement in `pyproject.toml`.                                                                                  |
 
 For any other set, write the package in the manifest and run `dx update --apply <set>`.
 
@@ -79,21 +83,21 @@ dx does not look up a name when the settings of your project point it at a priva
 
 ### Refresh the lock
 
-After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build.
+After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. dx asks Bazel which version it uses. If your other dependencies need a newer one, dx puts your files back and names that version. With `--offline`, dx skips this check.
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--apply` | Write the manifest and refresh the lock. |
-| `--group=<name>` | Add the package to this [group](#choose-the-group). |
-| `--offline` | Use no network. Needs a version. With `--apply`, it fails before it writes when the lock tool needs the network. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-o, --output text\|json` | Choose the output format. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                                                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--apply`                        | Write the manifest and refresh the lock.                                                                         |
+| `--group=<name>`                 | Add the package to this [group](#choose-the-group).                                                              |
+| `--offline`                      | Use no network. Needs a version. With `--apply`, it fails before it writes when the lock tool needs the network. |
+| `--workspace <dir>`              | Use this workspace directory.                                                                                    |
+| `-o, --output text\|json`        | Choose the output format.                                                                                        |
+| `-q, --quiet`                    | Hide summaries.                                                                                                  |
+| `-v, --verbose`                  | Show more logs.                                                                                                  |
+| `--color auto\|always\|never`    | Set color output.                                                                                                |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.                                                                       |
 
 ## Scopes
 
@@ -120,9 +124,9 @@ JSON emits `command_started`, an `add_declared` notice or an `error`, then `comm
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | dx added the package and refreshed the lock. |
-| `1` | Without `--apply`, the package is not there yet. The manifest already declares it. The set cannot add packages. A lookup, an edit or the lock tool failed. |
-| `2` | Usage error, including an unknown set. |
-| `36` | dx found the lock tool but could not start it. |
+| Code | Meaning                                                                                                                                                    |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | dx added the package and refreshed the lock.                                                                                                               |
+| `1`  | Without `--apply`, the package is not there yet. The manifest already declares it. The set cannot add packages. A lookup, an edit or the lock tool failed. |
+| `2`  | Usage error, including an unknown set.                                                                                                                     |
+| `36` | dx found the lock tool but could not start it.                                                                                                             |

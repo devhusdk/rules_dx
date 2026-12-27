@@ -27,7 +27,7 @@ var aspNetCoreNamespaces = parseNamespaceList(aspNetCoreNamespacesTxt)
 
 func isAspNetCorePlatform(name string) bool {
 	_, ok := aspNetCoreNamespaces[name]
-	return ok
+	return ok || isRuntimeExtension(name)
 }
 
 var dotnetProjectExts = []string{".csproj", ".fsproj"}

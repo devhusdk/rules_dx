@@ -21,11 +21,21 @@ locked too and become its deps. One of those that has no root module, such as a
 C library, is left out. Two packages that need the same name with another
 `.hash` stop the lock.
 
+Every package needs a `.hash`. `zig fetch --save <url>` writes the `.url` and the
+`.hash` for you. dx does not bring that command, so install Zig for it, or copy
+both from the page of the package.
+
 You can use these URLs:
 
 - `https` archives: `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.zst` and `.zip`.
 - `git+https` URLs that end in a commit (`#<commit>`), as `zig fetch --save`
   writes them, on `github.com`, `gitlab.com`, `codeberg.org` and `git.sr.ht`.
+
+`dx generate --apply` checks each `.hash` against the archive, as `zig build`
+does. If it is wrong or missing, the error prints the right one: copy it into
+`build.zig.zon`. For a `git+https` URL the archive can differ from the Git
+checkout that Zig hashes. If only the content differs, you get a warning: run
+`zig fetch` to check the hash.
 
 Path dependencies are skipped: use the `zig_library` in that directory.
 
@@ -43,12 +53,12 @@ Coverage runs build tests in Debug.
 
 What a panic trace shows depends on the build:
 
-| Build | Panic trace |
-| --- | --- |
-| `-c opt` on macOS | function names, no files or lines; add `--strip=never` for those |
-| `-c opt` on Linux, `-c dbg` | function names, files and lines |
-| `fastbuild` (the default) without `--strip=never` | none |
-| `--strip=always`, `strip_debug_symbols = True`, mode `release_small` | none |
+| Build                                                                | Panic trace                                                      |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `-c opt` on macOS                                                    | function names, no files or lines; add `--strip=never` for those |
+| `-c opt` on Linux, `-c dbg`                                          | function names, files and lines                                  |
+| `fastbuild` (the default) without `--strip=never`                    | none                                                             |
+| `--strip=always`, `strip_debug_symbols = True`, mode `release_small` | none                                                             |
 
 On macOS, `-c opt` also drops the file and line information of linked C and C++
 objects that a debugger reads; `--strip=never` keeps it.
@@ -101,6 +111,10 @@ of their own:
   tag `manual` gets none.
 - The root package is named after `.name` in `build.zig.zon`, else the repo
   name, else `lib`.
+- A library in another directory is named after that directory. In the layout of
+  `zig init`, `src/main.zig` imports `src/root.zig` by the name of the package,
+  so set `import_name = "<package>"` on the `zig_library` in `src/BUILD.bazel`.
+  `dx generate` keeps it.
 - `@import("name")` adds the library whose import name is `name`. `@import` of
   `std`, `builtin`, `root`, `bazel_builtin` and `c` adds nothing.
 - `.zon` imports and `@embedFile` files in a directory of the module go to
@@ -132,11 +146,11 @@ covers its name and sources.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `zig_fmt` |
-| Lint | `zig_ast_check`, `typos` |
-| Typecheck | `zig` |
+| Check     | Default tools            |
+| --------- | ------------------------ |
+| Format    | `zig_fmt`                |
+| Lint      | `zig_ast_check`, `typos` |
+| Typecheck | `zig`                    |
 
 The tools need no setup. Bazel fetches the Zig SDK only for Zig targets.
 

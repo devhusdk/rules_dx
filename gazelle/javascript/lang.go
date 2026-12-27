@@ -81,11 +81,11 @@ func newLang() *common.SingleLang {
 		DefsPackage: "javascript:defs.bzl",
 		ImportAttr:  "srcs",
 		IsImportSource: func(src string) bool {
-			return common.HasExt(src, SupportedExts) || common.IsAssetSource(src)
+			return isSource(src) || common.IsAssetSource(src)
 		},
-		Places: func(src string) bool { return common.HasExt(src, SupportedExts) },
+		Places: isSource,
 		Identity: func(src string) string {
-			if common.HasExt(src, SupportedExts) {
+			if isSource(src) {
 				return ModuleName(src)
 			}
 			return src
@@ -140,7 +140,7 @@ var naming = common.JSNaming{
 	ModuleName:  ModuleName,
 	IsTest:      IsTestFile,
 	IsEntry:     IsEntryFile,
-	CanRun:      func(src string) bool { return common.HasExt(src, SupportedExts) && !IsTestFile(src) },
+	CanRun:      func(src string) bool { return isSource(src) && !IsTestFile(src) },
 }
 
 const syncState = ".cache/dx/"
@@ -168,7 +168,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 	rep.Adopt(adoption(args, rep))
 	var sources []string
 	for _, name := range args.RegularFiles {
-		if common.HasExt(name, SupportedExts) && !madeBySync(args.Config, path.Join(args.Rel, name), rep) {
+		if isSource(name) && !madeBySync(args.Config, path.Join(args.Rel, name), rep) {
 			sources = append(sources, name)
 		}
 	}
@@ -210,15 +210,20 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		result.Gen = append(result.Gen, pj)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if member {
+	packaged, err := common.IsPnpmPackage(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, err)
+		return language.GenerateResult{}
+	}
+	if packaged {
 		files, ok := common.WithoutQtTranslations(args, languageName, rep)
 		if !ok {
 			return language.GenerateResult{}
 		}
-		member = !hasTypeScript(files)
+		packaged = !hasTypeScript(files)
 	}
 	if len(sources) == 0 {
-		if member {
+		if packaged {
 			result = common.AddNpmPackage(result, packageKind, packageName, nil)
 		}
 		return mergeStale(args, result, nil)
@@ -297,7 +302,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 			result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 		}
 	}
-	if member {
+	if packaged {
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {

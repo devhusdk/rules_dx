@@ -1,6 +1,6 @@
 """Quality tool rows for the yaml family."""
 
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "markers", "row", "severity", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "ignore", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/..."])
 
@@ -44,7 +44,7 @@ TOOLS = [
     ),
     tool(
         id = "yamllint",
-        suppressions = markers(["yamllint disable"], [".yaml", ".yml"]),
+        suppressions = markers([ignore(["yamllint disable"], [".yaml", ".yml"])]),
         adapters = {"lint": ["yaml"]},
         config = config(
             suffixes = [".yaml", ".yml", ".yamllint"],

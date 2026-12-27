@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_ruby_root_excluded_beside
+capability LINT
+stages 1
+stage rubocop classes=ruby sources=matrix/rubocop_other.rb,matrix/rubocop_root.rb
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING rubocop Lint/UselessAssignment matrix/rubocop_other.rb 47 47 fixable=true "Useless assignment to variable - `x`."
+terminal 0
+replacements 1
+replacement matrix/rubocop_other.rb 47 51 ""

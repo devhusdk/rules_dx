@@ -1,0 +1,11 @@
+{
+  "version": "2",
+  "packages": {
+    "org.playframework.twirl:twirl-api_3": [
+      "play.twirl.api"
+    ],
+    "org.scala-lang.modules:scala-xml_3": [
+      "scala.xml"
+    ]
+  }
+}

@@ -1,0 +1,45 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
+
+perl_library(
+    name = "checkout",
+    srcs = ["lib/Checkout.pm"],
+    visibility = ["//visibility:public"],
+)
+
+perl_library(
+    name = "checkout_test_support",
+    testonly = True,
+    srcs = [
+        "t/web/lib/Shop/Prices.pm",
+        "t/web/lib/Shop/Rates.pm",
+    ],
+    data = ["t/web/prices.txt"],
+    includes = [
+        ".",
+        "t/web/lib",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [":checkout"],
+)
+
+perl_test(
+    name = "total_test",
+    srcs = ["t/total.t"],
+    deps = [
+        ":checkout",
+        ":checkout_test_support",
+    ],
+)
+
+perl_test(
+    name = "web_cart_test",
+    srcs = ["t/web/cart.t"],
+    deps = [":checkout_test_support"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

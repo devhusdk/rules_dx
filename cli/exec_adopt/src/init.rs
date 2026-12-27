@@ -260,6 +260,16 @@ fn with_licenses(root: &Path, text: String, ids: &BTreeSet<String>) -> Result<St
     Ok(format!("{text}{gap}{accept}"))
 }
 
+fn above_rules_cc(text: &str) -> Result<Option<String>, AdoptError> {
+    ModuleFile::parse(text)
+        .and_then(|module| module.move_bazel_dep_above("rules_dx", "rules_cc"))
+        .map_err(|error| AdoptError::ModulePin {
+            detail: DxError::failure(error.to_string())
+                .with_location(Some(Location::new(MODULE_BAZEL))),
+            path: MODULE_BAZEL.to_owned(),
+        })
+}
+
 fn plan_module(
     root: &Path,
     prefix: &str,
@@ -277,11 +287,17 @@ fn plan_module(
     let mut text = old.clone();
     if root.is_dir() {
         let tree = SourceTree::changing(root);
-        let hubs = dx_adopt::plan_lock_hubs_over(&tree, text.clone())?;
+        let hubs = dx_adopt::plan_lock_hubs_for_init(&tree, text.clone())?;
         plan.notes.extend(prefixed(prefix, hubs.notes));
         if let Some(edit) = hubs.edit {
             text = edit.new;
         }
+    }
+    if let Some(moved) = above_rules_cc(&text)? {
+        plan.notes.push(format!(
+            "{prefix}{MODULE_BAZEL}: rules_dx goes above rules_cc, so rules_cc does not pick the compiler of this computer"
+        ));
+        text = moved;
     }
     text = with_licenses(root, text, licenses)?;
     if let Some(modules) = patches {
@@ -438,12 +454,17 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         }
     };
     let builds_before_generate =
-        match import::planned(root, &target.prefix, &import::Adapters::shipped()) {
-            Ok(imports) => invocation.no_generate || !imports.is_empty(),
-            Err(error) => {
-                return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
-            }
-        };
+        import::planned(root, &target.prefix, &import::Adapters::shipped()).and_then(|imports| {
+            import::reads_the_module_graph(root)
+                .map(|reads| invocation.no_generate || !imports.is_empty() || reads)
+                .map_err(|error| from_adopt(&target.prefix, &error))
+        });
+    let builds_before_generate = match builds_before_generate {
+        Ok(builds) => builds,
+        Err(error) => {
+            return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
+        }
+    };
     let module = match plan_module(
         root,
         &target.prefix,
@@ -1830,16 +1851,21 @@ mod tests {
 
     #[test]
     fn init_writes_the_patches_when_a_build_runs_before_generate() {
-        for (old_lock, words) in [
-            (None, &["init", "--apply", "--no-generate"][..]),
-            (Some("yarn.lock"), &["init", "--apply"]),
+        for (old_lock, extra, words) in [
+            (None, "", &["init", "--apply", "--no-generate"][..]),
+            (Some("yarn.lock"), "", &["init", "--apply"]),
+            (
+                None,
+                "bazel_dep(name = \"rules_cc\", version = \"0.2.14\")\n",
+                &["init", "--apply"],
+            ),
         ] {
             let scratch = dx_test_scratch::tempdir("dx-adopt-init-patches-");
             let root = scratch.path();
             fs::write(
                 root.join("MODULE.bazel"),
                 format!(
-                    "module(name = \"mine\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
+                    "module(name = \"mine\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n{extra}",
                     dx_adopt::MODULE_VERSION
                 ),
             )

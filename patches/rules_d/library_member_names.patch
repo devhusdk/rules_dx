@@ -1,0 +1,19 @@
+Upstream: held (bazel-contrib/rules_d)
+Why: For a Windows target `llvm-lib` names each member of a library by the path of its object, and `ldmd2 -lib` writes the objects to a directory with a random name, so the library differs from build to build. The objects now go to a directory named after the library. `ldmd2` puts a relative `-of` below `-od`, hence the `../`
+diff --git a/d/private/rules/compile.bzl b/d/private/rules/compile.bzl
+index e70c40b..f75cf9b 100644
+--- a/d/private/rules/compile.bzl
++++ b/d/private/rules/compile.bzl
+@@ -133,7 +133,11 @@ def d_compile(
+     else:
+         args.add("-c")
+         library_to_link = None
+-    args.add(output, format = "-of=%s")
++    if target_type == TARGET_TYPE.LIBRARY:
++        args.add(output, format = "-od=%s.objs")
++        args.add(output.basename, format = "-of=../%s")
++    else:
++        args.add(output, format = "-of=%s")
+ 
+     inputs = depset(
+         direct = srcs + string_srcs,

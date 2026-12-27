@@ -91,7 +91,18 @@
 				"bicep_manifest": { "$ref": "#/$defs/archive" },
 				"cabal_components": { "$ref": "#/$defs/strings" },
 				"cabal_deps": { "$ref": "#/$defs/strings" },
+				"cabal_flags": { "$ref": "#/$defs/strings" },
 				"cabal_platform_deps": {
+					"type": "object",
+					"minProperties": 1,
+					"additionalProperties": { "$ref": "#/$defs/strings" }
+				},
+				"cabal_platform_flags": {
+					"type": "object",
+					"minProperties": 1,
+					"additionalProperties": { "$ref": "#/$defs/strings" }
+				},
+				"cabal_platform_setup_deps": {
 					"type": "object",
 					"minProperties": 1,
 					"additionalProperties": { "$ref": "#/$defs/strings" }
@@ -111,10 +122,12 @@
 						"sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
 					}
 				},
+				"cabal_setup_deps": { "$ref": "#/$defs/strings" },
 				"cabal_tools": { "$ref": "#/$defs/strings" },
 				"fpm_branch": { "type": "string", "minLength": 1 },
 				"fpm_defines": { "$ref": "#/$defs/strings" },
 				"fpm_include_dirs": { "$ref": "#/$defs/strings" },
+				"fpm_libs": { "$ref": "#/$defs/strings" },
 				"fpm_preprocess": { "const": true },
 				"fpm_source_dir": { "type": "string", "minLength": 1 },
 				"zig_main": { "type": "string", "minLength": 1 },

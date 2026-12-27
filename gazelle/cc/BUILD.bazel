@@ -25,6 +25,7 @@ go_library(
         "naming.go",
         "parser.go",
         "qt.go",
+        "virtual.go",
     ],
     embedsrcs = [":module_headers"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/cc",

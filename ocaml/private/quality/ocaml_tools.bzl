@@ -1,13 +1,13 @@
 """Quality tool rows for the ocaml family."""
 
-load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "row", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "ignore", "markers", "row", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "ocaml",
-        suppressions = markers(["[@@@ocaml.warning", "[@@@warning", "[@@ocaml.warning", "[@@warning", "[@ocaml.warning", "[@warning"], [".ml", ".mli"]),
+        suppressions = markers([ignore(["[@@@ocaml.warning", "[@@@warning", "[@@ocaml.warning", "[@@warning", "[@ocaml.warning", "[@warning"], [".ml", ".mli"])]),
         adapters = {"typecheck": ["ocaml"]},
         support = [
             row(

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -16,9 +17,12 @@ var mavenPackagingTypes = []string{
 	"maven-plugin", "orbit", "pom", "scala-jar", "so", "test-jar",
 }
 
-const kotlinTestJupiter = "kotlin.test.junit5"
+const (
+	kotlinTestJupiter = "kotlin.test.junit5"
+	kotlinTestJUnit4  = "kotlin.test.junit"
+)
 
-var kotlinTestFrameworks = []string{kotlinTestJupiter, "kotlin.test.junit", "kotlin.test.testing"}
+var kotlinTestFrameworks = []string{kotlinTestJupiter, kotlinTestJUnit4, "kotlin.test.testing"}
 
 var kotlinTestAnnotations = []string{"AfterTest", "BeforeTest", "Ignore", "Test", "*"}
 
@@ -26,6 +30,26 @@ type mavenManifest struct {
 	packages map[string][]string
 	classes  map[string][]string
 	listed   map[string]bool
+}
+
+func KotlinTestAnnotationOwners(c *config.Config, names []string) []string {
+	var out []string
+	for _, owner := range []struct{ framework, annotation string }{
+		{kotlinTestJupiter, junitJupiter + ".Test"},
+		{kotlinTestJUnit4, "org.junit.Test"},
+	} {
+		if !hasMavenPackage(c, owner.framework) {
+			continue
+		}
+		if slices.ContainsFunc(names, func(name string) bool {
+			annotation, ok := strings.CutPrefix(name, kotlinTest+".")
+			return ok && slices.Contains(kotlinTestAnnotations, annotation)
+		}) {
+			out = append(out, owner.annotation)
+		}
+		break
+	}
+	return out
 }
 
 func parseMavenManifest(content []byte, _ string) (externalManifest, error) {

@@ -622,6 +622,31 @@ func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 	}
 }
 
+func TestIsPnpmPackage(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "pnpm-lock.yaml", `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      tool:
+        specifier: file:./tool
+        version: file:tool
+  docs:
+    devDependencies:
+      app:
+        specifier: ^1
+        version: link:..
+`)
+	for _, rel := range []string{"", "docs", "tool", "other"} {
+		dotFile(t, root, path.Join(rel, "package.json"), "{}")
+	}
+	for rel, want := range map[string]bool{"": true, "tool": true, "docs": false, "other": false} {
+		if got, err := IsPnpmPackage(&config.Config{RepoRoot: root}, rel); got != want || err != nil {
+			t.Errorf("%q: %v %v, want %v", rel, got, err, want)
+		}
+	}
+}
+
 func TestExternalNpmBOM(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "package.json", "\xEF\xBB\xBF"+`{"dependencies":{"react":"1"}}`)
@@ -744,7 +769,7 @@ func TestResolveSingleMissingExternalHint(t *testing.T) {
 		MarkUsed:            func(string) bool { return false },
 		External:            func(string) ([]label.Label, string) { return nil, "" },
 		MissingExternalHint: func(pkg, name string) string { return "declare " + name + " for " + pkg },
-		FailUnresolved:      func(_ label.Label, _ string, hint string) { hints = append(hints, hint) },
+		FailUnresolved:      func(_ label.Label, _, _, hint string) { hints = append(hints, hint) },
 	}
 	ResolveSingle(cfg, index, rule.NewRule(dotKind, "app"), WrapImportSet([]string{"chalk"}), label.New("", "app", "app"), spec)
 	if strings.Join(hints, "|") != "declare chalk for app" {
@@ -1284,5 +1309,28 @@ func TestEveryLockTagOfThisRepositoryIsRead(t *testing.T) {
 				t.Errorf("%s: %s.%s of %v names %s, which the %s reader leaves out", tag.Position(), tag.Proxy, tag.Class, tag.Extension, file, eco)
 			}
 		}
+	}
+}
+
+func TestKotlinTestAnnotationOwners(t *testing.T) {
+	for _, tc := range []struct {
+		name, frameworks, imp string
+		want                  []string
+	}{
+		{"Jupiter", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.Test", []string{"org.junit.jupiter.api.Test"}},
+		{"JUnit 4", `"k:junit": ["kotlin.test.junit"]`, "kotlin.test.BeforeTest", []string{"org.junit.Test"}},
+		{"assertion", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.assertEquals", nil},
+		{"none", `"k:other": ["other"]`, "kotlin.test.Test", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			dotFile(t, root, "maven_install.json", `{"packages": {`+tc.frameworks+`}}`)
+			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			if got := KotlinTestAnnotationOwners(cfg, []string{tc.imp}); !slices.Equal(got, tc.want) {
+				t.Errorf("owners = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

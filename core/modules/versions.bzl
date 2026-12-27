@@ -29,7 +29,7 @@ NODE_VERSION_PREFIX = "v22."
 
 SCALA_VERSION = "2.13.18"
 
-DOTNET_VERSION = "10.0.403"
+DOTNET_VERSION = "11.0.101"
 DOTNET_FRAMEWORK = "net" + ".".join(DOTNET_VERSION.split(".")[:2])
 
 RULES_DART_VERSION = "0.12.1"
@@ -40,11 +40,13 @@ JULIA_RUNTIME_VERSION = JULIA_VERSION
 JAVA_MAJOR = "25"
 
 JVM_CHECK_HEAP_FLAGS = [
+    "-Xms32m",
     "-Xmx512m",
     "-Xss64m",
     "-XX:+UseSerialGC",
     "-XX:MinHeapFreeRatio=10",
     "-XX:MaxHeapFreeRatio=30",
+    "-XX:-ShrinkHeapInSteps",
 ]
 
 SHORT_RUN_JVM_FLAGS = [

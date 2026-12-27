@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:platform_key.bzl", "except_on")
+load("@rules_dx//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("@rules_dx//core/testing:defs.bzl", "starlark_test")
 load("@rules_dx//dotnet/tests:fsc_logs.bzl", "fsc_logs")
 load("@rules_dx//rust:defs.bzl", "rust_test")
@@ -36,8 +37,8 @@ starlark_test(
     name = "signed_args_test",
     size = "small",
     expected_observations = """subject //fsharp/tests/fixtures/fsc_log:signed_logs
-file net10.0.log
-field key_and_resources=--keyfile:fsharp/tests/fixtures/fsc_log/public.snk --resource:fsharp/tests/fixtures/fsc_log/greeting.txt""",
+file {framework}.log
+field key_and_resources=--keyfile:fsharp/tests/fixtures/fsc_log/public.snk --resource:fsharp/tests/fixtures/fsc_log/greeting.txt""".format(framework = DOTNET_FRAMEWORK),
     mode = "analysis",
     subjects = [":signed_logs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),

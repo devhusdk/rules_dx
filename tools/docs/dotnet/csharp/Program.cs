@@ -17,32 +17,36 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Dx.Docs.CsharpApi;
 
-public static class Program
+public static partial class Program
 {
     private const string Schema = "dx.dotnet-api/1";
 
     private sealed class Context
     {
         public string Assembly = "";
-        public List<string> Srcs = new List<string>();
-        public List<string> Defines = new List<string>();
+        public List<string> Srcs = [];
+        public List<string> Defines = [];
         public bool AllowUnsafe;
         public bool NullableAnnotations;
-        public List<string> References = new List<string>();
-        public List<string> FrameworkRefs = new List<string>();
+        public List<string> References = [];
+        public List<string> FrameworkRefs = [];
         public string OwnRef = "";
     }
 
     private sealed class Failure : Exception
     {
-        public Failure(string message) : base(message)
-        {
-        }
+        public Failure() { }
+
+        public Failure(string message)
+            : base(message) { }
+
+        public Failure(string message, Exception innerException)
+            : base(message, innerException) { }
     }
 
     public static int Main(string[] args)
     {
-        string workDirectory = Environment.GetEnvironmentVariable("DX_DRIVER_CWD");
+        string? workDirectory = Environment.GetEnvironmentVariable("DX_DRIVER_CWD");
         if (!string.IsNullOrEmpty(workDirectory))
         {
             Directory.SetCurrentDirectory(workDirectory);
@@ -68,7 +72,7 @@ public static class Program
                     return 2;
             }
         }
-        if (contextPath == "" || outPath == "" || scratch == "")
+        if (contextPath.Length == 0 || outPath.Length == 0 || scratch.Length == 0)
         {
             Console.Error.WriteLine("usage: csharp_api --context FILE --scratch DIR --out FILE");
             return 2;
@@ -84,26 +88,23 @@ public static class Program
             Console.Error.WriteLine("csharp_api: " + failure.Message);
             return 1;
         }
-        catch (Exception error)
-        {
-            Console.Error.WriteLine("csharp_api: " + error);
-            return 1;
-        }
     }
 
     private static Context ReadContext(string path)
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
         JsonElement root = document.RootElement;
-        Context context = new Context();
-        context.Assembly = root.GetProperty("assembly").GetString();
-        context.Srcs = Strings(root, "srcs");
-        context.Defines = Strings(root, "defines");
-        context.AllowUnsafe = root.GetProperty("allow_unsafe_blocks").GetBoolean();
-        context.NullableAnnotations = root.GetProperty("nullable_annotations").GetBoolean();
-        context.References = DependencyRefs(root);
-        context.FrameworkRefs = Strings(root, "framework_refs");
-        context.OwnRef = root.GetProperty("own_ref").GetString();
+        Context context = new()
+        {
+            Assembly = Text(root.GetProperty("assembly")),
+            Srcs = Strings(root, "srcs"),
+            Defines = Strings(root, "defines"),
+            AllowUnsafe = root.GetProperty("allow_unsafe_blocks").GetBoolean(),
+            NullableAnnotations = root.GetProperty("nullable_annotations").GetBoolean(),
+            References = DependencyRefs(root),
+            FrameworkRefs = Strings(root, "framework_refs"),
+            OwnRef = Text(root.GetProperty("own_ref")),
+        };
         return context;
     }
 
@@ -111,44 +112,59 @@ public static class Program
     // by basename and the rest sorted, so the reference set does not depend on the graph shape.
     private static List<string> DependencyRefs(JsonElement root)
     {
-        HashSet<string> framework = new HashSet<string>(Strings(root, "framework_ref_names"), StringComparer.Ordinal);
-        return File.ReadAllLines(root.GetProperty("refs_file").GetString())
+        HashSet<string> framework = new(
+            Strings(root, "framework_ref_names"),
+            StringComparer.Ordinal
+        );
+        return File.ReadAllLines(Text(root.GetProperty("refs_file")))
             .Where(line => line.Length > 0 && !framework.Contains(Path.GetFileName(line)))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(line => line, StringComparer.Ordinal)
             .ToList();
     }
 
+    private static string Text(JsonElement element)
+    {
+        return element.GetString()
+            ?? throw new Failure("the context holds a null where it needs a string");
+    }
+
     private static List<string> Strings(JsonElement root, string name)
     {
-        List<string> values = new List<string>();
+        List<string> values = [];
         foreach (JsonElement element in root.GetProperty(name).EnumerateArray())
         {
-            values.Add(element.GetString());
+            values.Add(Text(element));
         }
         return values;
     }
 
     private sealed class DiagnosticListener : ILoggerListener
     {
-        public readonly List<string> Messages = new List<string>();
+        public readonly List<string> Messages = [];
 
         public void WriteLine(ILogItem item)
         {
-            if (item.LogLevel == LogLevel.Warning || item.LogLevel == LogLevel.Error)
+            if (item.LogLevel is LogLevel.Warning or LogLevel.Error)
             {
-                string where = string.IsNullOrEmpty(item.File) ? "" : item.File + (string.IsNullOrEmpty(item.Line) ? "" : "(" + item.Line + ")") + ": ";
-                Messages.Add("  " + item.LogLevel.ToString().ToLowerInvariant() + ": " + where + item.Message);
+                string where = string.IsNullOrEmpty(item.File)
+                    ? ""
+                    : item.File
+                        + (string.IsNullOrEmpty(item.Line) ? "" : "(" + item.Line + ")")
+                        + ": ";
+                Messages.Add(
+                    "  "
+                        + (item.LogLevel == LogLevel.Error ? "error" : "warning")
+                        + ": "
+                        + where
+                        + item.Message
+                );
             }
         }
 
-        public void Flush()
-        {
-        }
+        public void Flush() { }
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() { }
     }
 
     private static string Run(Context context, string scratch)
@@ -166,21 +182,34 @@ public static class Program
         string api = Path.Combine(root, "api");
         Directory.CreateDirectory(work);
         Directory.CreateDirectory(api);
-        string fakeRoot = Path.Combine(Path.GetTempPath(), "dx-csharp-api-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        string fakeRoot = Path.Combine(
+            Path.GetTempPath(),
+            "dx-csharp-api-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture)
+        );
         try
         {
             ReferenceSdk.Create(fakeRoot, context.FrameworkRefs);
             Environment.SetEnvironmentVariable("DOTNET_ROOT", fakeRoot);
-            Environment.SetEnvironmentVariable("PATH", fakeRoot + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"));
+            Environment.SetEnvironmentVariable(
+                "PATH",
+                fakeRoot + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH")
+            );
             string cwd = Directory.GetCurrentDirectory();
             string configPath = Path.Combine(work, "docfx.json");
-            File.WriteAllText(configPath, DocfxConfig(context, CopySources(context, Path.Combine(work, "src")), cwd, api), new UTF8Encoding(false));
+            File.WriteAllText(
+                configPath,
+                DocfxConfig(context, CopySources(context, Path.Combine(work, "src")), cwd, api),
+                new UTF8Encoding(false)
+            );
             Logger.ResetCount();
-            DiagnosticListener listener = new DiagnosticListener();
+            using DiagnosticListener listener = new();
             Logger.RegisterListener(listener);
             try
             {
-                DotnetApiCatalog.GenerateManagedReferenceYamlFiles(configPath).GetAwaiter().GetResult();
+                DotnetApiCatalog
+                    .GenerateManagedReferenceYamlFiles(configPath)
+                    .GetAwaiter()
+                    .GetResult();
             }
             finally
             {
@@ -188,7 +217,14 @@ public static class Program
             }
             if (Logger.ErrorCount > 0 || Logger.WarningCount > 0)
             {
-                throw new Failure("docfx reported " + Logger.ErrorCount + " error(s) and " + Logger.WarningCount + " warning(s):\n" + string.Join("\n", listener.Messages));
+                throw new Failure(
+                    "docfx reported "
+                        + Logger.ErrorCount
+                        + " error(s) and "
+                        + Logger.WarningCount
+                        + " warning(s):\n"
+                        + string.Join("\n", listener.Messages)
+                );
             }
             List<Entry> items = ReadItems(api, context);
             CrossCheck(context, items);
@@ -205,9 +241,7 @@ public static class Program
                 }
                 Directory.Delete(root, true);
             }
-            catch (IOException)
-            {
-            }
+            catch (IOException) { }
         }
     }
 
@@ -220,21 +254,30 @@ public static class Program
         for (int i = 0; i < context.Srcs.Count; i++)
         {
             string src = context.Srcs[i];
-            string head = "#nullable " + nullable + " annotations\n#pragma warning disable CS8632\n#line 1 \"" + src.Replace('\\', '/') + "\"\n";
-            File.WriteAllText(Path.Combine(directory, i.ToString(CultureInfo.InvariantCulture) + ".cs"), head + File.ReadAllText(src), new UTF8Encoding(false));
+            string head =
+                "#nullable "
+                + nullable
+                + " annotations\n#pragma warning disable CS8632\n#line 1 \""
+                + src.Replace('\\', '/')
+                + "\"\n";
+            File.WriteAllText(
+                Path.Combine(directory, i.ToString(CultureInfo.InvariantCulture) + ".cs"),
+                head + File.ReadAllText(src),
+                new UTF8Encoding(false)
+            );
         }
         return directory;
     }
 
     private static string DocfxConfig(Context context, string sources, string cwd, string api)
     {
-        using MemoryStream stream = new MemoryStream();
-        using (Utf8JsonWriter writer = new Utf8JsonWriter(stream))
+        using MemoryStream stream = new();
+        using (Utf8JsonWriter writer = new(stream))
         {
             writer.WriteStartObject();
             writer.WriteStartArray("metadata");
             writer.WriteStartObject();
-            WriteMapping(writer, "src", sources, new List<string> { "*.cs" });
+            WriteMapping(writer, "src", sources, ["*.cs"]);
             if (context.References.Count > 0)
             {
                 WriteMapping(writer, "references", cwd, context.References);
@@ -255,7 +298,12 @@ public static class Program
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private static void WriteMapping(Utf8JsonWriter writer, string name, string cwd, List<string> files)
+    private static void WriteMapping(
+        Utf8JsonWriter writer,
+        string name,
+        string cwd,
+        List<string> files
+    )
     {
         writer.WriteStartArray(name);
         writer.WriteStartObject();
@@ -280,40 +328,42 @@ public static class Program
         public string Signature = "";
         public string Summary = "";
         public string Remarks = "";
-        public List<string[]> Params = new List<string[]>();
-        public string[] Returns;
-        public List<string> Examples = new List<string>();
+        public List<string[]> Params = [];
+        public string[]? Returns;
+        public List<string> Examples = [];
         public string File = "";
         public int Line;
-        public List<string> Implements = new List<string>();
+        public List<string> Implements = [];
         public string Uid = "";
         public string ParentUid = "";
-        public List<string> ImplementsUids = new List<string>();
+        public List<string> ImplementsUids = [];
     }
 
-    private static object Get(object node, string key)
+    private static object? Get(object? node, string key)
     {
-        IDictionary map = node as IDictionary;
-        if (map != null && map.Contains(key))
+        if (node is IDictionary map && map.Contains(key))
         {
             return map[key];
         }
         return null;
     }
 
-    private static string Str(object node, string key)
+    private static string Str(object? node, string key)
     {
-        object value = Get(node, key);
-        return value == null ? "" : Convert.ToString(value, CultureInfo.InvariantCulture);
+        return Invariant(Get(node, key));
     }
 
-    private static List<object> Seq(object node, string key)
+    private static string Invariant(object? value)
     {
-        List<object> values = new List<object>();
-        IList list = Get(node, key) as IList;
-        if (list != null)
+        return Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+    }
+
+    private static List<object?> Seq(object? node, string key)
+    {
+        List<object?> values = [];
+        if (Get(node, key) is IList list)
         {
-            foreach (object element in list)
+            foreach (object? element in list)
             {
                 values.Add(element);
             }
@@ -323,46 +373,60 @@ public static class Program
 
     private static List<Entry> ReadItems(string api, Context context)
     {
-        List<Entry> entries = new List<Entry>();
-        List<string> files = Directory.GetFiles(api, "*.yml").OrderBy(f => f, StringComparer.Ordinal).ToList();
+        List<Entry> entries = [];
+        List<string> files = Directory
+            .GetFiles(api, "*.yml")
+            .OrderBy(f => f, StringComparer.Ordinal)
+            .ToList();
         foreach (string file in files)
         {
             if (Path.GetFileName(file) == "toc.yml")
             {
                 continue;
             }
-            object document = YamlUtility.Deserialize<object>(file);
-            foreach (object item in Seq(document, "items"))
+            object? document = YamlUtility.Deserialize<object>(file);
+            foreach (object? item in Seq(document, "items"))
             {
                 string commentId = Str(item, "commentId");
-                if (commentId == "" || commentId.StartsWith("Overload:", StringComparison.Ordinal))
+                if (
+                    commentId.Length == 0
+                    || commentId.StartsWith("Overload:", StringComparison.Ordinal)
+                )
                 {
                     continue;
                 }
                 entries.Add(ReadItem(item, commentId, context));
             }
         }
-        Dictionary<string, string> byUid = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> byUid = [with(StringComparer.Ordinal)];
         foreach (Entry entry in entries)
         {
             byUid[entry.Uid] = entry.DocId;
         }
-        HashSet<string> enumTypes = new HashSet<string>(entries.Where(e => e.Kind == "enum").Select(e => e.DocId), StringComparer.Ordinal);
+        HashSet<string> enumTypes = new(
+            entries.Where(e => e.Kind == "enum").Select(e => e.DocId),
+            StringComparer.Ordinal
+        );
         foreach (Entry entry in entries)
         {
-            string parent;
-            if (entry.ParentUid != "" && byUid.TryGetValue(entry.ParentUid, out parent))
+            if (
+                entry.ParentUid.Length > 0
+                && byUid.TryGetValue(entry.ParentUid, out string? parent)
+            )
             {
                 entry.Parent = parent;
-                if (entry.Kind == "field" && parent.StartsWith("T:", StringComparison.Ordinal) && enumTypes.Contains(parent))
+                if (
+                    entry.Kind == "field"
+                    && parent.StartsWith("T:", StringComparison.Ordinal)
+                    && enumTypes.Contains(parent)
+                )
                 {
                     entry.Kind = "enum_field";
                 }
             }
             foreach (string uid in entry.ImplementsUids)
             {
-                string target;
-                if (byUid.TryGetValue(uid, out target))
+                if (byUid.TryGetValue(uid, out string? target))
                 {
                     entry.Implements.Add(target);
                 }
@@ -372,41 +436,55 @@ public static class Program
         return entries;
     }
 
-    private static Entry ReadItem(object item, string commentId, Context context)
+    private static Entry ReadItem(object? item, string commentId, Context context)
     {
-        Entry entry = new Entry();
-        entry.DocId = commentId;
-        entry.Uid = Str(item, "uid");
-        entry.ParentUid = Str(item, "parent");
+        Entry entry = new()
+        {
+            DocId = commentId,
+            Uid = Str(item, "uid"),
+            ParentUid = Str(item, "parent"),
+        };
         string name = Str(item, "name");
         string type = Str(item, "type");
         entry.DisplayName = name;
         entry.Name = ShortName(name, type);
         entry.Kind = Kind(type, name, Str(Get(item, "syntax"), "content"), commentId);
-        object syntax = Get(item, "syntax");
-        entry.Signature = entry.Kind == "namespace" ? "namespace " + name : Str(syntax, "content").Trim();
+        object? syntax = Get(item, "syntax");
+        entry.Signature =
+            entry.Kind == "namespace" ? "namespace " + name : Str(syntax, "content").Trim();
         entry.Summary = Clean(Str(item, "summary"));
         entry.Remarks = Clean(Str(item, "remarks"));
-        foreach (object example in Seq(item, "example"))
+        foreach (object? example in Seq(item, "example"))
         {
-            entry.Examples.Add(Clean(Convert.ToString(example, CultureInfo.InvariantCulture)));
+            entry.Examples.Add(Clean(Invariant(example)));
         }
-        foreach (object parameter in Seq(syntax, "parameters"))
+        foreach (object? parameter in Seq(syntax, "parameters"))
         {
-            entry.Params.Add(new[] { Str(parameter, "id"), TypeText(Str(parameter, "type")), Clean(Str(parameter, "description")) });
+            entry.Params.Add(
+                new[]
+                {
+                    Str(parameter, "id"),
+                    TypeText(Str(parameter, "type")),
+                    Clean(Str(parameter, "description")),
+                }
+            );
         }
-        object returns = Get(syntax, "return");
+        object? returns = Get(syntax, "return");
         if (returns != null)
         {
-            entry.Returns = new[] { TypeText(Str(returns, "type")), Clean(Str(returns, "description")) };
+            entry.Returns = new[]
+            {
+                TypeText(Str(returns, "type")),
+                Clean(Str(returns, "description")),
+            };
         }
-        foreach (object implemented in Seq(item, "implements"))
+        foreach (object? implemented in Seq(item, "implements"))
         {
-            entry.ImplementsUids.Add(Convert.ToString(implemented, CultureInfo.InvariantCulture));
+            entry.ImplementsUids.Add(Invariant(implemented));
         }
-        object source = Get(item, "source");
+        object? source = Get(item, "source");
         string path = Str(source, "path");
-        if (path != "")
+        if (path.Length > 0)
         {
             entry.File = ResolveSource(path, context, commentId);
             entry.Line = int.Parse(Str(source, "startLine"), CultureInfo.InvariantCulture);
@@ -420,37 +498,39 @@ public static class Program
         {
             return name;
         }
-        int paren = name.IndexOf('(');
+        int paren = name.IndexOf('(', StringComparison.Ordinal);
         if (paren >= 0)
         {
-            name = name.Substring(0, paren);
+            name = name[..paren];
         }
-        int bracket = name.IndexOf('[');
+        int bracket = name.IndexOf('[', StringComparison.Ordinal);
         if (bracket >= 0)
         {
-            name = name.Substring(0, bracket);
+            name = name[..bracket];
         }
         return name;
     }
 
     private static string Kind(string type, string name, string content, string commentId)
     {
-        switch (type)
+        return type switch
         {
-            case "Namespace": return "namespace";
-            case "Class": return "class";
-            case "Struct": return "struct";
-            case "Interface": return "interface";
-            case "Enum": return "enum";
-            case "Delegate": return "delegate";
-            case "Constructor": return "constructor";
-            case "Method": return "method";
-            case "Event": return "event";
-            case "Operator": return "operator";
-            case "Property": return name.Contains('[') ? "indexer" : "property";
-            case "Field": return Regex.IsMatch(content, @"\bconst\b") ? "const" : "field";
-            default: throw new Failure("'" + commentId + "' has the unsupported docfx type '" + type + "'");
-        }
+            "Namespace" => "namespace",
+            "Class" => "class",
+            "Struct" => "struct",
+            "Interface" => "interface",
+            "Enum" => "enum",
+            "Delegate" => "delegate",
+            "Constructor" => "constructor",
+            "Method" => "method",
+            "Event" => "event",
+            "Operator" => "operator",
+            "Property" => name.Contains('[', StringComparison.Ordinal) ? "indexer" : "property",
+            "Field" => ConstModifier().IsMatch(content) ? "const" : "field",
+            _ => throw new Failure(
+                "'" + commentId + "' has the unsupported docfx type '" + type + "'"
+            ),
+        };
     }
 
     private static string ResolveSource(string path, Context context, string commentId)
@@ -460,12 +540,18 @@ public static class Program
         foreach (string src in context.Srcs)
         {
             string exec = src.Replace('\\', '/');
-            if (normal == exec || normal.EndsWith("/" + exec, StringComparison.Ordinal) || full == Path.GetFullPath(src))
+            if (
+                normal == exec
+                || normal.EndsWith("/" + exec, StringComparison.Ordinal)
+                || full == Path.GetFullPath(src)
+            )
             {
                 return exec;
             }
         }
-        throw new Failure("'" + commentId + "' is declared in '" + path + "', which is not a declared source");
+        throw new Failure(
+            "'" + commentId + "' is declared in '" + path + "', which is not a declared source"
+        );
     }
 
     private static string TypeText(string uid)
@@ -476,21 +562,30 @@ public static class Program
     private static string Display(string uid)
     {
         string text = WebUtility.UrlDecode(uid);
-        int paren = text.IndexOf('(');
+        int paren = text.IndexOf('(', StringComparison.Ordinal);
         if (paren >= 0)
         {
-            text = text.Substring(0, paren);
+            text = text[..paren];
         }
-        int dot = text.LastIndexOf('.');
-        return dot >= 0 ? text.Substring(dot + 1) : text;
+        int dot = text.LastIndexOf('.', StringComparison.Ordinal);
+        return dot >= 0 ? text[(dot + 1)..] : text;
     }
 
     private static string Clean(string text)
     {
-        text = Regex.Replace(text, "<xref href=\"([^\"]*)\"[^>]*>(</xref>)?", m => "`" + Display(m.Groups[1].Value) + "`");
-        text = Regex.Replace(text, "<code class=\"(?:paramref|typeparamref)\">([^<]*)</code>", "`$1`");
-        return text.Replace("\r\n", "\n").Trim();
+        text = CrossReference().Replace(text, m => "`" + Display(m.Groups[1].Value) + "`");
+        text = ParameterReference().Replace(text, "`$1`");
+        return text.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
     }
+
+    [GeneratedRegex(@"\bconst\b")]
+    private static partial Regex ConstModifier();
+
+    [GeneratedRegex("<xref href=\"([^\"]*)\"[^>]*>(</xref>)?")]
+    private static partial Regex CrossReference();
+
+    [GeneratedRegex("<code class=\"(?:paramref|typeparamref)\">([^<]*)</code>")]
+    private static partial Regex ParameterReference();
 
     private static void CrossCheck(Context context, List<Entry> items)
     {
@@ -498,7 +593,7 @@ public static class Program
         {
             throw new Failure("the library has no public API; docfx found no items");
         }
-        List<MetadataReference> references = new List<MetadataReference>();
+        List<MetadataReference> references = [];
         foreach (string path in context.FrameworkRefs.Concat(context.References))
         {
             references.Add(MetadataReference.CreateFromFile(path));
@@ -508,19 +603,38 @@ public static class Program
         CSharpCompilation compilation = CSharpCompilation.Create(
             "dx-ref-check",
             references: references,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, metadataImportOptions: MetadataImportOptions.Public));
-        IAssemblySymbol assembly = (IAssemblySymbol)compilation.GetAssemblyOrModuleSymbol(own);
-        HashSet<string> expected = new HashSet<string>(StringComparer.Ordinal);
+            options: new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                metadataImportOptions: MetadataImportOptions.Public
+            )
+        );
+        if (compilation.GetAssemblyOrModuleSymbol(own) is not IAssemblySymbol assembly)
+        {
+            throw new Failure("'" + context.OwnRef + "' is not an assembly");
+        }
+        HashSet<string> expected = [with(StringComparer.Ordinal)];
         CollectNamespace(assembly.GlobalNamespace, expected);
-        HashSet<string> actual = new HashSet<string>(items.Select(i => i.DocId), StringComparer.Ordinal);
-        HashSet<string> implicitIds = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> actual = new(items.Select(i => i.DocId), StringComparer.Ordinal);
+        HashSet<string> implicitIds = [with(StringComparer.Ordinal)];
         CollectImplicit(SourceCompilation(context).Assembly.GlobalNamespace, implicitIds);
         expected.RemoveWhere(id => implicitIds.Contains(id) && !actual.Contains(id));
-        List<string> missing = expected.Where(id => !actual.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).ToList();
-        List<string> extra = actual.Where(id => !expected.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).ToList();
+        List<string> missing = expected
+            .Where(id => !actual.Contains(id))
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+        List<string> extra = actual
+            .Where(id => !expected.Contains(id))
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
         if (missing.Count > 0 || extra.Count > 0)
         {
-            throw new Failure("docfx and the compiled reference assembly disagree about the public API; missing from docfx: [" + string.Join(", ", missing) + "]; not in the assembly: [" + string.Join(", ", extra) + "]");
+            throw new Failure(
+                "docfx and the compiled reference assembly disagree about the public API; missing from docfx: ["
+                    + string.Join(", ", missing)
+                    + "]; not in the assembly: ["
+                    + string.Join(", ", extra)
+                    + "]"
+            );
         }
     }
 
@@ -528,30 +642,43 @@ public static class Program
     {
         foreach (ISymbol member in container.GetMembers())
         {
-            if (member is INamespaceOrTypeSymbol nested && !(member is INamedTypeSymbol type && type.IsImplicitlyDeclared))
+            if (
+                member is INamespaceOrTypeSymbol nested
+                && !(member is INamedTypeSymbol type && type.IsImplicitlyDeclared)
+            )
             {
                 CollectImplicit(nested, ids);
             }
             if (member.IsImplicitlyDeclared)
             {
-                string id = member.GetDocumentationCommentId();
-                if (id != null)
-                {
-                    ids.Add(id);
-                }
+                AddId(member, ids);
             }
+        }
+    }
+
+    private static void AddId(ISymbol symbol, HashSet<string> ids)
+    {
+        string? id = symbol.GetDocumentationCommentId();
+        if (id != null)
+        {
+            ids.Add(id);
         }
     }
 
     private static CSharpCompilation SourceCompilation(Context context)
     {
-        CSharpParseOptions parse = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Parse, SourceCodeKind.Regular, context.Defines);
-        List<SyntaxTree> trees = new List<SyntaxTree>();
+        CSharpParseOptions parse = new(
+            LanguageVersion.Latest,
+            DocumentationMode.Parse,
+            SourceCodeKind.Regular,
+            context.Defines
+        );
+        List<SyntaxTree> trees = [];
         foreach (string src in context.Srcs)
         {
             trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(src), parse, src));
         }
-        List<MetadataReference> references = new List<MetadataReference>();
+        List<MetadataReference> references = [];
         foreach (string path in context.FrameworkRefs.Concat(context.References))
         {
             references.Add(MetadataReference.CreateFromFile(path));
@@ -560,7 +687,11 @@ public static class Program
             "dx-source-locate",
             trees,
             references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: context.AllowUnsafe));
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                allowUnsafe: context.AllowUnsafe
+            )
+        );
     }
 
     private static void Locate(Context context, List<Entry> items)
@@ -568,42 +699,47 @@ public static class Program
         CSharpCompilation compilation = SourceCompilation(context);
         foreach (Entry entry in items)
         {
-            if (entry.DocId.StartsWith("N:", StringComparison.Ordinal) || entry.File != "")
+            if (entry.DocId.StartsWith("N:", StringComparison.Ordinal) || entry.File.Length > 0)
             {
                 continue;
             }
-            ISymbol symbol = DocumentationCommentId.GetFirstSymbolForDeclarationId(entry.DocId, compilation);
-            Location location = symbol == null ? null : symbol.Locations.FirstOrDefault(l => l.IsInSource);
-            if (location == null)
+            ISymbol? symbol = DocumentationCommentId.GetFirstSymbolForDeclarationId(
+                entry.DocId,
+                compilation
+            );
+            Location? location = symbol?.Locations.FirstOrDefault(l => l.IsInSource);
+            if (location?.SourceTree is not SyntaxTree tree)
             {
                 throw new Failure("'" + entry.DocId + "' has no source location");
             }
             FileLinePositionSpan span = location.GetLineSpan();
-            entry.File = location.SourceTree.FilePath.Replace('\\', '/');
+            entry.File = tree.FilePath.Replace('\\', '/');
             entry.Line = span.StartLinePosition.Line + 1;
         }
     }
 
     private static bool Visible(ISymbol symbol)
     {
-        return symbol.DeclaredAccessibility == Accessibility.Public
-            || symbol.DeclaredAccessibility == Accessibility.Protected
-            || symbol.DeclaredAccessibility == Accessibility.ProtectedOrInternal;
+        return symbol.DeclaredAccessibility
+            is Accessibility.Public
+                or Accessibility.Protected
+                or Accessibility.ProtectedOrInternal;
     }
 
     private static void CollectNamespace(INamespaceSymbol ns, HashSet<string> ids)
     {
         foreach (ISymbol member in ns.GetMembers())
         {
-            INamespaceSymbol child = member as INamespaceSymbol;
-            INamedTypeSymbol type = member as INamedTypeSymbol;
-            if (child != null)
+            if (member is INamespaceSymbol child)
             {
                 CollectNamespace(child, ids);
             }
-            else if (type != null && type.DeclaredAccessibility == Accessibility.Public)
+            else if (
+                member is INamedTypeSymbol type
+                && type.DeclaredAccessibility == Accessibility.Public
+            )
             {
-                ids.Add(type.ContainingNamespace.GetDocumentationCommentId());
+                AddId(type.ContainingNamespace, ids);
                 CollectType(type, ids);
             }
         }
@@ -611,36 +747,43 @@ public static class Program
 
     private static void CollectType(INamedTypeSymbol type, HashSet<string> ids)
     {
-        ids.Add(type.GetDocumentationCommentId());
+        AddId(type, ids);
         if (type.TypeKind == TypeKind.Delegate)
         {
             return;
         }
         foreach (ISymbol member in type.GetMembers())
         {
-            INamedTypeSymbol nested = member as INamedTypeSymbol;
-            IMethodSymbol method = member as IMethodSymbol;
             if (!Visible(member))
             {
                 continue;
             }
-            if (nested != null)
+            if (member is INamedTypeSymbol nested)
             {
                 CollectType(nested, ids);
                 continue;
             }
-            if (method != null && (method.MethodKind == MethodKind.PropertyGet
-                || method.MethodKind == MethodKind.PropertySet
-                || method.MethodKind == MethodKind.EventAdd
-                || method.MethodKind == MethodKind.EventRemove
-                || method.MethodKind == MethodKind.EventRaise
-                || method.MethodKind == MethodKind.StaticConstructor
-                || method.MethodKind == MethodKind.ExplicitInterfaceImplementation))
+            if (
+                member is IMethodSymbol
+                {
+                    MethodKind: MethodKind.PropertyGet
+                        or MethodKind.PropertySet
+                        or MethodKind.EventAdd
+                        or MethodKind.EventRemove
+                        or MethodKind.EventRaise
+                        or MethodKind.StaticConstructor
+                        or MethodKind.ExplicitInterfaceImplementation
+                }
+            )
             {
                 continue;
             }
-            if (method != null && method.MethodKind == MethodKind.Constructor && method.Parameters.Length == 0
-                && (type.TypeKind == TypeKind.Struct || type.TypeKind == TypeKind.Enum))
+            if (
+                member is IMethodSymbol method
+                && method.MethodKind == MethodKind.Constructor
+                && method.Parameters.Length == 0
+                && (type.TypeKind == TypeKind.Struct || type.TypeKind == TypeKind.Enum)
+            )
             {
                 continue;
             }
@@ -648,24 +791,20 @@ public static class Program
             {
                 continue;
             }
-            string id = member.GetDocumentationCommentId();
-            if (id != null)
-            {
-                ids.Add(id);
-            }
+            AddId(member, ids);
         }
     }
 
     private static string Render(Context context, List<Entry> items)
     {
-        using MemoryStream stream = new MemoryStream();
-        JsonWriterOptions options = new JsonWriterOptions
+        using MemoryStream stream = new();
+        JsonWriterOptions options = new()
         {
             Indented = true,
             NewLine = "\n",
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
-        using (Utf8JsonWriter writer = new Utf8JsonWriter(stream, options))
+        using (Utf8JsonWriter writer = new(stream, options))
         {
             writer.WriteStartObject();
             writer.WriteString("schema", Schema);
@@ -689,7 +828,7 @@ public static class Program
         writer.WriteString("kind", entry.Kind);
         writer.WriteString("name", entry.Name);
         writer.WriteString("display_name", entry.DisplayName);
-        if (entry.Parent == "")
+        if (entry.Parent.Length == 0)
         {
             writer.WriteNull("parent_doc_id");
         }

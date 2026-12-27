@@ -20,11 +20,14 @@ fn at(call: &Call, message: &str) -> String {
 }
 
 fn patch_path(label: &str) -> Option<String> {
-    let (package, file) = label
+    let rest = label
         .strip_prefix("@rules_dx")
         .unwrap_or(label)
-        .strip_prefix("//patches/")?
-        .split_once(':')?;
+        .strip_prefix("//patches")?;
+    let (package, file) = match rest.strip_prefix(':') {
+        Some(path) => path.split_once('/')?,
+        None => rest.strip_prefix('/')?.split_once(':')?,
+    };
     file.strip_suffix(".patch")
         .map(|stem| format!("{package}/{stem}.patch"))
 }
@@ -453,7 +456,7 @@ single_version_override(
 
 single_version_override(
     module_name = "bar",
-    patches = ["//patches/bar:c.patch"],
+    patches = ["//patches:bar/c.patch"],
 )
 
 single_version_override(
@@ -462,7 +465,7 @@ single_version_override(
 )
 "#;
 
-    const BAR_PATCHES: &str = r#"["//patches/bar:c.patch"]"#;
+    const BAR_PATCHES: &str = r#"["//patches:bar/c.patch"]"#;
 
     fn read(source: &str) -> Result<serde_json::Value, String> {
         module_patches(&ModuleFile::parse(source).expect("parse"))
@@ -638,7 +641,7 @@ archive_override(
 
     #[test]
     fn a_rules_dx_label_and_a_named_list_read_like_the_plain_label() {
-        let labelled = MODULE.replace("\"//patches/bar", "\"@rules_dx//patches/bar");
+        let labelled = MODULE.replace("\"//patches:bar", "\"@rules_dx//patches:bar");
         assert_eq!(good(&labelled), good(MODULE));
         let named = format!(
             "BAR_PATCHES = {BAR_PATCHES}\n{}",
@@ -719,7 +722,7 @@ dx_pins.archive(name = "c", patches = ["//patches/c:y.patch"])
             error(&computed),
             "MODULE.bazel:14: patches must be a literal"
         );
-        let outside = MODULE.replace("//patches/bar:c.patch", "//third_party:c.patch");
+        let outside = MODULE.replace("//patches:bar/c.patch", "//third_party:c.patch");
         assert_eq!(
             error(&outside),
             "MODULE.bazel:14: bar gets //third_party:c.patch, which dx generate cannot copy: put the patch in patches/<module>/"

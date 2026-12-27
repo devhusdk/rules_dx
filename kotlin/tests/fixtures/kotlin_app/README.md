@@ -2,10 +2,10 @@
 
 A multi-package Kotlin app. It has a gradebook CLI, a `grades` library that reads JSON through `gson` and groups students through `guava`, a generated `BuildInfo` object and a packaged `grades.json` resource.
 
-| Package | Role |
-| --- | --- |
+| Package  | Role                                                                      |
+| -------- | ------------------------------------------------------------------------- |
 | `grades` | Student model, JSON reader, ranking, generated `BuildInfo`, `grades.json` |
-| `cli` | `grades` binary with `list`, `ranks`, `letters`, `schema` and `show NAME` |
+| `cli`    | `grades` binary with `list`, `ranks`, `letters`, `schema` and `show NAME` |
 
 ```sh
 bazel build //kotlin/tests/fixtures/kotlin_app/...

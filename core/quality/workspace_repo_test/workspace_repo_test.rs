@@ -14,6 +14,7 @@ dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
+dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
 dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
 use_repo(dx, "dx_workspace")
 "#;
@@ -31,7 +32,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,python";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,python,ruby";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -242,6 +243,39 @@ def dx_generated_policy(name, **_kwargs):
                     );
                 }
             }
+        }
+
+        case.write(".rubocop.yml", "inherit_from: .rubocop_todo.yml\n");
+        case.write(".rubocop_todo.yml", "inherit_from: [cops/base.yml]\n");
+        case.write(
+            "cops/base.yml",
+            "inherit_from: ../.cache/dx/config/rubocop/base.yml\nrequire:\n  - rubocop-rails\n  - ./acme\n",
+        );
+        case.write("cops/acme.rb", "");
+        let with_rubocop = "--repo_env=DX_CONFIGS=.rubocop.yml";
+        let rubocop = || case.bazel(&["build", FAMILIES, with_rubocop, "@dx_workspace//:rubocop"]);
+        assert_eq!(
+            bound(&case, with_rubocop, "rubocop", "a RuboCop config"),
+            set(&[
+                ".cache/dx/config/rubocop/base.yml",
+                ".rubocop.yml",
+                ".rubocop_todo.yml",
+                "cops/acme.rb",
+                "cops/base.yml",
+            ]),
+            "files that other files name"
+        );
+        let whole = rubocop();
+        assert!(whole.status.success(), "{}", whole.combined());
+        case.write(".rubocop_todo.yml", "inherit_from: cops/*.yml\n");
+        let glob = rubocop();
+        assert!(!glob.status.success(), "a glob builds");
+        for want in [".rubocop_todo.yml", "`cops/*.yml`", "only a plain path"] {
+            assert!(
+                glob.combined().contains(want),
+                "no {want}:\n{}",
+                glob.combined()
+            );
         }
 
         let made = set(&[".cache/dx/config/biome/base.json", "biome.json"]);

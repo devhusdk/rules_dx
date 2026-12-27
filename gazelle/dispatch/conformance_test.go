@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -34,9 +35,16 @@ type conformanceRow struct {
 	oldSrcs []string
 	oldKind string
 	oldName string
+	lock    map[string]string
 
 	ownImports      bool
 	skipsUnreadable bool
+}
+
+func (row conformanceRow) written() map[string]string {
+	files := maps.Clone(row.files)
+	maps.Copy(files, row.lock)
+	return files
 }
 
 const webScript = "export const x = 1;\n"
@@ -218,6 +226,12 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"Demo.scala": "package demo\n\nclass Demo\n"},
 		kind:  "scala_library", target: "demo", defs: "scala:defs.bzl",
 		oldSrcs: []string{"Old.scala"},
+	},
+	"twirl": {
+		files: map[string]string{"demo.scala.html": "@(name: String)\n<p>@name</p>\n"},
+		kind:  "twirl_library", target: "demo", defs: "scala:defs.bzl",
+		oldSrcs: []string{"old.scala.html"},
+		lock:    map[string]string{"maven_install.json": `{"packages": {"org.playframework.twirl:twirl-api_2.13": ["play.twirl.api"]}}`},
 	},
 	"svelte": {
 		files: map[string]string{"demo.svelte": "<script>\n" + webScript + "</script>\n\n<div>hello</div>\n"},
@@ -580,7 +594,7 @@ func checkAfterError(t *testing.T, row conformanceRow, lang language.Language, t
 
 func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() language.Language) {
 	file := fixture.Rerun(t, newLang, "",
-		fixture.Step{Write: row.files, Want: map[string]string{row.target: row.kind}},
+		fixture.Step{Write: row.written(), Want: map[string]string{row.target: row.kind}},
 		fixture.Step{Remove: slices.Sorted(mapKeys(row.files))})
 	var left []string
 	for _, r := range file.Rules {
@@ -599,7 +613,7 @@ func checkChangedRules(t *testing.T, row conformanceRow, newLang func() language
 		t.Run(change, func(t *testing.T) {
 			want := map[string]string{row.target: row.kind}
 			fixture.Rerun(t, newLang, "",
-				fixture.Step{Write: row.files, Want: want},
+				fixture.Step{Write: row.written(), Want: want},
 				fixture.Step{Replace: name, New: attrs, Want: want},
 				fixture.Step{Remove: slices.Sorted(mapKeys(row.files)), Want: want})
 		})
@@ -772,6 +786,7 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 		"scala":      {ecosystem: "maven"},
 		"svelte":     {ecosystem: "npm", create: true},
 		"swift":      {ecosystem: "swiftpm"},
+		"twirl":      {ecosystem: "maven"},
 		"typescript": {ecosystem: "npm", create: true},
 		"vue":        {ecosystem: "npm", create: true},
 		"zig":        {ecosystem: "zig"},

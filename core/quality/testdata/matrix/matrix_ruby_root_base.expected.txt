@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_ruby_root_base
+capability LINT
+stages 1
+stage rubocop classes=ruby sources=matrix/rubocop_root.rb
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING rubocop Sorbet/ForbidTUnsafe matrix/rubocop_root.rb 53 53 fixable=false "Do not use `T.unsafe`."
+terminal 1
+terminal WARNING rubocop Sorbet/ForbidTUnsafe matrix/rubocop_root.rb 53 53 fixable=false "Do not use `T.unsafe`."
+replacements 0

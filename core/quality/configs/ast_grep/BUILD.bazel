@@ -6,14 +6,25 @@ load(":pack.bzl", "ast_grep_pack")
 
 filegroup(
     name = "files",
-    srcs = [":config.yml"],
+    srcs = [
+        ":ban.yml",
+        ":config.yml",
+    ],
     visibility = ["//visibility:public"],
 )
 
 write_file(
     name = "pack",
     out = "config.yml",
-    content = ast_grep_pack() + [""],
+    content = ast_grep_pack(banned = False) + [""],
+    newline = "unix",
+    visibility = ["//visibility:public"],
+)
+
+write_file(
+    name = "ban_pack",
+    out = "ban.yml",
+    content = ast_grep_pack(banned = True) + [""],
     newline = "unix",
     visibility = ["//visibility:public"],
 )
@@ -21,6 +32,14 @@ write_file(
 dx_tool_config(
     name = "config",
     src = "config.yml",
+    allow_generated = True,
+    tool = "ast_grep",
+    visibility = ["//visibility:public"],
+)
+
+dx_tool_config(
+    name = "ban",
+    src = "ban.yml",
     allow_generated = True,
     tool = "ast_grep",
     visibility = ["//visibility:public"],

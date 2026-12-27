@@ -25,9 +25,16 @@ List the packages you need in the `depends:` of an `*.opam` file. Then:
 
    `@opam` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Import a module of the package and run `dx generate --apply`: it finds the
    package in the lock and adds it to `deps`. By hand, depend on a package as
    `@opam//<package>`, for example `@opam//crowbar`.
+
+To add another package and refresh the lock:
+
+```sh
+dx add --apply opam:lwt
+```
 
 dx chooses the versions with opam, from the packages that the opam repository
 had at the commit that rules_dx pins, for the OCaml version that rules_dx
@@ -190,11 +197,11 @@ ocaml_binary(
 
 These tools run by default:
 
-| Command | Tool | Notes |
-| --- | --- | --- |
-| `dx format` | `topiary` | `.ml` and `.mli` only. A `.ocamlformat` file is ignored, and the output differs from ocamlformat. |
-| `dx lint` | `typos`, `zanuda` | zanuda runs on linux_x86_64, linux_arm64 and macos_arm64 and skips with a note elsewhere. |
-| `dx typecheck` | `ocaml` | Modules that use a ppx rewriter are not checked. dx prints a note that names each file and its rewriter. |
+| Command        | Tool              | Notes                                                                                                    |
+| -------------- | ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `dx format`    | `topiary`         | `.ml` and `.mli` only. A `.ocamlformat` file is ignored, and the output differs from ocamlformat.        |
+| `dx lint`      | `typos`, `zanuda` | zanuda runs on linux_x86_64, linux_arm64 and macos_arm64 and skips with a note elsewhere.                |
+| `dx typecheck` | `ocaml`           | Modules that use a ppx rewriter are not checked. dx prints a note that names each file and its rewriter. |
 
 - `.mll` and `.mly` files are not formatted.
 - zanuda reads the typed trees (`.cmt` and `.cmti`) of every target that
@@ -225,8 +232,8 @@ name is already used. Rename your target, or turn that check off with its tag.
 Every OCaml source compiles with the rules_dx warning set, and every warning
 is an error.
 
-| Compiler warnings | `zanuda` |
-| --- | --- |
+| Compiler warnings                                                                | `zanuda`                                                                                                              |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `exc_failwith`, `mutability_check`, `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
 
 A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.

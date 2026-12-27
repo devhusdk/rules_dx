@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands;
-use quality_exec_schema::schema::SCRATCH;
+use quality_exec_schema::schema::{SCRATCH, literal_glob};
 use quality_preflight::page_links;
 
 use super::split::{CheckInput, SplitCheck};
@@ -29,7 +29,7 @@ pub(super) fn made_files(
             read = page_links::page_path(file);
             made.push((input.scratch_root.join(&read), page.clone()));
         }
-        listed.push(format!("{SCRATCH}/{read}\n"));
+        listed.push(format!("{SCRATCH}/{}\n", literal_glob(&read)));
     }
     made.push((input.scratch_root.join(LIST), listed.concat()));
     Ok(made)

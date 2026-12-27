@@ -117,6 +117,20 @@ func TestGenerateWithoutMixLeavesRulesAlone(t *testing.T) {
 	}
 }
 
+func TestGenerateLeavesTheSourcesOfErlangRules(t *testing.T) {
+	file := buildFile(t, `load("@rules_dx//erlang:defs.bzl", "erlang_app")
+
+erlang_app(name = "hello", srcs = ["src/hello.erl"])
+`)
+	tree := map[string]string{
+		"mix.exs":       "defmodule Hello.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :hello, version: \"1.0.0\"]\n  end\nend\n",
+		"src/hello.erl": "-module(hello).\n",
+	}
+	if got := summary(generate(t, NewLanguage(), "apps/hello", file, tree)); got != "" {
+		t.Fatalf("rules = %s, want none beside the erlang_app", got)
+	}
+}
+
 func TestGenerateSkipsMixDepsAndBuild(t *testing.T) {
 	for _, rel := range []string{"deps/jason", "_build/dev/lib/jason", "apps/app/deps/jason"} {
 		root := t.TempDir()
@@ -262,7 +276,7 @@ func TestImports(t *testing.T) {
 	for _, spec := range NewLanguage().Imports(nil, app, f) {
 		got = append(got, spec.Imp)
 	}
-	if strings.Join(got, ",") != "A,A.B,C" {
+	if strings.Join(got, ",") != "A,A.B,C,app:pkg" {
 		t.Errorf("imports = %v", got)
 	}
 	unnamed := rule.NewRule(AppKind, "")
@@ -358,4 +372,58 @@ func TestOnlyCalledModulesMustResolve(t *testing.T) {
 
 func TestImportsReportUnreadableSource(t *testing.T) {
 	fixture.CheckUnreadableSource(t, NewLanguage, AppKind, "srcs", "lib/a.ex")
+}
+
+func escriptTree(manifest string) map[string]string {
+	return map[string]string{"mix.exs": manifest, "lib/tally/cli.ex": "defmodule Tally.CLI do\n  def main(_), do: :ok\nend\n"}
+}
+
+func TestGenerateEscript(t *testing.T) {
+	for name, manifest := range map[string]string{
+		"inline":   "defmodule T do\n  def project, do: [app: :tally, escript: [main_module: Tally.CLI]]\nend\n",
+		"function": "defmodule T do\n  def project, do: [app: :tally, escript: escript()]\n  defp escript, do: [main_module: Elixir.Tally.CLI]\nend\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			lang := NewLanguage()
+			result := generate(t, lang, "tally", nil, escriptTree(manifest))
+			if common.MustAs[*elixirLang](lang).Failed() {
+				t.Fatal(errorsText(lang))
+			}
+			if got, want := summary(result), "elixir_app:tally:lib/tally/cli.ex,elixir_escript_archive:tally_cli:"; got != want {
+				t.Fatalf("rules = %s, want %s", got, want)
+			}
+			if app, main := result.Gen[1].AttrString("app"), result.Gen[1].AttrString("main_module"); app != ":tally" || main != "Tally.CLI" {
+				t.Errorf("app = %q, main_module = %q", app, main)
+			}
+		})
+	}
+}
+
+func TestGenerateKeepsHandwrittenEscript(t *testing.T) {
+	manifest := "defmodule T do\n  def project, do: [app: :tally, escript: [main_module: Tally.CLI]]\nend\n"
+	file := buildFile(t, `elixir_escript_archive(name = "run", app = ":tally", main_module = "Tally.CLI")`)
+	result := generate(t, NewLanguage(), "tally", file, escriptTree(manifest))
+	if got, want := summary(result), "elixir_app:tally:lib/tally/cli.ex"; got != want || len(result.Empty) != 0 {
+		t.Fatalf("rules = %s, empty = %d, want only the app", got, len(result.Empty))
+	}
+}
+
+func TestEscriptLeavesWithItsApp(t *testing.T) {
+	manifest := "defmodule T do\n  def project, do: [app: :tally]\nend\n"
+	file := buildFile(t, `elixir_app(name = "tally", srcs = ["lib/tally/cli.ex"])
+
+elixir_escript_archive(name = "tally_cli", app = ":tally", main_module = "Tally.CLI")
+`)
+	kept := generate(t, NewLanguage(), "tally", file, escriptTree(manifest))
+	if len(kept.Empty) != 0 {
+		t.Errorf("empty = %d while the app stays, want none", len(kept.Empty))
+	}
+	gone := generate(t, NewLanguage(), "tally", file, map[string]string{"mix.exs": manifest})
+	var removed []string
+	for _, r := range gone.Empty {
+		removed = append(removed, r.Name())
+	}
+	if strings.Join(removed, ",") != "tally,tally_cli" {
+		t.Errorf("removed = %v, want the app and its escript", removed)
+	}
 }

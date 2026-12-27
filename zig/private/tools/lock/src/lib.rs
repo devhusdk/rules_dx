@@ -1,6 +1,13 @@
+mod manifest;
+mod package_hash;
+
+use dx_archive::{Entry, EntryKind, Format, Limits};
 use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use dx_lockfiles::zon;
+use dx_portable_name::member_name_error;
 use lzma_rust2::XzReader;
+use manifest::Manifest;
+use package_hash::{Contents, PackageHash, Root};
 use ruzstd::decoding::StreamingDecoder;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -8,7 +15,7 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::io::Cursor;
-use std::io::Read;
+use std::io::{Read, Write as _};
 use std::path::Path;
 
 const GIT_HOSTS: [(&str, &str); 4] = [
@@ -20,7 +27,7 @@ const GIT_HOSTS: [(&str, &str); 4] = [
 
 const MEMBER_LIMIT: u64 = 8 << 20i32;
 
-const LIMITS: dx_archive::Limits = dx_archive::Limits {
+const LIMITS: Limits = Limits {
     max_entries: 1 << 16i32,
     max_entry_bytes: MEMBER_LIMIT,
     max_total_bytes: 64 << 20i32,
@@ -30,6 +37,7 @@ const XZ_MEMORY_KIB: u32 = 128 << 10i32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Dependency {
+    pub git: bool,
     pub hash: String,
     pub name: String,
     pub url: String,
@@ -70,7 +78,8 @@ impl Selection {
     fn add(&mut self, dependency: Dependency, by: &str, manifest: &str) -> Result<(), Error> {
         let name = dependency.name.clone();
         if let Some(first) = self.wanted.get(&name) {
-            if first.dependency.hash == dependency.hash {
+            let declared = &first.dependency.hash;
+            if declared.is_empty() || *declared == dependency.hash {
                 return Ok(());
             }
             let owner = first.by.as_ref().map_or_else(
@@ -113,6 +122,62 @@ impl Selection {
 }
 
 impl<'a> Zig<'a> {
+    fn check_hash(
+        &self,
+        dependency: &Dependency,
+        bytes: &[u8],
+        kind: Kind,
+        members: &Members,
+    ) -> Result<(), String> {
+        let declared = &dependency.hash;
+        let root = members.root.dir();
+        let zon = members.files.get(&below(root, &self.manifest));
+        let manifest = zon.map_or_else(
+            || Ok(Manifest::naked()),
+            |zon| {
+                Manifest::parse(&String::from_utf8_lossy(zon))
+                    .map_err(|error| format!("{}: {error}", self.manifest))
+            },
+        )?;
+        let found = package_hash(bytes, kind, root, &manifest)?;
+        if *declared == found.text {
+            return Ok(());
+        }
+        if declared.is_empty() {
+            let doubt = if dependency.git {
+                "; this is the hash of the archive, and `zig fetch` prints the one of the Git checkout if they differ"
+            } else {
+                ""
+            };
+            return Err(format!(
+                "no .hash; expected .hash = \"{}\",{doubt}",
+                found.text
+            ));
+        }
+        let naked = Manifest::naked();
+        if !root.is_empty()
+            && declared.starts_with(&naked.prefix())
+            && *declared == package_hash(bytes, kind, "", &naked)?.text
+        {
+            return Ok(());
+        }
+        if dependency.git && (zon.is_none() || declared.starts_with(&found.identity)) {
+            writeln!(
+                io::stderr().lock(),
+                "dependency {}: {} declares {declared} but the archive has {}; a repository can leave files out of its archives, so run `zig fetch` to check the hash",
+                dependency.name,
+                self.manifest,
+                found.text
+            )
+            .unwrap_or_default();
+            return Ok(());
+        }
+        Err(format!(
+            "hash mismatch: {} declares {declared} but the fetched package has {}",
+            self.manifest, found.text
+        ))
+    }
+
     fn describe(&self, dependency: &Dependency) -> Result<Described, Error> {
         let name = &dependency.name;
         let failed = |message: String| Error::new(format!("dependency {name}: {message}"));
@@ -132,16 +197,12 @@ impl<'a> Zig<'a> {
             .collect::<Vec<_>>();
         let members = read_members(&bytes, kind, &wanted)
             .map_err(|error| failed(format!("{url}: {error}")))?;
+        self.check_hash(dependency, &bytes, kind, &members)
+            .map_err(|error| failed(format!("{url}: {error}")))?;
         let strip_prefix = dx_archive::top_dir(&members.names)
             .unwrap_or_default()
             .to_owned();
-        let path = |file: &str| {
-            if strip_prefix.is_empty() {
-                file.to_owned()
-            } else {
-                format!("{strip_prefix}/{file}")
-            }
-        };
+        let path = |file: &str| below(&strip_prefix, file);
         let main = main_candidates(name)
             .into_iter()
             .find(|candidate| members.names.contains(&path(candidate)));
@@ -178,31 +239,30 @@ enum Kind {
     Zip,
 }
 
+#[derive(Default)]
 struct Members {
     files: BTreeMap<String, Vec<u8>>,
     names: BTreeSet<String>,
+    root: Root,
 }
 
 impl Members {
-    fn add(
-        &mut self,
-        wanted: &[String],
-    ) -> impl FnMut(&str, dx_archive::EntryKind, &mut dyn Read) -> io::Result<()> {
-        |name, kind, body| {
-            if kind != dx_archive::EntryKind::File {
-                return Ok(());
-            }
-            let is_wanted = wanted.iter().any(|file| {
-                name == file || name.split_once('/').is_some_and(|(_, rest)| rest == file)
-            });
-            if is_wanted {
-                let mut bytes = Vec::new();
-                let _unused2 = body.read_to_end(&mut bytes)?;
-                let _unused3 = self.files.insert(name.to_owned(), bytes);
-            }
-            let _unused4 = self.names.insert(name.to_owned());
-            Ok(())
+    fn add(&mut self, wanted: &[String], entry: &Entry<'_>, body: &mut dyn Read) -> io::Result<()> {
+        self.root.add(entry);
+        if entry.kind != EntryKind::File {
+            return Ok(());
         }
+        let name = entry.name;
+        let is_wanted = wanted
+            .iter()
+            .any(|file| name == file || name.split_once('/').is_some_and(|(_, rest)| rest == file));
+        if is_wanted {
+            let mut bytes = Vec::new();
+            let _unused2 = body.read_to_end(&mut bytes)?;
+            let _unused3 = self.files.insert(name.to_owned(), bytes);
+        }
+        let _unused4 = self.names.insert(name.to_owned());
+        Ok(())
     }
 }
 
@@ -299,22 +359,24 @@ pub fn main_candidates(name: &str) -> Vec<String> {
 pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Error> {
     let mut deps = BTreeMap::new();
     for (name, entry) in zon::dependencies(text).map_err(|error| Error::new(error.to_string()))? {
-        let url = match (entry.url, entry.path) {
+        let declared = match (entry.url, entry.path) {
             (Some(url), _) if !url.is_empty() => url,
             (None, Some(_)) => continue,
             _ => return Err(Error::new(format!("dependency {name} has no .url"))),
         };
-        let url = archive_url(&url).ok_or_else(|| {
+        let url = archive_url(&declared).ok_or_else(|| {
             Error::new(format!(
-                "dependency {name} uses {url}; only https archive URLs and git+https URLs with a commit on {} are supported",
+                "dependency {name} uses {declared}; only https archive URLs and git+https URLs with a commit on {} are supported",
                 GIT_HOSTS.map(|(host, _)| host).join(", ")
             ))
         })?;
-        let hash = entry.hash.unwrap_or_default();
-        if hash.is_empty() {
-            return Err(Error::new(format!("dependency {name} has no .hash")));
-        }
-        let _unused1 = deps.insert(name.clone(), Dependency { hash, name, url });
+        let dependency = Dependency {
+            git: declared.starts_with("git+"),
+            hash: entry.hash.unwrap_or_default(),
+            name: name.clone(),
+            url,
+        };
+        let _unused1 = deps.insert(name, dependency);
     }
     Ok(deps)
 }
@@ -360,34 +422,62 @@ fn archive_kind(url: &str) -> Option<Kind> {
     }
 }
 
+fn below(dir: &str, file: &str) -> String {
+    if dir.is_empty() {
+        file.to_owned()
+    } else {
+        format!("{dir}/{file}")
+    }
+}
+
 fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, String> {
-    let mut members = Members {
-        files: BTreeMap::new(),
-        names: BTreeSet::new(),
+    let mut members = Members::default();
+    visit(bytes, kind, LIMITS, |entry, body| {
+        members.add(wanted, entry, body)
+    })?;
+    Ok(members)
+}
+
+fn package_hash(
+    bytes: &[u8],
+    kind: Kind,
+    root: &str,
+    manifest: &Manifest,
+) -> Result<PackageHash, String> {
+    let limits = Limits {
+        max_entries: LIMITS.max_entries,
+        ..Limits::default()
     };
+    let mut contents = Contents::new(root, &manifest.paths);
+    visit(bytes, kind, limits, |entry, body| contents.add(entry, body))?;
+    contents.hash(manifest).map_err(|error| error.to_string())
+}
+
+fn visit(
+    bytes: &[u8],
+    kind: Kind,
+    limits: Limits,
+    mut callback: impl FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>,
+) -> Result<(), String> {
     let cursor = Cursor::new(bytes);
+    let portable = |entry: &Entry<'_>, body: &mut dyn Read| match member_name_error(entry.name) {
+        Some(reason) => Err(io::Error::new(io::ErrorKind::InvalidData, reason)),
+        None => callback(entry, body),
+    };
     match kind {
-        Kind::TarGz => dx_archive::visit(
-            cursor,
-            dx_archive::Format::TarGz,
-            LIMITS,
-            members.add(wanted),
-        ),
-        Kind::Zip => {
-            dx_archive::visit(cursor, dx_archive::Format::Zip, LIMITS, members.add(wanted))
-        }
-        Kind::TarXz => dx_archive::visit_decoded_tar(
+        Kind::TarGz => dx_archive::visit_entries(cursor, Format::TarGz, limits, callback),
+        Kind::Zip => dx_archive::visit_entries(cursor, Format::Zip, limits, callback),
+        Kind::TarXz => dx_archive::visit_decoded_layer(
             XzReader::new_mem_limit(bytes, true, XZ_MEMORY_KIB),
-            LIMITS,
-            members.add(wanted),
+            limits,
+            portable,
         ),
         Kind::TarZst => {
             let decoder = StreamingDecoder::new(bytes).map_err(|error| error.to_string())?;
-            dx_archive::visit_decoded_tar(decoder, LIMITS, members.add(wanted))
+            dx_archive::visit_decoded_layer(decoder, limits, portable)
         }
     }
-    .map_err(|error| error.to_string())?;
-    Ok(members)
+    .map_err(|error| error.to_string())
 }
 
 fn kept<'l>(old: &'l Lock, root: &BTreeMap<String, Dependency>) -> BTreeMap<String, &'l Package> {
@@ -397,8 +487,9 @@ fn kept<'l>(old: &'l Lock, root: &BTreeMap<String, Dependency>) -> BTreeMap<Stri
         .filter(|package| package.extra.contains_key("zig_main"))
         .filter(|package| {
             locked_dependency(package).is_some_and(|locked| {
-                root.get(&package.name)
-                    .is_none_or(|dependency| *dependency == locked)
+                root.get(&package.name).is_none_or(|dependency| {
+                    dependency.hash == locked.hash && dependency.url == locked.url
+                })
             })
         })
         .map(|package| (package.name.clone(), package))
@@ -426,6 +517,7 @@ fn locked_dependency(package: &Package) -> Option<Dependency> {
         return None;
     };
     Some(Dependency {
+        git: false,
         hash: package.version.clone(),
         name: package.name.clone(),
         url: url.clone(),

@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load(":root_config.bzl", "BASES_DIR", "root_name", "root_text", "shipped_files")
-load(":suppression_markers.bzl", "GUARDED_TOOLS", "suppression_message", "suppression_rule", "unparsed_suffixes")
+load(":suppression_markers.bzl", "GUARDED_TOOLS", "ignore_pattern", "reason_message", "suppression_message", "suppression_rule", "unparsed_suffixes")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//cli/...", "//core/..."])
@@ -242,18 +242,30 @@ _SUPPRESSION_HEADER = """// Generated from core/quality/tools.bzl.
 pub const MARKERS: &[crate::suppression_guard::Markers] = &[
 """
 
+def _suppression_form(tool, form):
+    unparsed = unparsed_suffixes(form.suffixes)
+    fields = [
+        ("enforced", _bool(form.enforced_by)),
+        ("parsed", [suffix for suffix in form.suffixes if suffix not in unparsed]),
+        ("pattern", _str(ignore_pattern(form))),
+        ("reason", _str(form.reason)),
+        ("reasonless", _str(reason_message(tool, form) if form.reason else "")),
+        ("texts", form.texts),
+        ("unparsed", unparsed),
+    ]
+    return "crate::suppression_guard::Form {\n" + "".join([_field(name, value) for name, value in fields]) + "    }"
+
 def _suppression_row(tool):
     fields = [
         ("message", _str(suppression_message(tool))),
         ("rule", _str(suppression_rule(tool))),
-        ("suffixes", unparsed_suffixes(tool.suppressions.suffixes)),
-        ("texts", tool.suppressions.markers),
     ]
-    return "    crate::suppression_guard::Markers {\n" + "".join([_field(name, value) for name, value in fields]) + "    },\n"
+    forms = ", ".join([_suppression_form(tool, form) for form in tool.suppressions.ignores])
+    return "    crate::suppression_guard::Markers {\n        forms: &[" + forms + "],\n" + "".join([_field(name, value) for name, value in fields]) + "    },\n"
 
 def suppression_guard_gen(name, out):
-    """Declares the generated table of the suppression markers in file types ast-grep does not parse as a build output."""
-    rows = [_suppression_row(tool) for tool in GUARDED_TOOLS if unparsed_suffixes(tool.suppressions.suffixes)]
+    """Declares the generated table of the suppression markers as a build output."""
+    rows = [_suppression_row(tool) for tool in GUARDED_TOOLS]
     write_file(
         name = name,
         out = out,

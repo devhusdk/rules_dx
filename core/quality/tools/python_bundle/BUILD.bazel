@@ -1,6 +1,6 @@
 load("@rules_dx//cli/prebuilt:tools.bzl", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name")
-load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "shell_binary")
 load("//core:platform_key.bzl", "only_on")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -8,7 +8,7 @@ load(":bundle.bzl", "python_tool_bundle")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
 
-sh_binary(
+shell_binary(
     name = "build_bundle",
     srcs = ["build_bundle.sh"],
 )
@@ -47,23 +47,23 @@ _MODULES = {
     "ansible_lint_tool": ["//core/quality/tools/python:ansible_windows.py"],
 }
 
-_PROJECTS = {
-    "ansible_lint_tool": ("//core/quality/tools/python", "ansible-lint"),
-    "cfn_lint": ("//core/quality/tools/python", "cfn-lint"),
-    "cmakelint": ("//core/quality/tools/python", "cmakelint"),
-    "djlint": ("//core/quality/tools/python", "djlint"),
-    "docstrfmt": ("//core/quality/tools/python/docstrfmt_deps", "docstrfmt"),
-    "mbake": ("//core/quality/tools/python", "mbake"),
-    "sqlfluff": ("//core/quality/tools/python/sqlfluff_deps", "sqlfluff"),
-    "yamllint": ("//core/quality/tools/python", "yamllint"),
+_REQUIREMENTS = {
+    "ansible_lint_tool": ("dx-python-tools", "ansible_lint"),
+    "cfn_lint": ("dx-python-tools", "cfn_lint"),
+    "cmakelint": ("dx-python-tools", "cmakelint"),
+    "djlint": ("dx-python-tools", "djlint"),
+    "docstrfmt": ("dx-docstrfmt", "docstrfmt"),
+    "mbake": ("dx-python-tools", "mbake"),
+    "sqlfluff": ("dx-sqlfluff", "sqlfluff"),
+    "yamllint": ("dx-python-tools", "yamllint"),
 }
 
 [
     python_tool_bundle(
         name = asset_name(tool, platform).removesuffix(".tar.gz"),
-        lock_file = _PROJECTS[tool][0] + ":uv.lock",
-        package = _PROJECTS[tool][1],
-        project = _PROJECTS[tool][0] + ":pyproject.toml",
+        dep_group = _REQUIREMENTS[tool][0],
+        platform = platform,
+        requirement = "@dx_quality_pypi//" + _REQUIREMENTS[tool][1],
         target_compatible_with = only_on(["//config:python_bundles_or_" + platform]),
         tool_main = "//core/quality/tools/python:{}_main.py".format(PYTHON_BUNDLE_TOOLS[tool].launcher),
         tool_modules = ["//core/quality/tools/python:tool_bootstrap.py"] + _MODULES.get(tool, []),
@@ -105,13 +105,6 @@ filegroup(
         asset_name(tool, platform).removesuffix(".tar.gz")
         for tool in sorted(PYTHON_BUNDLE_TOOLS)
         for platform in TOOLS[tool].platforms
-    ],
-)
-
-shell_library(
-    name = "shell_files",
-    srcs = [
-        "build_bundle.sh",
     ],
 )
 

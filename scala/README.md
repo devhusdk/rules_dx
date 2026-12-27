@@ -34,6 +34,12 @@ Then run `dx generate --apply`. It writes `maven_install.json`, adds the
 `@maven` hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub
 is one Bazel repository that holds a target for every locked artifact.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply maven:com.google.code.gson:gson 2.13.1
+```
+
 Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
 turned into underscores, for example `@maven//:com_google_guava_guava`. If you
 already pin a `maven_install.json` with rules_jvm_external, `dx generate`
@@ -82,17 +88,20 @@ The names are the same as in sbt: `views/users/list.scala.html` is `views.html.u
 - `imports` lists what every template imports, such as `["models._"]`. Copy it from `TwirlKeys.templateImports` in your sbt build.
 - `deps` needs the `twirl-api` artifact and the libraries that your templates use. Scala 3 also needs `scala-xml`.
 
+`dx generate` writes this target for each `views` folder and each `src/main/twirl` folder. It sets
+`template_package`, and `imports` for a Play project. It keeps the `imports` you change.
+
 Warnings in the compiled templates are off. Set `warnings_as_errors = True` to make them fail the build.
 
 ## Tests
 
 A `scala_test` runs ScalaTest suites. For another test framework, set `runner`:
 
-| Framework | `runner` | `runtime_deps` |
-| --- | --- | --- |
-| MUnit, uTest | `sbt` | none |
-| ZIO Test, specs2 and others that run in sbt | `sbt` | the library that connects it to sbt, such as `zio-test-sbt` |
-| JUnit Jupiter | `junit_platform` | the Jupiter engine and the JUnit launcher |
+| Framework                                   | `runner`         | `runtime_deps`                                              |
+| ------------------------------------------- | ---------------- | ----------------------------------------------------------- |
+| MUnit, uTest                                | `sbt`            | none                                                        |
+| ZIO Test, specs2 and others that run in sbt | `sbt`            | the library that connects it to sbt, such as `zio-test-sbt` |
+| JUnit Jupiter                               | `junit_platform` | the Jupiter engine and the JUnit launcher                   |
 
 ```starlark
 load("@rules_dx//scala:defs.bzl", "scala_test")
@@ -113,11 +122,11 @@ or an ignored test, does not. The same holds for a `main_class` of
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `scalafmt` |
-| Lint | `ast_grep`, `scalafix`, `typos` |
-| Typecheck | `scalac` |
+| Check     | Default tools                   |
+| --------- | ------------------------------- |
+| Format    | `scalafmt`                      |
+| Lint      | `ast_grep`, `scalafix`, `typos` |
+| Typecheck | `scalac`                        |
 
 `dx typecheck` runs no `javac` check with Error Prone on the Java files of a
 Scala target, and prints a note that names them. To check them, move them to a
@@ -138,8 +147,8 @@ Scala 3 target: take the rule out, or give the Scala 3 targets a
 
 ### Shipped config
 
-| `scalac` | `scalafix` | `wartremover` |
-| --- | --- | --- |
+| `scalac`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `scalafix`                                                                                                                                                                                                            | `wartremover`                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes` (Scala 2 only), `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
 
 The wartremover plugin for Scala 3.4.3, 3.5.2 and 3.6.4 has no

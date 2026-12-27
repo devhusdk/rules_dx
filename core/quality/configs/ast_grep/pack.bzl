@@ -1,6 +1,6 @@
 """Renders the ast-grep rule pack: one rule per tool and language that finds the tool's suppression markers."""
 
-load("//core/quality:suppression_markers.bzl", "GUARDED_TOOLS", "parsed_languages", "suppression_message", "suppression_rule")
+load("//core/quality:suppression_markers.bzl", "GUARDED_TOOLS", "ignore_pattern", "parsed_languages", "suppression_message", "suppression_rule")
 
 visibility("private")
 
@@ -16,19 +16,7 @@ _KINDS = {
     "swift": ["comment", "multiline_comment"],
 }
 
-_REGEX_SPECIAL = "\\.+*?()|[]{}^$"
-
 _PLAIN_UNSAFE = [": ", " #", "'", "\""]
-
-def _regex(marker):
-    escaped = "".join(["\\" + c if c in _REGEX_SPECIAL else c for c in marker.elems()]).replace(" ", " +")
-    if marker.startswith("@"):
-        return "^@([A-Za-z_.]+[.])?" + escaped[1:]
-    if marker.startswith("#"):
-        return "^# *" + escaped[1:]
-    if marker.startswith("-"):
-        return "^" + escaped
-    return escaped
 
 def _yaml(text):
     if text[0] in "-?:,[]{}#&*!|>'\"%@` " or text[-1] in " :" or [s for s in _PLAIN_UNSAFE if s in text]:
@@ -41,23 +29,24 @@ def _kinds(language):
         return ["  kind: " + kinds[0]]
     return ["  any:"] + ["    - kind: " + kind for kind in kinds]
 
-def _rule(tool, language):
+def _rule(tool, forms, language, banned):
     return [
         "---",
         "id: " + suppression_rule(tool),
         "language: " + language,
         "message: " + _yaml(suppression_message(tool)),
+    ] + (["metadata:", "  ignores: banned"] if banned else []) + [
         "rule:",
     ] + _kinds(language) + [
-        "  regex: " + _yaml("|".join([_regex(m) for m in tool.suppressions.markers])),
+        "  regex: " + _yaml("|".join([ignore_pattern(form) for form in forms])),
         "severity: error",
     ]
 
-def ast_grep_pack():
-    """Returns the lines of the rule pack."""
-    return [
-        line
-        for tool in GUARDED_TOOLS
-        for language in parsed_languages(tool.suppressions.suffixes)
-        for line in _rule(tool, language)
-    ]
+def ast_grep_pack(banned):
+    """Returns the lines of the rule pack: of the one that bans every ignore, or of the one that leaves out what the tools report."""
+    lines = []
+    for tool in GUARDED_TOOLS:
+        forms = [form for form in tool.suppressions.ignores if banned or not form.enforced_by]
+        for language in parsed_languages([suffix for form in forms for suffix in form.suffixes]):
+            lines += _rule(tool, [form for form in forms if language in parsed_languages(form.suffixes)], language, banned)
+    return lines

@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "twirl_library")
+
+twirl_library(
+    name = "twirl",
+    srcs = ["mail/welcome.scala.txt"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@maven//:org_playframework_twirl_twirl_api_3",
+        "@maven//:org_scala_lang_modules_scala_xml_3",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -31,6 +31,27 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 - Plain ruff and your editor take the Python version from `requires-python` in `pyproject.toml`. `dx check` does not. Set `target-version` in `ruff.toml` to use one version everywhere.
 - A service that never runs dx, such as a review bot, cannot read a committed file that extends `.cache/dx/config/`.
 
+### RuboCop config
+
+When your repo has a `.rubocop.yml`, `dx check` uses it instead of the config rules_dx ships. To start from the shipped rules and change some, inherit them:
+
+```yaml
+inherit_from: .cache/dx/config/rubocop/base.yml
+
+Metrics/ParameterLists:
+  Max: 8
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- dx also finds `.config/.rubocop.yml` and `.config/rubocop/config.yml`. It uses the first of the three, and none in a subfolder.
+- Your `.rubocop_todo.yml` counts when `inherit_from` names it.
+- Write plain paths inside the repo in `inherit_from`. `dx check` fails on a glob, a URL, a YAML anchor or ERB there. The same goes for your own Ruby files in `require`, which start with `./`.
+- Set `TargetRubyVersion` below `AllCops`. `dx check` does not take the version from `.ruby-version` or `Gemfile.lock`.
+- `dx check` skips the files that `Exclude` below `AllCops` lists.
+- When your config needs another gem, such as `rubocop-rails`, [use the `rubocop` of your own lock](https://github.com/devhusdk/rules_dx/blob/main/ruby/README.md#formatting-and-linting).
+- Plain `rubocop` needs the gems of the shipped config in your `Gemfile` when you inherit it.
+
 ### Config in a subfolder
 
 `sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:
@@ -85,11 +106,11 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 
 ### Forms
 
-| Form | What it does |
-| --- | --- |
-| `dx config` | Prints one line per tool your workspace uses. |
-| `dx config <tool>` | Prints every file the tool reads, in order: the root file when there is one, then the base. Works for any tool with a base. |
-| `dx config diff <tool>` | Prints a unified diff from the base to the root file. The `dx: override of base` header line is ignored. Prints nothing when the copy is unchanged. |
+| Form                        | What it does                                                                                                                                                                                                                                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dx config`                 | Prints one line per tool your workspace uses.                                                                                                                                                                                                                               |
+| `dx config <tool>`          | Prints every file the tool reads, in order: the root file when there is one, then the base. Works for any tool with a base.                                                                                                                                                 |
+| `dx config diff <tool>`     | Prints a unified diff from the base to the root file. The `dx: override of base` header line is ignored. Prints nothing when the copy is unchanged.                                                                                                                         |
 | `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. The copy for some tools, such as `buildifier`, gets no header, so `dx upgrade` leaves it alone. This is the only form that writes. |
 
 The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` replaces a root file dx made. It refuses when the root file is yours. Remove it first. It also fails for a tool your workspace does not use, for a tool whose root config dx does not read, such as `tsc`, and for `vale`. Edit `.vale.ini` instead.
@@ -103,23 +124,23 @@ ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml  edited
 taplo  -  dx base .cache/dx/config/taplo/base.toml
 ```
 
-| Column | Meaning |
-| --- | --- |
-| Tool | The tool id. |
-| Root file | The root file, or `-` when the workspace has none. |
-| Relation | `override of <base>`: the root file replaces the base. `dx base <base>`: the tool reads the base itself. |
-| `edited` | Shown when the root file starts with a `dx: override of base <sha>` comment. |
+| Column    | Meaning                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------- |
+| Tool      | The tool id.                                                                                             |
+| Root file | The root file, or `-` when the workspace has none.                                                       |
+| Relation  | `override of <base>`: the root file replaces the base. `dx base <base>`: the tool reads the base itself. |
+| `edited`  | Shown when the root file starts with a `dx: override of base <sha>` comment.                             |
 
 With `--output json`, dx prints `command_started`, one `config_file` event per file, then `command_finished`. Each `config_file` event has:
 
-| Field | Meaning |
-| --- | --- |
-| `tool` | The tool id. |
-| `path` | The file path. |
-| `role` | `root` or `base`. |
-| `base` | The relation, such as `override of .cache/dx/config/ruff/base.toml`, or `dx base`. |
-| `edited` | `true` when the root file has the override comment. |
-| `patch` | `dx config diff` only: the unified diff as one string, empty when unchanged. |
+| Field    | Meaning                                                                            |
+| -------- | ---------------------------------------------------------------------------------- |
+| `tool`   | The tool id.                                                                       |
+| `path`   | The file path.                                                                     |
+| `role`   | `root` or `base`.                                                                  |
+| `base`   | The relation, such as `override of .cache/dx/config/ruff/base.toml`, or `dx base`. |
+| `edited` | `true` when the root file has the override comment.                                |
+| `patch`  | `dx config diff` only: the unified diff as one string, empty when unchanged.       |
 
 - `dx config` emits each tool's root file, or its base when the tool has no root file.
 - `dx config <tool>` emits every file the tool reads.
@@ -132,25 +153,25 @@ Reports: none.
 
 ### Flags
 
-| Flag | What it does |
-| --- | --- |
-| `-o, --output text\|json` | Choose the output format. Default `text`. |
-| `--workspace <dir>` | Run in this workspace. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
+| Flag                             | What it does                               |
+| -------------------------------- | ------------------------------------------ |
+| `-o, --output text\|json`        | Choose the output format. Default `text`.  |
+| `--workspace <dir>`              | Run in this workspace.                     |
+| `-q, --quiet`                    | Hide summaries.                            |
+| `-v, --verbose`                  | Show more logs.                            |
+| `--color auto\|always\|never`    | Set color output.                          |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
 Scopes: none. `dx config` takes a tool name, not scopes.
 
 ### Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | `override` when the root file is yours, a missing base file, or `dx` tags in `MODULE.bazel` that are not valid. |
-| `2` | Usage error: an unknown tool, `diff` on a tool with no root file, `override` for a tool whose root config dx does not read, a missing tool name, or an extra word. |
-| `36` | dx could not run git or read a file. |
+| Code | Meaning                                                                                                                                                            |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`  | Success.                                                                                                                                                           |
+| `1`  | `override` when the root file is yours, a missing base file, or `dx` tags in `MODULE.bazel` that are not valid.                                                    |
+| `2`  | Usage error: an unknown tool, `diff` on a tool with no root file, `override` for a tool whose root config dx does not read, a missing tool name, or an extra word. |
+| `36` | dx could not run git or read a file.                                                                                                                               |
 
 ## MODULE.bazel
 
@@ -181,26 +202,26 @@ Without a tag, every language found in the tree runs its default tools with the 
 
 Settings of the whole workspace. Write it at most once.
 
-| Attribute | Type | Default | Meaning |
-|---|---|---|---|
-| `allowed_large_files` | list of strings | `[]` | Paths the [build output check](check.md#build-output-check) accepts. An entry that ends in `/` covers a folder. Lock files are always accepted. |
-| `cache_key_header` | string | none | The HTTP header that carries the key of the [remote cache](../../remote-cache.md), such as `"x-buildbuddy-api-key"`. Left out, dx sends no key. |
-| `commits` | string | off | `"conventional"` makes `dx check` report each [commit subject](check.md#commit-messages) that is not a conventional commit. |
-| `coverage_min` | integer | `0` | Lowest percent, 0 to 100, of lines your tests must reach. `0` sets no minimum. See [Coverage minimums](coverage.md#coverage-minimums). |
-| `coverage_min_changed_lines` | integer | `0` | Lowest percent, 0 to 100, of the lines you added that your tests must reach. `0` sets no minimum. |
-| `generate_targets` | list of strings | `[]` | Targets `dx generate --apply` runs, in this order, written as `//package:name`. See [Your own generated files](generate.md#your-own-generated-files). |
-| `skip_tools` | list of strings | `[]` | Tools dropped from every language, such as `["typos"]`. |
+| Attribute                    | Type            | Default | Meaning                                                                                                                                               |
+| ---------------------------- | --------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `allowed_large_files`        | list of strings | `[]`    | Paths the [build output check](check.md#build-output-check) accepts. An entry that ends in `/` covers a folder. Lock files are always accepted.       |
+| `cache_key_header`           | string          | none    | The HTTP header that carries the key of the [remote cache](../../remote-cache.md), such as `"x-buildbuddy-api-key"`. Left out, dx sends no key.       |
+| `commits`                    | string          | off     | `"conventional"` makes `dx check` report each [commit subject](check.md#commit-messages) that is not a conventional commit.                           |
+| `coverage_min`               | integer         | `0`     | Lowest percent, 0 to 100, of lines your tests must reach. `0` sets no minimum. See [Coverage minimums](coverage.md#coverage-minimums).                |
+| `coverage_min_changed_lines` | integer         | `0`     | Lowest percent, 0 to 100, of the lines you added that your tests must reach. `0` sets no minimum.                                                     |
+| `generate_targets`           | list of strings | `[]`    | Targets `dx generate --apply` runs, in this order, written as `//package:name`. See [Your own generated files](generate.md#your-own-generated-files). |
+| `skip_tools`                 | list of strings | `[]`    | Tools dropped from every language, such as `["typos"]`.                                                                                               |
 
 ### dx.tools
 
 The tools of one language. Write at most one tag per language. A list you leave out keeps the default tools. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists them. A language that is not listed there has none, so nothing checks it until you add its tag.
 
-| Attribute | Type | Default | Meaning |
-|---|---|---|---|
-| `language` | string | required | The language or file type, such as `"python"` or `"toml"`. |
-| `lint` | list of strings | default tools | Tools that lint the language. |
-| `format` | list of strings | default tools | Tools that format the language. |
-| `typecheck` | list of strings | default tools | Tools that typecheck the language. |
+| Attribute   | Type            | Default       | Meaning                                                    |
+| ----------- | --------------- | ------------- | ---------------------------------------------------------- |
+| `language`  | string          | required      | The language or file type, such as `"python"` or `"toml"`. |
+| `lint`      | list of strings | default tools | Tools that lint the language.                              |
+| `format`    | list of strings | default tools | Tools that format the language.                            |
+| `typecheck` | list of strings | default tools | Tools that typecheck the language.                         |
 
 A plain list replaces the default tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the default tools instead, so tools added to the defaults later still reach you: `lint = ["-pydoclint", "-typos"]`. Mixing the two forms fails the run.
 
@@ -232,26 +253,26 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 
 ### security.toml top level
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `exception` | array of tables | none | Accepted advisories, and accepted packages from outside a registry. |
-| `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
-| `registry_mirrors` | array of strings | `[]` | URLs of registries that only mirror the public one. See [Registry mirrors](audit.md#registry-mirrors). |
+| Key                | Type             | Default        | Meaning                                                                                                                                                                     |
+| ------------------ | ---------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `exception`        | array of tables  | none           | Accepted advisories, and accepted packages from outside a registry.                                                                                                         |
+| `fail_on`          | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
+| `registry_mirrors` | array of strings | `[]`           | URLs of registries that only mirror the public one. See [Registry mirrors](audit.md#registry-mirrors).                                                                      |
 
 ### security.toml `[[exception]]`
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `advisory` | string | none | Advisory id, such as `GHSA-aaaa-bbbb-cccc`. |
-| `package` | string | none | Package the advisory hits, or the package you accept. |
-| `set` | string | none | Dependency set that owns the package. |
-| `path` | string | none | Label pattern of the `oci_deploy` targets whose image scan finds the package, such as `//app/...`. |
-| `scanner` | string | none | Scanner that reports the finding: `oci`, `trivy_config` or `trivy_image_config`. |
-| `versions` | string | none | Affected version range. |
-| `source` | string | none | Where a package from outside a registry comes from, as the message of `dx security` prints it. |
-| `revision` | string | none | Locked commit, hash or version of that package, as the message prints it. Leave it out only when the message has none. |
-| `reason` | string | none | Why you accept the risk. |
-| `expires` | string | none | Date the exception ends. |
+| Key        | Type   | Default | Meaning                                                                                                                |
+| ---------- | ------ | ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `advisory` | string | none    | Advisory id, such as `GHSA-aaaa-bbbb-cccc`.                                                                            |
+| `package`  | string | none    | Package the advisory hits, or the package you accept.                                                                  |
+| `set`      | string | none    | Dependency set that owns the package.                                                                                  |
+| `path`     | string | none    | Label pattern of the `oci_deploy` targets whose image scan finds the package, such as `//app/...`.                     |
+| `scanner`  | string | none    | Scanner that reports the finding: `oci`, `trivy_config` or `trivy_image_config`.                                       |
+| `versions` | string | none    | Affected version range.                                                                                                |
+| `source`   | string | none    | Where a package from outside a registry comes from, as the message of `dx security` prints it.                         |
+| `revision` | string | none    | Locked commit, hash or version of that package, as the message prints it. Leave it out only when the message has none. |
+| `reason`   | string | none    | Why you accept the risk.                                                                                               |
+| `expires`  | string | none    | Date the exception ends.                                                                                               |
 
 An entry accepts one of two things:
 
@@ -272,63 +293,63 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 
 ### license.toml top level
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `policy` | table | empty | License tiers. |
-| `distribution` | table | empty | Which scopes are internal. |
-| `exception` | array of tables | none | Accepted license findings. |
-| `inventory` | array of tables | none | Licenses you declare by hand. |
+| Key            | Type            | Default | Meaning                       |
+| -------------- | --------------- | ------- | ----------------------------- |
+| `policy`       | table           | empty   | License tiers.                |
+| `distribution` | table           | empty   | Which scopes are internal.    |
+| `exception`    | array of tables | none    | Accepted license findings.    |
+| `inventory`    | array of tables | none    | Licenses you declare by hand. |
 
 ### license.toml `[policy]`
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `blocked` | array of strings | the dx base | License ids that fail every scope. |
-| `distributed` | table | empty | Tiers for distributed scopes. |
-| `families` | table of tables | empty | Tiers per family, such as `npm`. |
+| Key           | Type             | Default     | Meaning                            |
+| ------------- | ---------------- | ----------- | ---------------------------------- |
+| `blocked`     | array of strings | the dx base | License ids that fail every scope. |
+| `distributed` | table            | empty       | Tiers for distributed scopes.      |
+| `families`    | table of tables  | empty       | Tiers per family, such as `npm`.   |
 
 ### license.toml `[policy.distributed]`
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `allow` | array of strings | the dx base | License ids that pass. |
-| `review` | array of strings | `[]` | License ids that need review. |
-| `deny` | array of strings | the dx base | License ids that fail. |
+| Key      | Type             | Default     | Meaning                       |
+| -------- | ---------------- | ----------- | ----------------------------- |
+| `allow`  | array of strings | the dx base | License ids that pass.        |
+| `review` | array of strings | `[]`        | License ids that need review. |
+| `deny`   | array of strings | the dx base | License ids that fail.        |
 
 ### license.toml `[policy.families.<family>]`
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `review` | array of strings | `[]` | Extra ids that need review in this family. |
+| Key      | Type             | Default | Meaning                                    |
+| -------- | ---------------- | ------- | ------------------------------------------ |
+| `review` | array of strings | `[]`    | Extra ids that need review in this family. |
 
 ### license.toml `[distribution]`
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `internal` | array of strings | `[]` | Label patterns for internal scopes. |
+| Key        | Type             | Default | Meaning                             |
+| ---------- | ---------------- | ------- | ----------------------------------- |
+| `internal` | array of strings | `[]`    | Label patterns for internal scopes. |
 
 ### license.toml `[[exception]]`
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `package` | string | none | Package the finding names. |
-| `family` | string | none | Family of the package, such as `npm` or `ruby`. |
-| `license` | string | none | Exact license string of the finding. |
-| `versions` | string | none | Affected version range. |
-| `reason` | string | none | Why you accept the license. |
-| `expires` | string | none | Date the exception ends. |
+| Key        | Type   | Default | Meaning                                         |
+| ---------- | ------ | ------- | ----------------------------------------------- |
+| `package`  | string | none    | Package the finding names.                      |
+| `family`   | string | none    | Family of the package, such as `npm` or `ruby`. |
+| `license`  | string | none    | Exact license string of the finding.            |
+| `versions` | string | none    | Affected version range.                         |
+| `reason`   | string | none    | Why you accept the license.                     |
+| `expires`  | string | none    | Date the exception ends.                        |
 
 ### license.toml `[[inventory]]`
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `package` | string | none | Package the entry covers. |
-| `family` | string | none | Family of the package, such as `npm` or `ruby`. |
-| `license` | string | none | License id of the package. |
-| `versions` | string | none | Version range the entry covers. |
-| `text_present` | boolean | `false` | The license text ships with the package. |
-| `copyright` | string list | `[]` | Copyright lines printed before `texts`. Needs `texts`. |
-| `texts` | table list | `[]` | License texts as `{ url = "https://...", sha256 = "<hex>" }`, one per line. Implies `text_present`. The release NOTICE downloads them for cargo crates that ship no license text. |
-| `texts.member` | string | none | Path of the text inside the archive at `url`. Needs `texts.text_sha256`. |
-| `texts.text_sha256` | string | none | SHA-256 of the text at `member`. `sha256` is then the one of the archive. |
-| `texts.redistributable` | boolean | `true` | `false` records that the text may not be copied elsewhere. |
+| Key                     | Type        | Default | Meaning                                                                                                                                                                           |
+| ----------------------- | ----------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package`               | string      | none    | Package the entry covers.                                                                                                                                                         |
+| `family`                | string      | none    | Family of the package, such as `npm` or `ruby`.                                                                                                                                   |
+| `license`               | string      | none    | License id of the package.                                                                                                                                                        |
+| `versions`              | string      | none    | Version range the entry covers.                                                                                                                                                   |
+| `text_present`          | boolean     | `false` | The license text ships with the package.                                                                                                                                          |
+| `copyright`             | string list | `[]`    | Copyright lines printed before `texts`. Needs `texts`.                                                                                                                            |
+| `texts`                 | table list  | `[]`    | License texts as `{ url = "https://...", sha256 = "<hex>" }`, one per line. Implies `text_present`. The release NOTICE downloads them for cargo crates that ship no license text. |
+| `texts.member`          | string      | none    | Path of the text inside the archive at `url`. Needs `texts.text_sha256`.                                                                                                          |
+| `texts.text_sha256`     | string      | none    | SHA-256 of the text at `member`. `sha256` is then the one of the archive.                                                                                                         |
+| `texts.redistributable` | boolean     | `true`  | `false` records that the text may not be copied elsewhere.                                                                                                                        |

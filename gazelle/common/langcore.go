@@ -372,28 +372,6 @@ func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
 	})
 }
 
-func ExportedFiles(file *rule.File) map[string]bool {
-	files := make(map[string]bool)
-	if file == nil {
-		return files
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != "exports_files" || len(r.Args()) == 0 {
-			continue
-		}
-		list, ok := r.Args()[0].(*build.ListExpr)
-		if !ok {
-			continue
-		}
-		for _, item := range list.List {
-			if s, sOK := item.(*build.StringExpr); sOK {
-				files[s.Value] = true
-			}
-		}
-	}
-	return files
-}
-
 func FormatMatches(matches []resolve.FindResult) string {
 	return "[" + JoinMatches(matches) + "]"
 }
@@ -656,6 +634,7 @@ type ParsedSource struct {
 	Definitions []string
 	TestHelper  bool
 	TestCases   bool
+	Expects     bool
 
 	PackageObject *ParsedSource
 	GlobalUsings  bool
@@ -929,7 +908,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		named = append(named, r)
 		imports := spec.wrap([]string{main.src}, names, scope)
 		if set, ok := imports.(ImportSet); ok {
-			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name), spec.Binaries.Implicit)
+			set.Optional = binaries[main.src].optionalImports()
 			imports = set
 		}
 		plans = append(plans, plannedRule{
@@ -1284,6 +1263,8 @@ type ResolveSpec struct {
 	OneProvider         bool
 	LockedPrefixes      bool
 	OwnPackageFirst     bool
+	PrefersProject      bool
+	ProjectDirs         []string
 	StdLibKind          func(name, kind string) bool
 	NearestLocked       func(name string) []label.Label
 	MacroKinds          []string
@@ -1295,7 +1276,7 @@ type ResolveSpec struct {
 	Referenced          []string
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
-	FailUnresolved      func(from label.Label, name string, hint string)
+	FailUnresolved      func(from label.Label, name, module, hint string)
 	FailAmbiguous       func(from label.Label, name string, matches string)
 }
 
@@ -1330,7 +1311,7 @@ func matchedLabels(matches []resolve.FindResult) []label.Label {
 
 func (spec *ResolveSpec) silence() {
 	spec.FailConflict = func(label.Label, string) {}
-	spec.FailUnresolved = func(label.Label, string, string) {}
+	spec.FailUnresolved = func(label.Label, string, string, string) {}
 	spec.FailAmbiguous = func(label.Label, string, string) {}
 }
 
@@ -1582,6 +1563,10 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				continue
 			}
 		}
+		if len(peers) > 0 && strings.HasSuffix(name, ".*") {
+			place(ref, peers...)
+			continue
+		}
 		hint := ""
 		if spec.External != nil && !ref.Relative {
 			var ext []label.Label
@@ -1646,7 +1631,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		if optional(ref) {
 			continue
 		}
-		failures = append(failures, failedImport{name: name, hint: hint, unread: !ref.Relative})
+		failures = append(failures, failedImport{name: name, module: ref.Spec, hint: hint, unread: !ref.Relative})
 	}
 	for _, scope := range spec.Unqualified {
 		for _, name := range scope.Names {
@@ -1725,7 +1710,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		case failure.providers != "":
 			spec.FailAmbiguous(from, failure.name, failure.providers)
 		default:
-			spec.FailUnresolved(from, failure.name, failure.hint)
+			spec.FailUnresolved(from, failure.name, failure.module, failure.hint)
 		}
 	}
 	r.SetPrivateAttr(settledKey, settled)
@@ -1835,7 +1820,27 @@ func preferred(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, from l
 			return locked, true
 		}
 	}
+	if spec.PrefersProject {
+		return preferredByProject(spec, from, imp)
+	}
 	return nil, false
+}
+
+func preferredByProject(spec ResolveSpec, from label.Label, imp ambiguousImport) (chosen []label.Label, external bool) {
+	dirs := append([]string{from.Pkg}, spec.ProjectDirs...)
+	for _, m := range imp.matches {
+		within := slices.ContainsFunc(dirs, func(dir string) bool {
+			return dir == "" || m.Label.Pkg == dir || strings.HasPrefix(m.Label.Pkg, dir+"/")
+		})
+		if within && !slices.Contains(chosen, m.Label) {
+			chosen = append(chosen, m.Label)
+		}
+	}
+	if len(chosen) > 0 || spec.External == nil {
+		return chosen, false
+	}
+	declared, _ := spec.External(imp.ref.Root)
+	return declared, len(declared) == 1
 }
 
 func ChosenProvider(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label, lang, name string) (label.Label, bool) {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/erlang"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -27,9 +28,18 @@ func ruleKind(extraMergeable ...string) rule.KindInfo {
 	return info
 }
 
-var elixirKinds = map[string]rule.KindInfo{
+var sourceKinds = map[string]rule.KindInfo{
 	AppKind:  ruleKind("data"),
 	TestKind: ruleKind(),
+}
+
+var elixirKinds = map[string]rule.KindInfo{
+	AppKind:  sourceKinds[AppKind],
+	TestKind: sourceKinds[TestKind],
+	EscriptKind: {
+		NonEmptyAttrs:  map[string]bool{"main_module": true},
+		MergeableAttrs: map[string]bool{"app": true, "main_module": true},
+	},
 }
 
 type elixirLang struct {
@@ -40,7 +50,7 @@ func NewLanguage() language.Language {
 	return &elixirLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    AppKind,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{TestKind, EscriptKind},
 		Kinds:          elixirKinds,
 		DefsPackage:    "elixir:defs.bzl",
 		ImportAttr:     "srcs",
@@ -69,8 +79,14 @@ func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	if r.Name() == "" {
 		return nil
 	}
-	return l.Indexed(r, f, l.SingleLang.Imports(c, r, f))
+	specs := l.SingleLang.Imports(c, r, f)
+	if r.Kind() == AppKind {
+		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: common.ErlangAppImport + appName(r)})
+	}
+	return l.Indexed(r, f, specs)
 }
+
+func appName(r *rule.Rule) string { return cmp.Or(r.AttrString("app_name"), r.Name()) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	if common.InMixOutput(args.Config, args.Rel) {
@@ -85,7 +101,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if !slices.Contains(args.RegularFiles, MixFile) {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""), writtenEscripts(args.File)...)
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
 		rep.Fail(common.InPackage(args.Rel), "elixir: %s: "+format, append([]any{args.Rel}, a...)...)
@@ -97,18 +113,19 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	mix := ParseMix(manifest)
 	if mix.Umbrella {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut())
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut(), writtenEscripts(args.File)...)
 	}
 	lib, err := common.ProjectFiles(args, LibDir, MixFile, IsLibSource)
 	if err != nil {
 		return fail("%v", err)
 	}
-	erlang, err := erlangSources(args)
+	erlangFiles, err := erlangSources(args)
 	if err != nil {
 		return fail("%v", err)
 	}
-	if len(lib) > 0 || !common.AllMatch(erlang, isErlangHeader) {
-		lib = append(lib, erlang...)
+	erlangFiles = slices.DeleteFunc(erlangFiles, inErlangRule(common.FileOwners(args, kinds)))
+	if len(lib) > 0 || !common.AllMatch(erlangFiles, isErlangHeader) {
+		lib = append(lib, erlangFiles...)
 		sort.Strings(lib)
 	}
 	tests, err := common.ProjectFiles(args, TestDir, MixFile, IsTestSource)
@@ -117,7 +134,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	lib, tests = common.Placeable(args, kinds, lib), common.Placeable(args, kinds, tests)
 	if len(lib) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut())
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut(), writtenEscripts(args.File)...)
 	}
 	if mix.App == "" {
 		return fail("%s has no literal app: atom; set app: :name in project/0", MixFile)
@@ -148,9 +165,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	owners := common.FileOwners(args, kinds)
-	names := owners.AppTargets(args.File, AppKind, mix.App, name, lib, func(r *rule.Rule) string {
-		return cmp.Or(r.AttrString("app_name"), r.Name())
-	})
+	names := owners.AppTargets(args.File, AppKind, mix.App, name, lib, appName)
 	lib, tests = owners.NotHeld(lib, AppKind, names...), owners.NotHeld(tests, TestKind, testName)
 	helper := TestDir + "/" + TestHelper
 	if len(tests) > 0 && common.IsFile(args.Config, path.Join(args.Rel, helper)) {
@@ -158,9 +173,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		sort.Strings(tests)
 	}
 	var claimants []common.Claimant
+	escript := ""
 	if len(lib) > 0 {
 		for _, app := range names {
 			claimants = append(claimants, common.Claimant{Name: app, Source: args.Rel, Kind: AppKind})
+		}
+		if mix.Escript != "" && !hasOtherEscript(args.File, names[0]+cliSuffix) {
+			escript = names[0] + cliSuffix
+			claimants = append(claimants, common.Claimant{Name: escript, Source: args.Rel, Kind: EscriptKind})
 		}
 	}
 	if len(tests) > 0 {
@@ -171,7 +191,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	var result language.GenerateResult
 	if len(lib) > 0 {
-		imports, infos, externalErr := external(args.Dir, lib)
+		imports, infos, externalErr := external(args.Dir, mix.App, lib)
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
@@ -199,7 +219,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if len(tests) > 0 {
-		imports, _, externalErr := external(args.Dir, tests)
+		imports, _, externalErr := external(args.Dir, mix.App, tests)
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
@@ -208,7 +228,37 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 	}
-	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests)...))
+	if escript != "" {
+		result.Gen = append(result.Gen, escriptRule(escript, names[0], mix.Escript))
+		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+	}
+	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests)...), writtenEscripts(args.File)...)
+}
+
+func escriptRule(name, app, mainModule string) *rule.Rule {
+	r := rule.NewRule(EscriptKind, name)
+	r.SetAttr("app", ":"+app)
+	r.SetAttr("main_module", mainModule)
+	return r
+}
+
+func hasOtherEscript(file *rule.File, name string) bool {
+	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		return r.Kind() == EscriptKind && r.Name() != name
+	})
+}
+
+func writtenEscripts(file *rule.File) []*rule.Rule {
+	if file == nil {
+		return nil
+	}
+	var written []*rule.Rule
+	for _, r := range file.Rules {
+		if app, ok := strings.CutSuffix(r.Name(), cliSuffix); ok && r.Kind() == EscriptKind {
+			written = append(written, escriptRule(r.Name(), app, r.AttrString("main_module")))
+		}
+	}
+	return written
 }
 
 func erlangSources(args language.GenerateArgs) ([]string, error) {
@@ -226,6 +276,14 @@ func erlangSources(args language.GenerateArgs) ([]string, error) {
 	return out, nil
 }
 
+func inErlangRule(owners *common.Owners) func(file string) bool {
+	return func(file string) bool {
+		return slices.ContainsFunc(owners.Of(file), func(owner common.Owner) bool {
+			return owner.Ours() && strings.HasPrefix(owner.Kind, "erlang_")
+		})
+	}
+}
+
 func underTestDir(r *rule.Rule) bool {
 	srcs := r.AttrStrings("srcs")
 	if len(srcs) == 0 {
@@ -239,27 +297,31 @@ func underTestDir(r *rule.Rule) bool {
 	return true
 }
 
-func external(root string, files []string) ([]common.ImportRef, []fileInfo, error) {
+func external(root, app string, files []string) ([]common.ImportRef, []fileInfo, error) {
+	needs, err := erlang.AppNeeds(root, slices.DeleteFunc(slices.Clone(files), func(file string) bool { return !isErlangSource(file) }))
+	if err != nil {
+		return nil, nil, err
+	}
 	infos := make([]fileInfo, 0, len(files))
 	for _, file := range files {
 		if isErlangSource(file) {
-			infos = append(infos, analyzeErlang(file))
+			infos = append(infos, analyzeErlang(file, needs))
 			continue
 		}
-		content, err := common.ReadSource(filepath.Join(root, file))
-		if err != nil {
-			return nil, nil, err
+		content, readErr := common.ReadSource(filepath.Join(root, file))
+		if readErr != nil {
+			return nil, nil, readErr
 		}
 		infos = append(infos, analyze(content))
 	}
-	return importsOf(infos), infos, nil
+	return importsOf(app, infos), infos, nil
 }
 
-func analyzeErlang(file string) fileInfo {
+func analyzeErlang(file string, needs map[string]bool) fileInfo {
 	if path.Ext(file) == hrlExt {
-		return fileInfo{}
+		return fileInfo{refs: needs}
 	}
-	return fileInfo{defs: []string{erlangModuleOf(file)}}
+	return fileInfo{defs: []string{erlangModuleOf(file)}, refs: needs}
 }
 
 func compileData(args language.GenerateArgs, lib []string, infos []fileInfo) ([]string, error) {
@@ -282,8 +344,8 @@ func compileData(args language.GenerateArgs, lib []string, infos []fileInfo) ([]
 	return slices.Compact(data), nil
 }
 
-func importsOf(infos []fileInfo) []common.ImportRef {
-	defs := make(map[string]bool)
+func importsOf(app string, infos []fileInfo) []common.ImportRef {
+	defs := map[string]bool{common.ErlangAppImport + app: true}
 	refs := make(map[string]bool)
 	for _, info := range infos {
 		for _, d := range info.defs {

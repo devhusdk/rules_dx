@@ -39,10 +39,10 @@ Text only. For one code, dx prints:
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | stdout could not be written. |
-| `2` | Unknown code, more than one code, a rejected flag, or an invalid `DX_` variable. |
-| `36` | dx could not create its temporary or profile directory. |
-| `141` | stdout closed early. |
+| Code  | Meaning                                                                          |
+| ----- | -------------------------------------------------------------------------------- |
+| `0`   | Success.                                                                         |
+| `1`   | stdout could not be written.                                                     |
+| `2`   | Unknown code, more than one code, a rejected flag, or an invalid `DX_` variable. |
+| `36`  | dx could not create its temporary or profile directory.                          |
+| `141` | stdout closed early.                                                             |

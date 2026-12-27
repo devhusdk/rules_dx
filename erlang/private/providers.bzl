@@ -6,11 +6,12 @@ BeamInfo = provider(
     doc = "The compiled beams of one erlang_app and of everything it depends on.",
     fields = {
         "app_name": "The application name.",
-        "deps": "depset of .beam files of the dependency applications.",
+        "deps": "depset of .beam files of the dependency applications that plts does not hold.",
         "extra_apps": "List of OTP application names the app lists in extra_applications.",
         "owned": "depset of .beam files this application compiled; a language that compiles to a directory lists the directory.",
-        "plts": "List of .plt files this language needs on top of the dialyzer tool's PLTs, in analysis order.",
-        "code": "List of .beam files dialyzer needs on its code path to read this language's beams (for example the compiler that wrote their debug info).",
+        "plts": "List of .plt files the app and its dependencies need on top of the dialyzer tool's PLTs, in analysis order.",
+        "plt_apps": "List of application names plts holds.",
+        "code": "List of .beam files dialyzer needs on its code path to read the beams of the app and its dependencies (for example the compiler that wrote their debug info).",
     },
 )
 

@@ -1,0 +1,11 @@
+#!/bin/sh
+for arg; do
+  case "$arg" in
+    CC=*) CC=${arg#CC=} ;;
+  esac
+done
+libc=$(printf '#include <limits.h>\n__GLIBC_MINOR__\n' | eval "$CC $CPPFLAGS -E -P -" | tail -n 1) || exit 1
+{
+  echo 'cpp-options: -DGREETING="hello-setup"' | sed 's/setup/configure/'
+  echo "cc-options: -DCONFIGURE_GLIBC_MINOR=$libc"
+} >greeting.buildinfo

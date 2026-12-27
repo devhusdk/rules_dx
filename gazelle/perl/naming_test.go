@@ -19,9 +19,10 @@ func TestModuleName(t *testing.T) {
 }
 
 func TestTestTargetName(t *testing.T) {
-	got, err := TestTargetName("t/item.t")
-	if err != nil || got != "item_test" {
-		t.Errorf("TestTargetName = %q, %v, want item_test", got, err)
+	for src, want := range map[string]string{"t/item.t": "item_test", "t/web/client.t": "web_client_test"} {
+		if got, err := TestTargetName(src); err != nil || got != want {
+			t.Errorf("TestTargetName(%q) = %q, %v, want %s", src, got, err, want)
+		}
 	}
 }
 

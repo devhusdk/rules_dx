@@ -8,9 +8,9 @@ mod tests {
     use dx_lock::{Archive, Error, Lock, Package, SCHEMA};
     use dx_lock_testing::TempDir;
     use haskell_lock::{
-        Fetched, Freeze, GhcTree, Revisions, boot_versions, fetch_packages, index_state,
-        locked_ghc, package_confs, packages, pins_follow_ghc, remote_packages, remote_tarballs,
-        revisions, target_settings,
+        Fetched, Freeze, GhcTree, Revisions, boot_versions, bundles_zlib, fetch_packages,
+        index_state, locked_ghc, package_confs, packages, pins_follow_ghc, remote_packages,
+        remote_tarballs, revisions, target_settings,
     };
     use serde_json::{Value, json};
     use std::env;
@@ -216,6 +216,39 @@ mod tests {
     }
 
     #[test]
+    fn a_custom_setup_has_its_own_deps() {
+        let mut xml = configured("xml", "lib", &[], &[]);
+        xml["components"] = json!({
+            "exe:fmt": {"depends": ["base"], "exe-depends": ["gen-exe:gen"]},
+            "lib": {"depends": ["base", "text-lib"], "exe-depends": []},
+            "setup": {"depends": ["base", "doctest-lib"], "exe-depends": []},
+            "test:spec": {"depends": ["spec-lib"], "exe-depends": []},
+        });
+        let entry = xml.as_object_mut().expect("entry");
+        for field in ["component-name", "depends", "exe-depends"] {
+            drop(entry.remove(field));
+        }
+        let plan = json!({"install-plan": [
+            installed("base"),
+            configured("doctest", "lib", &["base"], &[]),
+            configured("gen", "exe:gen", &["base"], &[]),
+            configured("text", "lib", &["base"], &[]),
+            xml,
+        ]});
+        let found = lock_packages(&both(&plan), &Revisions::new(), &Fetched::new());
+        let package = found.iter().find(|package| package.name == "xml");
+        assert_eq!(
+            json!(package.map(|package| (&package.extra, &package.deps))),
+            json!([{
+                "cabal_components": ["exe:fmt", "lib"],
+                "cabal_deps": ["base", "text"],
+                "cabal_setup_deps": ["base", "doctest"],
+                "cabal_tools": ["gen:gen"],
+            }, ["doctest", "text"]])
+        );
+    }
+
+    #[test]
     fn a_platform_without_a_plan_is_not_a_platform_of_any_package() {
         let plan =
             json!({"install-plan": [installed("base"), configured("top", "lib", &["base"], &[])]});
@@ -393,18 +426,64 @@ mod tests {
         .into();
         let locked = BTreeSet::from(["Cabal-syntax", "split"]);
         assert_eq!(
-            pins_follow_ghc(freeze, &installed, &locked).expect("freeze"),
+            pins_follow_ghc(freeze, &installed, &locked, false).expect("freeze"),
             "active-repositories: hackage.haskell.org:merge\nconstraints: any.Cabal-syntax ==3.16.1.0,\n             any.base ==4.21.3.0,\n             base +flag,\n             any.split ==0.2.5,\n             any.text ==2.1.4\nindex-state: hackage.haskell.org 2026-10-01T00:00:00Z\n"
         );
         assert_eq!(
-            pins_follow_ghc(freeze, &BTreeMap::new(), &locked).expect("freeze"),
+            pins_follow_ghc(freeze, &BTreeMap::new(), &locked, false).expect("freeze"),
             freeze
         );
         assert_refused(
             "a freeze that ends inside an entry",
-            pins_follow_ghc("constraints: any.base ==\n", &installed, &locked),
+            pins_follow_ghc("constraints: any.base ==\n", &installed, &locked, false),
             "on line 1",
         );
+    }
+
+    #[test]
+    fn the_lock_has_the_flags_that_differ_from_the_defaults() {
+        const ZLIB: &[u8] = b"name: zlib\nversion: 1\nflag Bundled-C-Zlib\n  default: False\n  manual: True\nflag non-blocking-ffi\n  default: True\nflag pkg-config\n  manual: False\nflag native {\n  default: false }\nlibrary\n  exposed-modules: Codec.Compression.Zlib\n";
+        let flagged = |windows: bool| {
+            let mut package = configured("zlib", "lib", &[], &[]);
+            package["pkg-src"] = json!({"type": "repo-tar"});
+            package["pkg-cabal-sha256"] = json!(dx_digest::sha256_hex(ZLIB));
+            package["flags"] = json!({
+                "bundled-c-zlib": true, "non-blocking-ffi": true, "pkg-config": false, "native": windows,
+            });
+            json!({"install-plan": [package]})
+        };
+        let mut index = dx_archive_testing::RawTar::new();
+        index.add_file("zlib/1/zlib.cabal", ZLIB).expect("append");
+        let wanted = BTreeSet::from([("zlib".to_owned(), "1".to_owned())]);
+        let found = lock_packages(
+            &[
+                ("linux_x86_64", flagged(false)),
+                ("windows_x86_64", flagged(true)),
+            ],
+            &revisions(index.finish().expect("tar").as_slice(), &wanted).expect("revisions"),
+            &Fetched::new(),
+        );
+        assert_eq!(
+            json!([
+                found[0].extra.get("cabal_flags"),
+                found[0].extra.get("cabal_platform_flags")
+            ]),
+            json!([["-pkg-config", "bundled-c-zlib"], {"windows_x86_64": ["native"]}])
+        );
+    }
+
+    #[test]
+    fn zlib_is_bundled_unless_the_project_says_otherwise() {
+        assert!(bundles_zlib("packages: .\n-- bundled-c-zlib\n"));
+        assert!(!bundles_zlib("package zlib\n  flags: -bundled-c-zlib\n"));
+        let freeze =
+            "constraints: any.zlib ==0.7.1.0,\n             zlib -bundled-c-zlib +pkg-config\n";
+        let pins = |bundled| {
+            pins_follow_ghc(freeze, &BTreeMap::new(), &BTreeSet::from(["zlib"]), bundled)
+                .expect("freeze")
+        };
+        assert_eq!(pins(false), freeze);
+        assert_eq!(pins(true), "constraints: any.zlib ==0.7.1.0\n");
     }
 
     fn tarball(url: &str) -> Vec<u8> {

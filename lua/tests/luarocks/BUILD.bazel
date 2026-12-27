@@ -16,6 +16,15 @@ lua_test(
     deps = ["@rocks_lua.tests.luarocks//inspect"],
 )
 
+lua_test(
+    name = "native_test",
+    main = "native_test.lua",
+    deps = [
+        "@rocks_lua.tests.luarocks//luafilesystem",
+        "@rocks_lua.tests.luarocks//luasystem",
+    ],
+)
+
 dx_lock_check(
     name = "rocks_lua.tests.luarocks_lock_check",
     ecosystem = "luarocks",

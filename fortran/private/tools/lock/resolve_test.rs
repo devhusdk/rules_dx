@@ -110,7 +110,7 @@ local = { path = \"../local\" }
         assert!(
             error
                 .to_string()
-                .contains("fsparse has no git URL, and dx locks only git dependencies, minpack = \"*\" and stdlib = \"*\"; give it a git URL, or take it out of fpm.toml and add a fortran_library or cc_library to deps by hand"),
+                .contains("fsparse has no git URL, and dx does not lock packages of the fpm registry; give it the git URL and tag of its repository"),
             "{error}"
         );
     }
@@ -449,6 +449,13 @@ local = { path = \"../local\" }
     }
 
     #[test]
+    fn libraries_of_the_project_itself_are_not_locked() {
+        let dir = set(&format!("{ONE_MANIFEST}blas = \"*\"\nopenmp = \"*\"\n"));
+        let package = lock_one(dir.path(), &[("demo-1/fpm.toml", b"name = \"demo\"\n")]);
+        assert_eq!(package.expect("locked").extra.get("fpm_libs"), None);
+    }
+
+    #[test]
     fn build_settings_of_a_package_are_locked() {
         for (manifest, want) in [
             ("[library]\ninclude-dir = \"include\"\n", json!({})),
@@ -463,6 +470,11 @@ local = { path = \"../local\" }
             (
                 "[preprocess.cpp]\nsuffixes = [\"F90\", \"f90\"]\n",
                 json!({"fpm_preprocess": true}),
+            ),
+            ("[build]\nlink = \"z\"\n", json!({"fpm_libs": ["z"]})),
+            (
+                "[build]\nlink = [\"lapack\", \"blas\"]\n[dependencies]\nblas = \"*\"\nhdf5 = \"*\"\n",
+                json!({"fpm_libs": ["blas", "hdf5", "lapack"]}),
             ),
         ] {
             let package = lock_one(
@@ -479,6 +491,10 @@ local = { path = \"../local\" }
     #[test]
     fn build_settings_that_cannot_be_read_fail() {
         for (manifest, want) in [
+            (
+                "[build]\nlink = [1]\n",
+                "link of [build] is not a string or a list of strings",
+            ),
             (
                 "[library]\ninclude-dir = [\"../include\"]\n",
                 "include-dir \"../include\" of [library] is not a directory below the package",

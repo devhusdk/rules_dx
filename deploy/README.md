@@ -34,30 +34,30 @@ Publish with `dx deploy --apply <label>`, the credentials and an
 
 ## Rules
 
-| Publishes to | Rule |
-| --- | --- |
-| Maven | [`maven_deploy`](#maven_deploy) |
-| npm | [`npm_deploy`](#npm_deploy) |
-| Cloudflare Pages | [`cloudflare_pages_deploy`](#cloudflare_pages_deploy) |
-| Local archive | [`archive_deploy`](#archive_deploy), [`consumer_archive`](#consumer_archive) |
-| crates.io | [`crates_deploy`](#crates_deploy) |
-| Hex | [`hex_deploy`](#hex_deploy) |
-| RubyGems | [`rubygems_deploy`](#rubygems_deploy) |
-| GitHub releases | [`github_deploy`](#github_deploy) |
-| Homebrew tap | [`homebrew_tap_deploy`](#homebrew_tap_deploy) |
-| Linux packages | [`linux_package_deploy`](#linux_package_deploy) |
-| pub.dev | [`pub_deploy`](#pub_deploy) |
-| NuGet | [`nuget_deploy`](#nuget_deploy) |
-| CPAN | [`cpan_deploy`](#cpan_deploy) |
-| Conan | [`conan_deploy`](#conan_deploy) |
-| Hackage | [`hackage_deploy`](#hackage_deploy) |
-| LuaRocks | [`luarocks_deploy`](#luarocks_deploy) |
-| Container registry | [`oci_image_from_binary`](#oci_image_from_binary), [`oci_deploy`](#oci_deploy) |
-| Octopus Deploy | [`octopus_deploy`](#octopus_deploy) |
-| PyPI | [`pypi_deploy`](#pypi_deploy) |
-| Helm chart repository | [`helm_chart_deploy`](#helm_chart_deploy) |
-| opam | [`opam_deploy`](#opam_deploy) |
-| Packagist | [`packagist_deploy`](#packagist_deploy) |
+| Publishes to          | Rule                                                                           |
+| --------------------- | ------------------------------------------------------------------------------ |
+| Maven                 | [`maven_deploy`](#maven_deploy)                                                |
+| npm                   | [`npm_deploy`](#npm_deploy)                                                    |
+| Cloudflare Pages      | [`cloudflare_pages_deploy`](#cloudflare_pages_deploy)                          |
+| Local archive         | [`archive_deploy`](#archive_deploy), [`consumer_archive`](#consumer_archive)   |
+| crates.io             | [`crates_deploy`](#crates_deploy)                                              |
+| Hex                   | [`hex_deploy`](#hex_deploy)                                                    |
+| RubyGems              | [`rubygems_deploy`](#rubygems_deploy)                                          |
+| GitHub releases       | [`github_deploy`](#github_deploy)                                              |
+| Homebrew tap          | [`homebrew_tap_deploy`](#homebrew_tap_deploy)                                  |
+| Linux packages        | [`linux_package_deploy`](#linux_package_deploy)                                |
+| pub.dev               | [`pub_deploy`](#pub_deploy)                                                    |
+| NuGet                 | [`nuget_deploy`](#nuget_deploy)                                                |
+| CPAN                  | [`cpan_deploy`](#cpan_deploy)                                                  |
+| Conan                 | [`conan_deploy`](#conan_deploy)                                                |
+| Hackage               | [`hackage_deploy`](#hackage_deploy)                                            |
+| LuaRocks              | [`luarocks_deploy`](#luarocks_deploy)                                          |
+| Container registry    | [`oci_image_from_binary`](#oci_image_from_binary), [`oci_deploy`](#oci_deploy) |
+| Octopus Deploy        | [`octopus_deploy`](#octopus_deploy)                                            |
+| PyPI                  | [`pypi_deploy`](#pypi_deploy)                                                  |
+| Helm chart repository | [`helm_chart_deploy`](#helm_chart_deploy)                                      |
+| opam                  | [`opam_deploy`](#opam_deploy)                                                  |
+| Packagist             | [`packagist_deploy`](#packagist_deploy)                                        |
 
 Files that ship with a release: [the package list](#sbom), which every rule
 writes for you, [`resources`](#resources), and the
@@ -684,7 +684,7 @@ github_deploy(
 - `registry_deploys`: `crates_deploy` and `maven_deploy` targets published
   in the same release. The release body gets an `## Attestations` section
   with one `gh attestation verify <file> -R <owner>/<repo> --signer-workflow
-  devhusdk/rules_dx/.github/workflows/reusable-release.yml` line for each
+devhusdk/rules_dx/.github/workflows/reusable-release.yml` line for each
   `.crate` and each `maven_deploy` file.
 - `attach`: `True` also uploads the `maven_deploy` files as release assets,
   and the `<name>-<version>.crate` of each `crates_deploy`. A live run
@@ -1216,12 +1216,12 @@ A live run refuses, with exit code 1, when:
 Container images build on distroless base images, pinned by digest and
 fetched with `rules_oci` and `rules_pkg`.
 
-| Repository | Image |
-| --- | --- |
-| `@distroless_static` | `gcr.io/distroless/static-debian13` |
-| `@distroless_cc` | `gcr.io/distroless/cc-debian13` |
-| `@distroless_python` | `gcr.io/distroless/python3-debian13` |
-| `@distroless_java` | `gcr.io/distroless/java21-debian13` |
+| Repository           | Image                                 |
+| -------------------- | ------------------------------------- |
+| `@distroless_static` | `gcr.io/distroless/static-debian13`   |
+| `@distroless_cc`     | `gcr.io/distroless/cc-debian13`       |
+| `@distroless_python` | `gcr.io/distroless/python3-debian13`  |
+| `@distroless_java`   | `gcr.io/distroless/java21-debian13`   |
 | `@distroless_nodejs` | `gcr.io/distroless/nodejs22-debian13` |
 
 Each pin is the multi-arch index digest. `@<name>_linux_amd64` and
@@ -1328,7 +1328,8 @@ image runs the base's own, or the `runtime` layer's.
 - `main`: the entry script of a `python` or `node` base. Defaults to the
   binary's package and name with `.py` or `.js`, so `//app:server` runs
   `app/server.py` and `//app/server` runs `app/server/server.py`. A `dotnet`
-  base defaults to `<pkg>/<name>/net10.0/<name>.dll`.
+  base defaults to `<pkg>/<name>/net11.0/<name>.dll`, so set `main` when the
+  binary builds for another framework.
 - `main_class`: the class of a `java` base. Defaults to the `main_class` of
   the `java_binary`, written to an argument file next to the jars.
 - `runtime`: `True` or `False`, for the `python`, `java`, `node` and
@@ -1988,15 +1989,15 @@ the run unless the major version goes up. Compare the module's public names by
 hand, then deploy with `warn`. A private module counts only if a public name
 comes from it.
 
-| Rule | Tool | `registry` reads | `git` reads |
-| --- | --- | --- | --- |
-| `crates_deploy` | cargo-semver-checks | crates.io | the crate directory at the tag |
-| `maven_deploy` | japicmp | the jar from `maven-metadata.xml` | the jar of the tag's version |
-| `npm_deploy` | api-extractor | the npm packument and tarball | the tarball of the tag's version |
-| `pypi_deploy` | griffe | the PyPI JSON and its wheel | `api_src` at the tag |
-| `nuget_deploy` | Microsoft.DotNet.ApiCompat | the feed's package versions and `.nupkg` | the `.nupkg` of the tag's version from the feed |
-| `pub_deploy` | dart_apitool | the server's `api/packages/<name>` versions | the package directory at the tag |
-| `github_deploy` (Go) | apidiff | proxy.golang.org | `go_modules` at the tag |
+| Rule                 | Tool                       | `registry` reads                            | `git` reads                                     |
+| -------------------- | -------------------------- | ------------------------------------------- | ----------------------------------------------- |
+| `crates_deploy`      | cargo-semver-checks        | crates.io                                   | the crate directory at the tag                  |
+| `maven_deploy`       | japicmp                    | the jar from `maven-metadata.xml`           | the jar of the tag's version                    |
+| `npm_deploy`         | api-extractor              | the npm packument and tarball               | the tarball of the tag's version                |
+| `pypi_deploy`        | griffe                     | the PyPI JSON and its wheel                 | `api_src` at the tag                            |
+| `nuget_deploy`       | Microsoft.DotNet.ApiCompat | the feed's package versions and `.nupkg`    | the `.nupkg` of the tag's version from the feed |
+| `pub_deploy`         | dart_apitool               | the server's `api/packages/<name>` versions | the package directory at the tag                |
+| `github_deploy` (Go) | apidiff                    | proxy.golang.org                            | `go_modules` at the tag                         |
 
 ## Common behavior
 

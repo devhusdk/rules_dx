@@ -202,6 +202,7 @@ impl From<IntendedUncheckedFile> for UncheckedFile {
                 IntendedUncheckedReason::ForeignSchema => UncheckedReason::ForeignSchema,
                 IntendedUncheckedReason::ThirdParty => UncheckedReason::ThirdParty,
                 IntendedUncheckedReason::Unreadable => UncheckedReason::Unreadable,
+                IntendedUncheckedReason::UnreadableTarget => UncheckedReason::UnreadableTarget,
             }
             .into(),
             rule: item.rule,
@@ -215,6 +216,7 @@ enum IntendedUncheckedReason {
     ForeignSchema,
     ThirdParty,
     Unreadable,
+    UnreadableTarget,
 }
 
 #[derive(Deserialize)]

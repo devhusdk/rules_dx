@@ -27,26 +27,32 @@ exports_files(
         name = name + "_crate",
         testonly = True,
         srcs = [name + ".rs"],
-        visibility = visibility,
+        visibility = VIS_TOOLS_PUBLIC,
     )
-    for name, visibility in [
-        ("action_replay_test", VIS_TOOLS_PUBLIC),
-        ("bench_output_test", VIS_TOOLS_PUBLIC),
-        (
-            "binary_exit_test",
-            VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
-        ),
-        ("clang_diagnostics_test", VIS_TOOLS_PUBLIC),
-        ("gazelle_compile_test", VIS_TOOLS_PUBLIC),
-        (
-            "hello_output_test",
-            ["//visibility:public"],
-        ),
-        ("java_diagnostics_test", VIS_TOOLS_PUBLIC),
-        ("kotlin_diagnostics_test", VIS_TOOLS_PUBLIC),
-        ("node_diagnostics_test", VIS_TOOLS_PUBLIC),
+    for name in [
+        "action_replay_test",
+        "bench_output_test",
+        "clang_diagnostics_test",
+        "gazelle_compile_test",
+        "java_diagnostics_test",
+        "kotlin_diagnostics_test",
+        "node_diagnostics_test",
     ]
 ]
+
+rust_library(
+    name = "binary_exit_test_crate",
+    testonly = True,
+    srcs = ["binary_exit_test.rs"],
+    visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
+)
+
+rust_library(
+    name = "hello_output_test_crate",
+    testonly = True,
+    srcs = ["hello_output_test.rs"],
+    visibility = ["//visibility:public"],
+)
 
 rust_library(
     name = "dx_testing",

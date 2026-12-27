@@ -71,9 +71,10 @@ const (
 )
 
 const (
-	reasonForeignSchema = "foreign_schema"
-	reasonThirdParty    = "third_party"
-	reasonUnreadable    = "unreadable"
+	reasonForeignSchema    = "foreign_schema"
+	reasonThirdParty       = "third_party"
+	reasonUnreadable       = "unreadable"
+	reasonUnreadableTarget = "unreadable_target"
 )
 
 type Owner struct {
@@ -829,6 +830,8 @@ func (f UncheckedFile) Message() string {
 		return fmt.Sprintf("%s names the schema %s, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package", f.Path, f.Rule)
 	case reasonThirdParty:
 		return fmt.Sprintf("%s is in %s, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx", f.Path, f.Rule)
+	case reasonUnreadableTarget:
+		return fmt.Sprintf("%s: dx cannot read which sources %s builds; write them as a list, constant, glob or select", f.Path, f.Rule)
 	}
 	return fmt.Sprintf("%s: dx cannot read which sources %s builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly", f.Path, f.Rule)
 }
@@ -907,8 +910,8 @@ func NoticeUncheckedFiles(args language.GenerateArgs) {
 		}
 	}
 	for _, owner := range FileOwners(args, nil).unread {
-		if slices.ContainsFunc(rules, func(r *rule.Rule) bool { return r.Name() == owner.Name }) {
-			uncheckedFiles.add(UncheckedFile{fileBuildPath(args.File), reasonUnreadable, owner.label()})
+		if owner.Name == "" || slices.ContainsFunc(rules, func(r *rule.Rule) bool { return r.Name() == owner.Name }) {
+			uncheckedFiles.add(UncheckedFile{fileBuildPath(args.File), reasonUnreadableTarget, owner.label()})
 		}
 	}
 }

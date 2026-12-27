@@ -9,13 +9,13 @@ load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_srcs
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_split_output_kwargs", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_quality_sources", "dx_split_output_kwargs", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript/private:defs.bzl", "javascript_fuzz_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
-load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
-load("//javascript/private/quality:checks.bzl", "TYPESCRIPT_CHECKS")
+load("//javascript/private:source_specs.bzl", "JSON_SPECS", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
+load("//javascript/private/quality:checks.bzl", "TYPESCRIPT_CHECKS", "TYPESCRIPT_CONFIG_CHECKS")
 load("//tools/docs/typescript:aspect.bzl", "TYPESCRIPT_DOCS_ATTRS", "typescript_library_docs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
@@ -236,9 +236,18 @@ def typescript_library(name, srcs = None, declaration_srcs = None, visibility = 
     """Minimal wrapper over ts_project. tsconfig defaults to //:tsconfig, transpiler to tsc; declaration and isolated typecheck are on by default. srcs may be omitted for a declaration-only project, declaration_srcs holds declaration inputs outside quality ownership. The upstream is manual with the rewritten tags."""
     _typescript_wrap_library(name, srcs, declaration_srcs = declaration_srcs, visibility = visibility, **kwargs)
 
+def _ts_config_impl(ctx):
+    return ctx.super() + [dx_quality_sources([ctx.file.src], JSON_SPECS, str(ctx.label))]
+
+ts_config = rule(
+    implementation = _ts_config_impl,
+    doc = "The upstream ts_config that also owns its src for dx quality.",
+    parent = _ts_config,
+)
+
 def typescript_config(name, **kwargs):
-    """Declares a tsconfig.json target over ts_config; takes the same attributes and provides TsConfigInfo."""
-    _ts_config(name = name, **kwargs)
+    """Declares a tsconfig.json target over ts_config; takes the same attributes and provides TsConfigInfo. dx formats and lints src."""
+    dx_declare_checked(ts_config, name = name, checks = TYPESCRIPT_CONFIG_CHECKS, **kwargs)
 
 _TS_PROJECT_ATTR = {
     "ts_project": attr.label(

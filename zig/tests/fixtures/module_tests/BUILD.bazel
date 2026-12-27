@@ -35,7 +35,10 @@ dx_kcov_env_test(
 zig_binary(
     name = "tool",
     copts = ["-DFACTOR=2"],
-    csrcs = ["twice.c"],
+    csrcs = [
+        "twice.c",
+        "twice.h",
+    ],
     main = "tool.zig",
     deps = [":area"],
 )
@@ -54,6 +57,7 @@ dx_kcov_env_test(
         "zig/tests/fixtures/module_tests/square.zig",
         "zig/tests/fixtures/module_tests/tool.zig",
         "zig/tests/fixtures/module_tests/twice.c",
+        "zig/tests/fixtures/module_tests/twice.h",
     ],
     linux_platform = "//tools/platforms:linux_x86_64",
     other_platforms = ["//tools/platforms:macos_arm64"],

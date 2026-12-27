@@ -153,7 +153,7 @@ check_target_result_test(
         CONFIG_TOML,
         "workspace",
         {
-            "format": "taplo",
+            "format": "tombi",
             "lint": "taplo",
         },
     ),

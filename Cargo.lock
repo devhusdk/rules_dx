@@ -3764,6 +3764,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "maven_import"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "maven_lock"
 version = "0.0.0"
 dependencies = [

@@ -13,6 +13,11 @@ exports_files([
 filegroup(
     name = "crate_carrier",
     srcs = ["src/lib.rs"],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 alias(

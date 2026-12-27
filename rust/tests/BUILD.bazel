@@ -199,6 +199,23 @@ path_mapping_unmapped_test(
 )
 
 rust_library(
+    name = "path_dep_inner",
+    testonly = True,
+    srcs = ["fixtures/path_dep/outside/inner/src/lib.rs"],
+    crate_name = "inner",
+    edition = "2024",
+)
+
+rust_library(
+    name = "path_dep_outer",
+    testonly = True,
+    srcs = ["fixtures/path_dep/outside/src/lib.rs"],
+    crate_name = "outer",
+    edition = "2024",
+    deps = [":path_dep_inner"],
+)
+
+rust_library(
     name = "frameworks",
     srcs = ["frameworks.rs"],
     allow_unsafe_code = True,

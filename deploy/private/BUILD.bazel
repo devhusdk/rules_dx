@@ -2081,6 +2081,16 @@ json_library(
     ],
 )
 
+python_library(
+    name = "typed_probe_library",
+    srcs = [
+        "typed_probe/dx_ns/typed_probe/__init__.py",
+        "typed_probe/dx_ns/typed_probe/__init__.pyi",
+        "typed_probe/dx_ns/typed_probe/__main__.py",
+    ],
+    imports = ["typed_probe"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [

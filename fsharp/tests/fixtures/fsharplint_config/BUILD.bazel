@@ -45,6 +45,17 @@ rust_test(
     ],
 )
 
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = ["Short.fs"],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//php:defs.bzl", "php_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
@@ -11,11 +12,19 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-# gazelle:exclude php_dump.php
+# gazelle:dx_ignore_import php phpDocumentor\Reflection\DocBlock
+# gazelle:dx_ignore_import php phpDocumentor\Reflection\DocBlock\Tags\BaseTag
+# gazelle:dx_ignore_import php phpDocumentor\Reflection\File\LocalFile
+# gazelle:dx_ignore_import php phpDocumentor\Reflection\Php\ProjectFactory
 
 module_srcs(
     name = "module_srcs",
     srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+)
+
+php_library(
+    name = "php_dump",
+    srcs = ["php_dump.php"],
 )
 
 starlark_library(

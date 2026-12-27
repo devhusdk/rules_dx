@@ -1,6 +1,7 @@
 """Repository GitHub metadata corpus."""
 
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "shell_library", "starlark_library", "yaml_library")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -131,6 +132,15 @@ markdown_library(
         "workflows/README.md",
     ],
     links = ["//docs:markdown_linked_files"],
+)
+
+javascript_library(
+    name = "action_scripts",
+    srcs = [
+        "actions/assert-clean-tree/clean.cjs",
+        "actions/assert-no-secret/scan.cjs",
+        "actions/remote-cache-helper/helper.cjs",
+    ],
 )
 
 starlark_library(

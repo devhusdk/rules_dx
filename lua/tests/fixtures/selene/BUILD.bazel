@@ -12,6 +12,17 @@ lua_library(
     srcs = ["lua54_valid.lua"],
 )
 
+filegroup(
+    name = "unchecked",
+    testonly = True,
+    srcs = ["undefined_variable.lua"],
+    tags = [
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

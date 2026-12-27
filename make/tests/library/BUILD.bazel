@@ -1,4 +1,4 @@
-load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "except_on")
 load("//make:defs.bzl", "make_library")
@@ -26,6 +26,15 @@ cc_test(
     size = "small",
     srcs = ["greet_test.cc"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = [":greet"],
+)
+
+cc_library(
+    name = "greet_sources",
+    testonly = True,
+    srcs = ["project/greet.c"],
+    hdrs = ["project/include/make_greet.h"],
+    includes = ["project/include"],
     deps = [":greet"],
 )
 

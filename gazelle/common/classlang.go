@@ -157,7 +157,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				if content == nil {
 					return nil, SourceAPI{}, err
 				}
-				src = s.Parse(content)
+				src = s.Parse(content).in(filepath.Dir(path))
 			}
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil

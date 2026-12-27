@@ -638,6 +638,15 @@ type ParsedSource struct {
 	Origins     map[string][]ImportOrigin
 	Definitions []string
 	Conditional map[string]bool
+
+	PackageObject *ParsedSource
+}
+
+func (p ParsedSource) in(dir string) ParsedSource {
+	if object := p.PackageObject; object != nil && object.Package[strings.LastIndexByte(object.Package, '.')+1:] == filepath.Base(dir) {
+		return *object
+	}
+	return p
 }
 
 type SingleDirSpec struct {
@@ -1105,7 +1114,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, file, readErr)
 			continue
 		}
-		parsed := spec.parseFile(file, content)
+		parsed := spec.parseFile(file, content).in(args.Dir)
 		if parsed.Main {
 			if owned(file) && binaries[file].Rule == nil {
 				skipped[file] = true

@@ -29,6 +29,8 @@ type externalParser struct {
 	Below       func(c *config.Config, rel string) (bool, error)
 	Place       func(m externalManifest, rel string) externalManifest
 	Parse       func(content []byte, path string) (externalManifest, error)
+	Listed      func(m externalManifest, catalog []byte) (externalManifest, error)
+	Catalog     string
 }
 
 func (p externalParser) hubAt(rel string) string {
@@ -53,6 +55,8 @@ var externalParsers = map[string]externalParser{
 		DefaultRepo: registryEntry("maven").Hub,
 		Tag:         &lockTag{Ecosystem: "maven", Upstream: []extensionFile{{"rules_jvm_external", "//:extensions.bzl"}}, Class: "install", Hub: "name", DefaultHub: registryEntry("maven").Hub, Lock: "lock_file"},
 		Parse:       parseMavenManifest,
+		Catalog:     registryEntry("maven").Manifest,
+		Listed:      listMavenLibraries,
 	},
 	"python": {
 		Discover:    registryEntry("uv").Lock,
@@ -582,6 +586,24 @@ var (
 )
 
 func loadExternal(parser externalParser, abs, relPath string) (externalManifest, error) {
+	manifest, err := loadManifest(parser, abs, relPath)
+	if err != nil || parser.Listed == nil {
+		return manifest, err
+	}
+	catalog, err := os.ReadFile(filepath.Join(filepath.Dir(abs), filepath.FromSlash(parser.Catalog)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return manifest, nil
+	}
+	if err == nil {
+		manifest, err = parser.Listed(manifest, StripBOM(catalog))
+	}
+	if err != nil {
+		return nil, &ManifestError{Path: path.Join(path.Dir(relPath), parser.Catalog), Err: pathCause(err)}
+	}
+	return manifest, nil
+}
+
+func loadManifest(parser externalParser, abs, relPath string) (externalManifest, error) {
 	info, err := os.Stat(abs)
 	if err != nil {
 		if os.IsNotExist(err) {

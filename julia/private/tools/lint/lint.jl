@@ -136,7 +136,7 @@ function main((; scratch, report, config, files))
 end
 
 try
-    exit(main(PARSED))
+    exit(main(something(PARSED)))
 catch err
     println(stderr, "lint.jl: error: $(sprint(showerror, err))")
     exit(2)

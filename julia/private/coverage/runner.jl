@@ -14,7 +14,7 @@ function read_config(path)
     return config
 end
 
-function manifest_entry(line)
+function manifest_entry(line::AbstractString)
     startswith(line, ' ') || return split(line, ' '; limit = 2)
     key, value = split(line[2:end], ' '; limit = 2)
     unescape(text) = replace(text, "\\s" => " ", "\\n" => "\n", "\\b" => "\\")

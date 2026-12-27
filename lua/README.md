@@ -167,17 +167,10 @@ of plain `require` calls, found with a Lua parser.
 
 ## Quality
 
-`selene` and `typos` lint Lua and `luals` typechecks it by default. Turn on
-the `stylua` formatter in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "lua", format = ["+stylua"])
-```
-
-The [config reference](../docs/cli/commands/config.md#dxtools) covers
-`dx.tools`. Bind a tool's config with `dx_tool_config` from
-`@rules_dx//core:defs.bzl`.
+`stylua` formats Lua, `selene` and `typos` lint it and `luals` typechecks it by
+default. The [config reference](../docs/cli/commands/config.md#dxtools) covers
+`dx.tools`, which turns a tool off. Bind a tool's config with `dx_tool_config`
+from `@rules_dx//core:defs.bzl`.
 
 ### Run or turn off one check
 

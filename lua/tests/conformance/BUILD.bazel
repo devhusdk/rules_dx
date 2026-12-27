@@ -129,7 +129,7 @@ dx_conformance_suite(
     check_results_tests(
         name = owner,
         families = {
-            "format": [],
+            "format": ["lua"],
             "lint": [
                 "lua",
                 "text",

@@ -99,16 +99,7 @@ to drop both, or turn them off for the whole build in `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-`julialint` and `typos` run by default. Turn on the others in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "julia",
-    format = ["+julia_format"],
-    typecheck = ["+jet"],
-)
-```
+All these tools and `typos` run by default:
 
 | Command | Tool | Override flag |
 | --- | --- | --- |
@@ -121,7 +112,10 @@ dx.tools(
   rewritten.
 - Lint findings are named `julialint/<code>` at their line and column. The
   linter works offline and reads only the files dx passes.
-- JET findings are reported at their line.
+- JET findings are reported at their line. An error that a package or Julia's
+  own library has for every caller is not reported, and neither is a function
+  that only throws. A wrong call that fails inside a package is reported at
+  your line.
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.

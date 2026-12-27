@@ -155,8 +155,11 @@ end
 function main(config, scratch, report)
     settings = TOML.parsefile(config)
     foreach(inc -> add_include(scratch, inc), get(settings, "includes", String[]))
-    for depot in get(settings, "depots", String[])
-        push!(DEPOT_PATH, joinpath(scratch, "dx-jet", "rf", depot))
+    # Why: Julia records the sources of a precompiled package as paths below a depot, so the tree
+    # that holds the sources has to be a depot too.
+    for depot in
+        ["."; get(settings, "depots", String[]); get(settings, "precompiled", String[])]
+        push!(DEPOT_PATH, normpath(joinpath(scratch, "dx-jet", "rf", depot)))
     end
     lines = String[]
     places = Dict{Method,Set{Any}}()
@@ -168,7 +171,7 @@ function main(config, scratch, report)
             # Why: a helper that is written to throw is ordinary code, and JET ignores it in a package too.
             ignore_throws = true,
         )
-        analyzer = JET.JETAnalyzer()
+        analyzer = JET.JETAnalyzer(; ignore_throws = true)
         for found in JET.get_reports(result)
             is_unrelated_error(found, scratch, analyzer, places) && continue
             push!(lines, report_line(found, scratch))

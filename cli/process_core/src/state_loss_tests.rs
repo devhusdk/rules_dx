@@ -352,6 +352,10 @@ fn a_loss_line_names_the_event_command_and_whether_it_fails() {
         "dx: error: bazel_analysis_discarded: `bazel build` discarded the Bazel analysis cache: Build option --cpu has changed"
     );
     loss.fails = false;
+    assert!(
+        loss.line()
+            .starts_with("dx: warning: bazel_analysis_discarded: ")
+    );
     assert!(loss.line().ends_with(
         "(reported, not failing: the lost state came from Bazel use outside this dx run)"
     ));
@@ -382,5 +386,27 @@ fn a_declared_mode_switch_is_not_a_loss() {
         .map(|loss| loss.event.detail.clone())
         .collect();
     assert!(!details.iter().any(|detail| text.contains(detail)));
+    assert!(details.iter().any(|detail| other.contains(detail)));
+}
+
+#[test]
+fn an_option_dx_itself_changed_in_its_bazelrc_is_not_a_loss() {
+    expect_rc_change(
+        "common --keep_going\ncommon --repo_env=A=1\n",
+        "common --keep_going\ncommon --repo_env=A=2\ncommon --features=x\nbuild --@rules_dx//config:added=//:a\n",
+    );
+    let expected = "WARNING: Build options --features ('[]' -> '[x]') and --@@rules_dx+//config:added have changed, discarding analysis cache.\n";
+    let other = "WARNING: Build options --features and --keep_going have changed, discarding analysis cache.\n";
+    for stderr in [expected, other] {
+        observe(
+            ["bazel", "build", "//:a"].iter().map(OsStr::new),
+            stderr.as_bytes(),
+        );
+    }
+    let details: Vec<String> = recorded()
+        .iter()
+        .map(|loss| loss.event.detail.clone())
+        .collect();
+    assert!(!details.iter().any(|detail| expected.contains(detail)));
     assert!(details.iter().any(|detail| other.contains(detail)));
 }

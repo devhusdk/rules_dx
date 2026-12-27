@@ -139,8 +139,17 @@ impl SourceTree {
         configs: ShippedConfigs<'_>,
     ) -> (SyncReport, Result<(), SyncError>) {
         let mut report = SyncReport::default();
+        let preset = self.root.join(state::PRESET);
+        let read_preset = || read_file_if_exists(&preset);
+        let before = read_preset();
         let outcome =
             dx_generate::sync_files(&self.root, configs, &mut || detected(self), &mut report);
+        if let (Ok(before), Ok(after)) = (before, read_preset()) {
+            dx_process_core::state_loss::expect_rc_change(
+                &String::from_utf8_lossy(&before.unwrap_or_default()),
+                &String::from_utf8_lossy(&after.unwrap_or_default()),
+            );
+        }
         let changed = !report.written.is_empty() || !report.deleted.is_empty();
         if changed {
             self.forget();

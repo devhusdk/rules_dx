@@ -12,6 +12,7 @@ const (
 	AppKind      = "erlang_app"
 	NifKind      = "erlang_nif"
 	TestKind     = "erlang_test"
+	EscriptKind  = "erlang_escript_archive"
 	RebarConfig  = common.RebarConfig
 	SrcDir       = "src"
 	IncludeDir   = "include"

@@ -7,3 +7,7 @@ edition = "2024"
 [[bin]]
 name = "gen"
 path = "gen.rs"
+
+[lib]
+name = "dx_gopls"
+path = "lib.rs"

@@ -43,6 +43,7 @@ static SHIM_LAUNCHED: AtomicBool = AtomicBool::new(false);
 static MODES_SWITCH: AtomicBool = AtomicBool::new(false);
 const MODE_OPTIONS: [&str; 2] = ["--compilation_mode", "--host_compilation_mode"];
 static SWITCHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static RC_CHANGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const CHANGED_ONE: (&str, &str) = ("Build option ", " has changed");
 const CHANGED_MANY: (&str, &str) = ("Build options ", " have changed");
 const OPTION_SEPARATORS: [&str; 3] = [", and ", " and ", ", "];
@@ -125,13 +126,16 @@ impl Loss {
     #[inline]
     #[must_use]
     pub fn line(&self) -> String {
-        let reported = if self.fails {
-            ""
+        let (level, reported) = if self.fails {
+            ("error", "")
         } else {
-            " (reported, not failing: the lost state came from Bazel use outside this dx run)"
+            (
+                "warning",
+                " (reported, not failing: the lost state came from Bazel use outside this dx run)",
+            )
         };
         format!(
-            "dx: error: {}: {}{reported}",
+            "dx: {level}: {}: {}{reported}",
             self.event.kind.code(),
             self.message()
         )
@@ -377,6 +381,7 @@ fn record(argv: &[String], owned: Owned, text: &str) {
         if event.kind == Kind::AnalysisDiscarded
             && (switched_only(&event.detail, argv)
                 || coverage_switch(&event.detail)
+                || rc_change(&event.detail)
                 || mode_switch(&event.detail))
         {
             continue;
@@ -410,6 +415,35 @@ pub fn expect_switch(option: &str) {
     if !switched.iter().any(|known| known == option) {
         switched.push(option.to_owned());
     }
+}
+
+#[inline]
+pub fn expect_rc_change(before: &str, after: &str) {
+    let mut changed = RC_CHANGED.lock().unwrap_or_else(PoisonError::into_inner);
+    let only = |these: &str, those: &str| {
+        these
+            .lines()
+            .filter(|line| !those.lines().any(|other| other == *line))
+            .flat_map(str::split_whitespace)
+            .filter(|word| word.starts_with("--"))
+            .map(|word| flag(word.split_once('=').map_or(word, |(name, _)| name)))
+            .collect::<Vec<String>>()
+    };
+    changed.extend(only(before, after));
+    changed.extend(only(after, before));
+}
+
+fn flag(name: &str) -> String {
+    match name.rsplit_once("//") {
+        Some((_, label)) => format!("//{label}"),
+        None => name.to_owned(),
+    }
+}
+
+fn rc_change(detail: &str) -> bool {
+    let known = RC_CHANGED.lock().unwrap_or_else(PoisonError::into_inner);
+    changed_options(detail)
+        .is_some_and(|changed| changed.iter().all(|option| known.contains(&flag(option))))
 }
 
 fn switched_only(detail: &str, argv: &[String]) -> bool {

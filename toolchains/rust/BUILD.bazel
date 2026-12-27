@@ -747,12 +747,12 @@ toolchain(
 
 toolchain(
     name = "r99_exec_prost",
-    toolchain = "@rules_dx//rust/private/toolchain:default_prost_impl",
+    toolchain = "@rules_dx//rust/private/toolchain/prost:default_prost_impl",
     toolchain_type = "@rules_dx//rust/private/toolchain/types:prost",
 )
 
 toolchain(
     name = "r99_exec_wasm_bindgen",
-    toolchain = "@rules_dx//rust/private/toolchain:default_wasm_bindgen_impl",
+    toolchain = "@rules_dx//rust/private/toolchain/wasm_bindgen:default_wasm_bindgen_impl",
     toolchain_type = "@rules_dx//rust/private/toolchain/types:wasm_bindgen",
 )

@@ -56,7 +56,19 @@ language mode it does not know. The defaults below apply only to your own target
 
 ## Compiler defaults
 
-Every target of yours compiles in Swift 6 mode with `-warnings-as-errors`,
+Your targets compile with strict rules, whatever your `Package.swift` says. If
+your code does not build with them, turn them off for the whole repository with
+this line in `.bazelrc`:
+
+```text
+common --@rules_dx//swift:strict=false
+```
+
+Your targets then compile with the defaults of `swiftc`: Swift 5 mode, no extra
+checks and warnings that stay warnings. A target that sets
+`warnings_as_errors = True` still fails on a warning.
+
+With the rules on, every target of yours compiles in Swift 6 mode with `-warnings-as-errors`,
 `-strict-concurrency=complete` and these upcoming features: `ExistentialAny`,
 `ImmutableWeakCaptures`, `InferIsolatedConformances`, `InternalImportsByDefault`,
 `MemberImportVisibility` and `NonisolatedNonsendingByDefault`. They also get
@@ -85,6 +97,9 @@ from the pinned toolchain. Both are on by default and enable every
 `swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
 and `OmitExplicitReturns`. `swiftlint` is on by default too and reports likely
 bugs that `swift-format` and the compiler miss.
+`dx generate` adds a `swift_files` target for the Swift files that nothing
+compiles, such as `Package.swift` and plugin files, so `dx format` and `dx lint`
+cover them too.
 Turn them off in `MODULE.bazel`:
 
 ```starlark

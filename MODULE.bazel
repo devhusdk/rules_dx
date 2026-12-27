@@ -984,6 +984,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_5_2",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_5_2/maven_install.json",
     repositories = [
@@ -997,6 +998,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_6_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_6_4/maven_install.json",
     repositories = [
@@ -1010,6 +1012,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_7_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_7_4/maven_install.json",
     repositories = [
@@ -1023,6 +1026,7 @@ maven_tools.from_toml(
 )
 maven_tools.install(
     name = "dx_scalafix_3_8_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
     fail_if_repin_required = True,
     lock_file = "//java/private/deps:scalafix_3_8_4/maven_install.json",
     repositories = [
@@ -1532,6 +1536,11 @@ dx_pins.data(
     name = "dx_ruby",
     pins = "//ruby:pins.json",
 )
+dx_pins.archive(
+    name = "dx_ocaml_src",
+    build = "//ocaml/private:ocaml_src.BUILD.bazel",
+    pins = "//ocaml:pins.json",
+)
 dx_pins.data(
     name = "dx_ocaml",
     pins = "//ocaml:pins.json",
@@ -1571,6 +1580,66 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_gradle_wrapper",
     pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_java17_classes_linux_arm64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_linux_x86_64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_macos_arm64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_macos_x86_64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_windows_arm64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
+)
+dx_pins.archive(
+    name = "dx_java17_classes_windows_x86_64",
+    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
+    pins = "//java:pins.json",
+    required = [
+        "lib/jrt-fs.jar",
+        "lib/modules",
+        "release",
+    ],
 )
 dx_pins.archive(
     name = "dx_javabuilder_blaze_javac_main",
@@ -2033,6 +2102,7 @@ dx_pins.archive(
         "//patches:rules_haskell/th_versioned_libraries.patch",
         "//patches:rules_haskell/cabal_dependency_versions.patch",
         "//patches:rules_haskell/th_cxx_runtimes.patch",
+        "//patches:rules_haskell/cabal_llvm_backend.patch",
         "//patches:rules_haskell/binary_cabal_data.patch",
     ],
     pins = "//haskell:pins.json",
@@ -2674,6 +2744,12 @@ use_repo(
     "dx_gcc_toolchain",
     "dx_gradle",
     "dx_gradle_wrapper",
+    "dx_java17_classes_linux_arm64",
+    "dx_java17_classes_linux_x86_64",
+    "dx_java17_classes_macos_arm64",
+    "dx_java17_classes_macos_x86_64",
+    "dx_java17_classes_windows_arm64",
+    "dx_java17_classes_windows_x86_64",
     "dx_javabuilder_blaze_javac_main",
     "dx_javabuilder_build_request",
     "dx_javabuilder_jacoco_processor",
@@ -2712,6 +2788,7 @@ use_repo(
     "dx_ninja__windows_arm64",
     "dx_ninja__windows_x86_64",
     "dx_ocaml_dune",
+    "dx_ocaml_src",
     "dx_opam_repository",
     "dx_penlight",
     "dx_powershell_toolchains__linux_arm64",
@@ -3700,6 +3777,8 @@ single_version_override(
         "//patches/rules_py:hub_install_dirs.patch",
         "//patches/rules_py:hub_any_dep_group.patch",
         "//patches/rules_py:hub_project_extras.patch",
+        "//patches/rules_py:dep_group_repeated_include.patch",
+        "//patches/rules_py:pytest_main_named_files.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3716,6 +3795,7 @@ single_version_override(
         "//patches:rules_js/windows_shell_runfiles.patch",
         "//patches:rules_js/libc_select.patch",
         "//patches:rules_js/optional_platform_sources.patch",
+        "//patches:rules_js/kit_package_contents.patch",
         "//patches:rules_js/windows_extract_in_repo.patch",
         "//patches:rules_js/coverage_report_dat.patch",
         "//patches:rules_js/coverage_source_maps.patch",
@@ -3790,10 +3870,6 @@ pnpm.pnpm(name = "pnpm")
 use_repo(pnpm, "pnpm")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
-npm.npm_exclude_package_contents(
-    package = "@sveltejs/kit",
-    presets = [],
-)
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {

@@ -1,1 +1,1 @@
-Plugins/Docs/Docs.swift is in no target: it is part of a SwiftPM plugin, and only SwiftPM can build those
+Plugins/Docs/Docs.swift is compiled by no target: it is part of a SwiftPM plugin, and only SwiftPM can build those

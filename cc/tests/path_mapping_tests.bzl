@@ -323,8 +323,8 @@ def _xcode_compiles(name):
     return name + "_xcode_compiles"
 
 def dependency_files_test(name, runtimes, size = "small", platform = None, target_compatible_with = [], **kwargs):
-    """Fails when the compiles below runtimes, built for platform, name a configuration path or read other files or module maps in a second configuration; incompatible where clang-cl, which the patch leaves unmapped, runs every compile."""
-    clang_compiles = [] if platform else except_on([_WINDOWS_MSVC_ABI])
+    """Fails when the compiles below runtimes, built for platform, name a configuration path or read other files or module maps in a second configuration; incompatible on Windows, where nothing is path mapped, and where clang-cl, which the patch leaves unmapped, runs every compile."""
+    clang_compiles = except_on(["@platforms//os:windows" if platform else _WINDOWS_MSVC_ABI])
     _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, platform = platform, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
     for group in ["first", "first_manifest", "second", "second_manifest"]:
         native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, target_compatible_with = target_compatible_with, **kwargs)

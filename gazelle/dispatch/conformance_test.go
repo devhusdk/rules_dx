@@ -805,7 +805,8 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 			lock := cmp.Or(hint.declares, common.LockName(hint.ecosystem))
 			for text, want := range map[string]bool{
 				"for a package from " + common.ManifestName(hint.ecosystem) + ", ": hint.declares == "",
-				"declare " + lock + " in MODULE.bazel with a ":                     true,
+				"declare " + lock + " in MODULE.bazel with a ":                     hint.ecosystem != "maven",
+				"writes " + lock + " and declares it in MODULE.bazel":              hint.ecosystem == "maven",
 				"create " + lock + ", ":                                            hint.create,
 				"run dx generate --apply":                                          true,
 				"go.sum":                                                           false,

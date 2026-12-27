@@ -128,10 +128,10 @@
 			}
 		},
 		"odoc": {
-			"release": "prebuilt-odoc-c171d445154d",
+			"release": "prebuilt-odoc-2d8aca3ea4e6",
 			"sha256": {
-				"linux_arm64": "c62d3facc564a779dee110c20802d062723419b527b8277d666ffeba124a3d56",
-				"linux_x86_64": "90ef35e69c98ad5efaa7215a3a42afca73b92c8f80c1673b8c9229797b3a3c3a",
+				"linux_arm64": "545e432af3e1fd9b9c90a4cc2c64ee47c1834a5039ba328a7f5de9839128dd39",
+				"linux_x86_64": "d1ff3a05a084bae87a3a0dd5a59e52fc9c24fbc9c663637ff822736f6274a561",
 				"macos_arm64": "288f48736436bdf816785f5a72adf4db031d886c38f3ccf2e3d4ff258a671499"
 			}
 		},
@@ -241,10 +241,10 @@
 			}
 		},
 		"zanuda": {
-			"release": "prebuilt-zanuda-95b683f8c5ba",
+			"release": "prebuilt-zanuda-669ff5dea227",
 			"sha256": {
-				"linux_arm64": "062f07e688069326d2889efc65a76d080f87c63fa1bc7af148a331d80cf4967d",
-				"linux_x86_64": "90daa50d1eaf4bf560acab26c3a7103f4e90132794c155ec90d3c80f36af7d1a",
+				"linux_arm64": "b6c904a8d07abfb10cb36a4209611feaebd025ca70e347e7181fa2a7e4b1d197",
+				"linux_x86_64": "7991ba2de814638e7bdad5f624a84ba18bc781de4d2e8d77fffa42f423a81e51",
 				"macos_arm64": "75dd1b13a57dd2ef20e721ae980f0fc366e2d1dcc4bb16cb19e4de08b1dadc69"
 			}
 		}

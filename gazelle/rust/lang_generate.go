@@ -390,7 +390,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 	}
 	if manifest.build != nil && !manifest.build.disabled {
-		l.emitBuildScript(args, manifestPath, manifest, owned, existsSet, sources, owners, &result)
+		l.emitBuildScript(args, manifestPath, manifest, defaults, hub.repo, locked, owned, existsSet, sources, owners, &result)
 	}
 	if common.FailedIn(l.errors, l.generating) {
 		return language.GenerateResult{}
@@ -682,7 +682,7 @@ func wantsUnitTest(args language.GenerateArgs, target cargoTarget, crate *rule.R
 	return needsUnitTest(args, crate, tree)
 }
 
-func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath string, manifest *cargoManifest, owned hubCrates, existsSet map[string]bool, sources *crateSources, owners map[string]sourceOwner, result *language.GenerateResult) {
+func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath string, manifest *cargoManifest, defaults crateDefaults, hub string, locked lockedCrates, owned hubCrates, existsSet map[string]bool, sources *crateSources, owners map[string]sourceOwner, result *language.GenerateResult) {
 	scriptName, err := BuildScriptName(manifest.packageName)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
@@ -722,10 +722,18 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	manifest.defaults().setFeatures(r)
 	r.SetAttr("use_cc_toolchain", 1)
 	r.SetAttr("use_default_shell_env", 0)
-	setScriptAttrs(r, manifest, owned)
+	scriptDeps := *manifest
+	scriptDeps.normalDeps, scriptDeps.devDeps = manifest.buildDeps, nil
+	used := importedCrates(imports, true)
+	dropListedCrates(used, args.File, existingDeps(args, defaults, r), &scriptDeps, owned)
+	libNames := libNameImports(args.Config, &scriptDeps, used, false)
+	crateLabels := exactCrateLabels(&scriptDeps, false, used, libNames, hub, locked, false)
+	picked, _, _ := externalDepsUsed(&scriptDeps, false, used, libNames)
+	setScriptAttrs(r, manifest, owned, len(picked) == 0, crateLabels != nil)
 	linkScript(result.Imports, scriptName)
 	scriptImports := localCargoBuildImports(args.Config, manifest, imports)
-	scriptImports.cargoDeps = cargoDeps{owned: owned, pathDeps: pathDepsByScope(manifest)}
+	scriptImports.crateLabels = crateLabels
+	scriptImports.cargoDeps = cargoDeps{owned: owned, dropCall: len(picked) == 0 || crateLabels != nil, pathDeps: pathDepsByScope(manifest)}
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, scriptImports)
 }
@@ -745,7 +753,7 @@ func inNestedPackage(c *config.Config, rel, name string) bool {
 		if dir == rel {
 			return nested && common.IsFile(c, name)
 		}
-		nested = nested || common.HasBuildFile(c, dir)
+		nested = nested || common.IsPackage(c, dir)
 	}
 	return false
 }
@@ -1308,7 +1316,7 @@ func sourceFiles(c *config.Config, rel string, lists func(match func(src string)
 			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "bazel-bin" || entry.Name() == "bazel-out" {
 				return fs.SkipDir
 			}
-			if common.HasBuildFile(c, name) {
+			if common.IsPackage(c, name) {
 				return fs.SkipDir
 			}
 		}

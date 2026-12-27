@@ -31,7 +31,7 @@ func NewLanguage() language.Language {
 		Binary:         true,
 		FileClass:      fileClass,
 		DefsPackage:    "kotlin:defs.bzl",
-		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
+		UnresolvedHint: "add a local library, a Maven artifact with dx add maven:<group>:<artifact> <version>, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
 		TestNames:      testNames,
 		SourceSets:     common.KotlinSourceSets(),
@@ -45,6 +45,7 @@ func NewLanguage() language.Language {
 		Peers:          []string{"java"},
 		Android:        true,
 		External:       "maven",
+		Resources:      true,
 		CompileDeps:    []string{"associates"},
 		Tests: &common.TestSpec{
 			Kind: TestKind,

@@ -79,6 +79,11 @@ fn is_summary(line: &str) -> bool {
         .is_some_and(|rest| rest.contains(" error"))
 }
 
+fn is_installed(path: &str) -> bool {
+    path.split(['/', '\\'])
+        .any(|segment| segment == "node_modules")
+}
+
 #[inline]
 pub fn parse_tsc_format(
     tool: &'static str,
@@ -132,10 +137,9 @@ fn parse_tsc_format_for(
         })
         .collect();
     if findings.is_empty() && code.is_some_and(|status| status != 0i32) && !diagnostics.is_empty() {
-        let Some(first) = diagnostics
-            .iter()
-            .find(|found| known_native_for(tool, dep_files, found.path, os).is_err())
-        else {
+        let Some(first) = diagnostics.iter().find(|found| {
+            !is_installed(found.path) && known_native_for(tool, dep_files, found.path, os).is_err()
+        }) else {
             return Ok(findings);
         };
         return Err(ParseError::shape(
@@ -286,6 +290,13 @@ mod tests {
                 .err()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn a_failure_with_only_installed_package_diagnostics_is_clean() {
+        let line = "node_modules/.aspect_rules_js/a@1/node_modules/a/i.d.ts(1,1): error TS2307: Cannot find module 'b'.\n";
+        let found = parse_tsc(line.as_bytes(), Some(2i32), &FILES, &[]).expect("clean");
+        assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]

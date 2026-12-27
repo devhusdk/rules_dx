@@ -25,7 +25,7 @@ dx add [--apply] [--group=<name>] [--offline] <set:package> [version]
 
 Without `--apply`, dx changes nothing. It checks that it can add the package, prints what it would add and exits `1`.
 
-Without a version, dx takes the latest stable one.
+Without a version, dx takes the latest stable one. A `bazel` set needs a version.
 
 dx keeps your comments and formatting. It refuses a package that the manifest already declares.
 

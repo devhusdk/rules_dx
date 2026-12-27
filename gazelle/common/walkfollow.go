@@ -169,7 +169,7 @@ func Excluded(c *config.Config, name string) bool {
 			return true
 		}
 	}
-	return false
+	return leftOutByCompiler(c, name)
 }
 
 func expandBraces(pattern string) []string {

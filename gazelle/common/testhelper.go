@@ -1,6 +1,7 @@
 package common
 
 import (
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,7 +82,7 @@ func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders
 		}
 		src := h.parse(content)
 		h.read[string(content)] = src
-		h.names[name] = !h.named.isTest(name, h.exts, src)
+		h.names[name] = !h.named.isTest(name, h.exts, src) || leftOutBySurefire(args.Config, path.Join(args.Rel, name))
 	}
 }
 

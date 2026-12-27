@@ -3,11 +3,12 @@ import ts from "typescript";
 
 const JAVASCRIPT = /\.[cm]?jsx?$/;
 const TYPESCRIPT = /(?<!\.d)\.(?:([cm]?)ts|tsx)$/;
+const DECLARATION = /^(.*)\.d\.([cm]?)ts$/;
 
-function projectFiles(args) {
+function parseProject(args) {
 	const { options, fileNames } = ts.parseCommandLine(args, ts.sys.readFile);
 	if (!options.project) {
-		return fileNames;
+		return { options, fileNames };
 	}
 	const project = ts.sys.directoryExists(options.project)
 		? path.join(options.project, "tsconfig.json")
@@ -16,41 +17,111 @@ function projectFiles(args) {
 		ts.getParsedCommandLineOfConfigFile(project, options, {
 			...ts.sys,
 			onUnRecoverableConfigFileDiagnostic: () => undefined,
-		})?.fileNames ?? []
+		}) ?? { options, fileNames: [] }
 	);
 }
 
-function isSourceOfDependency(args) {
+function ownKeys(files) {
 	const key = (file) => {
 		const full = path.resolve(file);
 		return ts.sys.useCaseSensitiveFileNames ? full : full.toLowerCase();
 	};
-	const own = new Set(projectFiles(args).map(key));
+	const own = new Set(files.map(key));
+	return (file) => own.has(key(file));
+}
+
+function isSourceOfDependency(isOwn) {
 	return (file) =>
 		TYPESCRIPT.test(file) &&
-		!own.has(key(file)) &&
+		!isOwn(file) &&
 		ts.sys.fileExists(file.replace(TYPESCRIPT, ".d.$1ts"));
 }
 
-function setsDeclaration(options) {
+function inheritedOptions(options, names) {
 	const file = options.configFilePath;
 	if (!file) {
-		return Boolean(options.declaration);
+		return options;
 	}
 	const { compilerOptions = {}, ...config } = ts.readConfigFile(
 		file,
 		ts.sys.readFile,
 	).config;
-	const { declaration: _, ...others } = compilerOptions;
-	return Boolean(
-		ts.parseJsonConfigFileContent(
-			{ ...config, compilerOptions: others },
-			ts.sys,
-			path.dirname(file),
-			undefined,
-			file,
-		).options.declaration,
+	const others = Object.fromEntries(
+		Object.entries(compilerOptions).filter(([name]) => !names.includes(name)),
 	);
+	return ts.parseJsonConfigFileContent(
+		{ ...config, compilerOptions: others },
+		ts.sys,
+		path.dirname(file),
+		undefined,
+		file,
+	).options;
+}
+
+function setsDeclaration(options) {
+	return Boolean(inheritedOptions(options, ["declaration"]).declaration);
+}
+
+function allowsJavaScript(options) {
+	const inherited = inheritedOptions(options, ["allowJs", "checkJs"]);
+	return Boolean(inherited.allowJs ?? inherited.checkJs);
+}
+
+function javaScriptDeclarations(options, isOwn) {
+	const settings = {
+		...options,
+		allowJs: true,
+		checkJs: false,
+		composite: false,
+		declaration: true,
+		declarationDir: undefined,
+		emitDeclarationOnly: true,
+		incremental: false,
+		isolatedDeclarations: false,
+		noEmit: false,
+		noEmitOnError: false,
+		outDir: undefined,
+		outFile: undefined,
+		rootDir: undefined,
+		tsBuildInfoFile: undefined,
+	};
+	const host = ts.createCompilerHost(settings);
+	const { getSourceFile } = host;
+	const parsed = new Map();
+	host.getSourceFile = (file, ...rest) => {
+		if (!parsed.has(file)) {
+			parsed.set(file, getSourceFile(file, ...rest));
+		}
+		return parsed.get(file);
+	};
+	const sourceOf = (file) => {
+		const [, stem, kind] = DECLARATION.exec(file) ?? [];
+		if (stem === undefined || file.includes("/node_modules/")) {
+			return undefined;
+		}
+		const extensions = kind ? [`.${kind}js`] : [".js", ".jsx"];
+		return extensions
+			.map((extension) => stem + extension)
+			.find((source) => ts.sys.fileExists(source) && !isOwn(source));
+	};
+	const read = (source) => {
+		let text = "export {};\n";
+		const program = ts.createProgram([source], settings, host);
+		program.emit(
+			program.getSourceFile(source),
+			(file, content) => {
+				if (DECLARATION.test(file)) {
+					text = content;
+				}
+			},
+			undefined,
+			true,
+			undefined,
+			true,
+		);
+		return text;
+	};
+	return { sourceOf, read };
 }
 
 function jsxElement(program, sourceFile, node) {
@@ -140,10 +211,26 @@ function main(args) {
 	let compiled;
 	let status = 0;
 	let isWritten = true;
-	const isHidden = isSourceOfDependency(args);
+	const project = parseProject(args);
+	const isOwn = ownKeys(project.fileNames);
+	const isHidden = isSourceOfDependency(isOwn);
+	const declarations = allowsJavaScript(project.options)
+		? javaScriptDeclarations(project.options, isOwn)
+		: undefined;
 	const system = {
 		...ts.sys,
-		fileExists: (file) => ts.sys.fileExists(file) && !isHidden(file),
+		fileExists: (file) =>
+			ts.sys.fileExists(file)
+				? !isHidden(file)
+				: declarations?.sourceOf(file) !== undefined,
+		readFile: (file, encoding) => {
+			const source = ts.sys.fileExists(file)
+				? undefined
+				: declarations?.sourceOf(file);
+			return source
+				? declarations.read(source)
+				: ts.sys.readFile(file, encoding);
+		},
 		exit: (code) => {
 			status = code;
 		},

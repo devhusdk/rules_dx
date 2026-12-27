@@ -57,7 +57,7 @@ const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
 
 const TOML_EDITOR_EXTENSION: &str = "tamasfe.even-better-toml";
 
-pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/gopls/gopls.json");
+pub(super) use dx_gopls::GOPLS_JSON as GOPLS;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EditorTools {

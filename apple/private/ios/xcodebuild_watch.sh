@@ -18,11 +18,13 @@ keep_logs() {
 stopped=false
 trap 'stopped=true' TERM
 "$@" 8>&- &
-wait "$!"
+xcodebuild=$!
+wait "${xcodebuild}"
 status=$?
 
-# Why: the test's own output pipe ends with the same signal, so the report goes to descriptor 8, the log of the runner. Bazel may kill this script at any time, so the cheapest facts come first.
+# Why: the test's own output pipe ends with the same signal, so the report goes to descriptor 8, the log of the runner. A message of Bash itself, such as that of "wait" for a process that it already collected, would end this script on that pipe. Bazel may kill this script at any time, so the cheapest facts come first.
 if [[ ${stopped} == true ]]; then
+  exec 2>/dev/null
   {
     echo "xcodebuild was stopped after ${SECONDS}s"
     uptime
@@ -30,7 +32,7 @@ if [[ ${stopped} == true ]]; then
     ps -A -o pcpu= -o rss= -o time= -o state= -o ucomm= | sort -rn | head -n 25
   } >&8
   keep_logs
-  wait
+  wait "${xcodebuild}"
   {
     echo "CPU time of this script, then of xcodebuild (user, system):"
     times

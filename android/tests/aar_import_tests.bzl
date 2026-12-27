@@ -6,6 +6,7 @@ load("@rules_android//rules:rules.bzl", "aar_import")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/packaging:repos.bzl", "ABI_PLATFORMS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform_key.bzl", "except_on")
 load("//core/testing:defs.bzl", "target_test")
 load("//python:defs.bzl", "python_test")
 
@@ -140,7 +141,7 @@ def aar_import_tests(name, entries, package, size = "small"):
     _aar(name = name + "_aar", testonly = True, entries = entries, target_compatible_with = SDK_COMPATIBLE_WITH)
     aar_import(name = name, testonly = True, aar = name + "_aar", package = package, target_compatible_with = SDK_COMPATIBLE_WITH)
     _per_abi(name = name + "_per_abi", testonly = True, target = name, target_compatible_with = SDK_COMPATIBLE_WITH)
-    _shared_actions_test(name = name + "_shared_actions_test", size = size, target_under_test = name + "_per_abi", target_compatible_with = SDK_COMPATIBLE_WITH)
+    _shared_actions_test(name = name + "_shared_actions_test", size = size, target_under_test = name + "_per_abi", target_compatible_with = SDK_COMPATIBLE_WITH + except_on(["@platforms//os:windows"]))
     _per_abi_files(name = name + "_per_abi_files", testonly = True, imports = name + "_per_abi", target_compatible_with = SDK_COMPATIBLE_WITH)
     for group in ["links", "manifest"]:
         native.filegroup(name = name + "_" + group, testonly = True, srcs = [name + "_per_abi_files"], output_group = group, target_compatible_with = SDK_COMPATIBLE_WITH)

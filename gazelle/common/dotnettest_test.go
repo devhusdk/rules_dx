@@ -8,6 +8,21 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
+func TestXunit2WithoutItsRunnerPackageIsNamed(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, LockName("nuget"), `{"ecosystem": "nuget", "packages": [{"name": "xunit.assert", "provides": ["xunit.assert"]}]}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	TakeSkippedFiles()
+	args := language.GenerateArgs{Config: cfg, Rel: "app"}
+	setDotnetRunner(args, rule.NewRule("csharp_test", "app_test"), ImportSet{}, []ParsedSource{{Imports: []string{"Xunit"}}})
+	notices := TakeSkippedFiles()
+	if len(notices) != 1 || !strings.Contains(notices[0].Message, "dx add --apply nuget:xunit.runner.utility") {
+		t.Fatalf("notices = %v", notices)
+	}
+}
+
 func TestDotnetTestRunner(t *testing.T) {
 	const kind = "csharp_test"
 	for _, tc := range []struct {

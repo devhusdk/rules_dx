@@ -37,9 +37,13 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 					t.Errorf("%s = %q, want %q", imp, labelStrings(got), want)
 				}
 			}
+			edited := e.Manifest
+			if e.Ecosystem == "cabal" {
+				edited = ".cabal"
+			}
 			got, hint := ExternalLabels(cfg, e.Ecosystem, "unknown")
-			if got != nil || !strings.Contains(hint, e.Manifest) || !strings.Contains(hint, e.Lock) {
-				t.Errorf("unknown = %v, %q; want a hint naming %s", got, hint, e.Manifest)
+			if got != nil || !strings.Contains(hint, edited) || !strings.Contains(hint, e.Lock) {
+				t.Errorf("unknown = %v, %q; want a hint naming %s", got, hint, edited)
 			}
 			if errs := ConfigureExternal(cfg, "sub", nil); errs != nil {
 				t.Fatal(errs)

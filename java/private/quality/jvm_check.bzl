@@ -30,21 +30,9 @@ JavacCheckInfo = provider(
 
 _JAVABUILDER_ONLY_PREFIXES = ["-XepDisableAllChecks", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
 
-_LEVEL_FLAGS = ["-source", "--source", "-target", "--target"]
-
-def _last_index(tokens, flags):
-    return max([-1] + [i for i, t in enumerate(tokens) if t in flags])
-
-def _without(tokens, flags):
-    return [t for i, t in enumerate(tokens) if t not in flags and (i == 0 or tokens[i - 1] not in flags)]
-
 def javac_options(tokens):
-    """Drops the toolchain flags that plain javac cannot take, keeping the last of --release and -source."""
-    kept = [t for t in tokens if not any([t.startswith(p) for p in _JAVABUILDER_ONLY_PREFIXES])]
-    release = _last_index(kept, ["--release"])
-    if release < 0:
-        return kept
-    return _without(kept, ["--release"] if _last_index(kept, _LEVEL_FLAGS) > release else _LEVEL_FLAGS)
+    """Drops the toolchain flags that plain javac cannot take."""
+    return [t for t in tokens if not any([t.startswith(p) for p in _JAVABUILDER_ONLY_PREFIXES])]
 
 def _config_free_path(jar):
     """Returns the jar path with the bazel-out configuration segment path mapping would strip."""
@@ -140,12 +128,29 @@ def _plugin_data(target, attrs):
     data = depset(transitive = [i.processor_data for i in infos])
     return (classes, jars, data)
 
+_OTHER_LANGUAGE_PREFIXES = ("scala_", "kt_", "_scala_", "_kotlin_")
+
+_jvm_admits = language_helper_admits("jvm")
+
+def _java_only(ctx):
+    return _jvm_admits(ctx) and not ctx.rule.qualified_kind.rule_name.startswith(_OTHER_LANGUAGE_PREFIXES)
+
+def _jvm_check_skip_impl(_target, ctx):
+    if not ctx.rule.kind.startswith(_OTHER_LANGUAGE_PREFIXES):
+        return []
+    return skipped_check(JavacCheckInfo, "the check with Error Prone reads no Java files of a Kotlin or Scala target; move them to a java_library to check them")
+
+jvm_check_skip_aspect = aspect(
+    implementation = _jvm_check_skip_impl,
+    doc = "Records why javac checks no Java files of a Kotlin or Scala target, without fetching the check's jars.",
+    attr_aspects = ["upstream"],
+    propagation_predicate = _jvm_admits,
+)
+
 def _jvm_check_impl(target, ctx):
     attrs = ctx.rule.attr
     if hasattr(attrs, "upstream"):
         return upstream_check(attrs, JavacCheckInfo)
-    if ctx.rule.kind.startswith(("scala_", "kt_")):
-        return skipped_check(JavacCheckInfo, "the check with Error Prone reads no Java files of a Kotlin or Scala target; move them to a java_library to check them")
     if JavaInfo not in target or target[JavaInfo].compilation_info == None or not hasattr(ctx.rule.files, "srcs"):
         return []
     sources = [f for f in ctx.rule.files.srcs if f.extension == "java"]
@@ -155,8 +160,8 @@ def _jvm_check_impl(target, ctx):
     info = target[JavaInfo].compilation_info
     (classes, processor_jars, processor_data) = _plugin_data(target, attrs)
     classpath = _depset(info.compilation_classpath)
+    boot_classpath = _depset(info.boot_classpath)
     options = javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
-    boot_classpath = _depset([] if "--release" in options else info.boot_classpath)
     options += JAVAC_STRICT_FLAGS
     error_prone_flags = ctx.file._error_prone_config
     error_prone_jars = depset(transitive = [helper_target(dep)[JavaInfo].transitive_runtime_jars for dep in [ctx.attr._error_prone, ctx.attr._error_prone_dataflow]])
@@ -177,7 +182,8 @@ jvm_check_aspect = aspect(
     implementation = _jvm_check_impl,
     doc = "Type-checks a Java target with javac and records the diagnostics.",
     attr_aspects = ["upstream"],
-    propagation_predicate = language_helper_admits("jvm"),
+    propagation_predicate = _java_only,
+    requires = [jvm_check_skip_aspect],
     attrs = dict(_javac_check = helper_attr("javac_check"), _error_prone = helper_attr("error_prone"), _error_prone_dataflow = helper_attr("error_prone_dataflow"), _error_prone_config = attr.label(
         default = "//core/quality/configs/errorprone:config.flags",
         allow_single_file = True,

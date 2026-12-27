@@ -68,6 +68,7 @@ var leftoverFamilies = []family{
 	{kind: htmlKind, target: htmlName, defs: "core:defs.bzl", isSource: isHTML, sniff: func(page []byte) bool { return !hasTemplateTag(page) }, sniffAll: true},
 	{kind: "html_template_library", target: "html_template_files", defs: "core:defs.bzl", isSource: isHTMLTemplate, isCertain: func(name string) bool { return !isHTML(name) }, sniff: hasTemplateTag, sniffAll: true},
 	{kind: "powershell_source_library", target: "powershell_files", defs: "powershell:defs.bzl", isSource: isLeftover("powershell"), depsByHand: true},
+	{kind: "swift_source_library", target: "swift_files", defs: "swift:defs.bzl", isSource: func(name string) bool { return path.Ext(name) == ".swift" }},
 	{kind: "xml_library", target: "xml_files", defs: "core:defs.bzl", isSource: hasExtension("xml")},
 	{kind: "yaml_library", target: "yaml_files", defs: "core:defs.bzl", isSource: isYAML, schemas: true},
 }
@@ -144,7 +145,7 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 	})
 	owners := common.FileOwners(l.args, l.kinds)
 	free := slices.DeleteFunc(l.files(), func(name string) bool {
-		return held[name] || owners.TakenByDefault(name) || l.leftOut(name) || l.linked(name)
+		return held[name] && !sharedWithChart(l.args, name) || owners.TakenByDefault(name) || l.leftOut(name) || l.linked(name)
 	})
 	generated := make(map[string]*rule.Rule)
 	var claimants []common.Claimant

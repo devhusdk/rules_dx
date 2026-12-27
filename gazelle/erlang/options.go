@@ -3,6 +3,7 @@ package erlang
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -15,13 +16,13 @@ import (
 
 const testMacro = "TEST"
 
+func configDirs(rel string) []string {
+	return append([]string{rel}, slices.Collect(common.Parents(rel))...)
+}
+
 func buildMacros(args language.GenerateArgs) (macros, error) {
 	var options macros
-	dirs := []string{args.Rel}
-	for dir := range common.Parents(args.Rel) {
-		dirs = append(dirs, dir)
-	}
-	for _, dir := range dirs {
+	for _, dir := range configDirs(args.Rel) {
 		content, err := common.ReadOptional(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(dir), RebarConfig))
 		if err != nil {
 			return macros{}, err

@@ -290,11 +290,17 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `stylelint`      | Lint CSS, SCSS, Less                                                |        |
 | `graphql_eslint` | [Lint and typecheck GraphQL](#graphql)                              |        |
 | `remark`         | Format MDX                                                          |        |
-| `djlint`         | Format and lint HTML templates                                      |        |
+| `djlint`         | [Format](#templates) and lint HTML templates                        |        |
 
-### MDX
+### Templates
 
-When your own ESLint config has no entry for `.mdx` files, `eslint` does not check them. Each gets an `info` finding, `not-checked`, that does not fail the run. To check them, add the config of `eslint-plugin-mdx` to yours:
+`djlint` always lints HTML templates. It formats them only when you have a config for it, because reformatting a template can change what the page shows.
+
+To turn formatting on, add a `djlint.toml`, `.djlint.toml` or `.djlintrc` at the workspace root, or wrap a config in a `dx_tool_config`. `dx init` writes a `djlint.toml` for a new workspace that has no templates yet.
+
+### Files your ESLint config leaves out
+
+When your own ESLint config has no entry for a file type, such as `.ts` or `.vue`, `eslint` does not check those files. Each gets an `info` finding, `not-checked`, that does not fail the run. Files your config ignores are skipped. To check `.mdx` files, add the config of `eslint-plugin-mdx` to yours:
 
 ```js
 import * as mdx from "eslint-plugin-mdx";

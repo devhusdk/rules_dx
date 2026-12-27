@@ -5,6 +5,7 @@ astro_library(
     name = "Button",
     srcs = ["Button.astro"],
     visibility = ["//visibility:public"],
+    deps = ["//:tsconfig"],
 )
 
 starlark_library(

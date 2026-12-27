@@ -1,4 +1,4 @@
-use dx_bep::{EventGap, EventLedger, for_each_event};
+use dx_bep::{EventGap, EventLedger, configured_target, for_each_event};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::emit_built;
 use dx_output::{NoticeEvent, OutputMode, SkippedTargets, skipped_event};
@@ -18,12 +18,38 @@ pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
         return Vec::new();
     };
     let mut ledger = EventLedger::default();
-    let _read = for_each_event(BufReader::new(file), |event| ledger.observe(&event));
+    let mut libraries = BTreeSet::new();
+    let _read = for_each_event(BufReader::new(file), |event| {
+        if let Some((label, kind)) = configured_target(&event)
+            && (kind.ends_with("library rule") || kind.ends_with("library_forward rule"))
+        {
+            let _new = libraries.insert(label.to_owned());
+        }
+        ledger.observe(&event);
+    });
     ledger
         .gaps(&["targetCompleted"])
         .into_iter()
         .filter(|gap| gap.is_skipped() && gap.aspect.is_none())
+        .filter(|gap| !waits_for_a_dep_group(gap, &libraries))
         .collect()
+}
+
+fn waits_for_a_dep_group(gap: &EventGap, libraries: &BTreeSet<String>) -> bool {
+    let is_library = gap
+        .label
+        .as_ref()
+        .is_some_and(|label| libraries.contains(label));
+    let unmet = gap
+        .detail
+        .as_deref()
+        .and_then(|detail| detail.lines().last())
+        .and_then(|line| line.split_once("<-- "));
+    is_library
+        && unmet.is_some_and(|(dependency, constraint)| {
+            dependency.trim_start().starts_with("@@rules_py++uv+")
+                && constraint.ends_with("constraint @@platforms//:incompatible")
+        })
 }
 
 #[inline]
@@ -206,6 +232,40 @@ mod tests {
             attempt: None,
             aborted: Some("SKIPPED".to_owned()),
         }
+    }
+
+    fn configured_line(label: &str, kind: &str) -> String {
+        serde_json::json!({
+            "id": {"targetConfigured": {"label": label}},
+            "configured": {"targetKind": kind},
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn a_library_that_only_waits_for_a_dep_group_is_not_reported() {
+        let chain = |leaf: &str| {
+            format!(
+                "Target //a:x build was skipped.\nDependency chain:\n    //a:x (1a2b3c)\n    {leaf} (1a2b3c)   <-- target platform (@@//:board) didn't satisfy constraint @@platforms//:incompatible"
+            )
+        };
+        let package = chain("@@rules_py++uv+pypi//pytest:pytest");
+        let other = chain("//a:windows_only");
+        let skipped = read_lines(&[
+            configured_line("//a:forwarded", "_python_library_forward rule"),
+            configured_line("//a:plain", "py_library rule"),
+            configured_line("//a:other", "py_library rule"),
+            configured_line("//a:program", "_python_binary_forward rule"),
+            skipped_line("//a:forwarded", "c", &package),
+            skipped_line("//a:plain", "c", &package),
+            skipped_line("//a:other", "c", &other),
+            skipped_line("//a:program", "c", &package),
+        ]);
+        let labels: Vec<_> = skipped
+            .iter()
+            .filter_map(|gap| gap.label.as_deref())
+            .collect();
+        assert_eq!(labels, ["//a:other", "//a:program"]);
     }
 
     #[test]

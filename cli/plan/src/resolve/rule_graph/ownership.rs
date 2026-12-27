@@ -111,6 +111,22 @@ impl RuleGraph {
         owners
     }
 
+    pub(crate) fn bundling(&self, owners: &[String]) -> Vec<String> {
+        let mut bundles: Vec<String> = owners
+            .iter()
+            .flat_map(|owner| {
+                users_in(&self.upstream_users, owner)
+                    .map(|wrapper| &**wrapper)
+                    .chain([owner.as_str()])
+            })
+            .flat_map(|app| users_in(&self.app_users, app))
+            .map(|bundle| (**bundle).to_owned())
+            .collect();
+        bundles.sort();
+        bundles.dedup();
+        bundles
+    }
+
     pub(crate) fn without_forwarded(&self, mut owners: Vec<String>) -> Vec<String> {
         let upstreams_of = |owner: &String| self.upstreams.get(owner).into_iter().flatten();
         let gives_way =

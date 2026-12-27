@@ -1,0 +1,162 @@
+Upstream: held (bazel-contrib/rules_kotlin)
+Why: `kt_ksp_plugin` holds the KSP2 JARs and hands them on in `KspPluginInfo`, instead of every `kt_jvm_*` and `kt_android_*` target depending on them, so a build without a KSP plugin does not download the 180 MB KSP release
+diff --git a/kotlin/internal/jvm/attrs.bzl b/kotlin/internal/jvm/attrs.bzl
+index df20514..629f6b8 100755
+--- a/kotlin/internal/jvm/attrs.bzl
++++ b/kotlin/internal/jvm/attrs.bzl
+@@ -47,26 +47,6 @@ _implicit_deps = {
+     "_java_toolchain": attr.label(
+         default = Label("@bazel_tools//tools/jdk:current_java_toolchain"),
+     ),
+-    "_ksp2_kotlinx_coroutines": attr.label(
+-        doc = "kotlinx-coroutines-core-jvm JAR required by KSP2",
+-        default = Label("//kotlin/compiler:ksp-intellij-kotlinx-coroutines-core-jvm"),
+-        cfg = "exec",
+-    ),
+-    "_ksp2_symbol_processing_aa": attr.label(
+-        doc = "KSP2 symbol-processing-aa JAR for processor classpath",
+-        default = Label("//kotlin/compiler:symbol-processing-aa"),
+-        cfg = "exec",
+-    ),
+-    "_ksp2_symbol_processing_api": attr.label(
+-        doc = "KSP2 symbol-processing-api JAR for processor classpath",
+-        default = Label("//kotlin/compiler:symbol-processing-api"),
+-        cfg = "exec",
+-    ),
+-    "_ksp2_symbol_processing_common_deps": attr.label(
+-        doc = "KSP2 symbol-processing-common-deps JAR for processor classpath",
+-        default = Label("//kotlin/compiler:symbol-processing-common-deps"),
+-        cfg = "exec",
+-    ),
+     "_kt_toolchain": attr.label(
+         doc = """The Kotlin toolchain. it's only purpose is to enable the Intellij
+         to discover Kotlin language version""",
+diff --git a/kotlin/internal/jvm/compile.bzl b/kotlin/internal/jvm/compile.bzl
+index d7244d4..cec8cad 100755
+--- a/kotlin/internal/jvm/compile.bzl
++++ b/kotlin/internal/jvm/compile.bzl
+@@ -531,6 +531,7 @@ def _run_ksp_builder_actions(
+         srcs,
+         compile_deps,
+         transitive_runtime_jars,
++        ksp2_api_jars,
+         ksp_options = {}):
+     """Runs KSP2 via a dedicated KSP2 worker.
+ 
+@@ -575,14 +576,6 @@ def _run_ksp_builder_actions(
+     if compile_deps.compile_jars:
+         args.add_all("--libraries", compile_deps.compile_jars)
+ 
+-    # Collect KSP2 API JARs (needed by the worker to load KSP2 classes via reflection)
+-    ksp2_api_jars = depset(
+-        ctx.attr._ksp2_symbol_processing_api[JavaInfo].runtime_output_jars +
+-        ctx.attr._ksp2_symbol_processing_aa[JavaInfo].runtime_output_jars +
+-        ctx.attr._ksp2_symbol_processing_common_deps[JavaInfo].runtime_output_jars +
+-        ctx.attr._ksp2_kotlinx_coroutines[JavaInfo].runtime_output_jars,
+-    )
+-
+     # Get the KSP2 invoker JAR (contains Ksp2Invoker class loaded via reflection)
+     ksp2_invoker_jars = toolchains.kt.ksp2_invoker[JavaInfo].runtime_output_jars
+ 
+@@ -885,6 +878,7 @@ def _prepare_compile_inputs(
+ 
+     annotation_processors = _plugin_mappers.targets_to_annotation_processors(ctx.attr.plugins + ctx.attr.deps)
+     ksp_annotation_processors = _plugin_mappers.targets_to_ksp_annotation_processors(ctx.attr.plugins + ctx.attr.deps)
++    ksp_api_jars = _plugin_mappers.targets_to_ksp_api_jars(ctx.attr.plugins + ctx.attr.deps)
+     ksp_options = _plugin_mappers.targets_to_ksp_options(ctx.attr.plugins + ctx.attr.deps)
+     transitive_runtime_jars = _plugin_mappers.targets_to_transitive_runtime_jars(ctx.attr.plugins + ctx.attr.deps)
+     ksp_transitive_runtime_jars = _plugin_mappers.targets_to_ksp_transitive_runtime_jars(ctx.attr.plugins + ctx.attr.deps)
+@@ -903,6 +897,7 @@ def _prepare_compile_inputs(
+         deps_artifacts = deps_artifacts,
+         annotation_processors = annotation_processors,
+         ksp_annotation_processors = ksp_annotation_processors,
++        ksp_api_jars = ksp_api_jars,
+         ksp_options = ksp_options,
+         transitive_runtime_jars = transitive_runtime_jars,
+         ksp_transitive_runtime_jars = ksp_transitive_runtime_jars,
+@@ -925,6 +920,7 @@ def _phase_ksp(prep):
+         srcs = prep.srcs,
+         compile_deps = prep.compile_deps,
+         transitive_runtime_jars = prep.ksp_transitive_runtime_jars,
++        ksp2_api_jars = prep.ksp_api_jars,
+         ksp_options = prep.ksp_options,
+     )
+     return struct(
+diff --git a/kotlin/internal/jvm/compiler_plugins.bzl b/kotlin/internal/jvm/compiler_plugins.bzl
+index 3298808..b048e20 100755
+--- a/kotlin/internal/jvm/compiler_plugins.bzl
++++ b/kotlin/internal/jvm/compiler_plugins.bzl
+@@ -194,6 +194,12 @@ def kt_ksp_plugin_impl(ctx):
+     return [
+         DefaultInfo(files = classpath),
+         _KspPluginInfo(
++            api_jars = depset(
++                ctx.attr._ksp2_symbol_processing_api[JavaInfo].runtime_output_jars +
++                ctx.attr._ksp2_symbol_processing_aa[JavaInfo].runtime_output_jars +
++                ctx.attr._ksp2_symbol_processing_common_deps[JavaInfo].runtime_output_jars +
++                ctx.attr._ksp2_kotlinx_coroutines[JavaInfo].runtime_output_jars,
++            ),
+             plugins = [
+                 JavaPluginInfo(
+                     runtime_deps = [
+@@ -388,6 +394,26 @@ kt_jvm_library(
+             default = Label("//kotlin/internal/jvm:kotlin-compiler-reshade.jarjar"),
+             allow_single_file = True,
+         ),
++        "_ksp2_kotlinx_coroutines": attr.label(
++            doc = "kotlinx-coroutines-core-jvm JAR required by KSP2",
++            default = Label("//kotlin/compiler:ksp-intellij-kotlinx-coroutines-core-jvm"),
++            cfg = "exec",
++        ),
++        "_ksp2_symbol_processing_aa": attr.label(
++            doc = "KSP2 symbol-processing-aa JAR for processor classpath",
++            default = Label("//kotlin/compiler:symbol-processing-aa"),
++            cfg = "exec",
++        ),
++        "_ksp2_symbol_processing_api": attr.label(
++            doc = "KSP2 symbol-processing-api JAR for processor classpath",
++            default = Label("//kotlin/compiler:symbol-processing-api"),
++            cfg = "exec",
++        ),
++        "_ksp2_symbol_processing_common_deps": attr.label(
++            doc = "KSP2 symbol-processing-common-deps JAR for processor classpath",
++            default = Label("//kotlin/compiler:symbol-processing-common-deps"),
++            cfg = "exec",
++        ),
+     },
+     implementation = kt_ksp_plugin_impl,
+     provides = [_KspPluginInfo],
+diff --git a/kotlin/internal/jvm/plugins.bzl b/kotlin/internal/jvm/plugins.bzl
+index 2611423..286b00e 100755
+--- a/kotlin/internal/jvm/plugins.bzl
++++ b/kotlin/internal/jvm/plugins.bzl
+@@ -91,6 +91,9 @@ def _targets_to_transitive_runtime_jars(targets):
+             transitive.extend([plugin.plugins.processor_jars for plugin in t[_KspPluginInfo].plugins])
+     return depset(transitive = transitive)
+ 
++def _targets_to_ksp_api_jars(targets):
++    return depset(transitive = [t[_KspPluginInfo].api_jars for t in targets if _KspPluginInfo in t])
++
+ def _targets_to_ksp_transitive_runtime_jars(targets):
+     transitive = []
+     for t in targets:
+@@ -101,6 +104,7 @@ def _targets_to_ksp_transitive_runtime_jars(targets):
+ mappers = struct(
+     targets_to_annotation_processors = _targets_to_annotation_processors,
+     targets_to_ksp_annotation_processors = _targets_to_ksp_annotation_processors,
++    targets_to_ksp_api_jars = _targets_to_ksp_api_jars,
+     targets_to_ksp_options = _targets_to_ksp_options,
+     targets_to_annotation_processors_java_plugin_info = _targets_to_annotation_processors_java_plugin_info,
+     targets_to_transitive_runtime_jars = _targets_to_transitive_runtime_jars,
+diff --git a/src/main/starlark/core/plugin/providers.bzl b/src/main/starlark/core/plugin/providers.bzl
+index 748ad1c..dfd67cb 100755
+--- a/src/main/starlark/core/plugin/providers.bzl
++++ b/src/main/starlark/core/plugin/providers.bzl
+@@ -42,6 +42,7 @@ KtPluginConfiguration = provider(
+ KspPluginInfo = provider(
+     doc = "Describes a KSP plugin: its Java plugins, processor options and Java-generation flag.",
+     fields = {
++        "api_jars": "Depset of the KSP2 JARs that the worker loads to run the plugin",
+         "generates_java": "Runs Java compilation action for this plugin",
+         "options": "Dict of processor options (key-value strings) passed to KSP via environment.options",
+         "plugins": "List of JavaPluginInfo providers for the plugins to run with KSP",

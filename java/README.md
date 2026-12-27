@@ -56,6 +56,14 @@ comes from the package path and the target name. When that path has no Java root
 such as `src/test/java`, the build fails and asks you to set `main_class` or
 `test_class`.
 
+### Resources
+
+`dx generate` puts the files of `src/main/resources` and `src/test/resources`
+on the class path. Code in `src/main/java` then reads
+`src/main/resources/shop/prices.json` with
+`getResourceAsStream("/shop/prices.json")`. For files in another folder, list
+them in `resources` of your own `java_library`.
+
 ### Native methods
 
 A C or C++ library that includes `<jni.h>` needs

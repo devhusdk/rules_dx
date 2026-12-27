@@ -1,0 +1,11 @@
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "resource_files",
+    resources = glob(
+        ["**"],
+        allow_empty = True,
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "resource_files",
+    resources = glob(
+        ["**"],
+        allow_empty = True,
+        exclude = ["BUILD.bazel"],
+    ) + ["//app/src/main/resources/pages:resource_files"],
+    visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["shop/prices.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

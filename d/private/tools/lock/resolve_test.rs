@@ -362,6 +362,39 @@ mod tests {
     }
 
     #[test]
+    fn a_trailing_comma_is_read_like_dub_reads_it() {
+        for (recipe, sources) in [
+            ("{\"sourcePaths\": [\"code\",],}", Ok("code/**/*.d")),
+            (
+                "{\"sourcePaths\": [\"a,]\\\",}\" , \n],\n}",
+                Ok("a,]\",}/**/*.d"),
+            ),
+            (
+                "{\"sourcePaths\": [,]}",
+                Err("expected value at line 1 column 18"),
+            ),
+            (
+                "{\"sourcePaths\": [\"code\",,]}",
+                Err("expected value at line 1 column 25"),
+            ),
+            (
+                "{\"sourcePaths\":,}",
+                Err("expected value at line 1 column 16"),
+            ),
+        ] {
+            let dir = set("{\"dependencies\": {\"lib\": \"1.0.0\",},}");
+            let files = [("dub.json", recipe), ("code/a.d", ""), ("a,]\",}/a.d", "")];
+            let locked = lock(dir.path(), &Catalog(&[("lib", "1.0.0", &files)]))
+                .map(|_outcome| locked_packages(dir.path())[0][2]["srcs"][0].clone())
+                .map_err(|error| error.to_string());
+            let want = sources
+                .map(|srcs| json!(srcs))
+                .map_err(|message| format!("package lib 1.0.0: dub.json: {message}"));
+            assert_eq!(locked, want, "{recipe}");
+        }
+    }
+
+    #[test]
     fn the_package_layout_follows_its_manifest() {
         for (files, provides, layout) in [
             (

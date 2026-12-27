@@ -250,7 +250,8 @@ dx lint -- --@rules_dx//config:tool_phpcs=//tools:phpcs
 ```
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
-flags and family setup.
+flags and family setup. To use your own `phpstan.neon` or a baseline, see
+[PHPStan config](../docs/cli/commands/config.md#phpstan-config).
 
 ### Run or turn off one check
 

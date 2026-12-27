@@ -419,7 +419,7 @@ pub fn parse_output(
         "pmd" => parse_pmd(&out.stdout, out.code, names),
         "prettier" => return prettier(tool_id, out, batch),
         "phpcs" => parse_phpcs(&out.stdout, out.code, names),
-        "phpstan" => parse_phpstan(&out.stdout, out.code, names),
+        "phpstan" => parse_phpstan(&out.stdout, &out.stderr, out.code, names),
         "perltidy" => {
             let (name, text) = sole_input(tool_id, batch)?;
             parse_perltidy(&out.stdout, &out.stderr, out.code, text, name)

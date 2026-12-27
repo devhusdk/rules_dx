@@ -233,9 +233,9 @@ fn a_ruff_table_in_a_manifest_is_named() {
     }
 }
 
-fn tagged(language: &str, tool: &str) -> String {
+fn tagged(language: &str, capability: &str, tool: &str) -> String {
     format!(
-        "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"{language}\", lint = [\"{tool}\"])\n"
+        "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"{language}\", {capability} = [\"{tool}\"])\n"
     )
 }
 
@@ -263,7 +263,7 @@ fn a_config_dx_check_cannot_read_is_never_shadowed() {
         for name in found {
             let dir = workspace(&[]);
             let root = dir.path();
-            write(root, "MODULE.bazel", &tagged(language, tool)).expect("module");
+            write(root, "MODULE.bazel", &tagged(language, "lint", tool)).expect("module");
             assert_eq!(run_for(root, language, &[]).warnings, Vec::<String>::new());
             assert!(root.join(made).is_file());
             write(root, name, "").expect("config");
@@ -274,24 +274,47 @@ fn a_config_dx_check_cannot_read_is_never_shadowed() {
 }
 
 #[test]
-fn the_first_rubocop_config_in_its_order_is_the_root_file() {
-    let names = [
-        ".rubocop.yml",
-        ".config/.rubocop.yml",
-        ".config/rubocop/config.yml",
-    ];
-    for (at, name) in names.into_iter().enumerate() {
-        let dir = workspace(&names.map(|own| (own, "")));
-        let root = dir.path();
-        write(root, "MODULE.bazel", &tagged("ruby", "rubocop")).expect("module");
-        let mut owned = names[at..].to_vec();
-        owned.extend(["app/.rubocop.yml", "app/config.yml"]);
-        for unused in &names[..at] {
-            fs::remove_file(root.join(unused)).expect("remove");
+fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
+    for (language, capability, tool, names, never) in [
+        (
+            "ruby",
+            "lint",
+            "rubocop",
+            &[
+                ".rubocop.yml",
+                ".config/.rubocop.yml",
+                ".config/rubocop/config.yml",
+            ][..],
+            ["app/.rubocop.yml", "app/config.yml"],
+        ),
+        (
+            "php",
+            "typecheck",
+            "phpstan",
+            &[
+                ".phpstan.neon",
+                "phpstan.neon",
+                ".phpstan.neon.dist",
+                "phpstan.neon.dist",
+                ".phpstan.dist.neon",
+                "phpstan.dist.neon",
+            ][..],
+            ["app/phpstan.neon", "phpstan-baseline.neon"],
+        ),
+    ] {
+        for (at, name) in names.iter().enumerate() {
+            let dir = workspace(&[]);
+            let root = dir.path();
+            write(root, "MODULE.bazel", &tagged(language, capability, tool)).expect("module");
+            let mut owned = names[at..].to_vec();
+            owned.extend(never);
+            for own in &owned {
+                write(root, own, "").expect("config");
+            }
+            let report = run_for(root, language, &owned);
+            assert_eq!(report.warnings, Vec::<String>::new(), "{name}");
+            assert_eq!(listed(root), *name);
         }
-        let report = run_for(root, "ruby", &owned);
-        assert_eq!(report.warnings, Vec::<String>::new(), "{name}");
-        assert_eq!(listed(root), name);
     }
 }
 
@@ -300,7 +323,7 @@ fn a_vale_config_of_the_user_is_the_only_one() {
     for name in ["vale.ini", VALE, "_vale.ini", ".config/vale.ini"] {
         let dir = workspace(&[(name, "MinAlertLevel = error\n")]);
         let root = dir.path();
-        write(root, "MODULE.bazel", &tagged("markdown", "vale")).expect("module");
+        write(root, "MODULE.bazel", &tagged("markdown", "lint", "vale")).expect("module");
         let report = run_for(root, "markdown", &[name, "docs/.vale.ini"]);
         assert_eq!(report.warnings, Vec::<String>::new(), "{name}");
         assert_eq!(read_file(root, name), "MinAlertLevel = error\n");
@@ -313,7 +336,7 @@ fn a_vale_config_of_the_user_is_the_only_one() {
 fn a_folder_of_vale_styles_does_not_stop_the_root_file() {
     let dir = workspace(&[(".vale/styles/Own/Rule.yml", "extends: existence\n")]);
     let root = dir.path();
-    write(root, "MODULE.bazel", &tagged("markdown", "vale")).expect("module");
+    write(root, "MODULE.bazel", &tagged("markdown", "lint", "vale")).expect("module");
     let report = run_for(root, "markdown", &[]);
     assert_eq!(report.warnings, Vec::<String>::new());
     let text = read_file(root, VALE);

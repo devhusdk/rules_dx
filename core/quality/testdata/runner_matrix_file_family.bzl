@@ -16,6 +16,30 @@ _TFLINT_ENV = ["tflint=CHECKPOINT_DISABLE=1"]
 
 _RUBOCOP_ROOT = "# frozen_string_literal: true\n# typed: strict\n\nx = 1\n"
 
+_PHPSTAN_ROOT = "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Stan;\n\nfunction first(): int\n{\n    return \"1\";\n}\n\nfunction second(): int\n{\n    return \"2\";\n}\n"
+_PHPSTAN_LOOSE = "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Stan;\n\n/** @deprecated use same() */\nfunction loose(int $a, int $b): bool\n{\n    return $a == $b;\n}\n\nfunction caller(): bool\n{\n    return loose(1, 2);\n}\n"
+
+def _phpstan_root(name, config, files = {}, source = _PHPSTAN_ROOT):
+    srcs = [config, "//php/private/tools:phpstan_autoload.php"] + files.keys()
+    return matrix_case(
+        name = name,
+        capability = "typecheck",
+        tool = "phpstan",
+        binary = "//php/private/tools:phpstan",
+        source_class = "php",
+        generated = {"matrix/phpstan_root.php": source},
+        platforms = ["linux_x86_64", "macos_arm64", "windows_x86_64"],
+        config_tools = ["phpstan"],
+        config_files = [config],
+        config_rels = ["phpstan.neon"],
+        toolfile_tools = ["phpstan" for _ in srcs],
+        toolfile_srcs = srcs,
+        toolfile_rels = ["phpstan.neon", "dx-phpstan/ext/autoload.php"] + files.values(),
+        toolfile_group_tools = ["phpstan", "phpstan"],
+        toolfile_group_prefixes = ["vendor/phpstan/phpstan-strict-rules/", "vendor/phpstan/phpstan-deprecation-rules/"],
+        toolfile_group_srcs = ["@dx_phpstan_strict_rules//:files", "@dx_phpstan_deprecation_rules//:files"],
+    )
+
 _CUE_MODULE = "core/quality/tests/fixtures/consumer_policy/cue_module/"
 
 _JSONNET_MODULE = "core/quality/tests/fixtures/consumer_policy/jsonnet_module/"
@@ -2218,6 +2242,32 @@ FILE_FAMILY_CASES = [
         toolfile_group_tools = ["phpstan", "phpstan"],
         toolfile_group_prefixes = ["vendor/phpstan/phpstan-strict-rules/", "vendor/phpstan/phpstan-deprecation-rules/"],
         toolfile_group_srcs = ["@dx_phpstan_strict_rules//:files", "@dx_phpstan_deprecation_rules//:files"],
+    ),
+    _phpstan_root(
+        name = "matrix_php_root_baseline_neon",
+        config = ":phpstan_cfg/baseline_neon.neon",
+        files = {
+            ":phpstan_cfg/baseline.neon": "baseline.neon",
+            "//core/quality/configs/phpstan:config.neon": ".cache/dx/config/phpstan/base.neon",
+        },
+    ),
+    _phpstan_root(
+        name = "matrix_php_root_baseline_php",
+        config = ":phpstan_cfg/baseline_php.neon",
+        files = {":phpstan_cfg/baseline.php": "baseline.php"},
+    ),
+    _phpstan_root(
+        name = "matrix_php_root_excluded",
+        config = ":phpstan_cfg/excluded.neon",
+    ),
+    _phpstan_root(
+        name = "matrix_php_root_excluded_elsewhere",
+        config = ":phpstan_cfg/excluded_elsewhere.neon",
+    ),
+    _phpstan_root(
+        name = "matrix_php_root_extensions",
+        config = ":phpstan_cfg/extensions.neon",
+        source = _PHPSTAN_LOOSE,
     ),
     matrix_case(
         name = "matrix_php_lint",

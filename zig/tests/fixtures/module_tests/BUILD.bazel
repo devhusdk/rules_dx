@@ -2,6 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//tools/coverage/kcov:kcov_tests.bzl", "dx_kcov_env_test")
 load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 
+# gazelle:exclude twice.c
+
 package(
     default_testonly = True,
     default_visibility = ["//visibility:public"],
@@ -34,6 +36,8 @@ dx_kcov_env_test(
 
 zig_binary(
     name = "tool",
+    copts = ["-DFACTOR=2"],
+    csrcs = ["twice.c"],
     main = "tool.zig",
     deps = [":area"],
 )
@@ -43,6 +47,20 @@ zig_test(
     size = "small",
     module = ":tool",
     zigopts = ["-fsingle-threaded"],
+)
+
+dx_kcov_env_test(
+    name = "tool_test_kcov_test",
+    instrumented = [
+        "zig/tests/fixtures/module_tests/area.zig",
+        "zig/tests/fixtures/module_tests/square.zig",
+        "zig/tests/fixtures/module_tests/tool.zig",
+    ],
+    linux_platform = "//tools/platforms:linux_x86_64",
+    other_platforms = ["//tools/platforms:macos_arm64"],
+    sancov_platforms = ["//tools/platforms:macos_arm64"],
+    target = ":tool_test",
+    upstream = "tool_test_upstream",
 )
 
 starlark_library(

@@ -331,7 +331,7 @@ def _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs = No
             out.append(coverage_common.instrumented_files_info(
                 ctx,
                 source_attributes = src_attrs if getattr(ctx.attr, "instrument_coverage", True) else [],
-                dependency_attributes = ["upstream"],
+                dependency_attributes = [name for name in ["upstream", "deps"] if hasattr(ctx.attr, name)],
             ))
         if OutputGroupInfo in upstream:
             out.append(upstream[OutputGroupInfo])

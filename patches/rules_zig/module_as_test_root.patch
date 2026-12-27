@@ -1,25 +1,27 @@
 Upstream: held (hermeticbuild/rules_zig)
-Why: A `zig_test` whose only dep is its root module dropped its own `zigopts`, so coverage flags did not reach the module, and a `zig_binary` could not be that module, so nothing could run the `test` blocks of a program
+Why: A `zig_test` whose only dep is its root module dropped its own `zigopts`, so coverage flags did not reach the module, and a `zig_binary` could not be that module, so nothing could run the `test` blocks of a program, nor link its `csrcs` into them
 
 diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
 --- a/zig/private/common/zig_build.bzl
 +++ b/zig/private/common/zig_build.bzl
-@@ -280,6 +280,14 @@
+@@ -280,6 +280,16 @@
  def _object_extension(os):
      return ".obj" if os == "windows" else ".o"
  
++def _with_fields(module, **changed):
++    """Returns the module with other values for some fields."""
++    return ZigModuleInfo(**({field: getattr(module, field) for field in dir(module)} | changed))
++
 +def _with_zigopts(module, zigopts):
 +    """Returns the module compiled with more flags, after its own."""
 +    context = {field: getattr(module.module_context, field) for field in dir(module.module_context)}
 +    context["zigopts"] = context["zigopts"] + tuple(zigopts)
-+    fields = {field: getattr(module, field) for field in dir(module)}
-+    fields["module_context"] = struct(**context)
-+    return ZigModuleInfo(**fields)
++    return _with_fields(module, module_context = struct(**context))
 +
  def _references_auto_c(root_module):
      """Whether any module imports the automatic `c` module; if none does, skip generating it."""
      contexts = [root_module.module_context] + root_module.transitive_module_contexts.to_list()
-@@ -608,7 +616,7 @@
+@@ -608,7 +618,7 @@
      if root_module_is_only_dep:
          if ctx.attr.import_names:
              fail("import_names has no effect when a single dependency is used as the root module; set `main` to define a module.")
@@ -28,13 +30,40 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      else:
          root_module = zig_module_info(
              name = ctx.attr.name,
-@@ -1159,6 +1167,9 @@
+@@ -748,9 +758,14 @@
+         strings = ctx.attr.copts,
+     )
+ 
++    csrcs = ctx.files.csrcs
++    if root_module_is_only_dep and hasattr(root_module, "c_sources"):
++        csrcs = root_module.c_sources.files
++        copts = root_module.c_sources.copts + copts
++
+     zig_csrcs(
+         copts = copts,
+-        csrcs = ctx.files.csrcs,
++        csrcs = csrcs,
+         inputs = direct_inputs,
+         args = args,
+     )
+@@ -1159,6 +1174,9 @@
              ),
          ])
  
 +    if kind == "zig_binary":
-+        providers.append(root_module)
++        providers.append(_with_fields(root_module, c_sources = struct(copts = copts, files = csrcs)))
 +
      if kind in ["zig_binary", "zig_test"]:
          run_environment = RunEnvironmentInfo(
              environment = dict(zip(ctx.attr.env.keys(), location_expansion(
+diff --git a/zig/private/providers/zig_module_info.bzl b/zig/private/providers/zig_module_info.bzl
+--- a/zig/private/providers/zig_module_info.bzl
++++ b/zig/private/providers/zig_module_info.bzl
+@@ -21,6 +21,7 @@
+     "cc_info": "CcInfo or None, Merged CcInfo from all transitive dependencies.",
+     "transitive_module_contexts": "depset of struct, All compilation context required by direct and transitive dependencies.",
+     "transitive_inputs": "depset of File, All dependencies required when depending on the module, including transitive dependencies.",
++    "c_sources": "struct of files and copts, only on a zig_binary: the C sources a zig_test of it compiles.",
+ }
+ 
+ ZigModuleInfo = provider(

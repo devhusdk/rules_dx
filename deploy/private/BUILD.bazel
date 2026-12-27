@@ -1028,7 +1028,8 @@ github_deploy(
 deploy_verify_test(
     name = "github_demo_verify",
     env = {
-        "DX_GITHUB_ASSETS": "release_demo.tar.gz release_demo.tar.gz.sha256",
+        "DX_GITHUB_ASSETS": "github_demo.spdx.json release_demo.tar.gz release_demo.tar.gz.sha256",
+        "DX_GITHUB_SBOM": "github_demo.spdx.json 2 packages",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
     },
     files = {
@@ -1041,7 +1042,7 @@ deploy_verify_test(
 deploy_verify_test(
     name = "github_sbom_demo_verify",
     env = {
-        "DX_GITHUB_SBOM_PACKAGES": "2",
+        "DX_GITHUB_SBOM": "app.spdx.json 2 packages",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
     } | on_windows(
         {"DX_GITHUB_ASSETS": "app.exe app.spdx.json"},
@@ -1059,7 +1060,8 @@ linux_package_unit_tests(name = "linux_package_unit")
 deploy_verify_test(
     name = "linux_package_demo_verify",
     env = {
-        "DX_GITHUB_ASSETS": "demo_1.2.3_amd64.deb demo_1.2.3_amd64.rpm demo_1.2.3_amd64.apk",
+        "DX_GITHUB_ASSETS": "demo.spdx.json demo_1.2.3_amd64.deb demo_1.2.3_amd64.rpm demo_1.2.3_amd64.apk",
+        "DX_GITHUB_SBOM": "demo.spdx.json 1 package",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
         "DX_PKG_FILES": "usr/bin/demo etc/demo/demo.conf",
     },
@@ -2108,7 +2110,6 @@ starlark_library(
         "cpan_tests.bzl",
         "crates.bzl",
         "crates_tests.bzl",
-        "debug_info.bzl",
         "defs.bzl",
         "deploy_tests.bzl",
         "deployment.bzl",

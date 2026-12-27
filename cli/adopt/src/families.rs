@@ -757,8 +757,8 @@ mod tests {
         for text in [
             load(
                 defs,
-                "\"consumer_archive\", \"sbom\"",
-                "consumer_archive(name = \"a\")\nsbom(name = \"b\")\n",
+                "\"consumer_archive\", \"resources\"",
+                "consumer_archive(name = \"a\")\nresources(name = \"b\")\n",
             ),
             load(
                 "@other//:defs.bzl",

@@ -63,7 +63,7 @@ run_app() {
 }
 
 wait_log() {
-  if sh ./android/tests/fixtures/rust_apk/device_wait.sh "${serial}" "$1" "$2"; then
+  if sh ./android/tests/fixtures/rust_apk/device_wait.sh "${serial}" "$1" "$2" "$3"; then
     return 0
   fi
   device shell dumpsys window windows >"${evidence}/window-$$.txt" 2>&1
@@ -75,7 +75,7 @@ send_once() {
   shift
   device "$@"
   set +e
-  wait_log "${want}" 1
+  wait_log "${app}" "${want}" 1
   wait_rc=$?
   set -e
   if [ "${wait_rc}" -eq 0 ]; then
@@ -141,14 +141,14 @@ no_effect() {
 drive_app() {
   target="$1"
   out="$2"
-  wait_log "lifecycle=resume" 1
-  wait_log "focus=1" 1
+  wait_log "${app}" "lifecycle=resume" 1
+  wait_log "${app}" "focus=1" 1
   send_once "input=touch" shell 'input touchscreen tap 200 400; input touchscreen swipe 200 400 210 410 150'
   send_once "input=key" shell input keyevent KEYCODE_ENTER
   device shell input keyevent KEYCODE_HOME
-  wait_log "lifecycle=stop" 1
+  wait_log "${app}" "lifecycle=stop" 1
   run_app "${target}" --no-install
-  wait_log "lifecycle=resume" 2
+  wait_log "${app}" "lifecycle=resume" 2
   run_app "${target}" --dump-log >"${out}"
   "${DX}" run "${pkg}:device_check" -- logcat "${out}" "${bytes}"
 }
@@ -162,11 +162,12 @@ default_app() {
 custom_app() {
   device logcat -c
   run_app custom_apk
-  wait_log "asset=ok" 1
+  wait_log "${custom}" "asset=ok" 1
   device shell dumpsys package "${custom}" >"${evidence}/dumpsys-custom.txt"
   "${DX}" run "${pkg}:device_check" -- package "${evidence}/dumpsys-custom.txt" "${custom}" 7 33 x86_64 \
     android.permission.VIBRATE android.permission.ACCESS_NETWORK_STATE
-  device logcat -d -s DxRustApk:I >"${evidence}/logcat-custom.txt"
+  pid="$(device shell pidof "${custom}")"
+  device logcat -d --pid="${pid}" -s DxRustApk:I >"${evidence}/logcat-custom.txt"
   grep "asset=ok name=message.txt bytes=${bytes}" "${evidence}/logcat-custom.txt"
 }
 

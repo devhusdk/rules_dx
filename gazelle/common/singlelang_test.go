@@ -1984,6 +1984,28 @@ exports_files(["bin/tool.rb"])
 	}
 }
 
+func TestAncestorOwnerOfASourceDir(t *testing.T) {
+	cfg, root := externalConfig(t)
+	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
+	dotFile(t, root, "pkg/BUILD.bazel", `
+tree(name = "tree", source_dir = "src")
+tree(name = "here", source_dir = ".")
+tree(name = "above", source_dir = "../beside")
+library(name = "library", strip_prefix = "plain")
+`)
+	for _, file := range []string{"pkg/src/a.dot", "pkg/src/deep/er/a.dot", "pkg/src/own/BUILD.bazel", "pkg/src/own/below/a.dot", "pkg/plain/a.dot", "beside/a.dot"} {
+		dotFile(t, root, file, "")
+	}
+	for rel, want := range map[string]string{
+		"pkg/src": "//pkg:tree", "pkg/src/deep": "//pkg:tree", "pkg/src/deep/er": "//pkg:tree",
+		"pkg/src/own": "", "pkg/src/own/below": "", "pkg/plain": "", "beside": "",
+	} {
+		if owner, ok := AncestorOwner(cfg, rel); ok != (want != "") || owner != want {
+			t.Errorf("AncestorOwner(%s) = %q, %v; want %q", rel, owner, ok, want)
+		}
+	}
+}
+
 func TestGenerateSkipsAncestorOwnedPackages(t *testing.T) {
 	cfg, root := externalConfig(t)
 	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}

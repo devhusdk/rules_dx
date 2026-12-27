@@ -1,5 +1,3 @@
-# gazelle:exclude src
-
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fortran:defs.bzl", "fortran_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")

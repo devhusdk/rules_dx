@@ -1,8 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//julia:defs.bzl", "julia_binary")
 
-# gazelle:resolve julia OrderedCollections @julia_app_deps//:OrderedCollections
-
 package(
     default_testonly = True,
     default_visibility = ["//julia/tests/conformance:__pkg__"],

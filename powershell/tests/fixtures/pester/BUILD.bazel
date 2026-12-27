@@ -3,8 +3,6 @@ load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//powershell:defs.bzl", "powershell_library", "powershell_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
-# gazelle:resolve powershell Pester //powershell:pester
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

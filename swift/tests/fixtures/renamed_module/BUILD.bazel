@@ -5,8 +5,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_swift//swift:swift_import.bzl", "swift_import")
 load("//swift:defs.bzl", "swift_library")
 
-# gazelle:resolve swift Greet :greet
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

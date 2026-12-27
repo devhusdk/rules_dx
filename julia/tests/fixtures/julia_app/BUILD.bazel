@@ -1,7 +1,5 @@
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 
-# gazelle:dx_external julia julia/tests/fixtures/julia_app/third_party/Manifest.bazel.json
-
 package(default_visibility = ["//visibility:public"])
 
 markdown_library(

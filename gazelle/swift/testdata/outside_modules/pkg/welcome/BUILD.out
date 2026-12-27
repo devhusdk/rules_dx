@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//swift:defs.bzl", "swift_library")
+load("@rules_swift//swift:swift_import.bzl", "swift_import")
+
+swift_import(
+    name = "prebuilt",
+    module_name = "Greet",
+    swiftmodule = "Greet.swiftmodule",
+)
+
+swift_library(
+    name = "welcome",
+    srcs = ["Welcome.swift"],
+    visibility = ["//visibility:public"],
+    deps = [":prebuilt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -224,6 +224,8 @@ fn run_deploy_app(
 #[inline]
 #[must_use]
 pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
+    // Why: a deployment rule picks its own build mode, so one deploy may build in several.
+    dx_process_core::state_loss::expect_mode_switch();
     let workspace = env.workspace;
     let query_runner = env.query_runner;
     let out = env.out;
@@ -317,6 +319,7 @@ fn deploy_one(session: &mut Session<'_, '_>, label: &str) -> Result<i32, i32> {
     };
     let info = match check_deployable(
         label,
+        deploy_build_mode(invocation, "NONE"),
         session.workspace,
         session.query_runner,
         &invocation.bazel_startup_options,

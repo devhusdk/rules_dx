@@ -365,3 +365,22 @@ fn spec(argv: &[&str]) -> StreamSpec {
         StreamGroup::Owned,
     )
 }
+
+#[test]
+fn a_declared_mode_switch_is_not_a_loss() {
+    expect_mode_switch();
+    let text = "WARNING: Build options --compilation_mode ('fastbuild' -> 'opt') and --host_compilation_mode ('fastbuild' -> 'opt') have changed, discarding analysis cache.\n";
+    let other = "WARNING: Build option --stamp ('false' -> 'true') has changed, discarding analysis cache.\n";
+    for stderr in [text, other] {
+        observe(
+            ["bazel", "build", "//:a"].iter().map(OsStr::new),
+            stderr.as_bytes(),
+        );
+    }
+    let details: Vec<String> = recorded()
+        .iter()
+        .map(|loss| loss.event.detail.clone())
+        .collect();
+    assert!(!details.iter().any(|detail| text.contains(detail)));
+    assert!(details.iter().any(|detail| other.contains(detail)));
+}

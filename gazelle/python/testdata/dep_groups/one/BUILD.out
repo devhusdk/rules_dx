@@ -2,6 +2,22 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 
 python_library(
+    name = "far",
+    srcs = ["far.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["//two/shared"],
+)
+
+python_binary(
+    name = "far_bin",
+    dep_group = "test",
+    imports = ["."],
+    main = "far.py",
+    deps = [":far"],
+)
+
+python_library(
     name = "show",
     srcs = ["show.py"],
     imports = ["."],

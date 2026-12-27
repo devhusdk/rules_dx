@@ -152,7 +152,20 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return specs
 }
 
+func (l *pythonLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
+	result := l.SingleLang.GenerateRules(args)
+	if common.HasPythonProjects(args.Config) {
+		common.RecordImports(args, result, l.resolveSpec)
+	}
+	return result
+}
+
 func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	common.ResolveSingle(c, ix, r, raw, from, l.resolveSpec(c, r, raw, from))
+	setDepGroup(c, r, from)
+}
+
+func (l *pythonLang) resolveSpec(c *config.Config, r *rule.Rule, raw any, from label.Label) common.ResolveSpec {
 	spec := l.ResolveSpecFor(c, r, from)
 	spec.OwnPackageFirst = true
 	external := spec.External
@@ -206,8 +219,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			return labels, ""
 		}
 	}
-	common.ResolveSingle(c, ix, r, raw, from, spec)
-	setDepGroup(c, r, from)
+	return spec
 }
 
 func stubSpec(module string) resolve.ImportSpec {
@@ -677,7 +689,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if slices.ContainsFunc(p.srcs, IsConftest) || !p.test && usesConftest(args.Config, args.Rel, refs) {
 			r.SetAttr("testonly", true)
 		}
-		needDepGroup(args, r, r)
+		needDepGroup(args, r)
 		if slices.Contains(p.srcs, "__init__.py") {
 			common.MarkProgramLibrary(r)
 		}
@@ -693,7 +705,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			bin.SetAttr("imports", imports)
 			bin.SetAttr("deps", []string{":" + p.name})
 			common.InheritTestonly(args.File, pythonKinds[libraryKind], r, bin)
-			needDepGroup(args, bin, r)
+			needDepGroup(args, bin)
 			result.Gen = append(result.Gen, bin)
 			result.Imports = append(result.Imports, common.WrapImportSet(nil))
 		}

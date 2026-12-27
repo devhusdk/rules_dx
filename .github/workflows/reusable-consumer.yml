@@ -228,7 +228,7 @@ jobs:
       - *remote-cache-helper
       - &free-disk-report
         name: Wait for the disk cleanup
-        if: ${{ runner.os != 'Windows' }}
+        if: ${{ runner.os == 'macOS' }}
         uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
       - name: Run the checks
         env:
@@ -289,7 +289,7 @@ jobs:
             echo "::group::$id"
             rc=0
             log="$logs/$id.log"
-            DX_DISK_WATCH_PATHS="$HOME/.cache/bazel" bash tools/ci/disk_watch.sh "$dx" "${args[@]}" < /dev/null 2>&1 | tee "$log" || rc=$?
+            "$dx" "${args[@]}" < /dev/null 2>&1 | tee "$log" || rc=$?
             echo "::endgroup::"
             if [ "$coverage" = true ]; then
               phases="$(grep '^dx: phases: ' "$log" | tail -n 1 || true)"
@@ -334,6 +334,9 @@ jobs:
             fi
           done <<< "$lines"
           exit "$failed"
+      - name: Report the disk cleanup
+        if: ${{ always() && runner.os == 'Linux' }}
+        uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
       - name: Check the upload holds no secret
         id: scan-lint
         if: ${{ always() && (env.DX_LINK_CHECK_ONLINE == 'true' || env.DX_BUF_BREAKING == 'true') }}

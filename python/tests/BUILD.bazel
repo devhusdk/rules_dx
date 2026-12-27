@@ -1,4 +1,3 @@
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
@@ -43,8 +42,6 @@ python_test(
     name = "rust_sdist_test",
     srcs = ["rust_sdist_test.py"],
     data = [
-        "stdlib_bytecode_linux_x86_64.sha256",
-        "stdlib_bytecode_windows_x86_64.sha256",
         "@dx_rust_sdist_crates//:.cargo/config.toml",
     ],
     dep_group = "rust_sdist",
@@ -124,21 +121,9 @@ stdlib_bytecode_digest(
     interpreter = "@python_x86_64_pc_windows_msvc//:files",
 )
 
-write_source_files(
-    name = "update_stdlib_bytecode",
-    files = {
-        "stdlib_bytecode_linux_x86_64.sha256": ":stdlib_bytecode_linux_x86_64",
-        "stdlib_bytecode_windows_x86_64.sha256": ":stdlib_bytecode_windows_x86_64",
-    },
-)
-
 python_test(
     name = "temp_dir_test",
     srcs = ["temp_dir_test.py"],
-    data = [
-        "stdlib_bytecode_linux_x86_64.sha256",
-        "stdlib_bytecode_windows_x86_64.sha256",
-    ],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -150,10 +135,6 @@ python_test(
 python_test(
     name = "plain_runner_test",
     srcs = ["plain_runner_test.py"],
-    data = [
-        "stdlib_bytecode_linux_x86_64.sha256",
-        "stdlib_bytecode_windows_x86_64.sha256",
-    ],
     dep_group = "hello",
     imports = ["."],
     deps = [

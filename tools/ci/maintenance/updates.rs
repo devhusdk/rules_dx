@@ -479,7 +479,6 @@ fn an_update_may_change_the_files_of_every_dependency_set() {
         "gazelle/erlang/otp/modules.txt",
         "gazelle/haskell/boot_modules.txt",
         "gazelle/ocaml/stdlib_modules.txt",
-        "python/tests/stdlib_bytecode_linux_x86_64.sha256",
     ];
     github.hand_over(UPDATE, &mergeable("sets"), &|root| {
         for file in generated {

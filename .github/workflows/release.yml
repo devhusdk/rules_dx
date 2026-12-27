@@ -75,6 +75,13 @@ jobs:
           name: prebuilt-${{ matrix.build }}-${{ matrix.platform }}
           path: ${{ runner.temp }}/dx-prebuilt
           if-no-files-found: error
+      - name: Compile the Python standard library of this host and write its digests
+        run: bash tools/prebuilt/stdlib.sh build "$RUNNER_TEMP/dx-stdlib"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: stdlib-${{ matrix.build }}-${{ matrix.platform }}
+          path: ${{ runner.temp }}/dx-stdlib
+          if-no-files-found: error
   prebuilt-verify:
     name: prebuilt-verify
     needs: prebuilt
@@ -100,6 +107,16 @@ jobs:
           pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
           merge-multiple: true
           path: ${{ runner.temp }}/dx-prebuilt-second
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: stdlib-first-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
+          path: ${{ runner.temp }}/dx-stdlib
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: stdlib-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
+          path: ${{ runner.temp }}/dx-stdlib
+      - name: Compare the Python standard library bytecode that every host compiled
+        run: bash tools/prebuilt/stdlib.sh compare "$RUNNER_TEMP/dx-stdlib" stdlib-first-linux_x86_64 stdlib-first-linux_arm64 stdlib-first-macos_arm64 stdlib-first-macos_x86_64 stdlib-first-windows_x86_64 stdlib-first-windows_arm64 stdlib-second-linux_x86_64 stdlib-second-linux_arm64 stdlib-second-macos_arm64 stdlib-second-macos_x86_64 stdlib-second-windows_x86_64 stdlib-second-windows_arm64
       - name: Compare both rebuilds, check them against cli/prebuilt/prebuilt.json and the public releases, and list the binaries for the attestation
         env:
           GH_TOKEN: ${{ github.token }}

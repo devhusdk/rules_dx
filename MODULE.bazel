@@ -2063,6 +2063,7 @@ dx_pins.archive(
         "toolchains/BUILD.bazel": "//core/foreign_cc:toolchains.BUILD.bazel",
     },
     patches = [
+        "//patches/rules_foreign_cc:bazel_tools_bzl_srcs.patch",
         "//patches/rules_foreign_cc:deterministic_ar.patch",
         "//patches/rules_foreign_cc:clang_cl_linker_flags.patch",
         "//patches/rules_foreign_cc:clang_cl_resource_flags.patch",

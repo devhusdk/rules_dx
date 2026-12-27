@@ -9,6 +9,8 @@ _TYPOS_EXCLUDED_FAMILIES = ["core", "cue", "json", "jupyter", "oci_image"]
 
 _TYPOS_EXCLUDED_CLASSES = ["api_spec_ref"]
 
+_TYPOS_FIXED_FAMILIES = ["asciidoc", "markdown", "rst", "text"]
+
 _AST_GREP_CLASSES = {
     family: TAXONOMY[family]
     for family in [
@@ -684,7 +686,7 @@ TOOLS = [
                 capability = "lint",
                 classes = classes,
                 family = family,
-                fix = "supported",
+                fix = "supported" if family in _TYPOS_FIXED_FAMILIES else "check_only",
                 state = "qualified" if family == "text" else "supported",
             )
             for family, classes in sorted(_TYPOS_FAMILY_CLASSES.items())

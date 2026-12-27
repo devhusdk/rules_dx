@@ -327,7 +327,7 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 
 ### Spelling
 
-`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes text but does not rename files.
+`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes the spelling in Markdown, reStructuredText, AsciiDoc and `.txt` files. In all other files, and in file names, a misspelled word can be a name that another file uses, so `typos` only reports it.
 
 ### JSON, YAML and TOML schemas
 

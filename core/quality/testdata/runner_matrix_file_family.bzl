@@ -3052,6 +3052,18 @@ FILE_FAMILY_CASES = [
         drop_messages = True,
     ),
     matrix_case(
+        name = "matrix_php_typos_shared_class_fail",
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = "php",
+        generated = {
+            "matrix/ReceiveTest.php": "<?php\nclass ReceiveTest {}\n".replace("ei", "ie"),
+            "matrix/typos_uses_class.php": "<?php\n$test = new ReceiveTest();\n".replace("ei", "ie"),
+        },
+        drop_messages = True,
+    ),
+    matrix_case(
         name = "matrix_api_spec_openapi_pass",
         capability = "lint",
         tool = "redocly",

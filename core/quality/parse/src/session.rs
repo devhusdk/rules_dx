@@ -200,6 +200,7 @@ impl<'plan> ParseSession<'plan> {
             .stages
             .iter()
             .map(|stage| StageSpec {
+                check_only: Vec::new(),
                 class_ids: stage.classes.clone(),
                 source_paths: stage.files.clone(),
                 tool_id: stage.tool.clone(),

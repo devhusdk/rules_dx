@@ -221,6 +221,7 @@ pub fn plan_shard(
                 stage.source_paths.clone(),
                 files,
                 &real::Surroundings {
+                    check_only: &stage.check_only,
                     known: &known,
                     listed: &listed,
                     resolves: &resolves,

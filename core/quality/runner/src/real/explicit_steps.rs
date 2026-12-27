@@ -62,6 +62,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
 ];
 
 pub(crate) struct Surroundings<'plan> {
+    pub check_only: &'plan [String],
     pub known: &'plan BTreeSet<String>,
     pub listed: &'plan [String],
     pub resolves: &'plan [String],

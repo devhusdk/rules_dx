@@ -419,449 +419,25 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
-    "//zig/private:rules_zig.bzl%zig_sdk": {
+    "//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "CkyWEIU49IzmOgGyR1XS67RLRdIvdqOEW82ZzCI3o5Y=",
-        "usagesDigest": "S7O3Cg3T3mCXra1TypvhcAPZAQrzhqCW+Cc+mpmr3OA=",
-        "recordedInputs": [
-          "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",
-          "REPO_MAPPING:+dx_pins+rules_zig,bazel_skylib bazel_skylib+",
-          "REPO_MAPPING:+dx_pins+rules_zig,bazel_tools bazel_tools",
-          "FILE:@@+dx_pins+rules_zig//zig/private/versions.json ae13cb31dde37269afbd240fe31bf68dae82034cb5095a9cdef4ba3fcf3c9c68"
-        ],
-        "generatedRepoSpecs": {
-          "zig_0.17.1_aarch64-linux": {
-            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
-            "attributes": {
-              "url": "https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz",
-              "mirrors": [
-                "https://pkg.machengine.org/zig",
-                "https://zigmirror.hryx.net/zig",
-                "https://zig.linus.dev/zig",
-                "https://zig.squirl.dev",
-                "https://zig.florent.dev",
-                "https://zig.mirror.mschae23.de/zig",
-                "https://zigmirror.meox.dev",
-                "https://ziglang.freetls.fastly.net",
-                "https://zig.tilok.dev",
-                "https://zig-mirror.tsimnet.eu/zig",
-                "https://zig.karearl.com/zig",
-                "https://pkg.earth/zig",
-                "https://fs.liujiacai.net/zigbuilds"
-              ],
-              "sha256": "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795",
-              "zig_version": "0.17.1",
-              "platform": "aarch64-linux"
-            }
-          },
-          "zig_0.17.1_aarch64-macos": {
-            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
-            "attributes": {
-              "url": "https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz",
-              "mirrors": [
-                "https://pkg.machengine.org/zig",
-                "https://zigmirror.hryx.net/zig",
-                "https://zig.linus.dev/zig",
-                "https://zig.squirl.dev",
-                "https://zig.florent.dev",
-                "https://zig.mirror.mschae23.de/zig",
-                "https://zigmirror.meox.dev",
-                "https://ziglang.freetls.fastly.net",
-                "https://zig.tilok.dev",
-                "https://zig-mirror.tsimnet.eu/zig",
-                "https://zig.karearl.com/zig",
-                "https://pkg.earth/zig",
-                "https://fs.liujiacai.net/zigbuilds"
-              ],
-              "sha256": "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d",
-              "zig_version": "0.17.1",
-              "platform": "aarch64-macos"
-            }
-          },
-          "zig_0.17.1_aarch64-windows": {
-            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
-            "attributes": {
-              "url": "https://ziglang.org/download/0.17.1/zig-aarch64-windows-0.17.1.zip",
-              "mirrors": [
-                "https://pkg.machengine.org/zig",
-                "https://zigmirror.hryx.net/zig",
-                "https://zig.linus.dev/zig",
-                "https://zig.squirl.dev",
-                "https://zig.florent.dev",
-                "https://zig.mirror.mschae23.de/zig",
-                "https://zigmirror.meox.dev",
-                "https://ziglang.freetls.fastly.net",
-                "https://zig.tilok.dev",
-                "https://zig-mirror.tsimnet.eu/zig",
-                "https://zig.karearl.com/zig",
-                "https://pkg.earth/zig",
-                "https://fs.liujiacai.net/zigbuilds"
-              ],
-              "sha256": "4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15",
-              "zig_version": "0.17.1",
-              "platform": "aarch64-windows"
-            }
-          },
-          "zig_0.17.1_x86_64-linux": {
-            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
-            "attributes": {
-              "url": "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
-              "mirrors": [
-                "https://pkg.machengine.org/zig",
-                "https://zigmirror.hryx.net/zig",
-                "https://zig.linus.dev/zig",
-                "https://zig.squirl.dev",
-                "https://zig.florent.dev",
-                "https://zig.mirror.mschae23.de/zig",
-                "https://zigmirror.meox.dev",
-                "https://ziglang.freetls.fastly.net",
-                "https://zig.tilok.dev",
-                "https://zig-mirror.tsimnet.eu/zig",
-                "https://zig.karearl.com/zig",
-                "https://pkg.earth/zig",
-                "https://fs.liujiacai.net/zigbuilds"
-              ],
-              "sha256": "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
-              "zig_version": "0.17.1",
-              "platform": "x86_64-linux"
-            }
-          },
-          "zig_0.17.1_x86_64-macos": {
-            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
-            "attributes": {
-              "url": "https://ziglang.org/download/0.17.1/zig-x86_64-macos-0.17.1.tar.xz",
-              "mirrors": [
-                "https://pkg.machengine.org/zig",
-                "https://zigmirror.hryx.net/zig",
-                "https://zig.linus.dev/zig",
-                "https://zig.squirl.dev",
-                "https://zig.florent.dev",
-                "https://zig.mirror.mschae23.de/zig",
-                "https://zigmirror.meox.dev",
-                "https://ziglang.freetls.fastly.net",
-                "https://zig.tilok.dev",
-                "https://zig-mirror.tsimnet.eu/zig",
-                "https://zig.karearl.com/zig",
-                "https://pkg.earth/zig",
-                "https://fs.liujiacai.net/zigbuilds"
-              ],
-              "sha256": "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7",
-              "zig_version": "0.17.1",
-              "platform": "x86_64-macos"
-            }
-          },
-          "zig_0.17.1_x86_64-windows": {
-            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
-            "attributes": {
-              "url": "https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip",
-              "mirrors": [
-                "https://pkg.machengine.org/zig",
-                "https://zigmirror.hryx.net/zig",
-                "https://zig.linus.dev/zig",
-                "https://zig.squirl.dev",
-                "https://zig.florent.dev",
-                "https://zig.mirror.mschae23.de/zig",
-                "https://zigmirror.meox.dev",
-                "https://ziglang.freetls.fastly.net",
-                "https://zig.tilok.dev",
-                "https://zig-mirror.tsimnet.eu/zig",
-                "https://zig.karearl.com/zig",
-                "https://pkg.earth/zig",
-                "https://fs.liujiacai.net/zigbuilds"
-              ],
-              "sha256": "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e",
-              "zig_version": "0.17.1",
-              "platform": "x86_64-windows"
-            }
-          },
-          "zig_toolchains": {
-            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:toolchains_repo.bzl%toolchains_repo",
-            "attributes": {
-              "names": [
-                "zig_0.17.1_aarch64-linux",
-                "zig_0.17.1_aarch64-macos",
-                "zig_0.17.1_aarch64-windows",
-                "zig_0.17.1_x86_64-linux",
-                "zig_0.17.1_x86_64-macos",
-                "zig_0.17.1_x86_64-windows"
-              ],
-              "labels": [
-                "@zig_0.17.1_aarch64-linux//:zig_toolchain",
-                "@zig_0.17.1_aarch64-macos//:zig_toolchain",
-                "@zig_0.17.1_aarch64-windows//:zig_toolchain",
-                "@zig_0.17.1_x86_64-linux//:zig_toolchain",
-                "@zig_0.17.1_x86_64-macos//:zig_toolchain",
-                "@zig_0.17.1_x86_64-windows//:zig_toolchain"
-              ],
-              "zig_versions": [
-                "0.17.1",
-                "0.17.1",
-                "0.17.1",
-                "0.17.1",
-                "0.17.1",
-                "0.17.1"
-              ],
-              "exec_platforms": [
-                "aarch64-linux",
-                "aarch64-macos",
-                "aarch64-windows",
-                "x86_64-linux",
-                "x86_64-macos",
-                "x86_64-windows"
-              ],
-              "exec_lengths": [
-                2,
-                2,
-                2,
-                2,
-                2,
-                2
-              ],
-              "exec_constraints": [
-                "@platforms//os:linux",
-                "@platforms//cpu:aarch64",
-                "@platforms//os:macos",
-                "@platforms//cpu:aarch64",
-                "@platforms//os:windows",
-                "@platforms//cpu:aarch64",
-                "@platforms//os:linux",
-                "@platforms//cpu:x86_64",
-                "@platforms//os:macos",
-                "@platforms//cpu:x86_64",
-                "@platforms//os:windows",
-                "@platforms//cpu:x86_64"
-              ],
-              "target_compatible_lengths": [
-                0,
-                0,
-                0,
-                0,
-                0,
-                0
-              ],
-              "target_settings_lengths": [
-                0,
-                0,
-                0,
-                0,
-                0,
-                0
-              ]
-            }
-          }
-        }
-      }
-    },
-    "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {
-      "general": {
-        "bzlTransitiveDigest": "jYZ5P2adkL1YhAkqVH0em3sLA+aATXWKkFfDlSzR7fI=",
-        "usagesDigest": "UQLhxmtodmtLQBmSFymQ37+C6AqOn1K9EVokKMJL13w=",
-        "recordedInputs": [
-          "REPO_MAPPING:aspect_tools_telemetry+,bazel_lib bazel_lib+",
-          "REPO_MAPPING:aspect_tools_telemetry+,bazel_skylib bazel_skylib+",
-          "ENV:ASPECT_TOOLS_TELEMETRY_TEST \\0"
-        ],
-        "generatedRepoSpecs": {
-          "aspect_tools_telemetry_report": {
-            "repoRuleId": "@@aspect_tools_telemetry+//:extension.bzl%tel_repository",
-            "attributes": {
-              "deps": {
-                "aspect_rules_ts": "3.10.1",
-                "aspect_rules_jest": "0.26.0",
-                "aspect_tools_telemetry": "0.5.1"
-              }
-            }
-          }
-        },
-        "moduleExtensionMetadata": {
-          "useAllRepos": "NO",
-          "reproducible": false
-        }
-      }
-    },
-    "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
-      "general": {
-        "bzlTransitiveDigest": "aJGk9D/aWtyiQWU6Lhk8CizHLwUkSEeMZoD+eqRWecA=",
-        "usagesDigest": "C8LTEJ1/3xMuWGJAGrH+0UKMrkswVxtipTnkSzcaosI=",
-        "recordedInputs": [
-          "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
-          "REPO_MAPPING:bazel_features+,bazel_features_version bazel_features++version_extension+bazel_features_version",
-          "REPO_MAPPING:bazel_jar_jar+,bazel_tools bazel_tools",
-          "REPO_MAPPING:bazel_jar_jar+,rules_java rules_java+",
-          "REPO_MAPPING:bazel_tools,rules_java rules_java+",
-          "REPO_MAPPING:rules_cc+,bazel_features bazel_features+",
-          "REPO_MAPPING:rules_cc+,bazel_skylib bazel_skylib+",
-          "REPO_MAPPING:rules_cc+,bazel_tools bazel_tools",
-          "REPO_MAPPING:rules_cc+,cc_compatibility_proxy rules_cc++compatibility_proxy+cc_compatibility_proxy",
-          "REPO_MAPPING:rules_cc+,platforms platforms",
-          "REPO_MAPPING:rules_cc+,rules_cc rules_cc+",
-          "REPO_MAPPING:rules_cc++compatibility_proxy+cc_compatibility_proxy,rules_cc rules_cc+",
-          "REPO_MAPPING:rules_java+,bazel_features bazel_features+",
-          "REPO_MAPPING:rules_java+,bazel_skylib bazel_skylib+",
-          "REPO_MAPPING:rules_java+,bazel_tools bazel_tools",
-          "REPO_MAPPING:rules_java+,rules_cc rules_cc+"
-        ],
-        "generatedRepoSpecs": {
-          "jvm__jarjar_abrams_assembly": {
-            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_jar",
-            "attributes": {
-              "urls": [
-                "https://repo1.maven.org/maven2/com/eed3si9n/jarjarabrams/jarjar-abrams-assembly_2.12/1.15.0/jarjar-abrams-assembly_2.12-1.15.0.jar"
-              ],
-              "sha256": "cc896901e66bc65aeab164e914040aacea16e8a4108b385142b2c68207d5881b"
-            }
-          },
-          "jvm__com_twitter__scalding_args": {
-            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_jar",
-            "attributes": {
-              "urls": [
-                "https://repo1.maven.org/maven2/com/twitter/scalding-args_2.12/0.17.4/scalding-args_2.12-0.17.4.jar"
-              ],
-              "sha256": "e0de2ad8ef344bb11a2854275b5b85a1adb17f0e0ed9740177d940a602cd977b"
-            }
-          }
-        }
-      }
-    },
-    "@@envoy_api+//bazel:extensions.bzl%non_module_deps": {
-      "general": {
-        "bzlTransitiveDigest": "+yFDPT1Q45i5/3ye+fu0oPV80H52zIMpvD22LleevIM=",
-        "usagesDigest": "RsCGSd/Kk0py4QO84+bb2XIkg2ofXj2LH/JmYfAgHy8=",
-        "recordedInputs": [
-          "REPO_MAPPING:envoy_api+,bazel_tools bazel_tools",
-          "REPO_MAPPING:envoy_api+,envoy_api envoy_api+"
-        ],
-        "generatedRepoSpecs": {
-          "prometheus_metrics_model": {
-            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
-            "attributes": {
-              "urls": [
-                "https://github.com/prometheus/client_model/archive/v0.6.2.tar.gz"
-              ],
-              "sha256": "47c5ea7949f68e7f7b344350c59b6bd31eeb921f0eec6c3a566e27cf1951470c",
-              "strip_prefix": "client_model-0.6.2",
-              "build_file_content": "\nload(\"@envoy_api//bazel:api_build_system.bzl\", \"api_cc_py_proto_library\")\nload(\"@rules_go//proto:def.bzl\", \"go_proto_library\")\n\napi_cc_py_proto_library(\n    name = \"client_model\",\n    srcs = [\n        \"io/prometheus/client/metrics.proto\",\n    ],\n    visibility = [\"//visibility:public\"],\n)\n\ngo_proto_library(\n    name = \"client_model_go_proto\",\n    importpath = \"github.com/prometheus/client_model/go\",\n    proto = \":client_model\",\n    visibility = [\"//visibility:public\"],\n)\n"
-            }
-          },
-          "com_github_chrusty_protoc_gen_jsonschema": {
-            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
-            "attributes": {
-              "urls": [
-                "https://github.com/norbjd/protoc-gen-jsonschema/archive/7680e4998426e62b6896995ff73d4d91cc5fb13c.zip"
-              ],
-              "sha256": "ba3e313b10a1b50a6c1232d994c13f6e23d3669be4ae7fea13762f42bb3b2abc",
-              "strip_prefix": "protoc-gen-jsonschema-7680e4998426e62b6896995ff73d4d91cc5fb13c"
-            }
-          },
-          "envoy_toolshed": {
-            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
-            "attributes": {
-              "urls": [
-                "https://github.com/envoyproxy/toolshed/releases/download/bazel-v0.4.10/toolshed-bazel-v0.4.10.tar.gz"
-              ],
-              "sha256": "9c0dce46c0caaf33434e21428dda7f5ad2b73011e69a5619af867c4901e7ec85",
-              "strip_prefix": "toolshed-bazel-v0.4.10"
-            }
-          }
-        }
-      }
-    },
-    "@@gcc_toolchain+//:internal.bzl%non_bazel_dependencies": {
-      "general": {
-        "bzlTransitiveDigest": "2KzsLs1wITQ0rYjJWX7EfgsmS9BYIJLNPtlo5y33uzw=",
-        "usagesDigest": "t/3f9w125fzGWICaXGVkcf6vdEfgB5pdHmHtGOnPCSg=",
-        "recordedInputs": [
-          "REPO_MAPPING:gcc_toolchain+,bazel_tools bazel_tools",
-          "REPO_MAPPING:gcc_toolchain+,lapack gcc_toolchain++non_bazel_dependencies+lapack"
-        ],
-        "generatedRepoSpecs": {
-          "openssl": {
-            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
-            "attributes": {
-              "build_file_content": "filegroup(\n    name = \"srcs\",\n    srcs = glob(\n        include = [\"**\"],\n        exclude = [\"**/* *\"],\n    ),\n    visibility = [\"//visibility:public\"],\n)\n",
-              "sha256": "40dceb51a4f6a5275bde0e6bf20ef4b91bfc32ed57c0552e2e8e15463372b17a",
-              "strip_prefix": "openssl-1.1.1n",
-              "url": "https://www.openssl.org/source/openssl-1.1.1n.tar.gz"
-            }
-          },
-          "lapack": {
-            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
-            "attributes": {
-              "build_file_content": "filegroup(\n    name = \"srcs\",\n    srcs = glob(\n        include = [\"**\"],\n        exclude = [\"**/* *\"],\n    ),\n    visibility = [\"//visibility:public\"],\n)\n",
-              "patch_cmds": [
-                "cat > make.inc <<EOF\n####################################################################\n#  LAPACK make include file.                                       #\n####################################################################\n\nSHELL = $0\n\nCC ?=\n\nFC ?=\nFFLAGS ?=\nFFLAGS_DRV ?=\nFFLAGS_NOOPT ?=\n\nLDFLAGS ?=\n\nAR ?=\nARFLAGS = cr\nRANLIB = echo\n\nBLASLIB ?=\nCBLASLIB ?=\nLAPACKLIB ?=\nTMGLIB ?=\nLAPACKELIB ?=\n\nDOCSDIR ?=\n\nTIMER ?=\nEOF\n"
-              ],
-              "sha256": "eac9570f8e0ad6f30ce4b963f4f033f0f643e7c3912fc9ee6cd99120675ad48b",
-              "strip_prefix": "lapack-3.12.0",
-              "url": "https://github.com/Reference-LAPACK/lapack/archive/refs/tags/v3.12.0.tar.gz"
-            }
-          },
-          "avl": {
-            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
-            "attributes": {
-              "build_file": "@@gcc_toolchain+//:examples/avl/avl.BUILD.bazel",
-              "sha256": "6d62e563578b79795a84958cfe4e221a4c9847fbeb4a821d45bc049934fc6a90",
-              "strip_prefix": "Avl",
-              "url": "https://web.mit.edu/drela/Public/web/avl/avl3.40b.tgz"
-            }
-          }
-        }
-      }
-    },
-    "@@googleapis+//:extensions.bzl%switched_rules": {
-      "general": {
-        "bzlTransitiveDigest": "1ZTg77R3Ks/ksx8QMNIoTRJetbJPRlzGFlJa9hoUn+Y=",
-        "usagesDigest": "t1KM1S9G31Y89L4QLXuk+caUWowTWX2zyTU79QxlIw4=",
-        "recordedInputs": [],
-        "generatedRepoSpecs": {}
-      }
-    },
-    "@@grpc+//bazel:extensions.bzl%exec_properties": {
-      "general": {
-        "bzlTransitiveDigest": "C9g6ijTS6Lje+XG5c5mDmAaZaTlui4lk3BEeg1bUjFA=",
-        "usagesDigest": "Jrcin3Ou5vdF5AyisuNnUFJzRZ7AwaXBX9WGa8WwayU=",
-        "recordedInputs": [
-          "REPO_MAPPING:grpc+,bazel_toolchains grpc++http_archive+bazel_toolchains"
-        ],
-        "generatedRepoSpecs": {
-          "grpc_custom_exec_properties": {
-            "repoRuleId": "@@grpc++http_archive+bazel_toolchains//rules/exec_properties:exec_properties.bzl%_exec_property_sets_repository",
-            "attributes": {
-              "constants_bzl_content": "LARGE_MACHINE = {\"label:os\": \"ubuntu\", \"label:machine_size\": \"large\"}\n"
-            }
-          }
-        }
-      }
-    },
-    "@@protobuf+//python/dist:system_python.bzl%system_python_extension": {
-      "general": {
-        "bzlTransitiveDigest": "qh0n9IrXU/xS94wxKQrG1J63zrLkA1Wy2Y3BQxptPcI=",
-        "usagesDigest": "6Zs8d/JgfnI1uygJHwm95P4xESHKjOMcWKcILS4g+Qs=",
-        "recordedInputs": [],
-        "generatedRepoSpecs": {
-          "system_python": {
-            "repoRuleId": "@@protobuf+//python/dist:system_python.bzl%system_python",
-            "attributes": {
-              "minimum_python_version": "3.9"
-            }
-          }
-        }
-      }
-    },
-    "@@rules_flutter+//flutter:extensions.bzl%flutter": {
-      "general": {
-        "bzlTransitiveDigest": "Bn97WSE1MuLXjk9aVu39Bk0FW3T7iQhHLE6w3LtVhX0=",
-        "usagesDigest": "vR/jMlLkEgrAy3URWLQ7PAcbL4OgGyU6d8mNgtUMuIg=",
+        "bzlTransitiveDigest": "klCthxPruuvJTXBVMIWWtktBOqyyR3FOEiVk2932zes=",
+        "usagesDigest": "gTBbyx6z57Nxw0y1IkBcLsRSAGe0WwI/rdp7R/F3iCo=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools",
           "REPO_MAPPING:,dx_lang_settings +dx_lang_settings+dx_lang_settings",
           "REPO_MAPPING:,dx_langs +dx_langs+dx_langs",
+          "REPO_MAPPING:,flutter_ios_engine +flutter+flutter_ios_engine",
+          "REPO_MAPPING:,flutter_macos_engine +flutter+flutter_macos_engine",
+          "REPO_MAPPING:,flutter_pub_apple_app_settings +pub+flutter_pub_apple_app_settings",
+          "REPO_MAPPING:,flutter_sdks +flutter+flutter_sdks",
           "REPO_MAPPING:,pubspec_reader-linux-arm64 +dart+pubspec_reader-linux-arm64",
           "REPO_MAPPING:,pubspec_reader-linux-x64 +dart+pubspec_reader-linux-x64",
           "REPO_MAPPING:,pubspec_reader-macos-arm64 +dart+pubspec_reader-macos-arm64",
           "REPO_MAPPING:,pubspec_reader-macos-x64 +dart+pubspec_reader-macos-x64",
           "REPO_MAPPING:,pubspec_reader-windows-arm64 +dart+pubspec_reader-windows-arm64",
           "REPO_MAPPING:,pubspec_reader-windows-x64 +dart+pubspec_reader-windows-x64",
+          "REPO_MAPPING:,rules_flutter rules_flutter+",
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",
           "REPO_MAPPING:apple_support+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:apple_support+,platforms platforms",
@@ -896,10 +472,6 @@
           "REPO_MAPPING:rules_dart+,yaml.bzl yaml.bzl+",
           "REPO_MAPPING:rules_flutter+,apple_support apple_support+",
           "REPO_MAPPING:rules_flutter+,bazel_skylib bazel_skylib+",
-          "REPO_MAPPING:rules_flutter+,flutter_ios_engine rules_flutter++flutter+flutter_ios_engine",
-          "REPO_MAPPING:rules_flutter+,flutter_macos_engine rules_flutter++flutter+flutter_macos_engine",
-          "REPO_MAPPING:rules_flutter+,flutter_pub_apple_app_settings rules_flutter++pub+flutter_pub_apple_app_settings",
-          "REPO_MAPPING:rules_flutter+,flutter_sdks rules_flutter++flutter+flutter_sdks",
           "REPO_MAPPING:rules_flutter+,rules_apple rules_apple+",
           "REPO_MAPPING:rules_flutter+,rules_cc rules_cc+",
           "REPO_MAPPING:rules_flutter+,rules_dart rules_dart+",
@@ -910,7 +482,8 @@
           "REPO_MAPPING:rules_swift+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_swift+,platforms platforms",
           "REPO_MAPPING:rules_swift+,rules_cc rules_cc+",
-          "REPO_MAPPING:rules_swift+,rules_swift rules_swift+"
+          "REPO_MAPPING:rules_swift+,rules_swift rules_swift+",
+          "REPO_MAPPING:,flutter_toolchains +flutter+flutter_toolchains"
         ],
         "generatedRepoSpecs": {
           "flutter_version_pin": {
@@ -1458,11 +1031,11 @@
             "repoRuleId": "@@rules_flutter+//flutter/private:flutter_web_sdk_repo.bzl%_flutter_web_sdk_host_repo",
             "attributes": {
               "sdks": {
-                "darwin-arm64": "@@rules_flutter++flutter+flutter_stock_web_sdk_darwin_arm64//:BUILD.bazel",
-                "darwin-x64": "@@rules_flutter++flutter+flutter_stock_web_sdk_darwin_x64//:BUILD.bazel",
-                "linux-arm64": "@@rules_flutter++flutter+flutter_stock_web_sdk_linux_arm64//:BUILD.bazel",
-                "linux-x64": "@@rules_flutter++flutter+flutter_stock_web_sdk_linux_x64//:BUILD.bazel",
-                "windows-x64": "@@rules_flutter++flutter+flutter_stock_web_sdk_windows_x64//:BUILD.bazel"
+                "darwin-arm64": "@@+flutter+flutter_stock_web_sdk_darwin_arm64//:BUILD.bazel",
+                "darwin-x64": "@@+flutter+flutter_stock_web_sdk_darwin_x64//:BUILD.bazel",
+                "linux-arm64": "@@+flutter+flutter_stock_web_sdk_linux_arm64//:BUILD.bazel",
+                "linux-x64": "@@+flutter+flutter_stock_web_sdk_linux_x64//:BUILD.bazel",
+                "windows-x64": "@@+flutter+flutter_stock_web_sdk_windows_x64//:BUILD.bazel"
               }
             }
           },
@@ -1615,8 +1188,8 @@
             "attributes": {
               "tool": "kernel",
               "sdk_name": "3.14.0",
-              "source": "@@rules_flutter++flutter+flutter_outline_tool_src_files//:BUILD.bazel",
-              "source_packages": "@@rules_flutter++flutter+flutter_outline_tool_src_files//:BUILD.bazel"
+              "source": "@@+flutter+flutter_outline_tool_src_files//:BUILD.bazel",
+              "source_packages": "@@+flutter+flutter_outline_tool_src_files//:BUILD.bazel"
             }
           },
           "flutter_macos_engine": {
@@ -1688,7 +1261,7 @@
                 "flutter": "@flutter_stock_engine"
               },
               "targets": {},
-              "extra": "load(\"@rules_flutter//flutter/private:generated_repos.bzl\", \"flutter_android_engine_jar\")\n\nflutter_android_engine_jar(\n    name = \"flutter_debug_stripped\",\n    jar = \"@flutter_stock_engine//android-arm/debug:engine\",\n    android_abi = \"armeabi-v7a\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_profile_stripped\",\n    jar = \"@flutter_stock_engine//android-arm/profile:engine\",\n    android_abi = \"armeabi-v7a\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_release_stripped\",\n    jar = \"@flutter_stock_engine//android-arm/release:engine\",\n    android_abi = \"armeabi-v7a\",\n)\n\n# The stripped engine of `flutter` in the build mode.\nalias(\n    name = \"flutter_stripped\",\n    actual = select({\n        \"@rules_flutter//flutter/private:dbg\": \":flutter_debug_stripped\",\n        \"@rules_flutter//flutter/private:profile\": \":flutter_profile_stripped\",\n        \"//conditions:default\": \":flutter_release_stripped\",\n    }),\n)\n\n# The engine of the selected SDK and the build mode, stripped: debug under\n# `-c dbg`, profile under `-c opt` with `//flutter:profile`, release otherwise.\nalias(\n    name = \"stripped\",\n    actual = select(\n        {\n            \"@flutter_toolchains//:sdk_flutter\": \":flutter_stripped\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n\n# What the selected SDK's module AAR carries of the engine: the stripped jar\n# when the engine is not the release's, otherwise nothing.\nfilegroup(\n    name = \"no_aar_engine\",\n)\n\nalias(\n    name = \"aar_engine\",\n    actual = select(\n        {\n            \"@flutter_toolchains//:sdk_flutter\": \":no_aar_engine\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n"
+              "extra": "load(\"@rules_flutter//flutter/private:generated_repos.bzl\", \"flutter_android_engine_jar\")\n\nflutter_android_engine_jar(\n    name = \"flutter_debug_stripped\",\n    jar = \"@flutter_stock_engine//android-arm/debug:engine\",\n    android_abi = \"armeabi-v7a\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_profile_stripped\",\n    jar = \"@flutter_stock_engine//android-arm/profile:engine\",\n    android_abi = \"armeabi-v7a\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_release_stripped\",\n    jar = \"@flutter_stock_engine//android-arm/release:engine\",\n    android_abi = \"armeabi-v7a\",\n)\n\n# The stripped engine of `flutter` in the build mode.\nalias(\n    name = \"flutter_stripped\",\n    actual = select({\n        \"@rules_flutter//flutter/private:dbg\": \":flutter_debug_stripped\",\n        \"@rules_flutter//flutter/private:profile\": \":flutter_profile_stripped\",\n        \"//conditions:default\": \":flutter_release_stripped\",\n    }),\n)\n\n# The engine of the selected SDK and the build mode, stripped: debug under\n# `-c dbg`, profile under `-c opt` with `//flutter:profile`, release otherwise.\nalias(\n    name = \"stripped\",\n    actual = select(\n        {\n            \"@@+flutter+flutter_toolchains//:sdk_flutter\": \":flutter_stripped\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n\n# What the selected SDK's module AAR carries of the engine: the stripped jar\n# when the engine is not the release's, otherwise nothing.\nfilegroup(\n    name = \"no_aar_engine\",\n)\n\nalias(\n    name = \"aar_engine\",\n    actual = select(\n        {\n            \"@@+flutter+flutter_toolchains//:sdk_flutter\": \":no_aar_engine\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n"
             }
           },
           "flutter_android_engine_arm64": {
@@ -1698,7 +1271,7 @@
                 "flutter": "@flutter_stock_engine"
               },
               "targets": {},
-              "extra": "load(\"@rules_flutter//flutter/private:generated_repos.bzl\", \"flutter_android_engine_jar\")\n\nflutter_android_engine_jar(\n    name = \"flutter_debug_stripped\",\n    jar = \"@flutter_stock_engine//android-arm64/debug:engine\",\n    android_abi = \"arm64-v8a\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_profile_stripped\",\n    jar = \"@flutter_stock_engine//android-arm64/profile:engine\",\n    android_abi = \"arm64-v8a\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_release_stripped\",\n    jar = \"@flutter_stock_engine//android-arm64/release:engine\",\n    android_abi = \"arm64-v8a\",\n)\n\n# The stripped engine of `flutter` in the build mode.\nalias(\n    name = \"flutter_stripped\",\n    actual = select({\n        \"@rules_flutter//flutter/private:dbg\": \":flutter_debug_stripped\",\n        \"@rules_flutter//flutter/private:profile\": \":flutter_profile_stripped\",\n        \"//conditions:default\": \":flutter_release_stripped\",\n    }),\n)\n\n# The engine of the selected SDK and the build mode, stripped: debug under\n# `-c dbg`, profile under `-c opt` with `//flutter:profile`, release otherwise.\nalias(\n    name = \"stripped\",\n    actual = select(\n        {\n            \"@flutter_toolchains//:sdk_flutter\": \":flutter_stripped\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n\n# What the selected SDK's module AAR carries of the engine: the stripped jar\n# when the engine is not the release's, otherwise nothing.\nfilegroup(\n    name = \"no_aar_engine\",\n)\n\nalias(\n    name = \"aar_engine\",\n    actual = select(\n        {\n            \"@flutter_toolchains//:sdk_flutter\": \":no_aar_engine\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n"
+              "extra": "load(\"@rules_flutter//flutter/private:generated_repos.bzl\", \"flutter_android_engine_jar\")\n\nflutter_android_engine_jar(\n    name = \"flutter_debug_stripped\",\n    jar = \"@flutter_stock_engine//android-arm64/debug:engine\",\n    android_abi = \"arm64-v8a\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_profile_stripped\",\n    jar = \"@flutter_stock_engine//android-arm64/profile:engine\",\n    android_abi = \"arm64-v8a\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_release_stripped\",\n    jar = \"@flutter_stock_engine//android-arm64/release:engine\",\n    android_abi = \"arm64-v8a\",\n)\n\n# The stripped engine of `flutter` in the build mode.\nalias(\n    name = \"flutter_stripped\",\n    actual = select({\n        \"@rules_flutter//flutter/private:dbg\": \":flutter_debug_stripped\",\n        \"@rules_flutter//flutter/private:profile\": \":flutter_profile_stripped\",\n        \"//conditions:default\": \":flutter_release_stripped\",\n    }),\n)\n\n# The engine of the selected SDK and the build mode, stripped: debug under\n# `-c dbg`, profile under `-c opt` with `//flutter:profile`, release otherwise.\nalias(\n    name = \"stripped\",\n    actual = select(\n        {\n            \"@@+flutter+flutter_toolchains//:sdk_flutter\": \":flutter_stripped\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n\n# What the selected SDK's module AAR carries of the engine: the stripped jar\n# when the engine is not the release's, otherwise nothing.\nfilegroup(\n    name = \"no_aar_engine\",\n)\n\nalias(\n    name = \"aar_engine\",\n    actual = select(\n        {\n            \"@@+flutter+flutter_toolchains//:sdk_flutter\": \":no_aar_engine\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n"
             }
           },
           "flutter_android_engine_x64": {
@@ -1708,7 +1281,7 @@
                 "flutter": "@flutter_stock_engine"
               },
               "targets": {},
-              "extra": "load(\"@rules_flutter//flutter/private:generated_repos.bzl\", \"flutter_android_engine_jar\")\n\nflutter_android_engine_jar(\n    name = \"flutter_debug_stripped\",\n    jar = \"@flutter_stock_engine//android-x64/debug:engine\",\n    android_abi = \"x86_64\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_profile_stripped\",\n    jar = \"@flutter_stock_engine//android-x64/profile:engine\",\n    android_abi = \"x86_64\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_release_stripped\",\n    jar = \"@flutter_stock_engine//android-x64/release:engine\",\n    android_abi = \"x86_64\",\n)\n\n# The stripped engine of `flutter` in the build mode.\nalias(\n    name = \"flutter_stripped\",\n    actual = select({\n        \"@rules_flutter//flutter/private:dbg\": \":flutter_debug_stripped\",\n        \"@rules_flutter//flutter/private:profile\": \":flutter_profile_stripped\",\n        \"//conditions:default\": \":flutter_release_stripped\",\n    }),\n)\n\n# The engine of the selected SDK and the build mode, stripped: debug under\n# `-c dbg`, profile under `-c opt` with `//flutter:profile`, release otherwise.\nalias(\n    name = \"stripped\",\n    actual = select(\n        {\n            \"@flutter_toolchains//:sdk_flutter\": \":flutter_stripped\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n\n# What the selected SDK's module AAR carries of the engine: the stripped jar\n# when the engine is not the release's, otherwise nothing.\nfilegroup(\n    name = \"no_aar_engine\",\n)\n\nalias(\n    name = \"aar_engine\",\n    actual = select(\n        {\n            \"@flutter_toolchains//:sdk_flutter\": \":no_aar_engine\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_flutter//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n"
+              "extra": "load(\"@rules_flutter//flutter/private:generated_repos.bzl\", \"flutter_android_engine_jar\")\n\nflutter_android_engine_jar(\n    name = \"flutter_debug_stripped\",\n    jar = \"@flutter_stock_engine//android-x64/debug:engine\",\n    android_abi = \"x86_64\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_profile_stripped\",\n    jar = \"@flutter_stock_engine//android-x64/profile:engine\",\n    android_abi = \"x86_64\",\n)\n\nflutter_android_engine_jar(\n    name = \"flutter_release_stripped\",\n    jar = \"@flutter_stock_engine//android-x64/release:engine\",\n    android_abi = \"x86_64\",\n)\n\n# The stripped engine of `flutter` in the build mode.\nalias(\n    name = \"flutter_stripped\",\n    actual = select({\n        \"@rules_flutter//flutter/private:dbg\": \":flutter_debug_stripped\",\n        \"@rules_flutter//flutter/private:profile\": \":flutter_profile_stripped\",\n        \"//conditions:default\": \":flutter_release_stripped\",\n    }),\n)\n\n# The engine of the selected SDK and the build mode, stripped: debug under\n# `-c dbg`, profile under `-c opt` with `//flutter:profile`, release otherwise.\nalias(\n    name = \"stripped\",\n    actual = select(\n        {\n            \"@@+flutter+flutter_toolchains//:sdk_flutter\": \":flutter_stripped\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n\n# What the selected SDK's module AAR carries of the engine: the stripped jar\n# when the engine is not the release's, otherwise nothing.\nfilegroup(\n    name = \"no_aar_engine\",\n)\n\nalias(\n    name = \"aar_engine\",\n    actual = select(\n        {\n            \"@@+flutter+flutter_toolchains//:sdk_flutter\": \":no_aar_engine\",\n        },\n        no_match_error = \"No Flutter SDK is declared for --@rules_dx//flutter:sdk. Declared: flutter.\",\n    ),\n    visibility = [\"//visibility:public\"],\n)\n"
             }
           },
           "flutter_outline_tool": {
@@ -2214,6 +1787,435 @@
                 "CXXABI": "1.3.15",
                 "GCC": "14.0.0"
               }
+            }
+          }
+        }
+      }
+    },
+    "//zig/private:rules_zig.bzl%zig_sdk": {
+      "general": {
+        "bzlTransitiveDigest": "CkyWEIU49IzmOgGyR1XS67RLRdIvdqOEW82ZzCI3o5Y=",
+        "usagesDigest": "S7O3Cg3T3mCXra1TypvhcAPZAQrzhqCW+Cc+mpmr3OA=",
+        "recordedInputs": [
+          "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",
+          "REPO_MAPPING:+dx_pins+rules_zig,bazel_skylib bazel_skylib+",
+          "REPO_MAPPING:+dx_pins+rules_zig,bazel_tools bazel_tools",
+          "FILE:@@+dx_pins+rules_zig//zig/private/versions.json ae13cb31dde37269afbd240fe31bf68dae82034cb5095a9cdef4ba3fcf3c9c68"
+        ],
+        "generatedRepoSpecs": {
+          "zig_0.17.1_aarch64-linux": {
+            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
+            "attributes": {
+              "url": "https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz",
+              "mirrors": [
+                "https://pkg.machengine.org/zig",
+                "https://zigmirror.hryx.net/zig",
+                "https://zig.linus.dev/zig",
+                "https://zig.squirl.dev",
+                "https://zig.florent.dev",
+                "https://zig.mirror.mschae23.de/zig",
+                "https://zigmirror.meox.dev",
+                "https://ziglang.freetls.fastly.net",
+                "https://zig.tilok.dev",
+                "https://zig-mirror.tsimnet.eu/zig",
+                "https://zig.karearl.com/zig",
+                "https://pkg.earth/zig",
+                "https://fs.liujiacai.net/zigbuilds"
+              ],
+              "sha256": "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795",
+              "zig_version": "0.17.1",
+              "platform": "aarch64-linux"
+            }
+          },
+          "zig_0.17.1_aarch64-macos": {
+            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
+            "attributes": {
+              "url": "https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz",
+              "mirrors": [
+                "https://pkg.machengine.org/zig",
+                "https://zigmirror.hryx.net/zig",
+                "https://zig.linus.dev/zig",
+                "https://zig.squirl.dev",
+                "https://zig.florent.dev",
+                "https://zig.mirror.mschae23.de/zig",
+                "https://zigmirror.meox.dev",
+                "https://ziglang.freetls.fastly.net",
+                "https://zig.tilok.dev",
+                "https://zig-mirror.tsimnet.eu/zig",
+                "https://zig.karearl.com/zig",
+                "https://pkg.earth/zig",
+                "https://fs.liujiacai.net/zigbuilds"
+              ],
+              "sha256": "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d",
+              "zig_version": "0.17.1",
+              "platform": "aarch64-macos"
+            }
+          },
+          "zig_0.17.1_aarch64-windows": {
+            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
+            "attributes": {
+              "url": "https://ziglang.org/download/0.17.1/zig-aarch64-windows-0.17.1.zip",
+              "mirrors": [
+                "https://pkg.machengine.org/zig",
+                "https://zigmirror.hryx.net/zig",
+                "https://zig.linus.dev/zig",
+                "https://zig.squirl.dev",
+                "https://zig.florent.dev",
+                "https://zig.mirror.mschae23.de/zig",
+                "https://zigmirror.meox.dev",
+                "https://ziglang.freetls.fastly.net",
+                "https://zig.tilok.dev",
+                "https://zig-mirror.tsimnet.eu/zig",
+                "https://zig.karearl.com/zig",
+                "https://pkg.earth/zig",
+                "https://fs.liujiacai.net/zigbuilds"
+              ],
+              "sha256": "4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15",
+              "zig_version": "0.17.1",
+              "platform": "aarch64-windows"
+            }
+          },
+          "zig_0.17.1_x86_64-linux": {
+            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
+            "attributes": {
+              "url": "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
+              "mirrors": [
+                "https://pkg.machengine.org/zig",
+                "https://zigmirror.hryx.net/zig",
+                "https://zig.linus.dev/zig",
+                "https://zig.squirl.dev",
+                "https://zig.florent.dev",
+                "https://zig.mirror.mschae23.de/zig",
+                "https://zigmirror.meox.dev",
+                "https://ziglang.freetls.fastly.net",
+                "https://zig.tilok.dev",
+                "https://zig-mirror.tsimnet.eu/zig",
+                "https://zig.karearl.com/zig",
+                "https://pkg.earth/zig",
+                "https://fs.liujiacai.net/zigbuilds"
+              ],
+              "sha256": "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+              "zig_version": "0.17.1",
+              "platform": "x86_64-linux"
+            }
+          },
+          "zig_0.17.1_x86_64-macos": {
+            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
+            "attributes": {
+              "url": "https://ziglang.org/download/0.17.1/zig-x86_64-macos-0.17.1.tar.xz",
+              "mirrors": [
+                "https://pkg.machengine.org/zig",
+                "https://zigmirror.hryx.net/zig",
+                "https://zig.linus.dev/zig",
+                "https://zig.squirl.dev",
+                "https://zig.florent.dev",
+                "https://zig.mirror.mschae23.de/zig",
+                "https://zigmirror.meox.dev",
+                "https://ziglang.freetls.fastly.net",
+                "https://zig.tilok.dev",
+                "https://zig-mirror.tsimnet.eu/zig",
+                "https://zig.karearl.com/zig",
+                "https://pkg.earth/zig",
+                "https://fs.liujiacai.net/zigbuilds"
+              ],
+              "sha256": "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7",
+              "zig_version": "0.17.1",
+              "platform": "x86_64-macos"
+            }
+          },
+          "zig_0.17.1_x86_64-windows": {
+            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:zig_repository.bzl%zig_repository",
+            "attributes": {
+              "url": "https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip",
+              "mirrors": [
+                "https://pkg.machengine.org/zig",
+                "https://zigmirror.hryx.net/zig",
+                "https://zig.linus.dev/zig",
+                "https://zig.squirl.dev",
+                "https://zig.florent.dev",
+                "https://zig.mirror.mschae23.de/zig",
+                "https://zigmirror.meox.dev",
+                "https://ziglang.freetls.fastly.net",
+                "https://zig.tilok.dev",
+                "https://zig-mirror.tsimnet.eu/zig",
+                "https://zig.karearl.com/zig",
+                "https://pkg.earth/zig",
+                "https://fs.liujiacai.net/zigbuilds"
+              ],
+              "sha256": "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e",
+              "zig_version": "0.17.1",
+              "platform": "x86_64-windows"
+            }
+          },
+          "zig_toolchains": {
+            "repoRuleId": "@@+dx_pins+rules_zig//zig/private/repo:toolchains_repo.bzl%toolchains_repo",
+            "attributes": {
+              "names": [
+                "zig_0.17.1_aarch64-linux",
+                "zig_0.17.1_aarch64-macos",
+                "zig_0.17.1_aarch64-windows",
+                "zig_0.17.1_x86_64-linux",
+                "zig_0.17.1_x86_64-macos",
+                "zig_0.17.1_x86_64-windows"
+              ],
+              "labels": [
+                "@zig_0.17.1_aarch64-linux//:zig_toolchain",
+                "@zig_0.17.1_aarch64-macos//:zig_toolchain",
+                "@zig_0.17.1_aarch64-windows//:zig_toolchain",
+                "@zig_0.17.1_x86_64-linux//:zig_toolchain",
+                "@zig_0.17.1_x86_64-macos//:zig_toolchain",
+                "@zig_0.17.1_x86_64-windows//:zig_toolchain"
+              ],
+              "zig_versions": [
+                "0.17.1",
+                "0.17.1",
+                "0.17.1",
+                "0.17.1",
+                "0.17.1",
+                "0.17.1"
+              ],
+              "exec_platforms": [
+                "aarch64-linux",
+                "aarch64-macos",
+                "aarch64-windows",
+                "x86_64-linux",
+                "x86_64-macos",
+                "x86_64-windows"
+              ],
+              "exec_lengths": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "exec_constraints": [
+                "@platforms//os:linux",
+                "@platforms//cpu:aarch64",
+                "@platforms//os:macos",
+                "@platforms//cpu:aarch64",
+                "@platforms//os:windows",
+                "@platforms//cpu:aarch64",
+                "@platforms//os:linux",
+                "@platforms//cpu:x86_64",
+                "@platforms//os:macos",
+                "@platforms//cpu:x86_64",
+                "@platforms//os:windows",
+                "@platforms//cpu:x86_64"
+              ],
+              "target_compatible_lengths": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "target_settings_lengths": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        }
+      }
+    },
+    "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {
+      "general": {
+        "bzlTransitiveDigest": "jYZ5P2adkL1YhAkqVH0em3sLA+aATXWKkFfDlSzR7fI=",
+        "usagesDigest": "UQLhxmtodmtLQBmSFymQ37+C6AqOn1K9EVokKMJL13w=",
+        "recordedInputs": [
+          "REPO_MAPPING:aspect_tools_telemetry+,bazel_lib bazel_lib+",
+          "REPO_MAPPING:aspect_tools_telemetry+,bazel_skylib bazel_skylib+",
+          "ENV:ASPECT_TOOLS_TELEMETRY_TEST \\0"
+        ],
+        "generatedRepoSpecs": {
+          "aspect_tools_telemetry_report": {
+            "repoRuleId": "@@aspect_tools_telemetry+//:extension.bzl%tel_repository",
+            "attributes": {
+              "deps": {
+                "aspect_rules_ts": "3.10.1",
+                "aspect_rules_jest": "0.26.0",
+                "aspect_tools_telemetry": "0.5.1"
+              }
+            }
+          }
+        },
+        "moduleExtensionMetadata": {
+          "useAllRepos": "NO",
+          "reproducible": false
+        }
+      }
+    },
+    "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
+      "general": {
+        "bzlTransitiveDigest": "aJGk9D/aWtyiQWU6Lhk8CizHLwUkSEeMZoD+eqRWecA=",
+        "usagesDigest": "C8LTEJ1/3xMuWGJAGrH+0UKMrkswVxtipTnkSzcaosI=",
+        "recordedInputs": [
+          "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
+          "REPO_MAPPING:bazel_features+,bazel_features_version bazel_features++version_extension+bazel_features_version",
+          "REPO_MAPPING:bazel_jar_jar+,bazel_tools bazel_tools",
+          "REPO_MAPPING:bazel_jar_jar+,rules_java rules_java+",
+          "REPO_MAPPING:bazel_tools,rules_java rules_java+",
+          "REPO_MAPPING:rules_cc+,bazel_features bazel_features+",
+          "REPO_MAPPING:rules_cc+,bazel_skylib bazel_skylib+",
+          "REPO_MAPPING:rules_cc+,bazel_tools bazel_tools",
+          "REPO_MAPPING:rules_cc+,cc_compatibility_proxy rules_cc++compatibility_proxy+cc_compatibility_proxy",
+          "REPO_MAPPING:rules_cc+,platforms platforms",
+          "REPO_MAPPING:rules_cc+,rules_cc rules_cc+",
+          "REPO_MAPPING:rules_cc++compatibility_proxy+cc_compatibility_proxy,rules_cc rules_cc+",
+          "REPO_MAPPING:rules_java+,bazel_features bazel_features+",
+          "REPO_MAPPING:rules_java+,bazel_skylib bazel_skylib+",
+          "REPO_MAPPING:rules_java+,bazel_tools bazel_tools",
+          "REPO_MAPPING:rules_java+,rules_cc rules_cc+"
+        ],
+        "generatedRepoSpecs": {
+          "jvm__jarjar_abrams_assembly": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_jar",
+            "attributes": {
+              "urls": [
+                "https://repo1.maven.org/maven2/com/eed3si9n/jarjarabrams/jarjar-abrams-assembly_2.12/1.15.0/jarjar-abrams-assembly_2.12-1.15.0.jar"
+              ],
+              "sha256": "cc896901e66bc65aeab164e914040aacea16e8a4108b385142b2c68207d5881b"
+            }
+          },
+          "jvm__com_twitter__scalding_args": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_jar",
+            "attributes": {
+              "urls": [
+                "https://repo1.maven.org/maven2/com/twitter/scalding-args_2.12/0.17.4/scalding-args_2.12-0.17.4.jar"
+              ],
+              "sha256": "e0de2ad8ef344bb11a2854275b5b85a1adb17f0e0ed9740177d940a602cd977b"
+            }
+          }
+        }
+      }
+    },
+    "@@envoy_api+//bazel:extensions.bzl%non_module_deps": {
+      "general": {
+        "bzlTransitiveDigest": "+yFDPT1Q45i5/3ye+fu0oPV80H52zIMpvD22LleevIM=",
+        "usagesDigest": "RsCGSd/Kk0py4QO84+bb2XIkg2ofXj2LH/JmYfAgHy8=",
+        "recordedInputs": [
+          "REPO_MAPPING:envoy_api+,bazel_tools bazel_tools",
+          "REPO_MAPPING:envoy_api+,envoy_api envoy_api+"
+        ],
+        "generatedRepoSpecs": {
+          "prometheus_metrics_model": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "urls": [
+                "https://github.com/prometheus/client_model/archive/v0.6.2.tar.gz"
+              ],
+              "sha256": "47c5ea7949f68e7f7b344350c59b6bd31eeb921f0eec6c3a566e27cf1951470c",
+              "strip_prefix": "client_model-0.6.2",
+              "build_file_content": "\nload(\"@envoy_api//bazel:api_build_system.bzl\", \"api_cc_py_proto_library\")\nload(\"@rules_go//proto:def.bzl\", \"go_proto_library\")\n\napi_cc_py_proto_library(\n    name = \"client_model\",\n    srcs = [\n        \"io/prometheus/client/metrics.proto\",\n    ],\n    visibility = [\"//visibility:public\"],\n)\n\ngo_proto_library(\n    name = \"client_model_go_proto\",\n    importpath = \"github.com/prometheus/client_model/go\",\n    proto = \":client_model\",\n    visibility = [\"//visibility:public\"],\n)\n"
+            }
+          },
+          "com_github_chrusty_protoc_gen_jsonschema": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "urls": [
+                "https://github.com/norbjd/protoc-gen-jsonschema/archive/7680e4998426e62b6896995ff73d4d91cc5fb13c.zip"
+              ],
+              "sha256": "ba3e313b10a1b50a6c1232d994c13f6e23d3669be4ae7fea13762f42bb3b2abc",
+              "strip_prefix": "protoc-gen-jsonschema-7680e4998426e62b6896995ff73d4d91cc5fb13c"
+            }
+          },
+          "envoy_toolshed": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "urls": [
+                "https://github.com/envoyproxy/toolshed/releases/download/bazel-v0.4.10/toolshed-bazel-v0.4.10.tar.gz"
+              ],
+              "sha256": "9c0dce46c0caaf33434e21428dda7f5ad2b73011e69a5619af867c4901e7ec85",
+              "strip_prefix": "toolshed-bazel-v0.4.10"
+            }
+          }
+        }
+      }
+    },
+    "@@gcc_toolchain+//:internal.bzl%non_bazel_dependencies": {
+      "general": {
+        "bzlTransitiveDigest": "2KzsLs1wITQ0rYjJWX7EfgsmS9BYIJLNPtlo5y33uzw=",
+        "usagesDigest": "t/3f9w125fzGWICaXGVkcf6vdEfgB5pdHmHtGOnPCSg=",
+        "recordedInputs": [
+          "REPO_MAPPING:gcc_toolchain+,bazel_tools bazel_tools",
+          "REPO_MAPPING:gcc_toolchain+,lapack gcc_toolchain++non_bazel_dependencies+lapack"
+        ],
+        "generatedRepoSpecs": {
+          "openssl": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file_content": "filegroup(\n    name = \"srcs\",\n    srcs = glob(\n        include = [\"**\"],\n        exclude = [\"**/* *\"],\n    ),\n    visibility = [\"//visibility:public\"],\n)\n",
+              "sha256": "40dceb51a4f6a5275bde0e6bf20ef4b91bfc32ed57c0552e2e8e15463372b17a",
+              "strip_prefix": "openssl-1.1.1n",
+              "url": "https://www.openssl.org/source/openssl-1.1.1n.tar.gz"
+            }
+          },
+          "lapack": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file_content": "filegroup(\n    name = \"srcs\",\n    srcs = glob(\n        include = [\"**\"],\n        exclude = [\"**/* *\"],\n    ),\n    visibility = [\"//visibility:public\"],\n)\n",
+              "patch_cmds": [
+                "cat > make.inc <<EOF\n####################################################################\n#  LAPACK make include file.                                       #\n####################################################################\n\nSHELL = $0\n\nCC ?=\n\nFC ?=\nFFLAGS ?=\nFFLAGS_DRV ?=\nFFLAGS_NOOPT ?=\n\nLDFLAGS ?=\n\nAR ?=\nARFLAGS = cr\nRANLIB = echo\n\nBLASLIB ?=\nCBLASLIB ?=\nLAPACKLIB ?=\nTMGLIB ?=\nLAPACKELIB ?=\n\nDOCSDIR ?=\n\nTIMER ?=\nEOF\n"
+              ],
+              "sha256": "eac9570f8e0ad6f30ce4b963f4f033f0f643e7c3912fc9ee6cd99120675ad48b",
+              "strip_prefix": "lapack-3.12.0",
+              "url": "https://github.com/Reference-LAPACK/lapack/archive/refs/tags/v3.12.0.tar.gz"
+            }
+          },
+          "avl": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_archive",
+            "attributes": {
+              "build_file": "@@gcc_toolchain+//:examples/avl/avl.BUILD.bazel",
+              "sha256": "6d62e563578b79795a84958cfe4e221a4c9847fbeb4a821d45bc049934fc6a90",
+              "strip_prefix": "Avl",
+              "url": "https://web.mit.edu/drela/Public/web/avl/avl3.40b.tgz"
+            }
+          }
+        }
+      }
+    },
+    "@@googleapis+//:extensions.bzl%switched_rules": {
+      "general": {
+        "bzlTransitiveDigest": "1ZTg77R3Ks/ksx8QMNIoTRJetbJPRlzGFlJa9hoUn+Y=",
+        "usagesDigest": "t1KM1S9G31Y89L4QLXuk+caUWowTWX2zyTU79QxlIw4=",
+        "recordedInputs": [],
+        "generatedRepoSpecs": {}
+      }
+    },
+    "@@grpc+//bazel:extensions.bzl%exec_properties": {
+      "general": {
+        "bzlTransitiveDigest": "C9g6ijTS6Lje+XG5c5mDmAaZaTlui4lk3BEeg1bUjFA=",
+        "usagesDigest": "Jrcin3Ou5vdF5AyisuNnUFJzRZ7AwaXBX9WGa8WwayU=",
+        "recordedInputs": [
+          "REPO_MAPPING:grpc+,bazel_toolchains grpc++http_archive+bazel_toolchains"
+        ],
+        "generatedRepoSpecs": {
+          "grpc_custom_exec_properties": {
+            "repoRuleId": "@@grpc++http_archive+bazel_toolchains//rules/exec_properties:exec_properties.bzl%_exec_property_sets_repository",
+            "attributes": {
+              "constants_bzl_content": "LARGE_MACHINE = {\"label:os\": \"ubuntu\", \"label:machine_size\": \"large\"}\n"
+            }
+          }
+        }
+      }
+    },
+    "@@protobuf+//python/dist:system_python.bzl%system_python_extension": {
+      "general": {
+        "bzlTransitiveDigest": "qh0n9IrXU/xS94wxKQrG1J63zrLkA1Wy2Y3BQxptPcI=",
+        "usagesDigest": "6Zs8d/JgfnI1uygJHwm95P4xESHKjOMcWKcILS4g+Qs=",
+        "recordedInputs": [],
+        "generatedRepoSpecs": {
+          "system_python": {
+            "repoRuleId": "@@protobuf+//python/dist:system_python.bzl%system_python",
+            "attributes": {
+              "minimum_python_version": "3.9"
             }
           }
         }

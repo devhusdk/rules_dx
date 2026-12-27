@@ -20,7 +20,6 @@ starlark_library(
         "pins_extension.bzl",
         "platform_constraints.bzl",
         "quality_extension.bzl",
-        "sdk_not_registered.bzl",
         "toolchain_target.bzl",
         "toolchains_hub.bzl",
     ],

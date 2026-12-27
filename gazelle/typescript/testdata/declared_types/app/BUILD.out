@@ -36,6 +36,14 @@ typescript_library(
     ],
 )
 
+typescript_library(
+    name = "tree",
+    srcs = ["tree.ts"],
+    tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/@types/estree"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

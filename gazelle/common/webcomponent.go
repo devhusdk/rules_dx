@@ -34,9 +34,11 @@ func NewWebComponentLang(name string, exts []string, parseImports func([]byte, s
 				LibraryKind:  kind,
 				IsSource:     isSource,
 				TargetName:   NewWebNames(args).Of,
-				ParseImports: parseImports,
-				IsStdLib:     IsNodeBuiltin,
-				Wrap:         WrapRefImportSet,
+				ParseImports: func(content []byte, dir string) []ImportRef {
+					return withDeclaredTypes(args.Config, parseImports(content, dir))
+				},
+				IsStdLib: IsNodeBuiltin,
+				Wrap:     WrapRefImportSet,
 			}, rep)
 		},
 	})

@@ -1086,6 +1086,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "csharp_import"
+version = "0.0.0"
+dependencies = [
+ "quick-xml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "csharp_roslyn_fixture"
 version = "0.0.0"
 dependencies = [

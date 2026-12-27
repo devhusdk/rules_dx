@@ -16,6 +16,12 @@ alias(
     visibility = ["//visibility:public"],
 )
 
+alias(
+    name = "pub",
+    actual = "@rules_flutter//flutter/pub",
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(name = "module_srcs")
 
 markdown_library(

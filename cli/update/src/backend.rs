@@ -727,6 +727,19 @@ pub fn plan_ruby_lock(
     })
 }
 
+#[inline]
+pub fn plan_flutter_lock(
+    workspace: &Path,
+    set: &ResolvedSet,
+    head: &dx_process::BazelHead,
+) -> Result<DirRun, BackendError> {
+    Ok(DirRun {
+        argv: pub_argv(workspace, set, head, &["get"])?,
+        dir: set.dir.clone(),
+        env: pub_env(set)?,
+    })
+}
+
 #[must_use]
 #[inline]
 pub fn downloader_config(workspace: &Path, head: &dx_process::BazelHead) -> Option<PathBuf> {
@@ -1228,7 +1241,11 @@ fn pub_argv(
     command: &[&str],
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
-    let mut argv = bazel(head, "run", &["@rules_flutter//flutter/pub", "--"]);
+    let mut argv = bazel(
+        head,
+        "run",
+        &[&lang_command(workspace, set, "flutter", "pub")?, "--"],
+    );
     argv.extend(strings(command));
     argv.extend(["--directory".to_owned(), dir]);
     Ok(argv)

@@ -52,7 +52,7 @@ To write or refresh `pubspec.lock` for a package directory, run `pub get`
 from the pinned Flutter SDK:
 
 ```sh
-bazel run @rules_flutter//flutter/pub -- get --directory <dir>
+bazel run @rules_dx//flutter:pub -- get --directory <dir>
 ```
 
 ## Quality

@@ -3,11 +3,13 @@ use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
 use super::paths::{
     Excludes, dir_label, hub_name, identifier, in_dir, joined, root_label, root_match,
 };
+use super::resolvers::sets_refused;
 use super::tags::{string, tag};
 use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
+use crate::dependency_sets::flutter_pubspec;
 use crate::includes::module_include;
 use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
 use crate::preset::own_rc_lines;
@@ -24,6 +26,7 @@ use dx_platforms::RUST_TRIPLES;
 use dx_process_core::capture::git_ignores;
 use std::path::Path;
 
+const FLUTTER_EXTENSION: &str = "@rules_dx//flutter:extensions.bzl";
 const GO_WORK: &str = "go.work";
 const ISOLATED_USES: &str = "--experimental_isolated_extension_usages";
 const NPMRC: &str = ".npmrc";
@@ -539,9 +542,9 @@ impl Planner<'_> {
             return Ok(());
         };
         let wired = self.files.iter().any(|file| {
-            !file
-                .hub_bindings(&pubs.extension, &pubs.ecosystem)
-                .is_empty()
+            [pubs.extension.as_str(), FLUTTER_EXTENSION]
+                .iter()
+                .any(|extension| !file.hub_bindings(extension, &pubs.ecosystem).is_empty())
         });
         if wired {
             return Ok(());
@@ -559,7 +562,13 @@ impl Planner<'_> {
                 ("lock", string(&dir_label(dir, lock_of("pub")?))),
             ],
         )];
-        self.add(pubs, &tags, &[pubs.hub.as_str()])
+        let is_flutter = flutter_pubspec(self.root, &in_dir(dir, &pubs.manifest))
+            .map_err(|error| sets_refused(&error))?;
+        let mut hub = pubs.clone();
+        if is_flutter {
+            FLUTTER_EXTENSION.clone_into(&mut hub.extension);
+        }
+        self.add(&hub, &tags, &[hub.hub.as_str()])
     }
 
     fn report_missing_locks(&mut self) {

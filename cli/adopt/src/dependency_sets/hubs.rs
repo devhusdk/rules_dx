@@ -185,7 +185,8 @@ pub fn flutter_pub_set(
     flutter_pubspec(workspace, manifest)
 }
 
-fn flutter_pubspec(workspace: &Path, manifest: &str) -> Result<bool, DependencySetsError> {
+#[inline]
+pub fn flutter_pubspec(workspace: &Path, manifest: &str) -> Result<bool, DependencySetsError> {
     let pubspec =
         if_exists(fs::read_to_string(workspace.join(manifest))).map_err(read_failed(manifest))?;
     Ok(pubspec.is_some_and(|text| text.lines().any(|line| line.trim() == "sdk: flutter")))

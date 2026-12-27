@@ -4,7 +4,9 @@ use super::lookup::{hub_of, lock_of, manifest_of, state_of};
 use super::paths::{in_dir, root_match, root_matches};
 use super::resolvers::sets_refused;
 use crate::AdoptError;
-use crate::dependency_sets::{PNPM_WORKSPACE, below_uv_workspace, shares_pnpm_lock};
+use crate::dependency_sets::{
+    PNPM_WORKSPACE, below_uv_workspace, flutter_pubspec, shares_pnpm_lock,
+};
 use crate::includes::included_modules;
 use crate::module_pin::{parse_error, read_if_exists, read_listed};
 use crate::source_tree::SourceTree;
@@ -169,7 +171,11 @@ fn wants_resolver_lock(root: &Path, ecosystem: &str) -> Result<bool, AdoptError>
     Ok(match ecosystem {
         "maven" => true,
         "cabal" => !binds_extension(root, ecosystem)?,
-        "pub" => declares(|_, path| pubspec_declares_dependency(path)),
+        "pub" => {
+            declares(|_, path| pubspec_declares_dependency(path))
+                || flutter_pubspec(root, manifest_of(ecosystem)?)
+                    .map_err(|error| sets_refused(&error))?
+        }
         "hex" => {
             (has_state(root, ecosystem)? || declares(may_declare_dependency))
                 && unsupported_mix_lock(root)?.is_none()

@@ -104,6 +104,43 @@ fn generate_apply_runs_the_maven_resolver_for_a_missing_lock() {
     );
 }
 
+#[test]
+fn a_flutter_project_gets_its_first_lock_from_the_flutter_sdk() {
+    let mut harness = Harness::new("generate-flutter-lock");
+    let hub = dx_families::hub("pub").expect("setup.hubs entry pub");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source(
+        &hub.manifest,
+        "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n",
+    );
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    let tool = dx_families::command("flutter", "pub").expect("command");
+    let builds = harness.build_argv.borrow();
+    let runs: Vec<&Vec<String>> = builds
+        .iter()
+        .filter(|argv| argv.iter().any(|arg| arg == tool))
+        .collect();
+    assert_eq!(
+        runs,
+        [&bazel_argv(
+            "run",
+            &[],
+            &[
+                tool,
+                "--",
+                "get",
+                "--directory",
+                &harness.workspace.to_string_lossy()
+            ]
+        )],
+        "{out}{err}"
+    );
+    let resolver = hub.resolver.as_deref().expect("resolver");
+    assert!(harness.resolver_runs(resolver).is_empty(), "{out}{err}");
+}
+
 fn mix_project(name: &str, mode: &str) -> (Harness, &'static dx_families::Hub) {
     let mut harness = Harness::new(name);
     let hub = dx_families::hub("hex").expect("setup.hubs entry hex");

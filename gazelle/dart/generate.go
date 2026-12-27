@@ -258,24 +258,29 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
+	declared := false
 	for _, e := range entries {
 		if yielded[e] {
 			continue
 		}
-		if e.kind == libKind {
-			if len(e.srcs) == 0 && common.ExistingRule(args.File, MetadataKind, MetadataName) == nil {
-				continue
-			}
+		emptyLibrary := e.kind == libKind && len(e.srcs) == 0
+		if emptyLibrary && common.ExistingRule(args.File, MetadataKind, MetadataName) == nil {
+			continue
+		}
+		inPackage := e.kind == libKind || e.kind == FlutterTestKind && !namesApplication(args.File, e.name)
+		if inPackage && !declared {
 			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
-			if len(e.srcs) == 0 {
-				continue
-			}
+			declared = true
+		}
+		if emptyLibrary {
+			continue
 		}
 		r := rule.NewRule(e.kind, e.name)
-		if e.kind == libKind {
+		if inPackage {
 			r.SetAttr("package", ":"+MetadataName)
-		} else {
+		}
+		if e.kind != libKind {
 			r.SetAttr("main", e.main)
 		}
 		if len(e.srcs) > 0 {
@@ -325,6 +330,11 @@ func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		}
 		common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: "+cause)
 	}
+}
+
+func namesApplication(file *rule.File, name string) bool {
+	existing := common.ExistingRule(file, FlutterTestKind, name)
+	return existing != nil && existing.Attr("application") != nil
 }
 
 func newMetadata(name string) *rule.Rule {

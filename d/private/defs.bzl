@@ -81,6 +81,8 @@ _d_forward_test = dx_executable_forward_rule(
 def d_quality_srcs(srcs, string_srcs = None):
     """Returns the hand-written D sources a target owns: srcs without any string import file."""
     excluded = string_srcs or []
+    if "select" in [type(srcs), type(excluded)]:
+        return srcs
     return [s for s in (srcs or []) if s not in excluded]
 
 def _cover(kwargs):

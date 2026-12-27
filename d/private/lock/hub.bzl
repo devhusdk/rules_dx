@@ -35,6 +35,16 @@ def _srcs(fields):
         " exclude = %s," % list_literal(exclude) if exclude else "",
     )
 
+def _below(directory, pattern):
+    """Returns the glob of the files below one directory of the package."""
+    return pattern if directory == "." else "%s/%s" % (directory, pattern)
+
+def _read(fields):
+    """Returns the literal of the files the compiler reads without compiling them."""
+    globs = [_below(path, "**/*.di") for path in fields.get("imports", [])]
+    globs += [_below(path, "**") for path in fields.get("string_imports", [])]
+    return "glob(%s, allow_empty = True)" % list_literal(globs) if globs else "[]"
+
 def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
     name = package["name"]
@@ -74,16 +84,10 @@ def build_file(package):
         lines.append("    linkopts = %s," % linkopts)
     string_imports = _list(layout, "string_imports")
     if string_imports != "[]":
-        string_srcs = _per_platform(
-            layout,
-            layout,
-            ["string_imports"],
-            lambda fields: "glob(%s, allow_empty = True)" % list_literal([path + "/**" for path in fields.get("string_imports", [])]),
-        )
-        lines += [
-            "    string_imports = %s," % string_imports,
-            "    string_srcs = %s," % string_srcs,
-        ]
+        lines.append("    string_imports = %s," % string_imports)
+    string_srcs = _per_platform(layout, layout, ["imports", "string_imports"], _read)
+    if string_srcs != "[]":
+        lines.append("    string_srcs = %s," % string_srcs)
     lines += [
         '    visibility = ["//visibility:public"],',
         "    warnings_as_errors = False,",

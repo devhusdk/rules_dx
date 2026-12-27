@@ -331,7 +331,7 @@ mod tests {
                 &["lib", "top"][..],
                 json!({
                     "imports": ["source"],
-                    "srcs": ["source/**/*.d", "source/**/*.di"],
+                    "srcs": ["source/**/*.d"],
                     "string_imports": ["views"],
                 }),
             ),
@@ -345,10 +345,10 @@ mod tests {
                     ("include/decl.di", ""),
                     ("source/ignored.d", ""),
                 ][..],
-                &["one"][..],
+                &["decl", "one"][..],
                 json!({
                     "imports": ["include", "code"],
-                    "srcs": ["code/**/*.d", "code/**/*.di"],
+                    "srcs": ["code/**/*.d"],
                     "string_imports": ["text"],
                 }),
             ),
@@ -365,6 +365,11 @@ mod tests {
                 json!({"imports": ["."], "srcs": ["only.d"]}),
             ),
             (
+                &[("dub.json", "{}"), ("source/bindings/c.di", "")][..],
+                &["bindings"][..],
+                json!({"imports": ["source"]}),
+            ),
+            (
                 &[
                     ("dub.sdl", "sourcePaths \"code\""),
                     (REGISTRY_RECIPE, "{\"sourcePaths\": [\"code\"]}"),
@@ -373,7 +378,7 @@ mod tests {
                 &["one"][..],
                 json!({
                     "imports": ["code"],
-                    "srcs": ["code/**/*.d", "code/**/*.di"],
+                    "srcs": ["code/**/*.d"],
                 }),
             ),
         ] {
@@ -454,9 +459,9 @@ mod tests {
                     {
                         "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
                         "exclude": ["source/lib/win.d"],
-                        "srcs": ["source/**/*.d", "source/**/*.di"],
+                        "srcs": ["source/**/*.d"],
                     },
-                    {"platforms": WINDOWS, "srcs": ["source/**/*.d", "source/**/*.di"]},
+                    {"platforms": WINDOWS, "srcs": ["source/**/*.d"]},
                 ]}),
             ),
             (
@@ -487,7 +492,7 @@ mod tests {
             )]);
             let mut library = json!({
                 "imports": ["source"],
-                "srcs": ["source/**/*.d", "source/**/*.di"],
+                "srcs": ["source/**/*.d"],
             });
             for (key, value) in want.as_object().expect("object") {
                 if value.is_null() {
@@ -520,7 +525,7 @@ mod tests {
             [json!(["lib", [], {
                 "exclude": ["source/app.d"],
                 "imports": ["source"],
-                "srcs": ["source/**/*.d", "source/**/*.di"],
+                "srcs": ["source/**/*.d"],
             }])]
         );
     }
@@ -553,14 +558,14 @@ mod tests {
         ]);
         let plain = |name: &str| {
             json!([name, [], {
-                "imports": ["source"], "srcs": ["source/**/*.d", "source/**/*.di"],
+                "imports": ["source"], "srcs": ["source/**/*.d"],
             }])
         };
         let driver = |deps: &[&str], fields: &Value| {
             let mut library = json!({
                 "configurable": true,
                 "imports": ["source"],
-                "srcs": ["source/**/*.d", "source/**/*.di"],
+                "srcs": ["source/**/*.d"],
             });
             for (key, value) in fields.as_object().expect("object") {
                 library[key] = value.clone();
@@ -577,7 +582,7 @@ mod tests {
         let select = driver(&[], &json!({"versions": ["Select"]}));
         let asynchronous = driver(&["async"], &json!({"versions": ["Async"]}));
         let user = json!(["user", ["driver"], {
-            "configurable": true, "imports": ["source"], "srcs": ["source/**/*.d", "source/**/*.di"],
+            "configurable": true, "imports": ["source"], "srcs": ["source/**/*.d"],
         }]);
         for (manifest, want) in [
             (
@@ -725,19 +730,19 @@ mod tests {
             found,
             [
                 json!(["web", "1.0.0", ["web.text"], ["web"], {
-                    "imports": ["source"], "srcs": ["source/**/*.d", "source/**/*.di"],
+                    "imports": ["source"], "srcs": ["source/**/*.d"],
                 }]),
                 json!(["web.http", "1.0.0", ["web", "web.text", "wire.core"], ["http"], {
-                    "imports": ["http"], "srcs": ["http/**/*.d", "http/**/*.di"],
+                    "imports": ["http"], "srcs": ["http/**/*.d"],
                 }]),
                 json!(["web.old", "1.0.0", ["web.text"], [], {}]),
                 json!(["web.text", "1.0.0", [], ["text"], {
                     "imports": ["text/source"],
-                    "srcs": ["text/source/**/*.d", "text/source/**/*.di"],
+                    "srcs": ["text/source/**/*.d"],
                     "string_imports": ["text/views"],
                 }]),
                 json!(["wire.core", "1.4.0", [], ["wire"], {
-                    "imports": ["core/src"], "srcs": ["core/src/**/*.d", "core/src/**/*.di"],
+                    "imports": ["core/src"], "srcs": ["core/src/**/*.d"],
                 }]),
             ]
         );

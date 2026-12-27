@@ -22,8 +22,7 @@
             "lib"
           ],
           "srcs": [
-            "lib/**/*.d",
-            "lib/**/*.di"
+            "lib/**/*.d"
           ],
           "string_imports": [
             "views"
@@ -55,8 +54,7 @@
             "source"
           ],
           "srcs": [
-            "source/**/*.d",
-            "source/**/*.di"
+            "source/**/*.d"
           ]
         }
       },

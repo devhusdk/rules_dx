@@ -28,6 +28,7 @@ How each package builds:
 - Without `sourcePaths`, the `source` and `src` directories are used, without
   the program's main file.
 - Without `stringImportPaths`, the `views` directory is used if it exists.
+- Only `.d` files are compiled. A `.di` file is there to import.
 - Its first configuration that fits your platform and is not a program is used.
   To pick another one, name it in the `subConfigurations` of your `dub.json`,
   as you do for DUB.

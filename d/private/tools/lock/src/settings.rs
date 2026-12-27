@@ -69,22 +69,27 @@ struct Sources {
 
 impl Sources {
     fn compiles(&self, member: &str) -> bool {
-        is_module(member)
-            && !self.exclude.contains(member)
+        !self.exclude.contains(member)
             && (self
                 .dirs
                 .iter()
-                .any(|dir| member.starts_with(&dir_prefix(dir)))
-                || self.files.iter().any(|file| glob_matches(file, member)))
+                .any(|dir| has_extension(member, "d") && member.starts_with(&dir_prefix(dir)))
+                || self
+                    .files
+                    .iter()
+                    .any(|file| is_module(member) && glob_matches(file, member)))
     }
 
-    fn globs(&self) -> Vec<String> {
+    fn globs(&self, members: &[String]) -> Vec<String> {
         self.dirs
             .iter()
-            .flat_map(|dir| {
-                let prefix = dir_prefix(dir);
-                [format!("{prefix}**/*.d"), format!("{prefix}**/*.di")]
+            .map(|dir| dir_prefix(dir))
+            .filter(|prefix| {
+                members
+                    .iter()
+                    .any(|file| has_extension(file, "d") && file.starts_with(prefix))
             })
+            .map(|prefix| format!("{prefix}**/*.d"))
             .chain(self.files.iter().cloned())
             .collect()
     }
@@ -153,13 +158,13 @@ impl Recipe<'_> {
             provides.extend(
                 self.files
                     .iter()
-                    .filter(|file| sources.compiles(file))
+                    .filter(|file| has_extension(file, "di") || sources.compiles(file))
                     .filter_map(|file| top_module(file.strip_prefix(&prefix)?))
                     .map(str::to_owned),
             );
         }
         let string_imports = self.dirs(&layers, "stringImportPaths", platform, &["views"])?;
-        let _srcs = fields.insert("srcs", sources.globs());
+        let _srcs = fields.insert("srcs", sources.globs(self.files));
         let _exclude = fields.insert("exclude", sources.exclude.into_iter().collect());
         let _imports = fields.insert("imports", imports);
         let _string_imports = fields.insert("string_imports", string_imports);
@@ -477,9 +482,13 @@ fn system_library(platform: &str, lib: &str) -> Option<String> {
 }
 
 fn is_module(file: &str) -> bool {
+    has_extension(file, "d") || has_extension(file, "di")
+}
+
+fn has_extension(file: &str, wanted: &str) -> bool {
     Path::new(file)
         .extension()
-        .is_some_and(|extension| extension == "d" || extension == "di")
+        .is_some_and(|extension| extension == wanted)
 }
 
 fn top_module(path: &str) -> Option<&str> {

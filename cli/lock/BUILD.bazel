@@ -89,6 +89,7 @@ rust_test(
     env = {
         "FIXTURE_RESOLVER": "$(rootpath :fixture_resolver)",
         "GOLDEN": "$(rootpath testdata/golden/fixture.lock.json)",
+        "HTTPS_PROXY": "http://proxy.test:3128",
         "LOCK_SCHEMA": "$(rootpath //core/modules:lock.schema.json)",
         "MANIFEST": "$(rootpath testdata/set/fixture.json)",
         "REGISTRY_INDEX": "$(rootpath testdata/registry/index.json)",

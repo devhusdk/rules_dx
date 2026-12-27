@@ -297,7 +297,6 @@ PINS_DATA_NAMES = [
     "dx_doxygen",
     "dx_elixir",
     "dx_erlang",
-    "dx_firefox",
     "dx_fortran",
     "dx_haskell",
     "dx_jammy",
@@ -310,6 +309,7 @@ PINS_DATA_NAMES = [
     "dx_python",
     "dx_qt",
     "dx_ruby",
+    "dx_rust",
     "dx_sbom",
     "dx_seven_zip",
 ]
@@ -360,7 +360,6 @@ PINS_DATA_INPUTS = [
     "//thrift:pins.json",
     "//tools/coverage/kcov:pins.json",
     "//tools/docs/cc:pins.json",
-    "//tools/docs/site/browser:pins.json",
     "//typescript:pins.json",
     "//zig:pins.json",
 ]

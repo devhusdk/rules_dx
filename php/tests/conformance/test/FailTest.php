@@ -11,6 +11,6 @@ final class FailTest extends TestCase
 {
     public function testCase(): void
     {
-        $this->assertSame('goodbye world', Greet::greet('world'));
+        $this->assertSame("goodbye world", Greet::greet("world"));
     }
 }

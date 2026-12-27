@@ -160,16 +160,19 @@ dx_conformance_suite(
     check_results_tests(
         name = owner,
         families = {
-            "format": [],
-            "lint": [],
-            "typecheck": [],
+            "format": ["prettier"],
+            "lint": [
+                "php",
+                "text",
+            ],
+            "typecheck": typecheck,
         },
     )
-    for owner in [
-        "conformance",
-        "hello",
-        "pass_subject_test",
-    ]
+    for owner, typecheck in {
+        "conformance": ["php"],
+        "hello": ["php"],
+        "pass_subject_test": [],
+    }.items()
 ]
 
 starlark_library(

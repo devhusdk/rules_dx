@@ -2711,7 +2711,11 @@ use_repo(
 )
 
 ruby = use_extension("//ruby:extensions.bzl", "ruby")
-use_repo(ruby, "dx_ruby_toolchains", "ruby")
+ruby.lock(
+    name = "dx_rubocop",
+    lock = "//ruby/private/quality/rubocop:ruby.lock.json",
+)
+use_repo(ruby, "dx_rubocop", "dx_ruby_toolchains", "ruby")
 
 ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
 ruby_dev.lock(

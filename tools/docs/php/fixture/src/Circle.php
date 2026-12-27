@@ -49,10 +49,11 @@ final class Circle implements Shape
     /** @internal */
     public function debug(): string
     {
-        return 'circle';
+        return $this->secret();
     }
 
-    private function secret(): void
+    private function secret(): string
     {
+        return "circle";
     }
 }

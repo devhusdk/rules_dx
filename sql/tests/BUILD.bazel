@@ -33,8 +33,11 @@ dialect_unit_tests(name = "dialect_unit")
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
-        "lint": [],
+        "format": ["sql"],
+        "lint": [
+            "sql",
+            "text",
+        ],
         "typecheck": [],
     },
     owner = "docs",

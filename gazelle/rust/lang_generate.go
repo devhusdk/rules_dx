@@ -744,7 +744,7 @@ func inNestedPackage(c *config.Config, rel, name string) bool {
 		if dir == rel {
 			return nested && common.IsFile(c, name)
 		}
-		nested = nested || common.HasBuildFile(c, dir)
+		nested = nested || common.IsPackage(c, dir)
 	}
 	return false
 }
@@ -1307,7 +1307,7 @@ func sourceFiles(c *config.Config, rel string, lists func(match func(src string)
 			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "bazel-bin" || entry.Name() == "bazel-out" {
 				return fs.SkipDir
 			}
-			if common.HasBuildFile(c, name) {
+			if common.IsPackage(c, name) {
 				return fs.SkipDir
 			}
 		}

@@ -3,6 +3,31 @@
 This directory helps you build, run and test C and C++ code with rules_dx.
 The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html) shows setup, every rule and the tools dx runs.
 
+## Headers in an `include` folder
+
+dx finds your own headers by their path from the workspace root or from the
+package. If your headers are in `include/` and your sources in `src/`, write the
+library in the `BUILD.bazel` file above both folders:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+# gazelle:resolve cc geometry/shape.h //:geometry
+
+cc_library(
+    name = "geometry",
+    srcs = ["src/shape.cpp"],
+    hdrs = ["include/geometry/shape.h"],
+    includes = ["include"],
+    visibility = ["//visibility:public"],
+)
+```
+
+`includes` lets your code write `#include "geometry/shape.h"`. Add one
+`gazelle:resolve` line per header, so that dx knows which target has it. Then run
+`dx generate --apply` to fill in `deps`. A program in `src/` also needs a
+`cc_binary` that you write in this file.
+
 ## Dependencies
 
 ### Packages
@@ -10,18 +35,22 @@ The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html)
 Look for a library in the [Bazel Central Registry](https://registry.bazel.build),
 Bazel's public index of ready-made modules. Add it to `MODULE.bazel`:
 
-```starlark
-bazel_dep(name = "fmt", version = "11.0.2")
+```sh
+dx add --apply bazel:cli11 2.7.2
 ```
 
-Include its header and run `dx generate`. dx finds the target that has the header
+If a command then stops with `Direct dependency check failed`, rules_dx needs a
+newer version of that module. Write the version that the error names in
+`MODULE.bazel`.
+
+Include its header and run `dx generate --apply`. dx finds the target that has the header
 and adds it to `deps`:
 
 ```starlark
 cc_binary(
     name = "app",
     srcs = ["main.cpp"],
-    deps = ["@fmt"],
+    deps = ["@cli11"],
 )
 ```
 
@@ -33,7 +62,7 @@ target once in a `BUILD.bazel` file. The line works for that folder and the
 folders below it:
 
 ```starlark
-# gazelle:resolve cc fmt/core.h @fmt//:fmt_header_only
+# gazelle:resolve cc gtest/gtest.h @googletest//:gtest
 ```
 
 The page of the module in the registry links to its targets.

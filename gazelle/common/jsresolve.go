@@ -176,11 +176,12 @@ func programHint(c *config.Config, ix *resolve.RuleIndex, lang string, ref Impor
 
 func JSImportRefs(refs []ImportRef) []ImportRef {
 	var out []ImportRef
-	index := make(map[string]int)
+	index := make(map[refKey]int)
 	for _, ref := range refs {
-		if i, ok := index[ref.Root]; ok {
-			out[i].Relative = out[i].Relative || ref.Relative
+		key := refKey{root: ref.Root, relative: ref.Relative}
+		if i, ok := index[key]; ok {
 			out[i].Optional = out[i].Optional && ref.Optional
+			out[i].TypeOnly = out[i].TypeOnly && ref.TypeOnly
 			if out[i].Ext == "" {
 				out[i].Ext = ref.Ext
 			}
@@ -189,7 +190,7 @@ func JSImportRefs(refs []ImportRef) []ImportRef {
 		if !ref.Relative && IsNodeBuiltin(ref.Root) {
 			continue
 		}
-		index[ref.Root] = len(out)
+		index[key] = len(out)
 		out = append(out, ref)
 	}
 	SortRefs(out)

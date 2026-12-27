@@ -430,7 +430,7 @@ func (spec SingleFileSpec) unresolvedRefs(args language.GenerateArgs, refs []Imp
 	var out []ImportRef
 	seen := make(map[refKey]bool)
 	for _, ref := range refs {
-		key := refKey{ref.Root, ref.ModuleExt}
+		key := refKey{ref.Root, ref.ModuleExt, ref.Relative}
 		if seen[key] || (!ref.Relative && skipStdLib(args, spec.LanguageName, spec.IsStdLib, spec.Candidates, ref.Root)) {
 			continue
 		}

@@ -161,26 +161,34 @@ func needsNodeTypes(refs []ImportRef) bool {
 }
 
 func (n JSNaming) resolvable(c *config.Config, refs []ImportRef) []ImportRef {
-	out := JSImportRefs(refs)
-	if !n.Typed {
-		return out
+	if n.Typed {
+		refs = withDeclaredTypes(c, refs)
+	}
+	return JSImportRefs(refs)
+}
+
+func withDeclaredTypes(c *config.Config, refs []ImportRef) []ImportRef {
+	out := slices.Clone(refs)
+	declares := func(name string) bool {
+		labels, _ := ExternalLabels(c, "npm", name)
+		return len(labels) > 0
 	}
 	var types []string
 	if needsNodeTypes(refs) {
 		types = append(types, nodeTypes)
 	}
-	for _, ref := range refs {
+	for i, ref := range refs {
 		if ref.Relative {
 			continue
 		}
-		name := typesPackage(ref.Root)
-		if declared, _ := ExternalLabels(c, "npm", name); len(declared) > 0 {
+		if name := typesPackage(ref.Root); declares(name) {
 			types = append(types, name)
+			out[i].Optional = ref.Optional || ref.TypeOnly && !declares(ref.Root)
 		}
 	}
 	slices.Sort(types)
 	for _, name := range slices.Compact(types) {
-		if !slices.ContainsFunc(out, func(ref ImportRef) bool { return ref.Root == name }) {
+		if !slices.ContainsFunc(out, func(ref ImportRef) bool { return !ref.Relative && ref.Root == name }) {
 			out = append(out, ImportRef{Spec: name, Root: name, Optional: true})
 		}
 	}

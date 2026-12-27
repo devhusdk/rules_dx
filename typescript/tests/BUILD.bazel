@@ -128,14 +128,10 @@ javascript_test(
 javascript_test(
     name = "tsc_or_source_test",
     size = "small",
-    srcs = [
-        "tsc_or_source_test.mjs",
-        "//javascript/private/quality/typescript:tsc_or_source.mjs",
-    ],
-    data = ["//javascript/private/quality:node_modules/typescript"],
-    env = {"DX_TSC_OR_SOURCE": "$(rlocationpath //javascript/private/quality/typescript:tsc_or_source.mjs)"},
+    srcs = ["tsc_or_source_test.mjs"],
+    data = ["//javascript/private/quality/typescript:tsc_or_source_js"],
+    env = {"DX_TSC_OR_SOURCE": "$(rlocationpath //javascript/private/quality/typescript:tsc_or_source_js)"},
     main = "tsc_or_source_test.mjs",
-    no_copy_to_bin = ["//javascript/private/quality/typescript:tsc_or_source.mjs"],
     runner = "node",
 )
 

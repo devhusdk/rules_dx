@@ -156,6 +156,79 @@ let package = Package(
         assert_eq!(archives.urls.borrow().as_slice(), Vec::<String>::new());
     }
 
+    fn lock_with_state(requirement: &str, pins: &str) -> (Result<Outcome, Error>, String) {
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let dir = set("https://github.com/example/multi");
+        let state = dir.path().join(hub.state.as_deref().expect("state"));
+        fs::write(&state, pins).expect("state");
+        fs::write(
+            dir.path().join(&hub.manifest),
+            MANIFEST.replace("exact: \"1.0.0\"", requirement),
+        )
+        .expect("manifest");
+        let archives = Archives::new(fs::read(dx_testing::env_file("ARCHIVE")).expect("archive"));
+        let outcome = lock(dir.path(), &archives);
+        (outcome, fs::read_to_string(&state).expect("state"))
+    }
+
+    #[test]
+    fn an_exact_requirement_that_the_state_does_not_meet_is_resolved_again() {
+        let good = state("https://github.com/example/multi");
+        for stale in [
+            good.replace("1.0.0", "1.1.0"),
+            "{\n  \"pins\" : [],\n  \"version\" : 3\n}\n".to_owned(),
+        ] {
+            let (outcome, written) = lock_with_state("exact: \"1.0.0\"", &stale);
+            assert_eq!(outcome, Ok(Outcome::Written));
+            assert_eq!(written, good);
+        }
+    }
+
+    #[test]
+    fn a_state_inside_the_requirement_is_kept() {
+        let good = state("https://github.com/example/multi");
+        let on_main = good.replace("\"version\" : \"1.0.0\"", "\"branch\" : \"main\"");
+        for (requirement, pins) in [
+            ("from: \"1.0.0\"".to_owned(), &good),
+            ("\"0.9.0\"..<\"1.0.1\"".to_owned(), &good),
+            (format!("revision: \"{REVISION}\""), &good),
+            ("branch: \"main\"".to_owned(), &on_main),
+        ] {
+            let (outcome, kept) = lock_with_state(&requirement, pins);
+            assert_eq!(outcome, Ok(Outcome::Written), "{requirement}");
+            assert_eq!(&kept, pins, "{requirement}");
+        }
+    }
+
+    #[test]
+    fn a_state_outside_a_requirement_that_is_not_exact_names_the_update_command() {
+        let good = state("https://github.com/example/multi");
+        for (requirement, problem) in [
+            (
+                "from: \"1.0.1\"",
+                "multi 1.0.0 does not meet the requirement",
+            ),
+            (
+                "\"0.8.0\"..<\"1.0.0\"",
+                "multi 1.0.0 does not meet the requirement",
+            ),
+            (
+                "branch: \"main\"",
+                "multi 1.0.0 does not meet the requirement",
+            ),
+            (
+                "revision: \"2222222222222222222222222222222222222222\"",
+                "multi 1.0.0 does not meet the requirement",
+            ),
+        ] {
+            let (outcome, kept) = lock_with_state(requirement, &good);
+            let error = outcome.expect_err(requirement).to_string();
+            assert!(error.contains(problem), "{error}");
+            assert!(error.contains("run `dx update --apply <set>`"), "{error}");
+            assert_eq!(kept, good, "{requirement}");
+        }
+    }
+
     #[test]
     fn a_lock_from_before_the_language_standards_is_written_again() {
         let dir = set("https://github.com/example/multi");

@@ -4,6 +4,7 @@ load("@rules_dx//core:defs.bzl", "shell_binary", "starlark_library")
 load("@rules_dx//ruby:defs.bzl", "ruby_library", "ruby_test")
 load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install", "rb_gem", "rb_gem_build")
 load("@rules_ruby//ruby/private:cc_install.bzl", "REFUSE_NATIVE_GEMS_RB")
+load("//core:platform_key.bzl", "except_on")
 load("//ruby/private:native_gem.bzl", "native_gem")
 
 package(
@@ -161,10 +162,7 @@ ruby_test(
         "SCRIPT": "$(rootpath @rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl)",
     },
     main = "refuse_in_spaced_path_test.rb",
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["@gems//minitest"],
 )
 
@@ -181,6 +179,7 @@ cc_library(
     srcs = ["ext/configure_probe/configure_probe.c"],
     hdrs = ["ext/configure_probe/configure_probe.h"],
     local_defines = ["PROBE_FLAG=1"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":bundled",
         "@ruby//:headers",
@@ -196,6 +195,7 @@ cc_library(
 cc_library(
     name = "native_probe_ext",
     srcs = ["ext/native_probe/native_probe.cc"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":greeting",
         "@ruby//:headers",

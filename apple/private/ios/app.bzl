@@ -507,9 +507,9 @@ _XCODEBUILD = "  xcodebuild test-without-building "
 def _runner_script(ctx, template):
     """Returns the runner script with xcodebuild under its watcher, and the lock of a declared simulator open on descriptor 9 before the claim hook starts."""
 
-    # Why: the watcher copies files from the directory that the script removes when it exits, and bash runs a trap only after the running command ends.
+    # Why: the watcher copies files from the directory that the script removes when it exits, so the trap waits for it. Bash can run the trap before it starts to wait for the pipeline.
     substitutions = {
-        _XCODEBUILD: """  trap 'exit 143' TERM
+        _XCODEBUILD: """  trap 'wait; exit 143' TERM
   bash "{}" "$test_tmp_dir/derived_data" "$TEST_UNDECLARED_OUTPUTS_DIR" 8>&2 {}""".format(ctx.file._xcodebuild_watch.short_path, _XCODEBUILD.lstrip()),
     }
     if ctx.attr.claim_simulator:

@@ -73,6 +73,10 @@ python_library(
         "__init__.pyi",
         "__main__.py",
     ],
+    data = [
+        "dx_probe_helper_NOTICE.txt",
+        "py.typed",
+    ],
     imports = [".."],
 )
 

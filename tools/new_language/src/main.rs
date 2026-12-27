@@ -160,6 +160,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("new_language_format");
         let root = scratch.path();
         drop(scaffold(root, "mylang", "MyLang").expect("scaffold"));
+        fs::write(root.join("biome.json"), "{}").expect("biome.json");
         let dir = root.join("mylang");
         let written = fs::read_to_string(dir.join("lang.json")).expect("written");
         let biome = env::current_dir()

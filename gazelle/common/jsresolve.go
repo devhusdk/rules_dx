@@ -131,7 +131,10 @@ func JSFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, ref Impor
 		found := moduleSearch{
 			exts:   JSModuleExts,
 			mapped: func(name string) (JSLookup, bool) { return findMapped(c, lang, lang, name) },
-			find: func(_ moduleRef, names []string) (JSLookup, bool) {
+			find: func(ref moduleRef, names []string) (JSLookup, bool) {
+				if found, ok := findComponent(c, ix, ref); ok {
+					return found, true
+				}
 				if found, ok := findModule(c, ix, lang, lang, names); ok || !namesFile(names) {
 					return found, ok
 				}
@@ -145,6 +148,15 @@ func JSFind(lang string) func(c *config.Config, ix *resolve.RuleIndex, ref Impor
 		}
 		return found
 	}
+}
+
+func findComponent(c *config.Config, ix *resolve.RuleIndex, ref moduleRef) (JSLookup, bool) {
+	ext := path.Ext(ref.root)
+	if !slices.Contains(componentExts, ext) {
+		return JSLookup{}, false
+	}
+	component := strings.TrimPrefix(ext, ".")
+	return findModule(c, ix, component, component, []string{strings.TrimSuffix(ref.root, ext)})
 }
 
 func otherScripts(lang string) []string {

@@ -722,7 +722,7 @@ mod tests {
     #[cfg(unix)]
     mod resolver {
         use super::*;
-        use dx_lock::{Resolution, Scratch};
+        use dx_lock::{Resolution, Scratch, Upgrade};
 
         const FAKE_CABAL: &str = r#"#!/bin/sh
 here=${0%/*}
@@ -762,10 +762,14 @@ esac
         const DATED: &str = "packages: .\nindex-state: 2026-10-01T00:00:00Z\n";
 
         fn resolve(errors: &[(&str, &str)]) -> Run {
-            resolve_set(&[("cabal.project", DATED)], errors)
+            resolve_set(&[("cabal.project", DATED)], errors, None)
         }
 
-        fn resolve_set(set: &[(&str, &str)], errors: &[(&str, &str)]) -> Run {
+        fn resolve_set(
+            set: &[(&str, &str)],
+            errors: &[(&str, &str)],
+            upgrade: Option<Upgrade<'_>>,
+        ) -> Run {
             let dir = scratch();
             let root = dir.path();
             write_bindist(root, SETTINGS);
@@ -788,13 +792,16 @@ esac
             for &(name, text) in set {
                 fs::write(scratch.set().join(name), text).expect("set");
             }
-            let result = Cabal::new(
+            let resolver = Cabal::new(
                 cabal,
                 root.join("bin/ghc"),
                 root.join("ghc.json"),
                 Vec::new(),
-            )
-            .resolve(&scratch, None);
+            );
+            if let Some(names) = upgrade {
+                resolver.upgrade(&scratch, &names).expect("upgrade");
+            }
+            let result = resolver.resolve(&scratch, None);
             Run {
                 dir,
                 result,
@@ -850,12 +857,48 @@ esac
                     "--index-state=2026-09-01T00:00:00Z",
                 ),
             ] {
-                let run = resolve_set(&set, &[]);
+                let run = resolve_set(&set, &[], None);
                 drop(run.result.expect("resolution"));
                 assert_eq!(
                     dx_testing::read(&run.dir.path().join("update")).trim(),
                     wanted
                 );
+            }
+        }
+
+        #[test]
+        fn an_upgrade_drops_the_pins_it_names_and_the_frozen_index_state() {
+            const FROZEN: &str = "constraints: any.safe ==0.3.19,\n             any.split ==0.2.4,\n             split +fast\nindex-state: hackage.haskell.org 2026-09-01T00:00:00Z\n";
+            const UNDATED: &str = "packages: .\n";
+            let split = ["split".to_owned()];
+            let all = "constraints: any.safe ==0.3.19,\n             any.split ==0.2.4,\n             split +fast";
+            let old = "--index-state=2026-09-01T00:00:00Z";
+            let dated = "--index-state=2026-10-01T00:00:00Z";
+            for (project, upgrade, pins, state) in [
+                (UNDATED, None, all, old),
+                (
+                    UNDATED,
+                    Some(Upgrade::Packages(&split)),
+                    "constraints: any.safe ==0.3.19",
+                    "",
+                ),
+                (UNDATED, Some(Upgrade::All), "", ""),
+                (DATED, Some(Upgrade::All), "", dated),
+            ] {
+                let run = resolve_set(
+                    &[("cabal.project", project), ("cabal.project.freeze", FROZEN)],
+                    &[],
+                    upgrade,
+                );
+                drop(run.result.expect("resolution"));
+                let read = |name: &str| dx_testing::read(&run.dir.path().join(name));
+                let start = read("linux.start");
+                assert_eq!(
+                    start.split("index-state").next().map(str::trim),
+                    Some(pins),
+                    "{upgrade:?}"
+                );
+                assert_eq!(read("update").trim(), state, "{upgrade:?}");
             }
         }
 

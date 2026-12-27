@@ -223,6 +223,7 @@ go_test(
     name = "ownership_test",
     size = "small",
     srcs = [
+        "file_groups_test.go",
         "lang_symlink_test.go",
         "lang_test.go",
         "links_test.go",

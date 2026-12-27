@@ -1387,6 +1387,16 @@ dx_pins.archive(
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
+    name = "dx_luacats_busted",
+    build = "//lua/private:luacats.BUILD.bazel",
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
+    name = "dx_luacats_luassert",
+    build = "//lua/private:luacats.BUILD.bazel",
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
     name = "dx_luacov",
     build = "//lua/private:luacov.BUILD.bazel",
     pins = "//lua:pins.json",
@@ -2643,6 +2653,8 @@ use_repo(
     "dx_libclang_windows_arm64",
     "dx_libclang_windows_x86_64",
     "dx_libfuzzer_dotnet",
+    "dx_luacats_busted",
+    "dx_luacats_luassert",
     "dx_luacov",
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",

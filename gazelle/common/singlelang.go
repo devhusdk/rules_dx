@@ -496,7 +496,9 @@ func depsAttr(info rule.KindInfo) string {
 func (l *SingleLang) missingExternal(c *config.Config, pkg, name string) string {
 	var hints []string
 	if l.spec.MissingExternalHint != nil {
-		hints = append(hints, l.spec.MissingExternalHint(c, pkg, name))
+		if hint := l.spec.MissingExternalHint(c, pkg, name); hint != "" {
+			hints = append(hints, hint)
+		}
 	}
 	if hint := noLockHint(c, l.spec.External, name); hint != "" {
 		hints = append(hints, hint)

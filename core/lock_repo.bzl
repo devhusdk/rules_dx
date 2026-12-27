@@ -40,7 +40,7 @@ def _lock_repo_impl(rctx):
                 urls = archive["urls"],
                 sha256 = archive["sha256"],
                 output = files,
-                strip_components = rctx.attr.strip_components,
+                strip_components = 0 if archive.get("strip_prefix", "") else rctx.attr.strip_components,
                 strip_prefix = archive.get("strip_prefix", ""),
                 type = archive.get("type", ""),
             )

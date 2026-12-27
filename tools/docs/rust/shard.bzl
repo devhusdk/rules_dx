@@ -107,9 +107,8 @@ def _out_dir_line(dep):
         return None
     return srcs_manifest_line(out_dir.path + "/", repo_relative_path(out_dir.short_path) + "/", True).rstrip("\n")
 
-def rust_shard_action(ctx, target, package, stem, extract_tool):
+def rust_shard_action(ctx, target, crate_info, package, stem, extract_tool):
     """Runs stable rustdoc JSON and the extractor for one Rust crate target."""
-    crate_info = target[rust_common.crate_info]
     package = package or crate_info.name
     inputs = target[RustDocInputsInfo]
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")

@@ -3,11 +3,9 @@ use super::file_checks::read_failed;
 use super::hubs::load_modules;
 use super::types::{DependencySet, DependencySetsError};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cmp::Ordering;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location};
-use dx_gomod::GoModFile;
-use dx_module_bazel::{GoPin, ModuleError, ModuleFile};
+use dx_module_bazel::{ModuleError, ModuleFile};
 use std::fs;
 use std::path::Path;
 
@@ -64,8 +62,6 @@ fn go_repositories(
     set: &DependencySet,
 ) -> Result<BTreeSet<String>, DependencySetsError> {
     let modules = load_modules(workspace, &refused)?;
-    let mut pins = of_modules(&modules, ModuleFile::go_deps_pins)?;
-    pins.retain(|pin| go_set_name(pin.isolated) == set.name);
     let names = repository_names(&modules, &set.name)?;
     let names = names
         .iter()
@@ -73,17 +69,14 @@ fn go_repositories(
         .collect();
     let mut found = BTreeSet::new();
     for manifest in &set.manifests {
-        let file = go_mod(workspace, manifest)?;
+        let text = fs::read_to_string(workspace.join(manifest)).map_err(read_failed(manifest))?;
+        let file = dx_gomod::parse_mod(&text).map_err(|error| {
+            refused(DxError::failure(error).with_location(Some(Location::new(manifest))))
+        })?;
         found.extend(
             file.require
                 .iter()
-                .map(|entry| (entry.module.as_str(), entry.version.as_str()))
-                .filter(|&(module, version)| {
-                    !pins
-                        .iter()
-                        .any(|pin| pin.path == module && is_raised(&file, pin, version))
-                })
-                .map(|(module, _version)| dx_gomod::imported_repository_name(module, &names)),
+                .map(|entry| dx_gomod::imported_repository_name(&entry.module, &names)),
         );
     }
     Ok(found)
@@ -117,17 +110,4 @@ fn of_modules<'file, Item>(
         found.extend(read(module).map_err(|error| unreadable(&error))?);
     }
     Ok(found)
-}
-
-fn is_raised(file: &GoModFile, pin: &GoPin<'_>, required: &str) -> bool {
-    let pinned = format!("v{}", pin.version.trim_start_matches('v'));
-    dx_gomod::compare_go_versions(&pinned, required) == Ordering::Greater
-        && file.replacement_for(pin.path, &pinned).is_none()
-}
-
-fn go_mod(workspace: &Path, manifest: &str) -> Result<GoModFile, DependencySetsError> {
-    let text = fs::read_to_string(workspace.join(manifest)).map_err(read_failed(manifest))?;
-    dx_gomod::parse_mod(&text).map_err(|error| {
-        refused(DxError::failure(error).with_location(Some(Location::new(manifest))))
-    })
 }

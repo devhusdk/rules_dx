@@ -2,7 +2,7 @@ use super::{
     NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
     manifest_of, named, results_complete, run_with,
 };
-use crate::audit_live_tests::{write_advisory, write_cached};
+use crate::audit_live_tests::{stand_go_builds, write_advisory, write_cached};
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_audit::advisory_fetch;
@@ -309,12 +309,21 @@ fn consumer_nuget_missing_snapshot_fails_and_is_never_clean() {
 fn go_module() -> String {
     let v0 = manifest_of(Ecosystem::Go);
     format!(
-        "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//g:{v0}\")\n"
+        "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//g:{v0}\")\nuse_repo(go_deps, \"com_github_example_lib\")\n"
     )
+}
+
+fn stand_go(harness: &Harness, builds: &[(&str, &str)]) {
+    harness.query.stand_repo_mapping(&[(
+        "com_github_example_lib",
+        "gazelle++go_deps+com_github_example_lib",
+    )]);
+    stand_go_builds(harness, "gazelle++go_deps+", builds);
 }
 
 fn go_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, &go_module(), false);
+    stand_go(&harness, &[("github.com/example/lib", "v1.1.0")]);
     harness.write_source(
         &format!("g/{}", manifest_of(Ecosystem::Go)),
         "module example.com/m\n\ngo 1.22\n\nrequire github.com/example/lib v1.1.0\n",
@@ -350,6 +359,57 @@ fn consumer_go_set_reads_its_go_mod_and_the_go_snapshot() {
     let (code_5, out_5, err_3) = run_with(&["security", "--output=json", "go"], &runner, &harness);
     assert_eq!(code_5, 0i32, "{out_5}{err_3}");
     assert_eq!(findings(&out_5), [], "{out_5}");
+}
+
+#[test]
+fn a_go_set_is_checked_at_the_versions_that_bazel_builds() {
+    let lib = "github.com/example/lib";
+    let advisory = GO_ADVISORY
+        .replace("\"introduced\": \"0\"", "\"introduced\": \"1.3.0\"")
+        .replace("1.2.0", "1.5.0");
+    let unhubbed = go_module().replace("use_repo(go_deps, \"com_github_example_lib\")\n", "");
+    let raised = "github.com/example/lib@v1.4.0 vulnerable to GHSA-go-0001";
+    let served = format!("Go modules that Bazel takes from a Bazel module: {lib} (set go)");
+    let unnamed =
+        "Go versions another module raises (MODULE.bazel has no use_repo for the set): go";
+    let unread = "cannot tell which Go versions Bazel builds for go: query show_repo failed";
+    for (case, module, builds, code, wanted) in [
+        ("same", go_module(), vec![(lib, "v1.1.0")], 0, None),
+        (
+            "raised",
+            go_module(),
+            vec![(lib, "v1.4.0")],
+            1,
+            Some(raised),
+        ),
+        ("served", go_module(), vec![], 0, Some(served.as_str())),
+        ("unhubbed", unhubbed, vec![], 0, Some(unnamed)),
+        (
+            "unread",
+            go_module(),
+            vec![(lib, "v1.1.0")],
+            1,
+            Some(unread),
+        ),
+    ] {
+        let harness = go_harness(&format!("go-build-{case}"));
+        harness.write_source("MODULE.bazel", &module);
+        harness.query.repo_definitions.borrow_mut().clear();
+        if case != "unread" {
+            stand_go(&harness, &builds);
+        }
+        write_advisory(&harness, "go", &advisory);
+        let (found, out, err) = run_with(&["security", "go"], &clean_runner(), &harness);
+        assert_eq!(found, code, "{case}: {out}{err}");
+        let shown = format!("{out}{err}");
+        for text in [raised, &served, unnamed, unread] {
+            assert_eq!(
+                shown.contains(text),
+                wanted == Some(text),
+                "{case} {text}: {shown}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -444,6 +504,7 @@ fn a_go_module_that_the_project_marks_private_is_unassessed() {
             &format!("g/{}", Ecosystem::Go.lockfile()),
             "corp.example.com/own v1.0.0 h1:abc=\n",
         );
+        stand_go(&harness, &[("corp.example.com/own", "v1.0.0")]);
         harness.write_source(".bazelrc", &bazelrc);
         write_advisory(&harness, "go", NO_ADVISORIES);
         let runner = clean_runner();

@@ -191,7 +191,8 @@ _rust_forward_cc = dx_library_forward_rule(
         provides = _DX_CC_FORWARD_PROVIDES,
         required_providers = [(_rust_common.test_crate_info, "TestCrateInfo"), (_rust_common.dep_info, "DepInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[_rust_common.test_crate_info]],
-        extra_attrs = RUST_LIBSTDCXX_ATTRS,
+        extra_attrs = RUST_DOCS_ATTRS | RUST_LIBSTDCXX_ATTRS,
+        quiet_providers = [LintsInfo],
         upstream_cfg = cpp_runtime_transition,
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
@@ -498,7 +499,7 @@ def rust_shared_library(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_shared_library. allow_unsafe_code = True lets the crate use unsafe code."""
-    _wrap_crate(dx_wrap, "rust_shared_library", _rust_shared_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True)
+    _wrap_crate(dx_wrap, "rust_shared_library", _rust_shared_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, outputs = {"docs": rust_library_docs})
 
 def rust_static_library(
         name,
@@ -509,7 +510,7 @@ def rust_static_library(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_static_library. allow_unsafe_code = True lets the crate use unsafe code."""
-    _wrap_crate(dx_wrap, "rust_static_library", _rust_static_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs))
+    _wrap_crate(dx_wrap, "rust_static_library", _rust_static_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), outputs = {"docs": rust_library_docs})
 
 _FUZZ_RUSTC_FLAGS = [
     "-Cpasses=sancov-module",

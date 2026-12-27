@@ -527,6 +527,51 @@ esac
     }
 
     #[test]
+    fn a_bazel_flag_that_a_failed_build_asks_for_is_added_before_the_build() {
+        let flag = "common --@rules_dx//config:warnings_as_errors=false";
+        let asks = |line: &str| {
+            json!({
+                "event": "error",
+                "code": "warnings_as_errors",
+                "message": "bazel failed",
+                "next": format!("fix it, or add `{line}` to .bazelrc"),
+            })
+            .to_string()
+        };
+        let failure =
+            r#"{"event":"build_failure","target":"//:greeter","message":"compile failed"}"#;
+        for (line, want) in [
+            (flag, None),
+            (
+                "common --color=yes",
+                Some("dx does not ask for the user step"),
+            ),
+        ] {
+            let mut fixture = fixture(
+                "outside-flag",
+                &format!(
+                    "if ! grep -qxF '{flag}' .bazelrc 2>/dev/null; then\n{}fi\n",
+                    only("build", &[&asks(line), failure, RED], 1)
+                ),
+            );
+            fixture.repo.user_steps = vec![UserStep {
+                path: ".bazelrc".to_owned(),
+                line: flag.to_owned(),
+                reason: "greeter has warnings".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            if let Some(want) = want {
+                assert_fails(&report, "user_flags", want);
+                assert_fails(&report, "build", "bazel failed");
+            } else {
+                assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
+                assert_eq!(step_of(&report, "user_flags"), step("user_flags"));
+                assert_eq!(step_of(&report, "build"), rerun_step("build"));
+            }
+        }
+    }
+
+    #[test]
     fn the_first_generate_may_only_fail_for_the_user_steps() {
         let asked = unresolved("BUILD.bazel", DIRECTIVE);
         let other = r#"{"event":"error","code":"bazel_failed","message":"no route"}"#;

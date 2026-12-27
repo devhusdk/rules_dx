@@ -39,6 +39,7 @@ def qt_rust_library(
     deps = deps or []
     crate = dx_pick_kwargs(kwargs, ("aspect_hints", "deprecation", "tags", "testonly"))
     crate["target_compatible_with"] = kwargs.get("target_compatible_with", []) + QT_COMPATIBLE_WITH
+    crate_forward = dx_pick_kwargs(crate, ("deprecation", "tags", "target_compatible_with", "testonly"))
     if crate_root != None:
         crate["crate_root"] = crate_root
     rust_static_library(
@@ -51,6 +52,12 @@ def qt_rust_library(
         allow_unsafe_code = True,
         visibility = visibility,
         **crate,
+    )
+    native.alias(
+        name = name + ".docs",
+        actual = name + "_rust.docs",
+        visibility = visibility,
+        **crate_forward,
     )
     qt_rust_cc_library(
         name = name,

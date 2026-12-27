@@ -1,0 +1,78 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: A newer glibc takes the prebuilt runtimes of the newest older glibc for everything but the start files and the glibc libraries, because a target on glibc 2.34 or 2.35 downloaded the llvm-project source to build libc++ and compiler-rt
+
+diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
+--- a/runtimes/prebuilt.bzl
++++ b/runtimes/prebuilt.bzl
+@@ -2,7 +2,13 @@
+ 
+ load("@bazel_skylib//lib:selects.bzl", "selects")
+ load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES")
+-load("//constraints/libc:libc_versions.bzl", "default_libc")
++load("//constraints/libc:libc_versions.bzl", "GLIBC_VERSIONS", "default_libc")
++
++_PER_GLIBC_VERSION = [
++    "glibc_Scrt1.object",
++    "glibc_crt1.object",
++    "glibc_library_search_directory",
++]
+ 
+ def _platform_configs(platform):
+     configs = ["//platforms/config:" + platform]
+@@ -12,6 +18,15 @@
+         configs.append("//platforms/config:{}_unconstrained".format(target))
+     return configs
+ 
++def _newer_glibc_configs(platform, platforms):
++    target, _, version = platform.partition("_gnu.")
++    configs = _platform_configs(platform)
++    for newer in GLIBC_VERSIONS[GLIBC_VERSIONS.index(version) + 1:]:
++        if "{}_gnu.{}".format(target, newer) in platforms:
++            break
++        configs.append("//platforms/config:{}_gnu.{}".format(target, newer))
++    return configs
++
+ def _windows_constraints(platform):
+     target, _, abi = platform.removesuffix("_static_crt").rpartition("_")
+     os, _, cpu = target.partition("_")
+@@ -27,8 +42,8 @@
+     """Declares the config settings that match when the prebuilt runtimes of a platform apply.
+ 
+     Args:
+-        platforms: The platforms with prebuilt runtimes, by default those of the index. Declares `prebuilt_[platform]` for each and
+-            `prebuilt_enabled`, which matches for any of them.
++        platforms: The platforms with prebuilt runtimes, by default those of the index. Declares `prebuilt_[platform]` for each,
++            `prebuilt_[platform]_or_newer` for each glibc one and `prebuilt_enabled`, which matches for any of them.
+     """
+     for platform in platforms:
+         if platform.startswith("windows_"):
+@@ -62,6 +77,20 @@
+             ],
+             visibility = ["//visibility:public"],
+         )
++        if "_gnu." in platform:
++            selects.config_setting_group(
++                name = "prebuilt_" + platform + "_or_newer_target",
++                match_any = _newer_glibc_configs(platform, platforms),
++                visibility = ["//visibility:public"],
++            )
++            selects.config_setting_group(
++                name = "prebuilt_" + platform + "_or_newer",
++                match_all = [
++                    "//runtimes:prebuilt_eligible",
++                    ":prebuilt_" + platform + "_or_newer_target",
++                ],
++                visibility = ["//visibility:public"],
++            )
+ 
+     native.config_setting(
+         name = "prebuilt_never",
+@@ -91,7 +120,7 @@
+         settings: Prefix of the labels of the config settings declared by `prebuilt_runtimes_settings`.
+     """
+     branches = {
+-        settings + platform: prebuilt.format(platform = platform, name = name)
++        settings + platform + ("_or_newer" if "_gnu." in platform and name not in _PER_GLIBC_VERSION else ""): prebuilt.format(platform = platform, name = name)
+         for platform, names in platforms.items()
+         if name in names
+     }

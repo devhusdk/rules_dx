@@ -42,17 +42,21 @@ func (n *namespacePaths) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-type devAutoload struct {
+type autoloadPaths struct {
 	PSR4     namespacePaths `json:"psr-4"`
 	PSR0     namespacePaths `json:"psr-0"`
 	Classmap []string       `json:"classmap"`
 	Files    []string       `json:"files"`
 }
 
+func (a autoloadPaths) folders() []string {
+	return slices.Concat[[]string](a.PSR4, a.PSR0, a.Classmap)
+}
+
 type composerDev struct {
-	dir      string
-	autoload devAutoload
-	err      error
+	dir              string
+	autoload, always autoloadPaths
+	err              error
 }
 
 func nearestComposerDev(c *config.Config, rel string) (composerDev, error) {
@@ -62,18 +66,19 @@ func nearestComposerDev(c *config.Config, rel string) (composerDev, error) {
 	}
 	dev := common.Cached(c, "php_autoload_dev", dir, func() composerDev {
 		var manifest struct {
-			AutoloadDev devAutoload `json:"autoload-dev"`
+			Autoload    autoloadPaths `json:"autoload"`
+			AutoloadDev autoloadPaths `json:"autoload-dev"`
 		}
 		err := common.ReadManifest(c.RepoRoot, path.Join(dir, composerManifest), func(content []byte) error {
 			return json.Unmarshal(content, &manifest)
 		})
-		return composerDev{dir: dir, autoload: manifest.AutoloadDev, err: err}
+		return composerDev{dir: dir, autoload: manifest.AutoloadDev, always: manifest.Autoload, err: err}
 	})
 	return dev, dev.err
 }
 
 func (d composerDev) covers(rel string) bool {
-	return slices.ContainsFunc(slices.Concat[[]string](d.autoload.PSR4, d.autoload.PSR0, d.autoload.Classmap), func(name string) bool {
+	return slices.ContainsFunc(d.autoload.folders(), func(name string) bool {
 		if path.Clean(name) == "." {
 			return false
 		}

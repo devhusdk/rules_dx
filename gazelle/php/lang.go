@@ -132,6 +132,10 @@ func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	rep.Adopt(adoption(args))
+	args, _, ok := sourceRoots.Join(args, kinds, languageName, rep)
+	if !ok {
+		return language.GenerateResult{}
+	}
 	if common.OwnedByAncestor(args.Config, args.Rel, treeDirs...) {
 		return language.GenerateResult{}
 	}
@@ -222,6 +226,7 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 		return packageSources{autoload: autoload}, nil
 	}
 	sort.Strings(files)
+	files = slices.Compact(files)
 	dev, err := nearestComposerDev(args.Config, args.Rel)
 	if err != nil {
 		return packageSources{}, err
@@ -438,4 +443,7 @@ func withoutPHPUnit(names []string) []string {
 
 var dirFS = os.DirFS
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
-load("//gazelle:generation.bzl", "language_generation_test")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//php:defs.bzl", "php_binary")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
@@ -15,6 +15,7 @@ go_library(
         "lang.go",
         "naming.go",
         "parser.go",
+        "roots.go",
         "stdlib.go",
     ],
     embedsrcs = ["builtins.txt"],
@@ -39,6 +40,11 @@ go_library(
 )
 
 language_generation_test(name = "generation_test")
+
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
+)
 
 go_test(
     name = "php_test",

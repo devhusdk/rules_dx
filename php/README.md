@@ -140,6 +140,11 @@ deprecation is missing.
 - Each package takes its own `.php` files plus every `.php` under `src/`
   that has no `BUILD` file of its own. One library holds a whole tree, so
   namespaces that refer to each other do not form dependency cycles.
+- Any other folder gets its own library. When folders under a directory that
+  `autoload` or `autoload-dev` in `composer.json` names use each other in a
+  circle, that directory gets one library with all their files, and a test in
+  a subfolder is named after its folder too, such as `item_price_test`. A
+  subfolder with its own `BUILD` file keeps its own targets.
 - Each `*Test.php` outside `src/` gets one `php_test`:
   `GreeterTest.php` becomes `greeter_test`. The file must declare a class
   that is not abstract and extends another class. A `*Test.php` without one

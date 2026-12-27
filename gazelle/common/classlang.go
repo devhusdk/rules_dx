@@ -105,7 +105,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			mixed := s.MixedPackages
 			if s.Projects != nil {
-				joined, together, ok := s.Projects.join(args, kinds, s.LanguageName, rep)
+				joined, together, ok := s.Projects.Join(args, kinds, s.LanguageName, rep)
 				if args, mixed = joined, mixed || together; !ok {
 					return language.GenerateResult{}
 				}

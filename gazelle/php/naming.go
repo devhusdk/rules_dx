@@ -2,6 +2,7 @@ package php
 
 import (
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -24,8 +25,15 @@ var testDirs = []string{"tests", "test"}
 var treeDirs = append([]string{srcDir}, testDirs...)
 
 func TestTargetName(src string) (string, error) {
-	stem := strings.TrimSuffix(path.Base(src), testSuffix)
-	return common.Normalize(snake(stem) + "_test")
+	folder, _, _ := strings.Cut(src, "/")
+	if slices.Contains(treeDirs, folder) {
+		src = path.Base(src)
+	}
+	parts := strings.Split(strings.TrimSuffix(src, testSuffix), "/")
+	for i, part := range parts {
+		parts[i] = snake(part)
+	}
+	return common.Normalize(strings.Join(parts, "_") + "_test")
 }
 
 func isTestSource(name string) bool {

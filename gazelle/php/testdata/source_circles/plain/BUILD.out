@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_library")
+
+php_library(
+    name = "plain",
+    srcs = [
+        "Total.php",
+        "src/In/In.php",
+        "src/Out/Out.php",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//plain/Tax"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

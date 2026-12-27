@@ -1,0 +1,30 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_library", "php_test")
+
+php_library(
+    name = "Shop",
+    srcs = [
+        "Cart.php",
+        "Item/Item.php",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//Shop/Own"],
+)
+
+php_test(
+    name = "item_price_test",
+    srcs = ["Item/PriceTest.php"],
+    deps = [":Shop"],
+)
+
+php_test(
+    name = "order_price_test",
+    srcs = ["Order/PriceTest.php"],
+    deps = [":Shop"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

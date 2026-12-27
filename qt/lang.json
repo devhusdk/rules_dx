@@ -18,6 +18,7 @@
 		"windows_x86_64"
 	],
 	"pins": ["pins.json"],
+	"shared_rule_files": ["@rules_cc//cc/private/rules_impl:cc_library.bzl"],
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
 		"family": "qml",

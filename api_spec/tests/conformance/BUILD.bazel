@@ -52,6 +52,10 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": ["DxDocsSchemaExtract"],
+        "targets": ["//tools/docs/schema/fixture:shop_api_spec.docs"],
+    },
     lang = "api_spec",
     not_applicable = {
         "build_test": "api_spec has no binary rule",
@@ -59,7 +63,6 @@ dx_conformance_suite(
         "cross_test": "api_spec has no binary rule",
         "empty_test": "api_spec has no test rule",
         "fail_test": "api_spec has no test rule",
-        "identical_test": "api_spec has only lint and format; nothing is built",
         "lock_test": "api_spec has no package manager",
         "pass_test": "api_spec has no test rule",
         "runfiles_test": "api_spec has no binary rule",

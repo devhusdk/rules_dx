@@ -1,0 +1,24 @@
+namespace dx.shop;
+
+/// Where an order is in its life.
+enum Status : byte {
+  /// Not paid yet.
+  Open = 0,
+  Shipped,
+}
+
+/// A customer order.
+table Order {
+  /// The order id.
+  id: string (required);
+  tags: [string];
+  status: Status = Open;
+}
+
+/// The order desk.
+rpc_service Orders {
+  /// Looks an order up.
+  Find(Order): Order;
+}
+
+root_type Order;

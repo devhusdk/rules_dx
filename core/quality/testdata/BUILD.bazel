@@ -2315,6 +2315,30 @@ real_docs_subject(
 )
 
 real_docs_subject(
+    name = "docs_api_spec_library_subject",
+    testonly = True,
+    target = "//tools/docs/schema/fixture:shop_api_spec",
+)
+
+real_docs_subject(
+    name = "docs_capnproto_library_subject",
+    testonly = True,
+    target = "//tools/docs/schema/fixture:shop_capnproto",
+)
+
+real_docs_subject(
+    name = "docs_flatbuffers_library_subject",
+    testonly = True,
+    target = "//tools/docs/schema/fixture:shop_flatbuffers",
+)
+
+real_docs_subject(
+    name = "docs_thrift_library_subject",
+    testonly = True,
+    target = "//tools/docs/schema/fixture:shop_thrift",
+)
+
+real_docs_subject(
     name = "docs_ruby_library_subject",
     testonly = True,
     target = "//tools/docs/ruby/fixture:geometry",
@@ -2368,6 +2392,10 @@ real_docs_tests(
         ":docs_fsharp_xmldoc_off_subject",
         ":docs_astro_library_subject",
         ":docs_avro_library_subject",
+        ":docs_api_spec_library_subject",
+        ":docs_capnproto_library_subject",
+        ":docs_flatbuffers_library_subject",
+        ":docs_thrift_library_subject",
         ":docs_go_library_subject",
         ":docs_java_library_subject",
         ":docs_javascript_library_subject",

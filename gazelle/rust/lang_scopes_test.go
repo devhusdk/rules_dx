@@ -495,6 +495,33 @@ func TestBuildScriptUserAttrsPreserved(t *testing.T) {
 	}
 }
 
+func TestBuildScriptSharesModulesWithTheCrate(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"tool\"\nversion = \"1.0.0\"\nedition = \"2024\"\n")
+	fixture.Write(t, root, "src/cmd.rs", "pub const NAME: &str = \"tool\";\n")
+	fixture.Write(t, root, "src/main.rs", "mod cmd;\nfn main() {}\n")
+	fixture.Write(t, root, "build.rs", "#[path = \"src/cmd.rs\"]\nmod cmd;\nfn main() {}\n")
+	l := &rustLang{}
+	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          root,
+		RegularFiles: []string{"Cargo.toml", "build.rs", "src/cmd.rs", "src/main.rs"},
+	}))
+	if len(l.errors) != 0 {
+		t.Fatalf("errors = %v", common.Messages(l.errors))
+	}
+	got := map[string]string{}
+	for _, r := range result.Gen {
+		got[r.Name()] = strings.Join(r.AttrStrings("srcs"), ",")
+	}
+	want := map[string]string{"tool": "src/cmd.rs,src/main.rs", "tool_build_script": "build.rs,src/cmd.rs"}
+	for name, srcs := range want {
+		if got[name] != srcs {
+			t.Errorf("%s srcs = %q, want %q (all: %v)", name, got[name], srcs, got)
+		}
+	}
+}
+
 func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 	l := &rustLang{}
 	result := &language.GenerateResult{}

@@ -698,7 +698,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		l.fail(common.InPackage(args.Rel), "%v", loadErr)
 		return
 	}
-	if claimErr := claimSources(owners, scriptName, false, tree); claimErr != nil {
+	if claimErr := claimSources(owners, scriptName, false, map[string]*FileFacts{root: tree[root]}); claimErr != nil {
 		l.fail(common.InPackage(args.Rel), "%v", claimErr)
 		return
 	}
@@ -707,12 +707,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		l.fail(common.InPackage(args.Rel), "rust: %s: build script: %v", manifestPath, validateErr)
 		return
 	}
-	r := rule.NewRule(scriptKind, scriptName)
-	r.SetPrivateAttr(includesAttr, includedFiles(tree, args.Rel, func(testOnly bool) bool { return !testOnly }))
-	rel := manifest.build.path
-	r.SetAttr("srcs", []string{rel})
-	r.SetAttr("crate_root", rel)
-	r.SetAttr("crate_name", scriptName)
+	r := crateRule(scriptKind, scriptName, scriptName, root, tree, args.Rel, false)
 	r.SetAttr("edition", manifest.edition)
 	if manifest.version != "" {
 		r.SetAttr("version", manifest.version)

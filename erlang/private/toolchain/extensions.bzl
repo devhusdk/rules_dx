@@ -6,7 +6,7 @@ load(":archives.bzl", "otp_repo")
 load(":pins.bzl", "CELLS", "ERTS_VERSION", "HEX_SOURCES", "OTP_RELEASE", "OTP_VERSION")
 load(":repos.bzl", "HEX_BUILD", "HUB_NAME", "cell_repository_name", "hub_build", "otp_pin")
 
-visibility(["//erlang"])
+visibility("private")
 
 HEX_DEPS = {"dx_erlperf": ["@dx_erlang_argparse//:argparse"]}
 

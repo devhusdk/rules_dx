@@ -8,6 +8,8 @@ use crate::dependency_sets::{PNPM_WORKSPACE, below_uv_workspace, shares_pnpm_loc
 use crate::includes::included_modules;
 use crate::module_pin::{parse_error, read_if_exists, read_listed};
 use crate::source_tree::SourceTree;
+use dx_depcheck::declares_any;
+use dx_ecosystems::Ecosystem;
 use dx_error::line_at;
 use serde_json::Value;
 use std::fs;
@@ -45,6 +47,10 @@ fn lists_dependency(json: &Value) -> bool {
 
 fn pubspec_declares_dependency(path: &Path) -> bool {
     !dx_depcheck::parse_dart_manifest_packages(path).is_ok_and(|deps| deps.is_empty())
+}
+
+fn may_declare_dependency(ecosystem: &str, path: &Path) -> bool {
+    Ecosystem::parse(ecosystem).is_none_or(|known| declares_any(known, path).unwrap_or(true))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -138,6 +144,10 @@ fn unlocked_at_root(root: &Path) -> Result<Vec<&'static str>, AdoptError> {
         let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
             Ok(Some(manifest)) => match ecosystem {
                 "hex" => wants_hex_lock(root)?,
+                "fpm" | "powershell" | "zig" => {
+                    may_declare_dependency(ecosystem, &root.join(manifest))
+                        && !binds_extension(root, ecosystem)?
+                }
                 "pub" => pubspec_declares_dependency(&root.join(manifest)),
                 _ => true,
             },
@@ -157,13 +167,17 @@ fn wants_hex_lock(root: &Path) -> Result<bool, AdoptError> {
     {
         return Ok(false);
     }
+    Ok(!binds_extension(root, "hex")?)
+}
+
+fn binds_extension(root: &Path, ecosystem: &str) -> Result<bool, AdoptError> {
     let Some(text) = read_if_exists(root, MODULE_FILE)? else {
-        return Ok(true);
+        return Ok(false);
     };
-    let hex = hub_of("hex")?;
+    let hub = hub_of(ecosystem)?;
     Ok(included_modules(root, &text)?
         .iter()
-        .all(|file| file.hub_bindings(&hex.extension, &hex.ecosystem).is_empty()))
+        .any(|file| !file.hub_bindings(&hub.extension, &hub.ecosystem).is_empty()))
 }
 
 pub(super) fn unsupported_mix_lock(root: &Path) -> Result<Option<String>, AdoptError> {

@@ -66,6 +66,8 @@ fn main() -> ExitCode {
         csv: None,
         empty: "no benchmark results in the test output",
         env: Vec::new(),
+        once_args: vec!["-test.benchtime=1x"],
+        once_env: Vec::new(),
         parse,
     })
 }

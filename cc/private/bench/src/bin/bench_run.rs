@@ -47,6 +47,8 @@ fn main() -> ExitCode {
         csv: None,
         empty: "no benchmark results in the output",
         env: Vec::new(),
+        once_args: vec!["--benchmark_min_time=1x"],
+        once_env: Vec::new(),
         parse,
     })
 }

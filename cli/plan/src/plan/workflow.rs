@@ -20,11 +20,12 @@ pub const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
 
 pub const TEST_TARGETS_ONLY_FLAG: &str = "--build_tests_only";
 
-pub const BENCH_FLAGS: [&str; 4] = [
+pub const BENCH_FLAGS: [&str; 5] = [
     "--runs_per_test=1",
     "--local_test_jobs=1",
     "--test_output=errors",
     "--test_env=DX_BENCH=1",
+    "--test_timeout=900,-1,-1,-1",
 ];
 
 #[must_use]

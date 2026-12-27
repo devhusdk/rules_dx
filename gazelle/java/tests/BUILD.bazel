@@ -31,7 +31,7 @@ rust_test(
         "DX_FIXTURE": "$(rootpath //gazelle/java:testdata/compile_external/WORKSPACE)",
         "DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)",
         "DX_LANGUAGE": "java",
-        "DX_UNRESOLVED_HINT": "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
+        "DX_UNRESOLVED_HINT": "add a local library, a Maven artifact with dx add maven:<group>:<artifact> <version>, or a # gazelle:resolve mapping on the qualified import or its package",
     },
     tags = ["no-coverage"],
     deps = [

@@ -13,6 +13,7 @@ mod tests {
     const OFF: &str = "tools/ci/ci_workflow/off.json";
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:dx",
+        ".github/workflows/ci.yml:windows-without-symlinks",
         ".github/workflows/docs.yml:docs",
         ".github/workflows/prebuilt-pins.yml:attested",
     ];

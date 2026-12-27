@@ -10,10 +10,10 @@ pub const PROFILE_IDS: [&str; 2] = ["build", "test"];
 pub struct Inputs {
     changed_lines: String,
     dx_rc: Option<String>,
-    events: String,
     invocation_id: String,
     platform: String,
     profiles: Vec<(String, String)>,
+    report: String,
     run: Run,
 }
 
@@ -33,17 +33,17 @@ impl Inputs {
         invocation_id: String,
         run: Run,
         dx_rc: Option<String>,
-        events: String,
+        report: String,
         changed_lines: String,
         profiles: Vec<(String, String)>,
     ) -> Self {
         Self {
             changed_lines,
             dx_rc,
-            events,
             invocation_id,
             platform,
             profiles,
+            report,
             run,
         }
     }
@@ -85,51 +85,52 @@ fn text(value: &Value) -> String {
         .map_or_else(|| value.to_string(), str::to_owned)
 }
 
-fn events(ndjson: &str) -> Vec<Value> {
-    ndjson
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .collect()
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gate {
+    pub passed: bool,
+    pub line: String,
+    pub errors: Vec<String>,
 }
 
-fn gate_line(events: &[Value]) -> Option<String> {
-    let below = events
-        .iter()
-        .find(|event| event["event"] == "error" && event["code"] == "coverage_below_minimum");
-    if let Some(event) = below {
-        return Some(text(&event["message"]));
-    }
-    events
-        .iter()
-        .find(|event| {
-            event["event"] == "coverage" && event["status"] == "pass" && !event["minimum"].is_null()
-        })
-        .map(|event| {
-            format!(
-                "coverage {}/{} lines meets minimum {}% on {}",
-                text(&event["covered_lines"]),
-                text(&event["eligible_lines"]),
-                text(&event["minimum"]),
-                text(&event["cell"]),
-            )
-        })
-}
-
-fn source_lines(events: &[Value]) -> Vec<String> {
-    events
-        .iter()
-        .filter(|event| {
-            event["code"] == "coverage_sources" || event["code"] == "coverage_sources_incomplete"
-        })
+#[inline]
+pub fn gate(report: &str) -> Result<Gate, String> {
+    let report = serde_json::from_str::<Value>(report)
+        .map_err(|error| format!("the coverage report is not JSON: {error}"))?;
+    let (Some(covered), Some(eligible), Some(status), Some(minimum)) = (
+        report.get("covered_lines").and_then(Value::as_u64),
+        report.get("eligible_lines").and_then(Value::as_u64),
+        report.get("status").and_then(Value::as_str),
+        report.get("minimum"),
+    ) else {
+        return Err("the coverage report lacks its status, minimum or line counts".to_owned());
+    };
+    let counts = format!(
+        "coverage {covered}/{eligible} lines on {}",
+        text(report.get("cell").unwrap_or(&Value::Null))
+    );
+    let errors = report
+        .get("errors")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
         .take(MAX_SOURCE_LINES)
-        .map(|event| {
-            one_line(&format!(
-                "{}: {}",
-                text(&event["code"]),
-                text(&event["message"])
-            ))
-        })
-        .collect()
+        .map(|error| one_line(&text(error)))
+        .collect();
+    let (passed, line) = if minimum.is_null() {
+        (
+            true,
+            format!("{counts}; MODULE.bazel sets no minimum coverage"),
+        )
+    } else if status == "pass" {
+        (true, format!("{counts} meets minimum {minimum}%"))
+    } else {
+        (false, format!("{counts} misses minimum {minimum}%"))
+    };
+    Ok(Gate {
+        passed,
+        line: one_line(&line),
+        errors,
+    })
 }
 
 fn clock(micros: i64) -> String {
@@ -194,7 +195,7 @@ pub fn render(inputs: &Inputs) -> String {
         .as_deref()
         .map_or("unknown", str::trim_end)
         .to_owned();
-    let events = events(&inputs.events);
+    let gate = (!inputs.report.is_empty()).then(|| gate(&inputs.report));
     let changed_line = inputs
         .changed_lines
         .lines()
@@ -203,7 +204,14 @@ pub fn render(inputs: &Inputs) -> String {
         .unwrap_or(
             "not run (`dx.settings` in MODULE.bazel sets no `coverage_min_changed_lines`, or coverage stopped first)",
         );
-    let status = if dx_rc == "0" { "PASS" } else { "FAIL" };
+    let missed = gate
+        .as_ref()
+        .is_some_and(|gate| gate.as_ref().map_or(true, |gate| !gate.passed));
+    let status = if dx_rc == "0" && !missed {
+        "PASS"
+    } else {
+        "FAIL"
+    };
     let run = &inputs.run;
     let mut body = String::new();
     body.push_str(&marker(&cell));
@@ -219,11 +227,18 @@ pub fn render(inputs: &Inputs) -> String {
         run.sha, run.server_url, run.repository, run.id
     )
     .unwrap_or_default();
-    if let Some(line) = gate_line(&events) {
-        body.push_str(&line);
-        body.push_str("\n\n");
+    match gate {
+        Some(Ok(gate)) => {
+            body.push_str(&gate.line);
+            body.push_str("\n\n");
+            fenced(&mut body, &gate.errors);
+        }
+        Some(Err(error)) => {
+            body.push_str(&one_line(&error));
+            body.push_str("\n\n");
+        }
+        None => {}
     }
-    fenced(&mut body, &source_lines(&events));
     fenced(&mut body, &profile_lines(&inputs.profiles));
     write!(
         body,

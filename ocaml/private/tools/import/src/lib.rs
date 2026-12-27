@@ -10,6 +10,8 @@ use std::path::Path;
 use dx_import::{Imported, Request, Unmoved};
 use dx_lock::{Error, RESOLVER_TIMEOUT, Scratch};
 
+// Why: without a version dune format-dune-file starts its build scheduler, which can hang on Windows.
+const SYNTAX: &str = "--dune-version=3.0";
 const GENERATE: &str = "(generate_opam_files)";
 const LOCK: &str = "dune.lock";
 const PROJECT: &str = "dune-project";
@@ -83,7 +85,7 @@ impl Project<'_> {
         let project = scratch.set().join(PROJECT);
         let _size =
             fs::copy(self.root.join(self.file), &project).map_err(|error| self.failed(error))?;
-        let text = self.dune(&scratch, &["format-dune-file", PROJECT])?;
+        let text = self.dune(&scratch, &["format-dune-file", SYNTAX, PROJECT])?;
         if stanzas(&text, "package").is_empty() {
             return Ok(());
         }

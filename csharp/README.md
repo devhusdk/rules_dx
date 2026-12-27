@@ -65,12 +65,26 @@ To turn this off for one target, set `nullable = "disable"` on it.
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
 targets from your `.cs` files and their `using` directives. A file with a
 `Main` method or top-level statements gets its own `csharp_binary` that
-depends on the library of the directory. The library lists the binary and its
+depends on the library of its folder. The library lists the binary and its
 tests in `internals_visible_to`, so they can use its `internal` types. A
 `using` of a namespace that a local library declares resolves to that library.
 Any other namespace resolves to the package in `nuget.lock.json` whose name, or
 whose assembly name, starts it, so `Newtonsoft.Json.Linq` resolves to
-`newtonsoft.json`.
+`newtonsoft.json`. A version at the end of a package name does not count, so
+`Xunit` resolves to `xunit.v3`.
+
+A folder with a `.csproj` file gets one library, as in MSBuild: the sources in
+its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
+keeps its own targets, and `bin` and `obj` are left out. A folder that is in no
+project gets a library of its own.
+
+The F# core namespaces, such as `Microsoft.FSharp.Core`, resolve to
+`fsharp.core`. A `using System.…` inside an `#if` that matches nothing is
+skipped, because the framework or an old target framework provides it.
+
+A target can use every package that its packages depend on, so list `xunit.v3`
+and not the packages behind it. A library in `deps` does not pass its own
+packages on: list each one that your code uses.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 

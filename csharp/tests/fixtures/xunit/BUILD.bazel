@@ -21,19 +21,7 @@ csharp_test(
     ],
     deps = [
         ":greeter_lib",
-        "@nuget//microsoft.testing.extensions.telemetry",
-        "@nuget//microsoft.testing.extensions.trxreport.abstractions",
-        "@nuget//microsoft.testing.platform",
-        "@nuget//microsoft.testing.platform.msbuild",
-        "@nuget//xunit.analyzers",
         "@nuget//xunit.v3",
-        "@nuget//xunit.v3.assert",
-        "@nuget//xunit.v3.common",
-        "@nuget//xunit.v3.core.mtp-v2",
-        "@nuget//xunit.v3.extensibility.core",
-        "@nuget//xunit.v3.mtp-v2",
-        "@nuget//xunit.v3.runner.common",
-        "@nuget//xunit.v3.runner.inproc.console",
     ],
 )
 

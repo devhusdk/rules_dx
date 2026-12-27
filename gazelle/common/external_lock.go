@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -168,10 +169,21 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 			for _, p := range lock.Packages {
 				m.provides[m.key(p.Name)] = []string{m.key(p.Name)}
 			}
+			for _, p := range lock.Packages {
+				pkg := m.key(p.Name)
+				namespace := majorVersionSuffix.ReplaceAllString(pkg, "")
+				if _, taken := m.provides[namespace]; !taken {
+					m.provides[namespace] = []string{pkg}
+				}
+			}
 		}
 		return m, nil
 	}
 }
+
+const fsharpCore = "fsharp.core"
+
+var majorVersionSuffix = regexp.MustCompile(`\.v[0-9]+$`)
 
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 	candidate := m.key(name)
@@ -188,6 +200,9 @@ func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 			break
 		}
 		candidate = candidate[:i]
+	}
+	if m.ignoresCase() && IsFSharpCorePlatform(name) && len(m.provides[fsharpCore]) > 0 {
+		return m.Lookup(repo, fsharpCore)
 	}
 	return nil, fmt.Sprintf("no package in %s provides %s; add it to %s", m.entry.Lock, name, m.entry.Manifest)
 }

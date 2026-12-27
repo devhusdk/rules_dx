@@ -12,24 +12,28 @@ import (
 
 const filegroupKind = "filegroup"
 
-func filesBesideModules(args language.GenerateArgs, tree common.SourceTree, rep common.Reporter) ([]string, error) {
+func dataFilter(args language.GenerateArgs, rep common.Reporter) (func(name string) bool, error) {
 	programs, err := packagePrograms(args)
-	if err != nil {
-		return nil, err
-	}
 	placedByOthers := common.PlacedByOthers(languageName)
-	keep := func(name string) bool {
+	return func(name string) bool {
 		file := path.Join(args.Rel, name)
 		return !isSupported(name) && !strings.HasPrefix(path.Base(name), ".") &&
 			!slices.Contains(args.Config.ValidBuildFileNames, name) &&
 			!slices.ContainsFunc(programs, func(program common.Program) bool { return program.Source == name }) &&
 			!placedByOthers(name) && common.IsFile(args.Config, file) &&
 			!inNestedPackage(args, name) && !common.GitIgnored(args.Config, file, false, languageName, rep.Fail)
+	}, err
+}
+
+func filesBesideModules(args language.GenerateArgs, tree common.SourceTree, rep common.Reporter) ([]string, error) {
+	keep, err := dataFilter(args, rep)
+	if err != nil {
+		return nil, err
 	}
 	dirs := []string{libDir, "public", "templates"}
 	var files []string
 	if slices.Contains(strings.Split(args.Rel, "/"), libDir) {
-		dirs = args.Subdirs
+		dirs = slices.DeleteFunc(slices.Clone(args.Subdirs), func(dir string) bool { return dir == testDir })
 		files = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !keep(name) })
 	}
 	for _, dir := range dirs {
@@ -56,15 +60,20 @@ func inNestedPackage(args language.GenerateArgs, name string) bool {
 	return false
 }
 
-func setLibraryData(args language.GenerateArgs, lib *rule.Rule, files []string) {
-	listed := filesOfOthers(args.File, lib.Name())
+func unlistedData(args language.GenerateArgs, libName string, files []string) []string {
+	listed := filesOfOthers(args.File, libName)
 	files = slices.DeleteFunc(slices.Clone(files), func(name string) bool {
 		if !listed[name] && !isTargetName(name) {
-			common.NoticeSkippedFile(path.Join(args.Rel, name), "is not in the data of the perl_library: Bazel does not accept its name; rename it if a module reads it")
+			common.NoticeSkippedFile(path.Join(args.Rel, name), "is not in the data of the perl_library: Bazel does not accept its name; rename it if your code reads it")
 			return true
 		}
 		return listed[name]
 	})
+	slices.Sort(files)
+	return files
+}
+
+func setLibraryData(args language.GenerateArgs, lib *rule.Rule, files []string) {
 	common.NewEntries(args, perlKinds).Set(lib, "data", files, func(entry string, kind common.EntryKind) bool {
 		name, local := common.LocalSource(args.Rel, entry)
 		return kind == common.MissingEntry || kind == common.FileEntry && local && inNestedPackage(args, path.Clean(name))

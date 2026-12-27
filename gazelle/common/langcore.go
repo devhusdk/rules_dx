@@ -635,9 +635,10 @@ type ParsedSource struct {
 	Facade     bool
 	FacadeName string
 
-	Origins     map[string][]ImportOrigin
+	ImportScope
+
 	Definitions []string
-	Conditional map[string]bool
+	TestHelper  bool
 
 	PackageObject *ParsedSource
 }
@@ -719,13 +720,13 @@ func (spec SingleDirSpec) libraryImports(args language.GenerateArgs, raw []strin
 	}), android
 }
 
-func (spec SingleDirSpec) wrap(files, imports []string, origins map[string][]ImportOrigin, conditional map[string]bool) any {
+func (spec SingleDirSpec) wrap(files, imports []string, scope ImportScope) any {
 	if spec.WrapFiles != nil {
 		return spec.WrapFiles(files, imports)
 	}
 	wrapped := spec.Wrap(imports)
 	if set, ok := wrapped.(ImportSet); ok {
-		set.Origins, set.Conditional = origins, conditional
+		set.ImportScope = scope
 		return set
 	}
 	return wrapped
@@ -876,11 +877,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		var r, holder *rule.Rule
 		var err error
 		var names []string
+		var scope ImportScope
 		if spec.Binaries.MainClass {
 			r, holder = spec.makeClassBinary(args, remaining, entries, lib, main, named)
 		} else {
 			r, holder, err = spec.makeBinary(args, remaining, lib, main, binaries, named)
 			names = spec.unresolvedImports(args, spec.Binaries.imports(main.src, main.parsed), nil)
+			scope = main.parsed.ImportScope
 		}
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, main.src, err)
@@ -890,7 +893,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			continue
 		}
 		named = append(named, r)
-		imports := spec.wrap([]string{main.src}, names, main.parsed.Origins, main.parsed.Conditional)
+		imports := spec.wrap([]string{main.src}, names, scope)
 		if set, ok := imports.(ImportSet); ok {
 			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name), spec.Binaries.Implicit)
 			imports = set
@@ -936,7 +939,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				src:     src,
 				rule:    r,
 				kinds:   append([]string{spec.Tests.Kind}, spec.Tests.AltKinds...),
-				imports: spec.wrap([]string{src}, spec.unresolvedImports(args, parsed.Imports, spec.Tests.IsImplicit), parsed.Origins, parsed.Conditional),
+				imports: spec.wrap([]string{src}, spec.unresolvedImports(args, parsed.Imports, spec.Tests.IsImplicit), spec.Tests.scope(parsed)),
 			})
 		}
 	}
@@ -970,7 +973,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			MarkProgramLibrary(lib.rule)
 		}
 		result.Gen = append(result.Gen, lib.rule)
-		result.Imports = append(result.Imports, spec.wrap(lib.sources, lib.imports, lib.origins, lib.conditional))
+		result.Imports = append(result.Imports, spec.wrap(lib.sources, lib.imports, lib.scope))
 	}
 	for i, p := range plans {
 		if i < planned {
@@ -1046,12 +1049,11 @@ type dirLibrary struct {
 	rule    *rule.Rule
 	sources []string
 	imports []string
-	origins map[string][]ImportOrigin
+	scope   ImportScope
 	mains   []mainSource
 	empty   bool
 
-	launchable  map[string]bool
-	conditional map[string]bool
+	launchable map[string]bool
 }
 
 func exportedFiles(file *rule.File) map[string]bool {
@@ -1103,8 +1105,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
 	launchable := make(map[string]bool)
-	conditional := make(map[string]bool)
-	origins := make(map[string][]ImportOrigin)
+	var scope ImportScope
 	contents := make(map[string][]byte, len(sources))
 	parsedSources := make(map[string]ParsedSource, len(sources))
 	var raw []string
@@ -1150,11 +1151,8 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 				spec.Parsed[filepath.Join(args.Dir, file)] = parsed
 			}
 		}
-		for name, more := range parsed.Origins {
-			origins[name] = MergeOrigins(origins[name], more...)
-		}
+		scope.merge(parsed, func(root string) bool { return seen[root] })
 		for _, root := range parsed.Imports {
-			conditional[root] = parsed.Conditional[root] && (conditional[root] || !seen[root])
 			if seen[root] {
 				continue
 			}
@@ -1210,7 +1208,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	if android {
 		lib.SetAttr("platforms", []string{"android"})
 	}
-	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, sources: sources, imports: imports, origins: origins, mains: mains, launchable: launchable, conditional: conditional}, true
+	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, sources: sources, imports: imports, scope: scope, mains: mains, launchable: launchable}, true
 }
 
 type ResolveSpec struct {
@@ -1219,8 +1217,9 @@ type ResolveSpec struct {
 	Attr                string
 	CompileDeps         []string
 	Origins             map[string][]ImportOrigin
+	Unqualified         []Unqualified
 	DefaultImport       func(name string) string
-	SourceSets          func(from label.Label, providers, imported, depended []label.Label) []label.Label
+	SourceSets          SourceSetPicker
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Peers               []string
@@ -1458,6 +1457,13 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		failures = append(failures, failedImport{name: name, hint: hint})
 	}
+	for _, scope := range spec.Unqualified {
+		for _, name := range scope.Names {
+			if groups := lookupUnqualified(c, ix, spec, scope.Packages, name, from); len(groups) > 0 {
+				place(ImportRef{Spec: name, Root: name, Optional: true}, groups...)
+			}
+		}
+	}
 	if spec.SourceSets != nil {
 		imported, depended := canonicalLabels(from, slices.Collect(maps.Keys(deps))), dependedLabels(r, spec.Attr, from)
 		ambiguous = slices.DeleteFunc(ambiguous, func(imp ambiguousImport) bool {
@@ -1662,6 +1668,29 @@ func lookupEnclosing(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, 
 		}
 	}
 	return ownMatches{}, false
+}
+
+func lookupUnqualified(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, packages []string, name string, from label.Label) [][]resolve.FindResult {
+	for _, pkg := range packages {
+		var groups [][]resolve.FindResult
+		full := pkg + "." + name
+		for _, lang := range append([]string{spec.LanguageName}, spec.Peers...) {
+			matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: full}, lang)
+			if slices.Contains(matchedLabels(matches), from) {
+				return nil
+			}
+			if len(matches) > 0 {
+				groups = append(groups, matches)
+			}
+		}
+		if len(groups) > 0 {
+			if spec.MarkUsed(full) {
+				return nil
+			}
+			return groups
+		}
+	}
+	return nil
 }
 
 func unwrapRefs(raw any, spec ResolveSpec) ([]ImportRef, bool) {

@@ -84,7 +84,7 @@ cc_library(
     name = "stamp",
     srcs = ["src/stamp.c"],
     hdrs = ["src/stamp.h"],
-    deps = ["@dx_ocaml_toolchains//:headers"],
+    deps = ["//ocaml:headers"],
 )
 
 ocaml_module(

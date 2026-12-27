@@ -539,14 +539,7 @@ pub(super) fn seed_uv_lock(
         }
     };
     let run = run_online(env, &argv, &[]);
-    report_seed(
-        env.workspace,
-        env.err,
-        wiring,
-        lock,
-        "uv lock",
-        run,
-    );
+    report_seed(env.workspace, env.err, wiring, lock, "uv lock", run);
 }
 
 pub(super) fn seed_pnpm_lock(

@@ -1588,7 +1588,13 @@ fn other_notebook(rel: &str, text: &[u8]) -> Option<Problem> {
 
 #[inline]
 #[must_use]
-pub fn preflight(tool_id: &str, rel: &str, name: &str, text: &[u8]) -> Vec<FileFinding> {
+pub fn preflight(
+    tool_id: &str,
+    rel: &str,
+    name: &str,
+    text: &[u8],
+    subject: Option<&str>,
+) -> Vec<FileFinding> {
     let problems = match tool_id {
         "biome" | "eslint" => qml_script_preflight::check_script(text)
             .into_iter()
@@ -1598,7 +1604,7 @@ pub fn preflight(tool_id: &str, rel: &str, name: &str, text: &[u8]) -> Vec<FileF
             .collect(),
         "kubeconform" => kubernetes_preflight::check_file(rel, text).problems,
         "ruff" | "ty" => other_notebook(rel, text).into_iter().collect(),
-        "shfmt" => shell_preflight::check_format(rel, text),
+        "shfmt" => shell_preflight::check_format(rel, text, subject.unwrap_or_default()),
         "shellcheck" => shell_preflight::check_script(rel, text)
             .into_iter()
             .collect(),
@@ -2216,7 +2222,15 @@ pub fn diagnose(
     let mut found: Vec<FileFinding> = files
         .iter()
         .zip(&staged)
-        .flat_map(|((rel, text), name)| preflight(tool_id, rel, name, text.as_bytes()))
+        .flat_map(|((rel, text), name)| {
+            preflight(
+                tool_id,
+                rel,
+                name,
+                text.as_bytes(),
+                stage.subject.as_deref(),
+            )
+        })
         .collect();
     for (run, reruns) in batches {
         match parse_run(run) {

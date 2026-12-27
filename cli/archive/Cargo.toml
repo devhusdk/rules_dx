@@ -9,6 +9,7 @@ name = "dx_archive"
 path = "src/lib.rs"
 
 [dependencies]
+bzip2 = "0.6"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 tar = "0.4"
 zip = { version = "9", default-features = false, features = [

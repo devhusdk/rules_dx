@@ -191,9 +191,11 @@ def pkl_library(name, **kwargs):
     """Owns the Pkl files of one package for dx quality."""
     dx_declare_checked(_pkl_library, name = name, checks = _checks(_pkl_format_check, _pkl_lint_check, _pkl_typecheck_check), **kwargs)
 
+SHELL_CHECKS = _checks(_shell_format_check, _shell_lint_check, _shell_typecheck_check)
+
 def shell_library(name, **kwargs):
     """Owns the shell scripts of one package for dx quality."""
-    dx_declare_checked(_shell_library, name = name, checks = _checks(_shell_format_check, _shell_lint_check, _shell_typecheck_check), **kwargs)
+    dx_declare_checked(_shell_library, name = name, checks = SHELL_CHECKS, **kwargs)
 
 def starlark_library(name, **kwargs):
     """Owns the BUILD and Starlark files of one package for dx quality."""

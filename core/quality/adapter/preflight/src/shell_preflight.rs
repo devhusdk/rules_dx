@@ -1,4 +1,5 @@
-use crate::shell_subscripts::respaced_keys;
+use crate::shell_subscripts::rewritten_keys;
+use crate::shfmt_styles::shfmt_styles;
 use alloc::collections::VecDeque;
 use quality_manifest::problem::Problem;
 use std::path::Path;
@@ -65,8 +66,11 @@ pub fn starts_shell(bytes: &[u8]) -> bool {
 }
 
 #[must_use]
-pub fn check_format(path: &str, bytes: &[u8]) -> Vec<Problem> {
-    check_script(path, bytes).map_or_else(|| respaced_keys(bytes), |problem| vec![problem])
+pub fn check_format(path: &str, bytes: &[u8], editorconfig: &str) -> Vec<Problem> {
+    check_script(path, bytes).map_or_else(
+        || rewritten_keys(bytes, &shfmt_styles(editorconfig)),
+        |problem| vec![problem],
+    )
 }
 
 #[must_use]

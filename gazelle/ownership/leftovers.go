@@ -14,6 +14,7 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
@@ -155,17 +156,16 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 		if build := l.buildFile(); f.kind == starlarkKind && f.isSource(build) && !held[build] && !l.leftOut(build) && !l.linked(build) && !slices.Contains(srcs, build) {
 			srcs = append(srcs, build)
 		}
-		var schemas schemaPlan
+		var schemas *groupPlan
 		if f.schemas {
-			schemas = l.planSchemas(f, entries, srcs)
-			srcs = schemas.srcs
+			schemas, srcs = l.planSchemas(f, entries, srcs)
 		}
 		r := f.rule(entries, srcs, l.couldWrite)
 		if r == nil {
 			continue
 		}
 		if f.schemas {
-			entries.SetInherited(r, "schemas", nil, schemas.schemas, schemas.owns)
+			common.WhenResolved(r, func(c *config.Config) { schemas.resolve(c, r) })
 		}
 		if pageTargets[f.kind] != "" && f.config == "" {
 			l.planLinks(r, srcs)

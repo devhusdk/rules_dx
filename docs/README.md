@@ -18,6 +18,7 @@ Read these in order:
 
 - Start a project: [Tutorial](tutorial.md), [`dx init`](cli/commands/init.md).
 - Build, test and run: [Build](cli/commands/build.md), [Test](cli/commands/test.md), [Coverage](cli/commands/coverage.md), [Run](cli/commands/run.md).
+- Run and test shell scripts: [Shell scripts](shell.md).
 - Format, lint and typecheck: [Quality](cli/commands/quality.md), [Quality tools](cli/commands/quality-tools.md).
 - Add or remove a dependency: [Add](cli/commands/add.md), [Remove](cli/commands/remove.md), [Generate](cli/commands/generate.md), [Sync](cli/commands/sync.md).
 - Set up CI: [GitHub CI](github-ci.md).
@@ -40,6 +41,7 @@ Read these in order:
 - [Support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
 - [Supported surface](https://devhusdk.github.io/rules_dx/docs/supported-surface.html)
 - [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html)
+- [Shell scripts](shell.md)
 - [Block lint suppressions](ast-grep.md)
 - [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html)
 - [Command reference](cli/commands/README.md)

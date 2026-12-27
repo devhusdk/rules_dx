@@ -55,6 +55,7 @@ core/modules/lock_registry.bzl linguist-generated=true
 core/modules/platform_keys.bzl linguist-generated=true
 core/modules/platforms.bzl linguist-generated=true
 core/modules/quality_members.bzl linguist-generated=true
+core/modules/toolchain_files.bzl linguist-generated=true
 core/pins/*.bzl linguist-generated=true
 core/pins_data.bzl linguist-generated=true
 core/quality/configs/ast_grep/config.yml linguist-generated=true

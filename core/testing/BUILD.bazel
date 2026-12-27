@@ -37,6 +37,7 @@ starlark_library(
         "make_variables.bzl",
         "no_coverage_build_scripts.bzl",
         "providers.bzl",
+        "reached.bzl",
         "source_free_subject.bzl",
         "test_configs.bzl",
     ],

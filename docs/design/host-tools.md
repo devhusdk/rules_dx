@@ -12,8 +12,9 @@ This page fixes how build actions, tests and launchers get a shell and POSIX too
 
 ## Shell
 
-- rules_dx pins no shell.
-- rules_dx writes no shell scripts for actions, tests or launchers. This covers `run_shell`, `genrule` `cmd`, `sh_test`, `sh_binary` and files with a `#!` shell line.
+- These rules bind the code of rules_dx. `shell_binary` and `shell_test` run the scripts of users: with the shell that the `#!` line names on Linux and macOS, and with the bash of `core/msys2` on Windows.
+- rules_dx pins no shell for its own actions.
+- rules_dx writes no shell scripts for its actions, tests or launchers. This covers `run_shell`, `genrule` `cmd`, `sh_test`, `sh_binary` and files with a `#!` shell line.
 - Logic that needs more than one command is a Rust binary in `cli/` or a Starlark rule with one `ctx.actions.run` per program.
 - An upstream program may start `/bin/sh` itself, through a `#!/bin/sh` line or `system()`. That is the only host program an action may reach. Windows actions reach none.
 - An upstream script that needs `bash` is replaced by a native program under the same file name, placed first on `PATH`. `dx` is the model: it runs as each `conda-ocaml-*` program name the OCaml compiler calls.
@@ -61,7 +62,7 @@ This page fixes how build actions, tests and launchers get a shell and POSIX too
 
 - A test that reads files is a `rust_test` that resolves them through runfiles, or a `starlark_test` with `file_checks`.
 - A test that runs a tool is a `rust_test` that starts the tool by its runfiles path with an empty `PATH`.
-- No `sh_test`. No `genrule` that calls `bash`, `grep`, `tar`, `dirname` or `env`.
+- No `shell_test` or `sh_test` where a `rust_test` can do the work. No `genrule` that calls `bash`, `grep`, `tar`, `dirname` or `env`.
 
 ## Archives
 
@@ -81,7 +82,7 @@ A build, a test or `dx` takes only Bazel, the kernel and these rows from the mac
 | --- | --- | --- | --- |
 | glibc | Linux | Downloaded programs, such as GHC, Swift and Erlang | A program finds its loader at a fixed system path. The language READMEs give the lowest version. |
 | The Visual C++ runtime | Windows | Erlang | The upstream build of OTP does not hold it. |
-| `/bin/sh`, `bash` and the programs of `/bin` and `/usr/bin` | Linux, macOS | Genrules, `run_shell` actions and scripts of upstream rules | rules_dx pins no shell. "Conversion order" removes the uses in rules_dx. |
+| `/bin/sh`, `bash` and the programs of `/bin` and `/usr/bin` | Linux, macOS | Genrules, `run_shell` actions and scripts of upstream rules, and `shell_binary` and `shell_test` | rules_dx pins no shell for them. "Conversion order" removes the uses in rules_dx. |
 | The programs of the Windows system directories | Windows | Upstream rules that call `cmd` or PowerShell | They are part of Windows. |
 | Xcode and macOS programs such as `codesign` | macOS | Apple rules, signing and their tests | Apple does not allow redistribution. |
 | The `en_US.UTF-8` locale | macOS | npm extraction, packaging and Java compiles of upstream rules | Every macOS has it. |

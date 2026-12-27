@@ -1,0 +1,5 @@
+#!/bin/sh -eu
+if [ "$1" = "--exit" ]; then
+  exit "$2"
+fi
+printf '[%s]' "$@"

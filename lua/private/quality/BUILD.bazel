@@ -30,6 +30,15 @@ filegroup(
     ],
 )
 
+filegroup(
+    name = "busted_types",
+    srcs = [
+        "@dx_luacats_busted//:library",
+        "@dx_luacats_luassert//:library",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(name = "module_srcs")
 
 yaml_library(

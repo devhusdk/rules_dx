@@ -1,5 +1,7 @@
 """JS-framework library wrappers over js_library."""
 
+load("@bazel_skylib//lib:shell.bzl", "shell")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
 load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
@@ -188,7 +190,7 @@ _dx_framework_inputs = rule(
 )
 
 def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
-    inputs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or []) + [node_modules + "/" + package for package in packages]
+    inputs = list(srcs) + ([config] if builder != "types" else []) + ([package_json] if package_json else []) + (public or []) + (deps or []) + [node_modules + "/" + package for package in packages]
     _dx_framework_inputs(
         name = name + "_dx_inputs",
         srcs = inputs,
@@ -224,3 +226,14 @@ def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_module
     _dx_framework_web_app(name = name, dist = ":" + dist, what = what, visibility = visibility, **kwargs)
     if ssr_entry:
         _dx_framework_run(name + "_ssr", builder, name + "_ssr", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))
+
+_TYPES_STEPS = {step["package"]: step for lang in LANGS.values() for step in lang.get("types_steps", [])}
+
+def javascript_framework_types(name, framework, srcs, node_modules, packages = [], visibility = None, tags = [], testonly = None, target_compatible_with = None):
+    """Runs the command of the framework, an npm package, that writes its generated types into a directory of this package."""
+    step = _TYPES_STEPS.get(framework)
+    if step == None:
+        fail("javascript_framework_types {}: framework must be one of {}, not \"{}\"".format(name, ", ".join(sorted(_TYPES_STEPS)), framework))
+    command = {key: step[key] for key in ["command", "declarations", "out", "package"]}
+    tool = _dx_framework_tool(name, tags, testonly)
+    _dx_framework_run(name, "types", step["out"], srcs, shell.quote(json.encode(command)), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)

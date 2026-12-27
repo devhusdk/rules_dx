@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -321,6 +322,47 @@ async function buildAstro({ prefix, tree, out, config }) {
 	return outDir;
 }
 
+function packageBin(root, name) {
+	for (let dir = root; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+		const folder = path.join(dir, "node_modules", name);
+		const manifest = path.join(folder, "package.json");
+		if (fs.existsSync(manifest)) {
+			const { bin } = JSON.parse(fs.readFileSync(manifest, "utf8"));
+			const [entry] = typeof bin === "string" ? [bin] : Object.values(bin ?? {});
+			return entry
+				? path.join(folder, entry)
+				: usage(`the package ${name} has no command`);
+		}
+	}
+	return usage(`cannot find '${name}' from ${root}; add it to node_modules`);
+}
+
+function generateTypes({ prefix, tree, out, config }) {
+	const step = JSON.parse(config);
+	const app = tree.app ? `${toPosix(tree.app)}/` : "";
+	const { root } = materialize(tree, (entry) => entry.startsWith(app));
+	const run = spawnSync(
+		process.execPath,
+		[packageBin(root, step.package), ...step.command],
+		{ cwd: root, encoding: "utf8" },
+	);
+	if (run.status !== 0) {
+		const said = stripVTControlCharacters(`${run.stdout}${run.stderr}`);
+		process.stderr.write(hideBinLink(root, said).replaceAll(root, prefix));
+		process.exit(DIAGNOSTICS);
+	}
+	const generated = path.join(root, out);
+	const index = path.join(generated, "dx_types", "dx");
+	fs.mkdirSync(index, { recursive: true });
+	fs.writeFileSync(
+		path.join(index, "index.d.ts"),
+		step.declarations
+			.map((file) => `/// <reference path="../../${file}" />\n`)
+			.join(""),
+	);
+	return generated;
+}
+
 async function reportErrors(prefix, root, build) {
 	try {
 		await build();
@@ -336,7 +378,11 @@ async function reportErrors(prefix, root, build) {
 	}
 }
 
-const BUILDERS = { astro: buildAstro, vite: buildVite };
+const BUILDERS = {
+	astro: buildAstro,
+	types: generateTypes,
+	vite: buildVite,
+};
 
 async function main([builder, out, config, ssrEntry]) {
 	if (!Object.hasOwn(BUILDERS, builder)) {
@@ -361,7 +407,7 @@ async function main([builder, out, config, ssrEntry]) {
 	if (ssrEntry && !nonEmptyDir(built)) {
 		usage(`SSR build produced an empty ${out}`);
 	}
-	if (!ssrEntry && !fs.existsSync(path.join(built, "index.html"))) {
+	if (!ssrEntry && builder !== "types" && !fs.existsSync(path.join(built, "index.html"))) {
 		usage(`build produced no ${out}/index.html`);
 	}
 	fs.cpSync(built, outDir, { recursive: true, verbatimSymlinks: true });

@@ -16,6 +16,16 @@
 	],
 	"pins": [],
 	"shared_rule_files": ["@aspect_rules_js//js/private:js_library.bzl"],
+	"types_steps": [
+		{
+			"package": "@sveltejs/kit",
+			"command": ["sync"],
+			"out": ".svelte-kit",
+			"declarations": ["ambient.d.ts", "non-ambient.d.ts"],
+			"sources": ["src", "static"],
+			"configs": ["svelte.config", "vite.config"]
+		}
+	],
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"file_extensions": [".svelte"]

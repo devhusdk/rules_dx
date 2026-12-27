@@ -1,0 +1,29 @@
+load("//javascript:defs.bzl", "javascript_framework_types")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+package(default_testonly = True)
+
+javascript_framework_types(
+    name = "types",
+    srcs = glob(["src/**"]) + [
+        "astro.config.mjs",
+        "package.json",
+    ],
+    framework = "astro",
+    node_modules = "//:node_modules",
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    generated_types = ":types",
+    deps = ["//:node_modules/astro"],
+)
+
+typescript_library(
+    name = "titles",
+    srcs = ["src/titles.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    deps = ["//:node_modules/astro"],
+)

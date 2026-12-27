@@ -1,0 +1,46 @@
+load("//javascript:defs.bzl", "javascript_framework_types")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+package(default_testonly = True)
+
+javascript_framework_types(
+    name = "types",
+    srcs = glob(["src/**"]) + [
+        "package.json",
+        "svelte.config.js",
+        "tsconfig.json",
+        "vite.config.js",
+    ],
+    framework = "@sveltejs/kit",
+    node_modules = "//:node_modules",
+    packages = [
+        "@sveltejs/vite-plugin-svelte",
+        "svelte",
+        "typescript",
+        "vite",
+    ],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    generated_types = ":types",
+    deps = [
+        "//:node_modules/@sveltejs/kit",
+        "//:node_modules/@types/node",
+    ],
+)
+
+typescript_library(
+    name = "page",
+    srcs = [
+        "src/lib/greet.ts",
+        "src/routes/+page.server.ts",
+    ],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    deps = [
+        "//:node_modules/@sveltejs/kit",
+        "//:node_modules/@types/node",
+    ],
+)

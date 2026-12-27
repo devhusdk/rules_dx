@@ -152,6 +152,7 @@ fn members_of(
             globbed(&listed, set.ecosystem.manifest_name())
         }
         Ecosystem::Ansible
+        | Ecosystem::Apt
         | Ecosystem::Bazel
         | Ecosystem::Bicep
         | Ecosystem::Terraform

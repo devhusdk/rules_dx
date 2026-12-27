@@ -105,6 +105,7 @@ ON_DEMAND_LANGS = [
     "kotlin",
     "csharp",
     "fsharp",
+    "scala",
 ]
 
 TOOLCHAIN_LIBRARY_LANGS = [

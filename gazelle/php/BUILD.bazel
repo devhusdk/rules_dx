@@ -10,6 +10,7 @@ go_library(
     name = "php",
     srcs = [
         "adopt.go",
+        "bootstrap.go",
         "composer.go",
         "doc.go",
         "lang.go",

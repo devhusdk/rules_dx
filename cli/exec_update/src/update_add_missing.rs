@@ -28,7 +28,8 @@ const fn kind_of(ecosystem: Ecosystem) -> Option<ConfiguredKind> {
         Ecosystem::Npm => Some(ConfiguredKind::Npm),
         Ecosystem::Uv => Some(ConfiguredKind::Uv),
         Ecosystem::Ruby => Some(ConfiguredKind::Ruby),
-        Ecosystem::Bazel
+        Ecosystem::Apt
+        | Ecosystem::Bazel
         | Ecosystem::PowerShell
         | Ecosystem::Maven
         | Ecosystem::Nuget
@@ -81,6 +82,7 @@ impl Registries<'_> {
             Ecosystem::SwiftPm => swiftpm::latest_stable(name, swiftpm::DEFAULT_BASE, fetch),
             Ecosystem::Uv => pypi::latest_stable(name, pypi::DEFAULT_BASE, fetch),
             Ecosystem::Ansible
+            | Ecosystem::Apt
             | Ecosystem::Bicep
             | Ecosystem::Terraform
             | Ecosystem::Dub

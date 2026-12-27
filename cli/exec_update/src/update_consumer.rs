@@ -480,6 +480,7 @@ fn closure_for(set: &ResolvedSet, tools: &mut UvTools<'_>, rejected: bool) -> Uv
         Ecosystem::Cargo if !rejected => tools.cargo_closure(),
         Ecosystem::Uv
         | Ecosystem::Npm
+        | Ecosystem::Apt
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
@@ -513,6 +514,7 @@ fn check_wrote_hint(set: &ResolvedSet) -> String {
         }
         Ecosystem::Uv
         | Ecosystem::Npm
+        | Ecosystem::Apt
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell

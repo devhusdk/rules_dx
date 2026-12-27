@@ -109,6 +109,20 @@ dx_conformance_fail_test(
     text = "contains no tests. Add one, or remove the target.",
 )
 
+filegroup(
+    name = "broken",
+    srcs = [
+        "tst_no_functions.qml",
+        "tst_no_test_case.qml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

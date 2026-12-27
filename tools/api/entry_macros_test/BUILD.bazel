@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
+load("//swift:defs.bzl", "swift_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":entry_macros_tests.bzl", "ENTRY_MACROS", "entry_macros_tests")
 
@@ -26,6 +27,12 @@ rust_test(
         "@dx_crates//serde_json",
         "@dx_crates//starlark_syntax",
     ],
+)
+
+swift_library(
+    name = "app_delegate",
+    testonly = True,
+    srcs = ["ios/Runner/AppDelegate.swift"],
 )
 
 module_srcs(name = "module_srcs")

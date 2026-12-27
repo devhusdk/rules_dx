@@ -63,7 +63,7 @@ func (p pyproject) groupRequirements(name string, open []string) []pythonRequire
 	return needs
 }
 
-func (p pyproject) depGroups(lock *pythonManifest) map[string]map[string]bool {
+func (p pyproject) depGroups(lock *pythonManifest, withProject bool) map[string]map[string]bool {
 	groups := map[string]map[string]bool{}
 	if p.Groups == nil {
 		if p.Project.Name == "" {
@@ -80,9 +80,12 @@ func (p pyproject) depGroups(lock *pythonManifest) map[string]map[string]bool {
 		groups[p.Project.Name] = lock.reached(needs)
 		return groups
 	}
-	shared := lock.extraRequirements([]string{p.Project.Name})
-	for _, spec := range p.Project.Dependencies {
-		shared = append(shared, parseRequirement(spec)...)
+	var shared []pythonRequirement
+	if withProject {
+		shared = lock.extraRequirements([]string{p.Project.Name})
+		for _, spec := range p.Project.Dependencies {
+			shared = append(shared, parseRequirement(spec)...)
+		}
 	}
 	for name := range *p.Groups {
 		groups[name] = lock.reached(append(slices.Clone(shared), p.groupRequirements(pythonNormalize(name), nil)...))
@@ -130,7 +133,9 @@ func (p pythonProject) preferred(rel string) []string {
 func readPythonProject(c *config.Config, src externalSource) pythonProject {
 	project := pythonProject{hub: src.apparentRepo()}
 	file := path.Join(packageDir(src.Path), registryEntry("uv").Manifest)
+	withProject := true
 	if src.Tag != nil {
+		withProject = !src.Tag.isFalse("include_project_dependencies")
 		written, state := src.Tag.String("pyproject")
 		if state == TagStringComputed {
 			return project
@@ -157,7 +162,7 @@ func readPythonProject(c *config.Config, src externalSource) pythonProject {
 		project.err = fmt.Errorf("cannot read %s: %w", file, err)
 		return project
 	}
-	project.groups, project.known = manifest.depGroups(lock), true
+	project.groups, project.known = manifest.depGroups(lock, withProject), true
 	project.folders = map[string]string{}
 	for group, folders := range manifest.Tool.DX.Folders {
 		for _, folder := range folders {
@@ -211,6 +216,8 @@ func (s pythonScope) fits(group string, needs map[string][]string) bool {
 func (s pythonScope) defines(group string) bool {
 	return slices.ContainsFunc(s.all, func(p pythonProject) bool { _, ok := p.groups[group]; return ok })
 }
+
+func HasPythonProjects(c *config.Config) bool { return len(pythonScopeOf(c).all) > 0 }
 
 func GonePythonDepGroup(c *config.Config, group string) bool {
 	scope := pythonScopeOf(c)

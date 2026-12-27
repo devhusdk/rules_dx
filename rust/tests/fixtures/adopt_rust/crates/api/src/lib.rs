@@ -27,6 +27,6 @@ mod tests {
 
     #[test]
     fn digest_differs_for_distinct_inputs() {
-        assert_ne!(digest("api"), digest("worker"));
+        assert_ne!(digest("api"), digest(support::fixture_word()));
     }
 }

@@ -2,6 +2,7 @@ package common
 
 import (
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -12,6 +13,8 @@ var jsTestConfigKeys = map[string]bool{
 	"globalTeardown":      true,
 	"snapshotSerializers": true,
 }
+
+var jsTestRootKeys = map[string]bool{"root": true, "rootDir": true}
 
 func IsJSTestConfig(name string) bool {
 	base := path.Base(name)
@@ -27,17 +30,36 @@ func IsJSTestConfig(name string) bool {
 }
 
 func ScanJSTestConfig(src []byte, isFile func(spec string) bool, add func(string)) {
-	n := len(src)
-	addSpec := func(spec string) {
-		if rest, ok := strings.CutPrefix(spec, "<rootDir>/"); ok {
-			spec = "./" + rest
-		} else if spec != "" && !isRelativeSpec(spec) && isFile(spec) {
-			spec = "./" + spec
+	specs, roots := jsTestConfigPaths(src)
+	isModule := func(spec string) bool {
+		return isFile(spec) || slices.ContainsFunc(JSModuleExts, func(ext string) bool { return isFile(spec + ext) })
+	}
+	for _, spec := range specs {
+		file, inRoot := strings.CutPrefix(spec, "<rootDir>/")
+		exists := isFile
+		if inRoot || isRelativeSpec(spec) {
+			exists = isModule
 		}
-		if spec != "" && !strings.Contains(spec, "<") {
+		found := false
+		for _, root := range roots {
+			if moved := path.Join(root, file); exists(moved) {
+				add("./" + moved)
+				found = true
+			}
+		}
+		switch {
+		case found || spec == "" || strings.Contains(file, "<"):
+		case inRoot || !isRelativeSpec(spec) && isFile(spec):
+			add("./" + file)
+		default:
 			add(spec)
 		}
 	}
+}
+
+func jsTestConfigPaths(src []byte) (specs, roots []string) {
+	n := len(src)
+	addSpec := func(spec string) { specs = append(specs, spec) }
 	i := 0
 	for i < n {
 		c := src[i]
@@ -73,7 +95,7 @@ func ScanJSTestConfig(src []byte, isFile func(spec string) bool, add func(string
 			key, next = string(src[i:j]), j
 		}
 		i = next
-		if !jsTestConfigKeys[key] {
+		if !jsTestConfigKeys[key] && !jsTestRootKeys[key] {
 			continue
 		}
 		p := skipTrivia(src, next)
@@ -82,7 +104,15 @@ func ScanJSTestConfig(src []byte, isFile func(spec string) bool, add func(string
 		}
 		p = skipTrivia(src, p+1)
 		if p >= n {
-			return
+			return specs, roots
+		}
+		if jsTestRootKeys[key] {
+			var parts []string
+			parts, i = scanValueStrings(src, p)
+			if root := path.Join(parts...); root != "" && root != "." && !slices.Contains(roots, root) {
+				roots = append(roots, root)
+			}
+			continue
 		}
 		switch src[p] {
 		case '\'', '"':
@@ -94,6 +124,36 @@ func ScanJSTestConfig(src []byte, isFile func(spec string) bool, add func(string
 			i = scanStringArray(src, p+1, addSpec)
 		}
 	}
+	return specs, roots
+}
+
+func scanValueStrings(src []byte, p int) (parts []string, next int) {
+	depth := 0
+	for p = skipTrivia(src, p); p < len(src); p = skipTrivia(src, p) {
+		switch src[p] {
+		case '\'', '"':
+			part, np, ok := parseQuoted(src, p)
+			if ok {
+				parts = append(parts, part)
+			}
+			p = np
+			continue
+		case '`':
+			p = skipTemplate(src, p)
+			continue
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}', ',':
+			if depth == 0 {
+				return parts, p
+			}
+			if src[p] != ',' {
+				depth--
+			}
+		}
+		p++
+	}
+	return parts, p
 }
 
 func scanStringArray(src []byte, p int, add func(string)) int {

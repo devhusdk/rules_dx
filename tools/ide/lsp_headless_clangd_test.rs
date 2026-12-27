@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
+
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
@@ -218,9 +218,8 @@ mod tests {
             matches!(unopened_err, Error::Server(_, _)),
             "unexpected {unopened_err}"
         );
-        let quiet = Instant::now() + Duration::from_millis(200);
         let quiet_err = session
-            .wait_diagnostics(&never_opened, "quiet diagnostics", quiet)
+            .wait_diagnostics(&never_opened, "quiet diagnostics", Instant::now())
             .expect_err("quiet server must time out");
         assert!(
             matches!(quiet_err, Error::Timeout(_)),

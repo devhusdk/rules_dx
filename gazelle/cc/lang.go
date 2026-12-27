@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -170,7 +171,7 @@ func NewLanguage() language.Language {
 		PathIdentity:   true,
 		QualifiedIDs:   func(path string) ([]string, error) { return HeaderBasename(path), nil },
 		Lookups:        IncludeKeys,
-		WellKnown:      wellKnownHeaders,
+		WellKnown:      wellKnown,
 		IsImportSource: isCudaLibraryHeader,
 		IsIndexSource:  isCudaLibraryHeader,
 		Places:         isPlaced,
@@ -184,6 +185,18 @@ func NewLanguage() language.Language {
 
 var wellKnownHeaders = map[string]string{
 	"rules_cc/cc/runfiles/runfiles.h": "@rules_cc//cc/runfiles",
+}
+
+func isOCamlHeader(name string) bool { return strings.HasPrefix(name, "caml/") }
+
+func wellKnown(c *config.Config, includes []string) map[string]string {
+	known := maps.Clone(wellKnownHeaders)
+	for _, name := range includes {
+		if isOCamlHeader(name) {
+			known[name] = common.RulesDxLabel(c, "ocaml", "headers").String()
+		}
+	}
+	return known
 }
 
 func isCudaLibraryHeader(name string) bool { return IsHeader(name) || IsCudaHeader(name) }
@@ -264,7 +277,7 @@ func setMocHeaders(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 func (l lexed) resolvableIncludes(c *config.Config) []string {
 	imports := slices.Clone(l.quoted)
 	for _, inc := range l.systems {
-		if common.MappedByOverride(c, languageName, inc.Path) && !slices.Contains(imports, inc.Path) {
+		if (isOCamlHeader(inc.Path) || common.MappedByOverride(c, languageName, inc.Path)) && !slices.Contains(imports, inc.Path) {
 			imports = append(imports, inc.Path)
 		}
 	}

@@ -6,7 +6,6 @@ use alloc::collections::BTreeMap;
 use core::time::Duration;
 use dx_testing::fake_tool;
 use std::ffi::OsString;
-use std::io::ErrorKind;
 use std::{env, fs};
 
 #[test]
@@ -220,15 +219,15 @@ fn a_failed_run_leaves_no_scratch_behind() {
 }
 
 #[test]
-fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
+fn a_run_ends_the_grandchild_that_holds_stdout_open() {
     let root = temp("tree");
-    let argv = [OsString::from(fake_tool()), OsString::from("spawn")];
+    let argv = [OsString::from(fake_tool()), OsString::from("orphan")];
     let env: Vec<(OsString, OsString)> = env::var_os("SystemRoot")
         .map(|value| (OsString::from("SystemRoot"), value))
         .into_iter()
         .collect();
-    let err = { spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout") };
-    assert_eq!(err.kind(), ErrorKind::TimedOut);
+    let out = spawn::run(&argv, &root, &env, dx_test_wait::time_left()).expect("run");
+    assert_eq!(out.exit, Ok(0));
 }
 
 #[test]

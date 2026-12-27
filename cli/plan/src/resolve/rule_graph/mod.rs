@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 mod direct_inputs;
 mod kinds;
 mod languages;
+mod links;
 mod load;
 mod offline;
 mod ownership;
@@ -32,6 +33,7 @@ pub use direct_inputs::{
     UsedRepositories, UsedRepositoriesError, Visit, direct_inputs, used_repositories,
 };
 pub use languages::languages_in_scope;
+pub use links::{LinkedRule, linked_rules};
 pub(crate) use offline::OFFLINE_FLAG;
 pub use offline::{OfflineScope, resolve_offline};
 pub use platform_rounds::{PlatformRound, platform_rounds};

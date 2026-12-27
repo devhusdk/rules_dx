@@ -1569,7 +1569,7 @@ func TestDefaultsAreWhatTheRulesCompile(t *testing.T) {
 	if err = json.Unmarshal(content, &crates); err != nil {
 		t.Fatal(err)
 	}
-	kinds := []string{corpusKind, moduleSrcsKind}
+	kinds := []string{moduleSrcsKind}
 	for _, crate := range crates {
 		kinds = append(kinds, crate.Kind)
 		r := rule.NewRule(crate.Kind, crate.Name)
@@ -1839,7 +1839,7 @@ func TestLanguageMetadata(t *testing.T) {
 		}
 	}
 	directives := l.KnownDirectives()
-	for _, directive := range []string{"dx_ignore_import", corpusDirective, cratesHubDirective} {
+	for _, directive := range []string{"dx_ignore_import", moduleSrcsDirective, cratesHubDirective} {
 		if !slices.Contains(directives, directive) {
 			t.Errorf("directive %s not known", directive)
 		}
@@ -1851,9 +1851,8 @@ func TestLanguageMetadata(t *testing.T) {
 		return ""
 	})
 	if got := missingLoads(loads, map[string]string{
-		binaryKind:           "@renamed_dx//rust:defs.bzl",
-		scriptKind:           "@renamed_dx//rust:defs.bzl",
-		"real_source_target": "@renamed_dx//core/quality:fixtures.bzl",
+		binaryKind: "@renamed_dx//rust:defs.bzl",
+		scriptKind: "@renamed_dx//rust:defs.bzl",
 	}); len(got) != 0 {
 		t.Errorf("apparent loads miss %v", got)
 	}
@@ -2151,19 +2150,16 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	fixture.Write(t, root, "crates/app/src/lib.rs", "use serde_json::Value;\n#[cfg(test)] use tempfile::tempdir;\n#[test]\nfn t() {}\n")
 	l := &rustLang{}
 	result := fixture.GenerateAndFinish(l, withSubdirs(withBuildFile(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, Exts: map[string]any{languageName: &rustConfig{corpus: true}}},
+		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "crates/app"),
 		Rel:          "crates/app",
 		RegularFiles: []string{"Cargo.toml"},
 	})))
-	if len(l.errors) != 0 || len(result.Gen) != 3 {
+	if len(l.errors) != 0 || len(result.Gen) != 2 {
 		t.Fatalf("cargo generation errors=%v result=%+v", l.errors, result)
 	}
 	if result.Gen[0].AttrString("edition") != "2021" || result.Gen[1].AttrString("crate") != ":app" {
 		t.Errorf("cargo rules = %+v", result.Gen)
-	}
-	if corpus := result.Gen[2]; corpus.Kind() != corpusKind || len(corpus.AttrStrings("starlark_srcs")) != 1 || len(corpus.AttrStrings("toml_srcs")) != 1 {
-		t.Errorf("corpus = %+v, want one target with starlark and toml", corpus)
 	}
 
 	badRoot := t.TempDir()
@@ -2626,7 +2622,7 @@ func TestRustErrorPackages(t *testing.T) {
 	t.Cleanup(common.Errors.Reset)
 	l := &rustLang{}
 	l.Configure(config.New(), "", &rule.File{Directives: []rule.Directive{{Key: cratesHubDirective, Value: "bad/hub"}}})
-	l.Configure(config.New(), "a/b", &rule.File{Directives: []rule.Directive{{Key: corpusDirective, Value: "bogus!"}}})
+	l.Configure(config.New(), "a/b", &rule.File{Directives: []rule.Directive{{Key: moduleSrcsDirective, Value: "bogus!"}}})
 	l.AfterResolvingDeps(context.Background())
 	var got []common.PackageRef
 	for _, e := range common.Errors.Take() {
@@ -2669,195 +2665,6 @@ fn t() { dx_testing::f(); other_crate::h(); }
 	}
 }
 
-func TestCorpusAspectHintsNotMergeable(t *testing.T) {
-	for kind, info := range corpusKinds() {
-		if info.MergeableAttrs["aspect_hints"] {
-			t.Errorf("%s: aspect_hints is mergeable, want user-owned", kind)
-		}
-	}
-}
-
-func TestCorpusKeepsExistingTagsAndCollectsNamedBuildFiles(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "BUILD.bazel", "")
-	fixture.Write(t, root, "x.BUILD.bazel", "")
-	fixture.Write(t, root, "README.md", "")
-	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("real_source_target(\n    name = \"corpus_sources\",\n    tags = [\"manual\"],\n)\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          root,
-		File:         file,
-		RegularFiles: []string{"BUILD.bazel", "x.BUILD.bazel", "README.md"},
-	})
-	if len(plan.gen) != 1 {
-		t.Fatalf("generated %v, want one target", plan.gen)
-	}
-	got := plan.gen[0]
-	if tags := got.AttrStrings("tags"); !reflect.DeepEqual(tags, []string{"corpus", "manual"}) {
-		t.Errorf("tags = %v, want corpus and manual", tags)
-	}
-	if srcs := got.AttrStrings("markdown_srcs"); !reflect.DeepEqual(srcs, []string{"README.md"}) {
-		t.Errorf("markdown_srcs = %v, want README.md", srcs)
-	}
-	if srcs := got.AttrStrings("starlark_srcs"); !slices.Contains(srcs, "x.BUILD.bazel") {
-		t.Errorf("starlark_srcs = %v, want x.BUILD.bazel", srcs)
-	}
-}
-
-func TestCorpusLeavesATargetOfAnotherKind(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "BUILD.bazel", "")
-	fixture.Write(t, root, "README.md", "")
-	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("other_corpus(\n    name = \"corpus_sources\",\n)\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          root,
-		File:         file,
-		RegularFiles: []string{"BUILD.bazel", "README.md"},
-	})
-	if len(plan.gen) != 0 {
-		t.Errorf("generated %v, want nothing", plan.gen)
-	}
-}
-
-func TestCorpusLeavesFilesAHandWrittenTargetLists(t *testing.T) {
-	for _, test := range []struct {
-		name, build, attr string
-		files, want       []string
-	}{
-		{
-			name:  "another corpus target",
-			build: "real_source_target(\n    name = \"corpus_prose\",\n    markdown_srcs = [\"guide.md\"],\n)\n",
-			attr:  "markdown_srcs",
-			files: []string{"README.md", "guide.md"},
-			want:  []string{"README.md"},
-		},
-		{
-			name:  "a toml_library",
-			build: "toml_library(\n    name = \"toml_files\",\n    srcs = [\"security.toml\"],\n    schemas = [\"own.schema.json\"],\n)\n",
-			attr:  "toml_srcs",
-			files: []string{"other.toml", "security.toml"},
-			want:  []string{"other.toml"},
-		},
-		{
-			name:  "a json_library",
-			build: "real_source_target(\n    name = \"corpus_sources\",\n    json_srcs = [\"other.json\", \"service.json\"],\n)\n\njson_library(\n    name = \"json_files\",\n    srcs = [\"service.json\"],\n    schemas = [\"own.schema.json\"],\n)\n",
-			attr:  "json_srcs",
-			files: []string{"other.json", "service.json"},
-			want:  []string{"other.json"},
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			files := append([]string{"BUILD.bazel"}, test.files...)
-			for _, name := range files {
-				fixture.Write(t, root, name, "")
-			}
-			file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte(test.build))
-			if err != nil {
-				t.Fatal(err)
-			}
-			plan := planCorpus(language.GenerateArgs{
-				Config:       &config.Config{RepoRoot: root},
-				Dir:          root,
-				File:         file,
-				RegularFiles: files,
-			})
-			if len(plan.gen) != 1 || !slices.Equal(plan.gen[0].AttrStrings(test.attr), test.want) {
-				t.Errorf("generated %v, want one target with %v only", plan.gen, test.want)
-			}
-		})
-	}
-}
-
-func TestCorpusLeavesFilesDxMade(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, ".gitignore", "/Cargo.toml.bak\n# dx:end\n# dx:begin\n/ruff.toml\n# dx:end\n/Cargo.toml\n")
-	fixture.Write(t, root, "BUILD.bazel", "")
-	fixture.Write(t, root, "Cargo.toml", "")
-	fixture.Write(t, root, "ruff.toml", "")
-	fixture.Write(t, root, "tool/ruff.toml", "")
-	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          root,
-		OtherGen:     []*rule.Rule{rule.NewRule("filegroup", "files")},
-		RegularFiles: []string{"BUILD.bazel", "Cargo.toml", "ruff.toml", "tool/ruff.toml"},
-	})
-	if len(plan.gen) != 1 || !reflect.DeepEqual(plan.gen[0].AttrStrings("toml_srcs"), []string{"Cargo.toml", "tool/ruff.toml"}) {
-		t.Errorf("generated %v with errors %v, want one target without the root ruff.toml", plan.gen, plan.errs)
-	}
-}
-
-func TestCorpusLeavesFilesAnotherPackagesCorpusTargetLists(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "lang/BUILD.bazel", "")
-	fixture.Write(t, root, "lang/README.md", "")
-	fixture.Write(t, root, "lang/defs.bzl", "")
-	fixture.Write(t, root, "lang/private/quality/BUILD.bazel", "real_source_target(\n    name = \"corpus_sources\",\n    markdown_srcs = [\"//lang:README.md\"],\n    starlark_srcs = [\n        \"//lang:BUILD.bazel\",\n        \"//lang:defs.bzl\",\n    ],\n)\n")
-	file, err := rule.LoadData(filepath.Join(root, "lang", "BUILD.bazel"), "lang", []byte("exports_files([\"README.md\"])\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
-		Dir:          filepath.Join(root, "lang"),
-		Rel:          "lang",
-		File:         file,
-		RegularFiles: []string{"BUILD.bazel", "README.md", "defs.bzl"},
-	})
-	if len(plan.errs) != 0 || len(plan.gen) != 0 {
-		t.Errorf("generated %v with errors %v, want nothing", plan.gen, plan.errs)
-	}
-}
-
-func TestCorpusKeepsTheLabelsOfOtherPackagesItLists(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "lang/private/quality/BUILD.bazel", "")
-	fixture.Write(t, root, "lang/private/quality/lang.bzl", "")
-	file, err := rule.LoadData(filepath.Join(root, "lang", "private", "quality", "BUILD.bazel"), "lang/private/quality", []byte("real_source_target(\n    name = \"corpus_sources\",\n    markdown_srcs = [\"//lang:README.md\"],\n    starlark_srcs = [\"//lang:defs.bzl\"],\n)\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "lang", "private", "quality"),
-		Rel:          "lang/private/quality",
-		File:         file,
-		RegularFiles: []string{"BUILD.bazel", "lang.bzl"},
-	})
-	got := map[string][]string{}
-	for _, r := range plan.gen {
-		got[r.Name()] = append(r.AttrStrings("markdown_srcs"), r.AttrStrings("starlark_srcs")...)
-	}
-	want := map[string][]string{
-		"corpus_sources": {"//lang:README.md", "//lang:defs.bzl", "BUILD.bazel", "lang.bzl"},
-	}
-	if len(plan.errs) != 0 || !reflect.DeepEqual(got, want) {
-		t.Errorf("generated %v with errors %v, want %v", got, plan.errs, want)
-	}
-}
-
-func TestCorpusCoversNewBuildFileFromOtherLanguage(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "tool.py", "")
-	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          root,
-		RegularFiles: []string{"tool.py"},
-		OtherGen:     []*rule.Rule{rule.NewRule("python_library", "tool")},
-	})
-	if len(plan.errs) != 0 || len(plan.gen) != 1 || plan.gen[0].Name() != "corpus_sources" ||
-		!reflect.DeepEqual(plan.gen[0].AttrStrings("starlark_srcs"), []string{"BUILD.bazel"}) {
-		t.Errorf("generated %v with errors %v, want corpus_sources over BUILD.bazel", plan.gen, plan.errs)
-	}
-}
-
 func withBuildFile(args language.GenerateArgs) language.GenerateArgs {
 	args.File = rule.EmptyFile(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel)
 	return args
@@ -2874,136 +2681,6 @@ func withSubdirs(args language.GenerateArgs) language.GenerateArgs {
 		}
 	}
 	return args
-}
-
-func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "BUILD.bazel", "# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude listed\n# gazelle:exclude *.d\n")
-	fixture.Write(t, root, ".bazelignore", "# comment\nlisted\n")
-	fixture.Write(t, root, "REPO.bazel", "repo()\n\nignore_directories([\n    \"ignored\",\n    \"**/repo\",\n])\n")
-	fixture.Write(t, root, "fixtures/loose.bzl", "")
-	fixture.Write(t, root, "fixtures/app/BUILD.bazel", "exports_files(\n    [\n        \"defs.bzl\",\n        \"sub/data.bzl\",\n        \"sub/owned.bzl\",\n    ],\n    visibility = [\"//:__pkg__\"],\n)\n\nreal_source_target(\n    name = \"own\",\n    starlark_srcs = [\"owned.bzl\"],\n)\n")
-	fixture.Write(t, root, "fixtures/app/defs.bzl", "")
-	fixture.Write(t, root, "fixtures/app/owned.bzl", "")
-	fixture.Write(t, root, "fixtures/app/sub/owned.bzl", "")
-	fixture.Write(t, root, "fixtures/app/sub/data.bzl", "")
-	fixture.Write(t, root, "fixtures/app/node_modules/BUILD.bazel", "")
-	fixture.Write(t, root, "fixtures/app/nested/BUILD.bazel", "")
-	fixture.Write(t, root, "fixtures/globbed/BUILD.bazel", "exports_files(glob([\"**/*.bzl\"]))\n\nreal_source_target(\n    name = \"corpus_sources\",\n    starlark_srcs = glob(\n        [\"*.bzl\", \"deep/**/*.bzl\"],\n        exclude = [\"fixture.bzl\"],\n    ) + [\"BUILD.bazel\"],\n)\n")
-	fixture.Write(t, root, "fixtures/globbed/new.bzl", "")
-	fixture.Write(t, root, "fixtures/globbed/fixture.bzl", "")
-	fixture.Write(t, root, "fixtures/globbed/deep/a/b/rule.bzl", "")
-	fixture.Write(t, root, "fixtures/globbed/sub/loose.bzl", "")
-	fixture.Write(t, root, "fixtures/library/BUILD.bazel", "exports_files(\n    srcs = [\"grouped.bzl\"],\n    visibility = [\"//:__subpackages__\"],\n)\n\nstarlark_library(\n    name = \"own\",\n    srcs = [\"owned.bzl\"],\n)\n\nfilegroup(\n    name = \"files\",\n    srcs = [\"grouped.bzl\"],\n)\n")
-	fixture.Write(t, root, "fixtures/library/owned.bzl", "")
-	fixture.Write(t, root, "fixtures/library/grouped.bzl", "")
-	fixture.Write(t, root, "fixtures/app/repo/BUILD.bazel", "")
-	fixture.Write(t, root, "ignored/BUILD.bazel", "")
-	fixture.Write(t, root, "listed/BUILD.bazel", "")
-	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude listed\n# gazelle:exclude *.d\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
-		Dir:          root,
-		File:         file,
-		RegularFiles: []string{"BUILD.bazel"},
-	})
-	var starlark *rule.Rule
-	for _, r := range plan.gen {
-		if r.Name() == "corpus_sources" {
-			starlark = r
-		}
-	}
-	want := []string{
-		"//fixtures/app/nested:BUILD.bazel",
-		"//fixtures/app:BUILD.bazel",
-		"//fixtures/app:defs.bzl",
-		"//fixtures/app:sub/data.bzl",
-		"//fixtures/app:sub/owned.bzl",
-		"//fixtures/globbed:fixture.bzl",
-		"//fixtures/globbed:sub/loose.bzl",
-		"//fixtures/library:BUILD.bazel",
-		"//fixtures/library:grouped.bzl",
-		"BUILD.bazel",
-		"fixtures/loose.bzl",
-	}
-	if starlark == nil || !reflect.DeepEqual(starlark.AttrStrings("starlark_srcs"), want) {
-		t.Errorf("corpus_sources = %+v, want %v", starlark, want)
-	}
-}
-
-func TestCorpusLeavesStarlarkItsPackageKeepsPrivate(t *testing.T) {
-	for name, text := range map[string]string{
-		"a macro lists it":            "check_tests(name = \"tests\")\n",
-		"exported to another package": "exports_files([\"private.bzl\"], visibility = [\"//other:__pkg__\", \"//other:__subpackages__\"])\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			build := "# gazelle:exclude fixtures\n"
-			fixture.Write(t, root, "BUILD.bazel", build)
-			fixture.Write(t, root, "fixtures/app/BUILD.bazel", text)
-			fixture.Write(t, root, "fixtures/app/private.bzl", "")
-			file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte(build))
-			if err != nil {
-				t.Fatal(err)
-			}
-			plan := planCorpus(language.GenerateArgs{
-				Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
-				Dir:          root,
-				File:         file,
-				RegularFiles: []string{"BUILD.bazel"},
-			})
-			if len(plan.gen) != 1 {
-				t.Fatalf("generated %d rules, want 1", len(plan.gen))
-			}
-			want := []string{"//fixtures/app:BUILD.bazel", "BUILD.bazel"}
-			if got := plan.gen[0].AttrStrings("starlark_srcs"); !reflect.DeepEqual(got, want) {
-				t.Errorf("starlark_srcs = %v, want %v", got, want)
-			}
-			if len(plan.errs) != 1 || plan.errs[0].Package != common.InPackage("fixtures/app") || !strings.Contains(plan.errs[0].Message, "private.bzl") {
-				t.Errorf("errors = %+v, want one that names private.bzl in fixtures/app", plan.errs)
-			}
-		})
-	}
-}
-
-func TestOnlyItsOwnStaleCorpusIsRemovedBeforePackagesFinish(t *testing.T) {
-	const generated = "real_source_target(\n    name = \"corpus_sources\",\n    markdown_srcs = [\"a.md\"],\n)\n"
-	for _, tc := range []struct {
-		name, build string
-		corpus      bool
-		want        []string
-	}{
-		{"corpus on", generated, true, nil},
-		{"corpus off", generated, false, []string{corpusName}},
-		{"another name", strings.ReplaceAll(generated, corpusName, "prose"), false, nil},
-		{"computed sources", strings.ReplaceAll(generated, `["a.md"]`, `glob(["*.md"])`), false, nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			args := fixture.Args(t, "pkg", map[string]string{"pkg/BUILD.bazel": tc.build, "pkg/a.md": ""}, []string{"BUILD.bazel", "a.md"})
-			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "pkg", []byte(tc.build))
-			if err != nil {
-				t.Fatal(err)
-			}
-			args.File = file
-			args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: tc.corpus}}
-			l := &rustLang{}
-			early := l.GenerateRules(args)
-			finished, errs := l.FinishPackage(args)
-			if len(early.Gen) != 0 || len(finished.Empty) != 0 {
-				t.Errorf("GenerateRules generated %v and FinishPackage removed %v, want neither", early.Gen, finished.Empty)
-			}
-			var removed []string
-			for _, r := range early.Empty {
-				removed = append(removed, r.Name())
-			}
-			if len(errs) != 0 || !slices.Equal(removed, tc.want) {
-				t.Errorf("removed %v with errors %v, want %v", removed, errs, tc.want)
-			}
-		})
-	}
 }
 
 func TestModuleSrcsStopsForABrokenWorkspaceManifest(t *testing.T) {
@@ -3028,48 +2705,5 @@ func TestModuleSrcsStopsForABrokenWorkspaceManifest(t *testing.T) {
 				t.Errorf("generated %v with errors %v, want one error starting with %q", result.Gen, errs, tc.want)
 			}
 		})
-	}
-}
-
-func ignoringArgs(t *testing.T, file, text string) language.GenerateArgs {
-	build := "# gazelle:exclude fixtures\n"
-	args := fixture.Args(t, "", map[string]string{
-		file:                   text,
-		"BUILD.bazel":          build,
-		"fixtures/BUILD.bazel": "",
-	}, []string{"BUILD.bazel"})
-	loaded, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "", []byte(build))
-	if err != nil {
-		t.Fatal(err)
-	}
-	args.File = loaded
-	args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: true}}
-	return args
-}
-
-func TestCorpusReportsAnUnreadableIgnoreFile(t *testing.T) {
-	for file, text := range map[string]string{
-		".bazelignore": "ignored\n",
-		"REPO.bazel":   "ignore_directories([\"ignored\"])\n",
-	} {
-		t.Run(file, func(t *testing.T) {
-			fixture.CheckReads(t, NewLanguage, file, func(t *testing.T) language.GenerateArgs {
-				return ignoringArgs(t, file, text)
-			})
-		})
-	}
-}
-
-func TestCorpusReportsAComputedIgnoreList(t *testing.T) {
-	for _, text := range []string{
-		"ignore_directories(DIRS)\n",
-		"ignore_directories([\"a\", B])\n",
-		"ignore_directories([\n",
-	} {
-		args := ignoringArgs(t, "REPO.bazel", text)
-		common.CacheDirs(args.Config)
-		lang := NewLanguage()
-		fixture.GenerateAndFinish(lang, args)
-		fixture.WantRefusals(t, lang, []string{": read REPO.bazel: "})
 	}
 }

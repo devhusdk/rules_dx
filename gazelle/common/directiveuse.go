@@ -52,7 +52,6 @@ type directiveLayer struct {
 	rel        string
 	parent     *directiveLayer
 	updateOnly bool
-	corpus     bool
 	moduleSrcs bool
 	lines      []*DirectiveLine
 	exact      map[exactOverride]*DirectiveLine
@@ -114,7 +113,7 @@ func configureDirectives(c *config.Config, rel string, f *rule.File) *directiveL
 	}
 	layer := &directiveLayer{rel: rel, parent: parent, exact: map[exactOverride]*DirectiveLine{}}
 	if parent != nil {
-		layer.updateOnly, layer.corpus, layer.moduleSrcs = parent.updateOnly, parent.corpus, parent.moduleSrcs
+		layer.updateOnly, layer.moduleSrcs = parent.updateOnly, parent.moduleSrcs
 	}
 	c.Exts[directiveUseKey] = layer
 	if f == nil {
@@ -130,11 +129,10 @@ func configureDirectives(c *config.Config, rel string, f *rule.File) *directiveL
 		case "generation_mode":
 			layer.updateOnly = d.Value == "update_only"
 			continue
-		case "dx_rust_corpus":
-			layer.corpus = switched(d.Value, layer.corpus)
-			continue
 		case "dx_module_srcs":
-			layer.moduleSrcs = switched(d.Value, layer.moduleSrcs)
+			if on, err := ParseBoolDirective(d.Value); err == nil {
+				layer.moduleSrcs = on
+			}
 			continue
 		case "resolve", "resolve_regexp":
 			layer.addOverride(line)
@@ -151,14 +149,6 @@ func configureDirectives(c *config.Config, rel string, f *rule.File) *directiveL
 		layer.lines = append(layer.lines, line)
 	}
 	return layer
-}
-
-func switched(value string, inherited bool) bool {
-	on, err := ParseBoolDirective(value)
-	if err != nil {
-		return inherited
-	}
-	return on
 }
 
 func (l *directiveLayer) addOverride(line *DirectiveLine) {
@@ -244,18 +234,8 @@ func TrackDirectives(c *config.Config, rel string, f *rule.File) (own []*Directi
 		}
 	}
 	for _, line := range layer.lines {
-		switch line.Directive.Key {
-		case "ignore":
-			if layer.corpus || layer.moduleSrcs || ignoreHides(c, rel, f) {
-				line.MarkUsed()
-			}
-		case "exclude":
-			if !layer.corpus {
-				continue
-			}
-			if _, missing := readDir(c, line.dependsOnPath); missing == nil {
-				line.MarkUsed()
-			}
+		if line.Directive.Key == "ignore" && (layer.moduleSrcs || ignoreHides(c, rel, f)) {
+			line.MarkUsed()
 		}
 	}
 	return layer.lines, layer.visible()

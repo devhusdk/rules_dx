@@ -3,9 +3,6 @@ load("//csharp:defs.bzl", "csharp_test")
 load("//fsharp:defs.bzl", "fsharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
-# gazelle:resolve csharp Xunit @nuget//xunit.extensibility.core
-# gazelle:resolve fsharp Xunit @nuget//xunit.extensibility.core
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

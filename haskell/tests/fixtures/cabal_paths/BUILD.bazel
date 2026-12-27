@@ -23,7 +23,7 @@ haskell_binary(
     srcs = ["ShowVersion.hs"],
     deps = [
         ":cabal_paths_paths",
-        "@dx_haskell_toolchains//lib:base",
+        "//haskell/lib:base",
     ],
 )
 

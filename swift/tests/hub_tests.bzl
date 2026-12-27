@@ -188,7 +188,7 @@ def _checks():
         expect_equal("the only product is the package label", _attrs(targets["lib-pkg"], ["actual"]), struct(kind = "alias", actual = ":Lib")),
         expect_equal(
             "a C target is a cc_library with its include directory and interop hint that does not fail on upstream warnings",
-            _attrs(c_targets["CCore"], ["srcs", "hdrs", "defines", "includes", "aspect_hints", "warnings_as_errors"]),
+            _attrs(c_targets["CCore"], ["srcs", "hdrs", "defines", "includes", "aspect_hints", "warnings_as_errors", "copts"]),
             struct(
                 kind = "cc_library",
                 srcs = _call("+", ["Sources/CCore/ccore.c"], _call("glob", ["Sources/CCore/private/**/*.h"])),
@@ -197,6 +197,7 @@ def _checks():
                 includes = ["Sources/CCore/include", "Sources/CCore/private"],
                 aspect_hints = [":CCore_hint"],
                 warnings_as_errors = False,
+                copts = ["-w"],
             ),
         ),
         expect_equal(

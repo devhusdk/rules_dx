@@ -44,11 +44,14 @@ _lua_library_forward = dx_library_forward_rule(
     ),
 )
 
+_LUA_ENTRY = [(LuaEntryInfo, "LuaEntryInfo")]
+
 _lua_binary_forward = dx_executable_forward_rule(
     _LUA,
     "executable",
     dx_forward_spec(
         coverage_runfiles = _entry_runfiles,
+        required_providers = _LUA_ENTRY,
         runtime = "mandatory",
     ),
 )
@@ -65,6 +68,7 @@ _lua_forward_test = dx_executable_forward_rule(
                 doc = "luacov, its LCOV reporter and the dx_coverage hook, empty outside bazel coverage.",
             ),
         },
+        required_providers = _LUA_ENTRY,
         runtime = "mandatory",
     ),
 )

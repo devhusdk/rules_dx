@@ -662,13 +662,13 @@ def dx_append_flags(kwargs, key, flags):
         out[key] = merged
     return out
 
-def dx_warnings_as_errors(kwargs, on, off = []):
+def dx_warnings_as_errors(kwargs, on, off = [], when = Label("//config:warnings_as_errors_on")):
     """Returns kwargs without warnings_as_errors and the value to use."""
     out = dict(kwargs)
     setting = out.pop("warnings_as_errors", None)
     if setting == None:
         return out, select({
-            Label("//config:warnings_as_errors_on"): on,
+            when: on,
             "//conditions:default": off,
         })
     return out, (on if setting else off)

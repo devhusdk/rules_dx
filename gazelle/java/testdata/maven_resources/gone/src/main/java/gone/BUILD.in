@@ -1,0 +1,8 @@
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "gone",
+    srcs = ["Gone.java"],
+    runtime_deps = ["//gone/src/main/resources:resource_files"],
+    visibility = ["//visibility:public"],
+)

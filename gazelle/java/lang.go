@@ -10,7 +10,7 @@ import (
 
 const languageName = "java"
 
-const LibraryKind = "java_library"
+const LibraryKind = common.JavaLibraryKind
 
 const TestKind = "java_test"
 
@@ -22,7 +22,15 @@ var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tes
 
 var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, nil).WithModules("module-info.java").WithSourceSets(projectSets)
 
-func NewLanguage() language.Language {
+type javaLang struct{ *common.SingleLang }
+
+func (l *javaLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
+	return l.Finish(args, common.FinishResourceLibrary)
+}
+
+func NewLanguage() language.Language { return &javaLang{newSingleLang()} }
+
+func newSingleLang() *common.SingleLang {
 	return common.NewClassLang(common.ClassLangSpec{
 		Projects:       sourceRoots,
 		LanguageName:   languageName,
@@ -41,6 +49,7 @@ func NewLanguage() language.Language {
 		Peers:          []string{"kotlin", "scala", "twirl"},
 		Android:        true,
 		External:       "maven",
+		Resources:      true,
 		Tests: &common.TestSpec{
 			PackageNames: []string{"package-info"},
 			Kind:         TestKind,
@@ -65,5 +74,6 @@ func IsTestImplicit(imp string) bool {
 
 func init() {
 	common.RegisterLanguage(NewLanguage)
+	common.RegisterFileLibrary(LibraryKind, common.ResourceFiles)
 	common.RegisterProjectFolders(sourceRoots)
 }

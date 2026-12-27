@@ -289,7 +289,7 @@ func TestImportsIndexLibrarySources(t *testing.T) {
 }
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
-	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	lang := newSingleLang()
 	fixture.ResolveImports(t, lang, LibraryKind, "", nil, "java.util.List")
 	if lang.Failed() {
 		t.Fatal("a stdlib import was reported")
@@ -298,7 +298,7 @@ func TestResolveSkipsStdlibImports(t *testing.T) {
 
 func TestResolveExternalNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 	setup := func(directives string) (*common.SingleLang, *config.Config, *resolve.RuleIndex) {
-		lang := common.MustAs[*common.SingleLang](NewLanguage())
+		lang := newSingleLang()
 		lang.Before(context.Background())
 		cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, directives).Directives)
 		return lang, cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -330,7 +330,7 @@ func TestResolveStaticImportUsesDeclaringType(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "util/Widget.java", "package com.example;\npublic class Widget { public static int create() { return 1; } }\n")
 	fixture.Write(t, root, "other/create.java", "package other;\npublic class create {}\n")
-	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	lang := newSingleLang()
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
@@ -372,7 +372,7 @@ func TestResolveQualifiedImportPrefersPackage(t *testing.T) {
 	fixture.Write(t, root, "a/Util.java", "package com.a;\npublic class Util {}\n")
 	fixture.Write(t, root, "b/Util.java", "package com.b;\npublic class Util {}\nclass Helper {}\n")
 	fixture.Write(t, root, "nested/Outer.java", "package com.a;\npublic class Outer { public static class Inner {} }\n")
-	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	lang := newSingleLang()
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, "# gazelle:resolve java com.x @maven//:javax_inject_javax_inject\n").Directives)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
@@ -409,7 +409,7 @@ func TestResolveQualifiedImportPrefersPackage(t *testing.T) {
 		t.Fatal("a qualified import was reported")
 	}
 	for _, imp := range []string{"Util", "com.a.Missing", "com.x.sub.Inject"} {
-		fresh := common.MustAs[*common.SingleLang](NewLanguage())
+		fresh := newSingleLang()
 		fresh.Before(context.Background())
 		r := rule.NewRule(LibraryKind, "consumer")
 		fresh.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{imp}), from)
@@ -433,7 +433,7 @@ func TestResolveQualifiedExternalImport(t *testing.T) {
 		{"mapped", "# gazelle:resolve java javax.inject.Inject @maven//:javax_inject_javax_inject\n", []string{"@maven//:javax_inject_javax_inject"}, false},
 		{"unmapped", "", nil, true},
 	} {
-		lang := common.MustAs[*common.SingleLang](NewLanguage())
+		lang := newSingleLang()
 		lang.Before(context.Background())
 		cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, tc.directives).Directives)
 		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -488,7 +488,7 @@ func TestResolveMultiplatformSourceSets(t *testing.T) {
 	for _, set := range []string{"jvmMain", "nonJvmMain"} {
 		srcs["lib/src/"+set+"/java/Buffer.java"] = "package com.acme;\n\npublic class Buffer {}\n"
 	}
-	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	lang := newSingleLang()
 	r := fixture.ResolveImports(t, lang, LibraryKind, "", srcs, "com.acme.Buffer")
 	if deps := r.AttrStrings("deps"); lang.Failed() || !slices.Equal(deps, []string{"//lib/src/jvmMain/java"}) {
 		t.Fatalf("deps = %v, errors = %v", deps, lang.Errors())

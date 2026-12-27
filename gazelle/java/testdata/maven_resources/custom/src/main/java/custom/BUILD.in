@@ -1,0 +1,8 @@
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "custom",
+    srcs = ["Custom.java"],
+    runtime_deps = ["//lib:runtime"],
+    visibility = ["//visibility:public"],
+)

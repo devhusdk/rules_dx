@@ -14,15 +14,15 @@ dx test //examples/shared-rust/...
 
 ## Layout
 
-| Crate or target | Role |
-| --- | --- |
-| `tasks_model` | Task and board parsing, title and asset checks. |
-| `tasks_core` | Board commands, summaries, and asset digests through the pinned `adler2` crate. |
-| `tasks`, `tasks_wasi` | Native and WASI CLI: `tasks [--asset=PATH]... BOARD [COMMAND]...`. |
-| `shared_tasks` | Browser `rust_wasm_bindgen_binary` with the `wasm-bindgen` interface. |
-| `tasks_ffi`, `tasks_interface` | C interface (`ffi/tasks.h`) over the same core. |
-| `tasks_activity`, `tasks_apk` | Android NativeActivity and APK. |
-| `assets/board.txt`, `assets/notes.txt` | Resources every output loads. |
+| Crate or target                        | Role                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------------- |
+| `tasks_model`                          | Task and board parsing, title and asset checks.                                 |
+| `tasks_core`                           | Board commands, summaries, and asset digests through the pinned `adler2` crate. |
+| `tasks`, `tasks_wasi`                  | Native and WASI CLI: `tasks [--asset=PATH]... BOARD [COMMAND]...`.              |
+| `shared_tasks`                         | Browser `rust_wasm_bindgen_binary` with the `wasm-bindgen` interface.           |
+| `tasks_ffi`, `tasks_interface`         | C interface (`ffi/tasks.h`) over the same core.                                 |
+| `tasks_activity`, `tasks_apk`          | Android NativeActivity and APK.                                                 |
+| `assets/board.txt`, `assets/notes.txt` | Resources every output loads.                                                   |
 
 Commands are `add TITLE`, `done ID`, `reopen ID`, `attach ID ASSET`, and
 `remove ID`. Replies are `ok:<event>` or `err:<kind>`. The CLI exits 0 on

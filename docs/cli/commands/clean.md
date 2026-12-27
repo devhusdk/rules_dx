@@ -20,18 +20,18 @@ dx clean [--bazel | --expunge]
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--bazel` | Also run `bazel clean`. Not with `--expunge`. |
-| `--expunge` | Also run `bazel clean --expunge`. Not with `--bazel`. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace <dir>` | Use this workspace directory. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                          |
+| -------------------------------- | ----------------------------------------------------- |
+| `--bazel`                        | Also run `bazel clean`. Not with `--expunge`.         |
+| `--expunge`                      | Also run `bazel clean --expunge`. Not with `--bazel`. |
+| `-o, --output text\|json`        | Choose the output format.                             |
+| `--workspace <dir>`              | Use this workspace directory.                         |
+| `-q, --quiet`                    | Hide summaries.                                       |
+| `-v, --verbose`                  | Show more logs.                                       |
+| `--color auto\|always\|never`    | Set color output.                                     |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.            |
 
-`--bazel` and `--expunge` use your `--bazel-startup-option` values. Bazel keeps its build outputs in an *output base* directory. In a `dx worktree` slot, pass the slot's `--output_base`, and only that slot's output base is cleaned.
+`--bazel` and `--expunge` use your `--bazel-startup-option` values. Bazel keeps its build outputs in an _output base_ directory. In a `dx worktree` slot, pass the slot's `--output_base`, and only that slot's output base is cleaned.
 
 In a slot, `dx clean --bazel`, `dx clean --expunge` and `dx worktree hook bazel` refuse a Bazel `clean`, and nothing is removed. Rerun with `--noremote_accept_cached`, or release the slot and add a fresh one.
 
@@ -83,9 +83,9 @@ JSON emits one `notice` with code `clean_removed` per path, with `path` set and 
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | `.cache/dx/` is also the shared dx cache, the commit lock stayed busy, a path vanished while dx deleted it, or `bazel clean` failed. |
-| `2` | Usage error, including any scope or `--apply`. |
-| `36` | A delete failed on an I/O error such as permission denied. |
+| Code | Meaning                                                                                                                              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`  | Success.                                                                                                                             |
+| `1`  | `.cache/dx/` is also the shared dx cache, the commit lock stayed busy, a path vanished while dx deleted it, or `bazel clean` failed. |
+| `2`  | Usage error, including any scope or `--apply`.                                                                                       |
+| `36` | A delete failed on an I/O error such as permission denied.                                                                           |

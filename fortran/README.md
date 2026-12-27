@@ -66,6 +66,7 @@ dependencies are skipped.
 
    `@fpm` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Run `dx generate --apply`. It reads the git dependencies of `fpm.toml` and
    of every archive they name, and writes `fpm.lock.json`.
    The lock also records the modules each package provides, so the same command
@@ -81,10 +82,10 @@ the locked packages.
 
 The default policy selects these tools for the `fortran` family:
 
-| Command | Tool | Files |
-| --- | --- | --- |
-| `dx lint` | `fortitude`, `typos` | free-form sources: `.f90` and newer |
-| `dx typecheck` | `flang` | every source |
+| Command        | Tool                 | Files                               |
+| -------------- | -------------------- | ----------------------------------- |
+| `dx lint`      | `fortitude`, `typos` | free-form sources: `.f90` and newer |
+| `dx typecheck` | `flang`              | every source                        |
 
 - fortitude reads free-form source only, so it does not lint `.f` and `.F`
   files.

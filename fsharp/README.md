@@ -58,6 +58,7 @@ List your packages in a `paket.dependencies` file. Then:
 
    `@nuget` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
    beside `paket.dependencies`.
 3. Depend on a package as `@nuget//<lowercase package id>`. `dx generate`

@@ -83,12 +83,14 @@ without dx. List every rock you need, including the rocks they depend on:
       "deps": [],
       "archives": [
         {
-          "urls": ["https://github.com/kikito/inspect.lua/archive/v3.1.3.tar.gz"],
+          "urls": [
+            "https://github.com/kikito/inspect.lua/archive/v3.1.3.tar.gz"
+          ],
           "sha256": "43386a613f9916186af4919f36392d8b8dad8c4428a5f8c85ebac80acba71eeb",
           "strip_prefix": "inspect.lua-3.1.3"
         }
       ],
-      "extra": {"lua_modules": {"inspect": "inspect.lua"}}
+      "extra": { "lua_modules": { "inspect": "inspect.lua" } }
     }
   ]
 }
@@ -96,12 +98,12 @@ without dx. List every rock you need, including the rocks they depend on:
 
 Each package needs:
 
-| Field | What to write |
-| --- | --- |
-| `name` | The rock name. It becomes the target `@rocks//<name>`. |
-| `version` | The rock version, such as `3.1.3-0`. |
-| `deps` | The names of the rocks it needs. Each must be a package in the same lock. |
-| `archives` | The source archive: `https` `urls`, its `sha256` and the `strip_prefix` of its top directory. |
+| Field               | What to write                                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| `name`              | The rock name. It becomes the target `@rocks//<name>`.                                                   |
+| `version`           | The rock version, such as `3.1.3-0`.                                                                     |
+| `deps`              | The names of the rocks it needs. Each must be a package in the same lock.                                |
+| `archives`          | The source archive: `https` `urls`, its `sha256` and the `strip_prefix` of its top directory.            |
 | `extra.lua_modules` | Each module name and its `.lua` file inside the archive, from the `build.modules` table of the rockspec. |
 
 Get the `sha256` with `curl -L <url> | sha256sum`. Then add the hub to

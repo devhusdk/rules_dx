@@ -30,11 +30,11 @@ that matches nothing, an empty shard or a skipped test does not.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `gofumpt` |
-| Lint | `errcheck`, `govet`, `staticcheck`, `typos` |
-| Typecheck | `gotype` |
+| Check     | Default tools                               |
+| --------- | ------------------------------------------- |
+| Format    | `gofumpt`                                   |
+| Lint      | `errcheck`, `govet`, `staticcheck`, `typos` |
+| Typecheck | `gotype`                                    |
 
 To change the tools, add a `dx.tools(language = "go", ...)` tag to `MODULE.bazel`.
 

@@ -6,7 +6,7 @@ Use `dx build` to compile your code and find out what does not build.
 dx build
 ```
 
-This builds every target in the workspace. A *target* is one thing Bazel can build or run, such as a library, a binary or a test. Name a target, a directory or a file to build less:
+This builds every target in the workspace. A _target_ is one thing Bazel can build or run, such as a library, a binary or a test. Name a target, a directory or a file to build less:
 
 ```sh
 dx build //app:server
@@ -36,19 +36,19 @@ dx build [--offline] [--here] [--plan-only] [--platform <name>|--all-platforms] 
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--offline` | Downloads nothing. Uses only what [`dx fetch`](fetch.md) fetched. Passes `--repository_disable_download` to Bazel. |
-| `--here` | Uses the current directory tree. Not with scopes. |
-| `--plan-only` | Prints the targets that would build, one per line, and builds nothing. Needs a scope. |
-| `--platform <name>` | Builds for this [platform](#platforms) instead of your machine. |
-| `--all-platforms` | Also builds each target for [every other platform it lists](#every-platform-a-target-lists). |
-| `--debug` | Compiles with the `dx_build_debug` [build mode](#build-modes). |
-| `--release` | Compiles with the `dx_build_release` [build mode](#build-modes). |
-| `--timings` | Prints [where the build time went](#timings). |
-| `--report failures=<path>` | Writes the [failures](#failures-report) as JSON. Repeatable. `-` is stdout. |
-| `-o`, `--output` | [Shared flag](README.md#shared-flags). |
-| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags). |
+| Flag                                                                                   | What it does                                                                                                       |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `--offline`                                                                            | Downloads nothing. Uses only what [`dx fetch`](fetch.md) fetched. Passes `--repository_disable_download` to Bazel. |
+| `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                  |
+| `--plan-only`                                                                          | Prints the targets that would build, one per line, and builds nothing. Needs a scope.                              |
+| `--platform <name>`                                                                    | Builds for this [platform](#platforms) instead of your machine.                                                    |
+| `--all-platforms`                                                                      | Also builds each target for [every other platform it lists](#every-platform-a-target-lists).                       |
+| `--debug`                                                                              | Compiles with the `dx_build_debug` [build mode](#build-modes).                                                     |
+| `--release`                                                                            | Compiles with the `dx_build_release` [build mode](#build-modes).                                                   |
+| `--timings`                                                                            | Prints [where the build time went](#timings).                                                                      |
+| `--report failures=<path>`                                                             | Writes the [failures](#failures-report) as JSON. Repeatable. `-` is stdout.                                        |
+| `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                             |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                            |
 
 ## Scopes
 
@@ -107,25 +107,25 @@ Each failure has:
 
 The `status` of `stderr` is one of:
 
-| Status | Meaning |
-| --- | --- |
-| `captured` | `text` has all of it. |
-| `truncated` | `text` has the start, up to 64 KiB. |
-| `structured` | dx parsed it, so read `diagnostics` instead. |
-| `omitted_limit` | Earlier failures used up the 1 MiB for the whole file. |
-| `remote`, `absent`, `unreadable` | dx could not read it. |
+| Status                           | Meaning                                                |
+| -------------------------------- | ------------------------------------------------------ |
+| `captured`                       | `text` has all of it.                                  |
+| `truncated`                      | `text` has the start, up to 64 KiB.                    |
+| `structured`                     | dx parsed it, so read `diagnostics` instead.           |
+| `omitted_limit`                  | Earlier failures used up the 1 MiB for the whole file. |
+| `remote`, `absent`, `unreadable` | dx could not read it.                                  |
 
 dx drops the command lines Bazel prints. `redacted_lines` counts them.
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success, also when Bazel skipped targets. |
-| `1` | dx could not start the build, read its results or write a report. |
-| `2` | A usage or scope error, or a file that no target uses. |
-| `36` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
-| Bazel's code | Bazel failed. |
+| Code         | Meaning                                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `0`          | Success, also when Bazel skipped targets.                                                                            |
+| `1`          | dx could not start the build, read its results or write a report.                                                    |
+| `2`          | A usage or scope error, or a file that no target uses.                                                               |
+| `36`         | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
+| Bazel's code | Bazel failed.                                                                                                        |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
 

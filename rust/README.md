@@ -104,13 +104,13 @@ hub:
    import the repository as in [`@rules_rust` labels](#rules_rust-labels).
 5. In each `BUILD.bazel` file, change the hub loads:
 
-   | Before | After |
-   | --- | --- |
+   | Before                                                    | After                                                           |
+   | --------------------------------------------------------- | --------------------------------------------------------------- |
    | `load("@crates//:defs.bzl", "aliases", "all_crate_deps")` | `load("@crates//<name>:data.bzl", "aliases", "all_crate_deps")` |
-   | `all_crate_deps(normal = True, package_name = "<name>")` | `all_crate_deps(normal = True)` |
-   | `proc_macro_deps = all_crate_deps(proc_macro = True)` | delete it |
-   | `crate_deps(["serde"])` | `["@crates//serde"]` |
-   | `@crates//:serde` | `@crates//serde` |
+   | `all_crate_deps(normal = True, package_name = "<name>")`  | `all_crate_deps(normal = True)`                                 |
+   | `proc_macro_deps = all_crate_deps(proc_macro = True)`     | delete it                                                       |
+   | `crate_deps(["serde"])`                                   | `["@crates//serde"]`                                            |
+   | `@crates//:serde`                                         | `@crates//serde`                                                |
 
 6. Keep your `rust_*` targets and their
    `load("@rules_dx//rust:defs.bzl", ...)` lines.

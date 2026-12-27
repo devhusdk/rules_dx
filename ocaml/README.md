@@ -22,6 +22,7 @@ Pin versions in `*.opam.locked` files beside your `*.opam` manifest. Then:
 
    `@opam` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Run `dx generate --apply`. It writes `opam.lock.json` from the
    `depends:` lists of the `*.opam.locked` files.
 3. Depend on a package as `@opam//<package>`, for example `@opam//crowbar`.
@@ -159,11 +160,11 @@ ocaml_binary(
 
 These tools run by default:
 
-| Command | Tool | Notes |
-| --- | --- | --- |
-| `dx format` | `topiary` | `.ml` and `.mli` only. A `.ocamlformat` file is ignored, and the output differs from ocamlformat. |
-| `dx lint` | `typos`, `zanuda` | zanuda runs on linux_x86_64, linux_arm64 and macos_arm64 and skips with a note elsewhere. |
-| `dx typecheck` | `ocaml` | Modules that use a ppx rewriter are not checked. dx prints a note that names each file and its rewriter. |
+| Command        | Tool              | Notes                                                                                                    |
+| -------------- | ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `dx format`    | `topiary`         | `.ml` and `.mli` only. A `.ocamlformat` file is ignored, and the output differs from ocamlformat.        |
+| `dx lint`      | `typos`, `zanuda` | zanuda runs on linux_x86_64, linux_arm64 and macos_arm64 and skips with a note elsewhere.                |
+| `dx typecheck` | `ocaml`           | Modules that use a ppx rewriter are not checked. dx prints a note that names each file and its rewriter. |
 
 - `.mll` and `.mly` files are not formatted.
 - zanuda reads the typed trees (`.cmt` and `.cmti`) of every target that
@@ -194,8 +195,8 @@ name is already used. Rename your target, or turn that check off with its tag.
 Every OCaml source compiles with the rules_dx warning set, and every warning
 is an error.
 
-| Compiler warnings | `zanuda` |
-| --- | --- |
+| Compiler warnings                                                                | `zanuda`                                                                                                              |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `exc_failwith`, `mutability_check`, `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
 
 A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.

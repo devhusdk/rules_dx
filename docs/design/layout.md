@@ -120,6 +120,7 @@ examples/   tested examples
   - `vendor`: a link to a page of the vendor that shows the limit.
 
   The `switched-off` workflow looks up the packages and the issues, and fails when a limit may be over. Nothing looks up a `vendor` link.
+
 - It drives quality registration, the dx ecosystem registry, `dx init`, the support matrix and the per-language docs.
 - Its `quality` entry names the aspect file and, in `capabilities`, what it checks: `format`, `lint` or `typecheck`. The aspect of a capability is `real_<family>_<capability>_aspect`; `quality.aspects` lists the aspects of a capability with other names. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
 - `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`. Without it, the one class is that key. An empty list means no row.

@@ -4,10 +4,10 @@ A Gradle-shaped tree with a Rust core, a C++ summary, a Java bridge and an APK.
 It has no Gradle files. The Rust, C++ and Java targets build and test on any
 host.
 
-| Package | Role |
-| --- | --- |
+| Package  | Role                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------ |
 | `native` | `core` Rust static library (word count, Adler-32), `summary` C++ library, `jni_bridge` JNI entry point for Android |
-| `app` | `report` Java library, `adopt_apk` APK with its own manifest, Java activity, resource and asset |
+| `app`    | `report` Java library, `adopt_apk` APK with its own manifest, Java activity, resource and asset                    |
 
 The APK builds with the pinned Android SDK, so you need no `ANDROID_HOME`:
 

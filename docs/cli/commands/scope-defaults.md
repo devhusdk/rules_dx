@@ -12,19 +12,19 @@ dx test //pkg/...
 
 ## Defaults by command
 
-| Command | No scope means |
-| --- | --- |
-| `build`, `test`, `coverage`, `fetch`, `bench`, `fuzz`, `lint`, `typecheck`, `format`, `check`, `security`, `license` | `//...`. |
-| `generate` | The whole repo. |
-| `docs` | The docs sites, shards, and API trees under `//...`. |
-| `update` | Every set. Or pass `set`, `set:package`, a lock file, a label, or a path. A label or path selects the sets its targets use. `<set:package> <version>` takes one package and one version. |
-| `run` | The only executable target in the repo. If there are several, dx lists up to 10 to pick from. |
-| `sync` | Everything `dx sync` selects for the repo. Or pass exactly one label. |
-| `deploy` | A usage error. Pass one label, or one pattern without `--apply` to dry run every release deployment in it. |
-| `watch` | A command to watch is required. Its own default applies. |
-| `init` | The current directory. Or pass one directory. |
-| `completion` | A usage error. Pass one shell. |
-| `clean`, `config`, `explain`, `lock`, `status`, `upgrade`, `worktree` | These take no scopes. |
+| Command                                                                                                              | No scope means                                                                                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build`, `test`, `coverage`, `fetch`, `bench`, `fuzz`, `lint`, `typecheck`, `format`, `check`, `security`, `license` | `//...`.                                                                                                                                                                                 |
+| `generate`                                                                                                           | The whole repo.                                                                                                                                                                          |
+| `docs`                                                                                                               | The docs sites, shards, and API trees under `//...`.                                                                                                                                     |
+| `update`                                                                                                             | Every set. Or pass `set`, `set:package`, a lock file, a label, or a path. A label or path selects the sets its targets use. `<set:package> <version>` takes one package and one version. |
+| `run`                                                                                                                | The only executable target in the repo. If there are several, dx lists up to 10 to pick from.                                                                                            |
+| `sync`                                                                                                               | Everything `dx sync` selects for the repo. Or pass exactly one label.                                                                                                                    |
+| `deploy`                                                                                                             | A usage error. Pass one label, or one pattern without `--apply` to dry run every release deployment in it.                                                                               |
+| `watch`                                                                                                              | A command to watch is required. Its own default applies.                                                                                                                                 |
+| `init`                                                                                                               | The current directory. Or pass one directory.                                                                                                                                            |
+| `completion`                                                                                                         | A usage error. Pass one shell.                                                                                                                                                           |
+| `clean`, `config`, `explain`, `lock`, `status`, `upgrade`, `worktree`                                                | These take no scopes.                                                                                                                                                                    |
 
 ## Scope shapes
 

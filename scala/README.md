@@ -62,11 +62,11 @@ or an ignored test, does not. The same holds for a `main_class` of
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `scalafmt` |
-| Lint | `scalafix`, `typos` |
-| Typecheck | `scalac` |
+| Check     | Default tools       |
+| --------- | ------------------- |
+| Format    | `scalafmt`          |
+| Lint      | `scalafix`, `typos` |
+| Typecheck | `scalac`            |
 
 `dx typecheck` runs no `javac` check with Error Prone on the Java files of a
 Scala target, and prints a note that names them. To check them, move them to a
@@ -85,8 +85,8 @@ there to `scala3`. See the
 
 ### Shipped config
 
-| `scalac` | `scalafix` | `wartremover` |
-| --- | --- | --- |
+| `scalac`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `scalafix`                                                                                                                                                                                             | `wartremover`                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
 
 The wartremover plugin for Scala 3.4.3, 3.5.2 and 3.6.4 has no

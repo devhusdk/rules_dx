@@ -23,16 +23,16 @@ This page fixes the shape of every language directory. A language directory is a
 
 These names are reserved inside `<lang>/private/` for code with that role.
 
-Name | Holds
---- | ---
-`toolchain/` | toolchain rules, repository rules and the hub
-`quality/` | aspects, tool rows and tool packages
-`coverage/` | coverage collectors and reports
-`bench/` | the bench harness
-`fuzz/` | the fuzz harness
-`ide/` | editor integration
-`tools/` | tool programs
-`platforms/` | private platforms and constraint values
+| Name         | Holds                                         |
+| ------------ | --------------------------------------------- |
+| `toolchain/` | toolchain rules, repository rules and the hub |
+| `quality/`   | aspects, tool rows and tool packages          |
+| `coverage/`  | coverage collectors and reports               |
+| `bench/`     | the bench harness                             |
+| `fuzz/`      | the fuzz harness                              |
+| `ide/`       | editor integration                            |
+| `tools/`     | tool programs                                 |
+| `platforms/` | private platforms and constraint values       |
 
 - `private/` holds no directory named `toolchains`, `tests`, `testing`, `testdata` or `fixtures`, except `private/tools/<tool>/testdata/`.
 - `<lang>/private/defs.bzl` defines the public macros.

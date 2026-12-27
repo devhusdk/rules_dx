@@ -291,12 +291,12 @@ android_check(
 )
 ```
 
-| Attribute | Default | Meaning |
-| --- | --- | --- |
-| `package` | required | The `.apk` or `.aab` to check. |
-| `platforms` | `[]` | Platforms whose ABI must ship a `base/lib/<abi>/*.so`. App Bundles only. |
-| `resources` | `[]` | `type/name` resources the bundle must resolve. App Bundles only. |
-| `size`, `tags`, `visibility` | `"small"`, none, none | Passed to the test. |
+| Attribute                    | Default               | Meaning                                                                  |
+| ---------------------------- | --------------------- | ------------------------------------------------------------------------ |
+| `package`                    | required              | The `.apk` or `.aab` to check.                                           |
+| `platforms`                  | `[]`                  | Platforms whose ABI must ship a `base/lib/<abi>/*.so`. App Bundles only. |
+| `resources`                  | `[]`                  | `type/name` resources the bundle must resolve. App Bundles only.         |
+| `size`, `tags`, `visibility` | `"small"`, none, none | Passed to the test.                                                      |
 
 For a bundle, the test runs `bundletool validate`, reads the base module
 manifest, checks each ABI entry, and resolves each resource with
@@ -328,7 +328,12 @@ save the spec of a connected device with
 `bundletool get-device-spec --output=device.json`:
 
 ```json
-{"supportedAbis": ["x86_64"], "supportedLocales": ["en"], "screenDensity": 420, "sdkVersion": 34}
+{
+  "supportedAbis": ["x86_64"],
+  "supportedLocales": ["en"],
+  "screenDensity": 420,
+  "sdkVersion": 34
+}
 ```
 
 The rule runs `bundletool build-apks` and `extract-apks` with the

@@ -22,9 +22,9 @@ offline_bundle(
 )
 ```
 
-| Attribute | What it does |
-| --- | --- |
-| `name` | Bundle target and tree directory. |
+| Attribute   | What it does                                                                                                                                                                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`      | Bundle target and tree directory.                                                                                                                                                                                      |
 | `launchers` | Bazelisk labels, named `bazelisk-darwin-amd64`, `bazelisk-darwin-arm64`, `bazelisk-linux-amd64`, `bazelisk-linux-arm64`, `bazelisk-windows-amd64.exe` or `bazelisk-windows-arm64.exe`. Ship every host you install on. |
 
 ## Output tree
@@ -54,13 +54,13 @@ On the offline host, `dx security --offline` uses the newest day on disk.
 bootstrap_offline --bundle DIR [--advisory DIR] [--install-dir DIR] [--workspace DIR]
 ```
 
-| Flag | What it does |
-| --- | --- |
-| `--bundle DIR` | Bundle tree. Required. |
-| `--advisory DIR` | A fetched `.cache/dx/advisory/<YYYY-MM-DD>` directory. Copied whole to the same path under the workspace. |
+| Flag                | What it does                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--bundle DIR`      | Bundle tree. Required.                                                                                                                                 |
+| `--advisory DIR`    | A fetched `.cache/dx/advisory/<YYYY-MM-DD>` directory. Copied whole to the same path under the workspace.                                              |
 | `--install-dir DIR` | Where `bazel` (`bazel.exe` on Windows) is installed. Default `$HOME/.local/bin`, or `%USERPROFILE%\.local\bin`. Required when neither variable is set. |
-| `--workspace DIR` | Workspace that receives `.cache/dx/advisory`. Default the current directory. |
-| `-h`, `--help` | Prints the usage line and exits `0`. |
+| `--workspace DIR`   | Workspace that receives `.cache/dx/advisory`. Default the current directory.                                                                           |
+| `-h`, `--help`      | Prints the usage line and exits `0`.                                                                                                                   |
 
 It checks `bazelisk/SHA256SUMS`, installs the launcher for the host, and copies the `--advisory` day when given.
 
@@ -68,10 +68,10 @@ It prints `bootstrap-offline:` lines on stdout: the installed launcher with its 
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success, or `--help`. |
-| `1` | Refusal or bad argument. stderr has `bootstrap-offline: <reason>`, and the usage line after a bad argument; nothing goes to stdout. |
+| Code | Meaning                                                                                                                             |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success, or `--help`.                                                                                                               |
+| `1`  | Refusal or bad argument. stderr has `bootstrap-offline: <reason>`, and the usage line after a bad argument; nothing goes to stdout. |
 
 Refusals:
 

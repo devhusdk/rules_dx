@@ -77,17 +77,17 @@ Go, Julia, Swift and dub have no deploy rule. You release them with a git tag, a
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--apply` | Publish. Runs the launcher with `DX_DEPLOY_LIVE=1`. |
-| `--debug` | Build in debug mode. |
-| `--release` | Build in release mode. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace <dir>` | Run in this workspace. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                        |
+| -------------------------------- | --------------------------------------------------- |
+| `--apply`                        | Publish. Runs the launcher with `DX_DEPLOY_LIVE=1`. |
+| `--debug`                        | Build in debug mode.                                |
+| `--release`                      | Build in release mode.                              |
+| `-o, --output text\|json`        | Choose the output format.                           |
+| `--workspace <dir>`              | Run in this workspace.                              |
+| `-q, --quiet`                    | Hide summaries.                                     |
+| `-v, --verbose`                  | Show more logs.                                     |
+| `--color auto\|always\|never`    | Set color output.                                   |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.          |
 
 `--debug` and `--release` conflict. The build mode is the flag you pass, else the target's `build_mode` attribute, else release. The launcher sees it in `DX_BUILD_MODE`.
 
@@ -117,14 +117,14 @@ Text prints a summary line, then the build and the launcher output as they run. 
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | Operational failure. |
-| `2` | Usage or scope error: no label, a pattern with `--apply`, several scopes, or a target that is neither a deploy rule nor executable. |
-| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
-| Bazel's code | The build failed. |
-| The launcher's code | The launcher exited nonzero. |
-| `128`+N | Signal N stopped the launcher or dx. |
+| Code                | Meaning                                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `0`                 | Success.                                                                                                                            |
+| `1`                 | Operational failure.                                                                                                                |
+| `2`                 | Usage or scope error: no label, a pattern with `--apply`, several scopes, or a target that is neither a deploy rule nor executable. |
+| `36`                | dx could not lock the [worktree slot](worktree.md) it runs in.                                                                      |
+| Bazel's code        | The build failed.                                                                                                                   |
+| The launcher's code | The launcher exited nonzero.                                                                                                        |
+| `128`+N             | Signal N stopped the launcher or dx.                                                                                                |
 
 With a pattern, every release deployment runs, and dx exits with the code of the first one that failed.

@@ -35,11 +35,11 @@ Files the program or test reads while it runs. Bazel only makes the files you li
 
 Which packages may depend on the target. Without it, the package's `default_visibility` applies, and if that is not set either, only the same `BUILD.bazel` file can use the target.
 
-| Value | Who can use the target |
-| --- | --- |
-| `["//visibility:public"]` | Everyone |
-| `["//visibility:private"]` | The same package |
-| `["//app:__pkg__"]` | The package `app` |
+| Value                       | Who can use the target                       |
+| --------------------------- | -------------------------------------------- |
+| `["//visibility:public"]`   | Everyone                                     |
+| `["//visibility:private"]`  | The same package                             |
+| `["//app:__pkg__"]`         | The package `app`                            |
 | `["//app:__subpackages__"]` | The package `app` and every package below it |
 
 ## tags

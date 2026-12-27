@@ -24,6 +24,7 @@ an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
 
    `@gems` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Run `dx generate --apply`. It resolves exact versions from the
    rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
    `Gemfile`.
@@ -86,11 +87,11 @@ for another platform fails and names those gems, so build on that platform.
 
 Update commands:
 
-| Command | What it does |
-| --- | --- |
-| `dx update` | checks the lock |
-| `dx update --apply` | resolves and writes the lock |
-| `dx update <set>:<gem> --apply` | upgrades one gem |
+| Command                                   | What it does                                                    |
+| ----------------------------------------- | --------------------------------------------------------------- |
+| `dx update`                               | checks the lock                                                 |
+| `dx update --apply`                       | resolves and writes the lock                                    |
+| `dx update <set>:<gem> --apply`           | upgrades one gem                                                |
 | `dx update <set>:<gem> <version> --apply` | sets the gem's `Gemfile` line to that version, then upgrades it |
 
 ### RSpec
@@ -229,6 +230,7 @@ so it needs no Ruby.
   ```
 
   `rbi.rb` can be an empty file. Add `:rbi` to the `deps` of your targets.
+
 - Sorbet has no Windows build, so the check does not run on Windows.
 - `--@rules_dx//config:tool_sorbet` takes a `dx_quality_tool` of another Sorbet.
 

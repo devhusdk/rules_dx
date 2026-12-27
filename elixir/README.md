@@ -26,6 +26,7 @@ This is the usual way to get Hex packages. You need a `mix.exs` with its
    locked package.
    In another directory, add it yourself before you run the command, with the
    label of that directory.
+
 2. Depend on a package as `@hex//jason`.
 
 The hub holds one `elixir_app` per locked package. An entry that is not from
@@ -95,10 +96,10 @@ What `dx generate` reads and skips:
 
 `dx check` runs these tools on Elixir:
 
-| Check | Default tools |
-| --- | --- |
-| Format | `mix_format` |
-| Lint | `credo`, `typos` |
+| Check     | Default tools         |
+| --------- | --------------------- |
+| Format    | `mix_format`          |
+| Lint      | `credo`, `typos`      |
 | Typecheck | `dialyzer`, `elixirc` |
 
 To turn one off, remove it in `MODULE.bazel`:

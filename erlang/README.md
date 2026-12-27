@@ -22,6 +22,7 @@ You need a `rebar.config` with its `rebar.lock`. Then:
 
    `@hex` is a hub: one Bazel repository that holds a target for every
    locked package.
+
 2. Run `dx update --apply`. It writes `hex.lock.json` from `rebar.lock`.
 3. Depend on a package as `@hex//<name>`, for example `@hex//cowboy`.
    `rebar.lock` does not say which package needs which, so list the packages
@@ -120,23 +121,23 @@ erlang_ct_test(
 lists the dx rule for each rules_erlang rule. These rules_erlang attributes have
 no dx attribute of the same name:
 
-| Upstream rule | Attribute | Use instead |
-| --- | --- | --- |
-| `escript_archive` | `flat` | `beam`, which puts modules at the top of the archive. `app` packs an application under `<app>/ebin`. |
-| `escript_archive` | `drop_hrl` | Leave `hdrs` empty. The escript holds only those headers and the public headers of `app`. |
-| `escript_archive` | `out` | The target name. The escript file is named after the target. |
-| `ct_suite` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
-| `ct_suite` | `additional_beam` | `srcs`, which holds the suite and the modules compiled with it, or an `erlang_app` in `deps`. |
-| `eunit` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
+| Upstream rule     | Attribute         | Use instead                                                                                          |
+| ----------------- | ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `escript_archive` | `flat`            | `beam`, which puts modules at the top of the archive. `app` packs an application under `<app>/ebin`. |
+| `escript_archive` | `drop_hrl`        | Leave `hdrs` empty. The escript holds only those headers and the public headers of `app`.            |
+| `escript_archive` | `out`             | The target name. The escript file is named after the target.                                         |
+| `ct_suite`        | `ez_deps`         | The application's `erlang_app`, or its `@hex` target, in `deps`.                                     |
+| `ct_suite`        | `additional_beam` | `srcs`, which holds the suite and the modules compiled with it, or an `erlang_app` in `deps`.        |
+| `eunit`           | `ez_deps`         | The application's `erlang_app`, or its `@hex` target, in `deps`.                                     |
 
 ## Quality
 
 `dx check` runs these tools on Erlang:
 
-| Check | Default tools |
-| --- | --- |
-| Format | `erlfmt` |
-| Lint | `elvis`, `typos` |
+| Check     | Default tools      |
+| --------- | ------------------ |
+| Format    | `erlfmt`           |
+| Lint      | `elvis`, `typos`   |
 | Typecheck | `dialyzer`, `erlc` |
 
 To turn one off, remove it in `MODULE.bazel`:
@@ -212,11 +213,11 @@ OTP over the app's `srcs` and writes a DocIr shard.
 
 Where the pinned OTP comes from, and what the host needs:
 
-| Platform | OTP build | Host needs |
-| --- | --- | --- |
-| Linux | `builds.hex.pm`, Ubuntu 22.04 | glibc 2.35 or newer |
-| macOS | `erlef/otp_builds`, OpenSSL linked in | nothing extra |
-| Windows | upstream `otp_win64` zip | the MSVC runtime (`vc_redist`) |
+| Platform | OTP build                             | Host needs                     |
+| -------- | ------------------------------------- | ------------------------------ |
+| Linux    | `builds.hex.pm`, Ubuntu 22.04         | glibc 2.35 or newer            |
+| macOS    | `erlef/otp_builds`, OpenSSL linked in | nothing extra                  |
+| Windows  | upstream `otp_win64` zip              | the MSVC runtime (`vc_redist`) |
 
 On Linux, the shared libraries OTP loads (`libtinfo`, `zlib`, `libgcc_s`,
 `libstdc++`, `libcrypto`) come from pinned Ubuntu packages. Their license

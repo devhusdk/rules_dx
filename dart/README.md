@@ -113,8 +113,8 @@ file in a `yaml_library`, whose checks read it as YAML. If you do not use
 `dx generate` writes the shipped config to `.cache/dx/config/dart/base.yaml`. It
 uses the analyzer's own lint names.
 
-| Language modes | Lints |
-| --- | --- |
+| Language modes                                            | Lints                                                                                                                                                                                                                             |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `strict-casts`, `strict-inference` and `strict-raw-types` | Every lint of the pinned analyzer except pairs the analyzer marks as incompatible, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos` |
 
 A test reads the pinned analyzer's lint list, so a lint added by an SDK upgrade

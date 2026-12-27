@@ -46,6 +46,7 @@ A remote cache is optional. See [Caches](#caches).
 A `ci.yml` that checks Linux x86_64 and dry-runs the release deployments looks like this:
 
 <!-- snippet: examples/consumer-ci/.github/workflows/ci.yml -->
+
 ```yaml
 ---
 name: ci
@@ -67,9 +68,9 @@ jobs:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}
     permissions:
-      actions: read  # Why: the last job reads the results of the other jobs.
-      contents: read  # Why: each job checks out the repository.
-      pull-requests: write  # Why: the checks job comments its report on the pull request.
+      actions: read # Why: the last job reads the results of the other jobs.
+      contents: read # Why: each job checks out the repository.
+      pull-requests: write # Why: the checks job comments its report on the pull request.
 ```
 
 The `ci.yml` that init writes uses your default branch under `push` and sets `remote_cache: ${{ vars.DX_REMOTE_CACHE }}` in place of `platforms`. Add or change inputs under `with:`. The inputs are listed under [Inputs](#inputs).
@@ -82,11 +83,11 @@ A target is one thing Bazel can build or test, such as a library or a test. A la
 
 Per platform, `checks (<platform>)` builds dx once, then runs these in order. A failing check does not stop the next one.
 
-| Check | Command | Reports |
-|---|---|---|
-| `check` | `dx check --coverage` | `check.sarif`, and `coverage.lcov` in the coverage artifact |
-| `license-audit` | `dx license //...` | none |
-| `build` | `dx build --timings` | `failures.json` |
+| Check           | Command               | Reports                                                     |
+| --------------- | --------------------- | ----------------------------------------------------------- |
+| `check`         | `dx check --coverage` | `check.sarif`, and `coverage.lcov` in the coverage artifact |
+| `license-audit` | `dx license //...`    | none                                                        |
+| `build`         | `dx build --timings`  | `failures.json`                                             |
 
 `check --coverage` runs every test once, under coverage, and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
 
@@ -94,12 +95,12 @@ Per platform, `checks (<platform>)` builds dx once, then runs these in order. A 
 
 The other jobs:
 
-| Job | What it does |
-|---|---|
-| `validate (inputs)` | Checks the inputs. Runs first. |
-| `security-audit` | Runs `dx security //...` in its own job per platform. It downloads current advisory data. Every minute it logs how long it has run and the processes it is running. |
-| `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set. |
-| `dx-ci (aggregate)` | Reports the result of `validate`, `checks` and `security-audit`. On a push to the default branch, it passes a host whose job a newer push superseded. |
+| Job                               | What it does                                                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `validate (inputs)`               | Checks the inputs. Runs first.                                                                                                                                      |
+| `security-audit`                  | Runs `dx security //...` in its own job per platform. It downloads current advisory data. Every minute it logs how long it has run and the processes it is running. |
+| `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set.                                                                                                                                      |
+| `dx-ci (aggregate)`               | Reports the result of `validate`, `checks` and `security-audit`. On a push to the default branch, it passes a host whose job a newer push superseded.               |
 
 Every check runs on every call. A skipped required job fails `dx-ci`. To turn a tool off, change it in a `dx.tools` tag in `MODULE.bazel` (see [Choose tools](cli/commands/quality.md#choose-tools)). CI and local runs then agree.
 
@@ -134,13 +135,13 @@ On a pull request from the same repository, each platform posts a summary commen
 
 Common failures:
 
-| Message | Fix |
-|---|---|
-| Rejected input | Use a value listed under [Inputs](#inputs). |
-| `Config value 'ci' is not defined in any .rc file` | Add the `.bazelrc` lines under [Caches](#caches). |
-| `advisory_refresh_failed` | Rerun the workflow. See [Advisory Data](cli/commands/audit.md#advisory-data). |
-| Stale `MODULE.bazel.lock` | Run `bazel mod deps` and commit the lock file. |
-| Skipped, cancelled or missing check | Rerun the pull request run. |
+| Message                                            | Fix                                                                           |
+| -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Rejected input                                     | Use a value listed under [Inputs](#inputs).                                   |
+| `Config value 'ci' is not defined in any .rc file` | Add the `.bazelrc` lines under [Caches](#caches).                             |
+| `advisory_refresh_failed`                          | Rerun the workflow. See [Advisory Data](cli/commands/audit.md#advisory-data). |
+| Stale `MODULE.bazel.lock`                          | Run `bazel mod deps` and commit the lock file.                                |
+| Skipped, cancelled or missing check                | Rerun the pull request run.                                                   |
 
 ## Caches
 
@@ -192,23 +193,23 @@ Without a remote cache, the workflow keeps the Bazelisk, Bazel disk and reposito
 
 These are the `with:` inputs of `reusable-consumer.yml`.
 
-| Input | Meaning |
-|---|---|
-| `platforms` | JSON array. Default `["linux_x86_64"]`. Values: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `macos_x86_64`, `windows_x86_64`, `windows_arm64`, from `tools/ci/input_validation/hosts.txt`. `[]` fails validation. |
-| `buf_breaking_on_pr` | Default `false`. On pull requests, also run `dx lint --breaking-against` after the other checks so `buf breaking` compares the proto files with the pull request base. Its reports upload as `dx-reports-lint-<platform>`. |
-| `link_check_online` | Default `false`. Also run `dx lint --online` after the other checks so lychee checks external links. Its reports upload as `dx-reports-lint-<platform>`. Ignored on pull requests; call the workflow from a `schedule` trigger to use it. |
-| `fuzz` | Default `false`. Run [`dx fuzz`](cli/commands/fuzz.md) on `dx-fuzz` targets on Linux x86_64. Passing runs on the default branch upload the corpus under `.cache/dx/fuzz` as a `dx-fuzz-corpus` artifact for 30 days, named by a hash of the `BUILD` files and `MODULE.bazel.lock`. The next run starts from the newest artifact with the same name, without `crash-*` files. The job needs `actions: read`. A crash fails the job and uploads the `dx-fuzz-crashes` artifact for 30 days; the log shows the reproduce line. |
-| `fuzz_time` | Default `300s`. Time budget per fuzz target, such as `90s`, `5m` or `1h`. |
-| `bench` | Default `false`. Run [`dx bench`](cli/commands/bench.md) on Linux x86_64. Pushes to the default branch upload `.cache/dx/bench/last.json` as the `dx-bench-linux_x86_64` artifact for 90 days. Pull requests run `dx bench --compare <base branch> --max-regression=<bench_max_regression>` and add the table to the job summary. |
-| `bench_max_regression` | Default `20`. Whole number 0 to 100. Percent a benchmark may be slower than the base branch before a pull request fails. |
-| `deploy_dry_run` | Default `false`. Run [`dx deploy`](cli/commands/deploy.md), the dry run, on every `deployment` tagged `release` outside folders with [`# dx:exclude`](cli/commands/config.md#leave-out-a-folder), on Linux x86_64. |
-| `remote_cache` | REAPI cache URL. `dx init --apply` sets it to the `DX_REMOTE_CACHE` Actions variable. |
-| `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. `dx init --apply` sets it in a `ci.yml` it creates. |
-| `invocation_id` | 1 to 40 letters, digits, underscores or hyphens. Set a different one per call when a run has several calls. |
+| Input                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `platforms`            | JSON array. Default `["linux_x86_64"]`. Values: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `macos_x86_64`, `windows_x86_64`, `windows_arm64`, from `tools/ci/input_validation/hosts.txt`. `[]` fails validation.                                                                                                                                                                                                                                                                                                         |
+| `buf_breaking_on_pr`   | Default `false`. On pull requests, also run `dx lint --breaking-against` after the other checks so `buf breaking` compares the proto files with the pull request base. Its reports upload as `dx-reports-lint-<platform>`.                                                                                                                                                                                                                                                                                                  |
+| `link_check_online`    | Default `false`. Also run `dx lint --online` after the other checks so lychee checks external links. Its reports upload as `dx-reports-lint-<platform>`. Ignored on pull requests; call the workflow from a `schedule` trigger to use it.                                                                                                                                                                                                                                                                                   |
+| `fuzz`                 | Default `false`. Run [`dx fuzz`](cli/commands/fuzz.md) on `dx-fuzz` targets on Linux x86_64. Passing runs on the default branch upload the corpus under `.cache/dx/fuzz` as a `dx-fuzz-corpus` artifact for 30 days, named by a hash of the `BUILD` files and `MODULE.bazel.lock`. The next run starts from the newest artifact with the same name, without `crash-*` files. The job needs `actions: read`. A crash fails the job and uploads the `dx-fuzz-crashes` artifact for 30 days; the log shows the reproduce line. |
+| `fuzz_time`            | Default `300s`. Time budget per fuzz target, such as `90s`, `5m` or `1h`.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `bench`                | Default `false`. Run [`dx bench`](cli/commands/bench.md) on Linux x86_64. Pushes to the default branch upload `.cache/dx/bench/last.json` as the `dx-bench-linux_x86_64` artifact for 90 days. Pull requests run `dx bench --compare <base branch> --max-regression=<bench_max_regression>` and add the table to the job summary.                                                                                                                                                                                           |
+| `bench_max_regression` | Default `20`. Whole number 0 to 100. Percent a benchmark may be slower than the base branch before a pull request fails.                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `deploy_dry_run`       | Default `false`. Run [`dx deploy`](cli/commands/deploy.md), the dry run, on every `deployment` tagged `release` outside folders with [`# dx:exclude`](cli/commands/config.md#leave-out-a-folder), on Linux x86_64.                                                                                                                                                                                                                                                                                                          |
+| `remote_cache`         | REAPI cache URL. `dx init --apply` sets it to the `DX_REMOTE_CACHE` Actions variable.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `rules_dx_repo`        | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. `dx init --apply` sets it in a `ci.yml` it creates.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `invocation_id`        | 1 to 40 letters, digits, underscores or hyphens. Set a different one per call when a run has several calls.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
-| Secret | Meaning |
-|---|---|
-| `BUILDBUDDY_API_KEY` | BuildBuddy API key. Optional. |
+| Secret                | Meaning                                              |
+| --------------------- | ---------------------------------------------------- |
+| `BUILDBUDDY_API_KEY`  | BuildBuddy API key. Optional.                        |
 | `REMOTE_CACHE_HEADER` | Header for `remote_cache` as `name=value`. Optional. |
 
 The coverage minimums come from `MODULE.bazel`, so CI and local runs apply the same ones:
@@ -232,6 +233,7 @@ To check and publish an mdBook docs site:
 4. In branch protection, require `docs-check`. Add `docs-publish (GitHub Pages)` when `publish` is true.
 
 <!-- snippet: examples/docs-ci/.github/workflows/docs.yml -->
+
 ```yaml
 ---
 name: docs
@@ -254,24 +256,24 @@ jobs:
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:
-      contents: read  # Why: each job checks out the repository.
-      pages: write  # Why: the publish job deploys the site.
-      id-token: write  # Why: GitHub Pages checks which workflow deploys.
+      contents: read # Why: each job checks out the repository.
+      pages: write # Why: the publish job deploys the site.
+      id-token: write # Why: GitHub Pages checks which workflow deploys.
 ```
 
 `docs-publish (GitHub Pages)` does not run on pull requests. It deploys the site `docs-check` rendered, validated and uploaded, and checks out the repository only to run `smoke_test`.
 
-| Input | Meaning |
-|---|---|
-| `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint. |
-| `site` | Required. Target label whose output is the rendered mdBook tree. |
-| `site_check` | Target label for `dx docs`. Default empty, which skips it. |
-| `publish` | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`. |
-| `environment` | Pages environment. Default `github-pages`. |
-| `forbid` | Text the site must not contain, one per line. |
-| `landing` | Require a landing page. Default `false`. |
-| `smoke_test` | Test label run with `DX_PAGES_URL` set and sandbox network allowed, after the deploy. |
-| `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. |
+| Input           | Meaning                                                                               |
+| --------------- | ------------------------------------------------------------------------------------- |
+| `docs_scope`    | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint. |
+| `site`          | Required. Target label whose output is the rendered mdBook tree.                      |
+| `site_check`    | Target label for `dx docs`. Default empty, which skips it.                            |
+| `publish`       | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`.         |
+| `environment`   | Pages environment. Default `github-pages`.                                            |
+| `forbid`        | Text the site must not contain, one per line.                                         |
+| `landing`       | Require a landing page. Default `false`.                                              |
+| `smoke_test`    | Test label run with `DX_PAGES_URL` set and sandbox network allowed, after the deploy. |
+| `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx.               |
 
 ## Dependency updates
 
@@ -329,12 +331,12 @@ The caller grants `contents`, `id-token`, `attestations` and `packages` write.
 
 A `pypi_deploy` through this workflow uploads with `PYPI_API_TOKEN` and without attestations. For trusted publishing and attestations, run the upload step in a workflow file of your own repository. See [`pypi_deploy`](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#pypi_deploy).
 
-| Input | Meaning |
-|---|---|
-| `deployables` | JSON array of labels, for example `["//pkg:npm", "//pkg:github"]`. Empty publishes every `deployment` tagged `release`. |
-| `platforms` | JSON array of platforms for the dry run. Default `["linux_x86_64"]`. |
-| `publish` | Default `true`. Publish after the dry run. |
-| `runner` | Runner label for the `release` job. Default `ubuntu-latest`. |
+| Input           | Meaning                                                                                                                          |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `deployables`   | JSON array of labels, for example `["//pkg:npm", "//pkg:github"]`. Empty publishes every `deployment` tagged `release`.          |
+| `platforms`     | JSON array of platforms for the dry run. Default `["linux_x86_64"]`.                                                             |
+| `publish`       | Default `true`. Publish after the dry run.                                                                                       |
+| `runner`        | Runner label for the `release` job. Default `ubuntu-latest`.                                                                     |
 | `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. `dx init --apply` sets it in a `release.yml` it creates. |
 
 ## Repository settings

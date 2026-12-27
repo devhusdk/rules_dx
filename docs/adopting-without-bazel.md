@@ -62,13 +62,13 @@ directory and everything under it.
 
 ## Commands
 
-| You ran | Run |
-| --- | --- |
-| `cargo build`, `npm run build` | `dx build` |
-| `cargo test`, `pytest`, `npm test` | `dx test` |
-| `cargo clippy`, `ruff check`, `ty`, `tsc`, `biome check` | `dx check` |
-| `ruff format`, `cargo fmt`, `biome format` | `dx check --apply` |
-| `cargo update`, `uv lock --upgrade`, `npm update` | `dx update --apply` |
+| You ran                                                  | Run                 |
+| -------------------------------------------------------- | ------------------- |
+| `cargo build`, `npm run build`                           | `dx build`          |
+| `cargo test`, `pytest`, `npm test`                       | `dx test`           |
+| `cargo clippy`, `ruff check`, `ty`, `tsc`, `biome check` | `dx check`          |
+| `ruff format`, `cargo fmt`, `biome format`               | `dx check --apply`  |
+| `cargo update`, `uv lock --upgrade`, `npm update`        | `dx update --apply` |
 
 `dx update` without `--apply` only checks. Python type checking is `ty`. The
 JavaScript and TypeScript lint default is `biome`.

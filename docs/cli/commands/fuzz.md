@@ -38,18 +38,18 @@ dx fuzz [--output json] [--offline] [--here] [--budget <duration>] [--jobs <n>] 
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--budget <duration>` | Time budget per target, such as `90`, `90s`, `5m` or `1h`. A bare number is seconds. At most 2147483647 seconds. Default `60s`. |
-| `--jobs <n>` | Jobs each fuzz runner may use. |
-| `--offline` | Download nothing for the build. Use only what [`dx fetch`](fetch.md) fetched. |
-| `--here` | Run on the current directory tree. |
-| `-o, --output text\|json` | Choose the output format. Default `text`. |
-| `--workspace <dir>` | Run in this workspace. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `--budget <duration>`            | Time budget per target, such as `90`, `90s`, `5m` or `1h`. A bare number is seconds. At most 2147483647 seconds. Default `60s`. |
+| `--jobs <n>`                     | Jobs each fuzz runner may use.                                                                                                  |
+| `--offline`                      | Download nothing for the build. Use only what [`dx fetch`](fetch.md) fetched.                                                   |
+| `--here`                         | Run on the current directory tree.                                                                                              |
+| `-o, --output text\|json`        | Choose the output format. Default `text`.                                                                                       |
+| `--workspace <dir>`              | Run in this workspace.                                                                                                          |
+| `-q, --quiet`                    | Hide summaries.                                                                                                                 |
+| `-v, --verbose`                  | Show more logs.                                                                                                                 |
+| `--color auto\|always\|never`    | Set color output.                                                                                                               |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.                                                                                      |
 
 `dx fuzz` has no `--platform`, `--debug` or `--release`. The fuzz runner runs on your machine, and each fuzz macro sets the compiler options its fuzzer needs.
 
@@ -88,22 +88,22 @@ cc_fuzz_test(
 - Go and Jazzer programs start in a temporary directory. dx makes a file path in `args` absolute, but not one in `env`.
 - With `ocaml_fuzz_test`, `args` can only hold `-r <n>` or `--repeat=<n>`, the number of inputs per seed (500 by default), `-v` or `--verbose`, and `-s <n>` or `--seed=<n>`. The seed counts only for `dx test`: `dx fuzz` picks its own.
 
-| Language | Macro | Load from | Notes |
-| --- | --- | --- | --- |
-| Go | `go_fuzz_test(name, srcs, embed)` | `@rules_dx//go:defs.bzl` | Runs the `Fuzz` function in `srcs`. When there is more than one, set `target = "FuzzParse"`. |
-| C and C++ | `cc_fuzz_test(name, srcs)` | `@rules_dx//cc:defs.bzl` | A libFuzzer binary with AddressSanitizer. `srcs` define `LLVMFuzzerTestOneInput`. |
-| D | `d_fuzz_test(name, srcs)` | `@rules_dx//d:defs.bzl` | Builds with LDC's `-fsanitize=fuzzer,address` and the pinned LLVM's libFuzzer. `srcs` define `LLVMFuzzerTestOneInput`, for example through `ldc.libfuzzer`. |
-| Rust | `rust_fuzz_test(name, srcs, deps = ["@crates//libfuzzer-sys"])` | `@rules_dx//rust:defs.bzl` | A `libfuzzer-sys` binary with AddressSanitizer. The source is `#![no_main]` and calls `fuzz_target!`. `@crates` is your own crate hub. Linux, macOS and Windows x86_64. On Windows a panic writes a crash file when `libfuzzer-sys` is 0.4.9 to 0.4.13. A direct call to `std::process::abort` writes none there. |
-| Python | `python_fuzz_test(name, srcs, deps = ["@pypi//atheris"])` | `@rules_dx//python:defs.bzl` | A binary that calls `atheris.Setup` and `atheris.Fuzz`. Linux x86_64 only. |
-| JavaScript | `javascript_fuzz_test(name, srcs)` | `@rules_dx//javascript:defs.bzl` | Runs the `fuzz(data)` function that `main` (`<name>.js`, `.mjs` or `.cjs` in `srcs`, else the single source) exports with [Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js). |
-| TypeScript | `typescript_fuzz_test(name, srcs)` | `@rules_dx//typescript:defs.bzl` | Same as JavaScript, with `.ts`, `.mts` or `.cts`. |
-| C# | `csharp_fuzz_test(name, srcs, deps)` | `@rules_dx//csharp:defs.bzl` | A harness that calls `Fuzzer.LibFuzzer.Run` from SharpFuzz. Each library in `deps` is instrumented at build time. NuGet packages are not. Linux and macOS. |
-| F# | `fsharp_fuzz_test(name, srcs, deps)` | `@rules_dx//fsharp:defs.bzl` | Same as C# with an F# harness. Linux and macOS. |
-| OCaml | `ocaml_fuzz_test(name, main, deps)` | `@rules_dx//ocaml:defs.bzl` | Runs Crowbar with fresh seeds until the budget is up. |
-| Java | `java_fuzz_test(name, srcs, target_class)` | `@rules_dx//java:defs.bzl` | A Jazzer binary. `target_class` has a static `fuzzerTestOneInput(byte[])`. |
-| Kotlin | `kotlin_fuzz_test(name, srcs, target_class)` | `@rules_dx//kotlin:defs.bzl` | Same as Java. The method is on an `object` and marked `@JvmStatic`. |
-| Scala | `scala_fuzz_test(name, srcs, target_class)` | `@rules_dx//scala:defs.bzl` | Same as Java. The method is on a top-level `object`. |
-| Swift | `swift_fuzz_test(name, srcs)` | `@rules_dx//swift:defs.bzl` | A libFuzzer binary with AddressSanitizer. The source exports `LLVMFuzzerTestOneInput` with `@_cdecl`. Linux only. |
+| Language   | Macro                                                           | Load from                        | Notes                                                                                                                                                                                                                                                                                                             |
+| ---------- | --------------------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Go         | `go_fuzz_test(name, srcs, embed)`                               | `@rules_dx//go:defs.bzl`         | Runs the `Fuzz` function in `srcs`. When there is more than one, set `target = "FuzzParse"`.                                                                                                                                                                                                                      |
+| C and C++  | `cc_fuzz_test(name, srcs)`                                      | `@rules_dx//cc:defs.bzl`         | A libFuzzer binary with AddressSanitizer. `srcs` define `LLVMFuzzerTestOneInput`.                                                                                                                                                                                                                                 |
+| D          | `d_fuzz_test(name, srcs)`                                       | `@rules_dx//d:defs.bzl`          | Builds with LDC's `-fsanitize=fuzzer,address` and the pinned LLVM's libFuzzer. `srcs` define `LLVMFuzzerTestOneInput`, for example through `ldc.libfuzzer`.                                                                                                                                                       |
+| Rust       | `rust_fuzz_test(name, srcs, deps = ["@crates//libfuzzer-sys"])` | `@rules_dx//rust:defs.bzl`       | A `libfuzzer-sys` binary with AddressSanitizer. The source is `#![no_main]` and calls `fuzz_target!`. `@crates` is your own crate hub. Linux, macOS and Windows x86_64. On Windows a panic writes a crash file when `libfuzzer-sys` is 0.4.9 to 0.4.13. A direct call to `std::process::abort` writes none there. |
+| Python     | `python_fuzz_test(name, srcs, deps = ["@pypi//atheris"])`       | `@rules_dx//python:defs.bzl`     | A binary that calls `atheris.Setup` and `atheris.Fuzz`. Linux x86_64 only.                                                                                                                                                                                                                                        |
+| JavaScript | `javascript_fuzz_test(name, srcs)`                              | `@rules_dx//javascript:defs.bzl` | Runs the `fuzz(data)` function that `main` (`<name>.js`, `.mjs` or `.cjs` in `srcs`, else the single source) exports with [Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js).                                                                                                                      |
+| TypeScript | `typescript_fuzz_test(name, srcs)`                              | `@rules_dx//typescript:defs.bzl` | Same as JavaScript, with `.ts`, `.mts` or `.cts`.                                                                                                                                                                                                                                                                 |
+| C#         | `csharp_fuzz_test(name, srcs, deps)`                            | `@rules_dx//csharp:defs.bzl`     | A harness that calls `Fuzzer.LibFuzzer.Run` from SharpFuzz. Each library in `deps` is instrumented at build time. NuGet packages are not. Linux and macOS.                                                                                                                                                        |
+| F#         | `fsharp_fuzz_test(name, srcs, deps)`                            | `@rules_dx//fsharp:defs.bzl`     | Same as C# with an F# harness. Linux and macOS.                                                                                                                                                                                                                                                                   |
+| OCaml      | `ocaml_fuzz_test(name, main, deps)`                             | `@rules_dx//ocaml:defs.bzl`      | Runs Crowbar with fresh seeds until the budget is up.                                                                                                                                                                                                                                                             |
+| Java       | `java_fuzz_test(name, srcs, target_class)`                      | `@rules_dx//java:defs.bzl`       | A Jazzer binary. `target_class` has a static `fuzzerTestOneInput(byte[])`.                                                                                                                                                                                                                                        |
+| Kotlin     | `kotlin_fuzz_test(name, srcs, target_class)`                    | `@rules_dx//kotlin:defs.bzl`     | Same as Java. The method is on an `object` and marked `@JvmStatic`.                                                                                                                                                                                                                                               |
+| Scala      | `scala_fuzz_test(name, srcs, target_class)`                     | `@rules_dx//scala:defs.bzl`      | Same as Java. The method is on a top-level `object`.                                                                                                                                                                                                                                                              |
+| Swift      | `swift_fuzz_test(name, srcs)`                                   | `@rules_dx//swift:defs.bzl`      | A libFuzzer binary with AddressSanitizer. The source exports `LLVMFuzzerTestOneInput` with `@_cdecl`. Linux only.                                                                                                                                                                                                 |
 
 For Jazzer.js, list `@jazzer.js/core` in the root `package.json`, or set `node_modules` to the packages of another one. With pnpm, add `packageExtensions` that give `@jazzer.js/bug-detectors` the deps `@babel/core` and `@babel/types`, and give `@jazzer.js/instrumentor` the dep `@babel/types`. Jazzer.js runs on Linux, macOS arm64 and x64, and Windows x64.
 
@@ -129,11 +129,11 @@ bazel run //pkg:parser_run -- --repro <file>
 
 The built-in `<name>_run` runners also take `--runs <n>` in place of `--time` to stop after a fixed number of inputs, and `--seed <n>` to fix the fuzzer's random seed. Go fuzzing cannot be seeded, so the Go runner rejects `--seed`.
 
-| Runner exit | Meaning |
-| --- | --- |
-| `0` | No crash. |
-| `77` | A crash file was written. |
-| Other | Tool error. |
+| Runner exit | Meaning                   |
+| ----------- | ------------------------- |
+| `0`         | No crash.                 |
+| `77`        | A crash file was written. |
+| Other       | Tool error.               |
 
 ## Output
 
@@ -154,13 +154,13 @@ Reports: none.
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | No target crashed, or no target in scope is tagged `dx-fuzz`. |
-| `1` | A target crashed. |
-| `2` | Usage or scope error, such as a bad `--budget`. |
-| `36` | dx could not create its temporary or profile directory. |
-| The runner's code | The runner exited nonzero without a crash, or Bazel failed. |
-| `128`+N | Signal N stopped a runner or dx. |
+| Code              | Meaning                                                       |
+| ----------------- | ------------------------------------------------------------- |
+| `0`               | No target crashed, or no target in scope is tagged `dx-fuzz`. |
+| `1`               | A target crashed.                                             |
+| `2`               | Usage or scope error, such as a bad `--budget`.               |
+| `36`              | dx could not create its temporary or profile directory.       |
+| The runner's code | The runner exited nonzero without a crash, or Bazel failed.   |
+| `128`+N           | Signal N stopped a runner or dx.                              |
 
 dx runs every target and exits with the code of the first one that failed.

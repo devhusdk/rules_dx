@@ -42,19 +42,19 @@ dx docs [--serve [--port <n>] [--host <addr>] [--open]] [--here] [scope ...] [--
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--serve` | Preview the built site locally. The scope must build exactly one site with an `index.html`. With no site in scope, it previews the API index. |
-| `--port <n>` | Preview port, `1`-`65535`. Default `8000`. Needs `--serve`. |
-| `--host <addr>` | Preview bind address. Default `127.0.0.1`. Needs `--serve`. |
-| `--open` | Open the preview in your browser. Needs `--serve`. |
-| `--here` | Build the current directory tree. Cannot be combined with explicit scopes. |
-| `-o, --output text\|json` | Choose the output format. Default `text`. |
-| `--workspace <dir>` | Run in this workspace. |
-| `-q, --quiet` | Hide summaries. |
-| `-v, --verbose` | Show more logs. |
-| `--color auto\|always\|never` | Set color output. |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                             | What it does                                                                                                                                  |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--serve`                        | Preview the built site locally. The scope must build exactly one site with an `index.html`. With no site in scope, it previews the API index. |
+| `--port <n>`                     | Preview port, `1`-`65535`. Default `8000`. Needs `--serve`.                                                                                   |
+| `--host <addr>`                  | Preview bind address. Default `127.0.0.1`. Needs `--serve`.                                                                                   |
+| `--open`                         | Open the preview in your browser. Needs `--serve`.                                                                                            |
+| `--here`                         | Build the current directory tree. Cannot be combined with explicit scopes.                                                                    |
+| `-o, --output text\|json`        | Choose the output format. Default `text`.                                                                                                     |
+| `--workspace <dir>`              | Run in this workspace.                                                                                                                        |
+| `-q, --quiet`                    | Hide summaries.                                                                                                                               |
+| `-v, --verbose`                  | Show more logs.                                                                                                                               |
+| `--color auto\|always\|never`    | Set color output.                                                                                                                             |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.                                                                                                    |
 
 Arguments after `--` go to Bazel unchanged.
 
@@ -84,14 +84,14 @@ Reports: none.
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | Operational or preview failure, such as more than one site in scope, a missing `index.html`, or a port in use. |
-| `2` | Usage or scope error, such as `--here` with an explicit scope, or `--port` without `--serve`. |
-| `36` | dx could not lock the [worktree slot](worktree.md) it runs in, or a disk has under 1 GiB free (`disk_full`). |
-| Bazel's code | Bazel failed. |
-| `128`+N | Signal N stopped the preview, such as `130` for Ctrl-C. |
+| Code         | Meaning                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------- |
+| `0`          | Success.                                                                                                       |
+| `1`          | Operational or preview failure, such as more than one site in scope, a missing `index.html`, or a port in use. |
+| `2`          | Usage or scope error, such as `--here` with an explicit scope, or `--port` without `--serve`.                  |
+| `36`         | dx could not lock the [worktree slot](worktree.md) it runs in, or a disk has under 1 GiB free (`disk_full`).   |
+| Bazel's code | Bazel failed.                                                                                                  |
+| `128`+N      | Signal N stopped the preview, such as `130` for Ctrl-C.                                                        |
 
 ## Doc shard rules
 
@@ -117,41 +117,41 @@ For other languages, declare a shard with the rule from the table, list it in `l
 dx docs //lib:site
 ```
 
-| Language | Load | Rule | Attributes |
-| --- | --- | --- | --- |
-| Rust | `@rules_dx//rust:defs.bzl` | `rust_docs_site` | `libraries` |
-| TypeScript | `@rules_dx//typescript:defs.bzl` | `typescript_doc_shard` | `srcs`, `entry_points`, `package`, `tsconfig`, `options` |
-| JavaScript | `@rules_dx//javascript:defs.bzl` | `javascript_doc_shard` | `srcs`, `entry_points`, `package`, `tsconfig` (sets `allowJs`), `options` |
-| Vue | `@rules_dx//vue:defs.bzl` | `vue_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
-| Svelte | `@rules_dx//svelte:defs.bzl` | `svelte_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
-| Astro | `@rules_dx//astro:defs.bzl` | `astro_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
-| MDX | `@rules_dx//mdx:defs.bzl` | `mdx_doc_shard` | `srcs`, `entry_points`, `package`, `tsconfig` |
-| Go | `@rules_dx//go:defs.bzl` | `go_doc_shard` | `lib`, `package`, `goos`, `goarch`, `build_tags` |
-| Ruby | `@rules_dx//ruby:defs.bzl` | `ruby_doc_shard` | `lib`, `package`, `deps` |
-| OCaml | `@rules_dx//ocaml:defs.bzl` | `ocaml_doc_shard` | `lib`, `package`, `config` |
-| Perl | `@rules_dx//perl:defs.bzl` | `perl_doc_shard` | `lib`, `package` |
-| Julia | `@rules_dx//julia:defs.bzl` | `julia_doc_shard` | `lib`, `module`, `package` |
-| Fortran | `@rules_dx//fortran:defs.bzl` | `fortran_doc_shard` | `lib`, `package` |
-| PHP | `@rules_dx//php:defs.bzl` | `php_doc_shard` | `lib`, `package` |
-| Lua | `@rules_dx//lua:defs.bzl` | `lua_doc_shard` | `lib`, `package` |
-| Elixir | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` | `lib`, `package` |
-| Erlang | `@rules_dx//erlang:defs.bzl` | `erlang_doc_shard` | `lib`, `package` |
-| Python | `@rules_dx//python:defs.bzl` | `python_doc_shard` | `lib`, `package`, `docstyle` (`google`, `numpy` or `sphinx`) |
-| C and C++ | `@rules_dx//cc:defs.bzl` | `cc_doc_shard` | `lib`, `package` |
-| CUDA | `@rules_dx//cuda:defs.bzl` | `cuda_doc_shard` | `lib`, `package` |
-| Java | `@rules_dx//java:defs.bzl` | `java_doc_shard` | `lib`, `package`, `deps` |
-| Kotlin | `@rules_dx//kotlin:defs.bzl` | `kotlin_doc_shard` | `lib`, `package`, `deps` |
-| Scala | `@rules_dx//scala:defs.bzl` | `scala_doc_shard` | `lib`, `package`, `deps` |
-| D | `@rules_dx//d:defs.bzl` | `d_doc_shard` | `lib`, `package`, `config` |
-| Haskell | `@rules_dx//haskell:defs.bzl` | `haskell_doc_shard` | `lib`, `package`, `config` |
-| Swift | `@rules_dx//swift:defs.bzl` | `swift_doc_shard` | `lib`, `package`, `config` |
-| Zig | `@rules_dx//zig:defs.bzl` | `zig_doc_shard` | `lib`, `package`, `config` |
-| PowerShell | `@rules_dx//powershell:defs.bzl` | `powershell_doc_shard` | `srcs`, `manifest`, `package`, `config` |
-| Dart | `@rules_dx//dart:defs.bzl` | `dart_doc_shard` | `lib`, `package` |
-| C# | `@rules_dx//csharp:defs.bzl` | `csharp_doc_shard` | `lib`, `package` |
-| F# | `@rules_dx//fsharp:defs.bzl` | `fsharp_doc_shard` | `lib`, `package` |
-| Protobuf | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` | `lib`, `package` |
-| Avro | `@rules_dx//avro:defs.bzl` | `avro_doc_shard` | `lib`, `package` |
+| Language   | Load                             | Rule                          | Attributes                                                                |
+| ---------- | -------------------------------- | ----------------------------- | ------------------------------------------------------------------------- |
+| Rust       | `@rules_dx//rust:defs.bzl`       | `rust_docs_site`              | `libraries`                                                               |
+| TypeScript | `@rules_dx//typescript:defs.bzl` | `typescript_doc_shard`        | `srcs`, `entry_points`, `package`, `tsconfig`, `options`                  |
+| JavaScript | `@rules_dx//javascript:defs.bzl` | `javascript_doc_shard`        | `srcs`, `entry_points`, `package`, `tsconfig` (sets `allowJs`), `options` |
+| Vue        | `@rules_dx//vue:defs.bzl`        | `vue_doc_shard`               | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig`             |
+| Svelte     | `@rules_dx//svelte:defs.bzl`     | `svelte_doc_shard`            | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig`             |
+| Astro      | `@rules_dx//astro:defs.bzl`      | `astro_doc_shard`             | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig`             |
+| MDX        | `@rules_dx//mdx:defs.bzl`        | `mdx_doc_shard`               | `srcs`, `entry_points`, `package`, `tsconfig`                             |
+| Go         | `@rules_dx//go:defs.bzl`         | `go_doc_shard`                | `lib`, `package`, `goos`, `goarch`, `build_tags`                          |
+| Ruby       | `@rules_dx//ruby:defs.bzl`       | `ruby_doc_shard`              | `lib`, `package`, `deps`                                                  |
+| OCaml      | `@rules_dx//ocaml:defs.bzl`      | `ocaml_doc_shard`             | `lib`, `package`, `config`                                                |
+| Perl       | `@rules_dx//perl:defs.bzl`       | `perl_doc_shard`              | `lib`, `package`                                                          |
+| Julia      | `@rules_dx//julia:defs.bzl`      | `julia_doc_shard`             | `lib`, `module`, `package`                                                |
+| Fortran    | `@rules_dx//fortran:defs.bzl`    | `fortran_doc_shard`           | `lib`, `package`                                                          |
+| PHP        | `@rules_dx//php:defs.bzl`        | `php_doc_shard`               | `lib`, `package`                                                          |
+| Lua        | `@rules_dx//lua:defs.bzl`        | `lua_doc_shard`               | `lib`, `package`                                                          |
+| Elixir     | `@rules_dx//elixir:defs.bzl`     | `elixir_doc_shard`            | `lib`, `package`                                                          |
+| Erlang     | `@rules_dx//erlang:defs.bzl`     | `erlang_doc_shard`            | `lib`, `package`                                                          |
+| Python     | `@rules_dx//python:defs.bzl`     | `python_doc_shard`            | `lib`, `package`, `docstyle` (`google`, `numpy` or `sphinx`)              |
+| C and C++  | `@rules_dx//cc:defs.bzl`         | `cc_doc_shard`                | `lib`, `package`                                                          |
+| CUDA       | `@rules_dx//cuda:defs.bzl`       | `cuda_doc_shard`              | `lib`, `package`                                                          |
+| Java       | `@rules_dx//java:defs.bzl`       | `java_doc_shard`              | `lib`, `package`, `deps`                                                  |
+| Kotlin     | `@rules_dx//kotlin:defs.bzl`     | `kotlin_doc_shard`            | `lib`, `package`, `deps`                                                  |
+| Scala      | `@rules_dx//scala:defs.bzl`      | `scala_doc_shard`             | `lib`, `package`, `deps`                                                  |
+| D          | `@rules_dx//d:defs.bzl`          | `d_doc_shard`                 | `lib`, `package`, `config`                                                |
+| Haskell    | `@rules_dx//haskell:defs.bzl`    | `haskell_doc_shard`           | `lib`, `package`, `config`                                                |
+| Swift      | `@rules_dx//swift:defs.bzl`      | `swift_doc_shard`             | `lib`, `package`, `config`                                                |
+| Zig        | `@rules_dx//zig:defs.bzl`        | `zig_doc_shard`               | `lib`, `package`, `config`                                                |
+| PowerShell | `@rules_dx//powershell:defs.bzl` | `powershell_doc_shard`        | `srcs`, `manifest`, `package`, `config`                                   |
+| Dart       | `@rules_dx//dart:defs.bzl`       | `dart_doc_shard`              | `lib`, `package`                                                          |
+| C#         | `@rules_dx//csharp:defs.bzl`     | `csharp_doc_shard`            | `lib`, `package`                                                          |
+| F#         | `@rules_dx//fsharp:defs.bzl`     | `fsharp_doc_shard`            | `lib`, `package`                                                          |
+| Protobuf   | `@rules_dx//api_spec:proto.bzl`  | `api_spec_protobuf_doc_shard` | `lib`, `package`                                                          |
+| Avro       | `@rules_dx//avro:defs.bzl`       | `avro_doc_shard`              | `lib`, `package`                                                          |
 
 ### Shards you get without a rule
 

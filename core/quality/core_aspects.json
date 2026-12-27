@@ -848,7 +848,9 @@
         "markdown"
       ],
       "defaults": {
-        "format": [],
+        "format": [
+          "prettier"
+        ],
         "lint": [
           "lychee",
           "markdown_check",

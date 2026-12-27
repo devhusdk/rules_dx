@@ -2,12 +2,12 @@
 
 A multi-package Zig app. It has a `manifest` CLI, a catalog module with a generated `schema` module and an embedded `items.tsv`, and a digest module that calls C through a pinned `xxHash` dependency.
 
-| Package | Role |
-| --- | --- |
-| `catalog` | TSV parser and totals, generated `schema.zig`, embedded `items.tsv` |
-| `digest` | C wrapper over `xxHash`, imported from Zig as `@import("c")` |
-| `cli` | `manifest` binary and report formatter |
-| `diagnostics` | Compiler and `zig fmt` failures |
+| Package       | Role                                                                |
+| ------------- | ------------------------------------------------------------------- |
+| `catalog`     | TSV parser and totals, generated `schema.zig`, embedded `items.tsv` |
+| `digest`      | C wrapper over `xxHash`, imported from Zig as `@import("c")`        |
+| `cli`         | `manifest` binary and report formatter                              |
+| `diagnostics` | Compiler and `zig fmt` failures                                     |
 
 ```sh
 bazel build //zig/tests/fixtures/zig_app/...

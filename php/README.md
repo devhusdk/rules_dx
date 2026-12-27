@@ -189,11 +189,11 @@ dx.tools(
 )
 ```
 
-| Tool | What it does | Override flag |
-| --- | --- | --- |
-| `prettier` | formats with `@prettier/plugin-php` | |
-| `phpcs` | PHP_CodeSniffer 4.0.4 lints against PSR12 or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
-| `phpstan` | PHPStan 2.3.5 type checks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+| Tool       | What it does                                                    | Override flag                      |
+| ---------- | --------------------------------------------------------------- | ---------------------------------- |
+| `prettier` | formats with `@prettier/plugin-php`                             |                                    |
+| `phpcs`    | PHP_CodeSniffer 4.0.4 lints against PSR12 or a ruleset you bind | `--@rules_dx//config:tool_phpcs`   |
+| `phpstan`  | PHPStan 2.3.5 type checks; dependencies are scanned, not run    | `--@rules_dx//config:tool_phpstan` |
 
 Wrap another binary in a `dx_quality_tool` and pass that to the override flag,
 for example:

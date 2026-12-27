@@ -32,16 +32,16 @@ dx run [--offline] [--platform <name>] [--debug|--release] [--timings] [--bazel-
 
 ## Flags
 
-| Flag | What it does |
-| --- | --- |
-| `--offline` | Downloads nothing for the build. Uses only what [`dx fetch`](fetch.md) fetched. Your program can still use the network. |
-| `--platform <name>` | Builds for this [platform](build.md#platforms). Your machine must be able to run the program. |
-| `--debug` | Compiles with the `dx_build_debug` [build mode](build.md#build-modes). |
-| `--release` | Compiles with the `dx_build_release` [build mode](build.md#build-modes). |
-| `--timings` | Prints [where the build time went](build.md#timings). |
-| `--bazel-option <token>` | Passes one Bazel option to the build and the run. Repeatable. |
-| `-o`, `--output` | [Shared flag](README.md#shared-flags). |
-| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags). |
+| Flag                                                                                   | What it does                                                                                                            |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `--offline`                                                                            | Downloads nothing for the build. Uses only what [`dx fetch`](fetch.md) fetched. Your program can still use the network. |
+| `--platform <name>`                                                                    | Builds for this [platform](build.md#platforms). Your machine must be able to run the program.                           |
+| `--debug`                                                                              | Compiles with the `dx_build_debug` [build mode](build.md#build-modes).                                                  |
+| `--release`                                                                            | Compiles with the `dx_build_release` [build mode](build.md#build-modes).                                                |
+| `--timings`                                                                            | Prints [where the build time went](build.md#timings).                                                                   |
+| `--bazel-option <token>`                                                               | Passes one Bazel option to the build and the run. Repeatable.                                                           |
+| `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                                  |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                                 |
 
 `dx run` never publishes. An apply flag is a usage error. To publish, use [`dx deploy`](deploy.md).
 
@@ -81,15 +81,15 @@ JSON emits `command_started`, an `operation` event for each program, and `comman
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Every program exited `0`. |
-| `1` | dx could not start the build or the program. |
-| `2` | A usage or scope error, no program in the scope, or several for a file or directory. |
-| `36` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
-| Bazel's code | The build failed. |
-| The program's code | The first program that exited nonzero. Text output then ends with `dx: <label> exited <code>` on stderr, and JSON adds `application_failed`. |
-| `128` plus the signal | A signal stopped the program or dx. |
+| Code                  | Meaning                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`                   | Every program exited `0`.                                                                                                                    |
+| `1`                   | dx could not start the build or the program.                                                                                                 |
+| `2`                   | A usage or scope error, no program in the scope, or several for a file or directory.                                                         |
+| `36`                  | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace.                         |
+| Bazel's code          | The build failed.                                                                                                                            |
+| The program's code    | The first program that exited nonzero. Text output then ends with `dx: <label> exited <code>` on stderr, and JSON adds `application_failed`. |
+| `128` plus the signal | A signal stopped the program or dx.                                                                                                          |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
 

@@ -133,11 +133,11 @@ Every `python_grpc_library` of the build uses that one tool.
 
 ## Quality
 
-| Check | Default tools |
-| --- | --- |
-| Format | `ruff` |
-| Lint | `ast_grep`, `pydoclint`, `ruff`, `typos` |
-| Typecheck | `ty` |
+| Check     | Default tools                            |
+| --------- | ---------------------------------------- |
+| Format    | `ruff`                                   |
+| Lint      | `ast_grep`, `pydoclint`, `ruff`, `typos` |
+| Typecheck | `ty`                                     |
 
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
 See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
@@ -214,12 +214,12 @@ The extension builds with the hermetic C++ toolchain, and the hermetic
 interpreter imports it. Hermetic means Bazel fetches a pinned copy, so
 nothing comes from the host. These compiler and platform pairs build it:
 
-| Compiler | Platform |
-| --- | --- |
-| LLVM | linux_x86_64, linux_arm64 |
-| GCC | linux_x86_64, linux_arm64 |
-| clang-cl | windows_x86_64 |
-| cl.exe | windows_x86_64 |
+| Compiler | Platform                  |
+| -------- | ------------------------- |
+| LLVM     | linux_x86_64, linux_arm64 |
+| GCC      | linux_x86_64, linux_arm64 |
+| clang-cl | windows_x86_64            |
+| cl.exe   | windows_x86_64            |
 
 Any other pair fails at analysis, the step where Bazel reads BUILD files
 before it runs anything. On Windows the extension links the dynamic CRT, so

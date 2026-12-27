@@ -37,7 +37,7 @@ const CREDENTIAL_HELPER_FLAG: &str = "--credential_helper";
 const REMOTE_HEADER_FLAGS: [&str; 2] = ["--remote_header", "--remote_cache_header"];
 const DISK_CACHE_FLAGS: &[&str] = &["--disk_cache", "--nodisk_cache"];
 const GC_IDLE_DELAY_FLAG: &str = "--disk_cache_gc_idle_delay";
-const SANDBOX_BASE_FLAG: &str = "--sandbox_base";
+const SANDBOX_BASE_FLAGS: [&str; 2] = ["--sandbox_base", "--experimental_sandbox_base"];
 const REPO_CONTENTS_CACHE_FLAG: &str = "--repo_contents_cache";
 const REPOSITORY_CACHE_FLAG: &str = "--repository_cache";
 const OUTPUT_USER_ROOT_FLAG: &str = "--output_user_root";
@@ -752,7 +752,7 @@ impl BazelRcPolicy {
         let in_shm = self
             .sandbox_base
             .as_ref()
-            .filter(|_| !user_sets_flag(SANDBOX_BASE_FLAG));
+            .filter(|_| !SANDBOX_BASE_FLAGS.iter().any(|flag| user_sets_flag(flag)));
         if let Some(base) = in_shm {
             options.push(format!("--sandbox_base={base}"));
         }
@@ -977,7 +977,7 @@ fn choose_sandbox_base(
     shm_free: Option<u64>,
 ) -> Option<String> {
     let roomy = shm_free.is_some_and(|free| free >= SHM_MIN_FREE_BYTES);
-    (os == Os::Linux && !ci && roomy && !dx_rc::any_line_sets(lines, &[SANDBOX_BASE_FLAG]))
+    (os == Os::Linux && !ci && roomy && !dx_rc::any_line_sets(lines, &SANDBOX_BASE_FLAGS))
         .then(|| SHM_DIR.to_owned())
 }
 

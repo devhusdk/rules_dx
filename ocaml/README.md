@@ -370,6 +370,10 @@ ocaml_module(
 )
 ```
 
+A stub that includes a header of the OCaml runtime, such as
+`<caml/mlvalues.h>`, needs `deps = ["@rules_dx//ocaml:headers"]`. `dx generate`
+writes that too.
+
 A stub whose symbol is not reachable through `cc_deps` fails at link time.
 Bytecode, the default, does not support C stubs. Run such a test natively:
 

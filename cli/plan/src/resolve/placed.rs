@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::cell::OnceCell;
 use core::iter;
 use std::sync::OnceLock;
 
@@ -115,6 +116,7 @@ pub struct Placed {
 #[non_exhaustive]
 pub struct Unplaced {
     pub files: Vec<String>,
+    pub is_failing: bool,
     pub is_uncertain: bool,
     pub unread: BTreeMap<String, String>,
     pub unsourced: BTreeMap<String, Vec<String>>,
@@ -160,16 +162,36 @@ pub fn unplaced_files(
             Ok(query_inert(patterns, tree.root(), runner, startup_options)?.placed)
         })?
     };
-    let programs = without_owners(tree, found.programs, &|_| true, &|patterns| {
-        query_listed(patterns, tree.root(), runner, startup_options)
-    })?;
-    let mut files = [generated.files, programs.files].concat();
+    let whole: OnceCell<Placed> = OnceCell::new();
+    let listed = |patterns: &[String]| {
+        if patterns != [EVERYTHING] {
+            return query_listed(patterns, tree.root(), runner, startup_options);
+        }
+        if let Some(known) = whole.get() {
+            return Ok(known.clone());
+        }
+        let answer = query_listed(patterns, tree.root(), runner, startup_options)?;
+        Ok(whole.get_or_init(|| answer).clone())
+    };
+    let programs = without_owners(tree, found.programs, &|_| true, &listed)?;
+    let is_uncertain = generated.is_uncertain || programs.is_uncertain;
+    let (mut files, mut unsourced) = if generated.files.is_empty() || is_uncertain {
+        (generated.files, BTreeMap::new())
+    } else {
+        by_target(generated.files, &listed(&[EVERYTHING.to_owned()])?)
+    };
+    files.extend(programs.files);
+    let has_failing = !files.is_empty() || !unsourced.is_empty();
     files.sort_unstable();
+    for (target, sources) in programs.unsourced {
+        unsourced.entry(target).or_default().extend(sources);
+    }
     Ok(Unplaced {
         files,
-        is_uncertain: generated.is_uncertain || programs.is_uncertain,
+        is_failing: has_failing && !is_uncertain,
+        is_uncertain,
         unread: found.unread,
-        unsourced: programs.unsourced,
+        unsourced,
     })
 }
 
@@ -195,25 +217,28 @@ fn without_owners(
     }
     let everywhere = ask(&[EVERYTHING.to_owned()])?;
     files.retain(|file| !everywhere.files.contains(file));
-    let mut unsourced: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    if everywhere.complete {
-        files.retain(|file| {
-            let Some(target) = everywhere.unsourced.get(file) else {
-                return true;
-            };
-            unsourced
-                .entry(target.clone())
-                .or_default()
-                .push(file.clone());
-            false
-        });
-    }
+    let (files, unsourced) = by_target(files, &everywhere);
     Ok(Unplaced {
         is_uncertain: !files.is_empty() && !everywhere.complete,
         files,
         unsourced,
         ..Unplaced::default()
     })
+}
+
+fn by_target(files: Vec<String>, listed: &Placed) -> (Vec<String>, BTreeMap<String, Vec<String>>) {
+    let mut unsourced: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    if !listed.complete {
+        return (files, unsourced);
+    }
+    let mut alone = Vec::new();
+    for file in files {
+        match listed.unsourced.get(&file) {
+            Some(target) => unsourced.entry(target.clone()).or_default().push(file),
+            None => alone.push(file),
+        }
+    }
+    (alone, unsourced)
 }
 
 fn file_paths<'label>(

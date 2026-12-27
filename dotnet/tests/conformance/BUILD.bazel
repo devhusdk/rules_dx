@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
@@ -93,10 +94,10 @@ dx_conformance_suite(
         "binary": ":lock_hello",
         "ecosystem": "csharp",
         "expected": "hello lock",
-        "lockfile": "//dotnet/private/deps:paket.lock",
-        "manifest": "paket.dependencies",
+        "lockfile": "//dotnet/private/deps:nuget.lock.json",
+        "manifest": "Directory.Packages.props",
         "package": "Google.Protobuf",
-        "stale": "paket.stale.lock",
+        "stale": "nuget.stale.lock.json",
     },
     passing_test = ":pass_subject_test",
     quality = {
@@ -120,4 +121,9 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["nuget.stale.lock.json"],
 )

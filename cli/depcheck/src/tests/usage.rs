@@ -752,14 +752,18 @@ fn parity_usage_truth_table() {
         assert_eq!(plat_code, 0, "{eco:?} platform usage");
         let (plat_unused_code, _) = usage(eco, "platform_optional_unused");
         assert_eq!(plat_unused_code, 1, "{eco:?} platform unused");
+        let (cat_ok_code, _) = usage(eco, "category_ok");
+        assert_eq!(cat_ok_code, 0, "{eco:?} category_ok usage");
         let (cat_code, cat_err) = usage(eco, "category");
+        if matches!(eco, Language::Csharp | Language::Fsharp) {
+            assert_eq!(cat_code, 0, "{eco:?} has no test-only group: {cat_err}");
+            continue;
+        }
         assert_eq!(cat_code, 1, "{eco:?} category usage");
         assert!(
             cat_err.contains("category error"),
             "{eco:?} category error text: {cat_err}"
         );
-        let (cat_ok_code, _) = usage(eco, "category_ok");
-        assert_eq!(cat_ok_code, 0, "{eco:?} category_ok usage");
     }
 }
 

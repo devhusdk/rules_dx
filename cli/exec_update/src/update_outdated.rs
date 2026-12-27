@@ -638,10 +638,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Nuget => {
             let _unused4 = acc.registries.insert(name.to_owned(), Registry::Nuget);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let props = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                dx_lockfiles::packages_props::parse,
+            );
             acc.found.merge(nuget::outdated(
                 name,
-                &texts,
+                &props,
                 cx.scope(),
                 prereleases,
                 nuget::DEFAULT_BASE,
@@ -655,7 +661,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::gemfile::gems,
+                |text| dx_gemfile::parse(text).map(|contents| contents.gems),
             );
             acc.found.merge(ruby::outdated(
                 name,
@@ -673,7 +679,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
                 name,
                 &target.set.manifests,
                 &mut acc.reads,
-                dx_lockfiles::cpanfile::requirements,
+                |text| dx_cpanfile::parse(text).map(|contents| contents.modules),
             );
             acc.found.merge(cpan::outdated(
                 name,
@@ -1959,15 +1965,15 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Nuget,
-                "https://own.example.com/v3/index.json",
+                "https://own.example.com/v3-flatcontainer/hidden/1.0.0/hidden.1.0.0.nupkg",
                 vec![
                     (
-                        "paket.dependencies",
-                        "source https://api.nuget.org/v3/index.json\nnuget Open 1.0.0\nnuget Hidden 1.0.0\n",
+                        "Directory.Packages.props",
+                        "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Open\" Version=\"1.0.0\" />\n    <PackageVersion Include=\"Hidden\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n",
                     ),
                     (
-                        "paket.lock",
-                        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    open (1.0.0)\n  remote: https://own.example.com/v3/index.json\n    hidden (1.0.0)\n",
+                        "nuget.lock.json",
+                        r#"{"packages": [{"name": "Open", "version": "1.0.0", "archives": [{"urls": ["https://api.nuget.org/v3-flatcontainer/open/1.0.0/open.1.0.0.nupkg"]}]}, {"name": "Hidden", "version": "1.0.0", "archives": [{"urls": ["https://own.example.com/v3-flatcontainer/hidden/1.0.0/hidden.1.0.0.nupkg"]}]}]}"#,
                     ),
                 ],
             ),
@@ -2511,7 +2517,7 @@ pub(crate) mod tests {
             ),
             Ecosystem::Nuget => (
                 "Serilog",
-                "source https://api.nuget.org/v3/index.json\nnuget Serilog OLD\n",
+                "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Serilog\" Version=\"OLD\" />\n  </ItemGroup>\n</Project>\n",
                 &["1.0.0", "4.0.0.1"],
             ),
             Ecosystem::Go => (
@@ -3408,15 +3414,11 @@ pub(crate) mod tests {
                 module: "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"deps\", lock = \"//app:nuget.lock.json\")\n",
                 files: &[
                     ("nuget.lock.json", "{\"packages\": []}"),
-                    ("paket.lock", ""),
-                    ("paket.dependencies", ""),
+                    ("Directory.Packages.props", "<Project></Project>\n"),
                 ],
                 broken: &[
-                    (
-                        "paket.lock",
-                        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    a\n",
-                    ),
-                    ("paket.dependencies", "<<<<<<< HEAD\n"),
+                    ("nuget.lock.json", "{\n  \"packages\": [\n"),
+                    ("Directory.Packages.props", "<<<<<<< HEAD\n"),
                 ],
             }),
             Ecosystem::Opam => Some(BrokenCase {

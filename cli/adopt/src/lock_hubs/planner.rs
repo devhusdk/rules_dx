@@ -24,8 +24,19 @@ use dx_platforms::RUST_TRIPLES;
 use dx_process_core::capture::git_ignores;
 use std::path::Path;
 
-pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
-    "composer", "luarocks", "dub", "zig", "swiftpm", "hex", "cabal", "opam", "cpan", "ruby",
+pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 12] = [
+    "composer",
+    "luarocks",
+    "dub",
+    "zig",
+    "swiftpm",
+    "hex",
+    "cabal",
+    "opam",
+    "cpan",
+    "ruby",
+    "fpm",
+    "powershell",
 ];
 
 const GO_WORK: &str = "go.work";

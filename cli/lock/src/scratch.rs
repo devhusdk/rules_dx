@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Error;
-use dx_process_core::capture;
 use dx_process_core::owned_dir::OwnedDir;
+use dx_process_core::{NETWORK_ENV, capture};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
@@ -19,19 +19,7 @@ const DIRS: [(&str, &[&str]); 4] = [
     ("tmp", &["TMPDIR", "TEMP", "TMP"]),
 ];
 
-const NETWORK: [&str; 11] = [
-    "ALL_PROXY",
-    "HTTP_PROXY",
-    "HTTPS_PROXY",
-    "JAVA_TOOL_OPTIONS",
-    "NO_PROXY",
-    "SSL_CERT_DIR",
-    "SSL_CERT_FILE",
-    "all_proxy",
-    "http_proxy",
-    "https_proxy",
-    "no_proxy",
-];
+const RESOLVER_NETWORK: [&str; 3] = ["ALL_PROXY", "JAVA_TOOL_OPTIONS", "all_proxy"];
 
 #[derive(Debug)]
 pub struct Scratch {
@@ -53,7 +41,7 @@ impl Scratch {
                 configured = configured.env(variable, self.root.path().join(dir));
             }
         }
-        for variable in NETWORK {
+        for variable in NETWORK_ENV.into_iter().chain(RESOLVER_NETWORK) {
             if let Some(value) = env::var_os(variable) {
                 configured = configured.env(variable, value);
             }

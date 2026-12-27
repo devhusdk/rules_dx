@@ -200,13 +200,17 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 | `mix.exs` with a `mix.lock` | `hex.lock.json` | `@hex` |
 | `*.rockspec` | `luarocks.lock.json` | `@rocks` |
 | `pubspec.yaml` | `pubspec.lock` | `@pub_deps` |
+| `build.zig.zon` | `zig.lock.json` | `@zig` |
+| `fpm.toml` | `fpm.lock.json` | `@fpm` |
+| `PSGallery.requirements.psd1` | `powershell.lock.json` | `@psgallery` |
 | `go.mod` | `go.sum`, which `go mod tidy` writes | one repository per module |
 
-- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A `package-lock.json` or `yarn.lock` beside it stops that.
+- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A `package-lock.json` or `yarn.lock` beside it stops that; [`dx init --apply`](init.md#npm-and-yarn-locks) imports those.
 - A `pyproject.toml` that uses Poetry or PDM gets no lock. [`dx init --apply`](init.md#import) moves such a project to the standard form.
 - `hex.lock.json` is made from `mix.lock`. Without a `mix.lock`, run `mix deps.get` first. When `mix.lock` has an entry that is not from `hexpm`, such as a `:git` dependency, dx prints a note that names it, writes no lock and does not fail. When `MODULE.bazel` already uses the `hex` extension, for example for a lock in another directory, dx writes no lock at the root.
-- For any other manifest, such as `Gemfile` or `build.zig.zon`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
-- A `zig.lock.json`, `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
+- For any other manifest, such as `Gemfile`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
+- `build.zig.zon`, `fpm.toml` and `PSGallery.requirements.psd1` get a lock only when they list a package. When `MODULE.bazel` already uses their extension, for example for a lock in another directory, dx writes no lock at the root.
+- A `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
 - A `pyproject.toml` or `package.json` in another directory gets its first lock by the same rules, beside the manifest. A member of a uv or pnpm workspace gets none, because it uses the lock of the workspace. When dx can't read such a manifest, it prints why and goes on.
 - In another directory, `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
 - dx skips directories named `testdata`, `fixtures`, `fixture`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`, directories you exclude with `# gazelle:exclude`, and other Bazel modules.
@@ -350,9 +354,9 @@ When `.dx/bazelrc` from `dx generate` names the families, `@rules_dx` binds ever
 
 Most repositories need no `dx_external`. Gazelle reads the lockfile and the hub name from the extension tags in `MODULE.bazel` and the files it includes, such as `lock_file` and `name` of `maven.install`. The lockfile can have any name and be in any directory.
 
-- An import comes from the lockfiles in the nearest directory at or above the package. When they do not have it, Gazelle searches the other hubs the tags name.
+- An import comes from the lockfiles in the nearest directory at or above the package. When they do not have it, the run fails and names a lockfile that does. Add the package with `dx add`. When no lockfile is at or above the package, Gazelle searches all the hubs the tags name.
 - A Scala import of a Java class goes to your own Java target that has the class, before the lockfile.
-- For Java, Kotlin and Scala, the default `rules_jvm_external` hub, `maven`, goes before the nearest lockfile. When that hub has no lockfile in your repository and another hub provides the import, the run fails. Set `lock_file` in its `maven.install` tag.
+- For Java, Kotlin and Scala, when no lockfile is at or above the package, the default `rules_jvm_external` hub, `maven`, goes before the other hubs. When that hub has no lockfile in your repository and another hub provides the import, the run fails. Set `lock_file` in its `maven.install` tag.
 - When two hubs provide an import and neither rule chooses one, the run fails, names both and shows the line to add.
 - The hub needs a `use_repo` entry. Gazelle writes the name you give it there.
 - The run also fails when a package has an import to look up and the nearest lockfile with a default name is one that no tag names. Name it in a tag, or choose a lockfile with `dx_external`. This does not apply to `go.mod`.
@@ -382,7 +386,7 @@ When no tag names a lockfile for an ecosystem, each file below applies to its ow
 
 A lock below the root, except one of `go`, `maven`, `npm`, `pub` or `python`, has the default `<repo>_<directory>`, with `/` written as `.`, such as `dub_tools.app`.
 
-Use `dx_external` to choose between hubs that provide the same import. Without `<repo>`, the hub name comes from the tag that names the file, and the run fails when the tags leave the hub name open. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the line to add: `dx_external` when the package uses no such file yet, otherwise `resolve` for that import.
+Use `dx_external` to choose between hubs that provide the same import. Without `<repo>`, the hub name comes from the tag that names the file, and the run fails when the tags leave the hub name open. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add. When the package already uses another file, the error names that file, so that you can add the dependency there.
 
 ```starlark
 # gazelle:dx_external maven third_party/jvm/maven_install.json

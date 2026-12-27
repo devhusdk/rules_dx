@@ -76,10 +76,9 @@ const fn comment_starts(language: Language) -> &'static [&'static str] {
         &["--"]
     } else if matches!(language, Language::Go | Language::Swift | Language::Zig) {
         &["//"]
-    } else if matches!(
-        language,
-        Language::Csharp | Language::Dlang | Language::Fsharp
-    ) {
+    } else if matches!(language, Language::Csharp | Language::Fsharp) {
+        &["<!--"]
+    } else if matches!(language, Language::Dlang) {
         &["//", "#"]
     } else {
         &["#"]
@@ -142,6 +141,9 @@ fn holds_one_entry(lines: &[String], at: usize, name: &str, language: Language) 
     let Some((before, _)) = body.split_once(name) else {
         return false;
     };
+    if matches!(language, Language::Csharp | Language::Fsharp) {
+        return body.starts_with('<') && body.ends_with("/>") && body.matches('<').count() == 1;
+    }
     let opened = before.strip_prefix('{');
     if opened.unwrap_or(before).contains(['[', '{']) || opened.is_none() && before.contains('=') {
         return false;
@@ -370,6 +372,12 @@ mod tests {
                 "dependencies:\n  http: ^1.0.0\n  path: ^1.0.0\n",
                 "dependencies:\n  path: ^1.0.0\n",
             ),
+            (
+                Language::Csharp,
+                "Serilog",
+                "<Project>\n<ItemGroup>\n<PackageVersion Include=\"Serilog\" Version=\"4.3.0\" /> <!-- logs -->\n<PackageVersion Include=\"Serilog.Sinks.Console\" Version=\"6.1.1\" />\n</ItemGroup>\n</Project>\n",
+                "<Project>\n<ItemGroup>\n<PackageVersion Include=\"Serilog.Sinks.Console\" Version=\"6.1.1\" />\n</ItemGroup>\n</Project>\n",
+            ),
         ] {
             let left = remove_entry(before, name, language, &|text| parse(language, text));
             assert_eq!(left, Removal::Removed(after.to_owned()), "{before}");
@@ -393,6 +401,16 @@ mod tests {
                 Language::Rust,
                 "regex",
                 "[dependencies.regex]\nversion = \"1\"\n",
+            ),
+            (
+                Language::Fsharp,
+                "Expecto",
+                "<Project>\n<ItemGroup><PackageVersion Include=\"Expecto\" Version=\"10.2.3\" /></ItemGroup>\n</Project>\n",
+            ),
+            (
+                Language::Fsharp,
+                "Expecto",
+                "<Project>\n<ItemGroup>\n<PackageVersion\nInclude=\"Expecto\"\nVersion=\"10.2.3\" />\n</ItemGroup>\n</Project>\n",
             ),
             (
                 Language::Js,

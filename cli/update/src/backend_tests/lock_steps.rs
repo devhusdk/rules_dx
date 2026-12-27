@@ -193,8 +193,8 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
         (
             Ecosystem::Nuget,
             "third_party/dotnet",
-            "paket.dependencies",
-            &["nuget.lock.json", "paket.lock"],
+            "Directory.Packages.props",
+            &["nuget.lock.json"],
             "@rules_dx//csharp/private/tools/lock",
         ),
         (

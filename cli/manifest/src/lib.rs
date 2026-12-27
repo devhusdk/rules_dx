@@ -7,6 +7,7 @@ mod julia_project;
 mod list;
 mod opam;
 mod package_json;
+mod packages_props;
 mod pubspec;
 mod pyproject;
 #[cfg(test)]
@@ -20,6 +21,7 @@ pub use json::JsonScan;
 pub use julia_project::JuliaProject;
 pub use opam::Opam;
 pub use package_json::PackageJson;
+pub use packages_props::PackagesProps;
 pub use pubspec::Pubspec;
 pub use pyproject::Pyproject;
 

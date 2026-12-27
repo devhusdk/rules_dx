@@ -42,6 +42,16 @@ impl From<dx_lockfiles::Error> for ParseFault {
     }
 }
 
+impl From<dx_manifest::Error> for ParseFault {
+    #[inline]
+    fn from(error: dx_manifest::Error) -> Self {
+        Self {
+            line: error.line,
+            message: error.message,
+        }
+    }
+}
+
 impl From<DxError> for ParseFault {
     #[inline]
     fn from(error: DxError) -> Self {

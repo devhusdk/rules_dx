@@ -162,7 +162,7 @@ mod tests {
         let mut two = package("two", "https://example.com/two");
         two.archives.push(two.archives[0].clone());
         let one = package("one", "https://example.com/one");
-        let lock = lock_of(vec![one.clone(), two], BTreeMap::new());
+        let lock = lock_of(vec![one.clone(), two]);
         let url = "https://example.com/one";
         assert_eq!(lock.locked("one", "1.0.0", url), Some(&one));
         for (name, version, wanted) in [
@@ -299,10 +299,9 @@ mod tests {
         }
     }
 
-    fn lock_of(packages: Vec<Package>, groups: BTreeMap<String, Vec<Package>>) -> Lock {
+    fn lock_of(packages: Vec<Package>) -> Lock {
         Lock {
             ecosystem: "fixture".to_owned(),
-            groups,
             inputs: BTreeMap::new(),
             packages,
             schema: SCHEMA,
@@ -314,7 +313,7 @@ mod tests {
         let packages = (0..3 * FETCH_JOBS)
             .map(|n| package(&format!("p{n}"), &format!("https://example.com/p{n}")))
             .collect();
-        let mut lock = lock_of(packages, BTreeMap::new());
+        let mut lock = lock_of(packages);
         let fetch = Counting::overlapping(2);
         fill_all_digests(&mut lock, None, &fetch).expect("filled");
         let peak = fetch.peak();
@@ -328,16 +327,14 @@ mod tests {
     }
 
     #[test]
-    fn the_same_urls_in_packages_and_a_group_are_fetched_once() {
+    fn the_same_urls_in_two_packages_are_fetched_once() {
         let shared = "https://example.com/shared";
-        let groups = BTreeMap::from([("dev".to_owned(), vec![package("a", shared)])]);
-        let mut lock = lock_of(vec![package("a", shared)], groups);
+        let mut lock = lock_of(vec![package("a", shared), package("b", shared)]);
         let fetch = Counting::default();
         fill_all_digests(&mut lock, None, &fetch).expect("filled");
         assert_eq!(*fetch.asked.lock().expect("asked"), vec![shared.to_owned()]);
         let digest = dx_digest::sha256_hex(shared.as_bytes());
-        let group = lock.groups.get("dev").expect("group");
-        for entry in lock.packages.iter().chain(group) {
+        for entry in &lock.packages {
             assert_eq!(entry.archives.first().expect("archive").sha256, digest);
         }
     }
@@ -349,14 +346,11 @@ mod tests {
         let mut other_version = package("a", "https://example.com/a2");
         other_version.version = "2.0.0".to_owned();
         other_version.archives[0].sha256 = "1".repeat(64);
-        let old = lock_of(vec![kept, other_version], BTreeMap::new());
-        let mut lock = lock_of(
-            vec![
-                package("a", "https://example.com/a"),
-                package("a", "https://example.com/a2"),
-            ],
-            BTreeMap::new(),
-        );
+        let old = lock_of(vec![kept, other_version]);
+        let mut lock = lock_of(vec![
+            package("a", "https://example.com/a"),
+            package("a", "https://example.com/a2"),
+        ]);
         let fetch = Counting::default();
         fill_all_digests(&mut lock, Some(&old), &fetch).expect("filled");
         assert_eq!(
@@ -376,7 +370,7 @@ mod tests {
             .map(|n| package(&format!("p{n}"), &format!("https://example.com/p{n}")))
             .collect();
         packages.push(package("x", "https://example.com/missing"));
-        let mut lock = lock_of(packages, BTreeMap::new());
+        let mut lock = lock_of(packages);
         let error =
             fill_all_digests(&mut lock, None, &Counting::default()).expect_err("a 404 fails");
         assert!(
@@ -739,18 +733,8 @@ fn fill_all_digests(lock: &mut Lock, old: Option<&Lock>, fetch: &dyn Fetch) -> R
         &mut queued,
         &mut jobs,
     );
-    for (group, packages) in &mut lock.groups {
-        let previous = old
-            .and_then(|prior| prior.groups.get(group))
-            .map(Vec::as_slice);
-        queue_missing(packages, previous, &mut queued, &mut jobs);
-    }
     let digests = fetched_all(&jobs, fetch)?;
-    let all = lock
-        .packages
-        .iter_mut()
-        .chain(lock.groups.values_mut().flatten());
-    for entry in all {
+    for entry in &mut lock.packages {
         for wanted in &mut entry.archives {
             if wanted.sha256.is_empty()
                 && let Some(digest) = digests.get(&wanted.urls)
@@ -877,7 +861,6 @@ pub fn run(
     let resolution = resolver.resolve(&scratch, upgraded.as_ref().or(old.as_ref()))?;
     let mut lock = Lock {
         ecosystem: spec.ecosystem.clone(),
-        groups: resolution.groups,
         inputs: BTreeMap::new(),
         packages: resolution.packages,
         schema: SCHEMA,
@@ -918,22 +901,15 @@ pub fn run(
 }
 
 fn without(lock: &Lock, upgrade: &[String]) -> Lock {
-    let kept = |packages: &[Package]| -> Vec<Package> {
-        packages
+    Lock {
+        ecosystem: lock.ecosystem.clone(),
+        inputs: lock.inputs.clone(),
+        packages: lock
+            .packages
             .iter()
             .filter(|package| !upgrade.contains(&package.name))
             .cloned()
-            .collect()
-    };
-    Lock {
-        ecosystem: lock.ecosystem.clone(),
-        groups: lock
-            .groups
-            .iter()
-            .map(|(group, packages)| (group.clone(), kept(packages)))
             .collect(),
-        inputs: lock.inputs.clone(),
-        packages: kept(&lock.packages),
         schema: lock.schema,
     }
 }

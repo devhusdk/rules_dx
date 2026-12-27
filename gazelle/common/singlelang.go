@@ -440,7 +440,7 @@ func (l *SingleLang) missingExternal(c *config.Config, pkg, name string) string 
 	}
 	if l.spec.UnreadLock != "" {
 		hints = append(hints, unreadLockHint(c, l.spec.UnreadLock))
-	} else if hint := noLockHint(c, l.spec.LanguageName, l.spec.External, l.spec.ExternalManifest, name); hint != "" {
+	} else if hint := noLockHint(c, l.spec.External, l.spec.ExternalManifest, name); hint != "" {
 		hints = append(hints, hint)
 	}
 	return strings.Join(hints, "; ")
@@ -498,7 +498,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		},
 		FailUnresolved: func(from label.Label, name string, hint string) {
 			if hint == "" && l.spec.External != "" {
-				hint = ExternalElsewhere(c, l.spec.LanguageName, l.spec.External, name)
+				hint = ExternalElsewhere(c, l.spec.External, name)
 			}
 			if hint != "" {
 				hint += "; "

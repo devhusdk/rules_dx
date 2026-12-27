@@ -177,6 +177,7 @@ members = [
   "lua/private/tools/lock",
   "java/private/tools/import",
   "java/private/tools/lock",
+  "javascript/private/tools/import",
   "core/modules",
   "csharp/private/tools/lock",
   "tools/docs/ocaml/extract",

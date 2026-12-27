@@ -2115,6 +2115,7 @@ version = "0.0.0"
 dependencies = [
  "cargo-lock",
  "nodejs-semver",
+ "quick-xml",
  "serde",
  "serde_json",
  "toml",
@@ -3936,6 +3937,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "npm_import"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "serde",
+ "serde_json",
+ "yaml_serde",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3949,6 +3960,8 @@ name = "nuget_lock"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "quick-xml",
+ "serde",
  "serde_json",
 ]
 

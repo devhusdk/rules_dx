@@ -128,7 +128,6 @@ impl Resolver for Fpm<'_> {
             let _replaced: Option<Package> = packages.insert(package.name.clone(), package);
         }
         Ok(Resolution {
-            groups: BTreeMap::new(),
             packages: packages.into_values().collect(),
         })
     }

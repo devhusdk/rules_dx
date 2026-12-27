@@ -198,6 +198,7 @@
 				"actionlint",
 				"checkmake",
 				"errcheck",
+				"govet",
 				"markdown_check",
 				"staticcheck",
 				"typos",

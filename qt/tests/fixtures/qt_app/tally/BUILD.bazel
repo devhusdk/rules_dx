@@ -19,4 +19,5 @@ qt_qml_module(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -975,6 +975,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 			c.base = nil
 		}
 	}
+	missingCall := len(hand.unread) > 0 && hand.call == nil && c.base != nil
 	if len(hand.unread) > 0 {
 		c = c.onlyKnown(hand, func(dep string) bool { return written.Has(dep) || fixed[common.CanonicalLabel(from, dep)] })
 	}
@@ -1019,7 +1020,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 		}
 	}
 	for _, item := range hand.items {
-		if !in(listed)(item.Value) && c.policy.owned.stays(item) && !slices.Contains(c.policy.replaced, item.Value) {
+		if !in(listed)(item.Value) && (missingCall || c.policy.owned.stays(item)) && !slices.Contains(c.policy.replaced, item.Value) {
 			extra = append(extra, spell([]string{item.Value}, listed)...)
 		}
 	}

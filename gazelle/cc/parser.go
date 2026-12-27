@@ -197,14 +197,15 @@ func IsQtInclude(p string) bool {
 }
 
 var qtModuleTargets = map[string]string{
-	"QtCore":      "core",
-	"QtGui":       "gui",
-	"QtWidgets":   "widgets",
-	"QtNetwork":   "network",
-	"QtTest":      "test",
-	"QtQml":       "qml",
-	"QtQuick":     "quick",
-	"QtQuickTest": "quick_test",
+	"QtCore":           "core",
+	"QtGui":            "gui",
+	"QtWidgets":        "widgets",
+	"QtNetwork":        "network",
+	"QtTest":           "test",
+	"QtQml":            "qml",
+	"QtQmlIntegration": "qml",
+	"QtQuick":          "quick",
+	"QtQuickTest":      "quick_test",
 }
 
 func qtModules(parsed lexCache, contents map[string][]byte) ([]string, error) {

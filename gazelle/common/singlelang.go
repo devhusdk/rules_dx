@@ -85,6 +85,7 @@ type SingleLangSpec struct {
 	SourceSets          SourceSetPicker
 	Lookups             func(pkg, name string) []string
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
+	UnnamedKinds        []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            GenerateFunc
@@ -495,6 +496,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		OneProvider:         l.spec.OneProvider,
 		Lookups:             l.spec.Lookups,
 		Groups:              l.spec.Groups,
+		UnnamedKinds:        l.spec.UnnamedKinds,
 		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,
 		External:            external,

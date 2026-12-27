@@ -142,19 +142,19 @@ func TestGenerateAndroidBinaryFollowsSources(t *testing.T) {
 	}
 }
 
-func TestImportsIndexNonTestHeaders(t *testing.T) {
+func TestImportsIndexListedHeaders(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(LibraryKind, "demo")
 	lib.SetAttr("srcs", []string{"demo.cc", "helper.cc", "demo_test.cc", "notes.txt"})
 	lib.SetAttr("hdrs", []string{"demo.h", "helper.h", "demo_test.h"})
 	imports := lang.Imports(&config.Config{}, lib, nil)
-	if len(imports) != 2 || imports[0].Lang != languageName || imports[0].Imp != "demo.h" || imports[1].Imp != "helper.h" {
-		t.Errorf("imports = %+v, want demo.h+helper.h", imports)
+	if len(imports) != 3 || imports[0].Lang != languageName || imports[0].Imp != "demo.h" || imports[1].Imp != "helper.h" || imports[2].Imp != "demo_test.h" {
+		t.Errorf("imports = %+v, want demo.h+helper.h+demo_test.h", imports)
 	}
-	if got := importNames(lang.Imports(&config.Config{}, lib, rule.EmptyFile("pkg/BUILD.bazel", "pkg"))); got != "pkg/demo.h,demo.h,pkg/helper.h,helper.h" {
+	if got := importNames(lang.Imports(&config.Config{}, lib, rule.EmptyFile("pkg/BUILD.bazel", "pkg"))); got != "pkg/demo.h,demo.h,pkg/helper.h,helper.h,pkg/demo_test.h,demo_test.h" {
 		t.Errorf("package imports = %s, want path and basename ids", got)
 	}
-	if got := importNames(lang.Imports(&config.Config{}, lib, rule.EmptyFile("BUILD.bazel", ""))); got != "demo.h,helper.h" {
+	if got := importNames(lang.Imports(&config.Config{}, lib, rule.EmptyFile("BUILD.bazel", ""))); got != "demo.h,helper.h,demo_test.h" {
 		t.Errorf("root imports = %s, want one id per header", got)
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "demo"), nil); got != nil {

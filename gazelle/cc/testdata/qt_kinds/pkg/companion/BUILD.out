@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//qt:defs.bzl", "qt_cc_test")
+
+qt_cc_test(
+    name = "panel_test",
+    srcs = ["panel_test.cc"],
+    moc_hdrs = ["panel_test.h"],
+    deps = [
+        "//pkg/bridge",
+        "//pkg/moc",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

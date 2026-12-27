@@ -1,0 +1,8 @@
+load("@rules_dx//qt:defs.bzl", "qt_qml_module")
+
+qt_qml_module(
+    name = "view",
+    qml_srcs = ["Main.qml"],
+    uri = "View",
+    visibility = ["//visibility:public"],
+)

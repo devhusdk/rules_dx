@@ -14,7 +14,7 @@ exports_files(
 qt_cc_library(
     name = "other",
     testonly = True,
-    hdrs = ["shared.h"],
+    moc_hdrs = ["shared.h"],
     visibility = ["//visibility:public"],
 )
 
@@ -39,4 +39,5 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

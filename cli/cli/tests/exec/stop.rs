@@ -1,17 +1,20 @@
 mod test_support;
 
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
 use dx_process_core::{interrupted, lifecycle, record_interrupt};
 use dx_test_wait::{time_left, within};
 use serde_json::Value;
 use std::ffi::OsString;
-use std::io;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::UNIX_EPOCH;
+use std::{fs, io};
 use test_support::*;
+
+static SIGNAL: Mutex<()> = Mutex::new(());
 
 struct StoppedDuringBuild<R> {
     inner: R,
@@ -115,6 +118,8 @@ fn expect_stopped(name: &str, stop: fn(), phases: &[&str], findings: &[&str]) {
 
 #[test]
 fn a_deadline_keeps_the_finished_findings_and_a_cancel_ends_the_run() {
+    let _alone = SIGNAL.lock().unwrap_or_else(PoisonError::into_inner);
+    record_interrupt(0);
     expect_stopped("stop-cancel", cancel, &["generate", "format"], &[]);
 
     record_interrupt(0);
@@ -123,5 +128,51 @@ fn a_deadline_keeps_the_finished_findings_and_a_cancel_ends_the_run() {
         pass_deadline,
         &["generate", "format", "lint", "typecheck", "test"],
         &["format finding", "lint finding"],
+    );
+}
+
+struct StoppedSecondBuild<R> {
+    builds: Cell<usize>,
+    inner: R,
+}
+
+impl<R: Runner> Runner for StoppedSecondBuild<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        if builds_checks(argv) {
+            self.builds.set(self.builds.get() + 1);
+            if self.builds.get() == 2 {
+                record_interrupt(2);
+                return Ok(ChildStatus::signalled(None));
+            }
+        }
+        self.inner.run(argv, cwd, env)
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
+    }
+}
+
+#[test]
+fn a_stop_while_the_build_checks_the_lint_fixes_puts_every_file_back() {
+    let _alone = SIGNAL.lock().unwrap_or_else(PoisonError::into_inner);
+    record_interrupt(0);
+    let harness: Harness = Harness::two_file_replacements("stop-lint-fixes");
+    let paths = ["src/a.py", "src/b.py"];
+    let read = || paths.map(|path| fs::read(harness.workspace.join(path)).expect("source"));
+    let original = read();
+    let runner = StoppedSecondBuild {
+        builds: Cell::new(0),
+        inner: harness.runner(),
+    };
+    let inv = invocation(&["lint", "--apply", "--output=json"]);
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    record_interrupt(0);
+    assert_eq!(code, 130i32, "{out}{err}");
+    assert_eq!(runner.builds.get(), 2, "{out}{err}");
+    assert_eq!(read(), original);
+    assert_eq!(
+        change_effects(&out),
+        paths.map(|path| refused_change(path, "incomplete_collection"))
     );
 }

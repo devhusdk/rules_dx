@@ -11,6 +11,8 @@ use std::path::PathBuf;
 
 static STOPPED: AtomicI32 = AtomicI32::new(0);
 
+static HELD_STOPPED: AtomicI32 = AtomicI32::new(0);
+
 static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
 
 fn runner() -> BinaryLauncher {
@@ -166,6 +168,25 @@ fn cancellation_reports_through_on_stop() {
         cancelling().stream(spec).expect("stream"),
         Some(ChildStatus::signalled(None))
     );
+}
+
+#[test]
+fn a_held_stop_reaches_the_stop_hook_when_the_hold_ends() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
+    let argv = probe_argv(&["--exit-code=0"]);
+    let launcher = BinaryLauncher {
+        on_stop: |signo| HELD_STOPPED.store(signo, Ordering::SeqCst),
+        ..cancelling()
+    };
+    let hold = StopHold::start();
+    let status = launcher.run(&argv, scratch.path(), &[]).expect("run");
+    assert_eq!(status, ChildStatus::signalled(None));
+    assert_eq!(HELD_STOPPED.load(Ordering::SeqCst), 0i32);
+    drop(hold);
+    assert_eq!(HELD_STOPPED.swap(0i32, Ordering::SeqCst), 15i32);
+    drop(StopHold::start());
+    assert_eq!(HELD_STOPPED.load(Ordering::SeqCst), 0i32);
 }
 
 #[test]

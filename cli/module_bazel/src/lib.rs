@@ -141,17 +141,33 @@ pub struct ModuleFile {
     source: String,
 }
 
+fn read_in(workspace: &Path, path: &Path) -> Result<String, DxError> {
+    read_module(path).map_err(|error| {
+        DxError::from_io(error.to_string(), error.io_error())
+            .with_location(Some(Location::within(workspace, error.path())))
+    })
+}
+
+fn read_include_in(workspace: &Path, label: &str) -> Result<String, DxError> {
+    let rel = label_path(label).map_err(DxError::failure)?;
+    read_in(workspace, &workspace.join(rel))
+}
+
 #[inline]
 pub fn rules_dx_repo(workspace: &Path) -> Result<String, DxError> {
-    let read = |path: &Path| {
-        read_module(path).map_err(|error| {
-            DxError::from_io(error.to_string(), error.io_error())
-                .with_location(Some(Location::within(workspace, error.path())))
-        })
-    };
-    let read_include =
-        |label: &str| read(&workspace.join(label_path(label).map_err(DxError::failure)?));
-    rules_dx_repo_with(&read(&workspace.join(MODULE_BAZEL))?, &read_include)
+    rules_dx_repo_with(
+        &read_in(workspace, &workspace.join(MODULE_BAZEL))?,
+        &|label| read_include_in(workspace, label),
+    )
+}
+
+#[inline]
+pub fn workspace_module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
+    load_with_includes(
+        &read_in(workspace, &workspace.join(MODULE_BAZEL))?,
+        &|label| read_include_in(workspace, label),
+    )
+    .map_err(|error| error.into_error(|problem| problem))
 }
 
 #[must_use]

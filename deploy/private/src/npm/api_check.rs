@@ -3,10 +3,11 @@ use super::manifest_name;
 use super::pack::npm_manifest_version;
 use crate::Env;
 use crate::api_compat::{
-    Baseline, Outcome, fetch_to_with, fetch_with, highest_below, previous_git_tag, workspace_dir,
+    Baseline, Outcome, failure_lines, fetch_to_with, fetch_with, highest_below, previous_git_tag,
+    workspace_dir,
 };
 use crate::archive::archive_extract;
-use crate::run::{PUBLISH_CHILD_ENV_KEEP, exit_text, run_publish, scrubbed_command};
+use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, runfiles_command};
 use crate::stage::tempfile_stage_dir;
 use std::fs;
 use std::path::Path;
@@ -52,15 +53,16 @@ fn extract_api_report(
     work: &Path,
     package_dir: &Path,
     types: &str,
-) -> Result<String, NpmError> {
+) -> Result<Result<String, Vec<String>>, NpmError> {
     let report_dir = work.join("report");
+    fs::create_dir_all(&report_dir).map_err(NpmError::WriteConfig)?;
     let config = serde_json::json!({
         "projectFolder": package_dir,
         "mainEntryPointFilePath": package_dir.join(types),
         "compiler": {
             "overrideTsconfig": {
                 "compilerOptions": {"skipLibCheck": true},
-                "include": [],
+                "files": [types],
             },
         },
         "apiReport": {
@@ -72,20 +74,26 @@ fn extract_api_report(
         "dtsRollup": {"enabled": false},
         "tsdocMetadata": {"enabled": false},
     });
-    let config_path = work.join("api-extractor.json");
+    let config_path = package_dir.join("dx-api-extractor.json");
     fs::write(&config_path, config.to_string()).map_err(NpmError::WriteConfig)?;
     let output = run_publish(
-        scrubbed_command(env, api_extractor, &[PUBLISH_CHILD_ENV_KEEP], &[])
-            .args(["run", "--local", "--config"])
-            .arg(&config_path)
-            .current_dir(package_dir),
+        runfiles_command(
+            env,
+            api_extractor,
+            &[PUBLISH_CHILD_ENV_KEEP],
+            &[("BAZEL_BINDIR", ".")],
+        )
+        .args(["run", "--local", "--config"])
+        .arg(&config_path)
+        .current_dir(package_dir),
     )
     .map_err(NpmError::ApiExtractorRun)?;
     if !output.success() {
-        return Err(NpmError::ApiExtractorFailed {
-            exit: exit_text(&output),
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        });
+        return Ok(Err(failure_lines(&format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        ))));
     }
     let report = fs::read_dir(&report_dir)
         .map_err(NpmError::ReportDir)?
@@ -93,7 +101,9 @@ fn extract_api_report(
         .map(|entry| entry.path())
         .find(|path| path.to_string_lossy().ends_with(".api.md"))
         .ok_or(NpmError::NoReport)?;
-    fs::read_to_string(report).map_err(NpmError::ReadReport)
+    fs::read_to_string(report)
+        .map(Ok)
+        .map_err(NpmError::ReadReport)
 }
 
 pub(super) fn npm_published(body: &str) -> Vec<(String, String)> {
@@ -195,12 +205,16 @@ fn npm_api_diff(
         &published_pkg,
         &published_types_next,
     )?;
-    let changes = api_breaking(&published_report, &staged_report);
-    Ok((
-        version,
-        Outcome::Compared {
+    let outcome = match (published_report, staged_report) {
+        (Ok(published_text), Ok(staged_text)) => Outcome::Compared {
             previous: previous_next,
-            changes,
+            changes: api_breaking(&published_text, &staged_text),
         },
-    ))
+        (Err(lines), _) | (_, Err(lines)) => Outcome::ToolFailed {
+            previous: previous_next,
+            tool: "api-extractor",
+            lines,
+        },
+    };
+    Ok((version, outcome))
 }

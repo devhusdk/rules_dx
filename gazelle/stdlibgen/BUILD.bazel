@@ -1,4 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//csharp:defs.bzl", "csharp_library")
+load("//fsharp:defs.bzl", "fsharp_library")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -6,7 +8,10 @@ package(default_visibility = ["//visibility:private"])
 
 python_library(
     name = "stdlibgen_lib",
-    srcs = ["stdlibgen.py"],
+    srcs = [
+        "dotnet_metadata.py",
+        "stdlibgen.py",
+    ],
     imports = ["."],
 )
 
@@ -15,6 +20,7 @@ python_binary(
     imports = ["."],
     main = "stdlibgen.py",
     visibility = [
+        "//gazelle/common:__pkg__",
         "//gazelle/elixir:__pkg__",
         "//gazelle/julia:__pkg__",
         "//gazelle/kotlin:__pkg__",
@@ -24,10 +30,30 @@ python_binary(
     deps = [":stdlibgen_lib"],
 )
 
+csharp_library(
+    name = "shapes",
+    testonly = True,
+    srcs = ["testdata/Shapes.cs"],
+)
+
+fsharp_library(
+    name = "tools",
+    testonly = True,
+    srcs = ["testdata/Tools.fs"],
+)
+
 python_test(
     name = "stdlibgen_test",
     size = "small",
     srcs = ["stdlibgen_test.py"],
+    data = [
+        ":shapes",
+        ":tools",
+    ],
+    env = {
+        "SHAPES": "$(rootpaths :shapes)",
+        "TOOLS": "$(rootpaths :tools)",
+    },
     imports = ["."],
     main = "stdlibgen_test.py",
     runner = "plain",

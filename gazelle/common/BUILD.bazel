@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
@@ -43,13 +44,40 @@ exports_files(
     visibility = ["//core/quality/adapter/preflight:__pkg__"],
 )
 
-exports_files(
-    [
-        "aspnetcore_namespaces.txt",
-        "dotnet_namespaces.txt",
-        "fsharp_core_namespaces.txt",
+run_binary(
+    name = "aspnetcore_namespaces",
+    srcs = ["@dx_aspnetcore_ref//:assemblies"],
+    outs = ["aspnetcore_namespaces.txt"],
+    args = [
+        "namespaces",
+        "$(execpath aspnetcore_namespaces.txt)",
+        "$(execpaths @dx_aspnetcore_ref//:assemblies)",
     ],
-    visibility = ["//gazelle/dotnetplatform:__pkg__"],
+    tool = "//gazelle/stdlibgen",
+)
+
+run_binary(
+    name = "dotnet_namespaces",
+    srcs = ["@dx_netcore_ref//:assemblies"],
+    outs = ["dotnet_namespaces.txt"],
+    args = [
+        "namespaces",
+        "$(execpath dotnet_namespaces.txt)",
+        "$(execpaths @dx_netcore_ref//:assemblies)",
+    ],
+    tool = "//gazelle/stdlibgen",
+)
+
+run_binary(
+    name = "fsharp_core_namespaces",
+    srcs = ["@dx_fsharp_core//:assemblies"],
+    outs = ["fsharp_core_namespaces.txt"],
+    args = [
+        "fsharp",
+        "$(execpath fsharp_core_namespaces.txt)",
+        "$(execpaths @dx_fsharp_core//:assemblies)",
+    ],
+    tool = "//gazelle/stdlibgen",
 )
 
 go_library(

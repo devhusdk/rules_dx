@@ -1327,6 +1327,14 @@ ARCHIVES = {
         ],
         "version": "13.4.2",
     },
+    "dx_aspnetcore_ref": {
+        "sha256": "536a5e42351c018a34915986a9f6798845f879d0cca01454037ad8625af478d1",
+        "type": "zip",
+        "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.app.ref/11.0.1/microsoft.aspnetcore.app.ref.11.0.1.nupkg",
+        ],
+        "version": "11.0.1",
+    },
     "dx_avro_cpp": {
         "sha256": "449722c442ec9514d8e6933f9c7ccf2e0544cb75c951c25b804ea1d8e73d12bb",
         "strip_prefix": "avro-src-1.12.2/lang/c++",
@@ -1511,6 +1519,14 @@ ARCHIVES = {
             "https://github.com/google/flatbuffers/archive/refs/tags/v26.12.11.tar.gz",
         ],
         "version": "26.12.11",
+    },
+    "dx_fsharp_core": {
+        "sha256": "c08223a9d32beb5282ea43676aa8475fe5dd45b91bd5637c41b9f9f0056b6e3f",
+        "type": "zip",
+        "urls": [
+            "https://api.nuget.org/v3-flatcontainer/fsharp.core/11.0.102/fsharp.core.11.0.102.nupkg",
+        ],
+        "version": "11.0.102",
     },
     "dx_gazelle_cc": {
         "sha256": "413aa8fb75dcb9ff6218de3e46a33c410a1cae007a0e41b70180adfc63381aec",
@@ -1850,6 +1866,14 @@ ARCHIVES = {
             "https://github.com/lunarmodules/luafilesystem/archive/refs/tags/v1_9_0.tar.gz",
         ],
         "version": "1_9_0",
+    },
+    "dx_netcore_ref": {
+        "sha256": "bfac48f29c233676ff6e96e74f79f7e63cff0ba39bae052ba5ce4fc5a70ca497",
+        "type": "zip",
+        "urls": [
+            "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.ref/11.0.1/microsoft.netcore.app.ref.11.0.1.nupkg",
+        ],
+        "version": "11.0.1",
     },
     "dx_ocaml_dune": {
         "sha256": "472798691b0216daf538709f0f4703b3617ef24ad0866c9096068baaba4d762a",

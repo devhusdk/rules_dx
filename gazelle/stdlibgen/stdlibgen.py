@@ -8,6 +8,8 @@ import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 
+import dotnet_metadata
+
 SOURCES_SUFFIX = "-sources.jar"
 PACKAGE_CLAUSE = re.compile(rb"^package\s+([\w.]+)", re.MULTILINE)
 CLASS_MAGIC = 0xCAFEBABE
@@ -254,6 +256,16 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
         }
     if mode == "julia":
         return set(julia_stdlibs(inputs))
+    readers_of_assemblies = {
+        "namespaces": dotnet_metadata.namespaces,
+        "fsharp": dotnet_metadata.fsharp_names,
+    }
+    if mode in readers_of_assemblies:
+        return {
+            name
+            for assembly in dotnet_metadata.read_libraries(inputs)
+            for name in readers_of_assemblies[mode](assembly)
+        }
     if mode == "interfaces":
         return {interface_line(file) for file in inputs}
     readers = {"packages": package_names, "members": member_names}
@@ -266,7 +278,7 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
 def main(args: list[str]) -> None:
     """Write the sorted names to the output file."""
     if len(args) < MIN_ARGS:
-        message = "usage: stdlibgen <packages|members|beams|interfaces|julia> <out> <input>..."
+        message = "usage: stdlibgen <packages|members|beams|interfaces|julia|namespaces|fsharp> <out> <input>..."
         raise SystemExit(message)
     mode, out, *inputs = args
     text = "".join(line + "\n" for line in sorted(collect(mode, inputs)))

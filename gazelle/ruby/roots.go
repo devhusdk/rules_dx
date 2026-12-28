@@ -18,7 +18,7 @@ func folderNeeds(dir string, files []string) map[string]map[string]bool {
 	required := make(map[string][]string)
 	folders := make(map[string]string)
 	for _, name := range files {
-		if !isSupported(name) || IsTestSource(path.Base(name)) {
+		if !isSupported(name) || IsTestSource(path.Base(filepath.ToSlash(dir)), name) {
 			continue
 		}
 		content, err := common.ReadSource(filepath.Join(dir, filepath.FromSlash(name)))

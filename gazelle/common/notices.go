@@ -36,6 +36,7 @@ type BuildNotice struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
 	Fix     Fix    `json:"fix,omitzero"`
+	once    string
 }
 
 func compareBuildNotices(a, b BuildNotice) int {
@@ -50,10 +51,21 @@ func TakeLostDeps() []BuildNotice { return lostDeps.take(compareBuildNotices) }
 
 func TakeDepNotices() []BuildNotice { return depNotices.take(compareBuildNotices) }
 
-func TakeSkippedFiles() []BuildNotice { return skippedSources.take(compareBuildNotices) }
+func TakeSkippedFiles() []BuildNotice {
+	seen := make(map[string]bool)
+	return slices.DeleteFunc(skippedSources.take(compareBuildNotices), func(notice BuildNotice) bool {
+		repeated := seen[notice.once]
+		seen[notice.once] = notice.once != ""
+		return repeated
+	})
+}
 
 func NoticeSkippedFile(file, cause string) {
 	skippedSources.add(BuildNotice{Path: file, Message: file + " " + cause})
+}
+
+func NoticeSkippedFileOnce(once, file, cause string) {
+	skippedSources.add(BuildNotice{Path: file, Message: file + " " + cause, once: once})
 }
 
 func NoticeUnplacedImports(entries []GenerationError) bool {

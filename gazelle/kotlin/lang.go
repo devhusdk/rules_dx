@@ -47,6 +47,7 @@ func NewLanguage() language.Language {
 		External:       "maven",
 		Resources:      true,
 		CompileDeps:    []string{"associates"},
+		Associates:     true,
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			Name: TestTargetName,

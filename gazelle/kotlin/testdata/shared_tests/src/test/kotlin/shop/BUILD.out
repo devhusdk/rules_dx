@@ -15,50 +15,50 @@ kotlin_library(
 kotlin_test(
     name = "cart_test",
     srcs = ["CartTest.kt"],
+    associates = [":shop"],
     test_class = "shop.CartTest",
-    deps = [":shop"],
 )
 
 kotlin_test(
     name = "coupon_test",
     srcs = ["CouponTest.kt"],
+    associates = [":shop"],
     test_class = "shop.CouponTest",
-    deps = [":shop"],
 )
 
 kotlin_test(
     name = "expiry_test",
     srcs = ["ExpiryTest.kt"],
+    associates = [":shop"],
     test_class = "shop.ExpiryTest",
-    deps = [":shop"],
 )
 
 kotlin_test(
     name = "price_test",
     srcs = ["PriceTest.kt"],
+    associates = [":shop"],
     test_class = "shop.PriceTest",
-    deps = [":shop"],
 )
 
 kotlin_test(
     name = "receipt_test",
     srcs = ["ReceiptTest.kt"],
+    associates = [":shop"],
     test_class = "shop.ReceiptTest",
-    deps = [":shop"],
 )
 
 kotlin_test(
     name = "test_order",
     srcs = ["TestOrder.kt"],
+    associates = [":shop"],
     test_class = "shop.TestOrder",
-    deps = [":shop"],
 )
 
 kotlin_test(
     name = "test_parent",
     srcs = ["TestParent.kt"],
+    associates = [":shop"],
     test_class = "shop.TestParent",
-    deps = [":shop"],
 )
 
 starlark_library(

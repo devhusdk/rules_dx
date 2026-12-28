@@ -94,6 +94,7 @@ type SingleLangSpec struct {
 	Peers               []string
 	ProvidedBy          []string
 	CompileDeps         []string
+	Associates          bool
 	DefaultImport       func(name string) string
 	Companions          func(c *config.Config, names []string) []string
 	SourceSets          SourceSetPicker
@@ -360,6 +361,9 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
 	rememberDepended(args, l.spec.Kinds, result.Gen)
+	if l.spec.Associates {
+		rememberAssociable(args, result.Gen)
+	}
 	forgetRegenerated(args, l.spec.Kinds, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
@@ -617,6 +621,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		WantKind:            want,
 		Attr:                depsAttr(l.spec.Kinds[want]),
 		CompileDeps:         l.spec.CompileDeps,
+		Associates:          l.spec.Associates,
 		DefaultImport:       l.spec.DefaultImport,
 		SourceSets:          l.spec.SourceSets,
 		Unwrap:              UnwrapImportSet,

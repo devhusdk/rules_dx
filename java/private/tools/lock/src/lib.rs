@@ -33,6 +33,7 @@ const JUNIT_RUNNER: [(&str, &str); 2] = [
     ),
 ];
 const JUNIT4: &str = "junit:junit";
+const MAIN: &str = "dx.java.lock.MavenLock";
 const KOTLIN: &str = "org.jetbrains.kotlin";
 const KOTLIN_TEST: &str = "kotlin-test";
 const KOTLIN_TEST_FRAMEWORKS: [&str; 3] = [
@@ -630,11 +631,11 @@ fn resolve(tools: &Tools, config: &str) -> Result<(Vec<u8>, Index), String> {
         .env("RJE_VERBOSE", "false")
         .arg(format!("-Duser.home={}", scratch.home().display()))
         .arg(format!("-Djava.io.tmpdir={}", scratch.tmp().display()))
-        .arg("-jar")
+        .arg("-cp")
         .arg(&tools.jar)
+        .arg(MAIN)
         .arg("--argsfile")
         .arg(&config_path)
-        .arg("--use_isolated_cache")
         .arg("--dependency-index-output")
         .arg(&index_path)
         .arg("--output")

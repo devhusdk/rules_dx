@@ -1,4 +1,5 @@
 use core::time::Duration;
+use dx_archive::{EntryKind, Limits};
 use dx_digest::{sha256_file_hex, sha256_hex, sha256sum_line};
 use dx_process_core::capture::{self, run_captured, run_checked};
 use serde_json::{Map, Value};
@@ -39,10 +40,12 @@ const WAIT_LIMIT: Duration = Duration::from_mins(30);
 
 const RELEASE_QUERY: &str = "{id, tag: .tag_name, draft, published: (.published_at | if . then fromdate else null end), assets: [.assets[] | select(.state == \"uploaded\") | {name, digest}]}";
 
-const USAGE: &str = "usage: release plan --assets DIR --second DIR --out DIR
-       release check --assets DIR --second DIR --plan DIR --out FILE
-       release publish --assets DIR --second DIR --plan DIR --attested FILE --repo OWNER/NAME --commit URL --run URL
-       release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH --inputs JSON
+const USAGE: &str = "usage: release current --branch-inputs JSON --inputs JSON [--tools NAMES]
+       release hosts --tools NAMES --out FILE
+       release plan --assets DIR --second DIR --out DIR [--tools NAMES]
+       release check --assets DIR --second DIR --plan DIR --out FILE [--tools NAMES]
+       release publish --assets DIR --second DIR --plan DIR --attested FILE --repo OWNER/NAME --commit URL --run URL [--tools NAMES]
+       release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH --inputs JSON [--tools NAMES]
        release verify --assets DIR --second DIR --manifest FILE
        release attested --dir CHECKOUT --base COMMIT --repo OWNER/NAME --out DIR
        release clean --repo OWNER/NAME --source OWNER/NAME --dir CHECKOUT --older-than-days DAYS [--delete true|false]";
@@ -118,7 +121,7 @@ fn parse_registry(text: &str) -> Result<Vec<Asset>, String> {
     text.lines()
         .map(
             |line| match line.split(' ').collect::<Vec<_>>().as_slice() {
-                [tool, key, name] => Ok(Asset {
+                [tool, key, name, _host] => Ok(Asset {
                     key: (*key).to_owned(),
                     name: (*name).to_owned(),
                     tool: (*tool).to_owned(),
@@ -127,6 +130,92 @@ fn parse_registry(text: &str) -> Result<Vec<Asset>, String> {
             },
         )
         .collect()
+}
+
+fn hosts(registry: &str, named: &BTreeSet<String>) -> BTreeSet<String> {
+    registry
+        .lines()
+        .filter_map(
+            |line| match line.split(' ').collect::<Vec<_>>().as_slice() {
+                [tool, _key, _name, host] if named.contains(*tool) => Some((*host).to_owned()),
+                _ => None,
+            },
+        )
+        .collect()
+}
+
+fn named(options: &BTreeMap<&str, &str>) -> Result<BTreeSet<String>, String> {
+    options
+        .get("tools")
+        .into_iter()
+        .flat_map(|tools| tools.split(','))
+        .map(str::trim)
+        .filter(|tool| !tool.is_empty())
+        .map(|tool| {
+            if is_tool_name(tool) {
+                Ok(tool.to_owned())
+            } else {
+                Err(format!("--tools: {tool:?} is not a tool name"))
+            }
+        })
+        .collect()
+}
+
+fn selected(registry: &[Asset], named: &BTreeSet<String>) -> Result<Vec<Asset>, String> {
+    let unknown: Vec<&str> = named
+        .iter()
+        .filter(|name| !registry.iter().any(|asset| &asset.tool == *name))
+        .map(String::as_str)
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!("--tools: no recipe builds {}", unknown.join(", ")));
+    }
+    Ok(registry
+        .iter()
+        .filter(|asset| named.is_empty() || named.contains(&asset.tool))
+        .cloned()
+        .collect())
+}
+
+fn same_tools(named: &BTreeSet<String>, found: &BTreeSet<String>) -> Result<(), String> {
+    if named.is_empty() || named == found {
+        return Ok(());
+    }
+    let listed = |names: Vec<&String>| {
+        if names.is_empty() {
+            "none".to_owned()
+        } else {
+            names
+                .into_iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    };
+    Err(format!(
+        "{PLAN}: the set differs from --tools: not built: {}; not named: {}",
+        listed(named.difference(found).collect()),
+        listed(found.difference(named).collect())
+    ))
+}
+
+fn only_files_of(assets: &[Asset], dirs: [&Path; 2]) -> Result<(), String> {
+    let mut extra = BTreeSet::new();
+    for dir in dirs {
+        extra.extend(
+            file_names(dir)?
+                .into_iter()
+                .filter(|file| owner(assets, file).is_none()),
+        );
+    }
+    if extra.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "files of no tool that --tools names: {}",
+            extra.into_iter().collect::<Vec<_>>().join(", ")
+        ))
+    }
 }
 
 fn parse_pins(text: &str) -> Result<PinFile, String> {
@@ -535,12 +624,17 @@ fn planned(
     plan: &Path,
     first: &Path,
     second: &Path,
+    named: &BTreeSet<String>,
 ) -> Result<(Built, BTreeMap<String, String>), String> {
     let read = |name: &str| {
         let path = plan.join(name);
         fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))
     };
     let (assets, releases) = parse_plan(&read(PLAN)?)?;
+    same_tools(named, &releases.keys().cloned().collect())?;
+    if !named.is_empty() {
+        only_files_of(&assets, [first, second])?;
+    }
     let links: Vec<String> = assets
         .iter()
         .flat_map(|asset| {
@@ -1237,8 +1331,31 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
     fs::write(path, text).map_err(|err| format!("{}: {err}", path.display()))
 }
 
-fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
-    serde_json::from_str(text).map_err(|err| format!("--inputs: {err}"))
+fn parse_inputs(
+    options: &BTreeMap<&str, &str>,
+    flag: &str,
+) -> Result<BTreeMap<String, String>, String> {
+    serde_json::from_str(required(options, flag)?).map_err(|err| format!("--{flag}: {err}"))
+}
+
+fn current(
+    branch: &BTreeMap<String, String>,
+    merged: &BTreeMap<String, String>,
+    named: &BTreeSet<String>,
+) -> Result<String, String> {
+    let behind: Vec<&str> = branch
+        .iter()
+        .filter(|(tool, _)| named.is_empty() || named.contains(*tool))
+        .filter(|(tool, key)| merged.get(*tool) != Some(*key))
+        .map(|(tool, _)| tool.as_str())
+        .collect();
+    if behind.is_empty() {
+        return Ok("main changes no input of the archives to build".to_owned());
+    }
+    Err(format!(
+        "main changed the inputs of {}, so this run could not pin them. Merge main into the branch and dispatch again.",
+        behind.join(", ")
+    ))
 }
 
 fn keep_stale(
@@ -1282,13 +1399,137 @@ fn write_pins(dir: &Path, tools: Pins) -> Result<(), String> {
     write(&file, &render_pins(&pins))
 }
 
+fn bundle_files(path: &Path) -> Result<BTreeMap<String, String>, String> {
+    let failed = |err: io::Error| format!("{}: {err}", path.display());
+    let limits = Limits {
+        max_entries: usize::MAX,
+        max_entry_bytes: u64::MAX,
+        max_total_bytes: u64::MAX,
+    };
+    let tar = fs::read(path)
+        .and_then(|bytes| dx_archive::gunzip(bytes.as_slice(), u64::MAX))
+        .map_err(failed)?;
+    let mut files = BTreeMap::new();
+    dx_archive::visit_tar(tar.as_slice(), limits, |name, kind, body| {
+        if kind == EntryKind::File
+            && let Some((_bundle, member)) = name.split_once('/')
+        {
+            let mut bytes = Vec::new();
+            let _read = body.read_to_end(&mut bytes)?;
+            drop(files.insert(member.to_owned(), sha256_hex(&bytes)));
+        }
+        Ok(())
+    })
+    .map_err(failed)?;
+    Ok(files)
+}
+
+fn download(url: &str, file: &Path) -> Result<(), String> {
+    let mut download = Command::new("curl");
+    let _to_file: &mut Command = download
+        .args(["--fail", "--silent", "--show-error", "--location"])
+        .args(["--proto", "=https", "--output"])
+        .arg(file)
+        .arg(url);
+    checked(download).map(drop)
+}
+
+fn stale_overlaps(
+    registry: &[Asset],
+    pins: &PinFile,
+    built: &Built,
+    work: &Path,
+) -> Result<Vec<String>, String> {
+    let others: Vec<(&String, &Pin)> = pins
+        .tools
+        .iter()
+        .filter(|(tool, _)| !built.files.contains_key(*tool))
+        .collect();
+    let url = pins
+        .urls
+        .first()
+        .ok_or_else(|| format!("{PINS}: urls is empty"))?;
+    if others.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut ours = BTreeMap::new();
+    for bundle in built.files.values().flatten() {
+        if file_name(bundle).ends_with(".source.tar.gz") {
+            ours.extend(bundle_files(bundle)?);
+        }
+    }
+    fs::create_dir_all(work).map_err(|err| format!("{}: {err}", work.display()))?;
+    let mut warnings = Vec::new();
+    for (tool, pin) in others {
+        let mut differing = BTreeSet::new();
+        for key in pin.sha256.keys() {
+            let Some(asset) = registry
+                .iter()
+                .find(|asset| &asset.tool == tool && &asset.key == key)
+            else {
+                warnings.push(format!(
+                    "::warning::{tool} {key}: no recipe builds it, so its sources were not compared"
+                ));
+                continue;
+            };
+            let name = format!("{}.source.tar.gz", asset.name);
+            let file = work.join(&name);
+            download(
+                &url.replace("{release}", &pin.release)
+                    .replace("{asset}", &name),
+                &file,
+            )?;
+            differing.extend(
+                bundle_files(&file)?
+                    .into_iter()
+                    .filter(|(member, sha)| ours.get(member).is_some_and(|mine| mine != sha))
+                    .map(|(member, _)| member),
+            );
+            fs::remove_file(&file).map_err(|err| format!("{}: {err}", file.display()))?;
+        }
+        if !differing.is_empty() {
+            let shown: Vec<&str> = differing.iter().take(3).map(String::as_str).collect();
+            warnings.push(format!(
+                "::warning::{tool} is pinned to a build from other sources: {} of its files differ from what this run built from, among them {}. Name it in tools too.",
+                differing.len(),
+                shown.join(", ")
+            ));
+        }
+    }
+    Ok(warnings)
+}
+
 fn run(args: &[String]) -> Result<String, String> {
     let (command, rest) = args.split_first().ok_or_else(|| USAGE.to_owned())?;
     let options = options(rest)?;
     let registry = parse_registry(REGISTRY)?;
+    let named = named(&options)?;
     match command.as_str() {
+        "current" => current(
+            &parse_inputs(&options, "branch-inputs")?,
+            &parse_inputs(&options, "inputs")?,
+            &named,
+        ),
+        "hosts" => {
+            let _known = selected(&registry, &named)?;
+            if named.is_empty() {
+                return Err(format!("--tools names no tool\n{USAGE}"));
+            }
+            let platforms = Value::from_iter(hosts(REGISTRY, &named));
+            write(
+                Path::new(required(&options, "out")?),
+                &format!("platforms={platforms}\n"),
+            )?;
+            let tools = named.iter().map(String::as_str).collect::<Vec<_>>();
+            Ok(format!("{} build on {platforms}", tools.join(", ")))
+        }
         "plan" => {
-            let built = built_twice(&registry, &options)?;
+            let assets = selected(&registry, &named)?;
+            if !named.is_empty() {
+                let dir = |name| required(&options, name).map(Path::new);
+                only_files_of(&assets, [dir("assets")?, dir("second")?])?;
+            }
+            let built = built_twice(&assets, &options)?;
             let out = Path::new(required(&options, "out")?);
             fs::create_dir_all(out).map_err(|err| format!("{}: {err}", out.display()))?;
             write(&out.join(PLAN), &render_plan(&registry, &built))?;
@@ -1300,6 +1541,7 @@ fn run(args: &[String]) -> Result<String, String> {
                 Path::new(required(&options, "plan")?),
                 Path::new(required(&options, "assets")?),
                 Path::new(required(&options, "second")?),
+                &named,
             )?;
             write(
                 Path::new(required(&options, "out")?),
@@ -1312,6 +1554,7 @@ fn run(args: &[String]) -> Result<String, String> {
                 Path::new(required(&options, "plan")?),
                 Path::new(required(&options, "assets")?),
                 Path::new(required(&options, "second")?),
+                &named,
             )?;
             lists_exactly(Path::new(required(&options, "attested")?), &digests)?;
             let notes = format!(
@@ -1332,14 +1575,24 @@ fn run(args: &[String]) -> Result<String, String> {
                 Path::new(required(&options, "plan")?),
                 Path::new(required(&options, "assets")?),
                 Path::new(required(&options, "second")?),
+                &named,
             )?;
             let dir = Path::new(required(&options, "dir")?);
             let branch = required(&options, "branch")?;
-            let inputs = parse_inputs(required(&options, "inputs")?)?;
+            let inputs = parse_inputs(&options, "inputs")?;
             let stale = keep_stale(&mut built.pins, &read_pins(dir)?.tools, &inputs)?;
-            write_pins(dir, built.pins)?;
+            let mut report = Vec::new();
+            if named.is_empty() {
+                write_pins(dir, built.pins)?;
+            } else {
+                let mut pins = read_pins(dir)?.tools;
+                pins.extend(built.pins.clone());
+                write_pins(dir, pins)?;
+                let work = Path::new(required(&options, "plan")?).join("published");
+                report = stale_overlaps(&registry, &read_pins(dir)?, &built, &work)?;
+            }
             let pushed = push(dir, branch)?;
-            let mut report = vec![format!("pushed new pins: {pushed}")];
+            report.insert(0, format!("pushed new pins: {pushed}"));
             report.extend(stale.iter().map(|(name, reason)| {
                 format!("::warning::{name} keeps its old pin: main or {branch} {reason} after this run built it. Merge main into {branch} and dispatch again.")
             }));

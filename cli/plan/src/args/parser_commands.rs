@@ -764,13 +764,13 @@ fn worktree_subcommands_parse_with_their_flags() {
     assert!(got_second.path_only);
     let got_third = parse(&strings(&["worktree", "release", "--force"])).expect("release");
     assert!(got_third.force);
-    let got_fourth = parse(&strings(&["worktree", "prune", "--apply"])).expect("prune");
+    let got_fourth = parse(&strings(&["clean", "--disk", "--apply"])).expect("prune");
     assert!(got_fourth.apply);
-    assert!(!got_fourth.disk);
+    assert!(got_fourth.clean_disk && !got_fourth.disk);
     assert!(!got_fourth.bases);
-    let got_fifth = parse(&strings(&["worktree", "prune", "--apply", "--bases"])).expect("bases");
+    let got_fifth = parse(&strings(&["clean", "--disk", "--apply", "--bases"])).expect("bases");
     assert!(got_fifth.bases && got_fifth.apply);
-    let aged = parse(&strings(&["worktree", "prune", "--download-age=7"])).expect("age");
+    let aged = parse(&strings(&["clean", "--disk", "--download-age=7"])).expect("age");
     assert_eq!(aged.download_age, Some(7));
     assert_eq!(got_fourth.download_age, None);
     let got_sixth = parse(&strings(&["status", "--capabilities"])).expect("status");
@@ -970,6 +970,22 @@ fn clean_takes_bazel_or_expunge() {
             words,
             parse(&strings(&words)).expect_err("must be rejected"),
             &["--bazel", "--expunge", "cannot be used with"],
+        );
+    }
+}
+
+#[test]
+fn clean_disk_alone_takes_the_disk_flags() {
+    for flag in ["--apply", "--bases", "--download-age=7"] {
+        let option = format!("{} without --disk", flag.split('=').next().unwrap_or(flag));
+        assert_unsupported(&["clean", flag], &option);
+    }
+    for flag in ["--bazel", "--expunge"] {
+        let words = ["clean", "--disk", flag];
+        assert_usage(
+            words,
+            parse(&strings(&words)).expect_err("must be rejected"),
+            &["--disk", flag, "cannot be used with"],
         );
     }
 }

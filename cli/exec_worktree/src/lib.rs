@@ -1,6 +1,7 @@
 extern crate alloc;
 
 use std::env;
+use std::io::Write;
 use std::path::Path;
 
 use dx_error::code::ErrorCode;
@@ -58,6 +59,32 @@ fn open_pool(dir: &Path) -> Result<Pool, WorktreeError> {
 }
 
 #[inline]
+#[must_use]
+pub fn execute_clean_disk(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let Env {
+        workspace,
+        out,
+        err,
+        ..
+    } = env;
+    let result = prune(invocation, workspace, &SYSTEM, out);
+    conclude(invocation, out, err, result)
+}
+
+fn conclude(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    result: Result<i32, Failed>,
+) -> i32 {
+    match result {
+        Ok(code) => finish(out, invocation, code),
+        Err(Failed::Exit(code)) => code,
+        Err(Failed::Error(error)) => fail(invocation, out, err, &error),
+    }
+}
+
+#[inline]
 pub fn execute_worktree(requested: &Invocation, env: Env<'_>) -> i32 {
     let workspace = env.workspace;
     let out = env.out;
@@ -92,15 +119,10 @@ pub fn execute_worktree(requested: &Invocation, env: Env<'_>) -> i32 {
         ["release", path] => release(invocation, workspace, &host, &who, Some(path), out),
         ["list"] => list(invocation, workspace, &host, out),
         ["path", branch] => path(invocation, workspace, branch, out),
-        ["prune"] => prune(invocation, workspace, &host, out),
         _ => Err(Failed::Error(WorktreeError::usage(
             ErrorCode::InvalidArguments,
-            "want one of: add, release, list, path, prune, hook",
+            "want one of: add, release, list, path, hook",
         ))),
     };
-    match result {
-        Ok(code) => finish(out, invocation, code),
-        Err(Failed::Exit(code)) => code,
-        Err(Failed::Error(error)) => fail(invocation, out, err, &error),
-    }
+    conclude(invocation, out, err, result)
 }

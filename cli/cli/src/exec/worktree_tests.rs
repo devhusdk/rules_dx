@@ -6,23 +6,12 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
 #[test]
-fn disk_on_prune_fails_with_usage() {
-    let harness = Harness::new("wt_disk");
-    let (code, _, stderr) = harness.run(&["worktree", "prune", "--disk"]);
-    assert_eq!(code, 2i32, "{stderr}");
-    assert!(
-        stderr.contains("option \"--disk\" is not supported by dx worktree prune"),
-        "{stderr}"
-    );
-}
-
-#[test]
 fn misplaced_flag_under_json_reports_invalid_arguments() {
     let harness = Harness::new("wt_misplaced_json");
-    let (code, stdout, stderr) = harness.run(&["worktree", "list", "--apply", "--output=json"]);
+    let (code, stdout, stderr) = harness.run(&["worktree", "list", "--force", "--output=json"]);
     assert_eq!(code, 2i32, "{stderr}");
     assert!(
-        stderr.contains("option \"--apply\" is not supported by dx worktree list"),
+        stderr.contains("option \"--force\" is not supported by dx worktree list"),
         "{stderr}"
     );
     let events: Vec<serde_json::Value> = stdout

@@ -240,7 +240,7 @@ fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
     let (min, max) = match sub.as_str() {
         "add" | "path" | "hook" => (2, 2),
         "release" => (1, 2),
-        "list" | "prune" => (1, 1),
+        "list" => (1, 1),
         other => return Err(unsupported(command, other)),
     };
     if targets.len() < min {
@@ -354,6 +354,7 @@ where
         outdated,
         prune,
         clean_bazel,
+        clean_disk,
         expunge,
         pr,
         automerge,
@@ -491,6 +492,16 @@ where
         && let Some(scope) = targets.first()
     {
         return Err(unsupported(command, scope.clone()));
+    }
+    if command == Command::Clean && !clean_disk {
+        let needs_disk = [
+            (apply, "--apply without --disk"),
+            (bases, "--bases without --disk"),
+            (download_age.is_some(), "--download-age without --disk"),
+        ];
+        if let Some((_, option)) = needs_disk.into_iter().find(|(set, _)| *set) {
+            return Err(unsupported(command, option));
+        }
     }
     if !passthrough.is_empty() && !grammar::advertises_passthrough(command) {
         return Err(unsupported(command, "--"));
@@ -811,6 +822,7 @@ where
         outdated,
         prune,
         clean_bazel,
+        clean_disk,
         expunge,
         pr,
         automerge,

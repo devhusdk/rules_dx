@@ -204,6 +204,9 @@ JavaScript file. To allow the import, set one of these in the `tsconfig.json`:
 the v8 provider. Coverage reports name the `.ts` sources, not the compiled
 `.js` files; a `transpiler` other than `tsc` must write source maps for that.
 
+Without `testMatch` or `testRegex` in its `config`, Jest runs the files in
+`srcs` named `*.test.*`, `*.spec.*` or `*_test.*`, and those in `__tests__`.
+
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `deps`.

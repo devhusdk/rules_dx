@@ -17,7 +17,7 @@ toolchain_type(
 
 bool_flag(
     name = "windows_cgo",
-    build_setting_default = False,
+    build_setting_default = True,
     visibility = ["//visibility:public"],
 )
 

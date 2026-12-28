@@ -28,7 +28,14 @@ pub(crate) fn group_account(
     group: &str,
     workspace: &Path,
 ) -> Result<OutputAccount, dx_error::DxError> {
-    own_account(events, group, workspace, &Foreign::default())
+    let account = own_account(events, group, workspace, &Foreign::default())?;
+    let cut = account.problem.clone().or_else(|| {
+        (!account.ended).then(|| "they stop before Bazel's last event".to_owned())
+    });
+    match cut {
+        Some(problem) => Err(failed(format!("invalid build events: {problem}"))),
+        None => Ok(account),
+    }
 }
 
 pub(crate) fn built_shards(

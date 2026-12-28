@@ -394,13 +394,14 @@ fn docs_scope_without_docs_targets_exits_zero() {
 
 #[test]
 fn docs_forwards_command_options_to_inner_bazel() {
-    let harness = Harness::new("docs-forward");
-    let inv = invocation(&["docs", "--", "--config=ci", "--jobs=4"]);
-    let run = harness.probe_with(&inv, &[Some(0i32)]);
-    assert_eq!(run.code, 0i32, "{run:?}");
-    assert_eq!(run.argv.len(), 1, "{run:?}");
-    assert!(run.argv[0].contains(&"--config=ci".to_owned()), "{run:?}");
-    assert!(run.argv[0].contains(&"--jobs=4".to_owned()), "{run:?}");
+    let mut harness = Harness::new("docs-forward");
+    harness.raw_bep = Some(Vec::new());
+    let (code, out, err) = harness.run(&["docs", "--", "--config=ci", "--jobs=4"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let argv = harness.build_argv.borrow();
+    assert_eq!(argv.len(), 1, "{argv:?}");
+    assert!(argv[0].contains(&"--config=ci".to_owned()), "{argv:?}");
+    assert!(argv[0].contains(&"--jobs=4".to_owned()), "{argv:?}");
 }
 
 #[test]
@@ -895,4 +896,17 @@ fn docs_serve_previews_the_built_site_tree() {
     assert_eq!(run.code, 0i32, "{}{}", run.out, run.err);
     let bound = preview.bound.borrow();
     assert_eq!(bound[0].2, harness.workspace.join("bazel-bin/other/site"));
+}
+
+#[test]
+fn docs_refuses_a_cut_off_event_file() {
+    for tail in [Vec::new(), vec![9, 1, 2]] {
+        let mut harness = Harness::new("docs-cut-events");
+        harness.raw_bep = Some(site_bep(&harness, &["bazel-bin/site"]));
+        harness.unterminated_bep = true;
+        harness.bep_tail = tail;
+        let (code, out, err) = harness.run(&["docs", "--output=text"]);
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert!(dx_path::posix_str(&err).contains("invalid_bep"), "{err}");
+    }
 }

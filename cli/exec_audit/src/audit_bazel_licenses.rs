@@ -3,7 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use dx_audit::license_detect::LicenseDetector;
+use dx_audit::license_detect::{LicenseDetector, LicenseFile};
 use dx_audit::locks::{BazelInput, BazelSource};
 use dx_error::DxError;
 use dx_plan::plan;
@@ -15,6 +15,7 @@ const LICENSE_PREFIXES: [&str; 4] = ["LICENSE", "LICENCE", "COPYING", "UNLICENSE
 const FALLBACK_PREFIXES: [&str; 1] = ["COPYRIGHT"];
 const MAX_LICENSE_BYTES: u64 = 512 * 1024;
 const PARTIAL_QUERY: i32 = 3;
+const READMES: [&str; 2] = ["README.md", "README"];
 const UNSUFFIXED_MODULES: [&str; 1] = ["platforms"];
 
 pub(crate) type ModuleKey = (String, String);
@@ -23,6 +24,12 @@ pub(crate) type ModuleKey = (String, String);
 pub(crate) struct ModuleLicense {
     pub has_text: bool,
     pub license: Option<String>,
+}
+
+#[derive(Default)]
+struct ModuleTexts {
+    files: Vec<LicenseFile>,
+    readme: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -152,34 +159,54 @@ fn files_named(directory: &Path, prefixes: &[&str]) -> io::Result<Vec<PathBuf>> 
     Ok(found)
 }
 
-fn license_texts(directory: &Path, input: &BazelInput) -> io::Result<Vec<String>> {
+fn bounded_text(path: &Path) -> io::Result<Option<String>> {
+    if fs::metadata(path)?.len() > MAX_LICENSE_BYTES {
+        return Ok(None);
+    }
+    fs::read(path).map(|bytes| Some(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+fn license_texts(directory: &Path, input: &BazelInput) -> io::Result<ModuleTexts> {
     let upstream = input
         .version
         .split_once(".bcr.")
         .map_or(input.version.as_str(), |(upstream, _)| upstream);
     let nested = directory.join(format!("{}-{upstream}", input.name));
-    let mut paths = Vec::new();
     for root in [directory, nested.as_path()] {
         if root != directory && !root.is_dir() {
             continue;
         }
-        paths = files_named(root, &LICENSE_PREFIXES)?;
+        let mut paths = files_named(root, &LICENSE_PREFIXES)?;
         if paths.is_empty() {
             paths = files_named(root, &FALLBACK_PREFIXES)?;
         }
-        if !paths.is_empty() {
-            break;
+        if paths.is_empty() {
+            continue;
         }
+        let files = paths
+            .iter()
+            .map(|path| {
+                Ok(LicenseFile {
+                    name: path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                    text: bounded_text(path)?.unwrap_or_default(),
+                })
+            })
+            .collect::<io::Result<_>>()?;
+        let readme = match READMES
+            .iter()
+            .map(|name| root.join(name))
+            .find(|path| path.is_file())
+        {
+            Some(path) => bounded_text(&path)?,
+            None => None,
+        };
+        return Ok(ModuleTexts { files, readme });
     }
-    paths
-        .iter()
-        .map(|path| {
-            if fs::metadata(path)?.len() > MAX_LICENSE_BYTES {
-                return Ok(String::new());
-            }
-            fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        })
-        .collect()
+    Ok(ModuleTexts::default())
 }
 
 impl ModuleSources<'_> {
@@ -243,9 +270,12 @@ impl ModuleSources<'_> {
             match license_texts(&external.join(&module.repository), module.input) {
                 Ok(texts) => {
                     let found = ModuleLicense {
-                        has_text: !texts.is_empty(),
-                        license: detector
-                            .conclude(declared.get(&module.repository).unwrap_or(&none), &texts),
+                        has_text: !texts.files.is_empty(),
+                        license: detector.conclude(
+                            declared.get(&module.repository).unwrap_or(&none),
+                            &texts.files,
+                            texts.readme.as_deref(),
+                        ),
                     };
                     let _replaced = licenses.found.insert(key, found);
                 }

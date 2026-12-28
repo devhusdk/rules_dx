@@ -65,7 +65,10 @@ alias(
 [
     platform(
         name = name + "_no_msvc",
-        constraint_values = PLATFORMS[name]["constraints"],
+        constraint_values = PLATFORMS[name]["constraints"] + [
+            "@llvm//constraints/windows/abi:gnullvm",
+            "@llvm//constraints/windows/crt:msvcrt",
+        ],
     )
     for name in HOST_PLATFORMS
     if PLATFORMS[name]["os"] == "windows"

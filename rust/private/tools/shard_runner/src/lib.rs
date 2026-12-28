@@ -3,7 +3,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use dx_path_resolve::launched_test_binary;
@@ -15,6 +15,8 @@ const BATCH_BYTES: usize = 24 * 1024;
 const LIST_TIMEOUT: Duration = Duration::from_mins(5);
 
 const HIDDEN_ENV: &str = "DX_RUNTIME_TOOL";
+
+const BINARY_PREFIX: &str = "CARGO_BIN_EXE_";
 
 #[derive(Debug, PartialEq)]
 struct Shard {
@@ -105,8 +107,23 @@ fn run() -> Result<ExitCode, String> {
     Ok(code)
 }
 
+fn absolute_binaries() -> Vec<(OsString, PathBuf)> {
+    let Ok(dir) = env::current_dir() else {
+        return Vec::new();
+    };
+    env::vars_os()
+        .filter(|(name, _)| name.to_string_lossy().starts_with(BINARY_PREFIX))
+        .map(|(name, path)| (name, dir.join(path)))
+        .collect()
+}
+
 fn status(binary: &Path, args: Vec<OsString>) -> Result<ExitCode, String> {
-    run_command_streamed(Command::new(binary).env_remove(HIDDEN_ENV).args(args))
+    run_command_streamed(
+        Command::new(binary)
+            .env_remove(HIDDEN_ENV)
+            .envs(absolute_binaries())
+            .args(args),
+    )
         .map(|exit| ExitCode::from(exit.byte()))
         .map_err(|error| format!("cannot run {}: {error}", binary.display()))
 }

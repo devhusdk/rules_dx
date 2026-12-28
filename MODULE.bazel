@@ -1294,6 +1294,9 @@ dx_licenses_dev.accept(ids = [
 sbom_schemas = use_extension("//cli/sbom/schema:extensions.bzl", "sbom_schemas")
 use_repo(sbom_schemas, "dx_sbom_schemas")
 
+permissive_licenses = use_extension("//cli/audit/permissive:extensions.bzl", "permissive_licenses")
+use_repo(permissive_licenses, "dx_blueoak_licenses")
+
 dx_source_files = use_extension("//cli/prebuilt:source_files.bzl", "dx_source_files")
 use_repo(dx_source_files, "dx_source_files", "dx_source_index")
 
@@ -4386,6 +4389,7 @@ crate.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4395,6 +4399,7 @@ crate.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -4424,6 +4429,7 @@ crate.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4433,6 +4439,7 @@ crate.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -4465,6 +4472,7 @@ crate.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4474,6 +4482,7 @@ crate.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -4492,6 +4501,7 @@ crate.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4501,6 +4511,7 @@ crate.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -4540,6 +4551,7 @@ crate_fixtures.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4549,6 +4561,7 @@ crate_fixtures.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",

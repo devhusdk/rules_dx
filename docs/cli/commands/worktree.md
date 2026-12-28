@@ -372,13 +372,14 @@ Code on the web, install Bazelisk and `dx`, then add:
 
 ```sh
 cd /home/user/<repo>
-timeout 270 dx build //... || true
+timeout 270 dx build //app/... || true
 ```
 
 - The script starts in `/home/user`, not in your repository.
 - It does not see the environment's variables. Set what the build needs in the script.
 - Claude Code saves the result only if the script ends within about five minutes. `timeout` stops the
   build before that, and `|| true` keeps the script passing. A later build keeps what was finished.
+- Build the parts you work on. A large repository's `//...` can fill the session's disk.
 - The saved result lasts about two days. Then the script runs again.
 
 ## Hooks

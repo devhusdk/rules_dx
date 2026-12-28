@@ -738,23 +738,26 @@ fn missing_and_unused_dep(name: &str, missing_label: &str) -> Harness {
         "p/BUILD.bazel",
         "rust_library(\n    name = \"lib\",\n    deps = [\n        \":clean\",\n        \":used\",\n    ],\n)\n",
     );
-    let found: Vec<proto::Diagnostic> = [("@@//p:clean", false), (missing_label, true)]
-        .iter()
-        .map(|&(label, missing)| {
-            let mut diagnostic = Harness::diagnostic("deps", false);
-            diagnostic.path = String::new();
-            diagnostic.start_byte = None;
-            diagnostic.end_byte = None;
-            diagnostic.message = format!("dependency {label}");
-            diagnostic.build_dep = Some(proto::BuildDep {
-                package: "p".to_owned(),
-                target: "lib".to_owned(),
-                label: label.to_owned(),
-                missing,
-            });
-            diagnostic
-        })
-        .collect();
+    let found: Vec<proto::Diagnostic> = [
+        ("clean", "@@//p:clean", false),
+        ("needed", missing_label, true),
+    ]
+    .iter()
+    .map(|&(role, label, missing)| {
+        let mut diagnostic = Harness::diagnostic("deps", false);
+        diagnostic.path = String::new();
+        diagnostic.start_byte = None;
+        diagnostic.end_byte = None;
+        diagnostic.message = format!("dependency {role}");
+        diagnostic.build_dep = Some(proto::BuildDep {
+            package: "p".to_owned(),
+            target: "lib".to_owned(),
+            label: label.to_owned(),
+            missing,
+        });
+        diagnostic
+    })
+    .collect();
     let result = Harness::result_full(found.clone(), found, vec![], vec![]);
     drop(harness.results.insert("//test:corpus".to_owned(), result));
     harness

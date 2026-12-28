@@ -1,0 +1,10 @@
+{
+  "archives": {
+    "blueoak-list.tgz": {
+      "sha256": "86ce625e8da991fd9d33eb0da82b23508bcceef4bd31b9f892e659a36a072a60",
+      "urls": [
+        "https://registry.npmjs.org/@blueoak/list/-/list-15.0.0.tgz"
+      ]
+    }
+  }
+}

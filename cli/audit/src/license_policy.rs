@@ -3,7 +3,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::base::base_text;
+use crate::base::{base_text, permissive_ids};
 use crate::exception::{ExceptionProblem, check_expiry, toml_line, toml_message};
 use crate::license_expr::Tier;
 use crate::vuln;
@@ -17,6 +17,7 @@ pub struct PolicyTables {
     pub allow: BTreeSet<String>,
     pub blocked: BTreeSet<String>,
     pub deny: BTreeSet<String>,
+    pub permissive: BTreeSet<String>,
     pub review: BTreeSet<String>,
 }
 
@@ -472,9 +473,13 @@ pub fn load_licenses(text: Option<&str>) -> Result<LicensePolicy, PolicyProblem>
         message: "the licenses base is missing".to_owned(),
     })?;
     let base = parse_file(base_text)?;
+    let permissive = permissive_ids().map_err(|error| PolicyProblem::InvalidLicensesToml {
+        line: None,
+        message: format!("the permissive license list does not parse: {error}"),
+    })?;
     match text.filter(|body| !body.trim().is_empty()) {
-        Some(found) => build_policy(found, parse_file(found)?, base),
-        None => build_policy("", LicensesFile::default(), base),
+        Some(found) => build_policy(found, parse_file(found)?, base, permissive),
+        None => build_policy("", LicensesFile::default(), base, permissive),
     }
 }
 
@@ -482,12 +487,17 @@ fn build_policy(
     text: &str,
     file: LicensesFile,
     base: LicensesFile,
+    permissive: BTreeSet<String>,
 ) -> Result<LicensePolicy, PolicyProblem> {
     let list = |own: Option<Vec<String>>, inherited: Option<Vec<String>>| -> BTreeSet<String> {
         own.or(inherited).unwrap_or_default().into_iter().collect()
     };
     let mut families = base.policy.families;
     families.extend(file.policy.families);
+    let permissive = match file.policy.distributed.allow {
+        Some(_) => BTreeSet::new(),
+        None => permissive,
+    };
     let policy = LicensePolicy {
         distribution: file.distribution.or(base.distribution).unwrap_or_default(),
         exceptions: file
@@ -513,6 +523,7 @@ fn build_policy(
             allow: list(file.policy.distributed.allow, base.policy.distributed.allow),
             blocked: list(file.policy.blocked, base.policy.blocked),
             deny: list(file.policy.distributed.deny, base.policy.distributed.deny),
+            permissive,
             review: list(
                 file.policy.distributed.review,
                 base.policy.distributed.review,

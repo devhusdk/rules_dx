@@ -28,6 +28,44 @@ pub(crate) fn client() -> Result<dx_http::Client, dx_http::Error> {
     dx_http::Client::new(settings())
 }
 
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum FetchError {
+    #[error("{source}")]
+    Client { source: dx_http::Error },
+    #[error("cannot query {url}: {source}")]
+    Query { url: String, source: dx_http::Error },
+}
+
+pub(crate) fn fetch(url: &str, limit: u64) -> Result<Option<Vec<u8>>, FetchError> {
+    let client = client().map_err(|source| FetchError::Client { source })?;
+    match client.bytes(url, &[], limit) {
+        Ok(body) => Ok(Some(body)),
+        Err(dx_http::Error::Status {
+            code: 404 | 410,
+            url: _url,
+        }) => Ok(None),
+        Err(source) => Err(FetchError::Query {
+            url: url.to_owned(),
+            source,
+        }),
+    }
+}
+
+pub(crate) fn fetch_to(url: &str, dest: &Path, limit: u64) -> Result<bool, FetchError> {
+    let client = client().map_err(|source| FetchError::Client { source })?;
+    match client.download_to(url, &[], dest, limit) {
+        Ok(_) => Ok(true),
+        Err(dx_http::Error::Status {
+            code: 404 | 410,
+            url: _url,
+        }) => Ok(false),
+        Err(source) => Err(FetchError::Query {
+            url: url.to_owned(),
+            source,
+        }),
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn test_client() -> dx_http::Client {
     let settings = dx_http::Settings {

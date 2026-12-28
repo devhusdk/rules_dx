@@ -180,46 +180,58 @@ fn cabal_edit_rewrites_the_bound_of_the_package() {
 }
 
 #[test]
-fn cabal_edit_moves_the_upper_bound_of_a_range() {
+fn cabal_edit_refuses_a_package_that_ships_with_ghc() {
     let source = "library\n  build-depends: base >=4.18 && <4.21\n";
+    for package in ["base", "ghc-prim", "template-haskell"] {
+        let refused = cabal_request(package, "4.22.0.0")
+            .expect("cabal")
+            .plan_edit(source)
+            .expect_err("a boot package");
+        assert!(refused.to_string().contains("ships with GHC"), "{refused}");
+    }
+}
+
+#[test]
+fn cabal_edit_moves_the_upper_bound_of_a_range() {
+    let source = "library\n  build-depends: text >=4.18 && <4.21\n";
     assert_eq!(
-        cabal_request("base", "4.22.0.0")
+        cabal_request("text", "4.22.0.0")
             .expect("cabal")
             .plan_edit(source)
             .expect("range"),
-        "library\n  build-depends: base >=4.18 && <4.23\n"
+        "library\n  build-depends: text >=4.18 && <4.23\n"
     );
 }
 
 #[test]
 fn cabal_edit_reads_short_versions_for_the_upper_bound() {
-    let source = "library\n  build-depends: base >=4.18 && <4.21\n";
+    let source = "library\n  build-depends: text >=4.18 && <4.21\n";
     let upper = |version: &str| {
-        cabal_request("base", version)
+        cabal_request("text", version)
             .expect("cabal")
             .plan_edit(source)
             .expect("range")
     };
     assert_eq!(upper("4.22"), upper("4.22.0"));
     assert_eq!(upper("4.22.0.0"), upper("4.22.0"));
-    assert_eq!(upper("5"), "library\n  build-depends: base >=4.18 && <6\n");
+    assert_eq!(upper("5"), "library\n  build-depends: text >=4.18 && <6\n");
 }
 
 #[test]
 fn cabal_edit_reads_bounds_over_lines_and_refuses_what_it_cannot_keep() {
     let plan = |depends: &str| {
-        cabal_request("base", "4.22.0.0")
+        cabal_request("text", "4.22.0.0")
             .expect("cabal")
             .plan_edit(&format!("library\n  build-depends: {depends}\n"))
             .map_err(|error| error.to_string())
     };
     for (before, after) in [
         (
-            "base >=4.18\n    && <4.22, safe",
-            "base >=4.18 && <4.23, safe",
+            "text >=4.18\n    && <4.22, safe",
+            "text >=4.18 && <4.23, safe",
         ),
-        ("base:{a, b} ==4.21, safe", "base:{a, b} ==4.22.0.0, safe"),
-        ("base ==4.21 -- kept", "base ==4.22.0.0 -- kept"),
+        ("text:{a, b} ==4.21, safe", "text:{a, b} ==4.22.0.0, safe"),
+        ("text ==4.21 -- kept", "text ==4.22.0.0 -- kept"),
     ] {
         assert_eq!(
             plan(before),
@@ -227,8 +239,8 @@ fn cabal_edit_reads_bounds_over_lines_and_refuses_what_it_cannot_keep() {
         );
     }
     for (depends, reason) in [
-        ("base >=4.18 -- why\n    && <4.22", "holds a comment"),
-        ("safe 1.0, base ==4.21", "\"safe 1.0\""),
+        ("text >=4.18 -- why\n    && <4.22", "holds a comment"),
+        ("safe 1.0, text ==4.21", "\"safe 1.0\""),
     ] {
         let error = plan(depends).expect_err(depends);
         assert!(error.contains(reason), "{error}");
@@ -246,7 +258,7 @@ fn cabal_refuses_undeclared_unbounded_and_repeated_packages() {
         Err(EditError::UnsupportedManifest { .. })
     ));
     assert!(matches!(
-        cabal_edit("base", "4.20"),
+        cabal_edit("text", "4.20"),
         Err(EditError::UnsupportedManifest { .. })
     ));
     drop(cabal_request("safe", "^0.3").expect_err("expected an error"));

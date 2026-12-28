@@ -14,3 +14,7 @@ path = "format_cli_test.rs"
 [[test]]
 name = "analyze_cli_test"
 path = "analyze_cli_test.rs"
+
+[[test]]
+name = "run_cli_test"
+path = "run_cli_test.rs"

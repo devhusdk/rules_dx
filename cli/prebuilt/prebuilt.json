@@ -11,6 +11,13 @@
 				"windows_x86_64": "9365e7ebdf564c2a19882e13f43b2be8a3b719a95dbe883cbdaa24dc2c420148"
 			}
 		},
+		"dart_analyzer": {
+			"inputs_sha256": "eb16c29569bc8ebe9e88add7387cbc2d7dcfb0e0edec855b8b758575c0a7c4cc:analyzer,linter,_fe_analyzer_shared:AUTHORS,LICENSE,lib/**,pubspec.yaml",
+			"release": "prebuilt-dart_analyzer-2631e8628ccf",
+			"sha256": {
+				"any": "96edb215249da20d86b5df93c73f583f55a68e232284930743b22c5a07af5cbc"
+			}
+		},
 		"deadnix": {
 			"release": "prebuilt-deadnix-32ef87c67eca",
 			"sha256": {
@@ -79,12 +86,12 @@
 			}
 		},
 		"ldc2": {
-			"release": "prebuilt-ldc2-c9c7988f022a",
+			"release": "prebuilt-ldc2-1d4b77c80677",
 			"sha256": {
-				"linux_arm64": "6e0a50d1ccb0929df41663e3fd52c7c26244dfc1fbc0fa038cf3c414a1e66130",
-				"linux_x86_64": "34bfa6234f61dc063cc802fbd5994c4ecd3d7f80ff1d72674ce9ce38a1c4fa6f",
-				"macos_arm64": "6426d1c8bf4ca26eb678910194536de0f60751d600d1ba8b8b037ac23b719893",
-				"windows_x86_64": "6ca061db219e02654a6f667626e5f133597aab5988f0e0e41a43554877fc45ab"
+				"linux_arm64": "0696ef78aea67d867d0f2c62a83c9d253ade55673edfda39f27abaa3c3655735",
+				"linux_x86_64": "188a1652a7d18242a5d317a0c109c26acb7d0d2cc7ea07de09ff37ade49f2062",
+				"macos_arm64": "880d2666f869a14ad3384ba6f528c8c23d18bb8522afe6c9b7be7c3194379fef",
+				"windows_x86_64": "de93a9990011c10885b80ec8849d4a84daaccfc8a88e8a55e09ee41c28168637"
 			}
 		},
 		"ldc_runtime": {

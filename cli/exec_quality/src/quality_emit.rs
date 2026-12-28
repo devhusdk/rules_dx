@@ -21,6 +21,7 @@ const DEFAULT_MAX_FINDINGS: u32 = 50;
 
 pub(crate) struct EmitInputs<'input> {
     pub applied: &'input BTreeMap<String, bool>,
+    pub causes: &'input BTreeMap<String, String>,
     pub changes: &'input [FileChange],
     pub conflicts: &'input [Conflict],
     pub not_applied: &'input [(String, &'static str)],
@@ -167,6 +168,7 @@ pub(crate) fn emit_findings(
 ) -> Result<EmitCounts, i32> {
     let EmitInputs {
         request,
+        causes,
         conflicts,
         not_applied,
         patch,
@@ -177,9 +179,7 @@ pub(crate) fn emit_findings(
     } else if matches!(request.common.output, OutputMode::Text { quiet: _quiet }) {
         emit_text_findings(inputs, out, err)?
     } else {
-        for (path, reason) in not_applied {
-            dx_output::write_stderr(err, format_args!("Not applied: {path} ({reason})\n"));
-        }
+        write_not_applied(err, not_applied, causes);
         check_stdout_write(out.write_all(patch.as_bytes()))?;
         EmitCounts::default()
     };
@@ -211,6 +211,7 @@ fn emit_json_findings(inputs: &EmitInputs<'_>, out: &mut dyn Write) -> Result<Em
         status,
         changes,
         applied,
+        causes,
         not_applied,
         conflicts,
         snapshots,
@@ -280,10 +281,14 @@ fn emit_json_findings(inputs: &EmitInputs<'_>, out: &mut dyn Write) -> Result<Em
                 ),
             )
         };
-        emit_event(
-            out,
-            &change_value(&change_event_for(change), effect, reason, include_edits),
-        )?;
+        let mut event = change_value(&change_event_for(change), effect, reason, include_edits);
+        if reason.is_some()
+            && let Some(cause) = causes.get(&change.path)
+            && let Some(fields) = event.as_object_mut()
+        {
+            drop(fields.insert("error".to_owned(), cause.clone().into()));
+        }
+        emit_event(out, &event)?;
     }
     for conflict in conflicts {
         if mutating {
@@ -310,6 +315,7 @@ fn emit_text_findings(
         request,
         status,
         applied,
+        causes,
         not_applied,
         stdout_report,
         snapshots,
@@ -354,14 +360,30 @@ fn emit_text_findings(
             )?;
         }
     }
-    for (path, reason) in not_applied {
-        dx_output::write_stderr(err, format_args!("Not applied: {path} ({reason})\n"));
-    }
+    write_not_applied(err, not_applied, causes);
     Ok(EmitCounts {
         applied_count,
         not_applied_count,
         findings_omitted: 0,
     })
+}
+
+pub(crate) fn with_cause(path: &str, cause: Option<&String>) -> String {
+    cause.map_or_else(|| path.to_owned(), |cause| format!("{path} ({cause})"))
+}
+
+fn write_not_applied(
+    err: &mut dyn Write,
+    not_applied: &[(String, &'static str)],
+    causes: &BTreeMap<String, String>,
+) {
+    for (path, reason) in not_applied {
+        let detail = causes.get(path).map_or_else(
+            || (*reason).to_owned(),
+            |cause| format!("{reason}: {cause}"),
+        );
+        dx_output::write_stderr(err, format_args!("Not applied: {path} ({detail})\n"));
+    }
 }
 
 pub(crate) fn not_applied_hint(
@@ -407,6 +429,7 @@ mod tests {
         let digests = BTreeMap::new();
         let inputs = EmitInputs {
             applied: &applied,
+            causes: &BTreeMap::new(),
             changes: &[],
             conflicts: &conflicts,
             not_applied: &not_applied,

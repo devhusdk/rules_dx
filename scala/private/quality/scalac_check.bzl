@@ -133,6 +133,8 @@ def _scalac_check(target, ctx, attrs):
     release = SCALA_RELEASES[toolchain.scala_version]
     wart_jars = helper_target(ctx.attr._wartremover)[JavaInfo].transitive_runtime_jars
     wart_files = [getattr(ctx.file, "_" + name) for name in release.warts]
+    if not ctx.rule.kind.endswith("_test"):
+        wart_files.append(ctx.file._warts_main)
     own = [o for o in list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", [])) if not o.startswith("-P:semanticdb:")]
     options = [option for option in release.check_options if option not in own] + own
 
@@ -180,6 +182,9 @@ scalac_check_aspect = aspect(
     toolchains = [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],
     attrs = dict(_wartremover = helper_attr("wartremover"), _warts = attr.label(
         default = "//core/quality/configs/wartremover:config.txt",
+        allow_single_file = True,
+    ), _warts_main = attr.label(
+        default = "//core/quality/configs/wartremover:main.txt",
         allow_single_file = True,
     ), _warts_plugin_3_6 = attr.label(
         default = "//core/quality/configs/wartremover:plugin_3_6.txt",

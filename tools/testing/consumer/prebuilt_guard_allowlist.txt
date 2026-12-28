@@ -4,4 +4,5 @@
 # `repo rules_dx++dx_pins+rules_<name> <lang>...  # reason`: an upstream rule set whose binaries
 # a consumer of one of those languages may build.
 label @@rules_dx+//lua/private/runtime:launcher lua  # C++; links liblua, which a Lua consumer already builds from the BCR lua module
+label @@rules_dx+//java/private/quality/tools:pmd java  # one patched PMD class on the released jars, which a Java consumer compiles with its own Java toolchain
 repo rules_dx++dx_pins+rules_scala scala  # upstream rules_scala workers (scalac, scalac_bootstrap, exe)

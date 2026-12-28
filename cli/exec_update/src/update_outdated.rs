@@ -1621,6 +1621,7 @@ pub(crate) mod tests {
     };
     use dx_audit::vuln::PackageSource;
     use dx_plan::args;
+    use dx_process_core::lifecycle::Exit;
     use dx_testing::cli;
     use std::io::ErrorKind;
     use std::io::Read as _;
@@ -3787,7 +3788,7 @@ pub(crate) mod tests {
                 "app/Package.swift",
                 "app/Package.resolved",
                 "app/Package.resolved",
-                "{\n  \"pins\": [],\n  \"version\": 1\n}\n",
+                "{\n  \"pins\": [],\n  \"version\": 4\n}\n",
             ),
             (
                 Ecosystem::Julia,
@@ -3993,7 +3994,7 @@ pub(crate) mod tests {
             assert_eq!(snapshot_error(error).exit_code(), expected, "{kind:?}");
         }
         let error = RunError::Failed {
-            code: Some(3),
+            exit: Exit::Code(3),
             command: "bazel".to_owned(),
             stderr: String::new(),
         };

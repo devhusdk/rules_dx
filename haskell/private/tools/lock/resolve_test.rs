@@ -16,7 +16,7 @@ mod tests {
     use std::env;
     use std::env::consts::EXE_SUFFIX;
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     const SPLITMIX: &[u8] =
         b"name: splitmix\nversion: 0.1.1\nlibrary\n  exposed-modules: System.Random.SplitMix\n";
@@ -752,6 +752,7 @@ mod tests {
     mod resolver {
         use super::*;
         use dx_lock::{Resolution, Scratch, Upgrade};
+        use std::path::PathBuf;
         use std::{iter, thread};
 
         const FAKE_CABAL: &str = r#"#!/bin/sh

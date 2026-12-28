@@ -3,7 +3,7 @@ use super::with_header;
 use crate::Ownership;
 use dx_generate::GITLAB_CI;
 use dx_module_bazel::RULES_DX;
-use dx_process_core::capture::{self, outside_repository};
+use dx_process_core::capture::{self, DEFAULT_BRANCH_CANDIDATES, outside_repository};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -144,27 +144,67 @@ fn origin_branch(root: &Path) -> Option<String> {
     Some(name.to_owned())
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct DefaultBranch {
+    pub(crate) name: String,
+    pub(crate) guessed: bool,
+}
+
+fn existing_candidate(root: &Path) -> Option<String> {
+    DEFAULT_BRANCH_CANDIDATES.iter().find_map(|candidate| {
+        let commit = format!("{candidate}^{{commit}}");
+        let _found = git_line(root, &["rev-parse", "--verify", "--quiet", &commit])?;
+        Some(candidate.trim_start_matches("origin/").to_owned())
+    })
+}
+
 #[must_use]
 #[inline]
-pub(crate) fn detect_default_branch(root: &Path) -> String {
+pub(crate) fn detect_default_branch(root: &Path) -> DefaultBranch {
     let configured = || git_line(root, &["config", "init.defaultBranch"]);
     if outside_repository(root) {
         // Why: outside a repository only the user's own Git config answers, and one process sees one.
         static OWN: OnceLock<Option<String>> = OnceLock::new();
-        return pick_default_branch(None, || OWN.get_or_init(configured).clone());
+        let branch = pick_default_branch(None, || None, || OWN.get_or_init(configured).clone());
+        return DefaultBranch {
+            guessed: false,
+            ..branch
+        };
     }
-    pick_default_branch(origin_branch(root), configured)
+    let known = origin_branch(root).or_else(|| existing_candidate(root));
+    let current = || git_line(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    pick_default_branch(known, current, configured)
+}
+
+#[must_use]
+#[inline]
+pub fn guessed_branch(root: &Path) -> Option<String> {
+    let branch = detect_default_branch(root);
+    branch.guessed.then_some(branch.name)
 }
 
 pub(super) fn pick_default_branch(
-    origin: Option<String>,
+    known: Option<String>,
+    current: impl FnOnce() -> Option<String>,
     configured: impl FnOnce() -> Option<String>,
-) -> String {
+) -> DefaultBranch {
     let plain = |name: &String| is_plain_branch(name);
-    origin
-        .filter(plain)
-        .or_else(|| configured().filter(plain))
-        .unwrap_or_else(|| DEFAULT_BRANCH_FALLBACK.to_owned())
+    if let Some(name) = known.filter(plain) {
+        return DefaultBranch {
+            name,
+            guessed: false,
+        };
+    }
+    if let Some(name) = current().filter(plain) {
+        let guessed = !matches!(name.as_str(), "main" | "master");
+        return DefaultBranch { name, guessed };
+    }
+    DefaultBranch {
+        name: configured()
+            .filter(plain)
+            .unwrap_or_else(|| DEFAULT_BRANCH_FALLBACK.to_owned()),
+        guessed: true,
+    }
 }
 
 fn is_plain_branch(name: &str) -> bool {

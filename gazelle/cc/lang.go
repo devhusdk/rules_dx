@@ -231,7 +231,8 @@ func languageHeaders(name string) (pkg, target string, ok bool) {
 	case name == "jni.h":
 		return "java", "jni", true
 	default:
-		return "", "", false
+		target, ok = capnprotoTarget(name)
+		return "capnproto", target, ok
 	}
 }
 
@@ -291,7 +292,7 @@ func noticeUndeclaredModules(args language.GenerateArgs, parsed lexCache) {
 			if len(modules) == 0 {
 				continue
 			}
-			common.NoticeSkippedFile(path.Join(args.Rel, name), fmt.Sprintf(
+			common.NoticeSkippedFileOnce("module "+strings.Join(modules, " "), path.Join(args.Rel, name), fmt.Sprintf(
 				"includes <%s> from the Bazel module %s, which MODULE.bazel does not declare: unless your own target provides it, run `dx add --apply bazel:%s <version>`",
 				include, strings.Join(modules, " or "), modules[0]))
 		}

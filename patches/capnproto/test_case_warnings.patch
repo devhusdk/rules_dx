@@ -1,0 +1,18 @@
+Why: Lets a file with `KJ_TEST` compile with `-Werror`, `-Wnon-virtual-dtor` and `-Wmissing-variable-declarations`.
+Upstream: held (capnproto/capnproto)
+--- a/src/kj/test.h
++++ b/src/kj/test.h
+@@ -70,11 +70,11 @@
+ #define KJ_TEST(description) \
+   /* Make sure the linker fails if tests are not in anonymous namespaces. */ \
+   extern int KJ_CONCAT(YouMustWrapTestsInAnonymousNamespace, __COUNTER__) KJ_UNUSED; \
+-  class KJ_UNIQUE_NAME(TestCase): public ::kj::TestCase { \
++  class KJ_UNIQUE_NAME(TestCase) final: public ::kj::TestCase { \
+   public: \
+     KJ_UNIQUE_NAME(TestCase)(): ::kj::TestCase(__FILE__, __LINE__, description) {} \
+     void run() override; \
+-  } KJ_UNIQUE_NAME(testCase); \
++  } static KJ_UNIQUE_NAME(testCase); \
+   void KJ_UNIQUE_NAME(TestCase)::run()
+ 
+ #if KJ_MSVC_TRADITIONAL_CPP

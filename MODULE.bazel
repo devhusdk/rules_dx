@@ -4700,6 +4700,7 @@ dx_pins.archive(
         "//patches:capnproto/no_virtual_includes.patch",
         "//patches:capnproto/compile_warnings.patch",
         "//patches:capnproto/rooted_includes.patch",
+        "//patches:capnproto/test_case_warnings.patch",
     ],
     pins = "//capnproto:pins.json",
 )

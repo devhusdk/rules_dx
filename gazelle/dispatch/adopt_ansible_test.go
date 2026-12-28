@@ -51,6 +51,7 @@ ansible_library(
 ansible_library(
     name = "ansible",
     srcs = ["c.yml"],
+    playbooks = ["c.yml"],
     visibility = ["//visibility:public"],
 )
 `},

@@ -99,8 +99,8 @@ with the name of the project.
 An extra that you list under `conflicts` in `[tool.uv]` is in no group. Name it in
 the group that needs it, such as `gpu = ["shop[cuda]"]` in the project `shop`.
 
-`dx generate --apply` writes the `dep_group` of each `python_binary` and
-`python_test` that has none, also of those you wrote yourself. It takes the
+`dx generate --apply` writes the `dep_group` of each `python_binary`,
+`python_test` and `python_bench` that has none, also of those you wrote yourself. It takes the
 group that has all the packages the target uses. When several do, it takes the
 group you name for the folder, else the one with the most packages:
 
@@ -201,15 +201,10 @@ names the dependency that it leaves out.
 
 `python_test` runs the interpreter with `-Werror`, so a warning fails the
 test. On one target, set `warnings_as_errors = False` to allow warnings.
-Across the build, set:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
 
 `python_bench` is a `python_test` for `dx bench`. List `pytest-benchmark` in
-your project dependencies and `@pypi//pytest_benchmark` in `deps`, and set
-`dep_group` to the group that has it. Each benchmark becomes one row of
+your project dependencies and `@pypi//pytest_benchmark` in `deps`.
+`dx generate --apply` sets `dep_group` to the group that has it. Each benchmark becomes one row of
 `dx-bench.json`, in seconds.
 
 `dx test` runs each benchmark once and measures nothing, so `benchmark.stats` is

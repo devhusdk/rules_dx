@@ -106,11 +106,7 @@ build stops with `No matching toolchains found` for
 `julia_binary` and `julia_test` run with `--depwarn=error` and
 `--warn-overwrite=yes`, so a deprecated call throws, and a program that
 redefines a method exits with 1. Set `warnings_as_errors = False` on one target
-to drop both, or turn them off for the whole build in `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to drop both.
 
 All these tools and `typos` run by default:
 

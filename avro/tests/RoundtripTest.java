@@ -20,9 +20,16 @@ public final class RoundtripTest {
 
   /** Runs the round trip. */
   public static void main(final String[] args) throws IOException {
+    checkNoToolsOnClasspath();
     checkSchemaRecord();
     checkIdlRecord();
     checkImportedIdlRecord();
+  }
+
+  private static void checkNoToolsOnClasspath() {
+    if (ClassLoader.getSystemResource("org/apache/avro/tool/Main.class") != null) {
+      throw new AssertionError("avro-tools is on the runtime classpath");
+    }
   }
 
   private static void checkSchemaRecord() throws IOException {

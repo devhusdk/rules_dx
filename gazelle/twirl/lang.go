@@ -63,6 +63,7 @@ func NewLanguage() language.Language {
 		DefaultImport:  defaultImport,
 		SourceSets:     common.MavenSourceSets(nil),
 		External:       ecosystem,
+		LowerObjects:   true,
 	})}
 }
 

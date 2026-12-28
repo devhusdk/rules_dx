@@ -317,7 +317,9 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		common.Errors.Add(l.filter(l.updated, common.Errors.Drain())...)
 	}
 	all := common.Errors.Take()
-	if os.Getenv(common.EnvListUnresolved) != "" && common.NoticeUnplacedImports(all) {
+	list := os.Getenv(common.EnvListUnresolved)
+	reportsAgain := list == common.ListUnresolvedNextRun
+	if list != "" && !reportsAgain && common.NoticeUnplacedImports(all) {
 		all = nil
 	}
 	if len(all) == 0 {
@@ -338,6 +340,9 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		if l.manifest != nil {
 			if err := l.manifest.EmitFailed(all); err != nil {
 				all = append(all, common.GenerationError{Language: languageName, Message: err.Error()})
+			} else if reportsAgain {
+				exitProcess(1)
+				return
 			}
 		}
 		reportFailure(common.SortErrors(all))

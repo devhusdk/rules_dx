@@ -29,6 +29,7 @@ type ClassLangSpec struct {
 	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
 	External       string
+	LowerObjects   bool
 	Tests          *TestSpec
 	TestClass      bool
 	SbtFrameworks  []SbtFramework
@@ -120,6 +121,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		SourceSets:     s.SourceSets,
 		PrefersProject: s.Dotnet,
 		External:       s.External,
+		LowerObjects:   s.LowerObjects,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			if s.Resources && inResources(args.Config, args.Rel) {
 				return language.GenerateResult{}

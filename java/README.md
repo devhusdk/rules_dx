@@ -304,12 +304,7 @@ java_library(
 ```
 
 On one target, set `warnings_as_errors = False` to drop `-Werror` and report
-every Error Prone check as a warning. To do it for the whole repository, add
-this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+every Error Prone check as a warning.
 
 ## JDK
 

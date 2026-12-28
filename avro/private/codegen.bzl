@@ -130,7 +130,7 @@ avro_java_library = rule(
     attrs = {
         "deps": attr.label_list(providers = [AvroInfo], doc = "avro_library targets to generate Java for."),
         "_avro_tools": attr.label(default = Label("//config:tool_avro")),
-        "_runtime": attr.label(default = Label("//java/private/quality/tools:avro_tools_import"), providers = [JavaInfo]),
+        "_runtime": attr.label(default = Label("//avro:runtime_java"), providers = [JavaInfo]),
         "_zipper": attr.label(default = Label("@bazel_tools//tools/zip:zipper"), executable = True, cfg = "exec"),
     } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
     provides = [JavaInfo],

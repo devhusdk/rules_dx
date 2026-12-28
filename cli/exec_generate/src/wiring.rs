@@ -479,6 +479,12 @@ pub(super) fn seed_resolver_lock(
         );
         return;
     }
+    if hub.ecosystem == Ecosystem::SwiftPm.name()
+        && let Err(detail) = pick_swift_versions(env, &head, hub, lock)
+    {
+        wiring.failed(env.err, format!("{lock} not written: {detail}"));
+        return;
+    }
     let argv = backend::resolver_run_argv(&head, &resolver, &["--dir", dir]);
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_2: Vec<(&str, &str)> = run_env
@@ -522,6 +528,37 @@ pub(super) fn with_warnings<'tree, T>(
     out
 }
 
+fn root_set(hub: &dx_families::Hub, ecosystem: Ecosystem, lock: &str) -> ResolvedSet {
+    ResolvedSet {
+        dir: ".".to_owned(),
+        ecosystem,
+        locks: vec![lock.to_owned()],
+        manifests: vec![hub.manifest.clone()],
+        name: hub.hub.clone(),
+        repository: None,
+        unread: None,
+    }
+}
+
+fn pick_swift_versions(
+    env: &Env<'_>,
+    head: &dx_process::BazelHead,
+    hub: &dx_families::Hub,
+    lock: &str,
+) -> Result<(), String> {
+    let set = root_set(hub, Ecosystem::SwiftPm, lock);
+    let run =
+        backend::plan_swift_state(env.workspace, &set, head).map_err(|error| error.coded())?;
+    match env.runner.run(&run.argv, env.workspace, &[]) {
+        Ok(status) if status.code == Some(0i32) => Ok(()),
+        Ok(status) => Err(format!(
+            "swift package resolve exited {}; fix this, then run dx generate --apply again",
+            lock_tools::exit_text(status.code)
+        )),
+        Err(error) => Err(format!("swift package resolve: {error}")),
+    }
+}
+
 fn seed_flutter_lock(
     request: &GenerateRequest,
     env: &mut Env<'_>,
@@ -529,15 +566,7 @@ fn seed_flutter_lock(
     hub: &dx_families::Hub,
     lock: &str,
 ) {
-    let set = ResolvedSet {
-        dir: ".".to_owned(),
-        ecosystem: Ecosystem::Pub,
-        locks: vec![lock.to_owned()],
-        manifests: vec![hub.manifest.clone()],
-        name: hub.hub.clone(),
-        repository: None,
-        unread: None,
-    };
+    let set = root_set(hub, Ecosystem::Pub, lock);
     let head = lock_tools::keep_analysis_state(request.bazel_head());
     let run = match backend::plan_flutter_lock(env.workspace, &set, &head) {
         Ok(run) => run,

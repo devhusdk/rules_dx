@@ -161,6 +161,59 @@ fn a_flutter_project_gets_its_first_lock_from_the_flutter_sdk() {
     assert!(harness.resolver_runs(resolver).is_empty(), "{out}{err}");
 }
 
+fn swift_generate(name: &str, app_code: i32) -> (Vec<Vec<String>>, String) {
+    let mut harness = Harness::new(name);
+    let hub = dx_families::hub("swiftpm").expect("setup.hubs entry swiftpm");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source(&hub.manifest, "");
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    harness.app_code = Some(app_code);
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    let resolver = hub.resolver.as_deref().expect("resolver");
+    let tool = dx_families::command("swift", "swift").expect("command");
+    let runs = harness
+        .build_argv
+        .borrow()
+        .iter()
+        .filter_map(|argv| {
+            let start = argv.iter().position(|arg| arg == tool || arg == resolver)?;
+            argv.iter()
+                .any(|arg| arg == "--")
+                .then(|| argv[start..].to_vec())
+        })
+        .map(|argv| {
+            argv.into_iter()
+                .map(|arg| arg.replace(&*harness.workspace.to_string_lossy(), "."))
+                .collect()
+        })
+        .collect();
+    (runs, format!("{out}{err}"))
+}
+
+#[test]
+fn a_swift_project_gets_its_first_versions_from_swift_package() {
+    let resolve = [
+        "@rules_dx//swift/private/tools:swift",
+        "--",
+        "package",
+        "resolve",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let lock = ["@rules_dx//swift/private/tools/lock", "--", "--dir", "."]
+        .map(str::to_owned)
+        .to_vec();
+    let (runs, shown) = swift_generate("generate-swift-lock", 0i32);
+    assert_eq!(runs, [resolve.clone(), lock], "{shown}");
+    let (failed, notes) = swift_generate("generate-swift-lock-fails", 1i32);
+    assert_eq!(failed, [resolve], "{notes}");
+    assert!(
+        notes.contains("swiftpm.lock.json not written: swift package resolve exited 1"),
+        "{notes}"
+    );
+}
+
 fn mix_project(name: &str, mode: &str) -> (Harness, &'static dx_families::Hub) {
     let mut harness = Harness::new(name);
     let hub = dx_families::hub("hex").expect("setup.hubs entry hex");

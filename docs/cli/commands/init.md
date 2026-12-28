@@ -541,9 +541,8 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
   when git tracks a file in `.cache/dx/`.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
   prints a note and adds no import.
-- Warnings are errors by default in the rules_dx wrappers. Add
-  `common --@rules_dx//config:warnings_as_errors=false` to the root `.bazelrc` to
-  turn that off repo-wide; a target can override it with `warnings_as_errors`.
+- Warnings are errors in the rules_dx wrappers. Set `warnings_as_errors = False`
+  on a target to allow them there.
 - Machine-specific flags go in `user.bazelrc`:
 
   ```sh

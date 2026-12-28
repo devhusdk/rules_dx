@@ -761,6 +761,7 @@ func TestAfterResolvingDepsListsUnplacedImports(t *testing.T) {
 		}},
 		{"beside another error", "1", []common.GenerationError{unresolved, other}, nil},
 		{"not asked to list", "", []common.GenerationError{unresolved}, nil},
+		{"the next run lists", common.ListUnresolvedNextRun, []common.GenerationError{unresolved}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "intended.json")
@@ -777,9 +778,12 @@ func TestAfterResolvingDepsListsUnplacedImports(t *testing.T) {
 				t.Fatal(err)
 			}
 			common.Errors.Add(tc.errors...)
-			code, _ := stubExit(t)
+			code, printed := stubExit(t)
 			l.AfterResolvingDeps(context.Background())
 			_, statErr := os.Stat(build)
+			if tc.want == nil && (printed.Len() == 0) != (tc.list == common.ListUnresolvedNextRun) {
+				t.Fatalf("printed %q", printed.String())
+			}
 			if tc.want == nil {
 				if *code != 1 || !os.IsNotExist(statErr) {
 					t.Fatalf("exit code = %d, BUILD stat = %v, want 1 and no file", *code, statErr)

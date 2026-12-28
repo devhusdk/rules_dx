@@ -31,9 +31,9 @@ List your packages in `Package.swift`. Then:
 To add another package, run
 `dx add --apply swiftpkg:github.com/apple/swift-collections`. It edits
 `Package.swift` and writes both files again. When you edit `Package.swift`
-yourself, run step 2 again. `dx generate --apply` also writes both files when
-every requirement is `exact:`. For any other requirement that
-`Package.resolved` does not meet, it stops and names the package.
+yourself, run step 2 again. When `swiftpm.lock.json` is missing, `dx init --apply`
+and `dx generate --apply` add the stanza of step 1 and write both files. They keep
+the pins of `Package.resolved` that meet `Package.swift`.
 
 A package must be on github.com. The packages it depends on are locked with it.
 A trait that one package asks of another is not turned on: add the other package to
@@ -99,6 +99,12 @@ These are errors of Swift 6 itself, so `@diagnose` does not silence them:
 | `SendingRisksDataRace`, `SendingClosureRisksDataRace` | Stop using the value after you send it.       |
 | A public declaration uses an internal type            | Write `public import` for the module.         |
 | A member comes from a module the file does not import | Import that module.                           |
+
+## Tests
+
+A `swift_test` that ends the process before its XCTest and Swift Testing tests
+have run fails, also with `exit(0)`. A test with its own `main`
+(`discover_tests = False`) keeps its exit code.
 
 ## Quality
 

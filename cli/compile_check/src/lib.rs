@@ -1,7 +1,7 @@
 extern crate alloc;
 
 use alloc::sync::Arc;
-use dx_process_core::lifecycle::{StreamOutput, run_command_routed};
+use dx_process_core::lifecycle::{Exit, StreamOutput, run_command_routed};
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -140,31 +140,34 @@ impl Write for Sink {
     }
 }
 
-fn run_step(step: &[String], raw: &mut Vec<u8>) -> i32 {
+fn run_step(step: &[String]) -> Result<(i32, Vec<u8>), String> {
     let Some((program, args)) = step.split_first() else {
-        raw.extend_from_slice(format!("{PREFIX}empty step\n").as_bytes());
-        return 2;
+        return Err("empty step".to_owned());
     };
     let stderr = Arc::new(Mutex::new(Vec::new()));
     let mut command = Command::new(program);
     let _args = command.args(args);
-    let outcome = run_command_routed(
+    let exit = run_command_routed(
         &command,
         StreamOutput::Inherit,
         StreamOutput::Forward(Box::new(Sink(Arc::clone(&stderr)))),
-    );
-    match outcome {
-        Ok(exit) => {
-            if let Ok(captured) = stderr.lock() {
-                raw.extend_from_slice(&captured);
-            }
-            exit.shell_code()
-        }
-        Err(error) => {
-            raw.extend_from_slice(format!("{PREFIX}cannot run {program}: {error}\n").as_bytes());
-            127
-        }
+    )
+    .map_err(|error| format!("cannot run {program}: {error}"))?;
+    let raw = stderr
+        .lock()
+        .map_err(|_poisoned| format!("{program}: stderr buffer poisoned"))?
+        .clone();
+    match killed_by(exit) {
+        Some(signal) => Err(format!(
+            "{program} was killed by signal {signal}\n{}",
+            String::from_utf8_lossy(&raw)
+        )),
+        None => Ok((exit.shell_code(), raw)),
     }
+}
+
+fn killed_by(exit: Exit) -> Option<i32> {
+    Some(exit.shell_code().saturating_sub(128)).filter(|signal| (1..32).contains(signal))
 }
 
 fn aliased(raw: &str, aliases: &[(String, String)]) -> String {
@@ -187,21 +190,12 @@ fn create_scratch(dir: Option<&str>) -> Result<(), String> {
 }
 
 fn run(replay: &Replay) -> Result<(), String> {
-    let mut raw = Vec::new();
     let mut step = replay.step.clone();
-    let prepared = create_scratch(replay.scratch.as_deref()).and_then(|()| {
-        replay
-            .append
-            .as_ref()
-            .map_or(Ok(()), |append| apply_append(&mut step, append))
-    });
-    let code = match prepared {
-        Ok(()) => run_step(&step, &mut raw),
-        Err(message) => {
-            raw.extend_from_slice(format!("{PREFIX}{message}\n").as_bytes());
-            2i32
-        }
-    };
+    create_scratch(replay.scratch.as_deref())?;
+    if let Some(append) = replay.append.as_ref() {
+        apply_append(&mut step, append)?;
+    }
+    let (code, raw) = run_step(&step)?;
     let log = aliased(&String::from_utf8_lossy(&raw), &replay.aliases);
     write(&replay.log, &log)?;
     write(&replay.status, &format!("{code}\n"))

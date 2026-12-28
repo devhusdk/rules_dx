@@ -74,7 +74,7 @@ fn main() -> ExitCode {
         env: Vec::new(),
         once_args: Vec::new(),
         once_env: vec![("TASTY_STDEV", "Infinity")],
-        parse,
+        parse: |text| Ok(parse(text)),
     })
 }
 

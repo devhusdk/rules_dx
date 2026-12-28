@@ -178,8 +178,14 @@ fn docs_reads_the_book_of_its_scope() {
     let mut harness = Harness::new("docs-book");
     harness.write_source("lib/BUILD.bazel", "");
     harness.write_source("lib/docs/book.toml", "[book\n");
+    harness.write_source(".cache/dx/docs/site/index.html", "last good");
     harness.raw_bep = Some(tools_bep(&harness));
     let message = site_failure(&harness, &["docs", "lib", "--output=text"]);
+    assert_eq!(
+        fs::read_to_string(harness.workspace.join(".cache/dx/docs/site/index.html"))
+            .expect("the failed build keeps the last site"),
+        "last good"
+    );
     assert!(
         message.starts_with("site_build: cannot read '/lib/docs/book.toml'"),
         "{message}"

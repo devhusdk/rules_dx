@@ -2,7 +2,7 @@ use super::{Fetch, Findings, Latest, ParseFault, Scope, list_outdated, toml_docu
 use core::str::FromStr as _;
 use dx_ecosystems::pep503_name;
 use dx_error::DxError;
-use pep440_rs::{Version, VersionSpecifiers};
+use pep440_rs::{Operator, Version, VersionSpecifiers};
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item};
 
@@ -49,7 +49,7 @@ pub fn outdated(
         |latest: &Version, current| {
             let specifiers = VersionSpecifiers::from_str(current)
                 .map_err(|_error| DxError::failure(format!("invalid specifier {current}")))?;
-            Ok(!specifiers.contains(latest))
+            Ok(!specifiers.contains(latest) && !behind(latest, &specifiers))
         },
         |name| {
             let body = fetch.get(&format!("{base}/{name}/json"))?;
@@ -62,6 +62,23 @@ pub fn outdated(
             }))
         },
     )
+}
+
+fn behind(latest: &Version, specifiers: &VersionSpecifiers) -> bool {
+    specifiers
+        .iter()
+        .any(|specifier| match *specifier.operator() {
+            Operator::GreaterThan => latest <= specifier.version(),
+            Operator::Equal
+            | Operator::EqualStar
+            | Operator::ExactEqual
+            | Operator::TildeEqual
+            | Operator::GreaterThanEqual => latest < specifier.version(),
+            Operator::NotEqual
+            | Operator::NotEqualStar
+            | Operator::LessThan
+            | Operator::LessThanEqual => false,
+        })
 }
 
 #[inline]
@@ -285,6 +302,25 @@ test = ["grouped<3", { include-group = "dev" }]
         let found = run(&[]);
         for current in ["fresh", "tool", "yanked", "pre"] {
             assert!(!names(&found).contains(&current), "{current}");
+        }
+    }
+
+    #[test]
+    fn a_specifier_ahead_of_the_newest_release_is_not_a_downgrade() {
+        for specifier in ["==2.0.0rc1", ">=2", ">1.5", "~=2.1", "==2.*"] {
+            let found = outdated(
+                "pypi",
+                &[manifest(&format!(
+                    "[project]\ndependencies = [\"fresh{specifier}\"]\n"
+                ))
+                .expect("manifest")],
+                Scope::public(&[]),
+                false,
+                DEFAULT_BASE,
+                &|_: &str| registry("fresh"),
+            );
+            assert_eq!(found.candidates, Vec::<Candidate>::new(), "{specifier}");
+            assert_eq!(found.errors, Vec::<LookupError>::new(), "{specifier}");
         }
     }
 

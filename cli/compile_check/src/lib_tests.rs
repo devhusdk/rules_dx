@@ -90,14 +90,20 @@ fn aliased_replaces_fixed_strings_on_every_line() {
 }
 
 #[test]
-fn run_step_reports_a_missing_program() {
-    let mut raw = Vec::new();
-    assert_eq!(
-        run_step(&strings(&["/dx/no/such/program"]), &mut raw),
-        127i32
+fn run_step_fails_when_no_compiler_ran() {
+    let missing = run_step(&strings(&["/dx/no/such/program"])).expect_err("no such program");
+    assert!(
+        missing.contains("cannot run /dx/no/such/program"),
+        "{missing}"
     );
-    assert!(String::from_utf8_lossy(&raw).contains("cannot run /dx/no/such/program"));
-    raw.clear();
-    assert_eq!(run_step(&[], &mut raw), 2i32);
-    assert_eq!(String::from_utf8_lossy(&raw), "compile_check: empty step\n");
+    assert_eq!(run_step(&[]), Err("empty step".to_owned()));
+}
+
+#[test]
+fn a_signal_or_its_shell_code_is_not_a_compiler_result() {
+    assert_eq!(killed_by(Exit::Signal(9)), Some(9));
+    assert_eq!(killed_by(Exit::Code(137)), Some(9));
+    for code in [0, 1, 2, 127, 128, 160, 255, -1] {
+        assert_eq!(killed_by(Exit::Code(code)), None, "{code}");
+    }
 }

@@ -41,7 +41,7 @@ pub fn main() -> ExitCode {
         env: criterion.into_iter().collect(),
         once_args: vec!["--test"],
         once_env: Vec::new(),
-        parse,
+        parse: |text| Ok(parse(text)),
     })
 }
 

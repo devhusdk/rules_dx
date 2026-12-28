@@ -14,7 +14,7 @@ use dx_os_sys::fs::{empty_output_base, remove_install_base};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use super::apply::drop_download;
+use super::apply::{Dropped, drop_download};
 use super::plan::{
     base_in_use, drop_binary, drop_config, free_slot_bases, install_occupied, last_activity,
     occupied, orphaned, unpinned_bazel, unused_install_bases,
@@ -260,7 +260,7 @@ pub(super) fn reclaim_locked(
         if host.interrupted().is_some() || !disk_low(host, &entry.cache) {
             continue;
         }
-        if drop_download(host, entry) {
+        if drop_download(host, entry) == Dropped::Removed {
             downloads = downloads.saturating_add(1);
         }
     }

@@ -3,7 +3,7 @@ use super::{
 };
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
-use semver::{Version, VersionReq};
+use semver::{BuildMetadata, Comparator, Op, Version, VersionReq};
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item, Table};
 
@@ -74,7 +74,7 @@ pub fn outdated(
                     .push(error(format!("invalid requirement {current}")));
                 continue;
             };
-            if !req.matches(&release.version) {
+            if !req.matches(&release.version) && !behind(&release.version, &req) {
                 if !looked_up {
                     looked_up = true;
                     repo = repository(api, &name, fetch);
@@ -93,6 +93,26 @@ pub fn outdated(
         }
     }
     found
+}
+
+fn behind(latest: &Version, req: &VersionReq) -> bool {
+    req.comparators
+        .iter()
+        .any(|comparator| match comparator.op {
+            Op::Less | Op::LessEq => false,
+            Op::Greater => *latest <= floor(comparator, u64::MAX),
+            _ => *latest < floor(comparator, 0),
+        })
+}
+
+fn floor(comparator: &Comparator, omitted: u64) -> Version {
+    Version {
+        major: comparator.major,
+        minor: comparator.minor.unwrap_or(omitted),
+        patch: comparator.patch.unwrap_or(omitted),
+        pre: comparator.pre.clone(),
+        build: BuildMetadata::EMPTY,
+    }
 }
 
 #[inline]
@@ -335,6 +355,26 @@ wsdep = "1.0"
             })
         );
         assert!(found.candidates.iter().any(|cand| cand.package == "wsdep"));
+    }
+
+    #[test]
+    fn a_requirement_ahead_of_the_newest_release_is_not_a_downgrade() {
+        for requirement in ["2.0.0-rc.1", "2", "=1.10.0", "~1.10", ">=1.10", ">1"] {
+            let found = outdated(
+                "cargo",
+                &[
+                    manifest(&format!("[dependencies]\nanyhow = \"{requirement}\"\n"))
+                        .expect("manifest"),
+                ],
+                Scope::public(&[]),
+                false,
+                DEFAULT_BASE,
+                API_BASE,
+                &|url: &str| index(url.strip_prefix("https://index.crates.io/").unwrap_or(url)),
+            );
+            assert_eq!(found.candidates, Vec::<Candidate>::new(), "{requirement}");
+            assert_eq!(found.errors, Vec::<LookupError>::new(), "{requirement}");
+        }
     }
 
     #[test]

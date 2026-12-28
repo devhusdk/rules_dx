@@ -30,7 +30,7 @@ pub struct Format {
     pub env: Vec<(&'static str, PathBuf)>,
     pub once_args: Vec<&'static str>,
     pub once_env: Vec<(&'static str, &'static str)>,
-    pub parse: fn(&str) -> Vec<Row>,
+    pub parse: fn(&str) -> Result<Vec<Row>, String>,
 }
 
 #[must_use]
@@ -114,7 +114,8 @@ fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
         return Err((failure_byte(output.shell_code()), String::new()));
     }
     let text = bench_text(format.csv.as_deref(), stdout)?;
-    let Some(json) = render(&(format.parse)(&text)) else {
+    let rows = (format.parse)(&text).map_err(|message| (1, message))?;
+    let Some(json) = render(&rows) else {
         return if measuring {
             Err((1, format.empty.to_owned()))
         } else {

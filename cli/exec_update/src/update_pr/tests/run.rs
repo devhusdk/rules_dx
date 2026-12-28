@@ -506,7 +506,10 @@ fn run_groups_go_sets() {
                 "module m\n\ngo 1.22\n\nrequire example.com/x v1.0.0\n",
             ),
         ],
-        &[("proxy.golang.org/example.com/x/@v/list", "v1.0.0\nv1.1.0\n")],
+        &[
+            ("proxy.golang.org/example.com/x/@v/list", "v1.0.0\nv1.1.0\n"),
+            ("proxy.golang.org/example.com/x/@v/v1.1.0.info", "{}"),
+        ],
     );
     let _: i32 = code;
     assert_eq!(failed_branches(&err), ["dx-update/go"], "{out}{err}");

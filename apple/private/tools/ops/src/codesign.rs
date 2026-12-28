@@ -189,11 +189,11 @@ fn identity_sha1(
     }
     let listed = tools.tool(SECURITY, &args);
     if !listed.success() {
-        return Err(usage(if keychain.is_empty() {
+        return Err(usage(listed.explain(if keychain.is_empty() {
             "cannot list the code signing identities".to_owned()
         } else {
             format!("cannot list the code signing identities in {keychain}")
-        }));
+        })));
     }
     let _: &Path = work;
     let mut matches = BTreeSet::new();
@@ -366,7 +366,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         )
     };
     if !unpack.0.success() {
-        return Err(usage(unpack.1));
+        return Err(usage(unpack.0.explain(unpack.1)));
     }
     let app = app_in(&unpacked, &archive)?;
     let name = app
@@ -408,10 +408,10 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             ],
         );
         if !read.success() {
-            return Err(usage(format!(
+            return Err(usage(read.explain(format!(
                 "cannot read the entitlements {}",
                 declared.display()
-            )));
+            ))));
         }
         let xml = fs::read_to_string(&converted).map_err(|error| {
             usage(format!(
@@ -460,12 +460,12 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
 
     let verify = tools.tool(CODESIGN, &["--verify", "--deep", "--strict", &text(&app)]);
     if !verify.success() {
-        return Err(reject(format!(
+        return Err(reject(verify.explain(format!(
             "signed {name} fails codesign --verify --deep --strict"
-        )));
+        ))));
     }
     let details = describe(tools, &["-dvv"], &app)
-        .ok_or_else(|| reject(format!("cannot read the signature of {name}")))?;
+        .map_err(|failed| reject(failed.explain(format!("cannot read the signature of {name}"))))?;
     let team = detail(&details, "TeamIdentifier=");
     let authority = detail(&details, "Authority=");
     let timestamp = detail(&details, "Timestamp=");
@@ -490,6 +490,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     .ok_or_else(|| reject(format!("{name} names no CFBundleExecutable")))?;
     let binary = text(&app.join("Contents/MacOS").join(&executable));
     let archs = archs(tools, &binary, &executable)?;
+    tools.check_stop()?;
 
     if out.is_dir() {
         dx_atomic_fs::discard_dir(&out);
@@ -498,8 +499,11 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     }
     let notes = PathBuf::from(format!("{}.txt", out.display()));
     dx_atomic_fs::discard_file(&notes);
-    if !tools.tool(DITTO, &[&text(&app), &text(&out)]).success() {
-        return Err(usage(format!("cannot write {}", out.display())));
+    let written = tools.tool(DITTO, &[&text(&app), &text(&out)]);
+    if !written.success() {
+        return Err(usage(
+            written.explain(format!("cannot write {}", out.display())),
+        ));
     }
     let report = format!(
         "bundle_id={bundle_id}\nteam={team}\nauthority={authority}\ncertificate_sha1={sha1}\ntimestamp={timestamp}\nentitlements={entitlement_keys}\narchs={archs}\nruntime=yes\n"

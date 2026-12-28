@@ -1,8 +1,8 @@
-use dx_error::code::ErrorCode;
 use super::test_support::{
     Harness, RENDERED_E0308, event_codes, events_of_kind, failed_action, finished_event,
     json_events, next_steps, stderr_diagnostics, stderr_file,
 };
+use dx_error::code::ErrorCode;
 use dx_plan::resolve::QueryResult;
 use quality_result::proto::Convergence;
 use quality_result::{decode_validated, encode_validated};

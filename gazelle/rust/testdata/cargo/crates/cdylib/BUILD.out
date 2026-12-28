@@ -6,6 +6,7 @@ rust_shared_library(
     name = "flavors_cdylib",
     srcs = ["source/cdylib.rs"],
     edition = "2021",
+    version = "1.2.0",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
 )
@@ -13,6 +14,7 @@ rust_shared_library(
 rust_test(
     name = "flavors_cdylib_test",
     crate = ":flavors_cdylib",
+    version = "1.2.0",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

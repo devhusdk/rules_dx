@@ -270,7 +270,7 @@ func TestAGeneratedRustTargetFollowsATurnedImport(t *testing.T) {
 		none  = "pub struct Model;\n"
 		uses  = "use app::Model;\n\npub struct App(pub Model);\n"
 		cycle = "//app:ui needs //app, but //app already depends on //app:ui, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third"
-		cargo = "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"
+		cargo = "[package]\nname = \"app\"\nedition = \"2024\"\n"
 	)
 	build := func(app, ui string) string {
 		return load + rustTarget("rust_library", "app", "    srcs = [\"src/lib.rs\"],\n    visibility = [\"//visibility:public\"],\n"+app) +

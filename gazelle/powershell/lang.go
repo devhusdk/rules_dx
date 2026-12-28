@@ -31,6 +31,7 @@ var pwshKinds = map[string]rule.KindInfo{
 	TestKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
+			"data": true,
 			"deps": true,
 			"srcs": true,
 		},
@@ -171,9 +172,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			own[ModuleName(src)] = true
 		}
 		var ok bool
-		if libSrcs, libImports, ok = scanLibrary(args, modules, present, own, rep); !ok {
+		if libSrcs, libImports, ok = scanSources(args, modules, func(name string) bool { return present[name] && !IsTestSource(name) }, rep); !ok {
 			return language.GenerateResult{}
 		}
+		libImports = slices.DeleteFunc(libImports, func(name string) bool { return own[name] })
 		claimants = append(claimants, common.Claimant{Name: conventional, Source: args.Rel, Kind: LibraryKind})
 	}
 	testNames := make([]string, len(tests))
@@ -200,15 +202,20 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(libImports))
 	}
+	entries := common.NewEntries(args, kinds)
 	for i, src := range tests {
-		script, ok := readScript(args, src, rep)
+		scripts, imports, ok := scanSources(args, []string{src}, func(name string) bool { return present[name] }, rep)
 		if !ok {
 			return language.GenerateResult{}
 		}
 		r := rule.NewRule(TestKind, testNames[i])
 		r.SetAttr("srcs", []string{src})
+		helpers := slices.DeleteFunc(scripts, func(name string) bool { return name == src })
+		entries.Set(r, "data", helpers, func(entry string, kind common.EntryKind) bool {
+			return kind == common.MissingEntry && strings.HasSuffix(entry, scriptExt)
+		})
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(script.Imports))
+		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
 	for _, p := range kept() {
 		imports, ok := scriptImports(args, p.Reads, rep)
@@ -236,11 +243,11 @@ func owns(args language.GenerateArgs, kinds map[string]rule.KindInfo, names ...s
 	}
 }
 
-func scanLibrary(args language.GenerateArgs, modules []string, present, own map[string]bool, rep common.Reporter) (srcs, imports []string, ok bool) {
-	inLib := make(map[string]bool, len(modules))
-	queue := append([]string(nil), modules...)
-	for _, src := range modules {
-		inLib[src] = true
+func scanSources(args language.GenerateArgs, roots []string, joins func(name string) bool, rep common.Reporter) (srcs, imports []string, ok bool) {
+	found := make(map[string]bool, len(roots))
+	queue := slices.Clone(roots)
+	for _, src := range roots {
+		found[src] = true
 	}
 	set := make(map[string]bool)
 	for len(queue) > 0 {
@@ -251,19 +258,17 @@ func scanLibrary(args language.GenerateArgs, modules []string, present, own map[
 			return nil, nil, false
 		}
 		for _, name := range script.Imports {
-			if !own[name] {
-				set[name] = true
-			}
+			set[name] = true
 		}
 		for _, helper := range script.Siblings {
-			if inLib[helper] || !present[helper] || IsTestSource(helper) {
+			if found[helper] || !joins(helper) {
 				continue
 			}
-			inLib[helper] = true
+			found[helper] = true
 			queue = append(queue, helper)
 		}
 	}
-	return slices.Sorted(maps.Keys(inLib)), slices.Sorted(maps.Keys(set)), true
+	return slices.Sorted(maps.Keys(found)), slices.Sorted(maps.Keys(set)), true
 }
 
 func readScript(args language.GenerateArgs, file string, rep common.Reporter) (Script, bool) {

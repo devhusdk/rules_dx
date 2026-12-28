@@ -80,7 +80,7 @@ fn a_sleeping_child_times_out_and_is_stopped() {
     let error = run_captured(&mut probe(&["--hold"]), Duration::from_millis(50))
         .expect_err("a sleeping child must time out");
     assert!(
-        matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }),
+        matches!(error, RunError::TimedOut { command: ref _command, output: ref _output, timeout: ref _timeout }),
         "{error}"
     );
     assert!(
@@ -198,7 +198,7 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
     )
     .expect_err("a sleeping child must time out");
     assert!(
-        matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }),
+        matches!(error, RunError::TimedOut { command: ref _command, output: ref _output, timeout: ref _timeout }),
         "{error}"
     );
 }
@@ -303,4 +303,44 @@ fn a_directory_is_outside_a_repository_until_one_surrounds_it() {
     assert!(!outside_repository(&base.join("absent")));
     let top = base.ancestors().last().expect("a file system root");
     assert!(outside_repository(top));
+}
+
+#[test]
+fn a_failure_shows_the_status_and_both_streams() {
+    let mut captured = Captured::new(
+        Some(2),
+        "tool build".to_owned(),
+        b"bad flag\n".to_vec(),
+        b"step one\n\n".to_vec(),
+    );
+    assert_eq!(
+        captured.failure(),
+        "tool build failed with exit 2\nstep one\nbad flag"
+    );
+    captured.code = None;
+    captured.signal = Some(9);
+    captured.stderr.clear();
+    captured.stdout.clear();
+    assert_eq!(captured.failure(), "tool build was killed by signal 9");
+}
+
+#[test]
+fn an_output_tail_keeps_the_last_lines_within_the_limit() {
+    let many = output_tail(&format!("{}last\n", "line\n".repeat(TAIL_LINES * 3)));
+    assert_eq!(many.lines().count(), TAIL_LINES);
+    assert!(many.ends_with("last"), "{many}");
+    let wide = output_tail(&format!("{}last", "\u{e9}".repeat(TAIL_BYTES)));
+    assert!(wide.starts_with("..."), "{wide}");
+    assert!(wide.ends_with("last"), "{wide}");
+    assert!(wide.len() <= TAIL_BYTES + 3, "{wide}");
+}
+
+#[test]
+fn a_timeout_shows_what_the_command_printed() {
+    let error = RunError::TimedOut {
+        command: "tool build".to_owned(),
+        output: "step one".to_owned(),
+        timeout: Duration::from_secs(2),
+    };
+    assert_eq!(error.to_string(), "tool build timed out after 2s\nstep one");
 }

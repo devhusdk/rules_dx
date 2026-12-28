@@ -3,16 +3,19 @@ use super::{
     ReportError, SOURCES_OUTPUT_GROUP, SourceManifest, Summaries, TestCase, TestEvents,
     TestOutcome, TestResultFile, TestResultRecord, Write, account_stream, attach_log,
     collect_output_account, emit_built, evidence_gap, final_coverage_attempts, is_coverage_file,
-    is_coverage_output, notice_event, outcome_for, parse_cases, parse_source_manifest,
-    read_or_record, result_where, stable_exec_path, tally_cases, validate_lcov,
+    is_coverage_output, notice_event, outcome_for, parse_cases, parse_source_manifest, read_lcov,
+    read_or_record, result_where, stable_exec_path, tally_cases,
 };
 use alloc::collections::BTreeSet;
+use core::num::NonZeroUsize;
 use core::{mem, str};
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::report_problems;
+use dx_lcov::{LcovFiles, merge_lcov_files};
 use dx_source_stamp::par_map;
 use std::io;
+use std::thread;
 
 pub(super) const SOURCES_ASPECT_SUFFIX: &str = "coverage_sources.bzl%dx_coverage_sources_aspect";
 
@@ -36,7 +39,7 @@ pub(super) struct Collected {
     pub(super) empty_coverage: usize,
     pub(super) follow_on: bool,
     pub(super) gap: Option<String>,
-    pub(super) lcov_documents: Vec<String>,
+    pub(super) lcov: LcovFiles,
     pub(super) no_collector: Vec<(String, String)>,
     pub(super) reported: Vec<TestOutcome>,
     pub(super) sources: Sources,
@@ -108,7 +111,7 @@ fn read_test_xml(
 }
 
 enum CoverageFile {
-    Document(String),
+    Document,
     Empty,
     Invalid(ReportError),
 }
@@ -138,14 +141,39 @@ fn required_coverage<'a>(
 fn read_coverage(
     file: &TestResultFile,
     reader: &(dyn ArtifactReader + Sync),
+    lcov: &mut LcovFiles,
 ) -> io::Result<CoverageFile> {
     reader
         .read_artifact(&file.exec_path)
-        .map(|bytes| match validate_lcov(&bytes) {
-            Ok(()) => CoverageFile::Document(String::from_utf8_lossy(&bytes).into_owned()),
+        .map(|bytes| match read_lcov(&bytes) {
+            Ok(files) => {
+                merge_lcov_files(lcov, files);
+                CoverageFile::Document
+            }
             Err(_) if bytes.iter().all(u8::is_ascii_whitespace) => CoverageFile::Empty,
             Err(error) => CoverageFile::Invalid(error),
         })
+}
+
+type ReadResult = (Vec<io::Result<TestXml>>, Vec<io::Result<CoverageFile>>);
+
+fn read_chunk(
+    chunk: &[TestResultRecord],
+    finals: &BTreeMap<(&str, u32, u32, &str), u32>,
+    reader: &(dyn ArtifactReader + Sync),
+) -> (LcovFiles, Vec<ReadResult>) {
+    let mut lcov = LcovFiles::new();
+    let read = chunk
+        .iter()
+        .map(|result| {
+            let coverage = required_coverage(result, finals)
+                .into_iter()
+                .map(|file| read_coverage(file, reader, &mut lcov))
+                .collect();
+            (read_test_xml(result, reader), coverage)
+        })
+        .collect();
+    (lcov, read)
 }
 
 fn tally_test_xml(
@@ -268,16 +296,17 @@ pub(super) fn collect_lcov(
     err: &mut dyn Write,
 ) -> Collected {
     let finals = final_coverage_attempts(&events.results);
-    let mut lcov_documents: Vec<String> = Vec::new();
+    let mut lcov = LcovFiles::new();
     let mut reported: Vec<TestOutcome> = Vec::new();
     let mut empty_reports = 0usize;
-    let parsed = par_map(&events.results, |result| {
-        let coverage: Vec<io::Result<CoverageFile>> = required_coverage(result, &finals)
-            .into_iter()
-            .map(|file| read_coverage(file, reader))
-            .collect();
-        (read_test_xml(result, reader), coverage)
-    });
+    let workers = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let size = events.results.len().div_ceil(workers).max(1);
+    let chunks: Vec<&[TestResultRecord]> = events.results.chunks(size).collect();
+    let mut parsed = Vec::with_capacity(events.results.len());
+    for (files, read) in par_map(&chunks, |chunk| read_chunk(chunk, &finals, reader)) {
+        merge_lcov_files(&mut lcov, files);
+        parsed.extend(read);
+    }
     for (result, (xmls, coverage)) in events.results.iter().zip(parsed) {
         let required = required_coverage(result, &finals);
         if result.files.iter().any(is_coverage_file) && required.is_empty() {
@@ -293,10 +322,7 @@ pub(super) fn collect_lcov(
                 result.attempt,
             );
             match read_or_record(read, file, &where_, &mut outcome, &mut evidence) {
-                Some(CoverageFile::Document(document)) => {
-                    outcome.artifacts_collected += 1;
-                    lcov_documents.push(document);
-                }
+                Some(CoverageFile::Document) => outcome.artifacts_collected += 1,
                 Some(CoverageFile::Empty) => {
                     outcome.artifacts_collected += 1;
                     empty_reports += 1;
@@ -322,7 +348,7 @@ pub(super) fn collect_lcov(
         evidence.record(problem.clone());
     }
     let no_collector = no_collector_labels(events);
-    let empty_coverage = if lcov_documents.is_empty()
+    let empty_coverage = if lcov.is_empty()
         && empty_reports > 0
         && reported.iter().all(|outcome| {
             matches!(
@@ -335,7 +361,7 @@ pub(super) fn collect_lcov(
         0
     };
     let gap = evidence_gap(
-        lcov_documents.is_empty() && no_collector.is_empty() && empty_coverage == 0,
+        lcov.is_empty() && no_collector.is_empty() && empty_coverage == 0,
         &evidence,
         "no coverage.dat artifacts were reported",
     );
@@ -343,7 +369,7 @@ pub(super) fn collect_lcov(
         empty_coverage,
         follow_on: evidence.all_follow_on(),
         gap,
-        lcov_documents,
+        lcov,
         no_collector,
         reported,
         sources,

@@ -13,7 +13,7 @@ mod tests;
 use crate::changed_coverage::ChangedGate;
 use crate::coverage_candidate::{Candidate, Unavailable, candidate, tracked_orphans};
 use alloc::collections::BTreeMap;
-use core::num::NonZeroUsize;
+use core::slice;
 use dx_bep::{
     ArtifactReader, Foreign, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
     collect_test_events,
@@ -33,7 +33,7 @@ use dx_exec_reports::build_failures::report_own_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::skipped_notice;
 use dx_lcov::{
-    CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, compact_lcov_reports, parse_source_manifest,
+    CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, parse_source_manifest, render_lcov,
 };
 use dx_output::Severity;
 
@@ -58,14 +58,12 @@ use dx_plan::args::Invocation;
 use dx_plan::plan::WorkflowVerb;
 use dx_plan::reports::{
     Destination, JunitCase, JunitMessage, PlannedReport, ReportError, StandardFormat,
-    junit_infrastructure_case, parse_test_xml, render_junit, validate_lcov,
+    junit_infrastructure_case, parse_test_xml, read_lcov, render_junit,
 };
 use dx_plan::resolve::{QueryRunner, run_label_query_file};
-use dx_source_stamp::par_map;
 pub use live::{LiveTests, Streamed};
 use std::io::{BufReader, Write};
 use std::path::Path;
-use std::thread;
 
 use report::{
     ReportSink, account_sources, announce_incomplete, coverage_event, coverage_sources,
@@ -105,7 +103,7 @@ struct Gathered {
     empty_coverage: usize,
     events: TestEvents,
     explained: bool,
-    lcov_documents: Vec<String>,
+    lcov: String,
     no_collector: Vec<(String, String)>,
     reported: Vec<TestOutcome>,
     sources: Sources,
@@ -121,7 +119,7 @@ struct Emitted {
 struct PlannedRun<'input> {
     complete: bool,
     detail: &'input str,
-    lcov_documents: &'input [String],
+    lcov: &'input str,
     sources_document: Option<&'input str>,
     suites: &'input [(String, Vec<JunitCase>)],
     verb: WorkflowVerb,
@@ -130,7 +128,7 @@ struct PlannedRun<'input> {
 struct CoverageInputs<'input> {
     account: Option<&'input CellAccount>,
     invocation: &'input Invocation,
-    lcov_documents: &'input [String],
+    lcov: &'input [String],
     query_runner: &'input dyn QueryRunner,
     sources: &'input Sources,
     verb: WorkflowVerb,
@@ -267,7 +265,7 @@ fn gather(
     let summaries = summary_statuses(&events);
     let Collected {
         mut suites,
-        lcov_documents,
+        lcov,
         sources,
         mut reported,
         gap,
@@ -294,7 +292,7 @@ fn gather(
         empty_coverage,
         events,
         explained: failure_count > 0 && follow_on,
-        lcov_documents,
+        lcov: render_lcov(&lcov),
         no_collector,
         reported,
         sources,
@@ -335,7 +333,7 @@ fn emit_phase(
     let Gathered {
         events,
         suites,
-        lcov_documents,
+        lcov,
         sources,
         reported,
         no_collector,
@@ -376,12 +374,10 @@ fn emit_phase(
         Ok(landed) => reports_ok &= landed,
         Err(exit) => return Err(kept_child(err, bazel_code, exit)),
     }
-    let compacted = compact(lcov_documents);
-    let merged_documents = compacted.as_deref().unwrap_or(lcov_documents);
     let account = (verb == WorkflowVerb::Coverage && detail.is_empty()).then(|| {
         account_coverage(
             sources,
-            merged_documents,
+            slice::from_ref(lcov),
             invocation,
             workspace,
             query_runner,
@@ -395,7 +391,7 @@ fn emit_phase(
     let planned = PlannedRun {
         verb,
         suites,
-        lcov_documents,
+        lcov,
         detail,
         sources_document: sources_document.as_deref(),
         complete: complete_outcome,
@@ -420,7 +416,7 @@ fn emit_phase(
         query_runner,
         account: account.as_ref(),
         sources,
-        lcov_documents: merged_documents,
+        lcov: slice::from_ref(lcov),
     };
     let (threshold_ok, sources_ok, changed_ok) =
         coverage_gates(&inputs, out, err).map_err(|exit| kept_child(err, bazel_code, exit))?;
@@ -557,25 +553,16 @@ fn write_results_reports(
     Ok(landed_all)
 }
 
-fn compact(documents: &[String]) -> Option<Vec<String>> {
-    let workers = thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    let size = documents.len().div_ceil(workers).max(1);
-    let chunks: Vec<&[String]> = documents.chunks(size).collect();
-    par_map(&chunks, |chunk| compact_lcov_reports(chunk).ok())
-        .into_iter()
-        .collect()
-}
-
 fn account_coverage(
     sources: &mut Sources,
-    lcov_documents: &[String],
+    lcov: &[String],
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
     whole_repo: bool,
     targets: &[String],
 ) -> CellAccount {
-    let mut account = account_sources(sources, lcov_documents, targets, workspace);
+    let mut account = account_sources(sources, lcov, targets, workspace);
     sources.candidate = candidate(workspace, query_runner);
     if whole_repo {
         match tracked_orphans(workspace, query_runner, &invocation.bazel_startup_options) {
@@ -603,7 +590,7 @@ fn write_planned_reports(
         let document = match render_report(
             run.verb,
             run.suites,
-            run.lcov_documents,
+            run.lcov,
             run.detail,
             planned.format,
             run.sources_document,
@@ -639,7 +626,7 @@ fn coverage_gates(
         query_runner,
         account,
         sources,
-        lcov_documents,
+        lcov,
     } = *inputs;
     let coverage = verb == WorkflowVerb::Coverage;
     let enforced = invocation
@@ -674,7 +661,7 @@ fn coverage_gates(
         let gate = ChangedGate {
             minimum: invocation.coverage_minimums.min_changed_lines,
             account,
-            lcov_documents,
+            lcov,
             workspace,
             runner: query_runner,
             output: invocation.output,
@@ -749,7 +736,7 @@ fn finish_without_tests(
     let empty = PlannedRun {
         verb,
         suites: &[],
-        lcov_documents: &[],
+        lcov: "",
         detail: "",
         sources_document: None,
         complete: true,

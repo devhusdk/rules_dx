@@ -54,7 +54,7 @@ pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> 
             *count = (*count).max(u64::from(hit));
         }
     }
-    Ok(line_records(&files))
+    Ok(line_records(files))
 }
 
 fn parse_address(text: &str) -> Option<u64> {

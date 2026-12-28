@@ -36,7 +36,14 @@ TOOLS = [
             ),
         ]),
         adapters = {"lint": ["php"]},
-        config = config(suffixes = [".xml", ".xml.dist"], ships_config = True, unread = [".phpcs.xml", "phpcs.xml", ".phpcs.xml.dist", "phpcs.xml.dist"]),
+        config = config(
+            suffixes = [".xml", ".xml.dist"],
+            files = [".phpcs.xml", "phpcs.xml", ".phpcs.xml.dist", "phpcs.xml.dist"],
+            ext = "xml",
+            references = ["phpcs"],
+            refused = {"phpcs": "dx has only the sniffs of PHP_CodeSniffer and the ones that a rule of this file names"},
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

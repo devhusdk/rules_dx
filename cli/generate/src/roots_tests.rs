@@ -634,6 +634,18 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/.perlcriticrc", "perlcriticrc"],
         ),
         (
+            "php",
+            "lint",
+            "phpcs",
+            &[
+                ".phpcs.xml",
+                "phpcs.xml",
+                ".phpcs.xml.dist",
+                "phpcs.xml.dist",
+            ][..],
+            ["app/phpcs.xml", "ruleset.xml"],
+        ),
+        (
             "swift",
             "format",
             "swift_format",

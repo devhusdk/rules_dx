@@ -338,4 +338,5 @@ typescript_config(
     testonly = True,
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
+    deps = ["//:package_json"],
 )

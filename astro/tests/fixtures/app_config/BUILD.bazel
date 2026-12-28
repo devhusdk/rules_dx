@@ -50,11 +50,6 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["package.json"],
-)
-
 javascript_library(
     name = "site_config",
     testonly = True,
@@ -86,4 +81,11 @@ javascript_framework_types(
         "preact",
         "@astrojs/preact",
     ],
+)
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
 )

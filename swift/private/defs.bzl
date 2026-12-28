@@ -307,7 +307,7 @@ def swift_test(name, *, srcs = None, visibility = None, **kwargs):
     dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
 
 def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
-    """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux only."""
+    """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux and macOS."""
     binary_kwargs = {
         "srcs": srcs,
         "copts": _FUZZ_COPTS + (copts or []),

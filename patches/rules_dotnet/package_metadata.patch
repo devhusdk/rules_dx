@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#536
 Why: Each package version of a NuGet hub and of its downloaded repository carries `package_metadata` with its `pkg:nuget` PURL as the default of its targets, so a build's software bill of materials names every NuGet package it holds (upstream: held, bazel-contrib/rules_dotnet; drop when a rules_dotnet release has it)
 --- a/dotnet/private/rules/nuget/nuget_repo.bzl
 +++ b/dotnet/private/rules/nuget/nuget_repo.bzl

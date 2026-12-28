@@ -108,15 +108,9 @@
 	"limits": {
 		"python_fuzz": {
 			"title": "python_fuzz_test",
-			"platforms": ["linux_x86_64"],
-			"evidence": {
-				"upstream": {
-					"package": "pypi/atheris",
-					"version": "3.1.0",
-					"platform": ["aarch64", "arm64", "macosx", "win_amd64"]
-				}
-			},
-			"reason": "Atheris, the Python fuzzing engine, ships wheels for Linux x86_64 only"
+			"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+			"evidence": { "vendor": "https://pypi.org/project/atheris/3.0.0/" },
+			"reason": "Atheris, the Python fuzzing engine, supports Linux and macOS only"
 		}
 	},
 	"pins": ["pins.json"],

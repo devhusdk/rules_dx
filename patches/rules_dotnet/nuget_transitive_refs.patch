@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_dotnet)
+Upstream: bazel-contrib/rules_dotnet#413
 Why: MSBuild lets a project use every package its packages depend on; with strict deps a target had to list each of them, and a package without an assembly of its own, such as xunit, gave it nothing
 diff -ruN a/dotnet/private/common.bzl b/dotnet/private/common.bzl
 --- a/dotnet/private/common.bzl

@@ -1,4 +1,4 @@
-Upstream: held (tokio-rs/prost)
+Upstream: tokio-rs/prost#1031
 --- a/src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto
 +++ b/src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto
 @@ -12,7 +12,7 @@

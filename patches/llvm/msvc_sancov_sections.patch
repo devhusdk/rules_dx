@@ -1,0 +1,51 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: An MSVC ABI `fuzzer` link needs the sanitizer coverage section bounds, which compiler-rt ships only inside the ASan and UBSan runtimes; `clang_rt.sancov_sections` provides them alone.
+--- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
+@@ -3286,6 +3286,21 @@
+     ],
+ )
+ 
++cc_library(
++    name = "sancov_sections",
++    srcs = ["lib/sanitizer_common/sanitizer_coverage_win_sections.cpp"],
++    implementation_deps = [":sanitizer_impl_headers"],
++    linkstatic = True,
++)
++
++cc_runtime_stage0_static_library(
++    name = "clang_rt.sancov_sections.static",
++    visibility = ["//visibility:public"],
++    deps = [
++        ":sancov_sections",
++    ],
++)
++
+ cc_runtime_stage0_static_library(
+     name = "clang_rt.profile.static",
+     visibility = ["//visibility:public"],
+--- a/runtimes/BUILD.bazel
++++ b/runtimes/BUILD.bazel
+@@ -354,6 +354,7 @@
+             "//runtimes/compiler-rt:clang_rt.fuzzer.static": "clang_rt.fuzzer",
+             "//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static": "clang_rt.fuzzer_no_main",
+             "//runtimes/compiler-rt:clang_rt.fuzzer_interceptors.static": "clang_rt.fuzzer_interceptors",
++            "//runtimes/compiler-rt:clang_rt.sancov_sections.static": "clang_rt.sancov_sections",
+         },
+         "//config:fuzzer_enabled": {
+             "//runtimes/compiler-rt:clang_rt.fuzzer.static": "libclang_rt.fuzzer",
+--- a/runtimes/compiler-rt/BUILD.bazel
++++ b/runtimes/compiler-rt/BUILD.bazel
+@@ -19,6 +19,12 @@
+ )
+ 
+ alias(
++    name = "clang_rt.sancov_sections.static",
++    actual = "@llvm-project//compiler-rt:clang_rt.sancov_sections.static",
++    visibility = ["//visibility:public"],
++)
++
++alias(
+     name = "clang_rt.profile.static",
+     actual = "@llvm-project//compiler-rt:clang_rt.profile.static",
+     visibility = ["//visibility:public"],

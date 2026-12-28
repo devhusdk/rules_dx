@@ -4,6 +4,9 @@ import ts from "typescript";
 const JAVASCRIPT = /\.[cm]?jsx?$/;
 const TYPESCRIPT = /(?<!\.d)\.(?:([cm]?)ts|tsx)$/;
 const DECLARATION = /^(.*)\.d\.([cm]?)ts$/;
+const UNTYPED_JAVASCRIPT = /Could not find a declaration file for module '\./;
+const UNTYPED_JAVASCRIPT_HINT =
+	'To import JavaScript, set "allowJs": true or "noImplicitAny": false in tsconfig.json.\n';
 
 function parseProject(args) {
 	const { options, fileNames } = ts.parseCommandLine(args, ts.sys.readFile);
@@ -252,7 +255,12 @@ function main(args) {
 		[...args, "--noEmitOnError", "false"],
 	);
 	const finish = () => {
-		ts.sys.write(output.join(""));
+		const text = output.join("");
+		const hint =
+			status !== 0 && UNTYPED_JAVASCRIPT.test(text)
+				? UNTYPED_JAVASCRIPT_HINT
+				: "";
+		ts.sys.write(text + hint);
 		process.exitCode = status;
 	};
 	const options = compiled?.getCompilerOptions();

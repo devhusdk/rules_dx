@@ -4735,7 +4735,10 @@ dx_pins.archive(
     name = "dx_thrift",
     build = "//thrift/private:compiler.BUILD.bazel",
     license = "Apache-2.0",
-    patches = ["//patches:thrift/rust_include_prefix.patch"],
+    patches = [
+        "//patches:thrift/rust_include_prefix.patch",
+        "//patches:thrift/union_containers.patch",
+    ],
     pins = "//thrift:pins.json",
 )
 use_repo(

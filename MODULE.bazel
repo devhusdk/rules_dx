@@ -2239,6 +2239,7 @@ dx_pins.archive(
         "//patches:rules_julia/fixed_working_directory.patch",
         "//patches:rules_julia/package_extensions.patch",
         "//patches:rules_julia/omit_deps.patch",
+        "//patches:rules_julia/package_metadata.patch",
         "//patches:rules_julia/package_cpu_target.patch",
         "//patches:rules_julia/runtime_directories.patch",
         "//patches:rules_julia/link_time.patch",
@@ -3161,6 +3162,7 @@ single_version_override(
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
         "//patches:rules_dart/premature_exit.patch",
+        "//patches:rules_dart/files_package_metadata.patch",
     ],
     version = "0.12.1",
 )

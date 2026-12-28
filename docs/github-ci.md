@@ -73,7 +73,7 @@ jobs:
       pull-requests: write # Why: the checks job comments its report on the pull request.
 ```
 
-The `ci.yml` that init writes uses your default branch under `push` and sets `remote_cache: ${{ vars.DX_REMOTE_CACHE }}` in place of `platforms`. Add or change inputs under `with:`. The inputs are listed under [Inputs](#inputs).
+The `ci.yml` that init writes uses your default branch under `push`. It sets `remote_cache: ${{ vars.DX_REMOTE_CACHE }}` in place of `platforms`. If your repository does not show which branch that is, init says it guessed. Add or change inputs under `with:`. The inputs are listed under [Inputs](#inputs).
 
 When you open a pull request, you get one `checks (<platform>)`, `security-audit` and `coverage` job per platform, and `dx-ci (aggregate)` with the overall result.
 

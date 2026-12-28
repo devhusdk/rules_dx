@@ -395,7 +395,9 @@ fn remote_cache_check(
                 format!("unset {OFF_ENV}"),
             );
         }
-        RemoteStatus::MissingKey(_) | RemoteStatus::RejectedKey(_) => {
+        RemoteStatus::MissingKey(_)
+        | RemoteStatus::RejectedKey(_)
+        | RemoteStatus::UnreadableKey { .. } => {
             let message = state.gap().unwrap_or_default();
             let (detail, hint) = message.split_once("; ").unwrap_or((&message, ""));
             return check("warn", detail.to_owned(), hint.to_owned());
@@ -685,6 +687,7 @@ mod tests {
     use crate::test_support;
     use crate::test_support::{adopt, event, event_kinds, invocation, json_events, run, run_with};
     use dx_adopt::MODULE_VERSION;
+    use dx_atomic_fs::path_io::read_to_string_if_exists;
     use dx_error::DxError;
     use dx_plan::args::Agent;
     use dx_plan::resolve::QueryResult;
@@ -801,7 +804,7 @@ mod tests {
                     header.clone().map(|name| name.map(str::to_owned))
                 }),
                 &env,
-                &read,
+                &read_to_string_if_exists,
             );
             policy
         };
@@ -853,7 +856,21 @@ mod tests {
                 )
             )
         );
-        fs::create_dir_all(key.parent().expect("parent")).expect("mkdir");
+        fs::create_dir_all(&key).expect("a directory as the key file");
+        let unreadable = remote_cache_check(root, &keyed(), &|_| true);
+        assert!(
+            unreadable.detail.starts_with(&format!(
+                "remote cache grpcs://remote.buildbuddy.io is off: cannot read {}: ",
+                key.display()
+            )),
+            "{}",
+            unreadable.detail
+        );
+        assert_eq!(
+            (unreadable.status.as_str(), unreadable.hint.as_str()),
+            ("warn", "make that file readable or set DX_REMOTE_CACHE_KEY")
+        );
+        fs::remove_dir(&key).expect("remove");
         fs::write(&key, "s3cr3t-value\n").expect("key");
         let fresh = remote_cache_check(root, &keyed(), &|_| true);
         let reached = format!(

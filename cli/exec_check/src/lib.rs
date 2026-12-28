@@ -38,10 +38,11 @@ use dx_output::{
 use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
-use dx_plan::resolve::base::base_commit;
+use dx_plan::resolve::base::{BaseError, base_commit};
 use dx_plan::resolve::shallow_clone;
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner};
 use dx_process::{Runner, operational_code};
+use dx_process_core::capture::run_git;
 use dx_process_core::interrupted;
 use dx_sarif::Sarif;
 use relay::{Relay, Tee};
@@ -419,7 +420,7 @@ struct Base<'input> {
     command: &'static str,
     edit_commit_json: Option<&'input str>,
     fix_apply: bool,
-    fork_point: &'input Result<String, String>,
+    fork_point: &'input Result<String, BaseError>,
     mode: &'static str,
     nonce: u64,
     pid: u32,
@@ -1215,7 +1216,7 @@ fn preflight(base: &Base<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Optio
     }
     if let Some(exit) = guard_build_output(
         base.tree,
-        base.fork_point.as_deref().ok(),
+        base.fork_point.as_deref(),
         request.common.output,
         out,
         err,
@@ -1752,24 +1753,27 @@ fn finish_umbrella(
     }
     let mut warned = request.command == Command::Check && run.shared.has_unplaced_files();
     let mut base_unavailable = false;
-    let commits_base = if run.stdout_exit.is_none()
-        && !base.fix_apply
-        && request.command == Command::Check
-    {
-        match base.fork_point {
-            Ok(commit) => Some(commit.as_str()),
-            Err(error) if commits_enabled(base.workspace) && shallow_clone(base.workspace) => {
-                base_unavailable = true;
-                if let Err(exit) = report_unavailable_base(error, request.common.output, out, err) {
-                    run.stdout_exit = Some(exit);
+    let commits_base =
+        if run.stdout_exit.is_none() && !base.fix_apply && request.command == Command::Check {
+            match base.fork_point {
+                Ok(commit) => Some(commit.as_str()),
+                Err(error)
+                    if matches!(error, BaseError::Git(_))
+                        || (commits_enabled(base.workspace) && shallow_clone(base.workspace)) =>
+                {
+                    base_unavailable = true;
+                    if let Err(exit) =
+                        report_unavailable_base(&error.to_string(), request.common.output, out, err)
+                    {
+                        run.stdout_exit = Some(exit);
+                    }
+                    None
                 }
-                None
+                Err(_) => None,
             }
-            Err(_) => None,
-        }
-    } else {
-        None
-    };
+        } else {
+            None
+        };
     if let Some(commits) = commits_base {
         match lint_commits(
             commits,
@@ -1779,12 +1783,14 @@ fn finish_umbrella(
             out,
             err,
         ) {
-            Ok(flagged) => warned |= flagged,
+            Ok(Some(flagged)) => warned |= flagged,
+            Ok(None) => base_unavailable = true,
             Err(exit) => run.stdout_exit = Some(exit),
         }
         if run.stdout_exit.is_none() {
             match flag_released_patches(base, commits, out, err) {
-                Ok(flagged) => warned |= flagged,
+                Ok(Some(flagged)) => warned |= flagged,
+                Ok(None) => base_unavailable = true,
                 Err(exit) => run.stdout_exit = Some(exit),
             }
         }
@@ -1877,12 +1883,25 @@ fn flag_released_patches(
     commits: &str,
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Result<bool, i32> {
-    let Some(before) = git(
+) -> Result<Option<bool>, i32> {
+    let listed = run_git(
         base.workspace,
-        &["show", &format!("{commits}:./MODULE.bazel")],
-    ) else {
-        return Ok(false);
+        &["ls-tree", "--name-only", commits, "--", "MODULE.bazel"],
+    );
+    let before = match listed {
+        Ok(names) if names.is_empty() => return Ok(Some(false)),
+        Ok(_) => run_git(
+            base.workspace,
+            &["show", &format!("{commits}:./MODULE.bazel")],
+        ),
+        Err(error) => Err(error),
+    };
+    let before = match before {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(error) => {
+            report_unavailable_base(&error.to_string(), base.request.common.output, out, err)?;
+            return Ok(None);
+        }
     };
     let flagged = match dx_exec_update::released_in_bumps(
         base.runner,
@@ -1897,7 +1916,7 @@ fn flag_released_patches(
                 err,
                 format_args!("dx: warning: patches: cannot check upstream fixes: {error}\n"),
             );
-            return Ok(false);
+            return Ok(Some(false));
         }
     };
     for entry in &flagged {
@@ -1919,7 +1938,7 @@ fn flag_released_patches(
             dx_output::write_stderr(err, format_args!("dx: warning: patches: {message}\n"));
         }
     }
-    Ok(!flagged.is_empty())
+    Ok(Some(!flagged.is_empty()))
 }
 
 fn lint_commits(
@@ -1929,18 +1948,19 @@ fn lint_commits(
     workspace: &Path,
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Result<bool, i32> {
+) -> Result<Option<bool>, i32> {
     if !commits_enabled(workspace) {
-        return Ok(false);
+        return Ok(Some(false));
     }
     let range = format!("{base}..HEAD");
     let args = [LOG_ARGS.as_slice(), &[range.as_str()]].concat();
-    let Some(log) = git(workspace, &args) else {
-        dx_output::write_stderr(
-            err,
-            format_args!("dx: warning: commits: cannot read the commits in {range}\n"),
-        );
-        return Ok(false);
+    let log = match run_git(workspace, &args) {
+        Ok(log) => String::from_utf8_lossy(&log).into_owned(),
+        Err(error) => {
+            let message = format!("cannot read the commits in {range}: {error}");
+            report_unavailable_base(&message, output, out, err)?;
+            return Ok(None);
+        }
     };
     let bad = conventional::lint(&log);
     let command_2 = command.name();
@@ -1958,7 +1978,7 @@ fn lint_commits(
             dx_output::write_stderr(err, format_args!("dx: warning: commits: {message}\n"));
         }
     }
-    Ok(!bad.is_empty())
+    Ok(Some(!bad.is_empty()))
 }
 
 fn commits_enabled(workspace: &Path) -> bool {
@@ -1978,15 +1998,5 @@ fn report_unavailable_base(
     } else {
         report_problems(err, ErrorCode::CommitsUnavailable, &[message]);
         Ok(())
-    }
-}
-
-fn git(workspace: &Path, args: &[&str]) -> Option<String> {
-    match dx_process_core::capture::run_git(workspace, args) {
-        Ok(stdout) => Some(String::from_utf8_lossy(&stdout).into_owned()),
-        Err(error) => {
-            tracing::info!(%error, ?args, "git failed");
-            None
-        }
     }
 }

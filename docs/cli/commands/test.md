@@ -58,7 +58,7 @@ A scope is a Bazel target, a pattern, a file or a directory. A target has a labe
 - dx passes `--build_tests_only`, so Bazel builds only the tests and what they need. To also build the other targets in the scope, pass `-- --nobuild_tests_only`.
 - Tests that do not fit the platform are [skipped](build.md#skipped-targets).
 
-`dx test` in a workspace without tests prints `the workspace has no test targets` and exits `0`. A narrower scope without tests fails with `no_tests`.
+`dx test` in a workspace without tests prints `the workspace has no test targets` and exits `0`. The reports you asked for are still written. A narrower scope without tests fails with `no_tests`.
 
 See [Scope defaults](scope-defaults.md).
 

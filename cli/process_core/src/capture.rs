@@ -71,6 +71,7 @@ impl Captured {
             stderr: self.stderr_text(),
             command: self.command,
             code: self.code,
+            signal: self.signal,
         })
     }
 
@@ -129,6 +130,7 @@ pub enum RunError {
     Failed {
         code: Option<i32>,
         command: String,
+        signal: Option<i32>,
         stderr: String,
     },
     OutputTooLarge {
@@ -153,6 +155,7 @@ impl RunError {
             ref stderr,
             code: ref _code,
             command: ref _command,
+            signal: ref _signal,
         } = *self
         {
             stderr
@@ -185,16 +188,20 @@ impl fmt::Display for RunError {
             Self::Failed {
                 ref command,
                 ref code,
+                ref signal,
                 ref stderr,
             } => {
-                let status = code.map_or_else(
-                    || "a signal".to_owned(),
-                    |exit_code| format!("exit {exit_code}"),
-                );
+                match (code, signal) {
+                    (Some(exit_code), _) => write!(f, "{command} failed with exit {exit_code}")?,
+                    (None, Some(number)) => {
+                        write!(f, "{command} was killed by signal {number}")?;
+                    }
+                    (None, None) => write!(f, "{command} failed without an exit code")?,
+                }
                 if stderr.is_empty() {
-                    write!(f, "{command} failed with {status}")
+                    Ok(())
                 } else {
-                    write!(f, "{command} failed: {stderr}")
+                    write!(f, ": {stderr}")
                 }
             }
         }
@@ -208,6 +215,7 @@ impl Error for RunError {
             Self::Failed {
                 code: ref _code,
                 command: ref _command,
+                signal: ref _signal,
                 stderr: ref _stderr,
             } => "command failed",
             Self::OutputTooLarge {
@@ -260,6 +268,8 @@ pub fn format_duration(duration: &Duration) -> String {
     }
 }
 
+pub const DEFAULT_BRANCH_CANDIDATES: [&str; 4] = ["origin/main", "main", "origin/master", "master"];
+
 #[inline]
 #[must_use]
 pub fn git(cwd: &Path) -> Command {
@@ -269,7 +279,7 @@ pub fn git(cwd: &Path) -> Command {
 #[inline]
 #[must_use]
 pub fn git_ignores(root: &Path, path: &Path) -> bool {
-    if env::var_os("GIT_DIR").is_none() && outside_repository(root) {
+    if no_repository(root) {
         return false;
     }
     check_ignore(&mut git(root), path)
@@ -289,6 +299,12 @@ pub fn git_ignores_in_workspace(workspace: &Path, path: &Path) -> bool {
 #[must_use]
 pub fn outside_repository(root: &Path) -> bool {
     matches!(repository_above(root), Ok(None))
+}
+
+#[inline]
+#[must_use]
+pub fn no_repository(root: &Path) -> bool {
+    env::var_os("GIT_DIR").is_none() && outside_repository(root)
 }
 
 fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {

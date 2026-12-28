@@ -52,6 +52,10 @@ dx chooses from the packages that Hackage had at the `index-state:` of
 `dx update` without `--apply` checks the lock. `dx security`, `dx license`
 and `dx update` read `cabal.project.freeze`.
 
+The lock step keeps one copy of the Hackage index (about 145 MB) for all your
+projects in `dx/update/cabal` of your cache folder: `~/.cache`,
+`$XDG_CACHE_HOME`, or `%LOCALAPPDATA%` on Windows. You can delete it at any time.
+
 `cabal.lock.json` lists each package with its version, sdist sha256,
 `.cabal` revision and sha256, components, modules and dependencies. A public
 sublibrary of another package is recorded as `lib:<sub>`. Depend on it as

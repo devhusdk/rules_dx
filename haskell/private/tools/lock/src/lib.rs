@@ -12,9 +12,11 @@ extern crate alloc;
 
 mod freeze;
 mod ghc;
+mod index;
 mod members;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use std::env;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write as _};
 use std::path::{Path, PathBuf};
@@ -31,6 +33,7 @@ pub use freeze::Freeze;
 pub use ghc::{
     BootPackage, Ghc, GhcTree, Platform, boot_versions, locked_ghc, package_confs, target_settings,
 };
+pub use index::shared_index;
 use serde_json::{Value, json};
 
 pub const HACKAGE: &str = "https://hackage.haskell.org";
@@ -86,6 +89,7 @@ pub struct Cabal {
     pub cabal: PathBuf,
     pub ghc: PathBuf,
     pub ghc_version: PathBuf,
+    pub index: Option<PathBuf>,
     pub sources: Vec<String>,
 }
 
@@ -102,8 +106,15 @@ impl Cabal {
             cabal,
             ghc,
             ghc_version,
+            index: None,
             sources,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_index(self, index: Option<PathBuf>) -> Self {
+        Self { index, ..self }
     }
 
     fn bindist(&self) -> Result<&Path, Error> {
@@ -204,7 +215,13 @@ impl Resolver for Cabal {
         let at = state.map(|time| format!("--index-state={time}"));
         let mut update = vec!["update"];
         update.extend(at.as_deref());
+        if let Some(shared) = &self.index {
+            index::reuse(shared, &cabal_dir(scratch));
+        }
         self.run(scratch, &tree, &update)?;
+        if let Some(shared) = &self.index {
+            index::keep(shared, &cabal_dir(scratch));
+        }
         let mut plans = BTreeMap::new();
         let mut merged = Freeze::default();
         let mut unsolved = Vec::new();
@@ -237,7 +254,7 @@ impl Resolver for Cabal {
         }
         remove_dir(&set.join(BUILT))?;
         write(merged.text())?;
-        let index = cabal_dir(scratch).join("packages/hackage.haskell.org/01-index.tar");
+        let index = index::tar(&cabal_dir(scratch));
         let file = File::open(&index)
             .map_err(|error| Error::new(format!("{}: {error}", index.display())))?;
         let found = revisions(file, &plans.values().flat_map(hackage_pairs).collect())?;
@@ -866,7 +883,10 @@ pub fn run_process(args: &[String]) -> i32 {
         args,
         |[cabal, ghc, ghc_version], rest| {
             dx_lock::run_hub("cabal", Spec::from, rest, |hub, _, _| {
-                Box::new(Cabal::new(cabal, ghc, ghc_version, hub.sources.clone()))
+                Box::new(
+                    Cabal::new(cabal, ghc, ghc_version, hub.sources.clone())
+                        .with_index(shared_index(&|name| env::var_os(name))),
+                )
             })
         },
     )

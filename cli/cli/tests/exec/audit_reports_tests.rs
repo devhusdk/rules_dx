@@ -531,6 +531,64 @@ fn security_names_every_reason_the_audit_is_incomplete() {
 }
 
 #[test]
+fn an_accept_of_an_incomplete_audit_says_why_it_is_incomplete() {
+    let lock = format!(
+        "cc/private/tools/context/{}",
+        dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
+    );
+    for (argv, code_name, cause) in [
+        (
+            [
+                "security",
+                "//cc/private/tools/context:hello",
+                "RUSTSEC-2000-0000",
+            ],
+            "offline_required",
+            "no advisory data on disk for cargo",
+        ),
+        (
+            ["license", "//cc/private/tools/context:demo", "demo"],
+            "audit_failed",
+            "could not parse",
+        ),
+    ] {
+        let [command, target, finding] = argv;
+        let (code, out, err) = run_with(
+            &[
+                command,
+                "--offline",
+                target,
+                "--accept",
+                finding,
+                "--reason",
+                "reviewed",
+                "--expires",
+                "2999-01-01",
+            ],
+            &AuditRunner::clean(),
+            &|harness| {
+                write_cargo_lock(harness);
+                if command == "license" {
+                    write_demo_license(harness, "MIT");
+                    harness.write_source(&lock, "{");
+                }
+            },
+        );
+        let codes: Vec<&str> = stderr_diagnostics(&err)
+            .into_iter()
+            .map(|(diagnostic, _)| diagnostic)
+            .collect();
+        assert_eq!(
+            (code, codes.first()),
+            (1i32, Some(&code_name)),
+            "{out}{err}"
+        );
+        assert!(err.contains(cause), "{cause}: {out}{err}");
+        assert!(err.contains("matches no finding"), "{out}{err}");
+    }
+}
+
+#[test]
 fn license_accept_writes_an_exception_that_covers_the_finding() {
     let mut harness = Harness::new("audit-license-accept");
     harness.audit_today = Some(TEST_AUDIT_TODAY.to_owned());

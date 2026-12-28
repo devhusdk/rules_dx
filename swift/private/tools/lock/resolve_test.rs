@@ -259,7 +259,7 @@ let package = Package(
     }
 
     #[test]
-    fn a_lock_from_before_the_language_standards_is_written_again() {
+    fn a_lock_without_a_required_record_is_written_again() {
         let dir = set("https://github.com/example/multi");
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
         let path = dir.path().join(hub.lock.as_deref().expect("lock"));
@@ -268,7 +268,7 @@ let package = Package(
         let current = fs::read_to_string(&path).expect("lock");
         let mut old: serde_json::Value = serde_json::from_str(&current).expect("json");
         let extra = old["packages"][0]["extra"].as_object_mut().expect("extra");
-        for key in ["swift_c_standard", "swift_cxx_standard"] {
+        for key in ["swift_c_standard", "swift_cxx_standard", "swift_requests"] {
             assert!(extra.remove(key).is_some(), "{key}");
         }
         for manifest in [MANIFEST.to_owned(), format!("{MANIFEST}\n")] {
@@ -341,18 +341,24 @@ let package = Package(
         );
     }
 
-    fn lock_with_dependency(pins: &str) -> (Result<Outcome, Error>, serde_json::Value) {
+    fn lock_with_dependency(
+        pins: &str,
+    ) -> (
+        Result<Outcome, Error>,
+        serde_json::Value,
+        dx_lock_testing::TempDir,
+    ) {
         let mut writer = dx_archive::TarWriter::new();
         for (path, text) in [
             (
                 format!("multi-{REVISION}/Package.swift"),
-                r#"// swift-tools-version:5.9
+                r#"// swift-tools-version:6.1
 import PackageDescription
 
 let package = Package(
     name: "multi",
     products: [.library(name: "Lib", targets: ["Lib"])],
-    dependencies: [.package(url: "https://github.com/example/other", from: "1.0.0")],
+    dependencies: [.package(url: "https://github.com/example/other", from: "1.0.0", traits: ["Quiet"])],
     targets: [
         .target(name: "Lib", dependencies: ["CMapped", "CSystem", .product(name: "Other", package: "other")]),
         .target(name: "CMapped"),
@@ -387,12 +393,13 @@ let package = Package(
             ),
             (
                 format!("other-{REVISION}/Package.swift"),
-                r#"// swift-tools-version:5.9
+                r#"// swift-tools-version:6.1
 import PackageDescription
 
 let package = Package(
     name: "other",
     products: [.library(name: "Other", targets: ["Other"])],
+    traits: [.default(enabledTraits: ["Fast"]), "Fast", "Quiet"],
     targets: [.target(name: "Other")]
 )
 "#,
@@ -415,7 +422,7 @@ let package = Package(
             .map_or(serde_json::Value::Null, |bytes| {
                 serde_json::from_slice(&bytes).expect("json")
             });
-        (outcome, written)
+        (outcome, written, dir)
     }
 
     #[test]
@@ -426,9 +433,9 @@ let package = Package(
         other["identity"] = "other".into();
         other["location"] = "https://github.com/example/other".into();
         pins["pins"].as_array_mut().expect("pins").push(other);
-        let (outcome, lock) = lock_with_dependency(&pins.to_string());
+        let (outcome, first, dir) = lock_with_dependency(&pins.to_string());
         assert_eq!(outcome, Ok(Outcome::Written));
-        let multi = &lock["packages"][0];
+        let multi = &first["packages"][0];
         assert_eq!(multi["deps"], serde_json::json!(["other"]));
         let targets = &multi["extra"]["swift_targets"];
         assert_eq!(
@@ -454,12 +461,31 @@ let package = Package(
                 (&"system".into(), &"Sources/CSystem/module.modulemap".into()),
             ]
         );
-        assert_eq!(lock["packages"][1]["name"], "other");
+        let locked_other = &first["packages"][1];
+        assert_eq!(locked_other["name"], "other");
+        assert_eq!(
+            locked_other["extra"]["swift_traits"],
+            serde_json::json!(["Quiet"])
+        );
+        assert_eq!(
+            locked_other["extra"]["swift_targets"]["Other"]["defines"],
+            serde_json::json!(["Quiet"])
+        );
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        fs::write(dir.path().join(&hub.manifest), format!("{MANIFEST}\n")).expect("manifest");
+        let archives = Archives::new(Vec::new());
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        assert_eq!(archives.urls.borrow().as_slice(), Vec::<String>::new());
+        let second: serde_json::Value = serde_json::from_slice(
+            &fs::read(dir.path().join(hub.lock.as_deref().expect("lock"))).expect("lock"),
+        )
+        .expect("json");
+        assert_eq!(second["packages"], first["packages"]);
     }
 
     #[test]
     fn a_package_whose_dependency_has_no_pin_names_the_update_command() {
-        let (outcome, _) = lock_with_dependency(&state("https://github.com/example/multi"));
+        let (outcome, _, _) = lock_with_dependency(&state("https://github.com/example/multi"));
         let error = outcome.expect_err("no pin").to_string();
         assert!(
             error.contains("pin multi: product Other is in no pin that builds"),
@@ -571,7 +597,7 @@ let package = Package(
             serde_json::json!({"module_type": module_type, "path": "Sources/Lib"}),
         ))
         .collect();
-        let traits = swift_lock::enabled_traits(&dumped, None)?;
+        let traits = swift_lock::TraitManifest::read(&dumped)?.enabled(None)?;
         swift_lock::target_settings(&dumped, &targets, &traits)
             .map(|all| serde_json::Value::Object(all["Lib"].clone()))
     }
@@ -892,17 +918,103 @@ let package = Package(
                 {"name": "Slow", "enabledTraits": []},
             ],
         });
-        let requested = swift_lock::requested_traits(&dumped).expect("traits");
+        let root = swift_lock::TraitManifest::read(&dumped).expect("traits");
+        let requested = swift_lock::requested_traits(&root, &std::collections::BTreeMap::new());
         assert_eq!(
             serde_json::json!(requested),
             serde_json::json!({"log": ["Quiet"]})
         );
     }
 
+    fn trait_manifest(value: &serde_json::Value) -> swift_lock::TraitManifest {
+        swift_lock::TraitManifest::read(value).expect("traits")
+    }
+
+    fn asks(identity: &str, traits: &serde_json::Value) -> serde_json::Value {
+        serde_json::json!({"sourceControl": [{"identity": identity, "traits": traits}]})
+    }
+
+    #[test]
+    fn a_package_gets_the_traits_that_every_package_asks_for() {
+        let default = serde_json::json!([{"name": "default"}]);
+        let quiet = serde_json::json!([{"name": "Quiet"}]);
+        let quiet_when_fast =
+            serde_json::json!([{"name": "Quiet", "condition": {"traits": ["Fast"]}}]);
+        let fast = serde_json::json!([{"name": "Fast"}]);
+        let declared = serde_json::json!([
+            {"name": "default", "enabledTraits": []},
+            {"name": "Fast", "enabledTraits": []},
+        ]);
+        for (name, root, one, two, want) in [
+            (
+                "only a package asks",
+                vec![asks("one", &default)],
+                vec![asks("log", &quiet)],
+                vec![],
+                serde_json::json!({"log": ["Quiet"]}),
+            ),
+            (
+                "the defaults of another package stay on",
+                vec![asks("one", &default), asks("two", &default)],
+                vec![asks("log", &quiet)],
+                vec![asks("log", &default)],
+                serde_json::json!({"log": ["Quiet", "default"]}),
+            ),
+            (
+                "the project and a package ask",
+                vec![asks("one", &default), asks("log", &fast)],
+                vec![asks("log", &quiet)],
+                vec![],
+                serde_json::json!({"log": ["Fast", "Quiet"]}),
+            ),
+            (
+                "a condition that does not hold",
+                vec![asks("one", &default)],
+                vec![asks("log", &quiet_when_fast)],
+                vec![],
+                serde_json::json!({"log": []}),
+            ),
+            (
+                "a condition that a later package turns on",
+                vec![asks("one", &default), asks("two", &default)],
+                vec![asks("log", &quiet_when_fast)],
+                vec![asks("one", &fast)],
+                serde_json::json!({"log": ["Quiet"], "one": ["Fast", "default"]}),
+            ),
+            (
+                "a package that nothing depends on",
+                vec![asks("log", &default)],
+                vec![asks("log", &quiet)],
+                vec![],
+                serde_json::json!({}),
+            ),
+        ] {
+            let packages = [
+                ("log", serde_json::json!({"dependencies": [], "traits": []})),
+                (
+                    "one",
+                    serde_json::json!({"dependencies": one, "traits": declared}),
+                ),
+                ("two", serde_json::json!({"dependencies": two})),
+            ]
+            .into_iter()
+            .map(|(identity, manifest)| (identity.to_owned(), trait_manifest(&manifest)))
+            .collect();
+            let root = trait_manifest(&serde_json::json!({"dependencies": root}));
+            assert_eq!(
+                serde_json::json!(swift_lock::requested_traits(&root, &packages)),
+                want,
+                "{name}"
+            );
+        }
+    }
+
     #[test]
     fn traits_cannot_be_turned_off_in_a_package_without_traits() {
         let none = std::collections::BTreeSet::new();
-        let error = swift_lock::enabled_traits(&serde_json::json!({"traits": []}), Some(&none))
+        let error = swift_lock::TraitManifest::read(&serde_json::json!({"traits": []}))
+            .expect("traits")
+            .enabled(Some(&none))
             .expect_err("refused");
         assert_eq!(
             error,

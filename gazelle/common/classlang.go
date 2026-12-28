@@ -89,7 +89,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				r := rule.NewRule(t.Kind, name)
 				r.SetAttr("srcs", []string{src})
 				r.SetAttr(testClassAttr, class)
-				r.SetPrivateAttr(junitKey, junitOf(parsed))
+				r.SetPrivateAttr(junitKey, junitUseOf(parsed))
 				r.SetPrivateAttr(allClassesKey, several)
 				return r, nil
 			}
@@ -192,7 +192,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						}
 					case tests == nil || r.Kind() != tests.Kind:
 					case s.TestClass:
-						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
+						setJVMRunner(args, r, testRunner(args.Config, As[junitUse](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
 					}

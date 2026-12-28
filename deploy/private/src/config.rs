@@ -25,7 +25,9 @@ pub(crate) const DEPLOY_CONFIG_ENV: &str = "DX_DEPLOY_CONFIG";
 )]
 #[non_exhaustive]
 pub(crate) enum DeployConfig {
+    AnsibleGalaxy(AnsibleGalaxyConfig),
     Archive(ArchiveConfig),
+    BicepRegistry(BicepRegistryConfig),
     CloudflarePages(CloudflarePagesConfig),
     Conan(ConanConfig),
     Cpan(CpanConfig),
@@ -43,6 +45,7 @@ pub(crate) enum DeployConfig {
     Octopus(OctopusConfig),
     Opam(OpamConfig),
     Packagist(PackagistConfig),
+    PowershellGallery(PowershellGalleryConfig),
     Pub(PubConfig),
     Pypi(PypiConfig),
     Rubygems(RubygemsConfig),
@@ -306,6 +309,39 @@ pub(crate) struct HexConfig {
     pub package_name: String,
     pub package_rlocs: Vec<String>,
     pub tool: String,
+    pub version: String,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub(crate) struct AnsibleGalaxyConfig {
+    pub collection_name: String,
+    pub collection_rlocs: Vec<String>,
+    pub galaxy_rloc: String,
+    pub server_url: String,
+    pub version: String,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub(crate) struct BicepRegistryConfig {
+    pub bicep_rloc: String,
+    pub file_rlocs: Vec<String>,
+    pub module_rloc: String,
+    pub registry: String,
+    pub repository: String,
+    pub version: String,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub(crate) struct PowershellGalleryConfig {
+    pub module_name: String,
+    pub module_rlocs: Vec<String>,
+    pub pwsh_rloc: String,
     pub version: String,
 }
 
@@ -694,6 +730,37 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
             &hex.package_name,
             &hex.version,
             &hex.tool,
+            argv,
+        ),
+        DeployConfig::AnsibleGalaxy(ref galaxy) => crate::ansible_galaxy_main(
+            env,
+            &crate::AnsibleGalaxySpec {
+                collection_rlocs: &galaxy.collection_rlocs,
+                collection_name: &galaxy.collection_name,
+                version: &galaxy.version,
+                server_url: &galaxy.server_url,
+                galaxy_rloc: &galaxy.galaxy_rloc,
+            },
+            argv,
+        ),
+        DeployConfig::BicepRegistry(ref bicep) => crate::bicep_registry_main(
+            env,
+            &crate::BicepRegistrySpec {
+                file_rlocs: &bicep.file_rlocs,
+                module_rloc: &bicep.module_rloc,
+                registry: &bicep.registry,
+                repository: &bicep.repository,
+                version: &bicep.version,
+                bicep_rloc: &bicep.bicep_rloc,
+            },
+            argv,
+        ),
+        DeployConfig::PowershellGallery(ref gallery) => crate::powershell_gallery_main(
+            env,
+            &gallery.module_rlocs,
+            &gallery.module_name,
+            &gallery.version,
+            &gallery.pwsh_rloc,
             argv,
         ),
         DeployConfig::Rubygems(ref rubygems) => crate::rubygems_main(
@@ -1087,6 +1154,27 @@ mod tests {
     }
 
     #[test]
+    fn the_staged_registry_kinds_parse() {
+        for (text, want) in [
+            (
+                r#"{"kind":"ansible_galaxy","config":{"collection_name":"dx.demo","collection_rlocs":["g"],"galaxy_rloc":"a","server_url":"https://x","version":""}}"#,
+                "AnsibleGalaxy",
+            ),
+            (
+                r#"{"kind":"bicep_registry","config":{"bicep_rloc":"b","file_rlocs":["m"],"module_rloc":"m","registry":"r","repository":"p","version":"1.0.0"}}"#,
+                "BicepRegistry",
+            ),
+            (
+                r#"{"kind":"powershell_gallery","config":{"module_name":"Demo","module_rlocs":["d"],"pwsh_rloc":"p","version":""}}"#,
+                "PowershellGallery",
+            ),
+        ] {
+            let config = parse(text).expect(text);
+            assert!(format!("{config:?}").starts_with(want), "{config:?}");
+        }
+    }
+
+    #[test]
     fn a_missing_optional_rloc_parses_to_none() {
         let config = parse(
             r#"{"kind":"pypi","config":{"wheel_rloc":"w","dist_name":"d","registry_url":"https://x","api_compat":"off","api_baseline":"registry"}}"#,
@@ -1402,6 +1490,27 @@ mod tests {
                 deploy_to: vec!["Production".to_owned()],
                 space: String::new(),
                 registry_url: "https://octopus.invalid".to_owned(),
+            }),
+            DeployConfig::AnsibleGalaxy(AnsibleGalaxyConfig {
+                collection_name: "dx.demo".to_owned(),
+                collection_rlocs: vec!["a".to_owned()],
+                galaxy_rloc: "galaxy".to_owned(),
+                server_url: "https://galaxy.invalid".to_owned(),
+                version: "1.0.0".to_owned(),
+            }),
+            DeployConfig::BicepRegistry(BicepRegistryConfig {
+                bicep_rloc: "bicep".to_owned(),
+                file_rlocs: vec!["a".to_owned()],
+                module_rloc: "a".to_owned(),
+                registry: "registry.invalid".to_owned(),
+                repository: "demo".to_owned(),
+                version: "1.0.0".to_owned(),
+            }),
+            DeployConfig::PowershellGallery(PowershellGalleryConfig {
+                module_name: "Demo".to_owned(),
+                module_rlocs: vec!["a".to_owned()],
+                pwsh_rloc: "pwsh".to_owned(),
+                version: "1.0.0".to_owned(),
             }),
         ];
         for config in &configs {

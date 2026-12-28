@@ -1234,6 +1234,8 @@ mod tests {
             serde_json::json!({
                 "swift_c_standard": null,
                 "swift_cxx_standard": "c++20",
+                "swift_declared_traits": {"Quiet": [], "default": ["Quiet"]},
+                "swift_requests": {"b": [{"name": "Quiet", "traits": ["Fast"]}]},
                 "swift_products": {"A": ["A"]},
                 "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
             }),

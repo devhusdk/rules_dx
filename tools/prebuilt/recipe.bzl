@@ -254,7 +254,7 @@ _recipe = rule(
     cfg = _recipe_transition,
     attrs = {
         "build": attr.label(mandatory = True, cfg = "exec", doc = "The _build target of the recipe."),
-        "exec_platforms": attr.string_list(doc = "Execution platforms registered ahead of the others, after the host."),
+        "exec_platforms": attr.string_list(doc = "Execution platforms registered ahead of the others, after the host. Every Linux recipe names the same one, so the recipes share the tools they build."),
     },
 )
 
@@ -276,6 +276,9 @@ def recipe_name(tool, key):
 def archive_host(platform):
     """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
     return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
+
+def _exec_platforms(key):
+    return [str(Label("//tools/platforms:{}_musl".format(key)))] if PLATFORMS[key]["os"] == "linux" else []
 
 def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = ""):
     pin = pinned_file(PREBUILT, pin_name, platform)
@@ -311,7 +314,7 @@ def prebuilt_recipes(name):
             recipe = recipe_name(tool, key)
             settings = {k: str(v) for k, v in transition_settings(FIXED_SETTINGS).items()}
             if static:
-                settings["exec_platform"] = str(Label("//tools/platforms:{}_musl".format(key)))
+                settings["exec_platform"] = _exec_platforms(key)[0]
             if build_features:
                 settings["features"] = "+" + ",".join(build_features)
             if ghc_mingw:
@@ -331,7 +334,7 @@ def prebuilt_recipes(name):
                 name = recipe,
                 build = ":" + recipe + "_build",
                 exec_compatible_with = PLATFORMS[key]["libc"]["musl"]["constraints"] if static else [],
-                exec_platforms = [str(Label("//tools/platforms:{}_musl".format(key)))] if static else [],
+                exec_platforms = _exec_platforms(key),
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(key),
             )
@@ -361,6 +364,7 @@ def prebuilt_recipes(name):
             _recipe(
                 name = recipe,
                 build = ":" + recipe + "_build",
+                exec_platforms = _exec_platforms(host),
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(host),
             )

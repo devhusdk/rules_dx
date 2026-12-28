@@ -59,6 +59,7 @@ starlark_library(
         "erlfmt.BUILD.bazel",
         "escript.bzl",
         "eunit.bzl",
+        "fuzz.bzl",
         "katana_code.BUILD.bazel",
         "kwargs.bzl",
         "launch.bzl",

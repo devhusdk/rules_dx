@@ -151,7 +151,7 @@ mod tests {
         case.write("MODULE.bazel", "module(name = \"rules_dx\")\n");
         case.write(
             "tools/platforms/BUILD.bazel",
-            "[platform(name = name) for name in [\"host\", \"host_platform\", \"windows_msvc_host\"]]\n",
+            "[platform(name = name) for name in [\"host\", \"host_platform\", \"windows_msvc_host\", \"windows_mingw_host\"]]\n",
         );
         let preset = dx_preset::render(dx_preset::DEFAULT_REPO);
         let platform_flags: Vec<String> = dx_preset::rendered_flag_lines(&preset)

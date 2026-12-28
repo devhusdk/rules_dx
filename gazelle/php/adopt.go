@@ -1,7 +1,6 @@
 package php
 
 import (
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -41,12 +40,6 @@ func mentionedNames(content []byte, imports []string) []string {
 }
 
 func adoption(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) common.Adoption {
-	dev, err := nearestComposerDev(args.Config, args.Rel)
-	holdsTests := err == nil && dev.holdsTests(args.Rel)
-	ofTests := func(file string) bool {
-		top, _, nested := strings.Cut(file, "/")
-		return holdsTests || nested && slices.Contains(testDirs, top) || isTestSource(path.Base(file))
-	}
 	return common.Adoption{
 		Kinds: phpKinds,
 		Files: []string{"autoload_files"},
@@ -57,9 +50,6 @@ func adoption(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 					return common.SourceNames{Partial: true}
 				}
 				declares, imports := Parse(file.Content)
-				if r.Kind() == TestKind || ofTests(file.Name) {
-					imports = withoutPHPUnit(imports)
-				}
 				return common.SourceNames{
 					Declares: declares, Imports: imports, Mentioned: mentionedNames(file.Content, imports), Partial: computedName.Match(file.Content),
 				}

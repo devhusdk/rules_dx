@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,15 +82,29 @@ test("two checkouts can build the same app at once", () => {
 	expect(leftovers).toEqual([]);
 });
 
-const linked = recordedBuild("output_link");
-const describeLinks = linked ? describe : describe.skip;
-
-describeLinks("on a host that allows symbolic links", () => {
-	test("a relative link in the output stays relative", () => {
-		const { files, status, stderr } = linked;
-		expect(stderr).toBe("");
-		expect(status).toBe(0);
-		expect(files["d/f"]).toEqual({ text: "linked" });
-		expect(files["d/rel"]).toEqual({ link: "f" });
-	});
+test("a relative link in the output stays relative", () => {
+	const record = path.join(process.env.TEST_TMPDIR, "output_link.json");
+	const run = spawnSync(
+		process.execPath,
+		[path.join(here, "record_build.mjs"), "output_link", record],
+		{
+			encoding: "utf8",
+			env: {
+				...process.env,
+				RUNFILES_DIR: process.env.JS_BINARY__RUNFILES,
+			},
+		},
+	);
+	expect(run).toMatchObject({ status: 0, stderr: "" });
+	const { files, status, stderr } = JSON.parse(fs.readFileSync(record, "utf8"));
+	if (process.env.DX_WINDOWS_SYMLINKS === "off") {
+		expect(stderr).toContain("EPERM");
+		expect(status).toBe(1);
+		expect(files).toEqual({});
+		return;
+	}
+	expect(stderr).toBe("");
+	expect(status).toBe(0);
+	expect(files["d/f"]).toEqual({ text: "linked" });
+	expect(files["d/rel"]).toEqual({ link: "f" });
 });

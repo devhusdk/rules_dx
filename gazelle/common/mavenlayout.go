@@ -56,6 +56,23 @@ func isLanguageFolder(dir string) bool {
 	return slices.Contains([]string{"java", JavaTemplates, "kotlin", "scala", "proto", "protobuf"}, dir) || strings.HasPrefix(dir, "scala-")
 }
 
+func inTestSourceSet(pkg string) bool {
+	_, set, ok := mavenModule(pkg)
+	return ok && (set == testSourceSet || strings.HasSuffix(set, "Test"))
+}
+
+func testsOwnModule(from, dep label.Label) bool {
+	if dep.Repo != "" || !inTestSourceSet(from.Pkg) {
+		return false
+	}
+	module, _, _ := mavenModule(from.Pkg)
+	in, _, ok := mavenModule(dep.Pkg)
+	if path.Base(dep.Pkg) == "src" {
+		in, ok = strings.TrimPrefix(path.Dir(dep.Pkg), "."), true
+	}
+	return ok && in == module
+}
+
 func ofModule(from label.Label, providers []label.Label) []label.Label {
 	module, _, ok := mavenModule(from.Pkg)
 	if !ok {

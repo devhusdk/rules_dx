@@ -53,6 +53,12 @@ exports_files(
 )
 
 alias(
+    name = "buf",
+    actual = "@dx_tools//:buf",
+    visibility = ["//visibility:public"],
+)
+
+alias(
     name = "gitleaks",
     actual = "@dx_tools//:gitleaks",
     visibility = ["//visibility:public"],

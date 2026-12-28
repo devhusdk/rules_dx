@@ -435,6 +435,7 @@ func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo
 				}
 			}
 		}
+		maps.Copy(found["deps"], found[associatesAttr])
 		return found
 	}
 	for r, old := range regenerated(args.File, gen) {

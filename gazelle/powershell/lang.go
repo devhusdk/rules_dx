@@ -1,6 +1,7 @@
 package powershell
 
 import (
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -29,7 +30,7 @@ const (
 const UnresolvedHint = "add a powershell_library that owns that module, the module to PSGallery.requirements.psd1, or an exact # gazelle:resolve powershell mapping; module names match case-sensitively"
 
 var pwshKinds = map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo(),
+	LibraryKind: common.LibraryKindInfo("data"),
 	BinaryKind:  common.LibraryKindInfo(),
 	TestKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true},
@@ -164,7 +165,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, owns(args, kinds, conventional))
 	}
 	var claimants []common.Claimant
-	var libSrcs, libImports []string
+	var libSrcs, libImports, libData []string
 	if len(modules) > 0 {
 		if nameErr != nil {
 			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, nameErr)
@@ -174,8 +175,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		for _, src := range modules {
 			own[ModuleName(src)] = true
 		}
-		var ok bool
-		if libSrcs, libImports, ok = scanSources(args, modules, func(name string) bool {
+		scripts, data, ok := manifestFiles(args, modules, rep)
+		if !ok {
+			return language.GenerateResult{}
+		}
+		libData = data
+		if libSrcs, libImports, ok = scanSources(args, slices.Concat(modules, scripts), func(name string) bool {
 			return (present[name] || strings.Contains(name, "/") && common.IsFile(args.Config, path.Join(args.Rel, name))) && !IsTestSource(name)
 		}, rep); !ok {
 			return language.GenerateResult{}
@@ -200,14 +205,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	var result language.GenerateResult
+	entries := common.NewEntries(args, kinds)
 	if len(modules) > 0 {
 		r := rule.NewRule(LibraryKind, conventional)
 		r.SetAttr("srcs", libSrcs)
+		entries.Set(r, "data", libData, func(entry string, kind common.EntryKind) bool {
+			return kind == common.MissingEntry && isManifestData(entry)
+		})
 		common.MarkFixtureTestonly(args, r)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(libImports))
 	}
-	entries := common.NewEntries(args, kinds)
 	for i, src := range tests {
 		script, ok := readScript(args, src, rep)
 		if !ok {
@@ -240,6 +248,72 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
 	return common.MergeStaleOwned(args, result, kinds, owns(args, kinds, append(testNames, conventional)...))
+}
+
+func isManifestData(entry string) bool {
+	ext := strings.ToLower(path.Ext(entry))
+	return ext == ".dll" || ext == ".ps1xml"
+}
+
+func manifestFiles(args language.GenerateArgs, modules []string, rep common.Reporter) (scripts, data []string, ok bool) {
+	for _, manifest := range modules {
+		if !strings.HasSuffix(manifest, ManifestExt) {
+			continue
+		}
+		script, read := readScript(args, manifest, rep)
+		if !read {
+			return nil, nil, false
+		}
+		for _, named := range script.Files {
+			file, within := manifestPath(named)
+			if !within {
+				continue
+			}
+			file = path.Join(path.Dir(manifest), file)
+			rel := path.Join(args.Rel, file)
+			switch {
+			case slices.Contains(modules, file) || IsTestSource(file) || common.Excluded(args.Config, rel):
+			case !common.IsFile(args.Config, rel):
+				if strings.Contains(file, "/") {
+					leftOut(rel, manifest, "there is no such file")
+				}
+			case strings.HasPrefix(file, "../") || inSubpackage(args, file):
+				leftOut(rel, manifest, "it is in another package")
+			case common.GitIgnored(args.Config, rel, false, languageName, rep.Fail):
+				leftOut(rel, manifest, "git ignores it")
+			case path.Ext(file) == scriptExt:
+				scripts = append(scripts, file)
+			default:
+				data = append(data, file)
+			}
+		}
+	}
+	data = slices.Compact(slices.Sorted(slices.Values(data)))
+	return slices.Compact(slices.Sorted(slices.Values(scripts))), data, true
+}
+
+func manifestPath(named string) (string, bool) {
+	if cut, ok := cutScriptRoot(named); ok {
+		named = cut
+	}
+	named = strings.ReplaceAll(named, `\`, "/")
+	if named == "" || strings.HasPrefix(named, "/") || strings.ContainsAny(named, "*?$`:") {
+		return "", false
+	}
+	return path.Clean(named), true
+}
+
+func inSubpackage(args language.GenerateArgs, file string) bool {
+	for dir := path.Dir(file); dir != "."; dir = path.Dir(dir) {
+		if common.IsPackage(args.Config, path.Join(args.Rel, dir)) {
+			return true
+		}
+	}
+	return false
+}
+
+func leftOut(rel, manifest, why string) {
+	common.NoteSkipped(languageName, rel, fmt.Errorf("%s names it, but %s", manifest, why))
 }
 
 func listedScripts(args language.GenerateArgs, test string, present map[string]bool) []string {

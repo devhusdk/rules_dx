@@ -726,6 +726,7 @@ single_version_override(
         "//patches:rules_kotlin/ksp_output_path_mapping.patch",
         "//patches:rules_kotlin/lazy_lcov_merger.patch",
         "//patches:rules_kotlin/common_srcs.patch",
+        "//patches:rules_kotlin/associates_of_several_libraries.patch",
     ],
     version = "2.5.0",
 )
@@ -2379,6 +2380,7 @@ dx_pins.archive(
         "//patches:rules_scala/premature_exit.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
         "//patches:rules_scala/toolchain_classpath_first.patch",
+        "//patches:rules_scala/runtime_deps_runfiles.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",
@@ -2442,6 +2444,7 @@ dx_pins.archive(
         "//patches:rules_ruby/preload.patch",
         "//patches:rules_ruby/java_runtime_of_jruby.patch",
         "//patches:rules_ruby/cxx_headers.patch",
+        "//patches:rules_ruby/tools_by_name.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -3907,6 +3910,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_workspace_paths.patch",
         "//patches:aspect_rules_jest/coverage_configuration.patch",
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
+        "//patches:aspect_rules_jest/imports_in_runfiles.patch",
     ],
     version = "0.26.0",
 )
@@ -3923,7 +3927,10 @@ bazel_dep(name = "rules_nodejs", version = "6.7.7")
 single_version_override(
     module_name = "rules_nodejs",
     patch_strip = 1,
-    patches = ["//patches:rules_nodejs/registered_toolchains_lazy.patch"],
+    patches = [
+        "//patches:rules_nodejs/registered_toolchains_lazy.patch",
+        "//patches:rules_nodejs/one_openssl_platform.patch",
+    ],
     version = "6.7.7",
 )
 

@@ -222,7 +222,7 @@ dx lint --breaking-against=origin/main //proto/...
 
 Each target compares its own proto files, so a deleted proto file is not reported. The command fails when `REF` names no commit or shares no history with `HEAD`. In CI, fetch the full history first.
 
-buf is `DX_BUF_BIN` when set, an absolute path, else `@dx_tools//:buf`.
+buf is `DX_BUF_BIN` when set, an absolute path, else `@rules_dx//core/quality/artifacts:buf`.
 
 ## Lint external links
 

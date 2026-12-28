@@ -43,14 +43,15 @@ with `BUNDLE_FROZEN=true`, so Bundler never rewrites the lock.
 
 On Linux, native gems compile with the C++ toolchain of the build, not with a
 compiler on the machine. A `configure` script inside a gem uses that toolchain
-too. On macOS native gems compile with Xcode, and on Windows with the compiler
+too, also when it runs `cc` by name. A gem that builds its own library can read it
+with `pkg-config`, which finds no library of the machine. On macOS native gems compile with Xcode, and on Windows with the compiler
 that comes with the pinned Ruby.
 
 On Linux the `@gems` hub fetches that toolchain only when a gem has a native
 extension.
 
-On Linux native gems do not see the headers, libraries, `pkg-config` and
-`pg_config` of the machine. A gem that links to a library, such as `pg` to
+On Linux native gems do not see the headers, libraries and `pg_config` of the
+machine. A gem that links to a library, such as `pg` to
 `libpq`, needs that library from the build. Name it in `MODULE.bazel` with a
 `native_gem` tag next to the `lock` tag:
 

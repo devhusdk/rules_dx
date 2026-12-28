@@ -379,6 +379,17 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+nested_bazel_test(
+    name = "macos_sdk_containment_test",
+    srcs = ["macos_sdk_containment_test.rs"],
+    data = ["@llvm//:http_pkg_archive"],
+    env = {"DX_HTTP_PKG_ARCHIVE": "$(rootpaths @llvm//:http_pkg_archive)"},
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+    ],
+)
+
 rust_binary(
     name = "unused_link_args",
     testonly = True,

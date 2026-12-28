@@ -1,7 +1,7 @@
 use dx_error::DxError;
 use dx_module_bazel::{
-    MODULE_BAZEL, ModuleFile, RULES_DX, ReleaseSource, include_rel, load_with_includes, read_module,
-    release_base, release_url,
+    MODULE_BAZEL, ModuleFile, RULES_DX, ReleaseSource, include_rel, load_with_includes,
+    read_module, release_base, release_url,
 };
 use std::path::Path;
 
@@ -72,9 +72,8 @@ fn unreleased_dep(root: &Path, text: &str) -> Option<String> {
     let files = load_with_includes(text, &read_include).ok()?;
     let calls = || files.iter().flat_map(ModuleFile::calls);
     let ours = calls().any(|call| call.name == "module" && call.str("name") == Some(RULES_DX));
-    let overridden = calls().any(|call| {
-        call.name.ends_with("_override") && call.str("module_name") == Some(RULES_DX)
-    });
+    let overridden = calls()
+        .any(|call| call.name.ends_with("_override") && call.str("module_name") == Some(RULES_DX));
     let mut deps =
         calls().filter(|call| call.name == "bazel_dep" && call.str("name") == Some(RULES_DX));
     let dep = deps.next()?;
@@ -107,7 +106,8 @@ pub(crate) fn plan(root: &Path, text: &str, releases: Releases<'_>) -> Result<Pl
 mod tests {
     use super::*;
 
-    const DEP: &str = "module(name = \"app\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
+    const DEP: &str =
+        "module(name = \"app\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
 
     fn published(url: &str) -> Result<Option<String>, DxError> {
         Ok(Some(format!(

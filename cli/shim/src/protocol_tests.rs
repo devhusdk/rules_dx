@@ -46,9 +46,9 @@ mod non_utf8 {
 }
 
 use super::*;
-use dx_module_bazel::DEFAULT_RELEASE_BASE;
 use crate::run::{Launch, resolve_on};
 use crate::spec::SPEC_FILE;
+use dx_module_bazel::DEFAULT_RELEASE_BASE;
 use std::collections::HashMap;
 use std::fs;
 

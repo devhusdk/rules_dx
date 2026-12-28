@@ -315,9 +315,9 @@ impl Questions<'_, '_> {
             Some(self.patches),
             Releases::listing(),
         )
-            .map_err(|error| from_adopt(prefix, &error))
-            .and_then(|module| init_files::writes(root, prefix, &files, &module))
-            .map_err(|error| self.failed(chosen, &error))?;
+        .map_err(|error| from_adopt(prefix, &error))
+        .and_then(|module| init_files::writes(root, prefix, &files, &module))
+        .map_err(|error| self.failed(chosen, &error))?;
         let pin = locked_pin(root).map_err(|error| {
             let failure = from_adopt(prefix, &error);
             self.failed(chosen, &failure)

@@ -2,8 +2,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use dx_path::state::{CACHE_DIR, DX_DIR};
 use dx_module_bazel::ModuleFile;
+use dx_path::state::{CACHE_DIR, DX_DIR};
 use dx_portable_name::is_reserved_device;
 
 use super::{AdoptError, DX_VERSION};

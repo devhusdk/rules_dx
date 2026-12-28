@@ -21,6 +21,7 @@ use super::pinned_lock::{
     pinned_bazel, read_lock, refresh_lock, refresh_with_pinned_bazel, restore,
 };
 use super::{AdoptEnv, from_adopt, init_files, summaries_suppressed};
+use crate::release_override::Releases;
 use dx_adopt::ownership;
 use dx_adopt::user_patches;
 use dx_adopt::{AdoptError, Applied};
@@ -29,7 +30,6 @@ use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use dx_merge::merge3::Merge3;
-use crate::release_override::Releases;
 use dx_module_bazel::{ModuleFile, is_release_override, workspace_label};
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;

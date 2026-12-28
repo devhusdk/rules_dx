@@ -22,6 +22,7 @@ use super::init_files::Mode;
 use super::pinned_lock::{put_back, refresh_with_pinned_bazel};
 use super::wiring;
 use super::{AdoptEnv, from_adopt, summaries_suppressed};
+use crate::release_override::{self, Releases};
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
@@ -39,7 +40,6 @@ use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::GITLAB_CI;
 use dx_module_bazel::{MODULE_BAZEL, ModuleFile, rules_dx_repo};
-use crate::release_override::{self, Releases};
 use dx_plan::args::Ci;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
@@ -316,12 +316,11 @@ fn plan_module(
         plan.notes.extend(vendored.notes);
         plan.removals = vendored.removals;
     }
-    let release = release_override::plan(root, &text, releases).map_err(|detail| {
-        AdoptError::ModulePin {
+    let release =
+        release_override::plan(root, &text, releases).map_err(|detail| AdoptError::ModulePin {
             detail: detail.with_location(Some(Location::new(MODULE_BAZEL))),
             path: MODULE_BAZEL.to_owned(),
-        }
-    })?;
+        })?;
     match release {
         release_override::Plan::Keep => {}
         release_override::Plan::Add(added) => text = added,
@@ -1855,7 +1854,8 @@ mod tests {
             &ids,
             None,
             crate::release_override::Releases::listing(),
-        ).expect_err("unreadable");
+        )
+        .expect_err("unreadable");
         let message = error.to_string();
         assert!(
             message.starts_with(&format!("cannot read {}: ", module.display())),

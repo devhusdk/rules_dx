@@ -263,7 +263,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
-	flutter := &flutterPackage{args: args, spec: spec, generated: genOuts, owners: owners}
+	flutter := &flutterPackage{args: args, spec: spec, generated: genOuts, owners: owners, fail: rep.Fail}
 	var library *rule.Rule
 	declared := false
 	for _, e := range entries {

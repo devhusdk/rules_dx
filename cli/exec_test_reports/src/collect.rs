@@ -207,6 +207,7 @@ pub(super) fn collect_test_xml(
     summaries: &Summaries<'_>,
     reader: &(dyn ArtifactReader + Sync),
     mut evidence: Evidence,
+    all_filtered: bool,
     err: &mut dyn Write,
 ) -> Collected {
     let mut grouped: BTreeMap<String, Vec<JunitCase>> = BTreeMap::new();
@@ -242,8 +243,8 @@ pub(super) fn collect_test_xml(
         reported.push(outcome);
     }
     account_stream(events, &mut evidence, &mut reported);
-    let exempt =
-        events.results.is_empty() && (!events.skipped.is_empty() || !events.filtered.is_empty());
+    let exempt = all_filtered
+        || events.results.is_empty() && (!events.skipped.is_empty() || !events.filtered.is_empty());
     let gap = evidence_gap(
         grouped.is_empty() && !exempt,
         &evidence,

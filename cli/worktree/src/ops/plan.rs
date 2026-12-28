@@ -62,6 +62,7 @@ pub fn prune(
         skipped_slots,
         skipped_bases,
         skipped_caches,
+        skipped_downloads,
         used_downloads,
     } = prune_apply(pool, host, &plan, &lock)?;
     plan.caches
@@ -97,6 +98,7 @@ pub fn prune(
         plan,
         skipped_bases,
         skipped_caches,
+        skipped_downloads,
         skipped_slots,
         warnings: unreadable_warnings(&pool.read_records()?),
     })
@@ -465,12 +467,13 @@ pub(super) fn drop_binary(host: &dyn Host, binary: &Binary) -> bool {
     if !binary.unchanged() {
         return false;
     }
-    for (file, _) in &binary.metadata {
-        if fs::remove_file(file).is_err() && file.exists() {
-            return false;
-        }
+    if !host.remove_tree(&binary.dir) {
+        return false;
     }
-    host.remove_tree(&binary.dir)
+    for (file, _) in &binary.metadata {
+        dx_atomic_fs::discard_file(file);
+    }
+    true
 }
 
 pub(super) fn plan_sources(

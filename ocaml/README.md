@@ -65,6 +65,31 @@ How each package builds:
   apply only to the hubs it declares.
 - An annotation for a package that no lock holds is an error.
 
+#### Packages that need a C library
+
+opam expects the C libraries of packages such as `ssl` on your machine.
+Bazel builds don't see those, so name a `cc_library` for each in
+`MODULE.bazel`:
+
+```starlark
+bazel_dep(name = "openssl", version = "3.5.8.bcr.6")
+
+opam.native_package(
+    cc_libs = {"openssl": "@openssl//:ssl"},
+    hub = "opam",
+    package = "ssl",
+)
+```
+
+- `hub` is the `name` of the `opam.lock` tag.
+- The keys of `cc_libs` are the names the package gives pkg-config. A
+  `conf-*` package in its opam file often tells you which library it needs.
+  [Dune libraries](#dune-libraries) says how the build finds them.
+- Without the tag, the package fails on the first missing header, such as
+  `'openssl/crypto.h' file not found`.
+- The package must be in the lock and build with dune. A package with an
+  `opam.annotation` gets its C libraries in the BUILD file you wrote.
+
 ### Import a dune project
 
 `dx init --apply` writes an `<name>.opam` file for each `(package ...)` of a

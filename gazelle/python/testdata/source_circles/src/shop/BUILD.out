@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 
 python_library(
     name = "shop",
@@ -21,16 +21,6 @@ python_binary(
     imports = [".."],
     main = "cart/main.py",
     deps = [":shop"],
-)
-
-python_test(
-    name = "cart_item_test",
-    srcs = ["cart/item_test.py"],
-    imports = [".."],
-    deps = [
-        ":shop",
-        "@pypi//pytest",
-    ],
 )
 
 starlark_library(

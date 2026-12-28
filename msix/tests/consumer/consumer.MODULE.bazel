@@ -1,0 +1,12 @@
+# dx: yours; dx adds its missing lines
+module(name = "my_project")
+
+bazel_dep(name = "rules_dx", version = "0.0.3")
+
+include("//third_party/rules_dx:rules_dx.MODULE.bazel")
+
+dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
+dx_licenses.accept(
+    ids = ["windows-sdk-buildtools"],
+    terms_sha256 = {"windows-sdk-buildtools": "dd07eb178e00c6bba4148457fc00ff77cd4887eb521d504186fe59c9ec8bbe62"},
+)

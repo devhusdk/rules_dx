@@ -198,12 +198,11 @@ fn a_root_go_mod_without_go_sum_is_named_until_the_file_is_there() {
     assert_eq!(without.edit, None);
     assert_eq!(
         without.notes,
-        [
-            "go.mod not wired: go.sum is missing. Run `go mod tidy` (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
-                .to_owned()
-        ]
+        ["go.mod not wired: go.sum is missing. `dx generate --apply` writes it".to_owned()]
     );
+    assert_eq!(without.unsummed, [""]);
     let with = plan(&[("go.mod", APP), ("go.sum", "")]);
+    assert_eq!(with.unsummed, Vec::<String>::new());
     assert_eq!(with.notes, Vec::<String>::new());
     assert_eq!(wired(&with).len(), 1);
 }

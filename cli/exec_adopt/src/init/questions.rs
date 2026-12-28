@@ -27,6 +27,8 @@ use std::path::Path;
 
 const CTRL_C: i32 = 2;
 
+use crate::release_override::Releases;
+
 const MODULE: &str = "MODULE.bazel";
 
 enum Stop {
@@ -305,10 +307,17 @@ impl Questions<'_, '_> {
         self.preflight(chosen, &target, &files)?;
         let new = self.open_licenses(chosen, &target)?.new;
         let (root, prefix) = (target.root.as_path(), target.prefix.as_str());
-        let mut writes = plan_module(root, prefix, &files, &new, Some(self.patches))
-            .map_err(|error| from_adopt(prefix, &error))
-            .and_then(|module| init_files::writes(root, prefix, &files, &module))
-            .map_err(|error| self.failed(chosen, &error))?;
+        let mut writes = plan_module(
+            root,
+            prefix,
+            &files,
+            &new,
+            Some(self.patches),
+            Releases::listing(),
+        )
+        .map_err(|error| from_adopt(prefix, &error))
+        .and_then(|module| init_files::writes(root, prefix, &files, &module))
+        .map_err(|error| self.failed(chosen, &error))?;
         let pin = locked_pin(root).map_err(|error| {
             let failure = from_adopt(prefix, &error);
             self.failed(chosen, &failure)

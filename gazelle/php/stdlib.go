@@ -8,6 +8,8 @@ import (
 
 const phpunitNamespace = `PHPUnit\`
 
+const phpunitPackage = "phpunit/phpunit"
+
 var composerClasses = []string{`Composer\Autoload\ClassLoader`, `Composer\InstalledVersions`}
 
 //go:embed builtins.txt

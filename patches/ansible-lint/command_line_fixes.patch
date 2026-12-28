@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: fixes are chosen by dx, never by the project's config)
+Upstream: ansible/ansible-lint#5223, held (ansible/ansible-lint)
 Why: A write_list in the config replaced the rules that --fix names.
 --- a/ansiblelint/cli.py
 +++ b/ansiblelint/cli.py

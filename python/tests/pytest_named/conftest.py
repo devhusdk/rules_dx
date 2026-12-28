@@ -1,3 +1,3 @@
 """Ignores one of the named test files."""
 
-collect_ignore = ["ignored_file_test.py"]
+collect_ignore = ["test_ignored_file.py"]

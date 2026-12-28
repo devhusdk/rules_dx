@@ -1,11 +1,12 @@
 """Tests that the linux analysis of a package does not reach the toolchain repos of macOS or Windows."""
 
+load("@dx_langs//:langs.bzl", "LANGS")
 load("@llvm//platforms:common.bzl", "SUPPORTED_EXECS")
 load("@llvm//toolchain:selects.bzl", "platform_resource_dir")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
-load("@rules_perl//perl:platforms.bzl", PERL_PLATFORMS = "PLATFORMS")
 load("//cc/private/toolchain/msvc:repos.bzl", MSVC_HUB = "HUB_NAME", MSVC_RUNTIME = "RUNTIME_NAME", WINDOWS_SDK = "SDK_NAME")
-load("//core/modules:platforms.bzl", "PLATFORMS")
+load("//core/modules:platforms.bzl", "OS_CONSTRAINTS", "PLATFORMS")
+load("//core/modules:toolchain_rows.bzl", "toolchain_rows")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_CROSS_CELLS")
 load("//d/private/toolchain:repos.bzl", "ldc_release_repository_name", "ldc_repository_name")
 load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
@@ -16,11 +17,16 @@ visibility(["//cc/private/toolchain/clang_cl", "//deploy/private/release", "//de
 def _repo_name(apparent):
     return Label("@" + apparent + "//:BUILD.bazel").repo_name
 
-def _perl_os(platform):
-    oses = [Label(c).name for c in platform.target_compatible_with if Label(c).package == "os"]
-    if len(oses) != 1:
-        fail("rules_perl platform %s must carry exactly one @platforms//os constraint, got %s" % (platform.name, platform.target_compatible_with))
-    return oses[0]
+def _perl_repos():
+    """Returns the os of the apparent name of each repo that a Perl toolchain of perl/lang.json comes from."""
+    repos = {}
+    for row in toolchain_rows("perl", LANGS["perl"]["toolchains"], PLATFORMS):
+        constraints = row["target_compatible_with"] or row["exec_compatible_with"]
+        oses = [os for os, required in OS_CONSTRAINTS.items() if required[0] in constraints]
+        if len(oses) != 1:
+            fail("the Perl toolchain %s must carry exactly one os constraint, got %s" % (row["name"], constraints))
+        repos["perl_" + row["toolchain"].rpartition(":")[2]] = oses[0]
+    return repos
 
 def foreign_repos(host_os):
     """Returns the canonical names of the toolchain repos that serve only other hosts than `host_os`."""
@@ -30,7 +36,7 @@ def foreign_repos(host_os):
         [_repo_name(ldc_repository_name(cell)) for cell in LDC_CELLS if host_os != PLATFORMS[cell]["os"]] +
         [_repo_name(ldc_release_repository_name(cell)) for cell in ["macos_arm64", "windows_x86_64"] if host_os != PLATFORMS[cell]["os"]] +
         [_repo_name(ldc_repository_name(name)) for name, cross in LDC_CROSS_CELLS.items() if host_os != PLATFORMS[cross.host]["os"]] +
-        [_repo_name("perl_" + p.name) for p in PERL_PLATFORMS if host_os != _perl_os(p)] +
+        [_repo_name(name) for name, os in _perl_repos().items() if host_os != os] +
         [_repo_name(name) for name in [MSVC_HUB, MSVC_RUNTIME, WINDOWS_SDK]],
     )
 

@@ -54,7 +54,7 @@ upstream_sh_library(
 dx_coverage_test(
     name = "python_report_test",
     covered_source = "hello.py",
-    subject = "//python/tests/fixtures/hello:generic_unittest_test",
+    subject = "//python/tests/fixtures/hello:test_generic_unittest",
 )
 
 check_results_tests(

@@ -27,10 +27,10 @@ python_binary(
 )
 
 python_test(
-    name = "pack_bundle_test",
-    srcs = ["pack_bundle_test.py"],
+    name = "test_pack_bundle",
+    srcs = ["tests/test_pack_bundle.py"],
     imports = ["."],
-    main = "pack_bundle_test.py",
+    main = "tests/test_pack_bundle.py",
     runner = "plain",
     deps = [":pack_bundle"],
 )
@@ -76,7 +76,7 @@ _REQUIREMENTS = {
 [
     python_test(
         name = "native_wheels_test_" + platform,
-        srcs = ["native_wheels_test.py"],
+        srcs = ["tests/test_native_wheels.py"],
         data = [
             "//python:interpreter",
             "//python:interpreter_files",
@@ -86,7 +86,7 @@ _REQUIREMENTS = {
             "BUNDLE": "$(rootpath {})".format(bundle),
             "INTERPRETER": "$(rootpath //python:interpreter)",
         },
-        main = "native_wheels_test.py",
+        main = "tests/test_native_wheels.py",
         runner = "plain",
         target_compatible_with = only_on(["//config:python_bundles_host_" + platform]),
     )

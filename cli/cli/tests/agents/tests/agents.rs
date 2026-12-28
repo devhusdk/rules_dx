@@ -62,6 +62,7 @@ mod tests {
             .env("CLAUDE_CODE_SESSION_ID", env.session)
             .env("CLAUDE_PROJECT_DIR", &env.project)
             .env("GIT_CEILING_DIRECTORIES", &env.base)
+            .env("DX_RELEASE_BASE_URL", dx_testing::http::release_base())
             .envs(extra.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

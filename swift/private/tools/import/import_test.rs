@@ -61,7 +61,7 @@ let package = Package(name: "child", dependencies: [.package(url: "https://githu
 
     const PARENT: &str = r#"// swift-tools-version: 5.10
 import PackageDescription
-let package = Package(name: "parent", dependencies: [.package(url: "https://github.com/apple/swift-log", from: "1.4.0")], targets: [.target(name: "Parent")])
+let package = Package(name: "parent", dependencies: [.package(url: "https://github.com/apple/swift-log", from: "1.4.0")], targets: [.target(name: "Parent")], swiftLanguageVersions: [.v4_2, .v5])
 "#;
 
     const PARENT_OUT: &str = r#"// swift-tools-version: 5.10.0
@@ -74,7 +74,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "Parent"),
-    ]
+    ],
+    swiftLanguageVersions: [.v4_2, .v5]
 )
 "#;
 

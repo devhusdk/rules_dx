@@ -5,12 +5,14 @@ load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "strip_prefi
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//cli/prebuilt:tools.bzl", "ARCHIVES")
 load("//core:platform_key.bzl", "only_on")
+load("//ruby/private:portable.bzl", "LINUX_ARCHIVES")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pin_tests.bzl", "prebuilt_pin_tests")
 load(":recipe.bzl", "ARCHIVE_BUILDS", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
 load(":source_files_tests.bzl", "source_files_tests")
+load(":stripped_archive.bzl", "stripped_archives")
 
 exports_files(
     [
@@ -39,6 +41,19 @@ rust_test(
     name = "bundle_test",
     crate = ":bundle",
     deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_binary(
+    name = "strip_archive",
+    srcs = ["src/bin/strip_archive.rs"],
+    deps = ["//cli/archive:dx_archive"],
+)
+
+rust_test(
+    name = "strip_archive_test",
+    size = "small",
+    crate = ":strip_archive",
+    deps = ["//cli/archive:dx_archive"],
 )
 
 rust_binary(
@@ -329,6 +344,12 @@ string_list_flag(
     visibility = ["//visibility:private"],
 )
 
+stripped_archives(
+    name = "stripped_ruby",
+    archives = LINUX_ARCHIVES,
+    repo = "@dx_ruby_prebuilt_inputs",
+)
+
 prebuilt_recipes(name = "recipes")
 
 recipe_config_tests(
@@ -367,6 +388,9 @@ starlark_library(
         "source_file_set_repo.bzl",
         "source_files.bzl",
         "source_files_tests.bzl",
+        "stripped_archive.bzl",
+        "stripped_archive_inputs.bzl",
+        "stripped_archive_inputs_repo.bzl",
     ],
     visibility = ["//visibility:public"],
 )

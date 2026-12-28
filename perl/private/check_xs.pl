@@ -102,12 +102,12 @@ my $distribution = not_compiled($fatal) // not_there($fatal);
 if ( defined $distribution ) {
     my $why
         = $xs{$distribution}
-        ? 'has C code (XS), which dx does not compile'
-        : 'makes its modules in Makefile.PL, which dx does not run';
+        ? 'has C code (XS), which dx did not compile for this build'
+        : 'makes its modules in Makefile.PL, which dx did not run';
     my ($error) = split /\n|[ ][(]/msx, $fatal;
     my $flag
         = $error =~ /dynamic[ ]loading[ ]not[ ]available/msx
-        ? "\nIf $distribution has a pure-Perl version of that code, --\@rules_dx//perl:xs=True can let it load."
+        ? "\n--\@rules_dx//perl:xs=True, the default, gives a Perl that can load it."
         : q{};
     die
         "The CPAN distribution $distribution $why, and $options{'--target'}[0] does not start without it.\n$error$flag\n";

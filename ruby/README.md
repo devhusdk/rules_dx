@@ -12,7 +12,9 @@ doesn't run the file, so an `if`, a variable or `eval_gemfile` is an error. Then
 run `dx generate --apply`. It writes `ruby.lock.json` and `Gemfile.lock` and adds
 the `@gems` hub (a Bazel repository with a target per locked gem) to
 `MODULE.bazel`. Depend on `@gems` for the whole bundle or `@gems//<name>` for one
-gem; dx adds the gem a `require` names.
+gem; dx adds the gem a `require` names. A gem that ships only platform builds,
+such as `sorbet-static`, is locked for each platform it has, and a machine with
+no build gets an error that names the gem.
 
 ```sh
 dx add --apply gems:rack
@@ -117,12 +119,19 @@ ruby.native_gem(
 from your `srcs` and `deps`: `require "geometry/rectangle"` loads
 `lib/geometry/rectangle.rb`. Load anything else with `require_relative`.
 
+A spec also loads what the `--require` lines of the nearest `.rspec` name. A
+target also depends on the `.rb` files its sources name from `__dir__` or
+`__FILE__`, such as `File.join(__dir__, "support/app.rb")`, or a `Dir` glob in a
+file that calls `require` on a variable.
+
 ## Quality
 
 ### Formatting and linting
 
 `rubocop` formats and lints, `typos` checks spelling and `sorbet` typechecks, all
-by default:
+by default. `Lint/ScriptPermission` stays off, because dx does not see file
+permissions. `dx check --apply` rewrites `Style/ArgumentsForwarding` only with
+`--unsafe`, because the rewrite can break `ruby2_keywords`.
 
 ```sh
 dx format //app/...
@@ -144,8 +153,9 @@ common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop
 
 ### Type checking with Sorbet
 
-`dx typecheck` runs Sorbet on each file at its `# typed:` level (`false` when
-there is none; `dx lint` rejects writing `false` or `ignore`). It ignores
+Sorbet is opt-in: it runs on a target when one of its `srcs` has a `# typed:`
+sigil. There, a file without one is `typed: false` (`dx lint` rejects writing
+`false` or `ignore`). It ignores
 `sorbet/config`, reads gems in your `deps` and their tapioca RBIs (rerun tapioca
 when the gem version changes), and does not run on Windows. Point
 `--@rules_dx//config:tool_sorbet` at another Sorbet if you like.

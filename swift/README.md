@@ -92,6 +92,10 @@ swift_library(
 )
 ```
 
+A target that a `Package.swift` declares gets `language_mode`, set by
+`dx generate`. It then compiles with that Swift version and without the upcoming
+features, as SwiftPM builds it.
+
 To silence one warning, use the group name after `#` in the message:
 
 ```swift

@@ -36,8 +36,8 @@ python_binary(
 )
 
 python_test(
-    name = "hello_test",
-    srcs = ["hello_test.py"],
+    name = "test_hello",
+    srcs = ["test_hello.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -62,7 +62,7 @@ python_bench(
 
 python_test(
     name = "flaky_passthrough_fixture",
-    srcs = ["flaky_passthrough_test.py"],
+    srcs = ["test_flaky_passthrough.py"],
     dep_group = "hello",
     flaky = True,
     imports = ["."],
@@ -89,8 +89,8 @@ dx_runner_attr_test(
 )
 
 python_test(
-    name = "generic_unittest_test",
-    srcs = ["generic_unittest_test.py"],
+    name = "test_generic_unittest",
+    srcs = ["test_generic_unittest.py"],
     dep_group = "hello",
     imports = ["."],
     runner = "plain",
@@ -98,22 +98,22 @@ python_test(
 )
 
 python_test(
-    name = "generic_main_test",
-    srcs = ["generic_main_test.py"],
+    name = "test_generic_main",
+    srcs = ["test_generic_main.py"],
     dep_group = "hello",
     env = {"DX_GENERIC_FIXTURE": "1"},
     imports = ["."],
-    main = "generic_main_test.py",
+    main = "test_generic_main.py",
     runner = "plain",
     deps = [":hello_lib"],
 )
 
 python_test(
-    name = "venv_rerun_test",
-    srcs = ["venv_rerun_test.py"],
+    name = "test_venv_rerun",
+    srcs = ["test_venv_rerun.py"],
     dep_group = "hello",
     imports = ["."],
-    main = "venv_rerun_test.py",
+    main = "test_venv_rerun.py",
     runner = "plain",
     deps = [":hello_lib"],
 )

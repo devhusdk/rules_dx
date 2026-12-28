@@ -1,10 +1,8 @@
-load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "json_library", "shell_library")
-load("//core:platform_key.bzl", "on_aarch64", "on_os")
+load("//core:platform_key.bzl", "on_os")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -46,31 +44,6 @@ alias(
 filegroup(
     name = "none",
     visibility = VIS_TOOLS_PUBLIC,
-)
-
-platform_transition_filegroup(
-    name = "kcov_static",
-    srcs = ["@kcov"],
-    target_compatible_with = ["@platforms//os:linux"],
-    target_platform = on_aarch64("//tools/platforms:linux_arm64_musl", "//tools/platforms:linux_x86_64_musl"),
-)
-
-platform_transition_filegroup(
-    name = "kcov_linux_arm64",
-    testonly = True,
-    srcs = [
-        ":kcov",
-        ":kcov_static",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    target_platform = "//tools/platforms:linux_arm64",
-)
-
-build_test(
-    name = "linux_arm64_build_test",
-    size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
-    targets = [":kcov_linux_arm64"],
 )
 
 sh_binary(
@@ -121,11 +94,11 @@ rust_test(
     crate = ":smoke_test_crate",
     data = [
         "smoke.c",
-        ":kcov_static",
         ":smoke",
+        "@dx_prebuilt//:kcov",
     ],
     env = {
-        "DX_KCOV": "$(rootpath :kcov_static)",
+        "DX_KCOV": "$(rootpath @dx_prebuilt//:kcov)",
         "DX_KCOV_SMOKE": "$(rootpath :smoke)",
     },
     target_compatible_with = ["@platforms//os:linux"],
@@ -141,15 +114,15 @@ rust_test(
     data = [
         "smoke.c",
         ":kcov_launcher",
-        ":kcov_static",
         ":smoke",
         "//cli/runtime:dx_runtime",
         "//tools/coverage/lib:runfile.sh",
+        "@dx_prebuilt//:kcov",
     ],
     env = {
         "DX_KCOV_LAUNCHER": "$(rootpath :kcov_launcher)",
         "DX_KCOV_SMOKE": "$(rootpath :smoke)",
-        "DX_KCOV_STATIC": "$(rootpath :kcov_static)",
+        "DX_KCOV_STATIC": "$(rootpath @dx_prebuilt//:kcov)",
         "DX_RUNFILE_LIB": "$(rootpath //tools/coverage/lib:runfile.sh)",
         "DX_RUNTIME": "$(rootpath //cli/runtime:dx_runtime)",
     },

@@ -35,8 +35,8 @@ python_library(
 )
 
 python_test(
-    name = "catalog_test",
-    srcs = ["catalog_test.py"],
+    name = "test_catalog",
+    srcs = ["test_catalog.py"],
     data = ["items.json"],
     dep_group = "ledger",
     imports = ["../.."],
@@ -48,8 +48,8 @@ python_test(
 )
 
 python_test(
-    name = "build_info_test",
-    srcs = ["build_info_test.py"],
+    name = "test_build_info",
+    srcs = ["test_build_info.py"],
     data = ["items.json"],
     dep_group = "ledger",
     env = {

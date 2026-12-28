@@ -46,7 +46,7 @@ def source_launcher_toolchains(name):
     for kind in _LAUNCHER_KINDS:
         native.toolchain(
             name = "%s_%s" % (name, kind),
-            toolchain = "//python/private/toolchain/venv_launcher:stub",
+            toolchain = "//core/native_launcher:stub",
             toolchain_type = "@hermetic_launcher//launcher:%s_toolchain_type" % kind,
         )
 

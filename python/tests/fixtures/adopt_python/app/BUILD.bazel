@@ -19,9 +19,9 @@ python_library(
 )
 
 python_test(
-    name = "handlers_test",
+    name = "test_handlers",
     testonly = True,
-    srcs = ["handlers_test.py"],
+    srcs = ["test_handlers.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [

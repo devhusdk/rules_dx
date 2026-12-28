@@ -8,6 +8,7 @@ use dx_archive::Format;
 use dx_error::code::ErrorCode;
 use dx_families::DX;
 use dx_host_env::{Arch, home_for, home_var, host_arch};
+use dx_module_bazel::RELEASE_BASE_ENV;
 use dx_os_sys::host::sysctl_flag;
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputError, command_finished, failure_event,
@@ -16,8 +17,6 @@ use dx_path::host::Os;
 
 use crate::module;
 
-pub(crate) const DEFAULT_RELEASE_BASE: &str =
-    "https://github.com/devhusdk/rules_dx/releases/download";
 pub(crate) const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
 pub(crate) const EXIT_USAGE: i32 = dx_error::EXIT_USAGE;
 pub const SHIM_VERSION: &str = "0.0.3";
@@ -154,7 +153,10 @@ pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, 
         }
         return Ok(Route::Env(value));
     }
-    find_module_file(cwd).map_or(Ok(Route::Shim), |file| module::route(&file))
+    find_module_file(cwd).map_or(Ok(Route::Shim), |file| {
+        let base = env_get(RELEASE_BASE_ENV).and_then(|value| value.into_string().ok());
+        module::route(&file, base.as_deref())
+    })
 }
 
 pub(crate) fn find_module_file(cwd: &Path) -> Option<PathBuf> {
@@ -289,51 +291,9 @@ pub fn bin_path(root: &Path, version: &str, platform: Platform) -> PathBuf {
     bin_dir(root, version).join(cache_file_name(platform))
 }
 
-pub(crate) fn release_url(base: &str, version: &str, asset: &str) -> String {
-    format!("{}/v{version}/{asset}", base.trim_end_matches('/'))
-}
-
 pub(crate) fn release_base(env_get: EnvGet<'_>) -> Result<String, LaunchError> {
-    let Some(base) = utf8_env(env_get, "DX_RELEASE_BASE_URL")? else {
-        return Ok(DEFAULT_RELEASE_BASE.to_owned());
-    };
-    if base_is_allowed(&base) {
-        Ok(base)
-    } else {
-        Err(LaunchError::usage(format!(
-            "DX_RELEASE_BASE_URL must use https:// with a host and no credentials (http:// only to 127.0.0.1, [::1] or localhost), got '{}'",
-            redact(&base)
-        )))
-    }
-}
-
-fn redact(base: &str) -> String {
-    match base
-        .split_once("://")
-        .map(|(scheme, rest)| (scheme, rest.split_once('@')))
-    {
-        Some((scheme, Some((_, host)))) => format!("{scheme}://<redacted>@{host}"),
-        _ => base.to_owned(),
-    }
-}
-
-pub(crate) fn base_is_allowed(base: &str) -> bool {
-    if let Some(rest) = base.strip_prefix("https://") {
-        let authority = rest.split('/').next().unwrap_or("");
-        return !authority.contains('@') && !authority.starts_with(':') && !authority.is_empty();
-    }
-    let Some(rest) = base.strip_prefix("http://") else {
-        return false;
-    };
-    let authority = rest.split('/').next().unwrap_or("");
-    if authority.contains('@') {
-        return false;
-    }
-    let host = authority.strip_prefix('[').map_or_else(
-        || authority.split(':').next().unwrap_or(""),
-        |v6| v6.split(']').next().unwrap_or(""),
-    );
-    matches!(host, "127.0.0.1" | "::1" | "localhost")
+    let value = utf8_env(env_get, RELEASE_BASE_ENV)?;
+    dx_module_bazel::release_base(value.as_deref()).map_err(LaunchError::usage)
 }
 
 #[cfg(test)]

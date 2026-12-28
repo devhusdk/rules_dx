@@ -38,7 +38,10 @@ rust_library(
     ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "java_lock",
-    visibility = ["//cli/lock_tools:__pkg__"],
+    visibility = [
+        "//cli/lock_tools:__pkg__",
+        "//java/private/tools/import:__pkg__",
+    ],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",

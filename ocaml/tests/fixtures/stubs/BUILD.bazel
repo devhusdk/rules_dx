@@ -8,6 +8,7 @@ cc_library(
     testonly = True,
     srcs = ["stubs.c"],
     hdrs = ["stubs.h"],
+    local_defines = ["DEBUG"],
     visibility = ["//visibility:public"],
     deps = ["//ocaml:headers"],
 )

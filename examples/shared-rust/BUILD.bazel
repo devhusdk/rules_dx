@@ -337,7 +337,7 @@ failure_tests(
     cases = {
         "bad_asset_path_test": (":app_bad_asset_path", "must not contain '.' or '..'"),
         "missing_asset_test": (":app_missing_asset", "provides no files"),
-        "missing_interface_test": (":app_without_interface", "requires bindgen to provide RustWasmBindgenInfo"),
+        "missing_interface_test": (":app_without_interface", "requires bindgen to be a rust_wasm_bindgen_binary"),
     },
 )
 

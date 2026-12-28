@@ -51,4 +51,9 @@ def ast_grep_pack(banned):
             lines += _rule(tool, [form for form in forms if language in parsed_languages(form.suffixes)], language, banned)
     return lines
 
-GENERATED_CONFIGS = {"ast_grep/config.yml": "\n".join(ast_grep_pack(banned = False) + [""])}
+AST_GREP_PACKS = {
+    name: "\n".join(ast_grep_pack(banned) + [""])
+    for name, banned in {"ban.yml": True, "config.yml": False}.items()
+}
+
+GENERATED_CONFIGS = {"ast_grep/config.yml": AST_GREP_PACKS["config.yml"]}

@@ -1264,7 +1264,7 @@ dx.settings(
         "//core/modules:update_all",
     ],
 )
-use_repo(dx, "dx_workspace")
+use_repo(dx, "dx_ast_grep", "dx_workspace")
 
 apple = use_extension("//apple:extensions.bzl", "apple")
 use_repo(apple, "dx_apple_xcode")

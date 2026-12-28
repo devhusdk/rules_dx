@@ -280,18 +280,29 @@ genquery(
     scope = GENERATED_FILES_SCOPE,
 )
 
+filegroup(
+    name = "attributes",
+    testonly = True,
+    srcs = [
+        "//:.gitattributes",
+        "//core/quality/testdata:.gitattributes",
+        "//gazelle/php:.gitattributes",
+        "//tools/ci/maintenance:.gitattributes",
+    ],
+)
+
 rust_test(
     name = "generated_attributes_test",
     srcs = ["generated_attributes_test.rs"],
     data = [
+        ":attributes",
         ":generated_files",
         ":generated_neighbours",
-        "//:.gitattributes",
     ],
     env = {
         "DX_GENERATED_FILES": "$(rootpath :generated_files)",
         "DX_GENERATED_NEIGHBOURS": "$(rootpath :generated_neighbours)",
-        "DX_GITATTRIBUTES": "$(rootpath //:.gitattributes)",
+        "DX_GITATTRIBUTES": "$(rootpaths :attributes)",
     },
     deps = [
         "//cli/adopt:dx_adopt",

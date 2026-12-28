@@ -191,6 +191,28 @@ def workspace_repo_unit_tests(name):
                 ["lint/base.toml"],
             ),
             expect_equal(
+                "a dotted TOML reference is a key of that table",
+                referenced_paths("toml:lint.extend", _TOML + "[other]\nextend = \"no.toml\"\n[ lint ] # again\nextend = \"more.toml\"\n"),
+                ["table.toml", "more.toml"],
+            ),
+            expect_equal(
+                "the standard libraries of selene are names joined by a plus",
+                [
+                    referenced_paths("std:toml:std", "std = \"lua53+std/acme\" # why\n[selene]\nstd = \"no\"\n"),
+                    referenced_paths("std:toml:selene.base", "base = \"no\"\n[selene]\nbase = \"own\"\n"),
+                    referenced_paths("std:yaml:base", "---\nbase: lua51+own\n"),
+                ],
+                [["lua53", "std/acme"], ["own"], ["lua51", "own"]],
+            ),
+            expect_equal(
+                "a supplied name is no start of another name",
+                [
+                    provided_reference(struct(config = struct(provided = ["lua51"]), id = "tool"), value, value)
+                    for value in ["lua51", "lua51.toml", "lua51_acme"]
+                ],
+                [(True, ""), (False, ""), (False, "")],
+            ),
+            expect_equal(
                 "INI references are comma lists with keys of any case",
                 referenced_paths("ini:StylesPath", "; StylesPath = old\nstylespath = styles, more\n"),
                 ["styles", "more"],

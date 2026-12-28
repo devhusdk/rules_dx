@@ -185,6 +185,8 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `clang_tidy`: set `Checks`. clang-tidy has no checks of its own when you leave it out, and `dx lint` fails when none is on. `dx lint` also fails on `InheritParentConfig: true`, because dx reads no config above the workspace root.
 - `clang_tidy`: `HeaderFilterRegex` has no effect. dx reports findings only in the file it checks, not in the headers that file includes.
 - `scalafix`: dx has only the rules that scalafix contains. `dx lint` fails on an `include`, on a rule that starts with `file:`, `github:`, `https:` or `dependency:`, and when `rules` is empty.
+- `selene`: `std` and the `base` of a library can name files in your repo, such as `std/acme.yml` for `std = "lua54+std/acme"`. All of them start at the workspace root. `dx lint` fails on a library that is neither in your repo nor built in. For `roblox`, run `selene generate-roblox-std` and commit `roblox.yml`.
+- `selene`: a lint you leave out has the default level of selene. `exclude` has no effect, because dx checks the files of each target.
 - `swiftlint`: `child_config`, `parent_config` and `baseline` can name files in your repo. `dx lint` fails on a URL or a file that is missing, which the plain tool can ignore.
 - `swiftlint`: `included` and `excluded` have no effect. dx checks the files of each target. The default rule `statement_position` does not run, because it needs SourceKit. `dx lint` fails when you turn on another rule that needs it, such as `indentation_width`.
 - `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.

@@ -1,0 +1,5 @@
+---
+base: own
+globals:
+  acme.run:
+    args: []

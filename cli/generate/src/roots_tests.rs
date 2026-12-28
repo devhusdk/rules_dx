@@ -620,6 +620,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/stylua.toml", "app/.stylua.toml"],
         ),
         (
+            "lua",
+            "lint",
+            "selene",
+            &["selene.toml"][..],
+            ["app/selene.toml", ".selene.toml"],
+        ),
+        (
             "perl",
             "lint",
             "perlcritic",

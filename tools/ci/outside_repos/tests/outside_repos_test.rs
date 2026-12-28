@@ -7,7 +7,7 @@ mod tests {
     };
     use serde_json::{Value, json};
     use std::fs;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     const LIST: &str = include_str!("../repos.json");
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -81,6 +81,7 @@ esac
                 expect_findings: None,
                 user_steps: Vec::new(),
                 allow_warnings: None,
+                renames_python_tests: false,
             },
             runner: Runner {
                 dx: tools.join("dx"),
@@ -186,6 +187,23 @@ esac
             columns(&summary, "| Repo "),
             "{summary}"
         );
+    }
+
+    #[test]
+    fn python_tests_are_renamed_before_dx_runs() {
+        let dx = "[ -f pkg/greeter_test.py ] && [ ! -e pkg/test_greeter.py ] || exit 96\n";
+        let mut fixture = fixture("outside-rename", dx);
+        let source = PathBuf::from(&fixture.repo.url);
+        let work = source.parent().expect("the fixture folder").to_owned();
+        write(
+            &source.join("pkg/test_greeter.py"),
+            "def test_greets():\n    pass\n",
+        );
+        dx_test_git::commit_all(&source, &work, "test");
+        fixture.repo.commit = dx_test_git::git_ok(&source, &work, &["rev-parse", "HEAD"]);
+        fixture.repo.renames_python_tests = true;
+        let report = report_of(&fixture);
+        assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
     }
 
     #[test]

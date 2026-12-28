@@ -78,12 +78,11 @@ stop() {
 }
 
 watch() {
-  local last=${SECONDS} nap="" free_kb memory avail_mb swap_mb low_at="" exhausted=0
-  trap 'kill "${nap}" 2> /dev/null; exit 0' TERM
+  local last=${SECONDS} free_kb memory avail_mb swap_mb low_at="" exhausted=0
+  trap 'kill "$!" 2> /dev/null; exit 0' TERM
   while true; do
     nap_once &
-    nap=$!
-    wait "${nap}"
+    wait "$!"
     existing
     free_kb=$(df --output=avail -k / ${found[@]+"${found[@]}"} | awk 'NR > 1 && (min == "" || $1 < min) { min = $1 } END { print min }')
     if ((free_kb < floor_gb * 1024 * 1024)); then

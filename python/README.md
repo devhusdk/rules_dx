@@ -123,6 +123,10 @@ lacks a package that the library or one of its `deps` uses.
 
 ### Writing targets
 
+Name each test file `*_test.py` and put it next to the file it tests.
+`dx generate` fails on a `test_*.py` file or a `tests.py` that holds tests, and
+prints the `git mv` that renames it.
+
 `python_test` runs pytest by default, so pytest must be in your project
 dependencies. To run a `main` script instead, set `runner = "plain"`.
 A plain script fails when it defines a `test_*` function, a `TestCase` or a
@@ -235,7 +239,10 @@ python_library(
 python_test(
     name = "django_test",
     srcs = ["manage.py"],
-    args = ["test"],
+    args = [
+        "test",
+        "--pattern=*_test.py",
+    ],
     main = "manage.py",
     runner = "plain",
     deps = [":site"],
@@ -248,12 +255,14 @@ apps to `django_test` as well.
 Run the server with `dx run //:manage_bin -- runserver`.
 
 `dx test` runs `manage.py test`, and counts it as one test. Django finds the
-tests in each app itself, so in the folders below `django_test` a `tests.py`
-stays in the library of its app. If a warning stops the tests, set
-`warnings_as_errors = False` on `django_test`.
+tests in each app itself, so in the folders below `django_test` a `*_test.py`
+file stays in the library of its app. Django looks for `test*.py` unless you
+pass `--pattern=*_test.py`, and `dx generate` fails without it. Rename the
+`tests.py` that `startapp` writes, for example to `views_test.py`. If a warning
+stops the tests, set `warnings_as_errors = False` on `django_test`.
 
-Without a `django_test`, `dx generate` writes a pytest target for each `tests.py`
-with tests in it, and these need your settings. When you add `django_test`
+Without a `django_test`, `dx generate` writes a pytest target for each
+`*_test.py` file with tests in it, and these need your settings. When you add `django_test`
 later, delete those targets and run `dx generate --apply` again.
 
 ### FastAPI

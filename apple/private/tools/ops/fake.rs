@@ -1,14 +1,17 @@
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use core::fmt;
 use std::collections::HashMap;
+use std::io;
+use std::rc::Rc;
 
-use dx_apple_ops::util::{Cmd, Output, Runner};
+use dx_apple_ops::util::{Cmd, Exit, Output, Runner};
 
 pub type Handler = Box<dyn Fn(&Cmd) -> Output>;
 
 pub struct Fake {
     pub calls: RefCell<Vec<Cmd>>,
     pub handler: Handler,
+    pub stop: Rc<Cell<Option<i32>>>,
 }
 
 impl Fake {
@@ -27,6 +30,7 @@ impl Fake {
         Self {
             calls: RefCell::new(Vec::new()),
             handler: Box::new(handler),
+            stop: Rc::default(),
         }
     }
 }
@@ -48,9 +52,19 @@ impl Runner for Fake {
     }
 
     #[inline]
-    fn inherit(&self, cmd: &Cmd) -> Option<i32> {
+    fn inherit(&self, cmd: &Cmd) -> io::Result<Exit> {
         self.calls.borrow_mut().push(cmd.clone());
-        (self.handler)(cmd).code
+        let out = (self.handler)(cmd);
+        match out.code {
+            Some(code) if code < 0 => Ok(Exit::Signal(-code)),
+            Some(code) => Ok(Exit::Code(code)),
+            None => Err(io::Error::other(out.stderr)),
+        }
+    }
+
+    #[inline]
+    fn stop_signal(&self) -> Option<i32> {
+        self.stop.get()
     }
 }
 

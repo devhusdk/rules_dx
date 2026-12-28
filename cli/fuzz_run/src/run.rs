@@ -1,8 +1,9 @@
+use core::cell::Cell;
 use core::hash::{BuildHasher as _, Hasher as _};
 use core::num::NonZeroU64;
 use core::time::Duration;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, run_checked};
-use dx_process_core::lifecycle::run_command_streamed;
+use dx_process_core::lifecycle::{Exit, STOP_SIGNALS, run_command_streamed};
 use dx_process_core::owned_dir::OwnedDir;
 use std::collections::hash_map::RandomState;
 use std::env;
@@ -73,6 +74,14 @@ pub(crate) struct Options {
 }
 
 pub(crate) type Failure = (i32, String);
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct End {
+    pub(crate) code: i32,
+    pub(crate) signal: Option<i32>,
+}
+
+const KILL_SIGNAL: i32 = 9;
 
 pub(crate) type Spawn<'spawn> = dyn Fn(Vec<String>, Option<&Path>) -> Result<i32, Failure> + 'spawn;
 
@@ -447,21 +456,35 @@ fn seed_corpus(engine: Engine, seeds: &Path, corpus: &Path) -> Result<(), Failur
     Ok(())
 }
 
-pub(crate) fn main_code(args: &[String]) -> i32 {
-    match run(args) {
+pub(crate) fn main_end(args: &[String]) -> End {
+    let stopped = Cell::new(None);
+    let code = match run(args, &stopped) {
         Ok(code) => code,
         Err((code, message)) => {
-            dx_error::stdio::eprint_line(format_args!("{message}"));
+            if !message.is_empty() {
+                dx_error::stdio::eprint_line(format_args!("{message}"));
+            }
             code
         }
+    };
+    End {
+        code,
+        signal: stopped.get(),
     }
+}
+
+pub(crate) fn stop_signal(interrupted: Option<i32>, exit: Exit) -> Option<i32> {
+    interrupted.or_else(|| match exit {
+        Exit::Signal(signal) if STOP_SIGNALS.contains(&signal) => Some(signal),
+        _ => None,
+    })
 }
 
 fn usage() -> Failure {
     (2, USAGE.to_owned())
 }
 
-fn run(args: &[String]) -> Result<i32, Failure> {
+fn run(args: &[String], stopped: &Cell<Option<i32>>) -> Result<i32, Failure> {
     let (engine_name, after_engine) = args.split_first().ok_or_else(usage)?;
     let (bin_arg, after_bin) = after_engine.split_first().ok_or_else(usage)?;
     let engine = Engine::parse(engine_name)
@@ -502,7 +525,15 @@ fn run(args: &[String]) -> Result<i32, Failure> {
     if engine == Engine::Go && target.is_empty() {
         target = listed_go_target(&bin, work.path())?;
     }
-    execute(engine, &bin, &target, &program, &options, work.path())
+    execute(
+        engine,
+        &bin,
+        &target,
+        &program,
+        &options,
+        work.path(),
+        stopped,
+    )
 }
 
 fn execute(
@@ -512,6 +543,7 @@ fn execute(
     program: &[String],
     options: &Options,
     work: &Path,
+    stopped: &Cell<Option<i32>>,
 ) -> Result<i32, Failure> {
     let io_error = |what: &str, error: io::Error| (1i32, format!("fuzz runner: {what}: {error}"));
     let crashes = if engine == Engine::Go {
@@ -537,10 +569,19 @@ fn execute(
         if let Some(dir) = cwd {
             let _dir: &mut Command = command.current_dir(dir);
         }
-        match run_command_streamed(&command) {
-            Ok(exit) => Ok(exit.shell_code()),
-            Err(error) => Err((127i32, format!("fuzz runner: {}: {error}", bin.display()))),
+        let exit = run_command_streamed(&command)
+            .map_err(|error| (127i32, format!("fuzz runner: {}: {error}", bin.display())))?;
+        if let Some(signal) = stop_signal(dx_process_core::interrupted(), exit) {
+            stopped.set(Some(signal));
+            return Err((Exit::Signal(signal).shell_code(), String::new()));
         }
+        if engine == Engine::Crowbar && exit == Exit::Signal(KILL_SIGNAL) {
+            return Err((
+                exit.shell_code(),
+                "fuzz runner: the fuzz program was killed with SIGKILL, often for lack of memory; no crash was recorded".to_owned(),
+            ));
+        }
+        Ok(exit.shell_code())
     };
 
     if let Some(repro) = options.repro.as_deref() {

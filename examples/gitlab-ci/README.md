@@ -8,12 +8,10 @@ Write the setup into your repository:
 dx init --ci gitlab --apply
 ```
 
-It writes a `.gitlab-ci.yml` that includes the rules_dx template
-`ci/gitlab/dx.gitlab-ci.yml` at a pinned commit. To update, change the commit in the
-`include:` URL. The template runs three jobs on Linux runners: `check`,
-`test` and `coverage`, plus `fuzz`, `bench` and `deploy_dry_run` when
-their inputs are set. Each of the three runs one `dx` line. `test` builds
-only the tests and what they need. `coverage` also builds the other targets in scope:
+It writes a `.gitlab-ci.yml` that includes the rules_dx template at a pinned
+commit; to update, change the commit in the `include:` URL. The template runs
+`check`, `test` and `coverage` on Linux, plus `fuzz`, `bench` and
+`deploy_dry_run` when you turn them on:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- check --report sarif=reports/dx.sarif //...
@@ -23,9 +21,7 @@ bazel run @rules_dx//dx/launch:dx -- coverage --report lcov=reports/coverage.lco
 
 ## Inputs
 
-The template takes the inputs of the GitHub reusable workflow
-(`.github/workflows/reusable-consumer.yml`) under the same names. Pass them
-in the `include:` entry:
+The inputs have the same names as in the GitHub workflow:
 
 ```yaml
 include:
@@ -35,33 +31,22 @@ include:
       fuzz: true
 ```
 
-| Input                  | Meaning                                                                                                                                                                                                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `buf_breaking_on_pr`   | Default `false`. On merge requests, `check` also runs `dx lint --breaking-against`.                                                                                                                                                                                |
-| `link_check_online`    | Default `false`. Outside merge requests, `check` also runs `dx lint --online //...`.                                                                                                                                                                               |
-| `deploy_dry_run`       | Default `false`. Adds a `deploy_dry_run` job that runs `dx deploy //...`, the dry run of every `deployment` tagged `release` outside folders with `# dx:exclude`. The log is `reports/deploy.log`.                                                                 |
-| `fuzz`                 | Default `false`. Adds a `fuzz` job that runs `dx fuzz` on `dx-fuzz` targets. The log is `reports/fuzz.log`; a crash fails the job and keeps `.cache/dx/fuzz` under `reports/`.                                                                                     |
-| `fuzz_time`            | Default `300s`. Time budget per fuzz target: `90s`, `5m` or `1h`.                                                                                                                                                                                                  |
-| `bench`                | Default `false`. Adds a `bench` job that runs `dx bench`. On merge requests it first benchmarks the merge base in a worktree under `.cache/`, then runs `dx bench --compare` against it. The table is `reports/bench.txt` and the results are `reports/last.json`. |
-| `bench_max_regression` | Default `20`. Percent a benchmark may be slower than the merge base before the `bench` job fails.                                                                                                                                                                  |
-| `rules_dx_repo`        | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. `dx init --apply` sets it in a `.gitlab-ci.yml` it creates.                                                                                                                                |
+| Input                  | What it does                                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `link_check_online`    | Default `false`. Outside merge requests, `check` also runs `dx lint --online //...`.                             |
+| `deploy_dry_run`       | Default `false`. Runs `dx deploy //...` as a dry run. Log in `reports/deploy.log`.                               |
+| `fuzz`                 | Default `false`. Runs `dx fuzz`. A crash fails the job and keeps `.cache/dx/fuzz` under `reports/`.              |
+| `fuzz_time`            | Default `300s`. Time per fuzz target: `90s`, `5m` or `1h`.                                                       |
+| `bench`                | Default `false`. Runs `dx bench`, and on merge requests compares with the merge base. See `reports/bench.txt`.   |
+| `bench_max_regression` | Default `20`. Percent a benchmark may slow down before the job fails.                                            |
+| `rules_dx_repo`        | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx; `dx init --apply` sets it in a new file. |
 
-The coverage minimums come from `dx.settings` in `MODULE.bazel`
-(`coverage_min` and `coverage_min_changed_lines`).
+Coverage minimums come from `dx.settings` in `MODULE.bazel` (`coverage_min`,
+`coverage_min_changed_lines`).
 
-On merge requests the template fetches the target branch and points
-`origin/HEAD` at it, so `--breaking-against` and changed-line
-coverage find the merge base. On other pipelines it points `origin/HEAD` at
-the commit itself, so the changed-line minimum has no lines to check.
-
-Not included, compared with the GitHub reusable workflow:
-
-- Platforms other than Linux x86_64. The GitHub input is `platforms`.
-- The `security-audit` and `license-audit` checks.
-- An `invocation_id` input.
-- A `remote_cache` input. Set the `DX_REMOTE_CACHE` variable below.
-- The `dx-fuzz-corpus` artifact. Each `fuzz` job starts from the checked-in
-  seeds.
+Unlike the GitHub workflow, this one runs on Linux x86_64 only and has no
+`security-audit`, `license-audit`, `invocation_id`, `remote_cache` input or
+fuzz corpus artifact.
 
 ## Other CI providers
 
@@ -80,40 +65,22 @@ Declare the module in `MODULE.bazel`:
 bazel_dep(name = "rules_dx", version = "<release>")
 ```
 
-Commit `MODULE.bazel.lock` and `.bazelversion`. The cache key reads both.
-
-Add to `.gitignore`:
-
-```text
-.cache/
-reports/
-```
-
-Add to the `ignore_directories` list in `REPO.bazel`:
-
-```python
-".cache",
-```
+Commit `MODULE.bazel.lock` and `.bazelversion`, add `.cache/` and `reports/` to
+`.gitignore`, and add `".cache",` to `ignore_directories` in `REPO.bazel`.
 
 ## Reports
 
-Every job keeps `reports/` as an artifact, also when the job fails. A job
-that hits its timeout keeps nothing.
+Every job keeps `reports/` as an artifact, even when it fails (not when it
+times out). `reports/junit.xml` shows in the merge request;
+`coverage.lcov` and `dx.sarif` are plain artifacts.
 
-- `reports/junit.xml` shows in the merge request test widget.
-- `reports/coverage.lcov` and `reports/dx.sarif` are plain artifacts.
-
-## Exit status
-
-A job exits with the `dx` exit code. When `dx` passes, the job still fails
-with `1` if its report is missing or empty, or if the run changed tracked
-or untracked files. The job prints the missing path or the changed files.
+A job exits with the `dx` exit code. It also fails with `1` if a report is
+missing or empty, or the run changed files.
 
 ## Caching
 
-The jobs share one cache of the Bazel repository cache under `.cache/home/bazel/`.
-The key is `MODULE.bazel.lock` and `.bazelversion`. Bazelisk is downloaded
-fresh in every job.
+Jobs share the Bazel repository cache under `.cache/home/bazel/`, keyed on
+`MODULE.bazel.lock` and `.bazelversion`.
 
 ## Remote cache
 
@@ -131,6 +98,5 @@ without them.
 
 ## Image and runner
 
-The template sets a digest-pinned `buildpack-deps:noble-scm` image. Jobs run
-on the default GitLab runner. Override `default:` in your `.gitlab-ci.yml` to
-change it.
+The template uses a digest-pinned `buildpack-deps:noble-scm` image on the
+default runner. Override `default:` in your `.gitlab-ci.yml` to change it.

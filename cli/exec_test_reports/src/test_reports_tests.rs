@@ -9,7 +9,7 @@ use super::stable_exec_path;
 use core::fmt::Write as _;
 use dx_bep::TestEvents;
 use dx_error::code::ErrorCode;
-use dx_lcov::CellAccount;
+use dx_lcov::{CellAccount, LcovFiles};
 use dx_output::OutputMode;
 use dx_output::TestOutcome;
 use dx_plan::plan::WorkflowVerb;
@@ -341,7 +341,9 @@ fn coverage_text_prints_the_account_the_unavailable_reason_and_each_coded_gap() 
          dx: tracked sources unavailable: not a Git work tree\n\
          dx: coverage_sources_incomplete: production source absent from coverage report: src/b.py\n\
          {}\n\
+         {}\n\
          dx: coverage 100.00% (1/1 lines) on linux_x86_64 has 1 coverage source gap (see coverage_sources_incomplete); minimum 100% (coverage_below_minimum)\n",
+            ErrorCode::CoverageSourcesIncomplete.explanation(),
             ErrorCode::CoverageSourcesIncomplete.next()
         )
     );
@@ -525,7 +527,7 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
     );
     assert_eq!(collected.gap, None);
     assert_eq!(collected.empty_coverage, 2);
-    assert_eq!(collected.lcov_documents, Vec::<String>::new());
+    assert_eq!(collected.lcov, LcovFiles::new());
     let mut err = Vec::new();
     super::announce_empty_coverage(
         OutputMode::Text { quiet: false },
@@ -568,6 +570,7 @@ fn a_test_xml_over_the_artifact_limit_is_an_evidence_gap_naming_the_file() {
             &summaries,
             &account::CappedArtifacts { limit },
             Evidence::default(),
+            false,
             &mut Vec::new(),
         );
         let found: usize = collected.suites.iter().map(|suite| suite.1.len()).sum();

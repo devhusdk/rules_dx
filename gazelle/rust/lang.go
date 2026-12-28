@@ -435,6 +435,11 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	existsSet := setOf(files)
 	exists := func(name string) bool { return existsSet[name] }
 	sources := newCrateSources(read)
+	crateRoots := roots.all()
+	for _, test := range packageTests {
+		crateRoots = append(crateRoots, test.Root)
+	}
+	sources.parseAhead(crateRoots, exists)
 
 	trees := make(map[string]map[string]*FileFacts)
 	owners := make(map[string]sourceOwner)

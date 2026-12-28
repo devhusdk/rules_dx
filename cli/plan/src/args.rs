@@ -23,8 +23,8 @@ pub use invocation::{
     bare_scope_note, every_test_covered, here_scope, is_version, stamp_options,
 };
 pub use parser::{
-    BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,
-    json_output_intent, parse, parse_with, parse_with_ci,
+    ci_ignores_env, early_output_flag, is_discovery_exempt, json_output_intent, parse, parse_with,
+    parse_with_ci,
 };
 pub use reference::command_reference;
 
@@ -62,7 +62,7 @@ pub enum ArgsError {
     )]
     InvalidScope { scope: String },
     #[error(
-        "missing command: want add|remove|security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock|explain"
+        "missing command: want add|remove|security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock"
     )]
     MissingCommand,
     #[error("missing value for {option:?}")]

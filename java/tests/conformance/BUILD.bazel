@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_library")
 load("//java:defs.bzl", "java_binary", "java_library", "java_test")
-load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_early_exit_test", "dx_conformance_fail_test", "dx_conformance_suite")
 
 package(default_testonly = True)
 
@@ -220,32 +220,6 @@ java_test(
     ],
 )
 
-java_library(
-    name = "premature_exit",
-    testonly = True,
-    srcs = ["PrematureExitTest.java"],
-    visibility = ["//scala/tests/conformance:__pkg__"],
-    deps = [
-        "@maven//:junit_junit",
-        "@rules_java//java/runfiles",
-    ],
-)
-
-java_test(
-    name = "exit_platform_test",
-    size = "small",
-    data = [
-        ":exit_platform_subject_test",
-        ":fail_platform_subject_test",
-    ],
-    env = {
-        "EXITING_TEST": "$(rlocationpath :exit_platform_subject_test)",
-        "FAILING_TEST": "$(rlocationpath :fail_platform_subject_test)",
-    },
-    test_class = "conformance.PrematureExitTest",
-    runtime_deps = [":premature_exit"],
-)
-
 java_test(
     name = "AllTests",
     srcs = [
@@ -367,12 +341,26 @@ build_test(
     targets = [":hello_deploy.jar"],
 )
 
+java_test(
+    name = "exit_junit4_subject_test",
+    srcs = ["ExitTest.java"],
+    tags = ["manual"],
+    test_class = "conformance.ExitTest",
+    deps = ["@maven//:junit_junit"],
+)
+
+dx_conformance_early_exit_test(
+    name = "junit4_early_exit_test",
+    subject = ":exit_junit4_subject_test",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "Greet.java",
     cross_runfile = "java",
+    early_exit = {"subject": ":exit_platform_subject_test"},
     empty = {
         "subject": ":empty_subject_test",
         "text": "No runnable methods",

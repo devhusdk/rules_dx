@@ -65,7 +65,6 @@ pub fn spec(command: Command) -> CommandSpec {
         | Command::Add
         | Command::Remove
         | Command::Bench
-        | Command::Lock
         | Command::Init
         | Command::Upgrade
         | Command::Worktree
@@ -74,8 +73,7 @@ pub fn spec(command: Command) -> CommandSpec {
         | Command::Config
         | Command::Fetch
         | Command::Watch
-        | Command::Completion
-        | Command::Explain => CommandSpec {
+        | Command::Completion => CommandSpec {
             command,
             reports: &[],
         },

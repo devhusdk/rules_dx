@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -275,6 +276,12 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			if old, matchErr := merger.Match(args.File.Rules, r, goKinds[kind], args.Config.AliasMap); matchErr == nil && old != nil && old.Attr("importpath") != nil {
 				r.SetAttr("importpath", old.Attr("importpath"))
 			}
+		}
+		if !isMain && r.Attr("importpath") == nil {
+			if !rep.Failed() {
+				rep.Fail(common.InPackage(args.Rel), "go: %s: no %s with a module line at or above this directory; run `go mod init <module>` or write importpath by hand", cmp.Or(args.Rel, "."), goManifestFile)
+			}
+			return language.GenerateResult{}
 		}
 	}
 	addTests := func(r *rule.Rule, srcs []string) {

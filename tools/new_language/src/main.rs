@@ -80,16 +80,44 @@ fn scaffold(root: &Path, name: &str, title: &str) -> Result<Vec<String>, String>
     if dir.exists() {
         return Err(format!("{name}: already exists"));
     }
-    let mut written = Vec::new();
-    for (relative, content) in files(name, title) {
-        let path = dir.join(&relative);
+    publish(root, name, &files(name, title))
+}
+
+fn publish(root: &Path, name: &str, files: &[(String, String)]) -> Result<Vec<String>, String> {
+    let staging = root.join(format!(".new_language-{name}"));
+    match fs::remove_dir_all(&staging) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            return Err(format!("{}: {error}", staging.display()));
+        }
+        _ => {}
+    }
+    let dir = root.join(name);
+    let staged = write_tree(&staging, files).and_then(|()| {
+        fs::rename(&staging, &dir).map_err(|error| format!("{}: {error}", dir.display()))
+    });
+    if let Err(error) = staged {
+        return Err(match fs::remove_dir_all(&staging) {
+            Err(left) if left.kind() != io::ErrorKind::NotFound => {
+                format!("{error}; delete {}: {left}", staging.display())
+            }
+            _ => error,
+        });
+    }
+    Ok(files
+        .iter()
+        .map(|(relative, _)| format!("{name}/{relative}"))
+        .collect())
+}
+
+fn write_tree(dir: &Path, files: &[(String, String)]) -> Result<(), String> {
+    for (relative, content) in files {
+        let path = dir.join(relative);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
         }
         fs::write(&path, content).map_err(|error| format!("{}: {error}", path.display()))?;
-        written.push(format!("{name}/{relative}"));
     }
-    Ok(written)
+    Ok(())
 }
 
 fn say(line: &str) {
@@ -174,6 +202,16 @@ mod tests {
         assert!(output.status.success(), "{output:?}");
         let formatted = fs::read_to_string(dir.join("lang.json")).expect("formatted");
         assert_eq!(written, formatted);
+    }
+
+    #[test]
+    fn a_failed_write_leaves_nothing_behind() {
+        let scratch = dx_test_scratch::tempdir("new_language_partial");
+        let root = scratch.path();
+        let clashing = ["a", "a/b"].map(|path| (path.to_owned(), String::new()));
+        let _refusal = publish(root, "mylang", &clashing).unwrap_err();
+        assert_eq!(fs::read_dir(root).expect("root").count(), 0);
+        let _next_run = scaffold(root, "mylang", "MyLang").expect("the next run is not blocked");
     }
 
     #[test]

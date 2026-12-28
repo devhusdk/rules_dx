@@ -67,8 +67,8 @@ python_test(
 )
 
 python_test(
-    name = "test_prefixed",
-    srcs = ["test_prefixed.py"],
+    name = "prefixed_test",
+    srcs = ["prefixed_test.py"],
     imports = ["."],
     deps = [
         ":conftest",

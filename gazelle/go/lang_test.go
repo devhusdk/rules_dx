@@ -1,6 +1,8 @@
 package golang
 
 import (
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -30,6 +32,7 @@ func importNames(t *testing.T, raw any) []string {
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"demo.go", "helper.go", "notes.txt", "demo_test.go"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":                "module example.com/demo\n",
 		"pkg/demo/demo.go":      "package demo\n\nimport \"rules_dx/stuff/thing\"\n",
 		"pkg/demo/helper.go":    "package demo\n\nimport \"fmt\"\n",
 		"pkg/demo/notes.txt":    "not a source\n",
@@ -67,6 +70,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 func TestGenerateTestSourcesExcluded(t *testing.T) {
 	regular := []string{"demo.go", "demo_test.go"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":                "module example.com/demo\n",
 		"pkg/demo/demo.go":      "package demo\n",
 		"pkg/demo/demo_test.go": "package demo_test\n\nimport \"rules_dx/stuff/only_by_test\"\n\nfunc TestX(t *testing.T) {}\n",
 	}, regular)
@@ -90,6 +94,7 @@ func TestGenerateTestSourcesExcluded(t *testing.T) {
 func TestGeneratePackageMainBinary(t *testing.T) {
 	regular := []string{"main.go", "main_test.go"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":                "module example.com/demo\n",
 		"pkg/demo/main.go":      "package main\n\nfunc main() {}\n",
 		"pkg/demo/main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
 	}, regular)
@@ -267,6 +272,7 @@ func TestGenerateBadBuildConstraintFails(t *testing.T) {
 func TestGenerateInternalAndExternalTestsCoexist(t *testing.T) {
 	regular := []string{"demo.go", "internal_test.go", "external_test.go", "helper_test.go"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":                    "module example.com/demo\n",
 		"pkg/demo/demo.go":          "package demo\n",
 		"pkg/demo/internal_test.go": "package demo\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
 		"pkg/demo/external_test.go": "package demo_test\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
@@ -290,6 +296,7 @@ func TestGenerateInternalAndExternalTestsCoexist(t *testing.T) {
 func TestGenerateTestMainAndSharedImport(t *testing.T) {
 	regular := []string{"demo.go", "main_test.go", "extra_test.go"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":                 "module example.com/demo\n",
 		"pkg/demo/demo.go":       "package demo\n\nimport \"rules_dx/stuff/shared\"\n",
 		"pkg/demo/main_test.go":  "package demo\n\nimport (\n\"testing\"\n\"rules_dx/stuff/shared\"\n\"rules_dx/stuff/only_by_test\"\n)\n\nfunc TestMain(m *testing.M) {}\n",
 		"pkg/demo/extra_test.go": "package demo_test\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
@@ -307,6 +314,7 @@ func TestGenerateTestMainAndSharedImport(t *testing.T) {
 
 func TestGenerateLibraryOnlyWithoutTestSources(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":           "module example.com/demo\n",
 		"pkg/demo/demo.go": "package demo\n",
 	}, []string{"demo.go"})
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
@@ -319,6 +327,7 @@ func TestGenerateLibraryOnlyWithoutTestSources(t *testing.T) {
 
 func TestGenerateTestOnlyDir(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":                "module example.com/demo\n",
 		"pkg/demo/demo_test.go": "package demo_test\n\nimport (\n\t\"testing\"\n\n\t\"rules_dx/stuff/thing\"\n)\n\nfunc TestX(t *testing.T) {}\n",
 	}, []string{"demo_test.go"})
 	if len(result.Gen) != 1 {
@@ -353,6 +362,7 @@ func TestGenerateTestData(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := fixture.Generate(t, NewLanguage(), map[string]string{
+				"go.mod":                "module example.com/demo\n",
 				"pkg/demo/demo.go":      "package demo\n",
 				"pkg/demo/demo_test.go": "package demo\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
 				"pkg/demo/" + tc.file:   "x\n",
@@ -415,7 +425,7 @@ go_bench(name = "demo_bench", srcs = ["demo_test.go"], embed = [":demo"])
 		{"syntax error", "package demo\n\nfunc broken() { x := }\n\nfunc BenchmarkParse(b *testing.B) {}\n", []string{"demo", "demo_test", "demo_bench"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			files, regular := map[string]string{"pkg/demo/demo.go": "package demo\n"}, []string{"demo.go"}
+			files, regular := map[string]string{"go.mod": "module example.com/demo\n", "pkg/demo/demo.go": "package demo\n"}, []string{"demo.go"}
 			if tc.test != "" {
 				files["pkg/demo/demo_test.go"] = tc.test
 				regular = append(regular, "demo_test.go")
@@ -508,15 +518,17 @@ func TestGenerateImportPathModuleRoot(t *testing.T) {
 	}
 }
 
-func TestGenerateImportPathOmittedWithoutGoMod(t *testing.T) {
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo.go": "package demo\n",
-	}, []string{"demo.go"})
-	if len(result.Gen) != 1 {
-		t.Fatalf("generated %d rules, want 1", len(result.Gen))
-	}
-	if attr := result.Gen[0].Attr("importpath"); attr != nil {
-		t.Errorf("importpath = %v, want nil without go.mod", result.Gen[0].AttrString("importpath"))
+func TestGenerateNewLibraryWithoutGoModFails(t *testing.T) {
+	lang := newLang()
+	root := t.TempDir()
+	fixture.Write(t, root, "demo.go", "package demo\n")
+	result := lang.GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          root,
+		RegularFiles: []string{"demo.go"},
+	})
+	if len(result.Gen) != 0 || len(result.Empty) != 0 || !lang.Failed() {
+		t.Fatalf("result = %+v, errors = %v, want a failure and no rules", result, lang.Errors())
 	}
 }
 
@@ -822,6 +834,7 @@ func TestGenerateCgoTestStaysHandwritten(t *testing.T) {
 func TestGeneratePureGoScopeHasNoCgoRaceAttrs(t *testing.T) {
 	regular := []string{"demo.go", "demo_test.go"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":                "module example.com/demo\n",
 		"pkg/demo/demo.go":      "package demo\n",
 		"pkg/demo/demo_test.go": "package demo_test\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
 	}, regular)
@@ -839,6 +852,9 @@ func TestGeneratePureGoScopeHasNoCgoRaceAttrs(t *testing.T) {
 
 func generateAt(t *testing.T, root, rel string, regular []string) language.GenerateResult {
 	t.Helper()
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); errors.Is(err, fs.ErrNotExist) {
+		fixture.Write(t, root, "go.mod", "module example.com/demo\n")
+	}
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
@@ -936,18 +952,6 @@ func TestGenerateRootPackage(t *testing.T) {
 	if test := result.Gen[1]; test.Kind() != TestKind || test.Name() != "root_test" {
 		t.Fatalf("test = %s(%s), want go_test(root_test)", test.Kind(), test.Name())
 	}
-
-	bare := t.TempDir()
-	fixture.Write(t, bare, "root.go", "package root\n")
-	result = NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: bare},
-		Dir:          bare,
-		Rel:          "",
-		RegularFiles: []string{"root.go"},
-	})
-	if len(result.Gen) != 1 || result.Gen[0].Kind() != LibraryKind || result.Gen[0].Name() != "lib" {
-		t.Fatalf("no go.mod: generated %+v, want one go_library(lib)", result.Gen)
-	}
 }
 
 func TestGoRootHint(t *testing.T) {
@@ -973,6 +977,7 @@ func TestGoRootHint(t *testing.T) {
 
 func TestGenerateBenchmarkNextToTest(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":                "module example.com/demo\n",
 		"pkg/demo/demo.go":      "package demo\n",
 		"pkg/demo/demo_test.go": "package demo\n\nimport \"testing\"\n\nfunc BenchmarkParse(b *testing.B) {}\n",
 	}, []string{"demo.go", "demo_test.go"})
@@ -993,6 +998,7 @@ func TestGenerateBenchmarkNextToTest(t *testing.T) {
 
 func TestGenerateNoBenchmarkWithoutBenchmarkFunc(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":                "module example.com/demo\n",
 		"pkg/demo/demo.go":      "package demo\n",
 		"pkg/demo/demo_test.go": "package demo\n\nimport \"testing\"\n\nfunc benchmarkParse(b *testing.B) {}\n\nfunc Benchmarkparse(b *testing.B) {}\n\nfunc BenchmarkX(t *testing.T) {}\n\nfunc TestX(t *testing.T) {}\n",
 	}, []string{"demo.go", "demo_test.go"})
@@ -1003,6 +1009,7 @@ func TestGenerateNoBenchmarkWithoutBenchmarkFunc(t *testing.T) {
 
 func TestGenerateJSWasmFileDropsSyscallJS(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"go.mod":              "module example.com/demo\n",
 		"pkg/demo/demo.go":    "package demo\n",
 		"pkg/demo/wasm_js.go": "//go:build js && wasm\n\npackage demo\n\nimport \"syscall/js\"\n\nvar _ = js.Global\n",
 	}, []string{"demo.go", "wasm_js.go"})
@@ -1016,6 +1023,7 @@ func TestGenerateJSWasmFileDropsSyscallJS(t *testing.T) {
 
 func TestGenerateEmbedSources(t *testing.T) {
 	files := map[string]string{
+		"go.mod":                    "module example.com/demo\n",
 		"pkg/demo/a.txt":            "",
 		"pkg/demo/_b.txt":           "",
 		"pkg/demo/web/index.html":   "",
@@ -1056,10 +1064,19 @@ func TestGenerateReportsAnUnreadableGoMod(t *testing.T) {
 	for _, rel := range []string{"", "pkg/demo"} {
 		t.Run("in //"+rel, func(t *testing.T) {
 			fixture.CheckReads(t, NewLanguage, "go.mod", func(t *testing.T) language.GenerateArgs {
-				return fixture.Args(t, rel, map[string]string{
+				args := fixture.Args(t, rel, map[string]string{
 					"go.mod":                  "module example.com/demo\n",
 					path.Join(rel, "demo.go"): "package demo\n",
 				}, []string{"demo.go"})
+				name := "lib"
+				if rel != "" {
+					name = path.Base(rel)
+				}
+				var err error
+				if args.File, err = rule.LoadData("BUILD.bazel", rel, []byte(`go_library(name = "`+name+`", srcs = ["demo.go"], importpath = "example.com/kept")`)); err != nil {
+					t.Fatal(err)
+				}
+				return args
 			})
 		})
 	}

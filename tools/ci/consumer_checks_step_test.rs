@@ -1,8 +1,10 @@
 #[cfg(test)]
 mod tests {
     use dx_nested_core as nested;
+    use dx_testing::CommandExt as _;
     use serde_json::Value;
     use std::path::{Path, PathBuf};
+    use std::process::Command;
 
     const WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 
@@ -87,7 +89,6 @@ local_path_override(
             .arg(checks_script(&steps))
             .env("BAZEL_CONFIG", "")
             .env("BB_ARGS", "")
-            .env("DX_BUF_BREAKING", "false")
             .env("DX_CHECK_LINES", "check|check||true")
             .env("DX_LINK_CHECK_ONLINE", "false")
             .env("GITHUB_STEP_SUMMARY", &summary)
@@ -99,5 +100,44 @@ local_path_override(
         assert!(output.contains("launched dx check "), "{output}");
         let summary = dx_testing::read(&summary);
         assert!(summary.starts_with("check: passed "), "{summary}");
+    }
+
+    #[test]
+    fn comments_that_cannot_be_listed_are_not_taken_as_no_comment() {
+        let steps = checks_steps();
+        let script = steps
+            .iter()
+            .find(|step| step["name"] == "Publish PR summary comment (dedup marker, fork-safe)")
+            .and_then(|step| step["run"].as_str())
+            .expect("the checks job comments on the pull request");
+        let dir = dx_test_scratch::tempdir("consumer-comment");
+        let calls = dir.path().join("calls");
+        dx_testing::shell_script(
+            &dir.path().join("bin/gh"),
+            "echo \"$*\" >> \"$DX_CALLS\"\ncase \"$*\" in\n--version) echo 'gh version 2.0.0' ;;\napi*) exit 1 ;;\nesac\n",
+        );
+        dx_testing::shell_script(&dir.path().join("bin/jq"), "echo jq-1.7\n");
+        dx_testing::write(&dir.path().join("coverage_comment.md"), "covered");
+        let done = Command::new("/bin/bash")
+            .arg("-c")
+            .arg(script)
+            .env_clear()
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", dir.path().join("bin").display()),
+            )
+            .env("DX_CALLS", &calls)
+            .env("DX_INVOCATION_ID", "")
+            .env("GITHUB_REPOSITORY", "o/r")
+            .env("GITHUB_STEP_SUMMARY", dir.path().join("summary"))
+            .env("HEAD_REPO", "o/r")
+            .env("PLATFORM", "linux_x86_64")
+            .env("PR_NUMBER", "1")
+            .env("RUNNER_TEMP", dir.path())
+            .run_output()
+            .expect("run the comment step");
+        assert!(!done.status.success(), "{done:?}");
+        let calls = dx_testing::read(&calls);
+        assert!(!calls.contains("pr comment"), "{calls}");
     }
 }

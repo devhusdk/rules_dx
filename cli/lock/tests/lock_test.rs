@@ -98,6 +98,27 @@ mod tests {
         }
     }
 
+    struct EditsMeanwhile(PathBuf);
+
+    impl Resolver for EditsMeanwhile {
+        fn resolve(
+            &self,
+            _: &Scratch,
+            _: Option<&Lock>,
+            _: Option<&Lock>,
+        ) -> Result<Resolution, Error> {
+            fs::write(&self.0, r#"{"require": ["delta"]}"#)
+                .map_err(|error| Error::new(error.to_string()))?;
+            Ok(Resolution {
+                packages: Vec::new(),
+            })
+        }
+
+        fn sources(&self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
     struct DropsState;
 
     impl Resolver for DropsState {
@@ -398,6 +419,21 @@ mod tests {
         assert_eq!(text(&lock), text(&dx_testing::env_file("GOLDEN")));
         assert_eq!(fresh_registry.starts.get(), 0);
         assert_eq!(fresh_archives.asked(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_manifest_edited_while_the_resolver_runs_leaves_the_lock_stale() {
+        let set = set();
+        let editor = EditsMeanwhile(set.path().join("fixture.json"));
+        let archives = Archives::default();
+        assert_eq!(
+            run(&spec(), &args(set.path(), false), &editor, &archives),
+            Ok(Outcome::Written)
+        );
+        assert_eq!(
+            run(&spec(), &args(set.path(), true), &editor, &archives),
+            Ok(Outcome::Stale)
+        );
     }
 
     #[test]

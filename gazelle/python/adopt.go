@@ -43,6 +43,7 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 				found, err := importRefs(module.Imports, pkg)
 				mentioned, mentionErr := importRefs(module.Mentioned, pkg)
 				out.Partial = out.Partial || mentionErr != nil
+				out.Partial = out.Partial || module.Broken
 				if err != nil {
 					out.Partial = true
 					continue

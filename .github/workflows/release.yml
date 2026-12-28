@@ -330,7 +330,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/publish/check_published.sh
-      - name: Verify the published assets with dx security --verify
+      - name: Verify the published assets with gh and cosign
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}

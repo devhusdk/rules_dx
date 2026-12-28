@@ -97,7 +97,10 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
+    ) + [
+        "//cli/error:dx_error",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(

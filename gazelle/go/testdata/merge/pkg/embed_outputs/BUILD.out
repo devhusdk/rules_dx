@@ -17,6 +17,7 @@ go_library(
         "notes",
         "stamp.txt",
     ],
+    importpath = "example.test/merge/pkg/embed_outputs",
     visibility = ["//visibility:public"],
 )
 

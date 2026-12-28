@@ -1,14 +1,15 @@
 # CUDA
 
-This directory helps you build and test CUDA code with rules_dx.
-The [CUDA page](https://devhusdk.github.io/rules_dx/docs/languages/cuda.html) shows setup, every rule and the tools dx runs.
+Build, check and test CUDA code. You need no CUDA install and no GPU to build.
+The [CUDA page](https://devhusdk.github.io/rules_dx/docs/languages/cuda.html) lists
+setup, every rule and the tools dx runs.
 
 ## Dependencies
 
 ### Library components
 
-cuBLAS, cuFFT and cuRAND come with rules_dx. Bazel fetches one only when a
-target uses it, and cuBLAS alone is over 800 MB. Depend on these labels:
+cuBLAS, cuFFT and cuRAND are fetched only when a target uses them (cuBLAS alone
+is over 800 MB):
 
 ```python
 cuda_library(
@@ -19,49 +20,28 @@ cuda_library(
 )
 ```
 
-Never depend on `@cuda//:cublas`, which skips the check that the files are the
-pinned ones, or on `@cuda//:cuda_headers` or `@cuda//:cuda_all_files`, which
-fetch every component.
+Use these labels, not `@cuda//` ones: those skip the pinned-file check or fetch
+everything.
 
 ## Quality
 
 ### Run one check
 
-To run one check of one target, name both:
-
 ```sh
 dx lint //gemm:gemm
 ```
 
-Use `dx format` or `dx typecheck` for the other checks. `clang_format` formats,
-`clang_tidy` and `typos` lint, and `nvcc_syntax` typechecks: it reruns your `nvcc`
-commands without writing objects. It still compiles the device code, so it is
-slow. `clang_tidy` doesn't run on CUDA on Windows.
-
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each CUDA target also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. `cuda_binary` and `cuda_test` check their `.cu` sources in
-`<name>_cuda.format`, `<name>_cuda.lint` and `<name>_cuda.typecheck`. These names are reserved. If your `BUILD` file already has a
-target with one of them, Bazel stops with an error that the name is already used.
-Rename your target, or turn that check off with its tag.
+`dx format` runs `clang_format`, `dx lint` runs `clang_tidy` (not on Windows) and
+`typos`, and `dx typecheck` reruns your `nvcc` commands without writing objects,
+which is slow. Turn a check off with the tag `no-format`, `no-lint` or
+`no-typecheck`. Targets declare `<name>.format`, `<name>.lint` and
+`<name>.typecheck` (`<name>_cuda.*` for the `.cu` sources of `cuda_binary` and
+`cuda_test`), so don't reuse those names.
 
 ### Warnings
 
-nvcc warnings fail the build by default. `cuda_library`, `cuda_objects`,
-`cuda_binary` and `cuda_test` pass nvcc these flags:
-
-```text
--Werror=all-warnings,cross-execution-space-call
--Wreorder -Wdefault-stream-launch -Wext-lambda-captures-this
---display-error-number
-```
-
-On Linux nvcc also passes the host compiler
-`-Wall -Wextra -Wshadow -Wconversion -Wcast-qual -Wundef`. With clang,
-`-Wconversion` rejects a signed grid size, so cast it to `unsigned int`.
-
-Give every launch an explicit stream:
+nvcc and host compiler warnings are errors. With clang, `-Wconversion` rejects a
+signed grid size, so cast to `unsigned int`, and give every launch a stream:
 
 ```cuda
 __global__ void __launch_bounds__(256) saxpy(int n, float a, const float* x, float* y);
@@ -69,21 +49,17 @@ __global__ void __launch_bounds__(256) saxpy(int n, float a, const float* x, flo
 saxpy<<<static_cast<unsigned int>((n + 255) / 256), 256, 0, stream>>>(n, a, x, y);
 ```
 
-On one target, set `warnings_as_errors = False` to keep the warnings but not
-fail on them.
+`warnings_as_errors = False` keeps the warnings on one target without failing.
+`copts`, `host_copts` and `cuda_copts` (nvcc flags on `cuda_binary` and
+`cuda_test`) can't silence warnings or relax device code.
 
-`copts` and `host_copts` may not hide warnings or relax device code. Analysis
-fails on `-w`, `--disable-warnings`, `-Wno-*`, `--diag-suppress`,
-`--expt-relaxed-constexpr`, `--use_fast_math` and the MSVC `/w`, `/W0` and
-`/wd*`, also when passed on through `-Xcompiler`, `-Xcudafe` or `-Xptxas`. Fix
-the code instead.
-
-`clang_tidy` fails when code ignores a `cudaError_t`, `CUresult`,
-`cublasStatus_t`, `cufftResult` or `curandStatus_t` that a call returns. It
-does not see calls whose name a CUDA header replaces with a macro, such as
+`clang_tidy` also fails when you ignore the status returned by a CUDA, cuBLAS,
+cuFFT or cuRAND call, except calls a CUDA header renames by macro, such as
 `cublasSaxpy`.
 
 ### GPU tests
+
+Setting `min_compute_capability` and `min_driver` makes a `cuda_test` a GPU test:
 
 ```python
 load("@rules_dx//cuda:defs.bzl", "cuda_test")
@@ -98,7 +74,8 @@ cuda_test(
 )
 ```
 
-A machine with a GPU declares it with three flags, for example in its `user.bazelrc`:
+A machine with a GPU declares it, for example in `user.bazelrc`. Without the two
+`gpu_` flags, GPU tests are skipped:
 
 ```text
 common --@rules_dx//cuda:gpu_compute_capability=12.0
@@ -106,64 +83,39 @@ common --@rules_dx//cuda:gpu_driver=13.4
 common --local_resources=gpu=1
 ```
 
-- `gpu_compute_capability`: compute capability of the device, `X.Y`.
-- `gpu_driver`: CUDA driver version of the machine, `X.Y`.
-- `--local_resources=gpu=<n>`: number of GPU tests that run at once.
-
-Set both `gpu_` flags or neither. Without them every GPU `cuda_test` is incompatible, so `bazel test //...` skips it.
+`--local_resources=gpu=<n>` is how many GPU tests run at once.
 
 ```sh
 bazel test //:saxpy_gpu_test --test_output=streamed
 ```
 
-The test source implements `int dx_gpu_test_main(void)` from
-`dx/gpu_check.h`. Run the kernels there, compute a CPU
-reference, and record each comparison with
-`dx_gpu_check(name, want, got, n, abs_tol, rel_tol)`. Pass `got = NULL`
-when a kernel launch fails. Return 0.
+In the test source, implement `int dx_gpu_test_main(void)` from
+`dx/gpu_check.h`: run the kernels, compute a CPU reference, call
+`dx_gpu_check(name, want, got, n, abs_tol, rel_tol)` for each comparison (pass
+`got = NULL` if a launch fails) and return 0.
 
-Set `min_compute_capability` and `min_driver` on `cuda_test` to run it on a GPU. Set both.
+- `min_compute_capability`: `X.Y`, at least the lowest arch in `gpu_archs`.
+- `min_driver`: `X.Y`, from `13.0` to `13.4`.
 
-- `gpu_archs`: required arch specs, as for `cuda_library`.
-- `min_compute_capability`: lowest device compute capability, `X.Y`.
-  It must be at least the lowest arch in `gpu_archs`.
-- `min_driver`: lowest CUDA driver version, `X.Y`, from `13.0` to `13.4`.
+Each run prints a `dx-gpu-facts:` line and writes `gpu_facts.json` to
+`bazel-testlogs/<package>/<name>/test.outputs/` (zipped unless you pass
+`--nozip_undeclared_test_outputs`). Its status is:
 
-The runtime version is always the pinned toolkit, 13.4.
-
-Every GPU `cuda_test` gets the tags `requires-gpu` and `resources:gpu:1`.
-It runs sandboxed and its result is cached. The declared device, the
-minimums and the runtime version are inputs of the test.
-
-Each run prints one `dx-gpu-facts: {...}` line and writes
-`gpu_facts.json` to `bazel-testlogs/<package>/<name>/test.outputs/`
-(as `outputs.zip` when Bazel zips undeclared outputs; pass
-`--nozip_undeclared_test_outputs` for the plain file).
-The file has the schema `dx.cuda.gpu_facts.v1` and records the status,
-the reason, the declared versions and device, the driver, the runtime, the device
-name, compute capability and memory, and every check.
-
-| Status        | Meaning                                                                                                     | Exit code |
-| ------------- | ----------------------------------------------------------------------------------------------------------- | --------- |
-| `pass`        | Every recorded check is within tolerance.                                                                   | 0         |
-| `fail`        | A check failed, no check ran, a declared value is missing, or the device or driver is not the declared one. | 1         |
-| `unavailable` | A device is declared, but there is no GPU, no driver, or a CUDA call failed.                                | 1         |
-| `unsupported` | The device or driver is below the minimum, or the runtime differs.                                          | 1         |
-
-When the status is not `pass`, the first stderr line is
-`<status>: <reason>`.
+- `pass`: every check is within tolerance.
+- `fail`: a check failed or none ran, or the device or driver differs from the
+  declared one.
+- `unavailable`: no GPU or driver, or a CUDA call failed.
+- `unsupported`: the device or driver is below the minimum.
 
 ## Debug symbols
 
-`bazel build //pkg:app.debug_symbols` gives you the `cuda_binary` to ship and its
-debug symbols in separate files. Compile with `copts = ["-g"]` and set
-`features = ["-strip_debug_symbols"]`. See what each file holds and how to use
-it in [Debug symbols](../cc/README.md#debug-symbols).
+`bazel build //pkg:app.debug_symbols` splits a `cuda_binary` from its debug
+symbols. Compile with `copts = ["-g"]` and `features = ["-strip_debug_symbols"]`;
+see [Debug symbols](../cc/README.md#debug-symbols).
 
 ## Toolchain
 
-rules_dx brings the CUDA toolkit and nvcc, with the hermetic clang as the host
-compiler. The build needs no CUDA install and no GPU.
+rules_dx brings the CUDA toolkit and nvcc, with clang as the host compiler.
 
 ### Setup
 
@@ -192,16 +144,14 @@ dx_licenses.accept(ids = ["cuda-eula"])
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
 
-On Windows, nvcc compiles with `cl.exe` from the hermetic Visual Studio Build Tools, so you don't set `--@rules_dx//cc:compiler`. `cuda_binary` and `cuda_test` build and link everything in them with `cl.exe`. Link a `cuda_library` into a `cuda_binary` or `cuda_test`: on Windows a `cc_binary` or `cc_test` only takes one under `--@rules_dx//cc:compiler=msvc`. Accept both licenses in the root `MODULE.bazel`: `dx_licenses.accept(ids = ["cuda-eula", "visual-studio-build-tools"])`.
-
-`bazel coverage` reports CUDA on Linux only. The host side of a `.cu` file is
-reported against that `.cu` file.
+On Windows nvcc uses `cl.exe` from the Build Tools rules_dx fetches, so also
+accept `visual-studio-build-tools`. `cuda_binary` and `cuda_test` need nothing
+else there; to link a `cuda_library` into a plain `cc_binary` or `cc_test`, pass
+`--@rules_dx//cc:compiler=msvc`. `bazel coverage` reports CUDA on Linux only.
 
 ## License
 
-The CUDA Toolkit is licensed under the
-[NVIDIA CUDA EULA](https://docs.nvidia.com/cuda/eula/index.html).
-`dx_licenses.accept(ids = ["cuda-eula"])` accepts it for this build.
-Only the root module's tag counts. Without it, fetching the CUDA redistributables fails.
-
-Accepting the license here does not grant you one. You still need your own from NVIDIA.
+The CUDA Toolkit is under the
+[NVIDIA CUDA EULA](https://docs.nvidia.com/cuda/eula/index.html). Only the root
+module's acceptance counts. This doesn't grant you a license; you still need your
+own from NVIDIA.

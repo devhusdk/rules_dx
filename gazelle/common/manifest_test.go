@@ -1064,3 +1064,17 @@ func TestSkippedFileNoticedOnce(t *testing.T) {
 		t.Fatalf("TakeSkippedFiles() = %+v, want %+v", got, want)
 	}
 }
+
+func TestWrittenKindsPicksTheFirstOfKindsMappedToOne(t *testing.T) {
+	cfg := config.New()
+	cfg.KindMap = map[string]config.MappedKind{
+		"b_library": {FromKind: "b_library", KindName: "shared"},
+		"a_library": {FromKind: "a_library", KindName: "shared"},
+		"c_library": {FromKind: "c_library", KindName: "own"},
+	}
+	kinds := map[string]rule.KindInfo{"a_library": {}, "b_library": {}, "c_library": {}, "d_library": {}}
+	want := map[string]string{"shared": "a_library", "own": "c_library", "d_library": "d_library"}
+	if got := writtenKinds(cfg, kinds); !reflect.DeepEqual(got, want) {
+		t.Errorf("writtenKinds = %v, want %v", got, want)
+	}
+}

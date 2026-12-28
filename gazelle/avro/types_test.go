@@ -1,7 +1,10 @@
 package avro
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -40,6 +43,32 @@ func TestIDLTypes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := idlTypes([]byte(tc.idl)); !slices.Equal(got, tc.want) {
 				t.Errorf("idlTypes = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTypeNamesRejectsBrokenSchemas(t *testing.T) {
+	cases := map[string]struct {
+		file, content, want string
+	}{
+		"trailing comma": {"user.avsc", "{\n  \"type\": \"record\",\n}\n", "line 3 column 1"},
+		"after comment":  {"user.avsc", "/* a\n b */\n{,}\n", "line 3 column 2"},
+		"valid schema":   {"user.avsc", `{"type": "enum", "name": "E"}`, ""},
+		"idl":            {"user.avdl", "protocol P { record R {} }", ""},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), tc.file)
+			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := typeNames(path)
+			if tc.want == "" && err != nil {
+				t.Fatal(err)
+			}
+			if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("typeNames error = %v, want %q", err, tc.want)
 			}
 		})
 	}

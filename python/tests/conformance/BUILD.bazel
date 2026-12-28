@@ -5,7 +5,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//python/tests:dep_group_files.bzl", "dep_group_files")
 load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_format_error_test", "dx_lint_error_test", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_early_exit_test", "dx_conformance_suite", "dx_format_error_test", "dx_lint_error_test", "dx_typecheck_error_test")
 
 package(default_testonly = True)
 
@@ -173,6 +173,40 @@ python_test(
     ],
 )
 
+python_test(
+    name = "early_exit_subject_test",
+    srcs = ["early_exit_test.py"],
+    data = [
+        "data.txt",
+        "pytest.ini",
+    ],
+    dep_group = "hello",
+    imports = ["."],
+    tags = ["manual"],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
+    ],
+)
+
+python_test(
+    name = "pytest_early_exit_subject_test",
+    srcs = ["early_exit_pytest_test.py"],
+    data = [
+        "data.txt",
+        "pytest.ini",
+    ],
+    dep_group = "hello",
+    imports = ["."],
+    tags = ["manual"],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
+    ],
+)
+
 grpc_stubs(
     name = "grpc_stubs",
     proto = "//gazelle/protobuf/tests/grpc:greeter_proto",
@@ -217,6 +251,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.py",
+    early_exit = {"subject": ":early_exit_subject_test"},
     empty = {
         "subject": ":empty_subject_test",
         "text": "no tests ran in",
@@ -361,4 +396,9 @@ filegroup(
     name = "pytest_config",
     srcs = ["pytest.ini"],
     visibility = ["//python/tests/conformance:__subpackages__"],
+)
+
+dx_conformance_early_exit_test(
+    name = "pytest_early_exit_test",
+    subject = ":pytest_early_exit_subject_test",
 )

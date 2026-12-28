@@ -9,8 +9,8 @@ python_library(
 )
 
 python_test(
-    name = "test_inner",
-    srcs = ["test_inner.py"],
+    name = "inner_test",
+    srcs = ["inner_test.py"],
     imports = ["../.."],
     deps = [
         ":inner",

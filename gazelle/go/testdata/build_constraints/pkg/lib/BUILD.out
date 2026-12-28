@@ -7,6 +7,7 @@ go_library(
         "lib.go",
         "lib_linux.go",
     ],
+    importpath = "example.test/build_constraints/pkg/lib",
     visibility = ["//visibility:public"],
 )
 

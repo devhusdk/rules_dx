@@ -1,5 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
-Why: A runtime is built for a runtime platform instead of the consumer platform label. `@llvm//toolchain/runtimes/platforms` declares one platform per set of values of the constraint settings the runtimes read (CPU, OS, libc, C++ standard library, PIE, FPU, Linux kernel, Windows ABI and CRT, WASI variant), generated from the llvm platform list plus the bare CPU and OS of each supported target, and the runtime transition maps a consumer to the one with the same value of each. Consumers of platforms that differ only in other constraints, such as the host platform, share each runtime, while a platform with another libc still gets its own. A platform that matches none keeps its own label (upstream: held (hermeticbuild/hermetic-llvm))
+Why: A runtime is built for a runtime platform instead of the consumer platform label. `@llvm//toolchain/runtimes/platforms` declares one platform per set of values of the constraint settings the runtimes read (CPU, OS, libc, C++ standard library, FPU, Linux kernel, Windows ABI and CRT, WASI variant), generated from the llvm platform list plus the bare CPU and OS of each supported target, and the runtime transition maps a consumer to the one with the same value of each. Consumers of platforms that differ only in other constraints, such as the host platform, share each runtime, while a platform with another libc still gets its own. A platform that matches none keeps its own label (upstream: held (hermeticbuild/hermetic-llvm))
 A runtime is built for a runtime platform that names only the constraints runtimes read, so consumers of platforms that differ only in other constraints share each runtime.
 
 diff --git a/platforms/declare_platforms.bzl b/platforms/declare_platforms.bzl
@@ -230,7 +230,8 @@ index 0000000..3cca282
 +# them read, with its default value, or None when it has none. A runtime
 +# platform names a value for each of them, so it only stands in for a consumer
 +# platform with the same value of each; a wrong default here only stops some
-+# consumers from sharing a runtime.
++# consumers from sharing a runtime. PIE is left out: it only selects the flag
++# that links a static executable, and no runtime is one.
 +_SETTINGS = {
 +    _CPU: None,
 +    _OS: None,
@@ -238,7 +239,6 @@ index 0000000..3cca282
 +    "//constraints/fpu": "neon",
 +    "//constraints/kernel/linux": "unconstrained",
 +    "//constraints/libc": "unconstrained",
-+    "//constraints/pie": "unset",
 +    "//constraints/wasi": "p1",
 +    "//constraints/windows/abi": WINDOWS_DEFAULT_ABI,
 +    "//constraints/windows/crt": "ucrt",

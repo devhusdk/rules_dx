@@ -86,7 +86,7 @@ platform_transition_filegroup(
 
 platform(
     name = "linux_aarch64",
-    constraint_values = platform_constraints("linux_arm64") + ["@llvm//constraints/pie:off"],
+    constraint_values = platform_constraints("linux_arm64") + ["@llvm//constraints/fpu:vfpv4-d16"],
 )
 
 constraint_setting(name = "unread_by_runtimes")
@@ -104,6 +104,7 @@ constraint_value(
     )
     for name, constraint_values in {
         "linux_arm64_gnu_2_39": ["@llvm//constraints/libc:gnu.2.39"],
+        "linux_arm64_no_pie": ["@llvm//constraints/pie:off"],
         "linux_arm64_unread_by_runtimes": [":unread_by_runtimes_value"],
     }.items()
 ]
@@ -118,6 +119,7 @@ constraint_value(
     )
     for name, platform in {
         "gnu_2_39": ":linux_arm64_gnu_2_39",
+        "no_pie": ":linux_arm64_no_pie",
         "same_name": ":linux_aarch64",
         "unread_by_runtimes": ":linux_arm64_unread_by_runtimes",
     }.items()
@@ -197,6 +199,23 @@ runtime_roots_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":other_libc_runtimes",
+)
+
+runtime_roots(
+    name = "pie_runtimes",
+    runtimes = [
+        ":aarch64_builtins",
+        ":aarch64_builtins_no_pie",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+shared_roots_test(
+    name = "runtime_platform_pie_shared_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":pie_runtimes",
 )
 
 runtime_roots(

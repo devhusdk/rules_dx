@@ -31,12 +31,12 @@ pub use provenance::ProvenanceError;
 pub use spdx::SpdxError;
 pub use tool::release_tool_run;
 
-pub use packages::PackageList;
 pub use dx_release_notice::{
     NoticeError, NoticeTextError, bin_cannot_write, bin_error, bin_usage, inventory,
     notice_entry_body, notice_entry_header, notice_header_count, notice_text_matches,
     notice_verify_files, render_notice, runtimes, verify_notice_text, write_notice,
 };
+pub use packages::PackageList;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::Env;

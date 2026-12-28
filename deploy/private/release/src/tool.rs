@@ -92,7 +92,7 @@ mod tests {
             "dx",
             "rules_dx",
             "--packages=packages.list",
-                "--licenses=license.toml",
+            "--licenses=license.toml",
             "inv",
         ]))
         else {

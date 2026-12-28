@@ -72,7 +72,9 @@ pub(crate) fn read_packages(packages: PackageList<'_>) -> Result<Vec<SbomEntry>,
                 let locked = LockedPackage::new(family, &package.name, &package.version);
                 let license = match first_inventory_match(&locked, &inventory) {
                     Some(entry) => Some(entry.license.clone()),
-                    None if family == "cargo" => license.map(|expression| slashes_as_or(&expression)),
+                    None if family == "cargo" => {
+                        license.map(|expression| slashes_as_or(&expression))
+                    }
                     None => license,
                 };
                 let (_, licenses) = labeled.entry(metadata.purl.clone()).or_insert_with(|| {

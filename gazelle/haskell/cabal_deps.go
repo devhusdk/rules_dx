@@ -14,66 +14,58 @@ import (
 
 const cabalExt = ".cabal"
 
-var (
-	buildDependsRe = regexp.MustCompile(`(?i)^(\s*)build-depends\s*:(.*)$`)
-	packageNameRe  = regexp.MustCompile(`^[A-Za-z0-9-]+`)
-)
+var packageNameRe = regexp.MustCompile(`^[A-Za-z0-9-]+`)
 
-func buildDepends(content string) map[string]bool {
-	var fields strings.Builder
-	depth := -1
-	for line := range strings.Lines(content) {
-		line = strings.TrimRight(line, "\r\n")
-		rest := strings.TrimLeft(line, " \t")
-		if rest == "" || strings.HasPrefix(rest, "--") {
+func buildDepends(fields []cabalField) map[string]bool {
+	names := make(map[string]bool)
+	for _, field := range fields {
+		if field.name != "build-depends" {
 			continue
 		}
-		if m := buildDependsRe.FindStringSubmatch(line); m != nil {
-			depth = len(m[1])
-			fields.WriteString("," + m[2])
-		} else if depth >= 0 && len(line)-len(rest) > depth {
-			fields.WriteString(" " + rest)
-		} else {
-			depth = -1
-		}
-	}
-	names := make(map[string]bool)
-	for entry := range strings.SplitSeq(fields.String(), ",") {
-		if name := packageNameRe.FindString(strings.TrimSpace(entry)); name != "" {
-			names[name] = true
+		for entry := range strings.SplitSeq(field.value, ",") {
+			if name := packageNameRe.FindString(strings.TrimSpace(entry)); name != "" {
+				names[name] = true
+			}
 		}
 	}
 	return names
 }
 
-func declaredPackages(c *config.Config, rel string) map[string]bool {
+type cabalPackage struct {
+	depends    map[string]bool
+	components []cabalComponent
+}
+
+func nearestPackage(c *config.Config, rel string) cabalPackage {
 	for dir := range common.Ancestors(rel) {
 		if common.HasFileWithExt(c, dir, cabalExt) {
-			return common.Cached(c, "haskell_build_depends", dir, func() map[string]bool {
-				names := make(map[string]bool)
+			return common.Cached(c, "haskell_cabal_package", dir, func() cabalPackage {
+				found := cabalPackage{depends: make(map[string]bool)}
 				files, err := filepath.Glob(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), "*"+cabalExt))
 				if err != nil {
-					return names
+					return found
 				}
 				for _, file := range files {
 					if content, readErr := common.ReadSource(file); readErr == nil {
-						for name := range buildDepends(string(content)) {
-							names[name] = true
+						fields := cabalFields(string(content))
+						for name := range buildDepends(fields) {
+							found.depends[name] = true
 						}
+						found.components = append(found.components, cabalComponents(dir, fields)...)
 					}
 				}
-				return names
+				return found
 			})
 		}
 	}
-	return nil
+	return cabalPackage{}
 }
 
 func preferDeclared(c *config.Config, rel string, found []label.Label) []label.Label {
 	if len(found) < 2 {
 		return found
 	}
-	names := declaredPackages(c, rel)
+	names := nearestPackage(c, rel).depends
 	declared := slices.DeleteFunc(slices.Clone(found), func(l label.Label) bool { return !names[l.Name] })
 	if len(declared) == 0 {
 		return found

@@ -274,7 +274,7 @@ Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level c
 - Targets are named after the file; a clash between languages gives the script a suffix such as `page_js`. A `.js` beside a `.ts` of the same output gets no target.
 - `*.test.*`, `*.spec.*`, `*_test.*` and Jest `__tests__` files become tests for Jest, Vitest or `node:test`. A file with no runner, such as one using `bun:test`, gets a line and no test.
 - A `main` file, a `#!/usr/bin/env node` script or a `package.json` `bin` entry gets a `<file>_bin` binary.
-- `tsconfig`, `isolated_typecheck` and `preserve_jsx` follow your `tsconfig.json` unless you set them.
+- `tsconfig`, `isolated_typecheck` and `preserve_jsx` follow your `tsconfig.json` unless you set them. When `pnpm-lock.yaml` locks TypeScript 5, a generated `typescript_config` gets `ignore_deprecations = "6.0"`, so options that only TypeScript 6 deprecates still build, and `dx generate` prints which lock turned that on.
 - Astro and SvelteKit projects get `framework_types` and `types_srcs` targets, so you never run sync yourself.
 - A `.ts` Qt translation file is ignored. In Symfony importmap and Phoenix apps, imports the framework provides add no dependency.
 

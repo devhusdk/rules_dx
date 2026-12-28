@@ -1,0 +1,6 @@
+{
+	"name": "new",
+	"devDependencies": {
+		"typescript": "6.0.3"
+	}
+}

@@ -95,6 +95,7 @@ var indexKinds = []string{CudaKind, QtLibraryKind, QtModuleKind, QtRustKind}
 type ccLang struct {
 	*common.SingleLang
 	sourceIncludes map[label.Label][]string
+	undeclared     map[string]string
 }
 
 func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
@@ -105,6 +106,7 @@ func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResu
 		args.RegularFiles, args.GenFiles, args.Subdirs = nil, nil, nil
 	}
 	result := l.SingleLang.GenerateRules(args)
+	l.noteUndeclaredModules(args)
 	settleOwnHeaders(args, result, l)
 	return result
 }
@@ -114,6 +116,10 @@ func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve
 }
 
 func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if set, ok := raw.(common.ImportSet); ok {
+		set.Names = l.providedIncludes(c, ix, set.Names)
+		raw = set
+	}
 	if set, ok := raw.(common.ImportSet); ok && leafKinds[r.Kind()] && r.Attr("dynamic_deps") == nil {
 		set.Projects = slices.Clip(set.Projects)
 		for _, library := range l.implementations(c, ix, set.Names, from) {
@@ -271,7 +277,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	parsed := lexCache{}
 	res := generateCc(args, owned, parsed, rep)
-	noticeUndeclaredModules(args, parsed)
 	args.OtherGen = slices.Concat(args.OtherGen, res.Gen)
 	cuda := generateCuda(args, parsed, rep)
 	res.Gen = append(res.Gen, cuda.Gen...)
@@ -280,7 +285,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return res
 }
 
-func noticeUndeclaredModules(args language.GenerateArgs, parsed lexCache) {
+func (l *ccLang) noteUndeclaredModules(args language.GenerateArgs) {
 	if args.Config == nil || args.Config.ModuleToApparentName == nil {
 		return
 	}
@@ -292,19 +297,43 @@ func noticeUndeclaredModules(args language.GenerateArgs, parsed lexCache) {
 		if err != nil {
 			continue
 		}
-		for _, include := range parsed.get(content).systemPaths() {
-			if comesFromTarget(args.Config, include) {
+		parsed := lex(content)
+		for _, include := range parsed.systemPaths() {
+			if _, noted := l.undeclared[include]; noted || comesFromTarget(args.Config, include) || len(modulesProviding(include)) == 0 {
 				continue
 			}
-			modules := modulesProviding(include)
-			if len(modules) == 0 {
-				continue
+			if l.undeclared == nil {
+				l.undeclared = make(map[string]string)
 			}
-			common.NoticeSkippedFileOnce("module "+strings.Join(modules, " "), path.Join(args.Rel, name), fmt.Sprintf(
-				"includes <%s> from the Bazel module %s, which MODULE.bazel does not declare: unless your own target provides it, run `dx add --apply bazel:%s <version>`",
-				include, strings.Join(modules, " or "), modules[0]))
+			l.undeclared[include] = path.Join(args.Rel, name)
 		}
 	}
+}
+
+func (l *ccLang) providedIncludes(c *config.Config, ix *resolve.RuleIndex, names []string) []string {
+	var out []string
+	for _, name := range names {
+		include, system := strings.CutPrefix(name, systemInclude)
+		if system && len(ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: include}, languageName)) == 0 {
+			l.noticeUndeclared(include)
+			continue
+		}
+		if !slices.Contains(out, include) {
+			out = append(out, include)
+		}
+	}
+	return out
+}
+
+func (l *ccLang) noticeUndeclared(include string) {
+	file, noted := l.undeclared[include]
+	if !noted {
+		return
+	}
+	modules := modulesProviding(include)
+	common.NoticeSkippedFileOnce("module "+strings.Join(modules, " "), file, fmt.Sprintf(
+		"includes <%s> from the Bazel module %s, which MODULE.bazel does not declare: run `dx add --apply bazel:%s <version>`",
+		include, strings.Join(modules, " or "), modules[0]))
 }
 
 func setQtModules(file *rule.File, r *rule.Rule, parsed lexCache, contents map[string][]byte, standard ...string) error {
@@ -359,11 +388,17 @@ func setMocHeaders(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 	}
 }
 
+const systemInclude = "<"
+
 func (l lexed) resolvableIncludes(c *config.Config) []string {
 	imports := slices.Clone(l.quoted)
 	for _, inc := range l.systems {
-		if !slices.Contains(imports, inc.Path) && comesFromTarget(c, inc.Path) {
-			imports = append(imports, inc.Path)
+		name := inc.Path
+		if !comesFromTarget(c, name) {
+			name = systemInclude + name
+		}
+		if !slices.Contains(l.quoted, inc.Path) && !slices.Contains(imports, name) {
+			imports = append(imports, name)
 		}
 	}
 	return imports

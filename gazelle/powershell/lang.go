@@ -410,7 +410,7 @@ func readScript(args language.GenerateArgs, file string, rep common.Reporter) (S
 }
 
 func readContent(args language.GenerateArgs, file string, rep common.Reporter) ([]byte, Script, bool) {
-	content, err := common.ReadSource(filepath.Join(args.Dir, file))
+	content, err := common.ReadText(filepath.Join(args.Dir, file))
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "powershell: %s: read %s: %v", args.Rel, file, err)
 		return nil, Script{}, false

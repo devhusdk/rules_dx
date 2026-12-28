@@ -75,7 +75,7 @@ func (a *adopter) read(r *rule.Rule, files []common.SourceFile) common.SourceImp
 	}
 	var joined []string
 	join := func(name string) {
-		content, err := common.ReadSource(filepath.Join(a.args.Dir, filepath.FromSlash(name)))
+		content, err := common.ReadText(filepath.Join(a.args.Dir, filepath.FromSlash(name)))
 		if err != nil {
 			common.FailRead(a.fail, languageName, a.args.Rel, name, err)
 			return
@@ -169,7 +169,7 @@ func (l *pwshLang) loadedCommands(c *config.Config, r *rule.Rule, f *rule.File) 
 		if !common.IsFile(c, path.Join(f.Pkg, src)) {
 			return nil, false
 		}
-		content, err := common.ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(f.Pkg), filepath.FromSlash(src)))
+		content, err := common.ReadText(filepath.Join(c.RepoRoot, filepath.FromSlash(f.Pkg), filepath.FromSlash(src)))
 		if err != nil {
 			l.FailRead(f.Pkg, src, err)
 			return nil, false

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
@@ -357,5 +358,25 @@ func TestGenerateShipsTheFilesAManifestNames(t *testing.T) {
 	}
 	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Shared" {
 		t.Errorf("library imports = %v", got)
+	}
+}
+
+func TestGenerateReadsUTF16ScriptsByTheirByteOrderMark(t *testing.T) {
+	text := "Import-Module Shared\n"
+	for name, unit := range map[string]func(uint16) []byte{
+		"little endian": func(u uint16) []byte { return []byte{byte(u), byte(u >> 8)} },
+		"big endian":    func(u uint16) []byte { return []byte{byte(u >> 8), byte(u)} },
+	} {
+		var content []byte
+		for _, u := range utf16.Encode([]rune("\ufeff" + text)) {
+			content = append(content, unit(u)...)
+		}
+		result := generateArgs(t, NewLanguage(), "pkg/greet", nil, map[string]string{"Greet.psm1": string(content)})
+		if len(result.Imports) != 1 {
+			t.Fatalf("%s: generated %d rules, want one", name, len(result.Imports))
+		}
+		if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Shared" {
+			t.Errorf("%s: imports = %v, want Shared", name, got)
+		}
 	}
 }

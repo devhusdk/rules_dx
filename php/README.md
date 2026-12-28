@@ -269,7 +269,10 @@ own rules: the current namespace and the `use` aliases.
 
 - Classes, functions and constants that ship with PHP need no dep.
   `PHPUnit\` names need none in a `php_test` or in these test libraries.
-- A Composer package resolves through the lock. You need no directive.
+- A Composer package resolves through the lock. You need no directive. The lock
+  lists the `psr-4` namespaces of each package and the classes in its
+  `classmap`. When several packages declare the same class, the one with the
+  class in a `psr-4` namespace gets it, and else the one Composer loads first.
 - A string that is a full class name, such as `'Nyholm\Psr7\ServerRequest'`,
   adds the Composer package that has the class. A string that names no locked
   package, or a class of another target, adds nothing.

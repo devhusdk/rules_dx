@@ -69,6 +69,67 @@ nearest `package.json` lists. When it lists both Jest and Vitest, the nearest
 `jest.config` or `vitest.config` file decides, and without one the test runs
 with Jest.
 
+### Build and run a SvelteKit app
+
+`svelte_build` builds a plain Vite app. For a SvelteKit app, run Vite's own
+command. These steps are for an app that uses `@sveltejs/adapter-node`.
+
+1. Create `server.js` next to `vite.config.ts`:
+
+   ```js
+   import "./build/index.js";
+   ```
+
+2. Add this to the `BUILD.bazel` file in the same folder:
+
+   ```starlark
+   # gazelle:dx_ignore_import javascript build/index
+   load("@npm//:vite/package_json.bzl", vite = "bin")
+   load("@rules_dx//javascript:defs.bzl", "javascript_binary")
+
+   vite.vite(
+       name = "app",
+       srcs = [
+           "package.json",
+           "tsconfig.json",
+           "vite.config.ts",
+           ":node_modules",
+           "//src:types_srcs",
+           "//src/routes:types_srcs",
+           "//static:types_srcs",
+       ],
+       args = ["build"],
+       out_dirs = ["build"],
+       patch_node_fs = False,
+   )
+
+   javascript_binary(
+       name = "server",
+       srcs = ["server.js"],
+       data = [
+           ":app",
+           ":node_modules",
+       ],
+       main = "server.js",
+   )
+   ```
+
+3. In `srcs`, list the `types_srcs` target of every folder under `src` and
+   `static`. The `data` of the `framework_types` target, which `dx generate`
+   writes in the same file, has the full list. When you add a folder, add it to
+   `srcs` too.
+
+4. Start the server, then open `http://localhost:3000`:
+
+   ```sh
+   dx generate --apply
+   dx run //:server
+   ```
+
+`patch_node_fs = False` lets SvelteKit and Vite see the same path for each source
+file. Without it the build stops with
+`Could not find file "src/routes/..." in Vite manifest`.
+
 ## Quality
 
 | Check     | Tools                                  |

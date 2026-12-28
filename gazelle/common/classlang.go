@@ -221,11 +221,17 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					args.RegularFiles = files
 					dir = dir.asProjectTest(shared, isSource)
 					dir.Globals = nil
+				case programProject(args.Config, args.Rel) && !slices.ContainsFunc(all, ParsedSource.usesTests):
+					dir.IsSource, dir.Tests = isSource, nil
+					dir = dir.asProjectProgram(s.MainRule)
 				case !slices.ContainsFunc(all, ParsedSource.mayTest):
 					dir.IsSource, dir.Tests = isSource, nil
 				}
 			}
 			linked := s.linkedProjects(args, references)
+			if s.Dotnet && dir.OrderSrcs != nil {
+				dir.OrderSrcs = projectOrdered(dir.OrderSrcs, compileOrder(args))
+			}
 			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
 			for i, r := range result.Gen {
@@ -372,6 +378,16 @@ func (s ClassLangSpec) nameSuffix(args language.GenerateArgs) string {
 		return "_" + s.LanguageName
 	}
 	return ""
+}
+
+type orderSrcs = func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
+
+func projectOrdered(order orderSrcs, listed map[string]int) orderSrcs {
+	return func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error) {
+		ordered, err := order(name, sources, contents, parsed)
+		slices.SortStableFunc(ordered, func(a, b string) int { return listed[a] - listed[b] })
+		return ordered, err
+	}
 }
 
 func NewClassLang(s ClassLangSpec) *SingleLang { return NewSingleLang(s.Spec()) }

@@ -1149,7 +1149,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 		}
 		parsed := spec.parseFile(file, content).in(filepath.Dir(filepath.Join(args.Dir, file)))
 		if parsed.Main {
-			if owned(file) && binaries[file].Rule == nil {
+			if spec.LibraryKind != spec.MainRule && owned(file) && binaries[file].Rule == nil {
 				skipped[file] = true
 				continue
 			}

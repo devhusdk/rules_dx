@@ -1,7 +1,9 @@
 package common
 
 import (
+	"cmp"
 	_ "embed"
+	"io/fs"
 	"path"
 	"path/filepath"
 	"slices"
@@ -37,10 +39,14 @@ type dotnetProject struct {
 	Packages []struct {
 		Name string `xml:"Name,attr"`
 	} `xml:"Sdk"`
+	Properties []struct {
+		OutputType string `xml:"OutputType"`
+	} `xml:"PropertyGroup"`
 	Items []struct {
 		References []projectInclude `xml:"ProjectReference"`
 		Packages   []projectInclude `xml:"PackageReference"`
 		Frameworks []projectInclude `xml:"FrameworkReference"`
+		Compiles   []projectInclude `xml:"Compile"`
 	} `xml:"ItemGroup"`
 }
 
@@ -141,6 +147,47 @@ func projectSettings(c *config.Config, files []string) dotnetSettings {
 		files = append(files, project.referenced(path.Dir(file))...)
 	}
 	return settings
+}
+
+func (p dotnetProject) program() bool {
+	output := ""
+	for _, group := range p.Properties {
+		output = cmp.Or(strings.TrimSpace(group.OutputType), output)
+	}
+	if output == "" {
+		return p.web()
+	}
+	return strings.EqualFold(output, "Exe") || strings.EqualFold(output, "WinExe")
+}
+
+func programProject(c *config.Config, rel string) bool {
+	entries, err := readDir(c, rel)
+	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		if e.IsDir() || !slices.Contains(dotnetProjectExts, path.Ext(e.Name())) {
+			return false
+		}
+		project, readErr := readDotnetProject(absPath(c, path.Join(rel, e.Name())))
+		return readErr == nil && project.program()
+	})
+}
+
+func compileOrder(args language.GenerateArgs) map[string]int {
+	order := make(map[string]int)
+	for _, file := range projectFiles(args) {
+		project, err := readDotnetProject(absPath(args.Config, file))
+		if err != nil {
+			continue
+		}
+		for _, item := range project.Items {
+			for _, source := range item.Compiles {
+				name := path.Clean(strings.ReplaceAll(source.Include, "\\", "/"))
+				if _, listed := order[name]; source.Include != "" && !listed {
+					order[name] = len(order) + 1
+				}
+			}
+		}
+	}
+	return order
 }
 
 func projectFiles(args language.GenerateArgs) []string {

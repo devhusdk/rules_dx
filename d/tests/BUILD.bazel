@@ -215,6 +215,11 @@ d_library(
     srcs = ["//d/private:count_tests.d"],
 )
 
+d_library(
+    name = "fuzz_options",
+    srcs = ["//d/private:fuzz_options.d"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [

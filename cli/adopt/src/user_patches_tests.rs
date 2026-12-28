@@ -13,6 +13,7 @@ const CONSUMER: &str =
 const FOO: Module = Module {
     name: "foo",
     version: "2.0.0",
+    with: None,
     patch_strip: 1,
     opt_in: false,
     patches: &[Patch {
@@ -25,6 +26,7 @@ const FOO: Module = Module {
 const BAR: Module = Module {
     name: "bar",
     version: "1.0.0",
+    with: None,
     patch_strip: 1,
     opt_in: true,
     patches: &[Patch {
@@ -37,6 +39,7 @@ const BAR: Module = Module {
 const GO: Module = Module {
     name: "rules_go",
     version: "0.65.0",
+    with: None,
     patch_strip: 1,
     opt_in: false,
     patches: &[Patch {
@@ -49,6 +52,7 @@ const GO: Module = Module {
 const LLVM: Module = Module {
     name: "llvm",
     version: "0.8.27",
+    with: None,
     patch_strip: 1,
     opt_in: false,
     patches: &[
@@ -139,6 +143,7 @@ fn points_the_labels_of_the_rules_dx_repository_at_the_dependency() {
     const ROOTED: Module = Module {
         name: "foo",
         version: "2.0.0",
+        with: None,
         patch_strip: 1,
         opt_in: false,
         patches: &[Patch {
@@ -178,6 +183,29 @@ fn keeps_the_include_out_of_the_users_own_calls() {
             "third_party/rules_dx/BUILD.bazel",
             "third_party/rules_dx/foo.fix.patch",
         ]
+    );
+}
+
+#[test]
+fn raises_a_module_only_beside_the_patched_module_that_brings_it() {
+    const RAISED: Module = Module {
+        name: "bar",
+        version: "3.0.0",
+        patch_strip: 0,
+        opt_in: true,
+        patches: &[],
+        with: Some("foo"),
+    };
+    let (_dir, plan) = plan_for(CONSUMER, &[FOO, RAISED]);
+    let raise =
+        "single_version_override(\n    module_name = \"bar\",\n    version = \"3.0.0\",\n)\n";
+    assert_eq!(edited(&plan, INCLUDE), format!("{FOO_INCLUDE}\n{raise}"));
+
+    let newer = format!("{CONSUMER}bazel_dep(name = \"foo\", version = \"9.0.0\")\n");
+    let (_dir_next, skipped) = plan_for(&newer, &[FOO, RAISED]);
+    assert!(
+        !skipped.edits.iter().any(|edit| edit.path == INCLUDE),
+        "{skipped:?}"
     );
 }
 

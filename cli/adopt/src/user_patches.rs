@@ -185,17 +185,22 @@ pub fn plan_over<'src>(
     let mut patched: Vec<&Module> = Vec::new();
     let mut llvm = None;
     for module in modules {
-        let in_graph = !module.opt_in
-            || user
-                .iter()
-                .chain(&included_next)
-                .any(|call| call.name == "bazel_dep" && call.str("name") == Some(module.name));
+        let in_graph = match module.with {
+            Some(host) => patched.iter().any(|found| found.name == host),
+            None => {
+                !module.opt_in
+                    || user.iter().chain(&included_next).any(|call| {
+                        call.name == "bazel_dep" && call.str("name") == Some(module.name)
+                    })
+            }
+        };
         if !in_graph {
             continue;
         }
         let version = format!("\"{}\"", module.version);
         let ours = labels(module);
         match decide(&text, module, &user, &included_next) {
+            Decision::Skip(_) if module.with.is_some() => continue,
             Decision::Skip(reason) => {
                 plan.notes.push(format!(
                     "warning: {MODULE_FILE} {reason}, so the rules_dx patches for {} do not apply",

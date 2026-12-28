@@ -1,5 +1,5 @@
 Upstream: held (aran/rules_flutter)
-Why: The dev root of a release takes `sky_engine` from the published `sky_engine.zip`, as a Flutter install does. The copy in the engine sources names `dart:` libraries that are not there, so an analyzer run on a Flutter package resolves no `dart:core` and `dart_apitool` misses removed APIs
+Why: The dev root of a release takes `sky_engine` from the published `sky_engine.zip`, as a Flutter install does. The copy in the engine sources names `dart:` libraries that are not there, so an analyzer run on a Flutter package resolves no `dart:core`
 
 diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
 --- a/flutter/extensions.bzl

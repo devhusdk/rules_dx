@@ -26,9 +26,6 @@ fn maven_local_staging_needs_no_credentials() {
                 group: "com.example",
                 artifact: "maven_demo",
                 version: "0.0.0",
-                api_compat: "off",
-                api_baseline: "registry",
-                ..Default::default()
             },
             &argv,
         )

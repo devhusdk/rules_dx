@@ -68,9 +68,7 @@ A release can also carry [a package list](#sbom), [`resources`](#resources) and
 ## How every rule works
 
 `dx deploy <label>` builds, stages, checks and prints what it would publish. It
-uploads nothing and needs no credentials, though the
-[API check](#public-api-compatibility) reads earlier releases. `--apply`
-publishes. dx never sets the `*_APPROVED=1` variables; you or
+uploads nothing and needs no credentials. `--apply` publishes. dx never sets the `*_APPROVED=1` variables; you or
 `reusable-release.yml` do. A plain `bazel run` publishes only with
 `DX_DEPLOY_LIVE=1`.
 

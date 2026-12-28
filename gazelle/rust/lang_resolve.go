@@ -643,6 +643,7 @@ func hasPathDep(deps map[string]cargoDependency) bool {
 const resolvedKey = "dx_resolved"
 
 func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	l.resolvePrograms(r)
 	if written, ok := raw.(writtenImports); ok {
 		l.resolveWritten(c, ix, rc, r, written, from)
 		return

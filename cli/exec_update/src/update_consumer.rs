@@ -398,6 +398,11 @@ fn run_configured_target(
     if check_exited_nonzero {
         message.push_str(&check_failed_hint(set, invocation.offline));
     }
+    if failure.as_ref().is_some_and(|failed| failed.exited)
+        && let Some(advice) = dependency_sets::python_advice(workspace, &set.manifests)
+    {
+        message = format!("{message}; {advice}");
+    }
     record_named(attempted, details, &set.name, status, message);
     if failure.is_some_and(|failed| failed.kind == ErrorKind::Infra) {
         mark(details, set, true, None);

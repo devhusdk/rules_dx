@@ -201,7 +201,10 @@ pub enum ChildOutcome {
     OutputTooLarge {
         limit: usize,
     },
-    TimedOut,
+    TimedOut {
+        stderr: Vec<u8>,
+        stdout: Vec<u8>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -281,9 +284,16 @@ impl ProcessTree {
 }
 
 enum Drain {
-    Late,
-    Panicked,
+    Late(Vec<u8>),
     Ready(Vec<u8>),
+}
+
+impl Drain {
+    fn into_bytes(self) -> Vec<u8> {
+        match self {
+            Self::Late(bytes) | Self::Ready(bytes) => bytes,
+        }
+    }
 }
 
 #[non_exhaustive]
@@ -600,20 +610,26 @@ pub fn run_command_with_input(
         backend::end_owned_descendants(&owned);
         let out_drain = collect(&stdout_rx, hard);
         let err_drain = collect(&stderr_rx, hard);
-        if let (Drain::Ready(stdout), Drain::Ready(stderr)) = (out_drain, err_drain) {
-            if stdout.len() > limit || stderr.len() > limit {
+        match (out_drain, err_drain) {
+            (Drain::Ready(stdout), Drain::Ready(stderr)) => {
+                if stdout.len() > limit || stderr.len() > limit {
+                    backend::terminate_forced(&owned);
+                    Ok(ChildOutcome::OutputTooLarge { limit })
+                } else {
+                    Ok(ChildOutcome::Finished {
+                        exit: Exit::of(exit),
+                        stderr,
+                        stdout,
+                    })
+                }
+            }
+            (stdout, stderr) => {
                 backend::terminate_forced(&owned);
-                Ok(ChildOutcome::OutputTooLarge { limit })
-            } else {
-                Ok(ChildOutcome::Finished {
-                    exit: Exit::of(exit),
-                    stderr,
-                    stdout,
+                Ok(ChildOutcome::TimedOut {
+                    stderr: stderr.into_bytes(),
+                    stdout: stdout.into_bytes(),
                 })
             }
-        } else {
-            backend::terminate_forced(&owned);
-            Ok(ChildOutcome::TimedOut)
         }
     } else {
         backend::terminate_graceful(&owned);
@@ -624,12 +640,12 @@ pub fn run_command_with_input(
         backend::terminate_forced(&owned);
         let _: Option<ExitStatus> =
             poll_exit(&mut owned, hard.min(after(Instant::now(), cleanup.forced)));
-        drop(collect(&stdout_rx, hard));
-        drop(collect(&stderr_rx, hard));
+        let stdout = collect(&stdout_rx, hard).into_bytes();
+        let stderr = collect(&stderr_rx, hard).into_bytes();
         if over.load(Ordering::SeqCst) {
             Ok(ChildOutcome::OutputTooLarge { limit })
         } else {
-            Ok(ChildOutcome::TimedOut)
+            Ok(ChildOutcome::TimedOut { stderr, stdout })
         }
     }
 }
@@ -664,11 +680,13 @@ fn poll_exit(owned: &mut backend::OwnedChild, until: Instant) -> Option<ExitStat
 }
 
 fn collect(rx: &mpsc::Receiver<Vec<u8>>, until: Instant) -> Drain {
-    let remaining = until.saturating_duration_since(Instant::now());
-    match rx.recv_timeout(remaining) {
-        Ok(buf) => Drain::Ready(buf),
-        Err(RecvTimeoutError::Timeout) => Drain::Late,
-        Err(RecvTimeoutError::Disconnected) => Drain::Panicked, // LCOV_EXCL_LINE - reason: the drain thread cannot panic, issue: 8104
+    let mut bytes = Vec::new();
+    loop {
+        match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(chunk) => bytes.extend(chunk),
+            Err(RecvTimeoutError::Timeout) => return Drain::Late(bytes),
+            Err(RecvTimeoutError::Disconnected) => return Drain::Ready(bytes),
+        }
     }
 }
 
@@ -677,31 +695,26 @@ where
     R: io::Read + Send + 'static,
 {
     let (tx, rx) = mpsc::channel();
-    match pipe {
-        None => {
-            drop(tx.send(Vec::new()));
-        }
-        Some(mut reader) => {
-            drop(thread::spawn(move || {
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 0x4000];
-                loop {
-                    match reader.read(&mut chunk) {
-                        Ok(0) => break,
-                        Ok(n) => {
-                            let room = limit.saturating_add(1).saturating_sub(buf.len());
-                            buf.extend(chunk.iter().take(n.min(room)));
-                            if buf.len() > limit {
-                                over.store(true, Ordering::SeqCst);
-                            }
+    if let Some(mut reader) = pipe {
+        drop(thread::spawn(move || {
+            let mut room = limit.saturating_add(1);
+            let mut chunk = [0u8; 0x4000];
+            loop {
+                match reader.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let kept: Vec<u8> = chunk.iter().take(n.min(room)).copied().collect();
+                        room = room.saturating_sub(kept.len());
+                        if room == 0 {
+                            over.store(true, Ordering::SeqCst);
                         }
-                        Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
-                        Err(_) => break,
+                        drop(tx.send(kept));
                     }
+                    Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
                 }
-                drop(tx.send(buf));
-            }));
-        }
+            }
+        }));
     }
     rx
 }

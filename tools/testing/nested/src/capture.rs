@@ -41,7 +41,7 @@ pub(crate) fn call_deadline(os: Os, test_timeout: Option<&str>) -> Duration {
         .map_or(floor, |limit| limit.max(floor))
 }
 
-fn output_within(
+pub(crate) fn output_within(
     command: &mut Command,
     limit: Duration,
     stop: &dyn Fn() -> Option<i32>,
@@ -68,10 +68,13 @@ fn output_within(
             stdout: String::from_utf8_lossy(&stdout).into_owned(),
             stderr: String::from_utf8_lossy(&stderr).into_owned(),
         }),
-        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. } | _ => Err(format!(
-            "{command:?} did not finish within {}s and was stopped",
-            limit.as_secs()
+        ChildOutcome::TimedOut { stdout, stderr } => Err(format!(
+            "{command:?} did not finish within {}s and was stopped after printing:\n{}{}",
+            limit.as_secs(),
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
         )),
+        other => Err(format!("{command:?} ended with {other:?}")),
     }
 }
 

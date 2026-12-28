@@ -663,6 +663,7 @@ type SingleDirSpec struct {
 	NameSuffix    string
 	RootHint      func(args language.GenerateArgs) string
 	Parse         func(content []byte) ParsedSource
+	ParseAt       func(name string, content []byte) ParsedSource
 	DefinesMain   func(content []byte) bool
 	MainRule      string
 	ParseImports  func(content []byte) []string
@@ -694,7 +695,14 @@ func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
 }
 
 func (spec SingleDirSpec) parseFile(name string, content []byte) ParsedSource {
-	parsed := spec.parseSource(content, spec.IsMainFile == nil || spec.IsMainFile(name))
+	main := spec.IsMainFile == nil || spec.IsMainFile(name)
+	var parsed ParsedSource
+	if spec.ParseAt != nil {
+		parsed = spec.ParseAt(name, content)
+		parsed.Main = main && parsed.Main
+	} else {
+		parsed = spec.parseSource(content, main)
+	}
 	parsed.Main = parsed.Main || spec.IsEntryFile != nil && spec.IsEntryFile(name)
 	return parsed
 }

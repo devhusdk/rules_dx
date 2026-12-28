@@ -4,9 +4,9 @@ mod cli;
 
 pub mod entry;
 
+mod magics;
 mod outputs;
 
-use alloc::borrow::Cow;
 use alloc::fmt;
 pub use cli::run_cli;
 use core::cmp::Reverse;
@@ -428,16 +428,12 @@ impl<'a> Notebook<'a> {
                 None => String::new(),
             };
             let text = text.replace("\r\n", "\n").replace('\r', "\n");
-            let cell_magic = text.trim_start().starts_with("%%");
             cells.push(ScriptCell {
                 cell: at as u64 + 1,
                 first_line: lines + 1,
             });
-            let mut statements = Statements::default();
-            for line in text.split('\n') {
-                if !cell_magic {
-                    source.push_str(&statements.python(line));
-                }
+            for line in magics::python_lines(&text) {
+                source.push_str(&line);
                 source.push('\n');
                 lines += 1;
             }
@@ -483,87 +479,6 @@ impl PythonScript {
     pub fn cell_row(&self, line: u64) -> Option<(u64, u64)> {
         let cell = self.cells.iter().rev().find(|ch| ch.first_line <= line)?;
         Some((cell.cell, line - cell.first_line + 1))
-    }
-}
-
-#[derive(Clone, Copy, Default)]
-struct Statements {
-    continued: bool,
-    depth: usize,
-    magic_continued: bool,
-    quote: Option<(char, bool)>,
-}
-
-impl Statements {
-    fn python<'line>(&mut self, line: &'line str) -> Cow<'line, str> {
-        let trimmed = line.trim_start();
-        let indent = line.strip_suffix(trimmed).unwrap_or_default();
-        if self.magic_continued {
-            self.magic_continued = line.ends_with('\\');
-            return Cow::Borrowed("");
-        }
-        if self.depth == 0 && !self.continued && self.quote.is_none() {
-            if trimmed.starts_with(['%', '!', '?']) {
-                self.magic_continued = line.ends_with('\\');
-                return Cow::Owned(format!("{indent}pass"));
-            }
-            if let Some((target, value)) = line.split_once('=')
-                && value.trim_start().starts_with(['%', '!'])
-                && !target.trim().is_empty()
-                && target
-                    .chars()
-                    .all(|ch| ch.is_alphanumeric() || " \t_.,".contains(ch))
-            {
-                self.magic_continued = line.ends_with('\\');
-                return Cow::Owned(format!("{target}= get_ipython()"));
-            }
-            let mut ahead = *self;
-            let code = ahead.scan(line);
-            if ahead.quote.is_none() && ahead.depth == 0 && code.trim_end().ends_with('?') {
-                return Cow::Owned(format!("{indent}pass"));
-            }
-        }
-        let _unused = self.scan(line);
-        Cow::Borrowed(line)
-    }
-
-    fn scan<'line>(&mut self, line: &'line str) -> &'line str {
-        self.continued = false;
-        let mut chars = line.char_indices();
-        while let Some((at, ch)) = chars.next() {
-            let rest = chars.as_str();
-            let tripled =
-                |quote: char| rest.starts_with(quote) && rest.chars().nth(1) == Some(quote);
-            if let Some((quote, triple)) = self.quote {
-                if ch == '\\' {
-                    self.continued = chars.next().is_none();
-                } else if ch == quote && (!triple || tripled(quote)) {
-                    self.quote = None;
-                    if triple {
-                        let _unused = chars.nth(1);
-                    }
-                }
-                continue;
-            }
-            match ch {
-                '#' => return line.get(..at).unwrap_or(line),
-                '"' | '\'' => {
-                    let triple = tripled(ch);
-                    self.quote = Some((ch, triple));
-                    if triple {
-                        let _unused = chars.nth(1);
-                    }
-                }
-                '(' | '[' | '{' => self.depth += 1,
-                ')' | ']' | '}' => self.depth = self.depth.saturating_sub(1),
-                '\\' => self.continued = rest.is_empty(),
-                _ => {}
-            }
-        }
-        if matches!(self.quote, Some((_, false))) && !self.continued {
-            self.quote = None;
-        }
-        line
     }
 }
 
@@ -958,32 +873,28 @@ mod tests {
     }
 
     #[test]
-    fn python_script_replaces_only_ipython_statements() {
-        for (cell, want) in [
+    fn python_script_neutralises_ipython_only_where_a_statement_starts() {
+        for (cell, script) in [
             (
-                "msg = (\n    \"%s\"\n    % count\n)",
-                "msg = (\n    \"%s\"\n    % count\n)",
+                "m = (\n    \"%s\"\n    % n\n)",
+                "m = (\n    \"%s\"\n    % n\n)",
             ),
-            ("x = a \\\n% b", "x = a \\\n% b"),
             (
-                "x = \"\"\"\n%time\n!ls?\n\"\"\"",
-                "x = \"\"\"\n%time\n!ls?\n\"\"\"",
+                "t = \"\"\"\n!x\n%y\n\"\"\"\n!ls",
+                "t = \"\"\"\n!x\n%y\n\"\"\"\npass",
             ),
-            ("x = '''a'b\n%c'''\n%d", "x = '''a'b\n%c'''\npass"),
-            ("y = f(')') # (\n%time", "y = f(')') # (\npass"),
-            ("files = !ls", "files = get_ipython()"),
-            ("    a, b.c = %pwd", "    a, b.c = get_ipython()"),
-            ("!pip install \\\n  numpy\nz", "pass\n\nz"),
-            ("name?\n??os.path\nnp.a??", "pass\npass\npass"),
+            ("a = 7 \\\n% 2", "a = 7 \\\n% 2"),
+            ("if a != b:\n    !ls", "if a != b:\n    pass"),
+            ("f = !ls\nd = %pwd", "f = get_ipython()\nd = get_ipython()"),
             (
-                "# why?\nx = '?'\nok = x != 1",
-                "# why?\nx = '?'\nok = x != 1",
+                "len?\n??len\n# why?\ns = \"?\"",
+                "pass\npass\n# why?\ns = \"?\"",
             ),
+            ("%run a \\\n  --b\nc = 1", "pass\n\nc = 1"),
+            ("s = '(' # (\n%time s", "s = '(' # (\npass"),
         ] {
-            let text = nb(&code(&serde_json::to_string(cell).unwrap()), "{}");
-            let script = Notebook::parse(&text).unwrap().python_script().unwrap();
-            let want = format!("{PYTHON_PRELUDE}\n{want}\n");
-            assert_eq!(script.source, want, "{cell}");
+            let lines: Vec<String> = magics::python_lines(cell).collect();
+            assert_eq!(lines.join("\n"), script, "{cell:?}");
         }
     }
 

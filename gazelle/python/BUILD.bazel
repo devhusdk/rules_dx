@@ -16,6 +16,7 @@ go_library(
         "django.go",
         "doc.go",
         "lang.go",
+        "maturin.go",
         "metadata.go",
         "naming.go",
         "parser.go",

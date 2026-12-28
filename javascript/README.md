@@ -7,7 +7,8 @@ The [JavaScript page](https://devhusdk.github.io/rules_dx/docs/languages/javascr
 
 Add the package to the root `package.json` and run `dx generate --apply`. An
 import of it resolves to `//:node_modules/<package>`. dx writes `pnpm-lock.yaml`
-if it is missing, which needs the pnpm version in `package.json`:
+if it is missing. To choose the pnpm version, or when you use workspaces, name it
+in `package.json`:
 
 ```json
 "packageManager": "pnpm@10.18.0"
@@ -40,6 +41,11 @@ or its only source.
 `//:package_json` (set `node_modules` or `package_json` for another package).
 Without `testMatch` or `testRegex`, Jest runs `*.test.*`, `*.spec.*`, `*_test.*`
 and `__tests__` files. `--test_filter` is a path regex.
+
+A Jest test gets the `jest.config.js`, `.mjs` or `.cjs` of its folder, or else of
+the nearest folder above it, up to its `package.json`. `<rootDir>` is the folder
+of the test, so name other files in the config with `require.resolve`. With
+`shard_count`, each shard runs a part of the files.
 
 Set `runner = "vitest"` for Vitest, with `config` as the label of the library that
 holds its config. For coverage, add `@vitest/coverage-v8` in the same version as
@@ -102,8 +108,7 @@ dx run //:server   # http://localhost:3000
 
 For a TypeScript project with router from `npm create vue@latest`:
 
-1. Set `"packageManager": "pnpm@10.18.0"` in `package.json` and run
-   `dx generate --apply`. With `@vue/test-utils`, also
+1. Run `dx generate --apply`. With `@vue/test-utils`, also
    [list the missing packages](#packages-that-use-a-package-they-do-not-list).
 2. Replace `tsconfig.json` with `{ "extends": "./tsconfig.app.json" }` and run
    `dx generate --apply` again.

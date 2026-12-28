@@ -34,9 +34,12 @@ type pyproject struct {
 		GUIScripts  map[string]string            `toml:"gui-scripts"`
 		EntryPoints map[string]map[string]string `toml:"entry-points"`
 	} `toml:"project"`
-	BuildSystem map[string]any `toml:"build-system"`
-	Tool        struct {
-		UV struct {
+	BuildSystem *struct {
+		Backend string `toml:"build-backend"`
+	} `toml:"build-system"`
+	Tool struct {
+		Maturin maturinSettings `toml:"maturin"`
+		UV      struct {
 			Package *bool `toml:"package"`
 		} `toml:"uv"`
 	} `toml:"tool"`
@@ -62,6 +65,9 @@ func configureMetadata(c *config.Config, rel string, rep common.Reporter) {
 	if err != nil {
 		rep.Fail(common.InPackage(rel), "python: %s: read project metadata: %v", file, err)
 		return
+	}
+	if parsed.BuildSystem != nil {
+		configureMaturin(c, rel, parsed, rep)
 	}
 	if parsed.Project == nil {
 		return

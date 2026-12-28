@@ -4,6 +4,10 @@ load("@rules_dx//swift:defs.bzl", "swift_library")
 swift_library(
     name = "diagnose",
     srcs = ["diagnose.swift"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 starlark_library(

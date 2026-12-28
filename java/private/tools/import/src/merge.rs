@@ -76,8 +76,19 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
             .map_err(|error| Error::new(format!("{CATALOG}: {error}")))?,
         None => catalog::text(&entries, &bundles),
     };
+    let declared: BTreeSet<&str> = output
+        .projects
+        .iter()
+        .flat_map(|project| &project.repositories)
+        .map(String::as_str)
+        .collect();
+    let repositories = java_lock::own_repositories(
+        declared,
+        entries.iter().map(|entry| entry.key.module.as_str()),
+    );
     Ok(Imported {
         manifest,
+        repositories,
         unmoved,
         toolchains: scala
             .map(|version| ("scala".to_owned(), version))
@@ -303,12 +314,17 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "add the ones you want to pin",
         ));
     }
-    if !project.repositories.is_empty() {
-        let urls: Vec<&str> = project.repositories.iter().map(String::as_str).collect();
+    let secret: Vec<&str> = project
+        .repositories
+        .iter()
+        .map(String::as_str)
+        .filter(|url| java_lock::has_credentials(url))
+        .collect();
+    if !secret.is_empty() {
         unmoved.push(note(
             file,
-            format!("other repositories: {}", list(&urls)),
-            "the lock reads Maven Central, Google's repository for Android and Firebase libraries, and the Gradle plugin portal for Gradle plugins",
+            format!("repositories with credentials in the URL: {}", list(&secret)),
+            "dx does not write credentials to MODULE.bazel; add these to repositories of maven.install yourself",
         ));
     }
     let unused: Vec<&str> = project

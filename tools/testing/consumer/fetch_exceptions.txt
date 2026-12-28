@@ -1,5 +1,6 @@
 # Downloads that a consumer of one language makes although they belong to another.
 # `<canonical repo, or a prefix ending in *> <lang>...  # reason`, or `*` for any consumer.
+# `<lang>@<os>` holds on that host only.
 # `{os}` and `{cpu}` in a repo stand for the host's, in any of their spellings.
 apple_support+ *  # Bazel's own tools load it, so every Bazel build fetches it
 apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
@@ -7,20 +8,25 @@ apple_support++toolchain_env+apple_support_toolchain_env *  # written by a repos
 apple_support++xcode_configure_extension+local_config_xcode *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 aspect_rules_js+ *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 aspect_rules_js++npm+dx_npm_tools* *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
+make+ perl  # Makefile.PL of a CPAN distribution with C code needs GNU make
 protobuf+ *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
 protobuf++proto_bazel_features+proto_bazel_features *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
-protobuf++protoc+prebuilt_protoc.{os}_{cpu} scala  # rules_scala compiles the .proto files of its compiler worker
+protobuf++protoc+prebuilt_protoc.win64 scala@windows  # rules_scala compiles the .proto files of its compiler worker
+protobuf++protoc+prebuilt_protoc.{os}_{cpu} scala@linux scala@macos  # rules_scala compiles the .proto files of its compiler worker
 rules_android+ flutter  # rules_flutter loads its Android rules
 rules_apple+ flutter  # rules_flutter loads its iOS rules
 rules_cc+ *  # Bazel's own tools load it, so every Bazel build fetches it
-rules_cc_autoconf+ ruby  # native gems get a pkg-config of the build, and its rules load it
+rules_cc_autoconf+ perl ruby@linux  # GNU make builds CPAN C code and native gems get a pkg-config of the build; both load its rules
 rules_cc++cc_configure_extension+local_config_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 rules_cc++compatibility_proxy+cc_compatibility_proxy *  # written by a repository rule, downloads nothing; rules_cc loads it
 rules_dart+ flutter  # Flutter builds on Dart
 rules_dart++pub+* flutter  # Flutter builds on Dart
 rules_dx++apple+dx_apple_xcode *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 rules_dx++cc+dx_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
+rules_dx++cc+dx_msvc appimage@windows avro@windows cuda@windows d@windows dart@windows erlang@windows flutter@windows fortran@windows go@windows haskell@windows java@windows kotlin@windows lua@windows msix@windows ocaml@windows perl@windows qt@windows rust@windows scala@windows swift@windows zig@windows  # written by a repository rule, downloads nothing; the C++ toolchain names it
 rules_dx++cc_common_link+build_bazel_rules_android zig  # rules_zig writes this three-line repo itself and downloads nothing
+rules_dx++cc_windows+dx_msvc_runtime cuda@windows qt@windows  # CUDA and Qt build on C++
+rules_dx++cc_windows+dx_windows_sdk cuda@windows qt@windows  # CUDA and Qt build on C++
 rules_dx++dart+* flutter  # Flutter builds on Dart
 rules_dx++dotnet+* csharp fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+dx_csharpier csharp  # C# and F# build and check on the .NET SDK
@@ -32,6 +38,7 @@ rules_dx++dx_pins+dx_fantomas fsharp  # C# and F# build and check on the .NET SD
 rules_dx++dx_pins+dx_gcc_toolchain *  # the registered C++ toolchains come from an extension that loads these GCC rules
 rules_dx++dx_pins+dx_javabuilder* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+dx_katana_code elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
+rules_dx++dx_pins+dx_windows_support cuda@windows qt@windows  # CUDA and Qt build on C++
 rules_dx++dx_pins+rules_dotnet csharp fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+rules_powershell msix  # MSIX packages are built and signed by PowerShell
 rules_dx++erlang+dx_erlang_toolchains__{os}_{cpu} elixir  # Elixir runs on Erlang
@@ -43,6 +50,7 @@ rules_dx++nuget+dx_nuget_fsharplint fsharp  # C# and F# build and check on the .
 rules_dx++python+dx_python_toolchains rst  # docstrfmt formats reST and runs on Python
 rules_dx++python+dx_python_toolchains* haskell  # generated hubs that download nothing; Haskell loads rules_python
 rules_dx++python+python_{cpu}_apple_darwin *  # yamllint checks YAML and runs on Python
+rules_dx++python+python_{cpu}_pc_windows_msvc *  # yamllint checks YAML and runs on Python
 rules_dx++python+python_{cpu}_unknown_linux_gnu *  # yamllint checks YAML and runs on Python
 rules_dx++dx_pins+dx_pmd_core_src kotlin scala  # PMD, the Java linter, is built from its patched source
 rules_dx++quality_maven+dx_pmd kotlin scala  # Kotlin, Scala and Avro build on Java

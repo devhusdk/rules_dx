@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"maps"
@@ -51,8 +52,8 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 	ownLibrary := files{"words_file": "toml_library", "words_file.srcs": `["words.toml"]`, "words_file.aspect_hints": `[":words"]`, "toml_files.srcs": `["other.toml"]`}
 	sharedLibrary := files{"words_file": "", "toml_files.srcs": `["other.toml","words.toml"]`}
 	for _, tc := range []struct {
-		name, lang, build string
-		steps             []fixture.Step
+		name, lang, build, rel string
+		steps                  []fixture.Step
 	}{
 		{
 			name: "test data follows a crate with a select", lang: "rust", build: library,
@@ -1511,14 +1512,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
-			name: "a plain test goes with its file, one of another name stays", lang: "python",
-			build: "python_test(\n    name = \"by_hand\",\n    srcs = [\"b_test.py\"],\n    runner = \"plain\",\n)\n",
+			name: "a plain test goes with its file, one of another name stays", lang: "python", rel: "pkg/tests",
+			build: "python_test(\n    name = \"by_hand\",\n    srcs = [\"test_b.py\"],\n    runner = \"plain\",\n)\n",
 			steps: []fixture.Step{
 				{
-					Write: files{"a_test.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"},
-					Want:  files{"a_test.runner": `"plain"`, "by_hand": "python_test"},
+					Write: files{"test_a.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"},
+					Want:  files{"test_a.runner": `"plain"`, "by_hand": "python_test"},
 				},
-				{Remove: []string{"a_test.py"}, Want: files{"a_test": "", "by_hand": "python_test"}},
+				{Remove: []string{"test_a.py"}, Want: files{"test_a": "", "by_hand": "python_test"}},
 			},
 		},
 		{
@@ -1621,7 +1622,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		},
 	} {
 		t.Run(tc.lang+"/"+tc.name, func(t *testing.T) {
-			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
+			fixture.RerunAt(t, composedByName()[tc.lang], cmp.Or(tc.rel, "pkg/demo"), tc.build, tc.steps...)
 		})
 	}
 }

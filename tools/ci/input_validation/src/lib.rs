@@ -20,25 +20,16 @@ pub const HOSTS_TXT: &str = include_str!("../hosts.txt");
 
 pub const DEFAULT_PLATFORM: &str = "linux_x86_64";
 
-pub const MATRIX_CHECKS: [MatrixCheck; 4] = [
+pub const MATRIX_CHECKS: [MatrixCheck; 3] = [
     MatrixCheck {
         args: &["check"],
         id: "check",
-        passthrough: true,
         reports: &["sarif=check.sarif"],
         timeout: 120,
     },
     MatrixCheck {
-        args: &["license"],
-        id: "license-audit",
-        passthrough: false,
-        reports: &[],
-        timeout: 30,
-    },
-    MatrixCheck {
         args: &["test", "--timings"],
         id: "test",
-        passthrough: true,
         reports: &[
             "junit=junit.xml",
             "failures=failures.json",
@@ -49,7 +40,6 @@ pub const MATRIX_CHECKS: [MatrixCheck; 4] = [
     MatrixCheck {
         args: &["build", "--timings"],
         id: "build",
-        passthrough: true,
         reports: &["failures=failures.json"],
         timeout: 60,
     },
@@ -63,7 +53,6 @@ const MAX_TIMEOUT: u32 = 360;
 pub struct MatrixCheck {
     pub args: &'static [&'static str],
     pub id: &'static str,
-    pub passthrough: bool,
     pub reports: &'static [&'static str],
     pub timeout: u32,
 }
@@ -291,11 +280,10 @@ pub fn hosts() -> Vec<(&'static str, &'static str)> {
 
 fn check_line(check: &MatrixCheck) -> String {
     format!(
-        "{}|{}|{}|{}",
+        "{}|{}|{}",
         check.id,
         check.args.join(" "),
-        check.reports.join(" "),
-        check.passthrough
+        check.reports.join(" ")
     )
 }
 
@@ -491,11 +479,10 @@ fn quoted_list(items: &[&str]) -> String {
 
 fn render_check(check: &MatrixCheck) -> String {
     format!(
-        "{{\"id\":\"{}\",\"args\":{},\"reports\":{},\"passthrough\":{},\"timeout\":{}}}",
+        "{{\"id\":\"{}\",\"args\":{},\"reports\":{},\"timeout\":{}}}",
         check.id,
         quoted_list(check.args),
         quoted_list(check.reports),
-        check.passthrough,
         check.timeout
     )
 }

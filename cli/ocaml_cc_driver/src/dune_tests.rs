@@ -386,3 +386,33 @@ fn a_dune_file_it_cannot_read_stops_the_build_and_names_the_package() {
         "{error}"
     );
 }
+
+#[test]
+fn every_listed_file_dune_did_not_build_is_named_unless_it_is_optional() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let root = scratch.path();
+    dx_test_scratch::write_file(root, "install/lib/p/p.cmxa", "built");
+    let pair = |name: &str| (name.to_owned(), format!("out/{name}"));
+    let archives = [pair("p.cmxa"), pair("p.a"), pair("q.cmxa")];
+    let stubs = [pair("libtypo_stubs.a")];
+    let install = |optional: &[String]| {
+        install_library(
+            root,
+            &root.join("install"),
+            &Installed {
+                archives: &archives,
+                optional,
+                package: "p",
+                shared: &[],
+                stubs: &stubs,
+                tree: "tree",
+            },
+            &|_, _| Ok(()),
+        )
+    };
+    assert_eq!(
+        install(&[]).unwrap_err(),
+        "ocaml_dune_library p: dune built no q.cmxa, libtypo_stubs.a; correct the names in libraries and stubs, or list what dune may skip in optional_libraries"
+    );
+    install(&["q.cmxa".to_owned(), "libtypo_stubs.a".to_owned()]).unwrap();
+}

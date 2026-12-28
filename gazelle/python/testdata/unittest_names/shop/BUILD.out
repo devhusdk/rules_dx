@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+load("@rules_dx//python:defs.bzl", "python_library")
 
 python_library(
     name = "shop",
@@ -10,16 +10,6 @@ python_library(
     ],
     imports = [".."],
     visibility = ["//visibility:public"],
-)
-
-python_test(
-    name = "shop_test",
-    srcs = ["shop_test.py"],
-    imports = [".."],
-    deps = [
-        ":shop",
-        "@pypi//pytest",
-    ],
 )
 
 starlark_library(

@@ -689,3 +689,16 @@ fn sorbet_refuses_a_tapioca_rbi_of_another_gem_version() {
         "{error}"
     );
 }
+
+#[test]
+fn sorbet_runs_only_when_a_source_opts_in_with_a_typed_sigil() {
+    for (files, runs) in [
+        ([("a.rb", "A = Rack\n"), ("b.rb", "# typed\n")], false),
+        ([("a.rb", "A = Rack\n"), ("b.rb", "# typed: true\n")], true),
+        ([("a.rb", "  #typed: strict\n"), ("b.rb", "")], true),
+    ] {
+        let (_dir, root, request) = batched_request(&SORBET, "typecheck", &files);
+        let (_, planned) = planned_from(&root, &request);
+        assert_eq!(!planned.stages[0].checks.is_empty(), runs, "{files:?}");
+    }
+}

@@ -1,4 +1,4 @@
-Upstream: held (tamasfe/taplo)
+Upstream: tamasfe/taplo#890, tamasfe/taplo#898
 Why: The crate does not compile without a TLS feature, because that variant of `get_certs` takes the path by value and its caller passes a reference. dx reads schemas from files only, so its Taplo has no TLS.
 --- a/src/util.rs
 +++ b/src/util.rs

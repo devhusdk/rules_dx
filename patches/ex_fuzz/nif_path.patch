@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: held (Snehil-Shah/ex_fuzz)
 Why: the engine finds its NIF through Mix and RustlerPrecompiled, which download it at compile time; rules_dx pins the NIF and passes its path.
 
 --- a/lib/ex_fuzz/engine.ex	2026-12-28 12:18:24.507026272 +0000

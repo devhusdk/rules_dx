@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/bazel-lib)
+Upstream: aspect-build/rules_js#3074
 Why: `patch` applies patches in a `patch_directory` with the patcher of Bazel, so a host needs no shell or `patch` program. `repository_ctx.patch` takes a `directory` since Bazel 9.3
 
 diff --git a/lib/private/patch.bzl b/lib/private/patch.bzl

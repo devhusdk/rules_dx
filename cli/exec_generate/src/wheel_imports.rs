@@ -20,6 +20,8 @@ const WHEEL_LIMIT: u64 = 64 * 1024 * 1024;
 const MODULE_SUFFIXES: [&str; 4] = ["py", "pyi", "so", "pyd"];
 const SHARED_FOLDERS: [&str; 4] = ["docs", "examples", "test", "tests"];
 
+type Owners = BTreeMap<String, BTreeSet<String>>;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Wheel {
     File(PathBuf),
@@ -73,13 +75,24 @@ pub(super) fn map_imports(
         let Some(hub) = hubs.get(at) else {
             continue;
         };
-        let owners = match module_owners(env.workspace, hub, &errors) {
-            Ok(owners) => owners,
+        let (owners, broken) = match module_owners(env.workspace, hub, &errors) {
+            Ok(found) => found,
             Err(message) => {
                 report(wiring, env.err, message);
                 continue;
             }
         };
+        if !broken.is_empty() {
+            let message = unread_wheels(&broken);
+            if errors
+                .iter()
+                .all(|error| !owned_modules(&owners, error).is_empty())
+            {
+                wiring.warn(env.err, message);
+            } else {
+                report(wiring, env.err, message);
+            }
+        }
         for error in errors {
             let Some(dir) = directive_dir(&hubs, hub, &error.package) else {
                 continue;
@@ -108,7 +121,7 @@ pub(super) fn map_imports(
 }
 
 fn owned_modules<'found>(
-    owners: &'found BTreeMap<String, BTreeSet<String>>,
+    owners: &'found Owners,
     error: &'found UnresolvedImport,
 ) -> BTreeMap<&'found str, &'found String> {
     iter::once(&error.import)
@@ -180,7 +193,7 @@ fn module_owners(
     workspace: &Path,
     hub: &Hub,
     wanted: &[&UnresolvedImport],
-) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+) -> Result<(Owners, Vec<String>), String> {
     let path = workspace.join(&hub.lock);
     let lock = read_to_string(&path)
         .map_err(|error| error.to_string())
@@ -191,8 +204,16 @@ fn module_owners(
         .map_err(|error| unread("Python wheels", &error))?;
     let listed = read_all(&wheels, &|wheel| wheel_files(&client, wheel))
         .map_err(|error| unread("Python wheels", &error))?;
-    let mut owners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for ((package, _), names) in wheels.iter().zip(listed) {
+    let mut owners = Owners::new();
+    let mut broken = Vec::new();
+    for ((package, _), files) in wheels.iter().zip(listed) {
+        let names = match files {
+            Ok(names) => names,
+            Err(error) => {
+                broken.push(format!("{package}: {error}"));
+                continue;
+            }
+        };
         for modules in names.iter().filter_map(|name| modules(name)) {
             let is_wanted = |error: &&UnresolvedImport| {
                 modules.first().map(String::as_str) == error.import.split('.').next()
@@ -205,7 +226,11 @@ fn module_owners(
             }
         }
     }
-    Ok(owners)
+    Ok((owners, broken))
+}
+
+fn unread_wheels(broken: &[String]) -> String {
+    unread("Python wheels", &broken.join("; "))
 }
 
 fn has_extension(name: &str, extension: &str) -> bool {
@@ -252,7 +277,7 @@ fn wheel_files(client: &Client, wheel: &Wheel) -> Result<Vec<String>, String> {
 pub(super) fn read_all(
     wheels: &[(String, Wheel)],
     read: &(dyn Fn(&Wheel) -> Result<Vec<String>, String> + Sync),
-) -> Result<Vec<Vec<String>>, String> {
+) -> Result<Vec<Result<Vec<String>, String>>, String> {
     let next = AtomicUsize::new(0);
     let done = Mutex::new(BTreeMap::new());
     thread::scope(|scope| {
@@ -264,9 +289,6 @@ pub(super) fn read_all(
                         return;
                     };
                     let listed = read(wheel);
-                    if listed.is_err() {
-                        next.store(wheels.len(), Ordering::Relaxed);
-                    }
                     if let Ok(mut done) = done.lock() {
                         let _new = done.insert(at, listed);
                     }
@@ -274,10 +296,11 @@ pub(super) fn read_all(
             });
         }
     });
-    done.into_inner()
+    Ok(done
+        .into_inner()
         .map_err(|error| error.to_string())?
         .into_values()
-        .collect()
+        .collect())
 }
 
 pub(super) fn modules(name: &str) -> Option<Vec<String>> {

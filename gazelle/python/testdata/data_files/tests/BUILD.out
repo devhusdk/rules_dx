@@ -16,8 +16,8 @@ python_library(
 )
 
 python_test(
-    name = "value_test",
-    srcs = ["value_test.py"],
+    name = "test_value",
+    srcs = ["test_value.py"],
     imports = ["."],
     deps = [
         ":conftest",

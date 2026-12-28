@@ -146,7 +146,7 @@
 	"rule_files": ["@rules_perl//perl/private:perl.bzl"],
 	"quality": {
 		"bzl": "perl/private/quality:perl.bzl",
-		"file_extensions": [".pl", ".pm", ".t"]
+		"file_extensions": [".PL", ".pl", ".pm", ".t"]
 	},
 	"docs": {
 		"bzl": "tools/docs/perl:aspect.bzl"

@@ -1,4 +1,4 @@
-Upstream: bazelbuild/rules_rust#4571
+Upstream: hermeticbuild/rules_rust#191, bazelbuild/rules_rust#4571
 Why: Module dependencies list the individual `@rules_cc//cc/common` `bzl_library` targets instead of the deprecated `@rules_cc//cc/common:common`, so analysis prints no deprecation warnings
 --- a/docs/BUILD.bazel
 +++ b/docs/BUILD.bazel

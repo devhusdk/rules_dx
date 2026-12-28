@@ -1,1 +1,4 @@
-exports_files(["libfuzzer-dotnet.cc"])
+exports_files([
+    "libfuzzer-dotnet.cc",
+    "libfuzzer-dotnet-windows.cc",
+])

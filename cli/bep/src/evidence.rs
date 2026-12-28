@@ -1,0 +1,227 @@
+use std::io::BufRead;
+
+use build_event_stream_proto::failure_details_proto::failure_details::FailureDetail;
+use build_event_stream_proto::failure_details_proto::failure_details::failure_detail::Category;
+use build_event_stream_proto::failure_details_proto::failure_details::toolchain::Code as ToolchainCode;
+
+use super::proto::aborted::AbortReason;
+use super::proto::build_event::Payload;
+use super::proto::build_event_id::{self, Id};
+use super::proto::{File, file};
+use super::{ArtifactReader, BepError, file_uri_to_path, is_bytestream_uri, visit_kinds};
+
+const KEEP_BYTES: usize = 256 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadError {
+    pub command_line: bool,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourcePlace {
+    pub file: String,
+    pub line: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FailureEvidence {
+    pub action_output: String,
+    pub load_errors: Vec<LoadError>,
+    pub location: Option<SourcePlace>,
+    pub unmatched_toolchain: Option<String>,
+}
+
+#[inline]
+pub fn collect_failure_evidence<R: BufRead>(
+    reader: R,
+    artifacts: &dyn ArtifactReader,
+) -> Result<FailureEvidence, BepError> {
+    let kinds = [
+        Id::ActionCompleted(build_event_id::ActionCompletedId::default()),
+        Id::Pattern(build_event_id::PatternExpandedId::default()),
+        Id::UnconfiguredLabel(build_event_id::UnconfiguredLabelId::default()),
+        Id::ConfiguredLabel(build_event_id::ConfiguredLabelId::default()),
+        Id::Package(build_event_id::PackageId::default()),
+        Id::BuildFinished(build_event_id::BuildFinishedId::default()),
+    ];
+    let mut evidence = FailureEvidence::default();
+    visit_kinds(reader, &kinds, |event| {
+        let id = event.id.and_then(|found| found.id);
+        match event.payload {
+            Some(Payload::Action(action)) if !action.success => {
+                for output in [action.stderr.as_ref(), action.stdout.as_ref()] {
+                    keep(&mut evidence.action_output, output, artifacts);
+                }
+            }
+            Some(Payload::Aborted(aborted)) => {
+                let failed = matches!(
+                    aborted.reason(),
+                    AbortReason::LoadingFailure | AbortReason::AnalysisFailure
+                );
+                if failed && !aborted.description.is_empty() {
+                    evidence.load_errors.push(LoadError {
+                        command_line: matches!(id, Some(Id::Pattern(_))),
+                        message: aborted.description,
+                    });
+                }
+            }
+            Some(Payload::Finished(finished)) => {
+                if let Some(detail) = finished.failure_detail {
+                    evidence.location = place(&detail);
+                    evidence.unmatched_toolchain = unmatched_toolchain(detail);
+                }
+            }
+            _ => {}
+        }
+        false
+    })?;
+    Ok(evidence)
+}
+
+fn keep(kept: &mut String, output: Option<&File>, artifacts: &dyn ArtifactReader) {
+    let Some(file::File::Uri(uri)) = output.and_then(|found| found.file.as_ref()) else {
+        return;
+    };
+    if is_bytestream_uri(uri) {
+        return;
+    }
+    let Some(bytes) = file_uri_to_path(uri)
+        .ok()
+        .and_then(|path| artifacts.read_artifact(&path).ok())
+    else {
+        return;
+    };
+    kept.push_str(&String::from_utf8_lossy(&bytes));
+    if !kept.ends_with('\n') {
+        kept.push('\n');
+    }
+    let excess = kept.len().saturating_sub(KEEP_BYTES);
+    let cut = (excess..kept.len())
+        .find(|at| kept.is_char_boundary(*at))
+        .unwrap_or(kept.len());
+    drop(kept.drain(..cut));
+}
+
+fn place(detail: &FailureDetail) -> Option<SourcePlace> {
+    if matches!(detail.category, Some(Category::Spawn(_))) {
+        return None;
+    }
+    let location = detail.location.as_ref()?;
+    Some(SourcePlace {
+        file: location.file.clone(),
+        line: u32::try_from(location.line).ok()?,
+    })
+    .filter(|found| !found.file.is_empty())
+}
+
+fn unmatched_toolchain(detail: FailureDetail) -> Option<String> {
+    let unmatched = matches!(
+        detail.category,
+        Some(Category::Toolchain(ref toolchain))
+            if toolchain.code() == ToolchainCode::NoMatchingToolchain
+    );
+    (unmatched && !detail.subject.is_empty()).then_some(detail.subject)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::io;
+    use std::path::{Path, PathBuf};
+
+    struct Files(HashMap<PathBuf, Vec<u8>>);
+
+    impl ArtifactReader for Files {
+        fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
+            self.0
+                .get(path)
+                .cloned()
+                .ok_or_else(|| io::ErrorKind::NotFound.into())
+        }
+    }
+
+    fn collected(json: &str, files: &Files) -> FailureEvidence {
+        collect_failure_evidence(crate::fixture::stream(json), files).expect("stream")
+    }
+
+    #[test]
+    fn reads_the_output_of_failed_actions_only() {
+        let root = dx_test_scratch::tempdir("dx-bep-");
+        let path = |name: &str| root.path().join(name);
+        let uri = |name: &str| {
+            let text = path(name).display().to_string().replace('\\', "/");
+            format!("file:///{}", text.trim_start_matches('/'))
+        };
+        let files = Files(HashMap::from([
+            (path("err"), b"on stderr".to_vec()),
+            (path("out"), b"on stdout\n".to_vec()),
+            (path("passed"), b"noise".to_vec()),
+        ]));
+        let json = format!(
+            "{}\n{}",
+            format_args!(
+                r#"{{"id":{{"actionCompleted":{{"label":"//a:x"}}}},"action":{{"stderr":{{"uri":"{}"}},"stdout":{{"uri":"{}"}}}}}}"#,
+                uri("err"),
+                uri("out")
+            ),
+            format_args!(
+                r#"{{"id":{{"actionCompleted":{{"label":"//a:y"}}}},"action":{{"success":true,"stderr":{{"uri":"{}"}}}}}}"#,
+                uri("passed")
+            ),
+        );
+        assert_eq!(
+            collected(&json, &files).action_output,
+            "on stderr\non stdout\n"
+        );
+    }
+
+    #[test]
+    fn tells_a_command_line_target_from_a_dependency() {
+        let evidence = collected(
+            concat!(
+                r#"{"id":{"pattern":{"pattern":["//a:x"]}},"aborted":{"reason":"LOADING_FAILURE","description":"first"}}"#,
+                "\n",
+                r#"{"id":{"unconfiguredLabel":{"label":"//a:y"}},"aborted":{"reason":"LOADING_FAILURE","description":"second"}}"#,
+                "\n",
+                r#"{"id":{"targetConfigured":{"label":"//a:z"}},"aborted":{"reason":"ANALYSIS_FAILURE","description":"other kind"}}"#,
+                "\n",
+                r#"{"id":{"package":{"name":"//a"}},"aborted":{"reason":"SKIPPED","description":"skipped"}}"#,
+            ),
+            &Files(HashMap::new()),
+        );
+        assert_eq!(
+            evidence.load_errors,
+            [(true, "first"), (false, "second")].map(|(command_line, message)| LoadError {
+                command_line,
+                message: message.to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn takes_the_place_and_toolchain_from_the_failure_detail() {
+        let finished = |detail: &str| {
+            let json = format!(
+                r#"{{"id":{{"buildFinished":{{}}}},"finished":{{"failureDetail":{detail}}}}}"#
+            );
+            collected(&json, &Files(HashMap::new()))
+        };
+        let toolchain = finished(
+            r#"{"location":{"file":"/w/a/BUILD","line":3},"subject":"//t:type","toolchain":{"code":"NO_MATCHING_TOOLCHAIN"}}"#,
+        );
+        assert_eq!(
+            toolchain.location,
+            Some(SourcePlace {
+                file: "/w/a/BUILD".to_owned(),
+                line: 3
+            })
+        );
+        assert_eq!(toolchain.unmatched_toolchain.as_deref(), Some("//t:type"));
+        let action = finished(
+            r#"{"location":{"file":"/w/a/BUILD","line":3},"subject":"//a:x","spawn":{"code":"NON_ZERO_EXIT"}}"#,
+        );
+        assert_eq!(action, FailureEvidence::default());
+    }
+}

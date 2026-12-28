@@ -691,6 +691,19 @@ mod tests {
     }
 
     #[test]
+    fn prettier_check_ignores_options_that_prettier_ignores() {
+        let stderr = "[warn] Ignored unknown option { xmlWhitespaceSensitivity: \"ignore\" }.\n[warn] src/a.js\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n";
+        let findings =
+            parse_prettier_check(stderr.as_bytes(), Some(1i32), &["src/a.js"]).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].file, "src/a.js");
+        let clean = "[warn] Ignored unknown option { semii: false }.\n";
+        let ignored =
+            parse_prettier_check(clean.as_bytes(), Some(0i32), &["src/a.js"]).expect("parsed");
+        assert_eq!(ignored.len(), 0);
+    }
+
+    #[test]
     fn prettier_check_locates_plugin_errors() {
         let sql = "[error] q.sql: Error: Parse error: Unexpected \"'abc\" at line 3 column 8.\n[error]     at TokenizerEngine.createParseError (file:///x.js:1:1)\n";
         let findings =

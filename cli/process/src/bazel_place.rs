@@ -36,7 +36,9 @@ fn file_and_line(problem: &str) -> Option<(&str, usize, &str)> {
     Some((file, line.parse().ok()?, message))
 }
 
-fn place(file: &str, line: usize, cwd: &Path) -> Location {
+#[inline]
+#[must_use]
+pub fn place(file: &str, line: usize, cwd: &Path) -> Location {
     let path = Path::new(file);
     let real = cwd.canonicalize().map(|real| without_verbatim(&real));
     let root = real
@@ -44,7 +46,7 @@ fn place(file: &str, line: usize, cwd: &Path) -> Location {
         .ok()
         .filter(|real| path.starts_with(real))
         .unwrap_or(cwd);
-    Location::within(root, path).with_line(Some(line))
+    Location::within(root, path).with_line((line > 0).then_some(line))
 }
 
 #[inline]

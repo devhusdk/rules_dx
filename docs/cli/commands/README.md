@@ -221,7 +221,7 @@ dx shim where
 
 The version is `DX_VERSION`, else the `rules_dx` version in your `MODULE.bazel` (a `single_version_override` wins). With no `MODULE.bazel` it is the shim's own, so `dx init` works in a new directory. A `MODULE.bazel` with no `bazel_dep` for `rules_dx` stops the shim, which prints the line to add. The binary is downloaded from the GitHub release into `<cache>/bin/<version>/` and must match the sha256 in `MODULE.bazel.lock`, so commit that file. A cached binary runs offline.
 
-When the shim can't tell which release you use (no sha256 in the lock yet, a `local_path_override` or `git_override`, a non-semver version) it runs `bazel run @rules_dx//dx/launch:dx` instead. In the rules_dx repo itself it builds dx from source; `dx worktree` there uses one shared build of the main checkout's `HEAD`.
+When the shim can't tell which release you use (no sha256 in the lock yet, your own `rules_dx` override, a non-semver version) it runs `bazel run @rules_dx//dx/launch:dx` instead. In the rules_dx repo itself it builds dx from source; `dx worktree` there uses one shared build of the main checkout's `HEAD`.
 
 `dx shim version` prints the shim's version. `dx shim where` shows which dx would run and whether it is cached, without downloading. `dx status` warns on `shim` if you run dx without it.
 

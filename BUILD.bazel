@@ -25,6 +25,7 @@ exports_files([
     "SECURITY.md",
     ".bazelrc",
     ".bazelversion",
+    ".dx/bazelrc",
     ".gitattributes",
     ".gitignore",
     "BUILD.bazel",

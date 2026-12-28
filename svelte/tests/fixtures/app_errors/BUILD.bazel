@@ -12,6 +12,8 @@ _BUILDS = [
     "missing_package",
     "read_only_input",
     "two_checkouts",
+    "types_step_killed",
+    "types_step_loud",
     "undeclared_input",
 ]
 
@@ -98,8 +100,14 @@ html_library(
         "bundler_checks/index.html",
         "meeting/index.html",
         "output_link/index.html",
-        "undeclared_input/index.html",
     ],
+)
+
+html_library(
+    name = "undeclared_input_html",
+    srcs = ["undeclared_input/index.html"],
+    links = ["undeclared_input/src/style.css"],
+    site_root = "svelte/tests/fixtures/app_errors/undeclared_input",
 )
 
 filegroup(

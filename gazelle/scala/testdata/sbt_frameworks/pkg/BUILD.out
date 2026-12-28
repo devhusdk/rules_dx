@@ -39,6 +39,13 @@ scala_test(
 )
 
 scala_test(
+    name = "verify_suite",
+    srcs = ["VerifySuite.scala"],
+    runner = "sbt",
+    deps = ["@maven//:com_eed3si9n_verify_verify_2_13"],
+)
+
+scala_test(
     name = "zio_spec",
     srcs = ["ZioSpec.scala"],
     runner = "sbt",

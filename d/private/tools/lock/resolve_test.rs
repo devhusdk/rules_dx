@@ -206,7 +206,6 @@ mod tests {
         for (selected, want) in [
             (r#""1.0.0""#, "lib 1.0.0"),
             (r#"{"version": "1.0.0"}"#, "lib 1.0.0"),
-            (r#"{"path": "../lib"}"#, "lib 2.0.0"),
         ] {
             let dir = set(r#"{"name": "app", "dependencies": {"lib": "*"}}"#);
             fs::write(
@@ -272,6 +271,27 @@ mod tests {
             fs::write(dir.path().join("dub.selections.json"), broken).expect("state");
             let error = lock(dir.path(), &catalog).expect_err("refused").to_string();
             assert!(error.contains("dub.selections.json: "), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_pinned_selection_is_refused_and_left_as_it_was() {
+        const LIB: Files<'_> = &[("dub.json", "{}"), ("source/lib.d", "")];
+        let catalog = Catalog(&[("lib", "1.0.0", LIB)]);
+        for pin in [
+            r#"{"path": "../lib"}"#,
+            r#"{"repository": "git+https://example.com/lib", "version": "0123"}"#,
+        ] {
+            let state = format!(r#"{{"fileVersion": 1, "versions": {{"lib": {pin}}}}}"#);
+            let dir = set(r#"{"name": "app", "dependencies": {"lib": "*"}}"#);
+            let file = dir.path().join("dub.selections.json");
+            fs::write(&file, &state).expect("state");
+            let error = lock(dir.path(), &catalog).expect_err("refused").to_string();
+            assert!(
+                error.contains("lib is selected by path or repository"),
+                "{error}"
+            );
+            assert_eq!(fs::read_to_string(&file).expect("state"), state);
         }
     }
 

@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: JuliaLang/julia has no proposal for the order of a pruned type cache)
+Upstream: held (JuliaLang/julia)
 Why: Rebuilds the hash table of cached types in the order the image stores them. Types that the image drops had moved the others to later slots, so two builds with other dropped types wrote other bytes.
 --- a/src/staticdata.c
 +++ b/src/staticdata.c

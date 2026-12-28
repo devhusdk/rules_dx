@@ -2,6 +2,7 @@ package python
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -11,35 +12,51 @@ var SupportedExts = []string{".py", ".pyi"}
 
 var TestSourceExts = []string{".py"}
 
-var TestSourceSuffixes = []string{"_test"}
+const (
+	testPrefix = "test_"
+	testFolder = "tests"
+)
 
-func IsTestFile(name string) bool {
-	return common.HasExt(name, TestSourceExts) && common.IsTestSource(name, TestSourceExts, TestSourceSuffixes)
+func IsTestFile(file string) bool {
+	return common.HasExt(file, TestSourceExts) && strings.HasPrefix(path.Base(file), testPrefix) && underTests(file)
 }
 
-func namedLikeTest(src string) bool {
-	return strings.HasPrefix(path.Base(src), "test") && common.HasExt(src, TestSourceExts) && !IsTestFile(src)
+func underTests(file string) bool {
+	return slices.Contains(strings.Split(path.Dir(file), "/"), testFolder)
 }
 
-func misnamedTest(src string, module Module) bool {
-	if !namedLikeTest(src) {
+func namedLikeTest(file string) bool {
+	base := path.Base(file)
+	return common.HasExt(base, TestSourceExts) && !IsTestFile(file) &&
+		(strings.HasPrefix(base, "test") || strings.HasSuffix(ModuleName(base), "_test"))
+}
+
+func misnamedTest(file string, module Module) bool {
+	if !namedLikeTest(file) {
 		return false
 	}
-	if strings.HasPrefix(path.Base(src), "test_") {
+	base := path.Base(file)
+	if strings.HasPrefix(base, testPrefix) || strings.HasSuffix(ModuleName(base), "_test") {
 		return module.DefinesTests || module.RunsMain
 	}
 	return module.TestCases
 }
 
-func testNameFor(file string) string {
-	stem := strings.TrimPrefix(strings.TrimPrefix(ModuleName(path.Base(file)), "test"), "_")
+func testMove(file, project string) string {
+	stem := strings.TrimSuffix(strings.TrimPrefix(ModuleName(path.Base(file)), "test"), "_test")
+	stem = strings.TrimPrefix(stem, "_")
 	if stem == "" || stem == "s" {
 		stem = path.Base(path.Dir(file))
 	}
 	if stem == "." {
 		stem = "main"
 	}
-	return path.Join(path.Dir(file), stem+"_test.py")
+	name := testPrefix + stem + ".py"
+	if underTests(file) {
+		return "git mv " + file + " " + path.Join(path.Dir(file), name)
+	}
+	folder := path.Join(project, testFolder)
+	return "mkdir -p " + folder + " && git mv " + file + " " + path.Join(folder, name)
 }
 
 func IsConftest(name string) bool { return path.Base(name) == "conftest.py" }

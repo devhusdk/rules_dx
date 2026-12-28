@@ -16,6 +16,7 @@ config_setting(
     name = "windows_without_tools",
     constraint_values = ["@platforms//os:windows"],
     flag_values = {":tools_flag": "false"},
+    visibility = ["//visibility:public"],
 )
 
 msix_signtool(

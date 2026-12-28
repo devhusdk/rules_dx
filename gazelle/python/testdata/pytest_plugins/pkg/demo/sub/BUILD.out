@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+load("@rules_dx//python:defs.bzl", "python_library")
 
 python_library(
     name = "conftest",
@@ -15,17 +15,6 @@ python_library(
     srcs = ["deep_fixtures.py"],
     imports = ["."],
     visibility = ["//visibility:public"],
-)
-
-python_test(
-    name = "sub_test",
-    srcs = ["sub_test.py"],
-    imports = ["."],
-    deps = [
-        ":conftest",
-        "//pkg/demo:conftest",
-        "@pypi//pytest",
-    ],
 )
 
 starlark_library(

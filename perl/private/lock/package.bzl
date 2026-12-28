@@ -2,6 +2,7 @@
 
 load("@rules_perl//perl:perl_binary.bzl", "perl_binary")
 load("@rules_perl//perl:perl_library.bzl", "perl_library")
+load("//perl/private:xs_build.bzl", "cpan_xs_build")
 
 visibility("public")
 
@@ -26,7 +27,7 @@ _rooted = rule(
 )
 
 def cpan_package(name, deps):
-    """A `perl_library` named `name`, and a `perl_binary` `bin_<file>` for each file under `bin/` and `script/`."""
+    """A `perl_library` named `name`, and a `perl_binary` `bin_<file>` for each file under `bin/` and `script/`. A distribution with a `Makefile.PL` and XS or `.pm.PL` files is built first."""
     if native.glob(["lib/**"], allow_empty = True, exclude_directories = 1):
         srcs = native.glob(["**"], exclude = _EXCLUDE)
         includes = ["lib"]
@@ -42,6 +43,15 @@ def cpan_package(name, deps):
     else:
         srcs = native.glob(["**"], exclude = _EXCLUDE)
         includes = ["."]
+    if native.glob(["Makefile.PL"], allow_empty = True) and native.glob(["**/*.pm.PL", "**/*.xs"], allow_empty = True, exclude = _EXCLUDE):
+        cpan_xs_build(
+            name = "_blib",
+            srcs = native.glob(["**"], exclude = ["BUILD", "BUILD.bazel", "WORKSPACE", "*.bazel"]),
+            uncompiled = srcs,
+            deps = deps,
+        )
+        srcs = [":_blib"]
+        includes = ["_blib/lib", "_blib/arch"] + includes
     perl_library(
         name = name,
         srcs = srcs,

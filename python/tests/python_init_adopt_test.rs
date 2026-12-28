@@ -19,6 +19,7 @@ mod tests {
             let mut command = Command::new(dx_testing::dx_binary());
             let _configured = command.current_dir(dir).args(args);
             dx_testing::hermetic_env(&mut command, home.path())
+                .env("PATH", dx_test_git::path_with_git([]))
                 .run_output()
                 .unwrap_or_else(|error| panic!("run dx: {error}"))
         };

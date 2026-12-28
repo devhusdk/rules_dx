@@ -16,14 +16,14 @@ const PackageJSONName = "package_json"
 
 var exportConditions = [][]string{{"node", "import", "module-sync"}, {"node", "require", "module-sync"}}
 
-func ExportsItself(c *config.Config, dir string) (bool, error) {
+func ResolvesThroughManifest(c *config.Config, dir string) (bool, error) {
 	manifest, err := readPackageJSON(c, path.Join(dir, npmManifestFile))
 	var syntax *json.SyntaxError
 	var wrongType *json.UnmarshalTypeError
 	if errors.As(err, &syntax) || errors.As(err, &wrongType) {
 		return false, nil
 	}
-	return err == nil && manifest.exportsItself(), err
+	return err == nil && (manifest.exportsItself() || declared(manifest.Imports)), err
 }
 
 func ModuleManifestDir(c *config.Config, dir string) (string, bool, error) {
@@ -36,7 +36,75 @@ func ModuleManifestDir(c *config.Config, dir string) (string, bool, error) {
 }
 
 func (p packageJSON) exportsItself() bool {
-	return p.Name != "" && len(p.Exports) > 0 && string(p.Exports) != "null"
+	return p.Name != "" && declared(p.Exports)
+}
+
+func declared(field json.RawMessage) bool { return len(field) > 0 && string(field) != "null" }
+
+func isSubpathImport(spec string) bool { return strings.HasPrefix(spec, "#") }
+
+func (p packageJSON) importTargets(spec string) []string {
+	if !declared(p.Imports) {
+		return nil
+	}
+	imports, err := hujson.Parse(p.Imports)
+	if err != nil {
+		return nil
+	}
+	entries, isObject := imports.Value.(*hujson.Object)
+	if !isObject {
+		return nil
+	}
+	value, matched, found := subpathEntry(entries, spec)
+	if !found {
+		return nil
+	}
+	var targets []string
+	for _, conditions := range exportConditions {
+		target := exportTarget(value, matched, conditions, importable)
+		if target != "" && !slices.Contains(targets, target) {
+			targets = append(targets, target)
+		}
+	}
+	return targets
+}
+
+func inPackage(target string) bool { return strings.HasPrefix(target, "./") }
+
+func importable(target string) bool {
+	return inPackage(target) || target != "" && !strings.ContainsAny(target[:1], "./#")
+}
+
+type subpathImport struct {
+	manifest label.Label
+	files    []string
+	packages []string
+}
+
+func subpathImportOf(c *config.Config, spec string) (subpathImport, bool) {
+	state, ok := c.Exts[tsPathsKey].(*tsState)
+	if !isSubpathImport(spec) || !ok || state == nil {
+		return subpathImport{}, false
+	}
+	owner := OwningPackageJSON(c, state.rel)
+	if owner == "" {
+		return subpathImport{}, false
+	}
+	manifest, err := readPackageJSON(c, owner)
+	if err != nil {
+		return subpathImport{}, false
+	}
+	targets := manifest.importTargets(spec)
+	dir := strings.TrimSuffix(strings.TrimSuffix(owner, npmManifestFile), "/")
+	found := subpathImport{manifest: label.New("", dir, PackageJSONName)}
+	for _, target := range targets {
+		if inPackage(target) {
+			found.files = append(found.files, path.Join(dir, target))
+		} else {
+			found.packages = append(found.packages, target)
+		}
+	}
+	return found, len(targets) > 0
 }
 
 type selfImport struct {
@@ -78,14 +146,22 @@ func exportedFile(exports hujson.Value, subpath string, conditions []string) str
 		if subpath != "." {
 			return ""
 		}
-		return exportTarget(exports, "", conditions)
+		return exportTarget(exports, "", conditions, inPackage)
 	}
+	value, matched, found := subpathEntry(entries, subpath)
+	if !found {
+		return ""
+	}
+	return exportTarget(value, matched, conditions, inPackage)
+}
+
+func subpathEntry(entries *hujson.Object, subpath string) (hujson.Value, string, bool) {
 	var best, matched string
 	var target hujson.Value
 	for _, member := range entries.Members {
 		key := memberName(member)
 		if key == subpath {
-			return exportTarget(member.Value, "", conditions)
+			return member.Value, "", true
 		}
 		prefix, suffix, pattern := strings.Cut(key, "*")
 		if !pattern || len(subpath) < len(prefix)+len(suffix) || !strings.HasPrefix(subpath, prefix) || !strings.HasSuffix(subpath, suffix) {
@@ -96,21 +172,18 @@ func exportedFile(exports hujson.Value, subpath string, conditions []string) str
 			best, matched, target = key, subpath[len(prefix):len(subpath)-len(suffix)], member.Value
 		}
 	}
-	if best == "" {
-		return ""
-	}
-	return exportTarget(target, matched, conditions)
+	return target, matched, best != ""
 }
 
-func exportTarget(value hujson.Value, matched string, conditions []string) string {
+func exportTarget(value hujson.Value, matched string, conditions []string, accept func(string) bool) string {
 	switch v := value.Value.(type) {
 	case hujson.Literal:
-		if v.Kind() == '"' && strings.HasPrefix(v.String(), "./") {
+		if v.Kind() == '"' && accept(v.String()) {
 			return strings.ReplaceAll(v.String(), "*", matched)
 		}
 	case *hujson.Array:
 		for _, element := range v.Elements {
-			if target := exportTarget(element, matched, conditions); target != "" {
+			if target := exportTarget(element, matched, conditions, accept); target != "" {
 				return target
 			}
 		}
@@ -119,7 +192,7 @@ func exportTarget(value hujson.Value, matched string, conditions []string) strin
 			if key := memberName(member); key != "default" && !slices.Contains(conditions, key) {
 				continue
 			}
-			if target := exportTarget(member.Value, matched, conditions); target != "" {
+			if target := exportTarget(member.Value, matched, conditions, accept); target != "" {
 				return target
 			}
 		}

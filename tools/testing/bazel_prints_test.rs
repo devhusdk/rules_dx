@@ -16,9 +16,12 @@ mod tests {
 
     fn case_with_noisy_action(name: &str) -> nested::Case {
         let (tool, program) = if cfg!(windows) {
-            ("tool.bat", format!("@echo {PROGRAM_STDOUT}\r\n"))
+            ("tool.bat", format!("@echo {PROGRAM_STDOUT} %*\r\n"))
         } else {
-            ("tool.sh", format!("#!/bin/sh\necho '{PROGRAM_STDOUT}'\n"))
+            (
+                "tool.sh",
+                format!("#!/bin/sh\necho '{PROGRAM_STDOUT}' \"$@\"\n"),
+            )
         };
         let run = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -129,6 +132,32 @@ mod tests {
         assert_eq!(run.stdout.trim_end(), PROGRAM_STDOUT, "{output}");
         assert!(run.stderr.contains(ACTION_STDOUT), "{output}");
         assert!(run.stderr.contains(COMPILER_WARNING), "{output}");
+    }
+
+    #[test]
+    fn dx_run_in_ci_without_a_terminal_starts_the_program_with_its_arguments() {
+        let case = case_with_noisy_action("run_in_ci");
+        let root = case.root().display().to_string();
+        let run = case.run(
+            &dx_testing::dx_binary(),
+            &[
+                "run",
+                "--workspace",
+                &root,
+                "--bazel-option=--lockfile_mode=off",
+                "//:tool",
+                "--",
+                "--version",
+            ],
+            &[("CI", "true")],
+        );
+        let output = run.combined();
+        assert!(run.status.success(), "{output}");
+        assert_eq!(
+            run.stdout.trim_end(),
+            format!("{PROGRAM_STDOUT} --version"),
+            "{output}"
+        );
     }
 
     #[test]

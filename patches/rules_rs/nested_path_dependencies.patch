@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rs)
+Upstream: hermeticbuild/rules_rs#422, hermeticbuild/rules_rs#199, held (hermeticbuild/rules_rs)
 Why: A path dependency outside the Cargo workspace may have path dependencies of its own and may inherit fields and dependencies from its own workspace. rules_rs fails on the first with "could not determine its path from Cargo.toml" and reads neither from the other workspace. A local crate may inherit a readme or license file from any folder, as Cargo allows
 diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 --- a/rs/extensions.bzl

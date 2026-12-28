@@ -435,6 +435,23 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "module_lock_test",
+    srcs = ["module_lock_test.rs"],
+    data = [
+        "//:.bazelrc",
+        "//:.dx/bazelrc",
+        "//go/tests/fixtures/third_party:repo/BUILD.bazel",
+        "//go/tests/fixtures/third_party:repo/MODULE.bazel",
+        "//tools/testing/consumer:guard_module_srcs",
+    ],
+    deps = [
+        ":dx_testing",
+        "//tools/testing/nested:dx_nested",
+        "@dx_crates//serde_json",
+    ],
+)
+
+nested_bazel_test(
     name = "host_independent_test",
     srcs = ["host_independent_test.rs"],
     data = [
@@ -541,6 +558,14 @@ rust_binary(
 )
 
 rebuilt_identical_behaviour_test(name = "rebuilt_identical_behaviour_test")
+
+rust_binary(
+    name = "unpublished_release",
+    testonly = True,
+    srcs = ["src/bin/unpublished_release.rs"],
+    visibility = ["//visibility:public"],
+    deps = [":dx_testing"],
+)
 
 rust_binary(
     name = "locks",

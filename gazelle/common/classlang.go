@@ -25,6 +25,7 @@ type ClassLangSpec struct {
 	PackageIDs     bool
 	Parse          func(content []byte) ParsedSource
 	IsStdLib       func(name string) bool
+	Provided       func(c *config.Config, r *rule.Rule, name string) bool
 	Candidates     func(name string) []string
 	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
@@ -112,6 +113,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		IsTestSource:   isTest,
 		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
+		Provided:       s.Provided,
 		Companions:     s.Companions,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,

@@ -21,6 +21,7 @@ const computedKey = "dx_computed_attrs"
 
 const (
 	dependedKey = "dx_depended_labels"
+	writtenKey  = "dx_written_rule"
 	packageKey  = "dx_package_labels"
 	settledKey  = "dx_settled_imports"
 )
@@ -422,6 +423,13 @@ func dependedIn(r *rule.Rule, attr string) map[label.Label]string {
 	return As[dependedValues](r.PrivateAttr(dependedKey))[attr]
 }
 
+func WrittenString(r *rule.Rule, attr string) string {
+	if old := As[*rule.Rule](r.PrivateAttr(writtenKey)); old != nil {
+		return old.AttrString(attr)
+	}
+	return ""
+}
+
 func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
 	entries := NewEntries(args, kinds)
 	labels := func(r *rule.Rule, kind string) dependedValues {
@@ -440,6 +448,7 @@ func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo
 	}
 	for r, old := range regenerated(args.File, gen) {
 		r.SetPrivateAttr(dependedKey, labels(old, r.Kind()))
+		r.SetPrivateAttr(writtenKey, old)
 	}
 	if args.File == nil {
 		return

@@ -90,7 +90,7 @@ function main()
     process = run(ignorestatus(`$upstream $ARGS`))
     records = lcov_records(config["workspace"], config["source"])
     LCOV.writefile(joinpath(ENV["COVERAGE_DIR"], "julia.dat"), records)
-    exit(process.exitcode)
+    exit(process.termsignal == 0 ? process.exitcode : 128 + process.termsignal)
 end
 
 main()

@@ -29,7 +29,7 @@ pub use audit_lock_files::{lock_lines, scope_gaps};
 pub use audit_reports::audit_clean_code;
 pub use audit_secrets::{SecretsScan, excluded_dirs, run_secrets};
 pub use audit_thresholds::{load_license_policy, tier_for_roots};
-pub use package_origins::{origin_of_addition, package_origins};
+pub use package_origins::{lock_packages, origin_of_addition, package_origins, version_files};
 
 #[cfg(test)]
 use audit_locks::parse_locked_for_configured;

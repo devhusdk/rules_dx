@@ -951,7 +951,7 @@ impl Planner<'_> {
                 format!(" in {dir}")
             };
             self.notes.push(format!(
-                "{manifest} not wired: {sum} is missing. Run `go mod tidy`{folder}, then `dx generate --apply`"
+                "{manifest} not wired: {sum} is missing. Run `go mod tidy`{folder} (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
             ));
         }
         Ok(found)

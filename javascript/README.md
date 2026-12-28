@@ -62,7 +62,8 @@ shard runs a part of the files, and a shard without files passes.
 
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
-add `@vitest/coverage-v8` to `package.json` and to `data`.
+add `@vitest/coverage-v8` to `package.json` in the same version as `vitest`, and run
+`dx generate --apply` to add it to `data`.
 Vitest runs the files in `srcs` with a test name, such as `greet.test.js`, and
 the other files in `srcs` that call `test`, `it`, `describe` or `suite`.
 List the snapshot files of the test in `data`, such as

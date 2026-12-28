@@ -234,7 +234,25 @@ java_library(
 ## JDK
 
 Builds, tests and programs run on Eclipse Temurin 25 (Azul Zulu 25 on Windows
-Arm). Temurin leaves out some old root certificates. If you get `unable to find
+Arm).
+
+### Compile for Java 17
+
+The preset sets `--java_language_version=17`. At that level your `java_*`
+targets, and the Java sources of your `kotlin_*` and `scala_*` targets, compile
+with `--release 17`, so a newer JDK API is an error. `sun.misc.Unsafe` and
+`sun.reflect` still compile.
+
+These compile with `-source 17 -target 17` and can call newer JDK APIs:
+
+- A target whose `javacopts` have `--add-exports`, `--add-reads` or
+  `--patch-module`, or whose `javac_opts` set `add_exports`.
+- A target built for Android, or one that sets `bootclasspath`.
+- Java targets that are not `java_*`, `kotlin_*` or `scala_*`.
+
+### Add a root certificate
+
+Temurin leaves out some old root certificates. If you get `unable to find
 valid certification path`, add the root to a copy of a trust store:
 
 ```bash

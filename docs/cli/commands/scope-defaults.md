@@ -24,7 +24,7 @@ A scope is a label (`//cli:dx`), a pattern (`//cli/...`), a file, a directory, o
 | `watch`                                                                                                              | You must name a command; its default applies.                                                                                                         |
 | `init`                                                                                                               | The current directory. Or pass one directory.                                                                                                         |
 | `completion`                                                                                                         | A usage error. Pass one shell.                                                                                                                        |
-| `clean`, `config`, `explain`, `lock`, `status`, `upgrade`, `worktree`                                                | Take no scopes.                                                                                                                                       |
+| `clean`, `config`, `status`, `upgrade`, `worktree`                                                                   | Take no scopes.                                                                                                                                       |
 
 ## Scope shapes
 

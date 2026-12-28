@@ -65,6 +65,9 @@ that exits before all tests ran (also with `os.Exit(0)`, except a `TestMain` tha
 never calls `m.Run`). `runtime.Caller` returns paths without your checkout
 folder, so compare only the end.
 
+`go_fuzz_test` only runs under `dx fuzz`. To run
+the seed inputs and `Test` functions of its `srcs`, add them to a `go_test` too.
+
 ## Quality
 
 | Check     | Default tools                               |

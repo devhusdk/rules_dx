@@ -855,8 +855,8 @@ Live: `HELM_PUBLISH_APPROVED=1`, `OCI_API_USER`, `OCI_API_TOKEN`.
 ## sbom
 
 An SBOM (software bill of materials) lists the packages inside what you ship, as
-SPDX JSON. Every `*_deploy` macro that ships files, and every `rust_binary`, has
-`<name>.sbom`:
+SPDX JSON. Every `*_deploy` macro that ships files, and every `*_binary` target
+you write with a rules_dx macro, has `<name>.sbom`:
 
 ```sh
 bazel build //pkg:app_release.sbom
@@ -865,8 +865,23 @@ bazel build //pkg:app_release.sbom
 This writes `app_release.spdx.json`. `dx deploy` builds and stages it,
 `github_deploy` uploads it and `oci_deploy` attests it to the image.
 
-Rust crates are found for you. Name the lock files of other languages, or their
-packages are missing:
+It lists the third-party packages that your files depend on, with their version,
+license and package URL. It reads them from the build targets, so you name no
+lock files. A package with no information is listed by the name of its
+repository, with the license `NOASSERTION`. Many C and C++ packages carry none.
+
+To set or correct a license, add an entry to `license.toml` at your workspace
+root. `dx license` reads the same entries:
+
+```toml
+[[inventory]]
+package = "left-pad"
+family = "npm"
+versions = "1.3.0"
+license = "WTFPL"
+```
+
+The options are `package_name` and `supplier` (default `NOASSERTION`):
 
 ```starlark
 github_deploy(
@@ -874,14 +889,10 @@ github_deploy(
     artifacts = [":app"],
     sbom = {
         "package_name": "app",
-        "pnpm_lock": "//web:pnpm-lock.yaml",
         "supplier": "Example Org",
     },
 )
 ```
-
-The options are `package_name`, `supplier` (default `NOASSERTION`), `go_mod`,
-`maven_lock`, `pip_lock` and `pnpm_lock` (a file named `pnpm-lock.yaml`).
 
 Turn it off with the tag `no-sbom`. `homebrew_tap_deploy` has none. A
 hand-written `deployment` takes a label, such as `sbom = ":app.sbom"`.

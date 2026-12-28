@@ -2,7 +2,7 @@
 
 Use this page to see which config file each tool reads and to set up the `dx` tags in `MODULE.bazel`, `security.toml` and `license.toml`.
 
-`security.toml` and `license.toml` are optional and live in the workspace root, beside `MODULE.bazel`. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]` or `[[inventory]]` entry, keys whose default is `none` are required, except that a [`security.toml` exception](#securitytoml-exception) takes one of two sets.
+`security.toml` and `license.toml` are optional and live in the workspace root, beside `MODULE.bazel`. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]` or `[[inventory]]` entry, keys whose default is `none` are required, except `texts.member` and `texts.text_sha256`. A [`security.toml` exception](#securitytoml-exception) instead takes one of two sets.
 
 ## Root files
 

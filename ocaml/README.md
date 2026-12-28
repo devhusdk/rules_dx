@@ -260,8 +260,9 @@ ocaml_fuzz_test(
 )
 ```
 
-Put Crowbar flags such as `-r 5000` or `-s <seed>` in `args`. The test is tagged
-`dx-fuzz`. `bazel run :<name>_run` fuzzes with fresh seeds until `--time` is up;
+Put Crowbar flags such as `-r 5000` or `-s <seed>` in `args`. The target is tagged
+`dx-fuzz`. It is not a test, so only `dx fuzz` runs it and it takes no `size` or
+`timeout`. `bazel run :<name>_run` fuzzes with fresh seeds until `--time` is up;
 a failure is saved as `crash-<hash>` and replays with `--repro`.
 
 ## API docs

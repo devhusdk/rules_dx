@@ -1,0 +1,6 @@
+---
+environment:
+  sdk: ^3.13.0
+name: dx_flutter_bench_probe
+publish_to: none
+version: 0.0.1

@@ -73,20 +73,20 @@ A scope is a label such as `//pkg:target`, a pattern such as `//pkg/...` (everyt
 
 - A file selects the targets in its package that use it, and their findings in all their files are reported.
 - A file no target uses fails with `no_owner`, and a directory without a `BUILD` file with `invalid_scope`, both exit `2`. With `--apply`, `generate` runs first, so new files are picked up.
-- A file that no selected target checks, or that no target supports on your platform, gets a `files_unchecked` warning.
-- With `//...`, a pattern or a directory, dx exits `1` when a source file it knows how to check is in no target, so run `dx generate --apply`. A file only in `data`, a `genrule` or a plain `filegroup` counts as unchecked. A `filegroup` tagged `no-format`, `no-lint` and `no-typecheck` opts its files out.
-- With `//...`, dx also fails on a target whose sources it [cannot read](generate.md#output), an [unused `resolve` line](generate.md#unused-directives), and `mixed_dependency_sets`: one program using two [dependency sets of a language](dependency-sets.md#keep-one-set-per-program).
-- Only dx rules are checked. Other targets get a `targets_skipped` note.
+- A file that no selected target checks, or that no target supports on your platform, gets a `files_unchecked` warning, which alone doesn't fail a file scope.
+- With `//...`, a pattern or a directory, dx exits `1` when a source file it knows how to check is in no target, so run `dx generate --apply`. A file only in `data`, a `genrule` or a plain `filegroup` counts as unchecked. A `filegroup` tagged `no-format`, `no-lint` and `no-typecheck` opts its files out. If the root `BUILD` file loads nothing from `@rules_dx`, dx only prints these files and doesn't fail for them.
+- dx also fails on a dx target in scope whose sources it [cannot read](generate.md#output). With `//...`, it fails on an [unused `resolve` line](generate.md#unused-directives) and, without `--apply`, on `mixed_dependency_sets`: one program using two [dependency sets of a language](dependency-sets.md#keep-one-set-per-program).
+- Only dx rules are checked. Other targets get a `targets_skipped` note, which doesn't change the exit code.
 - To turn a command off for one target, tag it `no-format`, `no-lint` or `no-typecheck`. Targets tagged `manual` are checked only when you name them.
 - To leave a directory out, add it to `ignore_directories` in `REPO.bazel`; `# gazelle:exclude` doesn't.
 
 ## Phases
 
 - All phases run even after one finds something. The run stops early only for a bad scope, a failed `generate`, a Bazel failure, cancel, or with `--apply` a compile failure.
-- A stale dependency lock fails with `lock of <set> is stale; run dx generate --apply`. A stale `MODULE.bazel.lock` or an untidy root `MODULE.bazel` fails too, and `--apply` fixes both.
+- A stale dependency lock fails with `lock of <set> is stale; run dx generate --apply`. A stale `MODULE.bazel.lock` fails too, as does an untidy root `MODULE.bazel` when the scope reaches the workspace root. `--apply` fixes both.
 - With `--apply`, dx removes [unused dependencies](generate.md#targets-you-name-yourself) and reruns `format` and `generate` when a later phase wrote files.
 - A check of `//...` ends with a `test` phase, or with `--coverage` a `coverage` phase that applies the [coverage minimums](coverage.md#coverage-minimums). Failed tests print as they finish, as in [`dx test`](test.md#output). Pass `--test_tag_filters` after `--` to leave tests out.
-- In CI, or with a Bazel heap below 8.5 GB, dx drops the analysis cache between phases to save memory.
+- On a check of `//...` in CI, or with a Bazel heap below 8.5 GB, dx drops the analysis cache between phases to save memory.
 - [`DX_STOP_AT`](README.md) makes each phase report what finished and fail.
 
 ### Commit messages
@@ -95,11 +95,11 @@ A scope is a label such as `//pkg:target`, a pattern such as `//pkg/...` (everyt
 dx.settings(commits = "conventional")
 ```
 
-`dx check` then warns about each commit subject since the merge base with the default branch that is not a conventional commit, and exits `1`. Merge commits are skipped. A shallow clone without a merge base fails with `commits_unavailable`. It doesn't run with `--apply`.
+`dx check` then warns about each commit subject since the merge base with the default branch that is not a conventional commit, and exits `1`. Merge commits are skipped. A shallow clone without a merge base fails with `commits_unavailable`. Any other checkout without Git history or a merge base skips this check. It doesn't run with `--apply`.
 
 ### Released patch fixes
 
-In a workspace with `patches/upstream.py` (such as rules_dx), `dx check` warns when a version you bumped already contains the upstream fix of one of your patches. It doesn't run with `--apply`.
+In a workspace with `patches/upstream.py` (such as rules_dx), `dx check` warns when a version you bumped already contains the upstream fix of one of your patches, and exits `1`. It doesn't run with `--apply`.
 
 ### Build output check
 
@@ -115,7 +115,7 @@ To keep one, list it:
 dx.settings(allowed_large_files = ["assets/video.mp4", "testdata/big/"])
 ```
 
-It is skipped outside Git.
+It is skipped outside Git. Without a merge base, committed changes aren't checked, and dx says so.
 
 ## Output
 

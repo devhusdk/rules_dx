@@ -59,9 +59,7 @@ It can delete:
 - output bases of removed checkouts, caches in free slots and stale `bazel-out` config directories (`--bases` adds the output bases of free slots);
 - repository cache downloads, unused Bazel versions and installs, and dx source builds whose checkout is gone.
 
-Anything deleted is downloaded or rebuilt when needed. It never deletes a checkout that a process works in or that has [work to keep](worktree.md#work-dx-keeps), and it keeps whatever it can't verify, printing why:
-
-A held slot that dx fails to release is skipped, with the error as the reason. A download it can't delete prints `skipped repository cache downloads (cannot delete), <n> entries: <cache>`, and the next `dx clean --disk` lists it again, as for a Bazel version it can't delete.
+Anything deleted is downloaded or rebuilt when needed. It never deletes a checkout that a process works in, or one with [work to keep](worktree.md#work-dx-keeps) unless you gave that work up with `release --force`. It keeps whatever it can't verify and prints why.
 
 | Reason             | The output base or item                                        |
 | ------------------ | -------------------------------------------------------------- |
@@ -70,7 +68,9 @@ A held slot that dx fails to release is skipped, with the error as the reason. A
 | `custom path`      | was set by `--output_base`.                                    |
 | `hidden processes` | may be in use by a process dx can't see, as on macOS, Windows. |
 
-Other reasons are `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout`, `missing`, `recent`, `busy`, `pinned` and `unreadable`. Delete those yourself when nothing uses them.
+Other reasons are `held`, `locked`, `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout`, `missing`, `recent`, `busy`, `pinned` and `unreadable`. Delete those yourself when nothing uses them.
+
+A held slot that dx fails to release is skipped, with the error as the reason. A download it can't delete prints `skipped repository cache downloads (cannot delete), <n> entries: <cache>`, and the next `dx clean --disk` lists it again, as for a Bazel version it can't delete.
 
 With the `.dx/bazelrc` preset of `dx init`, Bazel already deletes installs unused for 7 days.
 

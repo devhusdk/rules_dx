@@ -66,6 +66,11 @@ filegroup(
     ],
 )
 
+filegroup(
+    name = "license_inventory",
+    srcs = ["inventory/license.toml"],
+)
+
 go_versions(
     name = "go_versions",
     versions = {
@@ -522,6 +527,7 @@ def workspace_repo_unit_tests(name):
                     "clippy.toml",
                     ["@b/.clippy.toml", "a/clippy.toml"],
                     {"": "1.15", "a": "1.22.3"},
+                    ["inventory/license.toml"],
                 ),
                 _BUILD,
             ),

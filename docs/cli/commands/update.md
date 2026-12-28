@@ -146,7 +146,7 @@ dx update --outdated crates
 dx update --outdated github-actions bazel:.bazelversion
 ```
 
-`--outdated` reads registries and writes nothing. It skips yanked versions, prereleases, dist-tags such as `latest` or `next`, and path, git and workspace entries, and never lists a version older than your requirement allows. A failed publish-date request counts as a failed lookup. Each line shows the command to apply it:
+`--outdated` reads registries and writes nothing. It skips yanked versions, prereleases, dist-tags such as `latest` or `next`, and path, git, workspace and renamed entries, and never lists a version older than your requirement allows. It also skips npm `catalog:`, `npm:`, `file:`, `link:` and `portal:` specs, PyPI requirements with no version, Go indirect or replaced modules, and dub branch pins. A failed publish-date request counts as a failed lookup. Each line shows the command to apply it:
 
 ```text
 <set>:<package> <current> -> <latest> (published <time>): <command>
@@ -227,7 +227,7 @@ For each set, dx resets the branch to the base, updates the chosen packages one 
 
 ### Auto-merge
 
-dx turns on squash auto-merge when your repository allows it and the base branch requires a status check or workflow. Otherwise the line says why not. Prereleases are never merged automatically, and for `0.x` a minor bump counts as major. When dx can't turn auto-merge off on an open pull request, that pull request can still merge by itself: the line is an error that says why, and the exit code is `1`, or `36` for a network failure.
+`--min-age` can't apply to a version with no publish date; the body says `age unknown`. dx turns on squash auto-merge when your repository allows it and the base branch requires a status check or workflow. Otherwise the line says why not. Prereleases are never merged automatically, and for `0.x` a minor bump counts as major. When dx can't turn auto-merge off on an open pull request, that pull request can still merge by itself: the line is an error that says why, and the exit code is `1`, or `36` for a network failure.
 
 ### Pull request text
 
@@ -295,7 +295,7 @@ Without `--apply`, it exits `0` if the version is already declared and `1` (`upd
 | `hex`            | The requirement in `mix.exs`, keeping the operator.                                                                                         |
 | `julia`          | `[compat]` in `Project.toml`. See [julia](dependency-sets.md#julia).                                                                        |
 | `maven`          | `gradle/libs.versions.toml`. Use `<set>:<group>:<artifact> <version>`.                                                                      |
-| `npm`, `uv`      | `package.json` or `pyproject.toml`. An npm range becomes the exact version; `uv` keeps its operator.                                        |
+| `npm`, `uv`      | `package.json` or `pyproject.toml`. An npm range becomes the exact version; `catalog:` and `workspace:` stay. `uv` keeps its operator.      |
 | `nuget`          | `Directory.Packages.props`, keeping exact brackets.                                                                                         |
 | `opam`           | The `.opam` `depends:`. See [opam](dependency-sets.md#opam).                                                                                |
 | `pub`            | `pubspec.yaml`. A `>=a <b` range gets the new lower bound and, if needed, the next breaking upper bound. See [pub](dependency-sets.md#pub). |
@@ -304,7 +304,7 @@ Without `--apply`, it exits `0` if the version is already declared and `1` (`upd
 
 A requirement that isn't one plain version, such as `>=2,<3`, `<3`, `>1`, `1.2.*`, an `npm:` alias or a Git address, is refused with the line number. Change those by hand. A pub `>=1.0.0 <2.0.0` range is the exception.
 
-After the edit dx refreshes the lock. If that fails, it keeps your edit, restores the lock and prints the next command. If another Bazel dependency needs a newer `bazel_dep` than you asked for, dx puts your files back and names that version. After `bazel`, `containers` or `github-actions` changes, review the diff and run `bazel build //...`.
+After the edit dx refreshes the lock. If that fails, it keeps your edit, restores the lock and prints the next command; for `pins`, it puts all files back. If another Bazel dependency needs a newer `bazel_dep` than you asked for, dx puts your files back and names that version (not checked with `--offline`). After `bazel`, `containers` or `github-actions` changes, review the diff and run `bazel build //...`.
 
 JSON emits `add_declared` or `update_widened`, then `update_set_success` or `update_failed`.
 

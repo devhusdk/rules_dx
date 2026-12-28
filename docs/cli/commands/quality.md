@@ -50,7 +50,7 @@ The [shared](README.md#shared-flags) and [global flags](README.md#global-flags) 
 
 A scope is a target label such as `//cli:dx`, a pattern such as `//cli/...`, a file or a directory. The default is `//...`. See [Scope defaults](scope-defaults.md).
 
-- A file checks the targets in its package that use it, tests included, and reports all their findings. A file no target uses exits `2`.
+- A file checks the targets in its package that use it, tests included, and reports all their findings; `--apply` fixes all of them too. A file no target uses exits `2`.
 - A file nothing checks gets a `files_unchecked` warning. [`dx check`](check.md#scopes) fails on it.
 - Only dx rules are checked. A `py_library` from `@rules_python` or your own rule gets a `targets_skipped` note; list the file in a dx target to check it.
 - Targets that don't fit your platform are skipped. Patterns also skip targets tagged `manual`; name one to check it.
@@ -88,7 +88,7 @@ See [Exit codes](README.md#exit-codes) for the shared ones.
 
 - A target doesn't build (`incomplete_results`): no fixes are written. Fix the build.
 - Fixes or formatters disagree about a file (`Conflict:`). For formatters, set one version in the config, such as `runner.dialect` in `.scalafmt.conf`.
-- The lint fixes break the build (`verification_failed`): dx puts those files back. Run `dx lint --apply <file>` one file at a time to keep the good ones.
+- The lint fixes break the build (`verification_failed`): dx puts those files back. Run `dx lint --apply <file>` one file at a time to keep the good ones. Only targets in your scope are rebuilt, so other targets can still break.
 - Two tools keep undoing each other (`not_converged`).
 - The file changed while dx ran (run again), or links outside the workspace.
 

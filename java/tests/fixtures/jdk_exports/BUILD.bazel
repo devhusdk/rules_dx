@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//java:defs.bzl", "java_test")
+
+_EXPORT = "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"
+
+java_test(
+    name = "jdk_exports_test",
+    size = "small",
+    srcs = ["src/dx/exports/UsesJdkInternals.java"],
+    javacopts = [_EXPORT],
+    jvm_flags = [_EXPORT],
+    main_class = "dx.exports.UsesJdkInternals",
+    use_testrunner = False,
+    warnings_as_errors = False,
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

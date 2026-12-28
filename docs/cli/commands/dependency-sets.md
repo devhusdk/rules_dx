@@ -181,7 +181,7 @@ The manifest is `Directory.Packages.props` beside the lock:
 </Project>
 ```
 
-- `3.37.1` is the lowest version you accept; `[13.0.3]` allows only that one. Floating versions such as `2.*` fail.
+- `3.37.1` is the lowest version you accept, and NuGet picks a higher one only when another package needs it. `[13.0.3]` allows only that one. Floating versions such as `2.*` fail.
 - Without a `TargetFramework` in the manifest, rules_dx's pinned framework is used.
 - For other versions in one project, add a second `Directory.Packages.props` there and a second `nuget.lock` named after the folder (`nuget_legacy` for `legacy/`). Code uses the nearest set above it.
 - Move one package with `dx update --apply <set>:<package> <version>`.
@@ -218,7 +218,7 @@ go_deps.from_file(go_mod = "//third_party/go:go.mod")
 ```
 
 - `go.mod` needs Go 1.20 or newer and no local `replace`.
-- A check compares `go.sum` with a fresh one. `--apply` adds entries but never prunes them; use `go mod tidy`.
+- A check compares `go.sum` with a fresh one. `--apply` never edits `go.mod`, so no version moves. `--apply` adds entries but never prunes them; use `go mod tidy`.
 - Move a module by editing `go.mod` and running `dx update --apply <set>`, or with `dx update <set>:<module> <version>`.
 - Only the public proxy and checksum database work. Private modules and `GOPRIVATE`, `GOPROXY` and similar settings make the set unsupported.
 - `dx security` reads `GOPRIVATE` and friends from `go_deps.config` and `.bazelrc`, and marks matching modules unassessed. It can't see your shell or `go env -w`, so set `GOPRIVATE` in `go_deps.config`.
@@ -279,6 +279,7 @@ use_repo(cpan, "perl_app_cpan")
 
 - `cpanfile` and `cpanfile.snapshot` sit beside the lock.
 - `--apply <set>` only rewrites `cpan.lock.json` from the snapshot; it does not move versions.
+- `cpanfile.snapshot` names no mirror, so `dx security` treats every distribution as public, private ones too.
 - `dx update <set>:<Module> --apply` runs `carton update` for that module. Add a version to change the `requires` line first.
 
 ## pub

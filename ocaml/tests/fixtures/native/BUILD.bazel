@@ -79,6 +79,12 @@ sys_cell_test(
 )
 
 sys_cell_test(
+    name = "program_name_test",
+    size = "small",
+    target = "//ocaml/tests/fixtures/wrapped/program:store_test",
+)
+
+sys_cell_test(
     name = "wrapped_test",
     size = "small",
     target = "//ocaml/tests/fixtures/wrapped:wrapped_test",

@@ -4,12 +4,14 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:platform_key.bzl", "macos_os_attr", "windows_os_attr")
 load(":cc.bzl", "add_c_libraries", "bytecode_c_libraries")
-load(":compile.bzl", "PATH_MAPPED", "TOOLCHAIN_TYPE", "compile_options")
+load(":compile.bzl", "PATH_MAPPED", "TOOLCHAIN_TYPE", "capitalized", "compile_options")
 load(":deps.bzl", "LINKED_PROVIDERS", "deps_depset", "merge_deps")
 load(":module.bzl", "MODULE_ATTRS", "compile_module")
-load(":providers.bzl", "OCamlExecutableInfo")
+load(":providers.bzl", "OCamlExecutableInfo", "OCamlMemberInfo", "OCamlSignatureInfo")
 
 visibility(["//ocaml/private"])
+
+_PROGRAM = "Dune__exe"
 
 def _dirname(file):
     return file.dirname
@@ -58,12 +60,19 @@ def _link_deps(ctx, main):
         ccinfos = prologue.ccinfos + [main.cc] + epilogue.ccinfos,
     )
 
+def _main_member(ctx):
+    """Returns the OCamlMemberInfo that keeps the name of main free for a library module; None when the target names the module itself."""
+    if ctx.attr.module_name or (ctx.attr.sig and OCamlSignatureInfo in ctx.attr.sig):
+        return None
+    name = capitalized(ctx.file.main.basename.removesuffix(".ml"))
+    return OCamlMemberInfo(library = _PROGRAM, name = name, modname = _PROGRAM + "__" + name)
+
 def _ocaml_binary_impl(ctx):
     toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
     native = toolchain.target == "sys"
 
     # Why: two executables of one package may compile the same file, so each has its own directory.
-    main = compile_module(ctx, ctx.file.main, ctx.file.main.basename.removesuffix(".ml"), ctx.label.name + "/")
+    main = compile_module(ctx, ctx.file.main, ctx.file.main.basename.removesuffix(".ml"), ctx.label.name + "/", member = _main_member(ctx))
     merged = _link_deps(ctx, main)
     modules = deps_depset(transitive = merged.deps.cli_link_deps)
     executable = ctx.actions.declare_file(ctx.attr.exe_name or ctx.label.name + (".exe" if native else ".bc"))

@@ -3893,6 +3893,7 @@ single_version_override(
         "//patches:rules_js/launcher_bindir.patch",
         "//patches:rules_js/windows_hermetic_launcher.patch",
         "//patches:rules_js/native_patch.patch",
+        "//patches:rules_js/extract_listable_folders.patch",
     ],
     version = "3.6.1",
 )

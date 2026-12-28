@@ -152,7 +152,7 @@ JSON emits `command_started`, the events below and `command_finished`. Each find
 
 - A relative destination is relative to the workspace root. Parent directories must exist.
 - Two reports with the same destination fail before anything runs.
-- A failed write keeps the previous file.
+- A failed write keeps the previous file. dx still prints the result of the audit and exits `1`.
 - SPDX and CycloneDX reports are sorted and dated from `SOURCE_DATE_EPOCH` or `DX_AUDIT_TODAY`, so reruns match byte for byte. Pass both to get them from one audit.
 
 ## Exit codes

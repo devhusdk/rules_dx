@@ -13,16 +13,7 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
     let setups = scratch.path().join("setups");
     let record = setups.join(setup_hex(&setup));
     fs::create_dir_all(&record).expect("record");
-    assert!(matches!(
-        ensure_setup_record(&setups, &setup),
-        Err(CommitError::RecordMismatch { reason: _reason })
-    ));
-    create_pointer(
-        Path::new(&expected_environment_target(&setup)),
-        &record.join(ENVIRONMENT_LINK_NAME),
-        PointerKind::Directory,
-    )
-    .expect("environment link");
+    fs::write(record.join(ENVIRONMENT_LINK_NAME), "foreign").expect("not a link");
     assert!(matches!(
         ensure_setup_record(&setups, &setup),
         Err(CommitError::RecordMismatch { reason: _reason })
@@ -418,6 +409,40 @@ fn prepared_without_capability_fails_before_mutation() {
     assert_eq!(error, CommitError::NoCapability);
     assert_eq!(read_current_pair(&workspace).expect("read"), None);
     dx_atomic_fs::discard_dir(&root);
+}
+
+#[test]
+fn a_record_left_unfinished_is_completed() {
+    for (name, made, empty_directory) in [
+        ("no link", false, false),
+        ("one link", true, false),
+        ("a directory where a link was to be", false, true),
+    ] {
+        let scratch = dx_test_scratch::tempdir("setup-record-unfinished-");
+        let setup = pair('a', 'b');
+        let setups = scratch.path().join("setups");
+        let record = setups.join(setup_hex(&setup));
+        fs::create_dir_all(&record).expect("record");
+        if made {
+            create_pointer(
+                Path::new(&expected_environment_target(&setup)),
+                &record.join(ENVIRONMENT_LINK_NAME),
+                PointerKind::Directory,
+            )
+            .expect("environment link");
+        }
+        if empty_directory {
+            fs::create_dir_all(record.join(ENVIRONMENT_LINK_NAME)).expect("directory");
+        }
+        assert_eq!(
+            ensure_setup_record(&setups, &setup).expect(name),
+            record,
+            "{name}"
+        );
+        for link in [ENVIRONMENT_LINK_NAME, GENERATED_LINK_NAME] {
+            assert!(fs::read_link(record.join(link)).is_ok(), "{name}: {link}");
+        }
+    }
 }
 
 #[test]

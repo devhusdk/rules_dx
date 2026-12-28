@@ -14,7 +14,7 @@ pub(crate) use merge::is_older_dx_bazel_pin;
 pub use plan::{
     Deployments, GITHUB_SETTINGS_STEPS, RELEASE_CALLER, plan_init_files, plan_init_files_at,
 };
-pub use workflow::{CONSUMER_WORKFLOW_PIN, CiProvider, render_consumer_caller};
+pub use workflow::{CONSUMER_WORKFLOW_PIN, CiProvider, guessed_branch, render_consumer_caller};
 
 #[cfg(test)]
 use crate::AdoptError;

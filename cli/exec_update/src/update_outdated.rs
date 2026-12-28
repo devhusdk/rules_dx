@@ -3995,6 +3995,7 @@ pub(crate) mod tests {
         let error = RunError::Failed {
             code: Some(3),
             command: "bazel".to_owned(),
+            signal: None,
             stderr: String::new(),
         };
         assert_eq!(snapshot_error(error).exit_code(), dx_error::EXIT_FAILURE);

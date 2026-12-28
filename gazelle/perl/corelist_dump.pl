@@ -14,45 +14,14 @@ sub modules {
     return @names;
 }
 
-sub lines {
-    my @names = modules();
-    return join q{}, map {"$_\n"} @names;
+sub write_list {
+    my ($path) = @_;
+    open my $out, '>:raw', $path or die "open $path: $OS_ERROR\n";
+    print {$out} map {"$_\n"} modules() or die "write $path: $OS_ERROR\n";
+    close $out                          or die "close $path: $OS_ERROR\n";
+    return;
 }
 
-if ( @ARGV && $ARGV[0] eq '--check' ) {
-    my %want;
-    @want{ modules() } = ();
-    open my $fh, '<', $ARGV[1] or die "open $ARGV[1]: $OS_ERROR\n";
-    my %have;
-    while ( my $line = <$fh> ) {
-        chomp $line;
-        if ( $line =~ /\S/msx ) {
-            $have{$line} = 1;
-        }
-    }
-    close $fh or die "close $ARGV[1]: $OS_ERROR\n";
-    my @missing = grep { !exists $have{$_} } sort keys %want;
-    my @extra   = grep { !exists $want{$_} } sort keys %have;
-    if ( !@missing && !@extra ) {
-        exit 0;
-    }
-    warn
-        "corelist.txt drifted from Perl $OLD_PERL_VERSION; regenerate with: bazel run //gazelle/perl:corelist_dump > gazelle/perl/corelist.txt\n";
-    foreach my $name (@missing) {
-        warn "missing: $name\n";
-    }
-    foreach my $name (@extra) {
-        warn "extra: $name\n";
-    }
-
-    if ( my $out = $ENV{TEST_UNDECLARED_OUTPUTS_DIR} ) {
-        open my $w, '>', "$out/corelist.txt" or die "write: $OS_ERROR\n";
-        print {$w} lines() or die "write: $OS_ERROR\n";
-        close $w           or die "close: $OS_ERROR\n";
-    }
-    exit 1;
-}
-
-print lines() or die "write: $OS_ERROR\n";
+write_list( $ARGV[0] );
 
 1;

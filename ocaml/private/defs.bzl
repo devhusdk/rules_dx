@@ -15,6 +15,7 @@ load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_testonly_rejection", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
+load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//ocaml/private/quality:checks.bzl", "OCAML_CHECKS", "OCAML_SOURCE_SPECS")
 load("//ocaml/private/rules:binary.bzl", _ocaml_binary = "ocaml_binary")
 load("//ocaml/private/rules:lex.bzl", _ocaml_lex = "ocaml_lex")
@@ -367,6 +368,7 @@ def _binary_shape(kind, name, main, sig = None, visibility = None, instrument_co
         visibility = visibility,
         **dx_binary_forward_kwargs(kwargs),
     )
+    dx_sbom(name, [":" + name], kwargs, visibility = visibility)
 
 def ocaml_test(name, *, main = None, **kwargs):
     """A test program built from `main`, by default `<name>.ml`; bytecode on the pinned ocamlrun."""

@@ -1,7 +1,8 @@
 """A test that runs a prebuilt executable and carries the dx test_cpu and resource tags."""
 
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
-load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_pick_kwargs", "dx_test_forward_kwargs")
+load("//core:outputs.bzl", "dx_pick_kwargs")
+load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_test_forward_kwargs")
 
 visibility(["//..."])
 

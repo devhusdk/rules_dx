@@ -989,7 +989,7 @@ deploy_verify_test(
     name = "github_demo_verify",
     env = {
         "DX_GITHUB_ASSETS": "github_demo.spdx.json release_demo.tar.gz release_demo.tar.gz.sha256",
-        "DX_GITHUB_SBOM": "github_demo.spdx.json 2 packages",
+        "DX_GITHUB_SBOM": "github_demo.spdx.json 1 package",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
     },
     files = {

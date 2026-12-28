@@ -1,7 +1,8 @@
 """The libFuzzer binary rule and runner shared by the fuzz macros."""
 
+load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_key.bzl", "except_on", "exe_name", "on_windows", "only_on")
-load("//core:wrapper.bzl", "dx_pick_kwargs", "dx_run_env_attrs", "dx_run_environment", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_symlink_with_siblings")
+load("//core:wrapper.bzl", "dx_run_env_attrs", "dx_run_environment", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_symlink_with_siblings")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
 load(":fuzz_bench.bzl", "dx_public_tags", "merge_tags", "split_runner_kwargs")
 load(":no_coverage.bzl", "no_coverage_transition")

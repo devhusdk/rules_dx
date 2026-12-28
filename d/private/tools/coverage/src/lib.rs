@@ -52,7 +52,7 @@ fn run() -> Result<i32, String> {
         fs::write(&dat, lcov_of(&lst_dir)?)
             .map_err(|err| format!("cannot write {}: {err}", dat.display()))?;
     }
-    Ok(exit.code().unwrap_or(1))
+    Ok(exit.shell_code())
 }
 
 #[inline]

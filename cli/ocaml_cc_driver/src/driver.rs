@@ -101,5 +101,5 @@ pub(crate) fn run(program: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
     let planned = plan(tool, &|name| env::var(name).ok(), args)?;
     let exit = run_command_streamed(Command::new(&planned.program).args(&planned.args))
         .map_err(|error| format!("{PREFIX}{tool}: cannot run {}: {error}", planned.program))?;
-    Ok(exit.code().unwrap_or(1))
+    Ok(exit.shell_code())
 }

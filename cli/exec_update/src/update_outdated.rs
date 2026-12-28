@@ -1621,6 +1621,7 @@ pub(crate) mod tests {
     };
     use dx_audit::vuln::PackageSource;
     use dx_plan::args;
+    use dx_process_core::lifecycle::Exit;
     use dx_testing::cli;
     use std::io::ErrorKind;
     use std::io::Read as _;
@@ -3993,9 +3994,8 @@ pub(crate) mod tests {
             assert_eq!(snapshot_error(error).exit_code(), expected, "{kind:?}");
         }
         let error = RunError::Failed {
-            code: Some(3),
+            exit: Exit::Code(3),
             command: "bazel".to_owned(),
-            signal: None,
             stderr: String::new(),
         };
         assert_eq!(snapshot_error(error).exit_code(), dx_error::EXIT_FAILURE);

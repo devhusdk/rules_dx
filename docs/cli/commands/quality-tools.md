@@ -122,7 +122,7 @@ The flag is `tool_<name>`, except that `errcheck`, `govet` and `staticcheck` sha
 | `dscanner`                         | Lint D                                                                       |                                                                     |
 | `ldc`                              | Typecheck D                                                                  |                                                                     |
 | `fortitude`                        | Lint Fortran                                                                 |                                                                     |
-| `flang`                            | Typecheck Fortran                                                            | `windows_x86_64`, `windows_arm64`                                   |
+| `flang`                            | Typecheck Fortran                                                            |                                                                     |
 | `swift_format`                     | Format Swift                                                                 |                                                                     |
 | `swift_lint`, `swiftlint`          | Lint Swift                                                                   |                                                                     |
 | `swiftc`                           | Typecheck Swift                                                              |                                                                     |

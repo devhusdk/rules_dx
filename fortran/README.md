@@ -119,7 +119,8 @@ bazel build :units.docs
 ## Toolchain
 
 Build for another platform with `--platforms`. Linux builds for the other Linux
-architecture, and macOS builds for both.
+architecture, macOS builds for both, and Windows builds for the other Windows
+architecture.
 
 ### C interop
 
@@ -146,5 +147,5 @@ fortran_binary(
 ## Platforms
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
-There is no OpenMP, GPU offload or Wasm support, and Fortran targets are skipped
-on Windows.
+There is no OpenMP, GPU offload or Wasm support. Coverage of Fortran code runs
+on Linux only.

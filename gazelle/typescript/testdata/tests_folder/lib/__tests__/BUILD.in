@@ -1,0 +1,12 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_library", "typescript_test")
+
+typescript_library(
+    name = "price",
+    srcs = ["price.ts"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_test(
+    name = "my_own_test",
+    srcs = ["mine.ts"],
+)

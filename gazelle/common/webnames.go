@@ -6,13 +6,23 @@ import (
 	"maps"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
-var ScriptTestSuffixes = []string{".test", ".spec", "_test"}
+var scriptTestSuffixes = []string{".test", ".spec", "_test"}
+
+var runesTest = regexp.MustCompile(`(\.test|\.spec|_test)\.svelte(\.[jt]s)$`)
+
+// Why: a Svelte module must end in .svelte.js or .svelte.ts, so its tests can also have the suffix before that.
+func scriptTestName(src string) string { return runesTest.ReplaceAllString(src, ".svelte$1$2") }
+
+func IsScriptTest(src string, exts []string) bool {
+	return HasExt(path.Base(src), exts) && IsTestSource(scriptTestName(src), exts, scriptTestSuffixes)
+}
 
 type webFamily struct {
 	tag    string
@@ -63,8 +73,8 @@ func webNameOf(src string) (webName, error) {
 	f := webFamilies[family]
 	order := slices.IndexFunc(f.exts, func(ext string) bool { return strings.HasSuffix(src, ext) })
 	exact := strings.ReplaceAll(strings.TrimPrefix(f.exts[order], "."), ".", "_")
-	if f.script && IsTestSource(src, f.exts, ScriptTestSuffixes) {
-		plain, err := SuffixTestName(src, f.exts, ScriptTestSuffixes)
+	if f.script && IsScriptTest(src, f.exts) {
+		plain, err := SuffixTestName(scriptTestName(src), f.exts, scriptTestSuffixes)
 		stem := strings.TrimSuffix(plain, "_test") + "_"
 		return webName{plain, UnitTestName(stem + f.tag), UnitTestName(stem + exact), family, order}, err
 	}

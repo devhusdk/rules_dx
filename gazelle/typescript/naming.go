@@ -15,7 +15,7 @@ func IsDeclaration(name string) bool {
 }
 
 func IsTestFile(name string) bool {
-	return !IsDeclaration(name) && common.HasExt(path.Base(name), SupportedExts) && common.IsTestSource(name, SupportedExts, common.ScriptTestSuffixes)
+	return !IsDeclaration(name) && common.IsScriptTest(name, SupportedExts)
 }
 
 func ModuleName(name string) string {

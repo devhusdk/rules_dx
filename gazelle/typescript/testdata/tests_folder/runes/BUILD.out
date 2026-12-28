@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_library", "typescript_test")
+
+typescript_library(
+    name = "core_svelte",
+    srcs = ["core.svelte.ts"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_test(
+    name = "core_svelte_test",
+    srcs = ["core.test.svelte.ts"],
+)
+
+typescript_test(
+    name = "core_test",
+    srcs = ["core.test.ts"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

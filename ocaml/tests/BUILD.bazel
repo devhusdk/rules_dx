@@ -14,6 +14,7 @@ load("//ocaml/private:dune.bzl", "absolute_flag", "dx_dune_bootstrap", "one_reso
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
 load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
 load("//rust:defs.bzl", "rust_test")
+load(":defs_tests.bzl", "ocaml_dune_ignores_coverage_test")
 load(":gate_tests.bzl", "ocaml_gate_tests")
 load(":quality_tests.bzl", "ocaml_tools_tests")
 load(":skip_notes_tests.bzl", "ocaml_skip_notes_tests")
@@ -196,6 +197,12 @@ dx_dune_bootstrap(
     name = "dune_second",
     testonly = True,
     srcs = ["@dx_ocaml_dune//:srcs"],
+)
+
+ocaml_dune_ignores_coverage_test(
+    name = "dune_bootstrap_ignores_coverage_test",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":dune_second",
 )
 
 rust_test(

@@ -34,7 +34,7 @@ const (
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
 
 var javascriptKinds = map[string]rule.KindInfo{
-	libraryKind: common.LibraryKindInfo(),
+	libraryKind: common.WithData(common.LibraryKindInfo()),
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {NonEmptyAttrs: map[string]bool{}},
@@ -351,6 +351,7 @@ func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, left map[string]bool) language.GenerateResult {
+	common.CarryData(args.File, result.Gen, libraryKind)
 	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
 	stale := staleRules(args)
 	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool { return !(r.Kind() == testKind && left[r.Name()]) && stale(r) })

@@ -87,7 +87,7 @@ use_repo(pnpm, "pnpm")
 
 - Hubs without `pnpm_lock` are skipped. The root `MODULE.bazel` must load pnpm as shown.
 - The members are the folders that `packages:` in the `pnpm-workspace.yaml` beside the lock lists. To add a package to one, run [`dx add`](add.md#choose-the-manifest) in its folder. A member with a set of its own belongs to that set.
-- `--apply` runs `bazel run @pnpm//:pnpm -- --dir <set directory> install --lockfile-only` and writes that `pnpm-lock.yaml` only. With `set:package` it runs `update <packages> --lockfile-only`.
+- `--apply` runs `bazel run @pnpm//:pnpm -- --dir <set directory> install --lockfile-only` and writes that `pnpm-lock.yaml` only. With `set:package` it runs `update <packages> --lockfile-only --no-save`, and adds `--recursive` when the set has members, so the package also moves in each of them.
 - A check runs `install --lockfile-only --frozen-lockfile`, writes nothing, and fails, naming the command and its exit code, when the lock is stale. A check with `set:package` is unsupported.
 - A check with `--offline` passes `--offline` to pnpm and `--repository_disable_download` to Bazel. `--apply` with `--offline` fails with `offline_required`.
 - When a `.npmrc` sits beside the lock, set `npmrc = "//apps/web:.npmrc"` too, or rules_js fails with `Undeclared .npmrc file`. `dx generate --apply` sets it when it adds the hub. Every clone then needs that file, so commit it, without tokens. When git ignores the file, dx prints a note that names it.

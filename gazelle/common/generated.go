@@ -326,6 +326,9 @@ func (e *Entries) editedAttr(r *rule.Rule, attr string, generated func(attr stri
 	if check := binaryAttrs[attr]; check != nil {
 		return !check(e.args, r, r.Attr(attr))
 	}
+	if attr == "data" && slices.Contains(importedDataKinds, r.Kind()) {
+		return !listsImports(r.Attr(attr))
+	}
 	_, text := r.Attr(attr).(*build.StringExpr)
 	if e.kinds[r.Kind()].MergeableAttrs[attr] && (!text || generated == nil || writtenAttrs[attr] == nil) {
 		return false

@@ -2086,6 +2086,22 @@ pub fn place(
     Ok(diagnostics)
 }
 
+fn avro_checked(run: &Run) -> Option<&String> {
+    run.args.iter().rev().nth(1)
+}
+
+fn stopped_by_dependency(run: &Run, runs: &[Run]) -> bool {
+    let Some(own) = avro_checked(run) else {
+        return false;
+    };
+    run.code == Some(1)
+        && runs.iter().any(|other| {
+            other.code == Some(1)
+                && !other.args.contains(own)
+                && avro_checked(other).is_some_and(|file| run.args.contains(file))
+        })
+}
+
 #[inline]
 pub fn diagnose(
     stage: &ParseStage,
@@ -2299,6 +2315,9 @@ pub fn diagnose(
         })
         .collect();
     for (run, reruns) in batches {
+        if tool_id == "avro_tools" && stopped_by_dependency(run, runs) {
+            continue;
+        }
         match parse_run(run) {
             Ok(batch) => found.extend(batch),
             Err(failed) if reruns.is_empty() => return Err(failed),

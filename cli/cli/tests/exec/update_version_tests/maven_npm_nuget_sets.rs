@@ -205,6 +205,11 @@ fn consumer_npm_set_widens_the_members_that_declare_the_package() {
             (&linked, &linked_text),
         ],
     );
+    let refreshed = harness.build_argv.borrow().concat().join(" ");
+    assert!(
+        refreshed.ends_with("--recursive update left-pad --lockfile-only --no-save"),
+        "{refreshed}"
+    );
     let (missing, _, said) = harness.run(&["update", "web:zod", "3.0.0", "--apply"]);
     assert_eq!(missing, 1i32, "{said}");
     assert!(said.contains("in any manifest of set web"), "{said}");

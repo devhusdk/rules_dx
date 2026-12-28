@@ -134,7 +134,12 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
 			continue
 		}
-		refs = withoutGeneratedModules(args.Config, args.Rel, append(refs, runtime...))
+		helpers, err := importedHelpers(args.Config, dir, src)
+		if err != nil {
+			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
+			continue
+		}
+		refs = withoutGeneratedModules(args.Config, args.Rel, slices.Concat(refs, runtime, helpers))
 		sources = append(sources, JSSource{
 			Name:    name,
 			Src:     src,
@@ -145,6 +150,19 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 		})
 	}
 	return sources
+}
+
+const helpersPackage = "tslib"
+
+func importedHelpers(c *config.Config, dir, src string) ([]ImportRef, error) {
+	if len(compiledNames(src)) == 0 {
+		return nil, nil
+	}
+	modes, err := NearestTSModes(c, dir)
+	if err != nil || !modes.ImportsHelpers {
+		return nil, err
+	}
+	return []ImportRef{{Spec: helpersPackage, Root: helpersPackage, Optional: true}}, nil
 }
 
 func jsxRuntime(c *config.Config, dir, src string, content []byte) ([]ImportRef, error) {
@@ -247,7 +265,7 @@ func (n JSNaming) isNodeTest(args language.GenerateArgs, r *rule.Rule) bool {
 }
 
 func (n JSNaming) LostTest(args language.GenerateArgs, r *rule.Rule) bool {
-	return n.Generates(args, r) && (r.AttrString("runner") == "" || (isVitest(r) && !KeptAttr(r, "runner") || n.isNodeTest(args, r)) && !HasSourceOnDisk(args, r))
+	return n.Generates(args, r) && (r.AttrString("runner") == "" || (IsVitest(r) && !KeptAttr(r, "runner") || n.isNodeTest(args, r)) && !HasSourceOnDisk(args, r))
 }
 
 type JSTests struct {

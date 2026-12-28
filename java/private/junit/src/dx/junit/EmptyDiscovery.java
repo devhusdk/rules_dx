@@ -38,7 +38,10 @@ public final class EmptyDiscovery implements LauncherDiscoveryListener, PostDisc
   public void launcherDiscoveryFinished(LauncherDiscoveryRequest request) {
     if (request.equals(FIRST.get()) && !FOUND.get() && !holdsTests(request)) {
       throw new JUnitException(
-          System.getenv("TEST_TARGET") + " contains no tests. Add one, or remove the target.");
+          System.getenv("TEST_TARGET")
+              + " contains no tests. Add one, or remove the target. "
+              + "If dx generate writes the target again, exclude the source file "
+              + "with \"# gazelle:exclude <file>\" in the BUILD file.");
     }
   }
 

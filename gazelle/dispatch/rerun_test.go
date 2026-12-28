@@ -1267,6 +1267,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a library with only imported files in data goes with its source", lang: "typescript",
+			build: "typescript_library(\n    name = \"theme\",\n    srcs = [\"theme.ts\"],\n    data = [\n        \"theme.css\",\n        \"//styles:imported_files\",\n    ],\n    visibility = [\"//visibility:public\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "theme.ts": "export const theme = 1;\n", "theme.css": "a {}\n"}, Want: files{"theme": "typescript_library"}},
+				{Remove: []string{"theme.ts"}, Want: files{"theme": ""}},
+			},
+		},
+		{
 			name: "a binary with a deleted nested entry point goes", lang: "python",
 			build: "python_binary(\n    name = \"main_bin\",\n    main = \"src/main.py\",\n)\n",
 			steps: []fixture.Step{

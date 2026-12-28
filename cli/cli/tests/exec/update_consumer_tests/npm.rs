@@ -192,7 +192,13 @@ fn consumer_npm_apply_runs_one_set_and_leaves_the_others() {
             &[],
             false,
             "consumer-npm/web",
-            &["update", "@types/node", "react", "--lockfile-only"]
+            &[
+                "update",
+                "@types/node",
+                "react",
+                "--lockfile-only",
+                "--no-save"
+            ]
         )]
     );
 }

@@ -4,6 +4,9 @@ name = "dx_exec_audit"
 version = "0.0.0"
 edition = "2024"
 
+[dev-dependencies]
+spdx = "0.13"
+
 [lib]
 name = "dx_exec_audit"
 path = "src/lib.rs"

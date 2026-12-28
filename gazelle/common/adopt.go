@@ -499,6 +499,36 @@ func keepForMacros(graph *buildGraph, r *rule.Rule, adopted adoptedRule, from la
 	}
 }
 
+func depsOnMissingFolders(c *config.Config, old build.Expr, from label.Label, needed []string) []string {
+	var gone []string
+	for _, part := range Addends(old) {
+		list, ok := part.(*build.ListExpr)
+		if !ok {
+			continue
+		}
+		for _, item := range list.List {
+			s, literal := item.(*build.StringExpr)
+			if !literal || rule.ShouldKeep(s) || slices.Contains(needed, s.Value) {
+				continue
+			}
+			if dep := CanonicalLabel(from, s.Value); dep.Repo == "" && dep.Pkg != from.Pkg && isMissing(c, dep.Pkg) {
+				gone = append(gone, s.Value)
+			}
+		}
+	}
+	return gone
+}
+
+func noticeGoneDeps(r *rule.Rule, buildFile string, spec ResolveSpec, gone []string) {
+	if len(gone) == 0 {
+		return
+	}
+	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+		"%s %q in %s loses %s from %s: that folder does not exist",
+		r.Kind(), r.Name(), buildFile, strings.Join(gone, ", "), spec.Attr,
+	)})
+}
+
 func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, imported importedDeps) {
 	old := r.Attr(spec.Attr)
 	graph := buildGraphOf(c)
@@ -509,11 +539,17 @@ func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from la
 		unneeded = unneededDeps(graph, old, adopted, from, spec, listed, needed)
 	}
 	unneeded = keepForMacros(graph, r, adopted, from, spec, listed, needed, unneeded)
+	gone := depsOnMissingFolders(c, old, from, needed)
+	unneeded = slices.DeleteFunc(unneeded, func(dep string) bool { return slices.Contains(gone, dep) })
 	if graph.dropping {
 		graph.remove(from, unneeded)
 		return
 	}
 	drop := make(map[label.Label]bool)
+	for _, dep := range gone {
+		drop[CanonicalLabel(from, dep)] = true
+	}
+	noticeGoneDeps(r, fileBuildPath(adopted.file), spec, gone)
 	if os.Getenv(EnvDropDeps) != "" {
 		for _, dep := range unneeded {
 			drop[CanonicalLabel(from, dep)] = true

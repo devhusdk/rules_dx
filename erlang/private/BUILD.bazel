@@ -47,6 +47,7 @@ starlark_library(
         "BUILD.bazel",
         "app.bzl",
         "beam.bzl",
+        "binary.bzl",
         "compile.bzl",
         "ct.bzl",
         "defs.bzl",

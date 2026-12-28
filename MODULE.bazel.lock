@@ -294,7 +294,7 @@
   "moduleExtensions": {
     "//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "5RDSs6ZGEhK1hlnh1X6DtCNayG8n2O7787zvg7PwEcg=",
+        "bzlTransitiveDigest": "v5h5gzoQ/wQGNC9I/+0EWn+5odMJflvGLmEHzIXImY0=",
         "usagesDigest": "gTBbyx6z57Nxw0y1IkBcLsRSAGe0WwI/rdp7R/F3iCo=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools",

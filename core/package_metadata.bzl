@@ -36,22 +36,41 @@ license(
 """
 
 def write_package_metadata(rctx, license, texts, purl):
-    """Points every target of a fetched repository at package metadata whose license targets hold its licence texts."""
-    texts = texts or sorted([entry.basename for entry in rctx.path(".").readdir() if not entry.is_dir and license_text_name(entry.basename)])
-    if not texts:
-        fail("{} sets license but ships no licence text at its root".format(rctx.name))
+    """Points every target of a fetched repository at its package metadata, with license targets that hold its licence texts when it names a license."""
+    if license:
+        texts = texts or sorted([entry.basename for entry in rctx.path(".").readdir() if not entry.is_dir and license_text_name(entry.basename)])
+        if not texts:
+            fail("{} sets license but ships no licence text at its root".format(rctx.name))
+    else:
+        texts = []
     missing = [text for text in texts if not rctx.path(text).exists]
     if missing:
         fail("{} does not ship the licence texts {}".format(rctx.name, ", ".join(missing)))
-    kind = "@package_metadata//licenses/spdx:" + license
     names = ["license_" + text.replace("/", "_") for text in texts]
     rctx.file("REPO.bazel", "repo(default_package_metadata = [{}])\n".format(repr("//{}:package_metadata".format(PACKAGE_METADATA_FOLDER))))
     for text in texts:
         rctx.symlink(text, PACKAGE_METADATA_FOLDER + "/" + text)
     rctx.file(PACKAGE_METADATA_FOLDER + "/BUILD.bazel", _METADATA.format(attributes = repr([":" + name for name in names]), purl = repr(purl)) + "".join([
-        _LICENSE.format(name = repr(name), kind = repr(kind), text = repr(text))
+        _LICENSE.format(name = repr(name), kind = repr("@package_metadata//licenses/spdx:" + license), text = repr(text))
         for name, text in zip(names, texts)
     ]))
+
+def pinned_purl(name, version, sha256, urls):
+    """Returns the package URL of a pinned download, in the purl type of the registry its first URL points into."""
+    url = urls[0].removeprefix("https://").split("/")
+    kind, path = "generic", [name]
+    if url[0] == "static.crates.io" and len(url) > 3:
+        kind, path = "cargo", [url[2]]
+    elif url[0] == "repo1.maven.org" and len(url) > 5:
+        kind, path = "maven", [".".join(url[2:-3]), url[-3]]
+    elif url[0] == "github.com" and len(url) > 3:
+        kind, path = "github", url[1:3]
+    builder = purl.builder().type(kind).name(path[-1]).version(version)
+    if len(path) > 1:
+        builder.namespace(path[0])
+    if sha256:
+        builder.add_qualifier("checksum", "sha256:" + sha256)
+    return builder.build()
 
 _PURL_TYPES = {
     "cabal": "hackage",

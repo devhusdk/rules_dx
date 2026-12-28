@@ -435,8 +435,6 @@ go_repository = use_repo_rule("@gazelle//internal:go_repository.bzl", "go_reposi
 go_repository(
     name = "com_github_odvcencio_gotreesitter",
     importpath = "github.com/odvcencio/gotreesitter",
-    patch_args = ["-p1"],
-    patches = ["//patches:gotreesitter/no_generated_package_info.patch"],
     sum = "h1:dV+ToYtz58Kn6jnVko71TvwQeWPVIL9qnup2zA9axbU=",
     version = "v0.59.0",
 )

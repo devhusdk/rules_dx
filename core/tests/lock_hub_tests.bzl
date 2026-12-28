@@ -1,7 +1,7 @@
 """The checks on the shared lock hub."""
 
 load("//core:lock_repo.bzl", "write_build_files")
-load("//core:package_metadata.bzl", "locked_metadata_build", "with_package_metadata")
+load("//core:package_metadata.bzl", "locked_metadata_build", "pinned_purl", "with_package_metadata")
 load("//core:pins.bzl", "create_hubs", "hub_name", "lock_problems", "read_lock")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
@@ -177,6 +177,21 @@ def _checks():
                 ["pkg:composer/composer/semver@1.0.0?checksum=sha256:" + _DIGEST],
                 ["pkg:swift/github.com/apple/swift-log@1.0.0?checksum=sha256:" + _DIGEST],
                 ["pkg:generic/alpha@1.0.0"],
+            ],
+        ),
+        expect_equal(
+            "a pinned download is named in the purl type of the registry its URL points into",
+            [
+                pinned_purl("dx_adler2", "2.0.1", "", ["https://static.crates.io/crates/adler2/adler2-2.0.1.crate"]),
+                pinned_purl("dx_jmh_core", "1.37", "", ["https://repo1.maven.org/maven2/org/openjdk/jmh/jmh-core/1.37/jmh-core-1.37.jar"]),
+                pinned_purl("dx_cjson", "1.7.19", "", ["https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.19.tar.gz"]),
+                pinned_purl("dx_other", "1.0.0", _DIGEST, ["https://example.com/other-1.0.0.tar.gz"]),
+            ],
+            [
+                "pkg:cargo/adler2@2.0.1",
+                "pkg:maven/org.openjdk.jmh/jmh-core@1.37",
+                "pkg:github/davegamble/cjson@1.7.19",
+                "pkg:generic/dx_other@1.0.0?checksum=sha256:" + _DIGEST,
             ],
         ),
         expect_equal(

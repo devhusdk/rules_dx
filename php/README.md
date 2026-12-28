@@ -143,7 +143,7 @@ The lock refuses:
 - a `php` requirement in `composer.json` that excludes the pinned PHP.
 
 Do not depend on `phpunit/phpunit` from the lock. `php_test` uses the pinned
-PHPUnit phar.
+PHPUnit phar, also when `composer.json` asks for another version.
 
 ## Tests
 
@@ -155,7 +155,40 @@ assertion, these fail the test:
 - output the test does not expect;
 - an empty suite.
 
-The `failOn` settings of a `config` file do not change this.
+The `failOn` settings of a `config` file do not change this. Its `beStrictAbout`
+settings do count. To allow tests without assertions, set
+`beStrictAboutTestsThatDoNotTestAnything="false"` in your `phpunit.xml` and name
+that file as `config`:
+
+```python
+php_test(
+    name = "app_test",
+    srcs = ["tests/AppTest.php"],
+    config = "phpunit.xml",
+    deps = [":app"],
+)
+```
+
+`dx generate` keeps the `config` you set.
+
+The pinned PHPUnit does not read annotations in comments, such as
+`@dataProvider`, `@depends` or `@test`:
+
+- A test that gets its arguments from an annotation fails with
+  `Too few arguments`.
+- A method that only `@test` marks as a test does not run. Nothing reports it
+  when the class has other tests.
+
+Use the attributes in `PHPUnit\Framework\Attributes` instead. You can keep the
+annotation for an older PHPUnit that you run yourself:
+
+```php
+/**
+ * @dataProvider sums
+ */
+#[DataProvider('sums')]
+public function testSum(int $a, int $b, int $sum): void
+```
 
 Set `bootstrap` to a script that must run before the tests load, for example one
 that replaces a function such as `header()`:

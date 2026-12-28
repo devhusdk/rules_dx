@@ -7,8 +7,10 @@ load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_binary", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
-load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android", "jvm_test_classes_kwargs")
+load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_release_kwargs", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android", "jvm_test_classes_kwargs")
+load("//java/private/quality:jvm_check.bzl", "javac_options")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
+load("//java/tests:java_release_tests.bzl", "java_no_release_test", "java_other_level_release_test", "java_release_test")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
@@ -709,6 +711,26 @@ dx_wrapper_contract_tests(
             _LINT + ["-XepAllErrorsAsWarnings"],
         ),
         expect_equal(
+            "a target that exports a JDK module keeps its own javacopts",
+            java_release_kwargs({"javacopts": ["--add-exports=java.base/sun.net=ALL-UNNAMED"]}),
+            {"javacopts": ["--add-exports=java.base/sun.net=ALL-UNNAMED"]},
+        ),
+        expect_equal(
+            "a target with its own platform classes takes no --release",
+            java_release_kwargs({"bootclasspath": "//my:classes"}),
+            {"bootclasspath": "//my:classes"},
+        ),
+        expect_equal(
+            "plain javac takes the toolchain's --release without its source and target",
+            javac_options(["-source", "17", "-target", "17", "--release", "17", "-g"]),
+            ["--release", "17", "-g"],
+        ),
+        expect_equal(
+            "plain javac drops --release when source and target come after it",
+            javac_options(["--release", "17", "-source", "17", "-target", "17", "-g"]),
+            ["-source", "17", "-target", "17", "-g"],
+        ),
+        expect_equal(
             "attribute is consumed",
             java_javacopts_with_warnings_as_errors(_ON).get("warnings_as_errors"),
             None,
@@ -1254,6 +1276,7 @@ starlark_library(
         "compiler_cases.bzl",
         "jmh_tests.bzl",
         "jvm_aspects.bzl",
+        "java_release_tests.bzl",
         "jvm_checks_tests.bzl",
         "jvm_compile_tests.bzl",
         "unused_deps_map_test.bzl",
@@ -1265,4 +1288,22 @@ toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+java_release_test(
+    name = "release_at_17_test",
+    size = "small",
+    target_under_test = "//java/tests/fixtures/hello:hello_lib",
+)
+
+java_other_level_release_test(
+    name = "release_at_21_test",
+    size = "small",
+    target_under_test = "//java/tests/fixtures/hello:hello_lib",
+)
+
+java_no_release_test(
+    name = "release_with_exports_test",
+    size = "small",
+    target_under_test = "//java/tests/fixtures/jdk_exports:jdk_exports_test",
 )

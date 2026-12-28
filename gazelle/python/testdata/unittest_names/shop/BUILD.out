@@ -13,8 +13,8 @@ python_library(
 )
 
 python_test(
-    name = "tests_test",
-    srcs = ["tests.py"],
+    name = "shop_test",
+    srcs = ["shop_test.py"],
     imports = [".."],
     deps = [
         ":shop",

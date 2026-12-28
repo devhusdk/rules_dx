@@ -241,6 +241,17 @@ func TestCompilerErrorsBecomeDiagnostics(t *testing.T) {
 	}
 }
 
+func TestTypeErrorOnlyInUnownedFilesFailsThePackage(t *testing.T) {
+	dir := t.TempDir()
+	owned := write(t, dir, "a.go", "package p\n\nfunc Bad() {}\n")
+	generated := write(t, dir, "g.go", "package p\n\nvar x int = \"s\"\n")
+	got, raw := runUnit(t, unit.Config{GoFiles: []string{owned, generated}, OwnedFiles: []string{owned}})
+	var fail struct{ Error string }
+	if err := json.Unmarshal(got["example.com/p"]["bad"], &fail); err != nil || !strings.Contains(fail.Error, generated+":3:13: ") {
+		t.Fatalf("want an error naming %s, got %s", generated, raw)
+	}
+}
+
 func TestNoFilesIsEmptyReport(t *testing.T) {
 	got, _ := runUnit(t, unit.Config{})
 	if len(got["example.com/p"]) != 0 {

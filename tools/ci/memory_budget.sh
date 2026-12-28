@@ -18,6 +18,9 @@ if [[ ${DX_CAP_WORKERS:-false} == true ]]; then
 fi
 spawn_mb=$((total_mb * spawn_pct / 100))
 heap_mb=$((total_mb - spawn_mb - reserve_mb - worker_min_mb))
+if [[ ${RUNNER_OS} == macOS ]]; then
+  cap_mb=2048
+fi
 if ((heap_mb > cap_mb)); then
   heap_mb=${cap_mb}
 fi

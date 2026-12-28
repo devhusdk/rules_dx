@@ -411,26 +411,20 @@ error_codes! {
     LockFailed = "lock_failed" {
         cause: Operational,
         summary: "Bazel could not check or update `MODULE.bazel.lock`.",
-        explanation: "`dx lock` and `dx lock --apply` run `bazel mod deps`. A failed download, a registry out of reach or a mistake in `MODULE.bazel` stops it.",
+        explanation: "`dx update` and `dx update --apply` run `bazel mod deps`. A failed download, a registry out of reach or a mistake in `MODULE.bazel` stops it.",
         next: "fix the Bazel error above and run the command again.",
-    }
-    LockMissing = "lock_missing" {
-        cause: Operational,
-        summary: "The workspace has no `MODULE.bazel.lock`.",
-        explanation: "`MODULE.bazel.lock` records which versions of your Bazel modules the build uses. Commit it, so every machine uses the same ones.",
-        next: "run `bazel mod deps --lockfile_mode=update` and commit MODULE.bazel.lock.",
     }
     LockStale = "lock_stale" {
         cause: Operational,
         summary: "`MODULE.bazel.lock` does not match `MODULE.bazel`.",
-        explanation: "The lock file goes stale when `MODULE.bazel` changes. `dx lock` only checks. `dx lock --apply` updates the file.",
-        next: "run `dx lock --apply` and commit MODULE.bazel.lock.",
+        explanation: "The lock file goes stale when `MODULE.bazel` changes. `dx update` only checks. `dx update --apply` updates the file.",
+        next: "run `dx update --apply` and commit MODULE.bazel.lock.",
     }
     LockfileDrift = "lockfile_drift" {
         cause: Bazel,
         summary: "The build stopped because `MODULE.bazel.lock` is out of date.",
         explanation: "The build may not change the lock file, and `MODULE.bazel` asks for something the lock file does not hold.",
-        next: "run `dx lock --apply` and run the command again.",
+        next: "run `dx update --apply` and run the command again.",
     }
     ManagedCommitFailed = "managed_commit_failed" {
         cause: Operational,

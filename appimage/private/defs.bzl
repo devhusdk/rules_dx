@@ -4,6 +4,7 @@ load("//appimage/private:pins.bzl", "RUNTIME_VERSION")
 load("//core:cells.bzl", "compat_cases")
 load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
+load("//deploy/private:program_runfiles.bzl", "check_program_runfiles", "program_aspect")
 load(":validate.bzl", "appimage_name_errors")
 
 visibility(["//appimage"])
@@ -74,6 +75,7 @@ def _appimage_impl(ctx):
                 fail("appimage_package " + str(ctx.label) + ": data destination must not contain ':': " + rel)
             _add(ctx, args, inputs, seen, "data", "usr/share/" + name + "/" + rel, "data:" + rel + ":" + file.path, file)
 
+    check_program_runfiles("appimage_package " + str(ctx.label), ctx.attr.binary, inputs, "data")
     ctx.actions.run(
         executable = ctx.executable._build,
         arguments = [args],
@@ -93,7 +95,7 @@ _appimage_package = rule(
     doc = "Packages one target binary and its files as a Linux AppImage.",
     attrs = {
         "app_name": attr.string(doc = "Application name. Defaults to the target name."),
-        "binary": attr.label(doc = "The executable to package.", mandatory = True, executable = True, cfg = "target"),
+        "binary": attr.label(aspects = [program_aspect], doc = "The executable to package.", mandatory = True, executable = True, cfg = "target"),
         "data": attr.label_list(doc = "Resources placed under usr/share/<name>.", allow_files = True),
         "desktop": attr.label(doc = "The <name>.desktop file.", mandatory = True, allow_single_file = [".desktop"]),
         "icon": attr.label(doc = "The <name>.png or <name>.svg icon.", mandatory = True, allow_single_file = [".png", ".svg"]),

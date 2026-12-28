@@ -58,7 +58,6 @@ Then run `dx generate --apply`. The lock reads only the repositories in the
 list, so add `https://maven.google.com/` for Android libraries and
 `https://plugins.gradle.org/m2/` for Gradle plugins.
 
-
 ### Writing targets
 
 `java_binary` takes `main_class` from the source named like the target

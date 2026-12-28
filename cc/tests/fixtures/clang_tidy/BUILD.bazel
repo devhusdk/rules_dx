@@ -1,6 +1,7 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//core:defs.bzl", "starlark_library")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load(":tidy_logs.bzl", "tidy_logs")
 
 package(default_testonly = True)
@@ -30,11 +31,42 @@ tidy_logs(
     dep = ":dirty",
 )
 
+dx_tool_config(
+    name = "own_config",
+    testonly = True,
+    src = "own.clang-tidy",
+    tool = "clang_tidy",
+    visibility = ["//qt/tests:__pkg__"],
+)
+
+cc_library(
+    name = "own",
+    testonly = True,
+    srcs = ["Dirty.c"],
+    aspect_hints = [":own_config"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+    target_compatible_with = _TIDY_LOG_PLATFORMS,
+)
+
+tidy_logs(
+    name = "own_logs",
+    dep = ":own",
+)
+
 rust_test(
     name = "tidy_log_test",
     srcs = ["tidy_log_test.rs"],
-    data = [":dirty_logs"],
-    env = {"DX_DIRTY_LOG": "$(rootpath :dirty_logs)"},
+    data = [
+        ":dirty_logs",
+        ":own_logs",
+    ],
+    env = {
+        "DX_DIRTY_LOG": "$(rootpath :dirty_logs)",
+        "DX_OWN_LOG": "$(rootpath :own_logs)",
+    },
     tags = ["no-coverage"],
     target_compatible_with = _TIDY_LOG_PLATFORMS,
     deps = ["@rules_dx//tools/testing:dx_testing"],

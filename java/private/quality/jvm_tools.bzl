@@ -124,7 +124,14 @@ TOOLS = [
         id = "scalafix",
         suppressions = markers([ignore(["scalafix:off", "scalafix:ok"], [".sc", ".scala"])]),
         adapters = {"lint": ["scala"]},
-        config = config(suffixes = [".conf"], ships_config = True, unread = [".scalafix.conf"]),
+        config = config(
+            suffixes = [".conf"],
+            files = [".scalafix.conf"],
+            ext = "conf",
+            comment = "#",
+            ships_config = True,
+            refused = {"hocon": "dx reads only this file and has only the rules that scalafix contains"},
+        ),
         support = [
             row(
                 capability = "lint",

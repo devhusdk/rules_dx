@@ -464,6 +464,20 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/phpstan.neon", "phpstan-baseline.neon"],
         ),
         (
+            "cc",
+            "lint",
+            "clang_tidy",
+            &[".clang-tidy"][..],
+            ["app/.clang-tidy", "clang-tidy"],
+        ),
+        (
+            "scala",
+            "lint",
+            "scalafix",
+            &[".scalafix.conf"][..],
+            ["app/.scalafix.conf", "scalafix.conf"],
+        ),
+        (
             "fortran",
             "lint",
             "fortitude",

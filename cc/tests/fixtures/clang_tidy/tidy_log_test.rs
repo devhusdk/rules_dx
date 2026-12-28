@@ -21,4 +21,14 @@ mod tests {
             "{text}"
         );
     }
+
+    #[test]
+    fn a_config_of_the_user_replaces_every_shipped_check() {
+        let text = dx_testing::read(&dx_testing::env_file("DX_OWN_LOG"));
+        assert!(
+            text.contains("Dirty.c:4:14: warning: parameter name 'flag' is too short"),
+            "{text}"
+        );
+        assert!(!text.contains("readability-else-after-return"), "{text}");
+    }
 }

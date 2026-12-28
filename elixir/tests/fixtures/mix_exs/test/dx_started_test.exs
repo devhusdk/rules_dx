@@ -10,4 +10,11 @@ defmodule DxStartedTest do
   test "the code reads the Mix project while it compiles" do
     assert DxStarted.Version.version() == "1.0.0"
   end
+
+  test "the tests see the sources and the build directory where Mix puts them" do
+    assert File.regular?("lib/dx_started.ex")
+
+    assert Application.app_dir(:dx_started) ==
+             Path.expand("_build/test/lib/dx_started")
+  end
 end

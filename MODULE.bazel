@@ -3081,6 +3081,7 @@ single_version_override(
         "//patches:rules_swift/macos_package_extraction.patch",
         "//patches:rules_swift/no_unused_static_libgcc.patch",
         "//patches:rules_swift/premature_exit.patch",
+        "//patches:rules_swift/vendorless_linux_triple.patch",
     ],
     version = "4.5.0",
 )

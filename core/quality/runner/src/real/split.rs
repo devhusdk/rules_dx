@@ -477,6 +477,12 @@ fn split_stage_in(
                 ..Fix::default()
             };
             fix.command.make_files.extend(made_configs.iter().cloned());
+            for made in &fixer.made {
+                fix.command.make_files.push((
+                    tokenized(tool_id, root, made.0.as_os_str())?,
+                    made.1.clone(),
+                ));
+            }
             for group in &fixer.groups {
                 let mut spawn = FixGroup {
                     command: planned_command(tool_id, tool, &group.invocation, root)?,

@@ -3522,6 +3522,30 @@ FILE_FAMILY_CASES = [
         config = "//core/quality/configs/docstrfmt:config.toml",
     ),
     matrix_case(
+        name = "matrix_rst_format_keeps_meaning_pass",
+        capability = "format",
+        tool = "docstrfmt",
+        binary = "//core/quality/tools/python:docstrfmt",
+        source_class = "rst",
+        generated = {
+            "matrix/rst_format_meaning/index.rst": "#######\n Title\n#######\n\nSee :ref:`forum` and zeta_.\n\n.. figure:: a.svg\n   :alt: A chart that shows how the work\n         gets smaller with more people.\n\n.. csv-table::\n   :header: \"Name\", \"Text\"\n\n   \"first\", \"A long description of the first row of this table\"\n   \"second\", \"A long description of the second row of this table\"\n\n.. note::\n\n   Older threads are on the dev_ list.\n\n   .. _dev: https://example.com/dev\n\n.. _zeta: https://example.com/zeta\n\n.. _forum:\n\n*******\n Forum\n*******\n\nText.\n\n.. program:: a \\\n   b\n",
+        },
+        platforms = ["linux_x86_64"],
+        config = "//core/quality/configs/docstrfmt:config.toml",
+    ),
+    matrix_case(
+        name = "matrix_rst_format_refused_fail",
+        capability = "format",
+        tool = "docstrfmt",
+        binary = "//core/quality/tools/python:docstrfmt",
+        source_class = "rst",
+        generated = {
+            "matrix/rst_format_refused/index.rst": "Title\n=====\n\n.. default-role:: pep\n\nRead `8`.\n",
+        },
+        platforms = ["linux_x86_64"],
+        config = "//core/quality/configs/docstrfmt:config.toml",
+    ),
+    matrix_case(
         name = "matrix_make_format_fail",
         rewrites = True,
         capability = "format",
@@ -3742,6 +3766,19 @@ FILE_FAMILY_CASES = [
             "matrix/typos_dirty.txt": "say the word\n".replace("he", "eh"),
         },
         drop_messages = True,
+        rewrites = True,
+    ),
+    matrix_case(
+        name = "matrix_text_typos_names_fail",
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = "text",
+        generated = {
+            "matrix/typos_names.txt": "The CAN is led by Edge, the chair.\n".replace("CAN", "CNA").replace("Edge", "Ege").replace("the chair", "teh chair"),
+        },
+        drop_messages = True,
+        rewrites = True,
     ),
     matrix_case(
         name = "matrix_rust_typos_pass",

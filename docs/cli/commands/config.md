@@ -185,6 +185,8 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `clang_tidy`: set `Checks`. clang-tidy has no checks of its own when you leave it out, and `dx lint` fails when none is on. `dx lint` also fails on `InheritParentConfig: true`, because dx reads no config above the workspace root.
 - `clang_tidy`: `HeaderFilterRegex` has no effect. dx reports findings only in the file it checks, not in the headers that file includes.
 - `scalafix`: dx has only the rules that scalafix contains. `dx lint` fails on an `include`, on a rule that starts with `file:`, `github:`, `https:` or `dependency:`, and when `rules` is empty.
+- `phpcs`: a `<rule ref>` can name a ruleset, a sniff or a folder in your repo. A path that starts with a dot starts at the folder of its ruleset, any other path at the workspace root. `dx lint` fails on a path that is not in your repo, such as one below `vendor`, and on `<autoload>`, `bootstrap`, `filter` and `installed_paths`. So a standard from Composer does not work.
+- `phpcs`: `<file>` and `basepath` have no effect. dx checks the files of each target.
 - `selene`: `std` and the `base` of a library can name files in your repo, such as `std/acme.yml` for `std = "lua54+std/acme"`. All of them start at the workspace root. `dx lint` fails on a library that is neither in your repo nor built in. For `roblox`, run `selene generate-roblox-std` and commit `roblox.yml`.
 - `selene`: a lint you leave out has the default level of selene. `exclude` has no effect, because dx checks the files of each target.
 - `swiftlint`: `child_config`, `parent_config` and `baseline` can name files in your repo. `dx lint` fails on a URL or a file that is missing, which the plain tool can ignore.

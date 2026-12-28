@@ -41,7 +41,13 @@ const DIALYZER_ARGS: &[&str] = &[
     "-Werror_handling",
 ];
 
-const PHPCS_ARGS: &[&str] = &["--report=json", "-q", "--no-colors", "--no-cache"];
+const PHPCS_ARGS: &[&str] = &[
+    "--report=json",
+    "-q",
+    "--no-colors",
+    "--no-cache",
+    "--basepath=",
+];
 
 type JsonObject = serde_json::Map<String, serde_json::Value>;
 

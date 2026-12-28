@@ -2649,6 +2649,10 @@ xml_library(
     testonly = True,
     srcs = [
         "detekt_cfg/baseline.xml",
+        "phpcs_cfg/extra.xml",
+        "phpcs_cfg/named_files.xml",
+        "phpcs_cfg/one_rule.xml",
+        "phpcs_cfg/standard.xml",
         "pmd_cfg/pmd.xml",
     ],
 )

@@ -19,7 +19,7 @@ dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "kotlin", format = [], lint = ["detekt"], typecheck = [])
 dx.tools(language = "lua", format = ["stylua"], lint = ["selene"], typecheck = ["luals"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
-dx.tools(language = "php", format = [], lint = [], typecheck = ["phpstan"])
+dx.tools(language = "php", format = [], lint = ["phpcs"], typecheck = ["phpstan"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = ["ty"])
 dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
 dx.tools(language = "scala", format = [], lint = ["scalafix"], typecheck = [])
@@ -453,7 +453,28 @@ def dx_generated_policy(name, **_kwargs):
             }
         }
 
-        let chains: [(&str, &str, Files<'_>); 2] = [
+        let chains: [(&str, &str, Files<'_>); 3] = [
+            (
+                "phpcs",
+                "phpcs.xml.dist",
+                &[
+                    (
+                        "phpcs.xml.dist",
+                        "<ruleset><rule ref=\"cs/Acme\"/><rule ref=\"PSR12\"/></ruleset>\n",
+                    ),
+                    (
+                        "cs/Acme/ruleset.xml",
+                        "<ruleset><rule ref=\"../more.xml\"/></ruleset>\n",
+                    ),
+                    ("cs/Acme/Sniffs/Names/NoTempSniff.php", "<?php\n"),
+                    (
+                        "cs/more.xml",
+                        "<ruleset><rule ref=\"cs/one/OneSniff.php\"/></ruleset>\n",
+                    ),
+                    ("cs/one/OneSniff.php", "<?php // <rule ref=\"no.xml\"/>\n"),
+                    ("cs/Sniffs/Names/BesideSniff.php", "<?php\n"),
+                ],
+            ),
             (
                 "selene",
                 "selene.toml",
@@ -488,12 +509,30 @@ def dx_generated_policy(name, **_kwargs):
             assert!(built.status.success(), "{tool}:\n{}", built.combined());
         }
 
-        for (tool, root, text, want) in [(
-            "selene",
-            "selene.toml",
-            "std = \"roblox\"\n",
-            "no roblox.toml, roblox.yml or roblox.yaml",
-        )] {
+        case.write(
+            "cs/code.xml",
+            "<ruleset><autoload>a.php</autoload></ruleset>\n",
+        );
+        for (tool, root, text, want) in [
+            (
+                "phpcs",
+                "phpcs.xml",
+                "<ruleset><rule ref=\"vendor/acme\"/></ruleset>\n",
+                "`vendor/acme` cannot be bound: no such file or directory",
+            ),
+            (
+                "phpcs",
+                "phpcs.xml",
+                "<ruleset><rule ref=\"./cs/code.xml\"/></ruleset>\n",
+                "cs/code.xml: remove `<autoload>`",
+            ),
+            (
+                "selene",
+                "selene.toml",
+                "std = \"roblox\"\n",
+                "no roblox.toml, roblox.yml or roblox.yaml",
+            ),
+        ] {
             case.write(root, text);
             let listing = format!("--repo_env=DX_CONFIGS={root}");
             let target = format!("@dx_workspace//:{tool}");
@@ -519,6 +558,7 @@ def dx_generated_policy(name, **_kwargs):
             ("luals", ".luarc.json"),
             ("luals", ".luarc.jsonc"),
             ("perlcritic", ".perlcriticrc"),
+            ("phpcs", ".phpcs.xml"),
             ("prettier", ".prettierrc"),
             ("prettier", ".prettierrc.toml"),
             ("qmlformat", ".qmlformat.ini"),

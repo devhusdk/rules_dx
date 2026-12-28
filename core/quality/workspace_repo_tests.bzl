@@ -107,6 +107,27 @@ _NESTED_PACKAGES = {
 
 _MANIFEST = json.encode({"dependencies": {"one": "1.0.0"}, "devDependencies": {"@acme/two": "1.0.0"}, "name": "three"})
 
+_RULESET = """<?xml version="1.0"?>
+<ruleset name="Acme">
+    <!-- <rule ref="./no.xml"/> <autoload>no.php</autoload> -->
+    <arg name="basepath" value="."/>
+    <arg value="sp"/>
+    <arg value="a>b" name='bootstrap'/>
+    <autoload>load.php</autoload>
+    <config name="testVersion" value="8.3-"/>
+    <config name="installed_paths" value="vendor/acme"/>
+    <file>src/app</file>
+    <rule ref="./sniffs/Acme"/><rule ref = 'tools/more.xml'><exclude name="Acme.Names"/></rule>
+    <rule
+        ref="base.xml"
+    />
+    <rule ref="PSR12"/>
+    <rule ref="Generic.PHP.LowerCaseConstant"><properties><property name="path" value="./a/b"/></properties></rule>
+    <rule ref="../up.xml"/>
+    <rule ref=".."/>
+</ruleset>
+"""
+
 _COMMENTED = """// "extends": "./no.json"
 {
   /* a, } */
@@ -357,6 +378,16 @@ def workspace_repo_unit_tests(name):
                     ]
                 ],
                 [True, True, True, False, False, False, False],
+            ),
+            expect_equal(
+                "the rules of a PHP_CodeSniffer ruleset that name a path are references",
+                referenced_paths("phpcs", _RULESET),
+                ["./sniffs/Acme", "tools/more.xml", "base.xml", "../up.xml", ".."],
+            ),
+            expect_equal(
+                "a PHP_CodeSniffer ruleset may not load more PHP code",
+                refused_settings("phpcs", _RULESET),
+                ["<autoload>", "<arg name=\"bootstrap\">", "<config name=\"installed_paths\">"],
             ),
             expect_equal(
                 "a clang-tidy config may not inherit from a folder above the workspace",

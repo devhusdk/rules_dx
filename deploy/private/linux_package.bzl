@@ -4,9 +4,10 @@ load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_t
 load("//core:platform_key.bzl", "arch_name")
 load(":config.bzl", "deploy_attrs", "deploy_identity")
 load(":github.bzl", "github_deploy")
+load(":program_runfiles.bzl", "check_program_runfiles", "program_aspect")
 load(":validate_linux_package.bzl", "LINUX_PACKAGE_FORMATS", "linux_package_arch_error", "linux_package_dst_error", "linux_package_formats_error", "linux_package_name_error", "linux_package_version_error")
 
-visibility(["//deploy/tests/fixtures/linux_package"])
+visibility(["//deploy/tests/fixtures/linux_package", "//deploy/tests/fixtures/program_runfiles"])
 
 def linux_package_filename(package, version, arch, fmt):
     """Returns the file name of one built package."""
@@ -66,6 +67,9 @@ def _linux_package_impl(ctx):
             "src": contents_src,
             "type": "file",
         })
+    for target, _, program in installs:
+        if program:
+            check_program_runfiles("linux_package_deploy " + str(ctx.label), target, inputs, "extra_files")
 
     id = platform_identity(ctx)
     arch_error = linux_package_arch_error(id.os, id.cpu)
@@ -114,10 +118,11 @@ linux_package = rule(
     implementation = _linux_package_impl,
     cfg = platforms_transition(single = "linux_package_deploy"),
     attrs = {
-        "binary": attr.label(allow_files = True, mandatory = True, doc = "Program to install."),
+        "binary": attr.label(allow_files = True, aspects = [program_aspect], mandatory = True, doc = "Program to install."),
         "description": attr.string(mandatory = True, doc = "Package description."),
         "extra_files": attr.label_keyed_string_dict(
             allow_files = True,
+            aspects = [program_aspect],
             doc = "More files to install, mapped to their absolute install path.",
         ),
         "format": attr.string(mandatory = True, values = LINUX_PACKAGE_FORMATS, doc = "Package format."),

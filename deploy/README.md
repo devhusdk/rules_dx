@@ -351,7 +351,8 @@ archive_deploy(
 ```
 
 - `app`: required. One executable target. It is the only file in the
-  tarball.
+  tarball, so the build fails when the app
+  [needs other files](#programs-that-need-other-files).
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Build the files only:
@@ -378,6 +379,24 @@ For an app built with GCC on Linux, `@rules_dx//cc:gcc_linux_glibc` is an
 [`consumer_archive`](#consumer_archive) section explains runtimes.
 
 Example: [shared-rust](../examples/shared-rust/README.md#deploy).
+
+## Programs that need other files
+
+`archive_deploy`, `consumer_archive`, `linux_package_deploy` and
+`appimage_package` copy the program file, not the files Bazel puts beside it
+when it runs. A `python_binary` needs its interpreter and sources, and a
+program with `data` needs those files. When the package would leave such files
+out, the build fails with
+`<app> needs files at run time that the package leaves out: <files>`.
+
+- Package a Python, Java, Node.js or similar program with
+  [`oci_image_from_binary`](#oci_image_from_binary), which ships all its files.
+- For a compiled program with `data`, list the files in `runtime`,
+  `resources`, `extra_files` or the AppImage `data`, and open them at the path
+  where the package puts them.
+
+The check does not cover shared libraries, nor files that come from another
+repository unless `data` names them.
 
 ## consumer_archive
 
@@ -409,7 +428,9 @@ bazel build //pkg:ledger_release //pkg:ledger_release_checksum
 `<name>.<format>.sha256`. The app has mode 0755 and every other file mode
 0644, in both formats.
 
-- `app`: required. One executable target, stored at the archive root.
+- `app`: required. One executable target, stored at the archive root. The
+  build fails when it [needs other files](#programs-that-need-other-files)
+  that neither `runtime` nor `resources` lists.
 - `min_runtime`: required. A non-empty requirement such as `glibc-2.34`.
 - `notice`: required. Exactly one file, stored as `NOTICE`.
 - `license_file`: optional. Exactly one file, stored as `LICENSE`.
@@ -824,7 +845,10 @@ linux_package_deploy(
 )
 ```
 
-- `binary`: required. The executable to install.
+- `binary`: required. The executable to install. The build fails when it, or
+  a program in `extra_files`,
+  [needs other files](#programs-that-need-other-files) that `extra_files`
+  does not list.
 - `version`: required. The package version, such as `1.2.3`. It must start
   with a digit.
 - `install_path`: where `binary` is installed. Defaults to

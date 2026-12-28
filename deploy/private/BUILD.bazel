@@ -2061,6 +2061,7 @@ starlark_library(
         "opam_tests.bzl",
         "packagist.bzl",
         "packagist_tests.bzl",
+        "program_runfiles.bzl",
         "pub.bzl",
         "pub_tests.bzl",
         "pypi.bzl",

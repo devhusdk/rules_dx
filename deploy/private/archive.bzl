@@ -1,17 +1,18 @@
 """Credential-free release archives for dx deploy."""
 
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
-load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES")
 load("//core:resources.bzl", "dx_check_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/testing:providers.bzl", "display_label")
 load(":config.bzl", "deploy_attrs", "deploy_config")
 load(":deployment.bzl", "tool_deployment")
 load(":native_runtime.bzl", "NativeRuntimeInfo")
+load(":program_runfiles.bzl", "check_program_runfiles", "native_library_name", "program_aspect")
+load(":resources.bzl", "DxResourcesInfo")
 load(":validate_archive.bzl", "consumer_identity_error")
 load(":validate_resources.bzl", "resource_path_error")
 
-visibility(["//deploy/private/release", "//deploy/private/sbom_demo", "//deploy/tests/cross", "//deploy/tests/fixtures/consumer_archive"])
+visibility(["//deploy/private/release", "//deploy/private/sbom_demo", "//deploy/tests/cross", "//deploy/tests/fixtures/consumer_archive", "//deploy/tests/fixtures/program_runfiles"])
 
 _ARCHIVER = Label("@dx_prebuilt//dx:archiver")
 _HASHER = Label("@dx_prebuilt//dx:hasher")
@@ -22,6 +23,7 @@ def _archive_stage_impl(ctx):
     if exe == None:
         fail("archive_deploy " + str(ctx.label) + ": app " +
              str(ctx.attr.app.label) + " has no executable")
+    check_program_runfiles("archive_deploy " + str(ctx.label), ctx.attr.app)
     staged = ctx.actions.declare_file(ctx.label.name + "/" + exe.basename)
     ctx.actions.symlink(output = staged, target_file = exe)
     return [DefaultInfo(files = depset([staged]))]
@@ -31,6 +33,7 @@ _archive_stage = rule(
     doc = "Stages one executable as a single file with its basename.",
     attrs = {
         "app": attr.label(
+            aspects = [program_aspect],
             doc = "Executable target staged under its own basename.",
             mandatory = True,
         ),
@@ -167,13 +170,6 @@ def consumer_identity_text(name, arch, os, linkage, min_runtime, runtimes = []):
             "min_runtime: " + min_runtime + "\n" +
             "".join(["runtime: " + record + "\n" for record in sorted(runtimes)]))
 
-def native_library_name(basename):
-    """Returns True when basename is a native library: a .dll, .dylib, .so or .so.<n> file."""
-    if basename.endswith(SHARED_LIBRARY_SUFFIXES):
-        return True
-    (stem, sep, version) = basename.rpartition(".so.")
-    return stem != "" and sep != "" and version.replace(".", "").isdigit()
-
 _ConsumerStageInfo = provider(
     doc = "Staged consumer archive members.",
     fields = {
@@ -203,6 +199,9 @@ def _consumer_stage_impl(ctx):
     if exe == None:
         fail("consumer_archive " + str(ctx.label) + ": app " +
              str(ctx.attr.app.label) + " has no executable")
+    shipped = depset(transitive = [target[DefaultInfo].files for target in ctx.attr.runtime + ctx.attr.resources] +
+                                  [target[DefaultInfo].default_runfiles.files for target in ctx.attr.resources if DxResourcesInfo in target])
+    check_program_runfiles("consumer_archive " + str(ctx.label), ctx.attr.app, shipped.to_list(), "runtime or resources")
     if ctx.attr.notice == None:
         fail("consumer_archive " + str(ctx.label) + ": need a license-words file for notice")
     notice_files = ctx.attr.notice[DefaultInfo].files.to_list()
@@ -338,6 +337,7 @@ _consumer_stage = rule(
     doc = "Stages one consumer app with resources, NOTICE and IDENTITY.",
     attrs = {
         "app": attr.label(
+            aspects = [program_aspect],
             doc = "Consumer app executable target packaged into the archive.",
             mandatory = True,
         ),

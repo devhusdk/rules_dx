@@ -29,7 +29,9 @@ appimage_package(
 
 Attributes:
 
-- `binary`: the executable, packaged as built for the target platform.
+- `binary`: the executable, packaged as built for the target platform. The
+  build fails when it needs files at run time that `data` does not list, as a
+  `python_binary` or a program with its own `data` does.
 - `app_name`: defaults to the target name. `desktop` must be `<app_name>.desktop`
   with the line `Exec=<app_name>`, with or without arguments such as `%U`.
   `icon` must be `<app_name>.png` or `.svg`.

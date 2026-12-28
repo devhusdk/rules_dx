@@ -1,4 +1,5 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@dx_crates//appimage_tests:data.bzl", "all_crate_deps")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//appimage:defs.bzl", "appimage_package")
@@ -174,11 +175,52 @@ appimage_package(
     version = "1.0.0",
 )
 
+[
+    appimage_package(
+        name = app + "_needs_files",
+        testonly = True,
+        app_name = "dxhello",
+        binary = "//deploy/tests/fixtures/program_runfiles:" + app,
+        desktop = "fixtures/dxhello/dxhello.desktop",
+        icon = "fixtures/dxhello/dxhello.png",
+        notice = ["fixtures/dxhello/NOTICE.txt"],
+        tags = ["manual"],
+        version = "1.0.0",
+    )
+    for app in [
+        "reader",
+        "script",
+    ]
+]
+
+appimage_package(
+    name = "reader_ships_files",
+    testonly = True,
+    app_name = "dxhello",
+    binary = "//deploy/tests/fixtures/program_runfiles:reader",
+    data = [
+        "//deploy/tests/fixtures/program_runfiles:message.txt",
+        "@consumer_resources//:banner.txt",
+    ],
+    desktop = "fixtures/dxhello/dxhello.desktop",
+    icon = "fixtures/dxhello/dxhello.png",
+    notice = ["fixtures/dxhello/NOTICE.txt"],
+    version = "1.0.0",
+)
+
+build_test(
+    name = "reader_ships_files_test",
+    target_compatible_with = _LINUX,
+    targets = [":reader_ships_files"],
+)
+
 failure_tests(
     name = "failure_tests",
     cases = {
         "bad_names_fails": (":bad_names", "must be named other.desktop"),
         "lib_clash_fails": (":lib_clash", "lib files appimage/tests/fixtures/lib_a/libdup.so and appimage/tests/fixtures/lib_b/libdup.so both map to usr/lib/libdup.so"),
+        "reader_needs_files_fails": (":reader_needs_files", "List them in data if the program finds them there."),
+        "script_needs_files_fails": (":script_needs_files", "//deploy/tests/fixtures/program_runfiles:script needs files at run time that the package leaves out: "),
         "notice_clash_fails": (":notice_clash", "notice files appimage/tests/fixtures/dxhello/NOTICE.txt and appimage/tests/fixtures/third_party/NOTICE.txt both map to usr/share/licenses/dxhello/NOTICE.txt"),
     },
     target_compatible_with = _LINUX,

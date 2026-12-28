@@ -431,6 +431,22 @@ fn strings(value: &Value) -> Vec<String> {
         .collect()
 }
 
+fn joined(base: &str, relative: &str) -> String {
+    let mut segments = Vec::new();
+    for segment in base.split('/').chain(relative.split('/')) {
+        match segment {
+            "" | "." => {}
+            ".." => segments.truncate(segments.len().saturating_sub(1)),
+            name => segments.push(name),
+        }
+    }
+    if segments.is_empty() {
+        ".".to_owned()
+    } else {
+        segments.join("/")
+    }
+}
+
 fn github_repository(location: &str) -> Option<(&str, &str)> {
     location
         .strip_prefix("https://github.com/")
@@ -639,7 +655,7 @@ impl Settings {
         let header_paths = self
             .header_paths
             .iter()
-            .map(|header| format!("{path}/{header}"))
+            .map(|header| joined(path, header))
             .collect();
         let mut copts = Vec::new();
         if self.cxx_interoperability {
@@ -738,7 +754,7 @@ pub fn target_settings(
         if !swift {
             let include = target["publicHeadersPath"].as_str().unwrap_or("include");
             fields.extend([
-                ("include".to_owned(), json!(format!("{path}/{include}"))),
+                ("include".to_owned(), json!(joined(path, include))),
                 ("kind".to_owned(), json!("clang")),
             ]);
         }
@@ -877,7 +893,7 @@ fn target_json(
         field(target, "path").map_err(|error| Error::new(format!("pin {identity}: {error}")))?;
     let srcs: Vec<String> = strings(&target["sources"])
         .iter()
-        .map(|source| format!("{path}/{source}"))
+        .map(|source| joined(path, source))
         .collect();
     let mut value = json!({
         "deps": strings(&target["target_dependencies"]),

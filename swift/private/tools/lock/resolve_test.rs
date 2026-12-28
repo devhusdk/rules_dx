@@ -585,6 +585,82 @@ let package = Package(
         writer.finish().expect("tar.gz")
     }
 
+    const C_PATHS_MANIFEST: &str = "// swift-tools-version: 5.9
+import PackageDescription
+
+let package = Package(
+    name: \"multi\",
+    products: [.library(name: \"Multi\", targets: [\"Root\", \"Flat\", \"Sibling\"])],
+    targets: [
+        .target(
+            name: \"Root\", path: \".\", sources: [\"src/root.c\"], publicHeadersPath: \"api\",
+            cSettings: [.headerSearchPath(\"src\"), .headerSearchPath(\".\")]),
+        .target(
+            name: \"Flat\", path: \"flat\", publicHeadersPath: \"./\",
+            cSettings: [.headerSearchPath(\".\")]),
+        .target(name: \"Sibling\", cSettings: [.headerSearchPath(\"../Shared\")]),
+    ]
+)
+";
+
+    #[test]
+    fn the_paths_of_a_c_target_have_no_dot_segments() {
+        let mut writer = dx_archive::TarWriter::new();
+        for (name, text) in [
+            ("Package.swift", C_PATHS_MANIFEST),
+            ("api/root.h", ""),
+            ("src/root.c", "int root(void) { return 1; }\n"),
+            ("flat/flat.h", ""),
+            ("flat/flat.c", "int flat(void) { return 1; }\n"),
+            ("Sources/Shared/shared.h", ""),
+            ("Sources/Sibling/include/sibling.h", ""),
+            (
+                "Sources/Sibling/sibling.c",
+                "int sibling(void) { return 1; }\n",
+            ),
+        ] {
+            writer
+                .add_file(&format!("multi-{REVISION}/{name}"), text.as_bytes(), 0o644)
+                .expect("entry");
+        }
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let dir = set("https://github.com/example/multi");
+        let archives = Archives::new(writer.finish().expect("tar.gz"));
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        let text =
+            fs::read_to_string(dir.path().join(hub.lock.as_deref().expect("lock"))).expect("lock");
+        let locked: serde_json::Value = serde_json::from_str(&text).expect("json");
+        for (name, path, include, header_paths, srcs) in [
+            (
+                "Root",
+                ".",
+                "api",
+                serde_json::json!(["src", "."]),
+                "src/root.c",
+            ),
+            (
+                "Flat",
+                "flat",
+                "flat",
+                serde_json::json!(["flat"]),
+                "flat/flat.c",
+            ),
+            (
+                "Sibling",
+                "Sources/Sibling",
+                "Sources/Sibling/include",
+                serde_json::json!(["Sources/Shared"]),
+                "Sources/Sibling/sibling.c",
+            ),
+        ] {
+            let target = &locked["packages"][0]["extra"]["swift_targets"][name];
+            assert_eq!(target["path"], path, "{name}");
+            assert_eq!(target["include"], include, "{name}");
+            assert_eq!(target["header_paths"], header_paths, "{name}");
+            assert_eq!(target["srcs"], serde_json::json!([srcs]), "{name}");
+        }
+    }
+
     fn manifest_with_traits(traits: &str) -> String {
         MANIFEST.replace("6.0", "6.1").replace(
             "exact: \"1.0.0\"",

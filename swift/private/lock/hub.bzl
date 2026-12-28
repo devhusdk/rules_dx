@@ -74,9 +74,25 @@ def _standard_flags_literal(standard):
         for condition, flags in standard_flags(standard).items()
     ])
 
-def _headers(path):
-    """Returns the literal of the patterns for the headers below a directory."""
-    return list_literal(["%s/**/*%s" % (path, extension) for extension in _HEADER_EXTENSIONS])
+def _is_below(path, directory):
+    return directory == "." or path == directory or path.startswith(directory + "/")
+
+def _headers(*paths):
+    """Returns the literal of the patterns for the headers below directories, where "." is the package root."""
+    return list_literal([
+        "%s**/*%s" % ("" if path == "." else path + "/", extension)
+        for path in paths
+        for extension in _HEADER_EXTENSIONS
+    ])
+
+def _header_roots(target):
+    """Returns the folder of a C target, and its header search paths outside that folder on any platform."""
+    roots = {target["path"]: True}
+    for settings in target.get("variants", {"": target}).values():
+        for path in settings.get("header_paths", []):
+            if not _is_below(path, target["path"]):
+                roots[path] = True
+    return roots.keys()
 
 def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
@@ -93,7 +109,7 @@ def build_file(package):
         if not target["srcs"]:
             fail("target %s of %s has no sources" % (name, package["name"]))
         for src in target["srcs"]:
-            if not src.startswith(target["path"] + "/"):
+            if not _is_below(src, target["path"]):
                 fail("source %s of target %s is outside %s" % (src, name, target["path"]))
         deps = [":" + dep for dep in target["deps"]]
         for product_dep in target["product_deps"]:
@@ -109,7 +125,7 @@ def build_file(package):
                 "",
                 "cc_library(",
                 '    name = "%s",' % name,
-                "    srcs = %s + glob(%s, allow_empty = True, exclude = %s)," % (list_literal(target["srcs"]), _headers(target["path"]), _headers(include)),
+                "    srcs = %s + glob(%s, allow_empty = True, exclude = %s)," % (list_literal(target["srcs"]), _headers(*_header_roots(target)), _headers(include)),
                 "    hdrs = glob(%s, allow_empty = True)," % _headers(include),
                 "    defines = %s," % _per_variant(target, lambda settings: settings.get("defines", [])),
                 '    local_defines = ["SWIFT_PACKAGE=1"],',

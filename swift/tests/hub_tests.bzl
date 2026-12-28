@@ -126,6 +126,23 @@ _VARIANTS = _package("variants", {"Lib": ["Lib"], "CLib": ["CLib"]}, {
     },
 })
 
+def _c_target(path, include, src, **settings):
+    return dict(settings, deps = [], include = include, kind = "clang", module = "C", path = path, product_deps = [], srcs = [src])
+
+_C_PATHS = _package("paths", {}, {
+    "Root": _c_target(".", "api", "src/root.c", header_paths = ["src", "."]),
+    "RootHeaders": _c_target(".", ".", "root.c"),
+    "Flat": _c_target("flat", "flat", "flat/flat.c", header_paths = ["flat"]),
+    "Sibling": _c_target("Sources/Sibling", "Sources/Sibling/include", "Sources/Sibling/a.c", header_paths = ["Sources/Sibling/private", "Sources/Shared"]),
+    "Prefix": _c_target("Sources/C", "Sources/C/include", "Sources/C/a.c", header_paths = ["Sources/CShared"]),
+    "Above": _c_target("Sources/Above", "Sources/Above/include", "Sources/Above/a.c", header_paths = ["."]),
+    "Platform": _c_target("Sources/Platform", "Sources/Platform/include", "Sources/Platform/a.c", variants = {
+        "linux_debug": {"header_paths": ["Sources/Posix"]},
+        "linux_release": {"header_paths": ["Sources/Posix"]},
+        "windows_debug": {"header_paths": ["Sources/Win"]},
+    }),
+})
+
 def _call(kind, *args, **kwargs):
     return struct(args = list(args), kind = kind, kwargs = kwargs)
 
@@ -159,7 +176,31 @@ def _lock_checks():
     ]
 
 def _headers(path):
-    return [path + "/**/*" + extension for extension in [".h", ".hh", ".hpp", ".hxx", ".inc"]]
+    prefix = "" if path == "." else path + "/"
+    return [prefix + "**/*" + extension for extension in [".h", ".hh", ".hpp", ".hxx", ".inc"]]
+
+def _c_path_checks():
+    targets = build_targets(build_file(_C_PATHS))
+    return [
+        expect_equal(
+            "the headers of C target %s are declared: those in its folder and in each search path outside it" % name,
+            _attrs(targets[name], ["srcs", "hdrs"]),
+            struct(
+                kind = "cc_library",
+                srcs = _call("+", [src], _call("glob", [pattern for path in paths for pattern in _headers(path)], allow_empty = True, exclude = _headers(include))),
+                hdrs = _call("glob", _headers(include), allow_empty = True),
+            ),
+        )
+        for name, src, paths, include in [
+            ("Root", "src/root.c", ["."], "api"),
+            ("RootHeaders", "root.c", ["."], "."),
+            ("Flat", "flat/flat.c", ["flat"], "flat"),
+            ("Sibling", "Sources/Sibling/a.c", ["Sources/Sibling", "Sources/Shared"], "Sources/Sibling/include"),
+            ("Prefix", "Sources/C/a.c", ["Sources/C", "Sources/CShared"], "Sources/C/include"),
+            ("Above", "Sources/Above/a.c", ["Sources/Above", "."], "Sources/Above/include"),
+            ("Platform", "Sources/Platform/a.c", ["Sources/Platform", "Sources/Posix", "Sources/Win"], "Sources/Platform/include"),
+        ]
+    ]
 
 def _checks():
     c_targets = build_targets(build_file(_C_PACKAGE))
@@ -248,4 +289,4 @@ def _checks():
         expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),
     ]
 
-swift_hub_tests = load_tests(_checks, _lock_checks)
+swift_hub_tests = load_tests(_checks, _c_path_checks, _lock_checks)

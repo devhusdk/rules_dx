@@ -462,6 +462,13 @@ sql_library(
 
 For the names you can use, set a wrong one, such as `dialect = "postgres"`, and run `dx build`. The error lists them all: `invalid value in 'dialect' attribute: has to be one of ...`. You can also put the dialect in a file name, such as `users.mysql.sql`. When the target sets a `dialect` too, both must be the same.
 
+If your `.sqlfluff` sets `dialect`, `sqlfluff` uses it for every file whose target and file name set none. It takes the names of SQLFluff, such as `postgres`:
+
+```ini
+[sqlfluff]
+dialect = postgres
+```
+
 `sqlfluff` skips a file above 20 KB, and `dx check` then fails. To check such files, copy the shipped config to `.sqlfluff` in the workspace root:
 
 ```sh

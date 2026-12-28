@@ -108,6 +108,26 @@ fn sqlfluff_runs_once_for_each_dialect_of_the_tool_or_the_suffixes() {
             &["db/a.sql", "db/b.postgresql.sql", "db/c.transactsql.sql"]
         )]
     );
+    let configured = Shard {
+        config: Some(("db/.sqlfluff", "[sqlfluff]\ndialect = duckdb\n")),
+        files: &[
+            ("db/a.sql", SQL),
+            ("db/b.postgresql.sql", SQL),
+            ("db/lake/c.sql", SQL),
+        ],
+        tool_files: &[("db/lake/.sqlfluff", "[sqlfluff]\ndialect = trino\n")],
+        ..SQLFLUFF.shard
+    };
+    let mut by_config = runs(&configured.planned());
+    by_config.sort();
+    assert_eq!(
+        by_config,
+        [
+            run("duckdb", &["db/a.sql"]),
+            run("postgres", &["db/b.postgresql.sql"]),
+            run("trino", &["db/lake/c.sql"]),
+        ]
+    );
 }
 
 #[test]

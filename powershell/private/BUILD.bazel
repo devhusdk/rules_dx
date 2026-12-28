@@ -19,5 +19,6 @@ starlark_library(
         "library.bzl",
         "psscriptanalyzer.BUILD.bazel",
         "pwsh.BUILD.bazel",
+        "test_main.bzl",
     ],
 )

@@ -3,11 +3,12 @@
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo", _pwsh_binary = "pwsh_binary", _pwsh_library = "pwsh_library", _pwsh_test = "pwsh_test")
 load("//core:entry.bzl", "dx_require_srcs")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core:wrapper.bzl", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//powershell/private/quality:checks.bzl", "POWERSHELL_CHECKS", "POWERSHELL_SOURCE_SPECS")
 load("//tools/docs/powershell:aspect.bzl", "POWERSHELL_DOCS_ATTRS", "powershell_library_docs")
 load(":library.bzl", _powershell_source_library = "powershell_source_library")
+load(":test_main.bzl", "pwsh_test_main")
 
 visibility(["//powershell", "//powershell/private/coverage", "//powershell/private/ide", "//powershell/private/runfiles"])
 
@@ -96,7 +97,15 @@ def powershell_binary(name, *, srcs = None, visibility = None, **kwargs):
     dx_wrap_binary(name, _pwsh_binary, _pwsh_forward_binary, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)
 
 def powershell_test(name, *, srcs = None, deps = None, visibility = None, **kwargs):
-    """Test of required .ps1 srcs, size small. The pinned Pester comes after deps, so a script whose Pester blocks run outside Invoke-Pester fails."""
+    """Test of one required .ps1 file in srcs, size small. A file with Pester blocks at its top level runs through Invoke-DxPester, any other script runs as it is. The pinned Pester comes after deps."""
     dx_require_srcs("powershell_test", name, srcs)
-    deps = (deps or []) + [Label("//powershell/private/gallery:pester")]
-    dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, deps = deps, **kwargs)
+    main = name + "_main"
+    pwsh_test_main(
+        name = main,
+        testonly = True,
+        srcs = srcs,
+        tags = dx_upstream_tags(kwargs.get("tags")),
+        visibility = ["//visibility:private"],
+    )
+    deps = (deps or []) + [main]
+    dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, [main], quality_srcs = srcs, checks = POWERSHELL_CHECKS, visibility = visibility, deps = deps, **kwargs)

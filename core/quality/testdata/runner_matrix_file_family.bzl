@@ -14,6 +14,8 @@ TFLINT_HEADER = "terraform {\n  required_version = \">= 1.5\"\n  required_provid
 _TFLINT_UNUSED = "variable \"unused\" {\n  type = string\n}\n"
 _TFLINT_ENV = ["tflint=CHECKPOINT_DISABLE=1"]
 
+_STYLELINT_SUPPRESSED = ".sample {\n  color: #zzz;\n}\n\n.other {\n  color: #yyy;\n}\n"
+
 _RUBOCOP_ROOT = "# frozen_string_literal: true\n# typed: strict\n\nx = 1\n"
 
 _PHPSTAN_ROOT = "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Stan;\n\nfunction first(): int\n{\n    return \"1\";\n}\n\nfunction second(): int\n{\n    return \"2\";\n}\n"
@@ -1756,6 +1758,39 @@ FILE_FAMILY_CASES = [
         toolfile_rels = [".dx/config/stylelint/config.json", ""],
         config_tools = ["stylelint"],
         config_files = [":stylelint_cfg/profile.stylelintrc.json"],
+    ),
+    matrix_case(
+        name = "matrix_css_suppressions_over",
+        capability = "lint",
+        tool = "stylelint",
+        binary = "//javascript/private/quality/bin:stylelint",
+        source_class = "css",
+        generated = {"matrix/stylelint_suppressed.css": _STYLELINT_SUPPRESSED},
+        toolfile_tools = ["stylelint"],
+        toolfile_srcs = [":stylelint_cfg/suppress_one.json"],
+        toolfile_rels = ["stylelint-suppressions.json"],
+    ),
+    matrix_case(
+        name = "matrix_css_suppressions_exact",
+        capability = "lint",
+        tool = "stylelint",
+        binary = "//javascript/private/quality/bin:stylelint",
+        source_class = "css",
+        generated = {"matrix/stylelint_suppressed.css": _STYLELINT_SUPPRESSED},
+        toolfile_tools = ["stylelint"],
+        toolfile_srcs = [":stylelint_cfg/suppress_two.json"],
+        toolfile_rels = ["stylelint-suppressions.json"],
+    ),
+    matrix_case(
+        name = "matrix_css_suppressions_unused",
+        capability = "lint",
+        tool = "stylelint",
+        binary = "//javascript/private/quality/bin:stylelint",
+        source_class = "css",
+        generated = {"matrix/stylelint_suppressed.css": _STYLELINT_SUPPRESSED},
+        toolfile_tools = ["stylelint"],
+        toolfile_srcs = [":stylelint_cfg/suppress_unused.json"],
+        toolfile_rels = ["stylelint-suppressions.json"],
     ),
     matrix_case(
         name = "matrix_less_lint_pass",

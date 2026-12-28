@@ -2596,6 +2596,9 @@ json_library(
         "schema_check/outer_ref.schema.json",
         "schema_check/schema.json",
         "stylelint_cfg/profile.stylelintrc.json",
+        "stylelint_cfg/suppress_one.json",
+        "stylelint_cfg/suppress_two.json",
+        "stylelint_cfg/suppress_unused.json",
         "swift_format_cfg/one_rule.json",
     ],
 )

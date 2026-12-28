@@ -9,7 +9,7 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
-dx.tools(language = "css", format = [], lint = ["ast_grep"])
+dx.tools(language = "css", format = [], lint = ["ast_grep", "stylelint"])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "kotlin", format = [], lint = ["detekt"], typecheck = [])
@@ -373,6 +373,20 @@ def dx_generated_policy(name, **_kwargs):
                 let files = bound(&case, &listing, "detekt", added);
                 assert_eq!(files, set(want), "{added}");
             }
+        }
+
+        let suppressions = "stylelint-suppressions.json";
+        case.write(suppressions, "{}\n");
+        for (configs, config) in [
+            ("", ".cache/dx/config/stylelint/base.json"),
+            (".stylelintrc.json", ".stylelintrc.json"),
+        ] {
+            if !configs.is_empty() {
+                case.write(configs, "{}\n");
+            }
+            let listing = format!("--repo_env=DX_CONFIGS={configs}");
+            let files = bound(&case, &listing, "stylelint", config);
+            assert_eq!(files, set(&[config, suppressions]), "{config}");
         }
 
         for (tool, file) in [

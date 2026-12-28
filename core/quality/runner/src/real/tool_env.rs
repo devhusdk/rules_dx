@@ -132,6 +132,10 @@ const ROWS: &[Row] = &[
         tool: "redocly",
     },
     Row {
+        ops: &[Op::Set("NODE_NO_WARNINGS", Value::Text("1"))],
+        tool: "stylelint",
+    },
+    Row {
         ops: &[
             Op::Unset(TERRAFORM_PLUGIN_DIRS_ENV),
             Op::Unset("TF_DATA_DIR"),

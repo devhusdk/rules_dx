@@ -20,7 +20,7 @@ func filesBesideSources(args language.GenerateArgs, rep common.Reporter) ([]stri
 	isData := func(name string) bool {
 		base := path.Base(name)
 		file := path.Join(args.Rel, name)
-		return !isPythonFile(base) && !strings.HasPrefix(base, ".") &&
+		return !isPythonFile(base) && !isHidden(base) &&
 			!slices.Contains(args.Config.ValidBuildFileNames, base) &&
 			isTargetName(name) && common.IsFile(args.Config, file) &&
 			!common.GitIgnored(args.Config, file, false, languageName, rep.Fail)
@@ -66,7 +66,7 @@ func packagesWithData(args language.GenerateArgs) ([]string, error) {
 			return nil, err
 		}
 		for _, name := range below {
-			if isPythonFile(name) || isProjectFile(name) || isForeignSource(name) || strings.HasPrefix(path.Base(name), ".") || slices.Contains(args.Config.ValidBuildFileNames, path.Base(name)) {
+			if isPythonFile(name) || isProjectFile(name) || isForeignSource(name) || isHidden(path.Base(name)) || slices.Contains(args.Config.ValidBuildFileNames, path.Base(name)) {
 				continue
 			}
 			top := ""
@@ -84,6 +84,11 @@ func packagesWithData(args language.GenerateArgs) ([]string, error) {
 		}
 	}
 	return found, nil
+}
+
+// Why: Git can't store an empty folder, so a project keeps one with a placeholder that a test expects to find.
+func isHidden(base string) bool {
+	return strings.HasPrefix(base, ".") && base != ".gitkeep" && base != ".keep"
 }
 
 func isProjectFile(name string) bool {

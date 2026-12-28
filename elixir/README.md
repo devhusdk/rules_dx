@@ -172,7 +172,9 @@ What `dx generate` reads and skips:
   [escript](#run-a-program) from `mix.exs`.
 - When the directory has `config/config.exs`, it lists the `.exs` files of
   `config/` in `mix_config`. See [Mix configuration](#mix-configuration).
-- `test/support` is not compiled.
+- When `elixirc_paths` in `mix.exs` names a folder below `test/`, such as
+  `test/support`, its `.ex` files get a test-only `elixir_app` named
+  `<name>_test_support`. The test depends on it.
 - A directory that also has a `rebar.config` or a `src/<name>.app.src` keeps its
   Erlang sources for the Erlang rules.
 - It lists in `data` the files the code reads while it compiles, such as

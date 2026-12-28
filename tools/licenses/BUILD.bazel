@@ -19,7 +19,7 @@ python_test(
     name = "terms_check_unit_test",
     srcs = [
         "terms_check.py",
-        "terms_check_test.py",
+        "tests/test_terms_check.py",
     ],
     dep_group = "dx-python-tools-test",
     imports = ["."],

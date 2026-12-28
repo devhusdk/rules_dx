@@ -1,16 +1,4 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//python:defs.bzl", "python_test")
-
-python_test(
-    name = "six_test",
-    srcs = ["six_test.py"],
-    dep_group = "new",
-    imports = ["."],
-    deps = [
-        "@pypi_new_py//pytest",
-        "@pypi_new_py//six",
-    ],
-)
 
 starlark_library(
     name = "starlark_files",

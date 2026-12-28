@@ -27,9 +27,9 @@ exports_files(
 )
 
 python_test(
-    name = "supported_surface_test",
+    name = "test_supported_surface",
     srcs = [
-        "supported_surface_test.py",
+        "tests/test_supported_surface.py",
     ],
     dep_group = "hello",
     imports = ["."],

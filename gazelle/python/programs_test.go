@@ -21,7 +21,7 @@ func TestProgramOf(t *testing.T) {
 		{"relative import outside a package", "__main__.py", "from .cli import main\nmain()\n", false, false, false},
 		{"relative import in another file", "tool.py", "from .cli import run\n" + guarded, true, false, false},
 		{"optional relative import", "tool.py", "try:\n    from . import a\nexcept ImportError:\n    import a\n" + guarded, true, true, false},
-		{"test", "tool_test.py", guarded, false, false, false},
+		{"test", "tests/test_tool.py", guarded, false, false, false},
 		{"conftest", "conftest.py", guarded, false, false, false},
 		{"package", "__init__.py", guarded, true, false, false},
 	} {

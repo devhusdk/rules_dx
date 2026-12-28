@@ -2,8 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
-    name = "marks_test",
-    srcs = ["marks_test.py"],
+    name = "test_marks",
+    srcs = ["test_marks.py"],
     data = ["//:pytest_config"],
     imports = ["."],
     deps = ["@pypi//pytest"],

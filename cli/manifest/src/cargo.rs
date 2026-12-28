@@ -1,5 +1,5 @@
 use crate::list::{line_end, line_of, line_start, replace};
-use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New};
+use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New, keep_one_of};
 use core::ops::Range;
 use toml_edit::{Document, DocumentMut, Item, Key, TableLike, Value};
 
@@ -73,6 +73,14 @@ impl Format for CargoToml {
         } else {
             Err(Error::new("edit did not round-trip"))
         }
+    }
+
+    #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        if requirement.is_empty() {
+            return Some(version.to_owned());
+        }
+        keep_one_of(&["", "=", "^", "~", ">="], requirement, version)
     }
 
     #[inline]

@@ -214,6 +214,14 @@ impl Format for VersionCatalog {
     }
 
     #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        let is_range = requirement.starts_with(['[', ']', '('])
+            || requirement.ends_with('+')
+            || requirement.starts_with("latest.");
+        (!is_range).then(|| version.to_owned())
+    }
+
+    #[inline]
     fn read(&self, text: &str) -> Result<Manifest, Error> {
         let doc = parsed(text)?;
         let versions = table_of(&doc, VERSIONS);

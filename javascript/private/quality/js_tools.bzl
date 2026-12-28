@@ -111,6 +111,7 @@ TOOLS = [
                 "eslint.config.cts",
                 ".eslintrc*",
             ],
+            beside = ["eslint-suppressions.json"],
             ext = "mjs",
             extend_base = "import base from \"./{base}\";\n\nexport default [...base];\n",
             references = ["js"],

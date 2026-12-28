@@ -397,18 +397,32 @@ def dx_generated_policy(name, **_kwargs):
             }
         }
 
-        let suppressions = "stylelint-suppressions.json";
-        case.write(suppressions, "{}\n");
-        for (configs, config) in [
-            ("", ".cache/dx/config/stylelint/base.json"),
-            (".stylelintrc.json", ".stylelintrc.json"),
+        for (tool, root, shipped) in [
+            (
+                "eslint",
+                "eslint.config.mjs",
+                &["eslint.config.mjs", ".cache/dx/config/eslint/base.mjs"][..],
+            ),
+            (
+                "stylelint",
+                ".stylelintrc.json",
+                &[".cache/dx/config/stylelint/base.json"],
+            ),
         ] {
-            if !configs.is_empty() {
-                case.write(configs, "{}\n");
+            let suppressions = format!("{tool}-suppressions.json");
+            case.write(&suppressions, "{}\n");
+            for (configs, files) in [("", shipped), (root, &[root])] {
+                if !configs.is_empty() {
+                    case.write(configs, "{}\n");
+                }
+                let listing = format!("--repo_env=DX_CONFIGS={configs}");
+                let want = [files, &[suppressions.as_str()]].concat();
+                assert_eq!(
+                    bound(&case, &listing, tool, "suppressions"),
+                    set(&want),
+                    "{tool}: {configs}"
+                );
             }
-            let listing = format!("--repo_env=DX_CONFIGS={configs}");
-            let files = bound(&case, &listing, "stylelint", config);
-            assert_eq!(files, set(&[config, suppressions]), "{config}");
         }
 
         for (tool, config, ignores) in [

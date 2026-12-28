@@ -527,6 +527,22 @@
 		"url": "https://github.com/vuejs/create-vue",
 		"commit": "857c0d15b0ad76a662cd5105e87742494f106735",
 		"languages": ["typescript", "vue"],
+		"expect_findings": {
+			"tools": [
+				"ast_grep",
+				"biome",
+				"eslint",
+				"lychee",
+				"markdown_check",
+				"schema_check",
+				"stylelint",
+				"tsc",
+				"typos",
+				"vale",
+				"zizmor"
+			],
+			"reason": "an eslint-disable comment and problems in the templates, documents and workflows, where templates name files and packages that only a generated project has"
+		},
 		"user_steps": [
 			{
 				"path": "template/code/router/src/BUILD.bazel",

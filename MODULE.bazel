@@ -2381,6 +2381,7 @@ dx_pins.archive(
         "//patches:rules_scala/premature_exit.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
         "//patches:rules_scala/toolchain_classpath_first.patch",
+        "//patches:rules_scala/strict_deps_named_only.patch",
         "//patches:rules_scala/runtime_deps_runfiles.patch",
     ],
     pins = "//scala:pins.json",

@@ -252,6 +252,43 @@ fn main() -> Result<()> {
 }
 ```
 
+A script that reads a file outside its own package needs the file in `data`.
+Export the file in the `BUILD.bazel` of its folder:
+
+```python
+exports_files(["table.txt"])
+```
+
+Then add it to the `rust_build_script`:
+
+```python
+data = ["//shared:table.txt"],
+```
+
+Cargo finds this file at `../shared/table.txt`. In a Bazel build, it is at
+`../_main/shared/table.txt`: `_main` stands for the root of your workspace. Let
+the script try both:
+
+```rust
+//! Copies the shared table.
+
+use std::env;
+use std::fs;
+use std::io::Result;
+use std::path::{Path, PathBuf};
+
+fn main() -> Result<()> {
+    let cargo = Path::new("../shared/table.txt");
+    let source = if cargo.exists() {
+        cargo
+    } else {
+        Path::new("../_main/shared/table.txt")
+    };
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default());
+    fs::copy(source, out.join("table.txt")).map(|_| ())
+}
+```
+
 When the crate compiles without the script, you can leave it out of the Bazel
 build instead. Delete the `rust_build_script` and its name in each `deps`. Then
 add this line to the same `BUILD.bazel` file, so `dx generate` does not write
@@ -595,7 +632,8 @@ rust_binary(
 
 `rust_wasm_bindgen_binary` builds for `wasm32-unknown-unknown` and emits
 the JavaScript bindings: `<name>.js`, `<name>_bg.wasm` and the type
-declarations. Guard browser-only code with
+declarations. The files are in the folder `<name>_bindgen` of the package in
+`bazel-bin`. Guard browser-only code with
 `#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]`. When no dep
 brings the `wasm_bindgen` crate, it is added to `deps`, so
 `use wasm_bindgen::prelude::*` works without another `bazel_dep`. When a dep
@@ -634,7 +672,7 @@ to the test crate. To run the cases of an existing browser binary instead, set
 `crate = ":tool_web"` in place of `srcs`.
 
 Browser tests run in a Firefox that Bazel fetches, on every platform Rust
-supports, and never remotely. A Linux host needs GTK 3.
+supports, and never remotely. A build without a browser test fetches no browser. A Linux host needs GTK 3.
 
 #### Your own wasm-bindgen version
 

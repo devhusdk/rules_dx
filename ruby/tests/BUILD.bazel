@@ -221,6 +221,25 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "rubocop_config_test",
+    size = "small",
+    srcs = ["rubocop_config_test.rs"],
+    data = [
+        "//core/quality/configs/rubocop:config.yml",
+        "//ruby:pins.json",
+    ],
+    env = {
+        "CONFIG": "$(rlocationpath //core/quality/configs/rubocop:config.yml)",
+        "PINS": "$(rlocationpath //ruby:pins.json)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+        "@dx_crates//yaml_serde",
+    ],
+)
+
 test_suite(
     name = "fixture_tests",
     testonly = True,

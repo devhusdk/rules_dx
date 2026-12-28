@@ -28,6 +28,7 @@ const runfilesClass = `Bazel\Runfiles\Runfiles`
 var phpKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo("autoload_files"),
 	TestKind:    testKindInfo(),
+	BinaryKind:  common.LibraryKindInfo(),
 }
 
 func testKindInfo() rule.KindInfo {
@@ -44,7 +45,7 @@ func NewLanguage() language.Language {
 	return &phpLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{TestKind, BinaryKind},
 		Kinds:          phpKinds,
 		DefsPackage:    "php:defs.bzl",
 		ImportAttr:     "srcs",
@@ -166,6 +167,8 @@ func filter(names []string, keep func(name string) bool) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !keep(name) })
 }
 
+func extensionless(name string) bool { return path.Ext(name) == "" }
+
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
@@ -179,7 +182,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	pkg := packageSources{autoload: autoloadFiles(args, kinds)}
 	result := common.GeneratePackage(args, kinds, rep, common.PackagePlan{
-		Language: languageName,
+		Language:    languageName,
+		ProgramKind: BinaryKind,
 		Sources: func() ([]string, []string, error) {
 			var err error
 			if pkg, err = readPackage(args, kinds, pkg.autoload); err != nil {
@@ -195,6 +199,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 		Test: func(src string) (common.PlannedRule, error) {
 			return planTest(args, src)
+		},
+		Programs: func() ([]common.PlannedRule, error) {
+			return pkg.planPrograms(args, kinds)
 		},
 	})
 	if rep.Failed() {
@@ -239,6 +246,7 @@ type packageSources struct {
 	autoload                map[string]autoloadList
 	dev                     composerDev
 	libraryUsesSupport      bool
+	programs                []string
 }
 
 type autoloadList struct {
@@ -260,7 +268,7 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 		}
 		files = append(files, found...)
 	}
-	if len(files) == 0 {
+	if len(files) == 0 && !slices.ContainsFunc(args.RegularFiles, extensionless) {
 		return packageSources{autoload: autoload}, nil
 	}
 	sort.Strings(files)
@@ -269,7 +277,12 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 	if err != nil {
 		return packageSources{}, err
 	}
-	pkg := packageSources{autoload: autoload, dev: dev}
+	programs, err := programSources(args, dev, files)
+	if err != nil {
+		return packageSources{}, err
+	}
+	files = without(files, programs)
+	pkg := packageSources{autoload: autoload, dev: dev, programs: programs}
 	owners := common.FileOwners(args, kinds)
 	claimed := func(name string) bool {
 		names, unnamed := owners.Names(name, TestKind)

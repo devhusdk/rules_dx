@@ -11,6 +11,7 @@ UV_RUSTC_ENV = {"DX_UV_VERSION": UV_VERSION}
 
 rust_library(
     name = "dx_update",
+    compile_data = ["//perl:pins.json"],
     srcs = [
         "src/accept.rs",
         "src/backend.rs",
@@ -180,7 +181,10 @@ rust_test(
         "src/report.rs",
         "src/root_sets_tests.rs",
     ],
-    compile_data = ["//:MODULE.bazel"],
+    compile_data = [
+        "//:MODULE.bazel",
+        "//perl:pins.json",
+    ],
     coverage_lib = ":dx_update",
     crate_name = "dx_update",
     rustc_env = UV_RUSTC_ENV,

@@ -6,6 +6,11 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
+exports_files(
+    ["corelist.txt"],
+    visibility = ["//perl/private/tools/lock:__pkg__"],
+)
+
 go_library(
     name = "perl",
     srcs = [

@@ -3,7 +3,7 @@ load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
 load("@rules_dx//rust/private:wasm_bindgen.bzl", "rust_browser_crate")
-load("@rules_dx//rust/tests:defs_tests.bzl", "rust_browser_binary_tests", "rust_browser_cell_tests", "rust_browser_own_cli_tests", "rust_browser_wasm_bindgen_tests")
+load("@rules_dx//rust/tests:defs_tests.bzl", "rust_browser_binary_tests", "rust_browser_cell_tests", "rust_browser_fetch_tests", "rust_browser_own_cli_tests", "rust_browser_wasm_bindgen_tests")
 load("@rules_dx//typescript:defs.bzl", "typescript_config")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen_toolchain")
 load("//core:failure_test.bzl", "failure_tests")
@@ -66,6 +66,18 @@ rust_wasm_bindgen_binary(
     edition = "2021",
     visibility = ["//visibility:public"],
     deps = [":wasm_hello_lib"],
+)
+
+rust_browser_fetch_tests(
+    name = "wasm_hello_web_fetch_test",
+    fetches_browser = False,
+    target = ":wasm_hello_web",
+)
+
+rust_browser_fetch_tests(
+    name = "wasm_hello_browser_test_fetch_test",
+    fetches_browser = True,
+    target = ":wasm_hello_browser_test",
 )
 
 rust_browser_binary_tests(
@@ -205,7 +217,7 @@ rust_wasm_bindgen_test(
 raw_wasm_proxy(
     name = "wasm_hello_browser_test_wasm",
     testonly = True,
-    target = ":wasm_hello_browser_test_upstream.bin",
+    target = ":wasm_hello_browser_test_upstream",
 )
 
 rust_test(

@@ -5,7 +5,6 @@ extern crate alloc;
 mod lib_tests;
 
 use alloc::collections::BTreeMap;
-use std::collections::HashMap;
 
 use codegen_shard::{Error, decode_validated};
 use dx_bep::TargetOutput;
@@ -230,25 +229,8 @@ fn bind_artifacts<'paths>(
     bound: &Bound<'_>,
     generated_paths: &'paths [String],
 ) -> Result<Vec<&'paths str>, CollectError> {
-    let resolved = shards::bind_artifacts(bound, |pair| pair.1.exec_path.as_str(), generated_paths)
-        .map_err(bind_error)?;
-    let mut owners: HashMap<&str, Vec<(&CodegenRecord, &CodegenEntry)>> = HashMap::new();
-    for (pair, path) in bound.iter().zip(&resolved) {
-        owners.entry(*path).or_default().push(*pair);
-    }
-    for path in generated_paths {
-        let claimants = owners.get(path.as_str()).map_or(&[][..], Vec::as_slice);
-        if let [(_, first), _, ..] = *claimants {
-            return Err(CollectError::DuplicateArtifact {
-                claimants: claimants
-                    .iter()
-                    .map(|claim| format!("{}:{}", claim.0.producer, claim.1.logical_path))
-                    .collect(),
-                exec_path: first.exec_path.clone(),
-            });
-        }
-    }
-    Ok(resolved)
+    shards::bind_artifacts(bound, |pair| pair.1.exec_path.as_str(), generated_paths)
+        .map_err(bind_error)
 }
 
 #[inline]
@@ -284,21 +266,29 @@ pub fn merge_records(records: &[CodegenRecord]) -> Vec<CodegenRecord> {
 #[inline]
 #[must_use]
 pub fn conflict_error(records: &[CodegenRecord]) -> String {
-    let claims = records.iter().flat_map(|record| {
-        record.entries.iter().map(move |entry| {
-            (
-                entry.logical_path.as_str(),
-                record.producer.as_str(),
-                (
-                    record.language.as_str(),
-                    entry.import_root.as_str(),
-                    entry.namespace.as_str(),
-                    entry.exec_path.as_str(),
-                    entry.replaces.as_str(),
-                ),
-            )
-        })
-    });
+    let mut claims = BTreeMap::new();
+    for record in records {
+        for entry in &record.entries {
+            let detail = (
+                record.language.as_str(),
+                entry.import_root.as_str(),
+                entry.namespace.as_str(),
+                entry.exec_path.as_str(),
+                entry.replaces.as_str(),
+            );
+            let owner = entry
+                .exec_path
+                .is_empty()
+                .then_some(record.producer.as_str());
+            let producer = claims
+                .entry((entry.logical_path.as_str(), detail, owner))
+                .or_insert(record.producer.as_str());
+            *producer = (*producer).min(record.producer.as_str());
+        }
+    }
+    let claims = claims
+        .into_iter()
+        .map(|((logical_path, detail, _), producer)| (logical_path, producer, detail));
     shards::claim_conflicts("logical path", claims).map_or_else(String::new, |conflicts| {
         format!("codegen path conflict: {conflicts}")
     })
@@ -373,5 +363,6 @@ fn plan_projection(
         })
         .collect();
     projection.sort_by(|left, right| left.logical_path.cmp(&right.logical_path));
+    projection.dedup();
     Ok(projection)
 }

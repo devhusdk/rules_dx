@@ -312,7 +312,7 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
             path: "/out/beta.lib.rs".to_owned(),
         })
     );
-    let duplicate = vec![output(
+    let shared = vec![output(
         "//gen:beta",
         vec![
             (
@@ -329,10 +329,23 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
             ("/out/shared.lib.rs", vec![1]),
         ],
     )];
-    assert!(matches!(
-        collect_records(&duplicate),
-        Err(CollectError::DuplicateArtifact { .. })
-    ));
+    assert_eq!(collect_plan(&shared).unwrap().projection.len(), 2);
+}
+
+#[test]
+fn two_producers_of_one_generated_file_project_it_once() {
+    let shard =
+        |producer| shard_bytes(producer, "rust", vec![("gen/a.rs", "gen", "a", "a.lib.rs")]);
+    let outputs = vec![output(
+        "//gen:a",
+        vec![
+            ("/out/a.dxcodegen.pb", shard("//gen:a")),
+            ("/out/b.dxcodegen.pb", shard("//gen:b")),
+            ("/out/a.lib.rs", vec![1]),
+        ],
+    )];
+    let plan = collect_plan(&outputs).expect("one file at one place");
+    assert_eq!(plan.projection.len(), 1);
 }
 
 #[test]

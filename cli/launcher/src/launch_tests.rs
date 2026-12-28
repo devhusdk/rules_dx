@@ -850,3 +850,67 @@ fn path_dir_puts_the_directory_of_a_runfile_first_on_the_path() {
         ]
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_test_gets_its_scripts_as_files_and_keeps_every_other_link() {
+    use crate::own_tree::enter;
+    use std::os::unix::fs::symlink;
+
+    let scratch = dx_test_scratch::tempdir("exec_launcher_own_tree_");
+    let dir = |name: &str| {
+        let path = scratch.path().join(name);
+        fs::create_dir_all(&path).unwrap();
+        path
+    };
+    let checkout = dir("checkout");
+    let tree = dir("x.runfiles");
+    let tmp = dir("tmp");
+    for (repo, name) in [
+        ("_main", "test"),
+        ("_main", "sourced.sh"),
+        ("_main", "data.txt"),
+        ("other+", "program"),
+    ] {
+        fs::write(checkout.join(name), name).unwrap();
+        symlink(
+            checkout.join(name),
+            dir(&format!("x.runfiles/{repo}")).join(name),
+        )
+        .unwrap();
+    }
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let copies = ["_main/test".to_owned()];
+    let variables = |extra: &'static str, test_tree: &Path| {
+        let test_dir = test_tree.as_os_str().to_owned();
+        let tmp_dir = tmp.clone().into_os_string();
+        move |name: &str| match name {
+            "TEST_SRCDIR" => Some(test_dir.clone()),
+            "TEST_TMPDIR" => Some(tmp_dir.clone()),
+            other => (other == extra).then(|| OsString::from("set")),
+        }
+    };
+    let run =
+        |extra, test_tree: &Path| enter(&resolver, &copies, &variables(extra, test_tree)).unwrap();
+    assert!(run("BUILD_WORKSPACE_DIRECTORY", &tree).is_none());
+    assert!(run("", &checkout).is_none());
+
+    let first = run("", &tree).unwrap();
+    let real = |key: &str| first.resolver.lookup(key).unwrap().canonicalize().unwrap();
+    let own = first.resolver.source().canonicalize().unwrap();
+    assert_eq!(real("_main/test"), own.join("_main/test"));
+    assert_eq!(real("_main/sourced.sh"), own.join("_main/sourced.sh"));
+    let kept = checkout.canonicalize().unwrap();
+    assert_eq!(real("_main/data.txt"), kept.join("data.txt"));
+    assert_eq!(real("other+/program"), kept.join("program"));
+
+    let second = run("", &tree).unwrap();
+    assert_ne!(first.resolver.source(), second.resolver.source());
+
+    let inside = first.resolver.source().to_path_buf();
+    let nested = enter(&first.resolver, &copies, &variables("", &inside)).unwrap();
+    assert!(
+        nested.is_none(),
+        "a tree with its own scripts is not copied again"
+    );
+}

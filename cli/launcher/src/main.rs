@@ -1,6 +1,8 @@
 mod launch;
 #[cfg(test)]
 mod launch_tests;
+#[cfg(unix)]
+mod own_tree;
 
 use std::process::exit;
 

@@ -216,6 +216,7 @@ starlark_library(
         "fsharplint_tests.bzl",
         "resource_name_tests.bzl",
         "rid_tests.bzl",
+        "runtime_pack_tests.bzl",
     ],
     visibility = ["//visibility:public"],
 )

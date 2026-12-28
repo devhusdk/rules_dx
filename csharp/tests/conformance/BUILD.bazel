@@ -8,6 +8,7 @@ load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:content_root_tests.bzl", "content_root_tests")
 load("//dotnet/tests:resource_name_tests.bzl", "resource_name_tests")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
+load("//dotnet/tests:runtime_pack_tests.bzl", "runtime_pack_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 
@@ -124,6 +125,13 @@ rid_tests(
     name = "rid_test",
     srcs = ["Hello.cs"],
     binary = csharp_binary,
+    upstream_binary = upstream_csharp_binary,
+    deps = [":greet"],
+)
+
+runtime_pack_tests(
+    name = "runtime_pack_test",
+    srcs = ["Hello.cs"],
     upstream_binary = upstream_csharp_binary,
     deps = [":greet"],
 )

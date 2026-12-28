@@ -1810,6 +1810,8 @@ dx_pins.archive(
         "//patches:rules_dotnet/nuget_references.patch",
         "//patches:rules_dotnet/startup_hook.patch",
         "//patches:rules_dotnet/tools_registered_sdk.patch",
+        "//patches:rules_dotnet/runtime_pack_on_publish.patch",
+        "//patches:rules_dotnet/nupkg_once_extracted.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",

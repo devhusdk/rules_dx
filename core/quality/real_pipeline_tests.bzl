@@ -159,7 +159,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a shard carries the config attr of each tool that reads a native config, its own or its source's",
-                [attr for attr in real_config({tool: _FILE_TOOL for tool in ["actionlint", "biome", "helm"]}, {"real_lint": {"capability": "lint", "doc": "lint", "shard": "core"}}).shards["real_lint"]["attrs"] if attr.endswith("_config")],
+                [attr for attr in real_config({tool: _FILE_TOOL for tool in ["asciidoctor", "biome", "helm"]}, {"real_lint": {"capability": "lint", "doc": "lint", "shard": "core"}}).shards["real_lint"]["attrs"] if attr.endswith("_config")],
                 ["_biome_config", "_helm_config"],
             ),
             expect_equal(

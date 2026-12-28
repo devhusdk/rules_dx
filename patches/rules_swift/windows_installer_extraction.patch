@@ -3,7 +3,7 @@ Why: `extract_windows_installer.ps1` unpacks a swift.org Windows installer witho
 diff --git a/swift/internal/extensions/extract_windows_installer.ps1 b/swift/internal/extensions/extract_windows_installer.ps1
 --- /dev/null
 +++ b/swift/internal/extensions/extract_windows_installer.ps1
-@@ -0,0 +1,446 @@
+@@ -0,0 +1,456 @@
 +# Unpacks a swift.org Windows toolchain installer without installing it.
 +#
 +# The installer is a WiX Burn bundle: an executable followed by cabinets (the
@@ -60,8 +60,18 @@ diff --git a/swift/internal/extensions/extract_windows_installer.ps1 b/swift/int
 +
 +function Expand-Archive7($archive, $destination) {
 +    New-Item -ItemType Directory -Force -Path $destination | Out-Null
-+    $output = & $SevenZip x -y -bd "-o$destination" $archive 2>&1
-+    if ($LASTEXITCODE -ne 0) { Fail "7-Zip failed on $archive with exit code ${LASTEXITCODE}:`n$($output -join "`n")" }
++    # Not `&`: it may hand the program to the Windows shell, which returns
++    # neither an exit code nor output.
++    $start = [System.Diagnostics.ProcessStartInfo]::new($SevenZip)
++    foreach ($argument in @("x", "-y", "-bd", "-o$destination", $archive)) { $start.ArgumentList.Add($argument) }
++    $start.UseShellExecute = $false
++    $start.RedirectStandardOutput = $true
++    $start.RedirectStandardError = $true
++    $process = [System.Diagnostics.Process]::Start($start)
++    $errors = $process.StandardError.ReadToEndAsync()
++    $output = $process.StandardOutput.ReadToEnd()
++    $process.WaitForExit()
++    if ($process.ExitCode -ne 0) { Fail "7-Zip failed on $archive with exit code $($process.ExitCode):`n$output$($errors.Result)" }
 +}
 +
 +function Read-Stream($database, $name) {

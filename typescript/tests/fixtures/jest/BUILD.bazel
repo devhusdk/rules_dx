@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+load("//typescript:defs.bzl", "typescript_test")
+
+package(default_testonly = True)
+
+typescript_test(
+    name = "names_subject_test",
+    srcs = [
+        "failing_test.ts",
+        "passing.test.ts",
+    ],
+    colors = False,
+    node_options = ["--experimental-vm-modules"],
+    tags = ["manual"],
+    tsconfig = "//typescript/tests/fixtures/hello:tsconfig",
+)
+
+dx_conformance_fail_test(
+    name = "names_test",
+    subject = ":names_subject_test",
+    text = 'Expected: "hidden"',
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

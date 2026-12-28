@@ -1,0 +1,47 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(default_testonly = True)
+
+javascript_test(
+    name = "names_subject_test",
+    srcs = [
+        "failing_test.js",
+        "passing.test.js",
+    ],
+    colors = False,
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "names_test",
+    subject = ":names_subject_test",
+    text = 'Expected: "hidden"',
+)
+
+javascript_test(
+    name = "exit_subject_test",
+    srcs = ["exiting.test.js"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "exit_test",
+    subject = ":exit_subject_test",
+    text = "the process ended before Jest had run every test",
+)
+
+javascript_test(
+    name = "sharded_test",
+    srcs = [
+        "passing.test.js",
+        "passing_test.js",
+    ],
+    shard_count = 2,
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

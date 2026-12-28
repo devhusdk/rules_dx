@@ -54,6 +54,9 @@ named after the target, such as `<name>.js`, or its only source.
 `package_json` to use those of another package. On Windows, Jest coverage uses
 the v8 provider.
 
+Without `testMatch` or `testRegex` in its `config`, Jest runs the files in
+`srcs` named `*.test.*`, `*.spec.*` or `*_test.*`, and those in `__tests__`.
+
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `data`.

@@ -191,6 +191,26 @@ A `fortran_library` gives C and C++ rules a `CcInfo`, and it can depend on a
   `fortran_library` to the `deps` of a `cc_binary` or `cc_test`. The runtime
   comes with it.
 
+### Executable stack
+
+On Linux, a link can stop with `requires an executable stack, but -z execstack
+is not specified`. It happens when your code or a package, such as
+`json-fortran`, passes an internal procedure that uses variables of its host as
+an argument. Add the option to each program and test that needs it:
+
+```python
+fortran_binary(
+    name = "app",
+    srcs = ["main.f90"],
+    linkopts = ["-Wl,-z,execstack"],
+    deps = ["@fpm//json-fortran"],
+)
+```
+
+The stack of that program can then run code, which makes some attacks easier.
+In your own code you can avoid it: move the procedure into the module and pass
+its data as arguments.
+
 ## Platforms
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. OpenMP,

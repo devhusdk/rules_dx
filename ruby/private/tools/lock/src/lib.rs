@@ -13,6 +13,8 @@ use std::io::{self, Cursor, ErrorKind};
 
 pub const BASE: &str = "https://rubygems.org";
 
+const BUNDLER: &str = "bundler";
+
 const GEM_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_entries: 1 << 16u32,
     max_entry_bytes: MEMBER_LIMIT,
@@ -27,7 +29,9 @@ const PINS: &str = include_str!("../../../../pins.json");
 
 const ROUNDS: usize = 64;
 
-type Previous = (BTreeMap<String, String>, Option<String>);
+const SOURCE_PLATFORM: &str = "ruby";
+
+type Locked = BTreeMap<String, Vec<Indexed>>;
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
@@ -44,6 +48,23 @@ struct Indexed {
     sha256: String,
     text: String,
     version: Version,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+struct Platform<'text> {
+    cpu: Option<&'text str>,
+    os: &'text str,
+    version: Option<&'text str>,
+}
+
+#[derive(Debug, Default)]
+struct Previous {
+    bundled: Vec<String>,
+    bundler_checksum: Option<String>,
+    platforms: BTreeSet<String>,
+    ruby: Vec<String>,
+    variants: BTreeSet<(String, String)>,
+    versions: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -67,6 +88,73 @@ struct Version(Vec<Segment>);
 pub struct Wanted {
     pub dev: bool,
     pub requirements: Vec<Requirement>,
+}
+
+impl Indexed {
+    fn full_version(&self) -> String {
+        self.platform.as_ref().map_or_else(
+            || self.text.clone(),
+            |platform| format!("{}-{platform}", self.text),
+        )
+    }
+
+    fn runs(&self, ruby: &Version) -> bool {
+        self.ruby.iter().all(|clause| clause.allows(ruby))
+    }
+}
+
+impl<'text> Platform<'text> {
+    fn libc(&self) -> Option<&'text str> {
+        let version = self.version?;
+        let bare = version.strip_prefix("gnu").unwrap_or(version);
+        let name = bare
+            .strip_suffix("eabihf")
+            .or_else(|| bare.strip_suffix("eabi"))
+            .unwrap_or(bare);
+        (!name.is_empty()).then_some(name)
+    }
+
+    fn parse(text: &'text str) -> Self {
+        let (cpu, system) = text
+            .split_once('-')
+            .map_or((None, text), |(cpu, system)| (Some(cpu), system));
+        let split = system
+            .find(|character: char| !character.is_ascii_alphabetic())
+            .unwrap_or(system.len());
+        let (os, rest) = system.split_at(split);
+        let version = rest.trim_start_matches(['-', '_']);
+        Self {
+            cpu: cpu.map(|name| match name {
+                "i386" | "i486" | "i586" | "i686" => "x86",
+                other => other,
+            }),
+            os,
+            version: (!version.is_empty()).then_some(version),
+        }
+    }
+
+    fn runs_on(&self, host: &Self) -> bool {
+        let is_universal = |cpu: Option<&str>| cpu == Some("universal");
+        if self.os != host.os {
+            return false;
+        }
+        if self.os == "mingw" && (is_universal(self.cpu) || is_universal(host.cpu)) {
+            return true;
+        }
+        let is_any = |cpu: Option<&str>| cpu.is_none() || is_universal(cpu);
+        let same_cpu = is_any(self.cpu)
+            || is_any(host.cpu)
+            || self.cpu == host.cpu
+            || (self.cpu == Some("arm") && host.cpu.is_some_and(|cpu| cpu.starts_with("armv")));
+        let same_version = if self.os == "linux" {
+            self.libc() == host.libc()
+                || (self.version.is_none()
+                    && matches!(host.version, Some("musl" | "musleabi" | "musleabihf")))
+        } else {
+            self.version.is_none() || host.version.is_none() || self.version == host.version
+        };
+        same_cpu && same_version
+    }
 }
 
 impl Requirement {
@@ -134,6 +222,36 @@ impl fmt::Debug for Ruby<'_> {
 }
 
 impl<'download> Ruby<'download> {
+    fn admits(
+        &self,
+        found: &Indexed,
+        locked: &mut Locked,
+        previous: &Previous,
+        listed: &mut BTreeMap<String, Vec<Indexed>>,
+    ) -> Result<bool, Error> {
+        for (dep, requirements) in &found.deps {
+            if let Some(entry) = locked.get(dep).and_then(|entries| entries.first()) {
+                if !requirements
+                    .iter()
+                    .all(|requirement| requirement.allows(&entry.version))
+                {
+                    return Ok(false);
+                }
+                continue;
+            }
+            drop(self.index(dep, listed)?);
+            let preferred = previous.versions.get(dep).map(String::as_str);
+            let Ok(source) = self.pick(dep, requirements, preferred, listed) else {
+                return Ok(false);
+            };
+            drop(locked.insert(dep.clone(), vec![source.clone()]));
+            if !self.admits(&source, locked, previous, listed)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     fn describe(&self, name: &str, found: &Indexed, old: Option<&Lock>) -> Result<Package, Error> {
         let url = gem_url(name, &found.text);
         if let Some(package) = old
@@ -219,12 +337,7 @@ impl<'download> Ruby<'download> {
         preferred: Option<&str>,
         listed: &mut BTreeMap<String, Vec<Indexed>>,
     ) -> Result<Indexed, Error> {
-        let ruby = Version::parse(&self.pinned).ok_or_else(|| {
-            Error::new(format!(
-                "the pinned Ruby {:?} is not a version",
-                self.pinned
-            ))
-        })?;
+        let ruby = self.pinned_version()?;
         let prerelease = requirements.iter().any(Requirement::names_prerelease);
         let matches = |entry: &Indexed| {
             (prerelease || !entry.version.prerelease())
@@ -232,8 +345,8 @@ impl<'download> Ruby<'download> {
                     .iter()
                     .all(|requirement| requirement.allows(&entry.version))
         };
-        let runs = |entry: &Indexed| entry.ruby.iter().all(|clause| clause.allows(&ruby));
-        let allowed = |entry: &Indexed| entry.platform.is_none() && matches(entry) && runs(entry);
+        let allowed =
+            |entry: &Indexed| entry.platform.is_none() && matches(entry) && entry.runs(&ruby);
         let versions = self.index(name, listed)?;
         let kept = preferred.and_then(|text| {
             versions
@@ -285,13 +398,95 @@ impl<'download> Ruby<'download> {
         )))
     }
 
-    fn previous(&self, scratch: &Scratch) -> Result<Previous, Error> {
-        let state = match fs::read_to_string(scratch.set().join(&self.state)) {
-            Ok(text) => text,
-            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-            Err(error) => return Err(Error::new(format!("{}: {error}", self.state))),
-        };
-        previous_state(&state).map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    fn pinned_version(&self) -> Result<Version, Error> {
+        Version::parse(&self.pinned).ok_or_else(|| {
+            Error::new(format!(
+                "the pinned Ruby {:?} is not a version",
+                self.pinned
+            ))
+        })
+    }
+
+    fn previous(&self, state: &str) -> Result<Previous, Error> {
+        previous_state(state).map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
+
+    fn read_state(&self, scratch: &Scratch) -> Result<String, Error> {
+        match fs::read_to_string(scratch.set().join(&self.state)) {
+            Ok(text) => Ok(text),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
+            Err(error) => Err(Error::new(format!("{}: {error}", self.state))),
+        }
+    }
+
+    fn variants(
+        &self,
+        name: &str,
+        version: &str,
+        previous: &Previous,
+        listed: &mut BTreeMap<String, Vec<Indexed>>,
+    ) -> Result<Vec<Indexed>, Error> {
+        let mut built = self.index(name, listed)?;
+        built.retain(|entry| entry.text == version && entry.platform.is_some());
+        if previous.versions.get(name).map(String::as_str) == Some(version) {
+            built.retain(|entry| {
+                previous
+                    .variants
+                    .contains(&(name.to_owned(), entry.full_version()))
+            });
+        } else {
+            let ruby = self.pinned_version()?;
+            built.retain(|entry| entry.runs(&ruby));
+            let wanted: BTreeSet<String> = previous
+                .platforms
+                .iter()
+                .flat_map(|host| platforms_for(host, &built))
+                .collect();
+            built.retain(|entry| {
+                entry
+                    .platform
+                    .as_ref()
+                    .is_some_and(|platform| wanted.contains(platform))
+            });
+        }
+        built.sort_by(|left, right| left.platform.cmp(&right.platform));
+        Ok(built)
+    }
+
+    fn with_variants(
+        &self,
+        chosen: &BTreeMap<String, Indexed>,
+        previous: &Previous,
+        listed: &mut BTreeMap<String, Vec<Indexed>>,
+    ) -> Result<Locked, Error> {
+        let mut locked: Locked = chosen
+            .iter()
+            .map(|(name, found)| (name.clone(), vec![found.clone()]))
+            .collect();
+        let mut queue: Vec<(String, String)> = chosen
+            .iter()
+            .map(|(name, found)| (name.clone(), found.text.clone()))
+            .collect();
+        while let Some((name, version)) = queue.pop() {
+            for variant in self.variants(&name, &version, previous, listed)? {
+                let mut grown = locked.clone();
+                if !self.admits(&variant, &mut grown, previous, listed)? {
+                    continue;
+                }
+                for (dep, entries) in &grown {
+                    if !locked.contains_key(dep) {
+                        queue.extend(
+                            entries
+                                .iter()
+                                .map(|entry| (dep.clone(), entry.text.clone())),
+                        );
+                    }
+                }
+                grown.entry(name.clone()).or_default().push(variant);
+                locked = grown;
+            }
+        }
+        Ok(locked)
     }
 
     fn write_state(&self, scratch: &Scratch, text: &str) -> Result<(), Error> {
@@ -308,7 +503,12 @@ impl Resolver for Ruby<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let root = parse_gemfile(&manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let (previous, bundled) = self.previous(scratch)?;
+        let previous = self.previous(&self.read_state(scratch)?)?;
+        let old_bundler = old
+            .into_iter()
+            .flat_map(|lock| &lock.packages)
+            .find(|package| package.name == BUNDLER)
+            .map(|package| package.version.as_str());
         let mut listed = BTreeMap::new();
         let mut chosen: BTreeMap<String, Indexed> = BTreeMap::new();
         let mut settled = false;
@@ -341,7 +541,8 @@ impl Resolver for Ruby<'_> {
                 let preferred = chosen
                     .get(name)
                     .map(|found| found.text.as_str())
-                    .or_else(|| previous.get(name).map(String::as_str));
+                    .or_else(|| previous.versions.get(name).map(String::as_str))
+                    .or_else(|| old_bundler.filter(|_| name == BUNDLER));
                 drop(next.insert(
                     name.clone(),
                     self.pick(name, requirements, preferred, &mut listed)?,
@@ -388,7 +589,8 @@ impl Resolver for Ruby<'_> {
         for (name, package) in &mut packages {
             package.dev = !runtime.contains(name);
         }
-        self.write_state(scratch, &state_text(&root, &chosen, bundled.as_deref()))?;
+        let locked = self.with_variants(&chosen, &previous, &mut listed)?;
+        self.write_state(scratch, &state_text(&root, &locked, previous))?;
         Ok(Resolution {
             packages: packages.into_values().collect(),
         })
@@ -396,9 +598,9 @@ impl Resolver for Ruby<'_> {
 
     #[inline]
     fn upgrade(&self, scratch: &Scratch, upgrade: &Upgrade<'_>) -> Result<(), Error> {
-        let (mut kept, bundled) = self.previous(scratch)?;
-        kept.retain(|name, _| !upgrade.includes(name));
-        self.write_state(scratch, &kept_text(&kept, bundled.as_deref()))
+        let state = self.read_state(scratch)?;
+        drop(self.previous(&state)?);
+        self.write_state(scratch, &kept_text(&state, upgrade))
     }
 }
 
@@ -725,12 +927,25 @@ pub fn pinned_ruby() -> String {
         .unwrap_or_default()
 }
 
-fn kept_text(versions: &BTreeMap<String, String>, bundled: Option<&str>) -> String {
-    let mut text = format!("GEM\n  remote: {BASE}/\n  specs:\n");
-    for (name, version) in versions {
-        writeln!(text, "    {name} ({version})").unwrap_or_default();
+fn kept_text(state: &str, upgrade: &Upgrade<'_>) -> String {
+    let mut text = String::new();
+    let mut is_upgraded = false;
+    for line in state.lines() {
+        match line.len().saturating_sub(line.trim_start().len()) {
+            4 => {
+                is_upgraded = line
+                    .split_whitespace()
+                    .next()
+                    .is_some_and(|name| upgrade.includes(name));
+            }
+            6 => {}
+            _ => is_upgraded = false,
+        }
+        if !is_upgraded {
+            text.push_str(line);
+            text.push('\n');
+        }
     }
-    push_bundled(&mut text, bundled);
     text
 }
 
@@ -802,24 +1017,59 @@ fn nested_root<'text>(rest: &'text str, top: &'text str, sub: &str) -> &'text st
         .unwrap_or(top)
 }
 
-fn previous_state(text: &str) -> Result<Previous, dx_lockfiles::Error> {
-    if text.trim().is_empty() {
-        return Ok((BTreeMap::new(), None));
-    }
-    let lock = gemfile_lock::parse(text)?;
-    let versions = lock
-        .gems
+fn platforms_for(host: &str, built: &[Indexed]) -> Vec<String> {
+    let target = Platform::parse(host);
+    let runnable: Vec<&str> = built
         .iter()
-        .filter(|gem| gem.section == "GEM" && !gem.version.contains('-'))
-        .map(|gem| (gem.name.to_owned(), gem.version.to_owned()))
+        .filter_map(|entry| entry.platform.as_deref())
+        .filter(|platform| Platform::parse(platform).runs_on(&target))
         .collect();
-    Ok((versions, lock.bundler.map(str::to_owned)))
+    let exact = runnable
+        .iter()
+        .find(|platform| Platform::parse(platform) == target);
+    exact.map_or_else(
+        || {
+            runnable
+                .iter()
+                .map(|&platform| platform.to_owned())
+                .collect()
+        },
+        |&platform| vec![platform.to_owned()],
+    )
 }
 
-fn push_bundled(text: &mut String, bundled: Option<&str>) {
-    if let Some(version) = bundled {
-        write!(text, "\nBUNDLED WITH\n   {version}\n").unwrap_or_default();
+fn previous_state(text: &str) -> Result<Previous, dx_lockfiles::Error> {
+    if text.trim().is_empty() {
+        return Ok(Previous::default());
     }
+    let mut previous = Previous {
+        bundled: section(text, "BUNDLED WITH"),
+        bundler_checksum: section(text, "CHECKSUMS")
+            .into_iter()
+            .find(|line| line.split_whitespace().next() == Some(BUNDLER)),
+        platforms: section(text, "PLATFORMS")
+            .iter()
+            .map(|line| line.trim().to_owned())
+            .collect(),
+        ruby: section(text, "RUBY VERSION"),
+        ..Previous::default()
+    };
+    for gem in gemfile_lock::parse(text)?.gems {
+        if gem.section != "GEM" {
+            continue;
+        }
+        let name = gem.name.to_owned();
+        if let Some((version, _)) = gem.version.split_once('-') {
+            let _version = previous
+                .versions
+                .entry(name.clone())
+                .or_insert_with(|| version.to_owned());
+            let _new = previous.variants.insert((name, gem.version.to_owned()));
+        } else {
+            drop(previous.versions.insert(name, gem.version.to_owned()));
+        }
+    }
+    Ok(previous)
 }
 
 fn requirement_suffix(requirements: &[Requirement]) -> String {
@@ -845,26 +1095,50 @@ pub fn run_process(args: &[String]) -> i32 {
     })
 }
 
-fn state_text(
-    root: &BTreeMap<String, Wanted>,
-    chosen: &BTreeMap<String, Indexed>,
-    bundled: Option<&str>,
-) -> String {
+fn section(text: &str, title: &str) -> Vec<String> {
+    text.lines()
+        .skip_while(|line| line.trim_end() != title)
+        .skip(1)
+        .take_while(|line| line.starts_with(' '))
+        .map(|line| line.trim_end().to_owned())
+        .collect()
+}
+
+fn state_text(root: &BTreeMap<String, Wanted>, locked: &Locked, previous: Previous) -> String {
     let mut text = format!("GEM\n  remote: {BASE}/\n  specs:\n");
-    for (name, found) in chosen {
-        writeln!(text, "    {name} ({})", found.text).unwrap_or_default();
-        for (dep, requirements) in &found.deps {
-            writeln!(text, "      {dep}{}", requirement_suffix(requirements)).unwrap_or_default();
+    let mut checksums: BTreeSet<String> = previous.bundler_checksum.into_iter().collect();
+    for (name, entries) in locked.iter().filter(|pair| pair.0 != BUNDLER) {
+        for found in entries {
+            let version = found.full_version();
+            writeln!(text, "    {name} ({version})").unwrap_or_default();
+            for (dep, requirements) in &found.deps {
+                writeln!(text, "      {dep}{}", requirement_suffix(requirements))
+                    .unwrap_or_default();
+            }
+            let _new = checksums.insert(format!("  {name} ({version}) sha256={}", found.sha256));
         }
     }
-    text.push_str("\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n");
+    let mut platforms = previous.platforms;
+    let _new = platforms.insert(SOURCE_PLATFORM.to_owned());
+    text.push_str("\nPLATFORMS\n");
+    for platform in platforms {
+        writeln!(text, "  {platform}").unwrap_or_default();
+    }
+    text.push_str("\nDEPENDENCIES\n");
     for (name, wanted) in root {
         writeln!(text, "  {name}{}", requirement_suffix(&wanted.requirements)).unwrap_or_default();
     }
     text.push_str("\nCHECKSUMS\n");
-    for (name, found) in chosen {
-        writeln!(text, "  {name} ({}) sha256={}", found.text, found.sha256).unwrap_or_default();
+    for checksum in checksums {
+        writeln!(text, "{checksum}").unwrap_or_default();
     }
-    push_bundled(&mut text, bundled);
+    for (title, lines) in [
+        ("RUBY VERSION", previous.ruby),
+        ("BUNDLED WITH", previous.bundled),
+    ] {
+        if !lines.is_empty() {
+            writeln!(text, "\n{title}\n{}", lines.join("\n")).unwrap_or_default();
+        }
+    }
     text
 }

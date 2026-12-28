@@ -21,6 +21,7 @@ func TestLexLiterals(t *testing.T) {
 		{"delimited angle", `q"<a <b> ">" end`},
 		{"delimited char", `q"/a"b/" end`},
 		{"heredoc", "q\"EOS\nline \"\nEOS\"c end"},
+		{"crlf heredoc", "q\"EOS\r\nline \"\r\nEOS\"c end"},
 		{"token string", "q{ int \"}\" /* } */ { x; } }c end"},
 		{"interpolated", `i"a $(f("x)")) \" b" end`},
 		{"interpolated backtick", "i`a $(1) b` end"},

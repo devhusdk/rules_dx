@@ -340,6 +340,13 @@ def _dune_library_impl(ctx):
     for name, file in shared.items():
         args.add("--shared")
         args.add(name + "=" + file.path)
+    for name in ctx.attr.optional_libraries:
+        if name in ctx.attr.stubs:
+            args.add_all([_stubs_path(name, archive_ext(windows)), _shared_name(name, windows)], before_each = "--optional")
+        elif name in ctx.attr.libraries:
+            args.add_all([name + extension, name + archive_ext(windows)], before_each = "--optional")
+        else:
+            fail("optional_libraries names {}, which is in neither libraries nor stubs".format(name))
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
@@ -392,6 +399,7 @@ _dx_dune_library = rule(
     attrs = _WORKSPACE_ATTRS | DUNE_CC_LIBS_ATTRS | {
         "deps": attr.label_list(providers = [OCamlDepsInfo], doc = "Other OCaml libraries the package needs."),
         "libraries": attr.string_list(mandatory = True, doc = "The libraries to link, each after those it needs: the dune (name), after its folder in the installed package if it has one, for example unix/lwt_unix. Empty for a package that has only programs."),
+        "optional_libraries": attr.string_list(doc = "The libraries and stubs that dune may skip, such as a library marked (optional) whose dependency is missing. Each gets an empty archive; any other that dune does not build fails the build."),
         "package": attr.string(mandatory = True, doc = "The opam package, built with dune build -p."),
         "stubs": attr.string_list(doc = "The C stubs to link, named like libraries, for example unix/lwt_unix_stubs for unix/liblwt_unix_stubs.a."),
         "_emitter": attr.label(default = "//ocaml/private/toolchain:emitter"),

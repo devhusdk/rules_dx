@@ -15,6 +15,9 @@ final class JavacDiagnostics {
   /** The code of the error reported when {@code -Werror} turned warnings into a failure. */
   private static final String WERROR_CODE = "compiler.err.warnings.and.werror";
 
+  /** The code of the error that carries what javac wrote when it failed with no diagnostic. */
+  private static final String OUTPUT_CODE = "compiler.err.no.diagnostic";
+
   private JavacDiagnostics() {}
 
   static List<Entry> convert(
@@ -34,7 +37,19 @@ final class JavacDiagnostics {
   }
 
   static Entry werror() {
-    return new Entry("", 0, 0, "error", WERROR_CODE, "warnings found and -Werror specified");
+    return failure(WERROR_CODE, "warnings found and -Werror specified");
+  }
+
+  private static Entry failure(final String code, final String message) {
+    return new Entry("", 0, 0, "error", code, message);
+  }
+
+  static boolean hasError(final List<Entry> entries) {
+    return entries.stream().anyMatch(entry -> Objects.equals(entry.severity(), "error"));
+  }
+
+  static Entry output(final String text) {
+    return failure(OUTPUT_CODE, text.strip());
   }
 
   private static boolean ignored(final String code) {

@@ -100,6 +100,8 @@ func (l *swiftLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Re
 	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
 }
 
+const linuxMainFile = "LinuxMain.swift"
+
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
@@ -126,6 +128,8 @@ func generateSources(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	target, inPackage := targetAt(args.Config, args.Rel)
 	if inPackage {
 		args.RegularFiles = targetFiles(args, kinds, target)
+	} else if _, targets, found := targetsAbove(args.Config, args.Rel); found && len(targets.roots) > 0 {
+		args.RegularFiles = withoutLinuxMain(args, kinds)
 	}
 	parsed := parseCache{}
 	entries, appKind := appEntries(args, parsed, rep)
@@ -201,6 +205,17 @@ func targetFiles(args language.GenerateArgs, kinds map[string]rule.KindInfo, tar
 		if len(owners.Of(file)) == 0 && !manifestName.MatchString(file) {
 			common.NoticeSkippedFile(path.Join(args.Rel, file), fmt.Sprintf("is in no target: %s leaves it out of target %q", manifestFile, target.name))
 		}
+		return true
+	})
+}
+
+func withoutLinuxMain(args language.GenerateArgs, kinds map[string]rule.KindInfo) []string {
+	owners := common.FileOwners(args, kinds)
+	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(file string) bool {
+		if file != linuxMainFile || len(owners.Of(file)) > 0 {
+			return false
+		}
+		common.NoticeSkippedFile(path.Join(args.Rel, file), fmt.Sprintf("is in no target of %s", manifestFile))
 		return true
 	})
 }

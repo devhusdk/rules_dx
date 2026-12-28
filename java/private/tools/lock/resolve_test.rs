@@ -818,6 +818,10 @@ mod tests {
                 "library x has no version, and no library has is_bom = \"true\": give x a version, or add the BOM that holds it",
             ),
             (
+                "[libraries]\nplatform = { module = \"a:all-bom\", version = \"1\" }\nx = { module = \"a:b\" }\n",
+                "library x has no version, and no library has is_bom = \"true\": give x a version, or add is_bom = \"true\" to platform if it is the BOM that holds it",
+            ),
+            (
                 "[libraries]\nx = { module = \"a:b\", is_bom = \"true\" }\n",
                 "library x is a BOM and has no version",
             ),

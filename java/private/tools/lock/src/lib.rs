@@ -159,6 +159,7 @@ fn coordinates(
     value: &toml::Value,
     versions: &toml::Table,
     any_bom: bool,
+    named_bom: Option<&str>,
 ) -> Result<(String, Value), String> {
     let table = match *value {
         toml::Value::String(ref coords) => {
@@ -211,8 +212,12 @@ fn coordinates(
         None if is_bom => return Err(format!("library {alias} is a BOM and has no version")),
         None if any_bom => None,
         None => {
+            let bom = named_bom.map_or_else(
+                || "add the BOM that holds it".to_owned(),
+                |named| format!("add is_bom = \"true\" to {named} if it is the BOM that holds it"),
+            );
             return Err(format!(
-                "library {alias} has no version, and no library has is_bom = \"true\": give {alias} a version, or add the BOM that holds it"
+                "library {alias} has no version, and no library has is_bom = \"true\": give {alias} a version, or {bom}"
             ));
         }
     };
@@ -257,6 +262,15 @@ fn is_on_google(module: &str) -> bool {
     })
 }
 
+fn is_named_bom(library: &toml::Value) -> bool {
+    library.as_table().is_some_and(|table| {
+        ["module", "name"]
+            .into_iter()
+            .filter_map(|key| table.get(key).and_then(toml::Value::as_str))
+            .any(|name| name.ends_with("-bom"))
+    })
+}
+
 fn is_gradle_plugin(artifact: &str) -> bool {
     artifact.split(['-', '.', '_']).any(|word| word == "gradle")
 }
@@ -296,9 +310,13 @@ pub fn config(manifest: &str, repositories: &Repositories) -> Result<String, Str
         .values()
         .filter_map(toml::Value::as_table)
         .any(|table| flag(table, "is_bom"));
+    let named_bom = libraries
+        .iter()
+        .find(|(_, value)| is_named_bom(value))
+        .map(|(alias, _)| alias.as_str());
     let mut entries = libraries
         .iter()
-        .map(|(alias, value)| coordinates(alias, value, versions, any_bom))
+        .map(|(alias, value)| coordinates(alias, value, versions, any_bom, named_bom))
         .collect::<Result<Vec<_>, _>>()?;
     entries.sort_by(|left, right| left.0.cmp(&right.0));
     let google = entries

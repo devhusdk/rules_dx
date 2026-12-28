@@ -38,6 +38,22 @@ Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for 
 
 A package precompiles without the extensions of its dependencies, unless it fails without them. So a constant such as `const X = Foo.has(1)` keeps the value that `Foo` gives without its extension. Call `Foo.has(1)` in a function instead.
 
+A `julia_library` that reads its own data files has to find them with `pkgdir(@__MODULE__)`. In a precompiled package, `@__DIR__` and `@__FILE__` name a build folder that is gone when your code runs. List the files in `data`:
+
+```python
+julia_library(
+    name = "Stats",
+    srcs = ["src/Stats.jl"],
+    data = ["src/table.csv"],
+)
+```
+
+```julia
+load() = read(joinpath(pkgdir(@__MODULE__), "src", "table.csv"), String)
+```
+
+To keep `@__DIR__`, set `precompile = False` on the library. It then loads more slowly.
+
 Precompiling a package fails with `--spawn_strategy=local`. See
 [Builds without a sandbox](../docs/bazel-for-dx-users.md#builds-without-a-sandbox).
 

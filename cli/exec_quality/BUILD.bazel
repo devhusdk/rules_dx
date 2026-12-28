@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/accept.rs",
         "src/breaking_base.rs",
+        "src/breaking_roots.rs",
         "src/check_build.rs",
         "src/generated_drift.rs",
         "src/lib.rs",
@@ -69,6 +70,7 @@ rust_test(
     srcs = [
         "src/accept.rs",
         "src/breaking_base.rs",
+        "src/breaking_roots.rs",
         "src/check_build.rs",
         "src/check_build_tests.rs",
         "src/generated_drift.rs",

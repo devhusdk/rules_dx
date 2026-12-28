@@ -2,10 +2,10 @@ use alloc::collections::BTreeMap;
 use core::cell::OnceCell;
 use core::fmt::{self, Display, Formatter};
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget, Selection};
-use dx_depcheck::{DeclaredDep, Origin};
+use dx_depcheck::{DeclaredDep, Origin, depcheck_failed};
 use dx_ecosystems::Language;
+use dx_error::DxError;
 use dx_error::notice::NoticeCode;
-use dx_error::{DxError, Location};
 use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_lockfiles::pnpm::Doubt;
 use dx_output::{NoticeEvent, notice_event};
@@ -371,7 +371,7 @@ pub(super) fn find(graph: &Graph<'_>, resolved: &[ResolvedTarget]) -> Result<Fin
         };
         let manifests = package_manifests(workspace, set.ecosystem, &set.manifests)?;
         let inherited = Inherited::read(workspace, set.ecosystem, &manifests)?;
-        let peers = Peers::new(workspace, set, eco);
+        let peers = Peers::new(workspace, set);
         let mut state_of_hub = None;
         for manifest in &manifests {
             let place = Place {
@@ -453,21 +453,6 @@ pub(super) fn find(graph: &Graph<'_>, resolved: &[ResolvedTarget]) -> Result<Fin
     Ok(out)
 }
 
-pub(super) fn depcheck_failed(
-    manifest: &str,
-    lock: Option<&str>,
-    error: dx_depcheck::DepcheckError,
-) -> DxError {
-    let path = lock.filter(|_| error.is_in_lock()).unwrap_or(manifest);
-    let detail = error.to_string();
-    let line = error.line();
-    DxError::new(
-        DxError::from(error).kind(),
-        format!("read {path}: {detail}"),
-    )
-    .with_location(Some(Location::new(path).with_line(line)))
-}
-
 pub(super) fn find_missing(
     graph: &Graph<'_>,
     resolved: &[ResolvedTarget],
@@ -491,7 +476,7 @@ pub(super) fn find_missing(
         };
         if set.ecosystem == Ecosystem::Npm {
             let inherited = Inherited::read(workspace, set.ecosystem, &set.manifests)?;
-            let peers = Peers::new(workspace, set, eco);
+            let peers = Peers::new(workspace, set);
             for (dir, name, label) in graph.links()?.packages_reached() {
                 if !hub.may_add(name) || !wanted(target, name) {
                     continue;

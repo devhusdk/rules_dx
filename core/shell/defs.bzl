@@ -13,7 +13,12 @@ visibility(["//core/..."])
 
 _COMPATIBLE_WITH = on_os([Label("@platforms//:incompatible")], windows = [], macos = [], linux = [])
 
-def _shell_impl(ctx):
+def _copied_scripts(ctx, script):
+    """Returns the descriptor lines of the scripts that a test gets as files of its own instead of links into the checkout."""
+    sourced = depset(transitive = [target[DefaultInfo].default_runfiles.files for target in ctx.attr.deps] + [target.files for target in ctx.attr.deps])
+    return ["copy=" + rlocation_path(ctx, file) for file in [script] + sourced.to_list() if file.extension in ["sh", "bash", ""]]
+
+def _shell_impl(ctx, extra_lines = lambda ctx, script: []):
     if len(ctx.files.srcs) != 1:
         fail("%s: srcs must hold the one script to run, got %d files; list the scripts it sources in deps" % (ctx.label, len(ctx.files.srcs)))
     script = ctx.files.srcs[0]
@@ -24,6 +29,7 @@ def _shell_impl(ctx):
     if ctx.file.bash:
         bash = rlocation_path(ctx, ctx.file.bash)
         lines += ["program=" + bash, "path_dir=" + bash]
+    lines += extra_lines(ctx, script)
     launcher, _, runfiles = write_native_launcher(ctx, "\n".join(lines) + "\n")
     needed = ctx.attr.data + ctx.attr.deps + ([ctx.attr.bash] if ctx.attr.bash else [])
     return [
@@ -37,6 +43,9 @@ def _shell_impl(ctx):
         ),
         coverage_common.instrumented_files_info(ctx, dependency_attributes = ["data", "deps"]),
     ]
+
+def _shell_test_impl(ctx):
+    return _shell_impl(ctx, _copied_scripts)
 
 _ATTRS = NATIVE_LAUNCHER_ATTRS | {
     "bash": attr.label(allow_single_file = True, doc = "The bash that runs the script, with its programs beside it. Without one, the first line of the script names the shell of the machine."),
@@ -53,7 +62,7 @@ _shell_binary = rule(
 )
 
 _shell_test = rule(
-    implementation = _shell_impl,
+    implementation = _shell_test_impl,
     doc = "Runs one bash or sh script as a test.",
     attrs = _ATTRS,
     test = True,

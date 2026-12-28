@@ -9,15 +9,29 @@ load("//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app")
 load("//erlang/private:defs.bzl", "erlang_bytecode")
 load("//fortran:defs.bzl", "fortran_library", "fortran_test")
+load("//go:defs.bzl", "go_library", "go_test")
 load("//haskell:defs.bzl", "haskell_test")
 load("//perl:defs.bzl", "perl_test")
 load("//powershell:defs.bzl", "powershell_test")
+load("//python:defs.bzl", "python_library", "python_test")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_subject")
+load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 load("//vue:defs.bzl", "vue_library")
 load("//zig:defs.bzl", "zig_library", "zig_test")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
+
+_TSCONFIG = {
+    "compilerOptions": {
+        "declaration": True,
+        "isolatedDeclarations": True,
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "strict": True,
+        "target": "ES2022",
+    },
+}
 
 exports_files(
     ["BUILD.bazel"],
@@ -113,6 +127,49 @@ zig_test(
     name = "calc_test",
     main = "calc_test.zig",
     deps = [":calc_lib"],
+)
+
+go_library(
+    name = "go_probe",
+    srcs = ["go_probe.go"],
+    importpath = "rules_dx/core/quality/testdata/coverage_sources/goprobe",
+)
+
+go_test(
+    name = "go_probe_test",
+    size = "small",
+    srcs = ["go_probe_test.go"],
+    embed = [":go_probe"],
+)
+
+python_library(
+    name = "python_probe",
+    srcs = ["python_probe.py"],
+    imports = ["."],
+)
+
+python_test(
+    name = "python_probe_test",
+    size = "small",
+    srcs = ["python_probe_test.py"],
+    runner = "plain",
+    deps = [":python_probe"],
+)
+
+typescript_library(
+    name = "ts_probe",
+    srcs = ["ts_probe.mts"],
+    tsconfig = _TSCONFIG,
+)
+
+typescript_test(
+    name = "ts_probe_test",
+    size = "small",
+    srcs = ["ts_probe_test.mts"],
+    main = "ts_probe_test.mjs",
+    runner = "node",
+    tsconfig = _TSCONFIG,
+    deps = [":ts_probe"],
 )
 
 haskell_test(

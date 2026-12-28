@@ -35,7 +35,9 @@ pub use ecosystem::swift::parse_swift_lock;
 pub use ecosystem::zig::parse_zig_lock;
 pub use entry::{Removal, entry_lines, remove_entry};
 pub use labels::HubLabels;
-pub use types::{DepInfo, DepcheckError, LockVersions, WorkspaceLocks, language_named};
+pub use types::{
+    DepInfo, DepcheckError, LockVersions, WorkspaceLocks, depcheck_failed, language_named,
+};
 pub use unused::{
     DeclaredDep, Origin, declared, declares_any, declares_roles, declares_unmanaged,
     may_run_commands,

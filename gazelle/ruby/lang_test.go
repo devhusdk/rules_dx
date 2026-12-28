@@ -2,6 +2,7 @@ package ruby
 
 import (
 	"context"
+	"maps"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -92,6 +93,78 @@ func TestGenerateSpecRunner(t *testing.T) {
 				t.Errorf("main, args, deps = %q, want %q in\n%s", got, want, merged)
 			}
 		})
+	}
+}
+
+func TestGenerateSpecRequiresOptionsFile(t *testing.T) {
+	const directive = "# gazelle:resolve ruby rspec @gems\n"
+	const spec = "$(rootpath demo_spec.rb)"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		args  []string
+		deps  []string
+	}{
+		{"package folder", map[string]string{".rspec": "--color\n--require spec_helper\n", "spec/spec_helper.rb": "module Helper\n"}, []string{spec, "-I", "app/spec", "--require", "spec_helper"}, []string{"//app/spec", "@gems"}},
+		{"nothing required", map[string]string{".rspec": "--color\n"}, []string{spec}, []string{"@gems"}},
+		{"no options file", nil, []string{spec}, []string{"@gems"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"demo_spec.rb": "RSpec.describe 1\n"}
+			maps.Copy(files, tc.files)
+			build := directive + "# gazelle:resolve ruby //app/spec/spec_helper //app/spec\n"
+			file, err := rule.LoadData("BUILD.bazel", "app", []byte(fixture.MergeDeps(t, NewLanguage, files, build)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := file.Rules[0]
+			if got := r.AttrStrings("args"); !reflect.DeepEqual(got, tc.args) {
+				t.Errorf("args = %q, want %q", got, tc.args)
+			}
+			if got := r.AttrStrings("deps"); !reflect.DeepEqual(got, tc.deps) {
+				t.Errorf("deps = %q, want %q", got, tc.deps)
+			}
+		})
+	}
+}
+
+func TestGenerateDepsFollowRequiredGlobs(t *testing.T) {
+	for _, pattern := range []string{
+		`File.expand_path('support/**/*.rb', __dir__)`,
+		`File.expand_path("../support/**/*.rb", __FILE__)`,
+		`File.join(__dir__, "support", "**", "*.rb")`,
+		`"#{__dir__}/support/**/*.rb"`,
+		`"#{File.dirname(__FILE__)}/support/**/*.rb"`,
+	} {
+		for _, call := range []string{"Dir[" + pattern + "].each { |f| require f }\n", "Dir.glob(" + pattern + ").sort.each do |f|\n  require f\nend\n"} {
+			result := fixture.GenerateAt(t, NewLanguage(), "spec", map[string]string{
+				"spec/spec_helper.rb":           call,
+				"spec/support/app.rb":           "module App\n",
+				"spec/support/deep/examples.rb": "module Examples\n",
+				"spec/support/notes.txt":        "not ruby\n",
+			}, []string{"spec_helper.rb"})
+			got := common.MustAs[common.ImportSet](result.Imports[0]).Names
+			if want := []string{"//spec/support/app", "//spec/support/deep/examples"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("%q imports = %v, want %v", call, got, want)
+			}
+		}
+	}
+}
+
+func TestGenerateDepsFollowNamedFiles(t *testing.T) {
+	for _, source := range []string{
+		"spawn(File.join(__dir__, \"integration\", \"app.rb\"))\n",
+		"spawn(File.expand_path('integration/app.rb', __dir__))\n",
+		"spawn(\"#{__dir__}/integration/app.rb\")\n",
+	} {
+		result := fixture.GenerateAt(t, NewLanguage(), "test", map[string]string{
+			"test/start.rb":           source + "File.join(__dir__, \"integration\", \"absent.rb\")\n",
+			"test/integration/app.rb": "puts 1\n",
+		}, []string{"start.rb"})
+		got := common.MustAs[common.ImportSet](result.Imports[0]).Names
+		if want := []string{"//test/integration/app"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%q imports = %v, want %v", source, got, want)
+		}
 	}
 }
 

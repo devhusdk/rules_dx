@@ -146,7 +146,7 @@ def _php_checked_test(name, srcs, checked_srcs, visibility = None, **kwargs):
     dx_wrap_test(name, _php_test, _php_forward_test, srcs, checks = PHP_CHECKS, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, checked_srcs), **kwargs)
 
 def php_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Runs PHPUnit test files on the pinned PHP and PHPUnit. srcs are the test files and are linted."""
+    """Runs PHPUnit test files on the pinned PHP, with the phpunit/phpunit of deps or else the pinned PHPUnit. srcs are the test files and are linted."""
     dx_require_srcs("php_test", name, srcs)
     _php_checked_test(name, srcs, checked_srcs = srcs, visibility = visibility, **kwargs)
 

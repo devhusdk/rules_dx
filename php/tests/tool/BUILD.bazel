@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//php:defs.bzl", "php_test")
+
+php_test(
+    name = "write_failure_test",
+    size = "small",
+    srcs = ["WriteFailureTest.php"],
+    data = [
+        "//php/private:tool.php",
+        "//php/private/tools:phpstan_autoload.php",
+        "@php_composer//:composer.phar",
+    ],
+    deps = ["//php:runfiles"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

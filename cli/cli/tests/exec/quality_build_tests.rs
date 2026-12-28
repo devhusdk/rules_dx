@@ -121,6 +121,33 @@ fn dirty_build_output(name: &str) -> Harness {
 }
 
 #[test]
+fn lint_and_check_say_that_committed_changes_were_not_checked() {
+    for command in ["lint", "check"] {
+        let harness = Harness::umbrella_clean(&format!("{command}-no-merge-base"));
+        dx_test_git::init_main(&harness.workspace, &harness.workspace);
+        harness.write_source("tracked.txt", "kept\n");
+        for args in [&["add", "tracked.txt"][..], &["commit", "-q", "-m", "init"]] {
+            drop(dx_test_git::git_ok(
+                &harness.workspace,
+                &harness.workspace,
+                args,
+            ));
+        }
+        let (_, out, err) = harness.run(&[command, "--output=json"]);
+        let events = json_events(&out);
+        let notice = events
+            .iter()
+            .find(|event| event["code"] == "files_unchecked")
+            .unwrap_or_else(|| panic!("{command}: {out}{err}"));
+        assert_eq!(
+            notice["message"],
+            "build-output check: no default branch or merge base found; checked the working tree only"
+        );
+        assert_eq!(events[0]["event"], "command_started", "{out}");
+    }
+}
+
+#[test]
 fn lint_check_rejects_build_output_without_launching_bazel() {
     let harness = dirty_build_output("lint-build-output");
     let (code, out, err) = harness.run(&["lint", "--output=text"]);

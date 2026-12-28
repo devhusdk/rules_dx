@@ -1,8 +1,10 @@
 extern crate alloc;
 
 mod rockspec;
+mod solver;
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
+use core::cell::RefCell;
 use core::cmp::Ordering;
 use core::fmt;
 use std::fs;
@@ -13,12 +15,17 @@ use dx_manifest::{DEV, Format as _, NORMAL};
 use dx_rockspec::Rockspec;
 use rockspec::{Table, Value};
 use serde_json::{Value as Json, json};
+use solver::Solver;
 
 pub const BASE: &str = "https://luarocks.org";
 
 pub const MANIFEST: &str = "manifest-5.5.json";
 
 const WIDTH: usize = 16;
+
+const DEPS: &str = "lua_deps";
+
+const PLATFORM_DEPS: &str = "lua_platform_deps";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Version {
@@ -156,12 +163,26 @@ impl Bound {
 struct Need {
     bounds: Vec<Bound>,
     name: String,
+    requirement: String,
+}
+
+impl Need {
+    fn allows(&self, candidate: &Version) -> bool {
+        self.bounds.iter().all(|bound| bound.allows(candidate))
+    }
+}
+
+impl fmt::Display for Need {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(format!("{} {}", self.name, self.requirement).trim_end())
+    }
 }
 
 struct Described {
     deps: Vec<Need>,
     modules: BTreeMap<String, String>,
     native: BTreeMap<String, Json>,
+    platform_deps: BTreeMap<String, Vec<String>>,
     strip_prefix: String,
     urls: Vec<String>,
 }
@@ -170,6 +191,13 @@ pub struct Lua<'a> {
     base: String,
     download: &'a dyn Download,
     manifest: String,
+    skipped: RefCell<Vec<Skipped>>,
+}
+
+struct Skipped {
+    by: String,
+    need: String,
+    platform: String,
 }
 
 impl fmt::Debug for Lua<'_> {
@@ -190,20 +218,23 @@ impl<'a> Lua<'a> {
             base: base.to_owned(),
             download,
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
+            skipped: RefCell::default(),
         }
     }
 
-    fn releases(index: &Json, rock: &str) -> Result<Vec<(Version, String)>, Error> {
+    fn releases(index: &Json, rock: &str) -> Result<Vec<String>, String> {
         let versions = index
             .get("repository")
             .and_then(|repository| repository.get(rock))
             .and_then(Json::as_object)
-            .ok_or_else(|| Error::new(format!("{rock} is not in {MANIFEST}")))?;
-        Ok(versions
+            .ok_or_else(|| format!("{rock} is not in {MANIFEST}"))?;
+        let mut releases: Vec<(Version, &String)> = versions
             .keys()
-            .map(|text| (Version::parse(text), text.clone()))
+            .map(|text| (Version::parse(text), text))
             .filter(|(version, _)| version.release())
-            .collect())
+            .collect();
+        releases.sort_by(|left, right| left.0.full_cmp(&right.0));
+        Ok(releases.into_iter().map(|(_, text)| text.clone()).collect())
     }
 
     fn text(&self, name: &str) -> Result<String, Error> {
@@ -224,91 +255,117 @@ impl Resolver for Lua<'_> {
         old: Option<&Lock>,
         _known: Option<&Lock>,
     ) -> Result<Resolution, Error> {
-        let mut queue = queued(scratch, &self.manifest)?;
-        let mut wanted: BTreeMap<String, Vec<Bound>> = BTreeMap::new();
-        let mut chosen: BTreeMap<String, Package> = BTreeMap::new();
-        let mut index: Option<Json> = None;
-        while let Some(mut need) = queue.pop() {
-            let bounds = wanted.entry(need.name.clone()).or_default();
-            bounds.extend(need.bounds.iter().cloned());
-            need.bounds = bounds.clone();
-            if let Some(package) = chosen.get(&need.name) {
-                let version = Version::parse(&package.version);
-                if need.bounds.iter().all(|bound| bound.allows(&version)) {
-                    continue;
-                }
-                return Err(Error::new(format!(
-                    "{} {} does not satisfy every dependency on {}",
-                    need.name, package.version, need.name
-                )));
-            }
-            if let Some(package) = locked(old, &need) {
-                queue.extend(package.deps.iter().map(|name| Need {
-                    name: name.clone(),
-                    bounds: Vec::new(),
-                }));
-                let _unused3 = chosen.insert(need.name, package);
-                continue;
-            }
-            if index.is_none() {
-                index = Some(
-                    serde_json::from_str(&self.text(MANIFEST)?)
-                        .map_err(|error| Error::new(format!("{MANIFEST}: {error}")))?,
-                );
-            }
-            let mut releases = Self::releases(index.as_ref().unwrap_or(&Json::Null), &need.name)?;
-            releases.retain(|(version, _)| need.bounds.iter().all(|bound| bound.allows(version)));
-            releases.sort_by(|left, right| left.0.full_cmp(&right.0));
-            let (_, version) = releases.pop().ok_or_else(|| {
-                Error::new(format!(
-                    "{} has no release that satisfies its dependencies",
-                    need.name
-                ))
-            })?;
-            let spec = self.text(&format!("{}-{version}.rockspec", need.name))?;
-            let described = describe(&need.name, &version, &spec).map_err(Error::new)?;
-            let mut deps: Vec<String> = described.deps.iter().map(|dep| dep.name.clone()).collect();
-            deps.sort();
-            deps.dedup();
-            let provides = provided(&described);
-            queue.extend(described.deps);
-            let mut extra = BTreeMap::new();
-            let _unused4 = extra.insert("lua_modules".to_owned(), json!(described.modules));
-            if !described.native.is_empty() {
-                let _unused13 = extra.insert("c_modules".to_owned(), json!(described.native));
-            }
-            let _unused5 = chosen.insert(
-                need.name.clone(),
-                Package {
-                    archives: vec![Archive {
-                        kind: String::new(),
-                        platform: String::new(),
-                        sha256: String::new(),
-                        sha512: String::new(),
-                        strip_prefix: described.strip_prefix,
-                        urls: described.urls,
-                    }],
-                    deps,
-                    dev: false,
-                    extra,
-                    name: need.name,
-                    provides,
-                    version,
-                },
-            );
-        }
-        let known: BTreeSet<&String> = chosen.keys().collect();
-        for package in chosen.values() {
-            if let Some(missing) = package.deps.iter().find(|dep| !known.contains(dep)) {
-                return Err(Error::new(format!(
-                    "{} depends on {missing}, which is not locked",
-                    package.name
-                )));
-            }
-        }
+        let (roots, skipped) = queued(scratch, &self.manifest)?;
+        let _earlier = self.skipped.replace(skipped);
         Ok(Resolution {
-            packages: chosen.into_values().collect(),
+            packages: Solver::new(self, old, roots).solve()?,
         })
+    }
+
+    #[inline]
+    fn warnings(&self, lock: &Lock) -> Vec<String> {
+        let own = self.skipped.borrow();
+        let own = own
+            .iter()
+            .map(|skip| (skip.by.clone(), skip.platform.as_str(), skip.need.as_str()));
+        let rocks = lock.packages.iter().flat_map(|package| {
+            platform_deps(package).map(move |(platform, need)| {
+                (
+                    format!("{} {}", package.name, package.version),
+                    platform,
+                    need,
+                )
+            })
+        });
+        own.chain(rocks)
+            .filter(|&(_, _, need)| !is_met(lock, need))
+            .map(|(by, platform, need)| {
+                format!(
+                    "{by} needs {need} on {platform}, but dx does not lock dependencies of one platform. If you need the rock, add {need:?} to `dependencies` in your rockspec, outside `platforms`"
+                )
+            })
+            .collect()
+    }
+}
+
+fn platform_deps(package: &Package) -> impl Iterator<Item = (&str, &str)> {
+    package
+        .extra
+        .get(PLATFORM_DEPS)
+        .and_then(Json::as_object)
+        .into_iter()
+        .flatten()
+        .flat_map(|(platform, needs)| {
+            needs
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Json::as_str)
+                .map(|need| (platform.as_str(), need))
+        })
+}
+
+fn is_met(lock: &Lock, need: &str) -> bool {
+    parse_need(need).is_ok_and(|need| {
+        lock.packages.iter().any(|package| {
+            package.name == need.name && need.allows(&Version::parse(&package.version))
+        })
+    })
+}
+
+fn locked_needs(package: &Package) -> Result<Vec<Need>, Error> {
+    package
+        .extra
+        .get(DEPS)
+        .and_then(Json::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(name, requirement)| {
+            let requirement = requirement
+                .as_str()
+                .ok_or_else(|| format!("{DEPS} of {name} is not a string"))?;
+            parse_need(&format!("{name} {requirement}"))
+        })
+        .collect::<Result<_, String>>()
+        .map_err(|error| Error::new(format!("{} {}: {error}", package.name, package.version)))
+}
+
+fn package_of(name: &str, version: &str, described: Described) -> Package {
+    let provides = provided(&described);
+    let mut requirements: BTreeMap<String, String> = BTreeMap::new();
+    for need in described.deps {
+        let all = requirements.entry(need.name).or_default();
+        if !all.is_empty() && !need.requirement.is_empty() {
+            all.push_str(", ");
+        }
+        all.push_str(&need.requirement);
+    }
+    let deps = requirements.keys().cloned().collect();
+    let mut extra = BTreeMap::from([("lua_modules".to_owned(), json!(described.modules))]);
+    if !described.native.is_empty() {
+        let _unused13 = extra.insert("c_modules".to_owned(), json!(described.native));
+    }
+    if !requirements.is_empty() {
+        let _new = extra.insert(DEPS.to_owned(), json!(requirements));
+    }
+    if !described.platform_deps.is_empty() {
+        let _new = extra.insert(PLATFORM_DEPS.to_owned(), json!(described.platform_deps));
+    }
+    Package {
+        archives: vec![Archive {
+            kind: String::new(),
+            platform: String::new(),
+            sha256: String::new(),
+            sha512: String::new(),
+            strip_prefix: described.strip_prefix,
+            urls: described.urls,
+        }],
+        deps,
+        dev: false,
+        extra,
+        name: name.to_owned(),
+        provides,
+        version: version.to_owned(),
     }
 }
 
@@ -369,6 +426,7 @@ fn parse_need(raw: &str) -> Result<Need, String> {
     Ok(Need {
         bounds,
         name: name.to_owned(),
+        requirement: rest.trim().to_owned(),
     })
 }
 
@@ -385,6 +443,21 @@ fn needs_of(table: Option<&Value>) -> Result<Vec<Need>, String> {
         }
     }
     Ok(needs)
+}
+
+fn platform_needs(table: Option<&Value>) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let mut all = BTreeMap::new();
+    let platforms = entries(table.and_then(Value::table), "platforms");
+    for (platform, listed) in platforms.into_iter().flat_map(|found| &found.map) {
+        let needs: Vec<String> = needs_of(Some(listed))?
+            .iter()
+            .map(Need::to_string)
+            .collect();
+        if !needs.is_empty() {
+            let _new = all.insert(platform.clone(), needs);
+        }
+    }
+    Ok(all)
 }
 
 fn archive_dir(url: &str) -> String {
@@ -490,6 +563,7 @@ fn describe(rock: &str, version: &str, text: &str) -> Result<Described, String> 
         deps: needs_of(globals.get("dependencies"))?,
         modules,
         native,
+        platform_deps: platform_needs(globals.get("dependencies"))?,
         strip_prefix,
         urls,
     })
@@ -621,18 +695,9 @@ fn modules_of(rock: &str, build: Option<&Table>) -> Result<Modules, String> {
     Ok((modules, native))
 }
 
-fn locked(old: Option<&Lock>, need: &Need) -> Option<Package> {
-    let package = old?
-        .packages
-        .iter()
-        .find(|package| package.name == need.name)?;
-    let version = Version::parse(&package.version);
-    (package.extra.contains_key("lua_modules")
-        && need.bounds.iter().all(|bound| bound.allows(&version)))
-    .then(|| package.clone())
-}
+type Queued = (Vec<(String, Need)>, Vec<Skipped>);
 
-fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
+fn queued(scratch: &Scratch, manifest: &str) -> Result<Queued, Error> {
     let (head, tail) = manifest.split_once('*').unwrap_or((manifest, ""));
     let mut names: Vec<String> = fs::read_dir(scratch.set())
         .map_err(|error| Error::new(format!("{manifest}: {error}")))?
@@ -645,20 +710,33 @@ fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
     if names.is_empty() {
         return Err(Error::new(format!("no {manifest} in the set")));
     }
-    let mut queue: Vec<Need> = Vec::new();
+    let mut queue = Vec::new();
+    let mut skipped = Vec::new();
     for name in &names {
         let text = fs::read_to_string(scratch.set().join(name))
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
         let failed = |error: &dyn fmt::Display| Error::new(format!("{name}: {error}"));
         let listed = Rockspec.read(&text).map_err(|error| failed(&error))?;
         for rock in listed.dependencies {
-            if [NORMAL, DEV].contains(&rock.group.as_str()) && rock.options.is_empty() {
-                let written = format!("{} {}", rock.name, rock.requirement);
-                queue.push(parse_need(&written).map_err(|error| failed(&error))?);
+            if ![NORMAL, DEV].contains(&rock.group.as_str()) {
+                continue;
+            }
+            let need = parse_need(&format!("{} {}", rock.name, rock.requirement))
+                .map_err(|error| failed(&error))?;
+            if rock.options.is_empty() {
+                queue.push((name.clone(), need));
+                continue;
+            }
+            for option in rock.options {
+                skipped.push(Skipped {
+                    by: name.clone(),
+                    need: need.to_string(),
+                    platform: option.trim_start_matches("platforms = ").to_owned(),
+                });
             }
         }
     }
-    Ok(queue)
+    Ok((queue, skipped))
 }
 
 #[inline]

@@ -408,7 +408,13 @@ fn collect_suggestions(
             out.append(&mut group);
             *groups += 1;
         }
-        collect_suggestions(tool, &lenient_children(&message.children), file, groups, out)?;
+        collect_suggestions(
+            tool,
+            &lenient_children(&message.children),
+            file,
+            groups,
+            out,
+        )?;
     }
     Ok(())
 }

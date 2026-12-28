@@ -468,11 +468,11 @@ mod tests {
     fn rustfmt_fails_on_a_setting_it_ignores() {
         for line in [
             "Warning: can't set `imports_granularity = Crate`, unstable features are only available in nightly channel.",
-            "Warning: Unknown configuration option `max_widht`",
+            "Warning: Unknown configuration option `no_such_option`",
         ] {
             let stderr = format!("{line}\n");
-            let err = parse_rustfmt(b"", stderr.as_bytes(), Some(0i32), &["/s/x.rs"])
-                .expect_err(line);
+            let err =
+                parse_rustfmt(b"", stderr.as_bytes(), Some(0i32), &["/s/x.rs"]).expect_err(line);
             let message = err.to_string();
             assert!(message.contains("rustfmt config"), "{message}");
             assert!(message.contains(line), "{message}");

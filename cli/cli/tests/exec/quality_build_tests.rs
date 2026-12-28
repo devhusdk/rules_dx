@@ -126,10 +126,7 @@ fn lint_and_check_say_that_committed_changes_were_not_checked() {
         let harness = Harness::umbrella_clean(&format!("{command}-no-merge-base"));
         dx_test_git::init_main(&harness.workspace, &harness.workspace);
         harness.write_source("tracked.txt", "kept\n");
-        for args in [
-            &["add", "tracked.txt"][..],
-            &["commit", "-q", "-m", "init"],
-        ] {
+        for args in [&["add", "tracked.txt"][..], &["commit", "-q", "-m", "init"]] {
             drop(dx_test_git::git_ok(
                 &harness.workspace,
                 &harness.workspace,

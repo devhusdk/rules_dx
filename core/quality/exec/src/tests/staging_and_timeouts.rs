@@ -165,7 +165,10 @@ fn a_hung_tool_times_out() {
         { execute(&planned, &root, &root, Duration::from_millis(50), None).expect_err("timeout") };
     assert_eq!(
         err.0,
-        format!("fake: spawn: {} on a.toml: tool timed out after 0s", fake_tool())
+        format!(
+            "fake: spawn: {} on a.toml: tool timed out after 0s",
+            fake_tool()
+        )
     );
 }
 

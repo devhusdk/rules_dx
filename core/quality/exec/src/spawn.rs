@@ -84,7 +84,10 @@ pub fn unended(tool: io::Result<()>, err: &io::Error) -> io::Error {
 }
 
 fn last_output(err: io::Error, streams: [&[u8]; 2]) -> io::Error {
-    let text: Vec<_> = streams.iter().map(|bytes| String::from_utf8_lossy(bytes)).collect();
+    let text: Vec<_> = streams
+        .iter()
+        .map(|bytes| String::from_utf8_lossy(bytes))
+        .collect();
     let lines: Vec<&str> = text
         .iter()
         .flat_map(|stream| stream.lines())

@@ -532,7 +532,8 @@ impl Statements {
         let mut chars = line.char_indices();
         while let Some((at, ch)) = chars.next() {
             let rest = chars.as_str();
-            let tripled = |quote: char| rest.starts_with(quote) && rest.chars().nth(1) == Some(quote);
+            let tripled =
+                |quote: char| rest.starts_with(quote) && rest.chars().nth(1) == Some(quote);
             if let Some((quote, triple)) = self.quote {
                 if ch == '\\' {
                     self.continued = chars.next().is_none();
@@ -974,7 +975,10 @@ mod tests {
             ("    a, b.c = %pwd", "    a, b.c = get_ipython()"),
             ("!pip install \\\n  numpy\nz", "pass\n\nz"),
             ("name?\n??os.path\nnp.a??", "pass\npass\npass"),
-            ("# why?\nx = '?'\nok = x != 1", "# why?\nx = '?'\nok = x != 1"),
+            (
+                "# why?\nx = '?'\nok = x != 1",
+                "# why?\nx = '?'\nok = x != 1",
+            ),
         ] {
             let text = nb(&code(&serde_json::to_string(cell).unwrap()), "{}");
             let script = Notebook::parse(&text).unwrap().python_script().unwrap();

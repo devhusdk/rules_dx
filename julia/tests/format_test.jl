@@ -1,8 +1,10 @@
+import JuliaFormatter
 using Runfiles: rlocation
 using Test: @test, @testset
 
 module Tool
 exit(::Any) = nothing
+function main end
 end
 
 const SCRIPT = something(rlocation(ENV["DX_JULIA_FORMAT"]))
@@ -11,9 +13,9 @@ redirect_stderr(devnull) do
     Base.include(Tool, SCRIPT)
 end
 
-function Tool.JuliaFormatter.format_text(text::String)
+function JuliaFormatter.format_text(text::String)
     occursin("boom", text) && error("formatter broke")
-    return invoke(Tool.JuliaFormatter.format_text, Tuple{AbstractString}, text)
+    return invoke(JuliaFormatter.format_text, Tuple{AbstractString}, text)
 end
 
 function captured(action)
@@ -38,7 +40,7 @@ end
         Base.invokelatest(Tool.main, ["--apply", broken, dirty])
     end
     @test status == 1
-    @test out == dirty * "\n"
+    @test out == "$dirty\n"
     @test occursin("$broken: error: formatter broke", err)
     @test read(dirty, String) == "x = 1\n"
     @test read(broken, String) == "boom = 1\n"

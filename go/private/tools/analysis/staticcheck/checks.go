@@ -83,8 +83,7 @@ func loadConfig(path string) (config.Config, error) {
 	}
 	var own config.Config
 	if err = toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&own); err != nil {
-		var unknown *toml.StrictMissingError
-		if errors.As(err, &unknown) {
+		if unknown, ok := errors.AsType[*toml.StrictMissingError](err); ok {
 			return config.Config{}, fmt.Errorf("%s: unknown key\n%s", path, unknown.String())
 		}
 		return config.Config{}, fmt.Errorf("%s: %w", path, err)

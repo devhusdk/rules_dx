@@ -215,11 +215,7 @@ mod tests {
             ("a\rb\nc\nd\ne\n", "a\rb\nn\nc\nd\ne\n", 1),
             ("", "a\n", 1),
             ("a\n", "a\n", 0),
-            (
-                "l0\rx\nl1\nl2\nl3\n",
-                "l0\rx\nn\nl1\nl2\nl3\n",
-                1,
-            ),
+            ("l0\rx\nl1\nl2\nl3\n", "l0\rx\nn\nl1\nl2\nl3\n", 1),
             ("a\rb\rc", "a\rB\rc", 1),
         ] {
             let edits = line_edits(original, candidate);

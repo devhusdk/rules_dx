@@ -144,10 +144,10 @@ func TestQuickfixAnalyzersAreLoaded(t *testing.T) {
 
 func TestUnknownChecksAndKeysAreRejected(t *testing.T) {
 	for name, tc := range map[string]struct{ body, want string }{
-		"check":  {`checks = ["SA10001"]`, "SA10001"},
+		"check":   {`checks = ["SA10001"]`, "SA10001"},
 		"negated": {`checks = ["inherit", "-SA10001"]`, "-SA10001"},
-		"glob":   {`checks = ["XY*"]`, "XY*"},
-		"key":    {`check = ["SA1000"]`, "check"},
+		"glob":    {`checks = ["XY*"]`, "XY*"},
+		"key":     {`check = ["SA1000"]`, "check"},
 	} {
 		err := configure(writeConf(t, tc.body))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

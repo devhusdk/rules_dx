@@ -512,7 +512,7 @@ fn swift_lock_maps_each_pin_to_its_version_branch_or_revision() {
     );
     for (from, to, line) in [
         ("\"kind\":\"localSourceControl\",", "", 4),
-        ("\"version\":3", "\"version\":1", 6),
+        ("\"version\":3", "\"version\":4", 6),
     ] {
         dx_testing::write(&lock_path, text.replace(from, to));
         let error = parse_swift_lock(&lock_path).expect_err(from);

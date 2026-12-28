@@ -403,7 +403,7 @@ def cc_libfuzzer_inputs(name, tags):
 def cc_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer, which Windows leaves out."""
     fuzzer = cc_libfuzzer_inputs(name, tags)
-    dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "copts": fuzzer.copts + (copts or []), "linkopts": fuzzer.linkopts + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
+    dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "copts": fuzzer.copts + (copts or []), "linkopts": fuzzer.linkopts + (linkopts or [])}, tags = tags, visibility = visibility, windows_libfuzzer = True, **kwargs)
 
 def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, **kwargs):
     """A Google Benchmark binary plus a `<name>` runner that writes dx-bench.json for `dx bench`."""

@@ -13,7 +13,9 @@ use dx_testing::assert_alive_lock_released as assert_released;
 #[cfg(unix)]
 use dx_testing::assert_still_held;
 use std::fs;
+use std::io;
 use std::path::Path;
+use std::sync::mpsc;
 
 fn settle_after_skipped_launch(scratch: &Path) {
     let done = scratch.join("sentinel.finished");
@@ -36,6 +38,60 @@ fn open_once_copied(sink: &Sink, expected: &[u8], gate: &Path) -> impl Fn() -> O
         }
         None
     }
+}
+
+struct StalledSink {
+    opened: mpsc::Receiver<()>,
+    sink: Sink,
+}
+
+impl io::Write for StalledSink {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let _closed = self.opened.recv();
+        self.sink.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_slow_sink_gets_all_output_past_the_drain_limit() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-stream-slow-sink");
+    let marker = scratch.path().join("child.finished");
+    let sink = Sink::default();
+    let (open, opened) = mpsc::channel();
+    let mut spec = streamed(
+        scratch.path(),
+        probe_argv(&[
+            "--stdout-text=last words",
+            &format!("--marker={}", marker.display()),
+        ]),
+        &sink,
+        StreamGroup::Owned,
+    );
+    spec.stdout = StreamOutput::Forward(Box::new(StalledSink {
+        opened,
+        sink: sink.clone(),
+    }));
+    let polls = AtomicUsize::new(0);
+    let stop = || {
+        let past_the_limit = usize::try_from(
+            STREAM_BUDGET.drain.as_millis() / Duration::from_millis(10).as_millis() * 4,
+        )
+        .expect("a poll count fits");
+        if marker.exists() && polls.fetch_add(1, Ordering::SeqCst) == past_the_limit {
+            open.send(()).expect("the sink is waiting");
+        }
+        None
+    };
+    assert_eq!(
+        run_streamed(spec, STREAM_BUDGET, &stop).expect("the run finishes"),
+        StreamOutcome::Exited(Exit::Code(0))
+    );
+    assert_eq!(sink.bytes(), b"last words");
 }
 
 #[test]

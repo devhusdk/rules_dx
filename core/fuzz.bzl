@@ -52,8 +52,8 @@ def _without_fuzz_tag(tags):
     """Returns `tags` without the tag by which `dx fuzz` finds a target."""
     return [tag for tag in tags or [] if tag != "dx-fuzz"]
 
-def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = True, target_compatible_with = None, deprecation = None, **kwargs):
-    """Declares a fuzz binary with sanitized and unsanitized variants."""
+def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = True, target_compatible_with = None, deprecation = None, windows_libfuzzer = False, **kwargs):
+    """Declares a fuzz binary with sanitized and unsanitized variants. The Windows one links the pinned libFuzzer only with windows_libfuzzer."""
     inner_tags = _without_fuzz_tag(tags)
     windows = only_on([Label("@platforms//os:windows")])
     not_windows = except_on([Label("@platforms//os:windows")])
@@ -73,7 +73,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
         tags = inner_tags,
         target_compatible_with = (target_compatible_with or []) + windows,
         visibility = ["//visibility:private"],
-        **kwargs,
+        **(kwargs | {"pinned_libfuzzer": windows_libfuzzer and kwargs.get("pinned_libfuzzer", True)}),
     )
     native.alias(
         name = name,
@@ -180,6 +180,7 @@ def dx_fuzz_test(
         target = "",
         compatible_with = None,
         test = False,
+        windows_libfuzzer = False,
         **kwargs):
     """Declares the private binary, the fuzz binary and its runner. compatible_with limits only the fuzz binary, for a binary_rule that adds its own limits."""
     if test:
@@ -203,5 +204,5 @@ def dx_fuzz_test(
     )
     if fuzz_rule == None:
         fuzz_rule = dx_fuzz_binary_select
-        fuzz_kwargs = {"binary": ":" + name + "_bin", "pinned_libfuzzer": pinned_libfuzzer} | (fuzz_kwargs or {})
+        fuzz_kwargs = {"binary": ":" + name + "_bin", "pinned_libfuzzer": pinned_libfuzzer, "windows_libfuzzer": windows_libfuzzer} | (fuzz_kwargs or {})
     dx_fuzz_target(name, fuzz_rule, tags = tags, visibility = visibility, engine = engine, target = target, run_env = kwargs.get("env"), **(run | (fuzz_kwargs or {})))

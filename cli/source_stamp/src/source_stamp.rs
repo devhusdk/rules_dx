@@ -15,6 +15,7 @@ use dx_tree_digest::stamp_key::Host;
 #[derive(Debug)]
 pub struct WorkspaceStamp {
     content: OnceLock<Option<String>>,
+    sources: Sources,
     stamped: Option<Stamped>,
     workspace: PathBuf,
 }
@@ -90,6 +91,7 @@ impl WorkspaceStamp {
     fn of(workspace: &Path, sources: Sources) -> Self {
         Self {
             content: OnceLock::new(),
+            sources,
             stamped: Stamped::new(workspace, sources),
             workspace: workspace.to_path_buf(),
         }
@@ -147,7 +149,20 @@ struct Keyed<'stamp> {
 }
 
 impl Keyed<'_> {
+    fn still_holds(&self) -> bool {
+        let now = WorkspaceStamp::of(&self.stamp.workspace, self.stamp.sources);
+        match self.stamp.content.get() {
+            Some(before) => now.content_key() == before.as_deref(),
+            None => now
+                .stamped
+                .is_some_and(|stamped| stamped.key == self.stamped.key),
+        }
+    }
+
     fn publish(&self, name: &str, body: &[u8]) {
+        if !self.still_holds() {
+            return;
+        }
         let Some(path) = self.shared_path(name) else {
             return;
         };
@@ -496,6 +511,25 @@ mod tests {
     }
 
     #[test]
+    fn a_tree_edited_during_the_run_publishes_nothing() {
+        let source = workspace();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
+        for name in ["looked-up", "not-looked-up"] {
+            let first = worktree(scratch.path(), name, source.path());
+            let probe = stamp(&first);
+            let running = probe.source();
+            if name == "looked-up" {
+                assert_eq!(running.read(), None);
+            }
+            write(&first, "pkg/a.py", "x = 22\n").unwrap();
+            running.write(b"clean\n");
+            let same = worktree(scratch.path(), "same", source.path());
+            assert_eq!(stamp(&same).read(), None, "{name}");
+            fs::remove_dir_all(&same).unwrap();
+        }
+    }
+
+    #[test]
     fn a_nested_stamp_shares_under_its_own_name() {
         let source = workspace();
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
@@ -648,6 +682,7 @@ mod tests {
         settled(&first);
         let unwalked = WorkspaceStamp {
             content: OnceLock::new(),
+            sources: Sources::Contents,
             stamped: None,
             workspace: first,
         };

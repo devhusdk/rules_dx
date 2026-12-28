@@ -1,6 +1,6 @@
 use alloc::collections::BTreeSet;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use dx_diff::{FilePatch, PatchKind, render_patch};
 use dx_error::code::ErrorCode;
@@ -206,6 +206,23 @@ pub(super) fn blob_sha(workspace: &Path, base: &str) -> Result<String, DxError> 
     Ok(output.stdout_text().trim().to_owned())
 }
 
+const SAVED_BASES: &str = ".cache/dx/override-bases";
+
+pub(super) fn saved_base(workspace: &Path, sha: &str) -> Option<PathBuf> {
+    (matches!(sha.len(), 40 | 64) && sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| workspace.join(SAVED_BASES).join(sha))
+}
+
+pub(super) fn save_base(workspace: &Path, sha: &str, bytes: &[u8]) -> Result<(), DxError> {
+    let Some(path) = saved_base(workspace, sha) else {
+        return Ok(());
+    };
+    path.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| dx_atomic_fs::write_atomic(&path, bytes))
+        .map_err(|error| cannot_write(&format!("{SAVED_BASES}/{sha}"), &error))
+}
+
 fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
     let config = tool_config(tool)?;
     let base = dx_generate::base_path(config).ok_or_else(|| DxError::failure("no base"))?;
@@ -232,6 +249,7 @@ fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
         String::new()
     } else {
         let sha = blob_sha(workspace, &base)?;
+        save_base(workspace, &sha, text.as_bytes())?;
         format!("{} dx: override of base {sha}\n", config.comment)
     };
     let copy = format!("{header}{text}");

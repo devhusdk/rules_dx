@@ -554,6 +554,10 @@ fn diff_apply_write_failure_prints_the_patch_and_fails() {
     let (code, out, err) = harness.run_with_fs(&["format", "--apply", "--diff"], &fs);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(patch_paths(&out), ["src/a.py"], "{out}");
+    assert!(
+        err.contains("Not applied: src/a.py (write_failed: injected write failure)"),
+        "{err}"
+    );
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
@@ -584,6 +588,7 @@ fn write_failure_fails_the_apply() {
         [refused_change("src/a.py", "write_failed")]
     );
     let events = json_events(&out_4);
+    assert_eq!(event(&events, "change")["error"], "injected write failure");
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(1i32));
     assert_eq!(

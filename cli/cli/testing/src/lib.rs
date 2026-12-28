@@ -307,6 +307,19 @@ impl QueryRunner for ScriptQuery {
         {
             let mut outputs = self.checkout_git_outputs.borrow_mut();
             if outputs.is_empty() {
+                let answer = |stdout: &[u8]| {
+                    Ok(QueryResult {
+                        code: Some(0i32),
+                        stderr: Vec::new(),
+                        stdout: stdout.to_vec(),
+                    })
+                };
+                if argv.iter().any(|arg| arg == "--is-inside-work-tree") {
+                    return answer(b"false\n");
+                }
+                if argv.iter().any(|arg| arg == "--cached") {
+                    return answer(b"");
+                }
                 return Err(io::Error::other("unscripted checkout query"));
             }
             return Ok(outputs.remove(0));

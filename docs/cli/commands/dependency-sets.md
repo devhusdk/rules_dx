@@ -434,7 +434,7 @@ use_repo(swiftpm, "swiftpkg")
 
 A swiftpm set comes from a `swiftpm.lock` tag in `MODULE.bazel` and is named after it. Its manifest is `Package.swift` beside the lock file. Its locks are `Package.resolved` and the lock file.
 
-- `dx update <set>` resolves `Package.swift` with the managed Swift in a copy and compares the result with `Package.resolved`. It also checks that the lock file matches.
+- `dx update <set>` resolves `Package.swift` with the managed Swift in a copy and compares the result with `Package.resolved`. It also checks that the lock file matches. A local package (`.package(path: ...)`) must be inside the folder of `Package.swift`, or given by an absolute path.
 - `dx update --apply <set>` runs `swift package update`, then rewrites the lock file. `--offline` fails with `offline_required`.
 - `dx update --apply <set>:<package> <version>` edits the `from:` or `exact:` version of the package, then runs `swift package update <package>`. The package is named by its identity (`swift-log`, the last segment of its URL without `.git`) or by its URL without the scheme and `.git` (`github.com/apple/swift-log`), which is the name `--outdated` prints. A package that is not declared, or is pinned by `branch:`, `revision:` or `path:`, is refused.
 - `dx security` matches `Package.resolved` against the `swifturl` advisories. A package from a Swift package registry or from a private Git host is unassessed.

@@ -5,6 +5,7 @@ pub(crate) mod plans;
 
 use super::gha::WORKFLOW_DIR;
 use super::version::{self, VersionError, WidenVersion};
+use crate::discover::cabal;
 use crate::pins;
 use crate::pins::{DigestSources, Rewritten};
 use dx_ecosystems::UpdateSet;
@@ -399,6 +400,13 @@ impl UpdateRequest {
 
     #[inline]
     pub fn plan_edit_in(&self, manifest: &str, content: &str) -> Result<String, EditError> {
+        if self.set == UpdateSet::Cabal && cabal::ships_with_ghc(&self.package) {
+            return Err(EditError::InvalidPackage {
+                set: "cabal",
+                package: self.package.clone(),
+                reason: "it ships with GHC, so the GHC toolchain sets its version",
+            });
+        }
         if let Some(format) = format_of(self.set, self.configured.as_ref()) {
             return plan_requirement(format, manifest, content, &self.package, &self.version);
         }

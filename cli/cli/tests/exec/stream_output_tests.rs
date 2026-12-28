@@ -37,7 +37,6 @@ fn dx_command(base: &Path, words: &[&str], probe_args: &str) -> Command {
     }
     fs::write(workspace.join("MODULE.bazel"), SAMPLE_MODULE).expect("module");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
-    dx_testing::empty_git_repo(&workspace);
     install_fake_bazel(&bin);
     let mut command = Command::new(dx_testing::dx_binary());
     let _configured = command

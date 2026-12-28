@@ -221,6 +221,46 @@ the files yourself, and `dx generate` keeps them:
 compile_data = glob(["migrations/**"]),
 ```
 
+## Build scripts
+
+`dx generate` writes a `rust_build_script` for each `build.rs` and adds it to
+the `deps` of the crate. In a Bazel build, the script can write only to the
+folder in `OUT_DIR`. A script that writes into the source folder, such as one
+that updates shell completions or man pages, stops the build with
+`No such file or directory` or `ReadOnlyFilesystem`.
+
+Let the script use `OUT_DIR` when the source folder is not there. Cargo still
+updates the files, and Bazel builds the crate. Do not add the folder to the
+`data` of the script:
+
+```rust
+//! Writes the table.
+
+use std::env;
+use std::fs;
+use std::io::Result;
+use std::path::{Path, PathBuf};
+
+fn main() -> Result<()> {
+    let source = Path::new("gen");
+    let dir = if source.is_dir() {
+        source.to_path_buf()
+    } else {
+        PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default())
+    };
+    fs::write(dir.join("table.txt"), "1")
+}
+```
+
+When the crate compiles without the script, you can leave it out of the Bazel
+build instead. Delete the `rust_build_script` and its name in each `deps`. Then
+add this line to the same `BUILD.bazel` file, so `dx generate` does not write
+them again:
+
+```starlark
+# gazelle:exclude build.rs
+```
+
 ## Tests
 
 A `rust_test` without a `#[test]` or `#[bench]` function fails, and so does a

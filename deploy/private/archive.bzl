@@ -1,5 +1,6 @@
 """Credential-free release archives for dx deploy."""
 
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/testing:providers.bzl", "display_label")
@@ -186,12 +187,12 @@ def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom =
         **attrs,
     )
 
-    native.genrule(
+    run_binary(
         name = checksum_target,
         srcs = [":" + archive_target],
         outs = [checksum],
-        tools = [_HASHER],
-        cmd = "$(execpath " + str(_HASHER) + ") hasher $(execpath :" + archive_target + ") $(OUTS)",
+        args = ["hasher", "$(execpath :" + archive_target + ")", "$@"],
+        tool = _HASHER,
         **attrs,
     )
 
@@ -451,14 +452,14 @@ def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = []
         visibility = visibility,
     )
 
-    native.genrule(
+    run_binary(
         name = checksum_target,
         srcs = [":" + archive_target],
         outs = [checksum],
+        args = ["hasher", "$(execpath :" + archive_target + ")", "$@"],
+        tool = _HASHER,
         tags = tags,
         target_compatible_with = target_compatible_with,
         testonly = testonly,
-        tools = [_HASHER],
         visibility = visibility,
-        cmd = "$(execpath " + str(_HASHER) + ") hasher $(execpath :" + archive_target + ") $(OUTS)",
     )

@@ -89,9 +89,12 @@ mod tests {
     fn an_issue_is_unblocked_only_when_every_blocker_is_closed() {
         let harness = Harness::new(
             BLOCKED,
-            "'issue list '*) printf '1\\tBlocked on: #10, a/b#11\\n2\\tBlocked on: #10, #12\\n3\\tBlocked on: owner\\n5\\tBlocked on: #13\\n' ;;\n*/issues/10\\ * | */issues/11\\ *) echo true ;;\n*/issues/12\\ *) echo false ;;\n*/issues/13\\ *) exit 1 ;;",
+            "'issue list '*) printf '1\\tBlocked on: #10, a/b#11\\n2\\tBlocked on: #10, #12\\n3\\tBlocked on: owner\\n5\\tBlocked on: #13\\n' ;;\n*/issues/10\\ * | */issues/11\\ *) echo true ;;\n*/issues/12\\ *) echo false ;;\n*/issues/13\\ *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;",
         );
-        assert_eq!(unblock(&harness), "");
+        assert_eq!(
+            unblock(&harness),
+            "::warning title=Lookup failed::#5: could not look up #13: gh: Not Found (HTTP 404)\n"
+        );
         assert_eq!(
             harness.calls(&["gh issue comment", "gh issue edit"]),
             [
@@ -219,7 +222,7 @@ mod tests {
 
     #[test]
     fn a_release_blocker_without_any_release_warns() {
-        let harness = release("exit 1", "behind");
+        let harness = release("echo 'gh: Not Found (HTTP 404)' >&2; exit 1", "behind");
         assert_eq!(
             unblock(&harness),
             "::warning title=No release to check::#1: a/b has no latest GitHub release\n"
@@ -228,5 +231,35 @@ mod tests {
             harness.calls(&["gh issue comment", "gh issue edit"]),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn a_blocker_that_cannot_be_looked_up_is_warned_about_with_the_error() {
+        const FAIL: &str = "echo 'gh: rate limit (HTTP 403)' >&2; exit 1";
+        for (line, failing) in [
+            ("#7", "*/issues/7\\ *"),
+            ("a/b#7 release", "*/pulls/7\\ *"),
+            ("a/b#7 release", "*/releases/latest\\ *"),
+            ("a/b#7 release", "*/compare/*"),
+        ] {
+            let harness = Harness::new(
+                BLOCKED,
+                &format!(
+                    "'issue list '*) printf '1\\tBlocked on: {line}\\n' ;;\n{failing}) {FAIL} ;;\n*/pulls/*) echo abc ;;\n*/releases/latest\\ *) echo v2 ;;"
+                ),
+            );
+            let reference = line.split(' ').next().unwrap_or(line);
+            assert_eq!(
+                unblock(&harness),
+                format!(
+                    "::warning title=Lookup failed::#1: could not look up {reference}: gh: rate limit (HTTP 403)\n"
+                ),
+                "{failing}"
+            );
+            assert_eq!(
+                harness.calls(&["gh issue comment", "gh issue edit"]),
+                Vec::<String>::new()
+            );
+        }
     }
 }

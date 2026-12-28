@@ -478,7 +478,12 @@ mod tests {
         let outside = dx_test_scratch::tempdir("dx-resolve-source-stamp-rc-");
         let rc = outside.path().join("extra.rc");
         write(outside.path(), "extra.rc", "build --jobs=1\n").unwrap();
-        write(root, ".bazelrc", &format!("import {}\n", rc.display())).unwrap();
+        write(
+            root,
+            ".bazelrc",
+            &format!("import {}\n", rc.display().to_string().replace('\\', "/")),
+        )
+        .unwrap();
         settled(root);
         write(outside.path(), "extra.rc", "build --jobs=2\n").unwrap();
         assert_eq!(stamp(root).read(), None);

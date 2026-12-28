@@ -1,0 +1,27 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+typescript_library(
+    name = "badge",
+    srcs = ["badge.tsx"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/preact"],
+)
+
+typescript_library(
+    name = "title",
+    srcs = ["title.tsx"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/@types/react",
+        "//:node_modules/react",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

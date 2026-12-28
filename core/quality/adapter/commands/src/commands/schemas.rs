@@ -14,6 +14,8 @@ const BUF_FORMAT_FIX_ARGS: &[&str] = &["format", "--write"];
 
 const BUF_PATH_FLAG: &str = "--path";
 
+const BUF_EXCLUDE_PATH_FLAG: &str = "--exclude-path";
+
 const BUF_CONFIG_FLAG: &str = "--config";
 
 const QMLFORMAT_CHECK_ARGS: &[&str] = &[];
@@ -167,6 +169,7 @@ pub fn buf_build_check(
 pub fn buf_breaking_check(
     binary: &Path,
     against: &Path,
+    excluded: &[&Path],
     root: &Path,
     config: Option<&Path>,
 ) -> Invocation {
@@ -176,6 +179,13 @@ pub fn buf_breaking_check(
     invocation
         .argv
         .insert(at + 1, against.as_os_str().to_owned());
+    for path in excluded {
+        let end = invocation.argv.len() - 1;
+        invocation
+            .argv
+            .insert(end, OsString::from(BUF_EXCLUDE_PATH_FLAG));
+        invocation.argv.insert(end + 1, path.as_os_str().to_owned());
+    }
     invocation
 }
 

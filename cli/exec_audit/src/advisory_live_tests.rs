@@ -8,8 +8,6 @@ use dx_update::discover::cargo::DEFAULT_BASE;
 use std::fs;
 use std::path::Path;
 
-const TODAY: &str = "2026-01-15";
-
 fn mirror(root: &Path, url: &str, body: &[u8]) {
     let path = root.join(url.strip_prefix("https://").expect("https source"));
     dx_testing::write(&path, body);
@@ -20,7 +18,7 @@ fn base(root: &Path) -> String {
 }
 
 #[test]
-fn yanked_versions_are_fetched_per_missing_package() {
+fn yanked_versions_are_asked_again_on_every_online_load() {
     let temp = dx_test_scratch::tempdir("dx-advisory-live-");
     let (workspace, upstream) = (temp.path().join("ws"), temp.path().join("mirror"));
     let crate_url = |name: &str| {
@@ -43,16 +41,8 @@ fn yanked_versions_are_fetched_per_missing_package() {
         git,
     ];
     let base = base(&upstream);
-    let hits = load_yanked(
-        &workspace,
-        "cargo",
-        "cargo",
-        &packages,
-        TODAY,
-        false,
-        Some(&base),
-    )
-    .expect("fetched");
+    let hits =
+        load_yanked(&workspace, "cargo", "cargo", &packages, false, Some(&base)).expect("fetched");
     assert_eq!(hits.len(), 1, "{hits:?}");
     assert_eq!(
         (hits[0].id.as_str(), hits[0].set.as_str()),
@@ -60,31 +50,20 @@ fn yanked_versions_are_fetched_per_missing_package() {
     );
     assert_eq!(hits[0].package, "serde");
     let cached =
-        fs::read_to_string(workspace.join(format!(".cache/dx/advisory/{TODAY}/cargo-yanked.json")))
-            .expect("cached");
+        fs::read_to_string(workspace.join(".cache/dx/advisory/cargo-yanked.json")).expect("cached");
     assert_eq!(cached, r#"{"serde":["1.0.100"]}"#);
     fs::remove_dir_all(&upstream).expect("drop mirror");
-    let again = load_yanked(
-        &workspace,
-        "cargo",
-        "cargo",
-        &packages,
-        TODAY,
-        false,
-        Some(&base),
-    )
-    .expect("reused");
-    assert_eq!(again, hits);
+    let reused =
+        load_yanked(&workspace, "cargo", "cargo", &packages, true, Some(&base)).expect("disk");
+    assert_eq!(reused, hits);
+    let online = load_yanked(&workspace, "cargo", "cargo", &packages, false, Some(&base))
+        .expect_err("online asks again");
+    assert_eq!(
+        AuditError::from(online).code(),
+        ErrorCode::AdvisoryRefreshFailed
+    );
     let more = [LockedPackage::new("cargo", "anyhow", "1.0.0")];
-    let offline = load_yanked(
-        &workspace,
-        "cargo",
-        "cargo",
-        &more,
-        TODAY,
-        true,
-        Some(&base),
-    )
-    .expect_err("offline cannot fill a gap");
+    let offline = load_yanked(&workspace, "cargo", "cargo", &more, true, Some(&base))
+        .expect_err("offline cannot fill a gap");
     assert_eq!(AuditError::from(offline).code(), ErrorCode::OfflineRequired);
 }

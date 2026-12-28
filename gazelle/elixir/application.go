@@ -28,6 +28,110 @@ func applicationKeys(toks []token) (env string, extraApps []string) {
 	return env, extraApps
 }
 
+func startedDeps(toks []token) (app, test []string) {
+	followed := make(map[string]bool)
+	defines := func(i int, name token) bool {
+		if i+2 >= len(toks) || toks[i+1] != name {
+			return false
+		}
+		return toks[i].is(tkIdent, "def") || toks[i].is(tkIdent, "defp") || toks[i].is(tkPunct, "@") && toks[i+2].is(tkPunct, "[")
+	}
+	var read func(i, end int)
+	read = func(i, end int) {
+		for ; i < end; i++ {
+			switch t := toks[i]; {
+			case t.is(tkPunct, "{") && i+2 < end && toks[i+1].kind == tkAtom && toks[i+2].is(tkPunct, ","):
+				closing := expressionEnd(toks, i+3)
+				for closing < end && toks[closing].is(tkPunct, ",") {
+					closing = expressionEnd(toks, closing+1)
+				}
+				switch inApp, inTest := startedIn(toks[i+3 : closing]); {
+				case inApp:
+					app = append(app, toks[i+1].val)
+				case inTest:
+					test = append(test, toks[i+1].val)
+				}
+				i = closing
+			case t.kind == tkIdent && !t.afterDot && !followed[t.val] && !takesArguments(toks, i+1):
+				followed[t.val] = true
+				for j := range toks {
+					if defines(j, t) {
+						read(j+2, definitionEnd(toks, j+2))
+					}
+				}
+			}
+		}
+	}
+	for i, t := range toks {
+		if t.is(tkKey, "deps") {
+			read(i+1, expressionEnd(toks, i+1))
+			break
+		}
+	}
+	slices.Sort(app)
+	slices.Sort(test)
+	return slices.Compact(app), slices.Compact(test)
+}
+
+func takesArguments(toks []token, i int) bool {
+	return i+1 < len(toks) && toks[i].is(tkPunct, "(") && !toks[i+1].is(tkPunct, ")")
+}
+
+func startedIn(options []token) (app, test bool) {
+	app = true
+	for i, t := range options {
+		if t.kind != tkKey || i+1 == len(options) {
+			continue
+		}
+		value := options[i+1]
+		switch {
+		case (t.val == "runtime" || t.val == "app") && value.is(tkIdent, "false"):
+			return false, false
+		case t.val == "only":
+			environments := strings.Fields(value.val)
+			for _, name := range options[i+1 : expressionEnd(options, i+1)] {
+				if name.kind == tkAtom {
+					environments = append(environments, name.val)
+				}
+			}
+			app, test = slices.Contains(environments, "prod"), slices.Contains(environments, "test")
+		}
+	}
+	return app, test
+}
+
+func expressionEnd(toks []token, i int) int {
+	depth := 0
+	for ; i < len(toks); i++ {
+		if toks[i].kind != tkPunct {
+			continue
+		}
+		switch toks[i].val {
+		case "(", "[", "{":
+			depth++
+		case ")", "]", "}":
+			depth--
+			if depth < 0 {
+				return i
+			}
+		case ",":
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return i
+}
+
+func definitionEnd(toks []token, i int) int {
+	for ; i < len(toks); i++ {
+		if toks[i].is(tkIdent, "def") || toks[i].is(tkIdent, "defp") || toks[i].is(tkPunct, "@") {
+			break
+		}
+	}
+	return i
+}
+
 func noWarnUndefined(toks []token) []string {
 	var names []string
 	for i, t := range toks {

@@ -57,6 +57,15 @@ type Script struct {
 	Computed bool
 	Runs     bool
 	Folders  []Folder
+	Files    []string
+}
+
+var fileKeys = map[string]bool{
+	"filelist":           true,
+	"formatstoprocess":   true,
+	"requiredassemblies": true,
+	"scriptstoprocess":   true,
+	"typestoprocess":     true,
 }
 
 type Folder struct {
@@ -73,6 +82,7 @@ func ParseScript(content []byte, manifest bool) Script {
 	siblings := make(map[string]bool)
 	computed, runs, sources := false, false, false
 	var folders []Folder
+	var files []string
 	tree := treesitter.Parse(grammar(), maskVariablePaths(content))
 	defer tree.Release()
 	if tree.Root != nil {
@@ -103,8 +113,14 @@ func ParseScript(content []byte, manifest bool) Script {
 			case "comment":
 				collectRequires(tree, content, n, add)
 			case "hash_entry":
-				if manifest && strings.EqualFold(entryKey(tree, n), "requiredmodules") {
+				if !manifest {
+					break
+				}
+				switch key := strings.ToLower(entryKey(tree, n)); {
+				case key == "requiredmodules":
 					add(valueList(entryValue(tree, n), 0))
+				case fileKeys[key]:
+					files = append(files, literalValues(entryValue(tree, n))...)
 				}
 			}
 			return true
@@ -113,7 +129,20 @@ func ParseScript(content []byte, manifest bool) Script {
 	if !sources {
 		folders = nil
 	}
-	return Script{Folders: folders, Imports: slices.Sorted(maps.Keys(imports)), Siblings: slices.Sorted(maps.Keys(siblings)), Computed: computed || scriptText.Match(content), Runs: runs}
+	return Script{Folders: folders, Imports: slices.Sorted(maps.Keys(imports)), Siblings: slices.Sorted(maps.Keys(siblings)), Computed: computed || scriptText.Match(content), Runs: runs, Files: files}
+}
+
+func literalValues(tokens []token) []string {
+	var out []string
+	for _, t := range tokens {
+		switch t.kind {
+		case 's', 'd', 'b':
+			out = append(out, t.text)
+		case 'a':
+			out = append(out, literalValues(t.items)...)
+		}
+	}
+	return out
 }
 
 func listedFolders(cmd string) []Folder {

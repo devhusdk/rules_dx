@@ -1,0 +1,14 @@
+---
+get:
+  description:
+    $ref: ../docs/items.md
+  x-codeSamples:
+    - lang: C#
+      source:
+        $ref: ../samples/get.cs
+  responses:
+    "200":
+      content:
+        application/json:
+          schema:
+            $ref: ../components/Item.json#/Item

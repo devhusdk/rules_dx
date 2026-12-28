@@ -59,6 +59,7 @@ type family struct {
 	plan           func(args language.GenerateArgs, r *rule.Rule, files []common.SourceFile)
 	resolved       []string
 	config         string
+	follows        func(args language.GenerateArgs, r *rule.Rule, rep common.Reporter)
 }
 
 const sniffBytes = 4096
@@ -67,7 +68,7 @@ const testDir = "tests"
 
 var (
 	cfnTemplate   = regexp.MustCompile(`(?m)^(?:AWSTemplateFormatVersion|Resources):`)
-	apiSpecRoot   = regexp.MustCompile(`(?m)^(?:openapi|asyncapi|swagger):`)
+	apiSpecRoot   = regexp.MustCompile(`(?m)^(?:openapi|asyncapi|swagger):[ \t]+[^ \t\r\n#{\[]`)
 	k8sAPIVersion = regexp.MustCompile(`(?m)^apiVersion:`)
 	k8sKind       = regexp.MustCompile(`(?m)^kind:`)
 )
@@ -86,7 +87,7 @@ var dedicatedFamilies = []family{
 	{kind: "make_library", target: "make", defs: "make:defs.bzl", isSource: isMake},
 	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}, isTest: isTerraformTest},
 	{kind: "kubernetes_library", target: "kubernetes", defs: "kubernetes:defs.bzl", isSource: isYAML, sniff: isKubernetes},
-	{kind: "api_spec_library", target: "api_spec", defs: "api_spec:defs.bzl", isSource: isAPISpecName, sniff: isAPISpec, sniffAll: true},
+	{kind: "api_spec_library", target: "api_spec", defs: "api_spec:defs.bzl", isSource: isAPISpecName, sniff: isAPISpec, sniffAll: true, follows: planAPISpec},
 	{kind: helmKind, target: helmTarget, defs: "helm:defs.bzl", isSource: isHelmChart, collect: chartFiles},
 }
 
@@ -216,7 +217,7 @@ func isAPISpec(data []byte) bool {
 	if text, isJSON := jsonText(data); isJSON {
 		keys := []string{"openapi", "asyncapi", "swagger"}
 		root := jsonRoot(text, keys...)
-		return slices.ContainsFunc(keys, func(key string) bool { return root[key] != nil })
+		return slices.ContainsFunc(keys, func(key string) bool { return root[key] != nil && !bytes.HasPrefix(root[key], []byte("{")) })
 	}
 	return apiSpecRoot.Match(data[:min(len(data), sniffBytes)])
 }
@@ -323,6 +324,9 @@ func kinds() map[string]rule.KindInfo {
 		for _, attr := range f.resolved {
 			info.ResolveAttrs[attr] = true
 		}
+		if f.follows != nil {
+			info.MergeableAttrs[apiSpecRefs], info.MergeableAttrs[apiSpecData] = true, true
+		}
 		if f.loadsData {
 			info.MergeableAttrs["data"] = true
 		}
@@ -387,6 +391,9 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			entries.SetInherited(r, helmSubcharts, nil, subcharts, func(entry string, kind common.EntryKind) bool {
 				return kind == common.MissingEntry || kind == common.FileEntry && owns(f, entry)
 			})
+		}
+		if f.follows != nil {
+			f.follows(args, r, rep)
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, f.imports(args, r, rep))

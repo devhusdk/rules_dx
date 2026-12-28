@@ -1,0 +1,32 @@
+Upstream: held (hermeticbuild/rules_rs)
+Why: aliases() names each path dependency by its folder, so a workspace whose member folder and library names differ does not build
+diff --git a/rs/private/cargo_workspace_graph.bzl b/rs/private/cargo_workspace_graph.bzl
+--- a/rs/private/cargo_workspace_graph.bzl
++++ b/rs/private/cargo_workspace_graph.bzl
+@@ -646,6 +646,11 @@
+         lint_configs = {}):
+     platform_triples = platforms.bits.keys()
+     dep_data = {}
++    lib_names = {}
++    for package in cargo_metadata["packages"]:
++        for target in package.get("targets", []):
++            if [kind for kind in target.get("kind", []) if kind in ["lib", "rlib", "proc-macro"]]:
++                lib_names[normalize_path(package["manifest_path"]).removesuffix("/Cargo.toml")] = target["name"].replace("-", "_")
+     for package in cargo_metadata["packages"]:
+         aliases = {}
+         crate_features = {triple: set() for triple in platform_triples}
+@@ -688,8 +693,12 @@
+                 continue
+             rename = dep.get("rename")
+             dep_name = rename or dep["name"]
+-            if rename or dep_path:
+-                aliases[bazel_target] = dep_name.replace("-", "_")
++            if rename:
++                alias_target = bazel_target
++                lib_name = lib_names.get(normalize_path(dep_path)) if dep_path else None
++                if lib_name and lib_name != paths.basename(bazel_target):
++                    alias_target = bazel_target + ":" + lib_name
++                aliases[alias_target] = dep_name.replace("-", "_")
+ 
+             match = _match_target(dep.get("target"), platforms).matches
+ 

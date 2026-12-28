@@ -27,7 +27,7 @@ use dx_exec_core::common::{
     emit_built, emit_event, kept_child, report_dx_error, report_failed, report_write_failed,
     write_report_document,
 };
-use dx_exec_core::failure::report_next;
+use dx_exec_core::failure::{report_bazel_next, report_next};
 use dx_exec_core::guidance::{EVIDENCE_GAP_NEXT, REPORT_BUG_NEXT};
 use dx_exec_reports::build_failures::report_own_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
@@ -446,6 +446,11 @@ fn finish(
             ),
         );
         report_next(err, ErrorCode::NoTests);
+    } else if invocation.output != OutputMode::Json
+        && bazel_code != 0i32
+        && !(bazel_code == BAZEL_TESTS_FAILED && counts.failed > 0)
+    {
+        report_bazel_next(err, bazel_code);
     }
     if invocation.output == OutputMode::Json {
         if let Err(exit) = emit_exit_events(out, invocation, bazel_code, counts, no_tests) {

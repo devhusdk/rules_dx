@@ -872,9 +872,7 @@ fn advisory_loader_rejects_unusable_advisory_data() {
     let absent = "file:///dx-test-advisory-mirror-absent";
     for variant in ["directory", "invalid-json", "unreachable"] {
         let harness = Harness::new(&format!("advisory-unusable-{variant}"));
-        let cached = harness
-            .workspace
-            .join(format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
+        let cached = harness.workspace.join(".cache/dx/advisory/cargo.json");
         match variant {
             "directory" => fs::create_dir_all(&cached).expect("directory snapshot"),
             "invalid-json" => write_advisory(&harness, "cargo", "{"),
@@ -885,8 +883,7 @@ fn advisory_loader_rejects_unusable_advisory_data() {
                 &harness.workspace,
                 "cargo",
                 "cargo",
-                TEST_AUDIT_TODAY,
-                false,
+                variant == "invalid-json",
                 Some(absent),
             )
             .expect_err(variant),
@@ -951,6 +948,7 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
         let (command, report, driver) = ("security", "vuln.sarif", "vuln");
         let invocation = parse(&[
             command.to_owned(),
+            "--offline".to_owned(),
             "//:demo".to_owned(),
             format!("--report=sarif={report}"),
         ])
@@ -1129,7 +1127,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
         ),
         (
             vec![
-                "Running audit security for //third_party/go:go".to_owned(),
+                "Running audit security for //third_party/go:go (offline, cache-only)".to_owned(),
                 format!(
                     "//third_party/go:go uses third_party/go/{} (set go) through //third_party/go:go",
                     dx_ecosystems::Ecosystem::Go.lockfile()
@@ -1333,7 +1331,7 @@ fn audit_sarif_run_shape_pins_family_tools_and_ordering() {
     write_hubs(&harness_3);
     write_all_lock_families_with_advisories(&harness_3);
     let invocation_2 =
-        parse(&["security".to_owned(), "--report=sarif=out.sarif".to_owned()]).expect("parse");
+        parse(&offline_security(&["security", "--report=sarif=out.sarif"])).expect("parse");
     let (code_4, out_text_2, err_text_2) = harness_3.execute_with(&invocation_2, &runner_3);
     assert_eq!(code_4, 0i32, "{out_text_2}{err_text_2}");
     let sarif_2 = fs::read_to_string(harness_3.workspace.join("out.sarif")).expect("sarif");
@@ -1521,15 +1519,8 @@ fn audit_security_and_offline_errors_are_typed() {
     );
     let harness = Harness::new("audit-typed-missing");
     let missing = AuditError::from(
-        load_advisories(
-            &harness.workspace,
-            "cargo",
-            "cargo",
-            TEST_AUDIT_TODAY,
-            true,
-            None,
-        )
-        .expect_err("offline without data fails"),
+        load_advisories(&harness.workspace, "cargo", "cargo", true, None)
+            .expect_err("offline without data fails"),
     );
     assert!(matches!(
         missing,

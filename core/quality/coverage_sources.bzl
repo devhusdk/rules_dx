@@ -21,7 +21,7 @@ DxCoverageSourcesInfo = provider(
 
 _OS = {PLATFORMS[name]["os"]: True for name in HOST_PLATFORMS}
 _CPU = {PLATFORMS[name]["cpu"]: True for name in HOST_PLATFORMS}
-_EDGE_ATTRS = ["deps", "main", "upstream", "crate", "coverage_lib"]
+_EDGE_ATTRS = ["deps", "associates", "embed", "main", "upstream", "crate", "coverage_lib", "program", "ts_project", "venv"]
 
 def _cell(ctx):
     """Returns the target platform as `<os>_<cpu>`, or unknown."""

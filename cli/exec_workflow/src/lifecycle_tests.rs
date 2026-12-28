@@ -2,6 +2,7 @@ use crate::test_support::Harness;
 use dx_cli_testing::{
     TestResultArgs, invocation, test_result_full_line, test_result_line, write_bep_artifact,
 };
+use dx_error::code::ErrorCode;
 use dx_plan::args;
 use dx_plan::args::AGENT_QUIET_FLAGS;
 use dx_testing::cli;
@@ -99,8 +100,12 @@ fn build_preserves_bazel_status_verbatim() {
         bazel_code: 3,
         ..Harness::new("build-fails")
     };
-    let (exit, _, _) = failing.run(&["build", "--output=text"]);
+    let (exit, _, err) = failing.run(&["build", "--output=text"]);
     assert_eq!(exit, 3i32);
+    assert!(
+        err.ends_with(&format!("{}\n", ErrorCode::BazelFailed.next())),
+        "{err}"
+    );
 }
 
 #[test]

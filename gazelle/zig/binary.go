@@ -1,6 +1,7 @@
 package zig
 
 import (
+	"fmt"
 	"maps"
 	"path"
 	"path/filepath"
@@ -24,10 +25,16 @@ func isModuleSource(file string) bool {
 	return isSupported(file) && !IsTestSource(file) && !IsBuildScript(file)
 }
 
-func readModuleFiles(args language.GenerateArgs, facts func(content []byte) fileFacts) moduleFiles {
+func isTestFile(file string) bool {
+	return isSupported(file) && IsTestSource(file) && !IsBuildScript(file)
+}
+
+func testName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
+
+func readFiles(args language.GenerateArgs, facts func(content []byte) fileFacts, reads func(file string) bool) moduleFiles {
 	files := make(moduleFiles)
 	for _, file := range args.RegularFiles {
-		if !isModuleSource(file) {
+		if !reads(file) {
 			continue
 		}
 		if content, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file))); err == nil {
@@ -188,6 +195,36 @@ func (m moduleFiles) setSources(args language.GenerateArgs, joined span, r *rule
 	slices.Sort(srcs)
 	if len(srcs) > 0 {
 		r.SetAttr("srcs", slices.Compact(srcs))
+	}
+	return joined.setFileRefs(args, r, refs)
+}
+
+func (m moduleFiles) setTestSources(args language.GenerateArgs, joined span, r *rule.Rule, main string) error {
+	files := m.reach(main)
+	srcs := slices.DeleteFunc(slices.Sorted(maps.Keys(files)), func(file string) bool { return file == main })
+	if len(srcs) > 0 {
+		r.SetAttr("srcs", srcs)
+	}
+	existing := common.NewEntries(args, zigKinds).Existing(r)
+	listsMore := existing != nil && existing.Attr("extra_srcs") != nil
+	refs := make(map[string][]string)
+	for file := range files {
+		refs[file] = nil
+	}
+	for file := range files {
+		for _, raw := range m[file].fileRefs {
+			ref, _ := resolveRef(file, raw)
+			if listsMore && path.Dir(ref) != "." && !slices.Contains(args.RegularFiles, ref) {
+				continue
+			}
+			with := maps.Clone(refs)
+			with[file] = append(slices.Clone(refs[file]), raw)
+			if err := joined.setFileRefs(args, makeRule(TestKind, r.Name(), main, srcs), with); err != nil {
+				common.NoticeSkippedFile(path.Join(args.Rel, main), fmt.Sprintf("does not build in zig_test %q: %v", r.Name(), err))
+				continue
+			}
+			refs = with
+		}
 	}
 	return joined.setFileRefs(args, r, refs)
 }

@@ -15,6 +15,15 @@ _SHARED_AUTOLOAD = Label("//php/private:shared_autoload.php")
 
 _COMPOSER = Label("@php_composer//:composer.phar")
 
+_FUZZ_DRIVER = Label("//php/private:fuzz_driver.php")
+
+_FUZZ_LIBRARIES = [
+    (Label("@dx_php_fuzzer//:src/Fuzzer.php"), Label("@dx_php_fuzzer//:files")),
+    (Label("@dx_php_fuzzer_parser//:lib/PhpParser/Node.php"), Label("@dx_php_fuzzer_parser//:files")),
+    (Label("@dx_php_fuzzer_interceptor//:src/Interceptor.php"), Label("@dx_php_fuzzer_interceptor//:files")),
+    (Label("@dx_php_fuzzer_getopt//:src/GetOpt.php"), Label("@dx_php_fuzzer_getopt//:files")),
+]
+
 _PHPUNIT = Label("@php_phpunit//:phpunit.phar")
 _UNREAD_ANNOTATIONS = Label("//php/private:UnreadAnnotations.php")
 _PHPUNIT_FLAGS = [
@@ -309,6 +318,26 @@ def _php_binary_impl(ctx):
         _instrumented(ctx, ["main", "srcs"]),
     ]
 
+def _php_fuzz_binary_impl(ctx):
+    srcs = _program_srcs(ctx)
+    info = _php_info(ctx, srcs)
+    tree = _autoload(ctx, info, autoloader_suffix(ctx.label))
+    tokens = [
+        lit("-d"),
+        rf_prefixed("auto_prepend_file=", tree.prepend),
+        rf(runfiles_path(ctx.workspace_name, ctx.file._driver.short_path)),
+    ]
+    tokens += [rf(runfiles_path(ctx.workspace_name, marker.short_path)) for marker in ctx.files._markers]
+    tokens.append(rf(tree.root + "/" + external_path(ctx.file.main.short_path)))
+    launcher, base = _write_launcher(ctx, tokens)
+    extra = [ctx.file._driver] + ctx.files._markers + ctx.files._libraries
+    return [
+        info,
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = _runfiles(ctx, extra, [tree.run_files], base)),
+        OutputGroupInfo(_validation = depset(_lint(ctx, srcs)), php_autoload = tree.files),
+        _instrumented(ctx, ["main", "srcs"]),
+    ]
+
 def _php_test_impl(ctx):
     srcs = list(ctx.files.srcs)
     info = _php_info(ctx, srcs)
@@ -362,6 +391,20 @@ php_binary = rule(
     attrs = _RUN_ATTRS | {
         "main": attr.label(mandatory = True, allow_single_file = True, doc = "The script PHP runs."),
         "srcs": attr.label_list(allow_files = True, doc = "More PHP sources of this binary."),
+    },
+    executable = True,
+    toolchains = [EXEC_TOOLCHAIN_TYPE, TOOLCHAIN_TYPE],
+)
+
+php_fuzz_binary = rule(
+    implementation = _php_fuzz_binary_impl,
+    doc = "Runs PHP-Fuzzer on the harness in main, with the libFuzzer flags that the fuzz runner passes.",
+    attrs = _RUN_ATTRS | {
+        "main": attr.label(mandatory = True, allow_single_file = True, doc = "The harness, which returns the closure to fuzz."),
+        "srcs": attr.label_list(allow_files = True, doc = "More PHP sources of this harness."),
+        "_driver": attr.label(default = _FUZZ_DRIVER, allow_single_file = True, doc = "The script that runs PHP-Fuzzer."),
+        "_libraries": attr.label_list(default = [files for _, files in _FUZZ_LIBRARIES], allow_files = True, doc = "PHP-Fuzzer and its libraries."),
+        "_markers": attr.label_list(default = [marker for marker, _ in _FUZZ_LIBRARIES], allow_files = True, doc = "One file of each library, which locates it."),
     },
     executable = True,
     toolchains = [EXEC_TOOLCHAIN_TYPE, TOOLCHAIN_TYPE],

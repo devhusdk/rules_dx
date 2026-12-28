@@ -115,7 +115,8 @@ of their own:
 - The root is `<directory>.zig`, `root.zig`, `lib.zig` or the only `.zig`
   file. The other `.zig` files go to `srcs`.
 - `*_test.zig` files are not part of the library or program. Each gets its
-  own `zig_test`.
+  own `zig_test`. The files it imports by path go to the `srcs` of the test, and
+  the libraries they import to its `deps`.
 - `build.zig` gets a `zig_library` named `build_script`. `dx format` and
   `dx lint` check it. Nothing compiles it.
 - A library or program whose main file has a `test` block gets a `zig_test`
@@ -151,6 +152,8 @@ it.
 
 Generation fails when a file import or `@embedFile` points outside the module,
 is missing, or names a `*_test.zig` or `build.zig` file.
+A test may import another `*_test.zig` file. For a file a test cannot reach,
+generate prints a line that names it, and goes on.
 
 Each file with `pub fn main` gets its own `zig_binary`. The
 [generate command page](../docs/cli/commands/generate.md#generated-targets-by-language)

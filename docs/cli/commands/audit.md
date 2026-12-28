@@ -32,22 +32,22 @@ dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|
 
 ## Flags
 
-| Flag                                                                                   | What it does                                                                                                                                                   |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                                                              |
-| `--offline`                                                                            | Runs without network. `dx security` uses the newest [advisory data](#advisory-data) on disk and fails when there is none. `dx license` needs no advisory data. |
-| `--fail-on info\|warning\|error`                                                       | Fails on findings at this severity or above. Default `warning`. Not with `--accept` or `--verify`.                                                             |
-| `--report sarif=<dest>`                                                                | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. No report goes with `--accept` or `--verify`.                     |
-| `--report spdx=<dest>`                                                                 | `dx license` only. Writes an SPDX 2.3 JSON SBOM (software bill of materials) of the scoped dependencies and their licenses.                                    |
-| `--report cyclonedx=<dest>`                                                            | `dx license` only. Writes a CycloneDX 1.6 JSON SBOM of the scoped dependencies with purl, version and license.                                                 |
-| `--accept <finding>`                                                                   | Adds an exception for a finding instead of reporting it. Needs `--reason` and `--expires`. Repeatable. See [Accept a finding](#accept-a-finding).              |
-| `--reason <text>`                                                                      | Why the accepted finding is allowed. Needs `--accept`.                                                                                                         |
-| `--expires <YYYY-MM-DD>`                                                               | When the exception must be reviewed again. Needs `--accept`.                                                                                                   |
-| `--verify <file>`                                                                      | `dx security` only. Checks a downloaded asset against its Sigstore bundle. Needs `--repo`.                                                                     |
-| `--repo <owner/name>`                                                                  | The GitHub repository that must have signed the asset. Needs `--verify`.                                                                                       |
-| `--bundle <file>`                                                                      | The Sigstore bundle. Default `<file>.sigstore.json`. Needs `--verify`.                                                                                         |
-| `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                                                                         |
-| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                                                                        |
+| Flag                                                                                   | What it does                                                                                                                                            |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                                                       |
+| `--offline`                                                                            | Runs without network. `dx security` uses the [advisory data](#advisory-data) on disk and fails when there is none. `dx license` needs no advisory data. |
+| `--fail-on info\|warning\|error`                                                       | Fails on findings at this severity or above. Default `warning`. Not with `--accept` or `--verify`.                                                      |
+| `--report sarif=<dest>`                                                                | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. No report goes with `--accept` or `--verify`.              |
+| `--report spdx=<dest>`                                                                 | `dx license` only. Writes an SPDX 2.3 JSON SBOM (software bill of materials) of the scoped dependencies and their licenses.                             |
+| `--report cyclonedx=<dest>`                                                            | `dx license` only. Writes a CycloneDX 1.6 JSON SBOM of the scoped dependencies with purl, version and license.                                          |
+| `--accept <finding>`                                                                   | Adds an exception for a finding instead of reporting it. Needs `--reason` and `--expires`. Repeatable. See [Accept a finding](#accept-a-finding).       |
+| `--reason <text>`                                                                      | Why the accepted finding is allowed. Needs `--accept`.                                                                                                  |
+| `--expires <YYYY-MM-DD>`                                                               | When the exception must be reviewed again. Needs `--accept`.                                                                                            |
+| `--verify <file>`                                                                      | `dx security` only. Checks a downloaded asset against its Sigstore bundle. Needs `--repo`.                                                              |
+| `--repo <owner/name>`                                                                  | The GitHub repository that must have signed the asset. Needs `--verify`.                                                                                |
+| `--bundle <file>`                                                                      | The Sigstore bundle. Default `<file>.sigstore.json`. Needs `--verify`.                                                                                  |
+| `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                                                                  |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                                                                 |
 
 `dx security` passes options after `--` to the [container image](#container-images) build. `dx license` takes none and exits `2` with them.
 
@@ -255,7 +255,7 @@ export "$(dx tool_resolve --label @rules_dx//core/quality/artifacts:gitleaks --v
 
 ## Container images
 
-When the scope holds `oci_deploy` targets, the rule that publishes a container image, `dx security` builds each image and scans it with the pinned trivy against today's trivy database.
+When the scope holds `oci_deploy` targets, the rule that publishes a container image, `dx security` builds each image and scans it with the pinned trivy against the current trivy database.
 
 - trivy is `DX_TRIVY_BIN` when set, else `@rules_dx//core/quality/artifacts:trivy`.
 - Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored`. Each finding has the rule `trivy/<advisory>`.
@@ -264,7 +264,7 @@ When the scope holds `oci_deploy` targets, the rule that publishes a container i
 - An `[[exception]]` covers an image finding when its `scanner` is `oci`, or its `path` is a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.
 - Options after `--` go to that image build, such as `dx security -- --config=ci`. They do not combine with `--verify`.
-- Under `--offline`, the scan uses the newest trivy database on disk. With none, it fails with `audit_failed`.
+- Under `--offline`, the scan uses the trivy database on disk. With none, it fails with `audit_failed`.
 
 ## `security.toml`
 
@@ -301,7 +301,7 @@ For editor checks, add this line at the top and run `dx generate`, which writes 
 #:schema ./.dx/schema/security.schema.json
 ```
 
-Expiry and the advisory cache day use today's UTC date. Set `DX_AUDIT_TODAY=YYYY-MM-DD` to pin it.
+Expiry uses today's UTC date. Set `DX_AUDIT_TODAY=YYYY-MM-DD` to pin it.
 
 ## `license.toml`
 
@@ -413,10 +413,16 @@ dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx
 - yanked versions for each locked cargo crate and `uv` package;
 - the trivy database, when the scope holds `oci_deploy` targets.
 
-The data lands in `.cache/dx/advisory/<YYYY-MM-DD>/`, named by today's UTC date. Later runs that day reuse it. A download that day removes the same file from older days.
+The data lands in `.cache/dx/advisory`. Every run without `--offline` asks each source whether its data changed:
+
+- OSV and CPANSA data is downloaded again only when the source reports a change.
+- Yanked versions are asked for again every time.
+- The trivy database is downloaded again only when its source has a new version. With `DX_ADVISORY_BASE` set, every run downloads it.
+
+A run never falls back to older data. When a source cannot be reached, the run fails.
 
 - When a download fails or its data cannot be parsed, the run fails with `advisory_refresh_failed`. For the trivy database the code is `audit_failed`.
-- `--offline` downloads nothing and uses the newest day on disk that has the file. With none, it fails with `offline_required`. For the trivy database the code is `audit_failed`.
+- `--offline` asks and downloads nothing, and uses the data on disk. With none, it fails with `offline_required`. For the trivy database the code is `audit_failed`.
 - `DX_ADVISORY_BASE=<url>` reads the downloads from a mirror, except the trivy database: `https://<host>/<path>` becomes `<url>/<host>/<path>`. `https://` and `file://` bases work.
 - The trivy database comes from trivy's own source. dx passes no environment variables to trivy, so `TRIVY_DB_REPOSITORY` has no effect.
-- To carry a day to an airgapped host, see [Offline bundle](offline-bundle.md).
+- To carry the data to an airgapped host, see [Offline bundle](offline-bundle.md).

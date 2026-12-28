@@ -33,6 +33,7 @@ single_version_override(
         "//patches:rules_rs/select_labels.patch",
         "//patches:rules_rs/nested_path_dependencies.patch",
         "//patches:rules_rs/registered_toolchains_lazy.patch",
+        "//patches:rules_rs/path_dependency_aliases.patch",
     ],
     version = "0.2.7",
 )
@@ -726,6 +727,7 @@ single_version_override(
         "//patches:rules_kotlin/ksp_output_path_mapping.patch",
         "//patches:rules_kotlin/lazy_lcov_merger.patch",
         "//patches:rules_kotlin/common_srcs.patch",
+        "//patches:rules_kotlin/associates_of_several_libraries.patch",
     ],
     version = "2.5.0",
 )
@@ -2379,6 +2381,8 @@ dx_pins.archive(
         "//patches:rules_scala/premature_exit.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
         "//patches:rules_scala/toolchain_classpath_first.patch",
+        "//patches:rules_scala/strict_deps_named_only.patch",
+        "//patches:rules_scala/runtime_deps_runfiles.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",
@@ -2442,6 +2446,7 @@ dx_pins.archive(
         "//patches:rules_ruby/preload.patch",
         "//patches:rules_ruby/java_runtime_of_jruby.patch",
         "//patches:rules_ruby/cxx_headers.patch",
+        "//patches:rules_ruby/tools_by_name.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -3602,7 +3607,7 @@ luarocks.lock(
 use_repo(luarocks, "rocks_lua.tests.luarocks")
 
 php = use_extension("//php/private/toolchain:extensions.bzl", "php")
-use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
+use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_php_fuzzer", "dx_php_fuzzer_getopt", "dx_php_fuzzer_interceptor", "dx_php_fuzzer_parser", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
 
 register_toolchains("//toolchains/php:all")
 
@@ -3854,6 +3859,7 @@ single_version_override(
         "//patches/rules_py:hub_project_extras.patch",
         "//patches/rules_py:dep_group_repeated_include.patch",
         "//patches/rules_py:pytest_main_named_files.patch",
+        "//patches/rules_py:builtin_wheel_patch.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3924,7 +3930,10 @@ bazel_dep(name = "rules_nodejs", version = "6.7.7")
 single_version_override(
     module_name = "rules_nodejs",
     patch_strip = 1,
-    patches = ["//patches:rules_nodejs/registered_toolchains_lazy.patch"],
+    patches = [
+        "//patches:rules_nodejs/registered_toolchains_lazy.patch",
+        "//patches:rules_nodejs/one_openssl_platform.patch",
+    ],
     version = "6.7.7",
 )
 
@@ -4059,6 +4068,35 @@ dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
     lock = "//python/private/tools/import:uv.lock",
     pyproject = "//python/private/tools/import:pyproject.toml",
+)
+dx_quality_uv.override_package(
+    name = "ansible-compat",
+    lock = "//core/quality/tools/python:uv.lock",
+    post_install_patches = [
+        "//patches/ansible-compat:in_process_settings.patch",
+    ],
+)
+dx_quality_uv.override_package(
+    name = "ansible-core",
+    lock = "//core/quality/tools/python:uv.lock",
+    post_install_patches = [
+        "//patches/ansible-core:config_values.patch",
+        "//patches/ansible-core:linked_plugins.patch",
+        "//patches/ansible-core:windows_controller.patch",
+    ],
+)
+dx_quality_uv.override_package(
+    name = "ansible-lint",
+    lock = "//core/quality/tools/python:uv.lock",
+    post_install_patches = [
+        "//patches/ansible-lint:become_methods_late.patch",
+        "//patches/ansible-lint:broken_config.patch",
+        "//patches/ansible-lint:ignored_findings.patch",
+        "//patches/ansible-lint:internal_errors.patch",
+        "//patches/ansible-lint:module_full_name.patch",
+        "//patches/ansible-lint:windows_output.patch",
+        "//patches/ansible-lint:command_line_fixes.patch",
+    ],
 )
 use_repo(dx_quality_uv, "dx_quality_pypi")
 

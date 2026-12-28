@@ -994,6 +994,8 @@ fn an_unreported_source_without_functions_has_nothing_to_measure() {
             "doc.go",
             "/*\nfunc b() {}\n*/\npackage a\n\nconst s = \"func\"\n",
         ),
+        ("a.go", "//go:build js\n\npackage a\n\nfunc b() {}\n"),
+        ("a_windows.go", "package a\n\nfunc b() {}\n"),
     ] {
         assert_eq!(absent_paths(path, source), Vec::<String>::new(), "{source}");
     }
@@ -1015,6 +1017,9 @@ fn an_unreported_source_with_code_is_absent() {
         ("a.go", "package a\n\nfunc b() {}\n"),
         ("a.go", "package a\n\nvar b = func() int { return 1 }\n"),
         ("a.go", "package a\n\nconst s = \"/*\"\n\nfunc b() {}\n"),
+        ("a.go", "//go:build linux\n\npackage a\n\nfunc b() {}\n"),
+        ("a.go", "//go:build custom\n\npackage a\n\nfunc b() {}\n"),
+        ("a_linux.go", "package a\n\nfunc b() {}\n"),
         ("a.py", "A = 1\n"),
     ] {
         assert_eq!(absent_paths(path, source), [path], "{source}");

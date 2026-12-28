@@ -1043,17 +1043,32 @@ impl Planner<'_> {
         }
     }
 
-    fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
-        let mut wired = Vec::new();
-        for file in self.files {
-            wired.extend(
-                file.npm_translate_locks()?
-                    .into_iter()
-                    .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok()),
-            );
+    fn pnpm(&mut self) -> Result<(), AdoptError> {
+        let planned = ModuleFile::parse(&self.text).map_err(refuse)?;
+        let files = self.files.iter().copied().chain([&planned]);
+        if pnpm_locks(files).is_ok_and(|locks| !locks.is_empty()) {
+            add_pnpm(self)?;
         }
-        Ok(wired)
+        Ok(())
     }
+
+    fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
+        pnpm_locks(self.files.iter().copied())
+    }
+}
+
+fn pnpm_locks<'file>(
+    files: impl Iterator<Item = &'file ModuleFile>,
+) -> Result<Vec<String>, ModuleError> {
+    let mut locks = Vec::new();
+    for file in files {
+        locks.extend(
+            file.npm_translate_locks()?
+                .into_iter()
+                .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok()),
+        );
+    }
+    Ok(locks)
 }
 
 fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
@@ -1091,6 +1106,7 @@ fn add_hubs(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
     plan.cargo()?;
     plan.uv()?;
     plan.npm()?;
+    plan.pnpm()?;
     plan.pub_()?;
     plan.go()?;
     plan.maven()?;

@@ -1,0 +1,7 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+
+javascript_types_sources(
+    name = "imported_files",
+    data = ["old.css"],
+    visibility = ["//visibility:public"],
+)

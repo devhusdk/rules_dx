@@ -1,7 +1,9 @@
 use super::{MODULE, block, expand, hub_block, plan, planned, unlocked};
 use crate::lock_hubs::tags::{string, tag};
 use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, plan_lock_hubs};
+use core::fmt::Write as _;
 use dx_error::Location;
+use dx_module_bazel::{Arg, NewTag};
 use dx_test_scratch::{tempdir, write};
 
 const FLUTTER_PUBSPEC: &str = "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n";
@@ -101,6 +103,170 @@ fn a_flutter_pubspec_lock_is_wired_through_the_flutter_extension() {
     }
     let again = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
     assert_eq!(again.edit, None);
+}
+
+fn from_lock(name: &str, lock: &str, resolve: &[(&str, &str)]) -> NewTag {
+    let mut args = vec![("name", string(name)), ("lock", string(lock))];
+    if !resolve.is_empty() {
+        args.push((
+            "resolve",
+            Arg::Dict(
+                resolve
+                    .iter()
+                    .map(|entry| (entry.0.to_owned(), entry.1.to_owned()))
+                    .collect(),
+            ),
+        ));
+    }
+    tag("from_lock", args)
+}
+
+fn locked_paths(packages: &[(&str, &str)]) -> String {
+    let mut text = "packages:\n".to_owned();
+    for &(name, path) in packages {
+        write!(
+            text,
+            "  {name}:\n    dependency: \"direct main\"\n    description:\n      path: \"{path}\"\n      relative: true\n    source: path\n    version: \"1.0.0\"\n"
+        )
+        .expect("text");
+    }
+    text
+}
+
+#[test]
+fn every_pubspec_lock_gets_a_hub_that_maps_the_path_packages() {
+    let example = locked_paths(&[
+        ("fade", ".."),
+        ("shapes", "../packages/shapes"),
+        ("gone", "../packages/gone"),
+        ("outside", "../../outside"),
+        ("absolute", "/packages/shapes"),
+        ("module", "../module"),
+    ]);
+    let files = [
+        ("pubspec.yaml", FLUTTER_PUBSPEC),
+        ("pubspec.lock", ""),
+        ("example/pubspec.yaml", FLUTTER_PUBSPEC),
+        ("example/pubspec.lock", example.as_str()),
+        ("packages/shapes/pubspec.yaml", "name: shapes\n"),
+        ("module/MODULE.bazel", ""),
+        ("module/pubspec.yaml", "name: module\n"),
+        ("tool/pubspec.yaml", "name: tool\n"),
+        ("tool/pubspec.lock", "packages: {}\n"),
+    ];
+    let hubs = plan(&files);
+    let tool = from_lock("pub_deps_tool", "//tool:pubspec.lock", &[]);
+    let root = from_lock("pub_deps", "//:pubspec.lock", &[]);
+    let nested = from_lock(
+        "pub_deps_example",
+        "//example:pubspec.lock",
+        &[("fade", "//:fade"), ("shapes", "//packages/shapes:shapes")],
+    );
+    assert_eq!(hubs.notes, Vec::<String>::new());
+    assert_eq!(
+        planned(&hubs),
+        [
+            hub_block("pub", vec![tool], &["pub_deps_tool"]),
+            block(
+                "dx_pub",
+                "@rules_dx//flutter:extensions.bzl",
+                "pub",
+                vec![root, nested],
+                &["pub_deps", "pub_deps_example"]
+            )
+        ]
+    );
+    let dir = tempdir("lock_hubs");
+    write(dir.path(), MODULE_FILE, &hubs.edit.expect("edit").new).unwrap();
+    for (path, text) in files {
+        write(dir.path(), path, text).unwrap();
+    }
+    let again = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    assert_eq!(again.edit, None);
+}
+
+#[test]
+fn the_first_pubspec_lock_takes_the_plain_name_when_the_root_has_no_pubspec() {
+    let hubs = plan(&[
+        ("app/pubspec.yaml", "name: app\n"),
+        ("app/pubspec.lock", ""),
+        ("tool/pubspec.yaml", "name: tool\n"),
+        ("tool/pubspec.lock", ""),
+    ]);
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "pub",
+            vec![
+                from_lock("pub_deps", "//app:pubspec.lock", &[]),
+                from_lock("pub_deps_tool", "//tool:pubspec.lock", &[]),
+            ],
+            &["pub_deps", "pub_deps_tool"]
+        )]
+    );
+}
+
+#[test]
+fn a_new_pubspec_lock_joins_the_wired_one() {
+    let dir = tempdir("lock_hubs");
+    let wired = "pub = use_extension(\"@rules_dx//dart:extensions.bzl\", \"pub\")\npub.from_lock(\n    name = \"pub_deps\",\n    lock = \"//:pubspec.lock\",\n)\nuse_repo(pub, \"pub_deps\")\n";
+    write(dir.path(), MODULE_FILE, &format!("{MODULE}{wired}")).unwrap();
+    for folder in ["", "example/"] {
+        write(dir.path(), &format!("{folder}pubspec.yaml"), "name: app\n").unwrap();
+        write(dir.path(), &format!("{folder}pubspec.lock"), "").unwrap();
+    }
+    let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "pub",
+            vec![
+                from_lock("pub_deps", "//:pubspec.lock", &[]),
+                from_lock("pub_deps_example", "//example:pubspec.lock", &[]),
+            ],
+            &["pub_deps", "pub_deps_example"]
+        )]
+    );
+}
+
+#[test]
+fn a_pubspec_lock_that_cannot_be_read_is_named_and_the_others_are_wired() {
+    let hubs = plan(&[
+        ("pubspec.yaml", "name: app\n"),
+        ("pubspec.lock", "packages: 3\n"),
+        ("example/pubspec.yaml", "name: example\n"),
+        ("example/pubspec.lock", "packages: {}\n"),
+    ]);
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "pub",
+            vec![from_lock("pub_deps_example", "//example:pubspec.lock", &[])],
+            &["pub_deps_example"]
+        )]
+    );
+    let [note] = hubs.notes.as_slice() else {
+        panic!("{:?}", hubs.notes);
+    };
+    assert!(
+        note.starts_with("pubspec.lock: ") && note.ends_with("; not wired"),
+        "{note}"
+    );
+}
+
+#[test]
+fn a_computed_pub_lock_leaves_every_pubspec_lock_alone() {
+    let dir = tempdir("lock_hubs");
+    let computed = "pub = use_extension(\"@rules_dx//dart:extensions.bzl\", \"pub\")\npub.from_lock(\n    name = \"pub_deps\",\n    lock = LOCK,\n)\nuse_repo(pub, \"pub_deps\")\n";
+    write(dir.path(), MODULE_FILE, &format!("{MODULE}{computed}")).unwrap();
+    write(dir.path(), "pubspec.yaml", "name: app\n").unwrap();
+    write(dir.path(), "pubspec.lock", "").unwrap();
+    let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    assert_eq!(hubs.edit, None);
+    assert_eq!(
+        hubs.notes,
+        ["a pub.from_lock has computed arguments; pubspec.lock not wired"]
+    );
 }
 
 #[test]

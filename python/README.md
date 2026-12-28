@@ -113,7 +113,7 @@ shared = ["src/mail", "src/shop"]
 The folders are relative to `pyproject.toml`, and also count for the folders in
 them. A group you wrote stays, unless no project has it any more. When no group
 fits, dx prints which packages are missing. Bazel skips such a target in
-`//...`. Put the packages in one group, then run dx again.
+`//...`, and dx says so. Put the packages in one group, then run dx again.
 
 The `dep_group` of a `python_library` only tells `dx check` which packages to
 check it with. A program that uses the library picks its own. dx writes one when

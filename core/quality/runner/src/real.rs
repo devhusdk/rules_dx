@@ -1,3 +1,4 @@
+mod avro;
 mod bicep;
 mod cfn_lint;
 mod check;

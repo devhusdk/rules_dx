@@ -367,9 +367,18 @@ fn file_family_lint_checks_are_check_only_part2() {
 fn file_family_lint_checks_are_check_only_part3() {
     let workflow = Path::new("/scratch/.github/workflows/ci.yml");
     assert_argv(
-        &actionlint_check(Path::new(BIN), &[workflow]),
+        &actionlint_check(Path::new(BIN), &[workflow], None),
         &["--"],
         &[("-format", "{{json .}}")],
+    );
+    let config = Path::new("/scratch/.github/actionlint.yaml");
+    assert_argv(
+        &actionlint_check(Path::new(BIN), &[workflow], Some(config)),
+        &["--"],
+        &[
+            ("-config-file", "/scratch/.github/actionlint.yaml"),
+            ("-format", "{{json .}}"),
+        ],
     );
     assert_argv(
         &zizmor_check(

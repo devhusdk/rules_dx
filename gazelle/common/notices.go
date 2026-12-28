@@ -137,6 +137,36 @@ func NoticeMissingMains(args language.GenerateArgs) {
 		}
 		NoticeBroken(args.File, r, missing)
 	}
+	noticeUnsureSources(args, entries, rules, outputs)
+}
+
+func noticeUnsureSources(args language.GenerateArgs, entries *Entries, rules []*rule.Rule, outputs map[string]bool) {
+	unknown := unknownWriter(args, entries.kinds)
+	for _, r := range rules {
+		if _, owned := entries.kinds[r.Kind()]; !owned || HeldName(r) || r.ShouldKeep() || HasComputedSources(r) {
+			continue
+		}
+		var files []string
+		for _, src := range ruleSources(args.File, r) {
+			name, local := LocalSource(args.Rel, src)
+			if local && !outputs[name] && entries.classify(src) == MissingEntry && unknown(name) {
+				files = append(files, path.Join(args.Rel, name))
+			}
+		}
+		if len(files) == 0 {
+			continue
+		}
+		slices.Sort(files)
+		NoticeUnsureSources(args.File, r, slices.Compact(files))
+	}
+}
+
+func NoticeUnsureSources(file *rule.File, r *rule.Rule, files []string) {
+	missing := files[0] + " does not exist, and dx cannot tell whether a macro writes it"
+	if len(files) > 1 {
+		missing = strings.Join(files, ", ") + " do not exist, and dx cannot tell whether a macro writes them"
+	}
+	noticeMain(file, r, "stays: "+missing+`; delete the target if none does, or add "# keep" above it`)
 }
 
 func NoticeExcludedOnly(args language.GenerateArgs) {

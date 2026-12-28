@@ -99,27 +99,36 @@ fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     };
     assert!(runs_bazel(&argv));
     assert!(argv.contains(&"--output_base=/ob".to_owned()), "{argv:?}");
-    let planned_2 = plan_configured(&Request {
-        workspace: ws(),
-        set: &set,
-        selection: &Selection::Packages(vec!["@types/node".to_owned(), "react".to_owned()]),
-        offline: false,
-        head: &no_head(),
-        closure: &UvClosure::default(),
-    })
-    .expect("npm selective update");
-    assert_eq!(
-        planned_2,
-        BackendPlan::Run {
-            argv: npm_run(
-                &no_head(),
-                &[],
-                "apps/web",
-                &["update", "@types/node", "react", "--lockfile-only"]
-            ),
-            env: npm_env_expected(),
-        }
-    );
+    let mut with_member = set.clone();
+    with_member
+        .manifests
+        .push("apps/web/ui/package.json".to_owned());
+    for (selected, update) in [
+        (&set, &["update"][..]),
+        (&with_member, &["--recursive", "update"]),
+    ] {
+        let selective = plan_configured(&Request {
+            workspace: ws(),
+            set: selected,
+            selection: &Selection::Packages(vec!["@types/node".to_owned(), "react".to_owned()]),
+            offline: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
+        .expect("npm selective update");
+        let command = [
+            update,
+            &["@types/node", "react", "--lockfile-only", "--no-save"],
+        ]
+        .concat();
+        assert_eq!(
+            selective,
+            BackendPlan::Run {
+                argv: npm_run(&no_head(), &[], "apps/web", &command),
+                env: npm_env_expected(),
+            }
+        );
+    }
 }
 
 #[test]

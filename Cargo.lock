@@ -688,6 +688,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ci_affected_tests"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ci_docs_scope"
 version = "0.0.0"
 
@@ -1917,6 +1925,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "serde_json",
+ "spdx",
  "thiserror 2.0.20",
 ]
 
@@ -5803,7 +5812,9 @@ version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "081670c233dfbed55690cc0cd38424e0e24ac1b2673d0b408b3f7b684738dfa9"
 dependencies = [
+ "regex",
  "smallvec",
+ "unicode-normalization",
 ]
 
 [[package]]

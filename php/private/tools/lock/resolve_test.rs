@@ -658,6 +658,55 @@ mod tests {
     }
 
     #[test]
+    fn the_functions_of_files_that_composer_always_loads_are_locked() {
+        let members: &[(&str, &[(&str, &str)])] = &[
+            (
+                "one",
+                &[
+                    (
+                        "top/lib/functions.php",
+                        "<?php namespace { if (!function_exists('dump')) { function dump(): void {} } function &reference() {} } namespace One { use function strlen; function named() { return function () {}; } }",
+                    ),
+                    (
+                        "top/lib/classes.php",
+                        "<?php class A { function a() { $this->function(1); } } new class(function () { return 1; }) extends B { function b() {} }; $c = A::class; interface I { function c(); } FUNCTION last($f = fn() => 1) {}",
+                    ),
+                    ("top/lib/other.php", "<?php function other() {}"),
+                ],
+            ),
+            ("two", &[("top/a.php", "<?php function unused() {}")]),
+        ];
+        let files = json!({"files": ["lib/functions.php", "./lib/classes.php"]});
+        let remote = Archives {
+            catalog: Catalog(&[
+                ("a/one", autoloading("one", &files, &json!({}))),
+                (
+                    "a/two",
+                    autoloading("two", &json!({"classmap": ["a.php"]}), &json!({})),
+                ),
+            ]),
+            fetched: RefCell::default(),
+            members,
+        };
+        let dir = set(r#"{"require": {"a/one": "^1.0", "a/two": "^1.0"}}"#);
+        assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written));
+        let text = fs::read_to_string(dir.path().join("composer.lock.json")).expect("lock");
+        let functions: Vec<Value> = Lock::from_json(&text)
+            .expect("json")
+            .packages
+            .iter()
+            .map(|package| package.extra["composer_functions"].clone())
+            .collect();
+        assert_eq!(
+            functions,
+            [
+                json!(["One\\named", "dump", "last", "reference"]),
+                json!([])
+            ]
+        );
+    }
+
+    #[test]
     fn a_classmap_reads_its_own_files_and_folders() {
         let files = [
             ("top/One.php", "<?php class One {}"),

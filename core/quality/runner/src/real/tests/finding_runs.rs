@@ -761,6 +761,14 @@ const RUNS: &[Run] = &[
         stderr: "",
     },
     Run {
+        tool: "mbake",
+        parse: Parse::Both(parse_mbake),
+        code: 2,
+        files: &["/w/Makefile"],
+        stdout: "/w/Makefile:5: Error: Duplicate target 'all' defined at lines 2 and 5. Second definition will override the first.\n",
+        stderr: "",
+    },
+    Run {
         tool: "mix_format",
         parse: Parse::With(|run| {
             parse_mix_format(

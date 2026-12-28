@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_kotlin_format_fail
+capability FORMAT
+stages 1
+stage ktfmt classes=kotlin sources=matrix/KtfmtDirty.kt
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING ktfmt - matrix/KtfmtDirty.kt - - fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/KtfmtDirty.kt 10 35 " Int, b: Int): Int {\n    return a + b\n"

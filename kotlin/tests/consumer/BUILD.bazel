@@ -1,19 +1,21 @@
 # dx: written once, yours to edit
 
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
-load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library")
 
 kotlin_library(
     name = "my_project",
-    srcs = ["Greet.kt"],
+    srcs = [
+        "Greet.kt",
+        "Main.kt",
+    ],
     visibility = ["//visibility:public"],
 )
 
-kotlin_test(
-    name = "greet_test",
-    srcs = ["GreetTest.kt"],
-    test_class = "consumer.GreetTest",
-    deps = [":my_project"],
+kotlin_binary(
+    name = "Main",
+    main_class = "consumer.MainKt",
+    runtime_deps = [":my_project"],
 )
 
 markdown_library(

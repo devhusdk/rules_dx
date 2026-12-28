@@ -56,5 +56,53 @@
       ],
       "version": "0.23.0"
     }
-  }
+  },
+  "cells": {
+    "linux_arm64": {
+      "binary": "tools/linux_arm64/grpc_csharp_plugin",
+      "executable": true,
+      "sha256": "ed938b8d389d29942f82726562a8b3cb150bc9acc4b173b1ca61403664ba58f1",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/grpc.tools/2.86.0/grpc.tools.2.86.0.nupkg"
+      ]
+    },
+    "linux_x86_64": {
+      "binary": "tools/linux_x64/grpc_csharp_plugin",
+      "executable": true,
+      "sha256": "ed938b8d389d29942f82726562a8b3cb150bc9acc4b173b1ca61403664ba58f1",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/grpc.tools/2.86.0/grpc.tools.2.86.0.nupkg"
+      ]
+    },
+    "macos_arm64": {
+      "binary": "tools/macosx_universal/grpc_csharp_plugin",
+      "executable": true,
+      "sha256": "ed938b8d389d29942f82726562a8b3cb150bc9acc4b173b1ca61403664ba58f1",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/grpc.tools/2.86.0/grpc.tools.2.86.0.nupkg"
+      ]
+    },
+    "macos_x86_64": {
+      "binary": "tools/macosx_universal/grpc_csharp_plugin",
+      "executable": true,
+      "sha256": "ed938b8d389d29942f82726562a8b3cb150bc9acc4b173b1ca61403664ba58f1",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/grpc.tools/2.86.0/grpc.tools.2.86.0.nupkg"
+      ]
+    },
+    "windows_x86_64": {
+      "binary": "tools/windows_x64/grpc_csharp_plugin.exe",
+      "executable": true,
+      "sha256": "ed938b8d389d29942f82726562a8b3cb150bc9acc4b173b1ca61403664ba58f1",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/grpc.tools/2.86.0/grpc.tools.2.86.0.nupkg"
+      ]
+    }
+  },
+  "version": "2.86.0"
 }

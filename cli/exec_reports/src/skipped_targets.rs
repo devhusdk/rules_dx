@@ -40,16 +40,15 @@ fn waits_for_a_dep_group(gap: &EventGap, libraries: &BTreeSet<String>) -> bool {
         .label
         .as_ref()
         .is_some_and(|label| libraries.contains(label));
-    let unmet = gap
-        .detail
-        .as_deref()
-        .and_then(|detail| detail.lines().last())
-        .and_then(|line| line.split_once("<-- "));
-    is_library
-        && unmet.is_some_and(|(dependency, constraint)| {
-            dependency.trim_start().starts_with("@@rules_py++uv+")
-                && constraint.ends_with("constraint @@platforms//:incompatible")
-        })
+    is_library && gap.detail.as_deref().and_then(ungrouped_package).is_some()
+}
+
+fn ungrouped_package(detail: &str) -> Option<&str> {
+    let (dependency, constraint) = detail.lines().last()?.split_once("<-- ")?;
+    let (repository, target) = dependency.trim_start().split_once("//")?;
+    let (package, _) = target.split_once(':')?;
+    (repository.contains("++uv+") && constraint.ends_with("constraint @@platforms//:incompatible"))
+        .then_some(package)
 }
 
 #[inline]
@@ -68,6 +67,9 @@ pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
 
 fn skip_reason(detail: &str, host: &str) -> Option<String> {
     subject_reason(detail, host).or_else(|| {
+        if let Some(package) = ungrouped_package(detail) {
+            return Some(format!("its dep_group lacks {package}"));
+        }
         let (_, unmet) = detail.rsplit_once("<-- ")?;
         Some(unmet.trim().to_owned())
     })
@@ -153,23 +155,55 @@ pub fn skipped_notice(
     err: &mut dyn Write,
     skipped: &[EventGap],
 ) -> Result<(), i32> {
-    let labels: BTreeSet<&str> = skipped
+    let (ungrouped, incompatible): (Vec<&EventGap>, Vec<&EventGap>) = skipped
         .iter()
-        .filter_map(|gap| gap.label.as_deref())
-        .collect();
-    if labels.is_empty() {
-        return Ok(());
+        .filter(|gap| gap.label.is_some())
+        .partition(|gap| gap.detail.as_deref().and_then(ungrouped_package).is_some());
+    if !incompatible.is_empty() {
+        let message = format!(
+            "skipped {} incompatible with {}; dx status --all lists what it lacks",
+            counted(&incompatible),
+            platform.unwrap_or("this platform")
+        );
+        report_skipped(output, platform, out, err, &incompatible, message)?;
     }
+    let example = ungrouped
+        .iter()
+        .filter_map(|gap| {
+            Some((
+                gap.label.as_deref()?,
+                ungrouped_package(gap.detail.as_ref()?)?,
+            ))
+        })
+        .min();
+    if let Some((label, package)) = example {
+        let message = format!(
+            "skipped {} whose dep_group lacks a package, such as {package} for {label}; dx generate --apply sets the dep_group",
+            counted(&ungrouped)
+        );
+        report_skipped(output, platform, out, err, &ungrouped, message)?;
+    }
+    Ok(())
+}
+
+fn counted(gaps: &[&EventGap]) -> String {
+    let labels: BTreeSet<_> = gaps.iter().map(|gap| &gap.label).collect();
     let noun = if labels.len() == 1 {
         "target"
     } else {
         "targets"
     };
-    let message = format!(
-        "skipped {} {noun} incompatible with {}; dx status --all lists what it lacks",
-        labels.len(),
-        platform.unwrap_or("this platform")
-    );
+    format!("{} {noun}", labels.len())
+}
+
+fn report_skipped(
+    output: OutputMode,
+    platform: Option<&str>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    skipped: &[&EventGap],
+    message: String,
+) -> Result<(), i32> {
     match output {
         OutputMode::Json => {
             let mut reasons: BTreeMap<Option<String>, BTreeSet<String>> = BTreeMap::new();
@@ -249,7 +283,7 @@ mod tests {
                 "Target //a:x build was skipped.\nDependency chain:\n    //a:x (1a2b3c)\n    {leaf} (1a2b3c)   <-- target platform (@@//:board) didn't satisfy constraint @@platforms//:incompatible"
             )
         };
-        let package = chain("@@rules_py++uv+pypi//pytest:pytest");
+        let package = chain("@@rules_dx++uv+pypi//pytest:pytest");
         let other = chain("//a:windows_only");
         let skipped = read_lines(&[
             configured_line("//a:forwarded", "_python_library_forward rule"),

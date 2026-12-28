@@ -138,20 +138,33 @@ Building Gazelle from source needs Go 1.27 or later.
 
 cgo builds C sources, and C++ through `cdeps` behind a C ABI. It works with
 LLVM, the default, and with GCC on Linux x86_64 and arm64. Under GCC,
-libstdc++ links statically. cgo does not work on WebAssembly. The
-[support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
-lists the other platforms where cgo does not build, and why.
+libstdc++ links statically. cgo does not work on WebAssembly.
+
+#### Windows
+
+Windows builds use the MSVC ABI, and cgo needs the MinGW (GNU) ABI. To use cgo,
+add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//go:windows_cgo
+```
+
+Go targets and their C and C++ dependencies then build for Windows with MinGW,
+on x86_64 and arm64. Your other targets still use the MSVC ABI. A build for
+Windows from Linux or macOS uses MinGW without this line.
+
+This line works with the rules_dx Windows platforms. A platform of your own
+uses the MinGW ABI unless it sets `@llvm//constraints/windows/abi:msvc`.
+
+#### C toolchain
 
 cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
 toolchain fails at analysis, the step where Bazel reads BUILD files before it
 runs anything, so a package never builds without cgo by mistake.
 
-On Windows the toolchains of rules_dx use the MSVC ABI, so `cgo = True` works
-there only with a gcc or clang toolchain with the GNU ABI that you register.
-
 In a repository without C or C++ files, Bazel uses no C++ toolchain, and
-`cgo = True` fails at analysis. To use it on Linux and macOS, or with your own
-toolchain on Windows, add this line to `MODULE.bazel` and run `dx init --apply`:
+`cgo = True` fails at analysis. To use it, add this line to `MODULE.bazel` and
+run `dx init --apply`:
 
 ```starlark
 dx.tools(language = "cc")

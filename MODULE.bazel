@@ -216,6 +216,7 @@ single_version_override(
     patch_strip = 1,
     patches = _LLVM_RUNTIMES_PATCHES + [
         "//patches/llvm:linux_link_pthread.patch",
+        "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
     ],
@@ -1419,6 +1420,13 @@ dx_pins.pin(
     pins = "//php:pins.json",
 )
 dx_pins.pin(
+    name = "dx_grpc_csharp_plugin",
+    build = "//csharp/private:grpc_plugin.BUILD.bazel",
+    exec_aliases = ["plugin"],
+    pins = "//dotnet:pins.json",
+    served_by = {"windows_arm64": "windows_x86_64"},
+)
+dx_pins.pin(
     name = "dx_grpc_java_plugin",
     pins = "//java:pins.json",
 )
@@ -2158,6 +2166,7 @@ dx_pins.archive(
         "//patches:rules_haskell/th_cxx_runtimes.patch",
         "//patches:rules_haskell/cabal_llvm_backend.patch",
         "//patches:rules_haskell/binary_cabal_data.patch",
+        "//patches:rules_haskell/cabal_header_paths.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2815,6 +2824,7 @@ use_repo(
     "dx_gcc_toolchain",
     "dx_gradle",
     "dx_gradle_wrapper",
+    "dx_grpc_csharp_plugin",
     "dx_java17_classes_linux_arm64",
     "dx_java17_classes_linux_x86_64",
     "dx_java17_classes_macos_arm64",
@@ -3289,7 +3299,11 @@ pub_tools.from_lock(
     name = "dx_dart_bench_deps",
     lock = "//dart/private/bench:pubspec.lock",
 )
-use_repo(pub_tools, "dart_apitool_deps", "dx_dart_bench_deps")
+pub_tools.from_lock(
+    name = "dx_dart_fuzz_deps",
+    lock = "//dart/private/fuzz:pubspec.lock",
+)
+use_repo(pub_tools, "dart_apitool_deps", "dx_dart_bench_deps", "dx_dart_fuzz_deps")
 
 # floor: equals tested
 bazel_dep(name = "toml.bzl", version = "0.5.0")
@@ -4068,6 +4082,20 @@ dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
     lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
     pyproject = "//core/quality/tools/python/docstrfmt_deps:pyproject.toml",
+)
+
+dx_wheels = use_extension("//core/quality/artifacts:wheel.bzl", "dx_wheels")
+dx_wheels.patched(
+    lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
+    package = "docstrfmt",
+    patches = ["//patches:docstrfmt/keep_meaning.patch"],
+)
+use_repo(dx_wheels, "dx_wheel_docstrfmt")
+
+dx_quality_uv.override_package(
+    name = "docstrfmt",
+    lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
+    target = "@dx_wheel_docstrfmt//:install",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",

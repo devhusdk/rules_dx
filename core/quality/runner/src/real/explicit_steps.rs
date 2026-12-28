@@ -1,3 +1,4 @@
+use super::avro::needed_schemas;
 use super::check::{
     cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, terraform_mirrors,
 };
@@ -15,11 +16,12 @@ use super::tool_env::Made;
 use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, execution};
 use crate::FileInput;
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::iter;
 use core::str::from_utf8;
 use jsonc_parser::ParseOptions;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
-use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH_JSON, StdoutTo};
+use quality_exec_schema::schema::{EXECROOT, IF_CHANGED, Rendered, SCRATCH_JSON, StdoutTo};
 use quality_plan_types::cue::cue_module_roots;
 use quality_plan_types::{
     JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, OCI_LAYOUT_DIR_REL, ZANUDA_REPORT_REL,
@@ -989,23 +991,33 @@ fn avro_steps(
     around: &Surroundings<'_>,
     out: &Path,
 ) -> Vec<Invocation> {
-    let staged: Vec<PathBuf> = files
+    let staged: BTreeSet<&str> = files
         .iter()
         .chain(around.siblings)
         .chain(around.resolves)
+        .map(String::as_str)
         .filter(|name| Path::new(name).extension().is_some_and(|ext| ext == "avsc"))
-        .map(|name| staged_path(input.scratch_root, name))
         .collect();
+    let schemas: Vec<(&str, Option<&[u8]>)> = staged
+        .into_iter()
+        .map(|name| (name, source("avro_tools", name, around.sources).ok()))
+        .collect();
+    let needed = needed_schemas(&schemas);
     files
         .iter()
         .map(|name| {
-            let file = staged_path(input.scratch_root, name);
-            let deps: Vec<&Path> = staged
-                .iter()
-                .filter(|dep| **dep != file)
-                .map(PathBuf::as_path)
+            let deps: Vec<PathBuf> = needed
+                .get(name.as_str())
+                .into_iter()
+                .flatten()
+                .map(|dep| staged_path(input.scratch_root, dep))
                 .collect();
-            commands::avro_check(&input.tool.binary, &file, &deps, out)
+            commands::avro_check(
+                &input.tool.binary,
+                &staged_path(input.scratch_root, name),
+                &deps.iter().map(PathBuf::as_path).collect::<Vec<_>>(),
+                out,
+            )
         })
         .collect()
 }
@@ -1148,6 +1160,12 @@ pub(super) fn scalafix_extracts(
         .collect()
 }
 
+pub(super) fn scalafix_args(tool: &RealTool) -> Vec<String> {
+    iter::once(format!("{IF_CHANGED}--syntactic"))
+        .chain(tool.args.iter().cloned())
+        .collect()
+}
+
 fn scalafix_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -1164,7 +1182,7 @@ fn scalafix_steps(
     made.extracts = scalafix_extracts(input.staged, input.scratch_root, root)?;
     let jars: Vec<&Path> = found.classpath.iter().map(PathBuf::as_path).collect();
     let context = commands::ScalafixContext {
-        args: &input.tool.args,
+        args: &scalafix_args(input.tool),
         config: required(TOOL, input)?,
         sourceroot: input.scratch_root,
         classpath: &jars,

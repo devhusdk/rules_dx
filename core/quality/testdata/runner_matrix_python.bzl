@@ -231,6 +231,7 @@ PYTHON_CASES = [
     ),
     matrix_case(
         name = "matrix_jupyter_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "ruff",
         binary = "@dx_tools//:ruff",

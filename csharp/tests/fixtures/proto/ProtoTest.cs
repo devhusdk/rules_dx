@@ -31,4 +31,17 @@ public class ProtoTests
         Assert.Equal("u", user.Id);
         Assert.Equal("c", code.Id);
     }
+
+    [Fact]
+    public void ServicesGetStubs()
+    {
+        Assert.Equal("protofixture.v1.GreeterService", GreeterService.Descriptor.FullName);
+        Assert.NotNull(typeof(GreeterService.GreeterServiceBase).GetMethod("SayHello"));
+        Assert.NotNull(
+            typeof(GreeterService.GreeterServiceClient).GetMethod(
+                "SayHelloAsync",
+                [typeof(SayHelloRequest), typeof(Grpc.Core.CallOptions)]
+            )
+        );
+    }
 }

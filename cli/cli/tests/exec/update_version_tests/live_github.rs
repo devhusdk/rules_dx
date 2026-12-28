@@ -164,7 +164,7 @@ fn live_github_actions_widens_every_workflow_that_pins_the_action() {
     for name in ["ci.yml", "reusable.yaml"] {
         harness.write_source(
             &format!(".github/workflows/{name}"),
-            "jobs:\n  b:\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n      - uses: actions/cache@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb # v6\n",
+            "jobs:\n  b:\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n      - uses: actions/cache@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb # v6\n  c:\n    steps:\n      - uses: actions/checkout@2222222222222222222222222222222222222222 # v7\n",
         );
     }
     harness.write_source(
@@ -187,10 +187,8 @@ fn live_github_actions_widens_every_workflow_that_pins_the_action() {
         let widened =
             fs::read_to_string(harness.workspace.join(format!(".github/workflows/{name}")))
                 .expect("workflow");
-        assert!(
-            widened.contains(&format!("actions/checkout@{sha} # v7")),
-            "{widened}"
-        );
+        let moved = format!("actions/checkout@{sha} # v7");
+        assert_eq!(widened.matches(&moved).count(), 2, "{widened}");
         assert!(widened.contains("actions/cache@bbbb"), "{widened}");
     }
     let untouched = fs::read_to_string(harness.workspace.join(".github/workflows/update.yml"))
@@ -202,17 +200,6 @@ fn live_github_actions_widens_every_workflow_that_pins_the_action() {
 fn live_github_actions_fails_closed_and_writes_no_workflow() {
     let sha = "cccccccccccccccccccccccccccccccccccccccc";
     let cases = [
-        (
-            "ambiguous",
-            vec![(
-                "ci.yml",
-                vec![
-                    "jobs:\n  b:\n    steps:\n      - uses: actions/checkout@1111111111111111111111111111111111111111\n",
-                    "      - uses: actions/checkout@2222222222222222222222222222222222222222\n",
-                ],
-            )],
-            "ambiguous requirement",
-        ),
         (
             "unpinned",
             vec![(

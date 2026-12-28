@@ -29,17 +29,15 @@ pub(crate) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
 
 fn failed(label: &str, error: RunError) -> DxError {
     if let RunError::Failed {
-        code,
-        signal,
+        exit,
         stderr,
         command: _command,
     } = error
     {
         DxError::failure(
             RunError::Failed {
-                code,
+                exit,
                 command: label.to_owned(),
-                signal,
                 stderr: tail(&stderr),
             }
             .to_string(),

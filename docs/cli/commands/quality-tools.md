@@ -143,7 +143,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `dscanner`                         | Lint D                                                                       |                                                                     |
 | `ldc`                              | Typecheck D                                                                  |                                                                     |
 | `fortitude`                        | Lint Fortran                                                                 |                                                                     |
-| `flang`                            | Typecheck Fortran                                                            | `windows_x86_64`, `windows_arm64`                                   |
+| `flang`                            | Typecheck Fortran                                                            |                                                                     |
 | `swift_format`                     | Format Swift                                                                 |                                                                     |
 | `swift_lint`, `swiftlint`          | Lint Swift                                                                   |                                                                     |
 | `swiftc`                           | Typecheck Swift                                                              |                                                                     |
@@ -235,8 +235,8 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `elixirc`          | Typecheck Elixir                                                                                        |                                   |
 | `ormolu`           | Format Haskell                                                                                          |                                   |
 | `hlint`            | Lint Haskell                                                                                            |                                   |
-| `weeder`           | Lint Haskell for unused code                                                                            | `windows_arm64`                   |
-| `ghc`              | Typecheck Haskell                                                                                       | `windows_arm64`                   |
+| `weeder`           | Lint Haskell for unused code                                                                            |                                   |
+| `ghc`              | Typecheck Haskell                                                                                       |                                   |
 | `topiary`          | Format OCaml                                                                                            |                                   |
 | `zanuda`           | Lint OCaml                                                                                              | `windows_x86_64`, `windows_arm64` |
 | `ocaml`            | Typecheck OCaml                                                                                         |                                   |

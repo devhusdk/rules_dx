@@ -112,11 +112,11 @@ fn run(root: &Path, sandbox: &Path, args: &[&str], input: Option<&[u8]>) -> Resu
     let mut cmd = git_command(root, sandbox, args);
     let result = capture::run_captured_with_input(&mut cmd, input, dx_test_wait::time_left())
         .map_err(capture::GitError::from)
-        .and_then(|output| capture::git_stdout(output.code, output.stdout, output.stderr));
+        .and_then(capture::Captured::into_git_stdout);
     match result {
         Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).trim().to_owned()),
         Err(capture::GitError::Exit {
-            code,
+            exit,
             stderr,
             stdout,
         }) => {
@@ -126,11 +126,7 @@ fn run(root: &Path, sandbox: &Path, args: &[&str], input: Option<&[u8]>) -> Resu
             } else {
                 stderr
             };
-            let status = code.map_or_else(
-                || "killed by a signal".to_owned(),
-                |code| format!("exit {code}"),
-            );
-            Err(format!("git {args:?} failed ({status}): {detail}"))
+            Err(format!("git {args:?} {exit}: {detail}"))
         }
         Err(error) => Err(format!("git {args:?} in {}: {error}", root.display())),
     }

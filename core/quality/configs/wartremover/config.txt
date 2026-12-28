@@ -34,7 +34,6 @@ MapContains
 MapUnit
 MutableDataStructures
 NoNeedImport
-NonUnitStatements
 Null
 ObjectThrowable
 Option2Iterable

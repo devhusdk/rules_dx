@@ -1,6 +1,7 @@
 """Doxygen acquisition for C, C++ and CUDA API reference shards, pinned in tools/docs/cc/pins.json."""
 
 load("//core:exec_alias_hub.bzl", "exec_alias_hub")
+load("//core/modules:platforms.bzl", "emulated_cells")
 load("//core/platforms:limits.bzl", "LIMITS")
 
 visibility("private")
@@ -48,6 +49,7 @@ def hub_files(cells):
         {"binary": "//:binary", "binary_or_marker": "//:binary", "extract_or_none": "//:extract", "tool": "//:tool"},
         "cc_doxygen",
         alias_defaults = {"binary_or_marker": ":" + UNSUPPORTED_MARKER, "extract_or_none": ":none", "tool": ":none"},
+        served_by = emulated_cells(cells),
     )
     return {
         "BUILD.bazel": 'exports_files(["{}"])\n\n'.format(UNSUPPORTED_MARKER) + _NONE + "\n" + hub,

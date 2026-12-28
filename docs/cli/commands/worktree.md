@@ -3,6 +3,7 @@
 Use `dx worktree` to give each AI agent session its own warm checkout, called a slot.
 A slot keeps its build state between branches, so a new branch builds quickly.
 A cloud session or container already has a checkout of its own, so it needs no slot.
+To start one warm, see [Cloud sessions](#cloud-sessions).
 
 Lease a slot for a branch, work in it, then give it back:
 
@@ -363,6 +364,22 @@ read and `bazel_unused` for the daily cleanup.
 | `36`              | dx could not create its temporary or profile directory.                                                                                                                                                                                                                                                                                                                                    |
 | `77`              | `hook bazel` refused the Bazel call.                                                                                                                                                                                                                                                                                                                                                       |
 | `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `add`, `release`, `list --disk`, `prune` or `hook create`.                                                                                                                                                                                                                                                                                           |
+
+## Cloud sessions
+
+Build once in your environment's setup script, so new sessions start with a warm cache. For Claude
+Code on the web, install Bazelisk and `dx`, then add:
+
+```sh
+cd /home/user/<repo>
+timeout 270 dx build //... || true
+```
+
+- The script starts in `/home/user`, not in your repository.
+- It does not see the environment's variables. Set what the build needs in the script.
+- Claude Code saves the result only if the script ends within about five minutes. `timeout` stops the
+  build before that, and `|| true` keeps the script passing. A later build keeps what was finished.
+- The saved result lasts about two days. Then the script runs again.
 
 ## Hooks
 

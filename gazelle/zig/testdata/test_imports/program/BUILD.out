@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_test")
+
+zig_binary(
+    name = "main",
+    srcs = ["names.zig"],
+    extra_srcs = ["names.txt"],
+    main = "main.zig",
+    deps = ["//lines"],
+)
+
+zig_test(
+    name = "names_test",
+    srcs = ["names.zig"],
+    extra_srcs = ["names.txt"],
+    main = "names_test.zig",
+    deps = ["//lines"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

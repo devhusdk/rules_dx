@@ -48,7 +48,10 @@ ruby_test(
 
 ruby_test(
     name = "coverage_probe_test",
-    srcs = ["coverage_probe_test.rb"],
+    srcs = [
+        "coverage_probe_test.rb",
+        "hello_from_root.rb",
+    ],
     data = ["hello_test.rb"],
     main = "coverage_probe_test.rb",
     deps = [":hello_lib"],
@@ -58,6 +61,14 @@ ruby_test(
     name = "strict_warnings_test",
     srcs = ["strict_warnings_test.rb"],
     main = "strict_warnings_test.rb",
+)
+
+ruby_test(
+    name = "runfiles_paths_test",
+    srcs = ["runfiles_paths_test.rb"],
+    data = ["main.rb"],
+    main = "runfiles_paths_test.rb",
+    deps = [":hello_lib"],
 )
 
 instrumented_files_test(

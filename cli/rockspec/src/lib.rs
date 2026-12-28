@@ -1,5 +1,5 @@
 use core::ops::Range;
-use dx_manifest::{Dependency, Error, Format, Manifest, New};
+use dx_manifest::{Dependency, Error, Format, Manifest, New, keep_operator};
 use dx_manifest_code::{Change, Editor, Item, List, Quote, Reader, Syntax, Value, checked};
 
 #[cfg(test)]
@@ -207,6 +207,11 @@ dependencies = {{
 }
 
 impl Format for Rockspec {
+    #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        keep_operator(requirement, version)
+    }
+
     #[inline]
     fn read(&self, text: &str) -> Result<Manifest, Error> {
         let dependencies = parse(text)?

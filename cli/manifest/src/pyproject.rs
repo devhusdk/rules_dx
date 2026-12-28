@@ -1,6 +1,6 @@
 use crate::cargo::invalid;
 use crate::list::{append, cut, eol, line_of, part, replace};
-use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New};
+use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New, keep_one_of};
 use core::ops::Range;
 use dx_ecosystems::pep503_name;
 use toml_edit::{Array, Document, DocumentMut, Item, Value};
@@ -103,6 +103,14 @@ impl Format for Pyproject {
         } else {
             Err(Error::new("edit did not round-trip"))
         }
+    }
+
+    #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        if requirement.is_empty() {
+            return Some(self.requirement(version));
+        }
+        keep_one_of(&["==", "===", "~=", ">="], requirement, version)
     }
 
     #[inline]

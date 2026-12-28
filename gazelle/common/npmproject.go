@@ -24,6 +24,9 @@ func OwningPackageJSON(c *config.Config, pkg string) string {
 }
 
 func NpmMissingHint(c *config.Config, pkg, name string) string {
+	if name == editorModule {
+		name = typesPackage(editorModule)
+	}
 	owner := OwningPackageJSON(c, pkg)
 	if owner == "" {
 		owner = npmManifestFile

@@ -252,6 +252,43 @@ fn main() -> Result<()> {
 }
 ```
 
+A script that reads a file outside its own package needs the file in `data`.
+Export the file in the `BUILD.bazel` of its folder:
+
+```python
+exports_files(["table.txt"])
+```
+
+Then add it to the `rust_build_script`:
+
+```python
+data = ["//shared:table.txt"],
+```
+
+Cargo finds this file at `../shared/table.txt`. In a Bazel build, it is at
+`../_main/shared/table.txt`: `_main` stands for the root of your workspace. Let
+the script try both:
+
+```rust
+//! Copies the shared table.
+
+use std::env;
+use std::fs;
+use std::io::Result;
+use std::path::{Path, PathBuf};
+
+fn main() -> Result<()> {
+    let cargo = Path::new("../shared/table.txt");
+    let source = if cargo.exists() {
+        cargo
+    } else {
+        Path::new("../_main/shared/table.txt")
+    };
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default());
+    fs::copy(source, out.join("table.txt")).map(|_| ())
+}
+```
+
 When the crate compiles without the script, you can leave it out of the Bazel
 build instead. Delete the `rust_build_script` and its name in each `deps`. Then
 add this line to the same `BUILD.bazel` file, so `dx generate` does not write

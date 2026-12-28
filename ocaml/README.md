@@ -269,7 +269,8 @@ When the directory has a `dune` file, that file decides instead:
 - Each name in an `executable` or `executables` stanza gets an `ocaml_binary`,
   and each name in a `test` or `tests` stanza gets an `ocaml_test`.
 - The other modules of a stanza get an `ocaml_module`. A file that no stanza
-  builds gets no target.
+  builds gets no target. A stanza that is off in dune's default profile, `dev`,
+  builds nothing: `(enabled_if (= %{profile} benchmark))`.
 - A `rule` that copies `greet.v5.ml` to `greet.ml` makes the module `Greet`
   from `greet.v5.ml`. An `enabled_if` on `%{ocaml_version}` picks the file for
   your compiler.

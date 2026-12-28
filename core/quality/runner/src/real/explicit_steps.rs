@@ -478,6 +478,7 @@ fn regal_steps(
     )?);
     Ok(vec![commands::regal_lint(
         &input.tool.binary,
+        &input.tool.args,
         &relative,
         config,
     )])
@@ -1034,7 +1035,7 @@ fn opa_check_step(input: &CheckInput<'_>, files: &[String], resolves: &[String])
         .map(|name| staged_path(input.scratch_root, name))
         .collect();
     let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-    commands::opa_check(&input.tool.binary, &refs)
+    commands::opa_check(&input.tool.binary, &input.tool.args, &refs)
 }
 
 fn cue(

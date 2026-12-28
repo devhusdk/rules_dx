@@ -38,13 +38,13 @@ fn rejects_bad_descriptors() {
 
 #[test]
 fn builds_arguments() {
-    let all = opa_args(None, &[]);
+    let all = opa_args(false, None, &[]);
     assert_eq!(all.first().map(String::as_str), Some("test"));
     assert!(all.iter().any(|arg| arg == "--fail-on-empty"));
     assert_eq!(all.last().map(String::as_str), Some("."));
     assert!(!all.iter().any(|arg| arg == "--run"));
 
-    let filtered = opa_args(Some("test_a"), &["--timeout=9s".to_owned()]);
+    let filtered = opa_args(false, Some("test_a"), &["--timeout=9s".to_owned()]);
     let run = filtered
         .iter()
         .position(|arg| arg == "--run")
@@ -53,7 +53,27 @@ fn builds_arguments() {
     assert!(filtered.iter().any(|arg| arg == "--timeout=9s"));
     assert_eq!(filtered.last().map(String::as_str), Some("."));
 
-    assert!(!opa_args(Some(""), &[]).iter().any(|arg| arg == "--run"));
+    assert!(
+        !opa_args(false, Some(""), &[])
+            .iter()
+            .any(|arg| arg == "--run")
+    );
+    assert!(!all.iter().any(|arg| arg == "--v0-compatible"));
+    assert!(
+        opa_args(true, None, &[])
+            .iter()
+            .any(|arg| arg == "--v0-compatible")
+    );
+}
+
+#[test]
+fn reads_the_v0_line_of_a_descriptor() {
+    assert!(
+        parse("opa=x\nv0_compatible\nfile=a\tb\n")
+            .unwrap()
+            .v0_compatible
+    );
+    assert!(!parse("opa=x\nfile=a\tb\n").unwrap().v0_compatible);
 }
 
 fn fake_runfiles(dir: &Path) -> PathBuf {

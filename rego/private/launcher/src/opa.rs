@@ -18,6 +18,7 @@ const OPA_TIMEOUT: Duration = Duration::from_hours(1);
 pub(crate) struct Descriptor {
     pub files: Vec<(String, String)>,
     pub opa: String,
+    pub v0_compatible: bool,
 }
 
 #[derive(Debug)]
@@ -35,12 +36,15 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
     let mut opa_name: Option<String> = None;
     let mut files: Vec<(String, String)> = Vec::new();
     let mut dests: BTreeSet<&str> = BTreeSet::new();
+    let mut v0_compatible = false;
     for line in text.lines().filter(|line| !line.is_empty()) {
         if let Some(value) = line.strip_prefix("opa=") {
             if value.is_empty() || opa_name.is_some() {
                 return Err(bad("descriptor needs exactly one opa line"));
             }
             opa_name = Some(value.to_owned());
+        } else if line == "v0_compatible" {
+            v0_compatible = true;
         } else if let Some(value) = line.strip_prefix("file=") {
             let (key, dest) = value
                 .split_once('\t')
@@ -61,7 +65,11 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
     if files.is_empty() {
         return Err(bad("descriptor lists no files"));
     }
-    Ok(Descriptor { files, opa })
+    Ok(Descriptor {
+        files,
+        opa,
+        v0_compatible,
+    })
 }
 
 fn check_dest(dest: &str) -> io::Result<()> {
@@ -77,12 +85,19 @@ fn check_dest(dest: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn opa_args(test_only: Option<&str>, user_args: &[String]) -> Vec<String> {
+pub(crate) fn opa_args(
+    v0_compatible: bool,
+    test_only: Option<&str>,
+    user_args: &[String],
+) -> Vec<String> {
     let mut args = vec![
         "test".to_owned(),
         "--fail-on-empty".to_owned(),
         "-v".to_owned(),
     ];
+    if v0_compatible {
+        args.push("--v0-compatible".to_owned());
+    }
     if let Some(filter) = test_only.filter(|filter| !filter.is_empty()) {
         args.push("--run".to_owned());
         args.push(filter.to_owned());
@@ -140,7 +155,7 @@ pub(crate) fn run(
     stage(resolver, &descriptor, &root)?;
     let output = run_captured(
         Command::new(&opa_path)
-            .args(opa_args(test_only, user_args))
+            .args(opa_args(descriptor.v0_compatible, test_only, user_args))
             .current_dir(&root),
         OPA_TIMEOUT,
     )

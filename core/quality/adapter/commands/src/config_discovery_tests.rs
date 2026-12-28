@@ -186,7 +186,7 @@ fn table_tail() -> Vec<(&'static str, How)> {
         ("redocly", Staged),
         (
             "regal",
-            Arg(|binary, file, config| regal_lint(binary, &[file], config)),
+            Arg(|binary, file, config| regal_lint(binary, &[], &[file], config)),
         ),
         ("remark", Staged),
         ("roslyn", Staged),

@@ -305,13 +305,18 @@ pub fn shellcheck_check(binary: &Path, files: &[&Path], config: Option<&Path>) -
 }
 
 #[must_use]
-pub fn regal_lint(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
+pub fn regal_lint(binary: &Path, args: &[String], files: &[&Path], config: &Path) -> Invocation {
+    let suffix: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .chain(END_OF_FLAGS.iter().copied())
+        .collect();
     required_flag(
         binary,
         REGAL_LINT_PREFIX,
         "--config-file",
         config,
-        END_OF_FLAGS,
+        &suffix,
         files,
         "",
     )

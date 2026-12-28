@@ -129,6 +129,8 @@ pages list the rest.
 `--report <format>=<dest>` writes one report file. Pass it again for more.
 A relative destination starts at the workspace root. Its parent directory must
 already exist. Two reports with the same path fail before anything runs.
+Write reports to a folder that git ignores. In any other folder, `dx generate`
+takes them for files of your project.
 
 ```sh
 dx lint //... --report sarif=out/lint.sarif

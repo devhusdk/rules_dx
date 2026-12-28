@@ -13,7 +13,7 @@ TOOLS = [
             "format": ["bicep"],
             "lint": ["bicep"],
         },
-        config = config(suffixes = ["bicepconfig.json"], files = ["bicepconfig.json"], ships_config = True, stage_native = True),
+        config = config(suffixes = ["bicepconfig.json"], files = ["bicepconfig.json"], ships_config = True, stage_native = True, nearest = True),
         support = [
             row(
                 capability = "format",

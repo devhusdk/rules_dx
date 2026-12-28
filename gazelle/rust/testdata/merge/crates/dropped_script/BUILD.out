@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "dropped_script",
+    srcs = ["src/main.rs"],
+    edition = "2021",
+    version = "0.1.0",
+    deps = [],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

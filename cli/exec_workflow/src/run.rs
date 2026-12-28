@@ -827,6 +827,7 @@ use dx_exec_core::common::{
     bazel_failure_code, emit_built, emit_event, kept_child, pre_exec, report_failure,
     resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable, run_bazel_withdrawable,
 };
+use dx_exec_core::failure::report_bazel_next;
 use dx_exec_reports::lock_tools::{incompatible_keys, label_key};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
@@ -988,6 +989,8 @@ impl Launcher<'_> {
             {
                 return Some(kept_child(err, code, exit));
             }
+        } else {
+            report_bazel_next(err, code);
         }
         Some(code)
     }

@@ -23,7 +23,7 @@ rules_dart+ flutter  # Flutter builds on Dart
 rules_dart++pub+* flutter  # Flutter builds on Dart
 rules_dx++apple+dx_apple_xcode *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 rules_dx++cc+dx_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
-rules_dx++cc+dx_msvc appimage@windows avro@windows cuda@windows d@windows dart@windows erlang@windows flutter@windows fortran@windows go@windows haskell@windows java@windows kotlin@windows lua@windows msix@windows ocaml@windows qt@windows rust@windows scala@windows swift@windows zig@windows  # written by a repository rule, downloads nothing; the C++ toolchain names it
+rules_dx++cc+dx_msvc appimage@windows avro@windows cuda@windows d@windows dart@windows erlang@windows flutter@windows fortran@windows go@windows haskell@windows java@windows kotlin@windows lua@windows msix@windows ocaml@windows perl@windows qt@windows rust@windows scala@windows swift@windows zig@windows  # written by a repository rule, downloads nothing; the C++ toolchain names it
 rules_dx++cc_common_link+build_bazel_rules_android zig  # rules_zig writes this three-line repo itself and downloads nothing
 rules_dx++cc_windows+dx_msvc_runtime cuda@windows qt@windows  # CUDA and Qt build on C++
 rules_dx++cc_windows+dx_windows_sdk cuda@windows qt@windows  # CUDA and Qt build on C++

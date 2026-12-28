@@ -961,7 +961,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			if runElsewhere(args, spec, owners, r, src) {
 				continue
 			}
-			names := parsed.Imports
+			names := spec.Tests.imports(src, parsed)
 			if len(globals) > 0 {
 				names = UnionStrings(names, spec.globalImports(globals))
 				r.SetAttr("srcs", UnionStrings([]string{src}, globals))

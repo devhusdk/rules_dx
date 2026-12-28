@@ -447,6 +447,48 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	}
 }
 
+func TestATestFollowsTheFilesItImports(t *testing.T) {
+	const importsUtil = "const util = @import(\"util.zig\");\n"
+	files := map[string]string{"demo.zig": "", "util.zig": "", "more.zig": "", "demo_test.zig": importsUtil}
+	for name, tc := range map[string]struct {
+		build string
+		steps []fixture.Step
+	}{
+		"new": {"", []fixture.Step{
+			{Write: files, Want: map[string]string{"demo.srcs": `["more.zig","util.zig"]`, "demo_test.main": `"demo_test.zig"`, "demo_test.srcs": `["util.zig"]`}},
+			{Write: map[string]string{"util.zig": "const more = @import(\"more.zig\");\n"}, Want: map[string]string{"demo.srcs": `["more.zig","util.zig"]`, "demo_test.srcs": `["more.zig","util.zig"]`}},
+			{Write: map[string]string{"demo_test.zig": "test {}\n"}, Want: map[string]string{"demo.srcs": `["more.zig","util.zig"]`, "demo_test.main": `"demo_test.zig"`, "demo_test.srcs": ""}},
+			{Write: map[string]string{"demo_test.zig": importsUtil}, Want: map[string]string{"demo_test.srcs": `["more.zig","util.zig"]`}},
+			{Write: map[string]string{"other_test.zig": importsUtil}, Want: map[string]string{"demo_test.main": `"demo_test.zig"`, "other_test.main": `"other_test.zig"`, "other_test.srcs": `["more.zig","util.zig"]`}},
+			{Remove: []string{"demo_test.zig"}, Want: map[string]string{"demo_test": "", "demo.srcs": `["more.zig","util.zig"]`}},
+		}},
+		"srcs added by hand": {"zig_test(\n    name = \"demo_test\",\n    size = \"large\",\n    srcs = [\"util.zig\"],\n    main = \"demo_test.zig\",\n)\n", []fixture.Step{
+			{Write: files, Want: map[string]string{"demo.srcs": `["more.zig","util.zig"]`, "demo_test.size": `"large"`, "demo_test.srcs": `["util.zig"]`}},
+		}},
+		"a generated source": {"zig_test(\n    name = \"demo_test\",\n    srcs = [\":gen_util\"],\n    main = \"demo_test.zig\",\n)\n", []fixture.Step{
+			{Write: map[string]string{"demo.zig": "", "demo_test.zig": importsUtil}, Want: map[string]string{"demo_test.srcs": `[":gen_util"]`}},
+		}},
+		"files of other folders": {"zig_test(\n    name = \"demo_test\",\n    extra_srcs = [\"assets/a.txt\"],\n    main = \"demo_test.zig\",\n)\n", []fixture.Step{
+			{Write: map[string]string{"demo.zig": "", "assets/a.txt": "", "b.txt": "", "demo_test.zig": "const a = @embedFile(\"assets/a.txt\");\nconst b = @embedFile(\"b.txt\");\n"}, Want: map[string]string{"demo_test.extra_srcs": `["assets/a.txt","b.txt"]`}},
+		}},
+		"files it cannot list": {"", []fixture.Step{
+			{
+				Write: map[string]string{"demo.zig": "", "b.txt": "", "assets/a.txt": "", "demo_test.zig": "const a = @embedFile(\"assets/a.txt\");\nconst b = @embedFile(\"b.txt\");\nconst c = @import(\"gone.zig\");\n"},
+				Want:  map[string]string{"demo_test.main": `"demo_test.zig"`, "demo_test.extra_srcs": `["b.txt"]`},
+				Skipped: []string{
+					`pkg/demo/demo_test.zig does not build in zig_test "demo_test": demo_test.zig reads "assets/a.txt" outside this directory; move it here or write this zig_test by hand and add # gazelle:exclude`,
+					`pkg/demo/demo_test.zig does not build in zig_test "demo_test": demo_test.zig reads "gone.zig", which is missing from this directory and is not an output of a rule here`,
+				},
+			},
+		}},
+		"a source of another folder": {"zig_test(\n    name = \"demo_test\",\n    srcs = [\"sub/x.zig\"],\n    main = \"demo_test.zig\",\n)\n", []fixture.Step{
+			{Write: map[string]string{"demo.zig": "", "sub/x.zig": "", "demo_test.zig": "const x = @import(\"sub/x.zig\");\n"}, Want: map[string]string{"demo_test.srcs": `["sub/x.zig"]`}},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) { fixture.Rerun(t, NewLanguage, tc.build, tc.steps...) })
+	}
+}
+
 func TestGenerateReportsAnUnreadableManifest(t *testing.T) {
 	fixture.CheckReads(t, NewLanguage, ManifestFile, func(t *testing.T) language.GenerateArgs {
 		return fixture.Args(t, "", map[string]string{

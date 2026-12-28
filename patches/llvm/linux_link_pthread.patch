@@ -1,0 +1,15 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: Every Linux link passes `-pthread`, so a shared library that starts a thread records `libpthread` on a glibc older than 2.34, and an executable or test links against it in dynamic mode (upstream: held (hermeticbuild/hermetic-llvm))
+
+--- a/toolchain/args/linux/BUILD.bazel
++++ b/toolchain/args/linux/BUILD.bazel
+@@ -25,6 +25,9 @@
+         # so native libraries used only for their constructors are still loaded.
+         "-Wl,-no-as-needed",
+         "-Wl,-z,relro,-z,now",
++        "--start-no-unused-arguments",
++        "-pthread",
++        "--end-no-unused-arguments",
+         # Distribution GCC and Clang builds emit a build ID by default. The
+         # content-derived ID is deterministic across identical links.
+         "-Wl,--build-id=sha1",

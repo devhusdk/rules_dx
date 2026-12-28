@@ -765,8 +765,9 @@ pub(super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
             1i32,
             format!("Running audit security for //... (offline, cache-only)\nsrc/app.py: error: {finding} [gitleaks/aws-key]\ndx security/license: 0 clean, 1 failed\n").as_str(),
             format!(
-                "dx: {}: {summary}\n{}\n",
+                "dx: {}: {summary}\n{}\n{}\n",
                 ErrorCode::AuditFailed.name(),
+                ErrorCode::AuditFailed.explanation(),
                 ErrorCode::AuditFailed.next()
             )
             .as_str()

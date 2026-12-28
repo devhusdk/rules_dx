@@ -65,8 +65,6 @@ on:
         required: false
       OCI_API_USER:
         required: false
-      OCTOPUS_API_TOKEN:
-        required: false
       OPAM_API_TOKEN:
         required: false
       PACKAGIST_API_TOKEN:
@@ -214,7 +212,6 @@ jobs:
           NUGET_API_TOKEN: ${{ secrets.NUGET_API_TOKEN }}
           OCI_API_TOKEN: ${{ secrets.OCI_API_TOKEN }}
           OCI_API_USER: ${{ secrets.OCI_API_USER }}
-          OCTOPUS_API_TOKEN: ${{ secrets.OCTOPUS_API_TOKEN }}
           OPAM_API_TOKEN: ${{ secrets.OPAM_API_TOKEN }}
           PACKAGIST_API_TOKEN: ${{ secrets.PACKAGIST_API_TOKEN }}
           PACKAGIST_USERNAME: ${{ secrets.PACKAGIST_USERNAME }}
@@ -238,7 +235,6 @@ jobs:
             NPM_PUBLISH_APPROVED \
             NUGET_PUBLISH_APPROVED \
             OCI_PUBLISH_APPROVED \
-            OCTOPUS_PUBLISH_APPROVED \
             OPAM_PUBLISH_APPROVED \
             PACKAGIST_PUBLISH_APPROVED \
             PUB_PUBLISH_APPROVED \

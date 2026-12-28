@@ -702,22 +702,38 @@ mod tests {
         );
     }
 
-    fn published(accepts: &str) -> Output {
+    fn published(gh_takes_tampered: bool, cosign_takes_tampered: bool) -> Output {
         let harness = Harness::new("published")
-            .with("bazel", "")
+            .with(
+                "bazel",
+                "'cquery '*) echo cosign ;;\n'info '*) echo \"$PWD/bin\" ;;",
+            )
+            .with("gh", verifier(gh_takes_tampered))
+            .with("cosign", verifier(cosign_takes_tampered))
             .file("verify/dx-linux-x86_64.tar.gz", "archive")
             .file("verify/rules_dx-1.2.3.tar.gz", "source");
-        dx_testing::shell_script(
-            &harness.work().join("verify/dx"),
-            &format!("case \"$3\" in\n  {accepts}) exit 0 ;;\n  *) exit 1 ;;\nesac\n"),
-        );
         harness.run("DX_VERIFY_PUBLISHED_SH", &[])
+    }
+
+    fn verifier(takes_tampered: bool) -> &'static str {
+        if takes_tampered {
+            ""
+        } else {
+            "*' tampered/'*) exit 1 ;;"
+        }
     }
 
     #[test]
     fn an_accepted_tampered_asset_fails_the_release() {
-        dx_testing::assert_success(&published("verify/*"));
-        assert_refused(&published("*"), "accepted tampered/dx-linux-x86_64.tar.gz");
+        dx_testing::assert_success(&published(false, false));
+        assert_refused(
+            &published(true, false),
+            "gh accepted tampered/dx-linux-x86_64.tar.gz",
+        );
+        assert_refused(
+            &published(false, true),
+            "cosign accepted tampered/dx-linux-x86_64.tar.gz",
+        );
     }
 
     fn pins(version: &str, app: &str) -> (Harness, String) {

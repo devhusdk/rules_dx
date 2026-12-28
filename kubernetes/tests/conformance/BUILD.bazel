@@ -68,6 +68,7 @@ dx_conformance_suite(
         "build_test": "kubernetes has no binary rule",
         "coverage_test": "kubernetes has no test rule",
         "cross_test": "kubernetes has no binary rule",
+        "early_exit_test": "kubernetes has no test rule",
         "empty_test": "kubernetes has no test rule",
         "fail_test": "kubernetes has no test rule",
         "lock_test": "kubernetes has no package manager",

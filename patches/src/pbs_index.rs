@@ -45,7 +45,7 @@ fn index(lock: &str) -> Result<Vec<String>, String> {
     }
     if lines.len() == 3 {
         return Err(format!(
-            "the facts of {EXTENSION} hold no {FACT_PREFIX}* entry; run dx lock --apply"
+            "the facts of {EXTENSION} hold no {FACT_PREFIX}* entry; run dx update --apply"
         ));
     }
     lines.push("}".to_owned());

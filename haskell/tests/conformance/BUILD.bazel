@@ -102,6 +102,7 @@ dx_conformance_suite(
     not_applicable = {
         "cross_test:windows_arm64": "haskell builds a windows program only on a host of the same CPU",
         "cross_test:windows_x86_64": "haskell builds a windows program only on a host of the same CPU",
+        "early_exit_test": "haskell_test runs a program with no test framework; its exit code is the one test",
         "empty_test": "haskell_test runs a program with no test framework; its exit code is the one test",
     },
     passing_test = ":pass_subject_test",

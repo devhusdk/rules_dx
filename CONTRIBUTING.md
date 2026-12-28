@@ -102,7 +102,7 @@ When a merge or rebase stops on `MODULE.bazel.lock`, solve the other conflicts f
 
 ```bash
 git checkout --theirs MODULE.bazel.lock
-dx lock --apply
+dx update --apply
 git add MODULE.bazel.lock
 ```
 

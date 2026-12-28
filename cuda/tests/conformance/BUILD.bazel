@@ -69,6 +69,16 @@ cuda_test(
     deps = ["@googletest//:gtest_main"],
 )
 
+cuda_test(
+    name = "early_exit_subject_test",
+    size = "small",
+    srcs = ["early_exit_test.cc"],
+    gpu_archs = _ARCHS,
+    tags = ["manual"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+    deps = ["@googletest//:gtest_main"],
+)
+
 cuda_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.cc"],
@@ -82,6 +92,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.cu",
+    early_exit = {"subject": ":early_exit_subject_test"},
     empty = {
         "subject": ":empty_subject_test",
         "text": "This is INVALID. Please make sure to link in at least one test case.",

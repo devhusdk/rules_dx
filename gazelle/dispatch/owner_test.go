@@ -99,8 +99,12 @@ func TestAFileInAnUncheckedFilegroupGetsNoTarget(t *testing.T) {
 					fixture.Step{Write: files{tc.file: tc.content}, Want: files{tc.target: ""}})
 			})
 			t.Run(tc.file+" "+call+" that keeps a check", func(t *testing.T) {
+				written := files{tc.file: tc.content}
+				if tc.lang == "go" {
+					written["go.mod"] = "module example.test/demo\n"
+				}
 				fixture.Rerun(t, composedByName()[tc.lang], group(`"no-format", "no-lint"`),
-					fixture.Step{Write: files{tc.file: tc.content}, Want: files{tc.target + ".srcs": `["` + tc.file + `"]`}})
+					fixture.Step{Write: written, Want: files{tc.target + ".srcs": `["` + tc.file + `"]`}})
 			})
 		}
 	}

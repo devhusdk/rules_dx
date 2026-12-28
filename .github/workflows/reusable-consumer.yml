@@ -8,11 +8,6 @@ on:
         required: false
         default: ""
         type: string
-      buf_breaking_on_pr:
-        description: "On pull_request events, run dx lint with --breaking-against so buf breaking compares the proto files with the pull request base."
-        required: false
-        default: false
-        type: boolean
       link_check_online:
         description: "Run dx lint with --online so lychee also checks external links. Pull requests always stay offline; call this workflow from a schedule to use it."
         required: false
@@ -147,7 +142,6 @@ jobs:
       pull-requests: write  # Why: the job comments its report on the pull request.
     env:
       DX_LINK_CHECK_ONLINE: ${{ github.event_name != 'pull_request' && inputs.link_check_online }}
-      DX_BUF_BREAKING: ${{ github.event_name == 'pull_request' && inputs.buf_breaking_on_pr }}
     steps:
       - &parallel-checkout
         name: Check out files in parallel
@@ -264,7 +258,6 @@ jobs:
           lines="$DX_CHECK_LINES"
           lint_flags=
           if [ "$DX_LINK_CHECK_ONLINE" = "true" ]; then lint_flags+=" --online"; fi
-          if [ "$DX_BUF_BREAKING" = "true" ]; then lint_flags+=" --breaking-against"; fi
           if [ -n "$lint_flags" ]; then
             lines+=$'\n'"lint|lint$lint_flags|sarif=lint.sarif|true"
           fi
@@ -352,7 +345,7 @@ jobs:
           on-failure: warning
       - name: Check the upload holds no secret
         id: scan-lint
-        if: ${{ always() && (env.DX_LINK_CHECK_ONLINE == 'true' || env.DX_BUF_BREAKING == 'true') }}
+        if: ${{ always() && env.DX_LINK_CHECK_ONLINE == 'true' }}
         uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: ${{ runner.temp }}/dx-reports/lint

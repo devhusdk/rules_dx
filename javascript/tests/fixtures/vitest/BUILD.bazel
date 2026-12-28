@@ -1,6 +1,6 @@
 load("//core:defs.bzl", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_coverage_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_early_exit_test", "dx_conformance_fail_test", "dx_coverage_test")
 
 package(default_testonly = True)
 
@@ -54,6 +54,19 @@ dx_conformance_fail_test(
     name = "failing_test",
     subject = ":failing_subject_test",
     text = "expected 'got' to be 'want'",
+)
+
+javascript_test(
+    name = "early_exit_subject_test",
+    srcs = ["early_exit.test.js"],
+    data = ["//:node_modules/vitest"],
+    runner = "vitest",
+    tags = ["manual"],
+)
+
+dx_conformance_early_exit_test(
+    name = "early_exit_test",
+    subject = ":early_exit_subject_test",
 )
 
 starlark_library(

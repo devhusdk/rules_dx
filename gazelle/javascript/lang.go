@@ -34,7 +34,7 @@ const (
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
 
 var javascriptKinds = map[string]rule.KindInfo{
-	libraryKind: common.LibraryKindInfo(),
+	libraryKind: common.WithData(common.LibraryKindInfo()),
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {NonEmptyAttrs: map[string]bool{}},
@@ -208,7 +208,12 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || vitest || exported {
+	manifestDir, module, err := common.ModuleManifestDir(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, err)
+		return language.GenerateResult{}
+	}
+	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || module && manifestDir == args.Rel || vitest || exported {
 		pj := rule.NewRule(libraryKind, common.PackageJSONName)
 		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})
@@ -346,6 +351,7 @@ func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, left map[string]bool) language.GenerateResult {
+	common.CarryData(args.File, result.Gen, libraryKind)
 	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
 	stale := staleRules(args)
 	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool { return !(r.Kind() == testKind && left[r.Name()]) && stale(r) })

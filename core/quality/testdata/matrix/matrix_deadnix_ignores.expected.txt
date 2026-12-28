@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_deadnix_ignores
+capability LINT
+stages 1
+stage deadnix classes=nix sources=matrix/ignores/deadnix/plain_0/a.nix,matrix/ignores/deadnix/reasoned_0/a.nix,matrix/ignores/deadnix/reasonless_0/a.nix
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING deadnix unused_let_binding matrix/ignores/deadnix/plain_0/a.nix 18 19 fixable=true "Unused let binding: b"
+terminal 0
+replacements 1
+replacement matrix/ignores/deadnix/plain_0/a.nix 13 25 ""

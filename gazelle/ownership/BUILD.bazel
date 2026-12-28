@@ -54,11 +54,13 @@ exports_files(
 go_library(
     name = "ownership",
     srcs = [
+        "api_spec.go",
         "bicep.go",
         "depsets.go",
         "doc.go",
         "file_groups.go",
         "helm.go",
+        "imports.go",
         "lang.go",
         "leftovers.go",
         "links.go",

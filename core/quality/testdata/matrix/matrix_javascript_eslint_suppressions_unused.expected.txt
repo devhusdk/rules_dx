@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_javascript_eslint_suppressions_unused
+capability LINT
+stages 1
+stage eslint classes=javascript sources=matrix/eslint_suppressed.js
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING eslint prefer-const matrix/eslint_suppressed.js 39 44 fixable=true "'third' is never reassigned. Use 'const' instead."
+terminal 0
+replacements 1
+replacement matrix/eslint_suppressed.js 35 37 "cons"

@@ -961,7 +961,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			if runElsewhere(args, spec, owners, r, src) {
 				continue
 			}
-			names := parsed.Imports
+			names := spec.Tests.imports(src, parsed)
 			if len(globals) > 0 {
 				names = UnionStrings(names, spec.globalImports(globals))
 				r.SetAttr("srcs", UnionStrings([]string{src}, globals))
@@ -1250,6 +1250,7 @@ type ResolveSpec struct {
 	WantKind            string
 	Attr                string
 	CompileDeps         []string
+	Associates          bool
 	Origins             map[string][]ImportOrigin
 	Unqualified         []Unqualified
 	Qualified           []string
@@ -1263,6 +1264,7 @@ type ResolveSpec struct {
 	Implicit            []string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	IsStdLib            func(name string) bool
+	Provided            func(name string) bool
 	Candidates          func(name string) []string
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
@@ -1339,32 +1341,41 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	}
 	defer KeepComputed(r, from)
 	imported := lookupImports(c, ix, r, refs, from, spec)
-	imported.deps = append(imported.deps, spec.TypesConfigs...)
+	files, stale := plannedRuntimeFiles(c, r)
+	imported.deps = slices.Concat(imported.deps, spec.TypesConfigs, files)
 	if adopted, isAdopted := adoptionOf(r); isAdopted {
-		resolveAdopted(c, r, adopted, from, spec, imported)
+		resolveAdopted(c, r, adopted, from, spec, imported, stale)
 		return
 	}
-	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Concat(imported.deps, runtimeData(c, r, spec.Attr), graph.unnamedDeps(r, from, spec)))
+	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Concat(imported.deps, runtimeData(c, r, spec.Attr, stale), graph.unnamedDeps(r, from, spec)))
 	gone := depsOnMissingFolders(c, r.Attr(spec.Attr), from, imported.deps)
 	if len(gone) > 0 {
 		union = slices.DeleteFunc(union, func(dep string) bool { return slices.Contains(gone, dep) })
 		r.DelAttr(spec.Attr)
 		noticeGoneDeps(r, fileBuildPath(&rule.File{Pkg: from.Pkg}), spec, gone)
 	}
-	if kept := graph.withoutCycles(c, from, union); len(kept) > 0 {
+	kept := graph.withoutCycles(c, from, union)
+	if spec.Associates {
+		var associates []string
+		if associates, kept = graph.splitAssociates(r, from, spec.LanguageName+"_library", kept); len(associates) > 0 {
+			r.SetAttr(associatesAttr, KeepSelects(from, associates))
+		}
+		r.DelAttr(spec.Attr)
+	}
+	if len(kept) > 0 {
 		r.SetAttr(spec.Attr, KeepSelects(from, kept))
 	}
 }
 
 // Why: data also holds what a program reads when it runs, so only a library that is no longer imported or a package that is gone is stale there.
-func runtimeData(c *config.Config, r *rule.Rule, attr string) []string {
+func runtimeData(c *config.Config, r *rule.Rule, attr string, stale func(dep label.Label) bool) []string {
 	if attr != "data" {
 		return nil
 	}
 	kinds := buildGraphOf(c).kinds
 	var kept []string
 	for dep, written := range dependedIn(r, attr) {
-		if dep.Repo != "" || !isWebLibrary(kinds[dep]) && (kinds[dep] != "" || !undeclaredPackage(c, dep)) {
+		if dep.Repo != "" || !stale(dep) && !isWebLibrary(kinds[dep]) && (kinds[dep] != "" || !undeclaredPackage(c, dep)) {
 			kept = append(kept, written)
 		}
 	}
@@ -1490,6 +1501,9 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		return found
 	}
 	keepOfStdLib := func(name string) {
+		if spec.Provided != nil && spec.Provided(name) {
+			return
+		}
 		var locked []label.Label
 		if spec.External != nil {
 			locked, _ = spec.External(name)

@@ -18,6 +18,7 @@ go_library(
         "needs.go",
         "options.go",
         "parser.go",
+        "server.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/erlang",
     visibility = [

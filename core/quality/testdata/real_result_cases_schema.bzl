@@ -5,13 +5,13 @@ load(":real_result_case_kinds.bzl", "split_case")
 visibility("private")
 
 SCHEMA_CASES = [
-    split_case("buf", "lint", "protobuf", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_protobuf", "greet.proto", "PACKAGE"),
+    split_case("buf", "lint", "protobuf", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_protobuf", "core/quality/tests/fixtures/consumer_policy/protobuf_module/fixtures/v1/greet.proto", "PACKAGE"),
     split_case("buf", "lint", "protobuf", "dirty", "//core/quality/testdata/buf_dirty:lint_dirty", "core/quality/testdata/buf_dirty/lint_dirty.proto", "PACKAGE"),
     split_case("buf", "lint", "protobuf", "ignore_dirty", "//core/quality/testdata/buf_dirty:ignore_dirty", "core/quality/testdata/buf_dirty/ignore_dirty.proto", "PACKAGE_VERSION_SUFFIX"),
     split_case("buf", "lint", "protobuf", "stable_import_dirty", "//core/quality/testdata/buf_dirty:stable_user", "core/quality/testdata/buf_dirty/stable_user.proto", "STABLE_PACKAGE_NO_IMPORT_UNSTABLE"),
-    split_case("buf", "typecheck", "protobuf", "typecheck_clean", "//core/quality/tests/fixtures/consumer_policy:clean_protobuf", "greet.proto", "Missing", config = "default"),
+    split_case("buf", "typecheck", "protobuf", "typecheck_clean", "//core/quality/tests/fixtures/consumer_policy:clean_protobuf", "core/quality/tests/fixtures/consumer_policy/protobuf_module/fixtures/v1/greet.proto", "Missing", config = "default"),
     split_case("buf", "typecheck", "protobuf", "typecheck_dirty", "//core/quality/testdata/buf_dirty:typecheck_dirty", "core/quality/testdata/buf_dirty/typecheck_dirty.proto", "Missing", config = "default"),
-    split_case("buf", "format", "protobuf", "format_clean", "//core/quality/tests/fixtures/consumer_policy:clean_protobuf", "greet.proto", "file is not formatted"),
+    split_case("buf", "format", "protobuf", "format_clean", "//core/quality/tests/fixtures/consumer_policy:clean_protobuf", "core/quality/tests/fixtures/consumer_policy/protobuf_module/fixtures/v1/greet.proto", "file is not formatted"),
     split_case("buf", "format", "protobuf", "format_dirty", "//core/quality/testdata/buf_dirty:format_dirty", "core/quality/testdata/buf_dirty/format_dirty.proto", "file is not formatted"),
     split_case("capnp", "lint", "capnp", "clean", "//capnproto/tests/conformance:conformance", "capnproto/tests/conformance/clean.capnp", "Missing"),
     split_case("capnp", "lint", "capnp", "dirty", "//capnproto/tests/conformance:lint_dirty", "capnproto/tests/conformance/lint_dirty.capnp", "Missing"),

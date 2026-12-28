@@ -11,6 +11,13 @@ abort "mkmf drops the flags of the gem" unless try_compile(<<~C)
 C
 
 abort "the bundled library does not build" unless system("sh", "configure") && system("make", "-f", "library.mk")
-abort "the bundled library does not link" unless find_library("bundled", "bundled_answer", Dir.pwd)
+if RbConfig::CONFIG["host_os"].include?("linux")
+  ENV["PKG_CONFIG_PATH"] = Dir.pwd
+  packages = IO.popen(%w[pkg-config --list-package-names], &:read).split - %w[pkg-config pkgconf]
+  abort "pkg-config finds #{packages}" unless packages == ["bundled"]
+  abort "the bundled library does not link" unless pkg_config("bundled") && have_func("bundled_answer")
+else
+  abort "the bundled library does not link" unless find_library("bundled", "bundled_answer", Dir.pwd)
+end
 
 create_makefile("configure_probe/configure_probe")

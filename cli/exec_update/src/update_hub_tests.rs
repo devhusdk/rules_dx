@@ -956,6 +956,49 @@ use_repo(ext, crates = "deps")
         want: "not checked: deps: idle (declared in app/package.json:5): a script in app/package.json may run it\n",
     },
     Special {
+        ecosystem: Ecosystem::Npm,
+        files: &[
+            ("app/package.json", "{\n  \"name\": \"app\"\n}\n"),
+            (
+                "app/lib/package.json",
+                "{\n  \"dependencies\": {\n    \"used\": \"1.0.0\",\n    \"idle\": \"1.0.0\"\n  }\n}\n",
+            ),
+            ("app/pnpm-workspace.yaml", "packages:\n  - lib\n"),
+            (
+                "app/pnpm-lock.yaml",
+                "lockfileVersion: '9.0'\nimporters:\n  .: {}\n  lib:\n    dependencies:\n      used: {specifier: 1.0.0, version: 1.0.0}\n      idle: {specifier: 1.0.0, version: 1.0.0}\npackages:\n  used@1.0.0: {}\n  idle@1.0.0: {}\nsnapshots:\n  used@1.0.0: {}\n  idle@1.0.0: {}\n",
+            ),
+        ],
+        name: "npm packages a workspace member declares",
+        rules: &[
+            ("//app/lib:bin", &["//app/lib:node_modules/used"]),
+            ("//app/lib:node_modules/idle", &[]),
+            ("//app/lib:node_modules/used", &[]),
+        ],
+        want: "unused: deps: idle (declared in app/lib/package.json:4): no target uses it; if needed, add //app/lib:node_modules/idle to deps or data\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Ruby,
+        files: &[],
+        name: "the whole bundle",
+        rules: &[("//app:bin", &["@deps//:deps"])],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Ruby,
+        files: &[],
+        name: "the whole bundle by its canonical name",
+        rules: &[("//app:bin", &["@@rules_dx++ruby+deps//:deps"])],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Ruby,
+        files: &[(".bazelrc", "build --@rules_x//:gems=@deps\n")],
+        name: "the whole bundle in .bazelrc",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: idle (declared in app/Gemfile:4): .bazelrc names it\n",
+    },
+    Special {
         ecosystem: Ecosystem::Uv,
         files: &[
             (

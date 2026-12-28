@@ -3,6 +3,8 @@ mod tests {
     use dx_nested_core as nested;
     use std::collections::BTreeSet;
 
+    type Files<'text> = &'text [(&'text str, &'text str)];
+
     const MODULE: &str = r#"module(name = "rules_dx")
 
 dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
@@ -11,13 +13,14 @@ use_repo(dx_langs, "dx_langs")
 dx = use_extension("//core:extensions.bzl", "dx")
 dx.tools(language = "cc", format = [], lint = ["clang_tidy"], typecheck = [])
 dx.tools(language = "css", format = [], lint = ["ast_grep", "stylelint"])
+dx.tools(language = "elixir", format = [], lint = ["credo"], typecheck = [])
 dx.tools(language = "fortran", format = [], lint = ["fortitude"], typecheck = [])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "kotlin", format = [], lint = ["detekt"], typecheck = [])
-dx.tools(language = "lua", format = ["stylua"], lint = [], typecheck = ["luals"])
+dx.tools(language = "lua", format = ["stylua"], lint = ["selene"], typecheck = ["luals"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
-dx.tools(language = "php", format = [], lint = [], typecheck = ["phpstan"])
+dx.tools(language = "php", format = [], lint = ["phpcs"], typecheck = ["phpstan"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = ["ty"])
 dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
 dx.tools(language = "scala", format = [], lint = ["scalafix"], typecheck = [])
@@ -42,7 +45,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,csharp,css,dockerfile,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,core,csharp,css,dockerfile,elixir,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -397,18 +400,32 @@ def dx_generated_policy(name, **_kwargs):
             }
         }
 
-        let suppressions = "stylelint-suppressions.json";
-        case.write(suppressions, "{}\n");
-        for (configs, config) in [
-            ("", ".cache/dx/config/stylelint/base.json"),
-            (".stylelintrc.json", ".stylelintrc.json"),
+        for (tool, root, shipped) in [
+            (
+                "eslint",
+                "eslint.config.mjs",
+                &["eslint.config.mjs", ".cache/dx/config/eslint/base.mjs"][..],
+            ),
+            (
+                "stylelint",
+                ".stylelintrc.json",
+                &[".cache/dx/config/stylelint/base.json"],
+            ),
         ] {
-            if !configs.is_empty() {
-                case.write(configs, "{}\n");
+            let suppressions = format!("{tool}-suppressions.json");
+            case.write(&suppressions, "{}\n");
+            for (configs, files) in [("", shipped), (root, &[root])] {
+                if !configs.is_empty() {
+                    case.write(configs, "{}\n");
+                }
+                let listing = format!("--repo_env=DX_CONFIGS={configs}");
+                let want = [files, &[suppressions.as_str()]].concat();
+                assert_eq!(
+                    bound(&case, &listing, tool, "suppressions"),
+                    set(&want),
+                    "{tool}: {configs}"
+                );
             }
-            let listing = format!("--repo_env=DX_CONFIGS={configs}");
-            let files = bound(&case, &listing, "stylelint", config);
-            assert_eq!(files, set(&[config, suppressions]), "{config}");
         }
 
         for (tool, config, ignores) in [
@@ -437,9 +454,110 @@ def dx_generated_policy(name, **_kwargs):
             }
         }
 
+        let chains: [(&str, &str, Files<'_>); 3] = [
+            (
+                "phpcs",
+                "phpcs.xml.dist",
+                &[
+                    (
+                        "phpcs.xml.dist",
+                        "<ruleset><rule ref=\"cs/Acme\"/><rule ref=\"PSR12\"/></ruleset>\n",
+                    ),
+                    (
+                        "cs/Acme/ruleset.xml",
+                        "<ruleset><rule ref=\"../more.xml\"/></ruleset>\n",
+                    ),
+                    ("cs/Acme/Sniffs/Names/NoTempSniff.php", "<?php\n"),
+                    (
+                        "cs/more.xml",
+                        "<ruleset><rule ref=\"cs/one/OneSniff.php\"/></ruleset>\n",
+                    ),
+                    ("cs/one/OneSniff.php", "<?php // <rule ref=\"no.xml\"/>\n"),
+                    ("cs/Sniffs/Names/BesideSniff.php", "<?php\n"),
+                ],
+            ),
+            (
+                "selene",
+                "selene.toml",
+                &[
+                    ("selene.toml", "std = \"lua54+std/acme+luau\"\n"),
+                    ("std/acme.yml", "base: own+lua51\n"),
+                    ("own.toml", "[selene]\nbase = \"more\"\n"),
+                    ("more.yaml", "globals: {}\n"),
+                    ("luau.yml", "globals: {}\n"),
+                ],
+            ),
+            (
+                "swiftlint",
+                ".swiftlint.yml",
+                &[
+                    (".swiftlint.yml", "child_config: lint/child.yml\n"),
+                    ("lint/child.yml", "child_config: more.yml\n"),
+                    ("lint/more.yml", "baseline: baseline.json\n"),
+                    ("lint/baseline.json", "[]\n"),
+                ],
+            ),
+        ];
+        for (tool, root, files) in chains {
+            let listing = format!("--repo_env=DX_CONFIGS={root}");
+            let target = format!("@dx_workspace//:{tool}");
+            for (path, text) in files {
+                case.write(path, text);
+            }
+            let want: Vec<&str> = files.iter().map(|(path, _)| *path).collect();
+            assert_eq!(bound(&case, &listing, tool, root), set(&want), "{tool}");
+            let built = case.bazel(&["build", FAMILIES, &listing, &target]);
+            assert!(built.status.success(), "{tool}:\n{}", built.combined());
+        }
+
+        case.write(
+            "cs/code.xml",
+            "<ruleset><autoload>a.php</autoload></ruleset>\n",
+        );
+        for (tool, root, text, want) in [
+            (
+                "credo",
+                ".credo.exs",
+                "%{configs: [%{name: \"default\", requires: [\"./checks/a.ex\"]}]}\n",
+                ".credo.exs: remove `requires`",
+            ),
+            (
+                "phpcs",
+                "phpcs.xml",
+                "<ruleset><rule ref=\"vendor/acme\"/></ruleset>\n",
+                "`vendor/acme` cannot be bound: no such file or directory",
+            ),
+            (
+                "phpcs",
+                "phpcs.xml",
+                "<ruleset><rule ref=\"./cs/code.xml\"/></ruleset>\n",
+                "cs/code.xml: remove `<autoload>`",
+            ),
+            (
+                "selene",
+                "selene.toml",
+                "std = \"roblox\"\n",
+                "no roblox.toml, roblox.yml or roblox.yaml",
+            ),
+        ] {
+            case.write(root, text);
+            let listing = format!("--repo_env=DX_CONFIGS={root}");
+            let target = format!("@dx_workspace//:{tool}");
+            let refused = case.bazel(&["build", FAMILIES, &listing, &target]);
+            assert!(!refused.status.success(), "{tool} builds with {text}");
+            assert!(
+                refused.combined().contains(want),
+                "no {want}:\n{}",
+                refused.combined()
+            );
+        }
+
         for (tool, file) in [
+            ("actionlint", ".github/actionlint.yml"),
             ("cfn_lint", ".cfnlintrc.yml"),
             ("clang_tidy", ".clang-tidy"),
+            ("credo", ".credo.exs"),
+            ("credo", "config/.credo.exs"),
             ("csharpier", ".csharpierrc.yml"),
             ("fortitude", ".fortitude.toml"),
             ("fsharplint", "fsharplint.json"),
@@ -450,14 +568,17 @@ def dx_generated_policy(name, **_kwargs):
             ("luals", ".luarc.json"),
             ("luals", ".luarc.jsonc"),
             ("perlcritic", ".perlcriticrc"),
+            ("phpcs", ".phpcs.xml"),
             ("prettier", ".prettierrc"),
             ("prettier", ".prettierrc.toml"),
             ("qmlformat", ".qmlformat.ini"),
             ("qmllint", ".qmllint.ini"),
             ("scalafix", ".scalafix.conf"),
+            ("selene", "selene.toml"),
             ("stylua", ".stylua.toml"),
             ("swift_format", ".swift-format"),
             ("swift_lint", ".swift-format"),
+            ("swiftlint", ".swiftlint.yml"),
             ("tflint", ".tflint.hcl"),
             ("tflint", ".tflint.json"),
             ("ty", "ty.toml"),
@@ -561,6 +682,36 @@ def dx_generated_policy(name, **_kwargs):
                 "//web:node_modules/eslint",
             ]),
             "a package that rules_dx ships and the user links"
+        );
+
+        let dart = || {
+            let labels = case.bazel(&[
+                "query",
+                "--repo_env=DX_FAMILIES=dart",
+                "--repo_env=DX_CONFIGS=analysis_options.yaml",
+                "--output=label_kind",
+                "deps(@dx_workspace//:dart, 1)",
+            ]);
+            assert!(labels.status.success(), "{}", labels.combined());
+            labels.stdout
+        };
+        case.write(
+            "analysis_options.yaml",
+            "include: package:lints/core.yaml\n",
+        );
+        case.write("BUILD.bazel", "");
+        let plain = dart();
+        assert!(plain.contains("dx_tool_config rule "), "{plain}");
+        case.write(
+            "BUILD.bazel",
+            "load(\"//core:defs.bzl\", dart_config = \"dx_tool_config\")\n\ndart_config(\n    name = \"options\",\n    src = \"analysis_options.yaml\",\n    tool = \"dart\",\n    visibility = [\"//visibility:public\"],\n)\n",
+        );
+        let wrapped = dart();
+        assert!(
+            wrapped
+                .lines()
+                .any(|line| line == "dx_tool_config rule //:options"),
+            "a config that a target wraps later: {wrapped}"
         );
 
         let clippy = |listed: &str| {

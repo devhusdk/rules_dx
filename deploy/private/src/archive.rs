@@ -514,11 +514,16 @@ pub(crate) fn archive_image(
 }
 
 #[inline]
-pub fn hash_file(src: &Path, dst: &Path) -> io::Result<()> {
+pub fn checksum_line(src: &Path) -> io::Result<String> {
     let base = basename(src)?;
-    let line = dx_digest::sha256sum_line(&dx_digest::sha256_file_hex(src)?, &base);
-    fs::write(dst, line.as_bytes())?;
-    Ok(())
+    Ok(dx_digest::sha256sum_line(
+        &dx_digest::sha256_file_hex(src)?,
+        &base,
+    ))
+}
+
+pub fn env_line(src: &Path, name: &str) -> io::Result<String> {
+    Ok(format!("{name}={}\n", dx_digest::sha256_file_hex(src)?))
 }
 
 pub(crate) fn archive_stage_release(
@@ -711,14 +716,12 @@ mod tests {
     }
 
     #[test]
-    fn hash_file_writes_sha256sum_line() {
+    fn checksum_line_is_a_sha256sum_line() {
         let scratch = scratch_dir();
         let src = scratch.path().join("payload.bin");
         let payload = b"archive payload\n";
         fs::write(&src, payload).expect("write");
-        let dst = scratch.path().join("payload.sha256");
-        hash_file(&src, &dst).expect("hash");
-        let text = fs::read_to_string(&dst).expect("read line");
+        let text = checksum_line(&src).expect("hash");
         assert_eq!(
             text,
             format!("{}  payload.bin\n", dx_digest::sha256_hex(payload))
@@ -732,11 +735,13 @@ mod tests {
     }
 
     #[test]
-    fn hash_file_rejects_missing_inputs() {
+    fn checksum_line_rejects_missing_inputs() {
         let scratch = scratch_dir();
         let missing = scratch.path().join("missing");
-        let out = scratch.path().join("out.sha256");
-        assert!(hash_file(&missing, &out).is_err());
+        assert_eq!(
+            checksum_line(&missing).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
     }
 
     #[test]

@@ -113,7 +113,7 @@ shared = ["src/mail", "src/shop"]
 The folders are relative to `pyproject.toml`, and also count for the folders in
 them. A group you wrote stays, unless no project has it any more. When no group
 fits, dx prints which packages are missing. Bazel skips such a target in
-`//...`. Put the packages in one group, then run dx again.
+`//...`, and dx says so. Put the packages in one group, then run dx again.
 
 The `dep_group` of a `python_library` only tells `dx check` which packages to
 check it with. A program that uses the library picks its own. dx writes one when
@@ -213,12 +213,25 @@ your project dependencies and `@pypi//pytest_benchmark` in `deps`.
 
 ### Django
 
-`dx generate` finds what your code imports. Django also loads your settings,
-apps, migrations and middleware by the names in `settings.py`. List those once,
-in a library next to `manage.py`:
+`dx generate` reads the settings module that `manage.py` names in
+`DJANGO_SETTINGS_MODULE`, and the settings files it imports with `import *`. It
+adds these to the `deps` of `manage_bin`:
+
+- the settings module
+- what `INSTALLED_APPS`, `MIDDLEWARE`, `ROOT_URLCONF`, `WSGI_APPLICATION` and
+  `ASGI_APPLICATION` name
+- the `migrations`, `templatetags` and `management/commands` folders of your apps
+
+It reads names written as strings in lists and tuples. Add the rest to the
+`deps` of `manage_bin` by hand, for example an app from an environment variable
+or a package that only `STORAGES` names. When dx finds no package for a name, it
+prints a notice and goes on.
+
+Add your templates, static files and tests in the `BUILD.bazel` file next to
+`manage.py`:
 
 ```starlark
-load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("@rules_dx//python:defs.bzl", "python_library", "python_test")
 
 python_library(
     name = "site",
@@ -226,38 +239,20 @@ python_library(
         "static/**",
         "templates/**",
     ]),
-    deps = [
-        ":manage",
-        "//accounts",
-        "//accounts/migrations",
-        "//config",
-        "@pypi//whitenoise",
-    ],
-)
-
-python_binary(
-    name = "manage_bin",
-    dep_group = "dev",
-    main = "manage.py",
-    deps = [":site"],
 )
 
 python_test(
     name = "django_test",
     srcs = ["manage.py"],
     args = ["test"],
-    dep_group = "dev",
     main = "manage.py",
     runner = "plain",
     deps = [":site"],
 )
 ```
 
-- `//config` is the folder with `settings.py`. `dep_group` is the name that
-  `dx generate` wrote on `manage_bin`.
-- List each app and its `migrations` folder. Without the migrations, Django
-  reports `no such table`.
-- List each package that only `INSTALLED_APPS` or `MIDDLEWARE` names.
+Add `":site"` to the `deps` of `manage_bin` too. `dx generate --apply` adds the
+apps to `django_test` as well.
 
 Run the server with `dx run //:manage_bin -- runserver`.
 
@@ -272,9 +267,8 @@ later, delete those targets and run `dx generate --apply` again.
 
 ### FastAPI
 
-`dx generate` writes a `python_binary` for `app/main.py`, but that file only
-defines the app. The program then ends at once with exit code 0. Start the
-server in the file:
+`dx generate` writes a `python_binary` for `app/main.py` when the file starts
+the server:
 
 ```python
 import uvicorn
@@ -298,32 +292,26 @@ Tests that use `TestClient` need no setup.
 
 ### Run a package
 
-These steps give you a target that starts the package `demo` as
-`python -m demo` does:
+With a `demo/__main__.py`, run `dx generate --apply`, then:
 
-1. In `demo/__main__.py`, import with the full package name, such as
-   `from demo.main import greet`. A relative import, such as
-   `from .main import greet`, stops with `ImportError`.
-2. Run `dx generate --apply`. If the package has a `main.py`, dx writes a
-   `python_binary` named `demo_bin` for it, also when `main.py` is only a
-   library. Set its `main` to `__main__.py` in `demo/BUILD.bazel`:
+```sh
+dx run //demo:__main___bin
+```
 
-   ```starlark
-   python_binary(
-       name = "demo_bin",
-       imports = [".."],
-       main = "__main__.py",
-       deps = [":demo"],
-   )
-   ```
+If `__main__.py` has a relative import, such as `from .main import greet`, the
+binary runs it as `python -m demo` does:
 
-   Delete the binary `__main___bin` if dx wrote one too.
+```starlark
+python_binary(
+    name = "__main___bin",
+    imports = [".."],
+    main = "__main__.py",
+    main_module = "demo.__main__",
+    deps = [":demo"],
+)
+```
 
-3. Run `dx run //demo:demo_bin`.
-
-`dx generate --apply` keeps your change. It prints that `main.py` gets no
-`python_binary`, which is what you want here. In a package without a `main.py`,
-skip the change and run `dx run //demo:__main___bin`.
+`main_module` is the module to run. `main` is the file it is in.
 
 ### Protobuf and gRPC
 
@@ -383,19 +371,17 @@ own `grpcio-tools`:
 3. Add its target to `tools/BUILD.bazel`:
 
    ```starlark
-   # gazelle:resolve python grpc_tools @pypi//grpcio_tools
-
    load("@rules_dx//python:defs.bzl", "python_binary")
 
    python_binary(
        name = "grpc_protoc",
        srcs = ["grpc_protoc.py"],
        visibility = ["//visibility:public"],
-       deps = ["@pypi//grpcio_tools"],
    )
    ```
 
-   The first line tells `dx generate` which package has `grpc_tools`.
+   Run `dx generate --apply`. It finds the package that has `grpc_tools` and
+   adds it to `deps`.
 
 4. Name the target in your `.bazelrc`:
 
@@ -459,6 +445,8 @@ Python 3.12 is the only version that rules_dx pins. Set `requires-python` in
 `pyproject.toml` so that it allows 3.12, such as `">=3.12"`, and lock again.
 With `">=3.13"`, `uv.lock` has no wheels for 3.12, and dx tries to build the
 packages from source.
+`dx generate` names the `pyproject.toml` whose
+`requires-python` leaves out this version.
 
 A version rules_dx does not pin fails and lists the pinned ones. Only the one
 `python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`

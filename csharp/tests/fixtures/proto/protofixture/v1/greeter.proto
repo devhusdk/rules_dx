@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package protofixture.v1;
+
+option csharp_namespace = "ProtoFixture";
+
+// A greeting request in the C# proto fixture.
+message SayHelloRequest {
+  // Who to greet.
+  string name = 1;
+}
+
+// A greeting in the C# proto fixture.
+message SayHelloResponse {
+  // The greeting text.
+  string message = 1;
+}
+
+// Greets callers in the C# proto fixture.
+service GreeterService {
+  // Greets one caller.
+  rpc SayHello(SayHelloRequest) returns (SayHelloResponse);
+}

@@ -1,0 +1,21 @@
+<?php
+
+namespace Acme\Sniffs\Names;
+
+use PHP_CodeSniffer\Files\File;
+use PHP_CodeSniffer\Sniffs\Sniff;
+
+final class NoTempSniff implements Sniff
+{
+    public function register()
+    {
+        return [T_VARIABLE];
+    }
+
+    public function process(File $file, int $at)
+    {
+        if ($file->getTokens()[$at]['content'] === '$temp') {
+            $file->addError('Give the variable a real name', $at, 'Found');
+        }
+    }
+}

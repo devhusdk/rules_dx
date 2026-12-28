@@ -1,9 +1,13 @@
 package lua
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -35,6 +39,7 @@ var luaKinds = map[string]rule.KindInfo{
 type luaLang struct {
 	*common.SingleLang
 	libraries map[string]string
+	rocks     rockModules
 }
 
 func NewLanguage() language.Language {
@@ -57,14 +62,17 @@ func NewLanguage() language.Language {
 		},
 		LocalHint:      l.misnamed,
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
-		Generate:       generateRules,
+		Generate:       l.generate,
 	})
 	return l
 }
 
-func (l *luaLang) misnamed(name string) string {
+func (l *luaLang) misnamed(_ *config.Config, _, name string) string {
 	stem := strings.ReplaceAll(name, ".", "/")
 	for _, file := range slices.Sorted(maps.Keys(l.libraries)) {
+		if listed, ok := l.rocks.paths[file]; ok && listed != name {
+			continue
+		}
 		if root := rootBefore(file, name); root != "" {
 			return fmt.Sprintf("%s has %s; set strip_import_prefix = \"/%s\" on it", l.libraries[file], file, root)
 		}
@@ -128,14 +136,16 @@ func claimedByProgram(owners *common.Owners, f *rule.File, files []string) map[s
 	return claimed
 }
 
-func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+func (l *luaLang) generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	rep.Adopt(adoption(args))
 	modules, readErr := readRockspecs(args.Config.RepoRoot)
 	if readErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "lua: %v", readErr)
 		return language.GenerateResult{}
 	}
-	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
+	l.rocks = modules
+	parsed := map[*rule.Rule]*requires{}
+	result := common.GeneratePackage(args, kinds, rep, common.PackagePlan{
 		Language: languageName,
 		Sources: func() ([]string, []string, error) {
 			srcs, tests := packageSources(args, common.FileOwners(args, kinds))
@@ -146,7 +156,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			if len(left) == 0 {
 				return nil
 			}
-			library := common.PlanSources(LibraryKind, libName, args.Rel, left, ParseImports)
+			library := common.PlanSources(LibraryKind, libName, args.Rel, left, nil)
+			library.Parse = track(parsed, library.Rule)
 			if root := modules.sharedRoot(args.Rel, left); root != "" {
 				library.Rule.SetAttr("strip_import_prefix", "/"+root)
 			}
@@ -157,8 +168,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			if err != nil {
 				return common.PlannedRule{}, err
 			}
+			test.Parse = track(parsed, test.Rule)
 			written := common.ExistingRule(args.File, TestKind, test.Rule.Name())
 			if isSpec(src) {
+				if noteErr := noteUnreadSettings(args.Config.RepoRoot, written); noteErr != nil {
+					return common.PlannedRule{}, noteErr
+				}
 				return specTest(test, written), nil
 			}
 			test.Rule.SetAttr("main", src)
@@ -172,6 +187,58 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return test, nil
 		},
 	})
+	for i, r := range result.Gen {
+		if names, ok := common.UnwrapImportSet(result.Imports[i]); ok && parsed[r] != nil {
+			result.Imports[i] = common.ImportSet{
+				Conditional: parsed[r].conditional(names),
+				Names:       names,
+			}
+		}
+	}
+	return result
+}
+
+type requires struct{ required, optional map[string]bool }
+
+func (r *requires) conditional(names []string) map[string]bool {
+	conditional := map[string]bool{}
+	for _, name := range names {
+		conditional[name] = r.optional[name] && !r.required[name]
+	}
+	return conditional
+}
+
+func track(parsed map[*rule.Rule]*requires, r *rule.Rule) func([]byte) []string {
+	seen := &requires{required: map[string]bool{}, optional: map[string]bool{}}
+	parsed[r] = seen
+	return func(content []byte) []string {
+		names, optional := parseRequires(content)
+		for _, name := range names {
+			if optional[name] {
+				seen.optional[name] = true
+			} else {
+				seen.required[name] = true
+			}
+		}
+		return names
+	}
+}
+
+const bustedSettings = ".busted"
+
+func noteUnreadSettings(repoRoot string, written *rule.Rule) error {
+	named := func(label string) bool { return strings.HasSuffix(label, bustedSettings) }
+	if written != nil && slices.ContainsFunc(written.AttrStrings("data"), named) {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(repoRoot, bustedSettings)); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	common.NoteSkipped(languageName, bustedSettings, errors.New("the generated spec tests do not read it or its helper; "+
+		"add exports_files([\".busted\"]) to the root BUILD.bazel and name both files in data of each spec test"))
+	return nil
 }
 
 func specTest(test common.PlannedRule, written *rule.Rule) common.PlannedRule {

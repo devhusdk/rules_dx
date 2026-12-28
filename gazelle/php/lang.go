@@ -26,13 +26,13 @@ const quotedPrefix = "quoted "
 const runfilesClass = `Bazel\Runfiles\Runfiles`
 
 var phpKinds = map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo("autoload_files"),
+	LibraryKind: kindInfo("autoload_files"),
 	TestKind:    testKindInfo(),
-	BinaryKind:  common.LibraryKindInfo(),
+	BinaryKind:  kindInfo(),
 }
 
 func testKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo(bootstrapAttr)
+	info := kindInfo(bootstrapAttr)
 	info.ResolveAttrs[bootstrapAttr] = true
 	return info
 }
@@ -65,7 +65,7 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		if name == runfilesClass {
 			return []label.Label{common.RulesDxLabel(c, "php", "runfiles")}, ""
 		}
-		if external == nil {
+		if external == nil || strings.HasPrefix(name, phpunitNamespace) {
 			return nil, ""
 		}
 		return external(name)
@@ -75,9 +75,11 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		if r.Kind() == TestKind {
 			names = slices.Concat(names, loadedInTests(c, ix, from.Pkg), resolveBootstrap(c, ix, r, from))
 		}
+		names = withoutLoaded(c, ix, names, spec.External)
 		raw = common.WrapImportSet(names)
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+	resolveData(c, ix, r, from)
 }
 
 func resolveQuoted(c *config.Config, ix *resolve.RuleIndex, names []string, external func(name string) ([]label.Label, string)) []string {
@@ -97,6 +99,17 @@ func resolveQuoted(c *config.Config, ix *resolve.RuleIndex, names []string, exte
 		}
 	}
 	return out
+}
+
+func withoutLoaded(c *config.Config, ix *resolve.RuleIndex, names []string, external func(name string) ([]label.Label, string)) []string {
+	return filter(names, func(name string) bool {
+		if !alwaysLoaded(name) || common.MappedByOverride(c, languageName, name) ||
+			len(ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)) > 0 {
+			return true
+		}
+		locked, _ := external(name)
+		return len(locked) > 0
+	})
 }
 
 func loadedInTests(c *config.Config, ix *resolve.RuleIndex, rel string) []string {
@@ -172,7 +185,7 @@ func extensionless(name string) bool { return path.Ext(name) == "" }
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	rep.Adopt(adoption(args))
+	rep.Adopt(adoption(args, kinds, rep))
 	args, _, ok := sourceRoots.Join(args, kinds, languageName, rep)
 	if !ok {
 		return language.GenerateResult{}
@@ -207,7 +220,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if rep.Failed() {
 		return result
 	}
-	return pkg.withAutoloadLibraries(args, kinds, result, rep)
+	result = pkg.withAutoloadLibraries(args, kinds, result, rep)
+	planGeneratedData(args, kinds, result.Gen, rep)
+	return result
 }
 
 func (p packageSources) withAutoloadLibraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
@@ -233,7 +248,7 @@ func (p packageSources) withAutoloadLibraries(args language.GenerateArgs, kinds 
 		if !ours {
 			continue
 		}
-		library := p.plan(args, name, nil, nil, parseTestImports)
+		library := p.plan(args, name, nil, nil)
 		result.Empty = slices.DeleteFunc(result.Empty, generated)
 		result.Gen = append(result.Gen, library.Rule)
 		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, library.Reads, library.Parse, rep)))
@@ -402,11 +417,7 @@ func usedByOthers(tests []string, parsed map[string]parsedFile) []string {
 func (p packageSources) packageLibrary(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string, srcs []string) []common.PlannedRule {
 	left := common.FileOwners(args, kinds).Left(srcs, LibraryKind, libName)
 	autoload := p.dev.filesIn(args.Rel, left)
-	parse := parseImports
-	if p.dev.holdsTests(args.Rel) {
-		parse = parseTestImports
-	}
-	return p.planLibrary(args, libName, without(left, autoload), autoload, parse, p.dev.covers(args.Rel) || len(autoload) > 0)
+	return p.planLibrary(args, libName, without(left, autoload), autoload, p.dev.covers(args.Rel) || len(autoload) > 0)
 }
 
 func (p packageSources) supportLibrary(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string, srcs []string, hasLibrary bool) []common.PlannedRule {
@@ -421,26 +432,26 @@ func (p packageSources) supportLibrary(args language.GenerateArgs, kinds map[str
 	slices.Sort(own)
 	own = slices.Compact(own)
 	autoload := p.dev.filesIn(args.Rel, own)
-	return p.planLibrary(args, name, without(own, autoload), autoload, parseTestImports, !p.libraryUsesSupport)
+	return p.planLibrary(args, name, without(own, autoload), autoload, !p.libraryUsesSupport)
 }
 
 func without(names, dropped []string) []string {
 	return filter(names, func(name string) bool { return !slices.Contains(dropped, name) })
 }
 
-func (p packageSources) planLibrary(args language.GenerateArgs, name string, srcs, autoload []string, parse func([]byte) []string, testonly bool) []common.PlannedRule {
+func (p packageSources) planLibrary(args language.GenerateArgs, name string, srcs, autoload []string, testonly bool) []common.PlannedRule {
 	if len(srcs)+len(autoload) == 0 {
 		return nil
 	}
-	library := p.plan(args, name, srcs, autoload, parse)
+	library := p.plan(args, name, srcs, autoload)
 	if testonly && common.ExistingRule(args.File, LibraryKind, name) == nil {
 		library.Rule.SetAttr("testonly", true)
 	}
 	return []common.PlannedRule{library}
 }
 
-func (p packageSources) plan(args language.GenerateArgs, name string, srcs, added []string, parse func([]byte) []string) common.PlannedRule {
-	library := common.PlanSources(LibraryKind, name, args.Rel, srcs, parse)
+func (p packageSources) plan(args language.GenerateArgs, name string, srcs, added []string) common.PlannedRule {
+	library := common.PlanSources(LibraryKind, name, args.Rel, srcs, parseImports)
 	if len(srcs) == 0 {
 		library.Rule.DelAttr("srcs")
 	}
@@ -485,21 +496,13 @@ func handwrittenSources(owners *common.Owners) map[string]bool {
 
 func parseImports(content []byte) []string {
 	file := parseFile(content)
-	names := file.imports
+	names := without(file.imports, file.declares)
 	for _, class := range file.quoted {
-		if !slices.Contains(file.imports, class) {
+		if !slices.Contains(file.imports, class) && !slices.Contains(file.declares, class) {
 			names = append(names, quotedPrefix+class)
 		}
 	}
 	return names
-}
-
-func parseTestImports(content []byte) []string {
-	return withoutPHPUnit(parseImports(content))
-}
-
-func withoutPHPUnit(names []string) []string {
-	return slices.DeleteFunc(names, func(name string) bool { return strings.HasPrefix(strings.TrimPrefix(name, quotedPrefix), `PHPUnit\`) })
 }
 
 var dirFS = os.DirFS

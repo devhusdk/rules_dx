@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library")
+
+# gazelle:exclude a.go
+
+go_library(
+    name = "one",
+    srcs = ["a.go"],
+    importpath = "example.com/r4/one",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

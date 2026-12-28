@@ -48,6 +48,24 @@ _perl_binary_forward = dx_executable_forward_rule(
     ),
 )
 
+def _perl_test_options(ctx, upstream, options = []):
+    """Returns the environment whose PERL5OPT loads DxRunfiles in every perl the test starts, then options, then the options of upstream. On Windows the launcher copies the runfiles, so no path leads out of them."""
+    module = ctx.file._perl_runfiles
+    windows = target_is_windows(ctx)
+    options = ([] if windows else ["-I" + module.short_path.rpartition("/")[0], "-MDxRunfiles"]) + options
+    own = dx_forwarded_run_environment(upstream).environment.get("PERL5OPT")
+    options += [own] if own else []
+    return {"PERL5OPT": " ".join(options)} if options else {}
+
+def _perl_test_environment(ctx, upstream):
+    """Loads DxRunfiles outside coverage; _perl_test_coverage sets the environment under coverage."""
+    if ctx.configuration.coverage_enabled:
+        return []
+    return [dx_forwarded_run_environment(upstream, _perl_test_options(ctx, upstream))]
+
+def _perl_test_runfiles(ctx):
+    return ctx.runfiles(files = [ctx.file._perl_runfiles])
+
 def _perl_test_coverage(ctx, upstream):
     """Loads the Devel::DxLcov collector in every perl the test starts."""
     instrumented = coverage_common.instrumented_files_info(
@@ -61,10 +79,7 @@ def _perl_test_coverage(ctx, upstream):
     dirs = [collector[0].short_path.removesuffix("/Devel/DxLcov.pm")]
     if upstream_env.get("PERL5LIB"):
         dirs.append(upstream_env["PERL5LIB"])
-    env = {
-        "PERL5LIB": sep.join(dirs),
-        "PERL5OPT": " ".join(["-d:DxLcov"] + ([upstream_env["PERL5OPT"]] if upstream_env.get("PERL5OPT") else [])),
-    }
+    env = {"PERL5LIB": sep.join(dirs)} | _perl_test_options(ctx, upstream, ["-d:DxLcov"])
     return struct(
         instrumented = instrumented,
         env = dx_forwarded_run_environment(upstream, env),
@@ -79,9 +94,12 @@ _perl_forward_test = dx_executable_forward_rule(
         extra_attrs = dx_lcov_merger_attr() | PROGRAM_CHECK_ATTRS | {
             "deps": attr.label_list(doc = "Perl libraries the target depends on.", providers = [PerlInfo]),
             "_perl_coverage": attr.label(default = Label("//perl/private/coverage:collector")),
+            "_perl_runfiles": attr.label(default = Label("//perl/private/runfiles:DxRunfiles.pm"), allow_single_file = True),
             "_windows_os": windows_os_attr(),
         },
         coverage_providers = _perl_test_coverage,
+        coverage_runfiles = _perl_test_runfiles,
+        extra_providers = _perl_test_environment,
     ),
 )
 

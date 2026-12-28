@@ -1,0 +1,77 @@
+Upstream: none (rules_dx only: compiles Credo without Mix, so compile-time reads cannot use the Mix project or its directory)
+Why: rules_dx builds Credo from its Hex sources with elixir_app, which runs no Mix.
+--- a/credo/lib/credo/check.ex
++++ b/credo/lib/credo/check.ex
+@@ -195,7 +195,7 @@
+     :tags
+   ]
+ 
+-  {config, _binding} = Code.eval_file(".credo.exs")
++  {config, _binding} = Code.eval_file(Path.expand("../../.credo.exs", __DIR__))
+   %{:name => "default", :checks => %{:enabled => check_tuples}} = List.first(config[:configs])
+ 
+   @__default_checks__ Enum.map(check_tuples, fn {check, _params} -> check end)
+@@ -340,7 +340,7 @@
+       end
+ 
+     caller_module = __CALLER__.module
+-    app = Mix.Project.config()[:app]
++    app = :credo
+     default_check? = caller_module in @__default_checks__
+ 
+     quote do
+--- a/credo/lib/credo/cli/command/gen.check.ex
++++ b/credo/lib/credo/cli/command/gen.check.ex
+@@ -2,7 +2,7 @@
+   @moduledoc false
+ 
+   @check_template_filename ".template.check.ex"
+-  @default_check_template_file File.read!(@check_template_filename)
++  @default_check_template_file File.read!(Path.expand("../../../../" <> @check_template_filename, __DIR__))
+ 
+   use Credo.CLI.Command,
+     short_description: "Create a new custom check"
+--- a/credo/lib/credo/cli/command/gen.config.ex
++++ b/credo/lib/credo/cli/command/gen.config.ex
+@@ -2,7 +2,7 @@
+   @moduledoc false
+ 
+   @config_filename ".credo.exs"
+-  @default_config_file File.read!(@config_filename)
++  @default_config_file File.read!(Path.expand("../../../../" <> @config_filename, __DIR__))
+ 
+   use Credo.CLI.Command,
+     short_description: "Initialize a new .credo.exs exec file in the current directory"
+--- a/credo/lib/credo/cli/output/ui.ex
++++ b/credo/lib/credo/cli/output/ui.ex
+@@ -18,7 +18,7 @@
+   @ellipsis "…"
+   @shell_service Credo.CLI.Output.Shell
+ 
+-  if Mix.env() == :test do
++  if false do
+     def puts, do: nil
+     def puts(_), do: nil
+     def puts(_, color) when is_atom(color), do: nil
+--- a/credo/lib/credo/execution/task/append_default_config.ex
++++ b/credo/lib/credo/execution/task/append_default_config.ex
+@@ -6,7 +6,7 @@
+   alias Credo.Execution
+ 
+   @default_config_filename ".credo.exs"
+-  @default_config_file_content File.read!(@default_config_filename)
++  @default_config_file_content File.read!(Path.expand("../../../../" <> @default_config_filename, __DIR__))
+   @origin_credo :credo
+ 
+   def call(exec, _opts) do
+--- a/credo/lib/credo/execution/task/write_debug_report.ex
++++ b/credo/lib/credo/execution/task/write_debug_report.ex
+@@ -1,7 +1,7 @@
+ defmodule Credo.Execution.Task.WriteDebugReport do
+   @moduledoc false
+ 
+-  @debug_template File.read!(".template.debug.html")
++  @debug_template File.read!(Path.expand("../../../../" <> ".template.debug.html", __DIR__))
+   @debug_output_filename "credo-debug-log.html"
+ 
+   use Credo.Execution.Task

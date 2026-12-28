@@ -21,7 +21,7 @@ load("//csharp:defs.bzl", "csharp_bench", "csharp_binary", "csharp_fuzz_test", "
 load("//csharp:proto.bzl", "csharp_proto_library")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_test")
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
-load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_library", "dart_test")
+load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_fuzz_test", "dart_library", "dart_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_library", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
@@ -47,7 +47,7 @@ load("//mdx:defs.bzl", "mdx_build", "mdx_library", "mdx_test")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_ppx", "ocaml_signature", "ocaml_test")
 load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test")
-load("//php:defs.bzl", "php_bench", "php_binary", "php_library", "php_test")
+load("//php:defs.bzl", "php_bench", "php_binary", "php_fuzz_test", "php_library", "php_test")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_bench", "python_binary", "python_extension", "python_fuzz_test", "python_library", "python_metadata", "python_test")
@@ -57,7 +57,7 @@ load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test"
 load("//qt:rust.bzl", "qt_rust_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rst:defs.bzl", "rst_library")
-load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_library", "ruby_test")
+load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_fuzz_test", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:proto.bzl", "rust_proto_library", "rust_proto_transform")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
@@ -143,6 +143,7 @@ ENTRY_MACROS = {
     "d_test": _takes(d_test, srcs = ["a.d"]),
     "dart_bench": _takes(dart_bench, main = "a.dart"),
     "dart_binary": _takes(dart_binary, main = "a.dart"),
+    "dart_fuzz_test": _takes(dart_fuzz_test, on = "_bin", main = "a.dart"),
     "dart_library": _takes(dart_library, srcs = ["lib/a.dart"]),
     "dart_test": _takes(dart_test, main = "a.dart"),
     "dockerfile_library": _wraps(dockerfile_library, srcs = [":Dockerfile"], deps = [":b"]),
@@ -242,6 +243,7 @@ ENTRY_MACROS = {
     "perl_test": _takes(perl_test, srcs = ["a.t"]),
     "php_bench": _takes(php_bench, srcs = ["ABench.php"]),
     "php_binary": _takes(php_binary, main = "a.php"),
+    "php_fuzz_test": _takes(php_fuzz_test, main = "a.php"),
     "php_library": _takes(php_library, srcs = ["A.php"]),
     "php_test": _takes(php_test, srcs = ["ATest.php"]),
     "powershell_binary": _takes(powershell_binary, srcs = ["a.ps1"]),
@@ -270,6 +272,7 @@ ENTRY_MACROS = {
     "rst_library": _wraps(rst_library, srcs = [":a.rst"], deps = [":b"]),
     "ruby_bench": _takes(ruby_bench, srcs = ["a.rb"]),
     "ruby_binary": _takes(ruby_binary, srcs = ["a.rb"], main = "a.rb"),
+    "ruby_fuzz_test": _takes(ruby_fuzz_test, on = "_bin", main = "a.rb"),
     "ruby_library": _takes(ruby_library, srcs = ["a.rb"]),
     "ruby_test": _takes(ruby_test, srcs = ["a.rb"]),
     "rust_bench": _takes(rust_bench, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs"),

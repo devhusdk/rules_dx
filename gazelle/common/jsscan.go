@@ -36,6 +36,30 @@ func parseJS(src []byte) (*treesitter.Tree, *ts.Language) {
 
 var typesReference = regexp.MustCompile(`^///\s*<reference\s+types\s*=\s*["']([^"']+)["']`)
 
+var jsxImportSourcePragma = regexp.MustCompile(`@jsxImportSource\s+([^\s*]+)`)
+
+var jsxNodes = []string{"jsx_element", "jsx_self_closing_element"}
+
+func scanJSX(src []byte) (used bool, source string) {
+	tree, lang := parseJS(src)
+	defer tree.Release()
+	if tree.Root == nil {
+		return false, ""
+	}
+	treesitter.Walk(tree.Root, func(n *treesitter.Node) bool {
+		switch kind := n.Type(lang); {
+		case kind == "comment":
+			if found := jsxImportSourcePragma.FindStringSubmatch(treesitter.Text(n, src)); found != nil {
+				source = found[1]
+			}
+		case slices.Contains(jsxNodes, kind):
+			used = true
+		}
+		return true
+	})
+	return used, source
+}
+
 var jsFunctions = []string{"arrow_function", "function_declaration", "function_expression", "generator_function", "generator_function_declaration", "method_definition"}
 
 func Scan(src []byte, add func(ref ImportRef)) {

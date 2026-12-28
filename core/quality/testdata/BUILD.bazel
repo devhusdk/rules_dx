@@ -1884,6 +1884,12 @@ java_library(
     tags = ["manual"],
 )
 
+java_library(
+    name = "spotbugs_ignored",
+    srcs = ["spotbugs_matrix/SpotbugsIgnored.java"],
+    tags = ["manual"],
+)
+
 steady_capture_tests(
     name = "steady_captures",
     cases = REAL_RESULT_CASES + STEADY_CASES,
@@ -2559,6 +2565,7 @@ javascript_library(
         "eslint_cfg/eslint.config.mjs",
         "eslint_cfg/eslint.import.mjs",
         "eslint_cfg/eslint.mdx.mjs",
+        "eslint_cfg/eslint.suppressed.mjs",
         "eslint_cfg/eslint.svelte.mjs",
         "eslint_cfg/eslint.vue.mjs",
         "eslint_cfg/eslint.vue_unlisted.mjs",
@@ -2578,6 +2585,9 @@ json_library(
         "biome_narrow/narrow.json",
         "biome_profiles/profile.json",
         "csharpier_cfg/wide.json",
+        "eslint_cfg/suppress_one.json",
+        "eslint_cfg/suppress_two.json",
+        "eslint_cfg/suppress_unused.json",
         "eslint_cfg/typed_tsconfig.json",
         "gplint_cfg/name_length.json",
         "graphql_cfg/graphql.json",
@@ -2594,6 +2604,7 @@ json_library(
         "prettier_cfg/empty.json",
         "prettier_cfg/overrides.json",
         "prettier_cfg/plugins.json",
+        "prettier_cfg/shipped_plugins.json",
         "prettier_cfg/tab4.json",
         "prettier_cfg/unknown_parser.json",
         "schema_check/inner_ref.schema.json",
@@ -2604,6 +2615,7 @@ json_library(
         "stylelint_cfg/suppress_two.json",
         "stylelint_cfg/suppress_unused.json",
         "swift_format_cfg/one_rule.json",
+        "swiftlint_cfg/baseline.json",
     ],
 )
 
@@ -2623,6 +2635,9 @@ toml_library(
         "julialint_cfg/exclude.toml",
         "ruff_profile/ruff.toml",
         "rustfmt.toml",
+        "selene_cfg/one_lint.toml",
+        "selene_cfg/own.toml",
+        "selene_cfg/std_files.toml",
         "stylua_cfg/single_quotes.toml",
         "ty_cfg/import_folders.toml",
         "ty_cfg/no_assignment.toml",
@@ -2634,6 +2649,10 @@ xml_library(
     testonly = True,
     srcs = [
         "detekt_cfg/baseline.xml",
+        "phpcs_cfg/extra.xml",
+        "phpcs_cfg/named_files.xml",
+        "phpcs_cfg/one_rule.xml",
+        "phpcs_cfg/standard.xml",
         "pmd_cfg/pmd.xml",
     ],
 )
@@ -2642,6 +2661,10 @@ yaml_library(
     name = "yaml_files",
     testonly = True,
     srcs = [
+        "actionlint_cfg/both_labels.yaml",
+        "actionlint_cfg/ignored_path.yaml",
+        "actionlint_cfg/one_label.yaml",
+        "actionlint_cfg/wrong_type.yaml",
         "ansible_lint_cfg/ansible_lint.yml",
         "ansible_lint_cfg/production.yml",
         "ansible_lint_cfg/profile_min.yml",
@@ -2679,7 +2702,11 @@ yaml_library(
         "rubocop_cfg/todo.yml",
         "rubocop_root.yml",
         "schema_check/clean.yaml",
+        "selene_cfg/acme.yml",
         "styles/Dx/Markers.yml",
+        "swiftlint_cfg/child.yml",
+        "swiftlint_cfg/named_files.yml",
+        "swiftlint_cfg/one_rule.yml",
         "yamllint_profile/yamllint.yaml",
     ],
     schemas = ["schema_check/schema.json"],

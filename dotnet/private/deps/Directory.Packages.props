@@ -17,5 +17,6 @@
     <PackageVersion Include="xunit.core" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.utility" Version="2.9.3" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="Grpc.Core.Api" Version="2.85.0" />
   </ItemGroup>
 </Project>

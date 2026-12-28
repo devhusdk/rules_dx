@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_shellcheck_ignores
+capability LINT
+stages 1
+stage shellcheck classes=shell sources=matrix/ignores/shellcheck/plain_0/a.sh,matrix/ignores/shellcheck/reasoned_0/a.sh,matrix/ignores/shellcheck/reasonless_0/a.sh
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING shellcheck SC2086 matrix/ignores/shellcheck/plain_0/a.sh 37 37 fixable=false "Double quote to prevent globbing and word splitting."
+terminal 1
+terminal WARNING shellcheck SC2086 matrix/ignores/shellcheck/plain_0/a.sh 37 37 fixable=false "Double quote to prevent globbing and word splitting."
+replacements 0

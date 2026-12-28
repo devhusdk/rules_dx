@@ -486,12 +486,12 @@ func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remote
 		if err != nil {
 			l.Fail(common.InPackage(from.Pkg), "go: %s: %v", from, err)
 		}
-		return labels
+		return common.NameGoDeps(c, name, labels)
 	}
 	locked := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
 		found, hint := locked(name)
-		return common.WrittenGoPackage(c, r, spec.Attr, from, name, found), hint
+		return common.WrittenGoPackage(c, r, spec.Attr, from, name, common.NameGoDeps(c, name, found)), hint
 	}
 	spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }
 	if repo := rulesGoRepo(c); repo != "" {

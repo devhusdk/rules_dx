@@ -67,6 +67,7 @@ var dartKinds = map[string]rule.KindInfo{
 func allKinds() map[string]rule.KindInfo {
 	kinds := maps.Clone(dartKinds)
 	maps.Copy(kinds, flutterAppKinds)
+	kinds[configKind] = configKindInfo()
 	return kinds
 }
 
@@ -87,7 +88,7 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          allKinds(),
-		ExtraKinds:     append([]string{BinaryKind, TestKind, FlutterLibraryKind, FlutterTestKind, MetadataKind}, slices.Sorted(maps.Keys(flutterAppKinds))...),
+		ExtraKinds:     append([]string{BinaryKind, TestKind, FlutterLibraryKind, FlutterTestKind, MetadataKind, configKind}, slices.Sorted(maps.Keys(flutterAppKinds))...),
 		KindDefs:       kindDefs(),
 		DefsPackage:    "dart:defs.bzl",
 		ImportAttr:     "srcs",
@@ -96,7 +97,7 @@ func NewLanguage() language.Language {
 		UnresolvedHint: "declare the package in the pub manifest, run pub get, and name the pub lock in a from_lock tag in MODULE.bazel; or add an exact # gazelle:resolve dart mapping",
 		Find:           findImport,
 		Generate: func(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-			return generateRules(args, dartKinds, rep)
+			return addRootConfig(args, generateRules(args, dartKinds, rep), rep)
 		},
 	})}
 }

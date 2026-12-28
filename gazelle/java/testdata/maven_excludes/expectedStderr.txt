@@ -1,0 +1,1 @@
+java_test "before_benchmark_test" in src/test/java/before/BUILD.bazel stays: `# gazelle:exclude` leaves out all of its sources; delete the target if nothing needs it

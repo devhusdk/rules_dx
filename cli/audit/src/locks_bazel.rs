@@ -53,6 +53,7 @@ pub struct BazelInput {
     pub origin: String,
     pub patched: bool,
     pub source: BazelSource,
+    pub strip_prefix: Option<String>,
     pub version: String,
 }
 
@@ -109,6 +110,7 @@ struct Override {
     origin: String,
     patched: bool,
     source: BazelSource,
+    strip_prefix: Option<String>,
     version: Option<String>,
 }
 
@@ -177,6 +179,7 @@ pub fn parse_bazel_inputs(
             origin: pick.registry.clone(),
             patched: overrides.get(&pick.name).is_some_and(|over| over.patched),
             source: BazelSource::Registry,
+            strip_prefix: None,
             version: pick.version.clone(),
         });
     }
@@ -195,6 +198,7 @@ pub fn parse_bazel_inputs(
             origin: over.origin.clone(),
             patched: over.patched,
             source: over.source,
+            strip_prefix: over.strip_prefix.clone(),
             version,
         });
     }
@@ -412,6 +416,7 @@ fn module_override(call: &Call) -> Result<(String, Override), DxError> {
                 origin,
                 patched,
                 source: BazelSource::ArchiveOverride,
+                strip_prefix: call.str("strip_prefix").map(str::to_owned),
                 version: None,
             }
         }
@@ -428,6 +433,7 @@ fn module_override(call: &Call) -> Result<(String, Override), DxError> {
                 origin: required(call, "remote")?.to_owned(),
                 patched,
                 source: BazelSource::GitOverride,
+                strip_prefix: call.str("strip_prefix").map(str::to_owned),
                 version: Some(commit.to_owned()),
             }
         }
@@ -436,6 +442,7 @@ fn module_override(call: &Call) -> Result<(String, Override), DxError> {
             origin: required(call, "path")?.to_owned(),
             patched: false,
             source: BazelSource::LocalOverride,
+            strip_prefix: None,
             version: None,
         },
         name_kind => Override {
@@ -443,6 +450,7 @@ fn module_override(call: &Call) -> Result<(String, Override), DxError> {
             origin: String::new(),
             patched,
             source: BazelSource::Registry,
+            strip_prefix: None,
             version: if name_kind == "single_version_override" {
                 literal(call, "version")?
                     .filter(|text| !text.is_empty())
@@ -623,6 +631,7 @@ fn http_archive_input(call: &Call) -> Result<BazelInput, DxError> {
         origin,
         patched: !call.str_list("patches").is_empty(),
         source: BazelSource::HttpArchive,
+        strip_prefix: call.str("strip_prefix").map(str::to_owned),
         version: digest,
     })
 }
@@ -651,6 +660,7 @@ fn repo_rule_input(call: &Call, file: &str, rule: &str) -> Result<BazelInput, Dx
         origin,
         patched: !call.str_list("patches").is_empty(),
         source: BazelSource::RepoRule,
+        strip_prefix: call.str("strip_prefix").map(str::to_owned),
         version,
     })
 }
@@ -759,6 +769,7 @@ fn extension_input(
         origin: origin_checked.to_owned(),
         patched,
         source: BazelSource::Extension,
+        strip_prefix: lock_str(attributes, "strip_prefix", &label)?.map(str::to_owned),
         version,
     }))
 }

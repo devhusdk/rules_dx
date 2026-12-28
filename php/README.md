@@ -267,12 +267,20 @@ positions in the code: `extends`, `implements`, `new`, `X::`, `instanceof`,
 `catch`, type declarations, attributes and `::class`. They resolve by PHP's
 own rules: the current namespace and the `use` aliases.
 
-- Classes, functions and constants that ship with PHP need no dep.
-  `PHPUnit\` names need none in a `php_test` or in these test libraries.
+- Classes, functions and constants that ship with PHP need no dep, and neither
+  do `Composer\InstalledVersions`, `Composer\Autoload\ClassLoader` and
+  `PHPUnit\` names, also in `src/`. When a target of yours has the name, or a
+  Composer package other than PHPUnit, that one becomes a dep.
+- A name that the file declares itself, such as a helper class in a test, needs
+  no dep.
 - A Composer package resolves through the lock. You need no directive. The lock
   lists the `psr-4` namespaces of each package and the classes in its
   `classmap`. When several packages declare the same class, the one with the
   class in a `psr-4` namespace gets it, and else the one Composer loads first.
+  It also lists the functions that the `files` of the `autoload` entry declare,
+  so `\trigger_deprecation()` finds `symfony/deprecation-contracts`. A function
+  in a file that such a file includes is not listed: map it with
+  `# gazelle:resolve php`.
 - A string that is a full class name, such as `'Nyholm\Psr7\ServerRequest'`,
   adds the Composer package that has the class. A string that names no locked
   package, or a class of another target, adds nothing.
@@ -346,8 +354,16 @@ For tests, set these values in the `bootstrap` script of the `php_test`.
 
 ### Files that are not PHP
 
-List the files your code reads in `data`. They lie beside the PHP files, at the
-same paths as in your project:
+The files your code reads belong in `data`. They lie beside the PHP files, at the
+same paths as in your project.
+
+`dx generate` lists a file when the code names it with text after `__DIR__` or
+`dirname(__DIR__)`, such as `__DIR__ . "/settings.txt"`. It leaves out a file
+that Git ignores. For a file in a folder with its own `BUILD.bazel`, it lists the
+target there that holds the file. When there is no such target, it prints a line
+that names the file.
+
+List the other files by hand, such as those with a variable in the path:
 
 ```starlark
 php_library(
@@ -357,8 +373,8 @@ php_library(
 )
 ```
 
-`src/Mail.php` reads `__DIR__ . "/../templates/welcome.txt"`, in every program
-and test that depends on `:mail`.
+`src/Mail.php` reads `__DIR__ . "/../templates/$name.txt"`, in every program and
+test that depends on `:mail`.
 
 - List files with `glob`, not the name of a folder.
 - `glob` skips a folder that has its own `BUILD.bazel`. `dx generate` writes one
@@ -451,7 +467,7 @@ These tools check PHP by default:
 | Tool       | What it does                                                                                           | Override flag                      |
 | ---------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------- |
 | `prettier` | formats with `@prettier/plugin-php`                                                                    |                                    |
-| `phpcs`    | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind                               | `--@rules_dx//config:tool_phpcs`   |
+| `phpcs`    | PHP_CodeSniffer 4.0.4 lints with the shipped rules or your own ruleset                                 | `--@rules_dx//config:tool_phpcs`   |
 | `phpstan`  | PHPStan 2.3.5 type checks the sources, also of tests and benchmarks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
 | `typos`    | reports spelling mistakes                                                                              | `--@rules_dx//config:tool_typos`   |
 
@@ -464,7 +480,9 @@ dx lint -- --@rules_dx//config:tool_phpcs=//tools:phpcs
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup. To use your own `phpstan.neon` or a baseline, see
-[PHPStan config](../docs/cli/commands/config.md#phpstan-config).
+[PHPStan config](../docs/cli/commands/config.md#phpstan-config). To choose your
+own `phpcs` rules, put a `phpcs.xml` in the workspace root. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 ### Run or turn off one check
 

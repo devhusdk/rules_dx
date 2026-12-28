@@ -92,6 +92,41 @@
       ],
       "version": "2.11.4"
     },
+    "php_fuzzer": {
+      "patches": [
+        "//patches:php_fuzzer/test_runner.patch"
+      ],
+      "sha256": "7cc455e6d51db668c2c6d753fdc14158f2d442b8c48678d5b79dce071416f6e6",
+      "strip_prefix": "PHP-Fuzzer-0.0.11",
+      "urls": [
+        "https://github.com/nikic/PHP-Fuzzer/archive/refs/tags/v0.0.11.tar.gz"
+      ],
+      "version": "0.0.11"
+    },
+    "php_fuzzer_getopt": {
+      "sha256": "bad0319e5639a4334c346c8e1bdcd26ab05197814dd07cbe98c1f8202a05f0f1",
+      "strip_prefix": "getopt-php-4.0.4",
+      "urls": [
+        "https://github.com/getopt-php/getopt-php/archive/refs/tags/v4.0.4.tar.gz"
+      ],
+      "version": "4.0.4"
+    },
+    "php_fuzzer_interceptor": {
+      "sha256": "5c9987c102b7da273c684955d4ce2f56f99cda46ba23738e98e13254c1406adb",
+      "strip_prefix": "include-interceptor-0.1.2",
+      "urls": [
+        "https://github.com/nikic/include-interceptor/archive/refs/tags/v0.1.2.tar.gz"
+      ],
+      "version": "0.1.2"
+    },
+    "php_fuzzer_parser": {
+      "sha256": "8a3aac686d9b1bcf2fb3ff0c495aad8f38862bd92136c90c86744207e62652aa",
+      "strip_prefix": "PHP-Parser-5.6.2",
+      "urls": [
+        "https://github.com/nikic/PHP-Parser/archive/refs/tags/v5.6.2.tar.gz"
+      ],
+      "version": "5.6.2"
+    },
     "phpbench": {
       "sha256": "68563bfbef7eb3af8ebf6b62ce80c9646ab61c9b1ce0011b57fb947f73ac3b37",
       "urls": [

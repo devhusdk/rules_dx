@@ -179,6 +179,7 @@ func anyOf(checks ...attrCheck) attrCheck {
 }
 
 var binaryAttrs = map[string]attrCheck{
+	associatesAttr:       listsOwnModule,
 	"isolated_typecheck": onlyValue(false),
 	"main":               anyValue,
 	"name":               anyValue,
@@ -221,7 +222,7 @@ var writtenAttrs = map[string]attrCheck{
 	},
 	"app": ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasPrefix(value, ":")
-	}), "erlang_escript_archive", "erlang_test"),
+	}), "elixir_binary", "erlang_binary", "erlang_escript_archive", "erlang_test"),
 	"app_description": anyValue,
 	"app_module":      anyValue,
 	"app_name":        anyValue,
@@ -261,7 +262,7 @@ var writtenAttrs = map[string]attrCheck{
 	"package_json": anyOf(onlyValue(RootPackageJSON), vitestSuffix("package_json")),
 	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
 	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
-	"runner":       anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test")),
+	runnerAttr:     anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test"), ofKinds(onlyValue(junitPlatform), "java_test", "kotlin_test", "scala_test")),
 	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library"),
 	"rustc_env":    ofKinds(cargoPackageEnv, rustCrateKinds...),
 	"size":         onlyValue("small"),
@@ -294,6 +295,10 @@ func cargoPackageEnv(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bo
 	})
 }
 
+func RegisterWrittenAttr(attr string, kinds []string, written func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool) {
+	writtenAttrs[attr] = ofKinds(written, kinds...)
+}
+
 var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}
 
 var omittedDefaults = map[string]attrCheck{
@@ -320,6 +325,9 @@ func (e *Entries) editedAttr(r *rule.Rule, attr string, generated func(attr stri
 	}
 	if check := binaryAttrs[attr]; check != nil {
 		return !check(e.args, r, r.Attr(attr))
+	}
+	if attr == "data" && slices.Contains(importedDataKinds, r.Kind()) {
+		return !listsImports(r.Attr(attr))
 	}
 	_, text := r.Attr(attr).(*build.StringExpr)
 	if e.kinds[r.Kind()].MergeableAttrs[attr] && (!text || generated == nil || writtenAttrs[attr] == nil) {

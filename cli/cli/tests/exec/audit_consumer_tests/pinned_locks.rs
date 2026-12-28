@@ -1,7 +1,7 @@
 use super::{
     MANIFEST, MANIFEST_DIGEST, NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness,
     error_event, findings, hub_lock, manifest_of, named, notices, package_licenses,
-    results_complete, run_with,
+    results_complete, run_online, run_with,
 };
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
@@ -331,7 +331,7 @@ fn consumer_ruby_missing_snapshot_fails_and_is_never_clean() {
         let mut argv = vec!["security", "--output=json"];
         argv.extend(extra);
         argv.push("gems");
-        let (code, out, err) = run_with(&argv, &runner, &harness);
+        let (code, out, err) = run_online(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{extra:?} {out}{err}");
         assert_unassessed(&out, "gems", "rubygems", extra.is_some());
     }
@@ -571,7 +571,7 @@ fn sets_without_advisories_are_named_as_not_checked() {
         (
             0i32,
             format!(
-                "Running audit security for //...\naudit security: {checked}\ndx security/license: 1 partly checked, 0 failed\n"
+                "Running audit security for //... (offline, cache-only)\naudit security: {checked}\ndx security/license: 1 partly checked, 0 failed\n"
             )
             .as_str(),
             ""

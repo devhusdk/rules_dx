@@ -21,11 +21,11 @@ kotlin_library(
 kotlin_test(
     name = "kotlin_com_acme_b_shapes_test",
     srcs = ["kotlin/com/acme/b/ShapesTest.kt"],
-    test_class = "com.acme.b.ShapesTest",
-    deps = [
-        ":test",
+    associates = [
         "//app/src/main",
+        ":test",
     ],
+    test_class = "com.acme.b.ShapesTest",
 )
 
 starlark_library(

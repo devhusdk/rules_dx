@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_make_format_duplicate_target
+capability FORMAT
+stages 1
+stage mbake classes=make sources=matrix/make_duplicate/Makefile,matrix/make_duplicate/dirty.mk
+completed_rounds 2
+convergence STABLE
+initial 2
+initial ERROR mbake - matrix/make_duplicate/Makefile 27 27 fixable=false "Duplicate target 'all' defined at lines 2 and 5. Second definition will override the first."
+initial WARNING mbake - matrix/make_duplicate/dirty.mk - - fixable=true "file is not formatted"
+terminal 1
+terminal ERROR mbake - matrix/make_duplicate/Makefile 27 27 fixable=false "Duplicate target 'all' defined at lines 2 and 5. Second definition will override the first."
+replacements 1
+replacement matrix/make_duplicate/dirty.mk 4 5 " = "

@@ -42,6 +42,8 @@ const SLOT_SWITCHING: &[&str] = &[
 
 const DX_MUTATING: &[&str] = &["build", "test", "check"];
 
+const CLOUD_SESSION: &str = "CLAUDE_CODE_REMOTE";
+
 pub const MAIN_CHECKOUT_TIP: &str = "tip: dx worktree add <branch> gives you an isolated slot";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -829,7 +831,13 @@ fn runs_dx(command: &str) -> bool {
     })
 }
 
-fn main_checkout_tip(input: &Value) -> Option<&'static str> {
+fn main_checkout_tip(
+    input: &Value,
+    env_get: &dyn Fn(&str) -> Option<String>,
+) -> Option<&'static str> {
+    if env_get(CLOUD_SESSION).is_some_and(|value| value == "true") {
+        return None;
+    }
     let command = input
         .get("tool_input")
         .and_then(|tool| tool.get("command"))
@@ -853,7 +861,7 @@ pub fn guard_with(
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Guard {
     let guard = decide(input, who, lease, env_get);
-    match main_checkout_tip(input) {
+    match main_checkout_tip(input, env_get) {
         Some(tip) => guard.with_context(Dialect::of(input), tip),
         None => guard,
     }

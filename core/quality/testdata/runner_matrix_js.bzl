@@ -4,7 +4,28 @@ load(":runner_matrix_tests.bzl", "BIOME_BINARY", "matrix_case")
 
 visibility("private")
 
+_ESLINT_SUPPRESSED = "const first = 1;\nconst second = 2;\nlet third = 3;\nexport default third;\n"
+
 JS_CASES = [
+    matrix_case(
+        name = "matrix_javascript_eslint_suppressions_" + case,
+        capability = "lint",
+        tool = "eslint",
+        binary = "//javascript/private/quality/bin:eslint",
+        source_class = "javascript",
+        generated = {"matrix/eslint_suppressed.js": _ESLINT_SUPPRESSED},
+        toolfile_tools = ["eslint", "eslint"],
+        toolfile_srcs = [":eslint_cfg/eslint.suppressed.mjs", ":eslint_cfg/%s.json" % suppressions],
+        toolfile_rels = ["", "eslint-suppressions.json"],
+        config_tools = ["eslint"],
+        config_files = [":eslint_cfg/eslint.suppressed.mjs"],
+    )
+    for case, suppressions in {
+        "exact": "suppress_two",
+        "over": "suppress_one",
+        "unused": "suppress_unused",
+    }.items()
+] + [
     matrix_case(
         name = "matrix_javascript_biome_hinted",
         capability = "lint",
@@ -167,11 +188,22 @@ JS_CASES = [
     ),
     matrix_case(
         name = "matrix_mdx_remark_frontmatter_gfm_fail",
+        rewrites = True,
         capability = "format",
         tool = "remark",
         binary = "//javascript/private/quality/bin:remark",
         source_class = "mdx",
         src = ":real_gfm_dirty.mdx",
+    ),
+    matrix_case(
+        name = "matrix_mdx_remark_pass",
+        capability = "format",
+        tool = "remark",
+        binary = "//javascript/private/quality/bin:remark",
+        source_class = "mdx",
+        generated = {
+            "matrix/remark_clean.mdx": "# Title\n\nSome _text_ with a <Tag value={1} />.\n\n- one\n- two\n",
+        },
     ),
     matrix_case(
         name = "matrix_mdx_remark_parse_fail",

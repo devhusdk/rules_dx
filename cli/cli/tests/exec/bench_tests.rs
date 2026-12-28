@@ -216,6 +216,71 @@ fn last_document(harness: &Harness) -> serde_json::Value {
 }
 
 #[test]
+fn a_benchmark_without_the_dep_group_it_needs_is_reported_as_skipped() {
+    let skipped = |label: &str, unmet: &str| {
+        [
+            serde_json::json!({
+                "id": {"targetConfigured": {"label": label}},
+                "configured": {"targetKind": "py_test rule", "testSize": "SMALL"},
+            })
+            .to_string(),
+            serde_json::json!({
+                "id": {"targetCompleted": {"label": label, "configuration": {"id": "c"}}},
+                "aborted": {"reason": "SKIPPED", "description": format!(
+                    "Target {label} build was skipped.\nDependency chain:\n    {label} (1a2b3c)\n    {unmet}"
+                )},
+            })
+            .to_string(),
+        ]
+    };
+    let harness = Harness {
+        raw_bep: Some([
+            skipped(
+                "//app:parse_bench",
+                "@@rules_dx++uv+pypi//pytest_benchmark:pytest_benchmark (1a2b3c)   <-- target platform (@@//:board) didn't satisfy constraint @@platforms//:incompatible",
+            ),
+            skipped(
+                "//app:other_bench",
+                "//app:lib (1a2b3c)   <-- target platform (@@//:board) didn't satisfy constraint @@platforms//os:windows",
+            ),
+        ].concat()),
+        ..Harness::new("bench-skipped")
+    };
+    harness
+        .query
+        .script_stdout("//app:other_bench\n//app:parse_bench\n");
+    let (code, _, err) = harness.run(&["bench", "//app/..."]);
+    assert_eq!(code, 0i32, "{err}");
+    for line in [
+        "dx: skipped 1 target incompatible with this platform; dx status --all lists what it lacks\n",
+        "dx: skipped 1 target whose dep_group lacks a package, such as pytest_benchmark for //app:parse_bench; dx generate --apply sets the dep_group\n",
+    ] {
+        assert!(err.contains(line), "{err}");
+    }
+    harness
+        .query
+        .script_stdout("//app:other_bench\n//app:parse_bench\n");
+    let (_, out, _) = harness.run(&["bench", "//app/...", "--output=json"]);
+    let events: Vec<serde_json::Value> = out
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("event"))
+        .filter(|event: &serde_json::Value| event["code"] == "targets_skipped")
+        .collect();
+    let groups: Vec<_> = events
+        .iter()
+        .map(|event| event["skipped"].clone())
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            serde_json::json!([{"labels": ["//app:other_bench"], "reason": "target platform (@@//:board) didn't satisfy constraint @@platforms//os:windows"}]),
+            serde_json::json!([{"labels": ["//app:parse_bench"], "reason": "its dep_group lacks pytest_benchmark"}]),
+        ],
+        "{out}"
+    );
+}
+
+#[test]
 fn bench_json_streams_one_benchmark_event_per_target() {
     let harness = bench_harness(
         "bench-json",

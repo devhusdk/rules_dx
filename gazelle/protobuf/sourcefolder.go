@@ -13,6 +13,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"go.yaml.in/yaml/v3"
 )
 
 const stripAttr = "strip_import_prefix"
@@ -30,12 +31,72 @@ func sourceFolder(pkg string) (module, set, folder string) {
 	return "", "", ""
 }
 
-func (l *protoLang) importRoot(c *config.Config, pkg string) string {
+func (l *protoLang) importRoot(c *config.Config, pkg, written string) string {
 	_, _, folder := sourceFolder(pkg)
+	if written != "" && written != "/" && written != "/"+folder && within(pkg, stripRoot(written, pkg)) {
+		return written
+	}
+	if root := l.bufRoot(c, pkg); root != "" {
+		return "/" + root
+	}
 	if folder == "" || common.Cached(c, "proto root imports", folder, func() bool { return l.importsFromRoot(c, folder) }) {
 		return "/"
 	}
 	return "/" + folder
+}
+
+func (l *protoLang) bufRoot(c *config.Config, pkg string) string {
+	longest := ""
+	for dir := range common.Ancestors(pkg) {
+		for _, root := range common.Cached(c, "buf roots", dir, func() []string { return l.bufRoots(c, dir) }) {
+			if len(root) > len(longest) && within(pkg, root) {
+				longest = root
+			}
+		}
+	}
+	return longest
+}
+
+func (l *protoLang) bufRoots(c *config.Config, dir string) []string {
+	var roots []string
+	for _, name := range []string{"buf.work.yaml", "buf.yaml"} {
+		content, err := common.ReadOptional(filepath.Join(c.RepoRoot, dir, name))
+		var buf struct {
+			Directories []string
+			Modules     []struct{ Path string }
+		}
+		if err == nil && content != nil {
+			err = yaml.Unmarshal(content, &buf)
+		}
+		if err != nil {
+			l.FailRead(dir, name, err)
+			continue
+		}
+		for _, module := range buf.Modules {
+			buf.Directories = append(buf.Directories, module.Path)
+		}
+		if content != nil && name == "buf.yaml" && len(buf.Modules) == 0 {
+			buf.Directories = append(buf.Directories, ".")
+		}
+		for _, sub := range buf.Directories {
+			if root := path.Join(dir, sub); root != "." {
+				roots = append(roots, root)
+			}
+		}
+	}
+	return roots
+}
+
+func within(pkg, root string) bool {
+	return root == "" || root == "." || pkg == root || strings.HasPrefix(pkg, root+"/")
+}
+
+func stripRoot(strip, pkg string) string {
+	root, absolute := strings.CutPrefix(strip, "/")
+	if !absolute {
+		root = path.Join(pkg, strip)
+	}
+	return path.Clean(root)
 }
 
 func (l *protoLang) importsFromRoot(c *config.Config, folder string) bool {
@@ -68,11 +129,8 @@ func importPath(r *rule.Rule, pkg, file string) string {
 	if strip == "" {
 		return file
 	}
-	root, absolute := strings.CutPrefix(strip, "/")
-	if !absolute {
-		root = path.Join(pkg, strip)
-	}
-	if root = path.Clean(root); root == "." {
+	root := stripRoot(strip, pkg)
+	if root == "." {
 		return file
 	}
 	return strings.TrimPrefix(file, root+"/")

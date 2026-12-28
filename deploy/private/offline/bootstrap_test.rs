@@ -18,8 +18,6 @@ mod tests {
         "bazelisk-windows-arm64.exe",
     ];
 
-    const DAY: &str = "2026-01-01";
-
     struct Run {
         code: i32,
         stderr: String,
@@ -101,15 +99,11 @@ mod tests {
             );
         }
         manifest(&staged.join("bazelisk"), &launcher_names(), true);
-        write(
-            &parent.path().join("advisory").join(DAY).join("cargo.json"),
-            "[]\n",
-        );
+        write(&parent.path().join("advisory").join("cargo.json"), "[]\n");
         write(
             &parent
                 .path()
                 .join("advisory")
-                .join(DAY)
                 .join("trivy/db/metadata.json"),
             "{}\n",
         );
@@ -184,42 +178,20 @@ mod tests {
     }
 
     #[test]
-    fn a_relative_advisory_day_is_copied_into_the_workspace() {
+    fn a_relative_advisory_dir_is_copied_into_the_workspace() {
         let bundle = bundle("bundle");
         let home_dir = dx_test_scratch::tempdir("dx-bootstrap");
         let home = home_dir.path();
-        let result = bootstrap(
-            "bundle",
-            &["--advisory", &format!("advisory/{DAY}")],
-            bundle.parent(),
-            home,
-        );
+        let result = bootstrap("bundle", &["--advisory", "advisory"], bundle.parent(), home);
         result.expect_ok();
-        let copied = home.join("workspace/.cache/dx/advisory").join(DAY);
+        let copied = home.join("workspace/.cache/dx/advisory");
         assert_eq!(read(&copied.join("cargo.json")), "[]\n");
         assert_eq!(read(&copied.join("trivy/db/metadata.json")), "{}\n");
         assert!(
-            result
-                .stdout
-                .contains(&format!("copied the {DAY} advisory data to")),
+            result.stdout.contains("copied the advisory data to"),
             "{}",
             result.stdout
         );
-    }
-
-    #[test]
-    fn advisory_data_outside_a_day_dir_is_refused() {
-        let bundle = bundle("bundle");
-        let home_dir = dx_test_scratch::tempdir("dx-bootstrap");
-        let home = home_dir.path();
-        bootstrap(
-            &bundle.path().to_string_lossy(),
-            &["--advisory", "advisory"],
-            bundle.parent(),
-            home,
-        )
-        .expect_refusal("advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: advisory");
-        assert!(installed(home).is_empty(), "a refusal installs nothing");
     }
 
     #[test]

@@ -229,6 +229,7 @@ test_suite(
     tests = [
         "//kotlin/tests/fixtures/adopt_kotlin/greet:greet_test",
         "//kotlin/tests/fixtures/adopt_kotlin/solo:pure_test",
+        "//kotlin/tests/fixtures/associates:two_libraries_test",
         "//kotlin/tests/fixtures/associates:user_friend_path_test",
         "//kotlin/tests/fixtures/associates/other:user_build_test",
         "//kotlin/tests/fixtures/associates/other:user_friend_path_test",

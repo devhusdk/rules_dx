@@ -21,6 +21,7 @@
         "psr/http-message"
       ],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "autoload": {
             "psr-4": {
@@ -56,6 +57,7 @@
       ],
       "deps": [],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "name": "psr/http-message",
           "type": "library",

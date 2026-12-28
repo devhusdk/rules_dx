@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")
+
+zig_library(
+    name = "suite",
+    main = "helper.zig",
+    visibility = ["//visibility:public"],
+)
+
+zig_test(
+    name = "suite_test",
+    srcs = [
+        "helper.zig",
+        "words_test.zig",
+    ],
+    main = "suite_test.zig",
+    deps = [":suite"],
+)
+
+zig_test(
+    name = "words_test",
+    srcs = ["helper.zig"],
+    main = "words_test.zig",
+    deps = [":suite"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

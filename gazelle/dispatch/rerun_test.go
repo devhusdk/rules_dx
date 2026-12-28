@@ -365,12 +365,12 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		{
 			name: "a source that a macro may write counts as there", lang: "elixir",
 			build: "generate(name = \"gen\")\n\nelixir_app(\n    name = \"demo\",\n    srcs = [\"lib/demo.ex\"],\n)\n",
-			steps: []fixture.Step{{Want: files{"demo.srcs": `["lib/demo.ex"]`}}},
+			steps: []fixture.Step{{Want: files{"demo.srcs": `["lib/demo.ex"]`}, Broken: []string{`elixir_app "demo" in pkg/demo/BUILD.bazel stays: pkg/demo/lib/demo.ex does not exist, and dx cannot tell whether a macro writes it; delete the target if none does, or add "# keep" above it`}}},
 		},
 		{
 			name: "a source that a macro may write counts as there", lang: "julia",
 			build: "generate(name = \"gen\")\n\njulia_library(\n    name = \"Demo\",\n    srcs = [\"src/Demo.jl\"],\n)\n",
-			steps: []fixture.Step{{Want: files{"Demo.srcs": `["src/Demo.jl"]`}}},
+			steps: []fixture.Step{{Want: files{"Demo.srcs": `["src/Demo.jl"]`}, Broken: []string{`julia_library "Demo" in pkg/demo/BUILD.bazel stays: pkg/demo/src/Demo.jl does not exist, and dx cannot tell whether a macro writes it; delete the target if none does, or add "# keep" above it`}}},
 		},
 		{
 			name: "rules of another language write no sources", lang: "julia",
@@ -404,7 +404,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "the package metadata goes with the last library", lang: "dart",
 			steps: []fixture.Step{
 				{Write: files{"pubspec.yaml": "name: demo\n", "lib/demo.dart": "int a() => 1;\n"}, Want: files{"demo": "dart_library", "pubspec-metadata": "dart_package_metadata"}},
-				{Remove: []string{"pubspec.yaml"}, Want: files{"demo": "dart_library", "pubspec-metadata": "dart_package_metadata"}},
+				{Remove: []string{"pubspec.yaml"}, Want: files{"demo": "dart_library", "pubspec-metadata": "dart_package_metadata"}, Broken: []string{`dart_package_metadata "pubspec-metadata" in pkg/demo/BUILD.bazel stays: pkg/demo/pubspec.yaml does not exist; delete the target if nothing needs it`}},
 				{Remove: []string{"lib/demo.dart"}, Want: files{"demo": "", "pubspec-metadata": ""}},
 			},
 		},
@@ -673,7 +673,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a binary leaves a deleted entry point of its own", lang: "python",
 			build: "python_binary(\n    name = \"main_bin\",\n    main = \"cli.py\",\n    deps = [\":cli\", \":main\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
+				{Write: files{"main.py": "print(1)\n", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
 				{Remove: []string{"cli.py"}, Want: files{"cli": "", "main_bin.main": `"main.py"`, "main_bin.deps": `[":main"]`}},
 				{Remove: []string{"main.py"}, Want: files{"main": "", "main_bin": ""}},
 			},
@@ -1251,12 +1251,36 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		{
 			name: "a package.json that a macro may write counts as there", lang: "javascript",
 			build: "manifest(name = \"m\")\n\nnpm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \":a\"],\n)\n",
-			steps: []fixture.Step{{Write: files{"a.js": "export const a = 1;\n"}, Want: files{"a": "javascript_library", "pkg.srcs": `["package.json",":a"]`}}},
+			steps: []fixture.Step{{Write: files{"a.js": "export const a = 1;\n"}, Want: files{"a": "javascript_library", "pkg.srcs": `["package.json",":a"]`}, Broken: []string{`npm_package "pkg" in pkg/demo/BUILD.bazel stays: pkg/demo/package.json does not exist, and dx cannot tell whether a macro writes it; delete the target if none does, or add "# keep" above it`}}},
 		},
 		{
 			name: "an npm package with other files outlives package.json", lang: "typescript",
 			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \"README.md\"],\n)\n",
 			steps: []fixture.Step{{Write: files{"README.md": ""}, Want: files{"pkg.srcs": `["README.md","package.json"]`}}},
+		},
+		{
+			name: "a binary with a deleted nested entry point is reported", lang: "typescript",
+			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"src/main.ts\"],\n    data = [\"//pkg/demo/src\"],\n    main = \"src/main.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "src/main.ts": "export {};\n"}},
+				{Remove: []string{"src/main.ts"}, Broken: []string{"typescript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/src/main.ts does not exist; fix or delete the target"}},
+			},
+		},
+		{
+			name: "a library with only imported files in data goes with its source", lang: "typescript",
+			build: "typescript_library(\n    name = \"theme\",\n    srcs = [\"theme.ts\"],\n    data = [\n        \"theme.css\",\n        \"//styles:imported_files\",\n    ],\n    visibility = [\"//visibility:public\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "theme.ts": "export const theme = 1;\n", "theme.css": "a {}\n"}, Want: files{"theme": "typescript_library"}},
+				{Remove: []string{"theme.ts"}, Want: files{"theme": ""}},
+			},
+		},
+		{
+			name: "a binary with a deleted nested entry point goes", lang: "python",
+			build: "python_binary(\n    name = \"main_bin\",\n    main = \"src/main.py\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"src/main.py": "print(1)\n"}},
+				{Remove: []string{"src/main.py"}, Want: files{"main_bin": ""}},
+			},
 		},
 		{
 			name: "a binary with a nested entry point stays", lang: "typescript",

@@ -96,7 +96,10 @@ func (l *rustLang) readManifest(args language.GenerateArgs) (*cargoManifest, err
 	if err != nil || manifest.virtual {
 		return manifest, err
 	}
-	return manifest, l.inheritWorkspace(args, manifestPath, manifest)
+	if inheritErr := l.inheritWorkspace(args, manifestPath, manifest); inheritErr != nil {
+		return manifest, inheritErr
+	}
+	return manifest, l.unifyFeatures(args.Config.RepoRoot, args.Rel, manifest)
 }
 
 func (l *rustLang) readWritten(args language.GenerateArgs, manifestOf func() (writtenManifest, error), r *rule.Rule, files []common.SourceFile) common.SourceImports {

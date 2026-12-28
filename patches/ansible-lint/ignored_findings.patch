@@ -1,0 +1,12 @@
+Upstream: held (ansible/ansible-lint)
+Why: The SARIF report listed ignored findings without a mark.
+--- a/ansiblelint/app.py
++++ b/ansiblelint/app.py
+@@ -76,6 +76,7 @@
+ 
+     def render_matches(self, matches: list[MatchError]) -> None:
+         """Display given matches (if they are not fixed)."""
++        matches = [m for m in matches if self.options.strict or not m.ignored]
+         matches = [match for match in matches if not match.fixed]
+ 
+         if isinstance(

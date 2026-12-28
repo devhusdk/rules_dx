@@ -36,6 +36,12 @@ kotlin_library(
 )
 ```
 
+Don't list it in `deps` too. You can list several libraries: the target joins the
+module of the first one and uses the `internal` members of all of them.
+
+For a target under `src/test`, `dx generate` does this for you: it puts the
+Kotlin libraries of the same project folder in `associates`.
+
 ### Multiplatform code
 
 A `kotlin_library` compiles the common code of a multiplatform module together
@@ -152,6 +158,10 @@ kotlin_library(
 `dx generate` keeps both `plugins` and `kotlinc_opts`.
 
 ## Tests
+
+`dx generate` writes no test for `src/androidTest` or `src/androidInstrumentedTest`.
+Those tests run on an Android device, and dx does not build them. It names each
+file it skips.
 
 Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
 

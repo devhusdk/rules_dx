@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["part.css"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_types_sources(
+    name = "imported_files",
+    data = ["part.css"],
+    visibility = ["//visibility:public"],
+)

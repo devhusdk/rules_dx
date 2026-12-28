@@ -157,7 +157,7 @@ func fileRefsIn(c *config.Config, pkg string) fileRefs {
 				continue
 			}
 			for _, ref := range facts.Includes {
-				if name := path.Join(path.Dir(file), ref.Path); !path.IsAbs(ref.Path) && common.IsFile(c, name) {
+				if name, found := ref.file(file, pkg); found && common.IsFile(c, name) {
 					refs.includes[name] = append(refs.includes[name], file)
 				}
 			}

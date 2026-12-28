@@ -45,7 +45,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,csharp,css,dockerfile,elixir,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,core,csharp,css,dockerfile,elixir,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -553,6 +553,7 @@ def dx_generated_policy(name, **_kwargs):
         }
 
         for (tool, file) in [
+            ("actionlint", ".github/actionlint.yml"),
             ("cfn_lint", ".cfnlintrc.yml"),
             ("clang_tidy", ".clang-tidy"),
             ("credo", ".credo.exs"),

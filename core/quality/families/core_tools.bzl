@@ -71,7 +71,12 @@ TOOLS = [
         id = "actionlint",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["github_workflow"]},
-        config = config(kind = "none", ships_config = True),
+        config = config(
+            suffixes = [".yaml", ".yml"],
+            files = [".github/actionlint.yaml", ".github/actionlint.yml"],
+            ships_config = True,
+            binds_base = False,
+        ),
         support = [
             row(
                 capability = "lint",

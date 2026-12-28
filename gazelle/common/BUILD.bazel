@@ -161,6 +161,7 @@ go_library(
         "jsadopt.go",
         "jscycles.go",
         "jsdata.go",
+        "jsfiles.go",
         "jsgen.go",
         "jsprograms.go",
         "jsresolve.go",

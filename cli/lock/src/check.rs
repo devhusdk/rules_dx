@@ -201,6 +201,13 @@ mod tests {
     fn a_lock_is_stale_until_each_package_records_the_required_extra() {
         let dir = dx_test_scratch::tempdir("lock-check-");
         for (ecosystem, manifest, extra, want) in [
+            ("composer", "composer.json", serde_json::json!({}), false),
+            (
+                "composer",
+                "composer.json",
+                serde_json::json!({"composer_functions": []}),
+                true,
+            ),
             ("fpm", "fpm.toml", serde_json::json!({}), false),
             (
                 "fpm",

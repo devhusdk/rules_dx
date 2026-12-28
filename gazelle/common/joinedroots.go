@@ -3,6 +3,7 @@ package common
 import (
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
@@ -22,7 +23,22 @@ func (p *ProjectFolders) WithSourceSets(sets *SourceSets) *ProjectFolders {
 }
 
 func (p *ProjectFolders) leavesOut(c *config.Config, rel string) bool {
-	return p.sets != nil && p.sets.LeftOut != nil && p.sets.LeftOut(c, rel) || p.circles != nil && buildCode(c, rel).found
+	return p.sets != nil && (androidInstrumented(rel) || p.sets.LeftOut != nil && p.sets.LeftOut(c, rel)) || p.circles != nil && buildCode(c, rel).found
+}
+
+var instrumentedSets = []string{"androidTest", "androidInstrumentedTest", "androidDeviceTest"}
+
+func androidInstrumented(rel string) bool {
+	dirs := strings.Split(rel, "/")
+	for i, dir := range dirs[1:] {
+		if dirs[i] == "src" && slices.ContainsFunc(instrumentedSets, func(set string) bool {
+			variant, ok := strings.CutPrefix(dir, set)
+			return ok && (variant == "" || !StartsLower(variant))
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *ProjectFolders) joinedRoots(c *config.Config, base string) []string {

@@ -6,6 +6,7 @@ use dx_error::stdio::counted;
 use dx_lockfiles::cargo;
 
 use crate::audit_accept::LicenseCandidate;
+use crate::audit_bazel_licenses::{ModuleLicenses, ModuleSources};
 use crate::audit_error::{entry_problem, joined};
 use crate::audit_families::LicenseResult;
 use crate::audit_locks::unrecorded_note;
@@ -39,6 +40,7 @@ use dx_audit::vuln::LockedPackage;
 use dx_output::{DiagnosticEvent, Severity, Threshold};
 use dx_path::host::Os;
 use dx_plan::plan;
+use dx_plan::resolve::QueryRunner;
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -56,12 +58,22 @@ pub(super) struct CrateLicenseBuild<'input> {
     pub nonce: u64,
     pub offline: bool,
     pub pid: u32,
+    pub queries: &'input dyn QueryRunner,
     pub runner: &'input dyn dx_process::Runner,
     pub startup: &'input [String],
     pub temp_dir: &'input Path,
 }
 
 impl CrateLicenseBuild<'_> {
+    fn module_sources(&self) -> ModuleSources<'_> {
+        ModuleSources {
+            bazel_options: self.bazel_options,
+            offline: self.offline,
+            queries: self.queries,
+            startup: self.startup,
+        }
+    }
+
     fn licenses(
         &self,
         workspace: &Path,
@@ -132,7 +144,13 @@ struct Collected {
 }
 
 impl Collected {
-    fn add_bazel(&mut self, workspace: &Path, set: &ResolvedSet, policy: &Policy) {
+    fn add_bazel(
+        &mut self,
+        workspace: &Path,
+        set: &ResolvedSet,
+        policy: &Policy,
+        build: &CrateLicenseBuild<'_>,
+    ) {
         let (inventory, lock_rel) = match bazel_inputs_for_configured(workspace, set) {
             Err(error) => {
                 self.note_incomplete(&set.name, DxError::from(&error));
@@ -141,18 +159,46 @@ impl Collected {
             Ok(found) => found,
         };
         let locked: Vec<LockedPackage> = inventory.inputs.iter().map(BazelInput::locked).collect();
-        let licensed = locks::inventory_licenses(&locked, &policy.inventory, BAZEL_SET);
+        let mut licensed = locks::inventory_licenses(&locked, &policy.inventory, BAZEL_SET);
+        let modules = build
+            .module_sources()
+            .licenses(workspace, &inventory.inputs)
+            .unwrap_or_else(|error| {
+                self.note_incomplete(&set.name, error);
+                ModuleLicenses::default()
+            });
         let mut fresh: Vec<Licensed> = Vec::new();
-        for (probe, entry) in locked.iter().zip(&licensed) {
+        for (probe, entry) in locked.iter().zip(&mut licensed) {
+            let key = (entry.name.clone(), entry.version.clone());
+            let module = modules.found.get(&key);
+            if entry.license == "UNKNOWN"
+                && let Some(license) = module.and_then(|module| module.license.as_ref())
+            {
+                entry.license.clone_from(license);
+            }
             self.notice_present.extend([(
                 (entry.set.clone(), entry.name.clone(), entry.version.clone()),
-                locks::inventory_text_present(probe, &policy.inventory),
+                locks::inventory_text_present(probe, &policy.inventory)
+                    || module.is_some_and(|module| module.has_text),
             )]);
-            let key = (entry.name.clone(), entry.version.clone());
             if self.bazel_seen.insert(key.clone()) {
                 self.bazel_lock_of.extend([(key, lock_rel.clone())]);
                 fresh.push(entry.clone());
             }
+        }
+        if !modules.unread.is_empty() {
+            self.notes.push(DiagnosticEvent {
+                rule: Some("license/unread-modules".to_owned()),
+                path: Some(lock_rel.clone()),
+                ..DiagnosticEvent::new(
+                    Severity::Info,
+                    "license",
+                    format!(
+                        "could not read the source of {}, so its license is not detected",
+                        modules.unread.join(", ")
+                    ),
+                )
+            });
         }
         if let Some(note) = unrecorded_note(&inventory, &lock_rel) {
             self.notes.push(DiagnosticEvent {
@@ -277,7 +323,7 @@ impl Collected {
                 collected.note_incomplete(&set.name, DxError::from(error));
             }
             if set.ecosystem == Ecosystem::Bazel {
-                collected.add_bazel(workspace, set, policy);
+                collected.add_bazel(workspace, set, policy, build);
             } else {
                 collected.add_locked(workspace, target, policy, build);
             }

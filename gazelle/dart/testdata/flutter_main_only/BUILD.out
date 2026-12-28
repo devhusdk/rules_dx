@@ -11,6 +11,7 @@ flutter_library(
     name = "shop",
     srcs = ["lib/main.dart"],
     package = ":pubspec-metadata",
+    visibility = ["//visibility:public"],
     deps = [
         "@pub_deps//:flutter",
         "@rules_dx//flutter:material_icons",

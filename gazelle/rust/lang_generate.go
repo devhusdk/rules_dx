@@ -1465,6 +1465,9 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("crate_root", packageRelative(pkg, root))
 	r.SetAttr("crate_name", crateName)
 	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
+	if kind == testKind || kind == benchmarkKind {
+		setManifestUse(r, tree)
+	}
 	if kind == testKind {
 		allowEmptyWhenGated(r, tree[root])
 	}
@@ -1487,17 +1490,43 @@ type crateDefaults struct {
 const (
 	packageNameEnv        = "CARGO_PKG_NAME"
 	packageDescriptionEnv = "CARGO_PKG_DESCRIPTION"
+	rustcEnvAttr          = "rustc_env"
 )
 
 func setRustcEnv(r *rule.Rule, key, value string) {
 	entry := &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: key}, Value: &bzl.StringExpr{Value: value}}
 	env := &bzl.DictExpr{ForceMultiLine: true}
-	if old, ok := r.Attr("rustc_env").(*bzl.DictExpr); ok {
+	if old, ok := r.Attr(rustcEnvAttr).(*bzl.DictExpr); ok {
 		env.List = slices.DeleteFunc(slices.Clone(old.List), func(kv *bzl.KeyValueExpr) bool { return dictKey(kv) == key })
 	}
 	env.List = append(env.List, entry)
 	slices.SortFunc(env.List, func(a, b *bzl.KeyValueExpr) int { return strings.Compare(dictKey(a), dictKey(b)) })
-	r.SetAttr("rustc_env", env)
+	r.SetAttr(rustcEnvAttr, env)
+}
+
+func rustcEnvValue(r *rule.Rule, key string) bzl.Expr {
+	if env, ok := r.Attr(rustcEnvAttr).(*bzl.DictExpr); ok {
+		for _, kv := range env.List {
+			if dictKey(kv) == key {
+				return kv.Value
+			}
+		}
+	}
+	return nil
+}
+
+func deleteRustcEnv(r *rule.Rule, key string) {
+	old, ok := r.Attr(rustcEnvAttr).(*bzl.DictExpr)
+	if !ok {
+		return
+	}
+	env := *old
+	env.List = slices.DeleteFunc(slices.Clone(old.List), func(kv *bzl.KeyValueExpr) bool { return dictKey(kv) == key })
+	if len(env.List) == 0 {
+		r.DelAttr(rustcEnvAttr)
+		return
+	}
+	r.SetAttr(rustcEnvAttr, &env)
 }
 
 func dictKey(kv *bzl.KeyValueExpr) string {
@@ -1508,11 +1537,11 @@ func dictKey(kv *bzl.KeyValueExpr) string {
 }
 
 func followDescription(prior, generated *rule.Rule) {
-	env, ok := generated.Attr("rustc_env").(*bzl.DictExpr)
-	if !ok || prior.Attr("rustc_env") == nil || keptAttr(prior, "rustc_env") {
+	env, ok := generated.Attr(rustcEnvAttr).(*bzl.DictExpr)
+	if !ok || prior.Attr(rustcEnvAttr) == nil || keptAttr(prior, rustcEnvAttr) {
 		return
 	}
-	if _, plain := prior.Attr("rustc_env").(*bzl.DictExpr); !plain {
+	if _, plain := prior.Attr(rustcEnvAttr).(*bzl.DictExpr); !plain {
 		return
 	}
 	for _, kv := range env.List {
@@ -1556,7 +1585,7 @@ func (d crateDefaults) setFeatures(r *rule.Rule) {
 
 func (d crateDefaults) setTestDescription(gen []*rule.Rule) {
 	for _, t := range gen {
-		if unitTestOf(t) != "" && t.Attr("crate") == nil && t.Attr("rustc_env") == nil {
+		if unitTestOf(t) != "" && t.Attr("crate") == nil && t.Attr(rustcEnvAttr) == nil {
 			d.setDescription(t)
 		}
 	}
@@ -1591,6 +1620,7 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
 		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
+		setManifestUse(t, tree)
 		allowEmptyWhenGated(t, tree[root])
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)

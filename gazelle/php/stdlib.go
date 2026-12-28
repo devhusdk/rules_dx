@@ -2,8 +2,13 @@ package php
 
 import (
 	_ "embed"
+	"slices"
 	"strings"
 )
+
+const phpunitNamespace = `PHPUnit\`
+
+var composerClasses = []string{`Composer\Autoload\ClassLoader`, `Composer\InstalledVersions`}
 
 //go:embed builtins.txt
 var builtinsText string
@@ -22,6 +27,14 @@ func IsStdLib(name string) bool {
 	if name == "" || strings.Contains(name, `\`) {
 		return false
 	}
+	return isBuiltin(name)
+}
+
+func isBuiltin(name string) bool {
 	_, ok := builtinSet[strings.ToLower(name)]
 	return ok
+}
+
+func alwaysLoaded(name string) bool {
+	return strings.HasPrefix(name, phpunitNamespace) || slices.Contains(composerClasses, name) || isBuiltin(name)
 }

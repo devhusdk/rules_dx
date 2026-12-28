@@ -555,6 +555,9 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 		if r.Kind() == mdxKind || r.Name() == pageTargets[r.Kind()] && (r.Kind() == asciidocKind || r.Kind() == rstKind) {
 			left.planLinks(r, r.AttrStrings("srcs"))
 		}
+		if slices.Contains(scriptKinds, r.Kind()) {
+			left.planImports(r)
+		}
 	}
 	listed = left.addFileGroups(merged, entries, listed)
 	resources := common.FinishResourceGroup(args, common.MergedRules(merged))
@@ -828,7 +831,7 @@ func init() {
 		common.RegisterFileLibrary(f.kind, f.target)
 	}
 	for _, group := range fileGroups {
-		common.RegisterFileLibrary(fileGroupKind, group.name)
+		common.RegisterFileLibrary(group.kind, group.name)
 	}
 	common.RegisterFileLibrary(fileGroupKind, common.ResourceFiles)
 }

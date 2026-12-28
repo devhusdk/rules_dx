@@ -32,6 +32,7 @@ RUST_CASES = [
     ),
     _rust_case(
         "matrix_rust_format_modules",
+        rewrites = True,
         platforms = ["linux_x86_64"],
         generated = {
             "matrix/rustfmt_modules/src/lib.rs": "mod child;\nmod nested;\n#[path = \"renamed/impl.rs\"]\nmod renamed;\npub fn root( ){ }\n",

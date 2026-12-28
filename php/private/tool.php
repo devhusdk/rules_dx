@@ -484,6 +484,145 @@ function stageAutoloader(string $work, string $out): void
     }
 }
 
+/** @return array<mixed>|false */
+function runtimeOptions(string $manifestPath): array|false
+{
+    $manifest = json_decode((string) file_get_contents($manifestPath), true);
+    if (!is_array($manifest)) {
+        fail("composer.json in data is not a JSON object");
+    }
+    $extra = $manifest["extra"] ?? [];
+    $options = is_array($extra) ? $extra["runtime"] ?? [] : [];
+    if (!is_array($options) && $options !== false) {
+        fail("extra.runtime in composer.json is not an object or false");
+    }
+    return $options;
+}
+
+/** @param array<mixed> $options */
+function runtimeText(array $options, string $key): ?string
+{
+    $text = $options[$key] ?? null;
+    if ($text !== null && !is_string($text)) {
+        fail("extra.runtime." . $key . " in composer.json is not a string");
+    }
+    return $text;
+}
+
+function runtimeTemplate(string $work, string $out, ?string $custom): string
+{
+    $name =
+        $custom ?? "vendor/symfony/runtime/Internal/autoload_runtime.template";
+    foreach ([$out, $work] as $root) {
+        if (is_file($root . "/" . $name)) {
+            return (string) file_get_contents($root . "/" . $name);
+        }
+    }
+    fail(
+        $custom === null
+            ? "the locked symfony/runtime has no " . $name
+            : "extra.runtime.autoload_template in composer.json names " .
+                $custom .
+                ", which is not in data",
+    );
+}
+
+function quoted(string $text): string
+{
+    return "'" . addcslashes($text, "'\\") . "'";
+}
+
+function runtimeProjectDir(string $out, string $custom): string
+{
+    $root = (string) realpath($out);
+    $dir = realpath($out . "/" . $custom);
+    if (
+        $dir === false ||
+        !str_starts_with(
+            $dir . DIRECTORY_SEPARATOR,
+            $root . DIRECTORY_SEPARATOR,
+        )
+    ) {
+        fail(
+            "extra.runtime.project_dir in composer.json names a folder that holds no file of srcs or data",
+        );
+    }
+    $below = strtr(substr($dir, strlen($root)), "\\", "/");
+    return "dirname(__DIR__)" .
+        ($below === "" ? "" : "." . quoted($below . "/"));
+}
+
+function writeRuntime(string $work, string $out): void
+{
+    stage(
+        $work . "/vendor/autoload.php",
+        $out . "/vendor/autoload_prepend.php",
+    );
+    $target = $out . "/vendor/autoload_runtime.php";
+    if (is_file($target)) {
+        return;
+    }
+    $options = runtimeOptions($out . "/composer.json");
+    if ($options === false) {
+        file_put_contents(
+            $target,
+            "<?php\n\nthrow new LogicException('extra.runtime in composer.json is false, so there is no Symfony runtime.');\n",
+        );
+        return;
+    }
+    $class = runtimeText($options, "class");
+    $template = runtimeText($options, "autoload_template");
+    $projectDir = runtimeProjectDir(
+        $out,
+        runtimeText($options, "project_dir") ?? "",
+    );
+    unset(
+        $options["autoload_template"],
+        $options["class"],
+        $options["project_dir"],
+    );
+    $json = json_encode(
+        $options,
+        JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR,
+    );
+    file_put_contents(
+        $target,
+        strtr(runtimeTemplate($work, $out, $template), [
+            "%project_dir%" => $projectDir,
+            "%runtime_class%" => quoted(
+                $class ?? "Symfony\\Component\\Runtime\\SymfonyRuntime",
+            ),
+            "%runtime_options%" =>
+                "[...json_decode(" .
+                quoted($json) .
+                ", true), 'project_dir' => " .
+                $projectDir .
+                "]",
+        ]),
+    );
+}
+
+/**
+ * @param array<string, array{array<mixed>, string, string}> $packages
+ * @param array<string, array<string, string>> $packageFiles
+ * @return list<array<mixed>>
+ */
+function stagePackages(
+    array $packages,
+    array $packageFiles,
+    string $work,
+): array {
+    $installed = [];
+    foreach ($packages as $name => [$manifest]) {
+        foreach ($packageFiles[$name] as $rel => $path) {
+            stage($path, $work . "/vendor/" . $name . "/" . $rel);
+        }
+        $manifest["install-path"] = "../" . $name;
+        $installed[] = $manifest;
+    }
+    return $installed;
+}
+
 /** @param list<string> $args */
 function autoload(array $args): void
 {
@@ -504,15 +643,8 @@ function autoload(array $args): void
     ] = autoloadInputs($args);
     $work = $out . ".work";
     removeTree($work);
-    $installed = [];
     $packageFiles = packageFiles($packagePaths, $packages);
-    foreach ($packages as $name => [$manifest]) {
-        foreach ($packageFiles[$name] as $rel => $path) {
-            stage($path, $work . "/vendor/" . $name . "/" . $rel);
-        }
-        $manifest["install-path"] = "../" . $name;
-        $installed[] = $manifest;
-    }
+    $installed = stagePackages($packages, $packageFiles, $work);
     foreach ($staged as $target => $path) {
         stage($path, $work . "/" . $target);
         stage($path, $out . "/" . $target);
@@ -582,6 +714,9 @@ function autoload(array $args): void
     stageAutoloader($work, $out);
     foreach ($data as $target => $path) {
         stage($path, $out . "/" . $target);
+    }
+    if (($packageFiles["symfony/runtime"] ?? []) !== []) {
+        writeRuntime($work, $out);
     }
     removeTree($work);
     writeInstalledVersions($out, $composer, $packages);

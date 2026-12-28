@@ -2239,6 +2239,7 @@ dx_pins.archive(
         "//patches:rules_julia/premature_exit.patch",
         "//patches:rules_julia/image_shards.patch",
         "//patches:rules_julia/image_host_facts.patch",
+        "//patches:rules_julia/anchored_tree.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

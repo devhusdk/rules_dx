@@ -26,15 +26,72 @@ var testDirs = []string{"tests", "test"}
 var treeDirs = append([]string{srcDir}, testDirs...)
 
 func TestTargetName(src string) (string, error) {
-	folder, _, _ := strings.Cut(src, "/")
-	if slices.Contains(treeDirs, folder) {
-		src = path.Base(src)
+	choices, err := testNameChoices(src)
+	if err != nil {
+		return "", err
 	}
-	parts := strings.Split(strings.TrimSuffix(src, testSuffix), "/")
-	for i, part := range parts {
-		parts[i] = snake(part)
+	return choices[0], nil
+}
+
+func testNameChoices(src string) ([]string, error) {
+	paths := []string{src}
+	if folder, rest, _ := strings.Cut(src, "/"); slices.Contains(treeDirs, folder) {
+		paths = []string{path.Base(src), rest, src}
 	}
-	return common.Normalize(strings.Join(parts, "_") + "_test")
+	names := make([]string, len(paths))
+	for i, file := range paths {
+		parts := strings.Split(strings.TrimSuffix(file, testSuffix), "/")
+		for j, part := range parts {
+			parts[j] = snake(part)
+		}
+		name, err := common.Normalize(strings.Join(parts, "_") + "_test")
+		if err != nil {
+			return nil, err
+		}
+		names[i] = name
+	}
+	return names, nil
+}
+
+func testTargetNames(tests []string, holding func(src string) []string) (map[string]string, error) {
+	names := make(map[string]string, len(tests))
+	choices := make(map[string][]string, len(tests))
+	taken := make(map[string]bool)
+	var pending []string
+	depth := 0
+	for _, src := range tests {
+		found, err := testNameChoices(src)
+		if err != nil {
+			return nil, err
+		}
+		choices[src] = found
+		depth = max(depth, len(found))
+		if held := holding(src); len(held) == 1 && slices.Contains(found, held[0]) {
+			names[src], taken[held[0]] = held[0], true
+		} else {
+			pending = append(pending, src)
+		}
+	}
+	choice := func(src string, level int) string { return choices[src][min(level, len(choices[src])-1)] }
+	for level := range depth {
+		wanted := make(map[string]int)
+		for _, src := range pending {
+			wanted[choice(src, level)]++
+		}
+		var clashing []string
+		for _, src := range pending {
+			if name := choice(src, level); wanted[name] == 1 && !taken[name] {
+				names[src], taken[name] = name, true
+			} else {
+				clashing = append(clashing, src)
+			}
+		}
+		pending = clashing
+	}
+	for _, src := range pending {
+		names[src] = choice(src, depth)
+	}
+	return names, nil
 }
 
 func isTestSource(name string) bool {

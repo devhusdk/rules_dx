@@ -20,7 +20,7 @@ def _shared_packages_impl(ctx):
         for output in action.outputs.to_list()
     }
     written = [f.short_path for action in actions_with_mnemonic(env, "PhpAutoload") for f in action.outputs.to_list()]
-    root = "%s/%s.php" % (target.label.package, target.label.name)
+    root = [path.removesuffix("/composer.json") for path in written if path.endswith("/%s.php/composer.json" % target.label.name)][0]
     shared = [package for package in target[PhpInfo].packages.to_list() if package.name in other]
     asserts.true(env, shared != [], "the two programs have a package in common")
     for package in shared:

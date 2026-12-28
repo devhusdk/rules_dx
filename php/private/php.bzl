@@ -128,33 +128,36 @@ def staged_path_error(path, package_links, reserved):
         return "the data file %s has the path of a file of the generated autoloader; leave the local vendor folder out of data" % path
     return None
 
+def stage_folder(name, paths):
+    """Returns the autoload root of a target, which names the set of outputs that it holds."""
+
+    # Why: PHP runs the real files, and Bazel leaves the outputs of an earlier build beside them, where `__DIR__` finds a file that is no longer declared.
+    return "_%x/%s.php" % (hash("\n".join(sorted(paths))) & 0xffffffff, name)
+
 def _autoload(ctx, info, suffix, test = False, bootstrap = None):
-    """Stages every source and data file under <name>.php/, links the shared package copies into its vendor folder and runs an offline composer dump-autoload."""
+    """Stages every source and data file under <name>.php/ in a folder of its own set of files, links the shared package copies into its vendor folder and runs an offline composer dump-autoload."""
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
-    root = ctx.label.name + ".php"
     links = {
         "vendor/" + package.name: package
         for package in info.packages.to_list()
         if package.tree
     }
-    autoload = ctx.actions.declare_file(root + "/vendor/autoload.php")
     outputs = {
-        "composer.json": ctx.actions.declare_file(root + "/composer.json"),
-        "vendor/autoload.php": autoload,
+        "composer.json": ctx.actions.declare_file,
+        "vendor/autoload.php": ctx.actions.declare_file,
     }
 
     # Why: a folder would hold the links to packages of the vendor `composer`, such as composer/semver.
     for name in _COMPOSER_FILES:
-        path = "vendor/composer/" + name
-        outputs[path] = ctx.actions.declare_file(root + "/" + path)
+        outputs["vendor/composer/" + name] = ctx.actions.declare_file
     if test:
-        outputs["vendor/bootstrap.php"] = ctx.actions.declare_file(root + "/vendor/bootstrap.php")
+        outputs["vendor/bootstrap.php"] = ctx.actions.declare_file
     runtime = "vendor/symfony/runtime" in links
     prepend = "vendor/autoload.php"
     if runtime:
         prepend = "vendor/autoload_prepend.php"
         for path in [prepend, _RUNTIME]:
-            outputs[path] = ctx.actions.declare_file(root + "/" + path)
+            outputs[path] = ctx.actions.declare_file
     reserved = [path for path in outputs if path not in ["composer.json", _RUNTIME]]
     srcs = info.transitive_srcs.to_list() + ([bootstrap] if bootstrap else [])
     for files, taken in [(srcs, []), (info.transitive_data.to_list(), reserved)]:
@@ -165,8 +168,10 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
                 fail("%s: %s" % (ctx.label, error))
             key = stage_root(path)
             if key not in outputs:
-                declare = ctx.actions.declare_file if key == path and not file.is_directory else ctx.actions.declare_directory
-                outputs[key] = declare(root + "/" + key)
+                outputs[key] = ctx.actions.declare_file if key == path and not file.is_directory else ctx.actions.declare_directory
+    root = stage_folder(ctx.label.name, outputs.keys() + links.keys())
+    staged = {path: declare(root + "/" + path) for path, declare in outputs.items()}
+    autoload = staged["vendor/autoload.php"]
     args = ctx.actions.args()
     args.add_all([ctx.file._composer, autoload.dirname.removesuffix("/vendor"), suffix])
     args.add_all(info.transitive_srcs, map_each = _src_args)
@@ -189,7 +194,7 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
             [package.extensions for package in info.packages.to_list() if package.extensions],
             transitive = [info.transitive_srcs, info.transitive_data, info.package_files],
         ),
-        outputs = outputs.values(),
+        outputs = staged.values(),
         mnemonic = "PhpAutoload",
         progress_message = "Writing the Composer autoloader of %{label}",
         toolchain = EXEC_TOOLCHAIN_TYPE,
@@ -201,10 +206,10 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
         linked.append(link)
     program_root = runfiles_path(ctx.workspace_name, autoload.short_path).removesuffix("/vendor/autoload.php")
     return struct(
-        files = depset(outputs.values() + linked),
+        files = depset(staged.values() + linked),
         prepend = program_root + "/" + prepend,
         # Why: PHP resolves the links, so a package looks for ../../autoload.php beside its shared copy.
-        run_files = depset(outputs.values() + linked + [package.autoload for package in links.values()]),
+        run_files = depset(staged.values() + linked + [package.autoload for package in links.values()]),
         root = program_root,
     )
 

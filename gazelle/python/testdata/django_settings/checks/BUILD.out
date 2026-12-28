@@ -1,0 +1,29 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_test")
+
+python_test(
+    name = "django_test",
+    srcs = ["run.py"],
+    args = ["test"],
+    main = "run.py",
+    runner = "plain",
+    deps = [
+        "//accounts",
+        "//accounts/management/commands",
+        "//accounts/migrations",
+        "//accounts/templatetags",
+        "//audit",
+        "//audit/migrations",
+        "//config",
+        "//config/settings",
+        "//pages",
+        "@pypi//django",
+        "@pypi//whitenoise",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -50,11 +50,31 @@ cc_fuzz_test(
 
 Every `<lang>_fuzz_test` macro makes `<name>` (the `dx-fuzz` target), `<name>_run` (the runner dx calls) and usually `<name>_bin`. `args` apply when fuzzing and replaying; flags dx sets, such as `-max_total_time`, win. `env` goes to the runner. Fuzz targets are always `testonly`.
 
+A fuzz target is not a test, so only `dx fuzz` runs it. `dx test` neither builds nor runs it, while `dx build` and `bazel test` only build it. It takes no `size`, `timeout`, `flaky`, `local` or `shard_count`.
+
+So `go_fuzz_test` does not run the seed inputs or `Test` functions of its `srcs` under `dx test`. To run them, put the same `srcs` in a `go_test` too:
+
+```starlark
+go_test(
+    name = "parse_test",
+    srcs = ["parse_test.go"],
+    embed = [":parse"],
+)
+
+go_fuzz_test(
+    name = "parse_fuzz",
+    srcs = ["parse_test.go"],
+    embed = [":parse"],
+)
+```
+
+If you commit seed files under `testdata/fuzz/`, add `data = glob(["testdata/**"])` to both targets.
+
 A few things about `args`:
 
 - A replay with libFuzzer or Jazzer drops arguments that don't start with `-`, such as a corpus directory.
 - Go and Jazzer programs start in a temporary directory. dx makes file paths in `args` absolute, not ones in `env`.
-- `ocaml_fuzz_test` takes only `-r <n>`/`--repeat=<n>` (inputs per seed, default 500), `-v`/`--verbose` and `-s <n>`/`--seed=<n>` (used by `dx test` only).
+- `ocaml_fuzz_test` takes only `-r <n>`/`--repeat=<n>` (inputs per seed, default 500), `-v`/`--verbose` and `-s <n>`/`--seed=<n>` (ignored by `dx fuzz`, which picks its own seeds).
 
 | Language   | Macro                                                           | Load from                        | Notes                                                                                                                                                                               |
 | ---------- | --------------------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -6,7 +6,7 @@ load("//cli/prebuilt:hub.bzl", "read_prebuilt")
 load("//core:module_tags.bzl", "root_tags", "unique_tags")
 load("//core:pins.bzl", "create_hubs", "lock_tag")
 load(":gems.bzl", "ruby_gems_repos")
-load(":portable.bzl", "PORTABLE_RUBY_CHECKSUMS", "RUBY_VERSION", "portable_ruby_downloads")
+load(":portable.bzl", "RUBY_VERSION", "portable_ruby_downloads")
 load(":stdlib.bzl", "ruby_stdlib_repo")
 
 visibility(["//ruby"])

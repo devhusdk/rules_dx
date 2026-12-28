@@ -51,6 +51,7 @@ rust_test(
     name = "strip_archive_test",
     size = "small",
     crate = ":strip_archive",
+    deps = ["//cli/archive:dx_archive"],
 )
 
 rust_binary(

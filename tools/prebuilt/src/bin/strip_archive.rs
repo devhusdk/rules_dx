@@ -20,7 +20,8 @@ fn copy_entry(
     strip: &mut Strip<'_>,
 ) -> io::Result<()> {
     let name = entry.name;
-    let invalid = |what: &str| io::Error::new(io::ErrorKind::InvalidData, format!("{name}: {what}"));
+    let invalid =
+        |what: &str| io::Error::new(io::ErrorKind::InvalidData, format!("{name}: {what}"));
     let mode = entry.mode.ok_or_else(|| invalid("has no mode"))?;
     match entry.kind {
         EntryKind::Dir => writer.add_dir(name, mode),
@@ -150,10 +151,8 @@ mod tests {
 
     #[test]
     fn strips_objects_and_keeps_every_other_member() {
-        let packed = repack(Cursor::new(upstream()), &mut |data| {
-            Ok(data[..4].to_vec())
-        })
-        .expect("repacked");
+        let packed =
+            repack(Cursor::new(upstream()), &mut |data| Ok(data[..4].to_vec())).expect("repacked");
 
         assert_eq!(
             members(&packed),

@@ -757,7 +757,7 @@ func TestGenerateReadsThePHPUnitConfig(t *testing.T) {
 		"a config without a bootstrap wins": {config: "<phpunit/>", set: "//:phpunit_config"},
 		"a config in its declared encoding": {config: "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><!-- caf\xe9 --><phpunit/>", set: "//:phpunit_config"},
 		"a broken config fails":             {config: "<phpunit", failure: "phpunit.xml"},
-		"a Latin-1 config is read":          {config: `<?xml version="1.0" encoding="ISO-8859-1"?><phpunit bootstrap="boot.php"/>`},
+		"a Latin-1 config is read":          {config: `<?xml version="1.0" encoding="ISO-8859-1"?><phpunit bootstrap="boot.php"/>`, set: "//:phpunit_config"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()

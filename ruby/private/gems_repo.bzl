@@ -161,8 +161,7 @@ def _ruby_gems_impl(rctx):
     rctx.file(gemfile, _gemfile(packages))
     rctx.file(gemfile + ".lock", _gemfile_lock(packages, installed))
     write_locked_metadata(rctx, lock["ecosystem"], packages)
-    rctx.file("BUILD.bazel", with_package_metadata("
-".join([
+    rctx.file("BUILD.bazel", with_package_metadata("\n".join([
         "load(\"@rules_dx//ruby/private:native_gem.bzl\", \"native_gem\")",
         "load(\"@rules_dx//ruby/private:rust_gems.bzl\", \"rust_gems\")",
         "load(\"@rules_ruby//ruby:defs.bzl\", \"rb_bundle_install\", \"rb_gem\", \"rb_gem_install\")",

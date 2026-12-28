@@ -56,6 +56,25 @@ $path = Resolve-BazelRunfile '_main/app/data.txt'
 modules and a `powershell_test` per `*.Tests.ps1` script. The
 `powershell/tests/fixtures/adopt_powershell` tree shows a full layout.
 
+A module often loads its functions from a folder such as `Public/`, with
+`Get-ChildItem` and a loop. `dx generate` does not see that and leaves the
+scripts out of the library. The functions are then missing in a test, and
+`dx docs` fails. Add the folder to `srcs` yourself with a `glob`:
+
+```starlark
+load("@rules_dx//powershell:defs.bzl", "powershell_library")
+
+powershell_library(
+    name = "Greeter",
+    srcs = ["Greeter.psm1"] + glob(["Public/*.ps1"]),
+    visibility = ["//visibility:public"],
+)
+```
+
+Then run `dx generate --apply`. It keeps the `glob`, and new scripts in the
+folder join the library. Do not list the scripts one by one: `dx generate` takes
+out each line that has no `# keep`.
+
 A PowerShell file that no other target lists goes in a
 `powershell_source_library` named `powershell_files`, so dx checks it. When a module in
 the directory starts to use the script, the script moves to the target of the module. If a

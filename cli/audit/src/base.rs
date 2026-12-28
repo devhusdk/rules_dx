@@ -1,3 +1,30 @@
+use alloc::collections::BTreeSet;
+
+use serde::Deserialize;
+
+const PERMISSIVE_RATINGS: [&str; 4] = ["Model", "Gold", "Silver", "Bronze"];
+
+#[derive(Deserialize)]
+struct Rating {
+    name: String,
+    licenses: Vec<RatedLicense>,
+}
+
+#[derive(Deserialize)]
+struct RatedLicense {
+    id: String,
+}
+
+pub(crate) fn permissive_ids() -> Result<BTreeSet<String>, serde_json::Error> {
+    let ratings: Vec<Rating> = serde_json::from_str(include_str!(env!("DX_BLUEOAK_LICENSES")))?;
+    Ok(ratings
+        .into_iter()
+        .filter(|rating| PERMISSIVE_RATINGS.contains(&rating.name.as_str()))
+        .flat_map(|rating| rating.licenses)
+        .map(|license| license.id)
+        .collect())
+}
+
 pub(crate) fn base_text(file: &str) -> Option<&'static str> {
     match file {
         "licenses" => Some(include_str!("../base/licenses.toml")),

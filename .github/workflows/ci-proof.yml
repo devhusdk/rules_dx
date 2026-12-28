@@ -19,9 +19,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
       - run: bazel build --disk_cache= --output_groups=+pdb_file //deploy/private:hasher
-      - run: mkdir -p out/1 && find bazel-out -type f \( -name 'hasher*.exe' -o -name 'hasher*.pdb' \) | xargs -I{} cp --parents -L {} out/1/
+      - run: mkdir -p out/1 && find -H bazel-out -type f \( -name 'hasher*.exe' -o -name 'hasher*.pdb' \) | xargs -I{} cp --parents -L {} out/1/
       - run: bazel clean && bazel build --disk_cache= --output_groups=+pdb_file --repo_contents_cache="$RUNNER_TEMP/second-contents" //deploy/private:hasher
-      - run: mkdir -p out/2 && find bazel-out -type f \( -name 'hasher*.exe' -o -name 'hasher*.pdb' \) | xargs -I{} cp --parents -L {} out/2/
+      - run: mkdir -p out/2 && find -H bazel-out -type f \( -name 'hasher*.exe' -o -name 'hasher*.pdb' \) | xargs -I{} cp --parents -L {} out/2/
       - run: find out -type f -exec sha256sum {} +
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:

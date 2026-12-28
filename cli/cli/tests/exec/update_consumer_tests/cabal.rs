@@ -92,7 +92,7 @@ fn consumer_cabal_apply_refreshes_a_stale_or_missing_lock() {
 }
 
 #[test]
-fn consumer_cabal_apply_package_rewrites_the_bound_then_resolves() {
+fn consumer_cabal_apply_package_rewrites_the_bound_and_moves_only_that_package() {
     let harness = cabal_harness("cabal-bound");
     let runner = ScriptRunner::new(&[]);
     let (code, out, err) = run_with(
@@ -108,12 +108,15 @@ fn consumer_cabal_apply_package_rewrites_the_bound_then_resolves() {
     let launches = runner.launches.borrow();
     assert_eq!(launches.len(), 1, "{launches:?}");
     assert_eq!(
-        launches[0].argv.iter().nth_back(4).map(String::as_str),
+        launches[0].argv.iter().nth_back(5).map(String::as_str),
         Some("@rules_dx//haskell/private/tools/lock")
     );
-    assert_eq!(
-        launches[0].argv.last().map(String::as_str),
-        Some("--upgrade-all")
+    assert!(
+        launches[0]
+            .argv
+            .ends_with(&["--upgrade", "safe"].map(str::to_owned)),
+        "{:?}",
+        launches[0]
     );
 }
 

@@ -114,7 +114,9 @@ impl Newcomer {
 
     fn dx(&self, args: &[&str]) {
         let gazelle = path_text(&env_file("DX_GAZELLE_BIN"));
+        let releases = dx_testing::http::unpublished_release_base();
         let envs = [
+            ("DX_RELEASE_BASE_URL", releases.as_str()),
             ("DX_FAKE_GAZELLE", gazelle.as_str()),
             ("PATH", self.bin.as_str()),
         ];

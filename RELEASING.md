@@ -99,12 +99,6 @@ If CI there says `main` builds a different runtimes archive than the tag publish
 
 ## 6. Publish
 
-A `v0.0.x` release is not in the BCR, so users need an `archive_override` next to the `bazel_dep`. Put it in the notes, with `integrity`, `strip_prefix` and `url` from the draft:
-
-```sh
-gh release download v0.0.1 --pattern source.json --output -
-```
-
 Check the notes and files of the draft on GitHub and publish it. That starts `release-consumer.yml`, which checks the published release from a small consumer project on each platform. Wait until every `consumer` job is green. To run it again:
 
 ```sh
@@ -113,7 +107,7 @@ gh workflow run release-consumer.yml -f tag=v0.0.1
 
 ## 7. Submit to the Bazel Central Registry
 
-A `v0.0.x` release ends at step 6. For others, the `bcr` job opens a draft pull request on the BCR once the `consumer` jobs pass. Review it, wait for BCR CI and mark it ready.
+A `v0.0.x` release ends at step 6: `dx init` writes an `archive_override` from its `source.json`. For others, the `bcr` job opens a draft pull request on the BCR once the `consumer` jobs pass. Review it, wait for BCR CI and mark it ready.
 
 Set these up once, before the first release:
 

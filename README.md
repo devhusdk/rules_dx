@@ -25,6 +25,7 @@ The first run downloads Bazel and can take several minutes. On Windows, read the
 dx init --apply --accept-license visual-studio-build-tools
 ```
 
+`dx init --apply` also points `MODULE.bazel` at the `rules_dx` release archive.
 Then add your code, and let `dx` write the `BUILD.bazel` files, build and test
 (`//...` means everything in the project):
 

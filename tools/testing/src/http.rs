@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::io::Result as IoResult;
 use std::io::{BufRead, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::thread;
 
 pub type RequestLog = Arc<Mutex<Vec<String>>>;
@@ -202,6 +202,33 @@ where
         respond(&request.target)
     })?;
     Ok((url, log))
+}
+
+#[inline]
+#[must_use]
+pub fn release_base() -> &'static str {
+    &RELEASE_BASE
+}
+
+#[inline]
+#[must_use]
+pub fn unpublished_release_base() -> String {
+    format!("{}/unpublished", release_base())
+}
+
+static RELEASE_BASE: LazyLock<String> =
+    LazyLock::new(|| serve(release_source).expect("serve the fake release").0);
+
+fn release_source(target: &str) -> Option<Reply> {
+    let version = target.strip_suffix("/source.json")?.strip_prefix("/v")?;
+    let body = format!(
+        "{{\"integrity\": \"sha256-test\", \"strip_prefix\": \"rules_dx-{version}\", \"url\": \"{}/v{version}/rules_dx-{version}.tar.gz\"}}",
+        release_base()
+    );
+    Some(Reply {
+        body: body.into_bytes(),
+        content_type: "application/json",
+    })
 }
 
 fn listen<F>(respond: F) -> IoResult<String>

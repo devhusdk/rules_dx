@@ -2568,6 +2568,8 @@ FILE_FAMILY_CASES = [
         binary = "//php/private/tools:phpcs",
         source_class = "php",
         generated = {
+            "matrix/phpcs_extended.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Sum extends Adder\n{\n    public function add(int $a, int $b): int\n    {\n        return $a;\n    }\n}\n",
+            "matrix/phpcs_implemented.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Total implements Addition\n{\n    public function add(int $a, int $b): int\n    {\n        return $a + 1;\n    }\n}\n",
             "matrix/phpcs_profile_strict.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a;\n    }\n}\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],

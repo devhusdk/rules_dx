@@ -490,6 +490,12 @@ Gazelle does not find these. Add the dependency to `deps` yourself and mark it w
 - A collection that only an inventory file, `ansible.cfg`, a plugin's own code or a file without a YAML extension names.
 - Anything in a file encrypted with Ansible Vault.
 
+## Folders that Git ignores
+
+`dx generate` creates no `BUILD` file in a folder that a `.gitignore` in the repository matches, such as `vendor/`, `deps/` or `obj/`. The same holds for a folder whose own `.gitignore` ignores everything in it, as in `.venv`. A committed file does not change this: dx reads only the `.gitignore` files.
+
+A `BUILD` file that is already in such a folder stays, and dx keeps it up to date. To get targets for an ignored folder, add an empty `BUILD.bazel` to it and run `dx generate --apply`. To stop them, delete the `BUILD` file.
+
 ## Generated targets by language
 
 When you delete every source of a generated rule, Gazelle removes the rule. A rule you changed stays: one with a comment, or with an attribute or value Gazelle would not write.

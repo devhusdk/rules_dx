@@ -183,8 +183,9 @@ What `dx generate` reads and skips:
   Elixir one. It does not read the calls inside `.erl` files.
 - In a directory without a `mix.exs` it leaves your `elixir_app` and
   `elixir_test` as you wrote them.
-- `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
-  after `mix deps.get` generates cleanly. It does not read a custom
+- `deps/` and `_build/` next to a `mix.exs` get no Elixir rules, and no rules
+  of any language when Git ignores them, so a checkout after `mix deps.get`
+  generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
 
 ### Application settings

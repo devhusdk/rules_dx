@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_bicep_ignores
+capability LINT
+stages 1
+stage bicep classes=bicep sources=matrix/ignores/bicep/plain_0/main.bicep,matrix/ignores/bicep/plain_1/main.bicep,matrix/ignores/bicep/reasoned_0/main.bicep,matrix/ignores/bicep/reasoned_1/main.bicep,matrix/ignores/bicep/reasonless_0/main.bicep,matrix/ignores/bicep/reasonless_1/main.bicep
+completed_rounds 1
+convergence STABLE
+initial 2
+initial ERROR bicep no-unused-params matrix/ignores/bicep/plain_0/main.bicep 7 7 fixable=false "Parameter \"unused\" is declared but never used. [https://aka.ms/bicep/linter-diagnostics#no-unused-params]"
+initial ERROR bicep no-unused-params matrix/ignores/bicep/plain_1/main.bicep 7 7 fixable=false "Parameter \"unused\" is declared but never used. [https://aka.ms/bicep/linter-diagnostics#no-unused-params]"
+terminal 2
+terminal ERROR bicep no-unused-params matrix/ignores/bicep/plain_0/main.bicep 7 7 fixable=false "Parameter \"unused\" is declared but never used. [https://aka.ms/bicep/linter-diagnostics#no-unused-params]"
+terminal ERROR bicep no-unused-params matrix/ignores/bicep/plain_1/main.bicep 7 7 fixable=false "Parameter \"unused\" is declared but never used. [https://aka.ms/bicep/linter-diagnostics#no-unused-params]"
+replacements 0

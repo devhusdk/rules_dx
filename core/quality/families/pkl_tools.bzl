@@ -1,6 +1,6 @@
 """Quality tool rows for the pkl family."""
 
-load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "ignore", "markers", "row", "severity", "tool")
 
 visibility(["//tools/..."])
 
@@ -34,7 +34,15 @@ TOOLS = [
     ),
     tool(
         id = "pkl_lsp",
-        suppressions = NO_MARKERS,
+        suppressions = markers([
+            ignore(
+                ["noinspection"],
+                [".pkl"],
+                pattern = "^(?:[^\"/]|/[^\"/]|\"(?:[^\"\\\\]|\\\\.)*\")*(?P<marker>//.*\\bnoinspection\\b)",
+                reason = "\\s+[\\w.-]+(\\s*,\\s*[\\w.-]+)*\\s",
+                template = "// noinspection {rules} {reason}",
+            ),
+        ]),
         adapters = {"lint": ["pkl"]},
         config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),

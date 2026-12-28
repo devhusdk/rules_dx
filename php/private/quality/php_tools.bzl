@@ -12,7 +12,29 @@ PHPSTAN_EXTENSIONS = {
 TOOLS = [
     tool(
         id = "phpcs",
-        suppressions = markers([ignore(["codingStandardsIgnore", "phpcs:disable", "phpcs:ignore"], [".php"])]),
+        suppressions = markers([
+            ignore(
+                ["phpcs:ignoreFile"],
+                [".php"],
+                pattern = "(?i)phpcs:ignoreFile",
+                reason = "\\s+--",
+                template = "// phpcs:ignoreFile -- {reason}",
+            ),
+            ignore(
+                ["phpcs:ignore"],
+                [".php"],
+                pattern = "(?i)phpcs:ignore",
+                reason = "(File\\s+|\\s+\\w(?s:.*?)\\s)--",
+                template = "// phpcs:ignore {rules} -- {reason}",
+            ),
+            ignore(
+                ["phpcs:disable"],
+                [".php"],
+                pattern = "(?i)phpcs:disable",
+                reason = "\\s+\\w(?s:.*?)\\s--",
+                template = "// phpcs:disable {rules} -- {reason}",
+            ),
+        ]),
         adapters = {"lint": ["php"]},
         config = config(suffixes = [".xml", ".xml.dist"], ships_config = True, unread = [".phpcs.xml", "phpcs.xml", ".phpcs.xml.dist", "phpcs.xml.dist"]),
         severity = severity(default = "warning"),

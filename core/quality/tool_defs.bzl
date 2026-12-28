@@ -117,7 +117,7 @@ def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "",
     return struct(enforced_by = enforced_by, never = never, never_errors = never_errors, pattern = pattern, place = place, reason = reason, separator = separator, suffixes = suffixes, template = template, texts = texts)
 
 def ignore(texts, suffixes, pattern = "", reason = "", template = "", enforced_by = "", place = "", never = []):
-    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
+    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker or stand in the group named reason, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. A pattern that begins before the marker names it with the group marker. RULE_NAME matches one rule, and not the word all. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
     if not texts or "" in texts or not suffixes or "" in suffixes:
         fail("ignore: name the texts and the file name endings")
     if bool(reason) != bool(template) or (reason and enforced_by):
@@ -133,6 +133,8 @@ def markers(ignores):
     if not ignores:
         fail("markers: name the ignores")
     return _suppressions(ignores = ignores)
+
+RULE_NAME = "(?:[\\w&&[^a]][\\w-]*|a(?:[-\\w&&[^l]][\\w-]*)?|al(?:[-\\w&&[^l]][\\w-]*)?|all[\\w-]+)"
 
 def own_guard(rule, template = "", place = "", separator = "", never = [], never_errors = False):
     """Returns the declaration of a tool whose suppression markers a rule already reports, with that rule. With a template and a place, dx check --accept-existing writes the template there, with separator between its rules, except for the rules in never, and with never_errors for errors. A template that ends in {rule} ({reason}) repeats that part for each finding."""

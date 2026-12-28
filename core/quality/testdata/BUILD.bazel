@@ -1884,6 +1884,12 @@ java_library(
     tags = ["manual"],
 )
 
+java_library(
+    name = "spotbugs_ignored",
+    srcs = ["spotbugs_matrix/SpotbugsIgnored.java"],
+    tags = ["manual"],
+)
+
 steady_capture_tests(
     name = "steady_captures",
     cases = REAL_RESULT_CASES + STEADY_CASES,

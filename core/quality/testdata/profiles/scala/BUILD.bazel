@@ -8,11 +8,21 @@ exports_files(
     visibility = ["//core/quality:__subpackages__"],
 )
 
-exports_files(["Strict.scala"])
+exports_files([
+    "Ignored.scala",
+    "Strict.scala",
+])
 
 scala_library(
     name = "strict",
     srcs = ["Strict.scala"],
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+scala_library(
+    name = "ignored",
+    srcs = ["Ignored.scala"],
     tags = ["manual"],
     warnings_as_errors = False,
 )

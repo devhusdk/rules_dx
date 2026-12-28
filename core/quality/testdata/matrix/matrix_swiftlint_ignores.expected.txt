@@ -1,0 +1,19 @@
+producer //core/quality/testdata:matrix_swiftlint_ignores
+capability LINT
+stages 1
+stage swiftlint classes=swift sources=matrix/ignores/swiftlint/plain_0/a.swift,matrix/ignores/swiftlint/plain_1/a.swift,matrix/ignores/swiftlint/plain_2/a.swift,matrix/ignores/swiftlint/plain_3/a.swift,matrix/ignores/swiftlint/plain_4/a.swift,matrix/ignores/swiftlint/reasoned_0/a.swift,matrix/ignores/swiftlint/reasoned_1/a.swift,matrix/ignores/swiftlint/reasoned_2/a.swift,matrix/ignores/swiftlint/reasoned_3/a.swift,matrix/ignores/swiftlint/reasoned_4/a.swift,matrix/ignores/swiftlint/reasonless_0/a.swift,matrix/ignores/swiftlint/reasonless_1/a.swift,matrix/ignores/swiftlint/reasonless_2/a.swift,matrix/ignores/swiftlint/reasonless_3/a.swift,matrix/ignores/swiftlint/reasonless_4/a.swift
+completed_rounds 1
+convergence STABLE
+initial 5
+initial ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_0/a.swift 47 47 fixable=false "Comparing two identical operands is likely a mistake"
+initial ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_1/a.swift 44 44 fixable=false "Comparing two identical operands is likely a mistake"
+initial ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_2/a.swift 44 44 fixable=false "Comparing two identical operands is likely a mistake"
+initial ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_3/a.swift 47 47 fixable=false "Comparing two identical operands is likely a mistake"
+initial ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_4/a.swift 47 47 fixable=false "Comparing two identical operands is likely a mistake"
+terminal 5
+terminal ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_0/a.swift 47 47 fixable=false "Comparing two identical operands is likely a mistake"
+terminal ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_1/a.swift 44 44 fixable=false "Comparing two identical operands is likely a mistake"
+terminal ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_2/a.swift 44 44 fixable=false "Comparing two identical operands is likely a mistake"
+terminal ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_3/a.swift 47 47 fixable=false "Comparing two identical operands is likely a mistake"
+terminal ERROR swiftlint identical_operands matrix/ignores/swiftlint/plain_4/a.swift 47 47 fixable=false "Comparing two identical operands is likely a mistake"
+replacements 0

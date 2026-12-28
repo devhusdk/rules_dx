@@ -326,12 +326,7 @@ Rename your target, or turn that check off with its tag.
 
 Warnings fail the build by default. On one target, set
 `warnings_as_errors = False` to allow warnings, or `True` to always fail on
-them. To allow warnings in the whole repository, add this line to `.bazelrc`,
-the file of Bazel flags at the root of your repository:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+them.
 
 GCC and Clang get `-Wall -Wextra -Werror`. MSVC and clang-cl get `/W4 /WX`.
 With warnings allowed, the same warnings still print. C sources never get a

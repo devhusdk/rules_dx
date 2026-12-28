@@ -83,11 +83,7 @@ artifact with the classes for the JVM, `@maven//:io_mockk_mockk_jvm`.
 ### Writing targets
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
-to allow them. For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to allow them.
 
 `kotlin_test` without `test_class` runs every top-level test class in `srcs`. Set
 `test_class` to run only that class. The Java sources of a target get the same lint as

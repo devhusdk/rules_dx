@@ -2,8 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
-    name = "test_six",
-    srcs = ["test_six.py"],
+    name = "six_test",
+    srcs = ["six_test.py"],
     dep_group = "old",
     imports = ["."],
     deps = [

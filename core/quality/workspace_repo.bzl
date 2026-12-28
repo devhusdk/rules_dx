@@ -51,6 +51,8 @@ _RULESET_EXTS = (".xml", ".xml.dist")
 
 _RULESET_ARGS = ["bootstrap", "filter"]
 
+_CREDO_CODE = ["plugins", "requires"]
+
 _FETCHED_RULES = ["dependency:", "file:", "github:", "http:", "https:"]
 
 _MAX_ENTRIES = 1000000
@@ -381,12 +383,34 @@ def _hocon_settings(text):
         in_rules = in_rules and "]" not in before
     return found
 
+def _credo_code(text):
+    plain = []
+    for line in text.splitlines():
+        for index, part in enumerate(line.split("\"")):
+            if index % 2:
+                plain.append("text")
+                continue
+            code, comment, _ = part.partition("#")
+            plain.append(code)
+            if comment:
+                break
+    found = []
+    code = " ".join(plain).replace("{", " ").replace(",", " ")
+    for key in _CREDO_CODE:
+        for part in code.split(" %s:" % key)[1:]:
+            value = part.strip()
+            if not value.startswith("[") or not value[1:].strip().startswith("]"):
+                found.append(key)
+    return found
+
 def refused_settings(spec, text):
-    """Lists the settings in a config file that a `yaml:<key>` spec turns on at the top level, for `hocon` the includes and the scalafix rules that are not built in, or for `phpcs` the settings that load more PHP code."""
+    """Lists the settings in a config file that a `yaml:<key>` spec turns on at the top level, for `hocon` the includes and the scalafix rules that are not built in, for `phpcs` the settings that load more PHP code, or for `credo` the lists of plugins and checks to load."""
     if spec == "hocon":
         return _hocon_settings(text)
     if spec == "phpcs":
         return _ruleset_code(text)
+    if spec == "credo":
+        return _credo_code(text)
     key = spec.partition(":")[2]
     return ["%s: %s" % (key, value) for value in referenced_paths(spec, text) if value.lower() not in _YAML_FALSE]
 

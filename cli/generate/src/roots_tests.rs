@@ -566,6 +566,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/.hadolint.yaml", "hadolint.yaml"],
         ),
         (
+            "elixir",
+            "lint",
+            "credo",
+            &[".credo.exs", "config/.credo.exs"][..],
+            ["app/.credo.exs", "credo.exs"],
+        ),
+        (
             "fsharp",
             "lint",
             "fsharplint",

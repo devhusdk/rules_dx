@@ -302,8 +302,9 @@ ocaml_bench(
 let () = Dx_bench.run [ ("sum", fun () -> ignore (Sys.opaque_identity (1 + 2))) ]
 ```
 
-`Dx_bench.run` takes a list of named jobs. Each job runs once to warm up,
-then in 10 timed samples of `iterations` calls (default 1000). The results
+`Dx_bench.run` takes a list of named jobs. Under `dx bench`, each job runs
+once to warm up, then in 10 timed samples of `iterations` calls (default
+1000). Under `dx test`, each job runs once. The results
 go to `$TEST_UNDECLARED_OUTPUTS_DIR/dx-bench.json` in ns/iter. A benchmark
 always builds native code, whatever the emitter flag says.
 

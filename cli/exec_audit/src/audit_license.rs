@@ -8,6 +8,7 @@ use dx_lockfiles::cargo;
 use crate::audit_accept::LicenseCandidate;
 use crate::audit_error::{entry_problem, joined};
 use crate::audit_families::LicenseResult;
+use crate::audit_locks::unrecorded_note;
 use crate::audit_locks::{
     AuditTarget, LockPaths, bazel_inputs_for_configured, lock_texts_for_configured, package_ref,
     parse_locked_for_configured,
@@ -126,6 +127,7 @@ struct Collected {
     licensed_all: Vec<Licensed>,
     licensed_seen: BTreeSet<[String; 4]>,
     lock_paths: BTreeMap<String, LockPaths>,
+    notes: Vec<DiagnosticEvent>,
     notice_present: BTreeMap<(String, String, String), bool>,
 }
 
@@ -151,6 +153,13 @@ impl Collected {
                 self.bazel_lock_of.extend([(key, lock_rel.clone())]);
                 fresh.push(entry.clone());
             }
+        }
+        if let Some(note) = unrecorded_note(&inventory, &lock_rel) {
+            self.notes.push(DiagnosticEvent {
+                rule: Some("license/unlisted-repos".to_owned()),
+                path: Some(lock_rel.clone()),
+                ..DiagnosticEvent::new(Severity::Info, "license", note)
+            });
         }
         self.bazel_fallback = self.bazel_fallback.take().or(Some(lock_rel));
         self.licensed_all.extend(fresh);
@@ -538,6 +547,7 @@ pub(super) fn run_license(
         mut diagnostics,
     } = evaluate_licenses(&policy, &collected, tier, fail_on, today);
     let finding_count = diagnostics.len();
+    diagnostics.append(&mut collected.notes);
     let uncovered_count = found.uncovered.len();
     diagnostics.extend(
         found

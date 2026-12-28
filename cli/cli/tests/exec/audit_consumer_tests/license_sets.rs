@@ -387,3 +387,31 @@ fn consumer_audit_names_a_broken_manifest_or_lock_of_a_set_once() {
         }
     }
 }
+
+#[test]
+fn consumer_license_reports_a_locked_bazel_module_as_unknown_until_it_is_listed() {
+    let module = "module(name = \"rules_demo\")\nbazel_dep(name = \"zlib\", version = \"1.3.1\")\n";
+    let harness = consumer_harness("license-modules", module, false);
+    harness.write_source(
+        "MODULE.bazel.lock",
+        &format!(
+            r#"{{"lockFileVersion":26,"registryFileHashes":{{"https://bcr.bazel.build/modules/zlib/1.3.1/source.json":"{MANIFEST_DIGEST}"}}}}"#
+        ),
+    );
+
+    let (code, out, err) = run_with(&["license", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(
+        package_licenses(&out),
+        [("zlib".to_owned(), "UNKNOWN".to_owned())],
+        "{out}"
+    );
+
+    harness.write_source(
+        "license.toml",
+        "[[inventory]]\npackage = \"zlib\"\nfamily = \"bazel\"\nlicense = \"MIT\"\nversions = \"1.3.1\"\ntext_present = true\n",
+    );
+    let (listed_code, listed_out, listed_err) =
+        run_with(&["license", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(listed_code, 0, "{listed_out}{listed_err}");
+}

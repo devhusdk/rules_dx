@@ -1,4 +1,4 @@
-Upstream: held (miinso/rules_fortran)
+Upstream: miinso/rules_fortran#105
 
 diff --git a/fortran/private/compile.bzl b/fortran/private/compile.bzl
 index 5a82067..0fd7438 100644

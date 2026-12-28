@@ -1,6 +1,7 @@
 load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library")
 load("//core:defs.bzl", "starlark_library")
-load("//flatbuffers:defs.bzl", "flatbuffers_library", "flatbuffers_rust_library")
+load("//flatbuffers:defs.bzl", "flatbuffers_library")
+load("//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 
 package(default_visibility = ["//flatbuffers/tests:__subpackages__"])
 

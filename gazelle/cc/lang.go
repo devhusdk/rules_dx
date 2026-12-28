@@ -198,7 +198,7 @@ func NewLanguage() language.Language {
 			QtTestKind:     "@rules_dx//qt:defs.bzl",
 			QtBinaryKind:   "@rules_dx//qt:defs.bzl",
 			QtModuleKind:   "@rules_dx//qt:defs.bzl",
-			QtRustKind:     "@rules_dx//qt:defs.bzl",
+			QtRustKind:     "@rules_dx//qt:rust.bzl",
 		},
 		IndexKinds:     indexKinds,
 		Directives:     []string{common.CudaArchsDirective},

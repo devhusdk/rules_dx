@@ -40,5 +40,5 @@ capnproto_std_stage = rule(
 )
 
 def capnproto_library(name, **kwargs):
-    """Owns Cap'n Proto schemas for dx lint. Imports resolve only from deps, relative to the importing file within its package or from the workspace root, plus the bundled /capnp/*.capnp schemas."""
+    """Owns Cap'n Proto schemas for dx lint. Imports resolve only from deps, relative to the importing file within its package or from the workspace root or strip_import_prefix, plus the bundled /capnp/*.capnp schemas."""
     dx_declare_library(_capnproto_library, name = name, checks = CAPNPROTO_CHECKS, outputs = {"docs": capnproto_library_docs}, **kwargs)

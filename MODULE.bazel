@@ -1249,6 +1249,9 @@ use_repo(dx_langs, "dx_langs")
 dx_module_file = use_extension("//core/modules:extensions.bzl", "dx_module_file")
 use_repo(dx_module_file, "dx_module_file")
 
+dx_tools_registry = use_extension("//tools/quality:extensions.bzl", "dx_tools_registry")
+use_repo(dx_tools_registry, "dx_tools_registry")
+
 dx_licenses = use_extension("//core:extensions.bzl", "dx_licenses")
 use_repo(dx_licenses, "dx_licenses")
 
@@ -1258,7 +1261,6 @@ dx.settings(
     coverage_min = 100,
     generate_targets = [
         "//core/modules:update_lang_projections",
-        "//core/quality:tools_registry",
         "//core/modules:update_all",
     ],
 )
@@ -1289,6 +1291,8 @@ inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", 
 use_repo(inventory_texts, "dx_inventory_texts")
 
 dx_pins = use_extension("//core/private:pins_extension.bzl", "dx_pins")
+use_repo(dx_pins, "dx_pins_data")
+
 dx_pins.pin(
     name = "dx_sorbet",
     build = "//ruby/private:sorbet.BUILD.bazel",
@@ -1806,6 +1810,8 @@ dx_pins.archive(
         "//patches:rules_dotnet/nuget_references.patch",
         "//patches:rules_dotnet/startup_hook.patch",
         "//patches:rules_dotnet/tools_registered_sdk.patch",
+        "//patches:rules_dotnet/runtime_pack_on_publish.patch",
+        "//patches:rules_dotnet/nupkg_once_extracted.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -2615,6 +2621,7 @@ dx_pins.archive(
         "//patches:julia/nested_preserve_lifetime.patch",
         "//patches:julia/deterministic_codegen_order.patch",
         "//patches:julia/nonnull_for_analyzer.patch",
+        "//patches:julia/host_independent_printable.patch",
         "//patches:julia/ordered_type_cache.patch",
     ],
     pins = "//julia:pins.json",

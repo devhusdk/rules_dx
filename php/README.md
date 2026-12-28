@@ -9,8 +9,8 @@ The [PHP page](https://devhusdk.github.io/rules_dx/docs/languages/php.html) show
 
 Each `php_binary` and `php_test` runs one build action on the pinned PHP:
 
-1. It copies the target's sources and the sources of all its `deps` into
-   `<name>.php/`.
+1. It copies the sources and the `data` files of the target and all its
+   `deps` into `<name>.php/`.
 2. It runs `composer dump-autoload --classmap-authoritative` offline, with
    no network, no git and an empty home directory.
 3. The binary loads the result with `auto_prepend_file`. The test loads it
@@ -25,9 +25,10 @@ directly or through its `deps`. Its root package is `dx/autoload` `0.0.0`.
 
 ### Runfiles
 
-Runfiles are the files Bazel places beside a program when it runs, such as
-its `data`. Put `@rules_dx//php:runfiles` in `deps` and look a file up by its
-runfiles path:
+PHP code finds a [file in `data`](#files-that-are-not-php) through `__DIR__`. A
+program in `data`, or a file of another repository, is only in the runfiles:
+the files Bazel places beside a program when it runs. Put
+`@rules_dx//php:runfiles` in `deps` and look it up by its runfiles path:
 
 ```php
 use Bazel\Runfiles\Runfiles;
@@ -90,7 +91,7 @@ How packages load:
 - A class whose package is not in `deps` fails with `Class "..." not found`.
 - A `composer-plugin` package, such as `php-http/discovery`, is a plain library.
   Its classes load, but its plugin never runs, so nothing it would generate or
-  install is there.
+  install is there. `symfony/runtime` is the exception: see [Symfony](#symfony).
 - Package files are not linted.
 
 How the lock picks versions:
@@ -215,7 +216,7 @@ php_test(
 The autoloader is ready when the script starts. The script can also load it
 itself, with `require __DIR__ . "/../vendor/autoload.php"`.
 
-A test runs on a read-only copy of its sources. Write files under
+A test runs on a read-only copy of its sources and `data`. Write files under
 `sys_get_temp_dir()`, not under `__DIR__`.
 
 A test that expects a deprecation with `expectUserDeprecationMessage()` also
@@ -268,7 +269,10 @@ own rules: the current namespace and the `use` aliases.
 
 - Classes, functions and constants that ship with PHP need no dep.
   `PHPUnit\` names need none in a `php_test` or in these test libraries.
-- A Composer package resolves through the lock. You need no directive.
+- A Composer package resolves through the lock. You need no directive. The lock
+  lists the `psr-4` namespaces of each package and the classes in its
+  `classmap`. When several packages declare the same class, the one with the
+  class in a `psr-4` namespace gets it, and else the one Composer loads first.
 - A string that is a full class name, such as `'Nyholm\Psr7\ServerRequest'`,
   adds the Composer package that has the class. A string that names no locked
   package, or a class of another target, adds nothing.
@@ -328,8 +332,8 @@ Give a feature test the same folders, and set its `config` to `phpunit.xml`.
 The files of a program are read-only. Set `LARAVEL_STORAGE_PATH` to a folder
 that Laravel can write. Set `APP_SERVICES_CACHE`, `APP_PACKAGES_CACHE`,
 `APP_CONFIG_CACHE`, `APP_ROUTES_CACHE` and `APP_EVENTS_CACHE` to files in such a
-folder. Set `APP_KEY` too, because the program has no `.env` file. For SQLite,
-set `DB_DATABASE` to the full path of the database.
+folder. Set `APP_KEY` too, or list a `.env` file without secrets in `data`. For
+SQLite, set `DB_DATABASE` to the full path of the database.
 
 Then create the tables and start the web server:
 
@@ -342,13 +346,103 @@ For tests, set these values in the `bootstrap` script of the `php_test`.
 
 ### Files that are not PHP
 
-`__DIR__` points into a folder that holds only the PHP files of the program and
-its `deps`. A file in `data` is not in that folder. Find it with
-[`rlocation`](#runfiles).
+List the files your code reads in `data`. They lie beside the PHP files, at the
+same paths as in your project:
 
-A Symfony app reads its YAML config, templates and translations by path from
-its project folder. Its console, web entry and kernel tests therefore do not
-run as they are.
+```starlark
+php_library(
+    name = "mail",
+    srcs = ["src/Mail.php"],
+    data = glob(["templates/**"]),
+)
+```
+
+`src/Mail.php` reads `__DIR__ . "/../templates/welcome.txt"`, in every program
+and test that depends on `:mail`.
+
+- List files with `glob`, not the name of a folder.
+- `glob` skips a folder that has its own `BUILD.bazel`. `dx generate` writes one
+  for YAML files. List its target too, such as `//config:yaml_files`.
+- A `.php` file in `data` is copied, but its classes are not in the class map.
+- Leave out `vendor/`, and files with secrets such as `.env.local`. Bazel can
+  send files in `data` to a remote cache.
+- Every program and test gets its own copy. Keep large files in the `data` of
+  the few targets that read them.
+
+### Symfony
+
+Symfony reads its config, templates and translations by path, and loads bundles
+that `dx generate` cannot see. Add them to the root `BUILD.bazel` by hand:
+
+```starlark
+php_library(
+    name = "project",
+    data = [
+        ".env",
+        ".env.test",
+        "composer.json",
+        "//config:yaml_files",
+    ] + glob([
+        "templates/**",
+        "translations/**",
+    ]),
+    deps = [
+        "//config",  # keep
+        "@composer//symfony/browser-kit",  # keep
+        "@composer//symfony/runtime",  # keep
+        "@composer//symfony/twig-bundle",  # keep
+        "@composer//symfony/yaml",  # keep
+    ],
+)
+```
+
+Add each package that `config/bundles.php` or a YAML file names to `deps`. Then
+add `":project",  # keep` to the `deps` of each kernel test, and set its `config`
+to `phpunit.dist.xml`.
+
+- The files of a program are read-only. Set `APP_CACHE_DIR`, `APP_BUILD_DIR`,
+  `APP_SHARE_DIR` and `APP_LOG_DIR` to folders that Symfony can write.
+- For a SQLite database, copy the file to `TEST_TMPDIR` in the `bootstrap` script
+  of the test, and set `DATABASE_URL` to the copy.
+- Files that a console command writes, such as `assets/vendor` and `var/sass`,
+  must exist before the build. List them in `data`.
+
+`bin/console` and `public/index.php` load `vendor/autoload_runtime.php`. Every
+program and test with `@composer//symfony/runtime` in its `deps`, directly or
+not, gets that file. It follows `extra.runtime` of a `composer.json` in `data`.
+Your own `vendor/autoload_runtime.php` in `data` replaces it.
+
+`dx generate` writes `console_bin` in `bin/BUILD.bazel`. Add `"//:project",  # keep`
+to its `deps` and the folders above to its `env`, then run a command:
+
+```shell
+dx run //bin:console_bin -- about
+```
+
+To start a web server, write a script `bin/serve`:
+
+```php
+#!/usr/bin/env php
+<?php
+
+$public = escapeshellarg(dirname(__DIR__) . "/public");
+passthru(escapeshellarg(PHP_BINARY) . " -n -S 127.0.0.1:8000 -t $public", $code);
+exit($code);
+```
+
+Run `dx generate --apply`. Give `serve_bin` the same `env` and these `deps`, then
+start it with `dx run //bin:serve_bin`:
+
+```starlark
+deps = [
+    "//:project",  # keep
+    "//public",  # keep
+],
+```
+
+- List the other files in `public/`, such as images, in the `data` of `//public`.
+- `bin/console` and `public/index.php` look for `vendor/` one folder up, so the
+  app must be at the root of the repository.
 
 ## Quality
 

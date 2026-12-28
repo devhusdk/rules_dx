@@ -1,7 +1,7 @@
 """Pinned compiler releases for the C and C++ toolchains; the GCC archive data is in pins.json."""
 
+load("@dx_pins_data//:dx_cc_gcc.bzl", "DATA")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
-load("//core/pins:dx_cc_gcc.bzl", "DATA")
 
 visibility(["//cc/private/toolchain/msvc", "//cc/tests", "//cc/tests/gcc_linux_x86_64", "//cc/tests/msvc_x86_64", "//qt/private/toolchain", "//qt/tests", "//tools/docs/support_matrix", "//tools/testing/hermetic"])
 

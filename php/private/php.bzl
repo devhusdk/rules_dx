@@ -44,11 +44,24 @@ def ini_flags(ini):
 def _src_args(file):
     return ["--src", file.path, external_path(file.short_path)]
 
+def _data_args(file):
+    return ["--data", file.path, external_path(file.short_path)]
+
 def _package_args(package):
     return ["--package", package.manifest.path, package.root]
 
 def _file_args(file):
     return ["--file", external_path(file.short_path)]
+
+def _staged_data(ctx):
+    """Returns the data files of one target that lie beside its sources: those of its own repository, without the programs, which need their runfiles."""
+    return [
+        file
+        for target in getattr(ctx.attr, "data", [])
+        if not target[DefaultInfo].files_to_run.runfiles_manifest
+        for file in target[DefaultInfo].files.to_list()
+        if file.owner.repo_name == ctx.label.repo_name
+    ]
 
 def _php_info(ctx, srcs):
     deps = [dep[PhpInfo] for dep in ctx.attr.deps]
@@ -59,6 +72,7 @@ def _php_info(ctx, srcs):
         ),
         package_files = depset(transitive = [info.package_files for info in deps]),
         packages = depset(transitive = [info.packages for info in deps]),
+        transitive_data = depset(_staged_data(ctx), transitive = [info.transitive_data for info in deps]),
         transitive_srcs = depset(srcs, transitive = [info.transitive_srcs for info in deps]),
     )
 
@@ -98,13 +112,24 @@ _COMPOSER_FILES = [
     "installed.php",
 ]
 
+_RUNTIME = "vendor/autoload_runtime.php"
+
 def stage_root(path):
     """Returns the one output below the autoload root that holds a staged source: its top folder, or a deeper one under `vendor`, which the package links share."""
     parts = path.split("/")
     return "/".join(parts[:3]) if parts[0] == "vendor" else parts[0]
 
+def staged_path_error(path, package_links, reserved):
+    """Returns why no file can be staged at a path, or None: it lies in the folder of a linked Composer package, or it is one of the reserved autoloader files."""
+    key = stage_root(path)
+    if key in package_links:
+        return "the file %s lies in the folder of the Composer package %s" % (path, key.removeprefix("vendor/"))
+    if path in reserved:
+        return "the data file %s has the path of a file of the generated autoloader; leave the local vendor folder out of data" % path
+    return None
+
 def _autoload(ctx, info, suffix, test = False, bootstrap = None):
-    """Stages every source under <name>.php/, links the shared package copies into its vendor folder and runs an offline composer dump-autoload."""
+    """Stages every source and data file under <name>.php/, links the shared package copies into its vendor folder and runs an offline composer dump-autoload."""
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
     root = ctx.label.name + ".php"
     links = {
@@ -124,17 +149,28 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
         outputs[path] = ctx.actions.declare_file(root + "/" + path)
     if test:
         outputs["vendor/bootstrap.php"] = ctx.actions.declare_file(root + "/vendor/bootstrap.php")
-    for src in info.transitive_srcs.to_list() + ([bootstrap] if bootstrap else []):
-        path = external_path(src.short_path)
-        key = stage_root(path)
-        if key in links:
-            fail("%s: the source %s lies in the folder of the Composer package %s" % (ctx.label, path, links[key].name))
-        if key not in outputs:
-            declare = ctx.actions.declare_file if key == path and not src.is_directory else ctx.actions.declare_directory
-            outputs[key] = declare(root + "/" + key)
+    runtime = "vendor/symfony/runtime" in links
+    prepend = "vendor/autoload.php"
+    if runtime:
+        prepend = "vendor/autoload_prepend.php"
+        for path in [prepend, _RUNTIME]:
+            outputs[path] = ctx.actions.declare_file(root + "/" + path)
+    reserved = [path for path in outputs if path not in ["composer.json", _RUNTIME]]
+    srcs = info.transitive_srcs.to_list() + ([bootstrap] if bootstrap else [])
+    for files, taken in [(srcs, []), (info.transitive_data.to_list(), reserved)]:
+        for file in files:
+            path = external_path(file.short_path)
+            error = staged_path_error(path, links, taken)
+            if error:
+                fail("%s: %s" % (ctx.label, error))
+            key = stage_root(path)
+            if key not in outputs:
+                declare = ctx.actions.declare_file if key == path and not file.is_directory else ctx.actions.declare_directory
+                outputs[key] = declare(root + "/" + key)
     args = ctx.actions.args()
     args.add_all([ctx.file._composer, autoload.dirname.removesuffix("/vendor"), suffix])
     args.add_all(info.transitive_srcs, map_each = _src_args)
+    args.add_all(info.transitive_data, map_each = _data_args)
     args.add_all(info.autoload_files, map_each = _file_args)
     args.add_all(info.packages, map_each = _package_args)
     args.add_all(info.package_files, before_each = "--package-file")
@@ -151,7 +187,7 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
             [ctx.file._tool, ctx.file._composer] +
             ([bootstrap] if bootstrap else []) +
             [package.extensions for package in info.packages.to_list() if package.extensions],
-            transitive = [info.transitive_srcs, info.package_files],
+            transitive = [info.transitive_srcs, info.transitive_data, info.package_files],
         ),
         outputs = outputs.values(),
         mnemonic = "PhpAutoload",
@@ -163,11 +199,13 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
         link = ctx.actions.declare_directory(root + "/" + path)
         ctx.actions.symlink(output = link, target_file = package.tree)
         linked.append(link)
+    program_root = runfiles_path(ctx.workspace_name, autoload.short_path).removesuffix("/vendor/autoload.php")
     return struct(
         files = depset(outputs.values() + linked),
+        prepend = program_root + "/" + prepend,
         # Why: PHP resolves the links, so a package looks for ../../autoload.php beside its shared copy.
         run_files = depset(outputs.values() + linked + [package.autoload for package in links.values()]),
-        root = runfiles_path(ctx.workspace_name, autoload.short_path).removesuffix("/vendor/autoload.php"),
+        root = program_root,
     )
 
 def lit(text):
@@ -255,7 +293,7 @@ def _php_binary_impl(ctx):
     root = tree.root
     tokens = [
         lit("-d"),
-        rf_prefixed("auto_prepend_file=", root + "/vendor/autoload.php"),
+        rf_prefixed("auto_prepend_file=", tree.prepend),
         rf(root + "/" + external_path(ctx.file.main.short_path)),
     ]
     launcher, base = _write_launcher(ctx, tokens)
@@ -292,7 +330,7 @@ def _php_test_impl(ctx):
     ]
 
 _COMMON_ATTRS = {
-    "data": attr.label_list(allow_files = True, doc = "Files the code reads at run time; they land in runfiles."),
+    "data": attr.label_list(allow_files = True, doc = "Files the code reads at run time. They lie beside the sources, so `__DIR__` finds them, and in runfiles."),
     "deps": attr.label_list(providers = [PhpInfo], doc = "php_library targets whose classes this target loads."),
     "_tool": attr.label(default = _TOOL, allow_single_file = True, cfg = "exec", doc = "The build-time helper script."),
 }
@@ -460,6 +498,7 @@ def _php_composer_package_impl(ctx):
             autoload_files = depset(transitive = [info.autoload_files for info in deps]),
             package_files = depset(ctx.files.srcs + [manifest], transitive = [info.package_files for info in deps]),
             packages = depset([package], transitive = [info.packages for info in deps]),
+            transitive_data = depset(transitive = [info.transitive_data for info in deps]),
             transitive_srcs = depset(transitive = [info.transitive_srcs for info in deps]),
         ),
         DefaultInfo(files = depset([manifest])),

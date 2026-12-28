@@ -103,6 +103,7 @@ php_test(
 [
     php_autoload_tree(
         name = "autoload_" + copy,
+        data = ["data/name.txt"],
         suffix = "Dx_reproducible",
         target_compatible_with = PHP_COMPATIBLE_WITH,
         deps = [":greeter"],

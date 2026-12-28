@@ -1,10 +1,10 @@
 """Tests for the Swift toolchains."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:pins_data.bzl", "PINS")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "arch_name")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test")

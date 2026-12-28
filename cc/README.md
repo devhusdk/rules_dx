@@ -237,6 +237,11 @@ Use `dx format` or `dx typecheck` for the other checks. `clang_format` formats,
 commands without writing objects. On Objective-C, `clang_tidy` and `clang_syntax`
 run on macOS only.
 
+`clang_tidy` uses the `.clang-tidy` at the workspace root instead of the config
+rules_dx ships. To start from a copy of the shipped checks, run
+`dx config override clang_tidy`. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 
 Each C and C++ target also declares its checks as targets: `<name>.format`, `<name>.lint`

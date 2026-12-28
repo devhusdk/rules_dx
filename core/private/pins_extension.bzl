@@ -5,8 +5,8 @@ load("//core:cell_archive.bzl", "cell_archive_rule", "cell_repo")
 load("//core:exec_alias_hub.bzl", "exec_alias_hub")
 load("//core:fetch.bzl", "output_error")
 load("//core:pinned_archive.bzl", "ARCHIVE_TYPES", "pinned_archive")
-load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "QUALITY_NAMES", "TOOLCHAINS")
 load("//core:repo.bzl", "hub_repo")
+load(":pins_data.bzl", "pins_data_files", "pins_data_repo", "pins_tables")
 
 visibility("private")
 
@@ -28,34 +28,29 @@ java_import(
 )
 """
 
-_REFRESH = "run `dx run //core/modules:update_pins_data` to regenerate core/pins_data.bzl"
-
-def _check_name(names, tag, kind):
-    if tag.name not in names:
-        fail("dx_pins.{} {} is not in core/pins_data.bzl; {}".format(kind, tag.name, _REFRESH))
-
-def _entry(table, tag, kind):
-    _check_name(table, tag, kind)
-    return table[tag.name]
-
 def _dx_pins_impl(mctx):
     archives = []
     starlark = {}
+    decoded = {}
+
+    def decode(label):
+        if label not in decoded:
+            decoded[label] = json.decode(mctx.read(label))
+        return decoded[label]
+
+    tables = pins_tables(mctx.modules, decode)
+    pins_data_repo(name = "dx_pins_data", files = pins_data_files(tables))
     for mod in mctx.modules:
-        for tag in mod.tags.data:
-            _check_name(DATA.keys() + QUALITY_NAMES, tag, "data")
         for tag in mod.tags.pin:
-            pins = _entry(PINS, tag, "pin")
+            pins = tables.pins[tag.name]
             if tag.build == None:
                 continue
             for cell, pin in pins["cells"].items():
                 cell_archive_rule(name = cell_repo(tag.name, cell), build_file = tag.build, pin = json.encode(pin), tool = tag.name)
-            if tag.toolchain_type != None:
-                _entry(TOOLCHAINS, tag, "pin")
             if tag.exec_aliases:
                 hub_repo(name = tag.name, files = {"BUILD.bazel": exec_alias_hub(tag.name, pins["cells"].keys(), tag.exec_aliases, tag.pins.package, served_by = tag.served_by)})
         for tag in mod.tags.archive:
-            pin = _entry(ARCHIVES, tag, "archive")
+            pin = tables.archives[tag.name]
             archives.append(tag.name)
             if tag.starlark:
                 package, _, file = tag.starlark.rpartition("/")
@@ -106,7 +101,7 @@ dx_pins = module_extension(
     doc = "Creates the repositories of every pins.json: one per cell with an exec alias hub or toolchains, or one patched source archive.",
     tag_classes = {
         "archive": tag_class(
-            doc = "One source archive from an archives entry of a pins.json, pruned and patched. The entry is exported as ARCHIVES[name] from //core:pins_data.bzl.",
+            doc = "One source archive from an archives entry of a pins.json, pruned and patched. The entry is exported as ARCHIVES[name] from @dx_pins_data//:pins_data.bzl.",
             attrs = {
                 "build": attr.label(allow_single_file = True, doc = "BUILD file written at the repository root; {version} is replaced by the entry's version."),
                 "bzl_srcs": attr.bool(doc = "Adds @<name>//:dx_bzl_srcs, a public filegroup of every Starlark file, for starlark_doc_extract deps."),
@@ -124,7 +119,7 @@ dx_pins = module_extension(
             },
         ),
         "data": tag_class(
-            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from //core:pins_data.bzl, or as quality_data()[name] from quality_pins_data.bzl for dx_quality_* tags.",
+            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from @dx_pins_data//:pins_data.bzl, or as quality_data()[name] from @dx_pins_data//:quality_pins_data.bzl for dx_quality_* tags.",
             attrs = {
                 "name": attr.string(mandatory = True, doc = "Key of the content in DATA."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file of version, cells and archives."),
@@ -133,7 +128,7 @@ dx_pins = module_extension(
         "pin": tag_class(
             doc = "One pins.json: a repository per cell, whose toolchain() targets @dx_toolchains//<name> holds when toolchain_type is set.",
             attrs = {
-                "build": attr.label(allow_single_file = True, doc = "BUILD file template; {binary} is replaced by the cell's binary path. Unset records the pins in pins_data.bzl only."),
+                "build": attr.label(allow_single_file = True, doc = "BUILD file template; {binary} is replaced by the cell's binary path. Unset records the pins in @dx_pins_data only."),
                 "compatible_with": attr.string(default = "exec", values = ["both", "exec", "target"], doc = "Which toolchain() constraint attributes the cell platform fills."),
                 "exec_aliases": attr.string_list(doc = "Targets of each cell repository that the <name> repository exposes as aliases selecting the exec platform's cell; elsewhere they are incompatible for the reason in the lang.json next to pins."),
                 "name": attr.string(mandatory = True, doc = "Repository name, or the prefix of the cell repositories."),

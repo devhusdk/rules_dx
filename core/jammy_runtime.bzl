@@ -1,6 +1,6 @@
 """Ubuntu 22.04 runtime packages toolchains and browsers unpack, pinned in core/jammy/pins.json."""
 
-load("//core/pins:dx_jammy.bzl", "DATA")
+load("@dx_pins_data//:dx_jammy.bzl", "DATA")
 
 visibility("//...")
 

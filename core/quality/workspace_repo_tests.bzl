@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "refused_settings", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -335,6 +335,38 @@ def workspace_repo_unit_tests(name):
                     ]
                 ],
                 [True, True, True, False, False, False, False],
+            ),
+            expect_equal(
+                "a clang-tidy config may not inherit from a folder above the workspace",
+                [
+                    refused_settings("yaml:InheritParentConfig", text)
+                    for text in [
+                        "---\nChecks: '-*'\nInheritParentConfig: true # above\n",
+                        "InheritParentConfig: false\n",
+                        "# InheritParentConfig: true\nChecks: '-*'\n",
+                    ]
+                ],
+                [["InheritParentConfig: true"], [], []],
+            ),
+            expect_equal(
+                "includes and rules that scalafix would fetch or compile are refused",
+                [
+                    refused_settings("hocon", text)
+                    for text in [
+                        "include \"a.conf\"\ninclude required(file(\"b.conf\"))\n",
+                        "rules = [\n  RemoveUnused, \"file:rules/A.scala\"\n  \"github:o/r\" // \"file:c\"\n]\n",
+                        "rules += \"dependency:A@o:a:1\"\ntriggered.rules = [\"https://x.y/A.scala\"]\n",
+                        "rules = \"github:o/r\"\nmessage = \"https://x.y\"\n",
+                        "# include \"a.conf\"\nrules = [DisableSyntax]\nDisableSyntax.regex = [{ pattern = \"include\", message = \"https://x.y\" }]\n",
+                    ]
+                ],
+                [
+                    ["include \"a.conf\"", "include \"b.conf\""],
+                    ["file:rules/A.scala", "github:o/r"],
+                    ["dependency:A@o:a:1", "https://x.y/A.scala"],
+                    ["github:o/r"],
+                    [],
+                ],
             ),
             expect_equal(
                 "a reference in a folder resolves from that folder",

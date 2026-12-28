@@ -43,7 +43,7 @@ pub(super) fn content_hash(manifest: &str) -> String {
 }
 
 // Why: Composer hashes what PHP's json_encode writes, with the members in the order of the file. serde_json's Map sorts them.
-fn members(object: &str) -> Vec<(String, &str)> {
+pub(super) fn members(object: &str) -> Vec<(String, &str)> {
     let mut found: Vec<(String, &str)> = Vec::new();
     let mut values = values(object);
     while let (Some(key), Some(value)) = (values.next(), values.next()) {
@@ -103,8 +103,8 @@ fn php_string(text: &str) -> String {
     out
 }
 
-fn values(json: &str) -> impl Iterator<Item = &str> {
-    let mut rest = json.get(1..).unwrap_or_default();
+pub(super) fn values(json: &str) -> impl Iterator<Item = &str> {
+    let mut rest = json.trim_start().get(1..).unwrap_or_default();
     core::iter::from_fn(move || {
         rest = rest.trim_start_matches([' ', '\t', '\r', '\n', ',', ':']);
         let mut stream = Deserializer::from_str(rest).into_iter::<Value>();

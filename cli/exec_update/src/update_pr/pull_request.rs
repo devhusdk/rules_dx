@@ -437,7 +437,7 @@ fn refresh(root: &Path, items: &[Item], step: &mut Step<'_>) -> Result<(), DxErr
     for set in sets {
         step(&["update".to_owned(), "--apply".to_owned(), set.to_owned()])?;
     }
-    if bumps_module && root.join(pins::DATA_FILE).is_file() {
+    if bumps_module && root.join(pins::GENERATED_BUILD).is_file() {
         step(&["run".to_owned(), pins::GENERATED_TARGET.to_owned()])?;
     }
     Ok(())

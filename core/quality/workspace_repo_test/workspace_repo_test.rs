@@ -9,6 +9,7 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
+dx.tools(language = "cc", format = [], lint = ["clang_tidy"], typecheck = [])
 dx.tools(language = "css", format = [], lint = ["ast_grep", "stylelint"])
 dx.tools(language = "fortran", format = [], lint = ["fortitude"], typecheck = [])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
@@ -19,6 +20,7 @@ dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "php", format = [], lint = [], typecheck = ["phpstan"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = ["ty"])
 dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
+dx.tools(language = "scala", format = [], lint = ["scalafix"], typecheck = [])
 dx.tools(language = "terraform", format = [], lint = ["tflint"], typecheck = [])
 dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
 use_repo(dx, "dx_workspace")
@@ -37,7 +39,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cloudformation,csharp,css,dockerfile,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,swift,terraform";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,csharp,css,dockerfile,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -428,6 +430,7 @@ def dx_generated_policy(name, **_kwargs):
 
         for (tool, file) in [
             ("cfn_lint", ".cfnlintrc.yml"),
+            ("clang_tidy", ".clang-tidy"),
             ("csharpier", ".csharpierrc.yml"),
             ("fortitude", ".fortitude.toml"),
             ("fsharplint", "fsharplint.json"),
@@ -442,6 +445,7 @@ def dx_generated_policy(name, **_kwargs):
             ("prettier", ".prettierrc.toml"),
             ("qmlformat", ".qmlformat.ini"),
             ("qmllint", ".qmllint.ini"),
+            ("scalafix", ".scalafix.conf"),
             ("stylua", ".stylua.toml"),
             ("swift_format", ".swift-format"),
             ("swift_lint", ".swift-format"),

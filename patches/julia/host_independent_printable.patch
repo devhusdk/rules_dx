@@ -1,0 +1,48 @@
+Upstream: held (JuliaLang/julia)
+Why: Asks utf8proc whether a character is printable. Julia asked the C library, whose Unicode tables differ between machines, and its front end stores printed characters in libjulia-internal. The library then changed with the machine that built it.
+--- a/src/flisp/print.c
++++ b/src/flisp/print.c
+@@ -574,7 +574,7 @@
+             else if (wc == 0x1B) outsn(fl_ctx, "esc", f, 3);
+             else if (wc == 0x20) outsn(fl_ctx, "space", f, 5);
+             else if (wc == 0x7F) outsn(fl_ctx, "delete", f, 6);
+-            else if (iswprint(wc)) outs(fl_ctx, seq, f);
++            else if (u8_isprint(wc)) outs(fl_ctx, seq, f);
+             else fl_ctx->HPOS+=ios_printf(f, "x%04x", (int)wc);
+         }
+     }
+--- a/src/support/utf8.c
++++ b/src/support/utf8.c
+@@ -408,6 +408,12 @@
+     return 1;
+ }
+ 
++int u8_isprint(uint32_t ch)
++{
++    utf8proc_category_t cat = utf8proc_category((utf8proc_int32_t)ch);
++    return cat >= UTF8PROC_CATEGORY_LU && cat <= UTF8PROC_CATEGORY_ZS;
++}
++
+ size_t u8_escape(char *buf, size_t sz, const char *src, size_t *pi, size_t end,
+                  const char *escapes, int ascii)
+ {
+@@ -427,7 +433,7 @@
+         else {
+             i0 = i;
+             ch = u8_nextmemchar(src, &i);
+-            if (ascii || !iswprint((wint_t)ch)) {
++            if (ascii || !u8_isprint(ch)) {
+                 buf += u8_escape_wchar(buf, sz - (buf-start), ch);
+             }
+             else {
+--- a/src/support/utf8.h
++++ b/src/support/utf8.h
+@@ -59,6 +59,8 @@
+    sz must be at least 3. */
+ int u8_escape_wchar(char *buf, size_t sz, uint32_t ch);
+ 
++int u8_isprint(uint32_t ch);
++
+ /* convert UTF-8 "src" to escape sequences.
+ 
+    sz is buf size in bytes. must be at least 12.

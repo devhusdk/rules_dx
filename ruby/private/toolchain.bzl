@@ -1,10 +1,10 @@
 """The Ruby module extension: the portable Ruby toolchain pinned in pins.json and gem hubs built from dx locks."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
+load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 load("@rules_ruby//ruby:deps.bzl", "rb_register_toolchains")
 load("//core:module_tags.bzl", "root_tags", "unique_tags")
 load("//core:pins.bzl", "create_hubs", "lock_tag")
-load("//core/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
 load(":stdlib.bzl", "ruby_stdlib_repo")
 

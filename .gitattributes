@@ -1,10 +1,8 @@
+# dx: written once, yours to edit
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
-tools/docs/ruby/fixture/crlf/shapes.rb -text
-tools/docs/powershell/fixture/Ledger/Public/Test-LedgerBalance.ps1 -text
-patches/rules_julia/precompiled_entrypoint.patch -text
 MODULE.bazel.lock linguist-generated=true
 *.opam.locked linguist-generated=true
 .terraform.lock.hcl linguist-generated=true
@@ -50,12 +48,3 @@ terraform.lock.json linguist-generated=true
 uv.lock linguist-generated=true
 yarn.lock linguist-generated=true
 zig.lock.json linguist-generated=true
-core/pins/*.bzl linguist-generated=true
-core/pins_data.bzl linguist-generated=true
-core/quality/configs/clippy/flags.bzl linguist-generated=true
-core/quality/testdata/prebuilt_guard.bzl linguist-generated=true
-core/quality/tools_registry.bzl linguist-generated=true
-core/quality_pins_data.bzl linguist-generated=true
-gazelle/php/builtins.txt linguist-generated=true
-tools/ci/maintenance/update_set_files.txt linguist-generated=true
-patches/rules_julia/windows_launcher_reads.patch -text

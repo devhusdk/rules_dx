@@ -1,0 +1,12 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: A package repository kept the downloaded .nupkg beside its unpacked files; only its path is read, so it is emptied
+--- a/dotnet/private/rules/nuget/nuget_archive.bzl
++++ b/dotnet/private/rules/nuget/nuget_archive.bzl
+@@ -892,6 +892,7 @@
+ 
+     ctx.download(urls, output = nupkg_name, integrity = ctx.attr.sha512, auth = _auth(netrc, urls))
+     ctx.extract(archive = nupkg_name, type = "zip")
++    ctx.file(nupkg_name, "")
+ 
+     _write_repository(ctx, ctx.attr.id, nupkg_name, _list_files(ctx))
+ 

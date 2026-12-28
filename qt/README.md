@@ -20,8 +20,8 @@ without `noUndeclaredVariables` and `noUnusedVariables`: it does not know global
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
 The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in
 `misc-include-cleaner`, and `qt_cc_test` and QtTest targets skip
-`readability-convert-member-functions-to-static`. A `dx_tool_config(tool = "clang_tidy")` you bind
-replaces the profile.
+`readability-convert-member-functions-to-static`. A `.clang-tidy` at the workspace root, or a
+`dx_tool_config(tool = "clang_tidy")` you bind, replaces the config and the profile.
 
 To run one check of one target, name both:
 

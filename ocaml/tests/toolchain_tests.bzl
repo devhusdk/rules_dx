@@ -1,7 +1,7 @@
 """OCaml toolchain pin and acquisition tests."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/pins:dx_ocaml.bzl", "DATA")
+load("@dx_pins_data//:dx_ocaml.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "copied_softlink_paths", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "release_header", "relocated")

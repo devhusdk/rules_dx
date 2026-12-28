@@ -121,7 +121,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	adopting := newAdopter(args, kinds, rep)
-	planned, err := planPackage(args, kinds, adopting)
+	planned, err := planPackage(args, kinds, adopting, rep)
 	if err != nil {
 		return fail(err)
 	}
@@ -158,7 +158,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.MergeStaleOwned(args, result, kinds, owns)
 }
 
-func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, adopting *adopter) (packageRules, error) {
+func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, adopting *adopter, rep common.Reporter) (packageRules, error) {
 	if !slices.Contains(args.RegularFiles, ProjectFile) {
 		return packageRules{owns: common.OwnsByName(args, "")}, nil
 	}
@@ -253,6 +253,13 @@ func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, ado
 		if len(tests) > 1 {
 			test.SetAttr("main", TestEntry)
 		}
+		data, dataErr := common.TestData(args, TestDir, ProjectFile, languageName, rep, func(file string) bool {
+			return strings.HasSuffix(file, sourceExt) || file == path.Join(TestDir, ProjectFile)
+		})
+		if dataErr != nil {
+			return fail("%v", dataErr)
+		}
+		common.NewEntries(args, kinds).Set(test, "data", data, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
 		planned.add(test, append([]string{name}, slices.Sorted(maps.Keys(testDeps))...))
 	}
 	planned.owns = adopting.owns(owned...)

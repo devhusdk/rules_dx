@@ -59,6 +59,9 @@ How each package builds:
   dune files from the `META` file and the `*.mllib` files.
 - A dune package that depends on a package no `*.opam.locked` file pins
   fails.
+- A program that uses `dune-site`, for example through `caqti`, links and runs
+  but cannot load dune plugins at run time: the load raises an exception. The
+  `sites` of a package are empty unless you set `DUNE_DIR_LOCATIONS`.
 - A package that builds another way, such as with `configure` and `make`,
   needs `opam.annotation(package, build_file)`. Without one, a build of the
   package fails and prints the tag to add. The packages that depend on it

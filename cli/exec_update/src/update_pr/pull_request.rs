@@ -417,25 +417,15 @@ fn finish(root: &Path, items: &[Item], step: &mut Step<'_>) -> Result<(), Unfini
 }
 
 fn refresh(root: &Path, items: &[Item], step: &mut Step<'_>) -> Result<(), DxError> {
-    let mut sets: Vec<&str> = Vec::new();
     let mut edits_module = false;
     let mut bumps_module = false;
     for item in items {
-        let ch = &item.candidate;
-        match builtin_registry(ch) {
-            Some(registry) => {
-                bumps_module |= registry == Registry::Bcr;
-                edits_module |= matches!(registry, Registry::Bcr | Registry::Image);
-            }
-            None if sets.contains(&ch.set.as_str()) => {}
-            None => sets.push(&ch.set),
-        }
+        let registry = builtin_registry(&item.candidate);
+        bumps_module |= registry == Some(Registry::Bcr);
+        edits_module |= matches!(registry, Some(Registry::Bcr | Registry::Image));
     }
     if edits_module && root.join(ROOT_LOCK).is_file() {
         step(&["lock".to_owned(), "--apply".to_owned()])?;
-    }
-    for set in sets {
-        step(&["update".to_owned(), "--apply".to_owned(), set.to_owned()])?;
     }
     if bumps_module && root.join(pins::GENERATED_BUILD).is_file() {
         step(&["run".to_owned(), pins::GENERATED_TARGET.to_owned()])?;

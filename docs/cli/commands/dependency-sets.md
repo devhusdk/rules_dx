@@ -471,7 +471,7 @@ use_repo(cabal, "hackage")
 - The manifest is `cabal.project` beside the lock. The locks are `cabal.lock.json` and the `cabal.project.freeze` beside it.
 - One lock covers every platform that has a GHC. A platform that the packages do not support is left out, and the lock step says so.
 - A check runs the cabal lock step with `--check`. `--apply` moves every package to the newest version that the `build-depends` allow and rewrites both lock files. `--apply` with `<set>:<package>` moves only that package, as far as the locked versions of the others allow, and a check of `<set>:<package>` is refused. An `index-state:` in `cabal.project` still limits which versions count. `--offline` fails with `offline_required`.
-- `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then moves the whole set.
+- `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then moves that package in the same way.
 - `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
 
 ## ansible

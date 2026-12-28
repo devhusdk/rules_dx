@@ -94,7 +94,8 @@ Rename your target, or turn that check off with its tag.
 
 ## Bench and fuzz
 
-`javascript_bench` runs a tinybench `Bench` for `dx bench`.
+`javascript_bench` runs a tinybench `Bench` for `dx bench`. `dx test` runs each
+benchmark once and measures nothing.
 `javascript_fuzz_test` runs a Jazzer.js target for `dx fuzz`. List `tinybench`
 or `@jazzer.js/core` in the root `package.json`, or set `node_modules` to the
 packages of another one. See

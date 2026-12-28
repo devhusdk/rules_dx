@@ -110,6 +110,19 @@ javascript_test(
 )
 
 javascript_test(
+    name = "bench_driver_test",
+    srcs = ["bench_driver_test.mjs"],
+    data = [
+        "//:node_modules/tinybench",
+        "//javascript/private:bench_driver",
+    ],
+    env = {"DX_BENCH_DRIVER": "$(rlocationpath //javascript/private:bench_driver)"},
+    main = "bench_driver_test.mjs",
+    patch_node_fs = False,
+    runner = "node",
+)
+
+javascript_test(
     name = "vitest_driver_test",
     srcs = ["vitest_driver_test.mjs"],
     data = [

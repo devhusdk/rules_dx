@@ -17,6 +17,11 @@ if (!bench || typeof bench.run !== "function") {
 	process.exit(2);
 }
 
+// Why: a plain test run proves that each benchmark works; only dx bench measures.
+const measure = process.env.DX_BENCH === "1";
+if (!measure) {
+	Object.assign(bench, { iterations: 1, time: 0, warmup: false });
+}
 await bench.run();
 
 const results = [];
@@ -24,7 +29,7 @@ for (const task of bench.tasks) {
 	const { result } = task;
 	if (result?.state !== "completed") {
 		process.stderr.write(
-			`benchmark ${task.name} did not complete: ${result?.state}\n`,
+			`benchmark ${task.name} did not complete: ${result?.error?.stack ?? result?.state}\n`,
 		);
 		process.exit(1);
 	}
@@ -35,6 +40,11 @@ for (const task of bench.tasks) {
 		stddev: result.latency.sd,
 		iterations: result.latency.samplesCount,
 	});
+}
+
+if (!measure) {
+	process.stdout.write(`ran ${results.length} benchmarks once\n`);
+	process.exit(0);
 }
 
 const dir = process.env.TEST_UNDECLARED_OUTPUTS_DIR;

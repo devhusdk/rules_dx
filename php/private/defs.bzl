@@ -55,7 +55,7 @@ def _php_test_coverage(ctx, upstream):
     path = lambda f: runfiles_path(ctx.workspace_name, f.short_path)
     descriptor = coverage_descriptor(
         path(runner),
-        test.autoload_root,
+        test.autoload,
         path(pcov.pcov),
         path(pcov.interpreter),
         test.ini,

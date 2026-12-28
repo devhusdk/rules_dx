@@ -42,6 +42,16 @@ final class RequestFactoryTest extends TestCase
         );
     }
 
+    public function testTheSharedPackagesReturnTheRunningAutoloader(): void
+    {
+        $package = InstalledVersions::getInstallPath("psr/http-factory");
+        $this->assertIsString($package);
+        $this->assertSame(
+            require dirname($package, 2) . "/autoload.php",
+            require realpath($package) . "/../../autoload.php",
+        );
+    }
+
     public function testInstalledVersionsListsReplacedAndProvidedPackages(): void
     {
         $this->assertSame(

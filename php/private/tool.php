@@ -387,6 +387,36 @@ function writeInstalledVersions(
 }
 
 /** @param list<string> $args */
+function package(array $args): void
+{
+    if (count($args) < 2) {
+        fail("usage: tool.php package <out dir> <package root> <path>...");
+    }
+    [$out, $root] = array_splice($args, 0, 2);
+    foreach ($args as $path) {
+        if (!str_starts_with($path, $root . "/")) {
+            fail("package file " . $path . " lies outside " . $root);
+        }
+        stage($path, $out . substr($path, strlen($root)));
+    }
+}
+
+function stageAutoloader(string $work, string $out): void
+{
+    foreach (["composer.json", "vendor/autoload.php"] as $path) {
+        stage($work . "/" . $path, $out . "/" . $path);
+    }
+    foreach (scandir($work . "/vendor/composer") ?: [] as $file) {
+        if (is_file($work . "/vendor/composer/" . $file)) {
+            stage(
+                $work . "/vendor/composer/" . $file,
+                $out . "/vendor/composer/" . $file,
+            );
+        }
+    }
+}
+
+/** @param list<string> $args */
 function autoload(array $args): void
 {
     if (count($args) < 3) {
@@ -398,17 +428,19 @@ function autoload(array $args): void
     [$staged, $files, $packages, $packagePaths, $bootstrap] = autoloadInputs(
         $args,
     );
-    mkdirs($out);
+    $work = $out . ".work";
+    removeTree($work);
     $installed = [];
     $packageFiles = packageFiles($packagePaths, $packages);
     foreach ($packages as $name => [$manifest]) {
         foreach ($packageFiles[$name] as $rel => $path) {
-            stage($path, $out . "/vendor/" . $name . "/" . $rel);
+            stage($path, $work . "/vendor/" . $name . "/" . $rel);
         }
         $manifest["install-path"] = "../" . $name;
         $installed[] = $manifest;
     }
     foreach ($staged as $target => $path) {
+        stage($path, $work . "/" . $target);
         stage($path, $out . "/" . $target);
     }
     $manifest = [
@@ -425,12 +457,12 @@ function autoload(array $args): void
     }
     $flags = JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
     file_put_contents(
-        $out . "/composer.json",
+        $work . "/composer.json",
         json_encode($manifest, $flags) . "\n",
     );
-    mkdirs($out . "/vendor/composer");
+    mkdirs($work . "/vendor/composer");
     file_put_contents(
-        $out . "/vendor/composer/installed.json",
+        $work . "/vendor/composer/installed.json",
         json_encode(
             [
                 "packages" => $installed,
@@ -463,15 +495,18 @@ function autoload(array $args): void
             "--no-scripts",
             "--no-plugins",
             "--no-ansi",
-            "--working-dir=" . $out,
+            "--working-dir=" . $work,
         ],
         $env,
         $home . "/errors.log",
     );
     removeTree($home);
     if ($code !== 0) {
+        removeTree($work);
         fail("composer dump-autoload failed:\n" . trim($output));
     }
+    stageAutoloader($work, $out);
+    removeTree($work);
     writeInstalledVersions($out, $composer, $packages);
     if ($bootstrap !== null) {
         writeBootstrap($out, $bootstrap);
@@ -503,5 +538,6 @@ $rest = array_slice($argv, 2);
 match ($command) {
     "lint" => lint(expandParamFile($rest)),
     "autoload" => autoload(expandParamFile($rest)),
-    default => fail("usage: tool.php lint|autoload ..."),
+    "package" => package(expandParamFile($rest)),
+    default => fail("usage: tool.php lint|autoload|package ..."),
 };

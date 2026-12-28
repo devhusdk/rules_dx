@@ -69,10 +69,16 @@ How packages load:
 
 - A package's `require`, `replace` and `provide` entries become its deps. A
   requirement that matches no package in the lock fails the build.
-- A target stages its packages under `vendor/<name>/` and writes their lock
-  entries into `vendor/composer/installed.json`. The same
-  `composer dump-autoload` then builds the PSR-4, PSR-0, classmap and
-  `files` autoload.
+- Bazel builds each package once. A target links the packages it needs under
+  `vendor/<name>/` and writes their lock entries into
+  `vendor/composer/installed.json`. The same `composer dump-autoload` then
+  builds the PSR-4, PSR-0, classmap and `files` autoload.
+- PHP resolves these links, so `__DIR__` inside a package names the shared copy.
+  The other packages of the lock lie beside it, but your project does not lie
+  above it. `vendor/autoload.php` there returns the autoloader of the running
+  program.
+- Images and other archives of the runfiles hold real files. To build a phar
+  from `bazel-bin`, copy the folder with `cp -RL` first.
 - A class whose package is not in `deps` fails with `Class "..." not found`.
 - A `composer-plugin` package, such as `php-http/discovery`, is a plain library.
   Its classes load, but its plugin never runs, so nothing it would generate or

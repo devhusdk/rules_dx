@@ -15,6 +15,7 @@ exports_files([
     "pcov.BUILD.bazel",
     "php.bzl",
     "providers.bzl",
+    "shared_autoload.php",
     "tool.php",
 ])
 
@@ -24,8 +25,14 @@ module_srcs(
         "BUILD.bazel",
         "BenchTest.php",
         "pcov.BUILD.bazel",
+        "shared_autoload.php",
         "tool.php",
     ],
+)
+
+php_library(
+    name = "shared_autoload",
+    srcs = ["shared_autoload.php"],
 )
 
 php_library(

@@ -11,12 +11,12 @@ const DROPPED: [&str; 2] = ["vendor/", "external/"];
 
 #[derive(Debug, PartialEq, Eq)]
 struct Request {
+    autoload: PathBuf,
     flags: Vec<OsString>,
     pcov: OsString,
     php: OsString,
     phpunit: OsString,
     rest: Vec<OsString>,
-    tree: PathBuf,
 }
 
 fn rebase(lcov: &str, marker: &str) -> String {
@@ -53,19 +53,19 @@ fn convert(clover: &Path, output: &Path, marker: &str) -> Result<(), String> {
 }
 
 fn request(args: &[OsString]) -> Option<Request> {
-    let tree = args.first()?;
+    let autoload = args.first()?;
     let pcov = args.get(1)?;
     let php = args.get(2)?;
     let tail = args.get(3..)?;
     let split = tail.iter().position(|arg| arg == "--")?;
     let (phpunit, rest) = tail.get(split.checked_add(1)?..)?.split_first()?;
     Some(Request {
+        autoload: PathBuf::from(autoload),
         flags: tail.get(..split)?.to_vec(),
         pcov: pcov.clone(),
         php: php.clone(),
         phpunit: phpunit.clone(),
         rest: rest.to_vec(),
-        tree: PathBuf::from(tree),
     })
 }
 
@@ -99,8 +99,7 @@ fn marker(tree: &Path) -> String {
     format!("/{name}/")
 }
 
-fn real_tree(tree: &Path) -> Result<PathBuf, String> {
-    let autoload = tree.join("vendor").join("autoload.php");
+fn real_tree(autoload: &Path) -> Result<PathBuf, String> {
     let resolved = autoload
         .canonicalize()
         .map_err(|err| format!("{}: {err}", autoload.display()))?;
@@ -116,7 +115,7 @@ fn tree_above(autoload: &Path) -> Result<PathBuf, String> {
 }
 
 fn run(request: &Request) -> Result<u8, String> {
-    let tree = real_tree(&request.tree)?;
+    let tree = real_tree(&request.autoload)?;
     let scratch = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
     let clover = scratch.join(format!("clover.{}.xml", process::id()));
     let exit =
@@ -125,7 +124,7 @@ fn run(request: &Request) -> Result<u8, String> {
     let written = fs::metadata(&clover).is_ok_and(|meta| meta.len() > 0);
     if let Some(dir) = env::var_os("COVERAGE_DIR").filter(|value| written && !value.is_empty()) {
         let output = Path::new(&dir).join(format!("php.{}.dat", process::id()));
-        convert(&clover, &output, &marker(&request.tree))?;
+        convert(&clover, &output, &marker(&tree))?;
     }
     Ok(exit.byte())
 }
@@ -137,7 +136,7 @@ pub fn main() -> ExitCode {
     let Some(request) = request(&args) else {
         drop(writeln!(
             io::stderr(),
-            "usage: coverage_run <tree> <pcov> <php> [<php flag>...] -- <phpunit> [<argument>...]"
+            "usage: coverage_run <vendor/autoload.php> <pcov> <php> [<php flag>...] -- <phpunit> [<argument>...]"
         ));
         return ExitCode::from(2);
     };
@@ -223,14 +222,14 @@ mod tests {
             linked.join("vendor").join("autoload.php"),
         )
         .unwrap();
-        let resolved = real_tree(&linked);
+        let resolved = real_tree(&linked.join("vendor").join("autoload.php"));
         let expected = real.canonicalize().unwrap();
         assert_eq!(resolved, Ok(expected));
     }
 
     #[test]
     fn a_tree_without_an_autoloader_is_an_error() {
-        let error = real_tree(Path::new("no/such/t.php")).unwrap_err();
+        let error = real_tree(Path::new("no/such/t.php/vendor/autoload.php")).unwrap_err();
         assert!(error.contains("autoload.php"), "{error}");
     }
 
@@ -252,27 +251,36 @@ mod tests {
     #[test]
     fn splits_the_php_flags_from_the_phpunit_arguments() {
         let parsed = request(&words(
-            "o/t.php pcov.so bin/php -n -d a=b -- phpunit.phar --bootstrap x T.php --filter y",
+            "o/t.php/vendor/autoload.php pcov.so bin/php -n -d a=b -- phpunit.phar --bootstrap x T.php --filter y",
         ))
         .unwrap();
-        assert_eq!(parsed.tree, PathBuf::from("o/t.php"));
+        assert_eq!(
+            parsed.autoload,
+            PathBuf::from("o/t.php/vendor/autoload.php")
+        );
         assert_eq!(parsed.flags, words("-n -d a=b"));
         assert_eq!(parsed.phpunit, "phpunit.phar");
         assert_eq!(parsed.rest, words("--bootstrap x T.php --filter y"));
-        assert_eq!(marker(&parsed.tree), "/t.php/");
+        assert_eq!(marker(Path::new("o/t.php")), "/t.php/");
     }
 
     #[test]
     fn a_request_without_phpunit_is_rejected() {
-        assert_eq!(request(&words("o/t.php pcov.so bin/php -n")), None);
-        assert_eq!(request(&words("o/t.php pcov.so bin/php -n --")), None);
-        assert_eq!(request(&words("o/t.php pcov.so")), None);
+        assert_eq!(
+            request(&words("o/t.php/vendor/autoload.php pcov.so bin/php -n")),
+            None
+        );
+        assert_eq!(
+            request(&words("o/t.php/vendor/autoload.php pcov.so bin/php -n --")),
+            None
+        );
+        assert_eq!(request(&words("o/t.php/vendor/autoload.php pcov.so")), None);
     }
 
     #[test]
     fn php_loads_pcov_on_the_tree_and_phpunit_writes_clover() {
         let parsed = request(&words(
-            "o/t.php pcov.so bin/php -n -- phpunit.phar --bootstrap x T.php",
+            "o/t.php/vendor/autoload.php pcov.so bin/php -n -- phpunit.phar --bootstrap x T.php",
         ))
         .unwrap();
         assert_eq!(

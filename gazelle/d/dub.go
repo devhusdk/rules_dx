@@ -19,7 +19,7 @@ type dubProject struct {
 
 func parseDubProject(content []byte) (*dubProject, error) {
 	var p dubProject
-	if err := json.Unmarshal(common.StripBOM(content), &p); err != nil {
+	if err := common.UnmarshalJSONC(common.StripBOM(content), &p); err != nil {
 		return nil, err
 	}
 	return &p, nil

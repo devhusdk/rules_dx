@@ -677,6 +677,7 @@ type SingleDirSpec struct {
 	WrapFiles     func(files, imports []string) any
 	Mentions      func(content []byte) []string
 	Siblings      func(content []byte) map[string]string
+	Declares      func(content []byte) string
 	Tests         *TestSpec
 	SharedTests   map[string]bool
 	Binaries      *BinarySpec

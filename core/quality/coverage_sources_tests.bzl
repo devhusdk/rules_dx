@@ -40,6 +40,7 @@ _FLUTTER_ROWS = ["%s source flutter/tests/fixtures/flutter_app/app/lib/%s" % (ki
 _PYTHON_TEST_ROWS = ["test source python/private/coverage/" + name for name in [
     "dx_script_tests.py",
     "dx_pytest_exit.py",
+    "dx_runfiles_paths.py",
     "sitecustomize.py",
 ]]
 

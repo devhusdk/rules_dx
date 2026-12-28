@@ -14,7 +14,10 @@ typescript_config(
     src = "tsconfig.json",
     types = ["astro/client"],
     visibility = ["//visibility:public"],
-    deps = ["//:node_modules/astro"],
+    deps = [
+        "//:node_modules/astro",
+        "//:package_json",
+    ],
 )
 
 typescript_library(

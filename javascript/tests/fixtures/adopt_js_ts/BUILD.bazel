@@ -1,15 +1,10 @@
-load("//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("//core:defs.bzl", "markdown_library", "starlark_library")
 
 exports_files([
     "package.json",
     "pnpm-lock.yaml",
 ])
-
-json_library(
-    name = "json_files",
-    testonly = True,
-    srcs = ["package.json"],
-)
 
 markdown_library(
     name = "markdown_files",
@@ -21,4 +16,10 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
 )

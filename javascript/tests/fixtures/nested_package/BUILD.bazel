@@ -1,4 +1,4 @@
-load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
@@ -35,7 +35,8 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
+javascript_library(
+    name = "package_json",
     srcs = ["package.json"],
+    visibility = ["//visibility:public"],
 )

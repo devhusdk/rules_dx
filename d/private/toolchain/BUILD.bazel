@@ -55,5 +55,6 @@ starlark_library(
         "ldmd2.bzl",
         "pins.bzl",
         "repos.bzl",
+        "runtime_files.bzl",
     ],
 )

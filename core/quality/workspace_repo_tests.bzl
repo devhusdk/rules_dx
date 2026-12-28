@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "refused_settings", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "config_target", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "refused_settings", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -99,6 +99,24 @@ _NESTED = {
     "a": tool_binding("a/ruff.toml", ["a/b.toml", "lint/base.toml"]),
     "c": tool_binding("c/ruff.toml", ["a/b.toml"], ["no more"]),
 }
+
+_WRAPPED = """dart_config(
+    name = "options",
+    src = "analysis_options.yaml",
+    deps = ["@pub_deps//:lints"],
+)
+
+dx_tool_config(
+    name = "ruff",
+    src = "ruff.toml",
+    tool = "ruff",
+)
+
+dart_config(
+    name = "other",
+    src = ":other.yaml",
+)
+"""
 
 _NESTED_PACKAGES = {
     "a": tool_binding("a/eslint.config.mjs", packages = ["@@//:node_modules/one", "@@//a:node_modules/@acme/two"]),
@@ -482,6 +500,11 @@ def workspace_repo_unit_tests(name):
                 "a package binds for the folders whose configs import it, or for all when the root config does",
                 package_folders(tool_binding("eslint.config.mjs", nested = _NESTED_PACKAGES, packages = ["@@//:node_modules/one"])),
                 {"@@//:node_modules/one": [""], "@@//a:node_modules/@acme/two": ["a", "c"]},
+            ),
+            expect_equal(
+                "a config binds through the target that wraps it, whatever its name",
+                [config_target("dart_config", src, _WRAPPED) for src in ["analysis_options.yaml", "other.yaml", "ruff.toml", "missing.yaml"]],
+                ["options", "other", "", ""],
             ),
             expect_equal(
                 "references resolve from the workspace root and never leave it",

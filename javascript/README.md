@@ -157,19 +157,9 @@ and the router.
    }
    ```
 
-3. Add this to `env.d.ts`, so a TypeScript file can import a `.vue` file:
+3. Run `dx generate --apply` again.
 
-   ```ts
-   declare module "*.vue" {
-     import type { DefineComponent } from "vue";
-     const component: DefineComponent;
-     export default component;
-   }
-   ```
-
-4. Run `dx generate --apply` again.
-
-5. Add the files that `dx generate` puts in no library to `src/BUILD.bazel`:
+4. Add the files that `dx generate` puts in no library to `src/BUILD.bazel`:
 
    ```starlark
    load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
@@ -181,7 +171,7 @@ and the router.
    )
    ```
 
-6. Add the app to the root `BUILD.bazel`. In `srcs`, list every library that
+5. Add the app to the root `BUILD.bazel`. In `srcs`, list every library that
    `main.ts` imports:
 
    ```starlark
@@ -221,7 +211,7 @@ and the router.
    )
    ```
 
-7. Build the app into `bazel-bin/site` and serve it. Vite prints the address:
+6. Build the app into `bazel-bin/site` and serve it. Vite prints the address:
 
    ```sh
    dx build //:site

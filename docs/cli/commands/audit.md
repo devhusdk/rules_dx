@@ -61,14 +61,15 @@ dx security apps/web            # the lock files the targets in this folder use
 dx security npm                 # one dependency set
 ```
 
-| Scope                                                                                    | Lock files dx checks                                    |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| None, `//...` or `MODULE.bazel`                                                          | Every dependency set                                    |
-| A dependency set name, such as `npm`                                                     | That set                                                |
-| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file                              |
-| A target, such as `//apps/web:server`                                                    | The sets the target uses, wherever their lock files are |
-| Any other file, such as `apps/web/server.ts`                                             | The sets used by the targets that own the file          |
-| A folder, such as `apps/web` or `//apps/web/...`                                         | The sets used by the targets in the folder              |
+| Scope                                                                                    | Lock files dx checks                                           |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| None, `//...` or `MODULE.bazel`                                                          | Every dependency set                                           |
+| `MODULE.bazel.lock`                                                                      | None. `dx security` checks the [Bazel modules](#bazel-modules) |
+| A dependency set name, such as `npm`                                                     | That set                                                       |
+| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file                                     |
+| A target, such as `//apps/web:server`                                                    | The sets the target uses, wherever their lock files are        |
+| Any other file, such as `apps/web/server.ts`                                             | The sets used by the targets that own the file                 |
+| A folder, such as `apps/web` or `//apps/web/...`                                         | The sets used by the targets in the folder                     |
 
 - dx follows everything a target depends on, including targets in external repositories, and names one target that uses each lock file.
 - dx reads each selected lock file whole.
@@ -170,7 +171,7 @@ Both commands share these.
 `dx security` matches each set's lock file against the current advisories of its family, such as `npm` or `cargo`. An advisory is a published report of a problem in some versions of a package. dx downloads them: see [Advisory Data](#advisory-data).
 
 - Families with advisory data: `cargo`, `go`, `maven`, `npm`, `nuget`, `pypi` for `uv` sets, `rubygems` for `ruby` sets, and the families that the sections of [Dependency Sets](dependency-sets.md) name. The `npm-*` sets share the `npm` advisories.
-- `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` have no advisory data. The run passes without a finding, but it is not `clean`. It names each such ecosystem and the number of locked packages:
+- `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `powershell` have no advisory data. The run passes without a finding, but it is not `clean`. It names each such ecosystem and the number of locked packages:
 
   ```text
   audit security: no findings; not checked: dub, 2 packages; luarocks, 1 package
@@ -184,6 +185,19 @@ Both commands share these.
 - A package list that `MODULE.bazel` uses without a set, and a hub without a lock file, are findings too. See [Package lists](#package-lists).
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained`, `notice` or `yanked`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
 - Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
+
+### Bazel modules
+
+`dx security` also checks the modules in `MODULE.bazel.lock`, which is where C and C++ dependencies such as `zlib` and `curl` come from. It does so with no scope, `//...`, `MODULE.bazel` or `MODULE.bazel.lock`. You need no dependency set.
+
+```text
+MODULE.bazel.lock: warning: curl@8.8.0.bcr.3 vulnerable to CVE-2024-6197 (severity Medium; fixed in 8.9.0) [vuln/CVE-2024-6197]
+```
+
+- dx reads where each module's source comes from, then asks [OSV](https://osv.dev), a public vulnerability database, about that tag or commit. `zig` packages are checked the same way.
+- dx asks only about the sources your project uses.
+- A module dx cannot match is named as not checked, with the reason. Examples are a source repository without advisories, advisories that list no version tags and a module cut from a larger repository. A run like that is not `clean`.
+- A module that patches its source can still be reported after a patch fixed the problem. The message names those modules. Check the patch, then [accept](#accept-a-finding) the finding with `set = "bazel"`.
 
 ### Packages outside a registry
 
@@ -411,18 +425,19 @@ dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx
 
 - the OSV `all.zip` of each advisory family the scoped locks need, and the CPANSA release JSON for `cpan`;
 - yanked versions for each locked cargo crate and `uv` package;
+- for [Bazel modules](#bazel-modules) and `zig` packages, the `source.json` of each module from its registry and the OSV advisories of each source;
 - the trivy database, when the scope holds `oci_deploy` targets.
 
 The data lands in `.cache/dx/advisory`. Every run without `--offline` asks each source whether its data changed:
 
 - OSV and CPANSA data is downloaded again only when the source reports a change.
-- Yanked versions are asked for again every time.
+- Yanked versions, and the OSV advisories of Bazel modules and `zig` packages, are asked for again every time.
 - The trivy database is downloaded again only when its source has a new version. With `DX_ADVISORY_BASE` set, every run downloads it.
 
 A run never falls back to older data. When a source cannot be reached, the run fails.
 
 - When a download fails or its data cannot be parsed, the run fails with `advisory_refresh_failed`. For the trivy database the code is `audit_failed`.
 - `--offline` asks and downloads nothing, and uses the data on disk. With none, it fails with `offline_required`. For the trivy database the code is `audit_failed`.
-- `DX_ADVISORY_BASE=<url>` reads the downloads from a mirror, except the trivy database: `https://<host>/<path>` becomes `<url>/<host>/<path>`. `https://` and `file://` bases work.
+- `DX_ADVISORY_BASE=<url>` reads the downloads from a mirror, except the trivy database: `https://<host>/<path>` becomes `<url>/<host>/<path>`. `https://` and `file://` bases work. A `file://` base cannot answer for Bazel modules and `zig` packages, so dx names them as not checked.
 - The trivy database comes from trivy's own source. dx passes no environment variables to trivy, so `TRIVY_DB_REPOSITORY` has no effect.
 - To carry the data to an airgapped host, see [Offline bundle](offline-bundle.md).

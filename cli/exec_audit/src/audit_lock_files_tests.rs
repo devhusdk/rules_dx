@@ -6,7 +6,6 @@ use dx_plan::resolve::QueryResult;
 use dx_test_scratch::{tempdir, write_file};
 use dx_testing::cli::{graph_rule, graph_stdout, strings};
 use std::io;
-use std::path::Path;
 
 const MODULE: &str = r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
@@ -79,6 +78,7 @@ fn choose<'registry>(
         &[],
         registry,
         &strings(scopes),
+        false,
     );
     let is_argument_error = chosen
         .as_ref()
@@ -91,7 +91,7 @@ fn choose<'registry>(
 }
 
 fn sets() -> Registry {
-    discover(MODULE, &|_: &str| Err(io::ErrorKind::NotFound.into()))
+    discover(MODULE, &|_: &str| Err(ErrorKind::NotFound.into()))
         .expect("module loads")
         .expect("sets")
 }
@@ -177,5 +177,48 @@ fn a_scope_without_an_answer_is_refused() {
         let failure = choose(known, 7, &[scope]).expect_err(scope);
         assert_eq!(failure.code, code, "{failure:?}");
         assert!(failure.message.contains(message), "{failure:?}");
+    }
+}
+
+const MODULES_LOCK: &str =
+    r#"{"registryFileHashes":{"https://bcr.bazel.build/modules/zlib/1.3.1/source.json":"00"}}"#;
+
+fn module_set_of(lock: Option<&str>, command: Command, scopes: &[&str]) -> Option<String> {
+    let workspace = dx_test_scratch::scratch("audit-module-set").expect("scratch");
+    write_file(workspace.path(), "MODULE.bazel", "module(name = \"app\")\n");
+    if let Some(lock) = lock {
+        write_file(workspace.path(), "MODULE.bazel.lock", lock);
+    }
+    let registry = Registry { sets: Vec::new() };
+    module_set(command, workspace.path(), &registry, &strings(scopes)).map(|set| set.name)
+}
+
+#[test]
+fn security_over_the_whole_workspace_checks_locked_bazel_modules() {
+    let bazel = Some("bazel".to_owned());
+    for (lock, command, scopes, expected) in [
+        (Some(MODULES_LOCK), Command::Security, "//...", &bazel),
+        (
+            Some(MODULES_LOCK),
+            Command::Security,
+            "MODULE.bazel",
+            &bazel,
+        ),
+        (Some(MODULES_LOCK), Command::Security, "//app/...", &None),
+        (Some(MODULES_LOCK), Command::License, "//...", &None),
+        (
+            Some(r#"{"registryFileHashes":{}}"#),
+            Command::Security,
+            "//...",
+            &None,
+        ),
+        (None, Command::Security, "//...", &None),
+        (Some("not a lock"), Command::Security, "//...", &bazel),
+    ] {
+        assert_eq!(
+            &module_set_of(lock, command, &[scopes]),
+            expected,
+            "{lock:?} {scopes}"
+        );
     }
 }

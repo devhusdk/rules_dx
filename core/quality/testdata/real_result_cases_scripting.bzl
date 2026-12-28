@@ -117,6 +117,7 @@ SCRIPTING_CASES = [
     typecheck_case("luals", "lua", "dirty", "//core/quality/testdata/luals_dirty:mismatch", ["mismatch.lua", "type-mismatch"], ["Fatal error"]) | EVERY_PLATFORM,
     typecheck_case("luals", "lua", "undocumented", "//core/quality/testdata/luals_dirty:undocumented", ["undocumented.lua", "incomplete-signature-doc", "missing-global-doc"], ["Fatal error"]) | EVERY_PLATFORM,
     split_case("psscriptanalyzer", "lint", "powershell", "clean", "//powershell/tests/conformance:conformance", "powershell/tests/conformance/Greet.psm1", "PSAvoidUsingWriteHost"),
+    split_case("psscriptanalyzer", "lint", "powershell", "manifest_file_clean", "//powershell/tests/quality:data_mod", "powershell/tests/quality/data/DataMod/DataMod.psd1", "TypesToProcess"),
     split_case("psscriptanalyzer", "lint", "powershell", "dirty", "//powershell/tests/conformance:lint_dirty", "powershell/tests/conformance/lib/LintDirty.psm1", "PSAvoidUsingWriteHost"),
     split_case("psscriptanalyzer", "format", "powershell", "format_clean", "//powershell/tests/conformance:conformance", "powershell/tests/conformance/Greet.psm1", "file is not formatted"),
     split_case("psscriptanalyzer", "format", "powershell", "unformatted", "//powershell/tests/conformance:format_dirty", "powershell/tests/conformance/lib/FormatDirty.psm1", "file is not formatted"),

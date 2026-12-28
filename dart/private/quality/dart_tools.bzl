@@ -18,6 +18,7 @@ TOOLS = [
             files = ["analysis_options.yaml"],
             ext = "yaml",
             comment = "#",
+            config_rule = "dart_config",
             init_order = 5,
             family = "dart",
             ships_config = True,

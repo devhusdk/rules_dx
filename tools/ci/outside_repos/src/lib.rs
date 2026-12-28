@@ -1361,17 +1361,21 @@ fn allow_rule(root: &Path, rule: &str) -> Result<Option<String>, String> {
         return Ok(Some(format!("{rule} is not a target of the repository")));
     };
     let dir = root.join(package);
-    let named = format!("    name = \"{name}\",\n");
-    for file in ["BUILD.bazel", "BUILD"] {
-        let path = dir.join(file);
-        if !path.is_file() {
-            continue;
-        }
-        let text = read(&path)?;
-        if text.contains(&named) {
-            let allowed = text.replacen(&named, &format!("{named}{ALLOWANCE}\n"), 1);
-            write(&path, allowed.as_bytes())?;
-            return Ok(None);
+    for candidate in std::iter::once(name).chain(name.strip_suffix("_test_app")) {
+        let named = format!("    name = \"{candidate}\",\n");
+        for file in ["BUILD.bazel", "BUILD"] {
+            let path = dir.join(file);
+            if !path.is_file() {
+                continue;
+            }
+            let text = read(&path)?;
+            if text.contains(&named) {
+                if !text.contains(&format!("{named}{ALLOWANCE}\n")) {
+                    let allowed = text.replacen(&named, &format!("{named}{ALLOWANCE}\n"), 1);
+                    write(&path, allowed.as_bytes())?;
+                }
+                return Ok(None);
+            }
         }
     }
     Ok(Some(format!("no BUILD file declares {rule}")))

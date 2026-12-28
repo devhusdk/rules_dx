@@ -83,7 +83,13 @@ defmodule DxElixirDriver do
       | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))
     ]
 
-    requires = Enum.flat_map(config.requires, &["-r", &1])
+    {helpers, tests} =
+      Enum.split_while(
+        config.requires,
+        &(not String.ends_with?(&1, "_test.exs"))
+      )
+
+    requires = Enum.flat_map(helpers, &["-r", &1]) ++ require_together(tests)
     configs = Enum.flat_map(config.configs, &configure(&1, tmp))
     starts = Enum.flat_map(config.apps, &["-e", start(&1)])
 
@@ -318,6 +324,17 @@ defmodule DxElixirDriver do
 
   defp start(app),
     do: "{:ok, _} = Application.ensure_all_started(String.to_atom(~s(#{app})))"
+
+  defp require_together([]), do: []
+
+  defp require_together(files) do
+    paths = Enum.map_join(files, ", ", &inspect(&1, printable_limit: :infinity))
+
+    [
+      "-e",
+      "with {:error, _, _} <- Kernel.ParallelCompiler.require([#{paths}], return_diagnostics: true), do: exit({:shutdown, 1})"
+    ]
+  end
 
   defp values(flag, [flag, value | rest], acc),
     do: values(flag, rest, [value | acc])

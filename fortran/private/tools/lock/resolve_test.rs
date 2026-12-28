@@ -165,7 +165,10 @@ stdlib = { git = \"https://github.com/fortran-lang/stdlib\", tag = \"v0.6.0\" }
     #[test]
     fn a_dependency_key_that_would_be_ignored_fails() {
         for (keys, message) in [
-            ("tag = 1.0", "fsparse: tag is not a string; write it in quotes"),
+            (
+                "tag = 1.0",
+                "fsparse: tag is not a string; write it in quotes",
+            ),
             ("rev = 7", "fsparse: rev is not a string"),
             ("branch = false", "fsparse: branch is not a string"),
             ("tags = \"v1.2.0\"", "fsparse has an unknown key tags"),

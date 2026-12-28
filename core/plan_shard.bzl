@@ -104,18 +104,19 @@ def plan_shard_merge_records(records, owner_of, entry_key_of, make_record):
         merged.append(make_record(owner[0], owner[1], entries))
     return merged
 
-def plan_shard_conflict_error(records, owner_of, entry_key_of, claim_key_of, conflict_prefix, claim_kind):
-    """Detects incompatible claims across records with schema callbacks."""
+def plan_shard_conflict_error(records, owner_of, entry_key_of, claim_key_of, conflict_prefix, claim_kind, shared = None):
+    """Detects incompatible claims across records with schema callbacks; producers may repeat an entry that shared accepts."""
     claimants_by_key = {}
     for record in records:
         owner = owner_of(record)
         for entry in record.entries:
             claim = owner + entry_key_of(entry)
+            identity = owner[1:] + entry_key_of(entry) if shared and shared(entry) else claim
             grouped = claimants_by_key.setdefault(claim_key_of(entry), {})
-            grouped[claim] = True
+            grouped[identity] = min(claim, grouped.get(identity, claim))
     conflicts = []
     for key in sorted(claimants_by_key.keys()):
-        claims = sorted(claimants_by_key[key].keys())
+        claims = sorted(claimants_by_key[key].values())
         if len(claims) > 1:
             conflicts.append(
                 claim_kind + " '" + key + "' claimed by " +

@@ -171,6 +171,19 @@ java_test(
 )
 
 java_test(
+    name = "jmh_runner_test",
+    srcs = ["src/dx/bench/JmhRunnerTest.java"],
+    main_class = "dx.bench.JmhRunnerTest",
+    plugins = ["//java/private/jmh:processor"],
+    use_testrunner = False,
+    warnings_as_errors = False,
+    deps = [
+        "//java/private/jmh:runner",
+        "@maven//:org_openjdk_jmh_jmh_core",
+    ],
+)
+
+java_test(
     name = "idle_input_test",
     srcs = ["src/dx/quality/worker/IdleInputTest.java"],
     main_class = "dx.quality.worker.IdleInputTest",

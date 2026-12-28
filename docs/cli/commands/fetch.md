@@ -42,6 +42,8 @@ Args after `--` go to Bazel. Bazel startup options after `--` exit `2`.
 
 ## Offline builds
 
+To work on a machine without network, install Bazel by hand. Run `dx fetch` while the machine is online.
+
 `--offline` passes `--repository_disable_download` to Bazel and to the queries that resolve the scope. A repository missing from the cache then fails the build instead of downloading.
 
 `dx fetch` does not download the tools of `dx check`, `dx lint`, `dx typecheck`, `dx format` and `dx coverage`. Run the command once online. After that, it runs with `--offline`.

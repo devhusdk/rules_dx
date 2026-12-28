@@ -250,7 +250,7 @@ dx needs these Bazel flags for its own output. If you pass another value after `
 
 - `--build_event_binary_file` and `--build_event_binary_file_path_conversion`.
 - In a workspace with Rust: `clippy_output_diagnostics` and `rustc_output_diagnostics`, under `--@rules_dx//config:` and `--@rules_rust//rust/settings:`. dx sets them to `true`.
-- For `coverage`: `--combined_report=lcov` and `--build_tests_only=false`.
+- For `coverage`: `--build_tests_only=false`.
 
 For `test`, `coverage` and `bench`, dx sets `--remote_download_outputs=minimal`, so a remote cache sends only the test logs and coverage files. To also download the outputs of your targets, pass `-- --remote_download_toplevel`. For everything, pass `-- --remote_download_all`.
 

@@ -37,7 +37,6 @@ include:
 
 | Input                  | Meaning                                                                                                                                                                                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `buf_breaking_on_pr`   | Default `false`. On merge requests, `check` also runs `dx lint --breaking-against`.                                                                                                                                                                                |
 | `link_check_online`    | Default `false`. Outside merge requests, `check` also runs `dx lint --online //...`.                                                                                                                                                                               |
 | `deploy_dry_run`       | Default `false`. Adds a `deploy_dry_run` job that runs `dx deploy //...`, the dry run of every `deployment` tagged `release` outside folders with `# dx:exclude`. The log is `reports/deploy.log`.                                                                 |
 | `fuzz`                 | Default `false`. Adds a `fuzz` job that runs `dx fuzz` on `dx-fuzz` targets. The log is `reports/fuzz.log`; a crash fails the job and keeps `.cache/dx/fuzz` under `reports/`.                                                                                     |
@@ -50,8 +49,8 @@ The coverage minimums come from `dx.settings` in `MODULE.bazel`
 (`coverage_min` and `coverage_min_changed_lines`).
 
 On merge requests the template fetches the target branch and points
-`origin/HEAD` at it, so `--breaking-against` and changed-line
-coverage find the merge base. On other pipelines it points `origin/HEAD` at
+`origin/HEAD` at it, so changed-line coverage finds the merge
+base. On other pipelines it points `origin/HEAD` at
 the commit itself, so the changed-line minimum has no lines to check.
 
 Not included, compared with the GitHub reusable workflow:

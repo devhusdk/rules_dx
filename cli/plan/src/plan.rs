@@ -74,8 +74,10 @@ const PATTERN_FILE_BYTES: usize = 4096;
 
 const PATTERN_FILE_VERBS: [&str; 3] = ["build", "test", "coverage"];
 
-pub(crate) const REPORT_DOWNLOAD_REGEX_FLAG: &str =
-    r"--remote_download_regex=.*/testlogs/.*|.*\.dx_coverage_sources\.txt";
+pub(crate) const REPORT_DOWNLOAD_REGEX_FLAGS: [&str; 2] = [
+    "--remote_download_regex=.*/testlogs/.*",
+    r"--remote_download_regex=.*\.dx_coverage_sources\.txt",
+];
 
 pub(crate) const CHECK_DOWNLOAD_REGEX_FLAG: &str =
     r"--remote_download_regex=.*-real-[^/]*(\.pb|-request\.json|-skips\.txt)";
@@ -278,11 +280,11 @@ fn download_flag_or(default: &'static str, user_options: &[String]) -> &'static 
 
 pub(crate) fn checks_with_coverage_download_options(user_options: &[String]) -> Vec<String> {
     let flag = download_flag_or(DOWNLOAD_MINIMAL_FLAG, user_options);
-    vec![
-        flag.to_owned(),
-        REPORT_DOWNLOAD_REGEX_FLAG.to_owned(),
-        CHECK_DOWNLOAD_REGEX_FLAG.to_owned(),
-    ]
+    std::iter::once(flag)
+        .chain(REPORT_DOWNLOAD_REGEX_FLAGS)
+        .chain([CHECK_DOWNLOAD_REGEX_FLAG])
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(crate) fn report_download_options(user_options: &[String]) -> Vec<String> {
@@ -296,7 +298,10 @@ pub(crate) fn report_download_options(user_options: &[String]) -> Vec<String> {
         }
     }
     if flag == DOWNLOAD_MINIMAL_FLAG {
-        vec![flag.to_owned(), REPORT_DOWNLOAD_REGEX_FLAG.to_owned()]
+        std::iter::once(flag)
+            .chain(REPORT_DOWNLOAD_REGEX_FLAGS)
+            .map(str::to_owned)
+            .collect()
     } else {
         vec![flag.to_owned()]
     }

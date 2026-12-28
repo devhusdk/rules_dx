@@ -4,8 +4,8 @@ use dx_error::docs_url;
 pub(crate) mod owners {
     use super::Command::{self, *};
 
-    pub(crate) const APPLY_COMMANDS: [Command; 14] = [
-        Add, Remove, Lint, Typecheck, Format, Generate, Deploy, Check, Lock, Update, Init, Upgrade,
+    pub(crate) const APPLY_COMMANDS: [Command; 13] = [
+        Add, Remove, Lint, Typecheck, Format, Generate, Deploy, Check, Update, Init, Upgrade,
         Watch, Clean,
     ];
     pub(crate) const BUILD_MODE_OWNERS: [Command; 7] =
@@ -112,7 +112,7 @@ mod tests {
     }
 }
 
-pub static COMMANDS: [&CommandMeta; 30] = [
+pub static COMMANDS: [&CommandMeta; 28] = [
     &SECURITY,
     &LICENSE,
     &LINT,
@@ -139,8 +139,6 @@ pub static COMMANDS: [&CommandMeta; 30] = [
     &FUZZ,
     &CONFIG,
     &FETCH,
-    &LOCK,
-    &EXPLAIN,
     &ADD,
     &REMOVE,
 ];
@@ -150,7 +148,7 @@ static SECURITY: CommandMeta = CommandMeta {
     name: "security",
     scope_policy: "default-//...",
     describe: "run security audit over resolved scopes (non-mutating; live Gitleaks plus advisory/vuln backends)",
-    usage: "Usage: dx security [--accept <advisory>[:<package>]|package:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [--offline] [--here] [scope ...] [-- bazel-options ...]\n       dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]",
+    usage: "Usage: dx security [--accept <advisory>[:<package>]|package:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [--offline] [--here] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: dependency-set names, lock files, paths and targets; a path or target selects the lock files its targets use. With no scope, this command runs //.... It audits secrets plus vulnerabilities. Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,
@@ -180,7 +178,7 @@ static LINT: CommandMeta = CommandMeta {
     name: "lint",
     scope_policy: "default-//...",
     describe: "run lint analysis over resolved scopes (check by default; --apply writes fixes)",
-    usage: "Usage: dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]",
+    usage: "Usage: dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--here] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. Pick the tools in MODULE.bazel: dx.tools(language = ...) sets lint, format and typecheck (a list starting with + or - edits the defaults, [] runs none), and dx.settings(skip_tools = ...) drops a tool everywhere. Each tool reads its own config file at the repo root.",
     is_managed: false,
     is_adoption: false,
@@ -513,9 +511,9 @@ static CONFIG: CommandMeta = CommandMeta {
     command: Command::Config,
     name: "config",
     scope_policy: "reject",
-    describe: "list each tool root config file, the base it extends and whether you edited it; diff shows the change; override copies a base to the root file",
-    usage: "Usage: dx config [<tool> | diff <tool> | override <tool>] [--output=json]",
-    scopes: "Scopes: none (config takes a tool name, not scopes). Without a tool it lists every tool; with one it lists every file the tool reads, in order.",
+    describe: "diff shows how a tool root config file differs from its base; override copies a base to the root file",
+    usage: "Usage: dx config diff <tool> | override <tool> [--output=json]",
+    scopes: "Scopes: none (config takes diff or override and a tool name, not scopes).",
     is_managed: false,
     is_adoption: true,
     default_release: false,
@@ -537,36 +535,6 @@ static FETCH: CommandMeta = CommandMeta {
     workflow_verb: Some(WorkflowVerb::Fetch),
     first_slot: FirstSlot::None,
     labels: LabelsPolicy::Always,
-};
-
-static LOCK: CommandMeta = CommandMeta {
-    command: Command::Lock,
-    name: "lock",
-    scope_policy: "reject",
-    describe: "check that MODULE.bazel.lock matches MODULE.bazel; --apply updates it",
-    usage: "Usage: dx lock [--apply]",
-    scopes: "Scopes: none (lock takes no scopes).",
-    is_managed: false,
-    is_adoption: false,
-    default_release: false,
-    workflow_verb: None,
-    first_slot: FirstSlot::None,
-    labels: LabelsPolicy::Never,
-};
-
-static EXPLAIN: CommandMeta = CommandMeta {
-    command: Command::Explain,
-    name: "explain",
-    scope_policy: "reject",
-    describe: "say what an error code means and what to run next; without a code it lists every code",
-    usage: "Usage: dx explain [<code>]",
-    scopes: "Scopes: none (explain takes an error code, not scopes). Unknown codes fail with unknown error code.",
-    is_managed: false,
-    is_adoption: true,
-    default_release: false,
-    workflow_verb: None,
-    first_slot: FirstSlot::ErrorCodes,
-    labels: LabelsPolicy::Never,
 };
 
 static ADD: CommandMeta = CommandMeta {
@@ -611,7 +579,6 @@ pub enum Command {
     Coverage,
     Deploy,
     Docs,
-    Explain,
     Fetch,
     Format,
     Fuzz,
@@ -619,7 +586,6 @@ pub enum Command {
     Init,
     License,
     Lint,
-    Lock,
     Remove,
     Run,
     Security,
@@ -636,7 +602,6 @@ pub enum Command {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FirstSlot {
     CompletionShells,
-    ErrorCodes,
     None,
     UpdateSets,
     WatchTasks,
@@ -776,8 +741,6 @@ impl Command {
             Self::Fuzz => &FUZZ,
             Self::Config => &CONFIG,
             Self::Fetch => &FETCH,
-            Self::Lock => &LOCK,
-            Self::Explain => &EXPLAIN,
             Self::Add => &ADD,
             Self::Remove => &REMOVE,
         }
@@ -793,17 +756,17 @@ impl Command {
     #[inline]
     pub const fn output_caps(self) -> OutputCaps {
         use Command::{
-            Add, Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Explain,
-            Fetch, Format, Fuzz, Generate, Init, License, Lint, Lock, Remove, Run, Security,
+            Add, Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs,
+            Fetch, Format, Fuzz, Generate, Init, License, Lint, Remove, Run, Security,
             Status, Sync, Test, Typecheck, Update, Upgrade, Watch, Worktree,
         };
         let (json, streamed) = match self {
-            Completion | Explain => (false, false),
+            Completion => (false, false),
             Lint | Typecheck | Format | Generate | Build | Test | Coverage | Bench | Run
             | Check | Update | Add | Remove | Sync | Watch | Docs | Fuzz | Fetch | Deploy => {
                 (true, true)
             }
-            Security | License | Clean | Lock | Init | Upgrade | Status | Worktree | Config => {
+            Security | License | Clean | Init | Upgrade | Status | Worktree | Config => {
                 (true, false)
             }
         };

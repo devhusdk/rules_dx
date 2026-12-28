@@ -298,6 +298,18 @@ fn family_tools(settings: &Settings, detected: &BTreeSet<String>) -> Vec<FamilyT
     events
 }
 
+fn config_line(config: &ConfigFileEvent) -> String {
+    let mut line = format!("config {}: {}", config.tool, config.file);
+    if let Some(base) = config.base.as_ref() {
+        line.push_str("  ");
+        line.push_str(base);
+    }
+    if config.edited == Some(true) {
+        line.push_str("  edited");
+    }
+    line
+}
+
 fn bindings(workspace: &Path) -> Bindings {
     let settings = match dx_settings::load(workspace) {
         Ok(settings) => settings,
@@ -325,17 +337,11 @@ fn bindings(workspace: &Path) -> Bindings {
         problems.push(problem_check("workspace", error.to_string()));
         BTreeSet::new()
     });
-    let configs = dx_generate::bound_configs(&settings, &families, &root_files)
-        .into_iter()
-        .map(|(tool, file)| ConfigFileEvent {
-            tool: tool.to_owned(),
-            file,
-            role: "root".to_owned(),
-            base: None,
-            edited: None,
-            patch: None,
-        })
-        .collect();
+    let configs = config::listed(workspace, &settings, &families, &root_files)
+        .unwrap_or_else(|error| {
+            problems.push(problem_check("workspace", error.to_string()));
+            Vec::new()
+        });
     Bindings {
         configs,
         problems,
@@ -568,7 +574,7 @@ fn print_status_text(
         .bound
         .configs
         .iter()
-        .map(|config| format!("config {}: {}", config.tool, config.file));
+        .map(config_line);
     let tool_lines = report.bound.tools.iter().map(|entry| {
         format!(
             "tools {} {}: {}",
@@ -685,7 +691,7 @@ pub(crate) fn execute_status(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 
 mod tests {
     use super::*;
     use crate::test_support;
-    use crate::test_support::{adopt, event, event_kinds, invocation, json_events, run, run_with};
+    use crate::test_support::{adopt, event_kinds, invocation, json_events, run, run_with};
     use dx_adopt::MODULE_VERSION;
     use dx_atomic_fs::path_io::read_to_string_if_exists;
     use dx_error::DxError;
@@ -1247,15 +1253,39 @@ mod tests {
     fn status_lists_the_root_config_of_a_detected_tool() {
         let files = [("a.py", "x = 1\n"), ("ruff.toml", "")];
         let out = status_with(&files, &["status", "--all"]);
+        let lines = text_lines(&out);
         assert_eq!(
-            text_lines(&out).get("config ruff"),
-            Some(&"ruff.toml"),
+            lines.get("config ruff"),
+            Some(&"ruff.toml  override of .cache/dx/config/ruff/base.toml"),
+            "{out}"
+        );
+        assert_eq!(
+            lines.get("config tombi"),
+            Some(&".cache/dx/config/tombi/base.toml  dx base"),
             "{out}"
         );
         let json = json_events(&status_with(&files, &["status", "--all", "--output=json"]));
-        let config = event(&json, "config_file");
-        assert_eq!(config["tool"], "ruff");
+        let config = json
+            .iter()
+            .find(|event| event["event"] == "config_file" && event["tool"] == "ruff")
+            .expect("ruff");
+        assert_eq!(config["role"], "root");
         assert_eq!(config["path"], "ruff.toml");
+        assert_eq!(config["edited"], false);
+    }
+
+    #[test]
+    fn status_marks_a_root_config_with_the_override_header() {
+        let files = [
+            ("a.py", "x = 1\n"),
+            ("ruff.toml", "# dx: override of base abc123\n[lint]\n"),
+        ];
+        let out = status_with(&files, &["status", "--all"]);
+        assert_eq!(
+            text_lines(&out).get("config ruff"),
+            Some(&"ruff.toml  override of .cache/dx/config/ruff/base.toml  edited"),
+            "{out}"
+        );
     }
 
     fn assert_module_fails(module: &str, hint: &str) {

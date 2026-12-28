@@ -116,12 +116,24 @@ javascript_test(
     tags = ["manual"],
 )
 
+javascript_test(
+    name = "early_exit_subject_test",
+    srcs = ["early_exit_test.js"],
+    config = "jest.config.cjs",
+    data = [
+        ":jest_config",
+    ],
+    node_options = ["--experimental-vm-modules"],
+    tags = ["manual"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "greet.js",
     cross_runfile = "node",
+    early_exit = {"subject": ":early_exit_subject_test"},
     empty = {
         "subject": ":empty_subject_test",
         "text": "Your test suite must contain at least one test.",

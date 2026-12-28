@@ -77,6 +77,7 @@ dx_conformance_suite(
     not_applicable = {
         "coverage_test": "apple_ios_app_test runs in the iOS Simulator, not on the host",
         "cross_test": "apple lists one platform, macos_arm64",
+        "early_exit_test": "apple_ios_app_test runs in the iOS Simulator, not on the host",
         "empty_test": "apple_ios_app_test runs in the iOS Simulator, not on the host",
         "fail_test": "apple_ios_app_test runs in the iOS Simulator, not on the host",
         "lock_test": "apple has no lockfile",

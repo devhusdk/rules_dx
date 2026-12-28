@@ -14,6 +14,10 @@ import (
 
 var goModFile = ManifestName("go")
 
+var goDefaultLibraryModules = []string{"github.com/authzed/cel-go", "github.com/google/cel-go", "github.com/google/go-jsonnet"}
+
+const goDefaultLibrary = "go_default_library"
+
 const goWorkFile = "go.work"
 
 type goModManifest struct {
@@ -184,7 +188,7 @@ func (m *goModManifest) Lookup(_, imp string) ([]label.Label, string) {
 func WrittenGoPackage(c *config.Config, r *rule.Rule, attr string, from label.Label, imp string, found []label.Label) []label.Label {
 	repos := importedRepos(c)
 	written := slices.DeleteFunc(dependedLabels(r, attr, from), func(dep label.Label) bool {
-		if dep.Repo == "" || dep.Repo == from.Repo || dep.Name != goLibName(imp) {
+		if dep.Repo == "" || dep.Repo == from.Repo || dep.Name != goDepName(c, dep.Repo, imp) {
 			return true
 		}
 		if repo, imported := repos[dep.Repo]; imported {
@@ -218,6 +222,41 @@ func closestToPath(packages []label.Label, imp string) []label.Label {
 		return packages
 	}
 	return closest
+}
+
+func NameGoDeps(c *config.Config, imp string, labels []label.Label) []label.Label {
+	named := slices.Clone(labels)
+	for i, l := range named {
+		if l.Name == goLibName(imp) {
+			named[i].Name = goDepName(c, l.Repo, imp)
+		}
+	}
+	return named
+}
+
+func goDepName(c *config.Config, repo, imp string) string {
+	if goDefaultLibraryRepos(c)[repo] {
+		return goDefaultLibrary
+	}
+	return goLibName(imp)
+}
+
+func goDefaultLibraryRepos(c *config.Config) map[string]bool {
+	return Cached(c, goDefaultLibrary, "", func() map[string]bool {
+		repos := make(map[string]bool)
+		for _, module := range goDefaultLibraryModules {
+			repos[label.ImportPathToBazelRepoName(module)] = true
+		}
+		for _, tag := range ModuleTags(c.RepoRoot) {
+			if tag.Class != "gazelle_override" {
+				continue
+			}
+			if module, read := tag.String("path"); read == TagStringRead {
+				repos[label.ImportPathToBazelRepoName(module)] = slices.Contains(tag.Strings("directives"), "gazelle:go_naming_convention "+goDefaultLibrary)
+			}
+		}
+		return repos
+	})
 }
 
 func importedRepos(c *config.Config) map[string]string {

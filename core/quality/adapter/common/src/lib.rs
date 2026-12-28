@@ -87,6 +87,7 @@ impl Place {
 pub struct Suggestion {
     pub applicability: FixApplicability,
     pub end: u64,
+    pub group: u64,
     pub replacement: Vec<u8>,
     pub start: u64,
 }

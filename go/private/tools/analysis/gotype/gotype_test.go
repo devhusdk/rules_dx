@@ -111,13 +111,13 @@ func TestMissingExportDataIsFailure(t *testing.T) {
 	}
 }
 
-func TestUnownedFileDiagnosticsAreDropped(t *testing.T) {
+func TestTypeErrorOnlyInUnownedFilesFailsThePackage(t *testing.T) {
 	dir := t.TempDir()
 	cfg := base(write(t, dir, "a.go", "package p\n\nvar a int = \"x\"\n"))
 	cfg.OwnedFiles = []string{filepath.Join(dir, "other.go")}
 	res := check(cfg)
-	if res.failure != "" || len(res.diagnostics["typecheck"]) != 0 {
-		t.Fatalf("expected no diagnostics, got %+v", res)
+	if !strings.Contains(res.failure, "a.go:3:13: ") {
+		t.Fatalf("expected a failure naming the unchecked file, got %+v", res)
 	}
 }
 

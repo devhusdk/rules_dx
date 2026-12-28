@@ -321,8 +321,8 @@ fn coverage_tracked_check_skips_scoped_runs() {
 #[test]
 fn coverage_tracked_check_skips_non_git_workspace() {
     let harness = sources_harness("cov-orphan-nogit", ORPHAN_MANIFEST, MINIMAL_LCOV);
-    harness.query.script_checkout_git(128, "");
-    harness.query.script_checkout_git(128, "");
+    harness.query.script_checkout_git(0, "false\n");
+    harness.query.script_checkout_git(0, "false\n");
     coverage_minimums(&harness, "coverage_min = 100");
     let run = coverage_run(&harness, &[]);
     assert_eq!(

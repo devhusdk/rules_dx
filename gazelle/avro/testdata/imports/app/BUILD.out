@@ -2,10 +2,10 @@ load("@rules_dx//avro:defs.bzl", "avro_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 avro_library(
-    name = "app",
+    name = "app_avro",
     srcs = ["line.avdl"],
     visibility = ["//visibility:public"],
-    deps = ["//lib"],
+    deps = ["//lib:lib_avro"],
 )
 
 starlark_library(

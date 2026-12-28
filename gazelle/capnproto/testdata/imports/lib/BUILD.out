@@ -2,7 +2,7 @@ load("@rules_dx//capnproto:defs.bzl", "capnproto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 capnproto_library(
-    name = "lib",
+    name = "lib_capnp",
     srcs = [
         "path.capnp",
         "point.capnp",

@@ -6,10 +6,10 @@ cc_library(
     srcs = ["app.cc"],
     visibility = ["//visibility:public"],
     deps = [
-        "//avro/api:api_cc",
-        "//capnp/api:api_cc",
-        "//fbs/api:api_cc",
-        "//thrift/shapes:shapes_cc",
+        "//avro/api:api_avro_cc",
+        "//capnp/api:api_capnp_cc",
+        "//fbs/api:api_fbs_cc",
+        "//thrift/shapes:shapes_thrift_cc",
     ],
 )
 

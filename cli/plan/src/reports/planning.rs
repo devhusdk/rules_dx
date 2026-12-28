@@ -504,13 +504,6 @@ mod tests {
                 r"cannot read src\a b.py: No such file or directory (os error 2)",
             ),
             (
-                ReportError::NonUtf8Snapshot {
-                    path: "src/a.py".to_owned(),
-                    offset: 3,
-                },
-                "src/a.py is not UTF-8 (invalid byte at offset 3)",
-            ),
-            (
                 ReportError::UnknownTool {
                     tool: "other".to_owned(),
                 },

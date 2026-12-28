@@ -4,26 +4,26 @@ load("@rules_dx//thrift:java.bzl", "thrift_java_library")
 load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 
 thrift_library(
-    name = "shapes",
+    name = "shapes_thrift",
     srcs = ["shape.thrift"],
     visibility = ["//visibility:public"],
 )
 
 thrift_cc_library(
-    name = "shapes_cc",
+    name = "shapes_thrift_cc",
     visibility = ["//visibility:public"],
-    deps = [":shapes"],
+    deps = [":shapes_thrift"],
 )
 
 thrift_java_library(
-    name = "shapes_java",
+    name = "shapes_thrift_java",
     visibility = ["//visibility:public"],
-    deps = [":shapes"],
+    deps = [":shapes_thrift"],
 )
 
 thrift_rust_library(
-    name = "shapes_rust",
-    library = ":shapes",
+    name = "shapes_thrift_rust",
+    library = ":shapes_thrift",
     visibility = ["//visibility:public"],
 )
 

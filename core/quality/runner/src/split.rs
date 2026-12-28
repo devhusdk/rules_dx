@@ -3,7 +3,7 @@ use crate::entry::{self, SourcePaths};
 use crate::max_rounds_for_capability;
 use crate::real::{self, REAL_TOOLS, RealBackend, RealTool};
 use alloc::collections::{BTreeMap, BTreeSet};
-use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan};
+use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan, Stage};
 use quality_plan_types::entry::{RunnerError, read_resolves, read_sources};
 use quality_request::entry::{
     invocations, listed_dll_dirs, listed_files, listed_resolves, listed_search_paths,
@@ -158,6 +158,24 @@ pub fn plan_request(
     write_output(outputs.plan, &planned.to_json())
 }
 
+fn not_utf8_sources(
+    request: &RealRequest,
+    preread: Option<&[FileInput]>,
+) -> Result<BTreeSet<String>, RunnerError> {
+    let read;
+    let files = if let Some(shared) = preread {
+        shared
+    } else {
+        read = read_sources(&request.sources)?;
+        &read
+    };
+    Ok(files
+        .iter()
+        .filter(|file| str::from_utf8(&file.bytes).is_err())
+        .map(|file| file.path.clone())
+        .collect())
+}
+
 #[inline]
 pub fn plan_shard(
     request: &RealRequest,
@@ -165,6 +183,8 @@ pub fn plan_shard(
 ) -> Result<(Plan, ParsePlan), RunnerError> {
     let backend = split_backend(request)?;
     let sources = SourcePaths::of(&request.sources);
+    let not_utf8 = not_utf8_sources(request, preread)?;
+    let readable = |rel: &String| !not_utf8.contains(rel);
     let mut context_pairs = listed_resolves(request)?;
     let resolve_pairs = context_pairs.clone();
     let listed: Vec<String> = listed_files(request)?
@@ -173,6 +193,13 @@ pub fn plan_shard(
         .collect();
     let resolves: Vec<String> = context_pairs.iter().map(|pair| pair.0.clone()).collect();
     context_pairs.extend(request.siblings.iter().cloned());
+    context_pairs.extend(
+        request
+            .sources
+            .iter()
+            .filter(|pair| !readable(&pair.0))
+            .cloned(),
+    );
     let context = unique(context_pairs)?;
     let resolve_map = unique(resolve_pairs.clone())?;
     let sibling_map = unique(request.siblings.clone())?;
@@ -192,20 +219,30 @@ pub fn plan_shard(
                 .ok_or_else(|| RunnerError::PipelineFailed {
                     detail: format!("unknown tool: {}", stage.tool_id),
                 })?;
-        let files = tool_paths(&stage.tool_id, tool, &sources)?;
+        let mut files = tool_paths(&stage.tool_id, tool, &sources)?;
+        files.retain(|pair| readable(&pair.0));
+        let mut source_paths = stage.source_paths.clone();
+        source_paths.retain(readable);
+        if source_paths.is_empty() {
+            stages.push(Stage {
+                tool: stage.tool_id.clone(),
+                ..Stage::default()
+            });
+            continue;
+        }
         let mut read = if !real::reads_sources(&stage.tool_id) {
             Vec::new()
         } else if let Some(shared) = preread {
             shared
                 .iter()
-                .filter(|file| stage.source_paths.contains(&file.path))
+                .filter(|file| source_paths.contains(&file.path))
                 .cloned()
                 .collect()
         } else {
             let wanted: Vec<(String, String)> = request
                 .sources
                 .iter()
-                .filter(|pair| stage.source_paths.contains(&pair.0))
+                .filter(|pair| source_paths.contains(&pair.0))
                 .cloned()
                 .collect();
             read_sources(&wanted)?
@@ -218,7 +255,7 @@ pub fn plan_shard(
                 &backend,
                 &stage.tool_id,
                 &request.capability,
-                stage.source_paths.clone(),
+                source_paths,
                 files,
                 &real::Surroundings {
                     check_only: &stage.check_only,
@@ -238,6 +275,8 @@ pub fn plan_shard(
         );
     }
     let source_map = unique(request.sources.clone())?;
+    let mut checked_sources = source_map.clone();
+    checked_sources.retain(|rel, _| readable(rel));
     let parsers = request
         .stages
         .iter()
@@ -268,7 +307,7 @@ pub fn plan_shard(
         producer: request.producer.clone(),
         resolves: resolve_map,
         siblings: sibling_map,
-        sources: source_map.clone(),
+        sources: source_map,
         stages: request
             .stages
             .iter()
@@ -295,7 +334,7 @@ pub fn plan_shard(
     let planned = Plan {
         context,
         max_rounds: max_rounds_for_capability(&request.capability),
-        sources: source_map,
+        sources: checked_sources,
         stages,
     };
     Ok((planned, parse_plan))

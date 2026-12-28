@@ -48,9 +48,6 @@ pub fn sarif_render_next(error: &dx_plan::reports::ReportError) -> &'static str 
         ReportError::UnreadableSnapshot { .. } => {
             "next: make the source file readable, or run the command again if it was removed."
         }
-        ReportError::NonUtf8Snapshot { .. } => {
-            "next: save the source file as UTF-8, or drop the SARIF report, and run the command again."
-        }
         _ => REPORT_BUG_NEXT,
     }
 }

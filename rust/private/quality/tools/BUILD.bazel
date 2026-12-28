@@ -1,3 +1,4 @@
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:tool_defs.bzl", "QUALITY_CRATES_UNSUPPORTED")
@@ -152,3 +153,5 @@ toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
 )
+
+dx_dependency_set(name = "dx_quality_crates")

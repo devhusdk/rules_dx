@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -17,12 +17,6 @@ dart_library(
 
 module_srcs(name = "module_srcs")
 
-dx_lock_check(
-    name = "dx_dart_bench_deps_lock_check",
-    ecosystem = "pub",
-    set = "dx_dart_bench_deps",
-)
-
 yaml_library(
     name = "yaml_files",
     srcs = ["pubspec.yaml"],
@@ -32,3 +26,5 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_dependency_set(name = "dx_dart_bench_deps")

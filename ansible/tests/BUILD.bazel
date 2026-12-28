@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "platform_settings")
@@ -143,13 +143,6 @@ ansible_library(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-dx_lock_check(
-    name = "dx_ansible_test_collections_lock_check",
-    dir = "fixtures/collections",
-    ecosystem = "ansible",
-    set = "dx_ansible_test_collections",
-)
-
 filegroup(
     name = "broken_files",
     testonly = True,
@@ -186,3 +179,5 @@ starlark_library(
     ],
     visibility = ["//visibility:public"],
 )
+
+dx_dependency_set(name = "dx_ansible_test_collections")

@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//terraform:defs.bzl", "terraform_library")
 
 exports_files(
@@ -14,14 +14,10 @@ terraform_library(
     visibility = ["//visibility:public"],
 )
 
-dx_lock_check(
-    name = "dx_terraform_providers_lock_check",
-    ecosystem = "terraform",
-    set = "dx_terraform_providers",
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+dx_dependency_set(name = "dx_terraform_providers")

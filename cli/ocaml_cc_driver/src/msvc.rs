@@ -127,7 +127,7 @@ fn call(tool: Tool, args: Vec<OsString>) -> Result<i32, String> {
     let cwd = env::current_dir().map_err(|error| format!("no working directory: {error}"))?;
     let program = cwd.join(words.next().unwrap_or_default());
     run_command_streamed(Command::new(&program).args(words).args(args))
-        .map(|exit| exit.code().unwrap_or(1))
+        .map(|exit| exit.shell_code())
         .map_err(|error| format!("cannot run {}: {error}", program.display()))
 }
 

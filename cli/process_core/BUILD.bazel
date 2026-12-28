@@ -48,8 +48,10 @@ rust_library(
         "//julia/private/tools/rust:__pkg__",
         "//php/private/coverage/merger:__pkg__",
         "//rego/private/launcher:__pkg__",
+        "//rust:__pkg__",
         "//rust/private/tools/cargo:__pkg__",
         "//rust/private/tools/shard_runner:__pkg__",
+        "//tools/docs/rust/extract:__pkg__",
     ],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",

@@ -1,14 +1,17 @@
 #[cfg(test)]
 mod tests {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
     use consumer_network::prebuilt_guard_test::{
         fetched_linter_of, foreign_linters, placeholder_inputs,
     };
     use dx_diff::{FilePatch, PatchKind, render_patch};
     use dx_nested::{
-        Case, bazel_in, case, compose, consumer_module, seed_rules_dx_lock, shared_case,
+        Case, bazel_in, case, compose, shared_case,
     };
     use dx_testing::Run;
     use dx_testing::cli::{events_of_kind, finished_event, json_events};
+    use sha2::{Digest as _, Sha256};
     use std::collections::{BTreeMap, BTreeSet};
     use std::env;
     use std::env::consts::{ARCH, OS};
@@ -472,6 +475,135 @@ rust_binary(
         [dx_asset(), release_assets(), gazelle_asset()].concat()
     }
 
+    fn release_tools() -> BTreeMap<String, PathBuf> {
+        let gazelle = dx_testing::env_text("DX_E2E_GAZELLE");
+        let gazelle = dx_testing::rlocation(gazelle.trim()).expect("DX_E2E_GAZELLE");
+        dx_testing::env_text("DX_E2E_RELEASE_TOOLS")
+            .split_whitespace()
+            .map(|entry| {
+                let (name, key) = entry.split_once('=').expect("DX_E2E_RELEASE_TOOLS");
+                let path = dx_testing::rlocation(key).expect("DX_E2E_RELEASE_TOOLS");
+                (name.to_owned(), path)
+            })
+            .chain([
+                ("dx".to_owned(), dx_testing::dx_binary()),
+                ("gazelle".to_owned(), gazelle),
+            ])
+            .collect()
+    }
+
+    fn release_pins_bzl(pins_bzl: &str, assets: &Path) -> String {
+        let platform = format!("{OS}_{ARCH}");
+        let registry = fill_pins::parse_registry(fill_pins::REGISTRY).expect("prebuilt registry");
+        let mut pins = BTreeMap::new();
+        let asset = |tool: &str| {
+            let entry = registry
+                .iter()
+                .find(|entry| entry.tool == tool && entry.key == platform)
+                .unwrap_or_else(|| panic!("{tool} has no release asset for {platform}"));
+            assets.join(&entry.asset)
+        };
+        let dx = fs::read(dx_testing::dx_binary()).expect("read dx");
+        let archive = asset("dx_archive");
+        dx_deploy_tools::archive_tree(&[("dx", &dx, 0o755)], &archive).expect("archive dx");
+        let mut staged = vec![("dx_archive".to_owned(), archive)];
+        for (tool, path) in release_tools() {
+            let target = asset(&tool);
+            fs::copy(&path, &target).expect("stage a release asset");
+            staged.push((tool, target));
+        }
+        for (tool, path) in staged {
+            let sha256 = dx_testing::sha256_file(&path).expect("hash a release asset");
+            let _new = pins.insert(tool, BTreeMap::from([(platform.clone(), sha256)]));
+        }
+        let template = format!("{}/{{asset}}", file_url(assets));
+        let lines = pins_bzl
+            .lines()
+            .take_while(|line| !line.starts_with("PINS = "))
+            .map(|line| {
+                if line.starts_with("URL_TEMPLATE = ") {
+                    format!("URL_TEMPLATE = \"{template}\"\n")
+                } else {
+                    format!("{line}\n")
+                }
+            })
+            .collect::<String>();
+        let pins = serde_json::to_string(&pins).expect("pins");
+        format!("{lines}PINS = {pins}\n")
+    }
+
+    fn files_from(root: &Path, dir: &Path, checkout: &Path, found: &mut Vec<(String, Vec<u8>)>) {
+        for entry in fs::read_dir(dir).expect("list the rules_dx runfiles") {
+            let path = entry.expect("a runfiles entry").path();
+            if path.is_dir() {
+                files_from(root, &path, checkout, found);
+                continue;
+            }
+            let real = fs::canonicalize(&path).expect("resolve a runfile");
+            if !dx_path::without_verbatim(&real).starts_with(checkout) {
+                continue;
+            }
+            let name = path.strip_prefix(root).expect("a file below the root");
+            let name = name.to_string_lossy().replace('\\', "/");
+            found.push((name, fs::read(&path).expect("read a runfile")));
+        }
+    }
+
+    fn publish_release(scratch: &Path, checkout: &Path, version: &str) -> String {
+        let assets = scratch.join("assets");
+        fs::create_dir_all(&assets).expect("create the release dir");
+        let rules = dx_testing::must(
+            dx_testing::rules_dx_runfiles(),
+            "find the rules_dx runfiles",
+        );
+        let mut files = Vec::new();
+        files_from(&rules, &rules, checkout, &mut files);
+        let prefix = format!("rules_dx-{version}");
+        let members: Vec<(String, Vec<u8>)> = files
+            .into_iter()
+            .map(|(name, data)| {
+                let data = if name == "cli/prebuilt/pins.bzl" {
+                    release_pins_bzl(&String::from_utf8(data).expect("pins.bzl"), &assets)
+                        .into_bytes()
+                } else {
+                    data
+                };
+                (format!("{prefix}/{name}"), data)
+            })
+            .collect();
+        let members: Vec<(&str, &[u8], u32)> = members
+            .iter()
+            .map(|(name, data)| (name.as_str(), data.as_slice(), 0o755))
+            .collect();
+        let archive = assets.join(format!("{prefix}.tar.gz"));
+        dx_deploy_tools::archive_tree(&members, &archive).expect("write the release archive");
+        let image = fs::read(&archive).expect("read the release archive");
+        let integrity = format!("sha256-{}", STANDARD.encode(Sha256::digest(&image)));
+        let source_target = format!("/v{version}/source.json");
+        let archive_target = format!("/v{version}/{prefix}.tar.gz");
+        let base = std::sync::Arc::new(std::sync::OnceLock::<String>::new());
+        let served_base = std::sync::Arc::clone(&base);
+        let (url, _log) = dx_testing::http::serve(move |target| {
+            if target == source_target {
+                let source = serde_json::json!({
+                    "integrity": integrity,
+                    "strip_prefix": prefix,
+                    "url": format!("{}{archive_target}", served_base.get()?),
+                });
+                return Some(dx_testing::http::Reply {
+                    body: source.to_string().into_bytes(),
+                    content_type: "application/json",
+                });
+            }
+            (target == archive_target).then(|| dx_testing::http::Reply {
+                body: image.clone(),
+                content_type: "application/gzip",
+            })
+        })
+        .expect("serve the release");
+        base.get_or_init(|| url).clone()
+    }
+
     fn first_run_files() -> BTreeMap<String, String> {
         dx_testing::env_text("DX_E2E_FIRST_RUN")
             .split_whitespace()
@@ -796,23 +928,25 @@ rust_binary(
     #[test]
     fn a_fresh_project_passes_from_init_to_check() {
         let case = case("first_run");
-        let rules = dx_testing::must(dx_testing::rules_dx_source(), "find the rules_dx source");
+        let checkout =
+            dx_testing::must(dx_testing::rules_dx_source(), "find the rules_dx source");
         let version = dx_testing::must(
-            dx_testing::rules_dx_version(&rules),
+            dx_testing::rules_dx_version(&checkout),
             "read the rules_dx version",
         );
+        let release = PathBuf::from(dx_testing::env_text("TEST_TMPDIR")).join("release");
+        let release = publish_release(&release, &checkout, &version);
         for (rel, text) in first_run_files() {
             case.write(rel, &text);
         }
+        let (_, strategies) = SPAWN_STRATEGY
+            .split_once('=')
+            .unwrap_or_else(|| panic!("no value in {SPAWN_STRATEGY}"));
+        // Why: the nested rc forces unsandboxed spawns, which cannot run the preset's path mapping.
         case.write(
-            ".bazelversion",
-            &dx_testing::read(&rules.join(".bazelversion")),
+            "user.bazelrc",
+            &format!("build --strategy_regexp=.*={strategies}\n"),
         );
-        case.write(
-            "MODULE.bazel",
-            &consumer_module(&rules, &version, &prebuilt_assets()),
-        );
-        seed_rules_dx_lock(case.root(), &rules);
         let flags = iter::once(SPAWN_STRATEGY)
             .chain(upload_flag(&case))
             .collect::<Vec<_>>();
@@ -825,7 +959,8 @@ rust_binary(
             (&["check"], true),
         ];
         for (verb, takes_flags) in steps {
-            let mut command = case.command(&dx_testing::dx_binary(), &[("PATH", &host)]);
+            let envs = [("PATH", host.as_str()), ("DX_RELEASE_BASE_URL", release.as_str())];
+            let mut command = case.command(&dx_testing::dx_binary(), &envs);
             let _configured = command
                 .current_dir(case.root())
                 .args(verb)

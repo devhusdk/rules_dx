@@ -135,6 +135,7 @@ struct Planner<'plan> {
     text: String,
     tree: &'plan SourceTree,
     tree_files: OnceCell<Arc<Listing>>,
+    unsummed: Vec<String>,
 }
 
 impl Planner<'_> {
@@ -331,7 +332,7 @@ impl Planner<'_> {
             match dx_gomod::parse_mod(&text) {
                 Ok(parsed) if parsed.require.is_empty() => {}
                 Ok(parsed) => {
-                    if reader.is_some() || self.has_go_sum(&dir, &manifest)? {
+                    if reader.is_some() || self.has_go_sum(&dir, &manifest, false)? {
                         folders.push(GoFolder {
                             dir,
                             manifest,
@@ -469,14 +470,19 @@ impl Planner<'_> {
         if modules.is_empty() {
             return Ok(());
         }
+        let mut is_missing_sum = false;
         for (dir, manifest, parsed) in &used {
             let needs_sum = parsed
                 .require
                 .iter()
                 .any(|entry| !own.contains(entry.module.as_str()));
             let sum = in_dir(dir, lock_of("go")?);
-            if needs_sum && !self.has_go_sum(dir, manifest)? {
-                return Ok(());
+            let needs_sibling = parsed
+                .require
+                .iter()
+                .any(|entry| own.contains(entry.module.as_str()));
+            if needs_sum && !self.has_go_sum(dir, manifest, needs_sibling)? {
+                is_missing_sum = true;
             }
             if !needs_sum && !parsed.require.is_empty() && !self.exists(&sum) {
                 self.notes.push(format!(
@@ -484,6 +490,9 @@ impl Planner<'_> {
                 ));
                 return Ok(());
             }
+        }
+        if is_missing_sum {
+            return Ok(());
         }
         let folder = work
             .strip_suffix(GO_WORK)
@@ -1008,20 +1017,27 @@ impl Planner<'_> {
         Ok(allowed)
     }
 
-    fn has_go_sum(&mut self, dir: &str, manifest: &str) -> Result<bool, AdoptError> {
+    fn has_go_sum(&mut self, dir: &str, manifest: &str, needs_sibling: bool) -> Result<bool, AdoptError> {
         let sum = in_dir(dir, lock_of("go")?);
-        let found = self.exists(&sum);
-        if !found {
+        if self.exists(&sum) {
+            return Ok(true);
+        }
+        let fix = if needs_sibling {
             let folder = if dir.is_empty() {
                 String::new()
             } else {
                 format!(" in {dir}")
             };
-            self.notes.push(format!(
-                "{manifest} not wired: {sum} is missing. Run `go mod tidy`{folder} (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
-            ));
-        }
-        Ok(found)
+            format!(
+                "Run `go mod tidy`{folder} (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
+            )
+        } else {
+            self.unsummed.push(dir.to_owned());
+            "`dx generate --apply` writes it".to_owned()
+        };
+        self.notes
+            .push(format!("{manifest} not wired: {sum} is missing. {fix}"));
+        Ok(false)
     }
 
     fn go_work_of(&self, dir: &str) -> Option<Result<String, AdoptError>> {
@@ -1277,6 +1293,7 @@ fn plan_over(
         text: text.clone(),
         tree,
         tree_files: OnceCell::new(),
+        unsummed: Vec::new(),
     };
     run(&mut plan)?;
     let edit = (plan.text != text).then(|| ModuleEdit {
@@ -1287,5 +1304,6 @@ fn plan_over(
     Ok(LockHubs {
         edit,
         notes: plan.notes,
+        unsummed: plan.unsummed,
     })
 }

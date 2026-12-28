@@ -1227,3 +1227,46 @@ fn generate_warns_when_a_locked_project_leaves_out_the_python_version() {
         }
     }
 }
+
+#[test]
+fn a_go_mod_without_go_sum_is_downloaded_only_with_apply() {
+    let go = Ecosystem::Go;
+    let project = |name: &str, mode: &str| {
+        let mut harness = Harness::new(name);
+        harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+        harness.write_source("BUILD.bazel", "");
+        harness.write_source(
+            go.manifest_name(),
+            "module app\n\nrequire example.com/a v1.0.0\n",
+        );
+        harness.intended = Some(intended_witness(mode, true, "", ""));
+        harness
+    };
+    let (_, checked_out, checked_err) = project("generate-go-sum-check", "check").run(&["generate"]);
+    let would = format!("would create {}; run dx generate --apply", go.lockfile());
+    assert!(
+        dx_notes(&checked_err).contains(&would.as_str()),
+        "{checked_out}{checked_err}"
+    );
+
+    let harness = project("generate-go-sum-apply", "default");
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let builds = harness.build_argv.borrow();
+    let run = builds
+        .iter()
+        .position(|argv| argv.ends_with(&["download".to_owned(), "all".to_owned()]))
+        .expect("go run");
+    let folder = harness.workspace.display().to_string();
+    assert!(
+        builds[run]
+            .windows(4)
+            .any(|args| args.iter().eq(["--", "-C", folder.as_str(), "mod"])),
+        "{:?}",
+        builds[run]
+    );
+    assert!(
+        harness.seen_env.borrow()[run].contains(&("GOWORK".to_owned(), "off".to_owned())),
+        "{out}{err}"
+    );
+}

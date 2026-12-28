@@ -35,6 +35,7 @@ pub const PNPM_SETTINGS: &str = "---\nallowBuilds: {}\npackages:\n  - .\n";
 pub struct LockHubs {
     pub edit: Option<ModuleEdit>,
     pub notes: Vec<String>,
+    pub unsummed: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

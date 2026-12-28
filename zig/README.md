@@ -19,8 +19,13 @@ The root module of a package is the first of these files that exists:
 `root.zig`, `lib.zig`, `main.zig`, and last `src/<name>.zig` and `<name>.zig`
 with `-` for each `_` in the name. The packages in its own `build.zig.zon` are
 locked too and become its deps. One of those that has no root module, such as a
-C library, is left out. Two packages that need the same name with another
-`.hash` stop the lock.
+C library, is left out.
+
+When two packages need the same name with another `.hash`, both versions are
+locked and each package gets the one it asked for, as with `zig build`.
+`@zig//<name>` is the one in your own `build.zig.zon`. If it is not there, it is
+the first one that the lock finds. The other is `@zig//<name>_<id>`, where `<id>`
+comes from its `.hash`.
 
 Every package needs a `.hash`. `zig fetch --save <url>` writes the `.url` and the
 `.hash` for you. dx does not bring that command, so install Zig for it, or copy

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -172,6 +173,32 @@ type tsConfigFile struct {
 	include []string
 	files   []string
 	exclude []string
+	source  string
+}
+
+func TSConfigSource(c *config.Config, rel string) (string, error) {
+	doc, err := readTSConfig(c, filepath.Join(c.RepoRoot, filepath.FromSlash(rel), tsConfigName))
+	if err != nil {
+		return "", err
+	}
+	return cmp.Or(doc.source, tsConfigName), nil
+}
+
+func solutionSource(dir string, references []tsReference) string {
+	for _, reference := range references {
+		name := path.Clean(reference.Path)
+		if name == tsConfigName || strings.Contains(name, "/") {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.Mode().IsRegular() {
+			return name
+		}
+	}
+	return ""
+}
+
+type tsReference struct {
+	Path string `json:"path"`
 }
 
 func readTSConfig(c *config.Config, file string) (tsConfigFile, error) {
@@ -196,6 +223,7 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 		Include         []string        `json:"include"`
 		Files           []string        `json:"files"`
 		Exclude         []string        `json:"exclude"`
+		References      []tsReference   `json:"references"`
 		CompilerOptions struct {
 			BaseURL              *string             `json:"baseUrl"`
 			Paths                map[string][]string `json:"paths"`
@@ -217,6 +245,11 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 			out.extends = []string{one}
 		} else if listErr := json.Unmarshal(doc.Extends, &out.extends); listErr != nil {
 			return tsConfigFile{}, fmt.Errorf("%s: extends must be a string or an array of strings", relDisplay(repoRoot, file))
+		}
+	}
+	if doc.Files != nil && len(doc.Files) == 0 && doc.Include == nil && len(out.extends) == 0 {
+		if source := solutionSource(filepath.Dir(file), doc.References); source != "" {
+			out.source, out.extends, out.files = source, []string{"./" + source}, nil
 		}
 	}
 	out.astro = slices.ContainsFunc(out.extends, func(ext string) bool { return strings.HasPrefix(ext, "astro/tsconfigs/") }) ||

@@ -16,13 +16,17 @@ vue_library(
     name = "bad",
     srcs = ["bad.vue"],
     tags = ["manual"],
-    deps = [":lib"],
+    deps = [
+        ":lib",
+        "//:node_modules/vue",
+    ],
 )
 
 vue_library(
     name = "broken",
     srcs = ["broken.vue"],
     tags = ["manual"],
+    deps = ["//:node_modules/vue"],
 )
 
 tsc_framework_cases(
@@ -55,6 +59,7 @@ vue_library(
         "AmbientLogo.vue",
         "env.d.ts",
     ],
+    deps = ["//:node_modules/vue"],
 )
 
 tsc_report(
@@ -85,5 +90,8 @@ javascript_library(
 vue_library(
     name = "CleanDouble",
     srcs = ["CleanDouble.vue"],
-    deps = [":lib"],
+    deps = [
+        ":lib",
+        "//:node_modules/vue",
+    ],
 )

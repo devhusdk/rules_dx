@@ -147,6 +147,7 @@ typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
+    deps = ["//:package_json"],
 )
 
 dx_dependency_set(name = "dx_pypi_tests-grpc")

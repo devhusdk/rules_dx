@@ -83,7 +83,7 @@ def _rustfmt_hook(target, _ctx, resolved, _capability, what, shared):
     return real_context(resolved = pruned, options = {"edition": edition})
 
 def _crate_deps_files(target, ctx, tool):
-    """Writes the crate name to dependency target map that places unused-dependency findings."""
+    """Writes the crate name to dependency label map that places unused-dependency findings."""
     if ctx.label.workspace_name or _rust_common.crate_info not in target:
         return []
     if "dx-keep" in ctx.rule.attr.tags:
@@ -92,7 +92,7 @@ def _crate_deps_files(target, ctx, tool):
     for attr_name in ["deps", "proc_macro_deps"]:
         for dep in getattr(ctx.rule.attr, attr_name, []):
             if _rust_common.crate_info in dep:
-                deps[dep[_rust_common.crate_info].name] = dep.label.name
+                deps[dep[_rust_common.crate_info].name] = str(dep.label)
     if not deps:
         return []
     line = json.encode({

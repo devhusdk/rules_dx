@@ -114,13 +114,15 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["package.json"],
-)
-
 typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = [":package_json"],
+)
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
     visibility = ["//visibility:public"],
 )

@@ -39,6 +39,9 @@
         "leaf"
       ],
       "extra": {
+        "lua_deps": {
+          "leaf": ">= 1.0, < 2"
+        },
         "lua_modules": {
           "mid": "src/mid.lua",
           "mid.util": "src/mid/util.lua"

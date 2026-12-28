@@ -75,6 +75,9 @@ and its `deps`:
   `no module '<name>' in the deps of this target`.
 - Two targets that provide the same module name fail the build of every
   `lua_binary` and `lua_test` that reaches both, and the error names both.
+- When a rock has a module with the same name as one of yours, yours is used.
+  A library that busted itself depends on, such as Penlight, can so test its own
+  code with busted.
 - `package.path` and `package.cpath` are empty. `LUA_PATH`, `LUA_CPATH` and
   `LUA_INIT` are ignored, and C modules never load.
 

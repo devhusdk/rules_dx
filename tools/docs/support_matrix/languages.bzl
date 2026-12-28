@@ -348,7 +348,7 @@ LANGUAGES = [
     _language(
         "elixir",
         bench = "elixir_bench",
-        fuzz = _unbuilt("ExFuzz"),
+        fuzz = "elixir_fuzz_test",
         deps = "`hex`",
         doc = struct(tool = "Code.fetch_docs"),
         dead_code = {"elixirc": ["unused variable", "unused function"]},
@@ -356,7 +356,7 @@ LANGUAGES = [
     _language(
         "erlang",
         bench = "erlang_bench",
-        fuzz = _unbuilt("ExFuzz"),
+        fuzz = "erlang_fuzz_test",
         deps = "`hex` from `" + LOCK_REGISTRY["hex"]["lock"] + "`",
         doc = struct(tool = "edoc"),
         dead_code = {"erlc": ["warn_unused_vars", "warn_unused_function"]},

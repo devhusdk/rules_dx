@@ -221,6 +221,9 @@
 			"archives/rules_dotnet"
 		],
 		"elixir/pins.json": [
+			"archives/dx_ex_fuzz",
+			"archives/dx_ex_fuzz_nif__linux_arm64",
+			"archives/dx_ex_fuzz_nif__linux_x86_64",
 			"archives/elixir",
 			"hex/bunt",
 			"hex/credo",

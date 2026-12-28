@@ -77,43 +77,23 @@ Some tools have limits on what your config may say:
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
 - The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, the `StylesPath` of a `.vale.ini`, the files that `inherit_from` names in a `.rubocop.yml`, and the files that a `phpstan.neon` names, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
-- `buf.yaml` in the workspace root may not name a module folder, such as `path: proto`. `dx lint` and `dx typecheck` then stop with `no .proto files were targeted`. See [A buf module in a folder](#a-buf-module-in-a-folder).
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
 - `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
 
 ### A buf module in a folder
 
-When your `.proto` files are in a folder such as `proto/`, and your `protobuf_library` has that folder as `strip_import_prefix`, keep `buf.yaml` in the folder instead of the workspace root. Leave out `modules`:
+When your `.proto` files are in a folder such as `proto/`, name it in `buf.yaml` and give your `protobuf_library` the same folder as `strip_import_prefix`:
 
 ```yaml
 ---
 version: v2
+modules:
+  - path: proto
 lint:
   use:
     - STANDARD
-    - COMMENT_MESSAGE
 ```
-
-Add a `dx_tool_config` to `proto/BUILD.bazel`:
-
-```starlark
-load("@rules_dx//core:defs.bzl", "dx_tool_config")
-
-dx_tool_config(
-    name = "buf_config",
-    src = "buf.yaml",
-    tool = "buf",
-)
-```
-
-Name it in `.bazelrc`:
-
-```text
-build --@rules_dx//config:config_buf=//proto:buf_config
-```
-
-Then run `dx generate --apply`. To run `buf` itself with the same rules, give it the folder: `buf lint proto`.
 
 ## Use your own build of a tool
 

@@ -482,6 +482,33 @@ fn buf_names_the_import_that_does_not_compile() {
 }
 
 #[test]
+fn buf_checks_a_file_of_a_config_module_where_the_config_looks_for_it() {
+    const ORDER: &str =
+        "syntax = \"proto3\";\n\npackage order.v1;\n\nimport \"item/v1/item.proto\";\n";
+    const ITEM: &str = "syntax = \"proto3\";\n\npackage item.v1;\n";
+    let planned = Shard {
+        capability: "lint",
+        config: Some(("buf.yaml", "version: v2\nmodules:\n  - path: proto\n")),
+        files: &[("proto/order/v1/order.proto", ORDER)],
+        ..BUF
+    }
+    .planned_with(|root, doc| {
+        doc["resolves"] = staged(
+            root,
+            &[
+                ("order/v1/order.proto", ORDER),
+                ("item/v1/item.proto", ITEM),
+            ],
+        );
+    });
+    let check = planned.check();
+    let checked = format!("{SCRATCH}/proto/order/v1/order.proto");
+    assert!(argv_pairs(&check.argv, "--path").contains(&checked));
+    let dependency = format!("{SCRATCH}/proto/item/v1/item.proto");
+    assert_eq!(made_file(check, &dependency), ITEM);
+}
+
+#[test]
 fn buf_compares_against_a_base_image_only_when_the_request_names_one() {
     let lint = Shard {
         capability: "lint",

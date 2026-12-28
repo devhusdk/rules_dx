@@ -71,9 +71,14 @@ fn import_name<'names>(
     if files.contains(&path) {
         return None;
     }
+    let below = |shown: &str| {
+        path.strip_suffix(shown)
+            .is_some_and(|parent| parent.ends_with(['/', '\\']))
+    };
     context
         .iter()
         .find(|entry| entry.0 == path)
+        .or_else(|| context.iter().find(|entry| below(entry.1)))
         .map(|entry| entry.1)
 }
 
@@ -190,6 +195,18 @@ mod tests {
     const LINT: &str = "{\"path\": \"proto/hello.proto\", \"start_line\": 4, \"start_column\": 3, \"end_line\": 4, \"end_column\": 12, \"type\": \"PACKAGE_DIRECTORY_MATCH\", \"message\": \"Files with package foo must be in a directory foo.\"}\n";
 
     const BROKEN: &str = "{\"path\": \"/s/item/v1/item.proto\", \"start_line\": 5, \"start_column\": 19, \"type\": \"COMPILE\", \"message\": \"syntax error: unexpected '{'\"}\n";
+
+    #[test]
+    fn a_copy_of_an_import_below_a_module_folder_is_still_that_import() {
+        let moved = BROKEN.replace("/s/item", "/s/proto/item");
+        let context = [("/s/item/v1/item.proto", "item/v1/item.proto")];
+        let error = parse_buf_lint(moved.as_bytes(), Some(100i32), &["a.proto"], &context)
+            .expect_err("broken import");
+        assert!(
+            error.to_string().contains("item/v1/item.proto:5:19"),
+            "{error}"
+        );
+    }
 
     #[test]
     fn package_directory_match_directories_use_forward_slashes() {

@@ -281,9 +281,10 @@ java_bench(
 ```
 
 The test is tagged `dx-bench` and runs with your other tests. It writes
-`dx-bench.json` with one row per `@Benchmark` method. Each benchmark runs one
-warmup and three measured iterations of 200 ms in the test JVM, without
-forking.
+`dx-bench.json` with one row per `@Benchmark` method. Under `dx bench`, each
+benchmark runs one warmup and three measured iterations of 200 ms in the test
+JVM, without forking. Under `dx test`, each benchmark runs once, to prove that
+it works. A benchmark that throws fails the test.
 
 `size`, `timeout`, `args`, `env`, `flaky`, `jvm_flags`, `data` and
 `visibility` go to the test. The other attributes go to the library that

@@ -248,6 +248,11 @@ def _runtimes_platforms():
     return sorted(names)
 
 ARCHIVES = {
+    "dart_analyzer": struct(
+        asset = "dx-dart-analyzer-source.tar.gz",
+        keyed = True,
+        platforms = ["any"],
+    ),
     "flang_rt": struct(
         asset = "dx-flang-rt-source.tar.gz",
         keyed = True,

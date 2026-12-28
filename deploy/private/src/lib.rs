@@ -1,7 +1,6 @@
 extern crate alloc;
 
 mod ansible_galaxy;
-mod api_compat;
 mod archive;
 mod bicep_registry;
 mod cloudflare;
@@ -12,7 +11,6 @@ mod crates;
 pub mod entry;
 mod env_source;
 mod github;
-mod go_api;
 mod hackage;
 mod helm;
 mod hex;
@@ -26,7 +24,6 @@ mod npm;
 mod nuget;
 mod oci;
 mod oci_scan;
-mod octopus;
 mod opam;
 mod packagist;
 mod powershell_gallery;
@@ -48,7 +45,7 @@ pub use cloudflare::*;
 pub(crate) use conan::{ConanLaunch, conan_main};
 pub use config::*;
 pub(crate) use cpan::cpan_main;
-pub(crate) use crates::{CratesApiCheck, crates_main_checked};
+pub(crate) use crates::{CratesToolchain, crates_main_checked};
 pub use env_source::Env;
 pub(crate) use hackage::hackage_main;
 pub(crate) use helm::{HelmFile, HelmLaunch, helm_main};
@@ -59,15 +56,18 @@ pub use imports::*;
 pub(crate) use luarocks::luarocks_main;
 pub(crate) use maven::{MavenLaunch, maven_main};
 pub use npm::*;
-pub(crate) use nuget::{NugetApiCheck, NugetPackage, nuget_main_checked};
+pub(crate) use nuget::{NugetPackage, nuget_main_checked};
 pub(crate) use oci::{OciLayout, OciTarget, archive_oci_layout, oci_main, oci_visit_layer};
 pub(crate) use oci_scan::{OciChecks, ScanMode};
-pub use octopus::*;
 pub(crate) use opam::opam_main;
 pub(crate) use packagist::packagist_main;
 pub(crate) use powershell_gallery::powershell_gallery_main;
-pub(crate) use pub_dev::{PubApiCheck, pub_main_checked};
-pub use pypi::*;
+pub(crate) use pub_dev::pub_main_checked;
+#[cfg(test)]
+pub(crate) use pypi::PYPI_GATE;
+#[cfg(test)]
+pub(crate) use pypi::pypi_main;
+pub(crate) use pypi::pypi_main_checked;
 pub(crate) use rubygems::rubygems_main;
 pub(crate) use run::check_files_size_budget;
 pub use run::{DeployRun, deploy_build_mode};
@@ -82,7 +82,7 @@ mod tests {
     use crate::cpan::CPAN_GATE;
     use crate::crates::{CRATES_GATE, crates_main};
     use crate::github::{GITHUB_GATE, github_main, github_release_command};
-    use crate::github::{GoApi, Notes, ReleaseBody, ReleaseTarget, Signing, github_main_checked};
+    use crate::github::{Notes, ReleaseBody, ReleaseTarget, Signing, github_main_checked};
     use crate::hackage::HACKAGE_GATE;
     use crate::helm::HELM_GATE;
     use crate::hex::HEX_GATE;
@@ -119,17 +119,6 @@ mod tests {
     #[test]
     fn launchers_reject_extra_arguments() {
         let argv = vec!["prog".to_owned(), "out".to_owned(), "extra".to_owned()];
-        let spec = OctopusLaunch {
-            package_rloc: "demo.tar.gz",
-            package: "demo",
-            deploy_name: "demo",
-            project: "demo",
-            channel: "Default",
-            version: "1.0.0",
-            deploy_to: &[],
-            space_default: "",
-            url_default: "https://octopus.example.invalid",
-        };
         assert_eq!(archive_main(&Env::default(), "a", "b", "c", &argv), 1i32);
         assert_eq!(
             pypi_main(
@@ -173,9 +162,6 @@ mod tests {
                     group: "com.example",
                     artifact: "demo",
                     version: "1.0.0",
-                    api_compat: "off",
-                    api_baseline: "registry",
-                    ..Default::default()
                 },
                 &argv
             ),
@@ -196,7 +182,6 @@ mod tests {
             ),
             1i32
         );
-        assert_eq!(octopus_main(&Env::default(), &spec, &argv), 1i32);
         assert_eq!(npm_deploy_main(&Env::default(), &argv, "a", "b"), 1i32);
     }
 
@@ -249,9 +234,6 @@ mod tests {
                     group: "com.example",
                     artifact: "demo",
                     version: "1.0.0",
-                    api_compat: "off",
-                    api_baseline: "registry",
-                    ..Default::default()
                 },
                 &argv
             ),
@@ -272,18 +254,6 @@ mod tests {
             ),
             1i32
         );
-        let spec = OctopusLaunch {
-            package_rloc: missing,
-            package: "demo",
-            deploy_name: "demo",
-            project: "demo",
-            channel: "Default",
-            version: "1.0.0",
-            deploy_to: &[],
-            space_default: "",
-            url_default: "https://octopus.example.invalid",
-        };
-        assert_eq!(octopus_main(&env, &spec, &argv), 1i32);
         fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
@@ -304,7 +274,6 @@ mod tests {
             &GITHUB_GATE,
             &MAVEN_GATE,
             &OCI_GATE,
-            &OCTOPUS_GATE,
             &NPM_GATE,
             &PUB_GATE,
             &HELM_GATE,
@@ -379,99 +348,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_breaking_api_change_stops_an_approved_publish_unless_it_only_warns() {
-        for (mode, code) in [("fail", 1), ("warn", 0)] {
-            let scratch = scratch_dir();
-            let repo = scratch.path().join("repo");
-            let runfiles = scratch.path().join("runfiles");
-            drop(dx_testing::write_at(
-                &repo,
-                Ecosystem::Cargo.manifest_name(),
-                "[package]\nname = \"demo\"\nversion = \"1.2.0\"\n",
-            ));
-            dx_test_git::init_main(&repo, &repo);
-            dx_test_git::commit_all(&repo, &repo, "x");
-            dx_test_git::tag(&repo, &repo, "v1.2.0");
-            for (name, text) in [
-                (
-                    Ecosystem::Cargo.manifest_name(),
-                    "[package]\nname = \"demo\"\nversion = \"1.3.0\"\n",
-                ),
-                ("lib.rs", "\n"),
-                ("rustc", ""),
-                ("rustdoc", ""),
-            ] {
-                drop(dx_testing::write_at(&runfiles, name, text));
-            }
-            let wheel =
-                zip_archive(&[("demo-1.3.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
-            fs::write(runfiles.join("demo-1.3.0-py3-none-any.whl"), wheel).expect("wheel");
-            let [twine, cargo] = ["twine", "cargo"].map(|tool| {
-                let path = runfiles.join(tool);
-                logging_script(&path, "exit 0");
-                path
-            });
-            drop(stub_tool(&runfiles, "griffe"));
-            drop(stub_tool(&runfiles, "semver-checks"));
-            let repo_dir = dx_testing::path_text(&repo);
-            let env = live_env(
-                &runfiles,
-                &runfiles,
-                &[
-                    ("BUILD_WORKSPACE_DIRECTORY", &repo_dir),
-                    ("PYPI_PUBLISH_APPROVED", "1"),
-                    ("PYPI_API_TOKEN", "t"),
-                    ("CRATES_PUBLISH_APPROVED", "1"),
-                    ("CRATES_API_TOKEN", "t"),
-                ],
-            );
-            let argv = [
-                "prog".to_owned(),
-                dx_testing::path_text(&scratch.path().join("out")),
-            ];
-            let pypi = PypiApiCheck {
-                mode,
-                baseline: "git",
-                package: "pkg",
-                src: "src",
-                griffe_rloc: "griffe",
-                attestations_rloc: "",
-            };
-            assert_eq!(
-                pypi_main_checked(
-                    &env,
-                    "demo-1.3.0-py3-none-any.whl",
-                    "",
-                    "demo",
-                    "https://pypi.invalid",
-                    &pypi,
-                    &argv
-                ),
-                code,
-                "pypi {mode}"
-            );
-            assert_eq!(script_calls(&twine).is_empty(), code == 1, "pypi {mode}");
-            let crates = CratesApiCheck {
-                api_compat: mode,
-                api_baseline: "git",
-                semver_checks_rloc: "semver-checks",
-                crate_dir: "",
-                cargo_rloc: "cargo",
-                rustc_rloc: "rustc",
-                rustdoc_rloc: "rustdoc",
-            };
-            let files = [Ecosystem::Cargo.manifest_name(), "lib.rs"].map(str::to_owned);
-            assert_eq!(
-                crates_main_checked(&env, &files, "demo", "1.3.0", &crates, &argv),
-                code,
-                "crates {mode}"
-            );
-            assert_eq!(script_calls(&cargo).is_empty(), code == 1, "crates {mode}");
-        }
-    }
-
     #[test]
     fn archive_launcher_stages_locally() {
         let scratch = scratch_dir();
@@ -517,7 +393,6 @@ mod tests {
             ("maven_demo-0.0.0.jar", &b"jar"[..]),
             ("maven_demo-0.0.0.pom", maven_pom.as_bytes()),
             ("release_demo.tar.gz", &b"package"[..]),
-            ("octopus_demo.1.0.0.tar.gz", &b"package"[..]),
             (
                 Ecosystem::Cargo.manifest_name(),
                 &b"[package]\nname = \"crates_demo\"\nversion = \"1.0.0\"\n"[..],
@@ -614,9 +489,6 @@ mod tests {
                     group: "com.example",
                     artifact: "maven_demo",
                     version: "1.0.0",
-                    api_compat: "off",
-                    api_baseline: "registry",
-                    ..Default::default()
                 },
                 &argv
             ),
@@ -637,24 +509,11 @@ mod tests {
             ),
             0i32
         );
-        let spec = OctopusLaunch {
-            package_rloc: "octopus_demo.1.0.0.tar.gz",
-            package: "octopus_demo",
-            deploy_name: "octopus_demo",
-            project: "octopus_demo",
-            channel: "Default",
-            version: "1.0.0",
-            deploy_to: &["Production".to_owned(), "Staging".to_owned()],
-            space_default: "Spaces",
-            url_default: "https://octopus.example.invalid",
-        };
-        assert_eq!(octopus_main(&env, &spec, &argv), 0i32);
         assert!(outdir.join("pypi_demo-wheelhouse").is_dir());
         assert!(outdir.join("maven_demo-repo").is_dir());
         assert!(outdir.join("github_demo-release").is_dir());
         assert!(outdir.join("crates_demo-vendor").is_dir());
         assert!(outdir.join("nuget_demo-feed").is_dir());
-        assert!(outdir.join("octopus_demo-drop").is_dir());
         assert!(outdir.join("app-oci-layout").is_dir());
         fs::remove_dir_all(&outdir).expect("cleanup");
     }
@@ -744,13 +603,6 @@ mod tests {
                         attestations: &[],
                         gh_rloc: &gh_rloc,
                     },
-                    &GoApi {
-                        mode: "off",
-                        baseline: "registry",
-                        apidiff_rloc: "",
-                        go_rloc: "",
-                        modules: &[],
-                    },
                     &Signing {
                         mode: "off",
                         cosign_rloc: "",
@@ -806,23 +658,5 @@ mod tests {
         )
         .expect_err("non-tar image");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-
-        let package = scratch.path().join("release_demo.zip");
-        fs::write(&package, b"package").expect("write package");
-        let error_next = octopus_build_drop(
-            &package,
-            &outdir,
-            &OctopusDrop {
-                deploy_name: "octopus_demo",
-                project: "octopus_demo",
-                channel: "Default",
-                version: "1.0.0",
-                deploy_to: &[],
-                space: "",
-                server: "https://octopus.example.invalid",
-            },
-        )
-        .expect_err("non-tar.gz package");
-        assert_eq!(error_next.kind(), io::ErrorKind::InvalidInput);
     }
 }

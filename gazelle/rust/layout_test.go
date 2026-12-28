@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -437,4 +438,42 @@ func keys(m map[string]*FileFacts) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+func TestParsingAheadKeepsTheCrateAndItsErrors(t *testing.T) {
+	const root = "a/src/lib.rs"
+	for name, files := range map[string]map[string]string{
+		"nested modules":   {root: "mod x;\nmod y { mod z; }", "a/src/x.rs": "mod deep;", "a/src/x/deep.rs": "use serde::Value;", "a/src/y/z.rs": ""},
+		"moved module":     {root: "#[path = \"other/m.rs\"]\nmod m;", "a/src/other/m.rs": "mod n;", "a/src/other/n.rs": ""},
+		"broken module":    {root: "mod x;", "a/src/x.rs": "mod ;"},
+		"missing module":   {root: "mod x;"},
+		"ambiguous module": {root: "mod x;", "a/src/x.rs": "", "a/src/x/mod.rs": ""},
+		"module cycle":     {root: "#[path = \"lib.rs\"]\nmod again;"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var mu sync.Mutex
+			reads := make(map[string]int)
+			read := func(file string) ([]byte, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				reads[file]++
+				return []byte(files[file]), nil
+			}
+			exists := func(file string) bool { _, ok := files[file]; return ok }
+			want, wantErr := LoadCrate(root, read, exists)
+
+			clear(reads)
+			sources := newCrateSources(read)
+			sources.parseAhead([]string{root, root}, exists)
+			got, gotErr := sources.load(root, exists)
+			if !reflect.DeepEqual(got, want) || fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
+				t.Errorf("after parsing ahead: %v, %v; want %v, %v", got, gotErr, want, wantErr)
+			}
+			for file, count := range reads {
+				if count != 1 {
+					t.Errorf("read %s %d times, want once", file, count)
+				}
+			}
+		})
+	}
 }

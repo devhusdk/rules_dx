@@ -42,7 +42,6 @@ pub(crate) enum DeployConfig {
     Npm(NpmConfig),
     Nuget(NugetConfig),
     Oci(OciConfig),
-    Octopus(OctopusConfig),
     Opam(OpamConfig),
     Packagist(PackagistConfig),
     PowershellGallery(PowershellGalleryConfig),
@@ -67,10 +66,6 @@ pub(crate) struct ArchiveConfig {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct GithubConfig {
-    pub api_baseline: String,
-    pub api_compat: String,
-    #[serde(default)]
-    pub apidiff_rloc: String,
     pub asset_rlocs: Vec<String>,
     #[serde(default)]
     pub attestations: Vec<Attestation>,
@@ -83,10 +78,6 @@ pub(crate) struct GithubConfig {
     pub deploy_name: String,
     #[serde(default)]
     pub gh_rloc: String,
-    #[serde(default)]
-    pub go_modules: Vec<String>,
-    #[serde(default)]
-    pub go_rloc: String,
     #[serde(default)]
     pub notes: String,
     #[serde(default)]
@@ -130,17 +121,9 @@ pub(crate) struct CloudflarePagesConfig {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct PypiConfig {
-    pub api_baseline: String,
-    pub api_compat: String,
-    #[serde(default)]
-    pub api_package: String,
-    #[serde(default)]
-    pub api_src: String,
     #[serde(default)]
     pub attestations_rloc: String,
     pub dist_name: String,
-    #[serde(default)]
-    pub griffe_rloc: String,
     pub registry_url: String,
     #[serde(default)]
     pub sdist_rloc: Option<String>,
@@ -163,26 +146,19 @@ pub(crate) struct HelmChartConfig {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct NpmConfig {
-    pub api_baseline: String,
-    pub api_compat: String,
-    #[serde(default)]
-    pub api_extractor_rloc: String,
     pub feed_rloc: String,
     #[serde(default)]
     pub node_rloc: String,
     #[serde(default)]
     pub npm_cli_rloc: String,
-    pub tarball_rloc: String,
+    #[serde(rename = "tarball_rloc")]
+    pub tarball: String,
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct NugetConfig {
-    pub api_baseline: String,
-    pub api_compat: String,
-    #[serde(default)]
-    pub apicompat_rloc: String,
     pub deploy_name: String,
     #[serde(default)]
     pub dotnet_rloc: String,
@@ -261,20 +237,6 @@ pub(crate) struct LuarocksConfig {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct PubConfig {
-    pub api_baseline: String,
-    pub api_compat: String,
-    #[serde(default)]
-    pub apitool_rloc: String,
-    #[serde(default)]
-    pub dart_rloc: String,
-    #[serde(default)]
-    pub flutter_apitool_rloc: String,
-    #[serde(default)]
-    pub flutter_dart_rloc: String,
-    #[serde(default)]
-    pub flutter_root_rloc: String,
-    #[serde(default)]
-    pub package_dir: String,
     pub package_name: String,
     pub package_rlocs: Vec<String>,
     pub registry_url: String,
@@ -285,20 +247,14 @@ pub(crate) struct PubConfig {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct CratesConfig {
-    pub api_baseline: String,
-    pub api_compat: String,
     #[serde(default)]
     pub cargo_rloc: String,
-    #[serde(default)]
-    pub crate_dir: String,
     pub crate_name: String,
     pub crate_rlocs: Vec<String>,
     #[serde(default)]
     pub rustc_rloc: String,
     #[serde(default)]
     pub rustdoc_rloc: String,
-    #[serde(default)]
-    pub semver_checks_rloc: String,
     pub version: String,
 }
 
@@ -360,15 +316,9 @@ pub(crate) struct RubygemsConfig {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct MavenConfig {
-    pub api_baseline: String,
-    pub api_compat: String,
     pub artifact: String,
     pub group: String,
-    #[serde(default)]
-    pub japicmp_rloc: String,
     pub jar_rloc: String,
-    #[serde(default)]
-    pub java_rloc: String,
     #[serde(default)]
     pub javadoc_rloc: Option<String>,
     pub pom_rloc: String,
@@ -402,21 +352,6 @@ pub(crate) struct OciConfig {
     #[serde(default = "default_oci_sign")]
     pub sign: String,
     pub tag: String,
-}
-
-#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-#[non_exhaustive]
-pub(crate) struct OctopusConfig {
-    pub channel: String,
-    pub deploy_name: String,
-    pub deploy_to: Vec<String>,
-    pub package: String,
-    pub package_rloc: String,
-    pub project: String,
-    pub registry_url: String,
-    pub space: String,
-    pub version: String,
 }
 
 pub(crate) fn stdout_line(args: fmt::Arguments<'_>) {
@@ -534,13 +469,6 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
                 attestations: &github.attestations,
                 gh_rloc: &github.gh_rloc,
             },
-            &github::GoApi {
-                mode: &github.api_compat,
-                baseline: &github.api_baseline,
-                apidiff_rloc: &github.apidiff_rloc,
-                go_rloc: &github.go_rloc,
-                modules: &github.go_modules,
-            },
             &github::Signing {
                 mode: &github.sign,
                 cosign_rloc: &github.cosign_rloc,
@@ -584,14 +512,7 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
             pypi.sdist_rloc.as_deref().unwrap_or(""),
             &pypi.dist_name,
             &pypi.registry_url,
-            &crate::PypiApiCheck {
-                mode: &pypi.api_compat,
-                baseline: &pypi.api_baseline,
-                package: &pypi.api_package,
-                src: &pypi.api_src,
-                griffe_rloc: &pypi.griffe_rloc,
-                attestations_rloc: &pypi.attestations_rloc,
-            },
+            &pypi.attestations_rloc,
             argv,
         ),
         DeployConfig::HelmChart(ref helm) => crate::helm_main(
@@ -610,11 +531,8 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
             env,
             argv,
             &npm.feed_rloc,
-            &npm.tarball_rloc,
-            &crate::NpmApiSettings {
-                api_compat: &npm.api_compat,
-                api_baseline: &npm.api_baseline,
-                api_extractor_rloc: &npm.api_extractor_rloc,
+            &npm.tarball,
+            &crate::NpmToolchain {
                 node_rloc: &npm.node_rloc,
                 npm_cli_rloc: &npm.npm_cli_rloc,
             },
@@ -628,12 +546,7 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
                 version: &nuget.version,
             },
             &nuget.registry_url,
-            &crate::NugetApiCheck {
-                mode: &nuget.api_compat,
-                baseline: &nuget.api_baseline,
-                dotnet_rloc: &nuget.dotnet_rloc,
-                apicompat_rloc: &nuget.apicompat_rloc,
-            },
+            &nuget.dotnet_rloc,
             argv,
         ),
         DeployConfig::Cpan(ref cpan) => crate::cpan_main(
@@ -695,14 +608,10 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
             &crates.crate_rlocs,
             &crates.crate_name,
             &crates.version,
-            &crate::CratesApiCheck {
-                api_compat: &crates.api_compat,
-                api_baseline: &crates.api_baseline,
-                semver_checks_rloc: &crates.semver_checks_rloc,
-                crate_dir: &crates.crate_dir,
-                cargo_rloc: &crates.cargo_rloc,
-                rustc_rloc: &crates.rustc_rloc,
-                rustdoc_rloc: &crates.rustdoc_rloc,
+            &crate::CratesToolchain {
+                cargo: &crates.cargo_rloc,
+                rustc: &crates.rustc_rloc,
+                rustdoc: &crates.rustdoc_rloc,
             },
             argv,
         ),
@@ -712,16 +621,6 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
             &pub_config.package_name,
             &pub_config.version,
             &pub_config.registry_url,
-            &crate::PubApiCheck {
-                mode: &pub_config.api_compat,
-                baseline: &pub_config.api_baseline,
-                dart_rloc: &pub_config.dart_rloc,
-                apitool_rloc: &pub_config.apitool_rloc,
-                flutter_apitool_rloc: &pub_config.flutter_apitool_rloc,
-                flutter_dart_rloc: &pub_config.flutter_dart_rloc,
-                flutter_root_rloc: &pub_config.flutter_root_rloc,
-                package_dir: &pub_config.package_dir,
-            },
             argv,
         ),
         DeployConfig::Hex(ref hex) => crate::hex_main(
@@ -781,10 +680,6 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
                 group: &maven.group,
                 artifact: &maven.artifact,
                 version: &maven.version,
-                api_compat: &maven.api_compat,
-                api_baseline: &maven.api_baseline,
-                japicmp_rloc: &maven.japicmp_rloc,
-                java_rloc: &maven.java_rloc,
             },
             argv,
         ),
@@ -824,21 +719,6 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
             }
             code
         }
-        DeployConfig::Octopus(ref octopus) => crate::octopus_main(
-            env,
-            &crate::OctopusLaunch {
-                package_rloc: &octopus.package_rloc,
-                package: &octopus.package,
-                deploy_name: &octopus.deploy_name,
-                project: &octopus.project,
-                channel: &octopus.channel,
-                version: &octopus.version,
-                deploy_to: &octopus.deploy_to,
-                space_default: &octopus.space,
-                url_default: &octopus.registry_url,
-            },
-            argv,
-        ),
     }
 }
 
@@ -933,7 +813,7 @@ mod tests {
 
     fn github_config(fields: &str) -> String {
         format!(
-            r#"{{"config":{{"deploy_name":"demo","tag":"v1.0.0","api_compat":"off","api_baseline":"registry","sign":"off",{fields}}},"kind":"github"}}"#
+            r#"{{"config":{{"deploy_name":"demo","tag":"v1.0.0","sign":"off",{fields}}},"kind":"github"}}"#
         )
     }
 
@@ -949,11 +829,6 @@ mod tests {
                 notes: String::new(),
                 notes_rloc: String::new(),
                 notes_diff: Vec::new(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
-                apidiff_rloc: String::new(),
-                go_rloc: String::new(),
-                go_modules: Vec::new(),
                 sign: "off".to_owned(),
                 cosign_rloc: String::new(),
                 cosign_version: String::new(),
@@ -1008,38 +883,30 @@ mod tests {
     fn the_new_kinds_round_trip() {
         assert_eq!(
             parse(
-                r#"{"kind":"pypi","config":{"wheel_rloc":"w","sdist_rloc":"s","dist_name":"d","registry_url":"https://x","api_compat":"off","api_baseline":"registry"}}"#
+                r#"{"kind":"pypi","config":{"wheel_rloc":"w","sdist_rloc":"s","dist_name":"d","registry_url":"https://x"}}"#
             ),
             Ok(DeployConfig::Pypi(PypiConfig {
                 wheel_rloc: "w".to_owned(),
                 sdist_rloc: Some("s".to_owned()),
                 dist_name: "d".to_owned(),
                 registry_url: "https://x".to_owned(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
-                api_package: String::new(),
-                api_src: String::new(),
-                griffe_rloc: String::new(),
                 attestations_rloc: String::new(),
             }))
         );
         assert_eq!(
             parse(
-                r#"{"kind":"npm","config":{"feed_rloc":"f","tarball_rloc":"t","api_compat":"fail","api_baseline":"git","api_extractor_rloc":"x","node_rloc":"n","npm_cli_rloc":"c"}}"#
+                r#"{"kind":"npm","config":{"feed_rloc":"f","tarball_rloc":"t","node_rloc":"n","npm_cli_rloc":"c"}}"#
             ),
             Ok(DeployConfig::Npm(NpmConfig {
                 feed_rloc: "f".to_owned(),
-                tarball_rloc: "t".to_owned(),
-                api_compat: "fail".to_owned(),
-                api_baseline: "git".to_owned(),
-                api_extractor_rloc: "x".to_owned(),
+                tarball: "t".to_owned(),
                 node_rloc: "n".to_owned(),
                 npm_cli_rloc: "c".to_owned(),
             }))
         );
         assert_eq!(
             parse(
-                r#"{"kind":"nuget","config":{"nupkg_rloc":"n","deploy_name":"d","package_id":"","version":"1.0.0","registry_url":"https://x","api_compat":"off","api_baseline":"registry"}}"#
+                r#"{"kind":"nuget","config":{"nupkg_rloc":"n","deploy_name":"d","package_id":"","version":"1.0.0","registry_url":"https://x"}}"#
             ),
             Ok(DeployConfig::Nuget(NugetConfig {
                 nupkg_rloc: "n".to_owned(),
@@ -1047,15 +914,12 @@ mod tests {
                 package_id: String::new(),
                 version: "1.0.0".to_owned(),
                 registry_url: "https://x".to_owned(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
                 dotnet_rloc: String::new(),
-                apicompat_rloc: String::new(),
             }))
         );
         assert_eq!(
             parse(
-                r#"{"kind":"nuget","config":{"nupkg_rloc":"n","deploy_name":"d","package_id":"","version":"1.0.0","registry_url":"https://x","api_compat":"fail","api_baseline":"git","dotnet_rloc":"dn","apicompat_rloc":"ac"}}"#
+                r#"{"kind":"nuget","config":{"nupkg_rloc":"n","deploy_name":"d","package_id":"","version":"1.0.0","registry_url":"https://x","dotnet_rloc":"dn"}}"#
             ),
             Ok(DeployConfig::Nuget(NugetConfig {
                 nupkg_rloc: "n".to_owned(),
@@ -1063,24 +927,17 @@ mod tests {
                 package_id: String::new(),
                 version: "1.0.0".to_owned(),
                 registry_url: "https://x".to_owned(),
-                api_compat: "fail".to_owned(),
-                api_baseline: "git".to_owned(),
                 dotnet_rloc: "dn".to_owned(),
-                apicompat_rloc: "ac".to_owned(),
             }))
         );
         assert_eq!(
             parse(
-                r#"{"kind":"crates","config":{"crate_rlocs":["a;b","c,d"],"crate_name":"c","version":"1.0.0","api_compat":"fail","api_baseline":"registry","cargo_rloc":"c","rustc_rloc":"r","rustdoc_rloc":"d"}}"#
+                r#"{"kind":"crates","config":{"crate_rlocs":["a;b","c,d"],"crate_name":"c","version":"1.0.0","cargo_rloc":"c","rustc_rloc":"r","rustdoc_rloc":"d"}}"#
             ),
             Ok(DeployConfig::Crates(CratesConfig {
                 crate_rlocs: vec!["a;b".to_owned(), "c,d".to_owned()],
                 crate_name: "c".to_owned(),
                 version: "1.0.0".to_owned(),
-                api_compat: "fail".to_owned(),
-                api_baseline: "registry".to_owned(),
-                crate_dir: String::new(),
-                semver_checks_rloc: String::new(),
                 cargo_rloc: "c".to_owned(),
                 rustc_rloc: "r".to_owned(),
                 rustdoc_rloc: "d".to_owned(),
@@ -1099,7 +956,7 @@ mod tests {
         );
         assert_eq!(
             parse(
-                r#"{"kind":"maven","config":{"jar_rloc":"j","pom_rloc":"p","sources_rloc":"s","group":"g","artifact":"a","version":"1","api_compat":"off","api_baseline":"registry"}}"#
+                r#"{"kind":"maven","config":{"jar_rloc":"j","pom_rloc":"p","sources_rloc":"s","group":"g","artifact":"a","version":"1"}}"#
             ),
             Ok(DeployConfig::Maven(MavenConfig {
                 jar_rloc: "j".to_owned(),
@@ -1109,10 +966,6 @@ mod tests {
                 group: "g".to_owned(),
                 artifact: "a".to_owned(),
                 version: "1".to_owned(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
-                japicmp_rloc: String::new(),
-                java_rloc: String::new(),
             }))
         );
         assert_eq!(
@@ -1133,22 +986,6 @@ mod tests {
                 cosign_rloc: String::new(),
                 cosign_version: String::new(),
                 cosign_sha256: String::new(),
-            }))
-        );
-        assert_eq!(
-            parse(
-                r#"{"kind":"octopus","config":{"package_rloc":"p","package":"pk","deploy_name":"d","project":"x","channel":"c","version":"1","deploy_to":["A,B","C"],"space":"","registry_url":"https://x"}}"#
-            ),
-            Ok(DeployConfig::Octopus(OctopusConfig {
-                package_rloc: "p".to_owned(),
-                package: "pk".to_owned(),
-                deploy_name: "d".to_owned(),
-                project: "x".to_owned(),
-                channel: "c".to_owned(),
-                version: "1".to_owned(),
-                deploy_to: vec!["A,B".to_owned(), "C".to_owned()],
-                space: String::new(),
-                registry_url: "https://x".to_owned(),
             }))
         );
     }
@@ -1177,7 +1014,7 @@ mod tests {
     #[test]
     fn a_missing_optional_rloc_parses_to_none() {
         let config = parse(
-            r#"{"kind":"pypi","config":{"wheel_rloc":"w","dist_name":"d","registry_url":"https://x","api_compat":"off","api_baseline":"registry"}}"#,
+            r#"{"kind":"pypi","config":{"wheel_rloc":"w","dist_name":"d","registry_url":"https://x"}}"#,
         );
         assert!(
             matches!(&config, Ok(DeployConfig::Pypi(pypi)) if pypi.sdist_rloc.is_none()),
@@ -1207,7 +1044,7 @@ mod tests {
                 "missing field `checksum_rloc`",
             ),
             (
-                r#"{"kind":"github","config":{"deploy_name":"a","tag":"b","asset_rlocs":[],"api_compat":"off","api_baseline":"registry","sign":"off"},"extra":1}"#,
+                r#"{"kind":"github","config":{"deploy_name":"a","tag":"b","asset_rlocs":[],"sign":"off"},"extra":1}"#,
                 "string \"extra\", expected \"kind\" or \"config\"",
             ),
             ("not json", "invalid deploy config"),
@@ -1260,7 +1097,7 @@ mod tests {
         let path = dir.path().join("demo.deploy.json");
         fs::write(
             &path,
-            r#"{"kind":"github","config":{"deploy_name":"d","tag":"t","asset_rlocs":[],"api_compat":"off","api_baseline":"registry","sign":"off"}}"#,
+            r#"{"kind":"github","config":{"deploy_name":"d","tag":"t","asset_rlocs":[],"sign":"off"}}"#,
         )
         .expect("write config");
         let resolve = |rloc: &str| match rloc {
@@ -1280,7 +1117,7 @@ mod tests {
         let path = dir.path().join("demo.deploy.json");
         fs::write(
             &path,
-            r#"{"kind":"github","config":{"deploy_name":"d","tag":"t","asset_rlocs":[],"api_compat":"off","api_baseline":"registry","sign":"off"}}"#,
+            r#"{"kind":"github","config":{"deploy_name":"d","tag":"t","asset_rlocs":[],"sign":"off"}}"#,
         )
         .expect("write config");
         let text = path.to_string_lossy().into_owned();
@@ -1321,11 +1158,6 @@ mod tests {
                 notes: String::new(),
                 notes_rloc: String::new(),
                 notes_diff: Vec::new(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
-                apidiff_rloc: String::new(),
-                go_rloc: String::new(),
-                go_modules: Vec::new(),
                 sign: "off".to_owned(),
                 cosign_rloc: String::new(),
                 cosign_version: String::new(),
@@ -1359,11 +1191,6 @@ mod tests {
                 sdist_rloc: None,
                 dist_name: "demo".to_owned(),
                 registry_url: "https://pypi.invalid".to_owned(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
-                api_package: String::new(),
-                api_src: String::new(),
-                griffe_rloc: String::new(),
                 attestations_rloc: String::new(),
             }),
             DeployConfig::HelmChart(HelmChartConfig {
@@ -1376,10 +1203,7 @@ mod tests {
             }),
             DeployConfig::Npm(NpmConfig {
                 feed_rloc: "a".to_owned(),
-                tarball_rloc: "b".to_owned(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
-                api_extractor_rloc: String::new(),
+                tarball: "b".to_owned(),
                 node_rloc: String::new(),
                 npm_cli_rloc: String::new(),
             }),
@@ -1389,10 +1213,7 @@ mod tests {
                 package_id: String::new(),
                 version: String::new(),
                 registry_url: "https://nuget.invalid".to_owned(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
                 dotnet_rloc: String::new(),
-                apicompat_rloc: String::new(),
             }),
             DeployConfig::Cpan(CpanConfig {
                 dist_rloc: "a".to_owned(),
@@ -1438,10 +1259,6 @@ mod tests {
                 crate_rlocs: vec!["a".to_owned()],
                 crate_name: "demo".to_owned(),
                 version: "1.0.0".to_owned(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
-                crate_dir: String::new(),
-                semver_checks_rloc: String::new(),
                 cargo_rloc: String::new(),
                 rustc_rloc: String::new(),
                 rustdoc_rloc: String::new(),
@@ -1460,10 +1277,6 @@ mod tests {
                 group: "g".to_owned(),
                 artifact: "a".to_owned(),
                 version: "1.0.0".to_owned(),
-                api_compat: "off".to_owned(),
-                api_baseline: "registry".to_owned(),
-                japicmp_rloc: String::new(),
-                java_rloc: String::new(),
             }),
             DeployConfig::Oci(OciConfig {
                 image_rloc: "a".to_owned(),
@@ -1479,17 +1292,6 @@ mod tests {
                 cosign_rloc: String::new(),
                 cosign_version: String::new(),
                 cosign_sha256: String::new(),
-            }),
-            DeployConfig::Octopus(OctopusConfig {
-                package_rloc: "a".to_owned(),
-                package: "demo".to_owned(),
-                deploy_name: "demo".to_owned(),
-                project: "demo".to_owned(),
-                channel: "Default".to_owned(),
-                version: "1.0.0".to_owned(),
-                deploy_to: vec!["Production".to_owned()],
-                space: String::new(),
-                registry_url: "https://octopus.invalid".to_owned(),
             }),
             DeployConfig::AnsibleGalaxy(AnsibleGalaxyConfig {
                 collection_name: "dx.demo".to_owned(),

@@ -53,7 +53,6 @@ Publish with `dx deploy --apply <label>`, the credentials and an
 | Hackage               | [`hackage_deploy`](#hackage_deploy)                                            |
 | LuaRocks              | [`luarocks_deploy`](#luarocks_deploy)                                          |
 | Container registry    | [`oci_image_from_binary`](#oci_image_from_binary), [`oci_deploy`](#oci_deploy) |
-| Octopus Deploy        | [`octopus_deploy`](#octopus_deploy)                                            |
 | PyPI                  | [`pypi_deploy`](#pypi_deploy)                                                  |
 | Helm chart repository | [`helm_chart_deploy`](#helm_chart_deploy)                                      |
 | opam                  | [`opam_deploy`](#opam_deploy)                                                  |
@@ -70,8 +69,7 @@ writes for you, [`resources`](#resources), and the
 
 `dx deploy <label>` builds the target and runs a dry run. The dry run
 stages, checks and prints what it would publish. It uploads nothing and needs
-no credentials. The [API check](#public-api-compatibility) reads earlier
-releases from the registry.
+no credentials.
 
 `dx deploy --apply <label>` publishes. Each rule still needs its own
 `<X>_APPROVED=1` variable and credentials. dx never sets them: you set them in
@@ -121,7 +119,6 @@ maven_deploy(
 - `version`: empty by default, which publishes the version in the pom. When
   you set it, it must equal the pom's `<version>`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 
 The pom must match `group`, `artifact` and `version`. `groupId` may come
 from `parent`. `packaging` must be absent or `jar`. The pom also needs
@@ -209,7 +206,6 @@ npm_deploy(
   and `none` for `restricted`. `required` needs `access = "public"` and
   `registry.npmjs.org`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 
 Check it first. This needs no credentials:
 
@@ -598,7 +594,6 @@ crates_deploy(
 - `version`: empty by default, which publishes the version in `Cargo.toml`.
   When you set it, it must equal that version.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 
 Check it first. This needs no credentials and uploads nothing:
 
@@ -797,9 +792,6 @@ devhusdk/rules_dx/.github/workflows/reusable-release.yml` line for each
 - `sbom`: options for the [package list](#sbom), which is also uploaded as a
   release asset.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
-- `go_modules`: the workspace-relative module directories that `api_compat`
-  checks. Empty means the `go.mod` at the root.
 
 Check it first. This publishes nothing:
 
@@ -1008,8 +1000,6 @@ pub_deploy(
   `CHANGELOG.md` needs a heading for it.
 - `registry_url`: an https URL. Defaults to `https://pub.dev`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
-  Flutter packages skip the check on hosts without the pinned Flutter SDK.
 
 Check it first. This needs no credentials and uploads nothing:
 
@@ -1065,7 +1055,6 @@ nuget_deploy(
 - `registry_url`: an https URL. Defaults to
   `https://api.nuget.org/v3/index.json`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 
 Check it first. This needs no credentials and pushes nothing:
 
@@ -1621,93 +1610,6 @@ A live run refuses, with exit code 1, when:
 - `scan = "fail"` and the scan finds something or cannot run.
 - `sign = "required"` and there is neither `COSIGN_KEY` nor an OIDC token.
 
-## octopus_deploy
-
-Use `octopus_deploy` to stage one package for Octopus Deploy, push it to an
-Octopus server and create a release.
-
-```starlark
-load("@rules_dx//deploy:defs.bzl", "octopus_deploy")
-
-octopus_deploy(
-    name = "octopus_demo",
-    channel = "Default",
-    deploy_to = ["Production"],
-    project = "octopus_demo",
-    registry_url = "https://octopus.example.com",
-    srcs = ":octopus_demo_package",
-)
-```
-
-- `srcs`: required. One `.tar.gz` named `<package>.<version>.tar.gz`.
-- `project`: required. The Octopus project.
-- `registry_url`: required. The server, an https URL. `OCTOPUS_URL` overrides
-  it.
-- `package`: the Octopus package id. Defaults to `name`.
-- `channel`: defaults to `Default`.
-- `version`: empty by default, which takes the version from the archive file
-  name. When you set it, it must match that version.
-- `deploy_to`: the environments to deploy the release to. Defaults to `[]`.
-- `space`: empty by default, which means the default space. `OCTOPUS_SPACE`
-  overrides it.
-- `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-
-Check it first. This needs no credentials and pushes nothing:
-
-```sh
-dx deploy //pkg:octopus_demo
-```
-
-The dry run checks the package and the spec, and stages `<name>-drop/` with
-the package and a `would-run.txt`. That file lists the space and the Octopus
-API requests a live run sends, with `{spaceId}` in place of the space id. It
-sends nothing.
-
-Before you publish, you need:
-
-- An Octopus API key for `OCTOPUS_API_TOKEN`.
-
-Publish:
-
-```sh
-OCTOPUS_PUBLISH_APPROVED=1 OCTOPUS_API_TOKEN=... \
-dx deploy --apply //pkg:octopus_demo
-```
-
-`dx` calls the Octopus REST API over https and checks the server certificate.
-It sends, in order:
-
-1. `GET /api/spaces/all` to find the space id. An empty `space` picks the
-   server's default space. Otherwise the space matches by name, ignoring case,
-   then by id.
-2. `POST /api/<spaceId>/packages/raw?overwriteMode=FailIfExists` with the
-   package.
-3. `POST /api/<spaceId>/releases/create/v1` for `project`, `channel` and the
-   version.
-4. `POST /api/<spaceId>/deployments/create/untenanted/v1` with every
-   `deploy_to` entry. Skipped when `deploy_to` is empty.
-
-Deployments are queued, not awaited. The key goes only in the
-`X-Octopus-ApiKey` header. Redirects are not followed. Errors show the server's
-`ErrorMessage` with the key replaced by `[redacted]`.
-
-If the version is already on the server, the upload fails, the run exits 1 and
-the hint names `FailIfExists`. That includes a rerun after a failed release or
-deployment step.
-
-A live run refuses, with exit code 1, when:
-
-- The version is `0.0.0` or `0.0.0-dryrun`.
-- The server URL is not https, or holds a user or password.
-- `OCTOPUS_API_TOKEN` is missing.
-- `OCTOPUS_PUBLISH_APPROVED=1` is missing.
-
-A live run fails, with exit code 1, when:
-
-- The server rejects the key (HTTP 401 or 403).
-- No space matches `space`, or the server has no default space.
-- Any request fails or returns a status outside 2xx.
-
 ## pypi_deploy
 
 Use `pypi_deploy` to stage one wheel and an optional sdist as a local PEP 503
@@ -1737,12 +1639,6 @@ pypi_deploy(
 - `registry_url`: an https URL. Defaults to
   `https://upload.pypi.org/legacy/`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
-- `api_package`: the import name the API check reads. Defaults to the
-  distribution name.
-- `api_src`: the workspace-relative source directory the API check reads at
-  the git tag. `api_baseline = "git"` needs it. `api_src` and `api_package`
-  are an error with `api_compat = "off"`.
 
 Project names are PEP 503 normalized: lowercased, with each run of `.`, `_`
 or `-` replaced by one `-`.
@@ -2287,45 +2183,6 @@ PHP, opam and CPAN have a deploy rule:
 - PHP: run `composer validate`, push a tag, then run `packagist_deploy`.
 - opam: run `opam_deploy`.
 - CPAN: run `cpan_deploy`.
-
-## Public API compatibility
-
-`crates_deploy`, `maven_deploy`, `npm_deploy`, `pypi_deploy`, `nuget_deploy`,
-`pub_deploy` and `github_deploy` check the public API the same way. Every run
-compares the version you deploy with the highest earlier release and lists
-the breaking changes.
-
-- `api_compat`: `fail`, `warn` or `off`. Defaults to `fail`. With `fail`,
-  breaking changes refuse the run unless the major version goes up. With
-  `warn`, they are only printed.
-- `api_baseline`: `registry` or `git`. Defaults to `registry`. `registry`
-  reads the highest published version below the new one from the registry.
-  `git` uses the highest `v*` tag below the new version. It is an error with
-  `api_compat = "off"`.
-
-A first release passes. When the earlier release cannot be fetched, the check
-prints why and is skipped. The tools are pinned and come with the rule.
-
-When the tool itself fails, for example because the code does not compile, the
-run prints the tool's errors and says that nothing was compared. `fail`
-refuses the run unless the major version goes up. `warn` lets it pass.
-
-griffe reads Python source with Python 3.12. A public module that it cannot
-parse, for example because of newer syntax, is not compared. If its source
-changed, `fail` prints `could not check` with the module and line, and refuses
-the run unless the major version goes up. Compare the module's public names by
-hand, then deploy with `warn`. A private module counts only if a public name
-comes from it.
-
-| Rule                 | Tool                       | `registry` reads                            | `git` reads                                     |
-| -------------------- | -------------------------- | ------------------------------------------- | ----------------------------------------------- |
-| `crates_deploy`      | cargo-semver-checks        | crates.io                                   | the crate directory at the tag                  |
-| `maven_deploy`       | japicmp                    | the jar from `maven-metadata.xml`           | the jar of the tag's version                    |
-| `npm_deploy`         | api-extractor              | the npm packument and tarball               | the tarball of the tag's version                |
-| `pypi_deploy`        | griffe                     | the PyPI JSON and its wheel                 | `api_src` at the tag                            |
-| `nuget_deploy`       | Microsoft.DotNet.ApiCompat | the feed's package versions and `.nupkg`    | the `.nupkg` of the tag's version from the feed |
-| `pub_deploy`         | dart_apitool               | the server's `api/packages/<name>` versions | the package directory at the tag                |
-| `github_deploy` (Go) | apidiff                    | proxy.golang.org                            | `go_modules` at the tag                         |
 
 ## Common behavior
 

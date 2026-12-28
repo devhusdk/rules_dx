@@ -108,7 +108,6 @@ pub(crate) const fn audit_family_of(command: Command) -> Option<dx_audit::AuditF
         | Command::Deploy
         | Command::Check
         | Command::Clean
-        | Command::Lock
         | Command::Add
         | Command::Remove
         | Command::Update
@@ -122,8 +121,7 @@ pub(crate) const fn audit_family_of(command: Command) -> Option<dx_audit::AuditF
         | Command::Worktree
         | Command::Fuzz
         | Command::Config
-        | Command::Fetch
-        | Command::Explain => None,
+        | Command::Fetch => None,
     }
 }
 

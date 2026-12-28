@@ -1,3 +1,4 @@
+use dx_error::code::ErrorCode;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::env;
@@ -280,7 +281,12 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
             .unwrap_or_default();
         let stderr = error
             .as_ref()
-            .map(|error| format!("dx: {error}\nnext: {next}\n"))
+            .map(|error| {
+                format!(
+                    "dx: {error}\n{}\nnext: {next}\n",
+                    ErrorCode::StatusCheckFailed.explanation()
+                )
+            })
             .unwrap_or_default();
         let availability = run
             .tools_record()

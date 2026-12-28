@@ -3,7 +3,6 @@ use core::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-mod api_check;
 mod auth;
 mod upload;
 mod wheel;

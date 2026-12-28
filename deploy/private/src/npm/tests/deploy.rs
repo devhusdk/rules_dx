@@ -98,7 +98,7 @@ fn a_live_run_of_a_placeholder_version_is_refused() {
 #[cfg(unix)]
 mod live {
     use super::stage_npm_demo;
-    use crate::npm::error::NpmApiSettings;
+    use crate::npm::error::NpmToolchain;
     use crate::npm::npm_deploy_main_checked;
     use crate::test_support::{live_env, logging_script, scratch_dir, script_calls};
     use std::fs;
@@ -117,10 +117,7 @@ mod live {
             &["prog".to_owned(), dx_testing::path_text(out)],
             "npm_demo.feed.json",
             "npm_demo.tgz",
-            &NpmApiSettings {
-                api_compat: "off",
-                api_baseline: "registry",
-                api_extractor_rloc: "",
+            &NpmToolchain {
                 node_rloc: if pinned { "node" } else { "" },
                 npm_cli_rloc: if pinned { "npm-cli.js" } else { "" },
             },

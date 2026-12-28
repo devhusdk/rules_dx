@@ -11,10 +11,11 @@ use serde::Deserialize;
 
 pub use workflows::WorkflowError;
 
-const SUITE_TESTS: [&str; 8] = [
+const SUITE_TESTS: [&str; 9] = [
     "build_test",
     "pass_test",
     "fail_test",
+    "early_exit_test",
     "empty_test",
     "coverage_test",
     "cross_test",
@@ -170,8 +171,6 @@ pub struct Support {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Facts {
-    #[serde(default)]
-    pub api_compat_tools: BTreeMap<String, String>,
     #[serde(default)]
     pub bench: BTreeMap<String, String>,
     #[serde(default)]

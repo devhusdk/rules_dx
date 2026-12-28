@@ -1,0 +1,13 @@
+Upstream: none (rules_dx only: elvis fails on a group that matches no file so a mistyped glob shows, and dx gives it the files of one target at a time)
+Why: an `elvis.config` with one group for `src/` and one for `test/` failed with "yielded no files to analyse" on a target that has files of one group only. The default of `allow_no_files` is now true, and a config can still set it to false
+--- a/src/elvis_config.erl
++++ b/src/elvis_config.erl
+@@ -280,7 +280,7 @@
+ default_for([config, ignore]) ->
+     [];
+ default_for([config, allow_no_files]) ->
+-    false;
++    true;
+ default_for([config, ruleset]) ->
+     undefined;
+ default_for([config, rules]) ->

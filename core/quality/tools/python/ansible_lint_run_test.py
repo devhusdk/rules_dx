@@ -390,6 +390,41 @@ if __name__ == "__main__":
         assert message in line
         assert str(pathlib.Path(tempfile.gettempdir())) not in line
 
+    @pytest.mark.parametrize(
+        "name", [".ansible-lint-ignore", ".config/ansible-lint-ignore.txt"]
+    )
+    def test_an_ignore_line_without_a_rule_is_named_in_one_line(
+        self, name: str
+    ) -> None:
+        """The only output is the place in the ignore file and what is missing."""
+        run = run_lint(
+            {
+                name: (
+                    "# Known findings\n\nsite.yml name[casing] skip\n"
+                    "roles/[web]/main.yml # later\nsite.yml\n"
+                ),
+                "site.yml": LOWER_CASE_COMMAND,
+            }
+        )
+        assert (run.returncode, run.stdout) == (INVALID_CONFIG, ""), run.stderr
+        (line,) = run.stderr.splitlines()
+        assert (
+            f"{name}:4: a rule is missing after the path 'roles/[web]/main.yml'" in line
+        )
+
+    def test_comments_and_empty_lines_of_the_ignore_file_are_skipped(self) -> None:
+        """Entries around them, with and without a qualifier, still apply."""
+        code, findings = lint(
+            {
+                ".config/ansible-lint-ignore.txt": (
+                    "# Known findings\n\n  # indented\n"
+                    "site.yml name[casing] # later\nsite.yml no-changed-when skip\n"
+                ),
+                "site.yml": LOWER_CASE_COMMAND,
+            }
+        )
+        assert (code, findings) == (0, [])
+
     def test_another_error_of_the_config_shows_in_full(self) -> None:
         """An exception that is no YAML error keeps its traceback."""
         run = run_lint(

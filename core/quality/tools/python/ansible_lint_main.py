@@ -3,6 +3,7 @@
 import contextlib
 import copy
 import importlib
+import inspect
 import logging
 import os
 import pathlib
@@ -594,13 +595,14 @@ def fix_what_the_command_line_names() -> None:
 
 
 def explain_a_broken_config() -> None:
-    """Report a config that is not YAML in one line, with its path in the project.
+    """Report a broken config or ignore file in one line, with its path in the project.
 
-    ansible-lint shows a traceback for most of these errors, and names the scratch
-    copy of the config.
+    ansible-lint shows a traceback for a config that is not YAML and for an ignored
+    path without a rule, and names the scratch copy of the config.
     """
     cli: Dynamic = importlib.import_module("ansiblelint.cli")
-    parse = import_module("ansiblelint.loaders").yaml_load_safe
+    loaders = import_module("ansiblelint.loaders")
+    parse, read_config_and_flags = loaders.yaml_load_safe, cli.get_config
     yaml = import_module("yaml")
     stop, validate = vars(cli)["_fatal_config_error"], cli.validate_file_schema
 
@@ -628,8 +630,25 @@ def explain_a_broken_config() -> None:
         )
         return []
 
+    def get_config(arguments: list[str]) -> Dynamic:
+        options = read_config_and_flags(arguments)
+        # Why: ansible-lint reads the ignore file last, after its warnings.
+        try:
+            loaders.load_ignore_txt(options.ignore_file)
+        except IndexError:
+            # Why: the error itself does not say which line the parser was at.
+            parser = inspect.trace()[-1].frame.f_locals
+            path, entry = parser["ignore_file"], parser["line"]
+            with pathlib.Path(path).open(encoding="utf-8") as file:
+                line = list(file).index(entry) + 1
+            stop_with_project_path(
+                f"{path}:{line}: a rule is missing after the path {parser['path']!r}"
+            )
+        return options
+
     cli.__dict__["_fatal_config_error"] = stop_with_project_path
     cli.validate_file_schema = validate_config
+    cli.get_config = get_config
 
 
 def name_modules_like_ansible() -> None:

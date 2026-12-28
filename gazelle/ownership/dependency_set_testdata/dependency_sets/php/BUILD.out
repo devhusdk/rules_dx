@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
+
+dx_dependency_set(
+    name = "custom",
+    tags = ["manual"],
+)
+
+dx_dependency_set(name = "web")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_package", "php_package_tree", "php_shared_autoload")
@@ -205,12 +205,6 @@ dx_typecheck_error_test(
     target = ":factory_type_dirty.typecheck",
 )
 
-dx_lock_check(
-    name = "composer_php.tests.fixtures.composer_lock_check",
-    ecosystem = "composer",
-    set = "composer_php.tests.fixtures.composer",
-)
-
 json_library(
     name = "json_files",
     srcs = ["composer.json"],
@@ -220,3 +214,5 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_dependency_set(name = "composer_php.tests.fixtures.composer")

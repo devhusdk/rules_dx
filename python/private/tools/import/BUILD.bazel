@@ -1,5 +1,6 @@
 load("@dx_crates//python_import:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -109,3 +110,5 @@ toml_library(
     ],
     visibility = ["//visibility:public"],
 )
+
+dx_dependency_set(name = "dx_quality_pypi-import")

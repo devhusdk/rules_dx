@@ -29,6 +29,7 @@ go_library(
         "adopt.go",
         "askama.go",
         "cargo.go",
+        "cargo_features.go",
         "cargo_lock.go",
         "cargo_toml.go",
         "crate_hubs.go",

@@ -25,6 +25,7 @@ type Module struct {
 	Imports   []Import
 	Mentioned []Import
 	RunsMain  bool
+	RunsCode  bool
 	OnlyTests bool
 	TestCases bool
 }
@@ -52,7 +53,8 @@ func ParseModule(content []byte) Module {
 			runsCode = runsCode || kind != "expression_statement" || !isBinding(tree, n)
 		}
 	}
-	module.OnlyTests = definesTest && !runsCode && !module.RunsMain
+	module.RunsCode = runsCode || module.RunsMain
+	module.OnlyTests = definesTest && !module.RunsCode
 	return module
 }
 

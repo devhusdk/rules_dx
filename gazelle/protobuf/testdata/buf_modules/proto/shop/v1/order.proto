@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package shop.v1;
+
+import "shop/v1/item.proto";
+import "vendor/money.proto";
+import "x/tag.proto";
+
+message Order {
+  Item item = 1;
+}

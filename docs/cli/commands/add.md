@@ -83,7 +83,15 @@ For any other set, write the package in the manifest and run `dx update --apply 
 
 To find the latest version, dx sends the name of the package to the public registry of the language. If a public package has the same name as your private one, dx adds the public one. Give a version to skip that lookup.
 
-dx does not look up a name when the settings of your project point it at a private registry. The [rules for new packages](update.md#prune-and-add-missing) list those settings.
+dx does not look up a name, and fails for it, when:
+
+- The lock file has the package from another registry.
+- `cargo`: `.cargo/config.toml` in the set directory or a folder above it sets another default registry or replaces crates.io.
+- `npm`: `.npmrc` or `pnpm-workspace.yaml` in the set directory sets another registry for its scope or for all packages.
+- `ruby`: a `source` line of the `Gemfile` outside a block names another registry or an address that dx cannot read, or `.bundle/config` sets a mirror for rubygems.org.
+- `uv`: `uv.toml` exists, or `[tool.uv]` names an index.
+
+dx does not read your own settings outside the workspace.
 
 ### Refresh the lock
 

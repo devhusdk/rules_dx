@@ -166,37 +166,20 @@ func TestYAMLSniff(t *testing.T) {
 	}
 }
 
-func TestLockCheckStale(t *testing.T) {
-	check := func(name, set string) *rule.Rule {
-		r := rule.NewRule(lockCheckKind, name)
-		r.SetAttr("set", set)
-		return r
+func TestDependencySetStale(t *testing.T) {
+	set := rule.NewRule(dependencySetKind, "web")
+	if !dependencySetStale(set, true) {
+		t.Error("a set target absent from the dependency sets should be stale")
 	}
-	if !lockCheckStale(check("web_lock_check", "web"), true) {
-		t.Error("a generated check absent from the lock sets should be stale")
+	if dependencySetStale(set, false) {
+		t.Error("without the dependency sets no set target should be stale")
 	}
-	if lockCheckStale(check("web_lock_check", "web"), false) {
-		t.Error("without the lock sets no check should be stale")
-	}
-	if lockCheckStale(check("custom", "web"), true) {
-		t.Error("a handwritten check should not be stale")
+	if dependencySetStale(rule.NewRule("sh_binary", "web"), true) {
+		t.Error("another kind should not be stale")
 	}
 }
 
-func TestRelativeTo(t *testing.T) {
-	for _, c := range []struct{ owner, dir, want string }{
-		{"", "", ""},
-		{"", "php", "php"},
-		{"php", "php", ""},
-		{"jvm", "jvm/scala3", "scala3"},
-	} {
-		if got := relativeTo(c.owner, c.dir); got != c.want {
-			t.Errorf("relativeTo(%q, %q) = %q, want %q", c.owner, c.dir, got, c.want)
-		}
-	}
-}
-
-func TestLockCheckRulesOwner(t *testing.T) {
+func TestDependencySetRulesOwner(t *testing.T) {
 	root := t.TempDir()
 	for _, dir := range []string{"", "php", "jvm", "phpx"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
@@ -207,28 +190,24 @@ func TestLockCheckRulesOwner(t *testing.T) {
 		}
 	}
 	c := &config.Config{RepoRoot: root, ValidBuildFileNames: []string{"BUILD.bazel"}}
-	sets := []lockSet{
-		{Dir: "php", Ecosystem: "composer", Name: "web"},
-		{Dir: "jvm/scala3", Ecosystem: "maven", Name: "scala3"},
-		{Dir: ".", Ecosystem: "cabal", Name: "hackage"},
+	sets := []dependencySet{
+		{Dir: "php", Name: "web"},
+		{Dir: "jvm/scala3", Name: "scala3"},
+		{Dir: ".", Name: "hackage"},
 	}
-	for _, tc := range []struct{ rel, want, dir string }{
-		{"", "hackage_lock_check", ""},
-		{"php", "web_lock_check", ""},
-		{"jvm", "scala3_lock_check", "scala3"},
-		{"phpx", "", ""},
-		{"jvm/scala3", "", ""},
+	for _, tc := range []struct{ rel, want string }{
+		{"", "hackage"},
+		{"php", "web"},
+		{"jvm", "scala3"},
+		{"phpx", ""},
+		{"jvm/scala3", ""},
 	} {
-		rules := lockCheckRules(language.GenerateArgs{Config: c, Rel: tc.rel}, sets)
-		var got, dir string
-		if len(rules) > 1 {
-			t.Errorf("%q: %d rules, want at most 1", tc.rel, len(rules))
+		var got []string
+		for _, r := range dependencySetRules(language.GenerateArgs{Config: c, Rel: tc.rel}, sets) {
+			got = append(got, r.Name())
 		}
-		if len(rules) > 0 {
-			got, dir = rules[0].Name(), rules[0].AttrString("dir")
-		}
-		if got != tc.want || dir != tc.dir {
-			t.Errorf("%q: got %q dir %q, want %q dir %q", tc.rel, got, dir, tc.want, tc.dir)
+		if joined := strings.Join(got, ","); joined != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.rel, joined, tc.want)
 		}
 	}
 }

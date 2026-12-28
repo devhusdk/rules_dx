@@ -479,7 +479,7 @@ LANGUAGES = [
     _language(
         "lua",
         bench = "lua_bench",
-        fuzz = _unbuilt("luzer"),
+        fuzz = "lua_fuzz_test",
         deps = "`luarocks` (no advisories)",
         doc = struct(tool = "ldoc"),
         dead_code = {"selene": ["unused_variable"]},

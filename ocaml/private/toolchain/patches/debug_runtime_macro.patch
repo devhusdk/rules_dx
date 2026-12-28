@@ -1,0 +1,148 @@
+Upstream: held (ocaml/ocaml)
+Why: C toolchains define DEBUG in a debug build, so the public headers then declare the debug runtime.
+--- a/lib/ocaml/caml/config.h
++++ b/lib/ocaml/caml/config.h
+@@ -151,7 +151,7 @@
+ 
+ /* We use threaded code interpretation if the C compiler supports the labels as
+    values extension. */
+-#if defined(HAVE_LABELS_AS_VALUES) && !defined(DEBUG)
++#if defined(HAVE_LABELS_AS_VALUES) && !defined(CAML_DEBUG_RUNTIME)
+ #define THREADED_CODE
+ #endif
+ 
+@@ -166,7 +166,7 @@
+ #define Page_size (1 << Page_log)
+ 
+ /* Initial size of stack (bytes). */
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ #define Stack_init_bsize (64 * sizeof(value))
+ #else
+ #define Stack_init_bsize (4096 * sizeof(value))
+--- a/lib/ocaml/caml/domain.h
++++ b/lib/ocaml/caml/domain.h
+@@ -132,7 +132,7 @@
+   return Caml_state->id;
+ }
+ 
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ int caml_domain_is_in_stw(void);
+ #endif
+ 
+--- a/lib/ocaml/caml/gc_ctrl.h
++++ b/lib/ocaml/caml/gc_ctrl.h
+@@ -39,7 +39,7 @@
+ #define caml_stat_major_words Caml_state->stat_major_words
+ #define caml_stat_minor_words Caml_state->stat_minor_words
+ 
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ void caml_heap_check (void);
+ #endif
+ 
+--- a/lib/ocaml/caml/major_gc.h
++++ b/lib/ocaml/caml/major_gc.h
+@@ -57,7 +57,7 @@
+  * example, after any synchronous major collection.
+  */
+ void caml_reset_major_pacing(bool add_overhead);
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ int caml_mark_stack_is_empty(void);
+ #endif
+ void caml_orphan_ephemerons(caml_domain_state*);
+--- a/lib/ocaml/caml/memory.h
++++ b/lib/ocaml/caml/memory.h
+@@ -192,7 +192,7 @@
+     (((x) + (Heap_page_size - 1)) & ~ (Heap_page_size - 1))
+ #endif
+ 
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ Caml_inline void DEBUG_clear(value result, mlsize_t wosize) {
+   for (mlsize_t i=0; i<wosize; ++i) {
+     CAMLassert(Field(result, i) == Debug_free_minor);
+--- a/lib/ocaml/caml/minor_gc.h
++++ b/lib/ocaml/caml/minor_gc.h
+@@ -97,7 +97,7 @@
+ void caml_free_minor_tables(struct caml_minor_tables*);
+ void caml_empty_minor_heap_setup(caml_domain_state* domain, void *);
+ 
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ extern int caml_debug_is_minor(value val);
+ extern int caml_debug_is_major(value val);
+ #endif
+--- a/lib/ocaml/caml/misc.h
++++ b/lib/ocaml/caml/misc.h
+@@ -336,7 +336,7 @@
+ 
+ /* Assertions */
+ 
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ 
+ #ifdef UNICODE
+ /* See https://msdn.microsoft.com/ja-jp/library/b0084kay(v=vs.71).aspx
+@@ -382,7 +382,7 @@
+   }
+ #endif
+ 
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ CAMLnoret CAMLextern void caml_debug_abort(const char_os *, int);
+ #define CAMLunreachable() (caml_debug_abort(__OSFILE__, __LINE__))
+ #else
+@@ -404,7 +404,7 @@
+    CAMLnoalloc at the start of a block means that the GC must not be
+    invoked during the block. */
+ #if (__has_attribute(cleanup) && __has_attribute(unused) || defined(__GNUC__)) \
+-    && defined(DEBUG)
++    && defined(CAML_DEBUG_RUNTIME)
+ int caml_noalloc_begin(void);
+ void caml_noalloc_end(int*);
+ void caml_alloc_point_here(void);
+@@ -701,7 +701,7 @@
+ extern uintnat caml_runtime_warnings;
+ CAMLextern int caml_runtime_warnings_active(void);
+ 
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ #ifdef ARCH_SIXTYFOUR
+ #define Debug_tag(x) (0xD700D7D7D700D6D8ull \
+                       | ((uintnat) (x) << 16) \
+--- a/lib/ocaml/caml/platform.h
++++ b/lib/ocaml/caml/platform.h
+@@ -621,7 +621,7 @@
+   if (err) caml_plat_fatal_error(action, err);
+ }
+ 
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ CAMLextern CAMLthread_local int caml_lockdepth;
+ #define DEBUG_LOCK(m) (caml_lockdepth++)
+ #define DEBUG_UNLOCK(m) (caml_lockdepth--)
+--- a/lib/ocaml/caml/prims.h
++++ b/lib/ocaml/caml/prims.h
+@@ -26,7 +26,7 @@
+ extern const char * const caml_names_of_builtin_cprim[];
+ 
+ extern struct ext_table caml_prim_table;
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ extern struct ext_table caml_prim_name_table;
+ #endif
+ 
+--- a/lib/ocaml/caml/shared_heap.h
++++ b/lib/ocaml/caml/shared_heap.h
+@@ -131,7 +131,7 @@
+ 
+ void caml_finalise_freelist(void);
+ 
+-#ifdef DEBUG
++#ifdef CAML_DEBUG_RUNTIME
+ /* [is_garbage(v)] returns true if [v] is a garbage value */
+ int is_garbage (value);
+ #endif

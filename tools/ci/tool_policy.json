@@ -342,6 +342,7 @@
 			"archives/dx_luacov",
 			"archives/dx_luacov_reporter_lcov",
 			"archives/dx_luafilesystem",
+			"archives/dx_luzer",
 			"archives/dx_penlight",
 			"archives/lua_app_inspect",
 			"cells"

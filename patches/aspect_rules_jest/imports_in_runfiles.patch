@@ -1,0 +1,104 @@
+Upstream: held (aspect-build/rules_jest)
+Why: Jest 30 resolves an import to its real path, so an imported file reads its neighbours from `bazel-bin` instead of the runfiles, and a file removed from `data` is still found. Upstream keeps only relative imports in the runfiles, and only under coverage, so an alias loads the same file twice; drop when a release keeps every import of a workspace file in the runfiles
+
+--- a/jest/private/jest_config_template.mjs
++++ b/jest/private/jest_config_template.mjs
+@@ -220,57 +220,52 @@
+     config.snapshotResolver = bazelSnapshotResolverPath;
+   }
+ 
++  if (config.resolver) {
++    // Resolve like Jest would — a `<rootDir>` token, a relative path, or a
++    // package name (e.g. `jest-pnp-resolver`) — from the runfiles tree, instead
++    // of assuming a path on disk (which threw for package-name resolvers).
++    const resolved = _resolveModuleSpecifier(config.resolver, config.rootDir);
++    if (!resolved) {
++      throw new Error(
++        `configured resolver '${config.resolver}' could not be resolved from ${config.rootDir}`,
++      );
++    }
++    process.env.JEST_TEST__USER_RESOLVER = resolved;
++  }
++
++  // Write the wrapper to TEST_TMPDIR (always present and writable) rather than
++  // config.cacheDirectory, which at this point may be read-only or still an
++  // unexpanded `<rootDir>` token.
++  const resolverPath = path.join(
++    process.env.TEST_TMPDIR,
++    "_bazel_resolver.cjs",
++  );
++  writeFileSync(
++    resolverPath,
++    `const { statSync } = require("fs");
++const { join } = require("path");
++const user = process.env.JEST_TEST__USER_RESOLVER;
++const base = user ? require(user) : null;
++const runfiles = ${JSON.stringify(_resolveRunfilesPath("."))};
++const output = /[\\\\/]bazel-out[\\\\/][^\\\\/]+[\\\\/]bin[\\\\/](?!(?:.*[\\\\/])?node_modules[\\\\/])(.+)$/;
++module.exports = (request, options) => {
++  const file = (base || options.defaultResolver)(request, options);
++  const name = output.exec(file)?.[1];
++  if (!name) return file;
++  const kept = join(runfiles, name);
++  const found = statSync(kept, { bigint: true, throwIfNoEntry: false });
++  const actual = statSync(file, { bigint: true });
++  return found?.ino === actual.ino && found.dev === actual.dev ? kept : file;
++};
++`,
++  );
++  config.resolver = resolverPath;
++
+   if (coverageEnabled) {
+     if (process.platform === "win32") {
+       config.coverageProvider ??= "v8";
+     }
+ 
+-    // Jest 30's default resolver (unrs-resolver) resolves symlinks to their
+-    // realpath, which moves rules_js first-party sources out of the runfiles
+-    // tree (Jest's rootDir). Coverage recorded against those realpaths is then
+-    // dropped from the report, producing an empty coverage.dat (rules_js #2901).
+-    // Resolve first-party (relative) requests with symlinks disabled so paths
+-    // stay inside runfiles and coverage is attributed correctly. A user-supplied
+-    // `resolver` is composed underneath (wrapped, not replaced).
+-    //
+-    // KNOWN LIMITATION: only relative (`./`) requests get symlink-free
+-    // resolution. A first-party library imported by its workspace *package* name
+-    // (a bare specifier such as `@myorg/lib`) still resolves via the default
+-    // realpath path, so on jest 30 its coverage may be dropped in package-based
+-    // monorepos. Bare specifiers can't be classified first-party vs third-party
+-    // from the request alone, and forcing symlink-free resolution on third-party
+-    // packages would break the `.aspect_rules_js` module store.
+-    if (config.resolver) {
+-      // Resolve like Jest would — a `<rootDir>` token, a relative path, or a
+-      // package name (e.g. `jest-pnp-resolver`) — from the runfiles tree, instead
+-      // of assuming a path on disk (which threw for package-name resolvers).
+-      const resolved = _resolveModuleSpecifier(config.resolver, config.rootDir);
+-      if (!resolved) {
+-        throw new Error(
+-          `configured resolver '${config.resolver}' could not be resolved from ${config.rootDir}`,
+-        );
+-      }
+-      process.env.JEST_TEST__USER_RESOLVER = resolved;
+-    }
+-
+-    // Write the wrapper to TEST_TMPDIR (always present and writable) rather than
+-    // config.cacheDirectory, which at this point may be read-only or still an
+-    // unexpanded `<rootDir>` token.
+-    const resolverPath = path.join(
+-      process.env.TEST_TMPDIR,
+-      "_bazel_resolver.cjs",
+-    );
+-    writeFileSync(
+-      resolverPath,
+-      "const u = process.env.JEST_TEST__USER_RESOLVER;\n" +
+-        "const base = u ? require(u) : null;\n" +
+-        "module.exports = (request, options) =>\n" +
+-        "  request.startsWith('.')\n" +
+-        "    ? (base || options.defaultResolver)(request, { ...options, symlinks: false })\n" +
+-        "    : (base || options.defaultResolver)(request, options);\n",
+-    );
+-    config.resolver = resolverPath;
+-
+     // Jest 30's `normalizeCollectCoverageFrom` returns [] when
+     // `collectCoverageFrom` is unset, so files that no test imports are omitted
+     // from the report entirely — inflating coverage. Collect from all sources so

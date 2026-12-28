@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//perl:defs.bzl", "perl_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":xs_binary.bzl", "xs_binary")
@@ -33,12 +33,6 @@ perl_binary(
 
 module_srcs(name = "module_srcs")
 
-dx_lock_check(
-    name = "dx_perl_cpan_lock_check",
-    ecosystem = "cpan",
-    set = "dx_perl_cpan",
-)
-
 filegroup(
     name = "critic_testdata",
     testonly = True,
@@ -61,3 +55,5 @@ starlark_library(
         "xs_binary.bzl",
     ],
 )
+
+dx_dependency_set(name = "dx_perl_cpan")

@@ -72,6 +72,7 @@ rules_rust.patch(
         "//patches:rules_rust/coverage_binary_config.patch",
         "//patches:rules_rust/crate_hash_short_path.patch",
         "//patches:rules_rust/build_script_path_mapping.patch",
+        "//patches:rules_rust/build_script_binary_version.patch",
         "//patches:rules_rust/build_script_flags_one_pass.patch",
         "//patches:rules_rust/build_script_directory_data.patch",
         "//patches:rules_rust/build_script_runfiles_tags.patch",
@@ -1538,6 +1539,15 @@ dx_pins.archive(
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
+    name = "dx_luzer",
+    build = "//lua/private:luzer.BUILD.bazel",
+    patches = [
+        "//patches:luzer/error_is_crash.patch",
+        "//patches:luzer/launcher_rerun.patch",
+    ],
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
     name = "dx_penlight",
     build = "//lua/private:penlight.BUILD.bazel",
     pins = "//lua:pins.json",
@@ -2433,6 +2443,7 @@ dx_pins.archive(
         "//patches:rules_ruby/preload.patch",
         "//patches:rules_ruby/java_runtime_of_jruby.patch",
         "//patches:rules_ruby/cxx_headers.patch",
+        "//patches:rules_ruby/tools_by_name.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -2832,6 +2843,7 @@ use_repo(
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
     "dx_luals",
+    "dx_luzer",
     "dx_msys2__windows_x86_64",
     "dx_netcore_ref",
     "dx_ninja__linux_arm64",
@@ -3897,6 +3909,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_workspace_paths.patch",
         "//patches:aspect_rules_jest/coverage_configuration.patch",
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
+        "//patches:aspect_rules_jest/imports_in_runfiles.patch",
     ],
     version = "0.26.0",
 )
@@ -3913,7 +3926,10 @@ bazel_dep(name = "rules_nodejs", version = "6.7.7")
 single_version_override(
     module_name = "rules_nodejs",
     patch_strip = 1,
-    patches = ["//patches:rules_nodejs/registered_toolchains_lazy.patch"],
+    patches = [
+        "//patches:rules_nodejs/registered_toolchains_lazy.patch",
+        "//patches:rules_nodejs/one_openssl_platform.patch",
+    ],
     version = "6.7.7",
 )
 

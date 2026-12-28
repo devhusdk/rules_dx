@@ -6,6 +6,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "edition_bump",
     crate_root = "src/lib.rs",
+    version = "1.1.0",
     visibility = ["//visibility:public"],
     deps = [":edition_bump_build_script"],
 )

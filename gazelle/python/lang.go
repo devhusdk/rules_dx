@@ -74,6 +74,7 @@ func binaryKindInfo() rule.KindInfo {
 		NonEmptyAttrs: map[string]bool{"deps": true},
 		MergeableAttrs: map[string]bool{
 			"main":         true,
+			"main_module":  true,
 			"imports":      true,
 			"deps":         true,
 			"aspect_hints": true,
@@ -612,7 +613,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		var prog program
 		if !test && mayBeProgram(src) {
-			prog = program{src: src, runs: isProgram(src, module)}
+			prog = programOf(src, module, inPackage(src))
 			prog.library, prog.tied = writes.libraryFor(owners, src, names, conventional)
 		}
 		plain := test && module.RunsMain && unittestOnly(imps, content)
@@ -765,6 +766,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			}
 			bin := rule.NewRule(binaryKind, prog.binary)
 			bin.SetAttr("main", prog.src)
+			if prog.asModule {
+				bin.SetAttr("main_module", moduleName(prog.src, pkgDotted))
+			}
 			bin.SetAttr("imports", imports)
 			bin.SetAttr("deps", []string{":" + p.name})
 			common.InheritTestonly(args.File, pythonKinds[libraryKind], r, bin)

@@ -6,6 +6,7 @@ rust_library(
     name = "suite",
     srcs = ["src/lib.rs"],
     edition = "2021",
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = [],
 )
@@ -14,6 +15,7 @@ rust_test(
     name = "alpha_test",
     srcs = ["tests/alpha.rs"],
     edition = "2021",
+    version = "0.1.0",
     deps = [
         ":suite",
         "@crates//serde_json",
@@ -24,6 +26,7 @@ rust_test(
     name = "bravo_test",
     srcs = ["tests/bravo.rs"],
     edition = "2021",
+    version = "0.1.0",
     deps = [
         ":suite",
         "@crates//toml",
@@ -34,6 +37,7 @@ rust_test(
     name = "charlie_test",
     srcs = ["tests/charlie.rs"],
     edition = "2021",
+    version = "0.1.0",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -44,6 +48,7 @@ rust_test(
     name = "delta_test",
     srcs = ["tests/delta.rs"],
     edition = "2021",
+    version = "0.1.0",
     deps = [],
 )
 

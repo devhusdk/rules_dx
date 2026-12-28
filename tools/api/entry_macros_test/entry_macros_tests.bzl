@@ -41,7 +41,7 @@ load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascri
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kubernetes:defs.bzl", "kubernetes_library")
-load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_library", "lua_test")
+load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_fuzz_test", "lua_library", "lua_test")
 load("//make:defs.bzl", "make_library")
 load("//mdx:defs.bzl", "mdx_build", "mdx_library", "mdx_test")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
@@ -218,6 +218,7 @@ ENTRY_MACROS = {
     "kubernetes_library": _wraps(kubernetes_library, srcs = [":a.yaml"], deps = [":b"]),
     "lua_bench": _takes(lua_bench, main = "a.lua"),
     "lua_binary": _takes(lua_binary, main = "a.lua"),
+    "lua_fuzz_test": _takes(lua_fuzz_test, on = "_bin", main = "a.lua"),
     "lua_library": _takes(lua_library, srcs = ["a.lua"]),
     "lua_test": _takes(lua_test, main = "a.lua"),
     "make_library": _wraps(make_library, srcs = [":Makefile"], deps = [":b"]),

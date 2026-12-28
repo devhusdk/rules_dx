@@ -537,7 +537,7 @@ pub(super) fn emit_missing_text(out: &mut dyn Write, missing: &[Missing]) -> Res
     for item in missing {
         check_stdout_write(writeln!(
             out,
-            "missing: {}: {} (used by {})",
+            "missing: {}: {} (used by {}); add it with `dx add` or to the manifest by hand",
             item.set, item.name, item.user
         ))?;
     }
@@ -553,7 +553,7 @@ pub(super) fn emit_missing_json(out: &mut dyn Write, missing: &[Missing]) -> Res
                 ..NoticeEvent::warning(
                     NoticeCode::UpdateMissing,
                     format!(
-                        "{} is used but not declared (used by {})",
+                        "{} is used but not declared (used by {}); add it with `dx add` or to the manifest by hand",
                         item.name, item.user
                     ),
                 )

@@ -323,6 +323,7 @@ rust_library(
     crate_root = "src/lib.rs",
     edition = "2021",
     link_deps = [":native_c"],
+    version = "0.1.0",
     deps = [":native_call_build_script"],
 )
 
@@ -332,6 +333,7 @@ rust_binary(
     crate_name = "native_call",
     crate_root = "src/main.rs",
     edition = "2021",
+    version = "0.1.0",
     visibility = [
         "//:__subpackages__",
         "@rules_dx//cc/tests/gcc_cross:__pkg__",
@@ -356,6 +358,7 @@ rust_test(
     allow_unsafe_code = True,
     crate = ":native_call",
     link_deps = [":native_c"],
+    version = "0.1.0",
     deps = [":native_call_build_script"],
 )
 

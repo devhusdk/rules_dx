@@ -8,7 +8,7 @@ load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench")
 load("//java/private/quality:checks.bzl", "JAVA_CHECKS", "JAVA_SOURCE_SPECS")
 load("//tools/docs/jvm:aspect.bzl", "JVM_DOCS_ATTRS", "jvm_library_docs")
-load(":kwargs.bzl", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_console_kwargs", "junit_runner_kwargs", "jvm_test_classes_kwargs")
+load(":kwargs.bzl", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_release_kwargs", "java_test_main_class", "junit_console_kwargs", "junit_runner_kwargs", "jvm_test_classes_kwargs")
 
 visibility(["//java", "//kotlin/private", "//scala/private"])
 
@@ -33,7 +33,7 @@ def _java_entry_kwargs_or_fail(name, srcs, kwargs, attr):
 
 def java_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over java_library."""
-    upstream_kwargs = java_android_kwargs(srcs, java_javacopts_with_warnings_as_errors(kwargs))
+    upstream_kwargs = java_android_kwargs(srcs, java_javacopts_with_warnings_as_errors(java_release_kwargs(kwargs)))
     dx_wrap(name, _java_library, _java_library_forward, srcs, visibility = visibility, checks = JAVA_CHECKS, outputs = {"docs": jvm_library_docs}, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
 
 def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
@@ -61,7 +61,7 @@ def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
 
 def java_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wrapper over java_binary that infers main_class."""
-    upstream_kwargs = _java_entry_kwargs_or_fail(name, srcs, java_javacopts_with_warnings_as_errors(kwargs), "main_class")
+    upstream_kwargs = _java_entry_kwargs_or_fail(name, srcs, java_javacopts_with_warnings_as_errors(java_release_kwargs(kwargs)), "main_class")
     dx_wrap_binary(name, _java_binary, _java_forward_binary, srcs, visibility = visibility, checks = JAVA_CHECKS, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
     java_deploy_jar_target(name, visibility, kwargs)
 
@@ -71,7 +71,7 @@ def java_test(name, *, srcs = None, visibility = None, **kwargs):
     if rejection:
         fail(rejection)
     inferred_class = java_entry_class(name, srcs, native.package_name())
-    selected_kwargs = jvm_test_classes_kwargs(name, srcs, java_javacopts_with_warnings_as_errors(kwargs), inferred_class)
+    selected_kwargs = jvm_test_classes_kwargs(name, srcs, java_javacopts_with_warnings_as_errors(java_release_kwargs(kwargs)), inferred_class)
     upstream_kwargs = _java_entry_kwargs_or_fail(name, srcs, selected_kwargs, "test_class")
     main_class = java_test_main_class(name, srcs, native.package_name(), kwargs, _TEST_RUNNER)
     if kwargs.get("use_testrunner") == False and main_class != None:

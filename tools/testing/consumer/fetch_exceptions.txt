@@ -30,7 +30,6 @@ rules_dx++dx_pins+dx_erlang_getopt elixir  # Elixir targets may hold Erlang sour
 rules_dx++dx_pins+dx_erlfmt elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
 rules_dx++dx_pins+dx_fantomas fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+dx_gcc_toolchain *  # the registered C++ toolchains come from an extension that loads these GCC rules
-rules_dx++dx_pins+dx_java17_classes* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+dx_javabuilder* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+dx_katana_code elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
 rules_dx++dx_pins+rules_dotnet csharp fsharp  # C# and F# build and check on the .NET SDK

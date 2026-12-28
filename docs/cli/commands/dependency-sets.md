@@ -87,7 +87,7 @@ use_repo(pnpm, "pnpm")
 
 - Hubs without `pnpm_lock` are skipped. The root `MODULE.bazel` must load pnpm as shown.
 - The members are the folders that `packages:` in the `pnpm-workspace.yaml` beside the lock lists. To add a package to one, run [`dx add`](add.md#choose-the-manifest) in its folder. A member with a set of its own belongs to that set.
-- `--apply` runs `bazel run @pnpm//:pnpm -- --dir <set directory> install --lockfile-only` and writes that `pnpm-lock.yaml` only. With `set:package` it runs `update <packages> --lockfile-only`.
+- `--apply` runs `bazel run @pnpm//:pnpm -- --dir <set directory> install --lockfile-only` and writes that `pnpm-lock.yaml` only. With `set:package` it runs `update <packages> --lockfile-only --no-save`, and adds `--recursive` when the set has members, so the package also moves in each of them.
 - A check runs `install --lockfile-only --frozen-lockfile`, writes nothing, and fails, naming the command and its exit code, when the lock is stale. A check with `set:package` is unsupported.
 - A check with `--offline` passes `--offline` to pnpm and `--repository_disable_download` to Bazel. `--apply` with `--offline` fails with `offline_required`.
 - When a `.npmrc` sits beside the lock, set `npmrc = "//apps/web:.npmrc"` too, or rules_js fails with `Undeclared .npmrc file`. `dx generate --apply` sets it when it adds the hub. Every clone then needs that file, so commit it, without tokens. When git ignores the file, dx prints a note that names it.
@@ -363,7 +363,7 @@ use_repo(dub, "dub_deps")
 ```
 
 - `dub.json` must sit beside `dub.lock.json`.
-- `dx update --apply <set>` runs the pinned dub resolver, which moves every package to the newest version on `code.dlang.org` that `dub.json` allows, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
+- `dx update --apply <set>` runs the pinned dub resolver, which moves every package to the newest version on `code.dlang.org` that `dub.json` allows, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `<set>:<package>` moves only that package. `dx update` runs it in check mode, and refuses `<set>:<package>`.
 - `dx security` has no advisory source for dub, so it reports the set as not checked.
 
 ## fpm
@@ -470,8 +470,8 @@ use_repo(cabal, "hackage")
 
 - The manifest is `cabal.project` beside the lock. The locks are `cabal.lock.json` and the `cabal.project.freeze` beside it.
 - One lock covers every platform that has a GHC. A platform that the packages do not support is left out, and the lock step says so.
-- A check runs the cabal lock step with `--check`. `--apply` moves every package to the newest version that the `build-depends` allow and rewrites both lock files. An `index-state:` in `cabal.project` still limits which versions count. `--offline` fails with `offline_required`.
-- A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then moves the whole set in the same way.
+- A check runs the cabal lock step with `--check`. `--apply` moves every package to the newest version that the `build-depends` allow and rewrites both lock files. `--apply` with `<set>:<package>` moves only that package, as far as the locked versions of the others allow, and a check of `<set>:<package>` is refused. An `index-state:` in `cabal.project` still limits which versions count. `--offline` fails with `offline_required`.
+- `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then moves the whole set.
 - `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
 
 ## ansible

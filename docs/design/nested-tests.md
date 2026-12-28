@@ -20,7 +20,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - The test sets `PATH=/dx_no_path` and inherits no host variable.
 - `HOME` and every workspace are under `TEST_TMPDIR`. With a shared root on Linux and macOS, the output user root is `<shared>/out/<hash>`. Otherwise it is under `TEST_TMPDIR`.
-- The nested Bazel reads the rc file that the harness writes and `remote.bazelrc` in the shared root. It reads no home, system or workspace rc.
+- The nested Bazel reads the rc file that the harness writes and `remote.bazelrc` in the shared root. It reads no home, system or workspace rc, but takes the `javax.net.ssl` flags of `/etc/bazel.bazelrc`.
 - Nested actions run with `--spawn_strategy=local`. The test sandbox is the boundary.
 - Only the `e2e` consumer tests in `//tools/ci` pass `--spawn_strategy=processwrapper-sandbox` and the `PATH` of the test.
 - rules_dx reaches the consumer through `local_path_override` on the `module_srcs` runfiles.

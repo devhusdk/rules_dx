@@ -318,6 +318,9 @@ func kinds() map[string]rule.KindInfo {
 		if pageTargets[f.kind] != "" {
 			info.ResolveAttrs["links"] = true
 		}
+		if f.kind == markdownKind || f.kind == htmlKind {
+			info.MergeableAttrs[builderAttr] = true
+		}
 		if f.collect != nil {
 			info.MergeableAttrs[helmSubcharts] = true
 		}
@@ -551,6 +554,9 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	for _, r := range args.OtherGen {
 		if r.Kind() == mdxKind || r.Name() == pageTargets[r.Kind()] && (r.Kind() == asciidocKind || r.Kind() == rstKind) {
 			left.planLinks(r, r.AttrStrings("srcs"))
+		}
+		if slices.Contains(scriptKinds, r.Kind()) {
+			left.planImports(r)
 		}
 	}
 	listed = left.addFileGroups(merged, entries, listed)
@@ -825,7 +831,7 @@ func init() {
 		common.RegisterFileLibrary(f.kind, f.target)
 	}
 	for _, group := range fileGroups {
-		common.RegisterFileLibrary(fileGroupKind, group.name)
+		common.RegisterFileLibrary(group.kind, group.name)
 	}
 	common.RegisterFileLibrary(fileGroupKind, common.ResourceFiles)
 }

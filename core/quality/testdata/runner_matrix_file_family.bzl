@@ -41,6 +41,27 @@ def _ansible_root(name, config, files = {}):
         toolfile_rels = [".ansible-lint"] + files.values(),
     )
 
+def _actionlint_root(name, config, runner_failure = False):
+    return matrix_case(
+        name = name,
+        capability = "lint",
+        tool = "actionlint",
+        binary = "@dx_tools//:actionlint",
+        source_class = "github_workflow",
+        generated = {".github/workflows/runners.yml": "name: ci\non: [push]\npermissions: {}\njobs:\n  gpu:\n    runs-on: [self-hosted, gpu-box]\n    steps:\n      - run: echo hello\n  arm:\n    runs-on: ubuntu-26.04-arm\n    steps:\n      - run: echo hello\n"},
+        platforms = ["linux_x86_64"],
+        config_tools = ["actionlint"],
+        config_files = [config],
+        config_rels = [".github/actionlint.yaml"],
+        toolfile_tools = ["actionlint"],
+        toolfile_srcs = [config],
+        toolfile_rels = [".github/actionlint.yaml"],
+        path_tool_owners = ["actionlint"],
+        path_tool_names = ["shellcheck"],
+        path_tool_binaries = ["@dx_tools//:shellcheck"],
+        runner_failure = runner_failure,
+    )
+
 def _redocly_root(name, config, files = {}, runner_failure = False):
     srcs = [config] + files.keys()
     return matrix_case(
@@ -788,7 +809,7 @@ FILE_FAMILY_CASES = [
         binary = "//haskell/private/tools/hlint/bin",
         source_class = "haskell",
         generated = {
-            "matrix/hlint_banned_strict.hs": "{-# OPTIONS_GHC -w #-}\nmodule Banned (first, unwrap, noisy) where\n\nimport Data.Maybe (fromJust)\nimport Debug.Trace (trace)\n\nfirst :: [Int] -> Int\nfirst = head\n\nunwrap :: Maybe Int -> Int\nunwrap = fromJust\n\nnoisy :: Int -> Int\nnoisy = trace \"noisy\"\n",
+            "matrix/hlint_banned_strict.hs": "{-# OPTIONS_GHC -w -fdefer-type-errors #-}\nmodule Banned (first, unwrap, noisy) where\n\nimport Data.Maybe (fromJust)\nimport Debug.Trace (trace)\n\nfirst :: [Int] -> Int\nfirst = head\n\nunwrap :: Maybe Int -> Int\nunwrap = fromJust\n\nnoisy :: Int -> Int\nnoisy = trace \"noisy\"\n",
         },
         config = "//core/quality/configs/hlint:config.yaml",
     ),
@@ -3466,6 +3487,23 @@ FILE_FAMILY_CASES = [
         path_tool_owners = ["actionlint"],
         path_tool_names = ["shellcheck"],
         path_tool_binaries = ["@dx_tools//:shellcheck"],
+    ),
+    _actionlint_root(
+        name = "matrix_github_workflow_root_labels",
+        config = ":actionlint_cfg/both_labels.yaml",
+    ),
+    _actionlint_root(
+        name = "matrix_github_workflow_root_unlisted_label",
+        config = ":actionlint_cfg/one_label.yaml",
+    ),
+    _actionlint_root(
+        name = "matrix_github_workflow_root_ignored_path",
+        config = ":actionlint_cfg/ignored_path.yaml",
+    ),
+    _actionlint_root(
+        name = "matrix_github_workflow_root_wrong_type",
+        config = ":actionlint_cfg/wrong_type.yaml",
+        runner_failure = True,
     ),
     matrix_case(
         name = "matrix_shell_lint_pass",

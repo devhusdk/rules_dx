@@ -44,7 +44,7 @@ TOOLS = [
     ),
     tool(
         id = "yamllint",
-        suppressions = markers([ignore(["yamllint disable"], [".yaml", ".yml"])]),
+        suppressions = markers([ignore(["yamllint disable"], [".yaml", ".yml"], reason = "(?:-line)?(?: +rule:[\\w-]+)+\\s*$", template = "# {reason}\n# yamllint disable-line rule:{rules}", beside = "above")]),
         adapters = {"lint": ["yaml"]},
         config = config(
             suffixes = [".yaml", ".yml", ".yamllint"],

@@ -78,14 +78,6 @@ enum Op {
     Pessimistic,
 }
 
-#[must_use]
-pub(crate) fn split_gem_lock_version(text: &str) -> (&str, Option<&str>) {
-    match text.split_once('-') {
-        Some((version, platform)) if !platform.is_empty() => (version, Some(platform)),
-        _ => (text, None),
-    }
-}
-
 fn parse_gem_version(text: &str) -> Option<GemVersion> {
     let text_trimmed = text.trim();
     if text_trimmed.is_empty() || text_trimmed.len() > 256 {

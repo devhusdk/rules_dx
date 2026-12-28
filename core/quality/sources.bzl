@@ -290,6 +290,7 @@ SCHEMAS_ATTRS = {
 
 LINKS_ATTRS = {
     "links": attr.label_list(allow_files = True, doc = "The files that the checked pages link to. They are never checked as sources."),
+    "site_builder": attr.string(doc = "The tool that builds these pages into a site, whose own pages a link may name: sphinx for MyST pages, javadoc for an overview page.", values = ["", "javadoc", "sphinx"]),
     "site_root": attr.string(doc = "The folder that a link which starts with / is relative to, as a path from the workspace root; . is the workspace root itself. Without it, Markdown uses the workspace root, and any other page has no root unless root_dir in lychee.toml names one."),
 }
 

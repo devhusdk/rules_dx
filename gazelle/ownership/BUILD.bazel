@@ -60,6 +60,7 @@ go_library(
         "doc.go",
         "file_groups.go",
         "helm.go",
+        "imports.go",
         "lang.go",
         "leftovers.go",
         "links.go",

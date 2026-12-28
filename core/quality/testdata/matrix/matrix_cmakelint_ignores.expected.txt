@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_cmakelint_ignores
+capability LINT
+stages 1
+stage cmakelint classes=cmake sources=matrix/ignores/cmakelint/plain_0/CMakeLists.txt,matrix/ignores/cmakelint/reasoned_0/CMakeLists.txt,matrix/ignores/cmakelint/reasonless_0/CMakeLists.txt
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING cmakelint readability/mixedcase matrix/ignores/cmakelint/plain_0/CMakeLists.txt 38 38 fixable=false "Do not mix upper and lower case commands"
+terminal 1
+terminal WARNING cmakelint readability/mixedcase matrix/ignores/cmakelint/plain_0/CMakeLists.txt 38 38 fixable=false "Do not mix upper and lower case commands"
+replacements 0

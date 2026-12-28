@@ -1,0 +1,10 @@
+load("@rules_dx//php:defs.bzl", "php_library")
+
+php_library(
+    name = "shop",
+    srcs = [
+        ".php-cs-fixer.php",
+        "settings.php",
+    ],
+    visibility = ["//visibility:public"],
+)

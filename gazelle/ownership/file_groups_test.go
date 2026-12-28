@@ -46,8 +46,9 @@ func TestGeneratedGroups(t *testing.T) {
 	}{
 		{fileGroup: linkedFiles, kind: markdownKind, target: markdownName, user: "user.md", member: "a.txt", unnamed: "none", naming: "[a](%s)"},
 		{fileGroup: schemaFiles, kind: "json_library", target: "json_files", user: "user.json", member: "a.json", unnamed: "{}", naming: `{"$schema": "%s"}`, refusals: []string{"ownership: user: read user.json: "}},
+		{fileGroup: importedFiles, kind: typescriptLibraryKind, target: "user", user: "user.ts", member: "a.css", unnamed: "export {};", naming: `import "%s";`},
 	} {
-		written := fmt.Sprintf("filegroup(name = %q, srcs = [%q])", group.name, group.member)
+		written := fmt.Sprintf("%s(name = %q, %s = [%q])", group.fileGroup.kind, group.name, filesAttr(group.fileGroup.kind), group.member)
 		library := func(name, entry string) string {
 			return fmt.Sprintf("%s(name = %q, srcs = [%q], %s = [%q])", group.kind, name, group.user, group.attr, entry)
 		}
@@ -58,15 +59,16 @@ func TestGeneratedGroups(t *testing.T) {
 			userFile               string
 			ownFile                string
 			unreadable, kept       bool
+			planned                bool
 		}{
-			{name: "created", userFile: naming, kept: true},
-			{name: "kept", build: written, userBuild: library(group.target, groupLabel), userFile: naming, kept: true},
+			{name: "created", userFile: naming, kept: true, planned: true},
+			{name: "kept", build: written, userBuild: library(group.target, groupLabel), userFile: naming, kept: true, planned: true},
 			{name: "no longer named", build: written, userBuild: library(group.target, groupLabel), userFile: group.unnamed},
-			{name: "named by a target written by hand", build: written, userBuild: library("config", "//named:"+group.member), userFile: naming},
-			{name: "used by a target written by hand", build: written, userBuild: library("config", groupLabel), userFile: naming, kept: true},
+			{name: "named by a target written by hand", build: written, userBuild: library("config", "//named:"+group.member), userFile: naming, planned: true},
+			{name: "used by a target written by hand", build: written, userBuild: library("config", groupLabel), userFile: naming, kept: true, planned: true},
 			{name: "used by hand in its own package", build: written + "\n" + library("config", ":"+group.name), ownFile: fmt.Sprintf(group.naming, group.member), kept: true},
-			{name: "user cannot be read", build: written, userBuild: library(group.target, groupLabel), userFile: naming, unreadable: true, kept: true},
-			{name: "user written by hand cannot be read", build: written, userBuild: library("config", groupLabel), userFile: naming, unreadable: true, kept: true},
+			{name: "user cannot be read", build: written, userBuild: library(group.target, groupLabel), userFile: naming, unreadable: true, kept: true, planned: true},
+			{name: "user written by hand cannot be read", build: written, userBuild: library("config", groupLabel), userFile: naming, unreadable: true, kept: true, planned: true},
 		} {
 			t.Run(group.name+"/"+tc.name, func(t *testing.T) {
 				files := map[string]string{"named/BUILD.bazel": tc.build, "named/" + group.member: "{}", "user/BUILD.bazel": tc.userBuild, "user/" + group.user: tc.userFile}
@@ -74,6 +76,10 @@ func TestGeneratedGroups(t *testing.T) {
 				if tc.ownFile != "" {
 					files["named/"+group.user] = tc.ownFile
 					regular = append(regular, group.user)
+				}
+				kept := tc.kept
+				if group.targets == nil {
+					kept = tc.planned
 				}
 				args := fixture.Args(t, "named", files, regular)
 				if tc.unreadable {
@@ -90,16 +96,16 @@ func TestGeneratedGroups(t *testing.T) {
 				srcs := func(rules []*rule.Rule) (srcs []string, found bool) {
 					for _, r := range rules {
 						if r.Name() == group.name {
-							return r.AttrStrings("srcs"), true
+							return r.AttrStrings(filesAttr(group.fileGroup.kind)), true
 						}
 					}
 					return nil, false
 				}
-				if _, deleted := srcs(result.Empty); deleted == tc.kept {
-					t.Errorf("the group is deleted = %v, want %v", deleted, !tc.kept)
+				if _, deleted := srcs(result.Empty); deleted == kept {
+					t.Errorf("the group is deleted = %v, want %v", deleted, !kept)
 				}
-				if got, found := srcs(result.Gen); found != tc.kept || found && !slices.Equal(got, []string{group.member}) {
-					t.Errorf("srcs = %v, want the group %v with %s", got, tc.kept, group.member)
+				if got, found := srcs(result.Gen); found != kept || found && !slices.Equal(got, []string{group.member}) {
+					t.Errorf("srcs = %v, want the group %v with %s", got, kept, group.member)
 				}
 			})
 		}

@@ -9,6 +9,7 @@ use std::path::Path;
 
 const READERS: &[&str] = &[
     "ast_grep",
+    "avro_tools",
     "biome",
     "buf",
     "cfn_lint",
@@ -25,7 +26,7 @@ const READERS: &[&str] = &[
     "ty",
 ];
 
-const RESOLVE_READERS: &[&str] = &["buf", "qmllint"];
+const RESOLVE_READERS: &[&str] = &["avro_tools", "buf", "qmllint"];
 
 pub(super) struct Facts {
     pub documents: Vec<String>,

@@ -7,7 +7,7 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "MIN_OS_FLOOR", "PLATFORM
 load("//platforms/private:min_os.bzl", "min_os_below", "min_os_value")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
-visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/tests", "//elixir/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//php/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/ir", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/tests", "//elixir/...", "//erlang/...", "//flutter/private/...", "//go/private/...", "//msix/...", "//ocaml/...", "//php/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/ir", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
 
 package_relative_label = native.package_relative_label
 
@@ -81,20 +81,26 @@ def _with_platforms(settings, platforms):
     out[_PLATFORMS] = platforms
     return out
 
-def platforms_transition(implementation = _no_settings, inputs = [], outputs = [], platforms = _attr_platforms, single = ""):
-    """Returns a transition that builds once per platform that platforms(attr, current) returns, or for current when it returns []."""
+def _as_is(_settings, _platforms):
+    return None
+
+def platforms_transition(implementation = _no_settings, inputs = [], outputs = [], platforms = _attr_platforms, single = "", retarget = _as_is):
+    """Returns a transition that builds once per platform that platforms(attr, current) returns, or for current when it returns []. retarget(settings, platforms) may replace each of those, or returns None to keep it."""
+
+    def _target(settings, chosen):
+        return retarget(settings, [str(p) for p in chosen]) or chosen
 
     def _impl(settings, attr):
         chosen = platforms(attr, settings[_PLATFORMS])
         if not chosen:
-            return _with_platforms(implementation(settings, attr, []), settings[_PLATFORMS])
+            return _with_platforms(implementation(settings, attr, []), _target(settings, settings[_PLATFORMS]))
         if single:
             error = single_platform_error(single, chosen)
             if error:
                 fail(error)
         if len(chosen) == 1:
-            return _with_platforms(implementation(settings, attr, chosen), chosen)
-        return {p: _with_platforms(implementation(settings, attr, [p]), [p]) for p in chosen}
+            return _with_platforms(implementation(settings, attr, chosen), _target(settings, chosen))
+        return {p: _with_platforms(implementation(settings, attr, [p]), _target(settings, [p])) for p in chosen}
 
     return transition(
         implementation = _impl,
@@ -223,8 +229,8 @@ check_platform_transition = transition(
     outputs = _CHECK_SETTINGS,
 )
 
-def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = [], library = False):
-    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library, whose rule holds LIBRARY_PLATFORMS_ATTRS and calls check_library_min_os, keeps the version of its consumer unless it moves or sets_min_os."""
+def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = [], library = False, retarget = _as_is):
+    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library, whose rule holds LIBRARY_PLATFORMS_ATTRS and calls check_library_min_os, keeps the version of its consumer unless it moves or sets_min_os. retarget is that of platforms_transition."""
     too_old_build = str(_LIBRARY_TOO_OLD_BUILD)
     if library:
         outputs = outputs + [too_old_build]
@@ -244,6 +250,7 @@ def moved_platform_transition(implementation = _no_settings, inputs = [], output
         inputs = inputs + [_HOST_PLATFORM] + _MIN_OS_SETTINGS.values(),
         outputs = outputs + _MIN_OS_SETTINGS.values(),
         platforms = _buildable_platform,
+        retarget = retarget,
     )
 
 platform_transition = platforms_transition(platforms = lambda attr, _current: [str(attr.platform)] if attr.platform else [])

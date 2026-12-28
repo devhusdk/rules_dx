@@ -1,6 +1,5 @@
 mod apt;
 mod bazel;
-mod cabal;
 mod cargo;
 mod composer;
 pub(crate) mod cpan;
@@ -844,7 +843,6 @@ fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
     Some(match name {
         "apt" => (apt::plan, apt::check),
         "bazel" => (bazel::plan, bazel::check),
-        "cabal" => (cabal::plan, cabal::check),
         "cargo" => (cargo::plan, cargo::check),
         "composer" => (composer::plan, composer::check),
         "cpan" => (cpan::plan, cpan::check),

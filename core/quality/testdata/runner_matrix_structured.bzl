@@ -352,6 +352,20 @@ STRUCTURED_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_avro_lint_avsc_library",
+        capability = "lint",
+        tool = "avro_tools",
+        binary = "//java/private/quality/tools:avro_tools",
+        source_class = "avro",
+        generated = {
+            "matrix/avro_library/broken.avsc": "{\"type\":\"record\",\"name\":\"Broken\",\"namespace\":\"fixtures\",\"fields\":[{\"name\":\"a\",\"type\":\"string\",\"default\":5}]}\n",
+            "matrix/avro_library/clean.avsc": "{\"type\":\"record\",\"name\":\"Clean\",\"namespace\":\"fixtures\",\"fields\":[{\"name\":\"a\",\"type\":\"Mode\",\"default\":\"ON\"}]}\n",
+            "matrix/avro_library/mode.avsc": "{\"type\":\"enum\",\"name\":\"Mode\",\"namespace\":\"fixtures\",\"symbols\":[\"ON\"]}\n",
+            "matrix/avro_library/undefined.avsc": "{\"type\":\"record\",\"name\":\"Undefined\",\"namespace\":\"fixtures\",\"fields\":[{\"name\":\"a\",\"type\":\"Nope\"}]}\n",
+            "matrix/avro_library/user.avsc": "{\"type\":\"record\",\"name\":\"User\",\"namespace\":\"fixtures\",\"fields\":[{\"name\":\"a\",\"type\":\"Broken\"}]}\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_avro_lint_avdl_import_pass",
         capability = "lint",
         tool = "avro_tools",

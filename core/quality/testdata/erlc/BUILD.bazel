@@ -4,7 +4,10 @@ load("//erlang:defs.bzl", "erlang_app")
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
-    ["BUILD.bazel"],
+    [
+        "BUILD.bazel",
+        "src/dx_erlc_ignored.erl",
+    ],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 

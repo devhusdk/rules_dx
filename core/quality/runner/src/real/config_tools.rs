@@ -115,7 +115,13 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         each_file: false,
         id: "actionlint",
-        invocation: Some(|input| Ok(commands::actionlint_check(&input.tool.binary, input.refs))),
+        invocation: Some(|input| {
+            Ok(commands::actionlint_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
         per_file_on_failure: |_| false,
     },
     SplitCheck {

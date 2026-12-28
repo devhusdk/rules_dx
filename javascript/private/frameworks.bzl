@@ -256,5 +256,5 @@ def javascript_framework_types(name, framework, data, node_modules, packages = [
     _dx_framework_run(name, "types", step["outs"], data, shell.quote(json.encode(command)).replace("$", "$$"), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)
 
 def javascript_types_sources(name, data, visibility = None, tags = [], testonly = None):
-    """Gives the files of one folder to the javascript_framework_types of a package above it."""
+    """Gives the files of one package to the targets of another: to a javascript_framework_types above it, or to the scripts that import them."""
     js_library(name = name, srcs = data, visibility = visibility, tags = dx_upstream_tags(tags), testonly = testonly)

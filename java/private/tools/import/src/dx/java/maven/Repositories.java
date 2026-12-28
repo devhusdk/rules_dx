@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.TreeMap;
@@ -78,7 +80,11 @@ final class Repositories {
     return mirror == null ? repository.getUrl() : mirror.getUrl();
   }
 
-  Path pom(final List<String> urls, final String group, final String artifact, final String version)
+  Path pom(
+      final Collection<String> urls,
+      final String group,
+      final String artifact,
+      final String version)
       throws IOException {
     final String path =
         String.join(
@@ -88,13 +94,21 @@ final class Repositories {
       return cached;
     }
     Path file = found.get(path);
+    final List<String> unusable = new ArrayList<>();
     for (final String url : urls) {
       if (file == null) {
-        file = downloads.get(URI.create(url.endsWith("/") ? url + path : url + "/" + path));
+        try {
+          file = downloads.get(URI.create(url.endsWith("/") ? url + path : url + "/" + path));
+        } catch (IllegalArgumentException error) {
+          unusable.add(url);
+        }
       }
     }
     if (file != null) {
       found.put(path, file);
+    } else if (!unusable.isEmpty()) {
+      throw new IOException(
+          "the import cannot fetch from the repository " + String.join(", ", unusable));
     }
     return file;
   }

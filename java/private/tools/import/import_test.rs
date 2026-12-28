@@ -87,6 +87,10 @@ mod tests {
     }
 
     fn run(files: &[(&str, String)]) -> Result<Imported, String> {
+        run_mirroring("*", files)
+    }
+
+    fn run_mirroring(mirrored: &str, files: &[(&str, String)]) -> Result<Imported, String> {
         let dir = tempdir("java-import-");
         let home = dir.path().join("home");
         write_file(
@@ -106,7 +110,7 @@ mod tests {
             &home,
             ".m2/settings.xml",
             &format!(
-                "<settings><mirrors><mirror><id>all</id><mirrorOf>*</mirrorOf><url>file://{}</url></mirror></mirrors></settings>",
+                "<settings><mirrors><mirror><id>all</id><mirrorOf>{mirrored}</mirrorOf><url>file://{}</url></mirror></mirrors></settings>",
                 dir.path().join("central").display()
             ),
         );
@@ -522,6 +526,61 @@ tasks.register('compileKotlin', Compile) {
                 "pom.xml:12: a:disk is a jar on disk; add it with java_import",
                 "stray/pom.xml: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
             ]
+        );
+    }
+
+    #[test]
+    fn a_repository_address_that_cannot_be_fetched_fails_only_its_own_pom() {
+        let root = project(&format!(
+            "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
+<modules><module>broken</module></modules>
+<dependencies>
+{}</dependencies>",
+            library("a:lib:1.10", "")
+        ));
+        let broken = project(
+            "<groupId>org.app</groupId><artifactId>broken</artifactId><version>1</version>
+<properties><repo.url>s3://bucket/releases</repo.url></properties>
+<repositories><repository><id>own</id><url>${repo.url}</url></repository></repositories>
+<dependencyManagement><dependencies>
+<dependency><groupId>gone</groupId><artifactId>bom</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+</dependencies></dependencyManagement>",
+        );
+        let imported = run_mirroring("central", &[("pom.xml", root), ("broken/pom.xml", broken)])
+            .expect("import");
+        assert_eq!(
+            imported.manifest,
+            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n"
+        );
+        let notes = unmoved(&imported).join("\n");
+        assert!(
+            notes.contains("broken/pom.xml: the file could not be read: "),
+            "{notes}"
+        );
+        assert!(
+            notes.contains("the import cannot fetch from the repository s3://bucket/releases"),
+            "{notes}"
+        );
+    }
+
+    #[test]
+    fn a_library_that_gradle_cannot_resolve_is_reported_with_the_reason() {
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            (
+                "build.gradle",
+                "apply plugin: 'java-library'
+repositories { maven { url = uri(central) } }
+dependencies { implementation 'org.gone:lib' }
+"
+                .to_owned(),
+            ),
+        ])
+        .expect("import");
+        let notes = unmoved(&imported).join("\n");
+        assert!(
+            notes.contains("org.gone:lib has no version, because Gradle could not resolve it: "),
+            "{notes}"
         );
     }
 

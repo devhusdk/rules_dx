@@ -40,6 +40,14 @@ def platformOf = { result ->
     owner?.hasProperty('module') && owner.group == result.requested.group ? owner.module : null
 }
 
+def reasonOf = { Throwable failure ->
+    def root = failure
+    while (root.cause != null) {
+        root = root.cause
+    }
+    [failure.message, root.message].findAll { it }.unique().join(' ').replaceAll(/\s+/, ' ')
+}
+
 def chosen = { Map cache, configuration ->
     cache.computeIfAbsent(configuration.name) {
         def found = [:]
@@ -47,16 +55,19 @@ def chosen = { Map cache, configuration ->
             configuration.incoming.resolutionResult.root.dependencies.each {
                 if (it.hasProperty('selected') && it.requested.hasProperty('module')) {
                     found["${it.requested.group}:${it.requested.module}".toString()] = [artifact: platformOf(it), version: it.selected.moduleVersion.version]
+                } else if (it.hasProperty('failure') && it.requested.hasProperty('module')) {
+                    found["${it.requested.group}:${it.requested.module}".toString()] = [failure: reasonOf(it.failure)]
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception error) {
             found.clear()
+            found[''] = [failure: reasonOf(error)]
         }
         found
     }
 }
 
-def libraryOf = { dependency, String name, String version ->
+def libraryOf = { dependency, String name, String version, String unresolved ->
     def artifact = dependency.artifacts.find()
     [
         artifact: name,
@@ -64,6 +75,7 @@ def libraryOf = { dependency, String name, String version ->
         exclusions: dependency.excludeRules.collect { "${it.group ?: '*'}:${it.module ?: '*'}".toString() }.sort(),
         group: dependency.group ?: '',
         packaging: artifact?.type,
+        unresolved: unresolved,
         version: version ?: null,
     ]
 }
@@ -125,11 +137,12 @@ def describe = { project ->
                     }
                     return
                 }
-                def resolved = ends.findAll { isResolvable(it) && configuration in it.hierarchy }
-                    .findResult { chosen(cache, it)[name] }
+                def holders = ends.findAll { isResolvable(it) && configuration in it.hierarchy }
+                def resolved = holders.findResult { chosen(cache, it)[name]?.version ? chosen(cache, it)[name] : null }
+                def unresolved = resolved || isFixed(dependency.version) ? null : holders.findResult { chosen(cache, it)[name]?.failure ?: chosen(cache, it)['']?.failure }
                 def version = isFixed(dependency.version) ? dependency.version : resolved?.version ?: dependency.version
                 def isBom = attribute(dependency, '.category') in ['platform', 'enforced-platform']
-                (isBom ? boms : libraries).add(libraryOf(dependency, resolved?.artifact ?: dependency.name, version))
+                (isBom ? boms : libraries).add(libraryOf(dependency, resolved?.artifact ?: dependency.name, version, unresolved))
             }
         }
         if (isOnClasspath && configuration.metaClass.respondsTo(configuration, 'getDependencyConstraints')) {

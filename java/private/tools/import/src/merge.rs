@@ -122,11 +122,20 @@ fn merged(
             }
             let version = library.version.as_deref();
             if let Some(problem) = unfixed(version) {
+                let (cause, next) = library.unresolved.as_deref().map_or_else(
+                    || (String::new(), "add it with a fixed version"),
+                    |reason| {
+                        (
+                            format!(", because Gradle could not resolve it: {reason}"),
+                            "fix the access to the repository and run this again",
+                        )
+                    },
+                );
                 unmoved.push(at(
                     project,
                     library,
-                    format!("{} {problem}", library.module()),
-                    "add it with a fixed version",
+                    format!("{} {problem}{cause}", library.module()),
+                    next,
                 ));
             } else if let Some(version) = version {
                 let mut key = library.key();
@@ -245,7 +254,11 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
         ));
     }
     if !project.compiler_plugins.is_empty() {
-        let names: Vec<&str> = project.compiler_plugins.iter().map(String::as_str).collect();
+        let names: Vec<&str> = project
+            .compiler_plugins
+            .iter()
+            .map(String::as_str)
+            .collect();
         unmoved.push(note(
             file,
             format!("Kotlin compiler plugins: {}", list(&names)),

@@ -363,7 +363,7 @@ use_repo(dub, "dub_deps")
 ```
 
 - `dub.json` must sit beside `dub.lock.json`.
-- `dx update --apply <set>` runs the pinned dub resolver, which moves every package to the newest version on `code.dlang.org` that `dub.json` allows, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
+- `dx update --apply <set>` runs the pinned dub resolver, which moves every package to the newest version on `code.dlang.org` that `dub.json` allows, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `<set>:<package>` moves only that package. `dx update` runs it in check mode, and refuses `<set>:<package>`.
 - `dx security` has no advisory source for dub, so it reports the set as not checked.
 
 ## fpm
@@ -470,8 +470,8 @@ use_repo(cabal, "hackage")
 
 - The manifest is `cabal.project` beside the lock. The locks are `cabal.lock.json` and the `cabal.project.freeze` beside it.
 - One lock covers every platform that has a GHC. A platform that the packages do not support is left out, and the lock step says so.
-- A check runs the cabal lock step with `--check`. `--apply` moves every package to the newest version that the `build-depends` allow and rewrites both lock files. An `index-state:` in `cabal.project` still limits which versions count. `--offline` fails with `offline_required`.
-- A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then moves the whole set in the same way.
+- A check runs the cabal lock step with `--check`. `--apply` moves every package to the newest version that the `build-depends` allow and rewrites both lock files. `--apply` with `<set>:<package>` moves only that package, as far as the locked versions of the others allow, and a check of `<set>:<package>` is refused. An `index-state:` in `cabal.project` still limits which versions count. `--offline` fails with `offline_required`.
+- `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then moves the whole set.
 - `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
 
 ## ansible

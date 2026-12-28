@@ -218,8 +218,8 @@
 		{
 			"name": "cabal",
 			"alt_manifests": [],
-			"plan_backend": "cabal",
-			"check_backend": "cabal",
+			"plan_backend": "resolver",
+			"check_backend": "resolver",
 			"check": true,
 			"update": true,
 			"audit": true,

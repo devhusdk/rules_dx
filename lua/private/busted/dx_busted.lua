@@ -14,6 +14,7 @@ end
 
 local report = os.getenv("XML_OUTPUT_FILE")
 local filter = os.getenv("TESTBRIDGE_TEST_ONLY")
+local premature_exit_file = os.getenv("TEST_PREMATURE_EXIT_FILE")
 local ran = 0
 
 local function count()
@@ -21,7 +22,10 @@ local function count()
 	return nil, true
 end
 
-local function fail_when_empty()
+local function finish()
+	if premature_exit_file then
+		os.remove(premature_exit_file)
+	end
 	if ran == 0 then
 		local target = os.getenv("TEST_TARGET") or arg[0]
 		io.stderr:write(target, " contains no tests. Add one, or remove the target.\n")
@@ -45,7 +49,7 @@ package.preload["busted.outputHandlers.dx"] = function()
 				need("busted.outputHandlers.junit")(junit):subscribe(junit)
 			end
 			busted.subscribe({ "test", "end" }, count)
-			busted.subscribe({ "exit" }, fail_when_empty)
+			busted.subscribe({ "exit" }, finish)
 		end
 		return handler
 	end
@@ -56,4 +60,7 @@ if filter then
 end
 table.insert(arg, 1, "--output=dx")
 
+if premature_exit_file then
+	assert(io.open(premature_exit_file, "w")):close()
+end
 need("busted.runner")({ standalone = false })

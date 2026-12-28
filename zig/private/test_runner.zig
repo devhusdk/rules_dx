@@ -66,6 +66,15 @@ fn environment(init: std.process.Init.Minimal, name: []const u8) ?[]const u8 {
     };
 }
 
+fn createPrematureExitFile(path: []const u8) void {
+    @disableInstrumentation();
+    const file = std.Io.Dir.cwd().createFile(io, path, .{}) catch |err| {
+        report("cannot create {s}: {t}\n", .{ path, err });
+        return;
+    };
+    file.close(io);
+}
+
 pub fn main(init: std.process.Init.Minimal) void {
     @disableInstrumentation();
     const tests = builtin.test_functions;
@@ -74,6 +83,8 @@ pub fn main(init: std.process.Init.Minimal) void {
         std.process.exit(1);
     }
     parseArgs(init.args);
+    const premature_exit_file = environment(init, "TEST_PREMATURE_EXIT_FILE");
+    if (premature_exit_file) |path| createPrematureExitFile(path);
     var passed: usize = 0;
     var skipped: usize = 0;
     var failed: usize = 0;
@@ -119,6 +130,9 @@ pub fn main(init: std.process.Init.Minimal) void {
         if (environment(init, "DX_SANCOV_PCS")) |path| {
             writePcs(path) catch |err| std.debug.panic("cannot write {s}: {t}", .{ path, err });
         }
+    }
+    if (premature_exit_file) |path| {
+        std.Io.Dir.cwd().deleteFile(io, path) catch |err| report("cannot delete {s}: {t}\n", .{ path, err });
     }
     if (failed != 0 or leaked != 0 or logged_errors != 0) std.process.exit(1);
 }

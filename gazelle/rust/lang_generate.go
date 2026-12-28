@@ -1849,6 +1849,7 @@ func mergeStale(args language.GenerateArgs, files []string, defaults crateDefaul
 	desired := ruleKeys(result.Gen)
 	stays := remainingRules(args, files, defaults, names, result.Gen, result.Gen)
 	missing, gone := absentSources(args)
+	var removed []string
 	for _, existing := range args.File.Rules {
 		if _, owned := rustKinds[existing.Kind()]; !owned || common.HeldName(existing) || desired[ruleKey(existing)] {
 			continue
@@ -1860,8 +1861,28 @@ func mergeStale(args language.GenerateArgs, files []string, defaults crateDefaul
 			continue
 		}
 		result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
+		if !existing.ShouldKeep() {
+			removed = append(removed, ":"+existing.Name())
+		}
 	}
+	dropRemoved(args.File, result, removed)
 	return result
+}
+
+func dropRemoved(file *rule.File, result language.GenerateResult, removed []string) {
+	for i, raw := range result.Imports {
+		current, ok := raw.(targetImports)
+		old := matchingRule(file.Rules, result.Gen[i])
+		if !ok || old == nil {
+			continue
+		}
+		for _, item := range common.ListStrings(old.Attr("deps")) {
+			if slices.Contains(removed, item.Value) {
+				current.cargoDeps.replaced = append(slices.Clip(current.cargoDeps.replaced), item.Value)
+			}
+		}
+		result.Imports[i] = current
+	}
 }
 
 func ruleKey(r *rule.Rule) string { return r.Kind() + "\x00" + r.Name() }

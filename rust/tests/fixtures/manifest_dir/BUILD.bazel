@@ -1,0 +1,34 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_testonly = True)
+
+rust_library(
+    name = "manifest_dir",
+    srcs = ["src/lib.rs"],
+    compile_data = ["tests/prices.txt"],
+)
+
+rust_test(
+    name = "manifest_dir_test",
+    size = "small",
+    crate = ":manifest_dir",
+    rustc_env = {
+        "CARGO_MANIFEST_DIR": "$${pwd}/rust/tests/fixtures/manifest_dir",
+    },
+)
+
+rust_test(
+    name = "prices_test",
+    size = "small",
+    srcs = ["tests/prices.rs"],
+    compile_data = ["tests/prices.txt"],
+    rustc_env = {
+        "CARGO_MANIFEST_DIR": "$${pwd}/rust/tests/fixtures/manifest_dir",
+    },
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

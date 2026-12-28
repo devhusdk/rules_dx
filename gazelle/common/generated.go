@@ -287,10 +287,18 @@ var writtenAttrs = map[string]attrCheck{
 	}, "java_test", "kotlin_test"),
 }
 
-func cargoPackageEnv(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+const CargoManifestDirEnv = "CARGO_MANIFEST_DIR"
+
+func CargoManifestDir(pkg string) string { return path.Join("$${pwd}", pkg) }
+
+func cargoPackageEnv(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 	env, ok := value.(*build.DictExpr)
 	return ok && !slices.ContainsFunc(env.List, func(kv *build.KeyValueExpr) bool {
 		key, text := kv.Key.(*build.StringExpr)
+		if text && key.Value == CargoManifestDirEnv {
+			dir, plain := kv.Value.(*build.StringExpr)
+			return !plain || dir.Value != CargoManifestDir(args.Rel)
+		}
 		return !text || key.Value != "CARGO_PKG_NAME" && key.Value != "CARGO_PKG_DESCRIPTION"
 	})
 }

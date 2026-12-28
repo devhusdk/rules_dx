@@ -4349,6 +4349,11 @@ crate.annotation_select(
     triples = ["x86_64-pc-windows-msvc"],
 )
 crate.annotation(
+    crate = "lcov",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
     crate = "ring",
     patch_args = ["-p1"],
     patches = [

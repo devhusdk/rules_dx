@@ -76,4 +76,3 @@ common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//
 
 try-import %workspace%/user.bazelrc
-common --experimental_ui_max_stdouterr_bytes=30000000

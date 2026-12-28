@@ -1,5 +1,5 @@
 Link Haskell shared libraries without the C/C++ toolchain's -no-pie, which clang reports as unused.
-# Upstream: held (tweag/rules_haskell)
+Upstream: held (tweag/rules_haskell)
 --- a/haskell/private/actions/link.bzl
 +++ b/haskell/private/actions/link.bzl
 @@ -411,7 +411,7 @@

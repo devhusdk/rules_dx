@@ -32,6 +32,7 @@ func Parse(content []byte) common.ParsedSource {
 	src.AddQualifiedClasses(tree, "field_access", "scoped_identifier", "scoped_type_identifier")
 	src.TestHelper = onlyAbstract(tree)
 	src.TestCases = common.HasTestCases(tree, "superclass")
+	src.TestClasses = testClasses(tree)
 	return src
 }
 
@@ -70,6 +71,22 @@ func onlyAbstract(tree *treesitter.Tree) bool {
 		}
 	}
 	return types > 0
+}
+
+func testClasses(tree *treesitter.Tree) []string {
+	if tree.Root == nil {
+		return nil
+	}
+	var names []string
+	for _, n := range tree.Root.Children() {
+		if kind := tree.Type(n); kind != "class_declaration" && kind != "record_declaration" || hasModifier(tree, n, "abstract") {
+			continue
+		}
+		if name := tree.FirstChild(n, "identifier"); name != nil && common.MayHoldTests(tree, n, "superclass", "super_interfaces") {
+			names = append(names, tree.Text(name))
+		}
+	}
+	return names
 }
 
 func namedAbstractWithoutTests(tree *treesitter.Tree, class *treesitter.Node) bool {

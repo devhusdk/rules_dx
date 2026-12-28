@@ -38,8 +38,7 @@ func HasTestCases(tree *treesitter.Tree, parentKind string) bool {
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		switch tree.Type(n) {
 		case "annotation", "marker_annotation":
-			name := typeName(strings.TrimPrefix(tree.Text(n), "@"))
-			found = found || strings.HasSuffix(name, "Test") || slices.Contains([]string{"RunWith", "Suite", "TestFactory", "TestTemplate"}, name)
+			found = found || isTestAnnotation(tree, n)
 		case parentKind:
 			name := typeName(strings.TrimPrefix(tree.Text(n), "extends"))
 			found = found || slices.ContainsFunc(testParents, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
@@ -47,6 +46,25 @@ func HasTestCases(tree *treesitter.Tree, parentKind string) bool {
 		return !found
 	})
 	return found
+}
+
+func isTestAnnotation(tree *treesitter.Tree, n *treesitter.Node) bool {
+	name := typeName(strings.TrimPrefix(tree.Text(n), "@"))
+	return strings.HasSuffix(name, "Test") || slices.Contains([]string{"RunWith", "Suite", "TestFactory", "TestTemplate"}, name)
+}
+
+func MayHoldTests(tree *treesitter.Tree, class *treesitter.Node, parentKinds ...string) bool {
+	found := slices.ContainsFunc(parentKinds, func(kind string) bool { return tree.FirstChild(class, kind) != nil })
+	tree.Walk(class, func(n *treesitter.Node) bool {
+		kind := tree.Type(n)
+		found = found || (kind == "annotation" || kind == "marker_annotation") && isTestAnnotation(tree, n)
+		return !found
+	})
+	return found
+}
+
+func (p ParsedSource) testsBeside(class string) bool {
+	return slices.ContainsFunc(p.TestClasses, func(name string) bool { return name != class })
 }
 
 func typeName(text string) string {

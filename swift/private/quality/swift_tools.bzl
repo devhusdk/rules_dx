@@ -102,7 +102,14 @@ TOOLS = [
         ]),
         adapters = {"lint": ["swift"]},
         concerns = {"lint": "likely_bugs"},
-        config = config(suffixes = [".yml"], ships_config = True, unread = [".swiftlint.yml"]),
+        config = config(
+            suffixes = [".yml"],
+            files = [".swiftlint.yml"],
+            ext = "yml",
+            comment = "#",
+            references = ["yaml:child_config", "yaml:parent_config", "yaml:baseline"],
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",

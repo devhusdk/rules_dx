@@ -2615,6 +2615,7 @@ json_library(
         "stylelint_cfg/suppress_two.json",
         "stylelint_cfg/suppress_unused.json",
         "swift_format_cfg/one_rule.json",
+        "swiftlint_cfg/baseline.json",
     ],
 )
 
@@ -2691,6 +2692,9 @@ yaml_library(
         "rubocop_root.yml",
         "schema_check/clean.yaml",
         "styles/Dx/Markers.yml",
+        "swiftlint_cfg/child.yml",
+        "swiftlint_cfg/named_files.yml",
+        "swiftlint_cfg/one_rule.yml",
         "yamllint_profile/yamllint.yaml",
     ],
     schemas = ["schema_check/schema.json"],

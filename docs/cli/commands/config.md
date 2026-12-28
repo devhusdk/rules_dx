@@ -185,6 +185,8 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `clang_tidy`: set `Checks`. clang-tidy has no checks of its own when you leave it out, and `dx lint` fails when none is on. `dx lint` also fails on `InheritParentConfig: true`, because dx reads no config above the workspace root.
 - `clang_tidy`: `HeaderFilterRegex` has no effect. dx reports findings only in the file it checks, not in the headers that file includes.
 - `scalafix`: dx has only the rules that scalafix contains. `dx lint` fails on an `include`, on a rule that starts with `file:`, `github:`, `https:` or `dependency:`, and when `rules` is empty.
+- `swiftlint`: `child_config`, `parent_config` and `baseline` can name files in your repo. `dx lint` fails on a URL or a file that is missing, which the plain tool can ignore.
+- `swiftlint`: `included` and `excluded` have no effect. dx checks the files of each target. The default rule `statement_position` does not run, because it needs SourceKit. `dx lint` fails when you turn on another rule that needs it, such as `indentation_width`.
 - `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
 - `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
 

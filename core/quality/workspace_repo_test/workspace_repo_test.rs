@@ -3,6 +3,8 @@ mod tests {
     use dx_nested_core as nested;
     use std::collections::BTreeSet;
 
+    type Files<'text> = &'text [(&'text str, &'text str)];
+
     const MODULE: &str = r#"module(name = "rules_dx")
 
 dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
@@ -451,6 +453,28 @@ def dx_generated_policy(name, **_kwargs):
             }
         }
 
+        let chains: [(&str, &str, Files<'_>); 1] = [(
+            "swiftlint",
+            ".swiftlint.yml",
+            &[
+                (".swiftlint.yml", "child_config: lint/child.yml\n"),
+                ("lint/child.yml", "child_config: more.yml\n"),
+                ("lint/more.yml", "baseline: baseline.json\n"),
+                ("lint/baseline.json", "[]\n"),
+            ],
+        )];
+        for (tool, root, files) in chains {
+            let listing = format!("--repo_env=DX_CONFIGS={root}");
+            let target = format!("@dx_workspace//:{tool}");
+            for (path, text) in files {
+                case.write(path, text);
+            }
+            let want: Vec<&str> = files.iter().map(|(path, _)| *path).collect();
+            assert_eq!(bound(&case, &listing, tool, root), set(&want), "{tool}");
+            let built = case.bazel(&["build", FAMILIES, &listing, &target]);
+            assert!(built.status.success(), "{tool}:\n{}", built.combined());
+        }
+
         for (tool, file) in [
             ("cfn_lint", ".cfnlintrc.yml"),
             ("clang_tidy", ".clang-tidy"),
@@ -472,6 +496,7 @@ def dx_generated_policy(name, **_kwargs):
             ("stylua", ".stylua.toml"),
             ("swift_format", ".swift-format"),
             ("swift_lint", ".swift-format"),
+            ("swiftlint", ".swiftlint.yml"),
             ("tflint", ".tflint.hcl"),
             ("tflint", ".tflint.json"),
             ("ty", "ty.toml"),

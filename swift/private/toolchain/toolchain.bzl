@@ -61,6 +61,7 @@ def swift_linux_toolchain(name, exec_cell, target_cell):
             target_libs + "//:link_libs/libcurl.so",
             target_libs + "//:link_libs/libgcc_eh.a",
             target_libs + "//:link_libs/libxml2.so",
+            target_libs + "//:link_libs/libz.a",
         ],
         linkopts = [
             "-L" + Label(target_libs + "//:host_libs").repo_root + "/link_libs",

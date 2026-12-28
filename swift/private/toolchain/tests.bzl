@@ -68,7 +68,7 @@ def _linux_runtime_check(env, actions):
     for action in links:
         inputs = [file.path for file in action.inputs.to_list()]
         asserts.equals(env, [], [flag for flag in ["-L" + link_libs, "-lgcc_eh"] if flag not in action.argv], "flags the link lacks")
-        asserts.equals(env, [], [lib for lib in ["libcurl.so", "libgcc_eh.a", "libxml2.so"] if link_libs + "/" + lib not in inputs], "libraries the link does not read")
+        asserts.equals(env, [], [lib for lib in ["libcurl.so", "libgcc_eh.a", "libxml2.so", "libz.a"] if link_libs + "/" + lib not in inputs], "libraries the link does not read")
         archives = [arg.split("/")[-1] for arg in action.argv if arg.endswith(("/libstdc++.a", "/libc++.a"))]
         asserts.equals(env, "libstdc++.a", archives[0] if archives else None, "the first C++ standard library of the link")
         asserts.equals(env, [], [path for path in inputs if path.startswith(root + "bin/")], "Swift tools the link reads")

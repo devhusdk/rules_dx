@@ -1,13 +1,5 @@
 {
   "archives": {
-    "apicompat": {
-      "sha256": "5b2684fd9984e706d33b5731484db04b87b6848c0bf2fd506c2920f9c714fe64",
-      "type": "zip",
-      "urls": [
-        "https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.apicompat.tool/11.0.101/microsoft.dotnet.apicompat.tool.11.0.101.nupkg"
-      ],
-      "version": "11.0.101"
-    },
     "conan_linux_arm64": {
       "cpu": "aarch64",
       "exe": "bin/conan",
@@ -132,15 +124,6 @@
       ],
       "version": "2.106.0"
     },
-    "japicmp": {
-      "path": "japicmp.jar",
-      "sha256": "1b69870198a6d321139f3cfa9f47ccbf3eea4b91167fefd3c69c77e9cc213917",
-      "type": "file",
-      "urls": [
-        "https://repo1.maven.org/maven2/com/github/siom79/japicmp/japicmp/0.27.0/japicmp-0.27.0-jar-with-dependencies.jar"
-      ],
-      "version": "0.27.0"
-    },
     "nfpm_linux_arm64": {
       "sha256": "c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde",
       "urls": [
@@ -247,46 +230,6 @@
         "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-x86_64-windows.exe"
       ],
       "version": "2.6.1"
-    },
-    "semver_checks_linux_arm64": {
-      "cpu": "aarch64",
-      "exe": "cargo-semver-checks",
-      "os": "linux",
-      "sha256": "a7355f6d36edab9f76ea3fe565b9f5727394ca64f6ad751b8be24ac65a902136",
-      "urls": [
-        "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v0.51.0/cargo-semver-checks-aarch64-unknown-linux-musl.tar.gz"
-      ],
-      "version": "v0.51.0"
-    },
-    "semver_checks_linux_x86_64": {
-      "cpu": "x86_64",
-      "exe": "cargo-semver-checks",
-      "os": "linux",
-      "sha256": "396c8508d973c83de52660943a057e971b586f7511c3ba695762373452b43d5b",
-      "urls": [
-        "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v0.51.0/cargo-semver-checks-x86_64-unknown-linux-musl.tar.gz"
-      ],
-      "version": "v0.51.0"
-    },
-    "semver_checks_macos_arm64": {
-      "cpu": "aarch64",
-      "exe": "cargo-semver-checks",
-      "os": "macos",
-      "sha256": "3cec5da41eee9a3336d75ad43d1f30a5c9680818f4ba209024786f452cabab5b",
-      "urls": [
-        "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v0.51.0/cargo-semver-checks-aarch64-apple-darwin.tar.gz"
-      ],
-      "version": "v0.51.0"
-    },
-    "semver_checks_windows_x86_64": {
-      "cpu": "x86_64",
-      "exe": "cargo-semver-checks.exe",
-      "os": "windows",
-      "sha256": "9bd49e09c7487c323a9f4479c5d2b0b50d29a45662ba28344b7a0f5423eb0444",
-      "urls": [
-        "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v0.51.0/cargo-semver-checks-x86_64-pc-windows-msvc.tar.gz"
-      ],
-      "version": "v0.51.0"
     }
   }
 }

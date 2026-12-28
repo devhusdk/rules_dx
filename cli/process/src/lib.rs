@@ -85,6 +85,7 @@ pub mod stderr_tail;
 
 extern crate alloc;
 
+use core::fmt;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
@@ -335,6 +336,13 @@ impl ChildStatus {
             code: None,
             signal: signal.filter(|signo| *signo != 0i32),
         }
+    }
+}
+
+impl fmt::Display for ChildStatus {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        lifecycle::Exit::new(self.code, self.signal).fmt(f)
     }
 }
 

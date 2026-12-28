@@ -1,7 +1,7 @@
 use super::error::CratesError;
 use super::manifest_name;
 use super::vendor::crates_package_paths;
-use crate::api_compat::{ApiCheckError, fetch, fetch_to, latest_published};
+use crate::http::{fetch, fetch_to};
 use dx_atomic_fs::path_io;
 use dx_ecosystems::Ecosystem;
 use std::collections::HashMap;
@@ -26,15 +26,6 @@ pub(super) fn index_path(name: &str) -> String {
             name_next.get(2..4).unwrap_or_default()
         ),
     }
-}
-
-pub(super) fn published_below(
-    crate_name: &str,
-    next: &str,
-) -> Result<Option<String>, ApiCheckError> {
-    let url = format!("{CRATES_INDEX}/{}", index_path(crate_name));
-    Ok(fetch(&url, CRATES_FETCH_LIMIT)?
-        .and_then(|body| latest_published(&String::from_utf8_lossy(&body), next)))
 }
 
 pub(crate) fn fetch_published_crate(

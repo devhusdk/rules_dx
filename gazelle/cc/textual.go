@@ -96,25 +96,27 @@ func addTextualSources(args language.GenerateArgs, r *rule.Rule, parsed lexCache
 }
 
 func setTextualHeaders(args language.GenerateArgs, r *rule.Rule, parsed lexCache, contents map[string][]byte) {
-	files := textualFiles(args, parsed, contents)
+	setListed(args, r, textualHdrs, textualFiles(args, parsed, contents), func(name string) bool {
+		if path.Ext(name) != textualExt || strings.ContainsAny(name, ":@") || slices.Contains(args.GenFiles, name) {
+			return false
+		}
+		_, exists := packageFile(args.Dir, args.Rel, name)
+		return !exists
+	})
+}
+
+func setListed(args language.GenerateArgs, r *rule.Rule, attr string, files []string, stale func(name string) bool) {
 	if args.File != nil {
-		if old, err := merger.Match(args.File.Rules, r, ccKinds[r.Kind()], nil); err == nil && old != nil && old.Attr(textualHdrs) != nil {
-			if _, literal := old.Attr(textualHdrs).(*build.ListExpr); !literal {
-				r.SetAttr(textualHdrs, old.Attr(textualHdrs))
+		if old, err := merger.Match(args.File.Rules, r, ccKinds[r.Kind()], nil); err == nil && old != nil && old.Attr(attr) != nil {
+			if _, literal := old.Attr(attr).(*build.ListExpr); !literal {
+				r.SetAttr(attr, old.Attr(attr))
 				return
 			}
-			kept := slices.DeleteFunc(old.AttrStrings(textualHdrs), func(name string) bool {
-				if path.Ext(name) != textualExt || strings.ContainsAny(name, ":@") || slices.Contains(args.GenFiles, name) {
-					return false
-				}
-				_, exists := packageFile(args.Dir, args.Rel, name)
-				return !exists
-			})
-			files = common.UnionStrings(kept, files)
+			files = common.UnionStrings(slices.DeleteFunc(old.AttrStrings(attr), stale), files)
 			slices.Sort(files)
 		}
 	}
 	if len(files) > 0 {
-		r.SetAttr(textualHdrs, files)
+		r.SetAttr(attr, files)
 	}
 }

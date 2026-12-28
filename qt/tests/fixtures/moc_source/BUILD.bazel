@@ -1,9 +1,6 @@
 load("//core:defs.bzl", "starlark_library")
 load("//qt:defs.bzl", "qt_cc_library", "qt_cc_test")
 
-# gazelle:dx_ignore_import cc relay.moc
-# gazelle:dx_ignore_import cc tst_inline.moc
-
 package(default_testonly = True)
 
 qt_cc_library(

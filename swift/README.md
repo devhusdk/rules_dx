@@ -283,8 +283,27 @@ A build fails when a target and everything it links define one module name twice
 A C module, named with `swift_interop_hint`, counts too. The C part that a Swift
 module takes in with `-import-underlying-module` in `copts` does not.
 The error names both targets; set a different `module_name` on one of them.
-`dx generate` keeps the `module_name` you wrote. It writes one only for a target
-of a `Package.swift` whose name differs from the name of its folder.
+`dx generate` keeps the `module_name` you wrote. It writes one only for the
+`swift_binary` of a `Package.swift` target, and for a library of such a target
+whose name differs from the name of its folder.
+
+A `swift_test` can import the module of a `swift_binary`, as SwiftPM allows, but
+a library cannot. `dx generate` adds the binary to the `deps` of a test that has
+`@testable import App` when the `module_name` of the binary is `App`:
+
+```starlark
+swift_binary(
+    name = "app",
+    srcs = ["main.swift"],
+    module_name = "App",
+)
+
+swift_test(
+    name = "app_tests",
+    srcs = ["AppTests.swift"],
+    deps = [":app"],
+)
+```
 
 `dx generate` also adds the `cc_library` that provides an imported C module,
 when the library lists a `swift_interop_hint` of the same package with that

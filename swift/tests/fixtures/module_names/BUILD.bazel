@@ -70,6 +70,19 @@ dx_hello_output_test(
     expected = "9 lives",
 )
 
+swift_binary(
+    name = "counter",
+    srcs = ["count.swift"],
+    module_name = "Counter",
+    deps = [":9-lives.kit"],
+)
+
+swift_test(
+    name = "binary_module_test",
+    srcs = ["count_test.swift"],
+    deps = [":counter"],
+)
+
 swift_library(
     name = "class",
     srcs = ["lives.swift"],

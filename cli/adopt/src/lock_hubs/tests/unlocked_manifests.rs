@@ -351,9 +351,18 @@ fn only_pnpm_packages_without_a_lock_are_unlocked() {
         Vec::<&str>::new()
     );
     assert_eq!(
-        unlocked(&[(expand("<npm:manifest>"), "{\"packageManager\": \"yarn@4\"}")]),
-        Vec::<&str>::new()
+        unlocked(&[(expand("<npm:manifest>"), NEEDS)]),
+        [expand("<npm:manifest>")]
     );
+    for other in [
+        "{\"packageManager\": \"yarn@4\", \"dependencies\": {\"a\": \"1\"}}",
+        "{\"workspaces\": [\"libs/*\"], \"dependencies\": {\"a\": \"1\"}}",
+    ] {
+        assert!(
+            unlocked(&[(expand("<npm:manifest>"), other)]).is_empty(),
+            "{other}"
+        );
+    }
     for lock in [expand("<npm:lock>"), "bun.lock", "yarn.lock"] {
         assert!(
             unlocked(&[(expand("<npm:manifest>"), pnpm), (lock, "")]).is_empty(),
@@ -580,6 +589,7 @@ fn a_manifest_it_cannot_parse_in_a_folder_is_noted_and_stops_no_other() {
     );
 }
 
+const YARN: &str = "{\"packageManager\": \"yarn@4\", \"dependencies\": {\"left-pad\": \"1.3.0\"}}";
 const NEEDS: &str = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
 
 #[test]
@@ -624,8 +634,8 @@ fn a_package_json_that_gets_no_lock_is_noted_with_the_step_that_makes_one() {
             &[("yarn.lock: ", IMPORT)],
         ),
         (
-            &[("package.json", NEEDS), ("web/package.json", NEEDS)],
-            &[("package.json, web/package.json: ", MANAGER)],
+            &[("package.json", YARN), ("web/package.json", NEEDS)],
+            &[("package.json: ", MANAGER)],
         ),
         (
             &[

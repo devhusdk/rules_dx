@@ -3,7 +3,7 @@ use super::folders::folders_with;
 use super::lookup::{hub_of, lock_of, manifest_of, state_of};
 use super::paths::{in_dir, root_match, root_matches};
 use super::resolvers::sets_refused;
-use super::unread_npm::UnreadNpm;
+use super::unread_npm::{UnreadNpm, has_foreign_root_above};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::dependency_sets::{
@@ -316,13 +316,22 @@ fn wants_pnpm_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
     if root.join(in_dir(dir, PNPM_WORKSPACE)).is_file() {
         return Ok(true);
     }
-    if !text.contains("pnpm@") {
+    let json = match package_json(&manifest, &text) {
+        Ok(json) => json,
+        Err(error) if text.contains("pnpm@") => return Err(error),
+        Err(_) => return Ok(false),
+    };
+    if !lists_dependency(&json) {
         return Ok(false);
     }
-    let json = package_json(&manifest, &text)?;
-    let declared = json
-        .get("packageManager")
+    if json.get("packageManager").is_some() {
+        return Ok(names_pnpm(&json));
+    }
+    Ok(json.get("workspaces").is_none() && !has_foreign_root_above(root, dir)?)
+}
+
+pub(super) fn names_pnpm(json: &Value) -> bool {
+    json.get("packageManager")
         .and_then(Value::as_str)
-        .is_some_and(|manager| manager.starts_with("pnpm@"));
-    Ok(declared && lists_dependency(&json))
+        .is_some_and(|manager| manager.starts_with("pnpm@"))
 }

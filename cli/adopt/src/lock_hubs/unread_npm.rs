@@ -1,7 +1,7 @@
 use super::lookup::{lock_of, manifest_of};
 use super::paths::in_dir;
 use super::resolvers::sets_refused;
-use super::unlocked::{foreign_npm_locks, lists_dependency, package_json};
+use super::unlocked::{foreign_npm_locks, lists_dependency, names_pnpm, package_json};
 use crate::AdoptError;
 use crate::dependency_sets::{PNPM_WORKSPACE, PnpmLayout, pnpm_layout, shares_pnpm_lock};
 use crate::module_pin::read_listed;
@@ -80,7 +80,7 @@ impl UnreadNpm {
     }
 }
 
-fn has_foreign_root_above(root: &Path, dir: &str) -> Result<bool, AdoptError> {
+pub(super) fn has_foreign_root_above(root: &Path, dir: &str) -> Result<bool, AdoptError> {
     let mut above = dir;
     while !above.is_empty() {
         above = above.rsplit_once('/').map_or("", |(parent, _)| parent);
@@ -88,10 +88,12 @@ fn has_foreign_root_above(root: &Path, dir: &str) -> Result<bool, AdoptError> {
             return Ok(true);
         }
         let manifest = in_dir(above, manifest_of("npm")?);
-        if let Some(text) = read_listed(root, &manifest)?
-            && package_json(&manifest, &text)?.get("workspaces").is_some()
-        {
-            return Ok(true);
+        if let Some(text) = read_listed(root, &manifest)? {
+            let json = package_json(&manifest, &text)?;
+            let other_manager = json.get("packageManager").is_some() && !names_pnpm(&json);
+            if other_manager || json.get("workspaces").is_some() {
+                return Ok(true);
+            }
         }
     }
     Ok(false)

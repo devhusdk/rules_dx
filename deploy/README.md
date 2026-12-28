@@ -840,7 +840,8 @@ linux_package_deploy(
   `unknown <unknown@example.com>`.
 - `description`: defaults to the package name.
 - `extra_files`: more files, mapped to absolute install paths. They are
-  installed as `0644`.
+  installed as `0644`. A program that a rule such as `rust_binary` or
+  `sh_binary` builds is installed as `0755`.
 - `release_tag`, `tag_from_head`, `notes`, `notes_file`, `build_mode`,
   `sbom`: as for [`github_deploy`](#github_deploy).
 

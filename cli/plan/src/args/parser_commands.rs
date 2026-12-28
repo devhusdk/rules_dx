@@ -581,6 +581,51 @@ fn offline_refuses_the_flags_that_need_the_network() {
 }
 
 #[test]
+fn check_accepts_existing_findings_with_a_reason_and_without_the_flags_that_clash() {
+    let reason = |words: &[&str]| {
+        let parsed = parse(&strings(words)).expect("parses");
+        parsed.umbrella_request().expect("request").accept_reason
+    };
+    assert_eq!(reason(&["check"]), None);
+    let default = reason(&["check", "--accept-existing"]);
+    assert_eq!(default.as_deref(), Some("accepted as existing by dx"));
+    let given = reason(&["check", "--accept-existing", "--diff", "--reason", "old"]);
+    assert_eq!(given.as_deref(), Some("old"));
+    for (words, option) in [
+        (
+            &["--accept-existing", "--apply"][..],
+            "--accept-existing with --apply",
+        ),
+        (
+            &["--accept-existing", "--coverage"],
+            "--accept-existing with --coverage",
+        ),
+        (
+            &["--accept-existing", "--offline"],
+            "--accept-existing with --offline",
+        ),
+        (
+            &["--accept-existing", "--report=sarif=a.sarif"],
+            "--accept-existing with --report",
+        ),
+        (
+            &["--accept-existing", "--diff", "--unsafe"],
+            "--accept-existing with --unsafe",
+        ),
+        (&["--reason", "old"], "--reason without --accept-existing"),
+    ] {
+        assert_eq!(
+            parse(&strings(&[&["check"], words].concat())),
+            Err(ArgsError::UnsupportedOption {
+                command: "check",
+                option: option.to_owned(),
+            })
+        );
+    }
+    drop(parse(&strings(&["lint", "--accept-existing"])).unwrap_err());
+}
+
+#[test]
 fn fetch_takes_scopes_and_an_optional_vendor_dir() {
     let bare = parse(&strings(&["fetch"])).expect("bare fetch");
     assert_eq!(bare.command, Command::Fetch);

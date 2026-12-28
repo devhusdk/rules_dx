@@ -266,6 +266,7 @@ mod tests {
             tools: vec!["lint".to_owned()],
             targets: BTreeSet::new(),
             initial: Vec::new(),
+            mixed_originals: BTreeSet::new(),
             terminal: Vec::new(),
             changes: vec![FileChange {
                 path: "a.py".to_owned(),

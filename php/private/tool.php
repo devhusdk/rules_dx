@@ -157,44 +157,42 @@ function packageFiles(array $paths, array $packages): array
 }
 
 /**
- * @return array{string, array<mixed>, list<string>}
+ * @return array{string, array<mixed>}
  */
 function readManifest(string $path): array
 {
     $manifest = json_decode((string) file_get_contents($path), true);
-    if (
-        !is_array($manifest) ||
-        !is_string($manifest["name"] ?? null) ||
-        !is_array($manifest["require"] ?? [])
-    ) {
+    if (!is_array($manifest) || !is_string($manifest["name"] ?? null)) {
         fail("bad package manifest " . $path);
     }
-    return [
-        $manifest["name"],
-        $manifest,
-        array_map("strval", array_keys($manifest["require"] ?? [])),
-    ];
+    return [$manifest["name"], $manifest];
 }
 
-/** @param array<string, list<string>> $requirements */
-function checkExtensions(array $requirements): void
+/** @param list<string> $args */
+function extensions(array $args): void
 {
-    $loaded = array_map("strtolower", get_loaded_extensions());
-    foreach ($requirements as $name => $required) {
-        foreach ($required as $requirement) {
-            if (
-                str_starts_with($requirement, "ext-") &&
-                !in_array(strtolower(substr($requirement, 4)), $loaded, true)
-            ) {
-                fail(
-                    $name .
-                        " requires the PHP extension " .
-                        substr($requirement, 4) .
-                        ", which the pinned PHP does not provide",
-                );
-            }
-        }
+    if (count($args) < 3) {
+        fail("usage: tool.php extensions <marker> <package> <extension>...");
     }
+    [$marker, $package] = array_splice($args, 0, 2);
+    $loaded = array_map("strtolower", get_loaded_extensions());
+    $missing = array_filter(
+        $args,
+        static fn(string $name): bool => !in_array(
+            strtolower($name),
+            $loaded,
+            true,
+        ),
+    );
+    if ($missing !== []) {
+        fail(
+            $package .
+                " requires PHP extensions that the pinned PHP does not provide: " .
+                implode(", ", $missing) .
+                "\nRemove the package from composer.json, or keep it out of deps with \"# gazelle:dx_ignore_import php <import>\" in the BUILD.bazel file",
+        );
+    }
+    file_put_contents($marker, "ok\n");
 }
 
 /**
@@ -207,7 +205,6 @@ function autoloadInputs(array $args): array
     $files = [];
     $packages = [];
     $packagePaths = [];
-    $requirements = [];
     $bootstrap = null;
     while ($args !== []) {
         $flag = array_shift($args);
@@ -221,9 +218,7 @@ function autoloadInputs(array $args): array
             $files[] = array_shift($args);
         } elseif ($flag === "--package" && count($args) >= 2) {
             [$manifestPath, $root] = array_splice($args, 0, 2);
-            [$name, $manifest, $requirements[$name]] = readManifest(
-                $manifestPath,
-            );
+            [$name, $manifest] = readManifest($manifestPath);
             if (isset($packages[$name]) && $packages[$name][1] !== $root) {
                 fail(
                     "package " .
@@ -243,8 +238,6 @@ function autoloadInputs(array $args): array
     }
     ksort($staged, SORT_STRING);
     ksort($packages, SORT_STRING);
-    ksort($requirements, SORT_STRING);
-    checkExtensions($requirements);
     return [$staged, $files, $packages, $packagePaths, $bootstrap];
 }
 
@@ -280,6 +273,142 @@ function writeBootstrap(string $out, string $bootstrap): void
     }
 }
 
+/**
+ * @param array<mixed> $manifest
+ * @return array<string, string>
+ */
+function packageLinks(array $manifest, string $kind): array
+{
+    $links = [];
+    $entries = $manifest[$kind] ?? [];
+    foreach (is_array($entries) ? $entries : [] as $target => $constraint) {
+        if (is_string($constraint) && str_contains((string) $target, "/")) {
+            $links[(string) $target] = $constraint;
+        }
+    }
+    return $links;
+}
+
+/**
+ * @param array<string, array{array<mixed>, string, string}> $packages
+ * @return array<string, array<string, mixed>>
+ */
+function virtualVersions(array $packages, string $kind, string $key): array
+{
+    $constraints = [];
+    foreach ($packages as [$manifest]) {
+        foreach (packageLinks($manifest, $kind) as $target => $constraint) {
+            $version = $manifest["version"] ?? null;
+            $constraints[$target][] =
+                $constraint === "self.version" && is_string($version)
+                    ? $version
+                    : $constraint;
+        }
+    }
+    return array_map(
+        static fn(array $found): array => [
+            "dev_requirement" => false,
+            $key => array_values(array_unique($found)),
+        ],
+        $constraints,
+    );
+}
+
+/** @param array<string, array{array<mixed>, string, string}> $packages */
+function writeInstalledVersions(
+    string $out,
+    string $composer,
+    array $packages,
+): void {
+    $root = [
+        "pretty_version" => "0.0.0",
+        "version" => "0.0.0.0",
+        "reference" => null,
+        "type" => "library",
+        "install_path" => "../..",
+        "aliases" => [],
+    ];
+    $versions = ["dx/autoload" => $root + ["dev_requirement" => false]];
+    foreach ($packages as $name => [$manifest]) {
+        $versions[$name] = [
+            "pretty_version" => $manifest["version"] ?? null,
+            "version" => $manifest["version_normalized"] ?? null,
+            "reference" => null,
+            "type" => $manifest["type"] ?? "library",
+            "install_path" => "../" . $name,
+            "aliases" => [],
+            "dev_requirement" => false,
+        ];
+    }
+    $versions = array_replace_recursive(
+        $versions,
+        virtualVersions($packages, "replace", "replaced"),
+        virtualVersions($packages, "provide", "provided"),
+    );
+    ksort($versions, SORT_STRING);
+    $installed = json_encode(
+        [
+            "root" => ["name" => "dx/autoload"] + $root + ["dev" => true],
+            "versions" => $versions,
+        ],
+        JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+    );
+    file_put_contents(
+        $out . "/vendor/composer/installed.php",
+        <<<PHP
+        <?php
+
+        \$installed = json_decode(<<<'JSON'
+        {$installed}
+        JSON, true);
+        \$installed['root']['install_path'] = __DIR__ . '/' . \$installed['root']['install_path'];
+        foreach (\$installed['versions'] as \$name => \$version) {
+            if (isset(\$version['install_path'])) {
+                \$installed['versions'][\$name]['install_path'] = __DIR__ . '/' . \$version['install_path'];
+            }
+        }
+
+        return \$installed;
+
+        PHP
+        ,
+    );
+    stage(
+        "phar://" . $composer . "/src/Composer/InstalledVersions.php",
+        $out . "/vendor/composer/InstalledVersions.php",
+    );
+}
+
+/** @param list<string> $args */
+function package(array $args): void
+{
+    if (count($args) < 2) {
+        fail("usage: tool.php package <out dir> <package root> <path>...");
+    }
+    [$out, $root] = array_splice($args, 0, 2);
+    foreach ($args as $path) {
+        if (!str_starts_with($path, $root . "/")) {
+            fail("package file " . $path . " lies outside " . $root);
+        }
+        stage($path, $out . substr($path, strlen($root)));
+    }
+}
+
+function stageAutoloader(string $work, string $out): void
+{
+    foreach (["composer.json", "vendor/autoload.php"] as $path) {
+        stage($work . "/" . $path, $out . "/" . $path);
+    }
+    foreach (scandir($work . "/vendor/composer") ?: [] as $file) {
+        if (is_file($work . "/vendor/composer/" . $file)) {
+            stage(
+                $work . "/vendor/composer/" . $file,
+                $out . "/vendor/composer/" . $file,
+            );
+        }
+    }
+}
+
 /** @param list<string> $args */
 function autoload(array $args): void
 {
@@ -292,17 +421,19 @@ function autoload(array $args): void
     [$staged, $files, $packages, $packagePaths, $bootstrap] = autoloadInputs(
         $args,
     );
-    mkdirs($out);
+    $work = $out . ".work";
+    removeTree($work);
     $installed = [];
     $packageFiles = packageFiles($packagePaths, $packages);
     foreach ($packages as $name => [$manifest]) {
         foreach ($packageFiles[$name] as $rel => $path) {
-            stage($path, $out . "/vendor/" . $name . "/" . $rel);
+            stage($path, $work . "/vendor/" . $name . "/" . $rel);
         }
         $manifest["install-path"] = "../" . $name;
         $installed[] = $manifest;
     }
     foreach ($staged as $target => $path) {
+        stage($path, $work . "/" . $target);
         stage($path, $out . "/" . $target);
     }
     $manifest = [
@@ -319,12 +450,12 @@ function autoload(array $args): void
     }
     $flags = JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
     file_put_contents(
-        $out . "/composer.json",
+        $work . "/composer.json",
         json_encode($manifest, $flags) . "\n",
     );
-    mkdirs($out . "/vendor/composer");
+    mkdirs($work . "/vendor/composer");
     file_put_contents(
-        $out . "/vendor/composer/installed.json",
+        $work . "/vendor/composer/installed.json",
         json_encode(
             [
                 "packages" => $installed,
@@ -357,15 +488,19 @@ function autoload(array $args): void
             "--no-scripts",
             "--no-plugins",
             "--no-ansi",
-            "--working-dir=" . $out,
+            "--working-dir=" . $work,
         ],
         $env,
         $home . "/errors.log",
     );
     removeTree($home);
     if ($code !== 0) {
+        removeTree($work);
         fail("composer dump-autoload failed:\n" . trim($output));
     }
+    stageAutoloader($work, $out);
+    removeTree($work);
+    writeInstalledVersions($out, $composer, $packages);
     if ($bootstrap !== null) {
         writeBootstrap($out, $bootstrap);
     }
@@ -396,5 +531,7 @@ $rest = array_slice($argv, 2);
 match ($command) {
     "lint" => lint(expandParamFile($rest)),
     "autoload" => autoload(expandParamFile($rest)),
-    default => fail("usage: tool.php lint|autoload ..."),
+    "extensions" => extensions($rest),
+    "package" => package(expandParamFile($rest)),
+    default => fail("usage: tool.php lint|autoload|extensions|package ..."),
 };

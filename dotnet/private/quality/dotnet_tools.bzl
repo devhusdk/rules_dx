@@ -24,7 +24,12 @@ TOOLS = [
         id = "csharpier",
         suppressions = unguarded(["csharpier-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["csharp"]},
-        config = config(suffixes = [".yaml"], ships_config = True, binds_base = False, unread = [".csharpierrc", ".csharpierrc.json", ".csharpierrc.yaml", ".csharpierrc.yml"]),
+        config = config(
+            suffixes = [".csharpierrc", ".json", ".yaml", ".yml"],
+            files = [".csharpierrc", ".csharpierrc.json", ".csharpierrc.yaml", ".csharpierrc.yml"],
+            ships_config = True,
+            binds_base = False,
+        ),
         support = [
             row(
                 capability = "format",
@@ -67,7 +72,12 @@ TOOLS = [
         id = "fsharplint",
         suppressions = markers([ignore(["fsharplint:disable"], [".fs", ".fsx"])]),
         adapters = {"lint": ["fsharp"]},
-        config = config(suffixes = [".json"], ships_config = True, unread = ["fsharplint.json"]),
+        config = config(
+            suffixes = [".json"],
+            files = ["fsharplint.json"],
+            ext = "json",
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

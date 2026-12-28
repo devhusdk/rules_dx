@@ -16,6 +16,7 @@ from ansible_lint_runner import (
     write_files,
 )
 
+INVALID_CONFIG = 3
 VAULT = """$ANSIBLE_VAULT;1.1;AES256
 63663964333362343066633137633261653463366463376535653862316235373264623662663063
 6161326634373934666536323237353639356365333066350a336466326164353935316264376362
@@ -90,6 +91,9 @@ dependencies:
     "roles/db/meta/main.yml": "---\ndependencies:\n",
     "roles/db/tasks/main.yml": "---\n",
 }
+LOWER_CASE_COMMAND = TASKS.format(
+    tasks="    - name: report\n      ansible.builtin.command: echo ready"
+)
 
 
 class TestAnsibleLintRun:
@@ -287,3 +291,155 @@ if __name__ == "__main__":
             run = run_in(root, ["--fix=yaml,key-order,jinja"])
             text = pathlib.Path(root, "site.yml").read_bytes().decode()
         assert text == TASKS.format(tasks=fixed), run.stderr
+
+    @pytest.mark.parametrize(
+        ("config", "code", "rules"),
+        [
+            ("profile: production\n", 0, []),
+            (
+                "strict: true\n",
+                VIOLATIONS_FOUND,
+                ["name[casing]"],
+            ),
+        ],
+        ids=["default", "strict"],
+    )
+    def test_an_ignored_finding_shows_only_when_it_fails(
+        self, config: str, code: int, rules: list[str]
+    ) -> None:
+        """An entry with `skip` always hides, and one without only if not strict."""
+        found, findings = lint(
+            {
+                ".ansible-lint-ignore": (
+                    "site.yml name[casing]\nsite.yml no-changed-when skip\n"
+                ),
+                "lint.yml": config,
+                "site.yml": LOWER_CASE_COMMAND,
+            },
+            ["-c", "lint.yml"],
+        )
+        assert (found, [finding[0] for finding in findings]) == (code, rules)
+
+    @pytest.mark.parametrize("config", ["write_list: [all]\n", "profile: min\n"])
+    def test_the_config_does_not_choose_the_fixes(self, config: str) -> None:
+        """Only the rules that `--fix` names change a file, in every profile."""
+        files = {"lint.yml": config, "site.yml": LOWER_CASE_COMMAND}
+        for flags in ([], ["--fix=yaml,key-order,jinja"]):
+            with tempfile.TemporaryDirectory() as root:
+                write_files(root, files)
+                run = run_in(root, ["-c", "lint.yml", *flags])
+                text = pathlib.Path(root, "site.yml").read_text(encoding="utf-8")
+            assert run.returncode in {0, VIOLATIONS_FOUND}, run.stderr
+            assert text == LOWER_CASE_COMMAND
+
+    @pytest.mark.parametrize(
+        ("config", "message"),
+        [
+            (
+                "skip_list: [name\n",
+                (
+                    "lint/config.yml:2:1: invalid YAML: while parsing a flow sequence: "
+                    "did not find expected ',' or ']'"
+                ),
+            ),
+            (
+                "profile: min\n---\nprofile: basic\n",
+                (
+                    "lint/config.yml:2:1: invalid YAML: expected a single document in the "
+                    "stream: but found another document"
+                ),
+            ),
+            (
+                "# é\nprofile: !unknown min\n",
+                (
+                    "lint/config.yml:2:10: invalid YAML: "
+                    "could not determine a constructor for the tag '!unknown'"
+                ),
+            ),
+            (
+                "# é\nprofile: \x01min\n",
+                (
+                    "lint/config.yml:2:10: invalid YAML: "
+                    "control characters are not allowed"
+                ),
+            ),
+            (
+                "unknown: 1\n",
+                (
+                    "Invalid configuration file lint/config.yml. $ Additional properties "
+                    "are not allowed ('unknown' was unexpected). "
+                    "See https://docs.ansible.com/projects/lint/configuring/"
+                ),
+            ),
+        ],
+        ids=["syntax", "documents", "tag", "character", "key"],
+    )
+    def test_a_broken_config_is_named_in_one_line(
+        self, config: str, message: str
+    ) -> None:
+        """The only output is the project's path of the config and what is wrong."""
+        run = run_lint(
+            {
+                "lint/config.yml": config,
+                "site.yml": PLAYBOOK.format(method="ansible.builtin.sudo"),
+            },
+            ["-c", "lint/config.yml"],
+        )
+        assert (run.returncode, run.stdout) == (INVALID_CONFIG, ""), run.stderr
+        (line,) = run.stderr.splitlines()
+        assert message in line
+        assert str(pathlib.Path(tempfile.gettempdir())) not in line
+
+    @pytest.mark.parametrize(
+        "name", [".ansible-lint-ignore", ".config/ansible-lint-ignore.txt"]
+    )
+    def test_an_ignore_line_without_a_rule_is_named_in_one_line(
+        self, name: str
+    ) -> None:
+        """The only output is the place in the ignore file and what is missing."""
+        run = run_lint(
+            {
+                name: (
+                    "# Known findings\n\nsite.yml name[casing] skip\n"
+                    "roles/[web]/main.yml # later\nsite.yml\n"
+                ),
+                "site.yml": LOWER_CASE_COMMAND,
+            }
+        )
+        assert (run.returncode, run.stdout) == (INVALID_CONFIG, ""), run.stderr
+        (line,) = run.stderr.splitlines()
+        assert (
+            f"{name}:4: a rule is missing after the path 'roles/[web]/main.yml'" in line
+        )
+
+    def test_comments_and_empty_lines_of_the_ignore_file_are_skipped(self) -> None:
+        """Entries around them, with and without a qualifier, still apply."""
+        code, findings = lint(
+            {
+                ".config/ansible-lint-ignore.txt": (
+                    "# Known findings\n\n  # indented\n"
+                    "site.yml name[casing] # later\nsite.yml no-changed-when skip\n"
+                ),
+                "site.yml": LOWER_CASE_COMMAND,
+            }
+        )
+        assert (code, findings) == (0, [])
+
+    def test_another_error_of_the_config_shows_in_full(self) -> None:
+        """An exception that is no YAML error keeps its traceback."""
+        run = run_lint(
+            {
+                "lint.yml": "skip_list: [2026-01-01]\n",
+                "site.yml": PLAYBOOK.format(method="ansible.builtin.sudo"),
+            },
+            ["-c", "lint.yml"],
+        )
+        assert run.returncode not in {0, VIOLATIONS_FOUND, INVALID_CONFIG}
+        assert "Traceback" in run.stderr
+        assert "TypeError" in run.stderr
+
+    def test_invalid_yaml_in_a_playbook_is_a_finding(self) -> None:
+        """A playbook that is not YAML is reported on its file."""
+        code, findings = lint({"site.yml": "---\n- name: [Report\n"})
+        assert code == VIOLATIONS_FOUND
+        assert {path for _, path, _ in findings} == {"site.yml"}

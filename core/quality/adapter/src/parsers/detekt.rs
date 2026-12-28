@@ -1,3 +1,4 @@
+use dx_tool_sys::text::strip_ansi;
 use quick_xml::XmlVersion;
 use quick_xml::encoding::Decoder;
 use quick_xml::events::{BytesStart, Event};
@@ -7,6 +8,8 @@ use super::common::{FileFinding, ParseError, code_name, missing};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "detekt";
+
+const INVALID_CONFIG: i32 = 3;
 
 fn attribute(
     element: &BytesStart<'_>,
@@ -102,6 +105,39 @@ fn finding(
 }
 
 #[inline]
+pub fn detekt_took_config(stdout: &[u8], code: Option<i32>) -> Result<(), ParseError> {
+    if code != Some(INVALID_CONFIG) {
+        return Ok(());
+    }
+    let text = String::from_utf8_lossy(stdout);
+    let problems: Vec<String> = text
+        .lines()
+        .filter_map(|line| Some(strip_ansi(line).trim().strip_prefix("- ")?.to_owned()))
+        .collect();
+    let sections: Vec<&str> = problems
+        .iter()
+        .filter_map(|problem| {
+            problem
+                .strip_prefix("Property '")?
+                .strip_suffix("' is misspelled or does not exist.")
+        })
+        .filter(|property| !property.contains('>'))
+        .collect();
+    let hint = if sections.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " The detekt of dx has no plugins: when a section belongs to one, remove it or add `config: {{excludes: \"{}\"}}` to the config",
+            sections.join(",")
+        )
+    };
+    Err(ParseError::shape(
+        TOOL,
+        format!("detekt refused its config: {}{hint}", problems.join(" ")),
+    ))
+}
+
+#[inline]
 pub fn parse_detekt(
     report: &[u8],
     code: Option<i32>,
@@ -188,6 +224,43 @@ mod tests {
                 column: 13
             }
         );
+    }
+
+    #[test]
+    fn detekt_names_the_plugin_sections_of_a_config_it_refused() {
+        let unknown = "' is misspelled or does not exist.";
+        let hint = "no plugins";
+        for (properties, plugins) in [
+            (
+                &["formatting", "Compose"][..],
+                Some("\"formatting,Compose\""),
+            ),
+            (&["style>MagikNumber", "formatting"], Some("\"formatting\"")),
+            (&["style>MagikNumber"], None),
+        ] {
+            let listed: Vec<String> = properties
+                .iter()
+                .map(|property| format!("\t- \u{1b}[31mProperty '{property}{unknown}\u{1b}[0m"))
+                .collect();
+            let stdout = format!(
+                "\u{1b}[31mRun failed with invalid config.\u{1b}[0m\n{}\n",
+                listed.join("\n")
+            );
+            let error = detekt_took_config(stdout.as_bytes(), Some(3i32))
+                .expect_err("refused")
+                .to_string();
+            for property in properties {
+                assert!(
+                    error.contains(&format!("'{property}{unknown}")),
+                    "{property}: {error}"
+                );
+            }
+            assert_eq!(error.contains(hint), plugins.is_some(), "{error}");
+            assert!(error.contains(plugins.unwrap_or_default()), "{error}");
+        }
+        for code in [Some(0i32), Some(2i32)] {
+            detekt_took_config(b"\t- a finding\n", code).expect("the config was read");
+        }
     }
 
     #[test]

@@ -23,7 +23,12 @@ TOOLS = [
         id = "swift_format",
         suppressions = unguarded(["swift-format-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["swift"]},
-        config = config(suffixes = [".swift-format", ".json"], ships_config = True, unread = [".swift-format"]),
+        config = config(
+            suffixes = [".swift-format", ".json"],
+            files = [".swift-format"],
+            ext = "json",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "format",
@@ -39,7 +44,12 @@ TOOLS = [
         id = "swift_lint",
         suppressions = markers([ignore(["swift-format-ignore"], [".swift"])]),
         adapters = {"lint": ["swift"]},
-        config = config(suffixes = [".swift-format", ".json"], ships_config = True, unread = [".swift-format"]),
+        config = config(
+            suffixes = [".swift-format", ".json"],
+            files = [".swift-format"],
+            ext = "json",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",

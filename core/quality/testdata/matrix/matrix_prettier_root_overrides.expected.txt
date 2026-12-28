@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_prettier_root_overrides
+capability FORMAT
+stages 1
+stage prettier classes=graphql sources=matrix/prettier_root/a.graphql,matrix/prettier_root/wide/b.graphql
+completed_rounds 2
+convergence STABLE
+initial 2
+initial WARNING prettier - matrix/prettier_root/a.graphql - - fixable=true "file is not formatted"
+initial WARNING prettier - matrix/prettier_root/wide/b.graphql - - fixable=true "file is not formatted"
+terminal 0
+replacements 2
+replacement matrix/prettier_root/a.graphql 15 15 "  "
+replacement matrix/prettier_root/wide/b.graphql 15 15 "      "

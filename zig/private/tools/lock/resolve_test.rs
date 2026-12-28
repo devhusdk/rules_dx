@@ -267,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn two_hashes_for_one_name_fail() {
+    fn two_versions_of_one_name_are_locked_and_kept() {
         let other = "https://example.com/base-2.zip";
         let other_hash = "N-V-__8AABEAAAAGrjpObEpE-8zNxL_ahEZCuL_FjLzDZlfm";
         let archives = Replaced(vec![(
@@ -275,13 +275,52 @@ mod tests {
             zip(&[("base-2/root.zig", "pub const y = 3;\n")]),
         )]);
         let manifest = MANIFEST.replace(BASE, other).replace(BASE_HASH, other_hash);
-        let error = lock_with(&manifest, &archives).expect_err("refused");
-        assert!(
-            error.to_string().contains(&format!(
-                "dependency mini needs base with hash {BASE_HASH:?}, but the root build.zig.zon has {other_hash:?}"
-            )),
-            "{error}"
+        let older = "base_f5e5d8f1";
+        let expected = [
+            ("base".to_owned(), vec![], vec![other.to_owned()]),
+            (older.to_owned(), vec![], vec![BASE.to_owned()]),
+            (
+                "mini".to_owned(),
+                vec![older.to_owned()],
+                vec![MINI.to_owned()],
+            ),
+        ];
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let spec = Spec::from(hub);
+        let relock = |dir: &Path, download: &dyn Download| {
+            dx_lock_testing::lock(&spec, dir, &Zig::new(&spec, download), &NoFetch)
+        };
+        let lock_text = |dir: &Path| {
+            fs::read_to_string(dir.join(hub.lock.as_deref().expect("lock"))).expect("lock")
+        };
+        let dir = set(&manifest);
+        assert_eq!(relock(dir.path(), &archives), Ok(Outcome::Written));
+        assert_eq!(locked(dir.path()), expected);
+        let first = dx_lock::Lock::from_json(&lock_text(dir.path())).expect("lock");
+        let names: Vec<_> = first
+            .packages
+            .iter()
+            .map(|package| (package.provides.as_slice(), package.extra.get("zig_import")))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                (["base".to_owned()].as_slice(), None),
+                ([].as_slice(), Some(&serde_json::json!("base"))),
+                (["mini".to_owned()].as_slice(), None),
+            ]
         );
+
+        fs::write(dir.path().join(&hub.manifest), format!("{manifest}\n")).expect("manifest");
+        assert_eq!(relock(dir.path(), &NoFetch), Ok(Outcome::Written));
+        let second = dx_lock::Lock::from_json(&lock_text(dir.path())).expect("lock");
+        assert_eq!(second.packages, first.packages);
+
+        fs::write(dir.path().join(&hub.manifest), without_base()).expect("manifest");
+        assert_eq!(relock(dir.path(), &NoFetch), Ok(Outcome::Written));
+        let alone = set(&without_base());
+        assert_eq!(relock(alone.path(), &archives), Ok(Outcome::Written));
+        assert_eq!(lock_text(dir.path()), lock_text(alone.path()));
     }
 
     #[test]
@@ -324,6 +363,24 @@ mod tests {
                 .contains("dependency base: no root source file"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn a_root_module_may_be_named_with_dashes() {
+        let url = "https://example.com/two-words-1.zip";
+        let hash = "N-V-__8AAAAAAADdfyCZ_J84h7FW6FXJPqCKNlnbnx8cLeEd";
+        let archives = Replaced(vec![(url, zip(&[("top/two-words.zig", "")]))]);
+        let manifest = format!(
+            ".{{ .name = .app, .version = \"1.0.0\", .fingerprint = 0x601e9fb80badcafe, .paths = .{{\"\"}}, .dependencies = .{{ .two_words = .{{ .url = \"{url}\", .hash = \"{hash}\" }} }} }}"
+        );
+        let dir = set(&manifest);
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let spec = Spec::from(hub);
+        let outcome =
+            dx_lock_testing::lock(&spec, dir.path(), &Zig::new(&spec, &archives), &NoFetch);
+        assert_eq!(outcome, Ok(Outcome::Written));
+        let lock = fs::read_to_string(dir.path().join("zig.lock.json")).expect("lock");
+        assert!(lock.contains("\"zig_main\": \"two-words.zig\""), "{lock}");
     }
 
     fn lock_with(manifest: &str, archives: &dyn Download) -> Result<Outcome, Error> {

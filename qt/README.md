@@ -6,7 +6,9 @@ The [Qt page](https://devhusdk.github.io/rules_dx/docs/languages/qt.html) shows 
 ## Quality
 
 `dx format` formats your QML files with the pinned `qmlformat`. `dx check` lints and
-typechecks them with the pinned `qmllint`.
+typechecks them with the pinned `qmllint`. To choose your own layout or rules, put a
+`.qmlformat.ini` or `.qmllint.ini` in the workspace root. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 The JavaScript tools of dx check the `.js` and `.mjs` files in `qml_srcs`. Biome runs there
 without `noUndeclaredVariables` and `noUnusedVariables`: it does not know globals such as

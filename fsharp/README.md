@@ -79,8 +79,9 @@ To add another package and refresh the lock:
 dx add --apply nuget:Serilog
 ```
 
-Every F# target gets the `FSharp.Core` of rules_dx. To use the version in your
-lock instead, add `@nuget//fsharp.core` to the `deps` of each target.
+When your lock has `FSharp.Core`, `dx generate` adds `@nuget//fsharp.core` to
+the `deps` of each F# target. A target without it gets the `FSharp.Core` of
+rules_dx.
 
 A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that opens a
 `Microsoft.AspNetCore` namespace that no package provides, gets
@@ -113,6 +114,9 @@ dx.tools(language = "fsharp", format = ["-fantomas"])
 
 The [config reference](../docs/cli/commands/config.md#dxtools) covers
 `dx.tools`.
+
+To choose your own lint rules, put a `fsharplint.json` in the workspace root. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 `fsc` compiles each target a second time with the pinned F# compiler and
 reports its `FS` diagnostics. It checks every framework in a

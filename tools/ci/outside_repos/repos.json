@@ -186,11 +186,6 @@
 				"path": ".bazelrc",
 				"line": "common --@rules_dx//config:warnings_as_errors=false",
 				"reason": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning"
-			},
-			{
-				"path": "test/e2e/alcotest-mirage/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import ocaml Mirage",
-				"reason": "config.ml is read by the mirage tool, which no opam file declares"
 			}
 		]
 	},

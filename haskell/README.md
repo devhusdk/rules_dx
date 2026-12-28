@@ -45,9 +45,16 @@ dx add --apply hackage:containers
 dx chooses from the packages that Hackage had at the `index-state:` of
 `cabal.project`. Without that line it uses the `index-state:` of
 `cabal.project.freeze`, and for the first lock the newest one.
+`dx update --apply <set>` drops the versions and the `index-state:` of
+`cabal.project.freeze`, so every package moves to the newest version that
+`build-depends` allows. An `index-state:` in `cabal.project` still counts.
 
 `dx update` without `--apply` checks the lock. `dx security`, `dx license`
 and `dx update` read `cabal.project.freeze`.
+
+The lock step keeps one copy of the Hackage index (about 145 MB) for all your
+projects in `dx/update/cabal` of your cache folder: `~/.cache`,
+`$XDG_CACHE_HOME`, or `%LOCALAPPDATA%` on Windows. You can delete it at any time.
 
 `cabal.lock.json` lists each package with its version, sdist sha256,
 `.cabal` revision and sha256, components, modules and dependencies. A public
@@ -96,12 +103,57 @@ haskell_cabal_paths(
 The module has `version`, read from the `.cabal` file. It has no functions for
 data files, such as `getDataFileName`.
 
+### Use the `MIN_VERSION` macros
+
+Code with `{-# LANGUAGE CPP #-}` can test the version of a package, such as
+`#if MIN_VERSION_base(4,18,0)`. The macros are there for every package in the
+`deps` of the target, as in Cabal.
+
+To test the version of your own `haskell_library`, set `package_name` and
+`version` on that library, for example `package_name = "slug"` and
+`version = "0.1.0.0"`. Then `MIN_VERSION_slug` is there too.
+
 ### How Hackage packages build
 
 Each Hackage package becomes one repository. Bazel fetches its sdist by the
 lock's sha256 and applies the pinned `.cabal` revision. Nothing is resolved
 at fetch time. Libraries build with `haskell_cabal_library` and executables
 with `haskell_cabal_binary`. Haddock is off for these packages.
+
+## Tests
+
+`dx generate` does not write a `haskell_test`, so write one yourself for each
+test program, in the `BUILD.bazel` file of its directory:
+
+```starlark
+load("@rules_dx//haskell:defs.bzl", "haskell_test")
+
+haskell_test(
+    name = "slug_test",
+    srcs = ["Main.hs"],
+    deps = [
+        "//src",
+        "@rules_dx//haskell/lib:base",
+    ],
+)
+```
+
+- One file in `srcs` has the `main`. The test fails when `main` exits with
+  another code than `0`.
+- List everything the test imports in `deps`: your own libraries, `base` and
+  the other libraries of GHC from `@rules_dx//haskell/lib`, and each Hackage
+  package as `@hackage//:<package>`. `dx generate` does not add them.
+- For a file with a `main`, such as the `test/Main.hs` of `cabal init`,
+  `dx generate --apply` writes a `haskell_binary`. Change that target to a
+  `haskell_test` and keep its `deps`. The next run leaves it alone.
+- A file named `*Spec.hs`, `*Test.hs` or `*Tests.hs` gets no target until you
+  write one.
+
+Then run it:
+
+```sh
+dx test //test:slug_test
+```
 
 ## Quality
 

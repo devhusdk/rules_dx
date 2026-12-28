@@ -3,6 +3,7 @@
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//lua/private:lua.bzl", "prefer_own_modules")
 load("//lua/private:providers.bzl", "LuaEntryInfo", "LuaInfo")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance"])
@@ -51,7 +52,7 @@ def _luals_hook(target, ctx, _resolved, _capability, _what, shared):
             path = definition.path.split("/library/", 1)[1]
             seen_modules[path.removesuffix(".lua").replace("/", ".")] = True
             stage(tool_files, inputs, "dx-luals/mod/" + path, definition)
-    for (module, module_file) in sorted(info.modules.to_list(), key = lambda m: m[0]):
+    for (module, module_file) in sorted(prefer_own_modules(info.modules.to_list(), target.label.repo_name), key = lambda m: m[0]):
         if module_file.path not in owned_paths and module not in seen_modules:
             seen_modules[module] = True
             stage(tool_files, inputs, "dx-luals/mod/" + module.replace(".", "/") + ".lua", module_file)

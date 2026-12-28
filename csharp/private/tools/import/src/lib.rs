@@ -333,6 +333,7 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
     let mut found = Found::default();
     let mut settings = Settings::default();
     let mut failures = Vec::new();
+    let mut configs = Vec::new();
     let mut evaluated: Vec<(String, bool)> = Vec::new();
     for dir in &folders {
         let listed = names(root, dir)?;
@@ -344,9 +345,7 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
         };
         let config = named(CONFIG);
         let is_old = config.is_some() || named(PAKET_REFERENCES).is_some();
-        if let Some(file) = config {
-            failures.extend(found.packages_config(root, &file).err());
-        }
+        configs.extend(config);
         if let Some(file) = named(PAKET) {
             failures.extend(found.paket(root, &file).err());
         }
@@ -366,6 +365,34 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
         scratch: &scratch,
     }
     .all(&files)?;
+    for config in configs {
+        let is_beside = |file: &str| is_project(file) && folder(file) == folder(&config);
+        let mut projects = evaluations
+            .iter()
+            .filter(|(file, _)| is_beside(file))
+            .map(|(_, evaluation)| evaluation)
+            .peekable();
+        let is_unused = projects.peek().is_some()
+            && projects.all(|evaluation| {
+                evaluation.as_ref().is_ok_and(|all| {
+                    all.iter()
+                        .all(|one| one.properties.uses_package_references())
+                })
+            });
+        if is_unused {
+            for (_, is_old) in evaluated.iter_mut().filter(|(file, _)| is_beside(file)) {
+                *is_old = false;
+            }
+            found.left(
+                &config,
+                "its packages, which .NET ignores because the project beside it uses PackageReference"
+                    .to_owned(),
+                "delete the file".to_owned(),
+            );
+        } else {
+            failures.extend(found.packages_config(root, &config).err());
+        }
+    }
     for (file, is_old) in evaluated {
         match evaluations.remove(&file) {
             Some(Ok(all)) => {

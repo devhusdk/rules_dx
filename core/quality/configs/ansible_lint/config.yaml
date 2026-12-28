@@ -8,7 +8,6 @@ enable_list:
   - no-log-password
   - no-prompting
   - no-same-owner
-strict: true
 tags:
   - args[module]
   - avoid-implicit

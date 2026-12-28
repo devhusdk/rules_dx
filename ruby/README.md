@@ -78,7 +78,7 @@ Update commands:
 | Command                                   | What it does                                                    |
 | ----------------------------------------- | --------------------------------------------------------------- |
 | `dx update`                               | checks the lock                                                 |
-| `dx update --apply`                       | resolves and writes the lock                                    |
+| `dx update --apply`                       | moves every gem to the newest version the `Gemfile` allows      |
 | `dx update <set>:<gem> --apply`           | upgrades one gem                                                |
 | `dx update <set>:<gem> <version> --apply` | sets the gem's `Gemfile` line to that version, then upgrades it |
 

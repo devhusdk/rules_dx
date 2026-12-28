@@ -364,6 +364,7 @@ where
         export,
         reason,
         accept,
+        accept_existing,
         expires,
         verify,
         repo,
@@ -447,6 +448,20 @@ where
         return Err(ArgsError::NeedsCoverage {
             option: "--no-coverage-min".to_owned(),
         });
+    }
+    if accept_existing {
+        let refused = [
+            (apply, "--accept-existing with --apply"),
+            (coverage, "--accept-existing with --coverage"),
+            (offline, "--accept-existing with --offline"),
+            (!reports.is_empty(), "--accept-existing with --report"),
+            (unsafe_fixes, "--accept-existing with --unsafe"),
+        ];
+        if let Some(&(_, option)) = refused.iter().find(|&&(set, _)| set) {
+            return Err(unsupported(command, option));
+        }
+    } else if command == Command::Check && reason.is_some() {
+        return Err(unsupported(command, "--reason without --accept-existing"));
     }
     if let Some(unmet) = reports.iter().find(|candidate| {
         !coverage
@@ -819,6 +834,7 @@ where
         export,
         reason,
         accept,
+        accept_existing,
         expires,
         verify,
         repo,

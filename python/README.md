@@ -136,12 +136,40 @@ The check stays silent when the rest of the file uses anything imported, even a
 functions. Every other test gets `@pypi//pytest`. With either runner,
 `tempfile` writes under `TEST_TMPDIR`.
 
-pytest reads its settings from the nearest `pytest.ini`, `pyproject.toml`,
-`tox.ini` or `setup.cfg` above the test. `dx generate` makes a `pytest_config`
-target for that file and adds it to the `data` of each `python_test` under it.
+A test file that skips itself, or that `collect_ignore` names, passes. A file
+without tests fails.
 
-A test under a `tests` or `test` folder gets each package below it that has data
-files, so it can open them by path.
+pytest reads its settings from the nearest `pytest.toml` or `pytest.ini` above
+the test, or from a `pyproject.toml`, `tox.ini` or `setup.cfg` with a pytest
+section. `dx generate` makes a `pytest_config` target for that file and adds it
+to the `data` of each `python_test` under it that runs pytest.
+
+`dx generate` finds dependencies by their imports. A test uses a pytest plugin
+through a fixture, a marker or a setting such as `timeout`, so dx does not find
+it. Add the plugin to `deps` yourself. Without `# keep`, the next
+`dx generate --apply` removes it:
+
+```starlark
+deps = [
+    "@pypi//pytest",
+    "@pypi//pytest_mock",  # keep
+    "@pypi//pytest_timeout",  # keep
+]
+```
+
+A pytest test under a `tests` or `test` folder gets each package below it that
+has data files, so it can open them by path. A test can't change the files in
+`data`. Copy them to `tmp_path` and change the copy:
+
+```python
+import shutil
+from pathlib import Path
+
+
+def test_write(tmp_path: Path) -> None:
+    files = shutil.copytree(Path(__file__).parent / "files", tmp_path / "files")
+    (files / "a.txt").write_text("two")
+```
 
 `importlib.metadata` finds your own project the same way as after `uv sync`.
 This needs a project that uv installs: it has a `[build-system]` table or
@@ -172,8 +200,42 @@ common --@rules_dx//config:warnings_as_errors=false
 ```
 
 `python_bench` is a `python_test` for `dx bench`. List `pytest-benchmark` in
-your project dependencies and `@pypi//pytest_benchmark` in `deps`. Each
-benchmark becomes one row of `dx-bench.json`, in seconds.
+your project dependencies and `@pypi//pytest_benchmark` in `deps`, and set
+`dep_group` to the group that has it. Each benchmark becomes one row of
+`dx-bench.json`, in seconds.
+
+`dx test` runs each benchmark once and measures nothing, so `benchmark.stats` is
+`None` there. It also runs the tests in the file that do not use `benchmark`;
+`dx bench` skips them.
+
+### Run a package
+
+These steps give you a target that starts the package `demo` as
+`python -m demo` does:
+
+1. In `demo/__main__.py`, import with the full package name, such as
+   `from demo.main import greet`. A relative import, such as
+   `from .main import greet`, stops with `ImportError`.
+2. Run `dx generate --apply`. If the package has a `main.py`, dx writes a
+   `python_binary` named `demo_bin` for it, also when `main.py` is only a
+   library. Set its `main` to `__main__.py` in `demo/BUILD.bazel`:
+
+   ```starlark
+   python_binary(
+       name = "demo_bin",
+       imports = [".."],
+       main = "__main__.py",
+       deps = [":demo"],
+   )
+   ```
+
+   Delete the binary `__main___bin` if dx wrote one too.
+
+3. Run `dx run //demo:demo_bin`.
+
+`dx generate --apply` keeps your change. It prints that `main.py` gets no
+`python_binary`, which is what you want here. In a package without a `main.py`,
+skip the change and run `dx run //demo:__main___bin`.
 
 ### Protobuf and gRPC
 
@@ -258,6 +320,7 @@ Every `python_grpc_library` of the build uses that one tool.
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
 See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
 
+- `ty` uses the `ty.toml` at the workspace root instead of the config rules_dx ships. To start from a copy of the shipped rules, run `dx config override ty`. See [Configs you copy](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/config.md#configs-you-copy).
 - `ast_grep` reports comments that turn a check off without a reason, such as `# noqa: F401`. See [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
 - `pydoclint` compares numpy-style docstrings with the code: arguments, return values and exceptions. Write a type as in the signature, such as `count : int`, not `count : int, optional`. It does not check docstrings in another style.
 
@@ -330,6 +393,48 @@ Any other pair fails at analysis, the step where Bazel reads BUILD files
 before it runs anything. On Windows the extension links the dynamic CRT, so
 an app that ships it must also ship `msvcp140` and `vcruntime140*` from
 the hermetic MSVC runtime.
+
+### Rust modules
+
+`dx generate` writes a `rust_shared_library` for a PyO3 module that you build
+with maturin, but does not connect it to your Python package. The import stops
+with `ModuleNotFoundError`. Connect them yourself in the `BUILD.bazel` file of
+the Python package. This example is for `module-name = "demo._native"`:
+
+```starlark
+load("@rules_dx//python:defs.bzl", "python_library")
+
+genrule(
+    name = "native_module",
+    srcs = ["//:_native"],
+    outs = ["_native.so"],
+    cmd = "cp $(SRCS) $@",
+)
+
+python_library(
+    name = "demo",
+    srcs = [
+        "__init__.py",
+        "main.py",
+    ],
+    data = [
+        ":native_module",
+        "//:_native",
+    ],
+    imports = [".."],
+    pyi_srcs = ["_native.pyi"],
+    visibility = ["//visibility:public"],
+)
+```
+
+- The `genrule` copies the Rust library to the file name that Python looks for.
+  These lines work on Linux.
+- `data` also lists the Rust library itself, because the copy needs the C++
+  runtime that comes with it.
+- `pyi_srcs` lists the type stub, so `dx typecheck` knows the functions of the
+  module.
+
+`dx generate --apply` keeps these lines.
 
 ### Runfiles
 

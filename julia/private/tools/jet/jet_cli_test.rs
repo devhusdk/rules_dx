@@ -266,6 +266,24 @@ mod tests {
     }
 
     #[test]
+    fn a_documented_method_can_take_a_type_alias_with_a_free_parameter() {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let source = concat!(
+            "module Source\n",
+            "const Short = Dict{K,Int} where {K}\n",
+            "Long = Dict{K,V} where {K} where {V<:Real}\n",
+            "\"Counts.\"\n",
+            "count_all(x::Short) = length(x)\n",
+            "\"Sizes.\"\n",
+            "size_all(x::Long) = length(x)\n",
+            "end\n"
+        );
+        let (out, report) = run(scratch.path(), source);
+        assert_exit_code(&out, 0);
+        assert_eq!(fs::read_to_string(report).unwrap(), "");
+    }
+
+    #[test]
     fn missing_arguments_are_a_tool_failure() {
         let bin = env_file("JULIA_JET");
         let out = Command::new(bin).run_output().unwrap();

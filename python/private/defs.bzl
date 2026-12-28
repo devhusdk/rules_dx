@@ -57,7 +57,7 @@ _python_library_forward = dx_library_forward_rule(
     ),
 )
 
-_python_binary_forward = dx_executable_forward_rule(
+_python_forward_binary = dx_executable_forward_rule(
     _PYTHON,
     "executable",
     dx_forward_spec(
@@ -110,7 +110,7 @@ def python_binary(name, *, srcs = None, main = None, visibility = None, **kwargs
     emulation = _x86_64_on_windows_arm64(kwargs)
     srcs = srcs if srcs != None else []
     main = python_main("python_binary", name, main, srcs)
-    dx_wrap_binary(name, _py_binary, _python_binary_forward, srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _py_binary, _python_forward_binary, srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def python_test_rejection(kind, name, runner, kwargs):
     """Returns the rejection for a bad pytest or plain runner or its kwargs, or None."""

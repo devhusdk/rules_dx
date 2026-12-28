@@ -19,6 +19,8 @@ pub const AGENT_QUIET_FLAGS: [&str; 7] = [
     "--test_summary=none",
 ];
 
+const EXISTING_REASON: &str = "accepted as existing by dx";
+
 pub const DISCARD_ANALYSIS_FLAGS: [&str; 3] = [
     "--notrack_incremental_state",
     "--nokeep_state_after_build",
@@ -108,6 +110,7 @@ pub struct GenerateRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UmbrellaRequest {
+    pub accept_reason: Option<String>,
     pub apply: bool,
     pub bazel_options: Vec<String>,
     pub bazel_startup_options: Vec<String>,
@@ -299,6 +302,7 @@ impl UmbrellaRequest {
 pub struct Invocation {
     pub all: bool,
     pub accept: Vec<String>,
+    pub accept_existing: bool,
     pub accept_license: Vec<String>,
     pub add_missing: bool,
     pub agent: bool,
@@ -611,9 +615,14 @@ impl Invocation {
                 self.command.name()
             )));
         }
-        let tests =
-            (!self.applies() && self.whole_repo()).then(|| Box::new(self.whole_repo_tests()));
+        let accept_reason = self.accept_existing.then(|| {
+            let default = || EXISTING_REASON.to_owned();
+            self.reason.clone().unwrap_or_else(default)
+        });
+        let tests = (!self.applies() && accept_reason.is_none() && self.whole_repo())
+            .then(|| Box::new(self.whole_repo_tests()));
         Ok(UmbrellaRequest {
+            accept_reason,
             command: self.command,
             mode: self.operation(),
             apply: self.apply,
@@ -849,6 +858,7 @@ mod tests {
             export: None,
             reason: None,
             accept: Vec::new(),
+            accept_existing: false,
             expires: None,
             verify: None,
             repo: None,

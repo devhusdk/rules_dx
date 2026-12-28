@@ -19,8 +19,14 @@ cc_binary(
         ["@dx_libfuzzer_dotnet//:libfuzzer-dotnet-windows.cc"],
         ["@dx_libfuzzer_dotnet//:libfuzzer-dotnet.cc"],
     ),
-    copts = ["-fsanitize=fuzzer"],
-    linkopts = ["-fsanitize=fuzzer"],
+    copts = on_windows(
+        ["-fno-sanitize=fuzzer"],
+        ["-fsanitize=fuzzer"],
+    ),
+    linkopts = on_windows(
+        [],
+        ["-fsanitize=fuzzer"],
+    ),
     linkstatic = on_os(
         True,
         macos = False,

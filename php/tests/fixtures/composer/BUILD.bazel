@@ -126,6 +126,12 @@ php_composer_package(
     version = "1.0.0",
 )
 
+php_library(
+    name = "runtime_sources",
+    testonly = True,
+    srcs = ["runtime/SymfonyRuntime.php"],
+)
+
 php_test(
     name = "package_cycle_test",
     testonly = True,
@@ -150,6 +156,13 @@ php_package_tree(
     srcs = ["cli/bin/cli.php"],
     files_root = "php/tests/fixtures/composer/cli",
     package = "dx/cli",
+)
+
+php_library(
+    name = "cli_sources",
+    testonly = True,
+    srcs = ["cli/bin/cli.php"],
+    deps = ["@php_fixture_vendor//psr/http-message"],
 )
 
 php_composer_package(

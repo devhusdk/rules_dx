@@ -496,7 +496,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	sort.Strings(sources)
-	tests := testSources(args, sources)
+	tests := testSources(args, sources, rep)
 	sourceKind := func(src string) string {
 		if tests[src] {
 			return testKind
@@ -514,9 +514,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	conventionalName := func(src string) (string, error) {
 		if inPackage(src) {
 			return pkgName, pkgNameErr
-		}
-		if tests[src] {
-			return testTargetName(src)
 		}
 		return sourceTargetName(src)
 	}
@@ -581,6 +578,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		writes.files[src] = program{}
 	}
 	for _, src := range sources {
+		if namedLikeTest(src) && misnamedIn(args.Dir, src) {
+			file := path.Join(args.Rel, src)
+			rep.Fail(common.InPackage(args.Rel), "python: %s holds tests, and test files are named *_test.py: git mv %s %s", file, file, testNameFor(file))
+		}
 		test, kind := tests[src], sourceKind(src)
 		if leftAlone(src, kind) {
 			continue
@@ -1018,6 +1019,11 @@ func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Ru
 		}
 		return true
 	}
+}
+
+func misnamedIn(dir, src string) bool {
+	content, err := common.ReadSource(filepath.Join(dir, src))
+	return err == nil && misnamedTest(src, ParseModule(content))
 }
 
 func init() {

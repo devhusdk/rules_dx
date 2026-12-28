@@ -30,6 +30,8 @@ type Module struct {
 	TestCases bool
 	Broken    bool
 
+	DefinesTests bool
+
 	DjangoSettings []string
 }
 
@@ -43,14 +45,14 @@ func ParseModule(content []byte) Module {
 		return module
 	}
 	module.DjangoSettings = djangoSettingsModules(tree)
-	definesTest, runsCode := false, false
+	runsCode := false
 	usesPytest := slices.ContainsFunc(module.Imports, func(imp Import) bool { return imp.Level == 0 && imp.Module == pytestImport })
 	for _, n := range tree.Root.Children() {
 		switch kind := tree.Type(n); {
 		case !n.IsNamed(), kind == "comment", kind == "type_alias_statement", strings.HasPrefix(kind, "import_"), kind == "future_import_statement":
 		case kind == "function_definition", kind == "class_definition", kind == "decorated_definition":
 			tests := definesTestFunc(tree, n)
-			definesTest = definesTest || tests
+			module.DefinesTests = module.DefinesTests || tests
 			module.TestCases = module.TestCases || tests && (usesPytest || isSubclass(tree, n))
 		case kind == "if_statement" && isTypeChecking(tree, n):
 		default:
@@ -59,7 +61,7 @@ func ParseModule(content []byte) Module {
 		}
 	}
 	module.RunsCode = runsCode || module.RunsMain
-	module.OnlyTests = definesTest && !module.RunsCode
+	module.OnlyTests = module.DefinesTests && !module.RunsCode
 	return module
 }
 

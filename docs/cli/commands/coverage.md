@@ -53,12 +53,12 @@ With `--output json` you get the events of `dx test` and a `coverage` event with
 
 ## Reports
 
-| Report     | Content                                                                          |
-| ---------- | -------------------------------------------------------------------------------- |
-| `lcov`     | LCOV for all tests, the format most coverage tools read.                         |
-| `sources`  | JSON with how dx counted each source file.                                       |
-| `results`  | JSON with every test result. See [Results report](test.md#results-report).       |
-| `failures` | JSON with what failed to build. See [Failures report](build.md#failures-report). |
+| Report     | Content                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| `lcov`     | LCOV for all tests, the format most coverage tools read. Hits for the same path are added up. |
+| `sources`  | JSON with how dx counted each source file.                                                    |
+| `results`  | JSON with every test result. See [Results report](test.md#results-report).                    |
+| `failures` | JSON with what failed to build. See [Failures report](build.md#failures-report).              |
 
 With `--output json` and no `results` report, the results go to `.cache/dx/results.json`. See [Reports](README.md#reports) for how to name a file.
 

@@ -72,7 +72,6 @@ fn griffe_output_keeps_unchecked_modules_apart_from_breaking_changes() {
     for (success, output, changes) in [
         (true, "", vec![]),
         (false, breaking, vec![breaking.to_owned()]),
-        (false, "boom", vec!["griffe failed: boom".to_owned()]),
     ] {
         assert_eq!(
             run(success, output),
@@ -82,6 +81,14 @@ fn griffe_output_keeps_unchecked_modules_apart_from_breaking_changes() {
             }
         );
     }
+    assert_eq!(
+        run(false, "boom"),
+        Outcome::ToolFailed {
+            previous: "1.2.0".to_owned(),
+            tool: "griffe",
+            lines: vec!["boom".to_owned()],
+        }
+    );
 }
 
 #[test]

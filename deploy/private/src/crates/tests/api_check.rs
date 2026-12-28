@@ -1,17 +1,16 @@
 use super::nested_crate;
-use crate::Env;
-use crate::api_compat::{ApiCheckMode, Baseline};
+use crate::api_compat::{ApiCheckMode, Baseline, Outcome};
 use crate::crates::CratesError;
-use crate::crates::api_check::{crates_api_report, semver_changes};
+use crate::crates::api_check::{crates_api_check, crates_api_report, semver_changes};
+use crate::crates::cargo::{Cargo, cargo_toolchain_env};
 use crate::crates::manifest_name;
 use crate::crates::vendor::crates_package_paths;
-use crate::stage::resolve_runfile;
+use crate::run::DeployRun;
 use crate::test_support::{fake_env, runfiles_env, scratch_dir, stub_tool};
 use std::env;
 use std::fs;
 use std::io;
 use std::io::Write as _;
-use std::path::PathBuf;
 
 #[test]
 fn api_check_fails_on_breaking_change_unless_major() {
@@ -79,70 +78,82 @@ fn api_check_with_the_pinned_semver_checks_binary() {
         ));
         return;
     }
-    let tool = resolve_runfile(&runfiles_env(&[]), &pinned).expect("pinned tool");
-    let cargo_checked = resolve_runfile(&runfiles_env(&[]), &cargo).expect("cargo");
-    let rustc = resolve_runfile(
-        &runfiles_env(&[]),
-        &env::var("DX_TEST_RUSTC").expect("rustc"),
-    )
-    .expect("rustc");
-    let rustdoc = resolve_runfile(
-        &runfiles_env(&[]),
-        &env::var("DX_TEST_RUSTDOC").expect("rustdoc"),
-    )
-    .expect("rustdoc");
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    for bin in [&cargo_checked, &rustc, &rustdoc] {
-        let dir = bin.parent().expect("tool dir").to_path_buf();
-        if !dirs.contains(&dir) {
-            dirs.push(dir);
-        }
-    }
-    let path = dx_testing::path_prepended(dirs);
-    let path_owned = path.to_str().expect("PATH is UTF-8").to_owned();
+    let rloc = |key: &str| env::var(key).expect("toolchain file");
     let scratch = scratch_dir();
     let repo = scratch.path().join("repo");
-    let manifest = "[package]\nname = \"pkg\"\nversion = \"1.2.0\"\nedition = \"2021\"\n";
-    let _unused3 = dx_testing::write_at(&repo, &format!("pkg/{}", manifest_name()), manifest);
-    let _unused2 = dx_testing::write_at(&repo, "pkg/src/lib.rs", "pub fn hello() {}\n");
+    let repo_dir = repo.display().to_string();
+    let cargo_home = scratch.path().join("cargo-home").display().to_string();
+    let run = DeployRun::new(
+        runfiles_env(&[
+            ("BUILD_WORKSPACE_DIRECTORY", Some(&repo_dir)),
+            ("CARGO_HOME", Some(&cargo_home)),
+            ("PATH", env::var("PATH").ok().as_deref()),
+        ]),
+        "crates_deploy",
+        scratch.path().join("out"),
+    );
+    let tool = run.resolve(&pinned).expect("pinned tool");
+    let (_, mut toolchain) = cargo_toolchain_env(
+        &run,
+        &cargo,
+        &rloc("DX_TEST_RUSTC"),
+        &rloc("DX_TEST_RUSTDOC"),
+    )
+    .expect("toolchain");
+    toolchain.push(("CARGO_NET_OFFLINE".to_owned(), "true".to_owned()));
+    let manifest = |version: &str| {
+        format!("[package]\nname = \"pkg\"\nversion = \"{version}\"\nedition = \"2021\"\n")
+    };
+    let library = "pub fn hello() {}\n";
+    let _unused3 = dx_testing::write_at(
+        &repo,
+        &format!("pkg/{}", manifest_name()),
+        manifest("1.2.0"),
+    );
+    let _unused2 = dx_testing::write_at(&repo, "pkg/src/lib.rs", library);
     dx_test_git::init_main(&repo, &repo);
     dx_test_git::commit_all(&repo, &repo, "x");
     dx_test_git::tag(&repo, &repo, "v1.2.0");
-    let current = scratch.path().join("in/pkg");
-    let files = vec![
-        dx_testing::write_at(&current, manifest_name(), manifest),
-        dx_testing::write_at(&current, "src/lib.rs", "\n"),
-    ];
-    let mapped = crates_package_paths(&files).expect("paths");
-    let repo_dir = repo.display().to_string();
-    let cargo_home = scratch.path().join("cargo-home").display().to_string();
-    let cargo_owned = cargo_checked.display().to_string();
-    let rustc_owned = rustc.display().to_string();
-    let rustdoc_owned = rustdoc.display().to_string();
-    let env = Env::from([
-        ("BUILD_WORKSPACE_DIRECTORY", repo_dir.as_str()),
-        ("PATH", path_owned.as_str()),
-        ("CARGO", cargo_owned.as_str()),
-        ("RUSTC", rustc_owned.as_str()),
-        ("RUSTDOC", rustdoc_owned.as_str()),
-        ("CARGO_HOME", cargo_home.as_str()),
-        ("CARGO_NET_OFFLINE", "true"),
-    ]);
-    let run = |version: &str| {
-        crates_api_report(
-            &env,
-            Some(&tool),
-            &[],
-            &mapped,
-            ("pkg", version),
-            (ApiCheckMode::Fail, Baseline::Git),
+    let removed = "function_missing: pub fn removed or renamed";
+    for (version, source, changes) in [
+        ("1.2.1", library, Some(vec![])),
+        ("1.2.1", "\n", Some(vec![removed.to_owned()])),
+        ("2.0.0", "\n", Some(vec![])),
+        ("1.2.1", "not rust\n", None),
+    ] {
+        let current = scratch.path().join("in/pkg");
+        let files = [
+            dx_testing::write_at(&current, manifest_name(), manifest(version)),
+            dx_testing::write_at(&current, "src/lib.rs", source),
+        ];
+        let outcome = crates_api_check(
+            &Cargo {
+                env: run.env(),
+                program: &tool,
+                toolchain: &toolchain,
+            },
+            &crates_package_paths(&files).expect("paths"),
+            version,
+            "pkg",
+            Baseline::Git,
             "pkg",
         )
-    };
-    let refused = run("1.2.1").expect_err("patch bump refused");
-    assert!(matches!(refused, CratesError::ApiCheck(_)));
-    assert!(refused.to_string().contains("1.2.0 -> 1.2.1"), "{refused}");
-    run("2.0.0").expect("expected success");
+        .expect("ran");
+        match changes {
+            Some(changes) => assert_eq!(
+                outcome,
+                Outcome::Compared {
+                    previous: "1.2.0".to_owned(),
+                    changes,
+                },
+                "{version} {source}"
+            ),
+            None => assert!(
+                matches!(outcome, Outcome::ToolFailed { ref lines, .. } if lines.iter().any(|line| line.starts_with("error"))),
+                "{outcome:?}"
+            ),
+        }
+    }
 }
 
 #[test]

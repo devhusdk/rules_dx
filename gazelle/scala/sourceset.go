@@ -77,7 +77,9 @@ func leftOut(c *config.Config, rel string) bool {
 	dirs := strings.Split(rel, "/")
 	for i, dir := range dirs {
 		if version, versioned := strings.CutPrefix(dir, versionedFolder); versioned && i > 1 && dirs[i-2] == "src" {
-			return !compiles(version, projectVersion(c))
+			set := path.Join(dirs[:i]...)
+			beside := func(folder string) bool { return slices.Contains(common.Folders(c, set), versionedFolder+folder) }
+			return !compiles(version, projectVersion(c), beside)
 		}
 	}
 	return false
@@ -97,7 +99,7 @@ func projectVersion(c *config.Config) string {
 	return defaultVersion
 }
 
-func compiles(folder, version string) bool {
+func compiles(folder, version string, beside func(folder string) bool) bool {
 	bound := strings.TrimRight(folder, "+-")
 	wanted, known := numbers(bound)
 	have, given := numbers(version)
@@ -111,7 +113,7 @@ func compiles(folder, version string) bool {
 	case "+":
 		return order >= 0
 	case "-":
-		return order <= 0
+		return order < 0 || order == 0 && !beside(bound+"+")
 	}
 	return true
 }

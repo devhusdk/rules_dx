@@ -4,7 +4,9 @@ use super::fixtures::{
     scratch_path, stable, stage_tool_files, step_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
-use quality_exec::schema::{Convergence, EXECROOT, Plan, Run, SCRATCH, SCRATCH_JSON, StdoutTo};
+use quality_exec::schema::{
+    Convergence, EXECROOT, IF_CHANGED, Plan, Run, SCRATCH, SCRATCH_JSON, StdoutTo,
+};
 use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
 use std::fs;
@@ -205,6 +207,9 @@ fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
         !fix.command.make_extracts.is_empty(),
         "the fixer extracts the semanticdb it reads"
     );
+    let syntactic = format!("{IF_CHANGED}--syntactic");
+    assert!(check.contains(&syntactic), "{check}");
+    assert!(fixer.contains(&syntactic), "{fixer}");
 }
 
 #[test]

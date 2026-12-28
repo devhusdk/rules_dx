@@ -4,7 +4,7 @@ use core::{fmt, str};
 use serde_json::{Map, Value};
 use std::path::Path;
 
-pub const SCHEMA_VERSION: u64 = 35;
+pub const SCHEMA_VERSION: u64 = 36;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -14,6 +14,7 @@ pub const FILES: &str = "${files}";
 pub const FILES_JOINED: &str = "${files_joined:";
 pub const FILES_COMMA_JOINED: &str = "${files_joined:,}";
 pub const FILE_DIRS: &str = "${file_dirs}";
+pub const IF_CHANGED: &str = "${if_changed}";
 
 #[must_use]
 pub fn literal_glob(path: &str) -> String {

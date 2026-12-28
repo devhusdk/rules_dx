@@ -412,7 +412,7 @@ fn scalafix(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
     let classpath = super::staging::scalafix_classpath(check.staged, check.scratch_root).classpath;
     let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
     let context = commands::ScalafixContext {
-        args: &check.tool.args,
+        args: &super::explicit_steps::scalafix_args(check.tool),
         config,
         sourceroot: check.scratch_root,
         classpath: &jars,

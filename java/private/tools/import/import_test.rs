@@ -335,6 +335,38 @@ part = { module = "org.bom:part", version = "2.5" }
     }
 
     #[test]
+    fn kotlin_compiler_plugins_and_opt_ins_are_named() {
+        let build = "configurations { kotlinCompilerPluginClasspathMain }
+dependencies {
+    kotlinCompilerPluginClasspathMain 'org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable:2.2.0'
+    kotlinCompilerPluginClasspathMain 'org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable:2.2.0'
+}
+class Options {
+    Object optIn
+}
+class Compile extends DefaultTask {
+    @Internal
+    Options compilerOptions = new Options()
+}
+tasks.register('compileKotlin', Compile) {
+    compilerOptions.optIn = providers.provider { ['kotlin.ExperimentalStdlibApi'] }
+}
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "build.gradle: Kotlin compiler plugins: kotlin-serialization-compiler-plugin; declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
+                "build.gradle: Kotlin opt-ins: kotlin.ExperimentalStdlibApi; set them as x_optin of a kt_kotlinc_options target and name it in kotlinc_opts",
+            ]
+        );
+    }
+
+    #[test]
     fn a_broken_gradle_build_fails_with_the_words_of_gradle() {
         let error = run(&[(
             "app/build.gradle",

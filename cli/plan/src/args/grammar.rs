@@ -3,7 +3,6 @@ use std::ffi::OsString;
 
 use clap::{Args, Parser, ValueEnum};
 use dx_platform_names::PLATFORM_NAMES;
-use dx_platforms::HOST_PLATFORMS;
 
 use super::command::COMMANDS;
 use super::invocation::ReportRequest;
@@ -536,7 +535,7 @@ flag_group! {
             value_delimiter = ',',
             value_name = "LIST",
             value_parser = host_key,
-            help = "Lint for each listed host, such as linux_arm64, from this host (comma list; repeatable; not with --apply or --diff)"
+            help = "Lint for each listed host or platform, such as linux_arm64 or web_wasm32, from this host (comma list; repeatable; not with --apply or --diff)"
         )]
         hosts: Vec<String>,
     }
@@ -1228,12 +1227,12 @@ fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
 }
 
 fn host_key(raw: &str) -> Result<String, dx_error::DxError> {
-    if HOST_PLATFORMS.contains(&raw) {
+    if PLATFORM_NAMES.contains(&raw) {
         Ok(raw.to_owned())
     } else {
         Err(dx_error::DxError::usage(format!(
             "unknown host {raw:?}: want {}",
-            HOST_PLATFORMS.join("|")
+            PLATFORM_NAMES.join("|")
         )))
     }
 }

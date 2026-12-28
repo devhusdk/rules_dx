@@ -189,8 +189,13 @@ common --@rules_dx//config:warnings_as_errors=false
 ```
 
 `python_bench` is a `python_test` for `dx bench`. List `pytest-benchmark` in
-your project dependencies and `@pypi//pytest_benchmark` in `deps`. Each
-benchmark becomes one row of `dx-bench.json`, in seconds.
+your project dependencies and `@pypi//pytest_benchmark` in `deps`, and set
+`dep_group` to the group that has it. Each benchmark becomes one row of
+`dx-bench.json`, in seconds.
+
+`dx test` runs each benchmark once and measures nothing, so `benchmark.stats` is
+`None` there. It also runs the tests in the file that do not use `benchmark`;
+`dx bench` skips them.
 
 ### Protobuf and gRPC
 

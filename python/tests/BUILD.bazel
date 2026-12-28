@@ -147,6 +147,19 @@ python_test(
 )
 
 python_test(
+    name = "bench_plugin_test",
+    srcs = ["bench_plugin_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        "//python/private:bench_plugin",
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
+    ],
+)
+
+python_test(
     name = "unrun_subject_test",
     srcs = ["temp_dir_test.py"],
     main = "temp_dir_test.py",

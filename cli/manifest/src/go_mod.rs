@@ -28,6 +28,11 @@ impl Format for GoMod {
     }
 
     #[inline]
+    fn moved(&self, _requirement: &str, version: &str) -> Option<String> {
+        Some(self.requirement(version))
+    }
+
+    #[inline]
     fn read(&self, text: &str) -> Result<Manifest, Error> {
         let file = dx_gomod::parse_mod(text).map_err(Error::new)?;
         let lines = dx_gomod::require_lines(text).map_err(Error::new)?;

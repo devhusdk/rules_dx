@@ -349,7 +349,7 @@ use_repo(luarocks, "rocks")
 ```
 
 - `dx security` has no advisory source for luarocks, so it reports the set as not checked.
-- `dx update --apply <set>` runs the pinned luarocks resolver, which moves every rock to the newest version on luarocks.org that the `dependencies` of the `*.rockspec` allow and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
+- `dx update --apply <set>` runs the pinned luarocks resolver, which moves every rock to the newest version on luarocks.org that the `dependencies` of the `*.rockspec` and of the other rocks allow and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
 
 ## dub
 

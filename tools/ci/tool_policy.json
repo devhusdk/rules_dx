@@ -219,7 +219,8 @@
 			"archives/fsharp_core",
 			"archives/libfuzzer_dotnet",
 			"archives/netcore_ref",
-			"archives/rules_dotnet"
+			"archives/rules_dotnet",
+			"cells"
 		],
 		"elixir/pins.json": [
 			"archives/elixir",

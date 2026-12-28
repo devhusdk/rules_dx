@@ -36,7 +36,7 @@ write_file(
     visibility = ["//helm/tests/fixtures/chart:__pkg__"],
 )
 
-_FOREIGN_CHART = "'../" + package_relative_label("@dx_api_fixtures//helm/tests/consumer").repo_name + "/helm/tests/consumer/Chart.yaml' is in another Bazel repository"
+_FOREIGN_FILE = "'../" + package_relative_label("@dx_api_fixtures//ansible/tests/consumer").repo_name + "/ansible/tests/consumer/site.yml' is in another Bazel repository"
 
 failure_tests(
     name = "chart_failure_tests",
@@ -48,11 +48,11 @@ failure_tests(
         "empty_label_release_fails": ("//helm/tests/fixtures/chart:empty_label_release", "release_name 'a..b' must be dot-separated DNS-1123 labels"),
         "foreign_repo_src_fails": (
             "//helm/tests/fixtures/chart:foreign_repo_src",
-            "src " + _FOREIGN_CHART,
+            "src " + _FOREIGN_FILE,
         ),
         "foreign_repo_values_fails": (
             "//helm/tests/fixtures/chart:foreign_repo_values",
-            "values file " + _FOREIGN_CHART,
+            "values file " + _FOREIGN_FILE,
         ),
         "foreign_src_fails": ("//helm/tests/fixtures/chart:foreign_src", "src 'helm/tests/foreign.yaml' must be under the chart package 'helm/tests/fixtures/chart'"),
         "long_namespace_fails": ("//helm/tests/fixtures/chart:long_namespace", "must be at most 63 characters"),

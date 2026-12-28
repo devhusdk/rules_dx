@@ -72,6 +72,14 @@ repeated_hub = rule(
     implementation = _repeated_hub_impl,
 )
 
+def _damaged_lock_impl(_ctx):
+    read_lock(struct(read = lambda _: "<<<<<<< HEAD\n{"), struct(lock = "//:gems.lock.json"))
+
+damaged_lock = rule(
+    doc = "Reads a lock with merge conflict markers, which must fail.",
+    implementation = _damaged_lock_impl,
+)
+
 def _package_files(files, files_root):
     """Returns the files of `pkg` after its BUILD files are written, with their text."""
     entries = {"/".join([part for part in ["pkg", files_root, name] if part]): "of the archive" for name in files}

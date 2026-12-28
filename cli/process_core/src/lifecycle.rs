@@ -23,7 +23,7 @@ use alloc::collections::BTreeMap;
 use alloc::fmt;
 use alloc::sync::Arc;
 use core::iter;
-use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_error::stdio::eprint_line;
 use dx_os_sys::console::CtrlEvent;
@@ -943,11 +943,12 @@ pub(crate) fn run_streamed_in(
         backend::send(watch.target, signal);
     }
     let mut drained = Vec::new();
+    let writing = Arc::new(AtomicUsize::new(0));
     if let (StreamOutput::Forward(sink), Some(stdout)) = (spec.stdout, child.stdout.take()) {
-        drained.push(copy_out(stdout, sink));
+        drained.push(copy_out(stdout, sink, Arc::clone(&writing)));
     }
     if let (StreamOutput::Forward(sink), Some(stderr)) = (spec.stderr, child.stderr.take()) {
-        drained.push(copy_out(stderr, sink));
+        drained.push(copy_out(stderr, sink, Arc::clone(&writing)));
     }
     let waited = match wait_streamed(&mut child, &tree, job.as_ref(), &watch, initial) {
         Ok(waited) => waited,
@@ -970,7 +971,7 @@ pub(crate) fn run_streamed_in(
         crate::record_interrupt(signo);
         stopped = Some(signo);
     } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    let settled = settle_streamed(&mut drained, &watch, stopped, waited.withdrawn);
+    let settled = settle_streamed(&mut drained, &writing, &watch, stopped, waited.withdrawn);
     drop(forwarding);
     drop(lease);
     Ok(match (settled, waited.status) {
@@ -1061,15 +1062,20 @@ fn wait_streamed(
 
 fn settle_streamed(
     drained: &mut Vec<mpsc::Receiver<()>>,
+    writing: &AtomicUsize,
     watch: &StreamWatch<'_>,
     initial: Option<i32>,
     withdrawn: bool,
 ) -> Option<i32> {
     let mut stopped = initial;
-    let deadline = after(Instant::now(), watch.cleanup.drain);
+    let blocked_on_sink = || writing.load(Ordering::SeqCst) > 0;
+    let mut deadline = after(Instant::now(), watch.cleanup.drain);
     while !drained.is_empty() {
         if stopped.is_none() {
             stopped = (watch.stop)();
+        }
+        if blocked_on_sink() {
+            deadline = after(Instant::now(), watch.cleanup.drain);
         }
         if stopped.is_some() || withdrawn || Instant::now() >= deadline {
             break;
@@ -1086,10 +1092,19 @@ fn settle_streamed(
         if watch.owned {
             settle_owned_tree(&OS_TREE, watch.target, watch.cleanup);
         }
-        let until = after(Instant::now(), watch.cleanup.forced);
+        let mut until = after(Instant::now(), watch.cleanup.forced);
         while !drained.is_empty() && Instant::now() < until {
-            await_drained(drained, until);
+            await_drained(drained, until.min(after(Instant::now(), POLL_INTERVAL)));
+            if stopped.is_none() && !withdrawn && blocked_on_sink() {
+                stopped = (watch.stop)();
+                until = after(Instant::now(), watch.cleanup.forced);
+            }
         }
+    }
+    if !drained.is_empty() && stopped.is_none() && !withdrawn {
+        eprint_line(format_args!(
+            "dx: output was cut: a process left running still holds the output of the finished command"
+        ));
     }
     stopped
 }
@@ -1162,15 +1177,40 @@ fn await_drained(pending: &mut Vec<mpsc::Receiver<()>>, until: Instant) {
     pending.retain(|rx| matches!(rx.try_recv(), Err(TryRecvError::Empty)));
 }
 
-fn copy_out<R>(mut pipe: R, mut sink: Box<dyn io::Write + Send>) -> mpsc::Receiver<()>
+fn copy_blocks(
+    pipe: &mut dyn io::Read,
+    sink: &mut dyn io::Write,
+    writing: &AtomicUsize,
+) -> io::Result<()> {
+    let mut block = [0u8; 8192];
+    loop {
+        let read = match pipe.read(&mut block) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        let _before = writing.fetch_add(1, Ordering::SeqCst);
+        let written = sink
+            .write_all(block.get(..read).unwrap_or_default())
+            .and_then(|()| sink.flush());
+        let _after = writing.fetch_sub(1, Ordering::SeqCst);
+        written?;
+    }
+}
+
+fn copy_out<R>(
+    mut pipe: R,
+    mut sink: Box<dyn io::Write + Send>,
+    writing: Arc<AtomicUsize>,
+) -> mpsc::Receiver<()>
 where
     R: io::Read + Send + 'static,
 {
     let (tx, rx) = mpsc::channel();
     drop(thread::spawn(move || {
         allow_background_tty_writes();
-        drop(io::copy(&mut pipe, &mut sink));
-        drop(sink.flush());
+        drop(copy_blocks(&mut pipe, &mut sink, &writing));
         drop(pipe);
         tx.send(()).unwrap_or_default();
     }));

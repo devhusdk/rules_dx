@@ -48,7 +48,6 @@ use crate::audit_reports::ReportCtx;
 use crate::audit_reports::emit_diagnostics;
 use crate::audit_reports::json_summary;
 use crate::audit_reports::report_accepted;
-use crate::audit_reports::report_write_failed;
 use crate::audit_reports::run_summary_line;
 use crate::audit_reports::severity_counts;
 use crate::audit_reports::text_summary;
@@ -326,16 +325,15 @@ fn conclude_audit(
         verbose: flags.verbose,
         workspace: audit.workspace,
     };
-    match write_reports(out, err, &ctx, planned_reports) {
-        Ok(true) => {}
-        Ok(false) => {
-            return report_write_failed(out, invocation, flags.verbose, counts)
-                .unwrap_or_else(|code| code);
-        }
+    let written = match write_reports(out, err, &ctx, planned_reports) {
+        Ok(written) => written,
         Err(code) => return code,
+    };
+    if !written {
+        exit = 1i32;
     }
     let summary = AuditSummary {
-        complete: sarif_complete,
+        complete: sarif_complete && written,
         counts,
         effective: audit.effective,
         exit,
@@ -347,7 +345,12 @@ fn conclude_audit(
     let finished = if invocation.output == OutputMode::Json {
         json_summary(out, err, &summary)
     } else {
-        text_summary(out, err, &summary)
+        text_summary(out, err, &summary).and_then(|()| {
+            if written || !flags.verbose {
+                return Ok(());
+            }
+            check_stdout_write(writeln!(out, "dx security/license: report write failed"))
+        })
     };
     finished.map_or_else(|code| code, |()| exit)
 }

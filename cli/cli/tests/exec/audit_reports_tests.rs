@@ -1537,10 +1537,45 @@ fn audit_report_write_failure_json_reports_error_event() {
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
     assert_eq!(code, 1i32, "{out_text}{err_text}");
     let events = json_events(&out_text);
-    assert_eq!(event_codes(&events), ["report_failed"]);
+    assert_eq!(
+        event_codes(&events),
+        ["report_failed", "audit_license_clean"]
+    );
     let finished = finished_event(&events);
     assert_eq!(finished["exit_code"], 1i32, "{out_text}");
-    assert!(finished["results_complete"].is_boolean(), "{out_text}");
+    assert_eq!(finished["results_complete"], false, "{out_text}");
+}
+
+#[test]
+fn a_failed_report_write_still_says_why_the_audit_is_incomplete() {
+    let argv = [
+        "security",
+        "--offline",
+        "--report=sarif=missing-dir/out.sarif",
+    ];
+    let (code, out, err) = run_with(&argv, &AuditRunner::clean(), &write_cargo_lock);
+    let codes: Vec<&str> = stderr_diagnostics(&err)
+        .into_iter()
+        .map(|(diagnostic, _)| diagnostic)
+        .collect();
+    assert_eq!(
+        (code, codes),
+        (1i32, vec!["report_failed", "offline_required"]),
+        "{out}{err}"
+    );
+    let (code_json, out_json, err_json) = run_with(
+        &[argv[0], argv[1], argv[2], "--output=json"],
+        &AuditRunner::clean(),
+        &write_cargo_lock,
+    );
+    assert_eq!(code_json, 1i32, "{out_json}{err_json}");
+    let events = json_events(&out_json);
+    assert_eq!(event_codes(&events), ["report_failed", "offline_required"]);
+    assert_eq!(
+        finished_event(&events)["results_complete"],
+        false,
+        "{out_json}"
+    );
 }
 
 #[test]

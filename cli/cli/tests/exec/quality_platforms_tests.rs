@@ -173,7 +173,10 @@ fn lint_for_a_web_platform_builds_for_that_platform() {
     assert_eq!(builds.len(), 1, "{builds:?}");
     let options = platform_options(&builds[0]);
     assert_eq!(options.len(), 1, "{builds:?}");
-    assert!(options[0].ends_with("//platforms:web_wasm32"), "{options:?}");
+    assert!(
+        options[0].ends_with("//platforms:web_wasm32"),
+        "{options:?}"
+    );
 }
 
 #[test]

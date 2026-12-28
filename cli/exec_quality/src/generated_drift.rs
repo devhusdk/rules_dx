@@ -6,6 +6,7 @@ use dx_adopt::preset::BAZELRC;
 use dx_output::{DiagnosticEvent, Severity};
 use dx_path::state::{DX_DIR, LOCAL_DIR, PRESET, RENDERED};
 use dx_plan::resolve::QueryRunner;
+use dx_process_core::capture;
 use dx_shipped_configs::SHIPPED_CONFIGS;
 
 use dx_exec_core::common::git_output;
@@ -28,10 +29,25 @@ pub(crate) fn findings(
     rewritten: &[String],
 ) -> Vec<DiagnosticEvent> {
     let workspace = tree.root();
-    if !workspace.join("MODULE.bazel").is_file() {
+    if !workspace.join("MODULE.bazel").is_file() || capture::no_repository(workspace) {
         return Vec::new();
     }
-    let Ok(listed) = git_output(
+    checked(tree, runner, rewritten).unwrap_or_else(|reason| {
+        vec![finding(
+            DRIFT_RULE,
+            DX_DIR,
+            format!("cannot check the generated files: {reason}"),
+        )]
+    })
+}
+
+fn checked(
+    tree: &SourceTree,
+    runner: &dyn QueryRunner,
+    rewritten: &[String],
+) -> Result<Vec<DiagnosticEvent>, String> {
+    let workspace = tree.root();
+    let listed = git_output(
         runner,
         workspace,
         "ls-files",
@@ -47,9 +63,8 @@ pub(crate) fn findings(
             BAZELRC,
             GITIGNORE,
         ],
-    ) else {
-        return Vec::new();
-    };
+    )
+    .map_err(|error| error.to_string())?;
     let Index { tracked, unstaged } = index_of(&listed);
     let mut found = Vec::new();
     if tracked.iter().any(|path| dx_adopt::is_dx_state(path)) {
@@ -59,9 +74,9 @@ pub(crate) fn findings(
             format!("{LOCAL_DIR} is committed; run `git rm -r --cached {LOCAL_DIR}`"),
         ));
     }
-    let Ok(planned) = tree.generated(SHIPPED_CONFIGS) else {
-        return found;
-    };
+    let planned = tree
+        .generated(SHIPPED_CONFIGS)
+        .map_err(|error| error.to_string())?;
     for path in &tracked {
         let Some(bytes) = planned.get(path) else {
             if rewritten.contains(path) {
@@ -99,7 +114,7 @@ pub(crate) fn findings(
             )
         }));
     }
-    found
+    Ok(found)
 }
 
 fn index_of(listing: &[u8]) -> Index {
@@ -141,7 +156,6 @@ mod tests {
     use core::cell::RefCell;
     use dx_path::state::ATTRIBUTES;
     use dx_plan::resolve::QueryResult;
-    use dx_process_core::capture;
     use std::io;
     use std::path::Path;
     use std::process::Command;
@@ -228,6 +242,27 @@ mod tests {
         dx_test_scratch::write(&root, PRESET, "edited\n").unwrap();
         let want = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
         assert_eq!(rules(&root, &[]), want);
+    }
+
+    #[test]
+    fn a_repository_git_cannot_read_fails_the_check() {
+        let scratch = committed();
+        let root = scratch.path();
+        dx_test_scratch::write(root, ".git/config", "[").unwrap();
+        let found = findings(&SourceTree::changing(root), &Git::default(), &[]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].severity, Severity::Error);
+        assert!(found[0].message.contains("bad config"), "{found:?}");
+    }
+
+    #[test]
+    fn a_workspace_outside_git_is_not_checked() {
+        let scratch = dx_test_scratch::tempdir("dx-drift-bare-");
+        dx_test_scratch::write(scratch.path(), "MODULE.bazel", "").unwrap();
+        let runner = Git::default();
+        let found = findings(&SourceTree::changing(scratch.path()), &runner, &[]);
+        assert!(found.is_empty(), "{found:?}");
+        assert!(runner.verbs.borrow().is_empty());
     }
 
     #[test]

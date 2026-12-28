@@ -3,6 +3,7 @@
 load("@dx_langs//:langs.bzl", "LANGS")
 load("@dx_pins_data//:dx_doxygen.bzl", DOXYGEN = "DATA")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
+load("//core/modules:platforms.bzl", "emulated_cells")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load(":facts.bzl", "column_problems", "support_matrix_facts_dict", "tool_not_applicable")
@@ -94,7 +95,7 @@ def support_matrix_facts_tests(name):
             expect_equal(
                 "Doxygen docs are limited to the platforms with a pinned build",
                 LIMITS["cc_doxygen"]["platforms"],
-                sorted([platform["id"] for platform in PLATFORMS if platform["id"] in DOXYGEN["cells"]]),
+                sorted([platform["id"] for platform in PLATFORMS if platform["id"] in DOXYGEN["cells"] or platform["id"] in emulated_cells(DOXYGEN["cells"])]),
             ),
             expect_equal(
                 "rows are sorted by name",

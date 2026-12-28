@@ -180,7 +180,7 @@ Set this in `MODULE.bazel` to lint commit subjects:
 dx.settings(commits = "conventional")
 ```
 
-Then `dx check` checks every commit subject since the merge base of `HEAD` with the default branch: `origin/HEAD`, else the first of `origin/main`, `main`, `origin/master` and `master` that exists. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When the clone is shallow and dx finds no merge base, the run fails with `commits_unavailable` and exits `1`. Any other checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the setting, it is off.
+Then `dx check` checks every commit subject since the merge base of `HEAD` with the default branch: `origin/HEAD`, else the first of `origin/main`, `main`, `origin/master` and `master` that exists. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When the clone is shallow and dx finds no merge base, the run fails with `commits_unavailable` and exits `1`. Any other checkout with no Git history or no merge base skips the check. When `git` itself fails, for example on a repository it cannot read, the run fails with `commits_unavailable` and exits `1`. It does not run under `--apply`. Without the setting, it is off.
 
 ### Released patch fixes
 
@@ -201,7 +201,7 @@ To keep such a path, list it in `MODULE.bazel`. An entry ending in `/` keeps eve
 dx.settings(allowed_large_files = ["assets/video.mp4", "testdata/big/"])
 ```
 
-A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `36` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
+A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `36` with `build_output_git_failed`. Outside a Git checkout, this check is skipped. When dx cannot find the merge base, it says that committed changes were not checked. In JSON this is a `files_unchecked` notice.
 
 ## Output
 

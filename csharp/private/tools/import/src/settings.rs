@@ -181,11 +181,16 @@ fn some(files: &[String]) -> String {
     }
 }
 
-fn using_file(
+struct Usings<'lines> {
+    free: Option<String>,
+    missing: Vec<&'lines str>,
+}
+
+fn using_file<'lines>(
     root: &Path,
     dir: &str,
-    lines: &BTreeSet<String>,
-) -> Result<Option<(String, String)>, Error> {
+    lines: &'lines BTreeSet<String>,
+) -> Result<Usings<'lines>, Error> {
     let mut missing: Vec<&str> = lines.iter().map(String::as_str).collect();
     let mut free = None;
     for name in USING_FILES {
@@ -197,12 +202,7 @@ fn using_file(
         }
     }
     missing.sort_by_key(|line| using_order(line));
-    if missing.is_empty() {
-        return Ok(None);
-    }
-    missing.insert(0, GENERATED);
-    missing.push("");
-    Ok(free.map(|file| (file, missing.join("\n"))))
+    Ok(Usings { free, missing })
 }
 
 fn using_order(line: &str) -> (bool, bool, bool, &str) {
@@ -318,6 +318,24 @@ impl Settings {
                 None => {}
             }
         }
+        let mut extra = BTreeMap::new();
+        for (dir, lines) in core::mem::take(&mut self.usings) {
+            let Usings { free, mut missing } = using_file(root, &dir, &lines)?;
+            if missing.is_empty() {
+                continue;
+            }
+            if let Some(file) = free {
+                missing.insert(0, GENERATED);
+                missing.push("");
+                let _new = extra.insert(file, missing.join("\n"));
+            } else {
+                self.manual(
+                    &joined(&dir, USING_FILES[0]),
+                    &format!("`{}`, which the project file adds", missing.join(" ")),
+                    "add these lines to this file",
+                );
+            }
+        }
         let left = self
             .manual
             .into_iter()
@@ -338,12 +356,6 @@ impl Settings {
                 ))
             })
             .collect();
-        let mut extra = BTreeMap::new();
-        for (dir, lines) in self.usings {
-            if let Some((file, text)) = using_file(root, &dir, &lines)? {
-                let _new = extra.insert(file, text);
-            }
-        }
         Ok(Finished {
             attributes: found,
             extra,

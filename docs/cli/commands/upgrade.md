@@ -35,13 +35,13 @@ dx upgrade [--apply] [--to <version>]
 
 None. A scope is a usage error.
 
-Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the registry and uses its newest stable version, so the check prints `pin <old> can move to <new>` with the `--apply` command. If the registry cannot be reached it fails with `upgrade needs --to <version>`.
+Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the registry and uses its newest stable version, so the check prints `pin <old> can move to <new>` with the `--apply` command. If the registry cannot be read it fails with `cannot find the newest rules_dx: <cause>`, and you pass `--to`.
 
 ## What `--apply` writes
 
 1. The `rules_dx` `bazel_dep` version in the root `MODULE.bazel`. It must be a plain string, such as `version = "1.2.3"`. The dep may span several lines. A dep in an `include()`d file is refused and nothing is written.
 2. `MODULE.bazel.lock`, through `bazel mod deps --lockfile_mode=update`. Skipped when absent. When an extension locks an entry other than `general`, so the lock would differ per host, `dx upgrade` names the extension, restores both files and exits `1`.
-3. When `--to` differs from this `dx`, the `--to` binary runs `bazel run @rules_dx//dx/launch:dx -- upgrade --to <to> --apply` and writes the rest. This `dx` returns its exit code.
+3. When `--to` differs from this `dx`, it builds the `--to` binary with `bazel build @rules_dx//dx/launch:dx`. Then `bazel run @rules_dx//dx/launch:dx -- upgrade --to <to> --apply` writes the rest, and this `dx` returns its exit code.
 4. The `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
 5. The version in an existing `.bazelversion`, when it is an older `devhusdk/` version. Any other version stays, also a newer `devhusdk/` one.
 6. The dx block of an existing `AGENTS.md`.
@@ -82,9 +82,23 @@ When the pin is already `<to>`, the message is `rules_dx in MODULE.bazel can mov
 <tool>: base changed|added|removed (.cache/dx/config/<dir>/base.<ext>)
 ```
 
-A root file made by `dx config override <tool>` gets the base change through a three-way merge of your file, the old base named in its `dx: override of base <sha>` comment, and the new base. The comment then names the new base. A conflict leaves `<<<<<<< your file` markers, prints `<file>: merge conflict, resolve the markers` and fails with `upgrade_failed` after every other write. When the old base is neither the pre-upgrade base nor in git history, stderr gets `<file>: base <sha> not in history; compare with dx config diff <tool>` and the file is left alone. This happens when you change the version in `MODULE.bazel` by hand, so use `dx upgrade` instead.
+A root file made by `dx config override <tool>` gets the base change through a three-way merge of your file, the old base named in its `dx: override of base <sha>` comment, and the new base. The comment then names the new base. `dx` keeps a copy of old bases under `.cache/dx/override-bases/`, so a rerun can still merge.
 
-Refusals write nothing and emit `upgrade_failed`: no single `bazel_dep(name = "rules_dx", ...)` with a literal version, a file that cannot be refreshed, or a `MODULE.bazel.lock` with no matching Bazel. If the lockfile refresh fails, `MODULE.bazel` and `MODULE.bazel.lock` are restored. If the `--to` binary cannot start, the error names the command to finish by hand.
+An override that is not merged fails the upgrade with `upgrade_failed` after every other write:
+
+```text
+dx: upgrade_failed: pinned <to> but <problem>
+```
+
+- A conflict leaves `<<<<<<< your file` markers in the file. Resolve them.
+- `<file>: base <sha> not in history; compare with dx config diff <tool>` means the old base is gone. The file is left alone. This happens when you change the version in `MODULE.bazel` by hand, so use `dx upgrade` instead.
+- A file that cannot be read or written is named with the cause.
+
+A file that `dx upgrade` cannot read or parse is not refreshed. It prints a note that names the file (a `skipped_file` notice in JSON).
+
+Refusals write nothing and emit `upgrade_failed`: no single `bazel_dep(name = "rules_dx", ...)` with a literal version, a file that cannot be refreshed, or a `MODULE.bazel.lock` with no matching Bazel. If the lockfile refresh fails, `MODULE.bazel` and `MODULE.bazel.lock` are restored. If a file cannot be restored, the error lists what is still changed and the `git checkout` command that restores it.
+
+If the `--to` binary cannot build or start, or is killed, the error says that `MODULE.bazel` is at `<to>` and gives the command that finishes the upgrade.
 
 A failure after the pin lands keeps the pin:
 
@@ -123,9 +137,9 @@ JSON streams `command_started`, one `status` event named `pin` (severity `info`,
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                                                                                 |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Moved, or already current.                                                                                                                                                                                                              |
-| `1`  | The pin can move (check), or the move was refused, including a `MODULE.bazel.lock` with an entry other than `general`, a `--registry` that is [not the repository's own](lock.md#registries), or no Bazel that matches `.bazelversion`. |
-| `2`  | Usage error, including no `--to` when the registry cannot be reached.                                                                                                                                                                   |
-| `36` | A file could not be read or written, or Bazel or the `--to` binary could not start.                                                                                                                                                     |
+| Code | Meaning                                                                                                                                                                                                                                                                 |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Moved, or already current.                                                                                                                                                                                                                                              |
+| `1`  | The pin can move (check), or the move was refused, including a `MODULE.bazel.lock` with an entry other than `general`, a `--registry` that is [not the repository's own](lock.md#registries), no Bazel that matches `.bazelversion`, or an override that is not merged. |
+| `2`  | Usage error.                                                                                                                                                                                                                                                            |
+| `36` | A file could not be read or written, Bazel or the `--to` binary could not build or start, or no `--to` when the registry cannot be read.                                                                                                                                |

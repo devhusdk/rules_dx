@@ -216,6 +216,7 @@ single_version_override(
     patch_strip = 1,
     patches = _LLVM_RUNTIMES_PATCHES + [
         "//patches/llvm:linux_link_pthread.patch",
+        "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
     ],

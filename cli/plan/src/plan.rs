@@ -75,7 +75,7 @@ const PATTERN_FILE_BYTES: usize = 4096;
 const PATTERN_FILE_VERBS: [&str; 3] = ["build", "test", "coverage"];
 
 pub(crate) const REPORT_DOWNLOAD_REGEX_FLAGS: [&str; 2] = [
-    "--remote_download_regex=.*/testlogs/.*",
+    r"--remote_download_regex=.*/testlogs/.*/(coverage\.dat|test\.[^/]*(/.*)?|test_attempts/.*)",
     r"--remote_download_regex=.*\.dx_coverage_sources\.txt",
 ];
 

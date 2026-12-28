@@ -1,3 +1,5 @@
+use dx_generate::tools_gen::TOOL_CONFIGS;
+
 const OVERRIDE_MARKER: &str = "dx: override of base ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,9 +76,9 @@ pub fn split_override_header(text: &str) -> (&str, &str) {
     for line in text.split_inclusive('\n') {
         let start = line.trim_start_matches('\u{feff}').trim_start();
         let comment = start.is_empty()
-            || ["#", "//", ";", "--"]
+            || TOOL_CONFIGS
                 .iter()
-                .any(|prefix| start.starts_with(prefix));
+                .any(|tool| !tool.comment.is_empty() && start.starts_with(tool.comment));
         if !comment {
             break;
         }
@@ -182,6 +184,14 @@ mod tests {
         assert_eq!(
             super::split_override_header("\u{feff}# dx: override of base abc\r\nkey = 1\r\n"),
             ("\u{feff}# dx: override of base abc\r\n", "key = 1\r\n")
+        );
+    }
+
+    #[test]
+    fn split_override_header_reads_the_comment_sign_of_each_tool() {
+        assert_eq!(
+            super::split_override_header("% dx: override of base abc\n[{config, []}].\n"),
+            ("% dx: override of base abc\n", "[{config, []}].\n")
         );
     }
 

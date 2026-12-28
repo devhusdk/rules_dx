@@ -49,12 +49,9 @@ dx lint //api:user_proto
 
 Use `dx format` or `dx typecheck` for the other checks.
 
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each library also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a target
-with one of them, Bazel stops with an error that the name is already used. Rename your
-target, or turn that check off with its tag.
+Turn a check off with the tag `no-format`, `no-lint` or `no-typecheck`. Each
+library declares `<name>.format`, `<name>.lint` and `<name>.typecheck`, so don't
+reuse those names.
 
 dx also checks a `proto_library` that you load from `@protobuf`, but it has no `.format`,
 `.lint` and `.typecheck` targets. To get them, change its load and its kind to

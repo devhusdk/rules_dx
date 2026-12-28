@@ -229,7 +229,7 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     """Exits promptly; worker threads never outlive the process."""
 
     daemon_threads = True
-    allow_reuse_address = False
+    allow_reuse_address = os.name != "nt"
     dx_root = ""
     dx_headers: Sequence[tuple[str, str]] = ()
     dx_isolated = False

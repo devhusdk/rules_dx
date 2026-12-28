@@ -174,7 +174,7 @@ impl<'a> Terraform<'a> {
         best.map(|(_, version, platforms)| (version, platforms))
             .ok_or_else(|| {
                 Error::new(format!(
-                    "no release satisfies {constraint:?} for a supported platform"
+                    "no release satisfies {constraint:?} for a supported platform; a prerelease is chosen only by its exact version"
                 ))
             })
     }
@@ -529,9 +529,8 @@ pub fn satisfies(version: &str, constraint: &str) -> Result<bool, Error> {
     let Ok(have) = Version::parse(version) else {
         return Ok(false);
     };
-    if have.is_prerelease() {
-        return Ok(false);
-    }
+    let mut wanted_exactly = false;
+    let mut all_hold = true;
     for clause in constraint
         .split(',')
         .map(str::trim)
@@ -555,11 +554,10 @@ pub fn satisfies(version: &str, constraint: &str) -> Result<bool, Error> {
             "<=" => have <= want,
             _ => have >= want && have.same_prefix(&want, want.parts().saturating_sub(1).max(1)),
         };
-        if !holds {
-            return Ok(false);
-        }
+        wanted_exactly |= operator == "=" && holds;
+        all_hold &= holds;
     }
-    Ok(true)
+    Ok(all_hold && (wanted_exactly || !have.is_prerelease()))
 }
 
 fn json(bytes: &[u8], what: &str) -> Result<serde_json::Value, Error> {

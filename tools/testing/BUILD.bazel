@@ -435,6 +435,23 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "module_lock_test",
+    srcs = ["module_lock_test.rs"],
+    data = [
+        "//:.bazelrc",
+        "//:.dx/bazelrc",
+        "//go/tests/fixtures/third_party:repo/BUILD.bazel",
+        "//go/tests/fixtures/third_party:repo/MODULE.bazel",
+        "//tools/testing/consumer:guard_module_srcs",
+    ],
+    deps = [
+        ":dx_testing",
+        "//tools/testing/nested:dx_nested",
+        "@dx_crates//serde_json",
+    ],
+)
+
+nested_bazel_test(
     name = "host_independent_test",
     srcs = ["host_independent_test.rs"],
     data = [
@@ -732,6 +749,7 @@ starlark_library(
         "hello_output.bzl",
         "host_build_test.bzl",
         "javac_lint.bzl",
+        "javac_release.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
         "nested_sources.bzl",

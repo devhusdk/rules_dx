@@ -28,7 +28,7 @@ pub use packages_props::PackagesProps;
 pub use pubspec::Pubspec;
 pub use pyproject::Pyproject;
 pub use version_catalog::{
-    CatalogLibrary, VersionCatalog, amend_catalog, catalog_words, is_catalog_alias,
+    CatalogBundle, CatalogLibrary, VersionCatalog, amend_catalog, catalog_words, is_catalog_alias,
     long_catalog_alias,
 };
 

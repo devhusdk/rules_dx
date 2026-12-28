@@ -84,6 +84,16 @@ MARKDOWN_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_html_lychee_flutter_base_href",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "html",
+        generated = {
+            "matrix/flutter_web/index.html": "<base href=\"$FLUTTER_BASE_HREF\" />\n<a href=\"missing.html\">gone</a>\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_markdown_sibling_pass",
         capability = "lint",
         tool = _MARKDOWN_VALE,

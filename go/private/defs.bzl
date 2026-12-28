@@ -115,15 +115,6 @@ _go_bench_forward_test = _go_test_forward_rule(
     launcher = _bench_launcher,
 )
 
-def _fuzz_launcher(ctx):
-    return single_target(ctx.attr.program)[DefaultInfo]
-
-_go_fuzz_forward_test = _go_test_forward_rule(
-    "test",
-    extra_attrs = dx_lcov_merger_attr() | {"program": attr.label(executable = True, mandatory = True, cfg = "target")},
-    launcher = _fuzz_launcher,
-)
-
 _go_wasi_forward_test = dx_wasi_test_rule(
     _GO,
     upstream_providers = [[_GoArchive]],
@@ -179,18 +170,11 @@ def _go_test_program(name, srcs, visibility, **kwargs):
     forward_kwargs = _cgo_kwargs(kwargs)
     dx_wrap_binary(name, _go_test, _go_test_program_forward, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **_warn(kwargs))
 
-def _fuzz_runner(name, tags, visibility, testonly, env = None, **kwargs):
-    _go_fuzz_forward_test(
-        name = name,
-        program = name + "_bin",
-        testonly = testonly,
-        upstream = name + "_bin_upstream",
-        visibility = visibility,
-        **dx_test_forward_kwargs(kwargs | {"env": {"GO_TEST_WRAP_TESTV": "1"} | (env or {}), "tags": tags}),
-    )
+def _fuzz_program(name, **kwargs):
+    _go_test_program_forward(name = name, upstream = name + "_bin_upstream", **kwargs)
 
 def go_fuzz_test(name, *, srcs = None, target_function = "", visibility = None, tags = None, **kwargs):
-    """A go_test plus a `<name>_run` runner that fuzzes `target_function`, or the only fuzz function, for `dx fuzz`."""
+    """A test program plus a `<name>_run` runner that fuzzes `target_function`, or the only fuzz function, for `dx fuzz`. `bazel test` does not run it."""
     dx_require_srcs("go_fuzz_test", name, srcs or kwargs.get("embed"))
     gc_goopts = (kwargs.pop("gc_goopts", None) or []) + ["-d=libfuzzer"]
     dx_fuzz_test(
@@ -199,10 +183,9 @@ def go_fuzz_test(name, *, srcs = None, target_function = "", visibility = None, 
         {"gc_goopts": gc_goopts, "srcs": srcs},
         tags = tags,
         visibility = visibility,
-        fuzz_rule = _fuzz_runner,
+        fuzz_rule = _fuzz_program,
         engine = "go",
         target = target_function,
-        test = True,
         **kwargs,
     )
 

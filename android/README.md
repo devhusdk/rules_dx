@@ -1,33 +1,26 @@
 # Android
 
-This directory helps you fetch a pinned Android SDK and build Android apps with rules_dx.
+Build Android apps with rules_dx, with a pinned SDK that Bazel downloads for you.
 The [Android page](https://devhusdk.github.io/rules_dx/docs/languages/android.html) shows setup, every rule and the tools dx runs.
 
 ## Setup
 
-Add this to your root `MODULE.bazel`. It accepts the Android SDK license:
+Accept the Android SDK license in your root `MODULE.bazel`:
 
 ```python
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["android-sdk-license"])
 ```
 
-Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
-`MODULE.bazel` is ignored.
-
-You need no `ANDROID_HOME` and no `register_toolchains` line. Bazel
-downloads the NDK, build-tools, platform and platform-tools for your
-machine only when a build needs them.
-
-If `dx init --apply` did not set up your repo, add these lines to its
-`.bazelrc`:
+That is all you need: no `ANDROID_HOME` and no `register_toolchains`. If
+`dx init --apply` did not set up your repo, also add these lines to `.bazelrc`:
 
 ```text
 build --tool_java_runtime_version=remotejdk_25
 build --tool_java_language_version=17
 ```
 
-To change the defaults, add one `android.toolchain` tag:
+To change the defaults, add one `android.toolchain` tag to your root module:
 
 ```python
 android = use_extension("@rules_dx//android:extensions.bzl", "android")
@@ -38,59 +31,35 @@ android.toolchain(
 ```
 
 - `api_level`: the SDK platform, 31 to 34. The default is 34.
-- `extra_packages`: `platform-tools` gives
-  [`dx run`](#run-on-a-device) a pinned adb. `emulator` lets it start an
-  emulator, a download of 350 to 490 MB without a system image.
+- `extra_packages`: `platform-tools` gives [`dx run`](#run-on-a-device) a pinned
+  adb. `emulator` lets it start an emulator (350 to 490 MB, without a system
+  image).
 - `mirror`: an `https` base URL to download the packages from.
 - `enabled`: `False` turns the SDK downloads off.
-- `use_android_home`: `True` builds with your own SDK, as shown below.
+- `use_android_home`: `True` builds with your own SDK.
 
-The `dx_android_sdk` repository has the targets `ndk`, `zipalign`,
-`apksigner_jar`, `bundletool_jar`, `android_jar`, `adb` and `emulator` for
-your own rules. Name it in `use_repo(android, "dx_android_sdk")` to use them.
-`adb` and `emulator` are empty until you list their package. `ndk` is the
-`source.properties` file of the NDK. The unpacked NDK holds what C and C++
-builds for arm64 and x86_64 read, without `ndk-build`, `simpleperf` and the
-other tools.
+With `use_android_home`, the SDK in `ANDROID_HOME` needs `platform-tools`,
+build-tools 35.0.0 or newer and the platform of your `api_level`, which can then
+be any level you installed. The NDK is still downloaded.
 
-Only the one tag in your root module counts. Without one, the defaults apply,
-plus the `extra_packages` your dependencies ask for.
+For your own rules, `use_repo(android, "dx_android_sdk")` gives you `ndk`,
+`zipalign`, `apksigner_jar`, `bundletool_jar`, `android_jar`, `adb` and
+`emulator`. `adb` and `emulator` are empty until you list their package.
 
 Builds run on Linux x86_64, macOS arm64, Windows x86_64 and Windows arm64.
-Google ships no SDK for Linux arm64, so Bazel skips the Android targets
-there, and no emulator for Windows arm64.
+Bazel skips Android targets on Linux arm64, and there is no emulator for Windows
+arm64.
 
-To build with an Android SDK you installed yourself, set
-`use_android_home`. Android targets then use the SDK in `ANDROID_HOME`:
-
-```python
-android.toolchain(
-    api_level = 36,
-    use_android_home = True,
-)
-```
-
-The SDK needs `platform-tools`, build-tools 35.0.0 or newer and the platform
-of your `api_level`, which can then be any level you installed. The NDK and
-the tools in `dx_android_sdk` other than `android_jar` stay downloads.
-
-`rules_android` resolves its Maven dependencies from the
-`rules_android_maven` install. The lock, raised versions and exclusions in
-rules_dx apply only inside rules_dx. In your project, the first fetch resolves
-the versions that `rules_android` declares through Coursier.
-
-To lock them, add your own
+`rules_android` resolves its own Maven dependencies from the
+`rules_android_maven` install. To lock or change them, add your own
 `maven.install(name = "rules_android_maven", lock_file = ...)` to your root
-`MODULE.bazel`. Its `excluded_artifacts` can drop a package. To raise a
-version, list the package in a version catalog and name the file in
-`maven.from_toml(name = "rules_android_maven", libs_versions_toml = ...)`.
+`MODULE.bazel`.
 
 ## Packaging
 
 ### Application packaging
 
-`android_apk` from `@rules_dx//android:defs.bzl` builds one installable APK
-from static native deps with `rules_android`:
+`android_apk` builds one installable APK:
 
 ```python
 load("@rules_dx//android:defs.bzl", "android_apk")
@@ -106,53 +75,38 @@ android_apk(
 )
 ```
 
-Build `:app_apk` for the installable `app_apk.apk`. The package links one
-`lib/<abi>/lib<name>_bin.so` per ABI from the static native deps and signs
-the APK with the debug key. Builds never use a release key.
+`:app_apk` is signed with the debug key. Builds never use a release key.
 
-- `platforms`: the ABIs to build. The default is `android_arm64` and
-  `android_x86_64`, the only two supported. Do not set it with
+- `platforms`: `android_arm64` and `android_x86_64`, both by default. Do not use
   `select()`.
-- `deps`: the native deps. They need `alwayslink = True` so
-  `ANativeActivity_onCreate` stays exported, and `-landroid -llog` as
-  link options when they use the NDK APIs.
-- `manifest`: unset gives a manifest that launches a `NativeActivity`
-  loading that library. A custom `NativeActivity` manifest must set
-  `android.app.lib_name` to `<name>_bin`.
-- Java `srcs` with a `manifest` that names your own activity package a
-  Java bridge. Load the library with `System.loadLibrary("<name>_bin")`.
-- `min_os`: the lowest Android API level the app runs on, such as
-  `{"android": "33"}`. The generated manifest and the native libraries use
-  it. The default is 31, the lowest supported. Your own `manifest` must
-  declare the same `minSdkVersion`.
-- `app_id`: the application ID of the APK and the App Bundle, also with your
-  own `manifest`.
-- `activity`, `permissions`, `version_code` and `version_name`: go into the
-  generated manifest. With your own `manifest`, write them there: setting
-  them on `android_apk` is an error.
+- `deps`: your native libraries. Set `alwayslink = True` so
+  `ANativeActivity_onCreate` stays exported, and add `-landroid -llog` to the
+  link options if you use the NDK APIs.
+- `manifest`: without one you get a `NativeActivity` that loads your library. A
+  custom `NativeActivity` manifest must set `android.app.lib_name` to
+  `<name>_bin`.
+- Java `srcs` plus your own `manifest` give you a Java bridge. Call
+  `System.loadLibrary("<name>_bin")`.
+- `min_os`: the lowest API level, such as `{"android": "33"}`. The default and
+  minimum is 31. Your own `manifest` must declare the same `minSdkVersion`.
+- `app_id`: the application ID.
+- `activity`, `permissions`, `version_code`, `version_name`: go into the
+  generated manifest. With your own `manifest`, write them there instead.
 
-Analysis, the step where Bazel reads BUILD files before it runs
-anything, fails on unknown ABIs, an empty ABI set, a malformed app ID, a
-`min_os` below 31, a non-positive version code, an empty launch
-activity, or a setting your own `manifest` would drop.
+`dx test` also runs `:app_apk_check_test`, which checks that the APK and App
+Bundle are readable, unsigned and complete. It exits `0` when they are good, `1`
+when it rejects one and `2` when a file is missing.
 
-The unsigned package is `:app_apk_unsigned_file` and the App Bundle is
+The unsigned APK is `:app_apk_unsigned_file` and the App Bundle is
 `:app_apk_aab_file`. See [Release signing](#release-signing) and
 [App Bundles](#app-bundles).
 
-Each `android_apk` also declares a test, `:app_apk_check_test`. `dx test`
-runs it with your other tests. It checks that both packages are readable and
-unsigned, that `bundletool` accepts the App Bundle, that every resource the
-manifest names exists, and that every ABI holds a native library when one
-does. It exits `0` for good packages, `1` when it rejects one, and `2` when a
-file is missing.
-
 ### Java and Kotlin libraries
 
-Set `platforms = ["android"]` on a `java_library` or `kotlin_library` to
-compile it against the Android SDK. `dx generate` sets it for sources that
-import `android.*`. `android_resources` turns a manifest and resource files
-into the `R` class:
+Set `platforms = ["android"]` on a `java_library` or `kotlin_library` to compile
+it against the Android SDK. `dx generate` does this for sources that import
+`android.*`. `android_resources` turns a manifest and resources into the `R`
+class:
 
 ```python
 load("@rules_dx//android:defs.bzl", "android_apk", "android_resources")
@@ -183,44 +137,32 @@ android_apk(
 )
 ```
 
-List the resources in `deps` of the APK too: a Java or Kotlin library does
-not pass them on.
+List the resources in the APK's `deps` too. Libraries do not pass them on.
 
 ### Run on a device
 
-Install the app and open it:
-
 ```sh
 dx run //path:app_apk
-```
-
-dx uses the device or emulator that is connected. If none is, it starts your
-emulator. With several, name one:
-
-```sh
 dx run //path:app_apk -- --device emulator-5554
 ```
 
-`--device` takes the serial `adb devices` prints, or the name of an emulator.
-Nothing touches a device in a build or a test.
+dx installs the app and opens it on the connected device, or starts your emulator
+if there is none. With several, pick one with `--device`, giving an `adb devices`
+serial or an emulator name. Builds and tests never touch a device.
 
 - `--log` follows the app's log until you press Ctrl-C.
 - `--dump-log` prints the device log so far and exits.
-- `--activity` opens another activity than the one the home screen opens.
-- `--no-install` opens the copy that is already on the device.
-- `--no-open` installs the app and does not open it.
+- `--activity` opens a different activity.
+- `--no-install` opens the copy already on the device.
+- `--no-open` installs without opening.
 
-`dx run` needs adb. List `platform-tools` in `extra_packages` for a pinned
-one, or set `ANDROID_HOME` to your own SDK. Set `ADB` or `EMULATOR` to the
-path of a program to use that one instead.
-
-See [Run a phone app](../docs/cli/commands/run.md#run-a-phone-app) for the
-exit codes.
+`dx run` needs adb: list `platform-tools` in `extra_packages`, or set
+`ANDROID_HOME`. `ADB` and `EMULATOR` point dx at a specific program. See
+[Run a phone app](../docs/cli/commands/run.md#run-a-phone-app) for exit codes.
 
 ### Release signing
 
-`:app_apk_unsigned_file` is the unsigned package. Sign it with a
-launcher that runs only when you ask:
+Sign the unsigned APK with a launcher that runs only when you ask:
 
 ```python
 load("@rules_dx//android:defs.bzl", "android_sign")
@@ -228,23 +170,7 @@ load("@rules_dx//android:defs.bzl", "android_sign")
 android_sign(name = "sign", package = ":app_apk_unsigned_file")
 ```
 
-The package must be a readable zip with an `AndroidManifest.xml` and no
-signature yet.
-
-`android_sign` takes:
-
-- `schemes`: any of `v1`, `v2`, `v3` and `v4`. Default `v1`, `v2`, `v3`.
-- `min_sdk`: the signing minimum SDK. Default the manifest value, at
-  least 31.
-- `testonly`: set it to sign a testonly package.
-
-Unknown or duplicate schemes, `v4` without `v2` or `v3`, and a low
-`min_sdk` fail at analysis. A run with `v4` also writes the signature
-next to the APK as `<DX_SIGN_OUT>.idsig`. A run without `v4` deletes a
-stale one.
-
-Pass the key through the environment of the run, never through BUILD
-files:
+Pass the key through the environment, never through BUILD files:
 
 ```sh
 export DX_SIGN_KEYSTORE=release.jks DX_SIGN_STORE_PASS_FILE=store.pass
@@ -252,31 +178,24 @@ export DX_SIGN_KEY_ALIAS=release DX_SIGN_KEY_PASS_FILE=key.pass DX_SIGN_OUT=app-
 bazel run //path:sign
 ```
 
-Passwords are read from the named files only. `DX_SIGN_KEY_ALIAS` and
-`DX_SIGN_KEY_PASS_FILE` are optional. Relative paths resolve against
-the directory you ran from.
+`DX_SIGN_KEY_ALIAS` and `DX_SIGN_KEY_PASS_FILE` are optional. Relative paths
+start from the directory you run from. The package must have no signature yet.
 
-The launcher aligns the APK with the pinned build-tools `zipalign` and
-signs it with `apksigner`. It verifies the result and only then writes
-`DX_SIGN_OUT`. `apksigner` runs on the Java runtime that
-`--tool_java_runtime_version` picks. Neither `ANDROID_HOME` nor `PATH`
-supplies a tool.
+`android_sign` also takes:
 
-Exit codes:
+- `schemes`: any of `v1`, `v2`, `v3`, `v4`. The default is the first three. `v4`
+  needs `v2` or `v3` and writes `<DX_SIGN_OUT>.idsig` next to the APK.
+- `min_sdk`: the signing minimum SDK, from the manifest by default and at least 31.
+- `testonly`: set it to sign a testonly package.
 
-- `0`: the signed APK is written.
-- `1`: a wrong password, wrong alias or malformed package. No APK is
-  written.
-- `2`: a missing file or variable, or `DX_SIGN_OUT` names the input.
-- `127`: no build-tools or no Java runtime.
+Exit codes: `0` signed, `1` wrong password or alias, or a bad package, `2`
+missing file or variable, or `DX_SIGN_OUT` is the input, `127` no build-tools or
+Java runtime.
 
 ### App Bundles
 
-`android_apk` also declares `:<name>_aab_file`. It builds the
-unsigned App Bundle `<name>_bundle_unsigned.aab` from the same app as the
-APK. The bundle keeps the APK's app ID, version, API floor, ABIs,
-resources, assets and native library. For the example above,
-`:app_apk_aab_file` builds `app_apk_bundle_unsigned.aab`.
+`android_apk` also builds `:<name>_aab_file`, the unsigned App Bundle
+`<name>_bundle_unsigned.aab` of the same app.
 
 #### APK sets
 
@@ -288,9 +207,8 @@ load("@rules_dx//android:defs.bzl", "android_apk_set")
 android_apk_set(name = "app_set", aab = ":app_apk_aab_file", device_spec = "device.json")
 ```
 
-`device_spec` is a bundletool device spec JSON. Write one by hand or
-save the spec of a connected device with
-`bundletool get-device-spec --output=device.json`:
+`device_spec` is a bundletool device spec. Save one from a connected device with
+`bundletool get-device-spec --output=device.json`, or write it by hand:
 
 ```json
 {
@@ -301,26 +219,18 @@ save the spec of a connected device with
 }
 ```
 
-The rule runs `bundletool build-apks` and `extract-apks` with the
-rules_android debug key, so the APKs are for development only. Its
-default output is the directory `<name>_apks` of APKs. The `apks` output
-group holds the `.apks` archive.
-
-bundletool runs the `aapt2` of your Android SDK toolchain. Bazel skips the
-rule on Linux arm64, which has no Android SDK.
-
-- A bundle that does not match the spec fails the build with
-  `dx-android-apk-set: device spec ... does not match ...` and exit 1.
-- A missing bundle or spec exits 2.
-- An `aab` without one `.aab` or a `device_spec` without one `.json`
-  fails at analysis.
-
+The APKs are signed with the debug key, for development only. You get the
+directory `<name>_apks`, and the `apks` output group holds the `.apks` archive.
 `dx run //path:app_set` installs the set and opens the app, with the same
 [flags](#run-on-a-device) as an APK.
 
+A bundle that does not match the spec fails with
+`dx-android-apk-set: device spec ... does not match ...` and exit 1. A missing
+bundle or spec exits 2.
+
 #### Upload signing
 
-Sign a bundle with your upload key through a launcher:
+Sign a bundle with your upload key:
 
 ```python
 load("@rules_dx//android:defs.bzl", "android_sign")
@@ -328,50 +238,29 @@ load("@rules_dx//android:defs.bzl", "android_sign")
 android_sign(name = "sign_aab", package = ":app_apk_aab_file")
 ```
 
-Pass the key through the environment of the run:
-
 ```sh
 export DX_SIGN_KEYSTORE=upload.jks DX_SIGN_STORE_PASS_FILE=store.pass
 export DX_SIGN_KEY_ALIAS=upload DX_SIGN_KEY_PASS_FILE=key.pass DX_SIGN_OUT=app-release.aab
 bazel run //path:sign_aab
 ```
 
-The variables match APK signing, except that `DX_SIGN_KEY_ALIAS` is
-required. `DX_SIGN_KEY_PASS_FILE` is optional. Passwords are read from
-the named files only, and relative paths resolve against the directory
-you ran from.
+The variables are the same as for APKs, but `DX_SIGN_KEY_ALIAS` is required. The
+key must be RSA or EC and its certificate currently valid. A self-signed one is
+fine.
 
-App Bundles carry a JAR signature, so the launcher uses `jarsigner`
-and `keytool` from the JDK that `--tool_java_runtime_version` picks. It:
-
-1. rejects a bundle that is already signed;
-2. runs `bundletool validate`;
-3. signs with `SHA256withRSA` or `SHA256withECDSA` and a SHA-256 digest;
-4. verifies the result with `jarsigner -verify -strict`;
-5. only then writes `DX_SIGN_OUT`.
-
-The upload key must be RSA or EC. Upload keys are self-signed, so the
-self-signed warning passes. An expired or not yet valid certificate
-fails.
-
-Exit codes:
-
-- `0`: the signed bundle is written.
-- `1`: a wrong password, wrong alias, or an already-signed or invalid
-  bundle. No bundle is written.
-- `2`: a missing file or variable, or `DX_SIGN_OUT` names the input.
-- `127`: no bundletool or no `jarsigner`.
+Exit codes: `0` signed, `1` wrong password or alias, or an already signed or
+invalid bundle, `2` missing file or variable, or `DX_SIGN_OUT` is the input,
+`127` no bundletool or `jarsigner`.
 
 ### Example
 
-[`tests/fixtures/adopt_android`](tests/fixtures/adopt_android/README.md)
-builds an APK from Rust, C++ and Java sources.
+[`tests/fixtures/adopt_android`](tests/fixtures/adopt_android/README.md) builds
+an APK from Rust, C++ and Java sources.
 
 ## Native libraries
 
 Set `platforms` on a [language rule](../platforms/README.md) to build it for
-Android. `cc_binary` with `linkshared` links Rust and C into one shared
-library:
+Android. `cc_binary` with `linkshared` links Rust and C into one shared library:
 
 ```python
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
@@ -398,14 +287,12 @@ cc_binary(
 )
 ```
 
-`:core_arm64` is one `.so` for `android_arm64`. `alwayslink` keeps the
-`#[no_mangle]` functions of `:core` exported. Declare a second target with
-`android_x86_64` for the emulator. An APK needs neither: `android_apk` takes
-`:core` in `deps` and builds it for each of its own `platforms`.
+`alwayslink` keeps the `#[no_mangle]` functions of `:core` exported. For an APK
+you don't need the `cc_binary`: put `:core` in the `deps` of `android_apk`.
 
 ## Work on these rules
 
-From a rules_dx checkout, run the tests with:
+From a rules_dx checkout:
 
 ```sh
 dx test //android/...
@@ -413,5 +300,4 @@ dx test //android/...
 
 To run the fixture app on an emulator at `emulator-5554`, run
 `android/tests/fixtures/rust_apk/device_run.sh emulator-5554 <dir>` from the
-repository root, with `adb` and `jq` on `PATH`. It writes its logs to
-`<dir>`.
+repository root, with `adb` and `jq` on `PATH`. Logs go to `<dir>`.

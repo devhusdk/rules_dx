@@ -2,7 +2,9 @@ package dart
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path"
@@ -10,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -78,6 +81,7 @@ type flutterPackage struct {
 	generated map[string]bool
 	owners    *common.Owners
 	result    language.GenerateResult
+	fail      common.FailFunc
 }
 
 func (p *flutterPackage) rules(kinds ...string) []*rule.Rule {
@@ -241,10 +245,13 @@ func (p *flutterPackage) bundle(library *rule.Rule) {
 
 var variantRE = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?x$`)
 
-func (p *flutterPackage) filesIn(folder string) (files, variants []string) {
+func (p *flutterPackage) filesIn(folder string) (files, variants []string, err error) {
 	entries, err := os.ReadDir(filepath.Join(p.args.Dir, filepath.FromSlash(folder)))
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, nil, nil
+	}
 	if err != nil {
-		return nil, nil
+		return nil, nil, err
 	}
 	for _, e := range entries {
 		file := path.Join(folder, e.Name())
@@ -256,7 +263,7 @@ func (p *flutterPackage) filesIn(folder string) (files, variants []string) {
 			variants = append(variants, file)
 		}
 	}
-	return files, variants
+	return files, variants, nil
 }
 
 func (p *flutterPackage) files(what string, bundled []BundledFile) []string {
@@ -275,7 +282,11 @@ func (p *flutterPackage) files(what string, bundled []BundledFile) []string {
 		if strings.HasSuffix(name, "/") {
 			folder = file
 		}
-		direct, variants := p.filesIn(folder)
+		direct, variants, err := p.filesIn(folder)
+		if err != nil {
+			common.FailRead(p.fail, languageName, p.args.Rel, folder, err)
+			continue
+		}
 		if folder != file {
 			if !slices.Contains(direct, file) && !p.generated[file] {
 				p.notice("names the " + what + " " + name + ", which is not a file of this package")

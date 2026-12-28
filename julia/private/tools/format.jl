@@ -37,10 +37,15 @@ function main(args)
             failed = true
             continue
         end
-        formatted = JuliaFormatter.format_text(text)
-        formatted == text && continue
-        push!(unformatted, path)
-        apply && write(path, formatted)
+        try
+            formatted = JuliaFormatter.format_text(text)
+            formatted == text && continue
+            apply && write(path, formatted)
+            push!(unformatted, path)
+        catch err
+            println(stderr, "$path: error: $(sprint(showerror, err))")
+            failed = true
+        end
     end
     foreach(println, unformatted)
     return (failed || (!isempty(unformatted) && !apply)) ? 1 : 0

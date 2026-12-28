@@ -3,6 +3,7 @@ load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//ocaml:defs.bzl", "ocaml_fuzz_test")
 
 package(default_testonly = True)
@@ -27,6 +28,22 @@ ocaml_fuzz_test(
         "gpu",
     ],
     deps = ["@ocaml_fuzz//crowbar"],
+)
+
+ocaml_fuzz_test(
+    name = "planted_fuzz",
+    main = "planted_fuzz.ml",
+    deps = ["@ocaml_fuzz//crowbar"],
+)
+
+dx_fuzz_run_test(
+    name = "planted_fuzz_run_test",
+    timeout = "short",
+    commands = [[
+        "crowbar",
+        "$(rootpath :planted_fuzz)",
+    ]],
+    data = [":planted_fuzz"],
 )
 
 dx_runner_attr_test(

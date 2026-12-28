@@ -1,6 +1,4 @@
-use crate::audit_cyclonedx;
 use crate::audit_families::FamilyRun;
-use crate::audit_spdx;
 use alloc::collections::BTreeMap;
 use dx_audit::AuditFamily;
 use dx_audit::outcome::AuditReport;
@@ -20,7 +18,6 @@ use dx_exec_core::common::report_failed;
 use dx_exec_core::common::text_finding;
 use dx_exec_core::common::write_report_document;
 use dx_exec_core::failure::report_next;
-use dx_exec_core::guidance::REPORT_BUG_NEXT;
 use dx_exec_core::guidance::sarif_render_next;
 use dx_output::DiagnosticEvent;
 use dx_output::FindingRecord;
@@ -37,16 +34,13 @@ use dx_plan::args::Invocation;
 use dx_plan::reports;
 use dx_plan::reports::Destination;
 use dx_plan::reports::PlannedReport;
-use std::env;
 use std::io::Write;
 use std::path::Path;
 
 pub(crate) struct ReportCtx<'input> {
-    pub(crate) effective: &'input [String],
     pub(crate) invocation: &'input Invocation,
     pub(crate) run: &'input FamilyRun,
     pub(crate) sarif_complete: bool,
-    pub(crate) today: &'input str,
     pub(crate) verbose: bool,
     pub(crate) workspace: &'input Path,
 }
@@ -207,39 +201,6 @@ fn fail_write(
     Ok(false)
 }
 
-fn write_inventory_report(
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    ctx: &ReportCtx<'_>,
-    planned: &PlannedReport,
-    name: &str,
-) -> Result<bool, i32> {
-    let created =
-        audit_spdx::created_time(env::var("SOURCE_DATE_EPOCH").ok().as_deref(), ctx.today);
-    let rendered = if name == "spdx" {
-        audit_spdx::license_spdx(ctx.effective, &ctx.run.licensed, &created)
-    } else {
-        audit_cyclonedx::license_cyclonedx(ctx.effective, &ctx.run.licensed, &created)
-    };
-    let document = match rendered {
-        Ok(document) => document,
-        Err(error) => {
-            return fail_render(
-                out,
-                err,
-                ctx,
-                &format!("failed to render {name} report: {error}"),
-                REPORT_BUG_NEXT,
-            );
-        }
-    };
-    if let Err(error) = write_report_document(out, ctx.workspace, &planned.destination, &document) {
-        return fail_write(out, err, ctx, name, &error);
-    }
-    announce_report(out, ctx, planned, name, !ctx.run.any_incomplete)?;
-    Ok(true)
-}
-
 fn write_sarif_report(
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -293,9 +254,7 @@ pub(crate) fn write_reports(
     let mut reports_ok = true;
     for planned in planned_reports {
         let name = planned.format.name();
-        let written = if name == "spdx" || name == "cyclonedx" {
-            write_inventory_report(out, err, ctx, planned, name)?
-        } else if name == "sarif" {
+        let written = if name == "sarif" {
             write_sarif_report(out, err, ctx, planned)?
         } else {
             true

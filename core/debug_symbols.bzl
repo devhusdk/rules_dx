@@ -2,9 +2,10 @@
 
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
 load(":native_coverage.bzl", "dx_native_coverage_toolchains", "dx_optional_cc_toolchain", "dx_toolchain_tool")
+load(":outputs.bzl", "dx_output_tags", "dx_pick_kwargs")
 load(":platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load(":platform_key.bzl", "on_os", "only_on")
-load(":wrapper.bzl", "dx_output_tags", "dx_pick_kwargs", "dx_platform_kwargs")
+load(":wrapper.bzl", "dx_platform_kwargs")
 
 visibility(["//cc/private", "//cuda/private", "//fortran/private", "//rust/private"])
 

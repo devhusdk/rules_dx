@@ -7,10 +7,12 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 var npmManifestFile = ManifestName("npm")
@@ -31,6 +33,12 @@ func NpmMissingHint(c *config.Config, pkg, name string) string {
 	if owner == "" {
 		owner = npmManifestFile
 	}
+	if isSubpathImport(name) {
+		if manifest, err := readPackageJSON(c, owner); err == nil && len(manifest.importTargets(name)) > 0 {
+			return owner + " has an \"imports\" entry for this import, but it leads to no source file"
+		}
+		return "add an \"imports\" entry for \"" + name + "\" to " + owner
+	}
 	if manifest, err := readPackageJSON(c, owner); err == nil && manifest.Name != "" && manifest.Name == NpmPackageName(name) {
 		return owner + " has this name, but no \"exports\" entry that leads to a source file for this import"
 	}
@@ -40,6 +48,7 @@ func NpmMissingHint(c *config.Config, pkg, name string) string {
 type packageJSON struct {
 	Name            string                     `json:"name"`
 	Exports         json.RawMessage            `json:"exports"`
+	Imports         json.RawMessage            `json:"imports"`
 	Type            string                     `json:"type"`
 	Dependencies    map[string]json.RawMessage `json:"dependencies"`
 	DevDependencies map[string]json.RawMessage `json:"devDependencies"`
@@ -107,6 +116,25 @@ func JestConfig(c *config.Config, pkg string) string {
 	return ""
 }
 
+func inheritedJestConfig(args language.GenerateArgs) (string, error) {
+	if own := JestConfig(args.Config, args.Rel); own != "" {
+		return own, nil
+	}
+	top, _, _, err := nearestDeclaring(args.Config, args.Rel, jestRunner, "jest-cli")
+	if err != nil {
+		return "", err
+	}
+	for dir := range Ancestors(args.Rel) {
+		if file := moduleNamed(args.Config, dir, jestStem); file != "" {
+			return configLibrary(args, dir, file, jestStem), nil
+		}
+		if dir == top {
+			break
+		}
+	}
+	return "", nil
+}
+
 const (
 	RootNodeModules = "//:node_modules"
 	RootPackageJSON = "//:" + PackageJSONName
@@ -118,7 +146,19 @@ type JestSetup struct {
 	config string
 }
 
-func NewJestSetup(c *config.Config, pkg string) (*JestSetup, error) {
+func isInheritedJestConfig(args language.GenerateArgs, r *rule.Rule, value string) bool {
+	if IsVitest(r) || args.Config == nil {
+		return false
+	}
+	if strings.HasSuffix(value, ":"+strings.ReplaceAll(jestStem, ".", "_")) {
+		return true
+	}
+	config, err := inheritedJestConfig(args)
+	return err == nil && config == value
+}
+
+func NewJestSetup(args language.GenerateArgs) (*JestSetup, error) {
+	c, pkg := args.Config, args.Rel
 	declared, err := RootDeclares(c, "jest-cli", "jest-junit")
 	if err != nil {
 		return nil, err
@@ -130,7 +170,11 @@ func NewJestSetup(c *config.Config, pkg string) (*JestSetup, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &JestSetup{esm: esm, config: JestConfig(c, pkg)}, nil
+	config, err := inheritedJestConfig(args)
+	if err != nil {
+		return nil, err
+	}
+	return &JestSetup{esm: esm, config: config}, nil
 }
 
 func (s *JestSetup) Apply(r *rule.Rule) {

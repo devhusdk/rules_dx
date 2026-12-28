@@ -40,6 +40,9 @@
   "archives": {
     "flang_rt": {
       "version": "23.1.8",
+      "patches": [
+        "//patches:flang_rt/rpc_marshalled_state.patch"
+      ],
       "sha256": "f9e10ffc4fa8ef620094085a6d9e6c63749726ce5e6b7e343d4819b3ad3df04c",
       "strip_prefix": "llvm-project-23.1.8.src",
       "urls": [

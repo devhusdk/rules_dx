@@ -13,6 +13,9 @@ and run `dx generate --apply`. It writes `Manifest.toml` and
 Bazel repository that holds one target per locked package. Depend on a package
 as `@julia//:<Name>`. `dx update --apply` moves the versions later.
 
+The lock also holds the packages that `[targets]` lists under `test`. They stay
+out of the dependencies of your package.
+
 To add another package and refresh the lock:
 
 ```sh

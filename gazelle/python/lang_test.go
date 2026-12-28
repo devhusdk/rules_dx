@@ -386,7 +386,7 @@ func TestUnresolvedImportNamesItsModules(t *testing.T) {
 
 func TestGenerateEntryThinBinary(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/main.py":        "import helper\n",
+		"pkg/demo/main.py":        "import helper\n\nhelper.suffix(\"demo\")\n",
 		"pkg/demo/helper.py":      "def suffix(tag):\n    return tag\n",
 		"pkg/demo/helper_test.py": "import helper\n",
 	}, []string{"main.py", "helper.py", "helper_test.py"})

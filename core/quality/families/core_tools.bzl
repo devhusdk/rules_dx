@@ -525,7 +525,7 @@ TOOLS = [
     ),
     tool(
         id = "qmllint",
-        suppressions = markers([ignore(["qmllint disable"], [".qml"])]),
+        suppressions = markers([ignore(["qmllint disable"], [".qml"], reason = "(?:[ \\t]+[\\w.-]+)+\\s*$", template = "// {reason}\n// qmllint disable {rules}", beside = "above")]),
         adapters = {
             "lint": ["qml"],
             "typecheck": ["qml"],

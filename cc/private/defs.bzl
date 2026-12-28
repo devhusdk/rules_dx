@@ -24,7 +24,7 @@ load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 
-visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//python/private", "//qt/private"])
+visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//fortran/private", "//ocaml/private", "//python/private", "//qt/private"])
 
 _DX_CC_LIBRARY_PROVIDES = [
     CcInfo,
@@ -401,9 +401,13 @@ _cc_driver_lib = dx_private_dep_rule(
     "Provides the driver cc_fuzz_test links when libFuzzer is not linked.",
 )
 
+def cc_libfuzzer_inputs(name, tags):
+    """Returns the libFuzzer flags of a fuzz test and the driver it links when libFuzzer is off."""
+    return dx_libfuzzer_inputs(name, _cc_driver_lib, dx_upstream_tags(tags))
+
 def cc_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer."""
-    fuzzer = dx_libfuzzer_inputs(name, _cc_driver_lib, dx_upstream_tags(tags))
+    fuzzer = cc_libfuzzer_inputs(name, tags)
     dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "copts": fuzzer.flags + (copts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 
 def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, **kwargs):

@@ -1,7 +1,7 @@
 use super::test_support::*;
 use dx_bep::Foreign;
 use dx_exec_reports::build_failures::{
-    ReportedFailures, read_build_failures, report_build_failures, report_collected, report_unseen,
+    ReportedFailures, report_build_failures, report_collected, report_unseen,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -672,7 +672,11 @@ fn a_failure_set_read_once_reports_like_reading_the_stream_each_time() {
         (&mut read_out, &mut read_err),
         &mut BTreeSet::new(),
     );
-    let collected = read_build_failures(&bep).expect("readable stream");
+    let collected = dx_bep::collect_build_failures(
+        fs::File::open(&bep)
+            .map(std::io::BufReader::new)
+            .expect("bep"),
+    );
     let mut printed = BTreeSet::new();
     for round in 0..2 {
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -691,7 +695,6 @@ fn a_failure_set_read_once_reports_like_reading_the_stream_each_time() {
             assert!(out.is_empty(), "already printed failures are not repeated");
         }
     }
-    assert!(read_build_failures(&harness.temp.join("absent.bep")).is_none());
 }
 
 #[test]

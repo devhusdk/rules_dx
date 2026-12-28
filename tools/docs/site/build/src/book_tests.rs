@@ -233,3 +233,18 @@ fn a_failed_mdbook_build_reports_what_mdbook_printed() {
     assert!(error.contains("exited with code"), "{error}");
     assert!(error.contains("expected a string"), "{error}");
 }
+
+#[test]
+fn a_problem_mdbook_only_logs_fails_the_build() {
+    let guard = tempdir("book-mdbook-log");
+    let root = guard.path();
+    write_file(root, "book.toml", "[book]\ntitle = \"t\"\n");
+    write_file(root, "src/SUMMARY.md", "- [Start](start.md)\n");
+    write_file(root, "src/start.md", "{{#include missing.md}}\n");
+
+    let error = run_mdbook(&env_rlocation("DX_MDBOOK"), root, &root.join("out"), &[])
+        .expect_err("a broken include")
+        .to_string();
+
+    assert!(error.contains("missing.md"), "{error}");
+}

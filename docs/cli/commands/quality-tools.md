@@ -482,6 +482,33 @@ sql_library(
 
 For the names you can use, set a wrong one, such as `dialect = "postgres"`, and run `dx build`. The error lists them all: `invalid value in 'dialect' attribute: has to be one of ...`. You can also put the dialect in a file name, such as `users.mysql.sql`. When the target sets a `dialect` too, both must be the same.
 
+`sqlfluff` skips a file above 20 KB, and `dx check` then fails. To check such files, copy the shipped config to `.sqlfluff` in the workspace root:
+
+```sh
+dx config override sqlfluff
+```
+
+Then add this line under `[sqlfluff]`, and commit `.sqlfluff` and `.dx/bazelrc`:
+
+```ini
+[sqlfluff]
+large_file_skip_byte_limit = 0
+```
+
+### OpenAPI and AsyncAPI
+
+`dx generate` lists a YAML spec in the `srcs` of an `api_spec_library`. When the spec is split over files with `$ref`, list the other files in `refs` yourself, and `dx generate` keeps them:
+
+```starlark
+api_spec_library(
+    name = "api_spec",
+    srcs = ["openapi.yaml"],
+    refs = glob(["components/**/*.yaml"]),
+)
+```
+
+List every file that the spec reaches, also through another file. `refs` takes `.yaml`, `.yml` and `.json` files. A `$ref` to a file that is not listed, or of another type, is reported as `api-spec-unresolved-ref`, and `redocly` does not check the spec until you fix it.
+
 ### Rego
 
 `opa` reads policies as Rego v1. A policy for OPA 0.x (Rego v0) then fails format, typecheck and its tests with `` `if` keyword is required before rule body ``. Convert the policies with [OPA](https://www.openpolicyagent.org/docs/v0-upgrade):

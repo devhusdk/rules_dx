@@ -150,6 +150,9 @@ def codegen_replaces_error(logical_path, exec_path, replaces):
 def _codegen_entry_key(entry):
     return (entry.logical_path, entry.import_root, entry.namespace, entry.exec_path, entry.replaces)
 
+def _codegen_is_bound(entry):
+    return entry.exec_path != ""
+
 def codegen_conflict_error(records):
     """Detects incompatible logical-path claims across records."""
     return plan_shard_conflict_error(
@@ -159,6 +162,7 @@ def codegen_conflict_error(records):
         _codegen_claim_key,
         "codegen path conflict",
         "logical path",
+        shared = _codegen_is_bound,
     )
 
 def _codegen_encode_record(record):
@@ -212,6 +216,12 @@ CODEGEN_SHARD_WRITER_LABEL = Label("@dx_prebuilt//dx:codegen_shard_writer")
 
 CODEGEN_LIBRARY_ROOT = "gen"
 
+def codegen_exec_suffix(file):
+    """Returns the path of a generated file below the output root."""
+    if file.short_path.startswith("../"):
+        return "external/" + file.short_path[len("../"):]
+    return file.short_path
+
 def codegen_library_file(file, path):
     """Pairs a generated file with its path below the codegen_path directory."""
     return struct(file = file, path = path)
@@ -224,8 +234,9 @@ def _codegen_plan_outputs(ctx, producer, schema_kind, language, root, files, nam
     entries = []
     for f in files:
         logical = root + "/" + f.path
-        entries.append(codegen_entry(logical, CODEGEN_LIBRARY_ROOT, namespace, f.file.short_path))
-        specs.append("|".join([logical, CODEGEN_LIBRARY_ROOT, namespace, f.file.short_path]))
+        exec_path = codegen_exec_suffix(f.file)
+        entries.append(codegen_entry(logical, CODEGEN_LIBRARY_ROOT, namespace, exec_path))
+        specs.append("|".join([logical, CODEGEN_LIBRARY_ROOT, namespace, exec_path]))
     record = _checked_record(producer, language, entries)
     out = plan_shard_emit(ctx, "codegen", producer, "--language", language, specs, DX_CODEGEN_SHARD_SUFFIX, "DxCodegenShard")
     return struct(record = record, files = [out] + [f.file for f in files])
@@ -288,8 +299,9 @@ def codegen_tree_file(file):
 
 def codegen_package_file(file):
     """Pairs a file with its owner package and file name."""
+    repo = file.owner.workspace_name
     pkg = file.owner.package
-    return codegen_library_file(file, (pkg + "/" if pkg else "") + file.basename)
+    return codegen_library_file(file, ("external/" + repo + "/" if repo else "") + (pkg + "/" if pkg else "") + file.basename)
 
 def codegen_library_providers(ctx, schema_kind, language, generated, namespace = ""):
     """Builds the plan providers of a library rule from a File or a list of codegen_library_file."""

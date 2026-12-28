@@ -60,6 +60,8 @@ Without `testMatch` or `testRegex` in its `config`, Jest runs the files in
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `data`.
+Vitest runs the files in `srcs` with a test name, such as `greet.test.js`, and
+the other files in `srcs` that call `test`, `it`, `describe` or `suite`.
 List the snapshot files of the test in `data`, such as
 `__snapshots__/greet.test.js.snap`. A library lists the CSS files it imports in
 its `data`.

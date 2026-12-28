@@ -12,6 +12,26 @@ const passing = 'import { test } from "vitest";\ntest("works", () => {});\n';
 const failing =
 	'import { test } from "vitest";\ntest("breaks", () => { throw new Error("broken"); });\n';
 
+const helper = `import { test as base } from "vitest";
+export const test = base.extend({ size: 1 });
+export const wide = test.extend({ width: 2 });
+export function shared() {
+	test("shared", () => {});
+}
+`;
+const usesHelper = `import { shared, wide } from "./helper.js";
+wide("extended", () => {});
+shared();
+`;
+const looped = `import { describe, test } from "vitest";
+[1].forEach((size) => {
+	describe.skipIf(!size)("sizes", () => {
+		test.each([size])("each %i", () => {});
+		test(\`loop \${size}\`, () => {});
+	});
+});
+`;
+
 const cases = [
 	{
 		name: "reports each test of a failing file",
@@ -26,10 +46,22 @@ const cases = [
 		xml: [/name="works"/],
 	},
 	{
-		name: "runs only the test files when the target has helpers",
-		files: { "a_test.js": passing, "helper.js": failing },
+		name: "leaves out the helpers of a target",
+		files: { "a_test.js": usesHelper, "helper.js": helper },
 		status: 0,
-		xml: [/a_test\.js/],
+		xml: [/name="extended"/, /name="shared"/],
+	},
+	{
+		name: "runs a file with tests whose name is not a test name",
+		files: { "a.test.js": passing, "checks.js": failing },
+		status: 1,
+		xml: [/name="works"/, /<failure message="broken"/],
+	},
+	{
+		name: "runs a file that makes its tests in a loop",
+		files: { "a.test.js": passing, "looped.js": looped },
+		status: 0,
+		xml: [/name="works"/, /sizes &gt; each 1"/, /sizes &gt; loop 1"/],
 	},
 	{
 		name: "ignores declarations and maps",

@@ -210,6 +210,8 @@ Without `testMatch` or `testRegex` in its `config`, Jest runs the files in
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `deps`.
+Vitest runs the files in `srcs` with a test name, such as `greet.test.ts`, and
+the other files in `srcs` that call `test`, `it`, `describe` or `suite`.
 If a test fails with `Vitest cannot be imported in a CommonJS module`, set
 `"type": "module"` in the root `package.json` and run `dx generate --apply`.
 List the snapshot files of the test in `data`, such as

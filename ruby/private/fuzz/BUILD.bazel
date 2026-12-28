@@ -1,0 +1,69 @@
+load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library", "cc_shared_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ruby:defs.bzl", "ruby_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+# gazelle:dx_ignore_import ruby ruzzy
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "driver.rb",
+    "entry.rb.tpl",
+])
+
+filegroup(
+    name = "driver_files",
+    srcs = [
+        "driver.rb",
+        "ruzzy.rbi",
+    ],
+)
+
+ruby_library(
+    name = "fuzz",
+    srcs = [
+        "driver.rb",
+        ":driver_files",
+    ],
+)
+
+cc_import(
+    name = "libfuzzer_no_main",
+    static_library = "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static",
+    alwayslink = True,
+)
+
+cc_library(
+    name = "cruzzy_lib",
+    srcs = ["@dx_ruby_fuzz_gems//:ruzzy-0.8.0/ext/cruzzy/cruzzy.c"],
+    deps = [
+        ":libfuzzer_no_main",
+        "@ruby//:headers",
+    ],
+    alwayslink = True,
+)
+
+cc_shared_library(
+    name = "cruzzy",
+    shared_lib_name = "cruzzy/cruzzy.so",
+    deps = [":cruzzy_lib"],
+)
+
+module_srcs(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "driver.rb",
+        "entry.bzl",
+        "entry.rb.tpl",
+        "ruzzy.rbi",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "entry.bzl",
+    ],
+)

@@ -7,6 +7,7 @@ mod advisory_live;
 mod tests;
 
 mod audit_accept;
+mod audit_bazel_licenses;
 mod audit_cyclonedx;
 mod audit_error;
 mod audit_families;
@@ -42,14 +43,13 @@ use crate::audit_families::FamilyRun;
 use crate::audit_families::audit_family_of;
 use crate::audit_families::audit_request;
 use crate::audit_families::run_families;
-use crate::audit_lock_files::{choose_lock_files, note_gaps};
+use crate::audit_lock_files::{choose_lock_files, module_set, note_gaps};
 use crate::audit_locks::AuditTarget;
 use crate::audit_reports::AuditSummary;
 use crate::audit_reports::ReportCtx;
 use crate::audit_reports::emit_diagnostics;
 use crate::audit_reports::json_summary;
 use crate::audit_reports::report_accepted;
-use crate::audit_reports::report_write_failed;
 use crate::audit_reports::run_summary_line;
 use crate::audit_reports::severity_counts;
 use crate::audit_reports::text_summary;
@@ -63,6 +63,7 @@ use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedSet};
 use dx_audit::locks::GoBuilds;
 use dx_audit::outcome;
 use dx_audit::outcome::AuditReport;
+use dx_ecosystems::Ecosystem;
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, EXIT_FAILURE};
 use dx_exec_core::audit_policy;
@@ -123,6 +124,7 @@ fn load_audit(
         .map_err(|error| Failure::dependency_sets(&error))?
         .unwrap_or(Registry { sets: Vec::new() });
     let excludes = exclude::load(tree).map_err(|error| Failure::resolve(&error))?;
+    let modules = module_set(invocation.command, workspace, &registry, effective);
     let mut chosen = choose_lock_files(
         invocation.command,
         tree,
@@ -130,11 +132,13 @@ fn load_audit(
         &invocation.bazel_startup_options,
         &registry,
         effective,
+        modules.is_some(),
     )?;
-    let configured_sets: Vec<ResolvedSet> = mem::take(&mut chosen.selected)
+    let mut configured_sets: Vec<ResolvedSet> = mem::take(&mut chosen.selected)
         .into_iter()
         .map(|target| target.set)
         .collect();
+    configured_sets.extend(modules);
     let is_in_run = |set: &DependencySet| configured_sets.iter().any(|run| run.name == set.name);
     let mut broken = Vec::new();
     let mut members = Vec::new();
@@ -156,7 +160,16 @@ fn load_audit(
     let owned: BTreeSet<&str> = registry
         .sets
         .iter()
-        .flat_map(|set| set.locks.iter().chain(&set.manifests))
+        .flat_map(|set| {
+            let read_with_lock = if set.ecosystem == Ecosystem::Npm {
+                1
+            } else {
+                set.manifests.len()
+            };
+            set.locks
+                .iter()
+                .chain(set.manifests.iter().take(read_with_lock))
+        })
         .chain(&members)
         .map(String::as_str)
         .collect();
@@ -316,16 +329,15 @@ fn conclude_audit(
         verbose: flags.verbose,
         workspace: audit.workspace,
     };
-    match write_reports(out, err, &ctx, planned_reports) {
-        Ok(true) => {}
-        Ok(false) => {
-            return report_write_failed(out, invocation, flags.verbose, counts)
-                .unwrap_or_else(|code| code);
-        }
+    let written = match write_reports(out, err, &ctx, planned_reports) {
+        Ok(written) => written,
         Err(code) => return code,
+    };
+    if !written {
+        exit = 1i32;
     }
     let summary = AuditSummary {
-        complete: sarif_complete,
+        complete: sarif_complete && written,
         counts,
         effective: audit.effective,
         exit,
@@ -337,7 +349,12 @@ fn conclude_audit(
     let finished = if invocation.output == OutputMode::Json {
         json_summary(out, err, &summary)
     } else {
-        text_summary(out, err, &summary)
+        text_summary(out, err, &summary).and_then(|()| {
+            if written || !flags.verbose {
+                return Ok(());
+            }
+            check_stdout_write(writeln!(out, "dx security/license: report write failed"))
+        })
     };
     finished.map_or_else(|code| code, |()| exit)
 }

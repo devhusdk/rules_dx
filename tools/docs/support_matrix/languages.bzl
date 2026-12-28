@@ -336,7 +336,7 @@ LANGUAGES = [
     _language(
         "dart",
         bench = "dart_bench",
-        fuzz = _unbuilt("fuzz.dart"),
+        fuzz = "dart_fuzz_test",
         deps = "`pub`",
         doc = struct(tool = "dart doc"),
         dead_code = {"dart": ["unused_element"]},
@@ -348,7 +348,7 @@ LANGUAGES = [
     _language(
         "elixir",
         bench = "elixir_bench",
-        fuzz = _unbuilt("ExFuzz"),
+        fuzz = "elixir_fuzz_test",
         deps = "`hex`",
         doc = struct(tool = "Code.fetch_docs"),
         dead_code = {"elixirc": ["unused variable", "unused function"]},
@@ -356,7 +356,7 @@ LANGUAGES = [
     _language(
         "erlang",
         bench = "erlang_bench",
-        fuzz = _unbuilt("ExFuzz"),
+        fuzz = "erlang_fuzz_test",
         deps = "`hex` from `" + LOCK_REGISTRY["hex"]["lock"] + "`",
         doc = struct(tool = "edoc"),
         dead_code = {"erlc": ["warn_unused_vars", "warn_unused_function"]},
@@ -369,7 +369,7 @@ LANGUAGES = [
     _language(
         "flutter",
         bench = _unbuilt("benchmarkWidgets"),
-        fuzz = _unbuilt("fuzz.dart"),
+        fuzz = gap("`fuzz.dart` runs on the Dart VM, which cannot load Flutter code; use `dart_fuzz_test` for code that does not import Flutter"),
         deps = "`pub`",
         doc = struct(tool = "dart doc"),
         dead_code = {"dart": ["unused_element"]},
@@ -447,7 +447,7 @@ LANGUAGES = [
     _language(
         "julia",
         bench = "julia_bench",
-        fuzz = _unbuilt("Fuzz.jl"),
+        fuzz = gap("Julia has no coverage-guided fuzzer: Fuzz.jl hashes each input and its result, not the code that ran"),
         deps = "`julia`",
         doc = struct(tool = "documenter"),
         dead_code = {"julialint": ["unused_binding", "unused_function_argument", "unused_type_parameter"]},
@@ -579,7 +579,7 @@ LANGUAGES = [
     _language(
         "ruby",
         bench = "ruby_bench",
-        fuzz = _unbuilt("ruzzy"),
+        fuzz = "ruby_fuzz_test",
         deps = "`ruby`",
         doc = struct(tool = "yard"),
         dead_code = {"rubocop": ["Lint/UselessAssignment"]},

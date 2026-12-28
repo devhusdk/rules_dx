@@ -43,7 +43,7 @@ var elixirKinds = map[string]rule.KindInfo{
 	},
 	BinaryKind: {
 		NonEmptyAttrs:  map[string]bool{"app": true},
-		MergeableAttrs: map[string]bool{"runtime_config": true},
+		MergeableAttrs: map[string]bool{"app": true, "runtime_config": true},
 	},
 }
 
@@ -137,7 +137,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if err != nil {
 		return fail("%v", err)
 	}
-	lib, tests = common.Placeable(args, kinds, lib), common.Placeable(args, kinds, tests)
+	support, err := common.ProjectFiles(args, TestDir, MixFile, func(file string) bool {
+		return isSupportSource(file) && slices.ContainsFunc(mix.SupportDirs, func(dir string) bool {
+			return file == dir || strings.HasPrefix(file, dir+"/")
+		})
+	})
+	if err != nil {
+		return fail("%v", err)
+	}
+	lib, tests, support = common.Placeable(args, kinds, lib), common.Placeable(args, kinds, tests), common.Placeable(args, kinds, support)
 	if len(lib) == 0 && len(tests) == 0 {
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut(), writtenPrograms(args.File)...)
 	}
@@ -169,9 +177,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			testName = existingTests[0].Name()
 		}
 	}
+	supportName := name + supportSuffix
 	owners := common.FileOwners(args, kinds)
 	names := owners.AppTargets(args.File, AppKind, mix.App, name, lib, appName)
 	lib, tests = owners.NotHeld(lib, AppKind, names...), owners.NotHeld(tests, TestKind, testName)
+	support = owners.NotHeld(support, AppKind, supportName)
 	helper := TestDir + "/" + TestHelper
 	if len(tests) > 0 && common.IsFile(args.Config, path.Join(args.Rel, helper)) {
 		tests = append(tests, helper)
@@ -193,6 +203,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if server != "" {
 			claimants = append(claimants, common.Claimant{Name: server, Source: args.Rel, Kind: BinaryKind})
 		}
+	}
+	if len(support) > 0 {
+		claimants = append(claimants, common.Claimant{Name: supportName, Source: args.Rel, Kind: AppKind})
 	}
 	if len(tests) > 0 {
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
@@ -248,16 +261,48 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 		}
 	}
+	if len(support) > 0 {
+		imports, _, externalErr := external(args.Dir, mix.App, support)
+		if externalErr != nil {
+			return fail("%v", externalErr)
+		}
+		mixConfig, configErr := mixConfigFiles(args)
+		if configErr != nil {
+			return fail("%v", configErr)
+		}
+		imports = append(imports, appRefs(mix.TestDeps...)...)
+		if len(names) == 1 && len(lib) > 0 {
+			imports = append(imports, appRefs(mix.App)...)
+		}
+		r := rule.NewRule(AppKind, supportName)
+		r.SetAttr("srcs", support)
+		r.SetAttr("testonly", true)
+		if len(mixConfig) > 0 {
+			r.SetAttr("mix_config", mixConfig)
+		}
+		result.Gen = append(result.Gen, r)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
+	}
 	if len(tests) > 0 {
 		imports, _, externalErr := external(args.Dir, mix.App, tests)
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
+		data, dataErr := common.TestData(args, TestDir, MixFile, languageName, rep, func(file string) bool {
+			return IsTestSource(file) || slices.Contains(tests, file) || slices.Contains(lib, file) || slices.Contains(support, file)
+		})
+		if dataErr != nil {
+			return fail("%v", dataErr)
+		}
 		r := rule.NewRule(TestKind, testName)
 		r.SetAttr("srcs", tests)
+		common.NewEntries(args, kinds).Set(r, "data", data, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
 		imports = append(imports, appRefs(mix.TestDeps...)...)
 		if len(names) == 1 {
 			imports = append(imports, appRefs(mix.App)...)
+		}
+		if len(support) > 0 {
+			imports = append(imports, appRefs(supportName)...)
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
@@ -278,7 +323,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests)...), writtenPrograms(args.File)...)
+	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests, support)...), writtenPrograms(args.File)...)
 }
 
 func appRefs(apps ...string) []common.ImportRef {

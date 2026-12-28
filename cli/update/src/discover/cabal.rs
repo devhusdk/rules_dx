@@ -1,15 +1,29 @@
-use dx_error::{DxError, Location};
+use dx_adopt::dependency_sets::cabal_manifests;
+use dx_error::DxError;
 use dx_lockfiles::Pin;
 use dx_lockfiles::cabal::Package;
 
 use super::{Fetch, Findings, Latest, Scope, compare_declared, semver_cmp};
 use alloc::collections::BTreeSet;
 use serde_json::Value;
-use std::fs;
-use std::io;
 use std::path::Path;
 
 pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
+
+const GHC_BOOT_PACKAGES: [&str; 6] = [
+    "base",
+    "ghc-bignum",
+    "ghc-internal",
+    "ghc-prim",
+    "rts",
+    "template-haskell",
+];
+
+#[must_use]
+#[inline]
+pub fn ships_with_ghc(package: &str) -> bool {
+    GHC_BOOT_PACKAGES.contains(&package)
+}
 
 #[inline]
 pub fn outdated(
@@ -28,7 +42,7 @@ pub fn outdated(
     let pinned = freezes
         .iter()
         .flatten()
-        .filter(|pin| declared.contains(pin.name.as_str()))
+        .filter(|pin| declared.contains(pin.name.as_str()) && !ships_with_ghc(&pin.name))
         .map(|pin| (pin.name.clone(), pin.version.clone()));
     compare_declared(set, pinned, Scope::public(only), semver_cmp, |name| {
         let url = format!("{base}/package/{name}/preferred.json");
@@ -63,36 +77,11 @@ fn newest(body: &str) -> Result<String, DxError> {
 
 #[inline]
 pub fn cabal_files(workspace: &Path, projects: &[String]) -> Result<Vec<String>, DxError> {
-    let mut files = Vec::new();
+    let mut files = BTreeSet::new();
     for project in projects {
-        let dir = project.rsplit_once('/').map_or("", |(dir, _)| dir);
-        let unreadable = |error: io::Error| {
-            DxError::from_io(
-                format!("cannot list the .cabal files of {project}: {error}"),
-                &error,
-            )
-            .with_location(Some(Location::new(project.as_str())))
-        };
-        for entry in fs::read_dir(workspace.join(dir)).map_err(unreadable)? {
-            let file = entry
-                .map_err(unreadable)?
-                .file_name()
-                .to_string_lossy()
-                .into_owned();
-            if Path::new(&file)
-                .extension()
-                .is_some_and(|ext| ext == "cabal")
-            {
-                files.push(if dir.is_empty() {
-                    file
-                } else {
-                    format!("{dir}/{file}")
-                });
-            }
-        }
+        files.extend(cabal_manifests(workspace, project).map_err(|error| DxError::from(&error))?);
     }
-    files.sort();
-    Ok(files)
+    Ok(files.into_iter().collect())
 }
 
 #[cfg(test)]
@@ -102,6 +91,7 @@ mod tests {
     use crate::discover::LookupError;
     use core::slice;
     use dx_ecosystems::Ecosystem;
+    use dx_error::Location;
     use dx_lockfiles::{cabal, cabal_freeze};
 
     const CABAL: &str = "name: demo\nlibrary\n  build-depends: base, safe ==0.3.21, split ==0.2.5\n  -- note, ignored\n  default-language: Haskell2010\n";
@@ -117,7 +107,7 @@ mod tests {
                 r#"{"normal-version":["0.3.21","0.3.22","0.3.9"],"deprecated-version":["0.4.0"]}"#
             }
             "split" => r#"{"normal-version":["0.2.5"],"deprecated-version":[]}"#,
-            "base" => r#"{"normal-version":["4.20.2.0","4.9.0.0"]}"#,
+            "base" => r#"{"normal-version":["4.20.2.0","4.21.0.0"]}"#,
             _ => return Err(DxError::failure(format!("unexpected lookup {name}"))),
         }
         .to_owned())
@@ -172,29 +162,41 @@ mod tests {
     }
 
     #[test]
-    fn cabal_files_lists_the_packages_next_to_each_project_sorted() {
+    fn cabal_files_lists_the_packages_that_each_project_names_sorted() {
         let dir = dx_test_scratch::tempdir("cabal_files");
         let root = dir.path();
         let project = Ecosystem::Cabal.manifest_name();
-        let nested = format!("sub/{project}");
+        let beside = format!("sub/{project}");
+        let folders = format!("app/{project}");
         for (path, text) in [
-            (project, "packages: .\n"),
+            (project, ""),
             ("zeta.cabal", ""),
             ("alpha.cabal", ""),
             ("upper.CABAL", ""),
             ("README.md", ""),
-            (nested.as_str(), "packages: .\n"),
+            (beside.as_str(), "packages: .\n"),
             ("sub/beta.cabal", ""),
+            (folders.as_str(), "packages: hs tools/one.cabal\n"),
+            ("app/skipped.cabal", ""),
+            ("app/hs/hs.cabal", ""),
+            ("app/tools/one.cabal", ""),
         ] {
             dx_test_scratch::write(root, path, text).unwrap();
         }
-        let projects = [project.to_owned(), nested];
+        let projects = [project.to_owned(), beside, folders];
         assert_eq!(
             cabal_files(root, &projects).expect("listed"),
-            vec!["alpha.cabal", "sub/beta.cabal", "zeta.cabal"]
+            vec![
+                "alpha.cabal",
+                "app/hs/hs.cabal",
+                "app/tools/one.cabal",
+                "sub/beta.cabal",
+                "zeta.cabal"
+            ]
         );
-        let missing = format!("missing/{project}");
-        let error = cabal_files(root, slice::from_ref(&missing)).expect_err("no directory");
-        assert_eq!(error.location(), Some(&Location::new(missing)));
+        let unreadable = format!("broken/{project}");
+        std::fs::create_dir_all(root.join(&unreadable)).unwrap();
+        let error = cabal_files(root, slice::from_ref(&unreadable)).expect_err("a directory");
+        assert_eq!(error.location(), Some(&Location::new(unreadable)));
     }
 }

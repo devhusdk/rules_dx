@@ -1,0 +1,44 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
+
+scala_library(
+    name = "pkg",
+    srcs = [
+        "Checks.scala",
+        "LoadSpec.scala",
+        "SpeedTest.scala",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+scala_binary(
+    name = "LoadSpec",
+    main_class = "demo.LoadSpec",
+    runtime_deps = [":pkg"],
+)
+
+scala_binary(
+    name = "SpeedTest",
+    main_class = "demo.SpeedTest",
+    runtime_deps = [":pkg"],
+)
+
+scala_test(
+    name = "both_spec",
+    srcs = ["BothSpec.scala"],
+    deps = [":pkg"],
+)
+
+scala_test(
+    name = "inherit_spec",
+    srcs = ["InheritSpec.scala"],
+    runner = "sbt",
+    runtime_deps = ["@maven//:dev_zio_zio_test_sbt_2_13"],
+    deps = [":pkg"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

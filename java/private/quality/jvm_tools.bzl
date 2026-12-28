@@ -7,7 +7,7 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "detekt",
-        suppressions = own_guard("ForbiddenSuppress"),
+        suppressions = own_guard("kotlinc_suppression"),
         adapters = {"lint": ["kotlin"]},
         config = config(
             suffixes = [".yml", ".yaml"],
@@ -42,7 +42,10 @@ TOOLS = [
     ),
     tool(
         id = "javac",
-        suppressions = markers([ignore(["@SuppressWarnings"], [".java"])]),
+        suppressions = markers([
+            ignore(["@SuppressWarnings"], [".java"], reason = "\\(\\s*(?:value\\s*=\\s*)?\\{?\\s*[\"\\w]", template = "// {reason}\n@SuppressWarnings(\"{rules}\")", beside = "around"),
+            ignore(["@SuppressWarnings"], [".java"], pattern = "^@([A-Za-z_.]+[.])?SuppressWarnings[^)]*\"(?i:all|PMD)\""),
+        ]),
         severity = severity(default = "error"),
         adapters = {"typecheck": ["java"]},
         support = [
@@ -57,7 +60,10 @@ TOOLS = [
     ),
     tool(
         id = "kotlinc",
-        suppressions = markers([ignore(["@Suppress", "@file:Suppress"], [".kt", ".kts"])]),
+        suppressions = markers([
+            ignore(["@Suppress", "@file:Suppress"], [".kt", ".kts"], reason = "\\(\\s*(?:names\\s*=\\s*\\[\\s*)?[\"\\w]", template = "// {reason}\n@Suppress(\"{rules}\")", beside = "around"),
+            ignore(["@Suppress", "@file:Suppress"], [".kt", ".kts"], pattern = "^@(file:)?([A-Za-z_.]+[.])?Suppress[^)]*\"(?i:(?:detekt[.:])?all|detekt)\""),
+        ]),
         severity = severity(default = "error"),
         adapters = {"typecheck": ["kotlin"]},
         support = [
@@ -86,7 +92,14 @@ TOOLS = [
     ),
     tool(
         id = "pmd",
-        suppressions = markers([ignore(["NOPMD"], [".java"])]),
+        suppressions = markers([
+            ignore(
+                ["NOPMD"],
+                [".java"],
+                reason = "\\s*",
+                template = "// NOPMD - {reason}",
+            ),
+        ]),
         adapters = {"lint": ["java"]},
         config = config(suffixes = [".xml"], ships_config = True),
         severity = severity(
@@ -107,7 +120,11 @@ TOOLS = [
     ),
     tool(
         id = "scalac",
-        suppressions = markers([ignore(["@nowarn"], [".sc", ".scala"])]),
+        suppressions = markers([
+            ignore(["@nowarn"], [".sc", ".scala"], reason = "\\(\\s*(?:value\\s*=\\s*)?\"+[^\"]+\"", template = "// {reason}\n@nowarn(\"cat={rules}\")", beside = "around"),
+            ignore(["@SuppressWarnings"], [".sc", ".scala"], reason = "\\(\\s*(?:value\\s*=\\s*)?Array\\(\\s*[\"\\w]", template = "// {reason}\n@SuppressWarnings(Array(\"{rules}\"))", beside = "around"),
+            ignore(["@SuppressWarnings"], [".sc", ".scala"], pattern = "^@([A-Za-z_.]+[.])?SuppressWarnings[^)]*\"(?i:all)\""),
+        ]),
         severity = severity(default = "error"),
         adapters = {"typecheck": ["scala"]},
         support = [
@@ -122,7 +139,20 @@ TOOLS = [
     ),
     tool(
         id = "scalafix",
-        suppressions = markers([ignore(["scalafix:off", "scalafix:ok"], [".sc", ".scala"])]),
+        suppressions = markers([
+            ignore(
+                ["scalafix:off"],
+                [".sc", ".scala"],
+                reason = "\\s+\\w[^;\\n]*;",
+                template = "// scalafix:off {rules}; {reason}",
+            ),
+            ignore(
+                ["scalafix:ok"],
+                [".sc", ".scala"],
+                reason = "\\s+\\w[^;\\n]*;",
+                template = "// scalafix:ok {rules}; {reason}",
+            ),
+        ]),
         adapters = {"lint": ["scala"]},
         config = config(
             suffixes = [".conf"],
@@ -158,7 +188,14 @@ TOOLS = [
     ),
     tool(
         id = "spotbugs",
-        suppressions = markers([ignore(["@SuppressFBWarnings"], [".java"])]),
+        suppressions = markers([
+            ignore(
+                ["@SuppressFBWarnings"],
+                [".java"],
+                reason = "(?s:.*?)\\b(value\\s*=(?s:.*?)\\bjustification\\s*=\\s*(?P<reason>\"[^\"]*\"|[\\w.]+)|justification\\s*=\\s*(\"[^\"]*\\pL[^\"]*\"|[\\w.]+)(\\s*,\\s*\\w+\\s*=\\s*(\"[^\"]*\"|\\{[^}]*\\}|[\\w.]+))*?\\s*,\\s*value\\s*=)",
+                template = "@SuppressFBWarnings(value = \"{rules}\", justification = \"{reason}\")",
+            ),
+        ]),
         adapters = {"lint": ["java"]},
         concerns = {"lint": "bytecode"},
         config = config(suffixes = [".xml"], ships_config = True),

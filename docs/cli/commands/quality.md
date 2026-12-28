@@ -51,7 +51,7 @@ dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options 
 | `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                                                                  |
 | `--online`                                                                             | `lint` only. Also checks external links. Needs network. Not with `--offline`.                                                                                      |
 | `--breaking-against[=REF]`                                                             | `lint` only. Also reports [breaking Protocol Buffers changes](#breaking-protocol-buffers-changes). `REF` defaults to `origin/HEAD`.                                |
-| `--hosts <host,...>`                                                                   | `lint` only. Lints [for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`.                                                           |
+| `--hosts <host,...>`                                                                   | `lint` only. Lints [for other hosts](#lint-for-other-hosts) and platforms. Repeatable. Not with `--apply` or `--diff`.                                             |
 | `--max-findings <n>`                                                                   | Prints at most `n` findings per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`.                                                          |
 | `--include-edits`                                                                      | Adds the full edits to the JSON `change` events. Needs `--output json`.                                                                                            |
 | `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                                                                             |
@@ -94,7 +94,7 @@ JSON emits `command_started`, the events below and `command_finished`:
   - `stale_source`: the file changed while dx ran.
   - `unreadable_source`: dx could not read the file.
   - `invalid_edits`: the edits do not fit the file.
-  - `write_failed`: dx could not write the file.
+  - `write_failed`: dx could not write the file. The line also gives the system's error, as in `Not applied: a.py (write_failed: No space left on device)`. JSON output puts it in the `error` field of the `change` event.
   - `outside_workspace`: the file is a link to a file outside the workspace.
   - `incomplete_collection`: the run did not complete.
   - `breaks_build`: a target no longer builds with the lint fixes, so dx put the file back.
@@ -137,7 +137,7 @@ See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 ## Silence one finding
 
-Use the tool's own comment on the line. For example:
+Use the tool's own comment on the line and [give a reason](../../ast-grep.md#give-a-reason). For example:
 
 | Tool                               | Form                                                                         |
 | ---------------------------------- | ---------------------------------------------------------------------------- |
@@ -148,7 +148,7 @@ Use the tool's own comment on the line. For example:
 | `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above                            |
 | `dart`                             | `// ignore: <rule> -- <reason>` on the line above                            |
 | `phpstan`                          | `// @phpstan-ignore <rule> (<reason>)` on the line above                     |
-| `shellcheck`                       | `# shellcheck disable=SC<n>`                                                 |
+| `shellcheck`                       | `# shellcheck disable=SC<n> # <reason>`                                      |
 
 To write these comments for all the findings you have now, run [`dx check --accept-existing`](check.md#accept-the-findings-you-have-now). It works for the tools that dx can write a comment for, and says which findings are left.
 
@@ -210,7 +210,13 @@ dx finds a language by its files. It finds a language without a file name of its
 dx lint --hosts=windows_x86_64,linux_arm64 //cli/...
 ```
 
-It finds problems in platform-specific Rust, Go, C and C++ code. dx runs one build per host and reports the findings of all hosts together. When one host's build fails, the run fails with Bazel's exit code. An unknown host name exits `2`.
+You can also name a platform that is not a host, such as `web_wasm32`, `wasip1_wasm32` or `android_arm64`. Use it for code that only that build compiles, such as the code of a browser build:
+
+```sh
+dx lint --hosts=web_wasm32 //web/...
+```
+
+It finds problems in platform-specific Rust, Go, C and C++ code. dx runs one build per host and reports the findings of all hosts together. When one host's build fails, the run fails with Bazel's exit code. An unknown name exits `2`.
 
 ## Breaking Protocol Buffers changes
 

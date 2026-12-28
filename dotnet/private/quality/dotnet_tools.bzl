@@ -7,7 +7,15 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "csc",
-        suppressions = markers([ignore(["#pragma warning disable"], [".cs"])]),
+        suppressions = markers([
+            ignore(
+                ["#pragma warning disable"],
+                [".cs"],
+                pattern = "^#\\s*pragma\\s+warning\\s+disable",
+                reason = "\\s+\\w[^/\\n]*//",
+                template = "#pragma warning disable {rules} // {reason}",
+            ),
+        ]),
         adapters = {"typecheck": ["csharp"]},
         severity = severity(default = "error"),
         support = [
@@ -55,7 +63,14 @@ TOOLS = [
     ),
     tool(
         id = "fsc",
-        suppressions = markers([ignore(["#nowarn"], [".fs", ".fsx"])]),
+        suppressions = markers([
+            ignore(
+                ["#nowarn"],
+                [".fs", ".fsx"],
+                reason = "[^/\\n]*//",
+                template = "#nowarn \"{rules}\" // {reason}",
+            ),
+        ]),
         adapters = {"typecheck": ["fsharp"]},
         severity = severity(default = "error"),
         support = [
@@ -70,7 +85,7 @@ TOOLS = [
     ),
     tool(
         id = "fsharplint",
-        suppressions = markers([ignore(["fsharplint:disable"], [".fs", ".fsx"])]),
+        suppressions = markers([ignore(["fsharplint:disable"], [".fs", ".fsx"], reason = "(?:-next-line|-line)?(?:[ \\t]+[A-Z]\\w+)+\\s*$", template = "// {reason}\n// fsharplint:disable-next-line {rules}", beside = "above")]),
         adapters = {"lint": ["fsharp"]},
         config = config(
             suffixes = [".json"],
@@ -91,7 +106,14 @@ TOOLS = [
     ),
     tool(
         id = "roslyn",
-        suppressions = markers([ignore(["SuppressMessage"], [".cs"])]),
+        suppressions = markers([
+            ignore(
+                ["SuppressMessage"],
+                [".cs"],
+                reason = "(?s:.*?)\\bJustification\\s*=\\s*(?P<reason>[@$]*(\"{3,}[^\"]*\"|\"[^\"]*\")|[\\w.]*[\\w.&&[^nul]][\\w.]*)",
+                template = "[SuppressMessage(\"\", \"{rules}\", Justification = \"{reason}\")]",
+            ),
+        ]),
         adapters = {"lint": ["csharp"]},
         config = config(suffixes = [".globalconfig"], ships_config = True, unread = [".globalconfig"]),
         severity = severity(default = "warning", categories = {

@@ -27,6 +27,8 @@ def real_result_evidence(case):
         "tool_names": [case["tool"]],
         "stages": [case["tool"] + ";" + case["class"] + ";" + case["name"]],
     }
+    if "clean" in case:
+        evidence["correct"] = ["%s:%s" % (case["capability"], run["tool"]) for run in case["clean"]]
     for flag in ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]:
         if flag in case:
             evidence[flag] = case[flag]
@@ -40,6 +42,7 @@ def real_result_cases(name):
     for case in cases:
         real_result_test(
             name = case["name"],
+            clean = case.get("clean", []),
             target = case["target"],
             file_class = case["class"],
             config = case["config"],

@@ -24,6 +24,7 @@ pub fn classify(stderr: &str) -> Option<Hint> {
         .or_else(|| starlark_fail(stderr))
         .or_else(|| lockfile_drift(stderr))
         .or_else(|| no_toolchain(stderr))
+        .or_else(|| unknown_label(stderr))
         .or_else(|| stale_generated(stderr))
         .or_else(|| swift_strict(stderr))
         .or_else(|| warnings_as_errors(stderr))
@@ -149,6 +150,27 @@ fn module_not_found(stderr: &str) -> Option<Hint> {
         code: ErrorCode::ModuleNotFound,
         next: format!(
             "next: module {module} is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings{checkout}, then run the command again."
+        ),
+    })
+}
+
+fn unknown_label(stderr: &str) -> Option<Hint> {
+    let stderr = strip_ansi(stderr);
+    let label = stderr.lines().find_map(|line| {
+        let error = line
+            .strip_prefix("ERROR: Skipping '")
+            .and_then(|rest| rest.split_once("': ").map(|(_, error)| error))
+            .or_else(|| line.strip_prefix("ERROR: "))?;
+        error
+            .strip_prefix("no such target '")
+            .filter(|_| !error.contains("referenced by"))?
+            .split('\'')
+            .next()
+    })?;
+    Some(Hint {
+        code: ErrorCode::InvalidScope,
+        next: format!(
+            "next: {label} names no target; check the label, which `bazel query <package>:all` lists, and run the command again."
         ),
     })
 }
@@ -287,6 +309,7 @@ fn warnings_as_errors(stderr: &str) -> Option<Hint> {
         "Error (warning ",
         "incurred under -Werror",
         "using the --warnings-as-errors option",
+        "compile: warnings being treated as errors",
     ];
     let stderr = strip_ansi(stderr);
     let check = error_prone_check(&stderr);
@@ -440,6 +463,7 @@ mod tests {
             "Error (warning 32 [unused-value-declaration]): unused value x.",
             "Compilation failed due to warnings while using the --warnings-as-errors option",
             "error: No warnings can be incurred under -Werror.",
+            "compile: warnings being treated as errors",
         ] {
             let stderr = format!(
                 "ERROR: /w/BUILD.bazel:3:10: Compiling a failed: (Exit 1): compiler failed\n{output}\n"
@@ -562,6 +586,23 @@ mod tests {
                 "next: package gen/app has no BUILD file, so generated files are missing or stale; run `dx generate --apply` and run the command again."
             )
         );
+    }
+
+    #[test]
+    fn a_mistyped_requested_label_asks_to_check_it() {
+        for stderr in [
+            "ERROR: no such target '//foo:typo': target 'typo' not declared in package 'foo' defined by /w/foo/BUILD",
+            "ERROR: Skipping '//foo:typo': no such target '//foo:typo': target 'typo' not declared in package 'foo'",
+        ] {
+            assert_eq!(
+                classify(stderr),
+                hint(
+                    ErrorCode::InvalidScope,
+                    "next: //foo:typo names no target; check the label, which `bazel query <package>:all` lists, and run the command again."
+                ),
+                "{stderr}"
+            );
+        }
     }
 
     #[test]

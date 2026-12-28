@@ -60,6 +60,10 @@ the files a target can read at run time its runfiles.
   not find.
 - A path such as `../fixtures/x.json` fails. Put `x.json` in `data` (or in a
   target listed in `data`) and open it by its path inside the runfiles.
+- Python's `Path(__file__).resolve()`, Ruby's `__dir__` and Perl's
+  `$FindBin::RealBin` stay in the runfiles too, so they find only files in
+  `data`. In a test you start with `bazel run` they give the path in your
+  project, where a debugger looks for your breakpoints.
 - A test can't change the files in `data`: they are read-only in the sandbox.
   Copy them to the directory in `TEST_TMPDIR` and change the copy.
 - Environment variables are not passed through. Set fixed ones with `env`

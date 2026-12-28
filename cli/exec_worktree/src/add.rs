@@ -4,6 +4,7 @@ use std::path::Path;
 use dx_exec_core::common::emit_event;
 use dx_output::{OutputMode, SlotEvent, SummaryEvent, slot_event, summary_event};
 use dx_plan::args::Invocation;
+use dx_worktree::hook::cloud_slot_warning;
 use dx_worktree::host::Host;
 use dx_worktree::ops::{self, AddRequest, Added};
 use dx_worktree::pool::Who;
@@ -11,7 +12,7 @@ use dx_worktree::pool::Who;
 use crate::event::{start, summary, warning_events, write_line};
 use crate::hook::warn_lines;
 use crate::invocation::quiet_text;
-use crate::{Failed, open_pool};
+use crate::{Failed, env_var, open_pool};
 
 pub(crate) fn add(
     invocation: &Invocation,
@@ -24,7 +25,7 @@ pub(crate) fn add(
 ) -> Result<i32, Failed> {
     let pool = open_pool(workspace)?;
     let _claim = ops::claim(&pool, host, who, workspace)?;
-    let added = ops::add(
+    let mut added = ops::add(
         &pool,
         host,
         who,
@@ -35,6 +36,7 @@ pub(crate) fn add(
             false,
         ),
     )?;
+    added.warnings.extend(cloud_slot_warning(&env_var));
     let slots = u64::try_from(pool.slot_count()?).unwrap_or(u64::MAX);
     let totals = summary(
         slots,
@@ -56,7 +58,7 @@ pub(crate) fn add_output(
 ) -> Result<(), i32> {
     start(out, invocation, "default")?;
     if invocation.output == OutputMode::Json {
-        warning_events(out, &added.warnings)?;
+        warning_events(out, invocation, &added.warnings)?;
         let event = slot_event(&SlotEvent {
             action: "add".to_owned(),
             path: added.path.to_string_lossy().into_owned(),

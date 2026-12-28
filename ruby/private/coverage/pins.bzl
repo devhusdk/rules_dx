@@ -1,8 +1,8 @@
-"""SimpleCov and benchmark-ips gem pins read from pins.json."""
+"""SimpleCov, benchmark-ips and Ruzzy gem pins read from pins.json."""
 
 load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 
-visibility(["//ruby/private", "//ruby/tests"])
+visibility(["//ruby/private", "//ruby/private/fuzz", "//ruby/tests"])
 
 _ARCHIVES = DATA["archives"]
 
@@ -22,6 +22,12 @@ RUBY_BENCH_GEMS = [
 ]
 
 RUBY_BENCH_REPOSITORY = "dx_ruby_bench_gems"
+
+RUBY_FUZZ_GEMS = [
+    _gem("ruzzy", "ruzzy.rb"),
+]
+
+RUBY_FUZZ_REPOSITORY = "dx_ruby_fuzz_gems"
 
 def gem_dir(gem):
     return gem.name + "-" + gem.version

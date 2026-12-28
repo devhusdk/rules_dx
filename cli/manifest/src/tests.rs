@@ -3,7 +3,8 @@ use crate::{
     PackageJson, PackagesProps, Pubspec, Pyproject, VersionCatalog,
 };
 
-const CABAL: &str = "name: demo
+const CABAL: &str = "cabal-version: 3.0
+name: demo
 library
   build-depends:
       base >=4 && <5
@@ -156,11 +157,11 @@ fn reads_group_name_requirement_and_line() {
             &Cabal,
             CABAL,
             &[
-                "4||base|>=4 && <5|",
-                "5||aeson|^>=2.2|",
-                "6||text||",
-                "9|dev|base||",
-                "9|dev|hspec|==2.*|",
+                "5||base|>=4 && <5|",
+                "6||aeson|^>=2.2|",
+                "7||text||",
+                "10|dev|base||",
+                "10|dev|hspec|==2.*|",
             ],
         ),
         (
@@ -314,6 +315,12 @@ fn edits_change_only_the_named_package() {
             CABAL,
             Box::new(add(NORMAL, "aeson", "^>=2.3")),
             vec![("^>=2.2", "^>=2.3")],
+        ),
+        (
+            &Cabal,
+            "cabal-version: >= 1.10\nlibrary\n  build-depends: base\n",
+            Box::new(add(NORMAL, "lens", "^>=0.8.1")),
+            vec![("base\n", "base, lens >=0.8.1 && <0.9\n")],
         ),
         (
             &Cabal,
@@ -925,7 +932,62 @@ fn what_a_format_cannot_hold_is_refused() {
 
 #[test]
 fn a_new_version_keeps_the_operator() {
-    let cases: [(&dyn Format, &str, &str, Option<&str>); 22] = [
+    let cases: [(&dyn Format, &str, &str, Option<&str>); 67] = [
+        (&CargoToml, "1", "1.2.4", Some("1.2.4")),
+        (&CargoToml, "=1.2.3", "1.2.4", Some("=1.2.4")),
+        (&CargoToml, "= 1.2.3-rc.1", "1.2.4", Some("= 1.2.4")),
+        (&CargoToml, "^1.2", "1.2.4", Some("^1.2.4")),
+        (&CargoToml, "~1.2", "1.2.4", Some("~1.2.4")),
+        (&CargoToml, ">=1.2", "1.2.4", Some(">=1.2.4")),
+        (&CargoToml, ">=1.2, <1.5", "1.2.4", None),
+        (&CargoToml, ">=1.2,<1.5", "1.2.4", None),
+        (&CargoToml, "<2", "1.2.4", None),
+        (&CargoToml, ">1", "1.2.4", None),
+        (&CargoToml, "1.2.*", "1.2.4", None),
+        (&CargoToml, "*", "1.2.4", None),
+        (&GoMod, "v1.2.3", "1.2.4", Some("v1.2.4")),
+        (&PackageJson, "18.2.0", "18.3.1", Some("18.3.1")),
+        (&PackageJson, "^18", "18.3.1", Some("18.3.1")),
+        (&PackageJson, "~18.2.0-rc.1", "18.3.1", Some("18.3.1")),
+        (&PackageJson, "=18.2.0", "18.3.1", Some("18.3.1")),
+        (&PackageJson, "npm:react@18.2.0", "18.3.1", None),
+        (&PackageJson, "github:me/lib#v1", "18.3.1", None),
+        (&PackageJson, "me/lib", "18.3.1", None),
+        (&PackageJson, "2me/lib", "18.3.1", None),
+        (&PackageJson, "git+https://example.com/lib.git", "1", None),
+        (&PackageJson, "file:../lib", "18.3.1", None),
+        (&PackageJson, "latest", "18.3.1", None),
+        (&PackageJson, "18.x", "18.3.1", None),
+        (&PackageJson, ">=17 <19", "18.3.1", None),
+        (&PackageJson, "17||18", "18.3.1", None),
+        (&PackagesProps, "1.2.3", "1.2.4", Some("1.2.4")),
+        (&Pyproject, "", "2.32.0", Some(">=2.32.0")),
+        (&Pyproject, "==2.31.0", "2.32.0", Some("==2.32.0")),
+        (&Pyproject, "===2.31.0", "2.32.0", Some("===2.32.0")),
+        (&Pyproject, "~=2.31", "2.32.0", Some("~=2.32.0")),
+        (&Pyproject, ">= 2.31", "2.32.0", Some(">= 2.32.0")),
+        (&Pyproject, ">=2,<3", "2.32.0", None),
+        (&Pyproject, "==2.31.*", "2.32.0", None),
+        (&Pyproject, "<3", "2.32.0", None),
+        (&Pyproject, "!=2.31.0", "2.32.0", None),
+        (&Pyproject, "@ https://example.com/a.whl", "2.32.0", None),
+        (
+            &VersionCatalog,
+            "33.5.0-jre",
+            "33.6.0-jre",
+            Some("33.6.0-jre"),
+        ),
+        (
+            &VersionCatalog,
+            "Finchley.SR1",
+            "2020.0.1",
+            Some("2020.0.1"),
+        ),
+        (&VersionCatalog, "[1.0,2.0)", "1.5", None),
+        (&VersionCatalog, "]1.0,2.0]", "1.5", None),
+        (&VersionCatalog, "(,2.0)", "1.5", None),
+        (&VersionCatalog, "1.+", "1.5", None),
+        (&VersionCatalog, "latest.release", "1.5", None),
         (&Cabal, "^>=2.2", "2.3.1", Some("^>=2.3.1")),
         (&Cabal, "==2.2.*", "2.3.1", Some("==2.3.*")),
         (

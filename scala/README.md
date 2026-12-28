@@ -182,12 +182,14 @@ there to `scala3`. See the
 It uses the `.scalafix.conf` at the workspace root instead of the config rules_dx
 ships. To start from a copy of the shipped rules, run `dx config override scalafix`.
 See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+In a file that `dx lint --apply` changed, only its syntactic rules run again,
+because the semantic rules need a new build. The next `dx lint` runs them all.
 
 ### Shipped config
 
 | `scalac`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `scalafix`                                                                                                                                                                                             | `wartremover`                                                                                                                                                                                                                                                                                                                     |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`), `Recursion` (bans every non-tail recursion) and, on Scala 2, `Any` (fires on a call that passes a type such as `F[_]`) and `Nothing` (fires on a call that leaves a default argument out) |
+| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`), `Recursion` (bans every non-tail recursion) and, on Scala 2, `Any` (fires on a call that passes a type such as `F[_]`) and `Nothing` (fires on a call that leaves a default argument out). Test rules skip `NonUnitStatements`, because test assertions such as ScalaTest matchers return a value |
 
 The wartremover plugin for Scala 3.4.3, 3.5.2 and 3.6.4 has no
 `SynchronizedValueBasedClasses` wart, so it is not checked there.
@@ -272,6 +274,9 @@ scala_library(
     scala_version = "2.12.21",
 )
 ```
+
+Scala 2 targets get `scala-reflect` from the compiler, so `dx generate` does not
+add it to their `deps`. It does add the Maven library to Scala 3 targets.
 
 To build everything in one command with another version, pass the flag:
 

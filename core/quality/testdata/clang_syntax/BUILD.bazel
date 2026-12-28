@@ -396,6 +396,27 @@ check_target_result_test(
     target = ":textual_dirty.lint",
 )
 
+exports_files(
+    [
+        "ignored.c",
+        "tidy_ignored.c",
+    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+cc_library(
+    name = "ignored",
+    srcs = ["ignored.c"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "tidy_ignored",
+    srcs = ["tidy_ignored.c"],
+    aspect_hints = [":tidy_config"],
+    tags = ["manual"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
@@ -415,8 +436,10 @@ filegroup(
         "dirty.cc",
         "dirty_header.h",
         "external_type_dirty.c",
+        "ignored.c",
         "tidy_dirty.c",
         "tidy_dirty.cc",
+        "tidy_ignored.c",
     ],
     tags = [
         "negative-fixture",

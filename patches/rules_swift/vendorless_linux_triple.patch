@@ -1,0 +1,17 @@
+Upstream: held (bazelbuild/rules_swift)
+Why: A C++ toolchain may name its target `x86_64-linux-gnu`, as Clang and GNU do, without a vendor. rules_swift reads that as vendor `linux` and OS `gnu`, and `swift-symbolgraph-extract` then rejects each Linux module with `was created for incompatible target x86_64-unknown-linux-gnu`
+
+diff --git a/swift/internal/target_triples.bzl b/swift/internal/target_triples.bzl
+--- a/swift/internal/target_triples.bzl
++++ b/swift/internal/target_triples.bzl
+@@ -173,6 +173,10 @@
+             it was present. This component may be `None`.
+     """
+     components = triple_string.split("-")
++
++    # GNU names such as `x86_64-linux-gnu` leave out the vendor.
++    if len(components) > 1 and components[1] == "linux":
++        components.insert(1, "unknown")
+     if len(components) < 3:
+         fail("Invalid target triple: {}, this likely means you're using the wrong CC toolchain, make sure you include apple_support in your project".format(triple_string))
+     return _make(

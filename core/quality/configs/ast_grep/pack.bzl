@@ -13,7 +13,7 @@ _KINDS = {
     "java": ["annotation", "block_comment", "line_comment", "marker_annotation"],
     "kotlin": ["annotation", "file_annotation", "line_comment", "multiline_comment"],
     "scala": ["annotation", "block_comment", "comment"],
-    "swift": ["comment", "multiline_comment"],
+    "swift": ["attribute", "comment", "multiline_comment"],
 }
 
 _PLAIN_UNSAFE = [": ", " #", "'", "\""]

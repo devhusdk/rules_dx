@@ -97,6 +97,7 @@ go_test(
         "GAZELLE_BINARY": "$(rlocationpath //gazelle:gazelle_without_coverage)",
         "GAZELLE_SUBPACKAGES": "$(rlocationpath //gazelle:subpackages)",
     },
+    shard_count = 4,
     deps = ["//gazelle/%s" % name for name in GAZELLE_LANGUAGES] + [
         "//gazelle/common",
         "//gazelle/common/fixture",

@@ -1,6 +1,7 @@
 package fortran
 
 import (
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -55,6 +56,7 @@ type directory struct {
 	included map[string]bool
 	helpers  map[string]bool
 	uses     map[string][]reference
+	programs map[string]bool
 }
 
 func readDirectory(args language.GenerateArgs, rep common.Reporter) *directory {
@@ -67,6 +69,10 @@ func readDirectory(args language.GenerateArgs, rep common.Reporter) *directory {
 		helpers:  make(map[string]bool),
 		uses:     make(map[string][]reference),
 	}
+	tests := d.written(TestKind)
+	d.programs = d.written(BinaryKind)
+	maps.DeleteFunc(d.programs, func(src string, _ bool) bool { return tests[src] })
+	var testPrograms []string
 	for _, name := range args.RegularFiles {
 		if !isSupported(name) {
 			continue
@@ -84,8 +90,41 @@ func readDirectory(args language.GenerateArgs, rep common.Reporter) *directory {
 		}
 		d.uses[name] = facts.uses
 		d.helpers[name] = !facts.program && (len(facts.modules) > 0 || !IsTestSource(name))
+		if facts.program && !tests[name] && d.isTest(name) {
+			testPrograms = append(testPrograms, name)
+		}
+	}
+	if len(testPrograms) > 0 {
+		d.addListedPrograms(testPrograms)
 	}
 	return d
+}
+
+func (d *directory) addListedPrograms(files []string) {
+	listed, err := listedPrograms(d.args.Config, d.args.Rel)
+	if err != nil {
+		common.FailManifest(d.rep, err)
+	}
+	for _, name := range files {
+		if listed[path.Join(d.args.Rel, name)] {
+			d.programs[name] = true
+		}
+	}
+}
+
+func (d *directory) written(kind string) map[string]bool {
+	files := make(map[string]bool)
+	if d.args.File == nil {
+		return files
+	}
+	for _, r := range d.args.File.Rules {
+		if r.Kind() == kind {
+			for _, src := range common.LocalSources(d.args.File, r, "srcs") {
+				files[src] = true
+			}
+		}
+	}
+	return files
 }
 
 func (d *directory) facts(content []byte) fileFacts {
@@ -104,7 +143,7 @@ func (d *directory) facts(content []byte) fileFacts {
 
 func (d *directory) isTest(name string) bool {
 	named := IsTestSource(name) || isSupported(name) && inTestDir(d.args.Rel)
-	return named && !d.helpers[name] && !d.included[name]
+	return named && !d.programs[name] && !d.helpers[name] && !d.included[name]
 }
 
 func (d *directory) isSource(name string) bool {

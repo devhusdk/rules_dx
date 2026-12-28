@@ -132,6 +132,13 @@ that only set locals and return. Anything else is an error. Then:
    each rock's modules and archive sha256. Rocks that did not change are
    kept.
 
+Every version bound counts, those of your rockspec and those of each rock. When
+the newest release of a rock breaks a bound, dx takes an older release that fits
+them all. When none does, the error names the bounds that clash and who sets
+them. dx does not lock a dependency from a `platforms` table. It prints a warning
+with the rock and the platform. If you need that rock, add it to `dependencies`
+outside `platforms`.
+
 The hub has one `lua_library` per rock. What the lock accepts:
 
 - Only `build.type = "builtin"` rocks. C modules build from source with your C
@@ -183,6 +190,7 @@ Each package needs:
 | `version`           | The rock version, such as `3.1.3-0`.                                                                                                             |
 | `deps`              | The names of the rocks it needs. Each must be a package in the same lock.                                                                        |
 | `archives`          | The source archive: `https` `urls`, its `sha256` and the `strip_prefix` of its top directory. Without `strip_prefix`, one directory is stripped. |
+| `extra.lua_deps`    | Optional. Each rock in `deps` and its version bounds, such as `{"say": ">= 1.4"}`. dx writes it.                                                 |
 | `extra.lua_modules` | Each module name and its `.lua` file inside the archive, from the `build.modules` table of the rockspec.                                         |
 
 Get the `sha256` with `curl -L <url> | sha256sum`. Then add the hub to
@@ -283,8 +291,9 @@ never reads an `.editorconfig`, or a `stylua.toml` in a subfolder.
 ### Lint with selene
 
 selene parses Lua 5.2 to 5.5. The default config uses `std = "lua53+lua54"`.
-Bind a `dx_tool_config(tool = "selene")` to change lints or the standard
-library. selene has no autofix.
+To change lints or the standard library, put a `selene.toml` in the workspace
+root. See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+selene has no autofix.
 
 ### Type check with LuaLS
 

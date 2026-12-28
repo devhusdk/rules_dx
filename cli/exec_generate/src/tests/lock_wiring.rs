@@ -781,6 +781,26 @@ fn generate_apply_writes_the_cargo_members_and_updates_the_lock() {
 }
 
 #[test]
+fn generate_names_the_submodule_to_check_out_and_keeps_its_member() {
+    let harness = cargo_members("generate-members-submodule", "default", "");
+    harness.write_source(".gitmodules", "[submodule \"gone\"]\n\tpath = gone\n");
+    harness.write_source(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"gone\", \"tool\"]\n",
+    );
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert!(
+        err.contains("run git submodule update --init gone"),
+        "{out}{err}"
+    );
+    assert_eq!(
+        root_manifest(&harness),
+        "[workspace]\nmembers = [\"gone\", \"tool\"]\n"
+    );
+}
+
+#[test]
 fn a_failed_lock_update_leaves_the_cargo_members_as_they_were() {
     let mut harness = cargo_members("generate-members-fail", "default", "version = 4\n");
     harness.bazel_code = 101i32;
@@ -853,4 +873,23 @@ fn the_cargo_members_are_not_written_before_the_tools_are_built() {
         .and_then(|meta| meta.modified())
         .expect("manifest time");
     assert_eq!(modified, written);
+}
+
+#[test]
+fn unplaced_imports_are_listed_only_when_every_lock_is_written() {
+    let notice = |message: &str| NoticeEvent::warning(NoticeCode::WiringFailed, message.to_owned());
+    let mut unplaced = notice("unresolved import Acme.Tools");
+    unplaced.fix = Some((
+        "BUILD.bazel".to_owned(),
+        "# gazelle:dx_ignore_import php Acme.Tools".to_owned(),
+    ));
+    let other = notice("another notice");
+    let mut kept = vec![unplaced, other.clone()];
+    let written = [NoticeEvent::info(NoticeCode::Wiring, "locked".to_owned())];
+    assert_eq!(leave_out_unplaced(&mut kept, &written), 0);
+    assert_eq!(kept.len(), 2);
+    let failed = [notice("lock of composer not written")];
+    assert_eq!(leave_out_unplaced(&mut kept, &failed), 1);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].message, other.message);
 }

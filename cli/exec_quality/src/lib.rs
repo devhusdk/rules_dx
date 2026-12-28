@@ -58,16 +58,17 @@ use dx_path::host::Os;
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
-    BuildPlan, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, results_group,
-    rules_dx_label,
+    BuildPlan, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, platform_option,
+    results_group, rules_dx_label,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
-use dx_plan::resolve::base::base_commit;
+use dx_plan::resolve::base::{BaseError, base_commit};
 use dx_plan::resolve::{
     Checks, Inert, MemoizedGraphQuery, Placed, QueryRunner, ResolveError, ResolvedScope,
     ScopedSources, SelectedChecks, Unplaced, bound_config_files, exclude, exclude_inert,
     named_files, opt_out_tag, unchecked_files, unplaced_files,
 };
+use dx_platforms::HOST_PLATFORMS;
 use dx_process::interrupted_code;
 use dx_process::runner::StopHold;
 use dx_process_core::interrupted;
@@ -81,6 +82,7 @@ pub type WriteAtomic = dyn Fn(&Path, &[u8]) -> io::Result<()>;
 struct Settled {
     applied: BTreeMap<String, bool>,
     failed: bool,
+    causes: BTreeMap<String, String>,
     not_applied: Vec<(String, &'static str)>,
     sources: BTreeMap<String, SourceRead>,
     status: Vec<DiagnosticEvent>,
@@ -338,12 +340,16 @@ pub(crate) fn operational_build_output(
 #[inline]
 pub fn guard_build_output(
     tree: &SourceTree,
-    merge_base: Option<&str>,
+    base: Result<&str, &BaseError>,
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Option<i32> {
-    match build_output::scan(tree, merge_base) {
+    let scanned = match base {
+        Err(BaseError::Git(detail)) => Err(DxError::infra(detail.clone())),
+        _ => build_output::scan(tree, base.ok()),
+    };
+    match scanned {
         Err(error) => {
             let message = format!("build-output check failed: {error}");
             Some(report_failure(
@@ -363,11 +369,13 @@ pub fn guard_build_output(
                     .collect();
                 return Some(operational_build_output(output, out, err, &lines));
             }
-            if output != OutputMode::Json
-                && let Some(note) = report.committed_skipped
-            {
-                dx_output::write_stderr(err, format_args!("dx: build-output check: {note}\n"));
+            let note = report.committed_skipped?;
+            let message = format!("build-output check: {note}");
+            if output == OutputMode::Json {
+                let notice = NoticeEvent::warning(NoticeCode::FilesUnchecked, message);
+                return emit_built(out, notice_event(&notice)).err();
             }
+            dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             None
         }
     }
@@ -1014,16 +1022,17 @@ fn run_quality_request(
     exit_code
 }
 
-fn platform_option(key: &str) -> String {
-    format!(
-        "--platforms={}",
-        rules_dx_label(&format!("tools/platforms:{key}"))
-    )
+fn host_option(key: &str) -> String {
+    if HOST_PLATFORMS.contains(&key) {
+        platform_option(&rules_dx_label(&format!("tools/platforms:{key}")))
+    } else {
+        platform_option(key)
+    }
 }
 
 fn hosted(request: &QualityRequest, key: &str) -> QualityRequest {
     let mut hosted = request.clone();
-    hosted.bazel_options.push(platform_option(key));
+    hosted.bazel_options.push(host_option(key));
     hosted
 }
 
@@ -1197,7 +1206,12 @@ fn report_put_back(
         (
             format!(
                 "{problem}, and it could not put back {}",
-                outcome.kept.join(" ")
+                outcome
+                    .kept
+                    .iter()
+                    .map(|path| quality_emit::with_cause(path, outcome.causes.get(path)))
+                    .collect::<Vec<_>>()
+                    .join(" ")
             ),
             retry,
         )
@@ -1511,7 +1525,7 @@ fn plan_quality_reports(
     if request.guards_build_output()
         && let Some(exit) = guard_build_output(
             env.tree,
-            base_commit(env.workspace, env.query_runner).ok().as_deref(),
+            base_commit(env.workspace, env.query_runner).as_deref(),
             request.common.output,
             env.out,
             env.err,
@@ -1804,6 +1818,7 @@ fn settle_changes(
     let apply = request.applies();
     let ApplyOutcome {
         mut applied,
+        causes,
         kept,
         mut not_applied,
         sources,
@@ -1853,6 +1868,7 @@ fn settle_changes(
     Settled {
         applied,
         failed,
+        causes,
         not_applied,
         sources,
         status,
@@ -1870,6 +1886,7 @@ fn emit_results(
     let Settled {
         sources,
         applied,
+        causes,
         not_applied,
         status,
         ..
@@ -1920,6 +1937,7 @@ fn emit_results(
             status,
             changes: &collected.changes,
             applied,
+            causes,
             not_applied,
             conflicts: &collected.conflicts,
             patch: &patch,

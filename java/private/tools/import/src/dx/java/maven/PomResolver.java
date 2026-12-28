@@ -2,8 +2,8 @@ package dx.java.maven;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.maven.model.Dependency;
 import org.apache.maven.model.Parent;
 import org.apache.maven.model.Repository;
@@ -19,13 +19,14 @@ final class PomResolver implements ModelResolver {
   /** Where the poms of other projects come from. */
   private final Repositories repositories;
 
-  /** The addresses to try, in order. */
-  private final List<String> urls;
+  /** The addresses to try, in order, by repository name. */
+  private final Map<String, String> urls;
 
-  PomResolver(final PomFiles files, final Repositories repositories, final List<String> urls) {
+  PomResolver(
+      final PomFiles files, final Repositories repositories, final Map<String, String> urls) {
     this.files = files;
     this.repositories = repositories;
-    this.urls = new ArrayList<>(urls);
+    this.urls = new LinkedHashMap<>(urls);
   }
 
   @Override
@@ -38,7 +39,7 @@ final class PomResolver implements ModelResolver {
     }
     final String name = String.join(":", group, artifact, version);
     try {
-      final Path pom = repositories.pom(urls, group, artifact, version);
+      final Path pom = repositories.pom(urls.values(), group, artifact, version);
       if (pom != null) {
         return new FileModelSource(pom.toFile());
       }
@@ -68,15 +69,16 @@ final class PomResolver implements ModelResolver {
 
   @Override
   public void addRepository(final Repository repository) {
-    final String url = repositories.mirrored(repository);
-    if (!urls.contains(url)) {
-      urls.add(url);
-    }
+    urls.putIfAbsent(repository.getId(), repositories.mirrored(repository));
   }
 
   @Override
   public void addRepository(final Repository repository, final boolean replace) {
-    addRepository(repository);
+    if (replace) {
+      urls.put(repository.getId(), repositories.mirrored(repository));
+    } else {
+      addRepository(repository);
+    }
   }
 
   @Override

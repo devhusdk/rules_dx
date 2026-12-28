@@ -79,6 +79,7 @@ typescript_config(
     testonly = True,
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
+    deps = ["//:package_json"],
 )
 
 module_srcs(name = "module_srcs")

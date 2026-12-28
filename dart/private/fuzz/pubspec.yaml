@@ -1,0 +1,9 @@
+---
+dependencies:
+  analyzer: ">=11.0.0 <15.0.0"
+  fuzz: 1.0.0
+  path: ^1.9.0
+environment:
+  sdk: ^3.13.0
+name: dx_fuzz_driver
+publish_to: none

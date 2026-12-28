@@ -218,9 +218,11 @@ Vitest runs the files in `srcs` with a test name, such as `greet.test.ts`, and
 the other files in `srcs` that call `test`, `it`, `describe` or `suite`.
 If a test fails with `Vitest cannot be imported in a CommonJS module`, set
 `"type": "module"` in the root `package.json` and run `dx generate --apply`.
-List the snapshot files of the test in `data`, such as
-`__snapshots__/greet.test.ts.snap`. A library lists the CSS files it imports in
-its `data`.
+`dx generate` adds the snapshot file of the test to `data`, such as
+`__snapshots__/greet.test.ts.snap`. It also adds the files that are not modules
+and that a source imports, such as CSS and SVG files, to the `data` of its target.
+With `importHelpers` in `tsconfig.json`, it adds `tslib` to `deps` when
+`package.json` lists it.
 
 Set `runner = "node"` and a `main` to run the file with Node.
 
@@ -381,8 +383,9 @@ export default defineConfig({
 go to `playwright/` in the undeclared outputs. `dx test --output=json` lists
 the outputs zip as `outputs_path` on each failed `test_outcome`.
 
-The test runs on Linux x86_64, Linux arm64, macOS arm64 and Windows x86_64.
-Other platforms skip it.
+The test runs on Linux x86_64, Linux arm64, macOS arm64, Windows x86_64 and
+Windows arm64. Other platforms skip it. On Windows arm64 the browser is the x64
+build, which Windows runs emulated.
 
 ## Bench and fuzz
 

@@ -146,7 +146,10 @@ def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["incl
             hdrs = native.glob([directory + "/**/*.h" for directory in directories], allow_empty = True),
             includes = directories,
             deps = libs,
-            linkopts = ["-ldl"],
+            linkopts = select({
+                Label("@platforms//os:windows"): [],
+                "//conditions:default": ["-ldl"],
+            }),
             target_compatible_with = FORTRAN_COMPATIBLE_WITH,
         )
     preprocessed = preprocess or [src for src in srcs if src.rpartition(".")[2].startswith("F")]

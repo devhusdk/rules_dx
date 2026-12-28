@@ -2,7 +2,9 @@
 mod tests {
     use dx_testing::{env_file, path_text, run_command, write};
     use quality_adapter::parsers::sarif::parse_sarif;
-    use quality_adapter::suppression_guard::{MARKERS, bans_ignores, without_reasoned};
+    use quality_adapter::suppression_guard::{
+        MARKERS, bans_ignores, suppression_guard, without_reasoned,
+    };
     use quality_commands::commands::ast_grep_check;
     use quality_finding::ColumnEncoding;
     use quality_finding::common::FileFinding;
@@ -109,7 +111,7 @@ mod tests {
             "buildifier_suppression",
             "python",
             "a.bzl",
-            "x = 1 # buildifier: disable=x\n",
+            "x = 1 # Buildifier: disable=x\n",
         ),
         (
             "clang_syntax_suppression",
@@ -209,6 +211,12 @@ mod tests {
             "---@diagnostic disable: undefined-global\n",
         ),
         (
+            "luals_suppression",
+            "lua",
+            "a.lua",
+            "--[[@diagnostic disable: undefined-global]]\n",
+        ),
+        (
             "nvcc_syntax_suppression",
             "cpp",
             "a.cu",
@@ -218,7 +226,7 @@ mod tests {
             "phpcs_suppression",
             "php",
             "a.php",
-            "<?php\n$a = 1; // phpcs:ignore\n",
+            "<?php\n$a = 1; // Phpcs:Ignore\n",
         ),
         ("pmd_suppression", "java", "A.java", "class A {} // NOPMD\n"),
         (
@@ -255,13 +263,13 @@ mod tests {
             "selene_suppression",
             "lua",
             "a.lua",
-            "-- selene: allow(unused_variable)\n",
+            "--selene : allow (unused_variable)\n",
         ),
         (
             "shellcheck_suppression",
             "bash",
             "a.sh",
-            "# shellcheck disable=SC2086\necho $1\n",
+            "#shellcheck shell=bash disable=SC2086\necho $1\n",
         ),
         (
             "spotbugs_suppression",
@@ -274,6 +282,18 @@ mod tests {
             "css",
             "a.scss",
             "/* stylelint-disable */\n",
+        ),
+        (
+            "swiftc_suppression",
+            "swift",
+            "a.swift",
+            "@diagnose(DeprecatedDeclaration, as: ignored)\nfunc a() {}\n",
+        ),
+        (
+            "swiftlint_suppression",
+            "swift",
+            "a.swift",
+            "// swiftlint:disable:next force_cast\nlet a = 1\n",
         ),
         (
             "swift_lint_suppression",
@@ -415,20 +435,85 @@ mod tests {
 
     #[test]
     fn a_blanket_ignore_that_the_linter_reports_is_only_in_the_ban_pack() {
-        for (rule, text) in [
-            ("ruff_suppression", "import os  # noqa\n"),
-            ("ruff_suppression", "import os  # NOQA F401 a reason\n"),
-            ("ruff_suppression", "# ruff: noqa\n"),
-            ("ty_suppression", "a: int = \"\"  # ty: ignore\n"),
+        for (rule, name, text) in [
+            ("ruff_suppression", "a.py", "import os  # noqa\n"),
+            (
+                "ruff_suppression",
+                "a.py",
+                "import os  # NOQA F401 a reason\n",
+            ),
+            ("ruff_suppression", "a.py", "# ruff: noqa\n"),
+            ("ty_suppression", "a.py", "a: int = \"\"  # ty: ignore\n"),
         ] {
-            assert_eq!(scan("PACK", "a.py", text), [], "{text}");
-            assert_eq!(scan("BAN", "a.py", text), [(1, rule.to_owned())], "{text}");
+            assert_eq!(scan("PACK", name, text), [], "{text}");
+            assert_eq!(scan("BAN", name, text), [(1, rule.to_owned())], "{text}");
         }
     }
 
     const CODES: &[(&str, &str)] = &[
+        ("ansible_lint_suppression", "no-changed-when"),
+        ("bicep_suppression", "no-unused-params"),
+        ("buildifier_suppression", "unused-variable"),
+        ("chktex_suppression", "8"),
+        ("clang_syntax_suppression", "-Wunused-variable"),
+        ("clang_tidy_suppression", "bugprone-branch-clone"),
+        ("cmakelint_suppression", "linelength"),
+        ("credo_suppression", "Credo.Check.Warning.IoInspect"),
+        ("csc_suppression", "CS0168"),
+        ("deadnix_suppression", ""),
+        ("djlint_suppression", "H006"),
+        ("dialyzer_suppression", "no_match"),
+        (
+            "dscanner_suppression",
+            "dscanner.style.phobos_naming_convention",
+        ),
+        ("elixirc_suppression", "a: 0"),
+        ("elvis_suppression", "no_tabs"),
+        ("erlc_suppression", "unused_vars"),
+        ("eslint_suppression", "no-var"),
+        ("fortitude_suppression", "C001"),
+        ("fsc_suppression", "40"),
+        ("fsharplint_suppression", "RedundantNewKeyword"),
+        ("ghc_suppression", "orphans"),
+        ("graphql_eslint_suppression", "no-anonymous-operations"),
+        ("hlint_suppression", "Use head"),
+        ("javac_suppression", "unchecked"),
+        ("kotlinc_suppression", "MagicNumber"),
+        ("luals_suppression", "unused-local"),
+        ("nvcc_syntax_suppression", "177"),
+        ("ocaml_suppression", "32"),
+        ("phpcs_suppression", "PSR12.Files.FileHeader"),
+        ("pkl_lsp_suppression", "UnusedLocal"),
+        ("pmd_suppression", ""),
+        ("qmllint_suppression", "unqualified"),
+        ("regal_suppression", "todo-comment"),
+        ("roslyn_suppression", "CA1822"),
         ("ruff_suppression", "F401"),
+        ("scalac_suppression", "deprecation"),
+        ("scalafix_suppression", "DisableSyntax.var"),
+        ("selene_suppression", "unused_variable"),
+        ("shellcheck_suppression", "SC2086"),
+        ("spotbugs_suppression", "NP_ALWAYS_NULL"),
+        ("swift_lint_suppression", "NeverForceUnwrap"),
+        ("swiftc_suppression", "DeprecatedDeclaration"),
+        ("swiftlint_suppression", "force_cast"),
+        ("tflint_suppression", "terraform_required_version"),
+        ("tombi_suppression", "key-empty"),
+        ("trivy_config_suppression", "DS002"),
         ("ty_suppression", "invalid-assignment"),
+        ("yamllint_suppression", "truthy"),
+        ("zizmor_suppression", "dangerous-triggers"),
+    ];
+
+    const AROUND: &[(&str, &str, &str)] = &[
+        (".cs", "", "class A {}\n"),
+        (".ex", "defmodule A do\n", "end\n"),
+        (".hs", "", "module A where\n"),
+        (".java", "", "class A {}\n"),
+        (".kt", "", "class A\n"),
+        (".php", "<?php\n", ""),
+        (".sc", "", "class A\n"),
+        (".swift", "", "func a() {}\n"),
     ];
 
     #[test]
@@ -442,15 +527,32 @@ mod tests {
                     .unwrap_or_else(|| panic!("{} needs a code to fill in", markers.rule));
                 filled.extend([markers.rule]);
                 let (_, template) = form.reasonless.split_once("Write: ").expect("a template");
-                let name = format!("a{}", form.parsed[0]);
+                let suffix = form
+                    .parsed
+                    .iter()
+                    .chain(form.unparsed)
+                    .next()
+                    .expect("a suffix");
+                let name = format!("a{suffix}");
+                let (_, before, after) = AROUND
+                    .iter()
+                    .find(|around| around.0 == *suffix)
+                    .unwrap_or(&("", "", ""));
                 for (reason, message) in [
                     ("the plugin needs it", None),
                     ("", Some(form.reasonless)),
-                    ("- 1.", Some(form.reasonless)),
+                    ("1.", Some(form.reasonless)),
                 ] {
-                    let comment = template.replace("<rule>", code).replace("<reason>", reason);
-                    let text = format!("{comment}\n");
-                    let found = findings("PACK", &name, &text);
+                    let comment = template
+                        .replace(", then on the next line: ", "\n")
+                        .replace("<rule>", code)
+                        .replace("<reason>", reason);
+                    let text = format!("{before}{comment}\n{after}");
+                    let found = if form.parsed.is_empty() {
+                        suppression_guard(&name, &text, false)
+                    } else {
+                        findings("PACK", &name, &text)
+                    };
                     assert_eq!(found.len(), 1, "{text}");
                     let left: Vec<String> = found
                         .into_iter()

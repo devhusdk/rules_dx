@@ -401,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unreadable_lock_is_an_error_and_a_broken_one_is_written_again() {
+    fn a_lock_that_is_not_a_file_or_not_text_is_an_error_and_a_deleted_one_is_written() {
         let (set, registry, archives) = (set(), registry(), Archives::default());
         let lock = set.path().join("fixture.lock.json");
         fs::create_dir_all(&lock).expect("folder");
@@ -417,10 +417,15 @@ mod tests {
         fs::remove_dir(&lock).expect("remove");
         for broken in [b"{".as_slice(), b"caf\xe9"] {
             fs::write(&lock, broken).expect("broken");
-            assert_eq!(
-                run(&spec(), &args(set.path(), true), &registry, &archives),
-                Ok(Outcome::Stale)
-            );
+            for check in [true, false] {
+                let error = run(&spec(), &args(set.path(), check), &registry, &archives)
+                    .expect_err("broken lock");
+                assert!(
+                    error.to_string().starts_with("fixture.lock.json: "),
+                    "{error}"
+                );
+            }
+            fs::remove_file(&lock).expect("remove");
             assert_eq!(
                 run(&spec(), &args(set.path(), false), &registry, &archives),
                 Ok(Outcome::Written)
@@ -439,6 +444,23 @@ mod tests {
             run(&spec(), &args(set.path(), true), &registry, &archives),
             Ok(Outcome::Stale)
         );
+    }
+
+    #[test]
+    fn check_accepts_a_clone_without_the_state_file() {
+        let (set, registry, archives) = (set(), registry(), Archives::default());
+        let _outcome =
+            run(&spec(), &args(set.path(), false), &registry, &archives).expect("first run");
+        fs::remove_file(set.path().join("fixture.state")).expect("remove");
+        assert_eq!(
+            run(&spec(), &args(set.path(), true), &registry, &archives),
+            Ok(Outcome::Fresh)
+        );
+        assert_eq!(
+            run(&spec(), &args(set.path(), false), &registry, &archives),
+            Ok(Outcome::Written)
+        );
+        assert!(set.path().join("fixture.state").is_file());
     }
 
     #[test]
@@ -717,7 +739,7 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_or_foreign_lock_is_named_and_counts_as_stale() {
+    fn a_damaged_lock_is_named_and_a_foreign_one_counts_as_stale() {
         let set = set();
         let _outcome = run(
             &spec(),
@@ -763,7 +785,8 @@ mod tests {
                 want
             );
             fs::write(&path, damaged).expect("damaged lock");
-            assert_eq!(check(), Ok(Outcome::Stale), "{pointer}");
+            let error = check().expect_err(pointer).to_string();
+            assert!(error.contains(want), "{pointer}: {error}");
         }
         let mut foreign = golden.clone();
         foreign["ecosystem"] = json!("other");
@@ -1211,6 +1234,52 @@ mod tests {
     }
 
     #[test]
+    fn a_broken_lock_stops_the_run_unless_everything_is_upgraded() {
+        let lock = "fixture.lock.json";
+        for (bytes, reason) in [
+            (
+                &b"<<<<<<< HEAD\n{}\n"[..],
+                "merge conflict marker on line 1",
+            ),
+            (&b"{\"ecosystem\": "[..], "cannot read the lock"),
+            (&b"\xff\xfe"[..], "cannot read the lock"),
+        ] {
+            for check in [false, true] {
+                let set = dx_lock_testing::dir_with(&[("fixture.json", "{}")]);
+                fs::write(set.path().join(lock), bytes).expect(lock);
+                let parts = Parts::default();
+                let error = run(
+                    &spec(),
+                    &args(set.path(), check),
+                    &parts,
+                    &Archives::default(),
+                )
+                .expect_err("an unreadable lock")
+                .to_string();
+                assert!(error.starts_with(lock), "{error}");
+                assert!(error.contains(reason), "{error}");
+                assert_eq!(*parts.0.borrow(), Vec::<String>::new(), "resolved");
+                assert_eq!(fs::read(set.path().join(lock)).expect(lock), bytes);
+            }
+            let set = dx_lock_testing::dir_with(&[("fixture.json", "{}")]);
+            fs::write(set.path().join(lock), bytes).expect(lock);
+            let everything = Args {
+                upgrade_all: true,
+                ..args(set.path(), false)
+            };
+            assert_eq!(
+                run(
+                    &spec(),
+                    &everything,
+                    &Parts::default(),
+                    &Archives::default()
+                ),
+                Ok(Outcome::Written)
+            );
+        }
+    }
+
+    #[test]
     fn a_conflicted_input_stops_the_run_before_the_resolver() {
         let pods = "PODS:\n  - Alamofire (5.9.1)\n\n";
         let gems = "GEM\r\n  specs:\r\n    rake (13.0.6)\r\n";
@@ -1258,6 +1327,11 @@ mod tests {
         let golden: serde_json::Value =
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         for extra in [
+            serde_json::json!({
+                "composer_duplicate_classes": ["Both"],
+                "composer_functions": [],
+                "composer_manifest": {"name": "acme/one", "type": "library"},
+            }),
             serde_json::json!({
                 "fpm_branch": "main",
                 "fpm_defines": ["MAXRANK=7"],

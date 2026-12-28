@@ -45,6 +45,19 @@ typescript_config(
     name = "loose_config",
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
+    deps = ["//:package_json"],
+)
+
+typescript_config(
+    name = "node16_config",
+    src = "node16.tsconfig.json",
+)
+
+javascript_library(
+    name = "node16_module",
+    srcs = ["implicit_any.js"],
+    tags = ["manual"],
+    deps = [":node16_config"],
 )
 
 typescript_config(
@@ -84,6 +97,7 @@ vue_library(
     deps = [
         ":strict_config",
         ":typed_config",
+        "//:node_modules/vue",
     ],
 )
 
@@ -225,6 +239,7 @@ typescript_library(
     for case in [
         "default_config",
         "loose",
+        "node16_module",
         "npm_import",
         "shipped_base",
         "ts_dep",
@@ -262,6 +277,7 @@ typescript_library(
     for case in [
         "default_config",
         "loose",
+        "node16_module",
         "npm_import",
         "shipped_base",
         "ts_dep",
@@ -287,6 +303,7 @@ typescript_library(
         diagnostics = {
             "default_config": """implicit_any.js(2,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
 """,
+            "node16_module": "",
             "npm_import": """npm_import.js(5,14): error TS2322: Type 'number' is not assignable to type 'string'.
 """,
             "shipped_base": """dx_config.mjs(3,21): error TS2307: Cannot find module './nowhere.mjs' or its corresponding type declarations.
@@ -300,6 +317,7 @@ typescript_library(
     for case in [
         "default_config",
         "loose",
+        "node16_module",
         "npm_import",
         "shipped_base",
         "ts_dep",

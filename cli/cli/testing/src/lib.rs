@@ -307,6 +307,19 @@ impl QueryRunner for ScriptQuery {
         {
             let mut outputs = self.checkout_git_outputs.borrow_mut();
             if outputs.is_empty() {
+                let answer = |stdout: &[u8]| {
+                    Ok(QueryResult {
+                        code: Some(0i32),
+                        stderr: Vec::new(),
+                        stdout: stdout.to_vec(),
+                    })
+                };
+                if argv.iter().any(|arg| arg == "--is-inside-work-tree") {
+                    return answer(b"false\n");
+                }
+                if argv.iter().any(|arg| arg == "--cached") {
+                    return answer(b"");
+                }
                 return Err(io::Error::other("unscripted checkout query"));
             }
             return Ok(outputs.remove(0));
@@ -1060,7 +1073,7 @@ impl<C: Cli> Harness<C> {
         diagnostic.build_dep = Some(proto::BuildDep {
             package: "p".to_owned(),
             target: "unused_dep".to_owned(),
-            dependency: "clean".to_owned(),
+            label: "@@//p:clean".to_owned(),
             ..Default::default()
         });
         let result = Self::result_full(vec![diagnostic.clone()], vec![diagnostic], vec![], vec![]);

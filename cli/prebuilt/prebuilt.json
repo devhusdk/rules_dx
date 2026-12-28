@@ -105,8 +105,8 @@
 			}
 		},
 		"llvm_runtimes": {
-			"inputs_sha256": "7bc43ff474b17f073f1ecd4ec03a788ed58d7935427b26b61226692e0d9951a0",
-			"release": "prebuilt-llvm_runtimes-de83af124766",
+			"inputs_sha256": "2e70a5200119554bd18981f6b58b7bef48d7e3377edcd9897bc0cd2c754e76ed",
+			"release": "prebuilt-llvm_runtimes-f5dea200e502",
 			"sha256": {
 				"linux_aarch64_gnu.2.28": "f063e7fd67d65c62fe520f5af6d18cea10c2beed594d059333fefee1f4fd1f17",
 				"linux_aarch64_musl": "ad3b035759523794e7fb2a3b3907fd8da3fcf3c7bafcb0656568bdf971a7f318",
@@ -114,10 +114,10 @@
 				"linux_x86_64_musl": "d277a6e37a2355692e230a7d07b27b34f1473f440ae57cf8f91e358f7aa94bb3",
 				"macos_aarch64": "0816eca007ee1176d83ddd69dfbf92ba691061fb14000e1962f9c277cd467daf",
 				"macos_x86_64": "4fe1f9a8c458fc5f9d8ccd9ef919488b00f6549210ee240bef25f1fbecdd6db7",
-				"windows_aarch64_msvc": "a525aa367626d0c1f48ae6c9a73d6bf808a7f12030dd4d9eed91012a344ea63e",
-				"windows_aarch64_msvc_static_crt": "13029a6766fa7066593692998c1840b79d27802ce13ddadef3e53392dc0b583d",
-				"windows_x86_64_msvc": "1193d9442a97043a2b832e2a6333bf3729ca765d9f14a164a9f19f7d6b20d430",
-				"windows_x86_64_msvc_static_crt": "5e4cbeaf10a07d97ba6232d7349e7f52274f0231d82251e47ac6d04f5e649641"
+				"windows_aarch64_msvc": "b7df69b9b6166fec525554d6e32efbd01dcd342f6aa0f5a4c939a9f92682d9d3",
+				"windows_aarch64_msvc_static_crt": "efaa4760099c0ecb2b8bb3f2d7409f47b9d265cda8ace8320766f51e29b8527c",
+				"windows_x86_64_msvc": "5f1e03d3c814ecd5c5596e9724f19951dc9356b43b960296fbef131868734fe5",
+				"windows_x86_64_msvc_static_crt": "50cdb51b43fc68f78918402c67d096f0c6adc0d011e54ca49e75503df66e6476"
 			}
 		},
 		"maven_resolver": {

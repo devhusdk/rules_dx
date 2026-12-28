@@ -14,6 +14,7 @@ fn shipped() -> LicensePolicy {
 
 fn tables() -> PolicyTables {
     PolicyTables {
+        permissive: BTreeSet::new(),
         allow: std::iter::once(&"MIT")
             .map(|item| (*item).to_owned())
             .collect(),
@@ -402,7 +403,7 @@ fn loader_defaults_missing_sections_to_the_base_and_stays_closed() {
     let policy = load("").expect("empty document loads");
     assert_eq!(policy, shipped());
     assert_eq!(load_licenses(Some(" \n")), Ok(shipped()));
-    assert!(policy.tables.allow.contains("MIT"));
+    assert!(policy.tables.permissive.contains("MIT"));
     assert!(
         policy.families.is_empty() && policy.exceptions.is_empty() && policy.inventory.is_empty()
     );
@@ -675,6 +676,14 @@ expires = \"2000-01-01\"
             (9usize, "ISC for beta in npm".to_owned(), true),
         ]
     );
+}
+
+#[test]
+fn an_own_allow_list_replaces_the_built_in_permissive_licenses() {
+    let own = load("[policy.distributed]\nallow = [\"MIT\"]\n").expect("merged");
+    assert!(own.tables.permissive.is_empty());
+    let other = load("[policy.distributed]\nreview = [\"Zlib\"]\n").expect("merged");
+    assert_eq!(other.tables.permissive, shipped().tables.permissive);
 }
 
 #[test]

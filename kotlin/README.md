@@ -123,12 +123,23 @@ kt_kotlinc_options(
 ```
 
 Set `kotlinc_opts = "//tools/kotlin:java_11"` on each target that needs it.
-`dx init` and `dx generate` do not read the `compilerOptions` of a Gradle build.
+`dx init` and `dx generate` do not set the `compilerOptions` of a Gradle build.
+`dx init` lists its opt-ins. Set them yourself:
+
+```python
+load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+
+kt_kotlinc_options(
+    name = "opt_ins",
+    visibility = ["//visibility:public"],
+    x_optin = ["kotlin.ExperimentalStdlibApi"],
+)
+```
 
 ### Compiler plugins
 
 `dx init` and `dx generate` do not carry over a Kotlin compiler plugin from
-Gradle. Declare it yourself. For `kotlinx.serialization`, add the `bazel_dep` from
+Gradle. `dx init` lists the plugins it finds. Declare each one yourself. For `kotlinx.serialization`, add the `bazel_dep` from
 [compiler options](#compiler-options), and this target:
 
 ```python
@@ -158,6 +169,10 @@ kotlin_library(
 `dx generate` keeps both `plugins` and `kotlinc_opts`.
 
 ## Tests
+
+`dx generate` writes no test for `src/androidTest` or `src/androidInstrumentedTest`.
+Those tests run on an Android device, and dx does not build them. It names each
+file it skips.
 
 Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
 

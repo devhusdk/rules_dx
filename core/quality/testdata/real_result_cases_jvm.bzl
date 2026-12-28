@@ -1,7 +1,7 @@
 """Real-result cases for Java, Kotlin and Scala tools."""
 
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
-load(":real_result_case_kinds.bzl", "split_case")
+load(":real_result_case_kinds.bzl", "split_case", "typecheck_case")
 
 visibility("private")
 
@@ -17,6 +17,7 @@ def _scalafix_dialect_case(name, source):
 JVM_CASES = [
     {
         "name": "real_result_pmd_clean",
+        "clean": [{"tool": "pmd", "path": "core/quality/testdata/jvmclean/Clean.java"}],
         "target": "//core/quality/testdata/jvmclean:java_clean",
         "config": "shared",
         "tool": "pmd",
@@ -27,6 +28,7 @@ JVM_CASES = [
     },
     {
         "name": "real_result_detekt_clean",
+        "clean": [{"tool": "detekt", "path": "core/quality/testdata/jvmclean/Clean.kt"}],
         "target": "//core/quality/testdata/jvmclean:kotlin_clean",
         "config": "shared",
         "tool": "detekt",
@@ -131,6 +133,9 @@ JVM_CASES = [
         "linux_arm64": True,
         "macos_arm64": True,
     },
+    typecheck_case("javac", "java", "ignored", "//core/quality/testdata/jvm_owned:java_ignored", ["JavaIgnored.java", "DefaultCharset"], ["StringCaseLocaleUsage", "Fatal error"]),
+    typecheck_case("kotlinc", "kotlin", "ignored", "//core/quality/testdata/jvm_owned:kotlin_ignored", ["reportedValue"], ["hushed", "Fatal error"]),
+    typecheck_case("scalac", "scala", "ignored", "//core/quality/testdata/jvm_owned:scala_ignored", ["reportedValue", "wartremover:AsInstanceOf"], ["hushed", "wartremover:Null", "Fatal error"]),
     split_case("google_java_format", "format", "java", "clean", "//java/tests/conformance:conformance", "java/tests/conformance/Greet.java", "file is not formatted", config = "default"),
     split_case("google_java_format", "format", "java", "unformatted", "//java/tests/conformance:format_dirty", "java/tests/conformance/FormatDirty.java", "file is not formatted", config = "default"),
     split_case("ktfmt", "format", "kotlin", "clean", "//kotlin/tests/conformance:conformance", "kotlin/tests/conformance/Greet.kt", "file is not formatted", config = "default"),

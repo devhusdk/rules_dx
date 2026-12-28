@@ -7,7 +7,26 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "dscanner",
-        suppressions = markers([ignore(["@(\"nolint(", "@suppress(dscanner"], [".d"])]),
+        suppressions = markers([
+            ignore(
+                ["@(\"nolint("],
+                [".d"],
+                pattern = "^@\\(.*[\"`]nolint\\s*\\(",
+                reason = "[^\"`]*[\"`](\\s*,\\s*[\"`][^\"`]*[\"`])*\\s*,\\s*[\"`](?P<reason>[^\"`]*)[\"`]",
+                template = "@(\"nolint({rules})\", \"{reason}\")",
+            ),
+            ignore(
+                ["@nolint("],
+                [".d"],
+                pattern = "^@nolint\\s*\\(",
+                reason = "[^)\\n]*\\)\\s*/[/*]",
+                template = "@nolint(\"{rules}\") // {reason}",
+            ),
+            ignore(
+                ["@suppress(dscanner"],
+                [".d"],
+            ),
+        ]),
         adapters = {"lint": ["d"]},
         config = config(
             suffixes = [".ini"],

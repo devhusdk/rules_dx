@@ -5,6 +5,7 @@ pub(crate) mod plans;
 
 use super::gha::WORKFLOW_DIR;
 use super::version::{self, VersionError, WidenVersion};
+use crate::discover::cabal;
 use crate::pins;
 use crate::pins::{DigestSources, Rewritten};
 use dx_ecosystems::UpdateSet;
@@ -399,6 +400,13 @@ impl UpdateRequest {
 
     #[inline]
     pub fn plan_edit_in(&self, manifest: &str, content: &str) -> Result<String, EditError> {
+        if self.set == UpdateSet::Cabal && cabal::ships_with_ghc(&self.package) {
+            return Err(EditError::InvalidPackage {
+                set: "cabal",
+                package: self.package.clone(),
+                reason: "it ships with GHC, so the GHC toolchain sets its version",
+            });
+        }
         if let Some(format) = format_of(self.set, self.configured.as_ref()) {
             return plan_requirement(format, manifest, content, &self.package, &self.version);
         }
@@ -478,7 +486,7 @@ impl UpdateRequest {
         let place = self
             .configured
             .as_ref()
-            .filter(|set| set.kind == ConfiguredKind::Cargo)
+            .filter(|set| set.kind.grammar().spans_manifests())
             .map_or_else(
                 || {
                     if self.set == UpdateSet::Cargo && self.manifest.is_none() {
@@ -487,7 +495,12 @@ impl UpdateRequest {
                         self.target_manifest().to_owned()
                     }
                 },
-                |set| format!("every manifest of set {} that declares the crate", set.name),
+                |set| {
+                    format!(
+                        "every manifest of set {} that declares the package",
+                        set.name
+                    )
+                },
             );
         format!(
             "Widen {} to {} in {place} ({through})",
@@ -577,15 +590,15 @@ fn format_of(set: UpdateSet, configured: Option<&ConfiguredSet>) -> Option<&'sta
 
 fn configured_refresh_selector(set: &ConfiguredSet, package: &str) -> String {
     match set.kind {
-        ConfiguredKind::Npm => format!("{}:{package}", set.name),
-        ConfiguredKind::Uv
-        | ConfiguredKind::Bazel
+        ConfiguredKind::Bazel
         | ConfiguredKind::Cargo
         | ConfiguredKind::Maven
         | ConfiguredKind::Nuget
         | ConfiguredKind::Cabal
         | ConfiguredKind::Go => set.name.clone(),
-        ConfiguredKind::Ruby
+        ConfiguredKind::Npm
+        | ConfiguredKind::Uv
+        | ConfiguredKind::Ruby
         | ConfiguredKind::Cpan
         | ConfiguredKind::Pub
         | ConfiguredKind::Composer

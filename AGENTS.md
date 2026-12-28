@@ -44,17 +44,21 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 ## Workflow
 
 - Fresh clone or container: run `dx --version` first. It builds dx from source.
-- Cloud thread: work in the main folder, where your branch is already checked out. Skip the `dx worktree` step below; it refuses that branch.
 - Never pass `--announce_rc`. It prints the remote cache key.
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
 - No `actions: write`? Submit a review with `gh api repos/devhusdk/rules_dx/pulls/<n>/reviews -f event=COMMENT -f body='/evidence platforms=["macos_arm64"] task=test scope=//pkg/...'`. It dispatches `evidence.yml` and replies with the run URL.
 - The block below says CI runs the full gate. Here it does not: CI runs on neither pull requests nor `main` (`tools/ci/ci_workflow/off.json`), so your local `dx check` and `dx test` are the only gate. Cover every package your change reaches.
+- Before you merge, run every test your change affects. Merge `origin/main` first, then:
+  1. List them: `bazel run //tools/ci/affected_tests:affected_tests_bin > /tmp/affected.txt`. It takes seconds and builds none of them. Add the tests of `//<lang>/...` for each file it says it cannot follow.
+  2. Run them: `bazel test --keep_going --skip_incompatible_explicit_targets --target_pattern_file=/tmp/affected.txt`.
+  3. If the list is too long for your machine, run the folders it names on GitHub: `gh api repos/devhusdk/rules_dx/actions/workflows/evidence.yml/dispatches -f ref=<branch> -f 'inputs[platforms]=["linux_x86_64"]' -f 'inputs[task]=test' -f 'inputs[scope]=//<folder>/... //<folder>/...'`. Tests you do not affect come from the cache.
+- After a change under `gazelle/`, run `dx generate --apply` at the root and commit the BUILD files it rewrites.
 - A reported failure may be fixed already: run it on a freshly fetched `origin/main` first.
 - Run a test that may take over 10 minutes in the background. A foreground shell cuts it off.
 
 <!-- dx:begin -->
 
-- Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.
+- Start: in a checkout only you use (a cloud session, a container, your tool's own worktree), work there. In a shared one, run `dx worktree add <branch>`, work in the slot it prints, then `dx worktree release`.
 - Fix first: `dx check --apply <paths>`.
 - Then verify: `dx test <paths>`.
 - Before a PR: `dx check <paths>`. CI runs the full gate.

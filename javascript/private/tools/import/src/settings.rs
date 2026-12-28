@@ -265,15 +265,21 @@ impl Settings {
         for (key, value) in resolutions {
             let key = key.as_str().unwrap_or_default();
             let (names, is_deep) = resolution_path(key);
-            let range = value.as_str().filter(|range| {
-                !["patch:", "portal:", "exec:"]
-                    .iter()
-                    .any(|protocol| range.starts_with(protocol))
-            });
-            let (Some(range), true) = (range, names.len() < 3) else {
+            let name = names.last().map_or("", String::as_str);
+            let range = value.as_str().unwrap_or_default();
+            if let Some(next) = ["patch:", "portal:", "exec:"]
+                .iter()
+                .any(|protocol| range.starts_with(protocol))
+                .then(|| crate::refused(name, range))
+                .flatten()
+            {
+                self.leave(&file, format!("{SECTION} {key} is {range}"), next);
+                continue;
+            }
+            if !value.is_string() || names.len() > 2 {
                 self.by_hand(&file, SECTION, key, value);
                 continue;
-            };
+            }
             if let ([parent, child], true) = (names.as_slice(), is_deep) {
                 self.direct_only(&file, parent, child);
             }
@@ -599,7 +605,7 @@ preferWorkspacePackages: true
                 "web/package.json: overrides a is 2.0.0; package.json has ^1.0.0, which moved, so choose one",
                 "web/package.json: the override of @s/q below @s/p; it now reaches only what @s/p itself depends on",
                 "web/package.json: resolutions x/y/z is 1; write it under overrides in pnpm-workspace.yaml",
-                "web/package.json: resolutions w is patch:w@npm%3A1.0.0#./w.patch; write it under overrides in pnpm-workspace.yaml",
+                "web/package.json: resolutions w is patch:w@npm%3A1.0.0#./w.patch; write its version there, and after the import add the patch to patchedDependencies in pnpm-workspace.yaml",
             ]
         );
     }

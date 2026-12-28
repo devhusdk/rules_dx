@@ -4,7 +4,8 @@ use crate::jacoco;
 use crate::oci;
 use crate::schema::{
     Capture, CleanReport, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix,
-    Globs, Plan, Rendered, Results, Run, SCRATCH, SCRATCH_URL, Stage, Step, literal_glob,
+    Globs, IF_CHANGED, Plan, Rendered, Results, Run, SCRATCH, SCRATCH_URL, Stage, Step,
+    literal_glob,
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::semanticdb;
@@ -46,6 +47,7 @@ struct Engine<'plan> {
     context: BTreeMap<String, Vec<u8>>,
     exec_root: PathBuf,
     host: Option<&'plan dyn Host>,
+    initial: &'plan Texts,
     os: Os,
     plan: &'plan Plan,
     scratch_parent: PathBuf,
@@ -56,6 +58,7 @@ struct Engine<'plan> {
 #[derive(Clone, Copy)]
 struct Origin<'batch> {
     batch: &'batch [String],
+    changed: bool,
     recheck: bool,
     stage: usize,
 }
@@ -83,7 +86,7 @@ impl Engine<'_> {
         let limit = usize::try_from(budget).unwrap_or(usize::MAX);
         let (mut head_bytes, mut head_units) = (0, 0);
         for command in commands {
-            let (bytes, units) = argv_units(&self.expand(command, root, &[])?);
+            let (bytes, units) = argv_units(&self.expand(command, root, &[], true)?);
             head_bytes = head_bytes.max(bytes);
             head_units = head_units.max(units);
         }
@@ -152,6 +155,13 @@ impl Engine<'_> {
         Ok(files)
     }
 
+    fn changed(&self, paths: &[String], texts: &Texts) -> Vec<bool> {
+        paths
+            .iter()
+            .map(|path| texts.get(path) != self.initial.get(path))
+            .collect()
+    }
+
     fn check(
         &self,
         index: usize,
@@ -182,11 +192,14 @@ impl Engine<'_> {
         }
         self.stage_context(&scratch, tool)?;
         let root = utf8_root(&scratch)?.to_owned();
-        let layout = match stage.check_budget {
-            Some(budget) => self.batches(&[&first.command], budget, &root, &files)?,
-            None => vec![(0..files.len()).collect()],
-        };
-        for batch in layout {
+        let layout = self.layout(
+            &[&first.command],
+            stage.check_budget,
+            &root,
+            &files,
+            &self.changed(&rels, texts),
+        )?;
+        for (changed, batch) in layout {
             let mut batch_files = Vec::with_capacity(batch.len());
             let mut batch_rels = Vec::with_capacity(batch.len());
             for at in batch {
@@ -198,6 +211,7 @@ impl Engine<'_> {
             }
             let origin = Origin {
                 batch: &batch_rels,
+                changed,
                 recheck,
                 stage: index,
             };
@@ -286,11 +300,16 @@ impl Engine<'_> {
         command: &Command,
         root: &str,
         files: &[String],
+        changed: bool,
     ) -> Result<Vec<String>, ExecError> {
         let exec_root = path_text(&self.exec_root)?;
         let mut argv = Vec::with_capacity(command.argv.len().saturating_add(files.len()));
         for item in &command.argv {
-            if item == FILES {
+            if let Some(arg) = item.strip_prefix(IF_CHANGED) {
+                if changed {
+                    argv.push(expanded(arg, root, &exec_root));
+                }
+            } else if item == FILES {
                 let cwd = Path::new(root).join(&command.cwd);
                 argv.extend(files.iter().map(|file| file_arg(command.globs, file, &cwd)));
             } else if let Some(joined) = join_files(item, files) {
@@ -347,7 +366,14 @@ impl Engine<'_> {
         let mut fixed = Texts::new();
         let mut spawns: Vec<&Command> = vec![&fix.command];
         spawns.extend(fix.groups.iter().map(|group| &group.command));
-        for batch in self.batches(&spawns, fix.batch_budget, &root, &absolute)? {
+        let layout = self.layout(
+            &spawns,
+            Some(fix.batch_budget),
+            &root,
+            &absolute,
+            &self.changed(targets, current),
+        )?;
+        for (changed, batch) in layout {
             let mut batch_targets = Vec::with_capacity(batch.len());
             let mut batch_files = Vec::with_capacity(batch.len());
             for at in &batch {
@@ -358,7 +384,8 @@ impl Engine<'_> {
                 batch_files.push(file.clone());
             }
             self.stage(session, (index, stage), current, &batch_targets)?;
-            let accepted = self.spawn_fix(stage, fix, session, &batch_targets, &batch_files)?;
+            let accepted =
+                self.spawn_fix((stage, fix), session, &batch_targets, &batch_files, changed)?;
             if accepted || batch_files.len() == 1 {
                 for (path, file) in batch_targets.iter().zip(&batch_files) {
                     let text = if accepted {
@@ -373,11 +400,11 @@ impl Engine<'_> {
             for (path, file) in batch_targets.iter().zip(&batch_files) {
                 self.stage(session, (index, stage), current, slice::from_ref(path))?;
                 let text = if self.spawn_fix(
-                    stage,
-                    fix,
+                    (stage, fix),
                     session,
                     slice::from_ref(path),
                     slice::from_ref(file),
+                    changed,
                 )? {
                     Self::fixed_text(tool, fix, path, text_of(path)?, file)?
                 } else {
@@ -422,6 +449,43 @@ impl Engine<'_> {
             }
         }
         Ok(text)
+    }
+
+    fn layout(
+        &self,
+        commands: &[&Command],
+        budget: Option<u64>,
+        root: &str,
+        files: &[String],
+        changed: &[bool],
+    ) -> Result<Vec<(bool, Vec<usize>)>, ExecError> {
+        let split = commands
+            .iter()
+            .flat_map(|command| &command.argv)
+            .any(|item| item.starts_with(IF_CHANGED));
+        let states: &[bool] = if split { &[false, true] } else { &[false] };
+        let mut layout = Vec::new();
+        for &state in states {
+            let (indices, taken): (Vec<usize>, Vec<String>) = files
+                .iter()
+                .zip(changed)
+                .enumerate()
+                .filter(|(_, pair)| !split || *pair.1 == state)
+                .map(|(index, pair)| (index, pair.0.clone()))
+                .unzip();
+            if split && taken.is_empty() {
+                continue;
+            }
+            let batches = match budget {
+                Some(budget) => self.batches(commands, budget, root, &taken)?,
+                None => vec![(0..taken.len()).collect()],
+            };
+            layout.extend(batches.into_iter().map(|batch| {
+                let picked = batch.iter().filter_map(|&at| indices.get(at).copied());
+                (state, picked.collect())
+            }));
+        }
+        Ok(layout)
     }
 
     fn open(&self, index: usize, stage: &Stage) -> Result<Session, ExecError> {
@@ -546,7 +610,7 @@ impl Engine<'_> {
                 write_made(tool, &path, text.as_bytes())?;
                 paths.push(path);
             }
-            let spawned = self.spawn(tool, &step.command, scratch, &paths)?;
+            let spawned = self.spawn(tool, &step.command, scratch, &paths, origin.changed)?;
             passed &= finished(stage, "check", &step.results, &spawned.out, &paths)? == 0i32;
             runs.push(Self::record(
                 stage,
@@ -632,9 +696,10 @@ impl Engine<'_> {
         command: &Command,
         scratch: &Scratch,
         files: &[String],
+        changed: bool,
     ) -> Result<Spawned, ExecError> {
         let root = utf8_root(scratch)?;
-        let argv = self.expand(command, root, files)?;
+        let argv = self.expand(command, root, files, changed)?;
         if let Some(max) = enforced_argv_limit(self.os, command.argv_limit) {
             let units = argv_units(&argv)
                 .1
@@ -746,14 +811,14 @@ impl Engine<'_> {
 
     fn spawn_fix(
         &self,
-        stage: &Stage,
-        fix: &Fix,
+        (stage, fix): (&Stage, &Fix),
         session: &Session,
         names: &[String],
         files: &[String],
+        changed: bool,
     ) -> Result<bool, ExecError> {
         if fix.groups.is_empty() {
-            return self.spawn_fix_command(stage, fix, &fix.command, session, files);
+            return self.spawn_fix_command((stage, fix), &fix.command, session, files, changed);
         }
         let mut accepted = true;
         for group in &fix.groups {
@@ -764,7 +829,8 @@ impl Engine<'_> {
                 .map(|pair| pair.1.clone())
                 .collect();
             if !taken.is_empty() {
-                accepted &= self.spawn_fix_command(stage, fix, &group.command, session, &taken)?;
+                accepted &=
+                    self.spawn_fix_command((stage, fix), &group.command, session, &taken, changed)?;
             }
         }
         Ok(accepted)
@@ -772,14 +838,14 @@ impl Engine<'_> {
 
     fn spawn_fix_command(
         &self,
-        stage: &Stage,
-        fix: &Fix,
+        (stage, fix): (&Stage, &Fix),
         command: &Command,
         session: &Session,
         files: &[String],
+        changed: bool,
     ) -> Result<bool, ExecError> {
         let out = self
-            .spawn(&stage.tool, command, &session.scratch, files)?
+            .spawn(&stage.tool, command, &session.scratch, files, changed)?
             .out;
         if let Some(line) = crash_line(&fix.crash, &out.stderr) {
             return Err(crashed(stage, "fixer crashed", &line));
@@ -865,7 +931,7 @@ impl Engine<'_> {
                 failing |= !passed;
                 continue;
             }
-            let spawned = self.spawn(tool, &step.command, scratch, files)?;
+            let spawned = self.spawn(tool, &step.command, scratch, files, origin.changed)?;
             passed = finished(stage, "check", &step.results, &spawned.out, files)? == 0i32;
             failing |= !passed;
             if let Some(stdout_to) = step.stdout_to.as_ref().filter(|_| passed) {
@@ -1237,6 +1303,7 @@ pub(crate) fn execute_on(
         context: read_files(&plan.context, "context ")?,
         exec_root: exec_root.to_path_buf(),
         host,
+        initial: &initial,
         os,
         plan,
         scratch_parent: scratch_parent.to_path_buf(),

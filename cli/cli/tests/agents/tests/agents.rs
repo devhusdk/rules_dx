@@ -95,10 +95,12 @@ mod tests {
 
     fn init(root: &Path, env: &Env) {
         let dx = dx_testing::dx_binary();
-        let path = dx_testing::fake_generate_bazel_path(
+        let fake = dx_testing::fake_generate_bazel_path(
             &env.base.join("fake-bin"),
             &env_file("DX_FAKE_GENERATE"),
         );
+        let path = dx_test_git::path_with_git(std::env::split_paths(&fake));
+        let path = path.to_str().expect("utf8");
         let python = env
             .base
             .join("fake-bin")
@@ -124,7 +126,7 @@ mod tests {
             env,
             "",
             &[
-                ("PATH", path.as_str()),
+                ("PATH", path),
                 ("DX_UV_BIN", uv.as_str()),
                 ("DX_UV_PYTHON", python.as_str()),
             ],

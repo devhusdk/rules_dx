@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_swift_root_named_files
+capability LINT
+stages 1
+stage swiftlint classes=swift sources=matrix/swift_root_named_files.swift
+completed_rounds 1
+convergence STABLE
+initial 2
+initial ERROR swiftlint force_unwrapping matrix/swift_root_named_files.swift 49 49 fixable=false "Force unwrapping should be avoided"
+initial ERROR swiftlint force_unwrapping matrix/swift_root_named_files.swift 59 59 fixable=false "Force unwrapping should be avoided"
+terminal 2
+terminal ERROR swiftlint force_unwrapping matrix/swift_root_named_files.swift 49 49 fixable=false "Force unwrapping should be avoided"
+terminal ERROR swiftlint force_unwrapping matrix/swift_root_named_files.swift 59 59 fixable=false "Force unwrapping should be avoided"
+replacements 0

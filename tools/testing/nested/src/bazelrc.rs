@@ -33,6 +33,7 @@ pub fn wrapper_argv(config: &Config, user_root: &Path, rc: &Path) -> Vec<String>
         format!("--host_jvm_args=-Xmx{}", config.heap),
         PRINT_CLASS_HISTOGRAM.to_owned(),
     ]);
+    argv.extend_from_slice(&config.trust);
     if config.remote.is_some() {
         argv.push(REMOTE_REPO_CONTENTS_CACHE.to_owned());
     }

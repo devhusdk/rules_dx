@@ -34,7 +34,7 @@ const (
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
 
 var javascriptKinds = map[string]rule.KindInfo{
-	libraryKind: common.LibraryKindInfo(),
+	libraryKind: common.WithData(common.LibraryKindInfo()),
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {NonEmptyAttrs: map[string]bool{}},
@@ -158,10 +158,14 @@ func madeBySync(c *config.Config, file string, rep common.Reporter) bool {
 }
 
 // Why: git ignores the files that `dx sync` writes, and the browser loads what importmap.php names, so no target can provide them.
-func placeable(c *config.Config, refs []common.ImportRef, browser map[string]bool, rep common.Reporter) []common.ImportRef {
-	return slices.DeleteFunc(refs, func(ref common.ImportRef) bool {
-		return !ref.Relative && browser[ref.Spec] || importsSyncState(ref) || ref.Relative && madeBySync(c, ref.Root+ref.ModuleExt, rep)
+func placeable(args language.GenerateArgs, refs []common.ImportRef, browser map[string]bool, rep common.Reporter) []common.ImportRef {
+	refs = slices.DeleteFunc(refs, func(ref common.ImportRef) bool {
+		return !ref.Relative && browser[ref.Spec] || importsSyncState(ref) || ref.Relative && madeBySync(args.Config, ref.Root+ref.ModuleExt, rep)
 	})
+	for i, ref := range refs {
+		refs[i].Optional = ref.Optional || !ref.Relative && common.MixGivesAsset(args.Config, args.Rel, ref.Spec)
+	}
+	return refs
 }
 
 func generateRules(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
@@ -232,7 +236,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		}
 		packaged = !hasTypeScript(files)
 	}
-	data, err := common.ImportedDataLibraries(args, javascriptKinds, libraryKind)
+	data, err := common.ImportedDataLibraries(args, javascriptKinds, libraryKind, languageName, rep.Fail)
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
@@ -250,7 +254,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
 	for i := range plans {
-		plans[i].Refs = placeable(args.Config, plans[i].Refs, browser, rep)
+		plans[i].Refs = placeable(args, plans[i].Refs, browser, rep)
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -351,6 +355,7 @@ func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, left map[string]bool) language.GenerateResult {
+	common.CarryData(args.File, result.Gen, libraryKind)
 	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
 	stale := staleRules(args)
 	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool { return !(r.Kind() == testKind && left[r.Name()]) && stale(r) })

@@ -569,6 +569,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
 	}
+	restoreManifestDirs := withoutManifestDirs(args, result.Gen)
 	inherited, err := inheritCrateAttrs(args.File, result.Gen)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
@@ -576,6 +577,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 	}
 	defaults.setTestFeatures(args.File, result.Gen)
 	defaults.setTestDescription(result.Gen)
+	restoreManifestDirs()
 	if setErr := setIncludes(args, result.Gen); setErr != nil {
 		l.fail(common.InPackage(args.Rel), "%v", setErr)
 		return language.GenerateResult{}

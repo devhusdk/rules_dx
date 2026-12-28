@@ -27,8 +27,8 @@ rules_dx ships a strict config for many tools. The [config table](https://devhus
 
 You can change a tool's config in four ways:
 
-- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config), [PHPStan config](config.md#phpstan-config), [detekt config](config.md#detekt-config), [Stylelint suppressions](config.md#stylelint-suppressions), [ansible-lint config](config.md#ansible-lint-config), [Redocly config](config.md#redocly-config) and [configs you copy](config.md#configs-you-copy) for what those files may hold. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
-- **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
+- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config), [PHPStan config](config.md#phpstan-config), [detekt config](config.md#detekt-config), [Stylelint suppressions](config.md#stylelint-suppressions), [ESLint suppressions](config.md#eslint-suppressions), [ansible-lint config](config.md#ansible-lint-config), [Redocly config](config.md#redocly-config), [actionlint config](config.md#actionlint-config) and [configs you copy](config.md#configs-you-copy) for what those files may hold. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
+- **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder). Bicep also reads the `bicepconfig.json` nearest above each file.
 - **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
 
@@ -77,43 +77,23 @@ Some tools have limits on what your config may say:
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
 - The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, the `StylesPath` of a `.vale.ini`, the files that `inherit_from` names in a `.rubocop.yml`, and the files that a `phpstan.neon` names, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
-- `buf.yaml` in the workspace root may not name a module folder, such as `path: proto`. `dx lint` and `dx typecheck` then stop with `no .proto files were targeted`. See [A buf module in a folder](#a-buf-module-in-a-folder).
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
 - `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
 
 ### A buf module in a folder
 
-When your `.proto` files are in a folder such as `proto/`, and your `protobuf_library` has that folder as `strip_import_prefix`, keep `buf.yaml` in the folder instead of the workspace root. Leave out `modules`:
+When your `.proto` files are in a folder such as `proto/`, name it in `buf.yaml` and give your `protobuf_library` the same folder as `strip_import_prefix`:
 
 ```yaml
 ---
 version: v2
+modules:
+  - path: proto
 lint:
   use:
     - STANDARD
-    - COMMENT_MESSAGE
 ```
-
-Add a `dx_tool_config` to `proto/BUILD.bazel`:
-
-```starlark
-load("@rules_dx//core:defs.bzl", "dx_tool_config")
-
-dx_tool_config(
-    name = "buf_config",
-    src = "buf.yaml",
-    tool = "buf",
-)
-```
-
-Name it in `.bazelrc`:
-
-```text
-build --@rules_dx//config:config_buf=//proto:buf_config
-```
-
-Then run `dx generate --apply`. To run `buf` itself with the same rules, give it the folder: `buf lint proto`.
 
 ## Use your own build of a tool
 
@@ -163,7 +143,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `dscanner`                         | Lint D                                                                       |                                                                     |
 | `ldc`                              | Typecheck D                                                                  |                                                                     |
 | `fortitude`                        | Lint Fortran                                                                 |                                                                     |
-| `flang`                            | Typecheck Fortran                                                            | `windows_x86_64`, `windows_arm64`                                   |
+| `flang`                            | Typecheck Fortran                                                            |                                                                     |
 | `swift_format`                     | Format Swift                                                                 |                                                                     |
 | `swift_lint`, `swiftlint`          | Lint Swift                                                                   |                                                                     |
 | `swiftc`                           | Typecheck Swift                                                              |                                                                     |
@@ -255,8 +235,8 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `elixirc`          | Typecheck Elixir                                                                                        |                                   |
 | `ormolu`           | Format Haskell                                                                                          |                                   |
 | `hlint`            | Lint Haskell                                                                                            |                                   |
-| `weeder`           | Lint Haskell for unused code                                                                            | `windows_arm64`                   |
-| `ghc`              | Typecheck Haskell                                                                                       | `windows_arm64`                   |
+| `weeder`           | Lint Haskell for unused code                                                                            |                                   |
+| `ghc`              | Typecheck Haskell                                                                                       |                                   |
 | `topiary`          | Format OCaml                                                                                            |                                   |
 | `zanuda`           | Lint OCaml                                                                                              | `windows_x86_64`, `windows_arm64` |
 | `ocaml`            | Typecheck OCaml                                                                                         |                                   |
@@ -482,6 +462,13 @@ sql_library(
 
 For the names you can use, set a wrong one, such as `dialect = "postgres"`, and run `dx build`. The error lists them all: `invalid value in 'dialect' attribute: has to be one of ...`. You can also put the dialect in a file name, such as `users.mysql.sql`. When the target sets a `dialect` too, both must be the same.
 
+If your `.sqlfluff` sets `dialect`, `sqlfluff` uses it for every file whose target and file name set none. It takes the names of SQLFluff, such as `postgres`:
+
+```ini
+[sqlfluff]
+dialect = postgres
+```
+
 `sqlfluff` skips a file above 20 KB, and `dx check` then fails. To check such files, copy the shipped config to `.sqlfluff` in the workspace root:
 
 ```sh
@@ -691,17 +678,9 @@ In reStructuredText and AsciiDoc, `lychee` checks links, images and included fil
 - `#` fragments
 - in an AsciiDoc file without a document title, or in an Antora `pages` or `partials` folder: relative links other than `include`
 
-Some links work only in the built docs, not in the repository. `lychee` reports them as `File not found`. Examples are a MyST link to a page without its extension, such as `[the guide](guide)`, a MyST link to a Python object, and the links in a Javadoc `overview.html`. Run `dx config override lychee`, and add a pattern for each to `exclude` in the `lychee.toml` it writes:
+Some links work only in the built docs. `dx generate` sets `site_builder` on these pages, so `lychee` does not report them:
 
-```toml
-exclude = [
-  "^file:.*/%7B[^/]*%7D$",
-  "^file:.*/docs/guide$",
-  '^file:.*/docs/demo\.[^/]*$',
-  "^file:.*/src/main/javadoc/",
-]
-```
-
-A pattern matches the full address of the file that the link points to. Keep the first pattern, which dx ships for MDX. Keep your patterns narrow: `lychee` no longer reports a broken link that matches one. Then run `dx generate --apply`, so dx also checks the new `lychee.toml`.
+- `sphinx`: Markdown pages in a Sphinx folder whose `conf.py` loads `myst_parser` or `myst_nb`. A link to a file that does not end like a page or an asset, such as `[the guide](guide)` or `[a class](demo.Box)`, is not checked. Sphinx warns about these.
+- `javadoc`: `src/main/javadoc/overview.html`. Links to `.html` files are not checked.
 
 In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It also reports filler words such as `leverage`. To turn that off, add `Dx.Filler = NO` below `[*]` in `.vale.ini`.

@@ -33,7 +33,7 @@ fn checked_run_reports_stderr_of_a_failure() {
     .expect_err("non-zero exit fails");
     assert_eq!(error.stderr(), "boom");
     let text = error.to_string();
-    assert!(text.ends_with("failed: boom"), "{text}");
+    assert!(text.ends_with("failed with exit 2: boom"), "{text}");
 }
 
 #[test]
@@ -61,9 +61,17 @@ fn a_killed_child_keeps_its_signal_and_is_no_success() {
     assert_eq!(captured.shell_code(), 137i32);
     let error = captured.into_success().expect_err("a killed child failed");
     assert!(
-        error.to_string().ends_with("failed with a signal"),
+        error.to_string().ends_with("was killed by signal 9"),
         "{error}"
     );
+}
+
+#[test]
+fn a_killed_child_that_warned_is_still_named_as_killed() {
+    let mut captured = Captured::new(None, "tool".to_owned(), b"warning".to_vec(), Vec::new());
+    captured.signal = Some(9i32);
+    let error = captured.into_success().expect_err("a killed child failed");
+    assert_eq!(error.to_string(), "tool was killed by signal 9: warning");
 }
 
 #[test]
@@ -227,22 +235,29 @@ fn durations_print_like_their_debug_form() {
 }
 
 #[test]
-fn git_stdout_passes_stdout_on_exit_zero() {
-    let stdout = git_stdout(Some(0), b"out".to_vec(), b"warn".to_vec()).unwrap();
-    assert_eq!(stdout, b"out");
+fn a_successful_git_capture_yields_its_stdout() {
+    let captured = Captured::new(Some(0), "git".to_owned(), b"warn".to_vec(), b"out".to_vec());
+    assert_eq!(captured.into_git_stdout().unwrap(), b"out");
 }
 
 #[test]
-fn git_stdout_reports_exit_code_and_trimmed_stderr() {
-    let error = git_stdout(Some(128), Vec::new(), b"fatal: nope\n".to_vec()).unwrap_err();
+fn a_failed_git_capture_says_how_git_ended() {
+    let mut captured = Captured::new(
+        Some(128),
+        "git".to_owned(),
+        b"fatal: nope\n".to_vec(),
+        Vec::new(),
+    );
+    let error = captured.clone().into_git_stdout().unwrap_err();
     assert_eq!(error.stderr_text(), "fatal: nope");
     assert_eq!(error.to_string(), "git failed with exit 128: fatal: nope");
-}
 
-#[test]
-fn git_stdout_reports_a_signal_exit() {
-    let error = git_stdout(None, Vec::new(), Vec::new()).unwrap_err();
-    assert_eq!(error.to_string(), "git failed with a signal: ");
+    captured.code = None;
+    captured.signal = Some(9);
+    assert_eq!(
+        captured.into_git_stdout().unwrap_err().to_string(),
+        "git was killed by signal 9: fatal: nope"
+    );
 }
 
 #[test]

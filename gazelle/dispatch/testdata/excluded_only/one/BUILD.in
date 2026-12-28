@@ -1,0 +1,10 @@
+load("@rules_dx//go:defs.bzl", "go_library")
+
+# gazelle:exclude a.go
+
+go_library(
+    name = "one",
+    srcs = ["a.go"],
+    importpath = "example.com/r4/one",
+    visibility = ["//visibility:public"],
+)

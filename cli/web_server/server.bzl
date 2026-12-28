@@ -1,7 +1,8 @@
 """Development server for staged browser applications."""
 
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//core:rlocation.bzl", "rlocation_path")
 load("//core/testing:providers.bzl", "display_label")
-load("//python:defs.bzl", "python_binary")
 
 visibility("public")
 
@@ -19,101 +20,48 @@ JavascriptWebAppInfo = provider(
     },
 )
 
-_WEB_LAUNCHER_RUNFILES = [
-    "rules_dx/cli/web_server/web_server.py",
-    "_main/cli/web_server/web_server.py",
-    "cli/web_server/web_server.py",
-]
+def _index_key(ctx, info):
+    """Returns the runfiles key of the index.html that the app serves."""
+    if info.index_file != None:
+        return rlocation_path(ctx, info.index_file)
+    tree = info.files.to_list()[0]
+    return rlocation_path(ctx, tree) + "/index.html"
 
-def _web_launcher_candidates(repo, package, app):
-    """Returns the runfile candidates naming one staged index file."""
-    middle = (package + "/") if package != "" else ""
-    tail = middle + app + "/index.html"
-    if repo == "":
-        return ["rules_dx/" + tail, "_main/" + tail, tail]
-    return [repo + "/" + tail]
-
-def _web_py_list(values):
-    """Renders one format-stable Python string list."""
-    if len(values) == 0:
-        return "[]"
-    return "[\n" + "\n".join(["    " + repr(value) + "," for value in values]) + "\n]"
-
-def _web_header_flag(name, value):
-    """Renders one baked server header argument."""
-    return "--header=" + name + ": " + value
-
-def _javascript_web_server_launcher_impl(ctx):
-    """Writes one baked development-server launcher for a staged application."""
+def _javascript_web_server_impl(ctx):
+    """Writes the native launcher that serves one staged application."""
     info = ctx.attr.app[JavascriptWebAppInfo]
     if info.threads and not ctx.attr.cross_origin_isolated:
         fail("javascript_web_server " + str(ctx.label) + ": app " +
              display_label(ctx.attr.app.label) +
              " builds threaded Wasm and requires cross_origin_isolated = True")
-    baked = []
+    args = []
     for name in sorted(ctx.attr.headers.keys()):
         if name == "" or ":" in name:
             fail("javascript_web_server " + str(ctx.label) + ": invalid header name '" +
                  name + "'")
-        baked.append(_web_header_flag(name, ctx.attr.headers[name]))
+        args.append("--header=" + name + ": " + ctx.attr.headers[name])
     if ctx.attr.cross_origin_isolated:
-        baked.append("--cross-origin-isolated")
-    baked = baked + ["--host=" + ctx.attr.host, "--port=" + str(ctx.attr.port)]
-    launcher = ctx.actions.declare_file(ctx.label.name + ".launch.py")
-    ctx.actions.write(
-        output = launcher,
-        content = "\n".join([
-            "import os",
-            "import runpy",
-            "import sys",
-            "",
-            "from python.runfiles.runfiles import Create  # ty: ignore[unresolved-import]",
-            "",
-            "_SCRIPT_CANDIDATES = " + _web_py_list(_WEB_LAUNCHER_RUNFILES),
-            "_INDEX_CANDIDATES = " + _web_py_list(_web_launcher_candidates(
-                ctx.attr.app.label.repo_name,
-                ctx.attr.app.label.package,
-                ctx.attr.app.label.name,
-            )),
-            "_BAKED = " + _web_py_list(baked),
-            "",
-            "",
-            "def _resolve(runfiles, candidates):",
-            "    for candidate in candidates:",
-            "        path = runfiles.Rlocation(candidate)",
-            "        if path is not None and os.path.isfile(path):",
-            "            return path",
-            "    return None",
-            "",
-            "",
-            "def main():",
-            "    runfiles = Create()",
-            "    if runfiles is None:",
-            "        print(\"javascript_web_server: no runfiles\", file=sys.stderr)",
-            "        return 2",
-            "    script = _resolve(runfiles, _SCRIPT_CANDIDATES)",
-            "    if script is None:",
-            "        print(\"javascript_web_server: cannot locate web_server.py\", file=sys.stderr)",
-            "        return 2",
-            "    index = _resolve(runfiles, _INDEX_CANDIDATES)",
-            "    if index is None:",
-            "        print(\"javascript_web_server: cannot locate index.html\", file=sys.stderr)",
-            "        return 2",
-            "    root = os.path.dirname(index)",
-            "    server = runpy.run_path(script, run_name=\"dx_web_server\")",
-            "    return server[\"run\"]([\"--root=\" + root] + _BAKED + sys.argv[1:])",
-            "",
-            "",
-            "if __name__ == \"__main__\":",
-            "    sys.exit(main())",
-            "",
+        args.append("--cross-origin-isolated")
+    args += ["--host=" + ctx.attr.host, "--port=" + str(ctx.attr.port)]
+    lines = [
+        "program=" + rlocation_path(ctx, ctx.executable._server),
+        "env_dir=DX_WEB_ROOT\t" + _index_key(ctx, info),
+    ] + ["arg=" + arg for arg in args]
+    launcher, _, runfiles = write_native_launcher(ctx, "\n".join(lines) + "\n")
+    return [DefaultInfo(
+        executable = launcher,
+        files = depset([launcher]),
+        runfiles = runfiles.merge_all([
+            ctx.runfiles(files = [ctx.executable._server], transitive_files = info.files),
+            ctx.attr.app[DefaultInfo].default_runfiles,
+            ctx.attr._server[DefaultInfo].default_runfiles,
         ]),
-    )
-    return [DefaultInfo(files = depset([launcher]))]
+    )]
 
-javascript_web_server_launcher = rule(
-    implementation = _javascript_web_server_launcher_impl,
-    doc = "Writes the development-server launcher for one staged app.",
+javascript_web_server = rule(
+    implementation = _javascript_web_server_impl,
+    doc = "Serves one staged browser application over loopback.",
+    executable = True,
     attrs = {
         "app": attr.label(
             doc = "Staged browser app directory from javascript_web_app to serve.",
@@ -130,41 +78,11 @@ javascript_web_server_launcher = rule(
             default = "127.0.0.1",
         ),
         "port": attr.int(doc = "TCP port the development server listens on.", default = 8000),
-    },
+        "_server": attr.label(
+            doc = "The static file server that the launcher starts.",
+            default = Label("//cli/web_server:web_server_bin"),
+            executable = True,
+            cfg = "target",
+        ),
+    } | NATIVE_LAUNCHER_ATTRS,
 )
-
-def javascript_web_server(
-        name,
-        app,
-        port = 8000,
-        host = "127.0.0.1",
-        headers = None,
-        cross_origin_isolated = False,
-        visibility = None,
-        **kwargs):
-    """Declares one runnable loopback server for a staged browser application."""
-    launcher_kwargs = {}
-    for key in ["tags", "testonly"]:
-        if key in kwargs:
-            launcher_kwargs[key] = kwargs[key]
-    javascript_web_server_launcher(
-        name = name + "_launcher",
-        app = app,
-        cross_origin_isolated = cross_origin_isolated,
-        headers = headers or {},
-        host = host,
-        port = port,
-        visibility = ["//visibility:private"],
-        **launcher_kwargs,
-    )
-    binary_kwargs = dict(kwargs)
-    binary_kwargs["data"] = list(kwargs.get("data", [])) + [app, Label("//cli/web_server:web_server")]
-    binary_kwargs["deps"] = list(kwargs.get("deps", [])) + [Label("@rules_python//python/runfiles:runfiles")]
-    launcher = ":" + name + "_launcher"
-    binary_kwargs.setdefault("main", launcher)
-    python_binary(
-        name = name,
-        srcs = [launcher],
-        visibility = visibility,
-        **binary_kwargs,
-    )

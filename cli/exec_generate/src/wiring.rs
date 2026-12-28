@@ -1,6 +1,6 @@
 use core::fmt::Display;
 use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::{Ecosystem, PnpmLayout, ResolvedSet};
+use dx_adopt::dependency_sets::{Ecosystem, PnpmLayout, PythonLeftOut, ResolvedSet};
 use dx_adopt::{SourceTree, UnlockedManifest};
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::Location;
@@ -186,7 +186,41 @@ pub(super) fn wire_module<'tree>(
         }
     }
     wire_stale_pnpm_locks(request, env, &mut wiring);
+    warn_python_ranges(env, &mut wiring);
     (wiring, Some(unlocked))
+}
+
+fn warn_python_ranges(env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let Ok(Some(registry)) = env.tree.dependency_sets() else {
+        return;
+    };
+    for set in &registry.sets {
+        match dependency_sets::locked_without_python(env.workspace, set) {
+            Ok(found) => {
+                for left_out in found {
+                    wiring.warn(
+                        env.err,
+                        format!(
+                            "{}, then run uv lock; until then, a package whose wheels all need a newer Python is built from source",
+                            allow_python(&left_out)
+                        ),
+                    );
+                }
+            }
+            Err(error) => wiring.failed(env.err, unread("Python versions", &error)),
+        }
+    }
+}
+
+fn allow_python(left_out: &PythonLeftOut) -> String {
+    let PythonLeftOut {
+        manifest,
+        python,
+        requires,
+    } = left_out;
+    format!(
+        "{manifest} has requires-python = \"{requires}\", but rules_dx runs Python {python}; change requires-python to allow {python}"
+    )
 }
 
 fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
@@ -271,6 +305,15 @@ pub(super) fn wire_cargo_members(
         }
     };
     let path = &plan.edit.path;
+    for submodule in &plan.unchecked {
+        wiring.failed(
+            env.err,
+            format!("{path} has members in {submodule}, a git submodule that is not checked out; run git submodule update --init {submodule}"),
+        );
+    }
+    if plan.added.is_empty() && plan.gone.is_empty() {
+        return;
+    }
     let changes = [("add", &plan.added), ("drop", &plan.gone)]
         .into_iter()
         .filter(|change| !change.1.is_empty())
@@ -640,6 +683,21 @@ pub(super) fn seed_uv_lock(
         }
     };
     let run = run_online(env, &argv, &[]);
+    if run.as_ref().is_ok_and(|status| status.code != Some(0i32)) {
+        let manifest = Path::new(dir).join(manifest_of(Ecosystem::Uv));
+        if let Ok(Some(left_out)) =
+            dependency_sets::python_left_out(env.workspace, &manifest.to_string_lossy())
+        {
+            wiring.failed(
+                env.err,
+                format!(
+                    "{lock} not written: {}, then run dx generate --apply again",
+                    allow_python(&left_out)
+                ),
+            );
+            return;
+        }
+    }
     report_seed(env.workspace, env.err, wiring, lock, "uv lock", run);
 }
 

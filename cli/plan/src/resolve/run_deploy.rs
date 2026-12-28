@@ -475,6 +475,19 @@ mod tests {
     }
 
     #[test]
+    fn run_all_targets_of_a_package_expands_to_its_programs() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-all-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//pkg:bin\n//pkg:lib\n"),
+            FakeQuery::ok("@@//pkg:bin|True\n@@//pkg:lib|False\n"),
+        ]);
+        let got = resolve_run(&strings(&["//pkg:all"]), &workspace, &query, &[]).expect("all");
+        assert_eq!(got, strings(&["//pkg:bin"]));
+    }
+
+    #[test]
     fn executable_probe_failures_are_query_failed() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-probe-fail-");
         let workspace = scratch.path().to_path_buf();
@@ -631,7 +644,7 @@ use std::path::Path;
 use super::classify::classify_run_scopes;
 use super::fetch_options::without_run_options;
 use super::packages::PackageCache;
-use super::query::{query_file_option, run_partial_query_file, write_query_file};
+use super::query::{query_file_option, quote_label, run_partial_query_file, write_query_file};
 use super::rule_graph::is_pattern;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{
@@ -784,7 +797,7 @@ fn filter_executables(
 }
 
 fn is_run_pattern(label: &str) -> bool {
-    label.contains("...") || label.contains('*')
+    is_pattern(label) || label.contains("...")
 }
 
 #[inline]
@@ -895,6 +908,18 @@ fn resolve_only_runnable(
             })
         }
     }
+}
+
+#[inline]
+pub fn is_test(
+    target: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<bool, ResolveError> {
+    let expression = format!("tests({})", quote_label(target));
+    let tests = run_label_query(&expression, workspace, runner, startup_options)?;
+    Ok(!tests.is_empty())
 }
 
 #[inline]

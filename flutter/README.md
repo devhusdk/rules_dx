@@ -77,8 +77,7 @@ name is already used. Rename your target, or turn that check off with its tag.
 `dx docs` runs the pinned `dart doc` on every `flutter_library` with a `lib/`
 source. To build the docs of one library, run `bazel build //path:name.docs`.
 The docs use the Dart package name. Set `docs_package` on the library to use
-another one. `dart doc` is not available on `windows_arm64`, where
-there is no Flutter SDK.
+another one.
 
 ## Packaging
 
@@ -95,6 +94,7 @@ flutter_library(
     srcs = ["lib/home.dart", "lib/main.dart"],
     assets = ["images/logo.png"],
     package = ":pubspec-metadata",
+    visibility = ["//visibility:public"],
     deps = ["@pub_deps//:flutter"],
 )
 
@@ -116,6 +116,9 @@ flutter_web_app(
   of `pubspec.yaml` names. A font with a weight or style gets a
   `flutter_font`. With `uses-material-design: true`, the library also depends
   on `@rules_dx//flutter:material_icons`.
+- The app depends on the library when `lib/main.dart` imports another file of
+  the package, or when the library has assets, shaders or fonts. Otherwise
+  the app depends on `material_icons` itself.
 - It tells you about an asset that is missing, and about one with `flavors`,
   which you add by hand.
 - An app, a font family or a `glob()` that you wrote stays as you wrote it.
@@ -168,7 +171,13 @@ to `opt`, and apply it to the app's label attribute.
 ## Toolchain
 
 rules_dx registers the Flutter toolchains, so you need no setup to use the
-pinned SDK. To pick another version, add this to `MODULE.bazel`:
+pinned SDK.
+
+Flutter has no Windows arm64 SDK. On Windows arm64 you get the x64 SDK, which
+Windows runs emulated. A Windows desktop app built with it is an x64 app, not
+arm64.
+
+To pick another version, add this to `MODULE.bazel`:
 
 ```python
 flutter = use_extension("@rules_dx//flutter:extensions.bzl", "flutter")

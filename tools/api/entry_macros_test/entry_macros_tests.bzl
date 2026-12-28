@@ -21,10 +21,10 @@ load("//csharp:defs.bzl", "csharp_bench", "csharp_binary", "csharp_fuzz_test", "
 load("//csharp:proto.bzl", "csharp_proto_library")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_test")
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
-load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_library", "dart_test")
+load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_fuzz_test", "dart_library", "dart_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
-load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_library", "elixir_test")
-load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
+load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_fuzz_test", "elixir_library", "elixir_test")
+load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_fuzz_test", "erlang_nif", "erlang_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library")
 load("//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
@@ -57,7 +57,7 @@ load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test"
 load("//qt:rust.bzl", "qt_rust_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rst:defs.bzl", "rst_library")
-load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_library", "ruby_test")
+load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_fuzz_test", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:proto.bzl", "rust_proto_library", "rust_proto_transform")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
@@ -143,18 +143,21 @@ ENTRY_MACROS = {
     "d_test": _takes(d_test, srcs = ["a.d"]),
     "dart_bench": _takes(dart_bench, main = "a.dart"),
     "dart_binary": _takes(dart_binary, main = "a.dart"),
+    "dart_fuzz_test": _takes(dart_fuzz_test, on = "_bin", main = "a.dart"),
     "dart_library": _takes(dart_library, srcs = ["lib/a.dart"]),
     "dart_test": _takes(dart_test, main = "a.dart"),
     "dockerfile_library": _wraps(dockerfile_library, srcs = [":Dockerfile"], deps = [":b"]),
     "elixir_app": _takes(elixir_app, srcs = ["lib/a.ex"]),
     "elixir_bench": _takes(elixir_bench, srcs = ["a.exs"]),
     "elixir_escript_archive": _takes(elixir_escript_archive, app = ":a", main_module = "A"),
+    "elixir_fuzz_test": _takes(elixir_fuzz_test, main = "a.exs"),
     "elixir_library": _wraps(elixir_library, srcs = [":a.exs"], deps = [":b"]),
     "elixir_test": _takes(elixir_test, srcs = ["a.exs"]),
     "erlang_app": _takes(erlang_app, variants = ["_test_app"], srcs = ["src/a.erl"]),
     "erlang_bench": _takes(erlang_bench, app = ":a", srcs = ["test/a_SUITE.erl"]),
     "erlang_ct_test": _takes(erlang_ct_test, app = ":a", srcs = ["test/a_SUITE.erl"]),
     "erlang_escript_archive": _takes(erlang_escript_archive, app = ":a"),
+    "erlang_fuzz_test": _takes(erlang_fuzz_test, main = "fuzz_a.erl"),
     "erlang_nif": _takes(erlang_nif, min_os_on = ["_{}_c", "_{}_c_min_os"], srcs = ["a.c"]),
     "erlang_test": _takes(erlang_test, app = ":a", srcs = ["test/a_tests.erl"]),
     "flatbuffers_conform_test": _refuses(flatbuffers_conform_test, baseline = ":a", library = ":b"),
@@ -203,7 +206,7 @@ ENTRY_MACROS = {
     "javascript_wasm_bindgen_library": _refuses(javascript_wasm_bindgen_library, bindgen = ":a"),
     "javascript_web_app": _refuses(javascript_web_app, bindgen = ":a", html = "a.html"),
     "javascript_web_bundle": _refuses(javascript_web_bundle, app = ":a", bundler = ":b", bundler_args = ["--out={OUT}"]),
-    "javascript_web_server": _takes(javascript_web_server, app = ":a"),
+    "javascript_web_server": _refuses(javascript_web_server, app = ":a"),
     "julia_bench": _takes(julia_bench, srcs = ["a.jl"]),
     "julia_binary": _takes(julia_binary, srcs = ["a.jl"]),
     "julia_library": _takes(julia_library, srcs = ["A.jl"]),
@@ -271,6 +274,7 @@ ENTRY_MACROS = {
     "rst_library": _wraps(rst_library, srcs = [":a.rst"], deps = [":b"]),
     "ruby_bench": _takes(ruby_bench, srcs = ["a.rb"]),
     "ruby_binary": _takes(ruby_binary, srcs = ["a.rb"], main = "a.rb"),
+    "ruby_fuzz_test": _takes(ruby_fuzz_test, on = "_bin", main = "a.rb"),
     "ruby_library": _takes(ruby_library, srcs = ["a.rb"]),
     "ruby_test": _takes(ruby_test, srcs = ["a.rb"]),
     "rust_bench": _takes(rust_bench, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs"),

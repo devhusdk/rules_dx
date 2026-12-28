@@ -66,9 +66,9 @@ add `@vitest/coverage-v8` to `package.json` in the same version as `vitest`, and
 `dx generate --apply` to add it to `data`.
 Vitest runs the files in `srcs` with a test name, such as `greet.test.js`, and
 the other files in `srcs` that call `test`, `it`, `describe` or `suite`.
-List the snapshot files of the test in `data`, such as
-`__snapshots__/greet.test.js.snap`. A library lists the CSS files it imports in
-its `data`.
+`dx generate` adds the snapshot file of the test to `data`, such as
+`__snapshots__/greet.test.js.snap`. It also adds the files that are not modules
+and that a source imports, such as CSS and SVG files, to the `data` of its target.
 
 Set `runner = "node"` and a `main` to run the file with Node.
 
@@ -157,19 +157,9 @@ and the router.
    }
    ```
 
-3. Add this to `env.d.ts`, so a TypeScript file can import a `.vue` file:
+3. Run `dx generate --apply` again.
 
-   ```ts
-   declare module "*.vue" {
-     import type { DefineComponent } from "vue";
-     const component: DefineComponent;
-     export default component;
-   }
-   ```
-
-4. Run `dx generate --apply` again.
-
-5. Add the files that `dx generate` puts in no library to `src/BUILD.bazel`:
+4. Add the files that `dx generate` puts in no library to `src/BUILD.bazel`:
 
    ```starlark
    load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
@@ -181,7 +171,7 @@ and the router.
    )
    ```
 
-6. Add the app to the root `BUILD.bazel`. In `srcs`, list every library that
+5. Add the app to the root `BUILD.bazel`. In `srcs`, list every library that
    `main.ts` imports:
 
    ```starlark
@@ -221,7 +211,7 @@ and the router.
    )
    ```
 
-7. Build the app into `bazel-bin/site` and serve it. Vite prints the address:
+6. Build the app into `bazel-bin/site` and serve it. Vite prints the address:
 
    ```sh
    dx build //:site

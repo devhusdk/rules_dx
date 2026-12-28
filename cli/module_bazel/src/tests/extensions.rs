@@ -552,6 +552,19 @@ fn a_parse_failure_is_a_parse_variant() {
 }
 
 #[test]
+fn isolated_extensions_of_two_files_keep_their_own_imports() {
+    let file = |repo: &str| {
+        parse(&format!(
+            "go = use_extension(\"//go:extensions.bzl\", \"go_deps\", isolate = True)\ngo.from_file(go_mod = \"//{repo}:go.mod\")\nuse_repo(go, \"{repo}\")\n"
+        ))
+    };
+    let (app, svc) = (file("app"), file("svc"));
+    let imports = ExtensionImports::of([&app, &svc]);
+    assert_eq!(imports.of_tag(&app, 2), [RepoImport::unrenamed("app")]);
+    assert_eq!(imports.of_tag(&svc, 2), [RepoImport::unrenamed("svc")]);
+}
+
+#[test]
 fn extension_imports_join_every_binding_file_and_spelling() {
     let root = parse(
         "npm = use_extension(\"//js:extensions.bzl\", \"npm\")\nnpm.lock(name = \"a\")\nuse_repo(npm, \"a\", web = \"b\")\nother = use_extension(\"//other:extensions.bzl\", \"npm\")\nother.lock(name = \"c\")\nuse_repo(other, \"c\")\n",

@@ -1,0 +1,55 @@
+load("@rules_dx//core:defs.bzl", "html_library", "starlark_library", "yaml_library")
+load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
+load("@rules_dx//flutter:defs.bzl", "flutter_app", "flutter_library", "flutter_web_app")
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "shop",
+)
+
+flutter_library(
+    name = "shop",
+    srcs = ["lib/main.dart"],
+    package = ":pubspec-metadata",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@pub_deps//:flutter",
+        "@rules_dx//flutter:material_icons",
+    ],
+)
+
+flutter_app(
+    name = "shop_app",
+    main = "lib/main.dart",
+    package = ":pubspec-metadata",
+    deps = [
+        "@pub_deps//:flutter",
+        "@rules_dx//flutter:material_icons",
+    ],
+)
+
+flutter_web_app(
+    name = "shop_web",
+    app = ":shop_app",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["web/index.html"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
+)

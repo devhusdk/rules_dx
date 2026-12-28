@@ -38,6 +38,11 @@ const (
 
 var csRuntime = "@" + common.HubName("nuget") + "//google.protobuf"
 
+const (
+	csGRPCPackage = "grpc.core.api"
+	csServices    = "services"
+)
+
 var kinds = withBindings(map[string]rule.KindInfo{
 	LibraryKind:  libraryKindInfo(),
 	upstreamKind: {},
@@ -68,6 +73,7 @@ func tsKindInfo() rule.KindInfo {
 
 func csKindInfo() rule.KindInfo {
 	info := tsKindInfo()
+	info.MergeableAttrs[csServices] = true
 	info.ResolveAttrs = map[string]bool{"deps": true}
 	return info
 }
@@ -136,7 +142,14 @@ func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 		return
 	}
 	if r.Kind() == csKind {
-		l.resolveBinding(c, ix, r, raw, from, keyCSProto, "the protobuf_library has no C# binding", []string{csRuntime})
+		runtime := []string{csRuntime}
+		if r.Attr(csServices) != nil {
+			grpc, _ := common.ExternalLabels(c, "nuget", csGRPCPackage)
+			for _, dep := range grpc {
+				runtime = append(runtime, dep.String())
+			}
+		}
+		l.resolveBinding(c, ix, r, raw, from, keyCSProto, "the protobuf_library has no C# binding", runtime)
 		return
 	}
 	spec := l.ResolveSpecFor(c, r, from)
@@ -288,7 +301,7 @@ func (l *protoLang) generateRules(args language.GenerateArgs, kinds map[string]r
 	setLibraryData(args, result, files)
 	result = addRustLibraries(args, result, files)
 	result = addTypeScriptLibraries(args, result)
-	result = addCSharpLibraries(args, result)
+	result = addCSharpLibraries(args, result, files)
 	return addBindings(args, result, files)
 }
 
@@ -338,11 +351,30 @@ func addTypeScriptLibraries(args language.GenerateArgs, result language.Generate
 	return addProtoRefs(args, result, everyLibrary, tsKind, tsSuffix)
 }
 
-func addCSharpLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+func addCSharpLibraries(args language.GenerateArgs, result language.GenerateResult, files fileCache) language.GenerateResult {
 	if !strings.Contains(common.ModuleText(args.Config.RepoRoot), `"`+common.HubName("nuget")+`"`) || !common.ModuleDeps(args.Config.RepoRoot)[csModule] {
 		return result
 	}
-	return addProtoRefs(args, result, everyLibrary, csKind, csSuffix)
+	result = addProtoRefs(args, result, everyLibrary, csKind, csSuffix)
+	for _, r := range result.Gen {
+		if r.Kind() != csKind {
+			continue
+		}
+		lib := common.MustAs[*rule.Rule](r.PrivateAttr(protoKey))
+		var services []string
+		for _, src := range lib.AttrStrings("srcs") {
+			if files[filepath.Join(args.Dir, src)].HasService {
+				services = append(services, path.Base(src))
+			}
+		}
+		if len(services) == 0 {
+			continue
+		}
+		if grpc, _ := common.ExternalLabels(args.Config, "nuget", csGRPCPackage); len(grpc) > 0 {
+			r.SetAttr(csServices, services)
+		}
+	}
+	return result
 }
 
 func everyLibrary(*rule.Rule) bool { return true }

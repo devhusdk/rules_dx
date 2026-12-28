@@ -12,14 +12,35 @@ var SupportedExts = []string{".rb"}
 
 var TestSourceSuffixes = []string{"_spec", "_test"}
 
+var testSourcePrefixes = []string{"spec_", "test_"}
+
+var testSupportStems = []string{"spec_helper", "spec_helpers", "test_helper", "test_helpers"}
+
 const LibraryKind = "ruby_library"
 
 const BinaryKind = "ruby_binary"
 
 const TestKind = "ruby_test"
 
-func IsTestSource(name string) bool {
-	return common.IsTestSource(name, SupportedExts, TestSourceSuffixes)
+func IsTestSource(pkg, src string) bool {
+	if common.IsTestSource(src, SupportedExts, TestSourceSuffixes) {
+		return true
+	}
+	stem := common.Stem(path.Base(src), SupportedExts)
+	prefixed := slices.ContainsFunc(testSourcePrefixes, func(prefix string) bool { return strings.HasPrefix(stem, prefix) })
+	return prefixed && !slices.Contains(testSupportStems, stem) && inTestFolder(path.Dir(path.Join(pkg, src)))
+}
+
+func inTestFolder(dir string) bool {
+	for segment := range strings.SplitSeq(dir, "/") {
+		switch segment {
+		case "test", "spec":
+			return true
+		case "lib":
+			return false
+		}
+	}
+	return false
 }
 
 func isSpec(name string) bool {

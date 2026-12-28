@@ -124,7 +124,13 @@ A test that sets `RUBYOPT` in `env` replaces this setup.
 ## Generate
 
 `dx generate` writes `ruby_library`, `ruby_binary` and `ruby_test` targets from
-your `.rb` files and `require` lines. A `*_spec.rb` file gets the RSpec bin of
+your `.rb` files and `require` lines. These files are tests:
+
+- `*_test.rb` and `*_spec.rb`.
+- `test_*.rb` and `spec_*.rb` in a `test` or `spec` folder, except helpers such
+  as `test_helper.rb`.
+
+A `*_spec.rb` file gets the RSpec bin of
 your gem lock as `main`, unless it requires `minitest/autorun`,
 `rspec/autorun` or `test/unit`.
 

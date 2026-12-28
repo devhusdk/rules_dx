@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_test")
+
+scala_test(
+    name = "written_test",
+    size = "small",
+    srcs = [
+        "jvm/src/test/scala/written/LinesSpec.scala",
+        "shared/src/test/scala/written/Lines.scala",
+    ],
+    runtime_deps = ["//written/jvm/src/test/resources:resource_files"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

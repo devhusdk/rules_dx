@@ -125,7 +125,7 @@ func (p *ProjectFolders) circular(c *config.Config, root string) bool {
 func (s *sourceCircles) closes(dir string, files, exts []string, shared map[string]bool) bool {
 	var sources []circleSource
 	for _, file := range files {
-		if src, ok := s.load(dir, file, exts, shared); ok {
+		if src, ok := s.load(dir, file, exts, shared[file]); ok {
 			src.node = path.Dir(file)
 			sources = append(sources, src)
 		}
@@ -133,13 +133,13 @@ func (s *sourceCircles) closes(dir string, files, exts []string, shared map[stri
 	return circleAmong(sources)
 }
 
-func (s *sourceCircles) load(dir, file string, exts []string, shared map[string]bool) (circleSource, bool) {
+func (s *sourceCircles) load(dir, file string, exts []string, shared bool) (circleSource, bool) {
 	content, err := ReadSource(filepath.Join(dir, file))
 	if err != nil {
 		return circleSource{}, false
 	}
 	src := s.keep(content)
-	if s.names.isTest(file, exts, src) && !shared[file] {
+	if s.names.isTest(file, exts, src) && !shared {
 		return circleSource{}, false
 	}
 	src = src.in(filepath.Join(dir, path.Dir(file)))
@@ -183,12 +183,7 @@ func circleAmong(sources []circleSource) bool {
 func (s *sourceCircles) needed(src ParsedSource, provided map[string]map[string]bool) []string {
 	var names []string
 	for _, name := range src.Imports {
-		for _, candidate := range append([]string{name}, s.candidates(name)...) {
-			if provided[candidate] != nil {
-				names = append(names, candidate)
-				break
-			}
-		}
+		names = append(names, s.imported(name, src.Origins[name], func(candidate string) bool { return provided[candidate] != nil })...)
 	}
 	for _, scope := range src.Unqualified {
 		for _, name := range scope.Names {
@@ -196,6 +191,26 @@ func (s *sourceCircles) needed(src ParsedSource, provided map[string]map[string]
 				if provided[pkg+"."+name] != nil {
 					names = append(names, pkg+"."+name)
 					break
+				}
+			}
+		}
+	}
+	return names
+}
+
+func (s *sourceCircles) imported(name string, origins []ImportOrigin, provided func(name string) bool) []string {
+	candidates := append([]string{name}, s.candidates(name)...)
+	if len(origins) == 0 {
+		origins = []ImportOrigin{{}}
+	}
+	var names []string
+	for _, origin := range origins {
+	enclosing:
+		for _, pkg := range append(slices.Clone(origin.Packages), "") {
+			for _, candidate := range candidates {
+				if full := JoinDot(pkg, candidate); provided(full) {
+					names = append(names, full)
+					break enclosing
 				}
 			}
 		}

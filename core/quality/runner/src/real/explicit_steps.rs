@@ -1,3 +1,4 @@
+use super::avro::needed_schemas;
 use super::check::{
     cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, terraform_mirrors,
 };
@@ -990,23 +991,33 @@ fn avro_steps(
     around: &Surroundings<'_>,
     out: &Path,
 ) -> Vec<Invocation> {
-    let staged: Vec<PathBuf> = files
+    let staged: BTreeSet<&str> = files
         .iter()
         .chain(around.siblings)
         .chain(around.resolves)
+        .map(String::as_str)
         .filter(|name| Path::new(name).extension().is_some_and(|ext| ext == "avsc"))
-        .map(|name| staged_path(input.scratch_root, name))
         .collect();
+    let schemas: Vec<(&str, Option<&[u8]>)> = staged
+        .into_iter()
+        .map(|name| (name, source("avro_tools", name, around.sources).ok()))
+        .collect();
+    let needed = needed_schemas(&schemas);
     files
         .iter()
         .map(|name| {
-            let file = staged_path(input.scratch_root, name);
-            let deps: Vec<&Path> = staged
-                .iter()
-                .filter(|dep| **dep != file)
-                .map(PathBuf::as_path)
+            let deps: Vec<PathBuf> = needed
+                .get(name.as_str())
+                .into_iter()
+                .flatten()
+                .map(|dep| staged_path(input.scratch_root, dep))
                 .collect();
-            commands::avro_check(&input.tool.binary, &file, &deps, out)
+            commands::avro_check(
+                &input.tool.binary,
+                &staged_path(input.scratch_root, name),
+                &deps.iter().map(PathBuf::as_path).collect::<Vec<_>>(),
+                out,
+            )
         })
         .collect()
 }

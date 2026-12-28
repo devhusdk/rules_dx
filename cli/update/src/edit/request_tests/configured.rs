@@ -169,7 +169,7 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
     assert!(
         cargo
             .summary()
-            .contains("every manifest of set set that declares the crate"),
+            .contains("every manifest of set set that declares the package"),
         "{}",
         cargo.summary()
     );

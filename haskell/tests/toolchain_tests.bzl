@@ -13,7 +13,7 @@ load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "boot_packages", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "package_flags", "render_labels", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "MUSL_CELLS", "lock_platforms", "qualified_cells")
-load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "LIBDIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_cxx_library", "llvm_toolchain_attrs", "musl_argv", "musl_config", "profiling_dirs", "runtime_urls", "shared_profiling_files", "stub_build", "toolchain_libraries")
+load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "LIBDIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_cxx_library", "llvm_toolchain_attrs", "musl_argv", "musl_config", "profiling_aliases", "runtime_urls", "stub_build", "toolchain_libraries", "unused_profiling_files")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
 visibility(["//haskell/tests/fixtures/runtime"])
@@ -106,10 +106,18 @@ _DB_FILES = {
     "lib/x86_64-windows-ghc-9.10.3/base-4.20.2.0-f6da": ["libHSbase-4.20.2.0-f6da-ghc9.10.3.dll", "libHSbase-4.20.2.0-f6da.a"],
 }
 
-_DB_MOVED_FILES = {
-    "dx_profiling/x86_64-linux-ghc-9.10.3/rts-1.0.2": ["libHSrts-1.0.2_p.a"],
-    "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2": ["libHSrts-1.0.2.a"],
-}
+_LIBDIR_FILES = [
+    "lib/base/Prelude.dyn_hi",
+    "lib/base/Prelude.hi",
+    "lib/base/Prelude.p_dyn_hi",
+    "lib/base/Prelude.p_hi",
+    "lib/libHSbase-ghc9.dylib",
+    "lib/libHSbase.a",
+    "lib/libHSbase_p-ghc9.dylib",
+    "lib/libHSbase_p.a",
+    "lib/libHSrts_thr-ghc9.so",
+    "lib/libHSrts_thr_debug_p-ghc9.so",
+]
 
 def _package_db_checks():
     rts = package_conf(_DB_RTS_CONF)
@@ -117,7 +125,6 @@ def _package_db_checks():
     imports = package_imports("r", [base, rts], "lib", {"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include": ["Rts.h", "rts/Flags.h"]}, _DB_FILES)
     targets = build_targets(imports.build)
     rts_import = targets["rts"].kwargs
-    moved = build_targets(package_imports("r", [package_conf(profiling_dirs(_DB_RTS_CONF))], "lib", {}, _DB_MOVED_FILES).build)["rts"].kwargs
     return [
         expect_equal("a conf folds continuation lines and unquotes ld options", rts.ld_options, ["-Wl,-u,a", "-Wl,-u,b", "-Wl,-u,c"]),
         expect_equal("a conf splits list fields on whitespace", (rts.hs_libraries, base.depends), (["HSrts-1.0.2", "Cffi"], ["rts-1.0.2", "ghc-prim-0.12.0"])),
@@ -155,10 +162,6 @@ def _package_db_checks():
         expect_equal("an import takes the shared libraries of its flavours", rts_import["shared_libraries"], ["lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2-ghc9.10.3.so", "lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2_thr-ghc9.10.3.so", "lib/x86_64-linux-ghc-9.10.3/libffi.so", "lib/x86_64-linux-ghc-9.10.3/libffi.so.8"]),
         expect_equal("an import takes the static libraries of its flavours", rts_import["static_libraries"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2.a", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_thr.a", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libCffi.a"]),
         expect_equal("an import takes the profiling libraries", rts_import["static_profiling_libraries"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_p.a"]),
-        expect_equal("an import takes the profiling libraries moved out of the libdir", moved["static_profiling_libraries"], ["dx_profiling/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_p.a"]),
-        expect_equal("an import takes the other libraries from the libdir", moved["static_libraries"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2.a"]),
-        expect_equal("every library dir of a continued field gains its profiling dir", package_conf(profiling_dirs(_DARWIN_RTS_CONF_WITHOUT_SDK)).library_dirs, ["${pkgroot}/../lib/aarch64-osx-ghc-9.10.3/rts-1.0.2", "${pkgroot}/../dx_profiling/aarch64-osx-ghc-9.10.3/rts-1.0.2"]),
-        expect_equal("shared library dirs gain no profiling dir", package_conf(profiling_dirs(_DB_RTS_CONF)).dynamic_library_dirs, rts.dynamic_library_dirs),
         expect_equal("a windows import takes its dll", targets["base"].kwargs["shared_libraries"], ["lib/x86_64-windows-ghc-9.10.3/base-4.20.2.0-f6da/libHSbase-4.20.2.0-f6da-ghc9.10.3.dll"]),
         expect_equal("an import carries its id, version and deps", (targets["base"].kind, targets["base"].kwargs["id"], targets["base"].kwargs["version"], targets["base"].kwargs["deps"]), ("haskell_import", "base-4.20.2.0-f6da", "4.20.2.0", ["rts-1.0.2", "ghc-prim-0.12.0"])),
         expect_equal("each package id other than its name gets an alias", {name: (call.kind, call.kwargs.get("actual")) for name, call in targets.items() if call.kind == "alias"}, {"base-4.20.2.0-f6da": ("alias", "base"), "rts-1.0.2": ("alias", "rts")}),
@@ -283,6 +286,11 @@ def _checks():
         expect_equal("a stub on another host declares a real toolchain", macos_stub["toolchain-impl"].kind, "haskell_toolchain"),
         expect_equal("a stub imports every library the hub aliases", macos_stub["toolchain-impl"].kwargs["libraries"], [":" + name for name in toolchain_libraries(CELLS["macos_arm64"])]),
         expect_equal("only a toolchain for another platform cross-compiles", [stub["toolchain-impl"].kwargs["cross_compile"] for stub in [macos_stub, cross_stub]], [False, True]),
+        expect_equal(
+            "a dbg build takes the toolchain, the compiler and its files from the profiling repository",
+            {name: call.kwargs["actual"].args[0][":dbg"] for name, call in build_targets(profiling_aliases("p")).items() if call.kind == "alias"},
+            {name: "@p//:" + name for name in ["ghc_exe", "ghc_files", "toolchain-impl"]},
+        ),
         expect_equal("a windows stub declares the mingw cc toolchain", windows_stub["cc-compiler-mingw64"].kind, "cc_toolchain"),
         expect_equal("a stub carries no incompatible targets", [value for value in build_strings(stub_build(CELLS["windows_x86_64"], CELLS["windows_x86_64"], False, GHC_VERSION)) if "incompatible" in value], []),
         expect_equal(
@@ -354,9 +362,14 @@ def _checks():
             if dependency not in platform["packages"]
         ], []),
         expect_equal(
-            "shared profiling files are dropped, and static profiling and shared files stay",
-            shared_profiling_files(["lib/base/Prelude.dyn_hi", "lib/base/Prelude.p_dyn_hi", "lib/base/Prelude.p_hi", "lib/libHSbase-ghc9.dylib", "lib/libHSbase_p-ghc9.dylib", "lib/libHSbase_p.a", "lib/libHSrts_thr-ghc9.so", "lib/libHSrts_thr_debug_p-ghc9.so"]),
+            "a GHC with profiling files drops only the shared ones",
+            unused_profiling_files(_LIBDIR_FILES, static = False),
             ["lib/base/Prelude.p_dyn_hi", "lib/libHSbase_p-ghc9.dylib", "lib/libHSrts_thr_debug_p-ghc9.so"],
+        ),
+        expect_equal(
+            "a GHC without profiling files keeps every other file",
+            [path for path in _LIBDIR_FILES if path not in unused_profiling_files(_LIBDIR_FILES, static = True)],
+            ["lib/base/Prelude.dyn_hi", "lib/base/Prelude.hi", "lib/libHSbase-ghc9.dylib", "lib/libHSbase.a", "lib/libHSrts_thr-ghc9.so"],
         ),
         expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_x86_64_platform": [], "//conditions:default": unsupported("haskell")}),
         expect_equal(
@@ -539,10 +552,8 @@ def _check_ghc_inputs(env, files):
     asserts.equals(env, directories if env.ctx.attr.directories else [], [name for name in directories if name in names], "GHC's directories")
     asserts.equals(env, not env.ctx.attr.directories, any([name.endswith(".hi") for name in names]), "GHC's single interface files")
     ghc_files = env.ctx.files.ghc_files
-    profiling = [f for f in ghc_files if _is_profiling_file(f)]
-    asserts.true(env, len(profiling) > 0, "GHC ships no profiling files")
-    asserts.equals(env, len(profiling) if env.ctx.attr.profiling else 0, len([f for f in profiling if _staged(f, inputs)]), "GHC's profiling files among the inputs")
-    asserts.equals(env, [], [f.path for f in ghc_files if not _is_profiling_file(f) and f.extension != "p_dyn_hi" and not _staged(f, inputs)][:10], "GHC's other files missing from the inputs")
+    asserts.equals(env, env.ctx.attr.profiling, any([_is_profiling_file(f) for f in ghc_files]), "GHC's repository holds profiling files")
+    asserts.equals(env, [], [f.path for f in ghc_files if not _staged(f, inputs)][:10], "GHC's files missing from the inputs")
 
 def _action_ghc_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -564,17 +575,21 @@ _GHC_INPUTS_ATTRS = {
 
 _DBG = {"//command_line_option:compilation_mode": "dbg"}
 
+_GHC_FILES_DBG = {
+    "ghc_files": attr.label(mandatory = True, cfg = analysis_test_transition(settings = _DBG), doc = "Every file of the GHC distribution of a `dbg` build."),
+}
+
 _ACTION_GHC_INPUTS_ATTRS = _GHC_INPUTS_ATTRS | {
     "mnemonic": attr.string(mandatory = True, doc = "Mnemonic of the action whose inputs are checked."),
 }
 
 _action_ghc_inputs_test = analysistest.make(_action_ghc_inputs_test_impl, attrs = _ACTION_GHC_INPUTS_ATTRS)
 
-_action_ghc_inputs_dbg_test = analysistest.make(_action_ghc_inputs_test_impl, attrs = _ACTION_GHC_INPUTS_ATTRS, config_settings = _DBG)
+_action_ghc_inputs_dbg_test = analysistest.make(_action_ghc_inputs_test_impl, attrs = _ACTION_GHC_INPUTS_ATTRS | _GHC_FILES_DBG, config_settings = _DBG)
 
 _runghc_ghc_inputs_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS)
 
-_runghc_ghc_inputs_dbg_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS, config_settings = _DBG)
+_runghc_ghc_inputs_dbg_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS | _GHC_FILES_DBG, config_settings = _DBG)
 
 _GHC_INPUTS_KWARGS = {
     "directories": select({

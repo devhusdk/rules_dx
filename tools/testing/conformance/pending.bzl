@@ -20,6 +20,7 @@ flatbuffers identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 fortran identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello FortranArchive:libgreet_upstream.a FortranArchive:libhello_upstream_fortran.a FortranCompile:greet_f90.o FortranCompile:hello_f90.o
+haskell identical_test windows_arm64 #19942 HaskellLinkBinary:hello_upstream.exe
 haskell identical_test windows_x86_64 #19942 HaskellLinkBinary:hello_upstream.exe
 java identical_test linux_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test linux_x86_64 #19942 Javac:hello_upstream.jdeps

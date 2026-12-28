@@ -27,21 +27,33 @@ impl Pin {
     }
 }
 
+type ReadPin = fn(&str, &str) -> Result<Pin, Error>;
+
 #[inline]
 pub fn pins(input: &str) -> Result<Vec<Pin>, Error> {
     let text = checked(input)?;
-    let file: LockFile<'_> = object(text, text)?;
-    let version = file.version.get();
-    if !matches!(version, "2" | "3") {
-        let problem = format!(
-            "unsupported lock version {version} (resolve with Swift 5.6 or newer for version 2 or 3)"
-        );
-        return Err(Error::at(line_of(text, version), &problem));
-    }
+    let Header { version } = object(text, text)?;
+    let version = version.get();
+    let (raw_pins, read): (_, ReadPin) = match version {
+        "1" => {
+            let file: FirstFile<'_> = object(text, text)?;
+            let inner: FirstObject<'_> = object(text, file.object.get())?;
+            (inner.pins, read_first_pin)
+        }
+        "2" | "3" => {
+            let file: LockFile<'_> = object(text, text)?;
+            (file.pins, read_pin)
+        }
+        _ => {
+            let problem =
+                format!("unsupported lock version {version} (dx reads versions 1, 2 and 3)");
+            return Err(Error::at(line_of(text, version), &problem));
+        }
+    };
     let mut seen = BTreeSet::new();
     let mut pins = Vec::new();
-    for raw in file.pins {
-        let pin = read_pin(text, raw.get())?;
+    for raw in raw_pins {
+        let pin = read(text, raw.get())?;
         if !seen.insert(pin.identity.to_lowercase()) {
             let problem = format!("a second pin for {}", pin.identity);
             return Err(Error::at(line_of(text, raw.get()), &problem));
@@ -49,6 +61,44 @@ pub fn pins(input: &str) -> Result<Vec<Pin>, Error> {
         pins.push(pin);
     }
     Ok(pins)
+}
+
+fn read_first_pin(text: &str, raw: &str) -> Result<Pin, Error> {
+    let FirstFields {
+        package,
+        location,
+        state,
+    } = object(text, raw)?;
+    let State {
+        branch,
+        revision,
+        version,
+    } = object(text, state.get())?;
+    let is_local = location.starts_with('/') || location.starts_with("file://");
+    let identity = url_name(&location)
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    if revision.is_none() || identity.trim().is_empty() || has_blank([&branch, &revision, &version])
+    {
+        return Err(Error::unreadable("pin", &package, line_of(text, raw)));
+    }
+    Ok(Pin {
+        branch,
+        identity,
+        is_local,
+        location,
+        revision,
+        version,
+    })
+}
+
+fn has_blank(values: [&Option<String>; 3]) -> bool {
+    values
+        .into_iter()
+        .flatten()
+        .any(|value| value.trim().is_empty())
 }
 
 fn read_pin(text: &str, raw: &str) -> Result<Pin, Error> {
@@ -71,11 +121,7 @@ fn read_pin(text: &str, raw: &str) -> Result<Pin, Error> {
         "registry" => version.is_some(),
         _ => false,
     };
-    let is_blank = [&branch, &revision, &version]
-        .into_iter()
-        .flatten()
-        .any(|value| value.trim().is_empty());
-    if !is_read || identity.trim().is_empty() || is_blank {
+    if !is_read || identity.trim().is_empty() || has_blank([&branch, &revision, &version]) {
         return Err(Error::unreadable("pin", &identity, line_of(text, raw)));
     }
     Ok(Pin {
@@ -121,13 +167,46 @@ pub fn url_name(location: &str) -> String {
 }
 
 #[derive(Deserialize)]
+struct Header<'text> {
+    #[serde(borrow)]
+    version: &'text RawValue,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FirstFile<'text> {
+    #[serde(borrow)]
+    object: &'text RawValue,
+    #[serde(rename = "version")]
+    _version: u8,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FirstObject<'text> {
+    #[serde(borrow)]
+    pins: Vec<&'text RawValue>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FirstFields<'text> {
+    package: String,
+    #[serde(rename = "repositoryURL")]
+    location: String,
+    #[serde(borrow)]
+    state: &'text RawValue,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LockFile<'text> {
     #[serde(rename = "originHash")]
     _origin_hash: Option<String>,
     #[serde(borrow)]
     pins: Vec<&'text RawValue>,
-    version: &'text RawValue,
+    #[serde(rename = "version")]
+    _version: u8,
 }
 
 #[derive(Deserialize)]
@@ -243,12 +322,6 @@ mod tests {
                 "\"version\" : 3",
                 "\"version\" : \"3\"",
                 "unsupported lock version \"3\" (",
-                31,
-            ),
-            (
-                "\"version\" : 3",
-                "\"version\" : 1",
-                "unsupported lock version 1 (resolve with Swift 5.6 or newer",
                 31,
             ),
             (
@@ -419,6 +492,49 @@ mod tests {
                 .to_string()
                 .starts_with("merge conflict marker on line 2"),
             "{conflict}"
+        );
+    }
+
+    #[test]
+    fn a_lock_of_version_1_names_each_pin_after_its_url() {
+        let text = r#"{
+  "object": {
+    "pins": [
+      {
+        "package": "Numerics",
+        "repositoryURL": "https://github.com/apple/Swift-Numerics.git",
+        "state": { "branch": null, "revision": "r1", "version": "1.0.0" }
+      },
+      {
+        "package": "Local",
+        "repositoryURL": "/src/local",
+        "state": { "branch": "main", "revision": "r2", "version": null }
+      }
+    ]
+  },
+  "version": 1
+}
+"#;
+        let found = pins(text).expect("pins");
+        let seen: Vec<_> = found
+            .iter()
+            .map(|pin| (pin.identity.as_str(), pin.name(), pin.is_local))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (
+                    "swift-numerics",
+                    "github.com/apple/Swift-Numerics".to_owned(),
+                    false
+                ),
+                ("local", "/src/local".to_owned(), true),
+            ]
+        );
+        let error = pins(&text.replace("\"r1\"", "null")).expect_err("no revision");
+        assert!(
+            error.to_string().starts_with("cannot read the pin \"Numerics\""),
+            "{error}"
         );
     }
 

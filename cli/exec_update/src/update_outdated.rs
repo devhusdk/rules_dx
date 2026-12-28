@@ -3788,7 +3788,7 @@ pub(crate) mod tests {
                 "app/Package.swift",
                 "app/Package.resolved",
                 "app/Package.resolved",
-                "{\n  \"pins\": [],\n  \"version\": 1\n}\n",
+                "{\n  \"pins\": [],\n  \"version\": 4\n}\n",
             ),
             (
                 Ecosystem::Julia,

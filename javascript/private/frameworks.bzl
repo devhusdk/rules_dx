@@ -3,7 +3,7 @@
 load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_binary")
 load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
-load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
+load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo", _js_info = "js_info")
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@dx_langs//:langs.bzl", "LANGS")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
@@ -12,6 +12,7 @@ load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "site_root_error")
 load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "framework_checks")
+load("//javascript/private/quality:tsc.bzl", "DeclarationsInfo")
 load("//tools/docs/components:aspect.bzl", "COMPONENTS_DOCS_ATTRS", "components_library_docs")
 load(":defs.bzl", "TYPES_ATTR", "javascript_forward_test")
 load(":source_specs.bzl", "TS_SOURCE_SPECS")
@@ -56,13 +57,29 @@ def _check_links(ctx):
     if error != "":
         fail(error)
 
-def dx_framework_forward_rule(language, ext, links = False):
-    """Creates the forwarding rule for one JS-framework wrapper; links adds the attributes for the files that its pages link to."""
+def _with_declarations(_ctx, upstream):
+    """Returns the JsInfo of a library whose dependents also get the declarations generated for its components."""
+    info = upstream[_JsInfo]
+    files = upstream[DeclarationsInfo].files
+    return [_js_info(
+        target = info.target,
+        sources = info.sources,
+        types = depset(transitive = [info.types, files]),
+        transitive_sources = info.transitive_sources,
+        transitive_types = depset(transitive = [info.transitive_types, files]),
+        npm_sources = info.npm_sources,
+        npm_package_store_infos = info.npm_package_store_infos,
+    )]
+
+def dx_framework_forward_rule(language, ext, links = False, declarations_aspect = None):
+    """Creates the forwarding rule for one JS-framework wrapper; links adds the attributes for the files that its pages link to, declarations_aspect provides the DeclarationsInfo of its components."""
     return dx_library_forward_rule(
         dx_language_spec(what = language + "_*", quality_specs = [(language, language)] + TS_SOURCE_SPECS, allow_files = [ext, ".d.ts"]),
         dx_forward_spec(
             provides = [_JsInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-            required_providers = [(_JsInfo, "JsInfo")],
+            required_providers = [] if declarations_aspect else [(_JsInfo, "JsInfo")],
+            extra_providers = _with_declarations if declarations_aspect else None,
+            upstream_aspects = [declarations_aspect] if declarations_aspect else None,
             upstream_providers = [[_JsInfo]],
             extra_attrs = COMPONENTS_DOCS_ATTRS | TYPES_ATTR | (LINKS_ATTRS if links else {}),
             extra_quality_attrs = TYPES_ATTR.keys(),

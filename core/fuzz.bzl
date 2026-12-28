@@ -77,7 +77,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
         tags = inner_tags,
         target_compatible_with = (target_compatible_with or []) + windows,
         visibility = ["//visibility:private"],
-        **(kwargs | {"pinned_libfuzzer": windows_libfuzzer and kwargs.get("pinned_libfuzzer", True)}),
+        **(kwargs | {"pinned_libfuzzer": windows_libfuzzer}),
     )
     native.alias(
         name = name,
@@ -168,6 +168,10 @@ def _by_libfuzzer(msvc, windows, unix, without):
         Label("@llvm//config:fuzzer_enabled"): unix,
         "//conditions:default": without,
     })
+
+def dx_msvc_libfuzzer_linkopts():
+    """Returns the link flags of a Windows binary that links the pinned libFuzzer, for a rule without a driver."""
+    return _by_libfuzzer(_MSVC_LINKOPTS, [], [], [])
 
 def dx_libfuzzer_flags():
     """Returns the compile flags of code below a binary that links the pinned libFuzzer, without AddressSanitizer on Windows."""

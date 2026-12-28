@@ -8,7 +8,7 @@ load("@rules_swift//swift:swift_library.bzl", _swift_library = "swift_library")
 load("@rules_swift//swift:swift_library_group.bzl", _swift_library_group = "swift_library_group")
 load("@rules_swift//swift:swift_symbol_graph_aspect.bzl", "swift_symbol_graph_aspect")
 load("@rules_swift//swift:swift_test.bzl", _swift_test = "swift_test")
-load("//core:fuzz.bzl", "dx_fuzz_test")
+load("//core:fuzz.bzl", "dx_fuzz_test", "dx_msvc_libfuzzer_linkopts")
 load("//core:fuzz_bench.bzl", "dx_bench_lib", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
@@ -247,8 +247,11 @@ def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
 
 _FUZZ_COPTS = ["-sanitize=fuzzer,address"]
 
+_WINDOWS_FUZZ_COPTS = ["-Xfrontend", "-sanitize=fuzzer"]
+
 def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None, outputs = None):
     upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", select({
+        Label("//swift/private:fuzz_windows"): _WINDOWS_FUZZ_COPTS,
         Label("//swift/private:fuzz"): _FUZZ_COPTS,
         "//conditions:default": [],
     }))
@@ -307,16 +310,20 @@ def swift_test(name, *, srcs = None, visibility = None, **kwargs):
     dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
 
 def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
-    """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux and macOS."""
+    """A libFuzzer binary with AddressSanitizer, which Windows leaves out, plus a `<name>_run` runner for `dx fuzz`."""
+    windows = Label("@platforms//os:windows")
     binary_kwargs = {
         "srcs": srcs,
-        "copts": _FUZZ_COPTS + (copts or []),
-        "linkopts": linkopts or [],
-        "deps": (kwargs.pop("deps", None) or []) + [Label("//swift/private/toolchain:libfuzzer"), Label("//swift/private/toolchain:asan_runtime")],
+        "copts": select({windows: _WINDOWS_FUZZ_COPTS, "//conditions:default": _FUZZ_COPTS}) + (copts or []),
+        "linkopts": dx_msvc_libfuzzer_linkopts() + (linkopts or []),
+        "deps": (kwargs.pop("deps", None) or []) + select({
+            windows: [],
+            "//conditions:default": [Label("//swift/private/toolchain:libfuzzer"), Label("//swift/private/toolchain:asan_runtime")],
+        }),
         "features": (kwargs.pop("features", None) or []) + ["swift.no_entry_point_rename"],
         "target_compatible_with": SWIFT_FUZZ_COMPATIBLE_WITH,
     }
-    dx_fuzz_test(name, _swift_fuzz_binary, binary_kwargs, tags = tags, visibility = visibility, pinned_libfuzzer = False, **kwargs)
+    dx_fuzz_test(name, _swift_fuzz_binary, binary_kwargs, tags = tags, visibility = visibility, pinned_libfuzzer = False, windows_libfuzzer = True, **kwargs)
 
 _swift_benchmark_lib = dx_private_dep_rule(
     Label("//swift/private/bench"),

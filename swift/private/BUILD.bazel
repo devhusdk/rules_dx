@@ -19,6 +19,12 @@ bool_setting(
 )
 
 config_setting(
+    name = "fuzz_windows",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {":fuzz_flag": "True"},
+)
+
+config_setting(
     name = "fuzz",
     flag_values = {":fuzz_flag": "True"},
     visibility = ["//visibility:public"],

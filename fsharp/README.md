@@ -32,8 +32,9 @@ file comes after every sibling it uses:
 - a sibling's file-level module (`module Demo.Types`), by `open` or by name;
 - a sibling found by `open`, matched by file name.
 
-A file with an `[<EntryPoint>]` function gets its own `fsharp_binary` that
-depends on the library of the directory.
+A file with an `[<EntryPoint>]` function, or with top-level statements and no
+namespace or module, gets its own `fsharp_binary` that depends on the library of
+the directory.
 
 A `Name.fsi` signature file goes right before its `Name.fs`. A `.fsi` without
 a matching `.fs` fails. When two files need each other, generation stops and
@@ -154,8 +155,8 @@ Rename your target, or turn that check off with its tag.
 
 ## Tests
 
-A file whose name ends in `Test` or `Tests`, such as `ParserTests.fs`, gets its own
-`fsharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
+A file whose name ends in `Test` or `Tests`, such as `ParserTests.fs`, or that has a
+test attribute, such as `[<Fact>]`, gets its own `fsharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
 the runner's package to `deps` when your lock has it:
 
 | `runner`     | Tests    | Package                |

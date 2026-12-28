@@ -63,7 +63,6 @@ core/quality/configs/clippy/flags.bzl linguist-generated=true
 core/quality/testdata/prebuilt_guard.bzl linguist-generated=true
 core/quality/tools_registry.bzl linguist-generated=true
 core/quality_pins_data.bzl linguist-generated=true
-gazelle/common/*_namespaces.txt linguist-generated=true
 gazelle/erlang/otp/modules.txt linguist-generated=true
 gazelle/haskell/boot_modules.txt linguist-generated=true
 gazelle/php/builtins.txt linguist-generated=true

@@ -29,8 +29,9 @@ ships with Perl, such as `Test::More`, needs nothing more. Then:
 2. Run `dx update --apply cpan`. If you have no `cpanfile.snapshot`, the
    pinned Carton writes it. Then dx writes `cpan.lock.json`, which pins each
    distribution of `cpanfile.snapshot` to a URL and a sha256.
-   It also adds the distributions that your code loads to the `deps` of your
-   targets.
+
+3. Run `dx generate --apply`. It adds the distributions that your code loads to
+   the `deps` of your targets.
 
 By hand, depend on a distribution as `@cpan//Text-CSV`, or on a script under
 its `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.

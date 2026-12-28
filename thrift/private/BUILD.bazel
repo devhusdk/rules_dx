@@ -25,6 +25,7 @@ starlark_library(
         "codegen.bzl",
         "compiler.BUILD.bazel",
         "defs.bzl",
+        "java.bzl",
         "library.bzl",
         "providers.bzl",
         "rust.bzl",

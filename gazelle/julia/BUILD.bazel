@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:params_file.bzl", "params_file")
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
@@ -36,9 +37,17 @@ go_library(
 
 language_generation_test(name = "generation_test")
 
+params_file(
+    name = "stdlib_inputs",
+    out = "stdlib_versions.params",
+    args = ["$(execpaths @julia_src//:stdlib_versions)"],
+    data = ["@julia_src//:stdlib_versions"],
+)
+
 run_binary(
     name = "stdlib",
     srcs = [
+        "stdlib_versions.params",
         "@julia_src//:stdlib/Manifest.toml",
         "@julia_src//:stdlib/TOML/benchmark/files/Registry.toml",
         "@julia_src//:stdlib_versions",
@@ -49,7 +58,7 @@ run_binary(
         "$(execpath stdlib.txt)",
         "$(execpath @julia_src//:stdlib/Manifest.toml)",
         "$(execpath @julia_src//:stdlib/TOML/benchmark/files/Registry.toml)",
-        "$(execpaths @julia_src//:stdlib_versions)",
+        "@$(execpath stdlib_versions.params)",
     ],
     tool = "//gazelle/stdlibgen",
 )

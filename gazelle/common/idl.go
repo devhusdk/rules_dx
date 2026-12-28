@@ -568,8 +568,11 @@ func bindingKindDefs(spec IDLSpec) map[string]string {
 	defs := make(map[string]string)
 	for _, b := range spec.Bindings {
 		defs[b.Kind] = spec.Defs
-		if b.Attr == "library" {
+		switch {
+		case b.Attr == "library":
 			defs[b.Kind] = spec.Name + ":rust.bzl"
+		case b.Infix == "_java" && spec.Name != "avro":
+			defs[b.Kind] = spec.Name + ":java.bzl"
 		}
 	}
 	return defs

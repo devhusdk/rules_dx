@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library")
+load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_library")
+load("//flatbuffers:java.bzl", "flatbuffers_java_library")
 load("//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 

@@ -3,7 +3,6 @@
 load(
     "//thrift/private:codegen.bzl",
     _thrift_cc_library = "thrift_cc_library",
-    _thrift_java_library = "thrift_java_library",
 )
 load(
     "//thrift/private:defs.bzl",
@@ -16,5 +15,4 @@ load(
 
 ThriftInfo = _ThriftInfo
 thrift_cc_library = _thrift_cc_library
-thrift_java_library = _thrift_java_library
 thrift_library = _thrift_library

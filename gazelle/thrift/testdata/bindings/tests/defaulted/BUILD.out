@@ -1,7 +1,8 @@
 # gazelle:dx_fixture_testonly true
 
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library")
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_library")
+load("@rules_dx//thrift:java.bzl", "thrift_java_library")
 load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 
 package(default_testonly = True)

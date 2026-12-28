@@ -1,0 +1,38 @@
+load("//core:defs.bzl", "starlark_library")
+load("//qt:defs.bzl", "qt_cc_library", "qt_cc_test")
+
+# gazelle:dx_ignore_import cc relay.moc
+# gazelle:dx_ignore_import cc tst_inline.moc
+
+package(default_testonly = True)
+
+qt_cc_library(
+    name = "relay",
+    srcs = [
+        "listener.h",
+        "relay.cc",
+    ],
+    hdrs = ["relay.h"],
+    moc_srcs = ["relay.cc"],
+)
+
+qt_cc_test(
+    name = "first_test",
+    size = "small",
+    srcs = ["first/tst_inline.cpp"],
+    moc_srcs = ["first/tst_inline.cpp"],
+    deps = [":relay"],
+)
+
+qt_cc_test(
+    name = "second_test",
+    size = "small",
+    srcs = ["second/tst_inline.cpp"],
+    moc_srcs = ["second/tst_inline.cpp"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

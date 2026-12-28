@@ -45,7 +45,13 @@ type dotnetProject struct {
 }
 
 type projectInclude struct {
-	Include string `xml:"Include,attr"`
+	Include   string `xml:"Include,attr"`
+	Output    string `xml:"OutputItemType,attr"`
+	Reference string `xml:"ReferenceOutputAssembly,attr"`
+}
+
+func (i projectInclude) linked() bool {
+	return !strings.EqualFold(i.Output, "Analyzer") && !strings.EqualFold(i.Reference, "false")
 }
 
 func readDotnetProject(file string) (dotnetProject, error) {
@@ -62,6 +68,18 @@ func (p dotnetProject) referenced(dir string) []string {
 	for _, item := range p.Items {
 		for _, reference := range item.References {
 			out = append(out, path.Join(dir, strings.ReplaceAll(reference.Include, "\\", "/")))
+		}
+	}
+	return out
+}
+
+func (p dotnetProject) linked(dir string) []string {
+	var out []string
+	for _, item := range p.Items {
+		for _, reference := range item.References {
+			if reference.linked() {
+				out = append(out, path.Join(dir, strings.ReplaceAll(reference.Include, "\\", "/")))
+			}
 		}
 	}
 	return out

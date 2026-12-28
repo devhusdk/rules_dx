@@ -1,10 +1,9 @@
 Upstream: held (bazel-contrib/rules_ruby)
-Why: only the JRuby toolchain has a Java runtime, instead of every Ruby rule asking for one, so a build with another Ruby does not download a JDK of 141 MB
+Why: only the JRuby toolchain has a Java runtime and loads rules_java, so a build with another Ruby downloads neither a JDK of 141 MB nor rules_java
 diff --git a/ruby/private/binary.bzl b/ruby/private/binary.bzl
-index ecbbf47..95bf77f 100644
 --- a/ruby/private/binary.bzl
 +++ b/ruby/private/binary.bzl
-@@ -177,9 +177,8 @@ def rb_binary_impl(ctx):
+@@ -177,9 +177,8 @@
      tools.append(ctx.file._runfiles_helper)
  
      if ruby_toolchain.version.startswith("jruby"):
@@ -16,7 +15,7 @@ index ecbbf47..95bf77f 100644
  
      for dep in transitive_deps.to_list():
          if BundlerInfo in dep:
-@@ -269,10 +268,7 @@ rb_binary = rule(
+@@ -269,10 +268,7 @@
          data = LIBRARY_ATTRS["data"],
          deps = LIBRARY_ATTRS["deps"],
      ),
@@ -29,10 +28,9 @@ index ecbbf47..95bf77f 100644
  Runs a Ruby binary.
  
 diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
-index cfd854a..079e0fe 100644
 --- a/ruby/private/bundle_install.bzl
 +++ b/ruby/private/bundle_install.bzl
-@@ -150,11 +150,10 @@ def _rb_bundle_install_impl(ctx):
+@@ -150,11 +150,10 @@
      jars_home_strip_suffix = ""
  
      if toolchain.version.startswith("jruby"):
@@ -46,7 +44,7 @@ index cfd854a..079e0fe 100644
          })
          jars_info = _jars_home(ctx, jar_files, ctx.attr.jars_path)
          jars_home_strip_suffix = jars_info.strip
-@@ -421,12 +420,8 @@ rb_bundle_install = rule(
+@@ -421,12 +420,8 @@
      },
      cfg = _without_coverage,
      fragments = ["apple"],
@@ -60,23 +58,33 @@ index cfd854a..079e0fe 100644
      },
      doc = """
  Installs Bundler dependencies from cached gems.
-diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
-index 14d04c4..33dd651 100644
---- a/ruby/private/download.bzl
-+++ b/ruby/private/download.bzl
-@@ -251,6 +251,7 @@ def _rb_download_impl(repository_ctx):
-             "{env}": repr(env),
-             "{bundle_build_env}": repr(bundle_build_env),
-             "{includes}": repr(includes),
-+            "{java_runtime}": repr("@bazel_tools//tools/jdk:current_java_runtime" if version.startswith("jruby") else None),
-         },
-     )
- 
 diff --git a/ruby/private/download/BUILD.tpl b/ruby/private/download/BUILD.tpl
-index 4dc88f8..7e6a9ff 100644
 --- a/ruby/private/download/BUILD.tpl
 +++ b/ruby/private/download/BUILD.tpl
-@@ -91,6 +91,7 @@ rb_toolchain(
+@@ -1,5 +1,5 @@
+ load("@rules_cc//cc:defs.bzl", "cc_library")
+-load("@rules_java//java:defs.bzl", "java_import")
++{java_load}
+ load("@rules_ruby//ruby:defs.bzl", "rb_binary", "rb_library")
+ load("@rules_ruby//ruby:toolchain.bzl", "rb_toolchain")
+ 
+@@ -71,14 +71,7 @@
+     includes = {includes},
+ )
+ 
+-java_import(
+-    name = "jars",
+-    jars = glob(
+-        ["dist/lib/**/*.jar"],
+-        allow_empty = True,
+-    ),
+-    neverlink = True,
+-)
++{jars}
+ 
+ rb_toolchain(
+     name = "toolchain",
+@@ -91,6 +84,7 @@
          "@platforms//os:windows": "dist/bin/{gem_binary_name}.cmd",
          "//conditions:default": "dist/bin/{gem_binary_name}",
      }),
@@ -84,11 +92,43 @@ index 4dc88f8..7e6a9ff 100644
      ruby = ":ruby_file",
      version = "{version}",
  )
+diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
+--- a/ruby/private/download.bzl
++++ b/ruby/private/download.bzl
+@@ -143,6 +143,19 @@
+ 
+     return "{}_{}".format(arch_key, os_key)
+ 
++_JAVA_LOAD = """load("@rules_java//java:defs.bzl", "java_import")"""
++
++_JAVA_JARS = """java_import(
++    name = "jars",
++    jars = glob(
++        ["dist/lib/**/*.jar"],
++        allow_empty = True,
++    ),
++    neverlink = True,
++)"""
++
++_NO_JARS = """filegroup(name = "jars")"""
++
+ def _rb_download_impl(repository_ctx):
+     if repository_ctx.attr.version and not repository_ctx.attr.version_file:
+         version = repository_ctx.attr.version
+@@ -251,6 +264,9 @@
+             "{env}": repr(env),
+             "{bundle_build_env}": repr(bundle_build_env),
+             "{includes}": repr(includes),
++            "{java_runtime}": repr("@bazel_tools//tools/jdk:current_java_runtime" if version.startswith("jruby") else None),
++            "{java_load}": _JAVA_LOAD if version.startswith("jruby") else "",
++            "{jars}": _JAVA_JARS if version.startswith("jruby") else _NO_JARS,
+         },
+     )
+ 
 diff --git a/ruby/private/gem_build.bzl b/ruby/private/gem_build.bzl
-index f72e589..c1ebf5a 100644
 --- a/ruby/private/gem_build.bzl
 +++ b/ruby/private/gem_build.bzl
-@@ -17,7 +17,6 @@ def _rb_gem_build_impl(ctx):
+@@ -17,7 +17,6 @@
      transitive_data = get_transitive_data(ctx.files.data, ctx.attr.deps).to_list()
      transitive_deps = get_transitive_deps(ctx.attr.deps).to_list()
      transitive_srcs = get_transitive_srcs(ctx.files.srcs, ctx.attr.deps).to_list()
@@ -96,7 +136,7 @@ index f72e589..c1ebf5a 100644
      ruby_toolchain = ctx.exec_groups["ruby"].toolchains["@rules_ruby//ruby:toolchain_type"]
      if ctx.attr.ruby != None:
          ruby_toolchain = ctx.attr.ruby[platform_common.ToolchainInfo]
-@@ -28,8 +27,8 @@ def _rb_gem_build_impl(ctx):
+@@ -28,8 +27,8 @@
      env.update(ruby_toolchain.env)
  
      if ruby_toolchain.version.startswith("jruby"):
@@ -107,7 +147,7 @@ index f72e589..c1ebf5a 100644
          if _is_windows(ctx):
              env["PATH"] = ruby_toolchain.ruby.dirname
  
-@@ -115,12 +114,8 @@ rb_gem_build = rule(
+@@ -115,12 +114,8 @@
      outputs = {
          "gem": "%{name}.gem",
      },
@@ -122,10 +162,9 @@ index f72e589..c1ebf5a 100644
      doc = """
  Builds a Ruby gem.
 diff --git a/ruby/private/gem_install.bzl b/ruby/private/gem_install.bzl
-index b7dab22..ddd6d78 100644
 --- a/ruby/private/gem_install.bzl
 +++ b/ruby/private/gem_install.bzl
-@@ -26,9 +26,8 @@ def _rb_gem_install_impl(ctx):
+@@ -26,9 +26,8 @@
      tools.extend(toolchain.files)
  
      if toolchain.version.startswith("jruby"):
@@ -137,7 +176,7 @@ index b7dab22..ddd6d78 100644
  
      if _is_windows(ctx):
          gem_install = ctx.actions.declare_file("gem_install_{}.cmd".format(ctx.label.name))
-@@ -99,12 +98,8 @@ rb_gem_install = rule(
+@@ -99,12 +98,8 @@
          ),
      },
      fragments = ["apple"],
@@ -152,10 +191,9 @@ index b7dab22..ddd6d78 100644
      doc = """
  Installs a built Ruby gem.
 diff --git a/ruby/private/gem_push.bzl b/ruby/private/gem_push.bzl
-index e4a3337..55fa0ee 100644
 --- a/ruby/private/gem_push.bzl
 +++ b/ruby/private/gem_push.bzl
-@@ -6,7 +6,6 @@ load("//ruby/private:utils.bzl", _to_rlocation_path = "to_rlocation_path")
+@@ -6,7 +6,6 @@
  
  def _rb_gem_push_impl(ctx):
      env = {}
@@ -163,7 +201,7 @@ index e4a3337..55fa0ee 100644
      ruby_toolchain = ctx.toolchains["@rules_ruby//ruby:toolchain_type"]
      if ctx.attr.ruby != None:
          ruby_toolchain = ctx.attr.ruby[platform_common.ToolchainInfo]
-@@ -16,8 +15,8 @@ def _rb_gem_push_impl(ctx):
+@@ -16,8 +15,8 @@
      java_bin = ""
  
      if ruby_toolchain.version.startswith("jruby"):
@@ -174,7 +212,7 @@ index e4a3337..55fa0ee 100644
  
      env.update(ruby_toolchain.env)
      env.update(ctx.attr.env)
-@@ -67,10 +66,7 @@ Gem file to push to RubyGems. You would usually use an output of `rb_gem_build()
+@@ -67,10 +66,7 @@
          _runfiles_library = BINARY_ATTRS["_runfiles_library"],
          _runfiles_helper = BINARY_ATTRS["_runfiles_helper"],
      ),
@@ -187,10 +225,9 @@ index e4a3337..55fa0ee 100644
  Pushes a built Ruby gem.
  
 diff --git a/ruby/private/test.bzl b/ruby/private/test.bzl
-index efc590d..b2be23c 100644
 --- a/ruby/private/test.bzl
 +++ b/ruby/private/test.bzl
-@@ -14,10 +14,7 @@ rb_test = rule(
+@@ -14,10 +14,7 @@
          data = LIBRARY_ATTRS["data"],
          deps = LIBRARY_ATTRS["deps"],
      ),
@@ -203,7 +240,6 @@ index efc590d..b2be23c 100644
  Runs a Ruby test.
  
 diff --git a/ruby/toolchain.bzl b/ruby/toolchain.bzl
-index a9d21fa..ddda289 100644
 --- a/ruby/toolchain.bzl
 +++ b/ruby/toolchain.bzl
 @@ -1,6 +1,8 @@
@@ -215,7 +251,7 @@ index a9d21fa..ddda289 100644
      return platform_common.ToolchainInfo(
          ruby = ctx.executable.ruby,
          bundle = ctx.executable.bundle,
-@@ -9,6 +11,7 @@ def _rb_toolchain_impl(ctx):
+@@ -9,6 +11,7 @@
          env = ctx.attr.env,
          bundle_build_env = ctx.attr.bundle_build_env,
          files = ctx.files.files,
@@ -223,7 +259,7 @@ index a9d21fa..ddda289 100644
      )
  
  rb_toolchain = rule(
-@@ -51,5 +54,12 @@ runs, so no absolute path is stored in the toolchain.
+@@ -51,5 +54,12 @@
              allow_files = True,
              doc = "All files necessary for toolchain",
          ),

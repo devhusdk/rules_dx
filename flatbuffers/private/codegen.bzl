@@ -1,7 +1,7 @@
-"""FlatBuffers C++ and Java code generation (flatc from the pinned source archive)."""
+"""FlatBuffers C++ code generation (flatc from the pinned source archive)."""
 
 load("//core:stage.bzl", "schema_out_dir", "schema_root")
-load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
+load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library")
 load(":providers.bzl", "FlatBuffersInfo")
 
 visibility(["//flatbuffers", "//flatbuffers/tests"])
@@ -9,8 +9,6 @@ visibility(["//flatbuffers", "//flatbuffers/tests"])
 FLATC_ATTRS = {
     "_flatc": attr.label(default = Label("@dx_prebuilt//:flatc"), executable = True, cfg = "exec"),
 }
-
-_JAVA_RUNTIME = Label("//flatbuffers:runtime_java")
 
 def _extern_module(include):
     return include.staged.path + "=" + include.module
@@ -64,26 +62,4 @@ flatbuffers_cc_library = schema_cc_library(
     runtime = Label("@dx_flatbuffers//:runtime_cc"),
     doc = "C++ headers and runtime for flatbuffers_library schemas. Each library's headers are generated once, by its own aspect.",
     attrs = {"gen_object_api": attr.bool(default = False, doc = "Also generate the object API (--gen-object-api).")},
-)
-
-def _generate_java(ctx, target, schemas, path):
-    tree = ctx.actions.declare_directory(path)
-    run_flatc(ctx, schemas, ["--java"], schemas.direct_imports, [tree], "FlatcJava", "flatc --java " + str(target.label))
-    return [tree]
-
-flatbuffers_java_aspect = schema_java_aspect(
-    info = FlatBuffersInfo,
-    generate = _generate_java,
-    attrs = FLATC_ATTRS,
-    runtime = _JAVA_RUNTIME,
-    subdir = "_fbs_java",
-    mnemonic = "FlatcJava",
-)
-
-flatbuffers_java_library = schema_java_library(
-    kind = "flatbuffers",
-    info = FlatBuffersInfo,
-    java_aspect = flatbuffers_java_aspect,
-    runtime = _JAVA_RUNTIME,
-    doc = "Java classes and runtime for flatbuffers_library schemas. Each library is generated and compiled once, by its own aspect.",
 )

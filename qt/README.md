@@ -300,6 +300,53 @@ fails in the same way.
 `dx lint` and `dx format` see only the hand-written C, C++ and QML files.
 Generated `moc`, `uic`, `rcc` and registration sources are never checked.
 
+### A test in one source file
+
+A Qt test often holds its class, `QTEST_MAIN` and the include of its own `.moc`
+file in one source:
+
+```cpp
+#include <QObject>
+#include <QTest>
+
+namespace {
+class TestSum : public QObject {
+  Q_OBJECT
+
+private slots:
+  void adds() { QCOMPARE(1 + 1, 2); }
+};
+} // namespace
+
+QTEST_MAIN(TestSum)
+
+#include "tst_sum.moc"
+```
+
+Write its target by hand, and list the source in both `srcs` and `moc_srcs`:
+
+```python
+load("@rules_dx//qt:defs.bzl", "qt_cc_test")
+
+# gazelle:dx_ignore_import cc tst_sum.moc
+
+qt_cc_test(
+    name = "tst_sum",
+    srcs = ["tst_sum.cpp"],
+    moc_srcs = ["tst_sum.cpp"],
+)
+```
+
+`moc` writes `<name>.moc` for each source in `moc_srcs`. Include it by that
+name, without a folder. `dx generate` does not know the file, so without the
+`dx_ignore_import` line it stops with `unresolved import "tst_sum.moc"`. With
+the line, it keeps your target.
+
+`qt_cc_library`, `qt_cc_binary` and `qt_qml_module` take `moc_srcs` too. Two
+sources with the same file name, such as `a/tst_sum.cpp` and `b/tst_sum.cpp`,
+need a target each. Put a class with `QML_ELEMENT` in a header in `moc_hdrs`:
+`moc_srcs` registers no QML types.
+
 ### API docs
 
 `dx docs` documents the `hdrs` and `moc_hdrs` of each `qt_cc_library` and

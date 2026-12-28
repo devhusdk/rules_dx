@@ -1,6 +1,7 @@
 load("@rules_dx//capnproto:rust.bzl", "capnproto_rust_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library")
+load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_library")
+load("//capnproto:java.bzl", "capnproto_java_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(default_testonly = True)

@@ -1,27 +1,14 @@
-use crate::manifests::{json_decode_line, str_at};
+use crate::manifests::str_at;
 use alloc::collections::BTreeSet;
-use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
-pub(super) const PLATFORMS_REFRESH: &str = "Generated from platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
-
 pub(super) struct PlatformTable {
-    cpu_constraints: Value,
-    emulated_by: Map<String, Value>,
-    glibc: String,
     host: Vec<String>,
-    host_glibc: String,
-    min_os: Map<String, Value>,
-    os_constraints: Value,
     pub(super) platforms: Map<String, Value>,
     supported: Vec<String>,
 }
 
-pub(super) fn platform_constraints(
-    name: &str,
-    row: &Value,
-    table: &Value,
-) -> Result<Vec<Value>, String> {
+fn platform_constraints(name: &str, row: &Value, table: &Value) -> Result<Vec<Value>, String> {
     let os = str_at(row.get("os").unwrap_or(&Value::Null), &format!("{name} os"))?;
     let cpu = str_at(
         row.get("cpu").unwrap_or(&Value::Null),
@@ -44,7 +31,7 @@ pub(super) fn platform_constraints(
     Ok(constraints)
 }
 
-fn min_os_floors(table: &Value) -> Result<Map<String, Value>, String> {
+fn check_min_os(table: &Value) -> Result<(), String> {
     let floors = table["min_os"]
         .as_object()
         .ok_or("platforms.json min_os is not an object")?;
@@ -54,23 +41,25 @@ fn min_os_floors(table: &Value) -> Result<Map<String, Value>, String> {
             return Err(format!("platforms.json min_os {os} is not in the os table"));
         }
     }
-    Ok(floors.clone())
+    Ok(())
+}
+
+fn check_floors(table: &Value) -> Result<(), String> {
+    for key in ["glibc", "host_glibc"] {
+        let _checked_floor = str_at(&table[key], &format!("platforms.json {key}"))?;
+    }
+    check_min_os(table)
 }
 
 pub(super) fn platform_table(table: &Value) -> Result<PlatformTable, String> {
+    check_floors(table)?;
     let rows = table["platforms"]
         .as_object()
         .ok_or("platforms.json platforms is not an object")?;
     let mut found = PlatformTable {
         platforms: Map::new(),
-        os_constraints: table["os"].clone(),
-        cpu_constraints: table["cpu"].clone(),
         host: Vec::new(),
         supported: Vec::new(),
-        emulated_by: Map::new(),
-        glibc: str_at(&table["glibc"], "platforms.json glibc")?.to_owned(),
-        host_glibc: str_at(&table["host_glibc"], "platforms.json host_glibc")?.to_owned(),
-        min_os: min_os_floors(table)?,
     };
     for (name, row) in rows {
         let mut entry = row
@@ -97,9 +86,6 @@ pub(super) fn platform_table(table: &Value) -> Result<PlatformTable, String> {
                     "{name} is emulated_by {emulator}, which is not another host platform"
                 ));
             }
-            let _previous_3 = found
-                .emulated_by
-                .insert(name.clone(), Value::String(emulator.to_owned()));
         }
         let host = row["host"]
             .as_bool()
@@ -150,74 +136,6 @@ pub(super) fn platform_table(table: &Value) -> Result<PlatformTable, String> {
         let _previous_6 = found.platforms.insert(name.clone(), Value::Object(entry));
     }
     Ok(found)
-}
-
-pub(super) fn constraint_call(
-    text: &mut String,
-    attr: &str,
-    key: &str,
-    extra: &[String],
-) -> Result<(), String> {
-    write!(text, "    {attr} = platform_constraints(\"{key}\")")
-        .map_err(|error| error.to_string())?;
-    match extra {
-        [] => {}
-        [label] => write!(text, " + [\"{label}\"]").map_err(|error| error.to_string())?,
-        _ => {
-            text.push_str(" + [\n");
-            for label in extra {
-                writeln!(text, "        \"{label}\",").map_err(|error| error.to_string())?;
-            }
-            text.push_str("    ]");
-        }
-    }
-    text.push_str(",\n");
-    Ok(())
-}
-
-pub(super) fn label_list(text: &mut String, attr: &str, labels: &[String]) -> Result<(), String> {
-    writeln!(text, "    {attr} = [").map_err(|error| error.to_string())?;
-    for label in labels {
-        writeln!(text, "        \"{label}\",").map_err(|error| error.to_string())?;
-    }
-    text.push_str("    ],\n");
-    Ok(())
-}
-
-pub(super) fn platforms_bzl(table: &Value) -> Result<String, String> {
-    let parsed = platform_table(table)?;
-    let platforms = json_decode_line("PLATFORMS", &Value::Object(parsed.platforms))?;
-    let os = json_decode_line("OS_CONSTRAINTS", &parsed.os_constraints)?;
-    let cpu = json_decode_line("CPU_CONSTRAINTS", &parsed.cpu_constraints)?;
-    let emulated_by = json_decode_line("EMULATED_BY", &Value::Object(parsed.emulated_by))?;
-    let glibc = Value::String(parsed.glibc);
-    let host_glibc = Value::String(parsed.host_glibc);
-    let min_os = json_decode_line("MIN_OS_FLOOR", &Value::Object(parsed.min_os))?;
-    let host = name_list(&parsed.host)?;
-    let supported = name_list(&parsed.supported)?;
-    Ok(format!(
-        "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\nvisibility(\"public\")\n\n{platforms}\n{os}\n{cpu}\n{emulated_by}\nGLIBC_FLOOR = {glibc}\n\nHOST_GLIBC_FLOOR = {host_glibc}\n\n{min_os}\nHOST_PLATFORMS = {host}\n\nSUPPORTED_PLATFORMS = {supported}\n"
-    ))
-}
-
-pub(super) fn platform_keys_bzl(table: &Value) -> Result<String, String> {
-    let parsed = platform_table(table)?;
-    let mut keys = Map::new();
-    for (name, row) in parsed.platforms {
-        let fields = ["os", "cpu", "constraints", "names"]
-            .into_iter()
-            .filter_map(|field| {
-                row.get(field)
-                    .map(|value| (field.to_owned(), value.clone()))
-            })
-            .collect();
-        let _previous = keys.insert(name, Value::Object(fields));
-    }
-    let platforms = json_decode_line("PLATFORMS", &Value::Object(keys))?;
-    let host = name_list(&parsed.host)?;
-    Ok(format!(
-        "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\nvisibility(\"public\")\n\n{platforms}\nHOST_PLATFORMS = {host}\n"
-    ))
 }
 
 fn name_list(names: &[String]) -> Result<String, String> {

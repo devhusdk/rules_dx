@@ -4,7 +4,7 @@ load("//core:cells.bzl", "unsupported")
 load("//core:host.bzl", "host_cell")
 load("//core:module_tags.bzl", "merged_list", "only_tag")
 load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
-load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/pins:dx_android.bzl", "DATA")
 
 visibility(["//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])

@@ -28,11 +28,3 @@ pub(super) fn pretty(value: &Value) -> Result<String, String> {
     text.push('\n');
     Ok(text)
 }
-
-pub(super) fn json_decode_line(name: &str, value: &Value) -> Result<String, String> {
-    let body = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
-    if body.contains('\\') || body.contains("\"\"\"") {
-        return Err(format!("{name} cannot embed escapes or triple quotes"));
-    }
-    Ok(format!("{name} = json.decode(\"\"\"{body}\"\"\")\n"))
-}

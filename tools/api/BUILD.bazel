@@ -25,6 +25,7 @@ _UPSTREAM_BZL = [
     "@dx_lang_settings//:families.bzl",
     "@dx_langs//:cc.bzl",
     "@dx_langs//:langs.bzl",
+    "@dx_langs//:platform_table.bzl",
     "@dx_platforms//:host.bzl",
     "@dx_windows_support//windows:extensions",
     "@gazelle//:extensions",

@@ -21,6 +21,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/buildtools/build"
+	"golang.org/x/net/html/charset"
 )
 
 type Reporter interface {
@@ -521,6 +522,8 @@ func singleFileOwns(args language.GenerateArgs, generated map[string]bool) func(
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 
+var utf16Marks = map[string]string{"\xff\xfe": "utf-16le", "\xfe\xff": "utf-16be"}
+
 func StripBOM(content []byte) []byte {
 	return bytes.TrimPrefix(content, utf8BOM)
 }
@@ -534,6 +537,20 @@ func ReadSource(path string) ([]byte, error) {
 		return nil, err
 	}
 	return StripBOM(content), nil
+}
+
+func ReadText(path string) ([]byte, error) {
+	content, err := ReadSource(path)
+	if err != nil {
+		return nil, err
+	}
+	for mark, label := range utf16Marks {
+		if text, ok := bytes.CutPrefix(content, []byte(mark)); ok {
+			encoding, _ := charset.Lookup(label)
+			return encoding.NewDecoder().Bytes(text)
+		}
+	}
+	return content, nil
 }
 
 func ReadOptional(path string) ([]byte, error) {

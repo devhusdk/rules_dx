@@ -3,6 +3,7 @@ mod tests {
     #[test]
     fn committed_dx_files_match_dx_generate() {
         let root = dx_testing::rules_dx_source().unwrap();
+        dx_test_git::pin_git();
         let planned = dx_generate::plan(&root, dx_shipped_configs::SHIPPED_CONFIGS, &mut || {
             dx_adopt::detected(&dx_adopt::SourceTree::changing(&root))
         })

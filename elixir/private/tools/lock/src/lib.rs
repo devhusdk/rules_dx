@@ -3,7 +3,7 @@ extern crate alloc;
 mod modules;
 mod requirements;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 use dx_families::Hub;
 use dx_lock::{
@@ -130,7 +130,11 @@ where
             ))
         })?;
         let mut packages = mix_entries(&text)
-            .and_then(|entries| mix_packages(&entries))
+            .and_then(|entries| {
+                let mut packages = mix_packages(&entries)?;
+                add_locked_optional(&entries, &mut packages);
+                Ok(packages)
+            })
             .map_err(|error| Error::new(format!("{mix}: {error}")))?;
         let mut git = git_deps(scratch)?;
         for package in &mut packages {
@@ -209,16 +213,35 @@ fn is_short(entry: &Term) -> bool {
         && field(6).is_none_or(|repository| repository == HEX_REPOSITORY)
 }
 
-fn mix_dependency(dep: &Term) -> Option<String> {
-    let items = dep.items()?;
-    let options = items.get(2).and_then(Term::items).unwrap_or_default();
-    if option(options, "optional").and_then(Term::text) == Some("true") {
-        return None;
+fn mix_dependencies(entry: &Term, optional: bool) -> Vec<String> {
+    let deps = entry.items().and_then(|items| items.get(5)?.items());
+    deps.unwrap_or_default()
+        .iter()
+        .filter_map(|dep| {
+            let items = dep.items()?;
+            let options = items.get(2).and_then(Term::items).unwrap_or_default();
+            let is_optional = option(options, "optional").and_then(Term::text) == Some("true");
+            (is_optional == optional)
+                .then(|| option(options, "hex").or_else(|| items.first()))?
+                .and_then(Term::text)
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+fn add_locked_optional(entries: &[(Term, Term)], packages: &mut [Package]) {
+    let names: BTreeSet<String> = packages
+        .iter()
+        .map(|package| package.name.clone())
+        .collect();
+    for ((_, entry), package) in entries.iter().zip(packages) {
+        if !is_git(package) {
+            let optional = mix_dependencies(entry, true);
+            package
+                .deps
+                .extend(optional.into_iter().filter(|name| names.contains(name)));
+        }
     }
-    option(options, "hex")
-        .or_else(|| items.first())
-        .and_then(Term::text)
-        .map(str::to_owned)
 }
 
 fn mix_entries(text: &str) -> Result<Vec<(Term, Term)>, Error> {
@@ -252,18 +275,11 @@ fn mix_packages(entries: &[(Term, Term)]) -> Result<Vec<Package>, Error> {
                 "entry {name} is not from the hexpm repository"
             )));
         }
-        let deps = items
-            .get(5)
-            .and_then(|term| term.items())
-            .unwrap_or_default()
-            .iter()
-            .filter_map(mix_dependency)
-            .collect();
         packages.push(package(
             field(1).unwrap_or_default(),
             field(2).unwrap_or_default(),
             field(7).unwrap_or_default(),
-            deps,
+            mix_dependencies(entry, false),
         )?);
     }
     Ok(packages)

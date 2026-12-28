@@ -415,6 +415,9 @@ fn license_class(policy: &Policy, family: &str, id: &str) -> IdClass {
             return IdClass::Review;
         }
     }
+    if policy.tables.permissive.contains(id) {
+        return IdClass::Allow;
+    }
     IdClass::Unlisted
 }
 

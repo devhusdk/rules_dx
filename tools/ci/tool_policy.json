@@ -69,6 +69,7 @@
 			"archives/windows_support",
 			"visual_studio_installer_manifest"
 		],
+		"cli/audit/permissive/pins.json": ["archives/blueoak-list.tgz"],
 		"cli/bep/proto/pins.json": [
 			"archives/LICENSE",
 			"archives/src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto",

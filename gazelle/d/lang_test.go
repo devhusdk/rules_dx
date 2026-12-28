@@ -120,6 +120,17 @@ func TestGenerateBinaryFromMain(t *testing.T) {
 	}
 }
 
+func TestGenerateBinaryWithAModuleNameUnlikeItsPath(t *testing.T) {
+	lang := NewLanguage()
+	result := generate(t, lang, "app", map[string]string{"main.d": "module greeter;\nvoid main() {}\n"}, "")
+	if failed(lang) || len(result.Gen) != 1 {
+		t.Fatalf("gen = %v, errors: %s", result.Gen, errorsOf(lang))
+	}
+	if bin := result.Gen[0]; bin.Kind() != BinaryKind || bin.Name() != "main" || bin.Attr("imports") != nil {
+		t.Errorf("binary = %s %s imports %v", bin.Kind(), bin.Name(), bin.AttrStrings("imports"))
+	}
+}
+
 func TestGenerateTestFromUnittest(t *testing.T) {
 	lang := NewLanguage()
 	result := generate(t, lang, "pkg", map[string]string{

@@ -25,16 +25,26 @@ def recorded_libraries(linker_input):
     """Returns the flags that make a .cmxa archive name the static libraries of one linker input."""
     return [flag for library in linker_input.libraries if _static(library) for flag in ("-cclib", _recorded_name(_static(library)))]
 
+def _linkopt(flag, windows):
+    """Returns the ocamlopt options that pass one flag of a cc_library to the C linker after the libraries. flexlink takes library names as files and other linker flags after -link."""
+    if not windows or not flag.startswith(("-", "/")):
+        return ["-cclib", flag]
+    name, _, library = flag[1:].partition(":")
+    return ["-cclib", library] if name.lower() == "defaultlib" else ["-ccopt", "-link " + flag]
+
 def _c_libraries(cc_info, dsos):
-    libraries = [library for linker_input in cc_info.linking_context.linker_inputs.to_list() for library in linker_input.libraries]
+    linker_inputs = cc_info.linking_context.linker_inputs.to_list()
+    libraries = [library for linker_input in linker_inputs for library in linker_input.libraries]
     return struct(
         static = [library for library in libraries if _static(library)],
         shared = [library for library in libraries if library.dynamic_library and not _static(library)],
         dsos = depset(transitive = dsos).to_list(),
+        linkopts = [flag for linker_input in linker_inputs for flag in linker_input.user_link_flags],
+        additional_inputs = [file for linker_input in linker_inputs for file in linker_input.additional_inputs],
     )
 
 def add_c_libraries(args, cc_info, dsos, windows):
-    """Adds the C libraries to the arguments of a native link and returns the static and the shared ones."""
+    """Adds the C libraries to the arguments of a native link and returns the files the link reads and the shared libraries."""
     libraries = _c_libraries(cc_info, dsos)
     static = [_static(library) for library in libraries.static]
     shared = [library.dynamic_library for library in libraries.shared] + libraries.dsos
@@ -43,9 +53,11 @@ def add_c_libraries(args, cc_info, dsos, windows):
     args.add_all(static + shared, before_each = "-ccopt", format_each = "-L%s", map_each = _dirname, uniquify = True)
     args.add_all(static)
     args.add_all(shared, before_each = "-cclib", format_each = "-l%s", map_each = _link_name)
+    for flag in libraries.linkopts:
+        args.add_all(_linkopt(flag, windows))
     for directory in depset([_runtime_dir(library) for library in shared]).to_list():
         args.add_all(["-ccopt", "-rpath", "-ccopt", directory])
-    return struct(static = static, shared = shared)
+    return struct(inputs = static + shared + libraries.additional_inputs, shared = shared)
 
 def bytecode_c_libraries(ctx, name, cc_info, dsos):
     """Returns the shared C libraries ocamlrun loads for the C libraries of a program: one that links all the static ones, then the shared ones."""
@@ -75,7 +87,6 @@ def bytecode_c_libraries(ctx, name, cc_info, dsos):
         )
         for library in libraries.static
     ]
-    linker_inputs = cc_info.linking_context.linker_inputs.to_list()
     linked = cc_common.link(
         name = name,
         actions = ctx.actions,
@@ -84,9 +95,8 @@ def bytecode_c_libraries(ctx, name, cc_info, dsos):
         linking_contexts = [cc_common.create_linking_context(linker_inputs = depset([cc_common.create_linker_input(
             owner = ctx.label,
             libraries = depset(static + libraries.shared),
-            user_link_flags = [flag for linker_input in linker_inputs for flag in linker_input.user_link_flags] +
-                              (["-Wl,-undefined,dynamic_lookup"] if target_is_macos(ctx) else []),
-            additional_inputs = depset([file for linker_input in linker_inputs for file in linker_input.additional_inputs]),
+            user_link_flags = libraries.linkopts + (["-Wl,-undefined,dynamic_lookup"] if target_is_macos(ctx) else []),
+            additional_inputs = depset(libraries.additional_inputs),
         )]))],
         output_type = "dynamic_library",
     ).library_to_link

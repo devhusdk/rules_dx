@@ -51,12 +51,8 @@ such as `DBI`, `HTML::Parser` or `Moose`, builds, but fails when your program
 loads it: `Can't locate loadable object for module`. Dancer2 loads
 `HTML::Parser`, so it does not run either. Mojolicious is pure Perl and works.
 
-`dx update --apply cpan` can also stop at such a module. To write the lock
-anyway, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//perl:xs=True
-```
+`dx update --apply cpan` still writes the lock for such a module. Carton compiles
+it on your machine, so you need a C compiler and `make` there.
 
 ## Start a Mojolicious app
 

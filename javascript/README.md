@@ -56,6 +56,9 @@ the v8 provider.
 
 Without `testMatch` or `testRegex` in its `config`, Jest runs the files in
 `srcs` named `*.test.*`, `*.spec.*` or `*_test.*`, and those in `__tests__`.
+With `--test_filter`, Jest runs the files whose path matches that regular
+expression, and ignores `testMatch` and `testRegex`. With `shard_count`, each
+shard runs a part of the files, and a shard without files passes.
 
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
@@ -134,6 +137,95 @@ command. These steps are for an app that uses `@sveltejs/adapter-node`.
 `patch_node_fs = False` lets SvelteKit and Vite see the same path for each source
 file. Without it the build stops with
 `Could not find file "src/routes/..." in Vite manifest`.
+
+### Build and run a Vue app
+
+These steps are for a project that `npm create vue@latest` made with TypeScript
+and the router.
+
+1. In `package.json`, set `"packageManager": "pnpm@10.18.0"`. Then run
+   `dx generate --apply`. It writes `pnpm-lock.yaml` and `pnpm-workspace.yaml`.
+   If the project tests with `@vue/test-utils`, now follow
+   [Packages that use a package they do not list](#packages-that-use-a-package-they-do-not-list).
+
+2. Replace `tsconfig.json`, so your targets get the options of the app:
+
+   ```json
+   {
+     "extends": "./tsconfig.app.json"
+   }
+   ```
+
+3. Add this to `env.d.ts`, so a TypeScript file can import a `.vue` file:
+
+   ```ts
+   declare module "*.vue" {
+     import type { DefineComponent } from "vue";
+     const component: DefineComponent;
+     export default component;
+   }
+   ```
+
+4. Run `dx generate --apply` again.
+
+5. Add the files that `dx generate` puts in no library to `src/BUILD.bazel`:
+
+   ```starlark
+   load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+
+   javascript_types_sources(
+       name = "entry",
+       data = ["main.ts"] + glob(["assets/**"]),
+       visibility = ["//visibility:public"],
+   )
+   ```
+
+6. Add the app to the root `BUILD.bazel`. In `srcs`, list every library that
+   `main.ts` imports:
+
+   ```starlark
+   load("@npm//:vite/package_json.bzl", vite = "bin")
+   load("@rules_dx//vue:defs.bzl", "vue_build")
+
+   vue_build(
+       name = "site",
+       srcs = [
+           "index.html",
+           "tsconfig.app.json",
+           "tsconfig.json",
+           "//src:App",
+           "//src:entry",
+           "//src/router:index",
+       ],
+       config = "vite.config.ts",
+       node_modules = ":node_modules",
+       package_json = "package.json",
+       public = glob(["public/**"]),
+       deps = [":node_modules"],
+   )
+
+   vite.vite_binary(
+       name = "preview",
+       args = [
+           "preview",
+           "--outDir=site",
+       ],
+       chdir = package_name(),
+       data = [
+           "package.json",
+           "vite.config.ts",
+           ":node_modules",
+           ":site",
+       ],
+   )
+   ```
+
+7. Build the app into `bazel-bin/site` and serve it. Vite prints the address:
+
+   ```sh
+   dx build //:site
+   dx run //:preview
+   ```
 
 ## Quality
 

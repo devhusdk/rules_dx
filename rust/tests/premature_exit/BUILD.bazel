@@ -48,6 +48,14 @@ ruby_test(
     deps = ["@gems"],
 )
 
+ruby_test(
+    name = "minitest_subject_test",
+    srcs = ["exit_minitest_test.rb"],
+    main = "exit_minitest_test.rb",
+    tags = ["manual"],
+    deps = ["@gems//minitest"],
+)
+
 python_test(
     name = "python_subject_test",
     srcs = ["exit_python_test.py"],
@@ -110,6 +118,11 @@ python_test(
                 "RUBYOPT": "-r./ruby/private/rules_dx_no_tests.rb",
                 "SUBJECT_ARGS": "rust/tests/premature_exit/exit_now_spec.rb",
             },
+        ),
+        (
+            "minitest",
+            ":minitest_subject_test",
+            {"RUBYOPT": "-r./ruby/private/rules_dx_no_tests.rb"},
         ),
     ]
 ]

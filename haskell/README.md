@@ -87,10 +87,30 @@ a `package.yaml` or `.cabal` files and no `cabal.project` yet:
 - From `stack.yaml` it takes the folders, the snapshot, `extra-deps` and
   `flags`. `cabal.project.freeze` then holds the versions that Stack chose.
   When the snapshot is for another GHC series than the one rules_dx builds
-  with, a package that does not work with the new GHC gets another version.
+  with, a package whose bounds exclude the new GHC gets another version. An old
+  package can still fail to compile. Then run `dx update --apply hackage`,
+  which moves every package to its newest version.
 - For a `package.yaml` without a `.cabal` file it writes the `.cabal` file.
 - What it cannot move, such as the `nix` and `docker` settings of Stack, it
   names on stderr.
+
+The options in the `.cabal` file do not move. Write the `default-extensions`
+and the `ghc-options` that your code needs in `ghcopts` of the target:
+
+```starlark
+haskell_binary(
+    name = "Main",
+    srcs = ["Main.hs"],
+    ghcopts = [
+        "-XOverloadedStrings",
+        "-threaded",
+    ],
+    deps = ["@hackage//:warp"],
+)
+```
+
+A Warp server needs `-threaded`, also when it runs in a `haskell_test`. Without
+it, the server starts but fails every request.
 
 ### Use the version of a package
 

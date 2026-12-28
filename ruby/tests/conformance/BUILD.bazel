@@ -123,6 +123,13 @@ dx_conformance_fail_test(
 )
 
 ruby_test(
+    name = "minitest_runner_test",
+    srcs = ["minitest_runner_test.rb"],
+    main = "minitest_runner_test.rb",
+    deps = ["@gems//minitest"],
+)
+
+ruby_test(
     name = "empty_benchmark_subject_test",
     srcs = ["empty_benchmark_test.rb"],
     main = "empty_benchmark_test.rb",

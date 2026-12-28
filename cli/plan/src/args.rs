@@ -23,8 +23,8 @@ pub use invocation::{
     bare_scope_note, every_test_covered, here_scope, is_version, stamp_options,
 };
 pub use parser::{
-    ci_ignores_env, early_output_flag, is_discovery_exempt,
-    json_output_intent, parse, parse_with, parse_with_ci,
+    ci_ignores_env, early_output_flag, is_discovery_exempt, json_output_intent, parse, parse_with,
+    parse_with_ci,
 };
 pub use reference::command_reference;
 

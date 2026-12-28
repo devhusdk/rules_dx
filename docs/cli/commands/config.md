@@ -127,7 +127,7 @@ To give a tool a second config, for example for your editor, use a [`dx_tool_con
 
 A root `.csharpierrc`, `localSettings.yaml` or `.prettierrc` replaces the shipped config of `dx format`. Write it yourself (`dx config override` doesn't), run `dx sync` and commit `.dx/bazelrc`.
 
-`prettier` JavaScript configs, the `package.json` key and `.prettierignore` are not read. `plugins` may only name `prettier-plugin-astro`, `-svelte`, `-gherkin`, `-sh`, `@prettier/plugin-xml` and `@prettier/plugin-php`, which dx loads at its own versions.
+`prettier` JavaScript configs, the `package.json` key and `.prettierignore` are not read. `plugins` may only name `prettier-plugin-astro`, `-svelte`, `-gherkin`, `-sh`, `@prettier/plugin-xml`, `@prettier/plugin-php` and `prettier-plugin-tailwindcss`, which dx loads at its own versions. The Tailwind plugin runs only when you name it.
 
 ### Config in a subfolder
 

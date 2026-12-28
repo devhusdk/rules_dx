@@ -192,6 +192,7 @@ js_binary(
         "prettier_ignore",
         ":prettier_config",
         "//javascript/private/quality:node_modules/@prettier/plugin-php",
+        "//javascript/private/quality:node_modules/prettier-plugin-tailwindcss",
         "//javascript/private/quality:node_modules/@prettier/plugin-xml",
         "//javascript/private/quality:node_modules/prettier",
         "//javascript/private/quality:node_modules/prettier-plugin-astro",

@@ -60,6 +60,8 @@ rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) bcr.cloudflarem
 rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) codeload.github.com/$1/$2/$3/$4
 ```
 
+When one URL has several rewrites, dx tries them in order. If all fail, the error lists each URL and why. A file counts as missing only when every URL answers 404.
+
 ## dx, lock tools and deploys
 
 The `dx` shim, `dx update`, the lock tools, `dx security` advisory downloads

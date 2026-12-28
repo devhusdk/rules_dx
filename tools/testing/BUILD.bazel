@@ -294,6 +294,7 @@ rust_test(
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
         "//cli/path:dx_path",
+        "//cli/test_git:dx_test_git",
     ],
 )
 
@@ -497,6 +498,7 @@ rust_binary(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing/action_replay:dx_testing_action_replay",
         "//tools/testing/base:dx_testing_base",
+        "@dx_crates//object",
         "@dx_crates//serde_json",
     ],
 )
@@ -508,6 +510,7 @@ rust_test(
         ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing/action_replay:dx_testing_action_replay",
+        "@dx_crates//object",
         "@dx_crates//serde_json",
     ],
 )

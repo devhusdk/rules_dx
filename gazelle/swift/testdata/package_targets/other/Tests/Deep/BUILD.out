@@ -4,6 +4,7 @@ load("@rules_dx//swift:defs.bzl", "swift_test")
 swift_test(
     name = "Deep",
     srcs = ["OnlyTests.swift"],
+    language_mode = "5",
     deps = ["//other/Sources/Alpha"],
 )
 

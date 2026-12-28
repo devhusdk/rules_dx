@@ -593,6 +593,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			continue
 		}
 		module := ParseModule(content)
+		if module.Broken {
+			rep.Fail(common.InPackage(args.Rel), "python: %s: %s does not parse, so its imports are unknown; fix its syntax or exclude it", args.Rel, src)
+			continue
+		}
 		imps := module.Imports
 		refs, err := importRefs(imps, packageOf(src, pkgDotted))
 		if err != nil {

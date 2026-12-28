@@ -2,6 +2,8 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
+visibility("public")
+
 def _llvm_built_transition_impl(_settings, _attr):
     return {
         str(Label("//cc:compiler")): "llvm",

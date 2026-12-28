@@ -468,6 +468,8 @@ fn stream_spec(
     );
     spec.stdout = if inherit_stdout {
         StreamOutput::Inherit
+    } else if matches!(stderr, StreamOutput::Forward(_)) {
+        StreamOutput::Forward(Box::new(stderr_tail::Tee))
     } else {
         StreamOutput::Forward(Box::new(io::stderr()))
     };

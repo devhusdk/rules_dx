@@ -10,6 +10,7 @@ swift_library(
 swift_binary(
     name = "Legacy",
     srcs = ["main.swift"],
+    language_mode = "5",
     module_name = "Legacy",
     visibility = ["//visibility:public"],
     deps = ["//Sources/Greeter"],

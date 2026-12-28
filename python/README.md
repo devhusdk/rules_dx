@@ -266,10 +266,14 @@ python_test(
 
 Run the server with `dx run //:manage_bin -- runserver`.
 
-`dx test` runs `manage.py test`, and counts it as one test. You need the
-`django_test` target: dx does not see a file named `tests.py` as a test, and
-passes without running it. If a warning stops the tests, set
+`dx test` runs `manage.py test`, and counts it as one test. Django finds the
+tests in each app itself, so in the folders below `django_test` a `tests.py`
+stays in the library of its app. If a warning stops the tests, set
 `warnings_as_errors = False` on `django_test`.
+
+Without a `django_test`, `dx generate` writes a pytest target for each `tests.py`
+with tests in it, and these need your settings. When you add `django_test`
+later, delete those targets and run `dx generate --apply` again.
 
 ### FastAPI
 

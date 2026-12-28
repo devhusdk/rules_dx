@@ -202,3 +202,25 @@ func TestNewerStdlibModulesAreAbsentFromThePinnedStdlib(t *testing.T) {
 		}
 	}
 }
+
+func TestTestCases(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		want          bool
+	}{
+		{"unittest class", "import unittest\nclass A(unittest.TestCase):\n    def test_a(self): pass\n", true},
+		{"decorated class", "from django.test import TestCase, tag\n@tag('slow')\nclass A(TestCase):\n    def test_a(self): pass\n", true},
+		{"async method", "from django.test import TestCase\nclass A(TestCase):\n    async def test_a(self): pass\n", true},
+		{"pytest function", "import pytest\ndef test_a(db): pass\n", true},
+		{"base class without tests", "import unittest\nclass A(unittest.TestCase):\n    def setUp(self): pass\n", false},
+		{"class without a base", "class A:\n    def test_a(self): pass\n", false},
+		{"predicate", "def test_odd(value): return value % 2\n", false},
+		{"template of startapp", "from django.test import TestCase\n\n# Create your tests here.\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ParseModule([]byte(tc.content)).TestCases; got != tc.want {
+				t.Errorf("TestCases = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

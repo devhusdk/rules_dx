@@ -24,6 +24,18 @@ func IsTestFile(name string) bool {
 	return common.IsTestSource(name, TestSourceExts, TestSourceSuffixes)
 }
 
+func unittestName(name string) bool {
+	return strings.HasPrefix(path.Base(name), "test") && common.HasExt(name, TestSourceExts) && !IsTestFile(name)
+}
+
+func testTargetName(src string) (string, error) {
+	name, err := sourceTargetName(src)
+	if err != nil || IsTestFile(src) {
+		return name, err
+	}
+	return common.UnitTestName(name), nil
+}
+
 func IsConftest(name string) bool { return path.Base(name) == "conftest.py" }
 
 func ModuleName(name string) string { return common.Stem(name, SupportedExts) }

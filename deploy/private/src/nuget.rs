@@ -506,11 +506,21 @@ pub(crate) fn nuget_live_push(
         &[
             ("DOTNET_NOLOGO", "1"),
             ("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1"),
+            ("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1"),
         ],
     );
     let _unused = probe.arg("nuget").arg("--version");
     let reported = match run_publish(&mut probe) {
-        Ok(out) => String::from_utf8_lossy(&out.stdout).into_owned(),
+        Ok(out) if out.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
+        Ok(out) => {
+            print_redacted(&out, token);
+            drop(writeln!(
+                io::stderr(),
+                "nuget_deploy: dotnet nuget --version failed with {}",
+                exit_text(&out)
+            ));
+            return 1;
+        }
         Err(error) => {
             drop(writeln!(io::stderr(), "nuget_deploy: {error}"));
             return 1;
@@ -1199,6 +1209,25 @@ API breaking changes found. If those are intentional, the APICompat suppression 
     fn nuget_live_push_refuses_nuget_older_than_7_6() {
         let scratch = scratch_dir();
         let dotnet = fake_dotnet(scratch.path(), "6.14.0", 0);
+        assert_eq!(
+            nuget_live_push(
+                &Env::default(),
+                &dotnet,
+                Path::new("a.nupkg"),
+                "https://n.invalid",
+                "sekret",
+                "a",
+                "1.0.0"
+            ),
+            1i32
+        );
+        assert!(!scratch.path().join("args.txt").exists());
+    }
+
+    #[test]
+    fn nuget_live_push_does_not_push_when_the_version_probe_fails() {
+        let scratch = scratch_dir();
+        let dotnet = dx_testing::sidecar_tool(scratch.path(), "7.6.0", "boom", 3);
         assert_eq!(
             nuget_live_push(
                 &Env::default(),

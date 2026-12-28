@@ -88,6 +88,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if !joined {
 		return language.GenerateResult{}
 	}
+	if err := nearestPackage(args.Config, args.Rel).err; err != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %v", languageName, err)
+		return language.GenerateResult{}
+	}
 	setups := cabalSetups(args, rep)
 	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
 	imported := importedElsewhere(args, rep)

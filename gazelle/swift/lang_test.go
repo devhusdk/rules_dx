@@ -11,6 +11,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/rules_go/go/runfiles"
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -205,5 +206,15 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	)
 	if got := string(merged.Format()); !strings.Contains(got, build) {
 		t.Errorf("the handwritten binary changed in\n%s", got)
+	}
+}
+
+func TestGenerateRefusesTargetsThatShareAFolder(t *testing.T) {
+	const manifest = "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(name: \"demo\", targets: [\n    .target(name: \"Core\", path: \"Sources\", sources: [\"core\"]),\n    .target(name: \"Extra\", path: \"Sources\", sources: [\"extra\"]),\n])\n"
+	lang := NewLanguage()
+	fixture.Generate(t, lang, map[string]string{"pkg/demo/Package.swift": manifest, "pkg/demo/App.swift": "let answer = 42\n"}, []string{"App.swift", "Package.swift"})
+	errors := common.MustAs[interface{ Errors() []string }](lang).Errors()
+	if len(errors) != 1 || !strings.Contains(errors[0], `targets "Core" and "Extra" share the folder "Sources"`) {
+		t.Errorf("errors = %q", errors)
 	}
 }

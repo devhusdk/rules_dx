@@ -16,6 +16,7 @@ pub(crate) enum MavenError {
     HttpClient(dx_http::Error),
     Japicmp(RunError),
     NoDeploymentId(String),
+    NoUsableSubkey,
     Passphrase(PgpError),
     PassphraseWithoutKey,
     PomEntity(String),
@@ -63,6 +64,7 @@ impl MavenError {
             | Self::Unsigned
             | Self::HttpClient(_)
             | Self::NoDeploymentId(_)
+            | Self::NoUsableSubkey
             | Self::BadCredentials
             | Self::TempDir(_)
             | Self::Japicmp(_) => format!("maven_deploy: {self}"),
@@ -97,6 +99,9 @@ impl fmt::Display for MavenError {
             Self::Passphrase(ref source) => write!(
                 f,
                 "MAVEN_GPG_PASSPHRASE does not unlock MAVEN_GPG_KEY ({source}); refusing"
+            ),
+            Self::NoUsableSubkey => f.write_str(
+                "every signing subkey of MAVEN_GPG_KEY is expired or revoked; refusing",
             ),
             Self::Signature(ref source) => write!(f, "signature is not valid: {source}"),
             Self::SignatureMismatch => f.write_str("signature does not match the data and key"),
@@ -153,6 +158,7 @@ impl Error for MavenError {
             | Self::PassphraseWithoutKey
             | Self::Unsigned
             | Self::NoDeploymentId(_)
+            | Self::NoUsableSubkey
             | Self::BadCredentials => None,
             Self::UploadFailed {
                 url: ref _url,

@@ -45,6 +45,8 @@ pub(crate) enum GoApiError {
     Extract { url: String, source: io::Error },
     #[error("{source}")]
     Git { source: RunError },
+    #[error("github_deploy: {}: {reason}", .path.display())]
+    GoMod { path: PathBuf, reason: String },
     #[error("github_deploy: no module line in {module}/{}", manifest_name())]
     NoModuleLine { module: String },
     #[error("{url} not found")]
@@ -82,12 +84,23 @@ fn manifest_name() -> &'static str {
     Ecosystem::Go.manifest_name()
 }
 
-fn module_path(go_mod: &Path) -> Option<String> {
-    let text = fs::read_to_string(go_mod).ok()?;
-    text.lines().find_map(|line| {
-        let path = line.trim().strip_prefix("module")?.trim();
-        (!path.is_empty()).then(|| path.trim_matches('"').to_owned())
-    })
+fn module_path(go_mod: &Path, module: &str) -> Result<String, GoApiError> {
+    let unusable = |reason| GoApiError::GoMod {
+        path: go_mod.to_path_buf(),
+        reason,
+    };
+    let text = match fs::read_to_string(go_mod) {
+        Ok(text) => text,
+        Err(source) if source.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(source) => return Err(unusable(source.to_string())),
+    };
+    let path = dx_gomod::parse_mod(&text).map_err(unusable)?.module;
+    if path.is_empty() {
+        return Err(GoApiError::NoModuleLine {
+            module: module.to_owned(),
+        });
+    }
+    Ok(path)
 }
 
 fn run_apidiff(
@@ -188,11 +201,12 @@ pub(crate) fn go_api_check(
     for (index, module) in selected.iter().enumerate() {
         let rel = module.trim_matches('/');
         let new = workspace.join(rel);
-        let Some(path) = module_path(&new.join(manifest_name())) else {
-            checked = Err(GoApiError::NoModuleLine {
-                module: module.clone(),
-            });
-            break;
+        let path = match module_path(&new.join(manifest_name()), module) {
+            Ok(path) => path,
+            Err(error) => {
+                checked = Err(error);
+                break;
+            }
         };
         let old = if baseline == Baseline::Git {
             go_git_baseline(workspace, &work, &mut worktree, tag)
@@ -302,6 +316,19 @@ mod tests {
     use crate::stage;
     use crate::test_support::*;
     use std::env;
+
+    #[test]
+    fn module_path_drops_a_comment_and_names_why_go_mod_cannot_be_used() {
+        let scratch = scratch_dir();
+        let go_mod = scratch.path().join("go.mod");
+        fs::write(&go_mod, "module example.com/x // Deprecated: use y\n").expect("go.mod");
+        assert_eq!(module_path(&go_mod, "").expect("path"), "example.com/x");
+        let unreadable = module_path(scratch.path(), "").expect_err("a directory");
+        assert!(
+            matches!(unreadable, GoApiError::GoMod { .. }),
+            "{unreadable}"
+        );
+    }
 
     #[test]
     fn counts_only_incompatible_lines() {

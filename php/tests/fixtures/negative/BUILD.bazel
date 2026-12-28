@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library")
-load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_package")
+load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_package", "php_package_tree", "php_shared_autoload")
 load("//core:failure_test.bzl", "failure_test")
 load("//php/tests/fixtures/negative:negative_tests.bzl", "php_autoload_input_test", "php_autoload_package_test")
 
@@ -63,13 +63,29 @@ php_autoload_input_test(
     target = ":declared_dep_upstream",
 )
 
+php_shared_autoload(
+    name = "autoload",
+    testonly = True,
+)
+
+php_package_tree(
+    name = "local_package_files",
+    testonly = True,
+    srcs = ["Answer.php"],
+    files_root = "php/tests/fixtures/negative",
+    package = "dx/local-package",
+    tags = ["manual"],
+)
+
 php_composer_package(
     name = "local_package",
     testonly = True,
     srcs = ["Answer.php"],
+    autoload = ":autoload",
     manifest_json = '{"name": "dx/local-package", "version": "1.0.0", "replace": {"dx/old-package": "self.version"}, "provide": {"dx/api": "2.0", "ext-ctype": "*"}}',
     package = "dx/local-package",
     tags = ["manual"],
+    tree = ":local_package_files",
     version = "1.0.0",
 )
 
@@ -88,14 +104,25 @@ php_autoload_package_test(
     target = ":local_package_tree",
 )
 
+php_package_tree(
+    name = "tool_files",
+    testonly = True,
+    srcs = ["files/tool"],
+    files_root = "php/tests/fixtures/negative/files",
+    package = "dx/tool",
+    tags = ["manual"],
+)
+
 php_composer_package(
     name = "tool",
     testonly = True,
     srcs = ["files/tool"],
+    autoload = ":autoload",
     files_root = "files",
     manifest_json = '{"name": "dx/tool", "version": "1.0.0"}',
     package = "dx/tool",
     tags = ["manual"],
+    tree = ":tool_files",
     version = "1.0.0",
 )
 

@@ -38,14 +38,56 @@ final class CliTest extends TestCase
         );
     }
 
+    public function testAPackageScriptLoadsTheProgramItStartsFrom(): void
+    {
+        $packages = array_values(
+            array_filter(
+                explode(" ", (string) getenv("TREE_A")),
+                static fn(string $output): bool => str_ends_with(
+                    $output,
+                    "/vendor/dx/cli",
+                ),
+            ),
+        );
+        $this->assertCount(1, $packages);
+        $this->assertSame(
+            [0, "loaded"],
+            $this->start([PHP_BINARY, "-n", $packages[0] . "/bin/cli.php"]),
+        );
+    }
+
+    public function testTheSharedAutoloaderNeedsAProgram(): void
+    {
+        [$code, $out] = $this->start([
+            PHP_BINARY,
+            "-n",
+            (string) getenv("SHARED_AUTOLOAD"),
+        ]);
+        $this->assertNotSame(0, $code, $out);
+        $this->assertStringContainsString(
+            "No Composer autoloader is running.",
+            $out,
+        );
+    }
+
     /** @return array{int, string} */
     private function execute(string $variable): array
     {
         $binary = getenv($variable);
         $this->assertIsString($binary, $variable . " is not set");
+
+        return $this->start([$binary]);
+    }
+
+    /**
+     * @param non-empty-list<string> $command
+     * @return array{int, string}
+     */
+    private function start(array $command): array
+    {
         $output = tmpfile();
         $this->assertIsResource($output);
-        $process = proc_open([$binary], [1 => $output, 2 => $output], $pipes);
+        $process = proc_open($command, [1 => $output, 2 => $output], $pipes);
         $this->assertIsResource($process);
         $code = proc_close($process);
         rewind($output);
@@ -53,26 +95,41 @@ final class CliTest extends TestCase
         return [$code, (string) stream_get_contents($output)];
     }
 
-    /** @return array<string, string> relative path => content hash */
-    private function files(string $root): array
+    /** @return array<string, string> path below the autoload root => content hash */
+    private function files(string $outputs): array
     {
+        $found = [];
+        foreach (explode(" ", $outputs) as $output) {
+            foreach ($this->filesBelow($output) as $path) {
+                $hash = hash_file("sha256", $path);
+                $this->assertIsString($hash, $path . " is not readable");
+                $found[explode(".php/", $path, 2)[1]] = $hash;
+            }
+        }
+        ksort($found);
+        $this->assertNotSame([], $found);
+
+        return $found;
+    }
+
+    /** @return list<string> */
+    private function filesBelow(string $output): array
+    {
+        if (is_file($output)) {
+            return [$output];
+        }
         $found = [];
         $iterator = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator(
-                $root,
+                $output,
                 \FilesystemIterator::SKIP_DOTS,
             ),
         );
         foreach ($iterator as $file) {
             if ($file instanceof \SplFileInfo && $file->isFile()) {
-                $path = $file->getPathname();
-                $hash = hash_file("sha256", $path);
-                $this->assertIsString($hash, $path . " is not readable");
-                $found[substr($path, strlen($root) + 1)] = $hash;
+                $found[] = $file->getPathname();
             }
         }
-        ksort($found);
-        $this->assertNotSame([], $found);
 
         return $found;
     }

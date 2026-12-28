@@ -95,6 +95,8 @@ _PREBUILT_KINDS = ["cc_import", "haskell_import"]
 
 _TOOLCHAIN_ATTRS = ["macos_sdkroot", "toolchains"]
 
+_PROGRAM_ATTRS = {"_run_binary": "tool"}
+
 def _is_toolchain(kind):
     return kind.endswith("toolchain") or kind.endswith("_tools")
 
@@ -115,7 +117,8 @@ def _sources_aspect_impl(target, ctx):
 
     A rule dep brings its own RecipeSourcesInfo, which leaves out prebuilt imports; only files and output files
     count as the target's own. Toolchains come in through private attributes, toolchains, and the macOS SDK a Rust
-    rule links against through macos_sdkroot. Aspects do not propagate along package_metadata, so its texts come from
+    rule links against through macos_sdkroot. A ready-made program a rule runs, such as the llvm-ar of a
+    toolchain, is a tool and no source; a program the build compiles brings its own sources. Aspects do not propagate along package_metadata, so its texts come from
     PackageMetadataInfo: its source files are the texts of the package's licenses, the rest is generated JSON.
     """
     if ctx.rule.kind in _PREBUILT_KINDS or _is_toolchain(ctx.rule.kind):
@@ -130,6 +133,8 @@ def _sources_aspect_impl(target, ctx):
         value = getattr(ctx.rule.attr, name)
         for dep in value if type(value) == "list" else value.keys() if type(value) == "dict" else [value]:
             if type(dep) != "Target":
+                continue
+            if RecipeSourcesInfo not in dep and _PROGRAM_ATTRS.get(ctx.rule.kind) == name:
                 continue
 
             if RecipeSourcesInfo in dep:

@@ -14,12 +14,19 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     request.online()?;
     let command = match *selection {
         Selection::Full => strings(&["install", "--lockfile-only"]),
-        Selection::Packages(ref packages) => [
-            strings(&["update"]),
-            packages.clone(),
-            strings(&["--lockfile-only"]),
-        ]
-        .concat(),
+        Selection::Packages(ref packages) => {
+            let update: &[&str] = if set.manifests.len() > 1 {
+                &["--recursive", "update"]
+            } else {
+                &["update"]
+            };
+            [
+                strings(update),
+                packages.clone(),
+                strings(&["--lockfile-only", "--no-save"]),
+            ]
+            .concat()
+        }
     };
     Ok(BackendPlan::Run {
         argv: configured_pnpm_argv(workspace, head, set, false, &command)?,

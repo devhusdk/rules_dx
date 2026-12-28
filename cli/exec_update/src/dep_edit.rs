@@ -1181,7 +1181,7 @@ fn refresh_plan(
             return Some((name, plan.map(RefreshPlan::InDir)));
         }
         ConfiguredKind::Uv => (
-            Selection::Full,
+            wanted(),
             match tools {
                 Some((runner, query_runner)) if !invocation.offline => {
                     uv_tools::configured_uv_closure(

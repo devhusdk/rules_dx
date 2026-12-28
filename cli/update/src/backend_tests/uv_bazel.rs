@@ -297,22 +297,8 @@ fn configured_bazel_selective_points_at_update() {
 }
 
 #[test]
-fn configured_uv_selective_and_offline_update_fail_closed() {
+fn configured_uv_selective_check_and_offline_update_fail_closed() {
     let set = configured_set("apps/frontend");
-    let error = plan_configured(&Request {
-        workspace: ws(),
-        set: &set,
-        selection: &Selection::Packages(vec!["anyio".to_owned()]),
-        offline: false,
-        head: &no_head(),
-        closure: &closure(),
-    })
-    .expect_err("configured selective stays unsupported");
-    assert!(
-        matches!(error, BackendError::Unsupported { .. }),
-        "{error:?}"
-    );
-    assert!(error.to_string().contains("frontend"));
     let error_2 = check_configured(&Request {
         workspace: ws(),
         set: &set,

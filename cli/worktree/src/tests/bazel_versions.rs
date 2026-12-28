@@ -129,6 +129,12 @@ fn the_guard_tips_but_never_blocks_in_the_main_checkout() {
         "tool_input": {"file_path": "a.txt"},
     });
     assert_eq!(hook::guard(&edit, &who("s1", 1), &|_| None), Guard::Allow);
+    let commit = input(&fixture.main, "git commit -m x");
+    let cloud = |name: &str| (name == "CLAUDE_CODE_REMOTE").then(|| "true".to_owned());
+    assert_eq!(
+        hook::guard_with(&commit, &who("s1", 10), &|_| None, &cloud),
+        Guard::Allow
+    );
 }
 
 #[test]

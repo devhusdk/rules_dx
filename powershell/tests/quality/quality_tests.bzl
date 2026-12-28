@@ -32,9 +32,9 @@ def _module_staging_check(env, target):
     asserts.equals(env, 1, len(resolve_lists), "one resolve list")
     lines = [line for entry in resolve_lists for line in requests[0].lists[entry["list"]] if line]
     listed = [line.split("\t")[0] for line in lines]
-    for want in [_PKG + "/data/DataMod/DataMod.psm1", _PKG + "/lib/DepMod/DepMod.psm1"]:
+    for want in [_PKG + "/data/DataMod/DataMod.psm1", _PKG + "/data/DataMod/DataMod.types.ps1xml", _PKG + "/lib/DepMod/DepMod.psm1"]:
         asserts.true(env, want in listed, "resolve list misses %s" % want)
-    asserts.equals(env, [], [path for path in listed if "_toolchains__" in path or path.split(".")[-1] not in ["ps1", "psd1", "psm1"]], "resolve list holds the pwsh runtime or a non-PowerShell file")
+    asserts.equals(env, [], [path for path in listed if "_toolchains__" in path or (path.startswith("external/") and path.split(".")[-1] not in ["ps1", "psd1", "psm1"])], "resolve list holds the pwsh runtime or another repository's data")
 
 module_staging_test = target_test(
     _module_staging_check,

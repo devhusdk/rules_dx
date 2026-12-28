@@ -39,6 +39,7 @@ RUST_CASES = [
     },
     {
         "name": "real_result_clippy_clean",
+        "clean": [{"tool": "clippy", "path": "core/quality/testdata/rust_owned/strict_clean.rs"}],
         "target": "//core/quality/testdata/rust_owned:strict_clean",
         "config": "tool_overrides",
         "tool": "clippy",
@@ -53,6 +54,7 @@ RUST_CASES = [
     },
     {
         "name": "real_result_clippy_upstream_clean",
+        "clean": [{"tool": "clippy", "path": "core/quality/testdata/upstream_clean.rs"}],
         "target": "//core/quality/testdata:fixture_upstream_rust",
         "config": "tool_overrides",
         "tool": "clippy",
@@ -67,6 +69,7 @@ RUST_CASES = [
     },
     {
         "name": "real_result_clippy_upstream_bin_clean",
+        "clean": [{"tool": "clippy", "path": "core/quality/testdata/upstream_bin_main.rs"}],
         "target": "//core/quality/testdata:fixture_upstream_rust_bin",
         "config": "tool_overrides",
         "tool": "clippy",

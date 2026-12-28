@@ -978,6 +978,27 @@ use_repo(ext, crates = "deps")
         want: "unused: deps: idle (declared in app/lib/package.json:4): no target uses it; if needed, add //app/lib:node_modules/idle to deps or data\n",
     },
     Special {
+        ecosystem: Ecosystem::Ruby,
+        files: &[],
+        name: "the whole bundle",
+        rules: &[("//app:bin", &["@deps//:deps"])],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Ruby,
+        files: &[],
+        name: "the whole bundle by its canonical name",
+        rules: &[("//app:bin", &["@@rules_dx++ruby+deps//:deps"])],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Ruby,
+        files: &[(".bazelrc", "build --@rules_x//:gems=@deps\n")],
+        name: "the whole bundle in .bazelrc",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: idle (declared in app/Gemfile:4): .bazelrc names it\n",
+    },
+    Special {
         ecosystem: Ecosystem::Uv,
         files: &[
             (

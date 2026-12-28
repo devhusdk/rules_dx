@@ -26,6 +26,40 @@ bazel run //:crates.update
 bazel run //:crates.update -- --apply
 ```
 
+## MODULE.bazel.lock
+
+`MODULE.bazel.lock` records which versions of your Bazel modules the build uses. Run `dx update` with no selector, for example in CI, to check that it is current:
+
+```sh
+dx update
+dx update --apply
+```
+
+The check runs `bazel mod deps --lockfile_mode=error` and writes nothing. `--apply` runs `bazel mod deps --lockfile_mode=update` and keeps the new file. With selectors, `--apply` refreshes the file only when it updated a set, and a check skips it. `--offline` skips it too. A workspace with no lock file is not checked.
+
+### Registries
+
+The lock records the registry of every module, so it must not depend on one machine. A registry counts as the repository's own when the root `.bazelrc`, or a file in the repository that it imports, sets it. `user.bazelrc` and imported files that git ignores do not count. If an outer repository ignores the whole workspace, only the ignore rules of the workspace itself decide.
+
+A registry can also come from `~/.bazelrc`, the system `bazel.bazelrc`, a file in `BAZELRC`, `user.bazelrc` or the command line. Then these commands stop, leave `MODULE.bazel.lock` alone and name the file and line:
+
+- `dx update --apply`, also when `dx update --pr` runs it, before it refreshes the lock. Updated sets keep their changes.
+- `dx generate --apply`, and the generate step of `dx check --apply` and `dx init --apply`, before that step runs Bazel.
+- `dx init --apply`, before it refreshes the lock for a new `.bazelversion`. It puts `.bazelversion` back.
+- `dx upgrade --apply`, before it writes a file.
+
+No other command checks. `dx build`, `dx test` and plain `bazel build` can still write such a registry to the lock, unless `--lockfile_mode` is `error` or `off`.
+
+To go on, list the registries this repository uses in its `.bazelrc`:
+
+```text
+common --registry=https://bcr.bazel.build
+```
+
+- Bazel asks the registries in order, and a registry from `~/.bazelrc` comes after yours. dx then writes the lock as usual. A module that none of your registries has still comes from the one in `~/.bazelrc`.
+- A registry in the system file, or in a `user.bazelrc` imported above your `--registry` lines, comes before yours. Remove it there, or list the same registries first in the repository's `.bazelrc`.
+- [`dx init --apply`](init.md#bazel-preset) adds this line when it adds the preset import and the repository sets no `--registry` of its own. No other command adds a registry.
+
 ## Usage
 
 ```text
@@ -120,7 +154,7 @@ JSON emits these events:
 - `command_started`.
 - One event per set. A `notice` is `update_set_success`, `update_set_current` or `update_set_pinned`. An `error` has a code such as `update_failed`, `update_set_unsupported`, `check_wrote`, `offline_required` or `backend_unavailable`.
 - An `update_unchecked` notice, when dx left out part of what you [selected](#selectors).
-- An `update_failed` error, when `MODULE.bazel.lock` could not be refreshed.
+- For `MODULE.bazel.lock`, a notice `update_set_current` or `update_set_success`, or an error: `lock_stale` when the check finds it out of date, `lock_failed` when Bazel cannot check it, and `update_failed` when it could not be refreshed. `lock_stale` also covers an error in `MODULE.bazel` that Bazel reports the same way.
 - An `update_recovery` notice with the commands to run next, when a set failed or is unsupported.
 - `command_finished`.
 
@@ -133,7 +167,7 @@ Text prints `dx: <code>: <message>` on stderr per failure, then a count of the u
 | Code | Meaning                                                                                                                                                                                                                                 |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0`  | Success.                                                                                                                                                                                                                                |
-| `1`  | A set is unsupported or failed; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
+| `1`  | A set is unsupported or failed; a stale `MODULE.bazel.lock`; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
 | `2`  | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load.                                                                                                           |
 | `36` | A read or write failure, a tool that dx finds but cannot start, a `git` that cannot start or times out, or a registry that dx cannot reach.                                                                                             |
 

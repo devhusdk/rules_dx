@@ -1129,6 +1129,9 @@
 				"flag": {
 					"type": "string"
 				},
+				"explanation": {
+					"type": "string"
+				},
 				"phase": {
 					"type": "string"
 				},

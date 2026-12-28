@@ -24,7 +24,6 @@ dx format --here
 dx lint cli/src/main.rs
 dx lint --diff //cli/...
 dx lint --apply --unsafe //cli/...
-dx lint --breaking-against=origin/main //proto/...
 dx lint --hosts=windows_x86_64,macos_arm64 //cli/...
 dx lint --report sarif=lint.sarif
 dx typecheck --fail-on error //cli/...
@@ -33,7 +32,7 @@ dx typecheck --fail-on error //cli/...
 ## Usage
 
 ```text
-dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]
+dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--here] [scope ...] [-- bazel-options ...]
 dx typecheck [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
 dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
 ```
@@ -50,7 +49,6 @@ dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options 
 | `--report sarif=<dest>`                                                                | `lint` and `typecheck` only. Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout.                                          |
 | `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                                                                  |
 | `--online`                                                                             | `lint` only. Also checks external links. Needs network. Not with `--offline`.                                                                                      |
-| `--breaking-against[=REF]`                                                             | `lint` only. Also reports [breaking Protocol Buffers changes](#breaking-protocol-buffers-changes). `REF` defaults to `origin/HEAD`.                                |
 | `--hosts <host,...>`                                                                   | `lint` only. Lints [for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`.                                                           |
 | `--max-findings <n>`                                                                   | Prints at most `n` findings per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`.                                                          |
 | `--include-edits`                                                                      | Adds the full edits to the JSON `change` events. Needs `--output json`.                                                                                            |
@@ -214,15 +212,11 @@ It finds problems in platform-specific Rust, Go, C and C++ code. dx runs one bui
 
 ## Breaking Protocol Buffers changes
 
-`--breaking-against` runs `buf breaking` against the commit where your branch left `REF`:
+`dx lint` runs `buf breaking` when you give it an image of the old API. Build the image with `buf build`, check it in, and name it with a Bazel flag:
 
 ```sh
-dx lint --breaking-against=origin/main //proto/...
+dx lint //proto/... -- --@rules_dx//config:buf_breaking_against=//proto:base.binpb
 ```
-
-Each target compares its own proto files, so a deleted proto file is not reported. The command fails when `REF` names no commit or shares no history with `HEAD`. In CI, fetch the full history first.
-
-buf is `DX_BUF_BIN` when set, an absolute path, else `@rules_dx//core/quality/artifacts:buf`.
 
 ## Lint external links
 

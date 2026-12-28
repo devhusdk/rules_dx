@@ -396,7 +396,7 @@ fn locked_harness() -> Harness {
 }
 
 #[test]
-fn consumer_update_refreshes_the_root_lock_only_after_an_applied_set() {
+fn consumer_update_refreshes_the_root_lock_after_an_applied_set_or_a_whole_update() {
     let refresh = refresh_call(&["update", "--apply"]);
     let cases: [(&[&str], Option<Vec<String>>); 3] = [
         (&["update", "--apply"], Some(refresh.clone())),
@@ -419,13 +419,23 @@ fn consumer_update_refreshes_the_root_lock_only_after_an_applied_set() {
             assert_eq!(code, 0i32, "{argv:?} {out}{err}");
         }
     }
-    let runner = ScriptRunner::new(&[
+    let failing = [
         ("consumer-uv:apps/frontend", Some(1i32)),
         ("consumer-uv:services/worker", Some(1i32)),
-    ]);
-    let (code, out, err) = run_with(&["update", "--apply"], &runner, &locked_harness());
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(!runner.calls.borrow().contains(&refresh), "{out}{err}");
+    ];
+    for (argv, refreshed) in [
+        (&["update", "--apply"][..], true),
+        (&["update", "--apply", "deps-frontend", "deps-worker"][..], false),
+    ] {
+        let runner = ScriptRunner::new(&failing);
+        let (code, out, err) = run_with(argv, &runner, &locked_harness());
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert_eq!(
+            runner.calls.borrow().contains(&refresh),
+            refreshed,
+            "{argv:?} {out}{err}"
+        );
+    }
 }
 
 #[test]

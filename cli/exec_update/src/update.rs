@@ -1,6 +1,6 @@
 #[path = "update_consumer.rs"]
 mod update_consumer;
-use super::chosen::choose;
+use super::chosen::{Chosen, choose};
 use super::guard::{ApplyGuard, Rollback};
 use super::update_graph::Graph;
 use super::{step, update_prune, update_unused};
@@ -90,7 +90,7 @@ struct FinishUpdate<'input> {
     mode: RunMode,
     out: &'input mut dyn Write,
     packages: BTreeMap<String, Vec<String>>,
-    refresh_failure: Option<DxError>,
+    root: Option<RootOutcome>,
     selected: Vec<String>,
     verbose: bool,
 }
@@ -100,6 +100,11 @@ pub(super) struct SetDetail {
     infra: bool,
     location: Option<Location>,
     message: String,
+}
+
+pub(super) struct RootOutcome {
+    status: ReportedStatus,
+    detail: SetDetail,
 }
 
 type Status = (SetStatus, String);
@@ -113,8 +118,20 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     let registry = match dependency_sets::load(env.workspace) {
         Ok(Some(registry)) => registry,
         Ok(None) => {
-            let failure = no_sets(env.tree);
-            return report_failure(invocation.output, env.out, env.err, &failure);
+            if !root_lock_only(invocation, env.tree) {
+                let failure = no_sets(env.tree);
+                return report_failure(invocation.output, env.out, env.err, &failure);
+            }
+            let guard = invocation
+                .applies()
+                .then(|| ApplyGuard::take(env.workspace, &[]));
+            return update_consumer::execute_configured(
+                invocation,
+                env,
+                &Chosen::default(),
+                guard.as_ref(),
+                verbose,
+            );
         }
         Err(error) => {
             return dependency_sets_failed(invocation.output, env.out, env.err, &error);
@@ -253,6 +270,12 @@ fn report_restored(err: &mut dyn Write, rollback: &Rollback) {
     }
 }
 
+fn root_lock_only(invocation: &Invocation, tree: &SourceTree) -> bool {
+    invocation.targets.is_empty()
+        && tree.root().join(root_lock::ROOT_LOCK).exists()
+        && dx_adopt::unlocked_manifests(tree).is_ok_and(|unlocked| unlocked.manifests.is_empty())
+}
+
 pub(super) fn no_sets(tree: &SourceTree) -> Failure {
     let unlocked: Vec<String> = match dx_adopt::unlocked_manifests(tree) {
         Ok(unlocked) => unlocked
@@ -344,7 +367,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         mode,
         changed,
         packages,
-        refresh_failure,
+        root,
     } = finish;
     let depends: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut report = match outcome::aggregate(&selected, &attempted, &depends) {
@@ -360,22 +383,14 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         }
     };
     let recovery = recovery::plan(&report, mode.retry_mode(), &changed, &packages);
-    if let Some(failure) = refresh_failure {
+    if let Some(RootOutcome { status, detail }) = root {
         let set = root_lock::ROOT_LOCK.to_owned();
+        report.overall_failure |= status == ReportedStatus::Failed;
         report.outcomes.push(ReportedOutcome {
             set: set.clone(),
-            status: ReportedStatus::Failed,
+            status,
         });
-        report.overall_failure = true;
-        let _unused1 = details.insert(
-            set,
-            SetDetail {
-                message: failure.message().to_owned(),
-                failure_code: None,
-                infra: failure.kind() == ErrorKind::Infra,
-                location: failure.location().cloned(),
-            },
-        );
+        let _unused1 = details.insert(set, detail);
     }
     let exit = if details.values().any(|detail| detail.infra) {
         dx_error::EXIT_INFRA

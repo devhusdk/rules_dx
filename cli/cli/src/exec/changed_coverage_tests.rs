@@ -438,8 +438,9 @@ fn the_changed_line_gate_reports_each_outcome_in_text_and_json() {
             .map(|(error_code, message)| format!("dx: {message} ({})\n", error_code.name()))
             .chain(case.lines.iter().map(|line| format!("dx: {line}\n")))
             .chain(
-                case.error
-                    .map(|(error_code, _)| format!("{}\n", error_code.next())),
+                case.error.map(|(error_code, _)| {
+                    format!("{}\n{}\n", error_code.explanation(), error_code.next())
+                }),
             )
             .collect();
         assert_eq!(gate_text, expected, "{}", case.name);

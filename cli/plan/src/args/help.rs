@@ -71,7 +71,6 @@ const EXAMPLES: &[(Command, &[&str])] = &[
         &["check", "check --apply", "check --accept-existing"],
     ),
     (Command::Clean, &["clean", "clean --bazel"]),
-    (Command::Lock, &["lock", "lock --apply"]),
     (Command::Update, &["update --outdated", "update --apply"]),
     (
         Command::Add,
@@ -104,10 +103,9 @@ const EXAMPLES: &[(Command, &[&str])] = &[
     ),
     (
         Command::Config,
-        &["config", "config hlint", "config diff hlint"],
+        &["config diff hlint", "config override hlint"],
     ),
     (Command::Fetch, &["fetch //...", "fetch --vendor //..."]),
-    (Command::Explain, &["explain", "explain lock_stale"]),
 ];
 
 const ENV_LINE: &str = "Environment: NO_COLOR=<non-empty> disables color; \
@@ -278,7 +276,7 @@ pub(crate) fn exit_codes(command: Command) -> String {
 
 const fn keeps_bazel_code(command: Command) -> bool {
     matches!(command, Command::Init)
-        || (runs_bazel(command) && !matches!(command, Command::Lock | Command::Status))
+        || (runs_bazel(command) && !matches!(command, Command::Status))
 }
 
 const fn runs_tests(command: Command) -> bool {
@@ -302,7 +300,6 @@ pub const fn runs_bazel(command: Command) -> bool {
             | Command::Remove
             | Command::Upgrade
             | Command::Completion
-            | Command::Explain
             | Command::Init
             | Command::Worktree
     )
@@ -533,6 +530,7 @@ mod tests {
             Command::Completion => owned(&["bash"]),
             Command::Watch => owned(&["lint"]),
             Command::Add | Command::Remove => owned(&["crates:anyhow"]),
+            Command::Config => owned(&["diff", "ruff"]),
             Command::Security
             | Command::License
             | Command::Lint
@@ -547,7 +545,6 @@ mod tests {
             | Command::Deploy
             | Command::Check
             | Command::Clean
-            | Command::Lock
             | Command::Update
             | Command::Sync
             | Command::Init
@@ -555,9 +552,7 @@ mod tests {
             | Command::Docs
             | Command::Worktree
             | Command::Fuzz
-            | Command::Config
-            | Command::Fetch
-            | Command::Explain => Vec::new(),
+            | Command::Fetch => Vec::new(),
         }
     }
 

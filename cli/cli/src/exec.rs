@@ -60,7 +60,7 @@ fn lease_refusal(invocation: &Invocation, workspace: &Path) -> Option<String> {
 const fn slot_exempt(command: Command) -> bool {
     matches!(
         command,
-        Command::Worktree | Command::Completion | Command::Explain
+        Command::Worktree | Command::Completion
     )
 }
 
@@ -448,7 +448,6 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Upgrade
         | Command::Status
         | Command::Completion
-        | Command::Explain
         | Command::Config => execute_adoption(invocation, env),
         Command::Watch => watch::execute_watch(invocation, env),
         Command::Check => dx_exec_check::execute_umbrella(invocation, env),
@@ -466,11 +465,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             &|name| env::var_os(name),
             dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
         ),
-        Command::Lock => dx_exec_lock::execute_lock(invocation, env),
         Command::Sync => dx_exec_sync::execute_managed(invocation, env),
-        Command::Security if invocation.verify.is_some() => {
-            dx_exec_security::execute_verify(invocation, env)
-        }
         Command::Security | Command::License => dx_exec_audit::execute_audit(invocation, env),
         Command::Add | Command::Remove | Command::Update => {
             dx_exec_update::execute_update(invocation, env, &dispatch_inner)
@@ -524,14 +519,13 @@ mod tests {
         (Command::Deploy, &["deploy", "//app:bin"]),
     ];
 
-    const NO_BAZEL_BUILD: [Command; 14] = [
+    const NO_BAZEL_BUILD: [Command; 13] = [
         Command::Add,
         Command::Remove,
         Command::Init,
         Command::Security,
         Command::License,
         Command::Clean,
-        Command::Lock,
         Command::Update,
         Command::Upgrade,
         Command::Status,
@@ -910,7 +904,7 @@ mod tests {
         drop(held);
         drop(nested);
         drop(lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free"));
-        for command in [Command::Worktree, Command::Completion, Command::Explain] {
+        for command in [Command::Worktree, Command::Completion] {
             assert!(hold_slot(command, &slot, Duration::ZERO).is_none());
         }
         assert!(hold_slot(Command::Test, scratch.path(), Duration::ZERO).is_none());
@@ -937,7 +931,7 @@ mod tests {
         let scratch = leased_slot(Some("s1"), true);
         let slot = scratch.path().join("pool").join("1");
         assert!(lease_refusal_for(Command::Build, &slot, &who(Some("s1"))).is_none());
-        for command in [Command::Worktree, Command::Completion, Command::Explain] {
+        for command in [Command::Worktree, Command::Completion] {
             assert!(lease_refusal_for(command, &slot, &who(Some("s2"))).is_none());
         }
         assert!(lease_refusal_for(Command::Build, scratch.path(), &who(Some("s2"))).is_none());

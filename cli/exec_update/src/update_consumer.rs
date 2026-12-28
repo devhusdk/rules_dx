@@ -1,5 +1,6 @@
 use super::{
-    RunMode, SetDetail, record_backend_error, record_named, runner_status, unavailable_message,
+    RootOutcome, RunMode, SetDetail, record_backend_error, record_named, runner_status,
+    unavailable_message,
 };
 use crate::chosen::Chosen;
 use crate::guard::{self, ApplyGuard};
@@ -24,6 +25,7 @@ use dx_update::backend::CheckPlan;
 use dx_update::backend::Run;
 use dx_update::backend::StagedRun;
 use dx_update::backend::UvClosure;
+use dx_update::outcome::ReportedStatus;
 use dx_update::outcome::SetOutcome;
 use dx_update::outcome::SetStatus;
 use dx_update::recovery;
@@ -100,8 +102,10 @@ pub(super) fn execute_configured(
             roll_back_failed(&mut outcomes, apply, workspace, &target.set.name);
         }
     }
-    let refresh_failure = guard
-        .and_then(|apply| settle_root_lock(&outcomes, apply, runner, workspace, invocation, err));
+    let root = match guard {
+        Some(apply) => settle_root_lock(&outcomes, apply, runner, workspace, invocation, err),
+        None => check_root_lock(runner, workspace, invocation),
+    };
     let selected: Vec<String> = resolved
         .iter()
         .map(|target| target.set.name.clone())
@@ -133,7 +137,7 @@ pub(super) fn execute_configured(
         mode,
         changed,
         packages,
-        refresh_failure,
+        root,
     })
 }
 
@@ -176,34 +180,105 @@ fn settle_root_lock(
     workspace: &Path,
     invocation: &Invocation,
     err: &mut dyn Write,
-) -> Option<DxError> {
+) -> Option<RootOutcome> {
     let applied = outcomes
         .attempted
         .iter()
         .any(|outcome| outcome.status == SetStatus::Updated);
     if !applied {
         super::report_restored(err, &guard.restore_root(workspace));
-        return None;
     }
-    if invocation.offline {
+    let whole = invocation.targets.is_empty();
+    if invocation.offline || !(applied || whole) {
         return None;
     }
     let head = lock_refresh_head(invocation);
-    let error = root_lock::refresh(runner, workspace, &head).err()?;
+    let error = match root_lock::refresh(runner, workspace, &head) {
+        Ok(root_lock::RootLock::Rewritten) if whole => {
+            return Some(settled(
+                ReportedStatus::Updated,
+                format!("updated {}", root_lock::ROOT_LOCK),
+            ));
+        }
+        Ok(root_lock::RootLock::Unchanged) if whole => return Some(root_current()),
+        Ok(_) => return None,
+        Err(error) => error,
+    };
     let restored = guard
         .restore_root(workspace)
         .summary()
         .map_or_else(String::new, |summary| format!("; {summary}"));
+    let kept = if applied {
+        "; the updated sets keep their changes"
+    } else {
+        ""
+    };
     let message = format!(
-        "{} not refreshed: {error}{restored}; the updated sets keep their changes; fix the error, then run `{}`",
+        "{} not refreshed: {error}{restored}{kept}; fix the error, then run `{}`",
         root_lock::ROOT_LOCK,
         shell::join(&root_lock::argv(&head))
     );
-    let unread = matches!(error, root_lock::RefreshError::Read { .. });
-    Some(
-        DxError::new(error.kind(), message)
-            .with_location(unread.then(|| Location::new(root_lock::ROOT_LOCK))),
+    Some(root_failed(&error, message, None))
+}
+
+fn check_root_lock(
+    runner: &dyn dx_process::Runner,
+    workspace: &Path,
+    invocation: &Invocation,
+) -> Option<RootOutcome> {
+    if invocation.offline || !invocation.targets.is_empty() {
+        return None;
+    }
+    let head = lock_refresh_head(invocation);
+    match root_lock::check(runner, workspace, &head) {
+        Ok(root_lock::Freshness::Stale { code }) => {
+            let message = format!(
+                "{} is stale: bazel mod deps --lockfile_mode=error exited {code}; run `dx update --apply`",
+                root_lock::ROOT_LOCK
+            );
+            let mut stale = settled(ReportedStatus::Failed, message);
+            stale.detail.failure_code = Some(ErrorCode::LockStale);
+            Some(stale)
+        }
+        Ok(root_lock::Freshness::Current) => Some(root_current()),
+        Ok(_) => None,
+        Err(error) => {
+            let message = format!("{} not checked: {error}", root_lock::ROOT_LOCK);
+            Some(root_failed(&error, message, Some(ErrorCode::LockFailed)))
+        }
+    }
+}
+
+fn settled(status: ReportedStatus, message: String) -> RootOutcome {
+    RootOutcome {
+        status,
+        detail: SetDetail {
+            message,
+            failure_code: None,
+            infra: false,
+            location: None,
+        },
+    }
+}
+
+fn root_current() -> RootOutcome {
+    settled(
+        ReportedStatus::Current,
+        format!("{} is current", root_lock::ROOT_LOCK),
     )
+}
+
+fn root_failed(
+    error: &root_lock::RefreshError,
+    message: String,
+    code: Option<ErrorCode>,
+) -> RootOutcome {
+    let mut failed = settled(ReportedStatus::Failed, message);
+    let unread = matches!(*error, root_lock::RefreshError::Read { .. });
+    failed.detail.failure_code = code;
+    failed.detail.infra = error.kind() == ErrorKind::Infra;
+    failed.detail.location = unread.then(|| Location::new(root_lock::ROOT_LOCK));
+    failed
 }
 
 fn lock_refresh_head(invocation: &Invocation) -> dx_process::BazelHead {

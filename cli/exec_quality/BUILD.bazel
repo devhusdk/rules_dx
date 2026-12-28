@@ -10,8 +10,6 @@ rust_library(
     name = "dx_exec_quality",
     srcs = [
         "src/accept.rs",
-        "src/breaking_base.rs",
-        "src/breaking_roots.rs",
         "src/check_build.rs",
         "src/generated_drift.rs",
         "src/lib.rs",
@@ -38,7 +36,6 @@ rust_library(
         "//cli/generate:dx_shipped_configs",
         "//cli/ignore_insert:dx_ignore_insert",
         "//cli/lcov:dx_lcov",
-        "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -69,8 +66,6 @@ rust_test(
     name = "dx_exec_quality_test",
     srcs = [
         "src/accept.rs",
-        "src/breaking_base.rs",
-        "src/breaking_roots.rs",
         "src/check_build.rs",
         "src/check_build_tests.rs",
         "src/generated_drift.rs",
@@ -119,7 +114,6 @@ rust_test(
         "//cli/generate:dx_shipped_configs",
         "//cli/ignore_insert:dx_ignore_insert",
         "//cli/lcov:dx_lcov",
-        "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",

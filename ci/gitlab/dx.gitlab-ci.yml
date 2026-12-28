@@ -9,10 +9,6 @@ spec:
       default: '20'
       description: Percent a benchmark may be slower than the merge base before the bench job fails, a whole number from 0 to 100.
       regex: ^(100|[0-9]{1,2})$
-    buf_breaking_on_pr:
-      default: false
-      description: On merge requests, also run dx lint --breaking-against so buf breaking compares the proto files with the target branch.
-      type: boolean
     deploy_dry_run:
       default: false
       description: Run dx deploy, the dry run, on every deployment tagged release.
@@ -82,7 +78,6 @@ check:
   script:
     - status=0
     - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- check --report sarif=reports/dx.sarif //... || status=$?
-    - '[ "$[[ inputs.buf_breaking_on_pr ]]" != true ] || [ -z "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- lint --breaking-against //... || status=$?'
     - '[ "$[[ inputs.link_check_online ]]" != true ] || [ -n "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- lint --online //... || status=$?'
     - !reference [.dx_finish, script]
   variables:

@@ -366,7 +366,7 @@ fn run_bazel_reports_a_spawn_failure_and_asks_the_caller_to_stop() {
     let err = String::from_utf8(err).expect("utf8");
     assert_eq!(
         err,
-        "dx: launch_failed: failed to launch Bazel: fake launch failure\nnext: install Bazelisk as `bazel` and put it on PATH.\n"
+        launch_failed_text()
     );
 }
 
@@ -397,9 +397,17 @@ fn run_bazel_reports_a_signalled_bazel_and_asks_the_caller_to_stop() {
     assert_eq!(err, signalled_text());
 }
 
+fn launch_failed_text() -> String {
+    format!(
+        "dx: launch_failed: failed to launch Bazel: fake launch failure\n{}\nnext: install Bazelisk as `bazel` and put it on PATH.\n",
+        ErrorCode::LaunchFailed.explanation()
+    )
+}
+
 fn signalled_text() -> String {
     format!(
-        "dx: bazel_signalled: Bazel terminated by signal\n{}\n",
+        "dx: bazel_signalled: Bazel terminated by signal\n{}\n{}\n",
+        ErrorCode::BazelSignalled.explanation(),
         ErrorCode::BazelSignalled.next()
     )
 }
@@ -474,7 +482,7 @@ fn run_bazel_app_still_reports_spawn_failures_and_signals() {
         (
             true,
             Some(0i32),
-            "dx: launch_failed: failed to launch Bazel: fake launch failure\nnext: install Bazelisk as `bazel` and put it on PATH.\n".to_owned(),
+            launch_failed_text(),
         ),
         (false, None, signalled_text()),
     ] {
@@ -569,9 +577,12 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     assert_eq!(code, Err(36i32));
     assert_eq!(
         err,
-        "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n\
-         dx: disk_full: Bazel exited 36 with 1.0 MiB free at /ws; the disk is full\n\
-         next: free disk space (try `dx worktree prune --apply`) and run the command again.\n"
+        format!(
+            "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n\
+             dx: disk_full: Bazel exited 36 with 1.0 MiB free at /ws; the disk is full\n{}\n\
+             next: free disk space (try `dx worktree prune --apply`) and run the command again.\n",
+            ErrorCode::DiskFull.explanation()
+        )
     );
     assert!(runner.probed.borrow().contains(&PathBuf::from("/ob")));
 
@@ -620,7 +631,8 @@ fn a_crash_or_a_signal_on_a_nearly_full_disk_names_the_disk() {
             err,
             format!(
                 "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n\
-                 dx: disk_full: {ended} with 1.0 MiB free at /ws; the disk is full\n{}\n",
+                 dx: disk_full: {ended} with 1.0 MiB free at /ws; the disk is full\n{}\n{}\n",
+                ErrorCode::DiskFull.explanation(),
                 ErrorCode::DiskFull.next()
             )
         );
@@ -1325,6 +1337,7 @@ fn report_dx_error_exits_by_kind_and_keeps_the_code() {
                     "cause": cause,
                     "code": "update_failed",
                     "event": "error",
+                    "explanation": ErrorCode::UpdateFailed.explanation(),
                     "message": error.message(),
                     "next": ErrorCode::UpdateFailed.step(),
                 }),

@@ -316,7 +316,6 @@ pub struct Invocation {
     pub bench_compare: Option<String>,
     pub bench_regression: Option<u32>,
     pub budget: Option<String>,
-    pub bundle: Option<String>,
     pub capabilities: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
@@ -363,7 +362,6 @@ pub struct Invocation {
     pub quiet: bool,
     pub reason: Option<String>,
     pub release: bool,
-    pub repo: Option<String>,
     pub reports: Vec<ReportRequest>,
     pub serve: bool,
     pub targets: Vec<String>,
@@ -372,7 +370,6 @@ pub struct Invocation {
     pub unsafe_fixes: bool,
     pub vendor: Option<String>,
     pub verbose: bool,
-    pub verify: Option<String>,
     pub workspace: Option<String>,
 }
 
@@ -858,9 +855,6 @@ mod tests {
             accept: Vec::new(),
             accept_existing: false,
             expires: None,
-            verify: None,
-            repo: None,
-            bundle: None,
             create: None,
             force: false,
             folder: String::new(),

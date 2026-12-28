@@ -1,3 +1,4 @@
+use dx_error::code::ErrorCode;
 use super::test_support::{Harness, Launch, invocation};
 use dx_plan::args::parse;
 use dx_plan::plan::BAZEL_SETTINGS;
@@ -53,7 +54,8 @@ fn deploy_empty_and_multiple_are_pre_exec() {
 
 fn invalid_scope(message: &str) -> String {
     format!(
-        "dx: invalid_scope: {message}\nnext: check the target or path scope and run the command again.\n"
+        "dx: invalid_scope: {message}\n{}\nnext: check the target or path scope and run the command again.\n",
+        ErrorCode::InvalidScope.explanation()
     )
 }
 

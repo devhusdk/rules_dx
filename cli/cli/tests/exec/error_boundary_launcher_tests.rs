@@ -309,22 +309,18 @@ fn the_low_disk_notice_follows_the_injected_floor_not_the_host_disk() {
 #[test]
 fn text_only_commands_ignore_a_json_output_default() {
     let env_get = |name: &str| (name == "DX_OUTPUT").then(|| "json".to_owned());
-    for (args, command) in [
-        (&["completion"][..], DxCommand::Completion),
-        (&["explain", "--bogus"][..], DxCommand::Explain),
-    ] {
-        let error = parse_with(args, &env_get).expect_err("the parser rejects the arguments");
-        assert!(
-            !json_output_intent(args, &env_get, false),
-            "dx {args:?} must keep its failure in text"
-        );
-        assert_eq!(help_command_in(args), Some(command), "dx {args:?}");
-        let rendered = format!("dx: {error}\n{}", command.usage());
-        assert!(
-            rendered.contains(&format!("Usage: dx {} ", command.name())),
-            "{rendered}"
-        );
-    }
+    let (args, command) = (&["completion", "--bogus"][..], DxCommand::Completion);
+    let error = parse_with(args, &env_get).expect_err("the parser rejects the arguments");
+    assert!(
+        !json_output_intent(args, &env_get, false),
+        "dx {args:?} must keep its failure in text"
+    );
+    assert_eq!(help_command_in(args), Some(command), "dx {args:?}");
+    let rendered = format!("dx: {error}\n{}", command.usage());
+    assert!(
+        rendered.contains(&format!("Usage: dx {} ", command.name())),
+        "{rendered}"
+    );
 }
 
 #[test]
@@ -333,12 +329,12 @@ fn agent_sessions_keep_text_only_failures_in_text() {
     let agent = [("CLAUDECODE", "1")];
     let deploy = consumer.run(&["deploy", "--bogus"], &agent, false);
     assert_terminal_failure(&deploy, "invalid_arguments", "input", 2);
-    let outcome = consumer.run(&["explain", "--bogus"], &agent, false);
+    let outcome = consumer.run(&["completion", "--bogus"], &agent, false);
     assert_eq!(outcome.status.code(), Some(2i32), "{}", outcome.context());
     assert!(outcome.out.is_empty(), "{}", outcome.context());
     assert!(outcome.err.starts_with("dx: "), "{}", outcome.context());
     assert!(
-        outcome.err.contains("Usage: dx explain "),
+        outcome.err.contains("Usage: dx completion "),
         "{}",
         outcome.context()
     );

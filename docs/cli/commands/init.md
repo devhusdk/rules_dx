@@ -532,7 +532,7 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
 
 - With the import, dx adds `common --registry=https://bcr.bazel.build`, unless the repository
   already sets a `--registry` of its own. A registry in your own `~/.bazelrc` then comes last. See
-  [Registries](lock.md#registries).
+  [Registries](update.md#registries).
 - Opt out of the preset by commenting its import out (`# try-import ...`); the
   file may then be deleted. The import is added only when no line, active or
   commented, names `.dx/bazelrc`.

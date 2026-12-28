@@ -32,7 +32,8 @@ func TestParseProject(t *testing.T) {
 		{"bad uuid", "name = \"Demo\"\n[deps]\nFoo = \"nope\"\n", "", "[deps] Foo must be a UUID"},
 		{"first bad uuid in name order", "name = \"Demo\"\n[deps]\nZed = \"nope\"\nAlpha = \"nope\"\nMid = \"nope\"\n", "", "[deps] Alpha must be a UUID"},
 		{"non-string uuid", "name = \"Demo\"\n[extras]\nFoo = 3\n", "", "[extras] Foo must be a UUID"},
-		{"absent test extra", "name = \"Demo\"\n[targets]\ntest = [\"Test\"]\n", "", `"Test", which is not in [extras]`},
+		{"absent test extra", "name = \"Demo\"\n[targets]\ntest = [\"Test\"]\n", "", `"Test", which is not in [extras], [weakdeps] or [deps]`},
+		{"test target naming a weak dependency", "name = \"Demo\"\n[weakdeps]\nTest = \"" + testStd + "\"\n[targets]\ntest = [\"Test\"]\n", "Demo", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,6 +58,13 @@ func TestTestDeps(t *testing.T) {
 	}
 	if got := slices.Sorted(maps.Keys(p.TestDeps(nil))); strings.Join(got, ",") != "Test" {
 		t.Errorf("extras deps = %v, want [Test]", got)
+	}
+	listed, err := ParseProject("Project.toml", []byte("name = \"Demo\"\n[deps]\nLogging = \""+testUUID+"\"\n[weakdeps]\nTest = \""+testStd+"\"\n[targets]\ntest = [\"Test\", \"Logging\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := listed.TestDeps(nil); got["Test"] != testStd || got["Logging"] != testUUID {
+		t.Errorf("weakdeps and deps test deps = %v", got)
 	}
 	o, err := ParseProject("test/Project.toml", []byte("[deps]\nDemo = \""+testUUID+"\"\nOther = \""+testUUID+"\"\n"))
 	if err != nil {

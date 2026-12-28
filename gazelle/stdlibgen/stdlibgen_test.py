@@ -93,6 +93,14 @@ class StdlibgenTest(unittest.TestCase):
             val pack : (module S) -> unit
             """,
         )
+        julia = [
+            self.source("Manifest.toml", '[[deps.Dates]]\nuuid = "d"\n'),
+            self.source(
+                "Registry.toml",
+                '[packages]\ns = { name = "Suite" }\no = { name = "Other" }\n',
+            ),
+            self.source("Suite.version", ""),
+        ]
         beams = [
             "x/ebin/Elixir.Kernel.beam",
             "y/ebin/Elixir.Access.beam",
@@ -103,6 +111,7 @@ class StdlibgenTest(unittest.TestCase):
             ("members", [scala], "scala.Map\nscala.Option\nscala.math.abs\n"),
             ("beams", beams, "Access\nKernel\n"),
             ("interfaces", [option], "Option A B C D\n"),
+            ("julia", julia, "Dates d\nSuite s\n"),
         ]:
             with self.subTest(mode=mode):
                 out = self.root / "out.txt"

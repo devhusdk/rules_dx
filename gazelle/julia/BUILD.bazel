@@ -1,8 +1,7 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
-load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_test")
 load("//gazelle:generation.bzl", "language_generation_test")
-load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -19,7 +18,7 @@ go_library(
         "source.go",
         "stdlib.go",
     ],
-    embedsrcs = ["stdlib.txt"],
+    embedsrcs = [":stdlib"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/julia",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -37,23 +36,22 @@ go_library(
 
 language_generation_test(name = "generation_test")
 
-julia_binary(
-    name = "stdlib_dump",
-    srcs = ["stdlib_dump.jl"],
-    main = "stdlib_dump.jl",
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
-)
-
-julia_test(
-    name = "stdlib_test",
-    srcs = ["stdlib_dump.jl"],
-    args = [
-        "--check",
-        "$(rootpath stdlib.txt)",
+run_binary(
+    name = "stdlib",
+    srcs = [
+        "@julia_src//:stdlib/Manifest.toml",
+        "@julia_src//:stdlib/TOML/benchmark/files/Registry.toml",
+        "@julia_src//:stdlib_versions",
     ],
-    data = ["stdlib.txt"],
-    main = "stdlib_dump.jl",
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    outs = ["stdlib.txt"],
+    args = [
+        "julia",
+        "$(execpath stdlib.txt)",
+        "$(execpath @julia_src//:stdlib/Manifest.toml)",
+        "$(execpath @julia_src//:stdlib/TOML/benchmark/files/Registry.toml)",
+        "$(execpaths @julia_src//:stdlib_versions)",
+    ],
+    tool = "//gazelle/stdlibgen",
 )
 
 go_test(

@@ -66,7 +66,6 @@ core/quality_pins_data.bzl linguist-generated=true
 gazelle/common/*_namespaces.txt linguist-generated=true
 gazelle/erlang/otp/modules.txt linguist-generated=true
 gazelle/haskell/boot_modules.txt linguist-generated=true
-gazelle/julia/stdlib.txt linguist-generated=true
 gazelle/php/builtins.txt linguist-generated=true
 gazelle/ruby/stdlib.txt linguist-generated=true
 toolchains/*/BUILD.bazel linguist-generated=true

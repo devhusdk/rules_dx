@@ -3,6 +3,10 @@ load("@rules_dx//java:defs.bzl", "java_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve_regexp java ^org[.]junit[.]platform[.] :platform
+# gazelle:resolve_regexp java ^com[.]google[.]testing[.]junit[.]runner$ :junit4
+# gazelle:resolve_regexp java ^junit[.]framework$ :junit4
+# gazelle:resolve_regexp java ^org[.]junit[.]runners?$ :junit4
+# gazelle:resolve_regexp java ^com[.]google[.]devtools[.]build[.]runfiles$ @rules_java//java/runfiles
 
 java_library(
     name = "platform",
@@ -26,6 +30,37 @@ java_library(
 )
 
 java_library(
+    name = "junit4",
+    neverlink = True,
+    visibility = ["//visibility:private"],
+    exports = ["@bazel_tools//tools/jdk:TestRunner"],
+)
+
+java_library(
+    name = "junit4_runner",
+    srcs = ["src/dx/junit/JUnit4Runner.java"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":junit4",
+        ":test_classes",
+    ],
+)
+
+java_library(
+    name = "jar_classes",
+    srcs = ["src/dx/junit/JarClasses.java"],
+    visibility = ["//visibility:public"],
+    deps = ["@rules_java//java/runfiles"],
+)
+
+java_library(
+    name = "test_classes",
+    srcs = ["src/dx/junit/TestClasses.java"],
+    visibility = ["//visibility:private"],
+    deps = [":jar_classes"],
+)
+
+java_library(
     name = "platform_runner",
     srcs = [
         "src/dx/junit/PlatformRunner.java",
@@ -36,6 +71,7 @@ java_library(
     deps = [
         ":platform",
         ":report",
+        ":test_classes",
     ],
 )
 

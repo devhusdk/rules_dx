@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import org.junit.platform.engine.FilterResult;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
@@ -24,7 +25,8 @@ public final class PlatformRunner {
   private PlatformRunner() {}
 
   /** Runs the classes that the system property bazel.test_suite names. */
-  public static void main(String[] args) throws IOException {
+  public static void main(String[] args) throws IOException, ReflectiveOperationException {
+    TestClasses.select(UnaryOperator.identity());
     boolean passed;
     PrematureExit.arm();
     try {

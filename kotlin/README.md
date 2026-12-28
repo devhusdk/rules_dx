@@ -89,9 +89,10 @@ to allow them. For the whole repository, add this line to `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-`kotlin_test` works out `test_class` from the source that has the name of the
-target, such as `GreetTest.kt` for a target `GreetTest` in `src/test/kotlin`.
-For any other name, set it. The Java sources of a target get the same lint as
+`kotlin_test` without `test_class` runs every top-level test class in `srcs`. The
+target needs the name of one of its sources, such as `GreetTest` for `GreetTest.kt`
+in `src/test/kotlin`. For any other name, set `test_class`, and only that class
+runs. The Java sources of a target get the same lint as
 `java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
 with your own `x_lint`. Kotlin and Java sources compile for the Java version in
 `--java_language_version`. To change it for one target, set `jvm_target`, such as

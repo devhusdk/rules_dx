@@ -57,7 +57,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Projects != nil && s.Projects.circles != nil {
 		parse = s.Projects.circles.take
 	}
-	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
 	compiled := s.Exts
 	if s.Projects.absorbs() {
 		compiled = append(slices.Clone(s.Exts), absorbedExt)
@@ -71,7 +71,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Tests != nil {
 		t := *s.Tests
 		if t.IsSource == nil {
-			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) && !helpers.in(name) }
+			t.IsSource = func(name string) bool {
+				return isSource(name) && (isTest(name) && !helpers.in(name) || helpers.declared[name])
+			}
 		}
 		if s.TestClass {
 			t.Make = func(name, src string, _ []byte, parsed ParsedSource) (*rule.Rule, error) {
@@ -158,7 +160,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					if s.Projects.isTestModule(args.Config, args.Rel, name) {
 						return false
 					}
-					return absorbed[name] || !given[name] && isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
+					return absorbed[name] || !given[name] && isSource(name) && !helpers.declared[name] && (!isTest(name) || helpers.in(name) || helpers.shared[name])
 				},
 				DirName:     DirTargetName,
 				NameSuffix:  s.nameSuffix(args),
@@ -223,6 +225,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					dir.IsSource, dir.Tests = isSource, nil
 				}
 			}
+			linked := s.linkedProjects(args, references)
 			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
 			for i, r := range result.Gen {
@@ -249,6 +252,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					}
 				}
 				set.Projects = testProjects
+				set.Linked = linked
 				for _, reference := range references {
 					set.Nearby = append(set.Nearby, reference.dir)
 				}

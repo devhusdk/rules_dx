@@ -58,7 +58,10 @@ func NewProjectFolders(fileExt string, exts, outputs []string) *ProjectFolders {
 	}
 }
 
-type projectReference struct{ name, dir string }
+type projectReference struct {
+	name, dir string
+	linked    bool
+}
 
 func (p *ProjectFolders) references(args language.GenerateArgs) (found []projectReference, file string, err error) {
 	for _, file = range args.RegularFiles {
@@ -69,8 +72,9 @@ func (p *ProjectFolders) references(args language.GenerateArgs) (found []project
 		if readErr != nil {
 			return nil, file, readErr
 		}
+		linked := project.linked(args.Rel)
 		for _, target := range project.referenced(args.Rel) {
-			found = append(found, projectReference{name: strings.TrimSuffix(path.Base(target), p.fileExt), dir: strings.TrimPrefix(path.Dir(target), ".")})
+			found = append(found, projectReference{name: strings.TrimSuffix(path.Base(target), p.fileExt), dir: strings.TrimPrefix(path.Dir(target), "."), linked: slices.Contains(linked, target) && strings.HasSuffix(target, p.fileExt)})
 		}
 	}
 	return found, "", nil

@@ -37,6 +37,7 @@ alias(
         actual = "@dx_ocaml_toolchains//:" + name,
     )
     for name in [
+        "compiler_libs",
         "headers",
         "str",
         "threads",

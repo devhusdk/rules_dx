@@ -1,1 +1,3 @@
-let () = Check.equal Stock.count 1
+open Store
+
+let () = Check.equal Shop.Stock.count (List.length items)

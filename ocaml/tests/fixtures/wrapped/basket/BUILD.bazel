@@ -1,0 +1,32 @@
+load("//core:defs.bzl", "starlark_library")
+load("//ocaml:defs.bzl", "ocaml_library", "ocaml_module")
+
+ocaml_module(
+    name = "item",
+    src = "item.ml",
+    library = "basket",
+    deps = ["//ocaml/tests/fixtures/wrapped/store"],
+)
+
+ocaml_module(
+    name = "total",
+    src = "total.ml",
+    library = "basket",
+    deps = [":item"],
+)
+
+ocaml_library(
+    name = "basket",
+    manifest = [
+        ":item",
+        ":total",
+    ],
+    module_name = "basket",
+    visibility = ["//ocaml/tests/fixtures/wrapped:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -67,9 +67,21 @@ sys_cell_test(
 )
 
 sys_cell_test(
+    name = "compiler_libs_test",
+    size = "small",
+    target = "//ocaml/tests/fixtures/runtime:compiler_libs_test",
+)
+
+sys_cell_test(
     name = "threads_test",
     size = "small",
     target = "//ocaml/tests/fixtures/runtime:threads_test",
+)
+
+sys_cell_test(
+    name = "wrapped_test",
+    size = "small",
+    target = "//ocaml/tests/fixtures/wrapped:wrapped_test",
 )
 
 sys_cell_test(

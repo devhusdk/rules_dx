@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
+
+ocaml_module(
+    name = "stock",
+    src = "stock.ml",
+    library = "store",
+    visibility = ["//visibility:public"],
+)
+
+ocaml_module(
+    name = "store",
+    src = "store.ml",
+    library = "store",
+    visibility = ["//visibility:public"],
+    deps = [":stock"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

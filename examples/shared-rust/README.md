@@ -46,7 +46,8 @@ it and follow its log:
 dx run //examples/shared-rust:tasks_apk -- --log
 ```
 
-For Apple, build the same core into a macOS CLI and an XCFramework:
+For Apple, build the same core into a macOS CLI and an XCFramework. This needs a
+Mac; on other machines dx skips it:
 
 ```sh
 dx test //apple/tests/fixtures/shared_core:core_build_test

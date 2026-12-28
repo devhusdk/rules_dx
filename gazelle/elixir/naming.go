@@ -2,6 +2,7 @@ package elixir
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -23,6 +24,7 @@ const (
 	TestDir         = "test"
 	TestHelper      = "test_helper.exs"
 	testSuffix      = "_test"
+	supportSuffix   = "_test_support"
 	cliSuffix       = "_cli"
 	languageName    = "elixir"
 	erlExt          = ".erl"
@@ -59,6 +61,10 @@ func isTestHelper(src string) bool {
 	return common.IsLocalPath(src) && strings.HasPrefix(src, TestDir+"/") && path.Base(src) == TestHelper
 }
 
+func isSupportSource(src string) bool {
+	return common.IsLocalPath(src) && strings.HasPrefix(src, TestDir+"/") && strings.HasSuffix(src, ".ex")
+}
+
 type Mix struct {
 	App       string
 	Version   string
@@ -71,6 +77,8 @@ type Mix struct {
 	NoWarnUndefined []string
 
 	Deps, TestDeps []string
+
+	SupportDirs []string
 }
 
 func ParseMix(content []byte) Mix {
@@ -125,6 +133,7 @@ func ParseMix(content []byte) Mix {
 			m.Umbrella = true
 		}
 	}
+	m.SupportDirs = supportDirs(toks)
 	if escript {
 		m.Escript = main
 	}
@@ -132,6 +141,19 @@ func ParseMix(content []byte) Mix {
 	m.NoWarnUndefined = noWarnUndefined(toks)
 	m.Deps, m.TestDeps = startedDeps(toks)
 	return m
+}
+
+func supportDirs(toks []token) []string {
+	if !slices.ContainsFunc(toks, func(t token) bool { return t.kind == tkKey && t.val == "elixirc_paths" }) {
+		return nil
+	}
+	var dirs []string
+	for _, t := range toks {
+		if t.kind == tkString && !t.interp && strings.HasPrefix(t.val, TestDir+"/") {
+			dirs = append(dirs, path.Clean(t.val))
+		}
+	}
+	return dirs
 }
 
 func Owns(r *rule.Rule) bool {
@@ -145,7 +167,7 @@ func Owns(r *rule.Rule) bool {
 			return false
 		}
 		for _, src := range srcs {
-			if !isAppSource(src) {
+			if !isAppSource(src) && !isSupportSource(src) {
 				return false
 			}
 		}

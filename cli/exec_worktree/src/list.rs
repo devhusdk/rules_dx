@@ -66,7 +66,7 @@ pub(crate) fn list(
     let listing = ops::list(&pool, host, invocation.disk)?;
     start(out, invocation, "default")?;
     if invocation.output == OutputMode::Json {
-        list_events(out, &listing)?;
+        list_events(out, invocation, &listing)?;
     } else {
         for line in list_lines(&listing) {
             write_line(out, &line)?;
@@ -75,8 +75,12 @@ pub(crate) fn list(
     Ok(0)
 }
 
-pub(crate) fn list_events(out: &mut dyn Write, listing: &Listing) -> Result<(), Failed> {
-    warning_events(out, &listing.warnings)?;
+pub(crate) fn list_events(
+    out: &mut dyn Write,
+    invocation: &Invocation,
+    listing: &Listing,
+) -> Result<(), Failed> {
+    warning_events(out, invocation, &listing.warnings)?;
     for row in &listing.rows {
         emit_event(out, &row_event("list", row))?;
     }

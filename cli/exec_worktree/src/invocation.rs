@@ -13,15 +13,6 @@ pub(crate) fn misplaced_flag(invocation: &Invocation, sub: &str) -> Option<&'sta
     if invocation.disk && sub != "list" {
         return Some("--disk");
     }
-    if invocation.bases && sub != "prune" {
-        return Some("--bases");
-    }
-    if invocation.download_age.is_some() && sub != "prune" {
-        return Some("--download-age");
-    }
-    if invocation.apply && sub != "prune" {
-        return Some("--apply");
-    }
     if invocation.path_only && sub != "add" {
         return Some("--path-only");
     }

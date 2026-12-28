@@ -58,7 +58,7 @@ pub(crate) fn add_output(
 ) -> Result<(), i32> {
     start(out, invocation, "default")?;
     if invocation.output == OutputMode::Json {
-        warning_events(out, &added.warnings)?;
+        warning_events(out, invocation, &added.warnings)?;
         let event = slot_event(&SlotEvent {
             action: "add".to_owned(),
             path: added.path.to_string_lossy().into_owned(),

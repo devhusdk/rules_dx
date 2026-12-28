@@ -3,6 +3,7 @@
 load("//core:wrapper.bzl", "dx_lcov_merger_attr")
 
 visibility([
+    "//ocaml/tests/fixtures/dune_cc_libs",
     "//ocaml/tests/fixtures/dune_lib",
     "//ocaml/tests/fixtures/stubs",
 ])

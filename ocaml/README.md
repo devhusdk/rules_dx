@@ -123,9 +123,43 @@ ocaml_dune_library(
   `OCAMLPATH`.
 - `stubs` names the C stubs to link, written like `libraries`: `greet_stubs`
   for `libgreet_stubs.a`, or `dllgreet_stubs.so` in a bytecode program.
+- `cc_libs` gives the package the C libraries it needs, see below.
 
 The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml/tests/fixtures/dune_lib` is a working example.
+
+If the C stubs of a package need a C library, name it in `cc_libs`. The key is
+the name the package gives pkg-config, the value is a `cc_library`:
+
+```python
+ocaml_dune_library(
+    name = "ssl",
+    srcs = glob(["src/**", "*.opam"]) + ["dune-project"],
+    cc_libs = {"openssl": "@openssl//:ssl"},
+    dune = "@rules_dx//ocaml:dune",
+    libraries = ["ssl"],
+    package = "ssl",
+    stubs = ["ssl_stubs"],
+    workspace = "dune-project",
+    deps = [
+        "@opam//dune-configurator",
+        "@rules_dx//ocaml:unix",
+    ],
+)
+```
+
+- The C compiler finds the headers and defines of the library and of everything
+  it depends on. The linker finds each of them by its file name: `-lcrypto` for
+  `libcrypto.a`.
+- On Linux and macOS, pkg-config runs inside the build and knows only the names
+  in `cc_libs`. It reports version 9999, so check yourself that the library is
+  new enough. Windows has no pkg-config: the package must name its libraries
+  another way there.
+- Each library needs a static version. Header-only libraries fail.
+- Programs and packages that use the package link the C library too. You don't
+  repeat it.
+
+`ocaml/tests/fixtures/dune_cc_libs` is a working example.
 
 ### Preprocessors
 

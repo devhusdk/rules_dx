@@ -1,0 +1,5 @@
+opam-version: "2.0"
+synopsis: "Fixture program that links the C library of another package"
+maintainer: "dx"
+authors: "dx"
+build: [["dune" "build" "-p" name "-j" jobs]]

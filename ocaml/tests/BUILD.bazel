@@ -35,6 +35,10 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
+        "//ocaml/tests/fixtures/dune_cc_libs:cc_libs_failure_tests",
+        "//ocaml/tests/fixtures/dune_cc_libs:scale_identical_test",
+        "//ocaml/tests/fixtures/dune_cc_libs:scale_native_test",
+        "//ocaml/tests/fixtures/dune_cc_libs:scale_test",
         "//ocaml/tests/fixtures/dune_lib:greet_dune_native_test",
         "//ocaml/tests/fixtures/dune_lib:greet_dune_run_test",
         "//ocaml/tests/fixtures/native:checksum_c_test",

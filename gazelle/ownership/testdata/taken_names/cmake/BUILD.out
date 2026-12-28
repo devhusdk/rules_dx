@@ -1,0 +1,21 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//cmake:defs.bzl", "cmake_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+cc_library(
+    name = "cmake",
+    hdrs = ["harden.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cmake_library(
+    name = "cmake_files",
+    srcs = ["A.cmake"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

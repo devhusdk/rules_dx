@@ -1,7 +1,7 @@
 """Local-first crates.io publisher for dx deploy."""
 
+load("@dx_langs//:langs.bzl", "LOCK_REGISTRY")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
 load(":config.bzl", "DxRegistryArtifactsInfo", "deploy_attrs", "deploy_config", "deploy_identity")
 load(":deployment.bzl", "tool_deployment")

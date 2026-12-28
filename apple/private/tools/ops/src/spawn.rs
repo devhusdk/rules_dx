@@ -59,9 +59,9 @@ pub fn run(
         .iter()
         .find(|(name, _)| name == "PATH")
         .map(|(_, value)| ("DX_SIMULATOR_PATH", value.clone()));
-    let udid = template(tools, device_type, runtime)?;
+    let udid = template(tools, device_type, runtime)?.udid;
     let program = binary.to_string_lossy();
-    let mut spawn = vec!["simctl", "spawn", &udid, &program];
+    let mut spawn = vec!["simctl", "spawn", "--standalone", &udid, &program];
     spawn.extend(test_args.iter().map(String::as_str));
     let env = [
         ("DYLD_INSERT_LIBRARIES", enter.clone()),

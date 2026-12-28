@@ -1,6 +1,7 @@
 """Renders the Rust tables generated from tools.bzl: the tool ids and the dx config metadata."""
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core/quality/configs/ast_grep:pack.bzl", "GENERATED_CONFIGS")
 load(":root_config.bzl", "BASES_DIR", "root_name", "root_text", "shipped_files")
 load(":suppression_markers.bzl", "GUARDED_TOOLS", "ignore_pattern", "reason_message", "suppression_message", "suppression_rule", "unparsed_suffixes")
 load(":tools.bzl", "TOOLS")
@@ -166,7 +167,12 @@ def shipped_configs_rust(prefix):
         for tool in _configured_tools()
         for path in shipped_files(tool).values()
     })
-    return _SHIPPED_HEADER + "".join(['    (\n        "%s",\n        include_str!("%s%s"),\n    ),\n' % (path, prefix, path) for path in paths]) + "];\n"
+    return _SHIPPED_HEADER + "".join(['    (\n        "%s",\n        %s,\n    ),\n' % (path, _contents(prefix, path)) for path in paths]) + "];\n"
+
+def _contents(prefix, path):
+    if path in GENERATED_CONFIGS:
+        return 'r#"%s"#' % GENERATED_CONFIGS[path]
+    return 'include_str!("%s%s")' % (prefix, path)
 
 def shipped_configs_gen(name, out, visibility):
     """Declares the generated table of shipped config contents as a build output."""
@@ -260,4 +266,31 @@ def suppression_guard_gen(name, out):
         name = name,
         out = out,
         content = (_SUPPRESSION_HEADER + "".join(rows) + "];").splitlines() + [""],
+    )
+
+_FORMS_HEADER = """// Generated from core/quality/tools.bzl.
+
+const ROWS: &[Row] = &[
+"""
+
+_PLACES = {"line_above": "Place::LineAbove", "line_end": "Place::LineEnd"}
+
+def _form_row(tool, form):
+    fields = [
+        ("accepts_errors", _bool(not form.never_errors)),
+        ("never", form.never),
+        ("place", _PLACES[form.place]),
+        ("separator", _str(form.separator or ", ")),
+        ("template", _str(form.template)),
+        ("tool", _str(tool.id)),
+    ]
+    return "    Row {\n" + "".join([_field(name, value) for name, value in fields]) + "    },\n"
+
+def ignore_forms_gen(name, out):
+    """Declares the generated table of the ignores that dx check --accept-existing writes as a build output."""
+    rows = [_form_row(tool, form) for tool in TOOLS for form in tool.suppressions.accepts + tool.suppressions.ignores if form.place]
+    write_file(
+        name = name,
+        out = out,
+        content = (_FORMS_HEADER + "".join(rows) + "];").splitlines() + [""],
     )

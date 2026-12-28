@@ -355,7 +355,6 @@ where
         prune,
         clean_bazel,
         expunge,
-        add_missing,
         pr,
         automerge,
         min_age,
@@ -364,6 +363,7 @@ where
         export,
         reason,
         accept,
+        accept_existing,
         expires,
         verify,
         repo,
@@ -447,6 +447,20 @@ where
         return Err(ArgsError::NeedsCoverage {
             option: "--no-coverage-min".to_owned(),
         });
+    }
+    if accept_existing {
+        let refused = [
+            (apply, "--accept-existing with --apply"),
+            (coverage, "--accept-existing with --coverage"),
+            (offline, "--accept-existing with --offline"),
+            (!reports.is_empty(), "--accept-existing with --report"),
+            (unsafe_fixes, "--accept-existing with --unsafe"),
+        ];
+        if let Some(&(_, option)) = refused.iter().find(|&&(set, _)| set) {
+            return Err(unsupported(command, option));
+        }
+    } else if command == Command::Check && reason.is_some() {
+        return Err(unsupported(command, "--reason without --accept-existing"));
     }
     if let Some(unmet) = reports.iter().find(|candidate| {
         !coverage
@@ -534,23 +548,11 @@ where
     if command == Command::Update && prune && !apply {
         return Err(unsupported(command, "--prune without --apply"));
     }
-    if command == Command::Update && add_missing && (!apply || offline) {
-        return Err(unsupported(
-            command,
-            if apply {
-                "--add-missing with --offline"
-            } else {
-                "--add-missing without --apply"
-            },
-        ));
-    }
     if command == Command::Update && pr {
         let culprit = if outdated {
             Some("--outdated")
         } else if prune {
             Some("--prune")
-        } else if add_missing {
-            Some("--add-missing")
         } else if apply {
             Some("--apply")
         } else if offline {
@@ -810,7 +812,6 @@ where
         prune,
         clean_bazel,
         expunge,
-        add_missing,
         pr,
         automerge,
         min_age,
@@ -819,6 +820,7 @@ where
         export,
         reason,
         accept,
+        accept_existing,
         expires,
         verify,
         repo,

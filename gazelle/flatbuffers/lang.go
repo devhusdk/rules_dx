@@ -41,6 +41,7 @@ func generated(source common.IDLSource) common.GeneratedNames {
 func NewLanguage() language.Language {
 	return common.NewIDLLanguage(common.IDLSpec{
 		Name:        languageName,
+		NameSuffix:  "_fbs",
 		Kind:        LibraryKind,
 		Defs:        "flatbuffers:defs.bzl",
 		Exts:        SupportedExts,

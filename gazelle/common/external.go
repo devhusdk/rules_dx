@@ -48,6 +48,10 @@ type providersManifest interface {
 	Providers(repo, name string) []label.Label
 }
 
+type objectsManifest interface {
+	Objects(repo, name string) []label.Label
+}
+
 type coveringManifest interface {
 	Covering(repo, name string) []label.Label
 }
@@ -123,6 +127,10 @@ func (s externalSource) provides(name string) bool {
 
 func (s externalSource) lookup(name string) ([]label.Label, string) {
 	labels, hint := s.Manifest.Lookup(s.Repo, name)
+	return s.imported(labels, hint)
+}
+
+func (s externalSource) imported(labels []label.Label, hint string) ([]label.Label, string) {
 	if s.Tag == nil {
 		return labels, hint
 	}
@@ -484,6 +492,23 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 	return nil, hint
 }
 
+func LockedPackage(c *config.Config, ecosystem, name string) []label.Label {
+	order, _ := sourcesFor(c, ecosystem)
+	for _, sources := range order.groups {
+		for _, src := range sources {
+			lock, locked := src.Manifest.(*lockManifest)
+			if !locked {
+				continue
+			}
+			if _, known := lock.empty[lock.key(name)]; known {
+				labels, _ := src.imported([]label.Label{lock.label(src.Repo, lock.key(name))}, "")
+				return labels
+			}
+		}
+	}
+	return nil
+}
+
 func externalProviders(c *config.Config, ecosystem, name string) []label.Label {
 	order, problem := sourcesFor(c, ecosystem)
 	if problem != "" || order.defaultUnknown != "" {
@@ -496,6 +521,26 @@ func externalProviders(c *config.Config, ecosystem, name string) []label.Label {
 		}
 	}
 	return out
+}
+
+func externalObjects(c *config.Config, ecosystem, name string) []label.Label {
+	order, problem := sourcesFor(c, ecosystem)
+	if problem != "" || order.defaultUnknown != "" {
+		return nil
+	}
+	for _, sources := range order.groups {
+		var out []label.Label
+		for _, src := range sources {
+			if manifest, ok := src.Manifest.(objectsManifest); ok {
+				found, _ := src.imported(manifest.Objects(src.Repo, name), "")
+				out = append(out, found...)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return nil
 }
 
 func coveringExternal(c *config.Config, ecosystem, name string) []label.Label {
@@ -512,8 +557,11 @@ func coveringExternal(c *config.Config, ecosystem, name string) []label.Label {
 	return out
 }
 
-func writtenExternal(c *config.Config, ecosystem, name string, depended, inPackage []label.Label) ([]label.Label, string) {
+func writtenExternal(c *config.Config, ecosystem, name string, objects bool, depended, inPackage []label.Label) ([]label.Label, string) {
 	found, hint := ExternalLabels(c, ecosystem, name)
+	if len(found) == 0 && objects {
+		found = externalObjects(c, ecosystem, name)
+	}
 	if len(found) == 1 && !slices.Contains(depended, found[0]) {
 		for _, l := range coveringExternal(c, ecosystem, name) {
 			if l.Repo == found[0].Repo && l.Pkg == found[0].Pkg && slices.Contains(depended, l) {

@@ -18,7 +18,12 @@ impl Powershell {
 
 impl Resolver for Powershell {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        _old: Option<&Lock>,
+        _known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let manifest = dx_families::hub("powershell")
             .map(|hub| hub.manifest.clone())
             .ok_or_else(|| Error::new("powershell has no registry entry"))?;

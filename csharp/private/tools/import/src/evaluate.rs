@@ -8,7 +8,7 @@ use dx_lock::{Error, Scratch};
 use serde::Deserialize;
 
 const ITEMS: &str = "-getItem:PackageReference,PackageVersion,PackageDownload,GlobalPackageReference,Reference,DotNetCliToolReference,Using,EmbeddedResource,None,Content";
-const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,LangVersion,MaxSupportedLangVersion,Nullable,RootNamespace,TreatWarningsAsErrors";
+const PROPERTIES: &str = "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkVersion,FSCorePackageVersion,AllowUnsafeBlocks,AssemblyName,DefineConstants,DocumentationFile,LangVersion,MaxSupportedLangVersion,Nullable,RestoreProjectStyle,RootNamespace,TreatWarningsAsErrors";
 const JOBS: usize = 8;
 
 #[derive(Debug, Deserialize)]
@@ -65,11 +65,13 @@ pub(crate) struct Properties {
     pub(crate) allow_unsafe_blocks: String,
     pub(crate) assembly_name: String,
     pub(crate) define_constants: String,
+    pub(crate) documentation_file: String,
     #[serde(rename = "FSCorePackageVersion")]
     pub(crate) fsharp_core: String,
     pub(crate) lang_version: String,
     pub(crate) max_supported_lang_version: String,
     pub(crate) nullable: String,
+    pub(crate) restore_project_style: String,
     pub(crate) root_namespace: String,
     pub(crate) target_framework: String,
     pub(crate) target_framework_version: String,
@@ -78,6 +80,10 @@ pub(crate) struct Properties {
 }
 
 impl Properties {
+    pub(crate) fn uses_package_references(&self) -> bool {
+        self.restore_project_style == "PackageReference"
+    }
+
     pub(crate) fn framework(&self) -> String {
         let old = self
             .target_framework_version

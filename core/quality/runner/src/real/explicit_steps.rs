@@ -14,6 +14,7 @@ use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, ex
 use crate::FileInput;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::str::from_utf8;
+use jsonc_parser::ParseOptions;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH_JSON, StdoutTo};
@@ -28,6 +29,7 @@ use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    row("ast_grep"),
     row("avro_tools"),
     row("buf"),
     row("capnp"),
@@ -211,7 +213,8 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
         ),
         "lint" => matches!(
             tool_id,
-            "avro_tools"
+            "ast_grep"
+                | "avro_tools"
                 | "buf"
                 | "capnp"
                 | "credo"
@@ -342,6 +345,15 @@ pub(super) fn plan(
         "pkl_lsp" => pkl_lsp_steps(input, files, root, &mut made)?,
         "qmllint" => qmllint_steps(input, files, around.sources, root, &mut made)?,
         "tflint" => return tflint(input, files),
+        "ast_grep" => {
+            let checked = with_python_scripts(tool_id, input, files, around, root, &mut made)?;
+            let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
+            vec![commands::ast_grep_check(
+                binary,
+                &refs,
+                required(tool_id, input)?,
+            )]
+        }
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, root, &mut made)?],
@@ -491,14 +503,14 @@ fn fortitude(input: &CheckInput<'_>, files: &[String]) -> Explicit {
     }
 }
 
-fn ty_steps(
+fn with_python_scripts(
+    tool_id: &str,
     input: &CheckInput<'_>,
     files: &[String],
     around: &Surroundings<'_>,
     root: &str,
     made: &mut Made,
-) -> Result<Vec<Invocation>, RunnerError> {
-    const TOOL: &str = "ty";
+) -> Result<Vec<PathBuf>, RunnerError> {
     let mut checked: Vec<PathBuf> = Vec::with_capacity(files.len());
     for name in files {
         let file = staged_path(input.scratch_root, name);
@@ -511,24 +523,35 @@ fn ty_steps(
             .iter()
             .find(|source| source.path == *name)
             .map(|source| source.bytes.as_slice())
-            .ok_or_else(|| execution(TOOL, format!("{name}: the plan has no source text")))?;
+            .ok_or_else(|| execution(tool_id, format!("{name}: the plan has no source text")))?;
         let body = from_utf8(bytes)
-            .map_err(|err| execution(TOOL, format!("{name}: notebook is not UTF-8: {err}")))?;
+            .map_err(|err| execution(tool_id, format!("{name}: notebook is not UTF-8: {err}")))?;
         let _validated = quality_notebook::validate(body)
-            .map_err(|err| execution(TOOL, format!("{name}: {err}")))?;
+            .map_err(|err| execution(tool_id, format!("{name}: {err}")))?;
         let script = quality_notebook::Notebook::parse(body)
-            .map_err(|err| execution(TOOL, format!("{name}: {err}")))?
+            .map_err(|err| execution(tool_id, format!("{name}: {err}")))?
             .python_script()
-            .ok_or_else(|| execution(TOOL, format!("{name}: unreadable cell source")))?;
+            .ok_or_else(|| execution(tool_id, format!("{name}: unreadable cell source")))?;
         let mut script_name = file.into_os_string();
         script_name.push(".py");
         let script_path = PathBuf::from(script_name);
         made.files.push((
-            tokenized(TOOL, root, script_path.as_os_str())?,
+            tokenized(tool_id, root, script_path.as_os_str())?,
             script.source,
         ));
         checked.push(script_path);
     }
+    Ok(checked)
+}
+
+fn ty_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    around: &Surroundings<'_>,
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    let checked = with_python_scripts("ty", input, files, around, root, made)?;
     if checked.is_empty() {
         return Ok(Vec::new());
     }
@@ -544,6 +567,10 @@ fn ty_steps(
         .map(|dir| staged_import_root(input.scratch_root, dir))
         .collect();
     let dirs = ty_search_dirs(&checked, &resolved, &extras);
+    for dir in ty_config_dirs(input.tool.bound_config().unwrap_or_default()) {
+        let path = staged_path(input.scratch_root, &dir);
+        made.dirs.push(tokenized("ty", root, path.as_os_str())?);
+    }
     let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
     let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     Ok(vec![commands::ty_check(
@@ -552,6 +579,23 @@ fn ty_steps(
         &dir_refs,
         input.config,
     )])
+}
+
+fn ty_config_dirs(config: &[u8]) -> Vec<String> {
+    let table: Option<toml::Table> = from_utf8(config).ok().and_then(|text| text.parse().ok());
+    let environment = table.as_ref().and_then(|table| table.get("environment"));
+    ["root", "extra-paths"]
+        .iter()
+        .filter_map(|key| environment?.get(key)?.as_array())
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .filter(|dir| {
+            Path::new(dir)
+                .components()
+                .all(|part| matches!(part, Component::CurDir | Component::Normal(_)))
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(super) fn staged_import_root(scratch: &Path, dir: &Path) -> PathBuf {
@@ -722,14 +766,35 @@ fn buf_steps(
         commands::buf_lint_check(binary, &refs, &cwd, input.config)
     }];
     if !typecheck && let Some(image) = breaking_image(TOOL, input.tool)? {
+        let originals = originals_of_copies(input.scratch_root, around, &borrowed);
+        let excluded: Vec<&Path> = originals
+            .iter()
+            .filter_map(|original| original.strip_prefix(&cwd).ok())
+            .collect();
         steps.push(commands::buf_breaking_check(
             binary,
             &image,
+            &excluded,
             &cwd,
             input.config,
         ));
     }
     Ok(steps)
+}
+
+fn originals_of_copies(
+    scratch_root: &Path,
+    around: &Surroundings<'_>,
+    copies: &[(&str, &Path, Vec<u8>)],
+) -> Vec<PathBuf> {
+    let mut originals = Vec::new();
+    for found in around.sources {
+        let staged = staged_path(scratch_root, &found.path);
+        if matching_import(&found.path, &found.bytes, copies).is_some_and(|copy| copy != staged) {
+            originals.push(staged);
+        }
+    }
+    originals
 }
 
 fn buf_config_text(
@@ -1258,6 +1323,7 @@ fn julialint(
     Ok(Explicit {
         invocations: vec![commands::julialint_check(
             &input.tool.binary,
+            input.scratch_root,
             &work,
             &report,
             &config,
@@ -1284,12 +1350,16 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
             format!("read luals config: {} is not staged", config.display()),
         )
     })?;
-    let consumer: Value = serde_json::from_slice(bytes).map_err(|err| {
+    let failed = |detail: String| {
         execution(
             TOOL,
-            format!("luals config is not plain JSON (.jsonc is unsupported): {err}"),
+            format!("the luals config {}: {detail}", config.display()),
         )
-    })?;
+    };
+    let text = from_utf8(bytes).map_err(|err| failed(err.to_string()))?;
+    let consumer = jsonc_parser::parse_to_serde_value::<Option<_>>(text, &ParseOptions::default())
+        .map_err(|err| failed(err.to_string()))?
+        .unwrap_or_default();
     let (work, report, mut made) = work_report(input, TOOL, LUALS_REPORT_REL, root)?;
     let library = input
         .staged
@@ -1299,7 +1369,8 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
     let luarc = work.join("luarc.json");
     made.files.push((
         tokenized(TOOL, root, luarc.as_os_str())?,
-        commands::luals_luarc(&consumer, library.as_deref(), &["dx-luals", ".dx-luals"]),
+        commands::luals_luarc(&consumer, library.as_deref(), &["dx-luals", ".dx-luals"])
+            .map_err(failed)?,
     ));
     Ok(Explicit {
         invocations: vec![commands::luals_check(

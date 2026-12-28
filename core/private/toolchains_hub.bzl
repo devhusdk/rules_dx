@@ -1,7 +1,7 @@
 """The dx_toolchains extension: the one hub of every toolchain() rules_dx registers for consumers."""
 
+load("@dx_pins_data//:pins_data.bzl", "PINS", "TOOLCHAINS")
 load("//core:module_tags.bzl", "owner_tags")
-load("//core:pins_data.bzl", "PINS", "TOOLCHAINS")
 load("//core:repo.bzl", "hub_repo")
 load("//core:toolchain_hub.bzl", "pins_hub")
 load("//tools/platforms/protoc:toolchains.bzl", "protoc_toolchains")

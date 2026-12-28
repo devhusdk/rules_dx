@@ -177,17 +177,17 @@ var conformanceRows = map[string]conformanceRow{
 	},
 	"avro": {
 		files: map[string]string{"demo.avdl": "protocol Demo {\n}\n"},
-		kind:  "avro_library", target: "demo", defs: "avro:defs.bzl",
+		kind:  "avro_library", target: "demo_avro", defs: "avro:defs.bzl",
 		oldSrcs: []string{"old.avdl"},
 	},
 	"capnproto": {
 		files: map[string]string{"demo.capnp": "@0xdbb9ad1f14bf0b36;\n"},
-		kind:  "capnproto_library", target: "demo", defs: "capnproto:defs.bzl",
+		kind:  "capnproto_library", target: "demo_capnp", defs: "capnproto:defs.bzl",
 		oldSrcs: []string{"old.capnp"},
 	},
 	"flatbuffers": {
 		files: map[string]string{"demo.fbs": "table Demo {}\n"},
-		kind:  "flatbuffers_library", target: "demo", defs: "flatbuffers:defs.bzl",
+		kind:  "flatbuffers_library", target: "demo_fbs", defs: "flatbuffers:defs.bzl",
 		oldSrcs: []string{"old.fbs"},
 	},
 	"fortran": {
@@ -197,7 +197,7 @@ var conformanceRows = map[string]conformanceRow{
 	},
 	"thrift": {
 		files: map[string]string{"demo.thrift": "struct Demo {}\n"},
-		kind:  "thrift_library", target: "demo", defs: "thrift:defs.bzl",
+		kind:  "thrift_library", target: "demo_thrift", defs: "thrift:defs.bzl",
 		oldSrcs: []string{"old.thrift"},
 	},
 	"python": {

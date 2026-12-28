@@ -32,11 +32,20 @@ def _declare_jars(jars):
             )
 
 def declare_downloads(assets):
-    """Declares one http_file per pinned download; platforms sharing a fallback share it."""
+    """Declares one repo per pinned download, of its archive or else its file; platforms sharing a fallback share it."""
     seen = {}
     for asset in assets:
-        if asset.repo and asset.repo not in seen:
-            seen[asset.repo] = True
+        if not asset.repo or asset.repo in seen:
+            continue
+        seen[asset.repo] = True
+        if asset.archive:
+            http_archive(
+                name = asset.repo,
+                build_file_content = 'exports_files(["{}"], visibility = ["//visibility:public"])\n'.format(asset.exe),
+                sha256 = asset.archive,
+                urls = asset.urls,
+            )
+        else:
             http_file(
                 name = asset.repo,
                 downloaded_file_path = asset.exe,

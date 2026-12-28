@@ -28,6 +28,23 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     Ok(BackendPlan::Run { argv, env })
 }
 
+pub(super) fn plan_edit(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        closure,
+        ..
+    } = *request;
+    request.online()?;
+    let manifest = format!(
+        "{}/{}",
+        set_dir(workspace, set)?,
+        Ecosystem::Cargo.manifest_name()
+    );
+    let (argv, env) = update(&set.name, manifest, vec!["--workspace".to_owned()], closure)?;
+    Ok(BackendPlan::Run { argv, env })
+}
+
 pub type CargoRun = (Vec<String>, Vec<(String, String)>);
 
 #[inline]

@@ -5,7 +5,7 @@ load("//core:platform_key.bzl", "target_is_os")
 load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_make_aspect", "real_member")
-load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect")
+load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect", "jvm_check_skip_aspect")
 
 visibility(["//core/quality", "//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance"])
 
@@ -49,7 +49,7 @@ SHARD_SPECS = {
         },
     },
     "real_jvm_typecheck": {
-        "requires": [jvm_check_aspect],
+        "requires": [jvm_check_skip_aspect, jvm_check_aspect],
     },
 }
 
@@ -62,9 +62,14 @@ def jvm_classpath(java_info, owned, fallback = []):
         compile.append(java_info.compilation_info.compilation_classpath)
     return real_classpath(owned = owned, runtime = runtime, compile = compile, fallback = fallback)
 
+_CLASSLESS = ["module-info.java", "package-info.java"]
+
 def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if JavaInfo not in target:
         return without(resolved, "spotbugs", LISTED_ONLY)
+    paths = [path for planned in resolved if planned["tool"] == "spotbugs" for path in planned["sources"]]
+    if all([path.split("/")[-1] in _CLASSLESS for path in paths]):
+        return without(resolved, "spotbugs", "the target declares no class to check")
     owned = {}
     for output in target[JavaInfo].java_outputs:
         if output.class_jar != None and ".." not in output.class_jar.short_path.split("/"):

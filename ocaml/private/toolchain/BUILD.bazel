@@ -28,6 +28,12 @@ config_setting(
     flag_values = {":emitter": "sys"},
 )
 
+config_setting(
+    name = "windows_sys",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {":emitter": "sys"},
+)
+
 [
     config_setting(
         name = "cell_" + cell + "_sys",
@@ -65,6 +71,11 @@ alias(
     actual = on_windows("@dx_msvc//:msvc_dynamic_libraries", ":no_msvc_files"),
 )
 
+alias(
+    name = "pkg_config",
+    actual = on_windows(":no_msvc_files", "@pkgconf//:pkg-config"),
+)
+
 dx_dune_bootstrap(
     name = "dune",
     srcs = ["@dx_ocaml_dune//:srcs"],
@@ -75,6 +86,7 @@ module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
+        "patches/*.patch",
     ]) + ["BUILD.bazel"],
 )
 

@@ -305,10 +305,12 @@ fn only_an_earlier_analysis_makes_a_discard_fail() {
     let queried = Owned {
         analysis: false,
         any: true,
+        first_after_shim: false,
     };
     let analyzed = Owned {
         analysis: true,
         any: true,
+        first_after_shim: false,
     };
     assert!(!queried.fails(Kind::AnalysisDiscarded));
     assert!(analyzed.fails(Kind::AnalysisDiscarded));
@@ -352,6 +354,10 @@ fn a_loss_line_names_the_event_command_and_whether_it_fails() {
         "dx: error: bazel_analysis_discarded: `bazel build` discarded the Bazel analysis cache: Build option --cpu has changed"
     );
     loss.fails = false;
+    assert!(
+        loss.line()
+            .starts_with("dx: warning: bazel_analysis_discarded: ")
+    );
     assert!(loss.line().ends_with(
         "(reported, not failing: the lost state came from Bazel use outside this dx run)"
     ));

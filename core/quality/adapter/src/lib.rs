@@ -2,6 +2,7 @@ extern crate alloc;
 
 pub mod dart_guard;
 pub mod dockerfile_guard;
+pub mod make_guard;
 pub mod parsers;
 pub mod perl_guard;
 pub mod severity;

@@ -1,7 +1,7 @@
 """Pinned Erlang/OTP runtime and native closure identities."""
 
+load("@dx_pins_data//:dx_erlang.bzl", "DATA")
 load("//core:jammy_runtime.bzl", "jammy_packages")
-load("//core/pins:dx_erlang.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
 visibility(["//core/quality", "//core/tests", "//elixir/private", "//elixir/tests", "//elixir/tests/fixtures/runtime", "//erlang/private", "//erlang/private/tools", "//erlang/tests", "//erlang/tests/fixtures/runtime"])

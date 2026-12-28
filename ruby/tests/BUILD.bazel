@@ -1,5 +1,5 @@
+load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core/pins:dx_ruby.bzl", "DATA")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//ruby/private:gems.bzl", "native_gem_problems")
 load("//ruby/private:gems_repo.bzl", "executable_names", "has_native_extension")
@@ -63,6 +63,14 @@ starlark_test(
                 "rake",
                 "rspec",
             ],
+        ),
+        expect_equal(
+            "Bundler keeps the shim that the install leaves in place",
+            executable_names([[
+                "bundle",
+                "bundler",
+            ]]),
+            ["bundle"],
         ),
     ],
     mode = "unit",
@@ -221,6 +229,25 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "rubocop_config_test",
+    size = "small",
+    srcs = ["rubocop_config_test.rs"],
+    data = [
+        "//core/quality/configs/rubocop:config.yml",
+        "//ruby:pins.json",
+    ],
+    env = {
+        "CONFIG": "$(rlocationpath //core/quality/configs/rubocop:config.yml)",
+        "PINS": "$(rlocationpath //ruby:pins.json)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+        "@dx_crates//yaml_serde",
+    ],
+)
+
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -233,6 +260,7 @@ test_suite(
         "//ruby/tests/fixtures/load_path:built_area_test",
         "//ruby/tests/fixtures/load_path:deps_order_test",
         "//ruby/tests/fixtures/load_path:environment_test",
+        "//ruby/tests/fixtures/load_path:helper_test",
         "//ruby/tests/fixtures/load_path:own_srcs_first_test",
         "//ruby/tests/fixtures/native_gem:gem_platform_test",
         "//ruby/tests/fixtures/native_gem:native_gem_test",

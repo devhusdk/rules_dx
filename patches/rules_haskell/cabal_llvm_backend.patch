@@ -1,0 +1,107 @@
+Upstream: held (tweag/rules_haskell)
+Why: A Cabal package compiles without the LLVM backend of the toolchain, so GHC cannot compile it for a CPU that needs `llc` and `opt`
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -8,7 +8,7 @@ load("@rules_cc//cc:defs.bzl", "CcInfo", "cc_common")
+ load("@rules_dx//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_transition")
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+ load("@rules_python//python:py_executable_info.bzl", "PyExecutableInfo")
+-load(":cc.bzl", "cc_interop_info", "ghc_cc_program_args", "merge_objects_flags")
++load(":cc.bzl", "cc_interop_info", "ghc_cc_program_args", "llvm_backend_flags", "merge_objects_flags")
+ load(":haddock.bzl", "generate_unified_haddock_info")
+ load(":private/actions/info.bzl", "library_info_output_groups")
+ load(":private/actions/link.bzl", "darwin_flags_for_linking_indirect_cc_deps")
+@@ -326,6 +326,8 @@ def _prepare_cabal_inputs(
+     extra_args.extend(["--ghc-option=" + flag for flag in hs.toolchain.darwin_tools.ghc_flags])
+     extra_args.extend(["--haddock-option=--optghc=" + flag for flag in hs.toolchain.darwin_tools.ghc_flags])
+ 
++    extra_args.extend(["--ghc-option=" + flag for flag in llvm_backend_flags(hs, cc)])
++
+     darwin_llvm = darwin_tools != None and not darwin_tools.xcode
+     if not hs.toolchain.is_windows and not (darwin_tools and darwin_tools.xcode):
+         extra_args.append("--ghc-option=-optl-fuse-ld=lld")
+--- a/haskell/cc.bzl
++++ b/haskell/cc.bzl
+@@ -324,6 +324,30 @@ def merge_objects_flags(hs, cc):
+         if flag.startswith("-mmacosx-version-min=")
+     ]
+ 
++def llvm_backend_flags(hs, cc):
++    """Returns the GHC flags that compile through the LLVM backend, when the toolchain has one.
++
++    The C compiler assembles the output of llc, so it gets the same target and
++    sysroot flags as for C code. GHC names an older supported LLVM range than
++    the llc it is given and would print that notice per module.
++
++    Args:
++      hs: HaskellContext
++      cc: CcInteropInfo.
++
++    Returns:
++      list of string, GHC arguments.
++    """
++    if hs.toolchain.llvm == None:
++        return []
++    return [
++        "-fllvm",
++        "-Wno-unsupported-llvm-version",
++        "-pgmlc=" + hs.toolchain.llvm.llc.executable.path,
++        "-pgmlo=" + hs.toolchain.llvm.opt.executable.path,
++        "-pgmlas=" + cc.tools.cc.executable.path,
++    ] + ["-optlas" + flag for flag in cc.compiler_flags]
++
+ def _transitive_libraries_from_attr(ctx, attr_name):
+     cc_infos = [
+         input[CcInfo]
+--- a/haskell/private/cabal_wrapper.py
++++ b/haskell/private/cabal_wrapper.py
+@@ -351,7 +351,7 @@ with build_dirs() as (distdir, builddir_cwd), init_deps_db() as deps_package_db:
+     if "RUNFILES_DIR" in os.environ:
+         del os.environ["RUNFILES_DIR"]
+     runghc_args = [arg.replace("./", execroot + "/") for arg in runghc_args]
+-    extra_args = [re.sub(r"^(--ghc-option=(?:-opt(?:cxx|[acl])(?:-[LBIF]|-isystem|-stdlib\+\+-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
++    extra_args = [re.sub(r"^(--ghc-option=(?:-opt(?:cxx|las|[acl])(?:-[LBIF]|-isystem|-stdlib\+\+-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool|lc|lo|las)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
+     if not is_windows and os.path.exists("configure"):
+         for var, option in [("CPPFLAGS", "--hsc2hs-option=--cflag="), ("LDFLAGS", "--hsc2hs-option=--lflag=")]:
+             os.environ[var] = " ".join(arg[len(option):] for arg in extra_args if arg.startswith(option))
+--- a/haskell/toolchain.bzl
++++ b/haskell/toolchain.bzl
+@@ -3,7 +3,7 @@
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+ load("@rules_cc//cc:defs.bzl", "CcInfo", "cc_common")
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+-load(":cc.bzl", "ghc_cc_program_args", "merge_objects_flags")
++load(":cc.bzl", "ghc_cc_program_args", "llvm_backend_flags", "merge_objects_flags")
+ load(
+     ":private/actions/compile.bzl",
+     "compile_binary",
+@@ -82,19 +82,7 @@ def _run_ghc(
+     merge_program = cc.tools.cc.executable.path if hs.toolchain.is_darwin and merge_flags else cc.tools.ld
+     args.add_all(ghc_cc_program_args(hs, cc.tools.cc.executable.path, merge_program))
+     args.add_all(merge_flags)
+-    if hs.toolchain.llvm != None:
+-        # The LLVM backend assembles llc's output with the C compiler, so it gets the
+-        # same target and sysroot flags as the C compiler. GHC names an older supported
+-        # LLVM range than the llc it is given and would print that notice per module.
+-        args.add_all([
+-            "-fllvm",
+-            "-Wno-unsupported-llvm-version",
+-            "-pgmlc=" + hs.toolchain.llvm.llc.executable.path,
+-            "-pgmlo=" + hs.toolchain.llvm.opt.executable.path,
+-            "-pgmlas=" + cc.tools.cc.executable.path,
+-        ])
+-        args.add_all(cc.compiler_flags, format_each = "-optlas%s")
+-        tools = tools + [hs.toolchain.llvm.llc, hs.toolchain.llvm.opt]
++    args.add_all(llvm_backend_flags(hs, cc))
+ 
+     compile_flags_file = hs.actions.declare_file("compile_flags_%s_%s_%s" % (hs.name, extra_name, mnemonic))
+     extra_args_file = hs.actions.declare_file("extra_args_%s_%s_%s" % (hs.name, extra_name, mnemonic))
+@@ -437,7 +425,7 @@ def _haskell_toolchain_impl(ctx):
+ 
+     tools_config = struct(
+         path_for_run_ghc = default_tools_config.path_for_run_ghc,
+-        tools_for_ghc = default_tools_config.tools_for_ghc,
++        tools_for_ghc = default_tools_config.tools_for_ghc + ([llvm.llc, llvm.opt] if llvm else []),
+         path_for_cabal = default_tools_config.path_for_cabal,
+         tools_for_ghc_pkg = ctx.files.tools + [
+             f

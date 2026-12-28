@@ -15,7 +15,10 @@ kubernetes_schemas(
 helm_library(
     name = "conformance",
     srcs = [
+        "Chart.lock",
         "Chart.yaml",
+        "LICENSE",
+        "files/app.conf",
         "templates/configmap.yaml",
         "values.yaml",
     ],

@@ -188,6 +188,18 @@ nested_bazel_test(
         "tests::schemas_are_checked_without_a_setting",
         "tests::check_apply_settles_a_file_that_two_toml_tools_lay_out_differently",
         "tests::a_failed_validation_keeps_the_findings_and_fails_the_lint",
+    ],
+    crate = ":e2e_consumer_test_crate",
+    data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
+    env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "e2e_rerun_test",
+    size = "enormous",
+    args = [
+        "--exact",
         "tests::an_edit_reruns_only_the_checks_of_the_file_and_of_its_dependents",
     ],
     crate = ":e2e_consumer_test_crate",
@@ -508,13 +520,13 @@ rust_test(
     srcs = ["setup_bazel_scripts_test.rs"],
     data = [
         "//.github:actions/free-disk-report/report.sh",
-        "//.github:actions/ios-simulator/boot.sh",
+        "//.github:actions/ios-simulator/create.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
         "//.github:actions/setup-bazel/free_macos.sh",
         "//tools/testing/process_probe",
     ],
     env = {
-        "DX_BOOT_SIMULATOR_SH": "$(rootpath //.github:actions/ios-simulator/boot.sh)",
+        "DX_CREATE_SIMULATOR_SH": "$(rootpath //.github:actions/ios-simulator/create.sh)",
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
         "DX_FREE_DISK_REPORT_SH": "$(rootpath //.github:actions/free-disk-report/report.sh)",
         "DX_FREE_MACOS_SH": "$(rootpath //.github:actions/setup-bazel/free_macos.sh)",

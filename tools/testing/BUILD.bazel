@@ -731,6 +731,7 @@ starlark_library(
         "path_mapping.bzl",
         "platform_config.bzl",
         "prost_crate.bzl",
+        "query_set.bzl",
         "rebuilt_identical.bzl",
         "rebuilt_identical_tests.bzl",
         "stub_target.bzl",

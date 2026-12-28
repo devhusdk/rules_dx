@@ -149,6 +149,9 @@ type tsConfigFile struct {
 	modes   tsModes
 	types   []string
 	astro   bool
+	include []string
+	files   []string
+	exclude []string
 }
 
 func readTSConfig(c *config.Config, file string) (tsConfigFile, error) {
@@ -172,6 +175,7 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 		Extends         json.RawMessage `json:"extends"`
 		Include         []string        `json:"include"`
 		Files           []string        `json:"files"`
+		Exclude         []string        `json:"exclude"`
 		CompilerOptions struct {
 			BaseURL              *string             `json:"baseUrl"`
 			Paths                map[string][]string `json:"paths"`
@@ -184,7 +188,7 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), unmarshalErr)
 	}
 	options := doc.CompilerOptions
-	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX}, types: options.Types}
+	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX}, types: options.Types, include: doc.Include, files: doc.Files, exclude: doc.Exclude}
 	if len(doc.Extends) > 0 && string(doc.Extends) != "null" {
 		var one string
 		if unmarshalErr := json.Unmarshal(doc.Extends, &one); unmarshalErr == nil {

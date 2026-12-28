@@ -21,6 +21,14 @@ python_binary(
 )
 
 python_binary(
+    name = "__main___bin",
+    imports = [".."],
+    main = "__main__.py",
+    main_module = "app.__main__",
+    deps = [":app"],
+)
+
+python_binary(
     name = "cli_bin",
     imports = [".."],
     main = "cli.py",

@@ -46,6 +46,8 @@ TOOLS = [
                 pattern = "(?i:noqa) *:",
                 reason = " *[A-Z]+[0-9]+\\b([ ,]+[A-Z]+[0-9]+\\b)*",
                 template = "# noqa: {rules} {reason}",
+                place = "line_end",
+                never = ["invalid-syntax"],
             ),
             ignore(
                 ["ruff: ignore", "ruff: disable", "ruff: file-ignore"],
@@ -129,6 +131,8 @@ TOOLS = [
                 pattern = "\\bty *: *ignore *\\[",
                 reason = "[^\\]]*\\]",
                 template = "# ty: ignore[{rules}] {reason}",
+                place = "line_end",
+                never = ["invalid-syntax"],
             ),
             ignore(
                 ["type: ignore[ty:"],
@@ -140,7 +144,7 @@ TOOLS = [
             ignore(["ty: ignore"], [".py", ".pyi"], pattern = "\\bty *: *ignore", enforced_by = "blanket-ignore-comment"),
         ]),
         adapters = {"typecheck": ["jupyter", "python", "python_stub"]},
-        config = config(suffixes = [".toml"], ships_config = True, pyproject_table = "ty", unread = ["ty.toml"]),
+        config = config(suffixes = [".toml"], files = ["ty.toml"], ext = "toml", comment = "#", ships_config = True, pyproject_table = "ty"),
         severity = severity(default = "error", categories = {"not-a-python-notebook": "info"}),
         support = [
             row(

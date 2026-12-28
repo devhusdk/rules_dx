@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
 load("@rules_dx//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
+load("@rules_dx//julia/private:docs_tests.bzl", "julia_docs_shards_test")
 load("@rules_dx//julia/tests:defs_tests.bzl", "julia_coverage_test")
 load("@rules_dx//julia/tests:precompile_tests.bzl", "julia_forwarded_info_test", "julia_precompile_cpu_target_test", "julia_precompile_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
@@ -119,6 +120,22 @@ julia_binary(
     name = "main_bin",
     srcs = ["main.jl"],
     deps = [":Greet"],
+)
+
+julia_docs_shards_test(
+    name = "library_docs_test",
+    size = "small",
+    shards = 1,
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    target_under_test = ":Greet",
+)
+
+julia_docs_shards_test(
+    name = "program_docs_test",
+    size = "small",
+    shards = 0,
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    target_under_test = ":main_bin",
 )
 
 starlark_library(

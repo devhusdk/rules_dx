@@ -23,10 +23,16 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: false,
         id: "detekt",
         invocation: Some(|input| {
+            let baseline = input
+                .staged
+                .iter()
+                .find(|name| super::has_extension(name, "xml"))
+                .map(|name| staged_path(input.scratch_root, name));
             Ok(commands::detekt_check(
                 &input.tool.binary,
                 &[Path::new(FILES_COMMA_JOINED)],
                 required_config(input, "detekt")?,
+                baseline.as_deref(),
                 &detekt_report(input.scratch_root),
             ))
         }),

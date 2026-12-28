@@ -1,0 +1,36 @@
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+Import-Module DxCoverage
+
+$DxTest = Get-DxTestScript -Rlocation '{SCRIPT}'
+$DxTestErrors = Get-DxErrorOutput
+
+Set-StrictMode -Off
+$ErrorActionPreference = 'Continue'
+
+if ($DxTest.HoldsPesterBlocks) {
+    Invoke-DxPester -Path ([WildcardPattern]::Escape($DxTest.Path))
+    return
+}
+
+$DxTestErrorCount = $Error.Count
+$DxTestArguments = $args
+$DxTestRun = @{ Succeeded = $false }
+& {
+    & $DxTest.Path @DxTestArguments | Out-Default
+    $DxTestRun.Succeeded = $?
+} 2>&1 | & $DxTestErrors.Command -Found $DxTestErrors.Found
+
+if (-not $DxTestRun.Succeeded) {
+    if ($Error.Count -gt $DxTestErrorCount -and $Error[0].Exception -is [System.Management.Automation.ParseException]) {
+        exit 1
+    }
+    if ($LASTEXITCODE) {
+        exit $LASTEXITCODE
+    }
+}
+if ($DxTestErrors.Found.UnknownCommand) {
+    [Console]::Error.WriteLine("$($DxTest.Path) used a command or a file that PowerShell did not find. If the test needs a file, add it to data. If the command may be missing, catch the error.")
+    exit 1
+}

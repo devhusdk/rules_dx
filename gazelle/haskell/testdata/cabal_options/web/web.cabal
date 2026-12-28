@@ -1,0 +1,50 @@
+cabal-version: 2.4
+name: web
+version: 0.1.0.0
+
+common shared
+  build-depends: base
+  default-extensions: OverloadedStrings
+  ghc-options: -Wall -fno-warn-orphans
+
+flag dev
+  default: False
+
+library
+  import: shared
+  hs-source-dirs: src
+  exposed-modules:
+    Web.Text
+  Default-Extensions:
+    -- TupleSections
+      LambdaCase
+    , DerivingStrategies
+  ghc-options: -O2 -threaded -fno-cse
+  if flag(dev)
+    default-extensions: CPP
+    ghc-options: -fobject-code
+  else
+    ghc-options: -fhide-source-paths
+  build-depends: text
+
+executable web
+  import: shared
+  main-is: Main.hs
+  hs-source-dirs: app
+  ghc-options: -O2 -threaded -rtsopts "-with-rtsopts=-N -A64m" -XCPP
+
+executable worker
+  main-is: Worker.hs
+  hs-source-dirs: app
+  ghc-options: -rtsopts=all
+
+executable plain
+  main-is: Plain.hs
+  hs-source-dirs: app
+  ghc-options: -Wall
+
+test-suite spec
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  hs-source-dirs: test, src
+  default-extensions: TupleSections

@@ -87,8 +87,14 @@ pub fn runtime_id(version: &str) -> String {
     )
 }
 
+#[derive(Debug)]
+pub struct Template {
+    pub booted: bool,
+    pub udid: String,
+}
+
 #[inline]
-pub fn template(tools: &Tools<'_>, device_type: &str, runtime: &str) -> Result<String, Failure> {
+pub fn template(tools: &Tools<'_>, device_type: &str, runtime: &str) -> Result<Template, Failure> {
     let name = format!("dx-template {device_type} iOS {runtime}");
     let runtime_id = runtime_id(runtime);
     let listing = list(tools, &["devices"], "simulators")?;
@@ -100,12 +106,12 @@ pub fn template(tools: &Tools<'_>, device_type: &str, runtime: &str) -> Result<S
         })
         .collect();
     match found.as_slice() {
-        [(udid, true)] => Ok((*udid).to_owned()),
-        [(udid, false)] => Err(usage(format!(
-            "the simulator {name:?} ({udid}) is not booted; boot it with xcrun simctl bootstatus {udid} -b"
-        ))),
+        [(udid, booted)] => Ok(Template {
+            booted: *booted,
+            udid: (*udid).to_owned(),
+        }),
         [] => Err(usage(format!(
-            "no simulator named {name:?} on {runtime_id}; create it with udid=$(xcrun simctl create {name:?} {device_type:?} {runtime_id}) && xcrun simctl bootstatus \"$udid\" -b"
+            "no simulator named {name:?} on {runtime_id}; create it with xcrun simctl create {name:?} {device_type:?} {runtime_id}"
         ))),
         _ => Err(usage(format!(
             "more than one simulator is named {name:?} on {runtime_id}"

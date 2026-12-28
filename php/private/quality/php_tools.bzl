@@ -27,7 +27,7 @@ TOOLS = [
     ),
     tool(
         id = "phpstan",
-        suppressions = own_guard("reportIgnoresWithoutComments"),
+        suppressions = own_guard("reportIgnoresWithoutComments", template = "// @phpstan-ignore {rule} ({reason})", place = "line_above", never = ["phpstan.parse"]),
         adapters = {
             "typecheck": ["php"],
         },

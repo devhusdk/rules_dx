@@ -2,7 +2,7 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@rules_cc//cc:defs.bzl", "cc_shared_library", upstream_cc_binary = "cc_binary", upstream_cc_library = "cc_library")
-load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -758,6 +758,19 @@ no_copy_test(
     name = "msvc_static_debug_runtime_libraries_test",
     size = "small",
     target_under_test = "@llvm//runtimes/msvc:msvc_static_debug_runtime_libraries",
+)
+
+cc_library(
+    name = "run_thread",
+    srcs = ["shared_threads/run_thread.cc"],
+    hdrs = ["shared_threads/run_thread.h"],
+)
+
+cc_test(
+    name = "shared_threads_test",
+    size = "small",
+    srcs = ["shared_threads/run_thread_test.cc"],
+    deps = [":run_thread"],
 )
 
 starlark_library(

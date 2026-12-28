@@ -581,6 +581,51 @@ fn offline_refuses_the_flags_that_need_the_network() {
 }
 
 #[test]
+fn check_accepts_existing_findings_with_a_reason_and_without_the_flags_that_clash() {
+    let reason = |words: &[&str]| {
+        let parsed = parse(&strings(words)).expect("parses");
+        parsed.umbrella_request().expect("request").accept_reason
+    };
+    assert_eq!(reason(&["check"]), None);
+    let default = reason(&["check", "--accept-existing"]);
+    assert_eq!(default.as_deref(), Some("accepted as existing by dx"));
+    let given = reason(&["check", "--accept-existing", "--diff", "--reason", "old"]);
+    assert_eq!(given.as_deref(), Some("old"));
+    for (words, option) in [
+        (
+            &["--accept-existing", "--apply"][..],
+            "--accept-existing with --apply",
+        ),
+        (
+            &["--accept-existing", "--coverage"],
+            "--accept-existing with --coverage",
+        ),
+        (
+            &["--accept-existing", "--offline"],
+            "--accept-existing with --offline",
+        ),
+        (
+            &["--accept-existing", "--report=sarif=a.sarif"],
+            "--accept-existing with --report",
+        ),
+        (
+            &["--accept-existing", "--diff", "--unsafe"],
+            "--accept-existing with --unsafe",
+        ),
+        (&["--reason", "old"], "--reason without --accept-existing"),
+    ] {
+        assert_eq!(
+            parse(&strings(&[&["check"], words].concat())),
+            Err(ArgsError::UnsupportedOption {
+                command: "check",
+                option: option.to_owned(),
+            })
+        );
+    }
+    drop(parse(&strings(&["lint", "--accept-existing"])).unwrap_err());
+}
+
+#[test]
 fn fetch_takes_scopes_and_an_optional_vendor_dir() {
     let bare = parse(&strings(&["fetch"])).expect("bare fetch");
     assert_eq!(bare.command, Command::Fetch);
@@ -828,10 +873,6 @@ fn update_pr_takes_a_scope() {
         (&["update", "--pr", "--outdated"][..], "--outdated"),
         (&["update", "--pr", "--apply"], "--apply"),
         (&["update", "--pr", "--apply", "--prune"], "--prune"),
-        (
-            &["update", "--pr", "--apply", "--add-missing"],
-            "--add-missing",
-        ),
         (&["update", "--pr", "--offline"], "--offline"),
         (&["update", "--pr", "cargo:anyhow", "1.0.0"], "<version>"),
         (&["update", "--automerge=all"], "--automerge"),
@@ -964,34 +1005,6 @@ fn add_takes_a_package_a_version_and_a_group() {
     assert!(got.apply);
     assert_eq!(got.group.as_deref(), Some("dev"));
     assert_eq!(got.targets, ["npm:left-pad", "1.3.0"]);
-}
-
-#[test]
-fn update_add_missing_needs_apply_and_network() {
-    let got = parse(&strings(&["update", "--apply", "--add-missing", "cargo"])).expect("add");
-    assert!(got.add_missing && got.apply);
-    assert!(
-        !parse(&strings(&["update", "--apply"]))
-            .expect("apply")
-            .add_missing
-    );
-    for (words, option) in [
-        (
-            &["update", "--add-missing"][..],
-            "--add-missing without --apply",
-        ),
-        (
-            &["update", "--apply", "--add-missing", "--offline"],
-            "--add-missing with --offline",
-        ),
-        (
-            &["update", "--pr", "--apply", "--add-missing"],
-            "--add-missing",
-        ),
-        (&["build", "--add-missing"], "--add-missing"),
-    ] {
-        assert_unsupported(words, option);
-    }
 }
 
 #[test]

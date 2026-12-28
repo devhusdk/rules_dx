@@ -1,3 +1,4 @@
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -21,3 +22,5 @@ toml_library(
     name = "toml_files",
     srcs = ["Cargo.toml"],
 )
+
+dx_dependency_set(name = "dx_thrift_crates")

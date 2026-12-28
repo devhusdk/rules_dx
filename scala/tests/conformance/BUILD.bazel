@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_library")
+load("//java:defs.bzl", "java_test")
 load("//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
@@ -148,6 +149,61 @@ scala_test(
         ":conformance",
         "@maven//:org_scalameta_munit_2_13",
     ],
+)
+
+scala_test(
+    name = "exit_munit_subject_test",
+    srcs = ["ExitMunitSuite.scala"],
+    runner = "sbt",
+    tags = ["manual"],
+    deps = [
+        ":conformance",
+        "@maven//:org_scalameta_munit_2_13",
+    ],
+)
+
+java_test(
+    name = "exit_munit_test",
+    size = "small",
+    data = [
+        ":exit_munit_subject_test",
+        ":fail_munit_subject_test",
+    ],
+    env = {
+        "EXITING_TEST": "$(rlocationpath :exit_munit_subject_test)",
+        "FAILING_TEST": "$(rlocationpath :fail_munit_subject_test)",
+    },
+    test_class = "conformance.PrematureExitTest",
+    runtime_deps = ["//java/tests/conformance:premature_exit"],
+)
+
+scala_test(
+    name = "exit_spec_subject_test",
+    srcs = ["ExitSpec.scala"],
+    tags = ["manual"],
+    deps = [":conformance"],
+)
+
+scala_test(
+    name = "fail_spec_subject_test",
+    srcs = ["FailSpec.scala"],
+    tags = ["manual"],
+    deps = [":conformance"],
+)
+
+java_test(
+    name = "exit_spec_test",
+    size = "small",
+    data = [
+        ":exit_spec_subject_test",
+        ":fail_spec_subject_test",
+    ],
+    env = {
+        "EXITING_TEST": "$(rlocationpath :exit_spec_subject_test)",
+        "FAILING_TEST": "$(rlocationpath :fail_spec_subject_test)",
+    },
+    test_class = "conformance.PrematureExitTest",
+    runtime_deps = ["//java/tests/conformance:premature_exit"],
 )
 
 scala_test(

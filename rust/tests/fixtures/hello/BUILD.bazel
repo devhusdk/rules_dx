@@ -1,10 +1,11 @@
 load("@dx_rust_fixture_crates//hello:data.bzl", "aliases")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//core/tests:thin_compare.bzl", "thin_compare_rust_tests", "thin_compare_subject")
 load("@rules_dx//deploy:defs.bzl", "archive_deploy")
 load("@rules_dx//rust:defs.bzl", "rust_bench", "rust_binary", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("@rules_dx//rust/private:probe.bzl", "dx_wrapper_cc_subject", "dx_wrapper_subject")
-load("@rules_dx//rust/tests:defs_tests.bzl", "rust_default_crate_name_tests", "rust_lints_forward_tests", "rust_native_coverage_tests", "rust_shard_runner_tests", "rust_wrapper_conformance_tests")
+load("@rules_dx//rust/tests:defs_tests.bzl", "rust_default_crate_name_tests", "rust_lints_forward_tests", "rust_native_coverage_tests", "rust_package_name_tests", "rust_shard_runner_tests", "rust_wrapper_conformance_tests")
 load("@rules_rust//rust:defs.bzl", "rust_lint_config")
 load("//core:platform_key.bzl", "except_on")
 
@@ -358,6 +359,27 @@ rust_default_crate_name_tests(
     target = ":default-staticlib_upstream",
 )
 
+rust_binary(
+    name = "own_package_name",
+    srcs = ["src/default_bin.rs"],
+    rustc_env = select({"//conditions:default": {"CARGO_PKG_NAME": "chosen"}}),
+    deps = [":default-lib"],
+)
+
+rust_package_name_tests(
+    name = "package_name_test",
+    expected = {
+        ":default-cdylib": "default-cdylib",
+        ":default-derive": "default-derive",
+        ":default-lib": "default-lib",
+        ":default-name-test": "default-name-test",
+        ":default-staticlib": "default-staticlib",
+        ":default_bin": "default_bin",
+        ":hello_staticlib_test": "hello_staticlib",
+        ":own_package_name": "chosen",
+    },
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,
@@ -369,3 +391,5 @@ toml_library(
     testonly = True,
     srcs = ["Cargo.toml"],
 )
+
+dx_dependency_set(name = "dx_rust_fixture_crates")

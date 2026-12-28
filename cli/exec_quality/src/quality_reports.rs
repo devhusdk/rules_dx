@@ -77,6 +77,14 @@ fn snapshot_bytes(
         })
 }
 
+fn utf8_prefix(bytes: &[u8]) -> String {
+    bytes
+        .utf8_chunks()
+        .next()
+        .map_or("", |chunk| chunk.valid())
+        .to_owned()
+}
+
 fn load_snapshots(
     workspace: &Path,
     collected: &Collected,
@@ -91,13 +99,8 @@ fn load_snapshots(
     }
     let mut snapshots = Snapshots::new();
     for (snapshot, path) in needed {
-        let text =
-            snapshot_bytes(workspace, collected, sources, snapshot, path).and_then(|bytes| {
-                String::from_utf8(bytes).map_err(|error| ReportError::NonUtf8Snapshot {
-                    path: path.to_owned(),
-                    offset: error.utf8_error().valid_up_to(),
-                })
-            });
+        let text = snapshot_bytes(workspace, collected, sources, snapshot, path)
+            .map(|bytes| utf8_prefix(&bytes));
         match text {
             Ok(text) => {
                 let _unused2 = snapshots.insert((snapshot, path.to_owned()), text);
@@ -121,7 +124,7 @@ fn load_snapshots(
         }
         let text = snapshot_bytes(workspace, collected, sources, snapshot, path)
             .ok()
-            .and_then(|bytes| String::from_utf8(bytes).ok());
+            .map(|bytes| utf8_prefix(&bytes));
         if let Some(text) = text {
             let _unused4 = snapshots.insert((snapshot, path.to_owned()), text);
         }
@@ -150,7 +153,7 @@ pub(crate) fn verified_snapshots(
         .into_iter()
         .filter_map(|(snapshot, path)| {
             let bytes = snapshot_bytes(workspace, collected, sources, snapshot, path).ok()?;
-            Some(((snapshot, path.to_owned()), String::from_utf8(bytes).ok()?))
+            Some(((snapshot, path.to_owned()), utf8_prefix(&bytes)))
         })
         .collect()
 }
@@ -266,6 +269,7 @@ mod tests {
             tools: vec!["lint".to_owned()],
             targets: BTreeSet::new(),
             initial: Vec::new(),
+            mixed_originals: BTreeSet::new(),
             terminal: Vec::new(),
             changes: vec![FileChange {
                 path: "a.py".to_owned(),
@@ -326,6 +330,25 @@ mod tests {
         assert_eq!(
             snapshots[&(Snapshot::Terminal, "a.py".to_owned())],
             TERMINAL
+        );
+    }
+
+    #[test]
+    fn a_source_that_is_not_utf8_is_read_up_to_its_first_bad_byte() {
+        let workspace = dx_test_scratch::tempdir("dx-exec-quality-test-reports-latin1-");
+        let latin_1 = b"use strict;\n# K\xf8ge\n";
+        fs::write(workspace.path().join("a.py"), latin_1).expect("write");
+        let mut collected = collected();
+        let _original = collected
+            .original_digests
+            .insert("a.py".to_owned(), digest(latin_1));
+        let status = [finding(Snapshot::Initial, 15)];
+        let (snapshots, result) =
+            load_snapshots(workspace.path(), &collected, &BTreeMap::new(), &status);
+        result.unwrap();
+        assert_eq!(
+            snapshots[&(Snapshot::Initial, "a.py".to_owned())],
+            "use strict;\n# K"
         );
     }
 

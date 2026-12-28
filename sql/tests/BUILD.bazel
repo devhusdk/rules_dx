@@ -17,6 +17,18 @@ dx_direct_sources_test(
 )
 
 sql_library(
+    name = "duckdb",
+    srcs = ["fixtures/duckdb/orders.sql"],
+    dialect = "duckdb",
+)
+
+dx_direct_sources_test(
+    name = "owns_duckdb_test",
+    expected = {"sql": ["orders.sql"]},
+    target_under_test = ":duckdb",
+)
+
+sql_library(
     name = "bad_extension",
     srcs = ["fixtures/schema/notes.txt"],
     tags = ["manual"],

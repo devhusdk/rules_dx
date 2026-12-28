@@ -2,6 +2,7 @@ package ocaml
 
 import (
 	_ "embed"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -34,12 +35,25 @@ func inCompiler(module string) bool {
 	return library || IsStdLib(module)
 }
 
-func wellKnown(c *config.Config) map[string]string {
+func wellKnown(c *config.Config, refs []common.ImportRef) map[string]string {
 	labels := make(map[string]string, len(toolchainLibraries))
 	for module, name := range toolchainLibraries {
 		labels[module] = common.RulesDxLabel(c, "ocaml", name).String()
 	}
+	for _, ref := range refs {
+		if ref.Optional || !slices.Contains(syntaxTreeModules, ref.Root) {
+			continue
+		}
+		if packages, _ := common.ExternalLabels(c, ecosystem, ref.Root); len(packages) == 0 {
+			labels[ref.Root] = common.RulesDxLabel(c, "ocaml", "compiler_libs").String()
+		}
+	}
 	return labels
+}
+
+var syntaxTreeModules = []string{
+	"Ast_helper", "Ast_iterator", "Ast_mapper", "Asttypes", "Docstrings", "Location", "Longident",
+	"Parse", "Parsetree", "Pprintast", "Printast", "Syntaxerr",
 }
 
 var toolchainLibraries = map[string]string{

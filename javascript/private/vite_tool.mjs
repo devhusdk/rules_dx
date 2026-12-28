@@ -219,7 +219,7 @@ async function buildVite({ prefix, tree, out, config, ssrEntry }) {
 			worker: withoutTimings(),
 		}),
 	);
-	return outDir;
+	return { [out]: outDir };
 }
 
 function declaredInputs() {
@@ -319,7 +319,7 @@ async function buildAstro({ prefix, tree, out, config }) {
 			},
 		}),
 	);
-	return outDir;
+	return { [out]: outDir };
 }
 
 function packageBin(root, name) {
@@ -369,8 +369,12 @@ function projectOptions(ts, root) {
 		: {};
 }
 
+function isGenerated(generated, file) {
+	return generated.some((dir) => isInside(dir, file));
+}
+
 function pointAtDeclared({ ts, root, generated, options }, file) {
-	const declared = path.join(generated, "declared");
+	const declared = path.join(generated[0], "declared");
 	const text = fs.readFileSync(file, "utf8");
 	const sources = [];
 	let rewritten = text;
@@ -384,7 +388,7 @@ function pointAtDeclared({ ts, root, generated, options }, file) {
 			!resolved ||
 			!SOURCE.test(resolved) ||
 			!isInside(root, resolved) ||
-			isInside(generated, resolved)
+			isGenerated(generated, resolved)
 		) {
 			continue;
 		}
@@ -411,8 +415,10 @@ function pointAtDeclared({ ts, root, generated, options }, file) {
 
 function declareSources(root, generated) {
 	const files = () =>
-		fs
-			.readdirSync(generated, { recursive: true, withFileTypes: true })
+		generated
+			.flatMap((dir) =>
+				fs.readdirSync(dir, { recursive: true, withFileTypes: true }),
+			)
 			.filter((entry) => entry.isFile())
 			.map((entry) => path.join(entry.parentPath, entry.name));
 	const own = files().filter((file) => SOURCE.test(file));
@@ -443,9 +449,13 @@ function declareSources(root, generated) {
 					!file.includes(`${path.sep}node_modules${path.sep}`)
 				) {
 					program.emit(source, (emitted, content) => {
-						const target = isInside(generated, emitted)
+						const target = isGenerated(generated, emitted)
 							? emitted
-							: path.join(generated, "declared", path.relative(root, emitted));
+							: path.join(
+									generated[0],
+									"declared",
+									path.relative(root, emitted),
+								);
 						ts.sys.writeFile(target, content);
 					});
 				}
@@ -470,7 +480,7 @@ function declareSources(root, generated) {
 	}
 }
 
-function generateTypes({ prefix, tree, out, config }) {
+function generateTypes({ prefix, tree, config }) {
 	const step = JSON.parse(config);
 	const app = tree.app ? `${toPosix(tree.app)}/` : "";
 	const { root } = materialize(tree, (entry) => entry.startsWith(app));
@@ -484,17 +494,33 @@ function generateTypes({ prefix, tree, out, config }) {
 		process.stderr.write(hideBinLink(root, said).replaceAll(root, prefix));
 		process.exit(DIAGNOSTICS);
 	}
-	const generated = path.join(root, out);
+	const generated = step.outs.map((out) => path.join(root, out));
+	for (const dir of generated) {
+		fs.mkdirSync(dir, { recursive: true });
+	}
 	declareSources(root, generated);
-	const index = path.join(generated, "dx_types", "dx");
+	const declarations = step.declarations.filter((file) =>
+		fs.existsSync(path.join(root, file)),
+	);
+	if (declarations.length === 0) {
+		usage(
+			`the command of ${step.package} wrote none of ${step.declarations.join(", ")}`,
+		);
+	}
+	const index = path.join(generated[0], "dx_types", "dx");
 	fs.mkdirSync(index, { recursive: true });
 	fs.writeFileSync(
 		path.join(index, "index.d.ts"),
-		step.declarations
-			.map((file) => `/// <reference path="../../${file}" />\n`)
+		declarations
+			.map((file) => {
+				const target = toPosix(path.relative(index, path.join(root, file)));
+				return `/// <reference path="${target}" />\n`;
+			})
 			.join(""),
 	);
-	return generated;
+	return Object.fromEntries(
+		step.outs.map((out) => [out, path.join(root, out)]),
+	);
 }
 
 async function reportErrors(prefix, root, build) {
@@ -529,7 +555,6 @@ async function main([builder, out, config, ssrEntry]) {
 	}
 	const cwd = process.cwd();
 	process.on("exit", () => process.chdir(cwd));
-	const outDir = path.resolve(out);
 	const tree = buildTree();
 	const built = await BUILDERS[builder]({
 		prefix: toPosix(tree.app) || ".",
@@ -538,17 +563,22 @@ async function main([builder, out, config, ssrEntry]) {
 		config,
 		ssrEntry,
 	});
-	if (ssrEntry && !nonEmptyDir(built)) {
+	if (ssrEntry && !nonEmptyDir(built[out])) {
 		usage(`SSR build produced an empty ${out}`);
 	}
 	if (
 		!ssrEntry &&
 		builder !== "types" &&
-		!fs.existsSync(path.join(built, "index.html"))
+		!fs.existsSync(path.join(built[out], "index.html"))
 	) {
 		usage(`build produced no ${out}/index.html`);
 	}
-	fs.cpSync(built, outDir, { recursive: true, verbatimSymlinks: true });
+	for (const [name, dir] of Object.entries(built)) {
+		fs.cpSync(dir, path.join(cwd, name), {
+			recursive: true,
+			verbatimSymlinks: true,
+		});
+	}
 }
 
 await main(process.argv.slice(2));

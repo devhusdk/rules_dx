@@ -20,6 +20,7 @@ starlark_library(
         "BUILD.bazel",
         "checks.bzl",
         "defs.bzl",
+        "docs_testing.bzl",
         "proto.bzl",
     ],
 )

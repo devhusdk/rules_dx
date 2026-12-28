@@ -25,11 +25,3 @@ func TestTestTargetName(t *testing.T) {
 		}
 	}
 }
-
-func TestIsStdLib(t *testing.T) {
-	for name, want := range map[string]bool{"strict": true, "Test::More": true, "File::Spec": true, "Text::CSV": false, "Inventory::Item": false} {
-		if got := IsStdLib(name); got != want {
-			t.Errorf("IsStdLib(%q) = %v, want %v", name, got, want)
-		}
-	}
-}

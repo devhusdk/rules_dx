@@ -3,6 +3,7 @@ load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//php:defs.bzl", "php_bench")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
+load("//tools/testing:action_input.bzl", "action_input_test")
 load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 package(
@@ -13,6 +14,14 @@ package(
 php_bench(
     name = "sum_bench",
     srcs = ["SumBench.php"],
+)
+
+action_input_test(
+    name = "data_of_another_repository_is_not_staged_test",
+    file = "phpbench.phar",
+    mnemonic = "PhpAutoload",
+    present = False,
+    target = ":sum_bench_upstream",
 )
 
 dx_direct_sources_test(

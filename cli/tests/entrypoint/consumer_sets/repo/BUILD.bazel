@@ -239,8 +239,8 @@ if "$$public" add vendor:acme/other 1.0.0 --apply --output=json --workspace "$$o
   exit 1
 fi
 echo '{"require": {"psr/log": "^1.1", "acme/other": "^1.0.0"}}' | cmp - "$(execpath sets_ok/apps/php/composer.json)"
-if env -u XDG_CACHE_HOME -u HOME -u LOCALAPPDATA "$$public" add ocaml_app:lwt 5.7.0 --apply --output=json --workspace "$$ok" > "$(execpath edit_opam.txt)" 2>/dev/null; then
-  echo "add locked an opam package without a cache directory" >&2
+if "$$public" add ocaml_app:lwt 5.7.0 --apply --output=json --workspace "$$ok" > "$(execpath edit_opam.txt)" 2>/dev/null; then
+  echo "add locked an opam package without Bazel" >&2
   exit 1
 fi
 printf 'opam-version: "2.0"

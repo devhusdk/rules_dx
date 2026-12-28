@@ -1,0 +1,7 @@
+---
+style:
+  MagicNumber:
+    active: true
+formatting:
+  Indentation:
+    active: true

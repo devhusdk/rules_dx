@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_kotlin_root_config
+capability LINT
+stages 1
+stage detekt classes=kotlin sources=matrix/DetektRoot.kt
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING detekt MagicNumber matrix/DetektRoot.kt 53 53 fixable=false "This expression contains a magic number. Consider defining it to a well named constant."
+initial WARNING detekt MagicNumber matrix/DetektRoot.kt 95 95 fixable=false "This expression contains a magic number. Consider defining it to a well named constant."
+terminal 2
+terminal WARNING detekt MagicNumber matrix/DetektRoot.kt 53 53 fixable=false "This expression contains a magic number. Consider defining it to a well named constant."
+terminal WARNING detekt MagicNumber matrix/DetektRoot.kt 95 95 fixable=false "This expression contains a magic number. Consider defining it to a well named constant."
+replacements 0

@@ -5,6 +5,7 @@ csharp_binary(
     name = "Program",
     testonly = True,
     srcs = ["Program.cs"],
+    visibility = ["//visibility:public"],
     deps = [
         "//lib",
         "//suite",

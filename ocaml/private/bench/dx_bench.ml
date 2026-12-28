@@ -1,4 +1,6 @@
-let samples = 10
+let measuring = Sys.getenv_opt "DX_BENCH" = Some "1"
+
+let samples = if measuring then 10 else 1
 
 let quoted s =
   let b = Buffer.create (String.length s + 2) in
@@ -14,7 +16,7 @@ let quoted s =
   Buffer.contents b
 
 let measure iterations f =
-  f ();
+  if measuring then f ();
   Array.init samples (fun _ ->
     let start = Unix.gettimeofday () in
     for _ = 1 to iterations do
@@ -32,6 +34,7 @@ let stats xs =
     (mean, sqrt var)
 
 let run ?(iterations = 1000) jobs =
+  let iterations = if measuring then iterations else 1 in
   let results =
     List.map
       (fun (name, f) ->

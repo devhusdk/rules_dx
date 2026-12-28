@@ -1,6 +1,6 @@
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:pins_data.bzl", "PINS")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":toolchain_tests.bzl", "powershell_metadata_tests")
 

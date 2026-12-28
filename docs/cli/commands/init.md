@@ -134,15 +134,17 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 ```
 
 - A version range or a floating version such as `1.*` becomes the version in `packages.lock.json`. Without that file, a range becomes its lowest version, and dx names a floating version for you to choose.
+- .NET ignores a `packages.config` beside a project that starts with `<Project Sdk="...">`. dx leaves out its packages and names the file, so that you can delete it.
 - For Paket, dx takes the versions in `paket.lock`. When that file is missing, run `paket install` first, or [leave out the folder](config.md#leave-out-a-folder).
 - dx names each package source other than nuget.org, without its password.
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
-- When the new targets are written, dx copies the assembly name, `defines` and language version of each project to them, and for C# also the `nullable` and `unsafe` setting. It takes the values for the target framework that it locks.
+- When the new targets are written, dx copies the assembly name, `defines` and language version of each project to them, and for C# also the `nullable`, `unsafe` and documentation file setting. It takes the values for the target framework that it locks.
 - Files that a project copies beside the program go to `content_files`, and embedded files go to `resources`.
 - Implicit usings and `<Using>` items of a C# project go to a `GlobalUsings.cs` file in its folder. If you have a file with that name, dx writes `ImplicitUsings.cs`.
 - A web project builds against ASP.NET, and its program finds `appsettings.json` when you run it with `bazel run`.
 - Compiler warnings fail the build, also for an imported project. Fix them, or set `warnings_as_errors = False` on the target.
 - dx names what you must still do by hand, such as listing files that come from another folder.
+- A root `Directory.Packages.props` that you already have stays as it is. dx still reads your project files, and adds only the packages that the file lacks. The old file then becomes `Directory.Packages.props.old`.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
 
 ### Maven, Gradle and sbt projects
@@ -160,7 +162,7 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 - dx takes the versions that Gradle, Maven or sbt picks for you, such as those of a BOM (a list of versions that a project imports).
 - A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
 - dx reads your `~/.m2/settings.xml`, the `gradle.properties` and init scripts in your Gradle home, and the global settings and `repositories` in `~/.sbt`.
-- dx names each repository other than Maven Central. The lock reads Maven Central. When the catalog lists a library of `androidx`, `com.android`, `com.google.android` or `com.google.firebase`, it also reads `https://maven.google.com`. When the name of a library has the word `gradle` in it, as in `jmh-gradle-plugin`, it takes what those repositories do not have from the Gradle plugin portal, `https://plugins.gradle.org/m2`.
+- dx names each repository other than Maven Central. The lock reads Maven Central. When the catalog lists a library of `androidx`, `com.android`, `com.google.android` or `com.google.firebase`, it also reads `https://maven.google.com`. When the name of a library has the word `gradle` in it, as in `jmh-gradle-plugin`, it takes what those repositories do not have from the Gradle plugin portal, `https://plugins.gradle.org/m2`. For any other repository, [list it in `MODULE.bazel`](https://github.com/devhusdk/rules_dx/blob/main/java/README.md#other-maven-repositories).
 - Projects that build plugins for Gradle or sbt, such as `buildSrc`, are not imported. Neither are the libraries of Scala.js and Scala Native projects. dx builds your Scala code for the JVM, with Scala 2.13 unless you [choose another version](https://github.com/devhusdk/rules_dx/blob/main/scala/README.md#scala-versions).
 
 Some code needs a target or a dependency that you write yourself. See [how dx sets up Java, Kotlin and Scala](generate.md) and add a dependency to `deps` with `# keep`:
@@ -203,6 +205,12 @@ wrote pnpm-workspace.yaml
 - `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides`, `resolutions`, `catalog`, `trustedDependencies` and registries. Tokens and passwords are left out.
 - When the root `package.json` has settings that move, dx writes a new one and keeps yours as `package.json.old`. The other `package.json` files stay as they are.
 - dx names each locked version that `pnpm-lock.yaml` does not have, and each package with an install script. pnpm runs an install script only when you list the package under `allowBuilds` in `pnpm-workspace.yaml`.
+- dx reads a `pnpm-lock.yaml` with `lockfileVersion` 9.0. pnpm 8 and older write an older one. dx then leaves that folder unwired and names it. Write the lock again with pnpm 9 or newer, then run `dx generate --apply`:
+
+  ```sh
+  pnpm install --lockfile-only
+  ```
+
 - A binary `bun.lockb` stops the import. Turn it into a `bun.lock` in its folder, then run `dx init --apply` again:
 
   ```sh
@@ -221,14 +229,6 @@ dx leaves CMakeLists.txt, web/package.json unchanged; to move the commands to dx
 ```
 
 With `--output json`, this is a `notice` with code `init_next_step`.
-
-## Swift packages
-
-When a tree without a `MODULE.bazel` has a `Package.swift`, init names the line that turns off the strict Swift rules. It does not add the line:
-
-```text
-your Swift targets compile with stricter rules than Package.swift asks for; if your code does not build with them, add `common --@rules_dx//swift:strict=false` to .bazelrc
-```
 
 ## Licenses
 
@@ -286,13 +286,15 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 
 ## Ignore files and editor settings
 
-The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc`.
+The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `.venv/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc`.
+A folder line is left out when Git already tracks files in that folder, such as scripts in `build/`.
 
 The `REPO.bazel` tells Bazel and dx which directories to skip:
 
 ```python
 ignore_directories([
     "**/node_modules",
+    "**/.venv",
     ".cache/dx",
 ])
 ```
@@ -489,7 +491,7 @@ dx check //...
 
 Binaries exist for Linux, macOS and Windows, each on x86_64 and arm64.
 
-`DX_VERSION` sets the version and wins over `MODULE.bazel`. It needs `DX_SHA256`, the sha256 of that binary from `dx-sha256sums.txt` of the release.
+`DX_VERSION` sets the version and wins over `MODULE.bazel`. It needs `DX_SHA256`, the sha256 of that binary from `dx-sha256sums.txt` of the release. It is the sha256 of the binary, not of the archive it downloads in.
 
 If a cached binary changed, `dx` refuses to run it and prints the command that deletes it. Run that command, then run `dx` again.
 
@@ -499,7 +501,7 @@ In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_ove
 
 In a repo where `dx init --apply` has run, `bazel run @rules_dx//dx/launch:dx -- <args>` runs dx with nothing installed. Before that, Bazel lacks the [patches from rules_dx](generate.md#patches-from-rules_dx) and fails.
 
-Set `DX_RELEASE_BASE_URL` to download from a mirror: `<url>/v<version>/dx-<os>-<arch>`, `https://` or `http://` to `127.0.0.1`, `[::1]` or `localhost`.
+Set `DX_RELEASE_BASE_URL` to download from a mirror: `<url>/v<version>/dx-<os>-<arch>.tar.gz` (`.zip` for Windows), `https://` or `http://` to `127.0.0.1`, `[::1]` or `localhost`.
 
 ## Git hooks
 
@@ -540,9 +542,8 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
   when git tracks a file in `.cache/dx/`.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
   prints a note and adds no import.
-- Warnings are errors by default in the rules_dx wrappers. Add
-  `common --@rules_dx//config:warnings_as_errors=false` to the root `.bazelrc` to
-  turn that off repo-wide; a target can override it with `warnings_as_errors`.
+- Warnings are errors in the rules_dx wrappers. Set `warnings_as_errors = False`
+  on a target to allow them there.
 - Machine-specific flags go in `user.bazelrc`:
 
   ```sh

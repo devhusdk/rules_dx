@@ -2,10 +2,10 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
 
 flatbuffers_library(
-    name = "app",
+    name = "app_fbs",
     srcs = ["line.fbs"],
     visibility = ["//visibility:public"],
-    deps = ["//lib"],
+    deps = ["//lib:lib_fbs"],
 )
 
 starlark_library(

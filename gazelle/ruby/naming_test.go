@@ -3,12 +3,27 @@ package ruby
 import "testing"
 
 func TestIsTestSource(t *testing.T) {
-	if !IsTestSource("demo_spec.rb") || !IsTestSource("pkg/demo_test.rb") {
-		t.Fatal("IsTestSource missed a *_spec.rb or *_test.rb file")
+	cases := []struct {
+		pkg, src string
+		want     bool
+	}{
+		{"", "demo_spec.rb", true},
+		{"pkg", "demo_test.rb", true},
+		{"test", "test_server.rb", true},
+		{"test", "spec_server.rb", true},
+		{"", "spec/unit/spec_server.rb", true},
+		{"test/lib", "test_server.rb", true},
+		{"", "test_server.rb", false},
+		{"lib/acme/test", "test_server.rb", false},
+		{"test", "test_helper.rb", false},
+		{"spec", "spec_helper.rb", false},
+		{"test", "demo.rb", false},
+		{"", "contest.rb", false},
+		{"", "demo_spec.rb.bak", false},
 	}
-	for _, name := range []string{"demo.rb", "spec_helper.rb", "contest.rb", "demo_spec.rb.bak"} {
-		if IsTestSource(name) {
-			t.Errorf("IsTestSource(%q) = true, want false", name)
+	for _, c := range cases {
+		if got := IsTestSource(c.pkg, c.src); got != c.want {
+			t.Errorf("IsTestSource(%q, %q) = %v, want %v", c.pkg, c.src, got, c.want)
 		}
 	}
 }

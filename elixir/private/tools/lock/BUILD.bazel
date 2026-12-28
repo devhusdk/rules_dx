@@ -15,7 +15,10 @@ rust_library(
         "src/requirements.rs",
     ],
     clippy_config = "//cli:clippy.toml",
-    compile_data = ["github.ex"],
+    compile_data = [
+        "github.ex",
+        "//elixir/private/lock:nifs.json",
+    ],
     crate_name = "elixir_lock",
     visibility = [
         "//cli/adopt:__pkg__",
@@ -29,6 +32,7 @@ rust_library(
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
+        "//cli/manifest:dx_manifest",
         "//cli/semver:dx_semver",
     ],
 )

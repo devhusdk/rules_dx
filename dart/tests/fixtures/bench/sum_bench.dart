@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:benchmark_harness/benchmark_harness.dart';
 import 'package:dx_bench/dx_bench.dart';
 
@@ -17,6 +19,24 @@ class SumBench extends BenchmarkBase {
   }
 }
 
+/// Counts its runs.
+class CountBench extends BenchmarkBase {
+  /// Creates the benchmark.
+  new() : super('count');
+
+  /// The number of runs.
+  int runs = 0;
+
+  @override
+  void run() {
+    runs++;
+  }
+}
+
 void main() {
-  runBenchmarks([SumBench()]);
+  final count = CountBench();
+  runBenchmarks([SumBench(), count]);
+  if ((count.runs == 1) == (Platform.environment['DX_BENCH'] == '1')) {
+    throw StateError('${count.runs} runs');
+  }
 }

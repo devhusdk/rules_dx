@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
+load("//powershell/private:docs_tests.bzl", "powershell_docs_shards_test")
 
 package(
     default_testonly = True,
@@ -25,6 +26,20 @@ powershell_test(
     name = "hello_test",
     srcs = ["HelloTest.ps1"],
     deps = [":hello_lib"],
+)
+
+powershell_docs_shards_test(
+    name = "library_docs_test",
+    size = "small",
+    shards = 1,
+    target_under_test = ":hello_lib",
+)
+
+powershell_docs_shards_test(
+    name = "program_docs_test",
+    size = "small",
+    shards = 0,
+    target_under_test = ":hello",
 )
 
 starlark_library(

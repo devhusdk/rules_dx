@@ -9,7 +9,7 @@ use std::fs::OpenOptions;
 #[cfg(unix)]
 use std::fs::Permissions;
 use std::io::{self, Write as _};
-use std::path::Component;
+use std::path::{self, Component};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -153,6 +153,12 @@ fn resolver_from(env: &Env) -> io::Result<dx_path_resolve::Resolver> {
         env::args_os().next().map(PathBuf::from).as_deref(),
         env::current_exe().ok().as_deref(),
     )
+}
+
+pub(crate) fn runfiles_variable(env: &Env) -> Option<(&'static str, PathBuf)> {
+    let resolver = resolver_from(env).ok()?;
+    let (key, source) = resolver.env();
+    Some((key, path::absolute(source).ok()?))
 }
 
 pub(crate) fn resolve_runfile_anchored(env: &Env, rloc: &str, anchor: &str) -> io::Result<PathBuf> {

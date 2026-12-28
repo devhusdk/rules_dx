@@ -1,8 +1,8 @@
 """The hex hub: one repository whose packages are the locked Hex releases."""
 
+load("@dx_langs//:langs.bzl", "LOCK_REGISTRY")
 load("//core:module_tags.bzl", "hub_annotations", "unlocked_annotation")
 load("//core:pins.bzl", "create_hubs", "lock_tag", "read_lock")
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load(":hex_repo.bzl", "hex_repo")
 
 visibility(["//elixir"])

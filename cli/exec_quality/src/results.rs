@@ -139,6 +139,7 @@ pub(crate) struct Collected {
     pub filtered: BTreeSet<String>,
     pub follow_on: BTreeSet<String>,
     pub initial: Vec<DiagnosticEvent>,
+    pub mixed_originals: BTreeSet<String>,
     pub original_digests: BTreeMap<String, [u8; 32]>,
     pub problems: Vec<String>,
     pub quiet: BTreeSet<String>,
@@ -169,9 +170,8 @@ impl Collected {
         self.filtered.extend(other.filtered);
         self.follow_on.extend(other.follow_on);
         fold_diagnostics(&mut self.initial, other.initial);
-        for (path, digest) in other.original_digests {
-            let _unused12 = self.original_digests.entry(path).or_insert(digest);
-        }
+        self.mixed_originals.extend(other.mixed_originals);
+        self.hold_originals(other.original_digests);
         for problem in other.problems {
             if !self.problems.contains(&problem) {
                 self.problems.push(problem);
@@ -224,8 +224,18 @@ impl Collected {
         for (path, digest) in staged.digests {
             let _unused3 = self.terminal_digests.entry(path).or_insert(digest);
         }
-        for (path, digest) in staged.originals {
-            let _unused4 = self.original_digests.entry(path).or_insert(digest);
+        self.hold_originals(staged.originals);
+    }
+
+    fn hold_originals<Originals>(&mut self, originals: Originals)
+    where
+        Originals: IntoIterator<Item = (String, [u8; 32])>,
+    {
+        for (path, digest) in originals {
+            let held = self.original_digests.entry(path.clone()).or_insert(digest);
+            if *held != digest {
+                let _new = self.mixed_originals.insert(path);
+            }
         }
     }
 
@@ -880,6 +890,11 @@ pub(crate) fn collect_results(
         terminal: reconciled.terminal,
         changes: reconciled.changes,
         terminal_digests,
+        mixed_originals: originals
+            .iter()
+            .filter(|(_, digest)| digest.is_none())
+            .map(|(path, _)| path.clone())
+            .collect(),
         original_digests: originals
             .into_iter()
             .filter_map(|(path, digest)| Some((path, digest?)))

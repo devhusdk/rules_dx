@@ -31,6 +31,9 @@ hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub is one
 Bazel repository that holds a target for every locked package. Each package is
 the label `@nuget//<lowercase package id>`.
 
+`dx init` also lists the `PackageDownload` items of your projects. A .NET tool or
+targeting pack among them is locked on its own, without dependencies.
+
 To add another package and refresh the lock:
 
 ```sh
@@ -54,12 +57,25 @@ string that may be null.
 
 To turn this off for one target, set `nullable = "disable"` on it.
 
+## XML documentation file
+
+A `csharp_*` target writes no XML documentation file, so a mistake in a `///`
+comment does not stop the build. `dx check` still reports the mistake, and
+`dx docs` fails on it. `dx docs` needs no XML file. To ship one with your
+assembly, set `generate_documentation_file = True` on the target. The build then
+fails on a comment that is not valid XML.
+
+`dx init --apply` sets it for a project with `GenerateDocumentationFile` or
+`DocumentationFile` in its `.csproj`.
+
 ## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
-targets from your `.cs` files and their `using` directives. A file with a
-`Main` method or top-level statements gets its own `csharp_binary` that
-depends on the library of its folder. The library lists the binary and its
+targets from your `.cs` files and their `using` directives. A project that
+builds a program (`OutputType` `Exe` or `WinExe`, or a web project without
+`OutputType`) becomes one `csharp_binary` named after its folder, with all its
+sources. Elsewhere, a file with a `Main` method or top-level statements gets its
+own `csharp_binary` that depends on the library of its folder. The library lists the binary and its
 tests in `internals_visible_to`, so they can use its `internal` types. A
 `using` of a namespace that a local library declares resolves to that library.
 When several declare it, the one inside the project, or inside a project it
@@ -71,8 +87,8 @@ the namespace. A version at the end of a package name does not count, so
 `Xunit` resolves to `xunit.v3`. A target that lists packages of another major
 version, such as `xunit.assert`, keeps those.
 
-A folder with a `.csproj` file gets one library, as in MSBuild: the sources in
-its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
+A folder with a `.csproj` file gets one library or binary, as in MSBuild: the
+sources in its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
 keeps its own targets, and `bin` and `obj` are left out. A folder that is in no
 project gets a library of its own.
 
@@ -93,8 +109,9 @@ A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that uses a
 with only `global using` lines goes to every target of the project.
 
 The compiler does not read the `ImplicitUsings` setting and the `<Using>` items
-of a `.csproj`. Write them in a `GlobalUsings.cs` file in the folder of the
-project:
+of a `.csproj`. They go in a `GlobalUsings.cs` file in the folder of the
+project. `dx init --apply` writes it when it imports the project. For a later
+project, write it yourself:
 
 ```csharp
 global using System;
@@ -150,6 +167,9 @@ dx.tools(language = "csharp", format = ["-csharpier"])
 The [config reference](../docs/cli/commands/config.md#dxtools) covers
 `dx.tools`.
 
+`csharpier` reads your `.csharpierrc` when it is in the root of the workspace.
+See [Configs of csharpier, latexindent and prettier](../docs/cli/commands/config.md#configs-of-csharpier-latexindent-and-prettier).
+
 `roslyn` analyzes every framework in a `target_frameworks` list, for the host
 runtime only. A finding that only some frameworks report ends with those
 frameworks, such as `[net8.0]`. When `target_frameworks` is a `select()`,
@@ -166,11 +186,7 @@ from `roslyn`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
-to allow them. For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to allow them.
 
 ### Run or turn off one check
 
@@ -191,8 +207,8 @@ Rename your target, or turn that check off with its tag.
 
 ## Tests
 
-A file whose name ends in `Test` or `Tests`, such as `ParserTests.cs`, gets its own
-`csharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
+A file whose name ends in `Test` or `Tests`, such as `ParserTests.cs`, or that has a
+test attribute, such as `[Fact]`, gets its own `csharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
 the runner's package to `deps` when your lock has it:
 
 | `runner`     | Tests    | Package                |
@@ -217,6 +233,16 @@ A `csharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails
 So does one that runs MSTest: its own runner reports this. A filter that matches
 nothing does not fail an xUnit or NUnit test. A skipped test counts as a test.
 A test with its own `main` that runs no framework passes when it returns 0.
+
+### Test an ASP.NET Core app
+
+A test that starts your app with `WebApplicationFactory<Program>` needs no extra
+setup in its `BUILD.bazel` file. Add a `ProjectReference` to the app in the
+`.csproj` of the test, then run `dx generate --apply` and `dx test`.
+
+If the app reads an `appsettings.json`, the test reads it too when the app lists
+it in [`content_files`](#content-files). `dx init --apply` lists it when it
+imports the project. For a later app, add it yourself.
 
 ## Coverage
 

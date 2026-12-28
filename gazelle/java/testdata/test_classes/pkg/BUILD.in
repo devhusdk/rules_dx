@@ -1,0 +1,15 @@
+load("@rules_dx//java:defs.bzl", "java_test")
+
+java_test(
+    name = "launcher_test",
+    srcs = ["LauncherTest.java"],
+    main_class = "org.junit.platform.console.ConsoleLauncher",
+    test_class = "demo.LauncherTest",
+)
+
+java_test(
+    name = "pair_test",
+    srcs = ["PairTest.java"],
+    runner = "junit_platform",
+    test_class = "demo.PairTest",
+)

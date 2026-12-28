@@ -27,7 +27,7 @@ load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_lint_tests", "rust_target_lint", "with_lint_hosts")
 load("//tools/docs/rust:aspect.bzl", "RUST_DOCS_ATTRS", "rust_library_docs")
-load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
+load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_fuzz_binary_rule = "rust_fuzz_binary", _rust_test_rule = "rust_test")
 
 visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
 
@@ -106,6 +106,10 @@ def rust_libstdcxx_upstream(kwargs, link):
         })
     return out
 
+def rust_package_name_env(name, rustc_env):
+    """Returns rustc_env with CARGO_PKG_NAME set to the target name, in place of the <name>_upstream that rules_rust reads, unless rustc_env sets it."""
+    return {"CARGO_PKG_NAME": name} | (rustc_env or {})
+
 def rust_crate_name(name, crate_name):
     """Returns crate_name, or the target name with - and / replaced by _."""
     if crate_name != None:
@@ -134,6 +138,7 @@ _rust_forward = dx_library_forward_rule(
 
 _rust_proc_macro_upstream = rust_upstream(_rust_proc_macro_rule)
 _rust_binary = rust_upstream(_rust_binary_rule)
+_rust_fuzz_binary_upstream = rust_upstream(_rust_fuzz_binary_rule)
 _rust_test = rust_upstream(_rust_test_rule)
 _rust_shared_library = rust_upstream(_rust_cdylib_library)
 
@@ -326,7 +331,7 @@ def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name,
         forward_rule,
         srcs,
         visibility = visibility,
-        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = link),
+        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition, rustc_env = rust_package_name_env(name, kwargs.get("rustc_env"))), link = link),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")) | extra_forward_kwargs,
         checks = RUST_CHECKS,
         **(kwargs | ({"checked_target": checked_target} if checked_target else {}) | ({"outputs": outputs} if outputs else {})),
@@ -343,9 +348,9 @@ def rust_library(
     """Minimal wrapper over rust_library. allow_unsafe_code = True lets the crate use unsafe code."""
     _wrap_crate(dx_wrap, "rust_library", _rust_library, _rust_forward, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), outputs = {"docs": rust_library_docs})
 
-def _declare_binary(name, *, srcs, crate_name = None, edition = RUST_EDITION, visibility = None, runtime_dlls = None, allow_unsafe_code = False, forward_rule = _rust_forward_binary, checked_target = None, **kwargs):
+def _declare_binary(name, *, srcs, crate_name = None, edition = RUST_EDITION, visibility = None, runtime_dlls = None, allow_unsafe_code = False, upstream_rule = _rust_binary, forward_rule = _rust_forward_binary, checked_target = None, **kwargs):
     dx_require_srcs("rust_binary", name, srcs)
-    _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, forward_rule, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}, checked_target = checked_target)
+    _wrap_crate(dx_wrap_binary, "rust_binary", upstream_rule, forward_rule, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}, checked_target = checked_target)
 
 def rust_binary(
         name,
@@ -373,9 +378,13 @@ def _with_test_harness(kwargs):
     return out
 
 def _manifest_dir_env(name):
-    """CARGO_MANIFEST_DIR as the package path, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
+    """CARGO_MANIFEST_DIR as the package path, and "." in the root package, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
     label = native.package_relative_label(name)
-    return {"CARGO_MANIFEST_DIR": "/".join([part for part in [label.repo_root, label.package] if part])}
+    return {"CARGO_MANIFEST_DIR": "/".join([part for part in [label.repo_root, label.package] if part]) or "."}
+
+def _test_package_name_env(name, crate, rustc_env):
+    """Returns the rustc_env of a test: its own package name for srcs, and the one it inherits for crate."""
+    return rust_package_name_env(name, rustc_env) if crate == None else rustc_env or {}
 
 def _with_cargo_binaries(kwargs, cargo_binaries):
     """Returns kwargs with the programs of cargo_binaries as data, and their paths in the CARGO_BIN_EXE_<name> variables of the compiler and the test."""
@@ -425,7 +434,7 @@ def rust_test(
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
-    upstream_kwargs["rustc_env"] = _manifest_dir_env(name) | (kwargs.get("rustc_env") or {})
+    upstream_kwargs["rustc_env"] = _manifest_dir_env(name) | _test_package_name_env(name, crate, kwargs.get("rustc_env"))
     forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags"))
     if crate != None:
         forward_kwargs["crate"] = crate
@@ -472,6 +481,7 @@ def _rust_wasi_test(name, srcs, crate, edition, visibility, **kwargs):
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
+    upstream_kwargs["rustc_env"] = _test_package_name_env(name, crate, kwargs.get("rustc_env"))
     dx_wrap_wasi_test(name, _rust_test, _rust_wasi_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, checks = RUST_CHECKS, **kwargs)
 
 def rust_proc_macro(
@@ -516,10 +526,6 @@ def rust_static_library(
     _wrap_crate(dx_wrap, "rust_static_library", _rust_static_library, _rust_forward_cc, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), outputs = {"docs": rust_library_docs})
 
 _FUZZ_RUSTC_FLAGS = [
-    "-Cpasses=sancov-module",
-    "-Cllvm-args=-sanitizer-coverage-level=4",
-    "-Cllvm-args=-sanitizer-coverage-inline-8bit-counters",
-    "-Cllvm-args=-sanitizer-coverage-pc-table",
     "-Zsanitizer=address",
     "-Zexternal-clangrt",
 ]
@@ -559,7 +565,7 @@ def _rust_forward_fuzz_binary(name, target_compatible_with, tags, visibility, **
     )
 
 def _rust_fuzz_binary(name, **kwargs):
-    _declare_binary(name, forward_rule = _rust_forward_fuzz_binary, checked_target = name + "_crate", **kwargs)
+    _declare_binary(name, upstream_rule = _rust_fuzz_binary_upstream, forward_rule = _rust_forward_fuzz_binary, checked_target = name + "_crate", **kwargs)
 
 def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, **kwargs):
     """A libFuzzer binary built with sancov and AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""

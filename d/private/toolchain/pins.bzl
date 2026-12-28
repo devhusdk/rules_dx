@@ -1,6 +1,6 @@
 """Pinned LDC compiler and rules_d identities; the archive data is in pins.json."""
 
-load("//core/pins:dx_d.bzl", "DATA")
+load("@dx_pins_data//:dx_d.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
 visibility(["//core/tests", "//d/private", "//d/private/lock", "//d/tests", "//tools/ci", "//tools/prebuilt"])

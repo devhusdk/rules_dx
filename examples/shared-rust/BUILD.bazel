@@ -1,12 +1,11 @@
 load("@rules_dx//android:defs.bzl", "android_apk")
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//cc:defs.bzl", "cc_library", "cc_test")
-load("//cli/web_server:server.bzl", "javascript_web_server")
 load("//core:defs.bzl", "xml_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//deploy:defs.bzl", "archive_deploy")
-load("//javascript:defs.bzl", "javascript_web_app")
+load("//javascript:defs.bzl", "javascript_web_app", "javascript_web_server")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -64,7 +63,7 @@ rust_library(
     deps = select({
         ":web_wasm32": [
             ":tasks_core",
-            "@rules_rs//rs/private/wasm_bindgen",
+            "//rust:wasm_bindgen",
         ],
         "//conditions:default": [],
     }),
@@ -194,7 +193,7 @@ javascript_web_app(
 )
 
 javascript_web_server(
-    name = "serve",
+    name = "server",
     app = ":app",
     headers = {"X-App": "shared-tasks"},
 )
@@ -303,13 +302,13 @@ rust_test(
     srcs = ["tests/browser_test.rs"],
     data = [
         ":app_release",
-        ":serve",
+        ":server",
         "//tools/docs/site/browser:firefox",
         "//tools/docs/site/browser:firefox_tree",
     ],
     env = {
         "DX_FIREFOX": "$(rootpath //tools/docs/site/browser:firefox)",
-        "DX_SHARED_SERVE": "$(rootpath :serve)",
+        "DX_SHARED_SERVE": "$(rootpath :server)",
     },
     tags = [
         "block-network",
@@ -337,7 +336,7 @@ failure_tests(
     cases = {
         "bad_asset_path_test": (":app_bad_asset_path", "must not contain '.' or '..'"),
         "missing_asset_test": (":app_missing_asset", "provides no files"),
-        "missing_interface_test": (":app_without_interface", "requires bindgen to provide RustWasmBindgenInfo"),
+        "missing_interface_test": (":app_without_interface", "requires bindgen to be a rust_wasm_bindgen_binary"),
     },
 )
 

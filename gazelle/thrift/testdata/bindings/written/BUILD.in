@@ -1,24 +1,25 @@
-load("@rules_dx//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
+load("@rules_dx//thrift:defs.bzl", "thrift_library")
+load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 
 thrift_library(
-    name = "written",
+    name = "written_thrift",
     srcs = ["area.thrift"],
     visibility = ["//visibility:public"],
     deps = [
-        "//api",
-        "//gone",
+        "//api:api_thrift",
+        "//gone:gone_thrift",
         "@schemas//shapes",  # keep
     ],
 )
 
 thrift_rust_library(
-    name = "written_rust",
-    library = ":written",
+    name = "written_thrift_rust",
+    library = ":written_thrift",
     visibility = ["//visibility:public"],
     deps = [
-        "//api:api_rust",
-        "//gone:gone_rust",
-        "//multi:multi_rust",
+        "//api:api_thrift_rust",
+        "//gone:gone_thrift_rust",
+        "//multi:multi_thrift_rust",
         "//tools:helper",
         "@crates//:serde_json",
         "@schemas//shapes:shapes_rust",

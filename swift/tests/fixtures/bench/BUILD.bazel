@@ -24,6 +24,7 @@ dx_bench_output_test(
     names = [
         "parse_small",
         "parse \"quoted\" \\ ,x",
+        "count",
     ],
     target_compatible_with = _NATIVE,
 )

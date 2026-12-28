@@ -433,8 +433,8 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
     if let Err(error) = init_files::preflight(root, &target.prefix, &planned) {
         return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
     }
-    let adoption = match adoption_steps(&target) {
-        Ok(steps) => steps,
+    let scripts = match unmoved_scripts(&target) {
+        Ok(step) => step,
         Err(error) => {
             return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
         }
@@ -510,14 +510,13 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
     }
     let mut steps = Vec::new();
     if result.is_ok() {
-        steps.push(sync_step(
-            DX_RUNNER,
-            applied
-                .refused
-                .contains(&format!("{}.envrc", target.prefix)),
-        ));
+        let envrc = applied
+            .refused
+            .contains(&format!("{}.envrc", target.prefix))
+            .then(|| fs::read_to_string(target.root.join(".envrc")));
+        steps.push(sync_step(DX_RUNNER, envrc));
         steps.extend(github_steps(&planned));
-        steps.extend(adoption);
+        steps.extend(scripts);
     }
     let next = next_steps(DX_RUNNER, target.blocker.is_some());
     if json {
@@ -569,20 +568,33 @@ fn existing_files(target: &Target, planned: &[InitFile], module: &UserPatches) -
         .collect()
 }
 
-fn sync_step(runner: &str, envrc_refused: bool) -> String {
-    if envrc_refused {
-        format!(
-            "run `{runner} sync` to fill .cache/dx; .envrc already exists, so add these lines to it, then `direnv allow`: PATH_add .cache/dx/bin and watch_file .cache/dx/current"
-        )
-    } else {
-        format!("run `{runner} sync` to fill .cache/dx, then `direnv allow`")
+fn sync_step(runner: &str, kept_envrc: Option<std::io::Result<String>>) -> String {
+    let plain = || format!("run `{runner} sync` to fill .cache/dx, then `direnv allow`");
+    let wanted = ["PATH_add .cache/dx/bin", "watch_file .cache/dx/current"];
+    let (why, missing) = match kept_envrc {
+        None => return plain(),
+        Some(Err(error)) => (format!("cannot read .envrc ({error})"), wanted.to_vec()),
+        Some(Ok(text)) => (
+            ".envrc already exists".to_owned(),
+            wanted
+                .into_iter()
+                .filter(|line| !text.lines().any(|held| held.trim() == *line))
+                .collect(),
+        ),
+    };
+    if missing.is_empty() {
+        return plain();
     }
+    format!(
+        "run `{runner} sync` to fill .cache/dx; {why}, so add these lines to it, then `direnv allow`: {}",
+        missing.join(" and ")
+    )
 }
 
 fn github_steps(planned: &[InitFile]) -> Vec<String> {
     if planned
         .iter()
-        .any(|file| file.path == ".github/workflows/ci.yml")
+        .any(|file| file.path.eq_ignore_ascii_case(".github/workflows/ci.yml"))
     {
         dx_adopt::GITHUB_SETTINGS_STEPS
             .iter()
@@ -593,27 +605,20 @@ fn github_steps(planned: &[InitFile]) -> Vec<String> {
     }
 }
 
-const SWIFT_RULES_STEP: &str = "your Swift targets compile with stricter rules than Package.swift asks for; if your code does not build with them, add `common --@rules_dx//swift:strict=false` to .bazelrc";
-
-fn adoption_steps(target: &Target) -> Result<Vec<String>, DxError> {
+fn unmoved_scripts(target: &Target) -> Result<Option<String>, DxError> {
     if target.root.join("MODULE.bazel").exists() || !target.root.exists() {
-        return Ok(Vec::new());
+        return Ok(None);
     }
     let found = dx_adopt::build_scripts(&SourceTree::settled(&target.root))
         .map_err(|error| from_adopt(&target.prefix, &AdoptError::path_io(&target.root, &error)))?;
     let scripts: Vec<String> = prefixed(&target.prefix, found).collect();
-    let mut steps = Vec::new();
-    if !scripts.is_empty() {
-        steps.push(format!(
+    Ok((!scripts.is_empty()).then(|| {
+        format!(
             "dx leaves {} unchanged; to move the commands to dx, see {}",
             scripts.join(", "),
             docs_url!("adopting-without-bazel")
-        ));
-    }
-    if target.root.join("Package.swift").is_file() {
-        steps.push(SWIFT_RULES_STEP.to_owned());
-    }
-    Ok(steps)
+        )
+    }))
 }
 
 fn next_steps(runner: &str, adopting: bool) -> String {
@@ -687,26 +692,28 @@ fn emit_import_plan(
     Ok(())
 }
 
-fn emit_adoption_steps(
+fn emit_unmoved_scripts(
     invocation: &Invocation,
     target: &Target,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let steps = adoption_steps(target).map_err(|error| {
+    let Some(step) = unmoved_scripts(target).map_err(|error| {
         report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error)
-    })?;
-    for step in steps {
-        if invocation.output == OutputMode::Json {
-            emit_built(
-                out,
-                notice_event(&NoticeEvent::info(NoticeCode::InitNextStep, step)),
-            )?;
-        } else if !summaries_suppressed(invocation) {
-            check_stdout_write(writeln!(out, "{step}"))?;
-        }
+    })?
+    else {
+        return Ok(());
+    };
+    if invocation.output == OutputMode::Json {
+        emit_built(
+            out,
+            notice_event(&NoticeEvent::info(NoticeCode::InitNextStep, step)),
+        )
+    } else if summaries_suppressed(invocation) {
+        Ok(())
+    } else {
+        check_stdout_write(writeln!(out, "{step}"))
     }
-    Ok(())
 }
 
 fn emit_check_plan(
@@ -838,7 +845,7 @@ fn check_init(
     {
         return exit;
     }
-    if let Err(exit) = emit_adoption_steps(invocation, target, out, err) {
+    if let Err(exit) = emit_unmoved_scripts(invocation, target, out, err) {
         return exit;
     }
     let settled = wired && invalid_pin.is_none();
@@ -899,8 +906,8 @@ fn check_init(
 mod tests {
 
     use super::{
-        BAZEL_PIN, DX_RUNNER, SWIFT_RULES_STEP, Target, license_ids, locked_pin, next_steps,
-        placed_under, plan_module,
+        BAZEL_PIN, DX_RUNNER, Target, license_ids, locked_pin, next_steps, placed_under,
+        plan_module,
     };
     use crate::agents;
     use crate::execute_adoption;
@@ -2067,18 +2074,42 @@ mod tests {
     }
 
     #[test]
-    fn the_first_init_of_a_swift_package_names_the_switch_without_setting_it() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-swift-");
+    fn a_second_init_does_not_ask_for_envrc_lines_the_file_has() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-envrc-again-");
         let root = scratch.path().to_path_buf();
-        fs::write(root.join("Package.swift"), "// swift-tools-version: 6.0\n").expect("seed");
-        let (_, plan, _) = run(&invocation(&["init", "--ci=gitlab"]), &root);
-        assert!(plan.lines().any(|line| line == SWIFT_RULES_STEP), "{plan}");
-        let apply = invocation(&["init", "--apply", "--ci=gitlab", "--no-generate"]);
-        let (code, _, err) = run(&apply, &root);
+        let apply = invocation(&["init", "--apply", "--ci=gitlab"]);
+        for _ in 0..2 {
+            let (code, _, err) = run(&apply, &root);
+            assert_eq!(code, 0i32, "{err}");
+            assert_eq!(
+                next_lines(&err),
+                ["run `dx sync` to fill .cache/dx, then `direnv allow`"],
+                "{err}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_existing_ci_workflow_in_other_case_is_kept_as_the_caller() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-ci-case-");
+        let root = scratch.path().to_path_buf();
+        fs::create_dir_all(root.join(".github/workflows")).expect("workflows");
+        fs::write(root.join(".github/workflows/CI.yml"), "on: push\n").expect("seed");
+        let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(next_lines(&err).contains(&SWIFT_RULES_STEP), "{err}");
-        let bazelrc = fs::read_to_string(root.join(".bazelrc")).expect("bazelrc");
-        assert!(!bazelrc.contains("//swift:strict"), "{bazelrc}");
+        assert!(!wrote(&out).contains(&".github/workflows/ci.yml"), "{out}");
+        let names: Vec<String> = fs::read_dir(root.join(".github/workflows"))
+            .expect("list")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .into_string()
+                    .expect("utf-8")
+            })
+            .filter(|name| name.eq_ignore_ascii_case("ci.yml"))
+            .collect();
+        assert_eq!(names, ["CI.yml"]);
     }
 
     #[test]

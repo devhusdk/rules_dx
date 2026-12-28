@@ -14,11 +14,13 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "docs_testing.bzl",
         "forward.bzl",
         "grpc.bzl",
         "jazzer.bzl",
         "jmh.bzl",
         "kwargs.bzl",
+        "pmd_core.BUILD.bazel",
         "proto.bzl",
         "spotbugs_dist.BUILD.bazel",
         "tree_sitter.BUILD.bazel",

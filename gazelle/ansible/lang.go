@@ -30,7 +30,7 @@ func NewLanguage() language.Language {
 	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:        languageName,
 		LibraryKind:         LibraryKind,
-		Kinds:               map[string]rule.KindInfo{LibraryKind: common.LibraryKindInfo()},
+		Kinds:               map[string]rule.KindInfo{LibraryKind: common.LibraryKindInfo("playbooks")},
 		DefsPackage:         "ansible:defs.bzl",
 		ImportAttr:          "srcs",
 		IsImportSource:      isYAML,
@@ -156,6 +156,9 @@ func (s *scanner) library(entries *common.Entries) *rule.Rule {
 			s.start(path.Join(s.args.Rel, src))
 		}
 		if s.failed || len(s.srcs) == found {
+			entries.SetInherited(r, "playbooks", nil, s.playbookSources(), func(entry string, kind common.EntryKind) bool {
+				return kind == common.MissingEntry
+			})
 			return r
 		}
 	}

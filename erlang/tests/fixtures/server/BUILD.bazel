@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_binary", "erlang_test")
+
+erlang_app(
+    name = "server",
+    testonly = True,
+    app_module = "server_app",
+    app_version = "0.1.0",
+)
+
+erlang_binary(
+    name = "run",
+    testonly = True,
+    app = ":server",
+    sys_config = "config/sys.config",
+)
+
+erlang_test(
+    name = "server_test",
+    srcs = ["test/server_tests.erl"],
+    app = ":server",
+    tools = [":run"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

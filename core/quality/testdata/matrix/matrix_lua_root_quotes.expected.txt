@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_lua_root_quotes
+capability FORMAT
+stages 1
+stage stylua classes=lua sources=matrix/stylua_root.lua
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING stylua - matrix/stylua_root.lua 0 0 fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/stylua_root.lua 13 16 "'a'"

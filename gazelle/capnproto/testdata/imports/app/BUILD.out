@@ -2,10 +2,10 @@ load("@rules_dx//capnproto:defs.bzl", "capnproto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 capnproto_library(
-    name = "app",
+    name = "app_capnp",
     srcs = ["line.capnp"],
     visibility = ["//visibility:public"],
-    deps = ["//lib"],
+    deps = ["//lib:lib_capnp"],
 )
 
 starlark_library(

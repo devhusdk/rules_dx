@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_julia_root_exclude
+capability LINT
+stages 1
+stage julialint classes=julia sources=matrix/julialint_root/src/Checked.jl,matrix/julialint_root/test/LeftOut.jl
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING julialint julialint/index_from_length matrix/julialint_root/src/Checked.jl 52 52 fixable=false "Indexing with indices obtained from `length`, `size` etc is discouraged. Use `eachindex` or `axes` instead."
+terminal 1
+terminal WARNING julialint julialint/index_from_length matrix/julialint_root/src/Checked.jl 52 52 fixable=false "Indexing with indices obtained from `length`, `size` etc is discouraged. Use `eachindex` or `axes` instead."
+replacements 0

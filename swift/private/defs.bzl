@@ -1,7 +1,7 @@
 """Swift wrappers that build for Linux and macOS."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_swift//swift:providers.bzl", "SwiftInfo", "SwiftSymbolGraphInfo")
+load("@rules_swift//swift:providers.bzl", "SwiftBinaryInfo", "SwiftInfo", "SwiftSymbolGraphInfo")
 load("@rules_swift//swift:swift_binary.bzl", _swift_binary = "swift_binary")
 load("@rules_swift//swift:swift_interop_hint.bzl", _swift_interop_hint = "swift_interop_hint")
 load("@rules_swift//swift:swift_library.bzl", _swift_library = "swift_library")
@@ -14,9 +14,10 @@ load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//swift/private:library.bzl", _swift_source_library = "swift_source_library")
 load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_module_name", "swift_modules_aspect")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private:source_specs.bzl", "SWIFT_AND_C_SOURCE_SPECS", "SWIFT_SOURCE_SPECS")
@@ -46,6 +47,24 @@ swift_platforms_transition = platforms_transition(
     outputs = SWIFT_PLATFORM_SETTINGS,
     platforms = _swift_upstream_platforms,
 )
+
+_FUZZ = str(Label("//swift/private:fuzz_flag"))
+
+def _swift_program_transition(fuzz):
+    """Returns the transition of a program, which sets whether libFuzzer reads the coverage of the Swift modules it links."""
+
+    def _settings(settings, attr, platforms):
+        return swift_platform_settings(settings, attr, platforms) | {_FUZZ: fuzz}
+
+    return platforms_transition(
+        _settings,
+        inputs = SWIFT_PLATFORM_SETTINGS,
+        outputs = SWIFT_PLATFORM_SETTINGS + [_FUZZ],
+        platforms = _swift_upstream_platforms,
+    )
+
+_swift_program_platforms_transition = _swift_program_transition(fuzz = False)
+_swift_fuzz_platforms_transition = _swift_program_transition(fuzz = True)
 SWIFT_WINDOWS_RUNTIME_DLLS = select({
     Label("//swift/private/platforms:is_windows_aarch64"): [Label("@dx_swift_windows_aarch64//:runtime_dlls")],
     Label("//swift/private/platforms:is_windows_x86_64"): [Label("@dx_swift_windows_x86_64//:runtime_dlls")],
@@ -112,20 +131,25 @@ def _swift_executable_providers(ctx, upstream):
         runfiles = _swift_profile_tool_runfiles(ctx),
     )]
 
-_swift_binary_forward = dx_executable_forward_rule(
-    _SWIFT,
-    "executable",
-    dx_forward_spec(
-        provides = DX_EXEC_PROVIDES,
-        extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | _swift_profile_tool_attrs("exec"),
-        extra_providers = _swift_executable_providers,
-        upstream_aspects = [swift_modules_aspect],
-        upstream_cfg = swift_platforms_transition,
-        toolchains = binary_check_toolchains(),
-        cfg = dx_msvc_crt_reset_transition,
-        sibling_files = dx_runtime_dlls,
-    ),
-)
+def _swift_binary_forward_rule(upstream_cfg):
+    return dx_executable_forward_rule(
+        _SWIFT,
+        "executable",
+        dx_forward_spec(
+            provides = DX_EXEC_PROVIDES,
+            quiet_providers = [SwiftBinaryInfo, SwiftInfo],
+            extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | _swift_profile_tool_attrs("exec"),
+            extra_providers = _swift_executable_providers,
+            upstream_aspects = [swift_modules_aspect],
+            upstream_cfg = upstream_cfg,
+            toolchains = binary_check_toolchains(),
+            cfg = dx_msvc_crt_reset_transition,
+            sibling_files = dx_runtime_dlls,
+        ),
+    )
+
+_swift_binary_forward = _swift_binary_forward_rule(_swift_program_platforms_transition)
+_swift_fuzz_binary_forward = _swift_binary_forward_rule(_swift_fuzz_platforms_transition)
 
 def _swift_test_coverage(ctx, upstream):
     return dx_native_test_coverage(
@@ -144,7 +168,7 @@ _swift_forward_test = dx_executable_forward_rule(
         extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
         extra_providers = _swift_executable_providers,
         upstream_aspects = [swift_modules_aspect],
-        upstream_cfg = swift_platforms_transition,
+        upstream_cfg = _swift_program_platforms_transition,
         coverage_providers = _swift_test_coverage,
         coverage_tools = dx_native_coverage_tools(),
         toolchains = dx_native_coverage_toolchains() + binary_check_toolchains(),
@@ -157,23 +181,16 @@ def swift_kwargs(kwargs):
     """Returns kwargs with the Swift platform guard appended."""
     return dx_language_kwargs(kwargs, SWIFT_COMPATIBLE_WITH)
 
-def _when_strict(flags):
-    return select({
-        Label("//swift:strict_on"): flags,
-        "//conditions:default": [],
-    })
-
 def _swift_upstream_kwargs(kwargs):
-    """Returns the swift upstream kwargs with the static and index settings and, unless //swift:strict is off, Swift 6 and warnings as errors."""
-    when = Label("//swift:strict_warnings_as_errors")
-    rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"], when = when)
-    _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"], when = when)
+    """Returns the swift upstream kwargs with the static, index, Swift 6 and warnings-as-errors settings."""
+    rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"])
+    _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
 
     # Why: the last flag wins, so a warning group enabled after -warnings-as-errors stays a warning.
-    out = dx_append_flags(rest, "copts", _when_strict(_WARNINGS + ["-strict-concurrency=complete"]))
+    out = dx_append_flags(rest, "copts", _WARNINGS)
+    out = dx_append_flags(out, "copts", ["-strict-concurrency=complete"])
     out = dx_append_flags(out, "copts", copts)
-    out = dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX)
-    return dx_append_flags(out, "features", _when_strict(_LANGUAGE))
+    return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + _LANGUAGE)
 
 def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it with the pinned Swift."""
@@ -210,23 +227,39 @@ def _package_flags(settings, flags):
         for variant, variant_settings in variants.items()
     })
 
+def swift_source_library(name, **kwargs):
+    """Owns Swift files that no other target compiles, such as Package.swift, for dx format and dx lint. It compiles nothing, so dx typecheck finds nothing in it."""
+    dx_declare_checked(_swift_source_library, name = name, checks = SWIFT_CHECKS, **swift_kwargs(kwargs))
+
 def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
     """A target of a SwiftPM package, built with the settings its Package.swift declares, as the lock records them."""
     kwargs = swift_kwargs(kwargs)
     upstream_kwargs = dx_append_flags(kwargs, "copts", _package_flags(settings, _package_copts))
-    upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", ["-suppress-warnings"])
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", ["-DSWIFT_PACKAGE", "-suppress-warnings"])
     upstream_kwargs = dx_append_flags(upstream_kwargs, "linkopts", _package_flags(settings, _package_linkopts))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _package_flags(settings, _package_features))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)
     _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)
 
+_FUZZ_COPTS = ["-sanitize=fuzzer,address"]
+
 def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None, outputs = None):
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", select({
+        Label("//swift/private:fuzz"): _FUZZ_COPTS,
+        "//conditions:default": [],
+    }))
     dx_wrap(name, _swift_library, _swift_library_forward, srcs, checks = checks, outputs = outputs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"hdrs": kwargs.get("hdrs"), "swift_platforms": swift_linux_platforms()}, **kwargs)
+
+def _declare_binary(name, forward_rule, srcs, visibility, kwargs):
+    kwargs = swift_kwargs(kwargs)
+    dx_wrap_binary(name, _swift_binary, forward_rule, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it with the pinned Swift."""
-    kwargs = swift_kwargs(kwargs)
-    dx_wrap_binary(name, _swift_binary, _swift_binary_forward, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
+    _declare_binary(name, _swift_binary_forward, srcs, visibility, kwargs)
+
+def _swift_fuzz_binary(name, *, srcs = None, visibility = None, **kwargs):
+    _declare_binary(name, _swift_fuzz_binary_forward, srcs, visibility, kwargs)
 
 def _swift_forward_kwargs():
     """Returns the forwarder kwargs naming the platform and the Swift runtime DLLs."""
@@ -269,13 +302,13 @@ def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts 
     """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux only."""
     binary_kwargs = {
         "srcs": srcs,
-        "copts": ["-sanitize=fuzzer,address"] + (copts or []),
+        "copts": _FUZZ_COPTS + (copts or []),
         "linkopts": linkopts or [],
         "deps": (kwargs.pop("deps", None) or []) + [Label("//swift/private/toolchain:libfuzzer"), Label("//swift/private/toolchain:asan_runtime")],
         "features": (kwargs.pop("features", None) or []) + ["swift.no_entry_point_rename"],
         "target_compatible_with": SWIFT_FUZZ_COMPATIBLE_WITH,
     }
-    dx_fuzz_test(name, swift_binary, binary_kwargs, tags = tags, visibility = visibility, pinned_libfuzzer = False, **kwargs)
+    dx_fuzz_test(name, _swift_fuzz_binary, binary_kwargs, tags = tags, visibility = visibility, pinned_libfuzzer = False, **kwargs)
 
 _swift_benchmark_lib = dx_private_dep_rule(
     Label("//swift/private/bench"),

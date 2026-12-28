@@ -348,8 +348,10 @@ fn julialint_reads_its_report_and_never_trusts_a_failed_run() {
     assert!(planned.stages[0].fix.is_none());
     let command = &planned.stages[0].checks[0].command;
     assert_eq!(
-        command.argv[1..5],
+        command.argv[1..7],
         [
+            "--root".to_owned(),
+            SCRATCH.to_owned(),
             "--scratch".to_owned(),
             staged(".dx-julialint"),
             "--report".to_owned(),

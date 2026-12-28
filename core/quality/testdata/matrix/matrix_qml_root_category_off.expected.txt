@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_qml_root_category_off
+capability LINT
+stages 1
+stage qmllint classes=qml sources=matrix/qmllint_root.qml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING qmllint assignment-in-condition matrix/qmllint_root.qml 76 76 fixable=false "Assignment in condition: did you mean to use \"===\" or \"==\" instead of \"=\"?"
+terminal 1
+terminal WARNING qmllint assignment-in-condition matrix/qmllint_root.qml 76 76 fixable=false "Assignment in condition: did you mean to use \"===\" or \"==\" instead of \"=\"?"
+replacements 0

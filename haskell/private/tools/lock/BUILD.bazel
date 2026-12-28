@@ -10,6 +10,7 @@ rust_library(
     srcs = [
         "src/freeze.rs",
         "src/ghc.rs",
+        "src/index.rs",
         "src/lib.rs",
         "src/members.rs",
     ],

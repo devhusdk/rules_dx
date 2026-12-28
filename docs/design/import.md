@@ -13,7 +13,7 @@ This page fixes how `dx init` moves the packages of an existing project into the
 - `dx init` finds the old formats of every registered adapter. It skips an ecosystem whose manifest exists at the root, unless that file is a code manifest or holds only the settings of tools. An ecosystem whose adapter imports locks is skipped when its dx lock exists there instead.
 - A manifest with only settings goes to the adapter as a base. The adapter keeps its text and adds the packages.
 - With `together`, a plain manifest below the root owns its folder and everything below. The adapter gets no file from there.
-- An adapter that finds no package returns an empty manifest and no `extra`, and dx writes nothing.
+- When an adapter returns an empty manifest and no `extra`, dx writes nothing.
 - C and C++ packages have no manifest of their own. They become `bazel_dep` lines, and dx adds only the modules the root `MODULE.bazel` does not have. So every `dx init` with old files present reads them, and changes nothing when no module is missing.
 - Before it runs an adapter, and again after it adds those lines, dx runs `bazel mod graph` and writes the version Bazel chose in each `bazel_dep` line where it differs, because the preset makes a difference an error. When that fails, `MODULE.bazel` gets its old text back.
 - Without `--apply` it names each file it would import and the manifest it would write. It starts no adapter.
@@ -29,7 +29,7 @@ This page fixes how `dx init` moves the packages of an existing project into the
 - An adapter is the `import` field of a hub in `<lang>/lang.json`, or of `setup` for packages that go to `MODULE.bazel`: `files`, the names of the old formats, and `tool`, a runnable rules_dx target.
 - `files` lists files in order of preference. In one folder dx passes only the matches of the first name that matches, and a root manifest that `files` names and dx can't read. With `together`, it passes the matches of every name.
 - A name can hold a folder, such as `requirements/*.txt`.
-- The tool is a `dx_subcommand` target named `import`, built like the lock tool in `locks.md`: the crate `<lang>_import` in `<lang>/private/tools/import`.
+- The tool is a `dx_subcommand` target named `import`, built like the lock tool in `lock-files.md`: the crate `<lang>_import` in `<lang>/private/tools/import`.
 - `locks` marks an adapter whose old formats are locks beside a manifest that dx already reads, such as `yarn.lock` beside `package.json`. A lock without that manifest in its folder is skipped.
 - `unlocked` lets a manifest in `files` count without a lock: only where it has `key`, and `not_beside` is not in its folder. Below another file that is imported, it is skipped.
 - Nothing else names an adapter. `dx init` and the docs read the field.
@@ -51,18 +51,18 @@ This page fixes how `dx init` moves the packages of an existing project into the
 - A list of versions the project imports, such as a Maven BOM, moves as that ecosystem writes it.
 - Private registries move without their credentials.
 - What the manifest can't hold is in `unmoved`: plugins, local files, build steps, a package without a version.
-- An adapter never guesses. A package it can't place is in `unmoved`, and a project the tool can't read fails the import.
+- An adapter never guesses. A package it can't place is in `unmoved`.
 
 ## Tool
 
 - An adapter asks the old format's own tool, because only the tool knows what parents, properties and scripts add up to. It parses the old file itself only when that file is plain data without inheritance, variables or includes.
 - The tool is the one rules_dx pins. When its result depends on the version that the project chose, the adapter uses the project's own wrapper, such as `gradlew`.
-- The tool runs project code. Therefore it runs only with `--apply`.
+- The tool runs project code. So it runs only with `--apply`.
 - The tool keeps its home and cache in a scratch directory, and gets the user's proxy and registry settings.
 
 ## Build scripts
 
-- A project with a Makefile, CMake or its own scripts is not converted. `dx init` leaves those files and names the guide for them.
+- A project with a Makefile, CMake or its own scripts is not converted. `dx init` names the guide.
 
 ## Code manifests
 

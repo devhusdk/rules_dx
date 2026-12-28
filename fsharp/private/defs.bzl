@@ -24,7 +24,7 @@ _FSHARP = dx_language_spec(what = "fsharp_*", quality_specs = FSHARP_SOURCE_SPEC
 
 _fsharp_library_forward = dx_library_forward_rule(_FSHARP, dotnet_library_forward_spec(_DX_FSHARP_CONTEXT_ATTRS | DOTNET_DOCS_ATTRS))
 
-_fsharp_binary_forward = dx_executable_forward_rule(_FSHARP, "executable", dotnet_binary_forward_spec(_DX_FSHARP_CONTEXT_ATTRS))
+_fsharp_forward_binary = dx_executable_forward_rule(_FSHARP, "executable", dotnet_binary_forward_spec(_DX_FSHARP_CONTEXT_ATTRS))
 
 _fsharp_forward_test = dx_executable_forward_rule(_FSHARP, "test", dotnet_test_forward_spec(_DX_FSHARP_CONTEXT_ATTRS))
 
@@ -44,15 +44,15 @@ _TEST_MAINS = {
 def fsharp_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over fsharp_library; srcs compile in list order and out defaults to name."""
     kwargs = fsharp_with_core(kwargs)
-    upstream = dotnet_with_defaults(kwargs)
+    upstream = dotnet_with_defaults(name, kwargs)
     upstream.setdefault("out", name)
     dx_wrap(name, _fsharp_library, _fsharp_library_forward, srcs, checks = FSHARP_CHECKS, outputs = {"docs": dotnet_library_docs}, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
 
 def fsharp_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over fsharp_binary; srcs compile in list order."""
     kwargs = fsharp_with_core(dotnet_content_root(kwargs))
-    upstream = dotnet_with_defaults(kwargs)
-    dx_wrap_binary(name, _fsharp_binary, _fsharp_binary_forward, srcs, checks = FSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
+    upstream = dotnet_with_defaults(name, kwargs)
+    dx_wrap_binary(name, _fsharp_binary, _fsharp_forward_binary, srcs, checks = FSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
 
 def fsharp_test(name, *, srcs = None, runner = None, visibility = None, **kwargs):
     """Minimal wrapper over fsharp_test; srcs compile in list order. runner nunit, xunit or xunit_v2 adds the entry point that runs the tests."""
@@ -62,7 +62,7 @@ def fsharp_test(name, *, srcs = None, runner = None, visibility = None, **kwargs
     if rejection != None:
         fail(rejection)
     srcs = srcs + main
-    upstream = dotnet_test_with_defaults(kwargs)
+    upstream = dotnet_test_with_defaults(name, kwargs)
     dx_wrap_test(name, _fsharp_test, _fsharp_forward_test, srcs, checks = FSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
 
 def fsharp_bench(name, *, srcs, deps = None, tags = None, **kwargs):

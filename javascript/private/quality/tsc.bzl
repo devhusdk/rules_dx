@@ -1,5 +1,6 @@
 """Type-checks a typescript_library with its own tsc and records the diagnostics."""
 
+load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
@@ -8,7 +9,7 @@ load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits
 load("//core/quality:tools.bzl", "TOOLS")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES")
 
-visibility(["//core/quality", "//javascript/private/quality", "//typescript/private/quality"])
+visibility(["//core/quality", "//javascript/private", "//javascript/private/quality", "//typescript/private/quality", "//vue/private"])
 
 TscInfo = provider(
     doc = "Output of one non-failing tsc run over a TypeScript project.",
@@ -22,10 +23,20 @@ TscInfo = provider(
     },
 )
 
+DeclarationsInfo = provider(
+    doc = "The TypeScript declarations generated for the components of a js_library.",
+    fields = {"files": "depset of File: one <component>.d.ts next to each component without a declaration of its own."},
+)
+
 _ConfigFilesInfo = provider(
     doc = "The files a ts_config brings, read without loading the TypeScript rules.",
-    fields = {"files": "depset of File: the bin copy of the tsconfig and every file it extends."},
+    fields = {
+        "files": "depset of File: the bin copy of the tsconfig and every file it extends.",
+        "generated_types": "bool: whether the config adds the types that the framework generates, as the type package dx.",
+    },
 )
+
+_NO_CONFIG_FILES = _ConfigFilesInfo(files = depset(), generated_types = False)
 
 _CheckedSourcesInfo = provider(
     doc = "The js_library and ts_project sources of a target and its dependencies that the tsc run of their own target checks.",
@@ -95,20 +106,20 @@ def _run_tsc(ctx, tool, progress_message, inputs, stdout, status, args):
     )
 
 def _project_tsconfigs(target, ctx):
-    """Maps each project tsconfig that a js_library could mean to the files it extends: the deepest tsconfig.json of its sources, else those that its direct deps give, as a ts_config or as the tsconfig.json of its package."""
+    """Maps each project tsconfig that a js_library could mean to its _ConfigFilesInfo: the deepest tsconfig.json of its sources, else those that its direct deps give, as a ts_config or as the tsconfig.json of its package."""
     found = None
     for f in target[JsInfo].sources.to_list():
         if f.basename == "tsconfig.json" and (found == None or len(f.path) > len(found.path)):
             found = f
     if found != None:
-        return {found: depset()}
+        return {found: _NO_CONFIG_FILES}
     configs = {}
     for dep in getattr(ctx.rule.attr, "deps", []):
         is_config = _ConfigFilesInfo in dep
-        extended = dep[_ConfigFilesInfo].files if is_config else depset()
+        info = dep[_ConfigFilesInfo] if is_config else _NO_CONFIG_FILES
         for f in dep[DefaultInfo].files.to_list():
             if is_config or (f.basename == "tsconfig.json" and dep.label.package == target.label.package):
-                configs[f] = extended
+                configs[f] = info
     return configs
 
 def _tsc_sources(target):
@@ -122,12 +133,13 @@ def _is_checked(target, ctx):
     configs = _project_tsconfigs(target, ctx)
     return len(_tsc_sources(target)) > 0 and (len(configs) == 1 or _uses_default_tsconfig(target, configs))
 
-def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
-    """Runs one checker over files with a generated tsconfig that extends base; JavaScript files need allowJs, which tsc refuses next to isolatedDeclarations."""
+def _declarations(target):
+    return [f for f in target[JsInfo].types.to_list() if f.path.endswith(_DECLARATIONS)]
+
+def _generated_tsconfig(ctx, name, options, files, base):
+    """Writes a tsconfig that compiles only files, with options over those of base, and returns it with the defaults it extends."""
     tsconfig = ctx.actions.declare_file("dx_tsc/%s.tsconfig.json" % name)
     up = "../" * (tsconfig.dirname.count("/") + 1)
-    stdout = ctx.actions.declare_file("dx_tsc/%s.stdout" % name)
-    status = ctx.actions.declare_file("dx_tsc/%s.exit" % name)
     defaults = ctx.actions.declare_file("dx_tsc/%s.defaults.json" % name)
     ctx.actions.write(defaults, json.encode({"compilerOptions": {
         "jsx": "preserve",
@@ -136,15 +148,32 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
         "skipLibCheck": True,
         "target": "ES2022",
     }}))
+    ctx.actions.write(tsconfig, json.encode({
+        "compilerOptions": options,
+        "extends": ["./" + defaults.basename, up + base.path],
+        "files": [up + f.path for f in files],
+        "include": [],
+    }))
+    return tsconfig, defaults
+
+def _js_inputs(target, base, base_info, files):
+    """Returns what a checker reads to resolve the imports of a js_library."""
+    info = target[JsInfo]
+    return depset([base] + files, transitive = [base_info.files, info.sources, info.transitive_sources, info.transitive_types, info.npm_sources])
+
+def _tsc_js_run(ctx, target, name, framework, files, base, base_info):
+    """Runs one checker over files with a generated tsconfig that extends base; JavaScript files need allowJs, which tsc refuses next to isolatedDeclarations."""
+    stdout = ctx.actions.declare_file("dx_tsc/%s.stdout" % name)
+    status = ctx.actions.declare_file("dx_tsc/%s.exit" % name)
     options = {"noEmit": True}
     if framework != None or any([f.extension in _JS_EXTENSIONS for f in files]):
         options |= {"allowJs": True, "isolatedDeclarations": False}
-    if framework != None:
-        options["checkJs"] = True
 
     # Why: no action has the base that `dx sync` writes, so tsc cannot resolve the import of it in a root config.
     bases = ctx.actions.declare_file("dx_tsc/%s.bases.d.ts" % name)
-    ctx.actions.write(bases, _SHIPPED_BASES)
+
+    # Why: the Astro checker adds the untyped astro:content of Astro as a root file, and the first declaration that tsc reads wins, so a root file before it names the generated types.
+    ctx.actions.write(bases, ('/// <reference types="dx" />\n' if base_info.generated_types else "") + _SHIPPED_BASES)
     extra = [bases]
     if framework == "mdx":
         options["jsx"] = "preserve"
@@ -152,12 +181,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
         jsx = ctx.actions.declare_file("dx_tsc/%s.jsx.d.ts" % name)
         ctx.actions.write(jsx, "declare namespace JSX { interface IntrinsicElements { [name: string]: any } }\n")
         extra.append(jsx)
-    ctx.actions.write(tsconfig, json.encode({
-        "compilerOptions": options,
-        "extends": ["./" + defaults.basename, up + base.path],
-        "files": [up + f.path for f in files + extra],
-        "include": [],
-    }))
+    tsconfig, defaults = _generated_tsconfig(ctx, name, options, extra + files, base)
     args = ctx.actions.args()
     args.add("--project", bin_relative(ctx, tsconfig))
     args.add("--pretty", "false")
@@ -165,7 +189,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
         ctx,
         tool = _launcher(ctx, framework),
         progress_message = "tsc diagnostics (js) %{label}",
-        inputs = depset([tsconfig, defaults, base] + extra, transitive = [base_deps, target[JsInfo].sources, target[JsInfo].transitive_sources, target[JsInfo].transitive_types, target[JsInfo].npm_sources]),
+        inputs = _js_inputs(target, base, base_info, [tsconfig, defaults] + extra),
         stdout = stdout,
         status = status,
         args = args,
@@ -179,21 +203,20 @@ def _tsc_js_impl(target, ctx):
         return []
     configs = _project_tsconfigs(target, ctx)
     if _uses_default_tsconfig(target, configs):
-        configs = {ctx.file._default_tsconfig: depset()}
+        configs = {ctx.file._default_tsconfig: _NO_CONFIG_FILES}
     if len(configs) != 1:
         return [TscInfo(dep_sources = None, logs = [], statuses = [], inputs = depset(), tsconfig = None, skipped = "give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them")]
-    (base, base_deps) = configs.items()[0]
+    (base, base_info) = configs.items()[0]
 
-    declarations = [f for f in target[JsInfo].types.to_list() if f.path.endswith(_DECLARATIONS)]
     present = [fw for fw in FRAMEWORKS if any([f.extension == fw for f in sources])]
-    plain = [f for f in sources if f.extension in _EXTENSIONS] + declarations
+    plain = [f for f in sources if f.extension in _EXTENSIONS] + _declarations(target)
     outputs = []
     if len(present) == 0:
-        outputs.append(_tsc_js_run(ctx, target, target.label.name, None, plain, base, base_deps))
+        outputs.append(_tsc_js_run(ctx, target, target.label.name, None, plain, base, base_info))
     for i, fw in enumerate(present):
         files = [f for f in sources if f.extension == fw] + (plain if i == 0 else [])
         name = target.label.name if len(present) == 1 else "%s.%s" % (target.label.name, fw)
-        outputs.append(_tsc_js_run(ctx, target, name, fw, files, base, base_deps))
+        outputs.append(_tsc_js_run(ctx, target, name, fw, files, base, base_info))
     dep_sources = ctx.actions.declare_file("dx_tsc/%s.dep_sources" % target.label.name)
     lines = ctx.actions.args()
     lines.set_param_file_format("multiline")
@@ -220,15 +243,16 @@ def _project_files_impl(target, ctx):
         return [upstream[_CheckedSourcesInfo]] if upstream != None else []
     deps = ctx.rule.attr.deps
     copies = [f for action in target.actions for f in action.outputs.to_list()]
-    generated = [f for f in ctx.rule.files.deps if not f.is_source] + getattr(ctx.rule.files, "generated_types", [])
-    transitive = [target[DefaultInfo].files]
+    framework_types = getattr(ctx.rule.files, "generated_types", [])
+    generated = [f for f in ctx.rule.files.deps if not f.is_source] + framework_types
+    transitive = [target[DefaultInfo].files] + [dep[JsInfo].types for dep in getattr(ctx.rule.attr, "globals", [])]
     for dep in deps:
         if JsInfo in dep:
             info = dep[JsInfo]
             transitive += [info.sources, info.types, info.transitive_sources, info.transitive_types, info.npm_sources]
         if _ConfigFilesInfo in dep:
             transitive.append(dep[_ConfigFilesInfo].files)
-    return [_ConfigFilesInfo(files = depset(copies + generated, transitive = transitive))]
+    return [_ConfigFilesInfo(files = depset(copies + generated, transitive = transitive), generated_types = len(framework_types) > 0)]
 
 def _project_edges(ctx):
     return ["deps"] if ctx.rule.qualified_kind.rule_name in ["js_library", "ts_config", "ts_project"] else ["upstream"]
@@ -278,6 +302,68 @@ def _tsc_impl(target, ctx):
         args = args,
     )
     return [TscInfo(dep_sources = None, logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path, skipped = "")]
+
+_DECLARATION_OPTIONS = {
+    "allowJs": True,
+    "composite": False,
+    "declaration": True,
+    "declarationDir": None,
+    "declarationMap": False,
+    "emitDeclarationOnly": True,
+    "incremental": False,
+    "isolatedDeclarations": False,
+    "noEmit": False,
+    "outDir": None,
+    "rootDir": None,
+    "tsBuildInfoFile": None,
+}
+
+def _vue_declarations_impl(target, ctx):
+    if ctx.rule.kind != "js_library" or JsInfo not in target:
+        return []
+    declarations = _declarations(target)
+    declared = {f.path: True for f in declarations}
+    components = [
+        f
+        for f in target[JsInfo].sources.to_list()
+        if f.extension == "vue" and f.owner.package == target.label.package and f.path + ".d.ts" not in declared
+    ]
+    configs = _project_tsconfigs(target, ctx)
+    if not components or len(configs) != 1:
+        return [DeclarationsInfo(files = depset())]
+    (base, base_info) = configs.items()[0]
+    prefix = components[0].root.path + "/" + (target.label.package + "/" if target.label.package else "")
+    outputs = [ctx.actions.declare_file(f.path.removeprefix(prefix) + ".d.ts") for f in components]
+
+    # Why: two libraries over the same components write the same declarations, which Bazel accepts only if both actions read the same files.
+    name = outputs[0].path.removeprefix(prefix) + ".declarations"
+    tsconfig, defaults = _generated_tsconfig(ctx, name, _DECLARATION_OPTIONS, components + declarations, base)
+    args = ctx.actions.args()
+    args.add("--project", bin_relative(ctx, tsconfig))
+    js_binary_lib.run_binary_action(
+        ctx,
+        mnemonic = "VueDeclarations",
+        progress_message = "Writing the declarations of %{label}",
+        executable = ctx.executable._vue_declarations,
+        inputs = _js_inputs(target, base, base_info, [tsconfig, defaults]),
+        outputs = outputs,
+        arguments = [args],
+        resource_set = dx_node_resources,
+    )
+    return [DeclarationsInfo(files = depset(outputs))]
+
+vue_declarations_aspect = aspect(
+    implementation = _vue_declarations_impl,
+    doc = "Writes the declaration of each Vue component of a js_library that has one tsconfig, so TypeScript files can import it. A type error of a component stays with the check of its library.",
+    requires = [_project_files_aspect],
+    attrs = {
+        "_vue_declarations": attr.label(
+            default = "//javascript/private/quality/bin:vue_declarations",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
 
 tsc_aspect = aspect(
     implementation = _tsc_impl,

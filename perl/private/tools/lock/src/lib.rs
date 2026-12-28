@@ -8,6 +8,7 @@ use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec
 use dx_lockfiles::cpanfile_snapshot;
 
 const SOURCE: &str = "https://cpan.metacpan.org/authors/id/";
+const CORE_MODULES: &str = include_str!("../../../../../gazelle/perl/corelist/corelist.txt");
 
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
@@ -15,7 +16,12 @@ pub struct Cpan;
 
 impl Resolver for Cpan {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        _old: Option<&Lock>,
+        _known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let hub =
             dx_families::hub("cpan").ok_or_else(|| Error::new("cpan has no registry entry"))?;
         let read = |name: &str| {
@@ -28,6 +34,15 @@ impl Resolver for Cpan {
             .ok_or_else(|| Error::new("cpan has no state file"))?;
         let contents = dx_cpanfile::parse(&read(&hub.manifest)?)
             .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
+        let snapshot = scratch.set().join(state);
+        if !snapshot
+            .try_exists()
+            .map_err(|error| Error::new(format!("{state}: {error}")))?
+        {
+            return Err(Error::new(format!(
+                "{state} does not exist; run `dx update --apply cpan` to write it"
+            )));
+        }
         let packages = packages(&contents.modules, &read(state)?)
             .map_err(|error| Error::new(format!("{state}: {error}")))?;
         Ok(Resolution { packages })
@@ -49,9 +64,13 @@ pub fn packages(modules: &[Module], snapshot: &str) -> Result<Vec<Package>, Erro
             let _kept = by_module.entry(&module.name).or_insert(name);
         }
     }
+    let core: BTreeSet<&str> = CORE_MODULES.lines().map(str::trim).collect();
     for wanted in modules {
         let module = wanted.name.as_str();
-        if wanted.need == Need::Requires && !by_module.contains_key(module) {
+        if wanted.need == Need::Requires
+            && !by_module.contains_key(module)
+            && !core.contains(module)
+        {
             return Err(Error::new(format!(
                 "{module} is in no distribution of the snapshot; run carton install"
             )));

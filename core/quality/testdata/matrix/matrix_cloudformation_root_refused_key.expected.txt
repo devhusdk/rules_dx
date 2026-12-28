@@ -1,0 +1,1 @@
+pipeline failed: tool execution failed for cfn_lint: cfn_lint config key `templates` is not allowed: dx accepts only regions, ignore_checks, include_checks, mandatory_checks, configure_rules, include_experimental (config .cfnlintrc)

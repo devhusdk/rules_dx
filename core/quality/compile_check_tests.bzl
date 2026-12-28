@@ -81,7 +81,7 @@ def compile_check_unit_tests(name):
                 ghc_check_argv([_GHC, "flags", "extra"], "tmp").options,
                 ["--append", "2", "tmp/extra_args", "--line", "-fno-code", "--line", "-fdiagnostics-as-json", "--line", "-fwrite-ide-info"] +
                 ["--line", "-odir", "--line", "tmp", "--line", "-hidir", "--line", "tmp", "--line", "-stubdir", "--line", "tmp"] +
-                ["--line", "-hiedir", "--line", "tmp", "--line", "-dumpdir", "--line", "tmp"],
+                ["--line", "-hiedir", "--line", "tmp", "--line", "-hpcdir", "--line", "tmp", "--line", "-dumpdir", "--line", "tmp"],
             ),
             expect_equal(
                 "ghc leaves the argv unchanged",
@@ -132,6 +132,11 @@ def compile_check_unit_tests(name):
                 "ocaml replays a single implementation into scratch, stopping after typing",
                 ocaml_check_argv([_OCAMLC, "-bin-annot", "-I", "in", "-c", "-impl", "p/m.ml", "-o", "out/M.cmo"], "tmp").argv,
                 [_OCAMLC, "-stop-after", "typing", "-error-style", "short", "-color", "never", "-I", "in", "-c", "-impl", "p/m.ml", "-o", "tmp/M.cmo"],
+            ),
+            expect_equal(
+                "ocaml keeps the variables of the launcher before the compiler flags",
+                ocaml_check_argv([_OCAMLC, "--env=CONDA_OCAML_AR=out/ar", "-c", "-impl", "p/m.ml", "-o", "out/M.cmx"], "tmp").argv,
+                [_OCAMLC, "--env=CONDA_OCAML_AR=out/ar", "-stop-after", "typing", "-error-style", "short", "-color", "never", "-c", "-impl", "p/m.ml", "-o", "tmp/M.cmx"],
             ),
             expect_equal(
                 "ocaml replays a signature as -intf with a cmi in scratch",

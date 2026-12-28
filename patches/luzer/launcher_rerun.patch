@@ -1,0 +1,16 @@
+Upstream: none (rules_dx only: the Lua launcher runs its own entry script when libFuzzer starts it again)
+Why: -fork reruns the program, and a script argument after the launcher would be read as a corpus directory
+
+--- a/luzer/init.lua	2026-12-28 10:15:50.682589449 +0000
++++ b/luzer/init.lua	2026-12-28 10:15:50.695199043 +0000
+@@ -85,9 +85,7 @@
+         error("args is not a table")
+     end
+     local flags, corpus_dirs = build_flags(arg, luzer_args)
+-    local test_path = arg[0]
+-    local lua_bin = progname(arg)
+-    local test_cmd = ("%s %s"):format(lua_bin, test_path)
++    local test_cmd = progname(arg)
+     luzer_impl.Fuzz(test_one_input, custom_mutator, flags, test_cmd,
+         corpus_dirs)
+ end

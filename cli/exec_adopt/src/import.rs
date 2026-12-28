@@ -271,7 +271,21 @@ fn found_hubs<'hub>(
                 Content::Settings => {}
             }
         }
-        files.retain(|file| !plain.iter().any(|manifest| is_below(file, manifest)));
+        let mut keeps_manifest = false;
+        files.retain(|file| {
+            let mut above = plain.iter().filter(|manifest| is_below(file, manifest));
+            let Some(first) = above.next() else {
+                return true;
+            };
+            let carries = *first == hub.manifest
+                && above.next().is_none()
+                && import
+                    .settings_in
+                    .iter()
+                    .any(|pattern| name_matches(pattern, base(file)));
+            keeps_manifest |= carries;
+            carries
+        });
         renamed.retain(|file| files.contains(file));
         if files.is_empty() {
             continue;
@@ -279,6 +293,10 @@ fn found_hubs<'hub>(
         if let Some(file) = settings {
             renamed.push(file.clone());
             files.push(file);
+            files.sort();
+        }
+        if keeps_manifest {
+            files.push(hub.manifest.clone());
             files.sort();
         }
         let all_files = files.clone();
@@ -300,7 +318,7 @@ fn found_hubs<'hub>(
                 files.sort();
             }
         }
-        if lock.is_none() && there.iter().any(|name| !renamed.contains(name)) {
+        if lock.is_none() && !keeps_manifest && there.iter().any(|name| !renamed.contains(name)) {
             continue;
         }
         let Some(first) = files.first() else {
@@ -546,12 +564,15 @@ impl Done {
     fn place(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
         let manifest = found.manifest.as_str();
         let root_manifest = root.join(manifest);
-        let is_same = found.lock.is_some()
+        let replaces = !imported.manifest.is_empty()
+            && (found.lock.is_some() || found.files.iter().any(|file| file == manifest));
+        let is_same = replaces
             && root_manifest.exists()
             && fs::read(&root_manifest).map_err(|error| format!("{manifest}: {error}"))?
                 == imported.manifest.as_bytes();
         let mut renamed = found.renamed.clone();
-        if found.lock.is_some() && root_manifest.exists() && !is_same {
+        if replaces && root_manifest.exists() && !is_same && !renamed.iter().any(|f| f == manifest)
+        {
             renamed.push(manifest.to_owned());
         }
         free_to_keep(root, &renamed)?;
@@ -1039,6 +1060,28 @@ mod tests {
         assert_eq!(events_of_kind(&events, "change").len(), 2);
         assert_eq!(events_of_kind(&events, "notice").len(), 1);
         assert_eq!(events_of_kind(&events, "error").len(), 1);
+    }
+
+    #[test]
+    fn project_files_with_settings_are_imported_beside_a_plain_root_manifest() {
+        let mut hubs = gemfiles();
+        for import in hubs.iter_mut().filter_map(|hub| hub.import.as_mut()) {
+            import.settings_in = vec!["*.csproj".to_owned()];
+        }
+        for (manifest, planned_lines) in [
+            (
+                "Directory.Packages.props",
+                &[
+                    "would import Directory.Packages.props, app/lib/app.csproj into Directory.Packages.props",
+                ][..],
+            ),
+            ("app/Directory.Packages.props", &[]),
+        ] {
+            let dir = tempdir("dx-import-settings-");
+            write(dir.path(), manifest, "<Project />\n").unwrap();
+            write(dir.path(), "app/lib/app.csproj", "<Project />\n").unwrap();
+            assert_eq!(planned(dir.path(), "", &hubs).unwrap(), planned_lines);
+        }
     }
 
     #[test]

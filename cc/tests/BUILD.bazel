@@ -17,7 +17,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":case_overlay_tests.bzl", "case_overlay_tests")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
-load(":defs_tests.bzl", "cc_exec_tool_shared_test", "cc_selected_compiler_shared_test", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
+load(":defs_tests.bzl", "cc_exec_tool_shared_test", "cc_selected_compiler_shared_test", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_test")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
 load(":gcc_releases_tests.bzl", "gcc_releases_tests")
 load(":header_language_tests.bzl", "header_language_analysis_tests")
@@ -228,7 +228,7 @@ objc_library_tests(
     target_compatible_with = ["@platforms//os:macos"],
 )
 
-objc_warnings_tests(
+objc_warnings_test(
     name = "objc_warnings_test",
     size = "small",
     target = "//cc/tests/fixtures/objc_forward:objc_library_fixture",

@@ -673,7 +673,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a binary leaves a deleted entry point of its own", lang: "python",
 			build: "python_binary(\n    name = \"main_bin\",\n    main = \"cli.py\",\n    deps = [\":cli\", \":main\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
+				{Write: files{"main.py": "print(1)\n", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
 				{Remove: []string{"cli.py"}, Want: files{"cli": "", "main_bin.main": `"main.py"`, "main_bin.deps": `[":main"]`}},
 				{Remove: []string{"main.py"}, Want: files{"main": "", "main_bin": ""}},
 			},
@@ -1295,10 +1295,10 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{
 					Write: files{"../../MODULE.bazel": "bazel_dep(name = \"rules_cc\")\nbazel_dep(name = \"rules_dx\")\ncargo = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuse_repo(cargo, \"crates\")\n", "a.fbs": "table A {}\n"},
-					Want:  files{"demo": "flatbuffers_library", "demo_cc": "flatbuffers_cc_library", "demo_rust": "flatbuffers_rust_library"},
+					Want:  files{"demo_fbs": "flatbuffers_library", "demo_fbs_cc": "flatbuffers_cc_library", "demo_fbs_rust": "flatbuffers_rust_library"},
 				},
-				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo.srcs": `["a.fbs","b.fbs"]`, "demo_cc": "flatbuffers_cc_library", "demo_rust": "flatbuffers_rust_library"}},
-				{Replace: "name = \"demo_cc\",", New: "name = \"demo_cc\",\n    tags = [\"manual\"],", Remove: []string{"a.fbs", "b.fbs"}, Want: files{"demo": "", "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
+				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo_fbs.srcs": `["a.fbs","b.fbs"]`, "demo_fbs_cc": "flatbuffers_cc_library", "demo_fbs_rust": "flatbuffers_rust_library"}},
+				{Replace: "name = \"demo_fbs_cc\",", New: "name = \"demo_fbs_cc\",\n    tags = [\"manual\"],", Remove: []string{"a.fbs", "b.fbs"}, Want: files{"demo_fbs": "", "demo_fbs_cc": "flatbuffers_cc_library", "demo_fbs_rust": ""}},
 			},
 		},
 		{

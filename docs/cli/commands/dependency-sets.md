@@ -157,6 +157,8 @@ use_repo(maven, "maven")
 
 - `from_toml` and `install` need the same name. dx skips a `maven.install` that has no `lock_file` or no `from_toml`, and names what is missing. Import the hub with `use_repo` under its own name.
 - Several modules can add packages to `@maven`, such as protobuf. Name them in `known_contributing_modules` of `maven.install` to silence the warning.
+- Libraries often ask for different versions of the same library. The lock then takes the highest version, as Gradle and sbt do. When the folder with `gradle/` has a `pom.xml` and no Gradle or sbt build file, the lock takes the version that is the fewest steps away, as Maven does.
+- A version in your catalog or from your BOM always wins, also when a library asks for a higher one. To choose another version of a library, add it to the catalog.
 - `dx update --apply <set>` resolves the versions that the catalog names and rewrites `maven_install.json`. A check fails when the lock was not written for the current catalog. Both fail with `offline_required` under `--offline`.
 - To move one package, run `dx update --apply <set>:<group>:<artifact> <version>`. Without a version, `set:package` is refused.
 - `--outdated` compares the version in the lock, not the one in the catalog.
@@ -257,7 +259,7 @@ use_repo(ruby, "gems")
 ```
 
 - `dx update` runs the pinned Ruby resolver in check mode: current, or failed when stale.
-- `dx update --apply <set>` runs the pinned Ruby resolver, which rewrites the lock. `<set>:<gem>` upgrades each named gem. A check with `<set>:<gem>` is refused.
+- `dx update --apply <set>` runs the pinned Ruby resolver, which moves every gem to the newest version that the `Gemfile` allows and rewrites the lock. `<set>:<gem>` upgrades each named gem. A check with `<set>:<gem>` is refused.
 - `--offline` fails with `offline_required`.
 - `dx security` matches `Gemfile.lock` against the `rubygems` advisories. `dx license` needs `[[inventory]]` with `family = "ruby"`.
 
@@ -291,7 +293,7 @@ use_repo(composer, "php_deps")
 
 - `composer.json` must sit beside `composer.lock.json`.
 - A check runs `composer validate --check-lock --no-check-publish` with the pinned Composer. It takes no `set:package`.
-- `dx update --apply <set>` runs the pinned Composer resolver, which rewrites both locks. `<set>:<vendor/name>` upgrades only that package.
+- `dx update --apply <set>` runs the pinned Composer resolver, which moves every package to the newest version that `composer.json` allows and rewrites both locks. `<set>:<vendor/name>` upgrades only that package.
 - `dx update <set>:<vendor/name> <version>` edits the constraint in `composer.json` and runs the pinned Composer resolver, which rewrites `composer.lock.json` and `composer.lock`.
 - `dx security` matches `composer.lock` against the `packagist` advisories. It reads the registry of a package from its `notification-url`. A package without one is unassessed. An older dx wrote the lock without it. To add it to every package, run `dx update --apply <set>:<vendor/name>` for one of them.
 
@@ -346,7 +348,7 @@ use_repo(luarocks, "rocks")
 ```
 
 - `dx security` has no advisory source for luarocks, so it reports the set as not checked.
-- `dx update --apply <set>` runs the pinned luarocks resolver, which resolves the `dependencies` of the `*.rockspec` from luarocks.org and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
+- `dx update --apply <set>` runs the pinned luarocks resolver, which moves every rock to the newest version on luarocks.org that the `dependencies` of the `*.rockspec` allow and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
 
 ## dub
 
@@ -360,7 +362,7 @@ use_repo(dub, "dub_deps")
 ```
 
 - `dub.json` must sit beside `dub.lock.json`.
-- `dx update --apply <set>` runs the pinned dub resolver, which resolves `dub.json` against `code.dlang.org`, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
+- `dx update --apply <set>` runs the pinned dub resolver, which moves every package to the newest version on `code.dlang.org` that `dub.json` allows, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
 - `dx security` has no advisory source for dub, so it reports the set as not checked.
 
 ## fpm
@@ -375,7 +377,7 @@ use_repo(fpm, "fpm_deps")
 ```
 
 - `fpm.toml` must sit beside `fpm.lock.json`.
-- `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. It updates the whole set; `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. `dx update --apply <set>:<package>` upgrades only that package; a check of `<set>:<package>` is refused. `dx update --outdated` checks git dependencies pinned to a version tag on GitHub.
 - `dx security` has no advisory source for fpm, so it reports the set as not checked.
 
 ## zig
@@ -392,7 +394,7 @@ use_repo(zig, "zig")
 ```
 
 - `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it. Each `.url` dependency needs an `https://` archive URL and a `.hash`. A `.hash` that is missing or does not match the archive fails, and the error prints the right one. `.path` dependencies are skipped.
-- `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused. `dx update --outdated` checks archives that are GitHub version tags.
 - `dx security` has no advisory source for zig, so it reports the set as not checked.
 
 ## opam
@@ -467,8 +469,8 @@ use_repo(cabal, "hackage")
 
 - The manifest is `cabal.project` beside the lock. The locks are `cabal.lock.json` and the `cabal.project.freeze` beside it.
 - One lock covers every platform that has a GHC. A platform that the packages do not support is left out, and the lock step says so.
-- A check runs the cabal lock step with `--check`. `--apply` runs it and keeps both lock files in step. `--offline` fails with `offline_required`.
-- A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then resolves again.
+- A check runs the cabal lock step with `--check`. `--apply` moves every package to the newest version that the `build-depends` allow and rewrites both lock files. An `index-state:` in `cabal.project` still limits which versions count. `--offline` fails with `offline_required`.
+- A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then moves the whole set in the same way.
 - `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
 
 ## ansible
@@ -550,5 +552,5 @@ use_repo(powershell, "psgallery")
 ```
 
 - `PSGallery.requirements.psd1` must sit beside `powershell.lock.json` and name an exact version for each module.
-- `dx update --apply <set>` runs the pinned PowerShell resolver, which reads the manifest and rewrites `powershell.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `dx update --apply <set>` runs the pinned PowerShell resolver, which reads the manifest and rewrites `powershell.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused. `dx update --outdated` checks the PowerShell Gallery.
 - `dx security` has no advisory source for powershell, so it reports the set as not checked.

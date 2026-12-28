@@ -1,0 +1,50 @@
+Upstream: held (bazelbuild/rules_rust)
+Why: On Windows a test has no runfiles tree, and the coverage collector then took the configuration of the test binary from its own runfiles directory, which is the exec configuration, so every `rust_test` that passed failed under `bazel coverage` (drop when a rules_rust release takes it from `COVERAGE_DIR`)
+Without a runfiles tree the collector looks for the test binary in the output directory. It took the configuration from RUNFILES_DIR, which on Windows can be the runfiles of the collector itself, a tool in the exec configuration. It now takes it from COVERAGE_DIR, which is in the configuration of the test, as it already does for split coverage postprocessing.
+diff --git a/rust/coverage/collect_rust_coverage.rs b/rust/coverage/collect_rust_coverage.rs
+--- a/rust/coverage/collect_rust_coverage.rs
++++ b/rust/coverage/collect_rust_coverage.rs
+@@ -48,32 +48,14 @@
+     runfiles_dir.join(path)
+ }
+ 
+-fn find_test_binary(execroot: &Path, runfiles_dir: &Path) -> PathBuf {
++fn find_test_binary(execroot: &Path, runfiles_dir: &Path, coverage_dir: &Path) -> PathBuf {
+     let test_binary = runfiles_dir
+         .join(env::var("TEST_WORKSPACE").unwrap())
+         .join(env::var("TEST_BINARY").unwrap());
+ 
+     if !test_binary.exists() {
+-        let configuration = runfiles_dir
+-            .strip_prefix(execroot)
+-            .expect("RUNFILES_DIR should be relative to ROOT")
+-            .components()
+-            .enumerate()
+-            .filter_map(|(i, part)| {
+-                // Keep only `bazel-out/<configuration>/bin`
+-                if i < 3 {
+-                    Some(PathBuf::from(part.as_os_str()))
+-                } else {
+-                    None
+-                }
+-            })
+-            .fold(PathBuf::new(), |mut path, part| {
+-                path.push(part);
+-                path
+-            });
+-
+         let test_binary = execroot
+-            .join(configuration)
++            .join(config_bin_dir(execroot, coverage_dir))
+             .join(env::var("TEST_BINARY").unwrap());
+ 
+         debug_log!(
+@@ -142,7 +124,7 @@
+         None => execroot.join(&llvm_profdata_path),
+     };
+     let test_binary = match runfiles_dir {
+-        Some(ref rd) => find_test_binary(&execroot, rd),
++        Some(ref rd) => find_test_binary(&execroot, rd, &coverage_dir),
+         None => {
+             let bin_dir = config_bin_dir(&execroot, &coverage_dir);
+             let test_binary = execroot

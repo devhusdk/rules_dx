@@ -19,7 +19,7 @@ _SCALA = dx_language_spec(what = "scala_*", quality_specs = SCALA_SOURCE_SPECS, 
 
 _scala_library_forward = jvm_library_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo], extra_attrs = SCALA_DOCS_ATTRS)
 
-_scala_binary_forward = jvm_binary_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo])
+_scala_forward_binary = jvm_binary_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo])
 
 _scala_forward_test = jvm_test_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo])
 
@@ -56,7 +56,7 @@ def twirl_library(name, *, srcs, template_package = "", imports = [], visibility
 
 def scala_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over scala_binary. -Werror is on unless warnings_as_errors is False."""
-    dx_wrap_binary(name, _scala_binary, _scala_binary_forward, srcs, visibility = visibility, checks = SCALA_CHECKS, upstream_kwargs = scala_scalacopts_with_warnings_as_errors(kwargs), **dx_without_warnings_attr(kwargs))
+    dx_wrap_binary(name, _scala_binary, _scala_forward_binary, srcs, visibility = visibility, checks = SCALA_CHECKS, upstream_kwargs = scala_scalacopts_with_warnings_as_errors(kwargs), **dx_without_warnings_attr(kwargs))
     java_deploy_jar_target(name, visibility, kwargs)
 
 def scala_test(name, *, srcs = None, visibility = None, **kwargs):

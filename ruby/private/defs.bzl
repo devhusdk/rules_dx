@@ -46,7 +46,7 @@ def _ruby_run_environment(upstream, environment = {}):
 def _ruby_binary_environment(_ctx, upstream):
     return [_ruby_run_environment(upstream)]
 
-_ruby_binary_forward = dx_executable_forward_rule(
+_ruby_forward_binary = dx_executable_forward_rule(
     _RUBY,
     "executable",
     dx_forward_spec(
@@ -153,7 +153,7 @@ def _with_load_path(name, srcs, kwargs):
 def ruby_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_binary. main is name.rb, else the single src; it is linted unless it is an external label."""
     main = dx_infer_main("ruby_binary", name, main, srcs, dx_main_candidates(name, ".rb"))
-    dx_wrap_binary(name, _rb_binary, _ruby_binary_forward, srcs, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(_with_load_path(name, srcs, kwargs), main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _rb_binary, _ruby_forward_binary, srcs, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(_with_load_path(name, srcs, kwargs), main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def ruby_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_test. main is name.rb, else the single src; set it to the RSpec bin for a *_spec.rb. It is linted unless it is an external label."""

@@ -335,7 +335,6 @@ fn run_as_tool() -> Option<i32> {
         Tool::SiteAggregate => dx_site_aggregate::run_process(&lossy(args)),
         Tool::SiteBuild => dx_site_build::run_process(&lossy(args)),
         Tool::SiteCheck => dx_site_check::run_process(&lossy(args)),
-        Tool::LockCheck => dx_lock::check::run_check_process(&lossy(args)),
         Tool::ToolResolve => cli::run_process(&lossy(args)),
         Tool::Archiver => dx_deploy_tools::entry::archiver(&named("archiver", args)),
         Tool::Hasher => dx_deploy_tools::entry::hasher(&named("hasher", args)),
@@ -675,6 +674,9 @@ fn run() -> i32 {
         write_stderr(&mut err, format_args!("{notice}\n"));
     }
     state_loss::set_launched_by_shim(state_loss::launched_by_shim(&env_get));
+    if !invocation.raw_bazel_options().is_empty() || invocation.build_mode_flag().is_some() {
+        state_loss::expect_asked_options();
+    }
     let mut reported = StateLossOutput::new(
         &mut out,
         invocation.output == OutputMode::Json,

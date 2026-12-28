@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_swift//swift:swift_library.bzl", upstream_swift_library = "swift_library")
+load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 
@@ -87,6 +88,40 @@ swift_test(
     name = "empty_subject_test",
     srcs = ["EmptyTest.swift"],
     tags = ["manual"],
+)
+
+swift_test(
+    name = "premature_exit_subject_test",
+    srcs = ["PrematureExitTest.swift"],
+    tags = ["manual"],
+)
+
+[
+    rust_test(
+        name = "premature_%s_exit_test" % framework,
+        size = "small",
+        srcs = ["//rust/tests/premature_exit:premature_exit_test.rs"],
+        crate_root = "//rust/tests/premature_exit:premature_exit_test.rs",
+        data = [":premature_exit_subject_test"],
+        env = {
+            "EXIT_WITH": framework,
+            "SUBJECT": "$(rlocationpath :premature_exit_subject_test)",
+        },
+        deps = [
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
+    )
+    for framework in [
+        "testing",
+        "xctest",
+    ]
+]
+
+swift_test(
+    name = "plain_exit_test",
+    srcs = ["PlainExitTest.swift"],
+    discover_tests = False,
 )
 
 dx_conformance_suite(

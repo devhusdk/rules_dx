@@ -5,7 +5,11 @@ load("@rules_dx//helm:defs.bzl", "helm_library")
 
 helm_library(
     name = "helm",
-    srcs = ["Chart.yaml"],
+    srcs = [
+        "AGENTS.md",
+        "Chart.yaml",
+        "djlint.toml",
+    ],
     visibility = ["//visibility:public"],
 )
 

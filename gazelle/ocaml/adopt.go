@@ -13,8 +13,7 @@ import (
 
 var loadsPlugins = regexp.MustCompile(`\bDynlink\b|\bTopdirs\b|\bToploop\b`)
 
-func namedByDx(name, file string) bool {
-	stem := strings.TrimSuffix(file, sourceExt)
+func namedByDx(name, stem string) bool {
 	return name == stem || name == stem+clashSuffix
 }
 
@@ -56,7 +55,11 @@ func adoption(args language.GenerateArgs, rep common.Reporter, stubs func() stub
 				}
 				written := r.Attr("sig") != nil
 				setSignature(args, r, file.Name, common.IsFile(args.Config, path.Join(args.Rel, file.Name+"i")))
-				module, unread, err := readModule(args, file.Name, !written && r.Attr("sig") != nil, prelude)
+				sig := ""
+				if !written && r.Attr("sig") != nil {
+					sig = file.Name + "i"
+				}
+				module, unread, err := readModule(args, file.Name, sig, prelude)
 				if err != nil {
 					common.FailRead(rep.Fail, languageName, args.Rel, unread, err)
 				}

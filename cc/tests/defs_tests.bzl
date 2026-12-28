@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:objc_info.bzl", "ObjcInfo")
-load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported")
+load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_collects_coverage", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
@@ -48,9 +48,9 @@ def cc_wrapper_contract_tests(name, size = "small"):
             expect_equal("coverage settings follow the gcc flag", cc_coverage_settings(_coverage_inputs(["a"], True, "", "gcc")), {"//command_line_option:features": ["a"]}),
             expect_equal("coverage settings follow the gcc target flag", cc_coverage_settings(_coverage_inputs(["a"], True, "", "llvm", "gcc")), {"//command_line_option:features": ["a"]}),
             expect_equal("the target flag overrides a gcc flag", cc_coverage_settings(_coverage_inputs([], True, "", "gcc", "llvm")), {"//command_line_option:features": ["llvm_coverage_map_format", "-gcc_coverage_map_format"]}),
-            expect_equal("llvm coverage supported", cc_coverage_unsupported("clang"), ""),
-            expect_equal("unknown compiler not blocked", cc_coverage_unsupported("icx"), ""),
-            expect_equal("gcc coverage supported", cc_coverage_unsupported("gcc"), ""),
+            expect_equal("llvm coverage supported", cc_collects_coverage("clang"), True),
+            expect_equal("unknown compiler not blocked", cc_collects_coverage("icx"), True),
+            expect_equal("gcc coverage supported", cc_collects_coverage("gcc"), True),
             expect_equal("gcc with llvm maps names the flag", "--compiler=gcc" in cc_coverage_mismatch("gcc", True), True),
             expect_equal("gcc without llvm maps passes", cc_coverage_mismatch("gcc", False), ""),
             expect_equal("clang with llvm maps passes", cc_coverage_mismatch("clang", True), ""),
@@ -71,7 +71,8 @@ def cc_wrapper_contract_tests(name, size = "small"):
             expect_equal("msvc coverage adds the undefine once", msvc_coverage_copts(["/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"], True, True), ["/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"]),
             expect_equal("msvc without coverage keeps ISO wide stdio", msvc_coverage_copts([], True, False), []),
             expect_equal("non-msvc coverage keeps copts", msvc_coverage_copts([], False, True), []),
-            expect_equal("msvc coverage reported", "msvc-cl" in cc_coverage_unsupported("msvc-cl"), True),
+            expect_equal("msvc collects no coverage", cc_collects_coverage("msvc-cl"), False),
+            expect_equal("the mismatch names the rule", cc_coverage_mismatch("gcc", True, "qt_cc_test").startswith("qt_cc_test coverage"), True),
         ],
     )
 
@@ -195,26 +196,17 @@ def objc_library_tests(name, target, **kwargs):
     """Asserts objc_library is the plain upstream rule: ObjcInfo and CcInfo, no forwarder provider."""
     _objc_library_test(name = name, target_under_test = target, **kwargs)
 
-def _objc_werror_impl(expected):
-    def impl(env, actions):
-        compiles = [a for a in actions if a.mnemonic in ("ObjcCompile", "CppCompile")]
-        asserts.true(env, len(compiles) > 0, "no objc compile actions")
-        for action in compiles:
-            asserts.equals(env, expected, "-Werror" in action.argv, "compile argv: " + " ".join(action.argv))
+def _objc_werror_impl(env, actions):
+    compiles = [a for a in actions if a.mnemonic in ("ObjcCompile", "CppCompile")]
+    asserts.true(env, len(compiles) > 0, "no objc compile actions")
+    for action in compiles:
+        asserts.true(env, "-Werror" in action.argv, "compile argv: " + " ".join(action.argv))
 
-    return impl
+_objc_werror_test = actions_test(_objc_werror_impl)
 
-_objc_werror_on_test = actions_test(_objc_werror_impl(True))
-_objc_werror_off_test = actions_test(
-    _objc_werror_impl(False),
-    config_settings = {str(Label("//config:warnings_as_errors")): False},
-)
-
-def objc_warnings_tests(name, target, **kwargs):
-    """Asserts cc_objc_library compiles with -Werror, and without it under --@rules_dx//config:warnings_as_errors=false."""
-    _objc_werror_on_test(name = name + "_on", target_under_test = target, **kwargs)
-    _objc_werror_off_test(name = name + "_off", target_under_test = target, **kwargs)
-    native.test_suite(name = name, tests = [name + "_on", name + "_off"])
+def objc_warnings_test(name, target, **kwargs):
+    """Asserts cc_objc_library compiles with -Werror."""
+    _objc_werror_test(name = name, target_under_test = target, **kwargs)
 
 def _build_id_impl(env, actions):
     links = [a for a in actions if a.mnemonic == "CppLink"]

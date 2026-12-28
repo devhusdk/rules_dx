@@ -2,11 +2,12 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_test_tags_sources//:packages.bzl", "BUILD_FILES")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//tools/testing:query_set.bzl", "query_set")
 
 genquery(
     name = "updaters_outside_update_all",
     testonly = True,
-    expression = "kind('write_source_file rule', siblings(set({}))) except deps(//core/modules:update_all)".format(" ".join(BUILD_FILES)),
+    expression = "kind('write_source_file rule', siblings({})) except deps(//core/modules:update_all)".format(query_set(BUILD_FILES)),
     scope = ["//core/modules:update_all"] + BUILD_FILES,
 )
 

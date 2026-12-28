@@ -129,7 +129,7 @@ pub(crate) fn fetch(
     }
     let base = protocol::release_base(env_get)?;
     let asset = protocol::asset_name(resolved.platform());
-    let url = protocol::release_url(&base, &resolved.version, &asset);
+    let url = protocol::release_url(&base, &resolved.version, &protocol::archive_name(&asset));
     fetch::install(&Request::new(
         &resolved.version,
         &asset,
@@ -326,9 +326,20 @@ fn dx_label(workspace: &Path) -> Result<String, LaunchError> {
 fn source_argv(startup: Vec<String>, label: String, args: Vec<OsString>) -> Vec<OsString> {
     let mut full: Vec<OsString> = startup.into_iter().map(OsString::from).collect();
     full.extend(["run", "--check_direct_dependencies=off"].map(OsString::from));
+    if checks_the_lock(&args) {
+        full.push("--lockfile_mode=off".into());
+    }
     full.extend([label.into(), "--".into()]);
     full.extend(args);
     full
+}
+
+fn checks_the_lock(args: &[OsString]) -> bool {
+    command(args).is_some_and(|name| name == "lock")
+        && !args
+            .iter()
+            .take_while(|arg| *arg != "--")
+            .any(|arg| arg == "--apply")
 }
 
 fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {

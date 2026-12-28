@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_css_suppressions_unused
+capability LINT
+stages 1
+stage stylelint classes=css sources=matrix/stylelint_suppressed.css
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING stylelint declaration-property-value-no-unknown matrix/stylelint_suppressed.css 19 19 fixable=false "Unknown value \"#zzz\" for property \"color\" (declaration-property-value-no-unknown)"
+initial WARNING stylelint declaration-property-value-no-unknown matrix/stylelint_suppressed.css 46 46 fixable=false "Unknown value \"#yyy\" for property \"color\" (declaration-property-value-no-unknown)"
+terminal 2
+terminal WARNING stylelint declaration-property-value-no-unknown matrix/stylelint_suppressed.css 19 19 fixable=false "Unknown value \"#zzz\" for property \"color\" (declaration-property-value-no-unknown)"
+terminal WARNING stylelint declaration-property-value-no-unknown matrix/stylelint_suppressed.css 46 46 fixable=false "Unknown value \"#yyy\" for property \"color\" (declaration-property-value-no-unknown)"
+replacements 0

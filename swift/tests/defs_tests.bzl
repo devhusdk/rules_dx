@@ -94,33 +94,19 @@ def swift_test_coverage_test(name, target_under_test, **kwargs):
         **kwargs,
     )
 
-_STRICT_ARGS = ["-warnings-as-errors", "-strict-concurrency=complete", "-strict-memory-safety", "-enable-upcoming-feature", "ExplicitSendable"]
-
 def _warnings_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "SwiftCompile")
     asserts.true(env, len(actions) > 0, "no SwiftCompile action")
     for action in actions:
-        asserts.equals(env, ctx.attr.expect, "-warnings-as-errors" in action.argv, "SwiftCompile argv: " + " ".join(action.argv))
+        asserts.true(env, "-warnings-as-errors" in action.argv, "SwiftCompile argv: " + " ".join(action.argv))
     return analysistest.end(env)
 
-_warnings_on_test = analysistest.make(
-    _warnings_impl,
-    attrs = {"expect": attr.bool(default = True)},
-    config_settings = {str(Label("//config:warnings_as_errors")): True},
-)
+_warnings_test = analysistest.make(_warnings_impl)
 
-_warnings_off_test = analysistest.make(
-    _warnings_impl,
-    attrs = {"expect": attr.bool(default = False)},
-    config_settings = {str(Label("//config:warnings_as_errors")): False},
-)
-
-def swift_warnings_as_errors_tests(name, target_under_test, **kwargs):
-    """Asserts the SwiftCompile action passes -warnings-as-errors when the flag is true."""
-    _warnings_on_test(name = name + "_on", size = "small", target_under_test = target_under_test, **kwargs)
-    _warnings_off_test(name = name + "_off", size = "small", target_under_test = target_under_test, **kwargs)
-    native.test_suite(name = name, tests = [name + "_on", name + "_off"], **kwargs)
+def swift_warnings_as_errors_test(name, target_under_test, **kwargs):
+    """Asserts the SwiftCompile action passes -warnings-as-errors."""
+    _warnings_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
 
 def _strict_concurrency_impl(ctx):
     env = analysistest.begin(ctx)
@@ -137,29 +123,6 @@ _strict_concurrency_test = analysistest.make(_strict_concurrency_impl)
 def swift_strict_concurrency_test(name, target_under_test, **kwargs):
     """Asserts the SwiftCompile action passes -strict-concurrency=complete and -swift-version 6."""
     _strict_concurrency_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
-
-def _relaxed_impl(ctx):
-    env = analysistest.begin(ctx)
-    actions = actions_with_mnemonic(env, "SwiftCompile")
-    asserts.true(env, len(actions) > 0, "no SwiftCompile action")
-    for action in actions:
-        strict = [arg for arg in action.argv if arg in _STRICT_ARGS]
-        argv = " ".join(action.argv)
-        asserts.equals(env, [], strict, "SwiftCompile argv: " + argv)
-        asserts.false(env, " -swift-version 6 " in argv, "SwiftCompile argv: " + argv)
-    return analysistest.end(env)
-
-_relaxed_test = analysistest.make(
-    _relaxed_impl,
-    config_settings = {
-        str(Label("//config:warnings_as_errors")): True,
-        str(Label("//swift:strict")): False,
-    },
-)
-
-def swift_relaxed_test(name, target_under_test, **kwargs):
-    """Asserts //swift:strict=false leaves swiftc on its own language mode, checks and warnings."""
-    _relaxed_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
 
 def _suppressed_warnings_impl(ctx):
     env = analysistest.begin(ctx)
@@ -183,7 +146,7 @@ def _package_language_impl(ctx):
     for action in actions:
         argv = action.argv
         flags = [" ".join(argv[i:i + 2]) for i in range(len(argv)) if argv[i] in _LANGUAGE_FLAGS]
-        flags += {arg: True for arg in argv if arg.startswith("-DPACKAGE_")}.keys()
+        flags += {arg: True for arg in argv if arg.startswith(("-DPACKAGE_", "-DSWIFT_PACKAGE"))}.keys()
         asserts.equals(env, sorted(ctx.attr.expect), sorted(flags))
     return analysistest.end(env)
 

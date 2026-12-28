@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_ansible_root_rule_off
+capability LINT
+stages 1
+stage ansible_lint classes=ansible sources=playbooks/ansible_root.yml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR ansible_lint no-changed-when playbooks/ansible_root.yml 44 44 fixable=false "Task/Handler: lower case"
+terminal 1
+terminal ERROR ansible_lint no-changed-when playbooks/ansible_root.yml 44 44 fixable=false "Task/Handler: lower case"
+replacements 0

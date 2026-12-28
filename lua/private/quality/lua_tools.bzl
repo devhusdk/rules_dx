@@ -9,7 +9,7 @@ TOOLS = [
         id = "luals",
         suppressions = markers([ignore(["---@diagnostic"], [".lua"])]),
         adapters = {"typecheck": ["lua"]},
-        config = config(suffixes = [".json"], ships_config = True, unread = [".luarc.json", ".luarc.jsonc"]),
+        config = config(suffixes = [".json", ".jsonc"], files = [".luarc.json", ".luarc.jsonc"], ext = "json", ships_config = True),
         severity = severity(default = "warning", categories = {
             "luals/assign-type-mismatch": "error",
             "luals/cast-type-mismatch": "error",
@@ -49,7 +49,13 @@ TOOLS = [
         id = "stylua",
         suppressions = unguarded(["stylua: ignore"], LAYOUT_ONLY),
         adapters = {"format": ["lua"]},
-        config = config(suffixes = [".toml"], ships_config = True, unread = ["stylua.toml", ".stylua.toml"]),
+        config = config(
+            suffixes = [".toml"],
+            files = ["stylua.toml", ".stylua.toml"],
+            ext = "toml",
+            comment = "#",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "format",

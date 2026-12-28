@@ -1,0 +1,7 @@
+{
+	"matrix/stylelint_suppressed.css": {
+		"color-no-invalid-hex": {
+			"count": 1
+		}
+	}
+}

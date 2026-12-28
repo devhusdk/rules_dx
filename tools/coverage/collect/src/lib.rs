@@ -100,26 +100,18 @@ impl Context {
             Ok(binary) => binary,
             Err(_) => required("TEST_BINARY")?,
         };
-        Ok(if let Some(ref runfiles) = self.runfiles_dir {
+        if let Some(ref runfiles) = self.runfiles_dir {
             let in_runfiles = runfiles.join(required("TEST_WORKSPACE")?).join(&binary);
             if in_runfiles.exists() {
                 return Ok(in_runfiles);
             }
-            let configuration: PathBuf = runfiles
-                .strip_prefix(&self.execroot)
-                .unwrap_or(runfiles)
-                .components()
-                .take(3)
-                .collect();
-            self.execroot.join(configuration).join(binary)
-        } else {
-            let relative = self
-                .coverage_dir
-                .strip_prefix(&self.execroot)
-                .unwrap_or(&self.coverage_dir);
-            let config: PathBuf = relative.components().take(2).collect();
-            self.execroot.join(config).join("bin").join(binary)
-        })
+        }
+        let relative = self
+            .coverage_dir
+            .strip_prefix(&self.execroot)
+            .unwrap_or(&self.coverage_dir);
+        let config: PathBuf = relative.components().take(2).collect();
+        Ok(self.execroot.join(config).join("bin").join(binary))
     }
 
     fn tool(&self, path: &str) -> PathBuf {

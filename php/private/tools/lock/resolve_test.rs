@@ -10,7 +10,7 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use dx_lock::{Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
+    use dx_lock::{Args, Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
     use dx_lock_testing::NoFetch;
     use php_lock::Php;
 
@@ -68,7 +68,7 @@ mod tests {
     struct Archives<'files> {
         catalog: Catalog<'files>,
         fetched: RefCell<Vec<String>>,
-        members: &'files [(&'files str, &'files [&'files str])],
+        members: &'files [(&'files str, &'files [(&'files str, &'files str)])],
     }
 
     impl Download for Archives<'_> {
@@ -87,8 +87,8 @@ mod tests {
                 .ok_or_else(|| Error::missing("not found"))?;
             let failed = |error: io::Error| Error::new(error.to_string());
             let mut writer = dx_archive_testing::RawZip::new();
-            for member in *members {
-                writer.add_file(member, b"<?php").map_err(failed)?;
+            for (member, source) in *members {
+                writer.add_file(member, source.as_bytes()).map_err(failed)?;
             }
             writer.finish().map_err(failed)
         }
@@ -177,6 +177,30 @@ mod tests {
     }
 
     #[test]
+    fn the_content_hash_is_the_one_composer_computes() {
+        for (manifest, hash) in [
+            (
+                r#"{"require": {"psr/http-message": "^2.0", "php": ">=8.1", "psr/http-factory": "^1.1"}}"#,
+                "4693a6bd46ce1573caab5aace369e637",
+            ),
+            (
+                r#"{"version": "1.0", "name": "acme/app", "require": {"psr/http-factory": "^1.1"}, "extra": {"z": {}, "a": [1, true, null, 1.5, []], "text": "Blåbær 🫐 a/b \"q\" \n"}}"#,
+                "2290c70befe6d2d6f2b7d6a8613af294",
+            ),
+            (
+                r#"{"type": "project", "config": {"sort-packages": true, "platform": {"php": "8.4.2", "ext-intl": "1"}}, "prefer-stable": true, "require": {"psr/http-factory": "^1.1"}}"#,
+                "20be3fe466d3a3e8c881a6cfd8c574ef",
+            ),
+        ] {
+            let dir = set(manifest);
+            let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("lock");
+            let state = fs::read(dir.path().join("composer.lock")).expect("composer.lock");
+            let state: Value = serde_json::from_slice(&state).expect("json");
+            assert_eq!(state["content-hash"], hash, "{manifest}");
+        }
+    }
+
+    #[test]
     fn an_unchanged_package_is_not_downloaded_again() {
         let dir = set(MANIFEST);
         let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("first lock");
@@ -188,6 +212,283 @@ mod tests {
         let remote = Remote(RefCell::default());
         assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written));
         assert_eq!(archives(&remote), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_upgrade_that_moves_nothing_downloads_no_package() {
+        let dir = set(MANIFEST);
+        let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("first lock");
+        let files = ["composer.lock", "composer.lock.json"].map(|name| dir.path().join(name));
+        let before = files.each_ref().map(|path| fs::read(path).expect("locked"));
+        let spec = Spec::from(dx_families::hub("composer").expect("composer is registered"));
+        let php = pinned(PHP);
+        let remote = Remote(RefCell::default());
+        let args = Args {
+            upgrade_all: true,
+            ..dx_lock_testing::args(dir.path(), false)
+        };
+        let resolver = Php::new(&spec, php.path().join("php_version"), &remote);
+        assert_eq!(
+            dx_lock::run(&spec, &args, &resolver, &NoFetch),
+            Ok(Outcome::Written)
+        );
+        assert_eq!(archives(&remote), Vec::<String>::new());
+        let after = files.each_ref().map(|path| fs::read(path).expect("locked"));
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn the_first_lock_keeps_the_versions_of_a_composer_lock() {
+        let release = |version: &str| {
+            json!({
+                "version": version,
+                "dist": {"type": "zip", "url": format!("https://example.com/{version}.zip")},
+            })
+        };
+        let releases = json!([release("2.1.0"), release("2.0.0"), release("1.0.0")]);
+        let files = ["a/one", "a/two", "a/three", "a/new"].map(|name| (name, releases.clone()));
+        let manifest = json!({
+            "require": {"a/one": "*", "a/two": "^2.0", "a/new": "*"},
+            "require-dev": {"a/three": "*"},
+        });
+        let state = json!({
+            "packages": [
+                {"name": "A/One", "version": "v1.0.0"},
+                {"name": "a/two", "version": "1.0.0"},
+            ],
+            "packages-dev": [{"name": "a/three", "version": "2.0.0"}],
+        });
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = pinned(PHP);
+        let remote = Catalog(&files);
+        let resolver = Php::new(&spec, php.path().join("php_version"), &remote);
+        for (upgrade_all, upgrade, want) in [
+            (false, vec![], ["2.1.0", "1.0.0", "2.0.0", "2.1.0"]),
+            (
+                false,
+                vec!["a/one".to_owned()],
+                ["2.1.0", "2.1.0", "2.0.0", "2.1.0"],
+            ),
+            (true, vec![], ["2.1.0"; 4]),
+        ] {
+            let dir = set(&manifest.to_string());
+            fs::write(dir.path().join("composer.lock"), state.to_string()).expect("composer.lock");
+            let args = Args {
+                upgrade,
+                upgrade_all,
+                ..dx_lock_testing::args(dir.path(), false)
+            };
+            assert_eq!(
+                dx_lock::run(&spec, &args, &resolver, &NoFetch),
+                Ok(Outcome::Written)
+            );
+            let text = fs::read_to_string(dir.path().join("composer.lock.json")).expect("lock");
+            let versions: Vec<String> = Lock::from_json(&text)
+                .expect("json")
+                .packages
+                .into_iter()
+                .map(|package| package.version)
+                .collect();
+            assert_eq!(versions, want, "{args:?}");
+        }
+    }
+
+    struct Published<'text>(&'text str);
+
+    impl Download for Published<'_> {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            if url.ends_with("/acme/kit.json") {
+                Ok(self.0.as_bytes().to_vec())
+            } else if url.ends_with("/acme/base.json") {
+                Ok(BASE.as_bytes().to_vec())
+            } else {
+                Catalog(&[]).bytes(url)
+            }
+        }
+    }
+
+    const BASE: &str = r#"{"packages": {"acme/base": [{"dist": {"shasum": "", "type": "zip", "reference": "b1", "url": "https://example.com/base.zip"}, "version": "1.0.0", "uid": 7, "version_normalized": "1.0.0.0", "name": "acme/base", "type": "library", "published-time": "2026-02-02T00:00:00+00:00", "time": "2026-02-01T00:00:00+00:00"}]}}"#;
+
+    const KIT: &str = r#"{"minified": "composer/2.0", "packages": {"acme/kit": [
+        {"version": "1.1.0", "name": "acme/kit", "abandoned": "acme/new", "homepage": "",
+         "keywords": ["web", "Kit", "api"], "description": "Blåbær 🫐 a/b\u2028\"q\"",
+         "source": {"url": "https://example.com/kit.git", "type": "git", "reference": "k2"},
+         "dist": {"url": "https://example.com/kit-2.zip", "type": "zip", "shasum": "", "reference": "k2"},
+         "type": "library", "support": {"source": "https://example.com/kit", "issues": "https://example.com/issues"},
+         "autoload": {"psr-4": {"Kit\\": "src/"}, "files": ["b.php", "a.php"]},
+         "extra": {"z": {}, "a": [], "depth": {"y": 1, "b": [true, null]}},
+         "require": {"php": ">=8.1", "acme/base": "^1.0"}, "require-dev": {"dev/z": "*", "Dev/A": "*"}, "suggest": {"b/b": "Two", "a/a": "One"},
+         "time": "2026-03-01T00:00:00+00:00", "published-time": "2026-03-02T00:00:00+00:00", "funding": []},
+        {"version": "1.0.0", "abandoned": "__unset", "source": "__unset",
+         "dist": {"url": "https://example.com/kit-1.zip", "type": "zip", "shasum": "", "reference": "k1"},
+         "time": "2026-01-01T00:00:00+00:00", "published-time": "2026-01-02T00:00:00+00:00"}
+    ]}}"#;
+
+    const COMPOSER_LOCK: &str = r#"{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "HASH",
+    "packages": [
+        {
+            "name": "acme/base",
+            "version": "1.0.0",
+            "dist": {
+                "type": "zip",
+                "url": "https://example.com/base.zip",
+                "reference": "b1",
+                "shasum": ""
+            },
+            "type": "library",
+            "notification-url": "https://packagist.org/downloads/",
+            "time": "2026-02-01T00:00:00+00:00"
+        },
+        {
+            "name": "acme/kit",
+            "version": "1.0.0",
+            "dist": {
+                "type": "zip",
+                "url": "https://example.com/kit-1.zip",
+                "reference": "k1",
+                "shasum": ""
+            },
+            "require": {
+                "acme/base": "^1.0",
+                "php": ">=8.1"
+            },
+            "require-dev": {
+                "dev/a": "*",
+                "dev/z": "*"
+            },
+            "suggest": {
+                "a/a": "One",
+                "b/b": "Two"
+            },
+            "type": "library",
+            "extra": {
+                "z": [],
+                "a": [],
+                "depth": {
+                    "y": 1,
+                    "b": [
+                        true,
+                        null
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Kit\\": "src/"
+                },
+                "files": [
+                    "b.php",
+                    "a.php"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "description": "Blåbær 🫐 a/b\u2028\"q\"",
+            "keywords": [
+                "Kit",
+                "api",
+                "web"
+            ],
+            "support": {
+                "source": "https://example.com/kit",
+                "issues": "https://example.com/issues"
+            },
+            "time": "2026-01-01T00:00:00+00:00"
+        }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": true,
+    "prefer-lowest": false,
+    "platform": {
+        "php": ">=8.2",
+        "ext-ctype": "*"
+    },
+    "platform-dev": {},
+    "platform-overrides": {
+        "php": "8.4.1",
+        "ext-intl": "1"
+    },
+    "plugin-api-version": "2.9.0"
+}
+"#;
+
+    fn replaced(text: &str, changes: &[(&str, &str)]) -> String {
+        changes.iter().fold(text.to_owned(), |text, (old, new)| {
+            assert!(text.contains(old), "{old}");
+            text.replace(old, new)
+        })
+    }
+
+    #[test]
+    fn a_lock_that_composer_wrote_changes_only_where_a_version_does() {
+        let manifest = r#"{"prefer-stable": true, "config": {"platform": {"php": "8.4.1", "ext-intl": "1"}}, "require": {"php": ">=8.2", "ext-ctype": "*", "acme/kit": "^1.0"}}"#;
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = pinned(PHP);
+        let remote = Published(KIT);
+        let resolver = Php::new(&spec, php.path().join("php_version"), &remote);
+        let dir = set(manifest);
+        let state = dir.path().join("composer.lock");
+        let _outcome = lock(dir.path(), &remote).expect("lock");
+        let first: Value =
+            serde_json::from_slice(&fs::read(&state).expect("composer.lock")).expect("json");
+        let hash = first["content-hash"].as_str().expect("hash");
+        let written = replaced(COMPOSER_LOCK, &[("HASH", hash)]);
+        let dated = [
+            ("\"2.9.0\"", "\"2.11.0\""),
+            (
+                "\"time\": \"2026-02-01T00:00:00+00:00\"",
+                "\"time\": \"2026-02-01T00:00:00+00:00\",\n            \"published-time\": \"2026-02-02T00:00:00+00:00\"",
+            ),
+            (
+                "\"time\": \"2026-01-01T00:00:00+00:00\"",
+                "\"time\": \"2026-01-01T00:00:00+00:00\",\n            \"published-time\": \"2026-01-02T00:00:00+00:00\"",
+            ),
+        ];
+        let newer = [
+            (
+                "\"acme/kit\",\n            \"version\": \"1.0.0\",",
+                "\"acme/kit\",\n            \"version\": \"1.1.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://example.com/kit.git\",\n                \"reference\": \"k2\"\n            },",
+            ),
+            ("kit-1.zip", "kit-2.zip"),
+            ("\"k1\"", "\"k2\""),
+            (
+                "\"time\": \"2026-01-01T00:00:00+00:00\"",
+                "\"abandoned\": \"acme/new\",\n            \"time\": \"2026-03-01T00:00:00+00:00\"",
+            ),
+        ];
+        let dated = replaced(&written, &dated);
+        for (before, upgrade, want) in [
+            (&written, vec![], written.clone()),
+            (&dated, vec![], dated.clone()),
+            (
+                &written,
+                vec!["acme/kit".to_owned()],
+                replaced(&written, &newer),
+            ),
+        ] {
+            fs::remove_file(dir.path().join("composer.lock.json")).expect("no older lock");
+            fs::write(&state, before).expect("composer.lock");
+            let args = Args {
+                upgrade,
+                ..dx_lock_testing::args(dir.path(), false)
+            };
+            assert_eq!(
+                dx_lock::run(&spec, &args, &resolver, &NoFetch),
+                Ok(Outcome::Written)
+            );
+            let after = fs::read_to_string(&state).expect("composer.lock");
+            assert_eq!(after, want, "{args:?}");
+        }
     }
 
     fn provides(dir: &Path) -> BTreeMap<String, Vec<String>> {
@@ -227,17 +528,17 @@ mod tests {
                 (
                     "one",
                     &[
-                        "top/src/A.php",
-                        "top/src/Deep/B.php",
-                        "top/src/notes.txt",
-                        "top/src/not-a-class.php",
-                        "top/more/C.php",
-                        "top/own/D.php",
-                        "top/srcs/E.php",
+                        ("top/src/A.php", "<?php"),
+                        ("top/src/Deep/B.php", "<?php"),
+                        ("top/src/notes.txt", "<?php"),
+                        ("top/src/not-a-class.php", "<?php"),
+                        ("top/more/C.php", "<?php"),
+                        ("top/own/D.php", "<?php"),
+                        ("top/srcs/E.php", "<?php"),
                     ],
                 ),
-                ("two", &["F.php", "lib/G.php"]),
-                ("three", &["src/H.php"]),
+                ("two", &[("F.php", "<?php"), ("lib/G.php", "<?php")]),
+                ("three", &[("src/H.php", "<?php")]),
             ],
         };
         let manifest = |names: &[&str]| {
@@ -270,6 +571,217 @@ mod tests {
                 "{names:?}"
             );
             assert_eq!(*remote.fetched.borrow(), fetched, "{names:?}");
+        }
+    }
+
+    fn autoloading(name: &str, autoload: &Value, require: &Value) -> Value {
+        json!([{
+            "version": "1.0.0",
+            "dist": {"type": "zip", "url": format!("https://example.com/{name}.zip")},
+            "autoload": autoload,
+            "require": require,
+        }])
+    }
+
+    fn classmap_of(autoload: &Value, members: &[(&str, &str)]) -> Vec<String> {
+        let remote = Archives {
+            catalog: Catalog(&[("a/one", autoloading("one", autoload, &json!({})))]),
+            fetched: RefCell::default(),
+            members: &[("one", members)],
+        };
+        let dir = set(r#"{"require": {"a/one": "^1.0"}}"#);
+        assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written));
+        provides(dir.path()).remove("a/one").expect("a/one")
+    }
+
+    #[test]
+    fn a_classmap_is_locked_as_the_classes_its_files_declare() {
+        for (source, want) in [
+            (
+                "<?php final class A {} interface B extends C {} trait D {} enum E: int {} abstract class F extends G {} readonly class H implements I {}",
+                ["A", "B", "D", "E", "F", "H"].as_slice(),
+            ),
+            (
+                "<?php namespace X\\Y; class A {} namespace Z { CLASS B {} } namespace { class C {} }",
+                &["C", "X\\Y\\A", "Z\\B"],
+            ),
+            (
+                "<?php if (\\PHP_VERSION_ID < 80600) {\n    enum SortDirection\n    {\n        case Ascending;\n    }\n}",
+                &["SortDirection"],
+            ),
+            (
+                "<?php // class A {}\n# class B {}\n/* class C {} */ #[Attr] class D {} // ?> class E {} <?php class F {}",
+                &["D", "F"],
+            ),
+            ("<?php class /* the */ A // name\n{}", &["A"]),
+            (
+                r#"<?php $a = 'class A {} \' class B {}'; $b = "class C {} \" class D {}"; $c = `class E {}`; class F {}"#,
+                &["F"],
+            ),
+            (
+                r#"<?php $a = "{$b["class A {}"]} class B {} ${c["}"]} class C {}"; class D {}"#,
+                &["D"],
+            ),
+            (
+                "<?php $a = <<<EOT\nclass A {} {$b['EOT']}\n  EOTS class B {}\n  EOT . 'x'; class C {}",
+                &["C"],
+            ),
+            (
+                "<?php f(<<<'EOT'\n{$ class A {} \\\nEOT, <<<\"END\"\nEND); class B {}",
+                &["B"],
+            ),
+            (
+                "<?php echo A::class; $b->class; $class = 1; new class extends C {}; new class {}; function enum(): D {} f(class: 1); class E { function trait() {} }",
+                &["E"],
+            ),
+            (
+                "class A {} <?xml class B {} ?> <?= 1 ?> class C {} <?php class D {}",
+                &["D"],
+            ),
+            (
+                "<?php namespace\\f(); class A {} __halt_compiler(); class B {}",
+                &["A"],
+            ),
+            (
+                "<?php class Enum {} enum Class_: string {}",
+                &["Class_", "Enum"],
+            ),
+            ("<?php $a = 'class A {}", &[]),
+            ("", &[]),
+        ] {
+            assert_eq!(
+                classmap_of(&json!({"classmap": ["src"]}), &[("top/src/a.php", source)]),
+                want,
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_classmap_reads_its_own_files_and_folders() {
+        let files = [
+            ("top/One.php", "<?php class One {}"),
+            ("top/One.phpt", "<?php class Phpt {}"),
+            ("top/lib/Two.inc", "<?php class Two {}"),
+            ("top/lib/deep/Three.php", "<?php class Three {}"),
+            ("top/lib/deep/.hidden/Four.php", "<?php class Four {}"),
+            ("top/library/Five.php", "<?php class Five {}"),
+            ("top/addons/a/lib/Six.php", "<?php class Six {}"),
+        ];
+        for (autoload, want) in [
+            (json!({"classmap": ["lib/"]}), ["Three", "Two"].as_slice()),
+            (
+                json!({"classmap": ["./One.php", "lib/deep"]}),
+                &["One", "Three"],
+            ),
+            (json!({"classmap": ["addons/*/lib/"]}), &["Six"]),
+            (
+                json!({"classmap": [""]}),
+                &["Five", "One", "Six", "Three", "Two"],
+            ),
+            (
+                json!({"classmap": ["."], "exclude-from-classmap": ["/lib/", "One.ph"]}),
+                &["Five", "One", "Six"],
+            ),
+            (
+                json!({"classmap": ["."], "exclude-from-classmap": ["**/deep", "*/a", "lib*/Five.php"]}),
+                &["One", "Two"],
+            ),
+            (
+                json!({"classmap": ["."], "exclude-from-classmap": ["*/Three.php"]}),
+                &["Five", "One", "Six", "Three", "Two"],
+            ),
+            (json!({"exclude-from-classmap": ["lib"]}), &[]),
+        ] {
+            assert_eq!(classmap_of(&autoload, &files), want, "{autoload}");
+        }
+    }
+
+    #[test]
+    fn a_class_below_a_namespace_of_its_package_is_not_listed() {
+        assert_eq!(
+            classmap_of(
+                &json!({"psr-4": {"Own\\": ""}, "classmap": ["stubs"]}),
+                &[(
+                    "top/stubs/a.php",
+                    "<?php namespace Own { class A {} } namespace Owner { class B {} } namespace { class Own {} class C {} }"
+                )],
+            ),
+            ["C", "Own", "Owner\\B"]
+        );
+    }
+
+    #[test]
+    fn a_class_of_several_packages_is_locked_for_one() {
+        let classmap =
+            |name: &str, require: &Value| autoloading(name, &json!({"classmap": ["src"]}), require);
+        let files = [
+            ("a/base", classmap("base", &json!({}))),
+            ("a/user", classmap("user", &json!({"a/base": "^1.0"}))),
+            ("a/peer", classmap("peer", &json!({}))),
+            (
+                "a/psr",
+                autoloading("psr", &json!({"psr-4": {"Psr\\": "src"}}), &json!({})),
+            ),
+        ];
+        let remote = Archives {
+            catalog: Catalog(&files),
+            fetched: RefCell::default(),
+            members: &[
+                (
+                    "base",
+                    &[(
+                        "top/src/a.php",
+                        "<?php namespace { class Both {} class Base {} } namespace Psr { class A {} class B {} }",
+                    )],
+                ),
+                ("user", &[("top/src/a.php", "<?php class Both {}")]),
+                (
+                    "peer",
+                    &[("top/src/a.php", "<?php class Both {} class Psr {}")],
+                ),
+                ("psr", &[("top/src/A.php", "<?php")]),
+            ],
+        };
+        let dir = set("{}");
+        let base = ["Base", "Psr\\A", "Psr\\B"].as_slice();
+        for (names, want, fetched) in [
+            (
+                ["a/base"].as_slice(),
+                [["Base", "Both", "Psr\\A", "Psr\\B"].as_slice()].as_slice(),
+                ["base"].as_slice(),
+            ),
+            (&["a/user"], &[base, &["Both"]], &["user"]),
+            (
+                &["a/peer", "a/user"],
+                &[base, &["Psr"], &["Both"]],
+                &["peer"],
+            ),
+            (&["a/peer", "a/base"], &[base, &["Both", "Psr"]], &[]),
+            (&["a/base"], &[&["Base", "Both", "Psr\\A", "Psr\\B"]], &[]),
+            (
+                &["a/base", "a/psr"],
+                &[&["Base", "Both", "Psr\\B"], &["Psr"]],
+                &["psr"],
+            ),
+            (
+                &["a/base", "a/peer", "a/psr"],
+                &[&["Base", "Psr\\B"], &["Both", "Psr"], &["Psr\\A"]],
+                &["peer", "psr"],
+            ),
+            (&["a/base"], &[&["Base", "Both", "Psr\\A", "Psr\\B"]], &[]),
+        ] {
+            let require: BTreeMap<&str, &str> = names.iter().map(|name| (*name, "^1.0")).collect();
+            let manifest = json!({"require": require}).to_string();
+            fs::write(dir.path().join("composer.json"), &manifest).expect("edit");
+            remote.fetched.borrow_mut().clear();
+            assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written), "{names:?}");
+            let kept = provides(dir.path());
+            assert_eq!(kept.values().collect::<Vec<_>>(), want, "{names:?}");
+            assert_eq!(*remote.fetched.borrow(), fetched, "{names:?}");
+            let fresh = set(&manifest);
+            assert_eq!(lock(fresh.path(), &remote), Ok(Outcome::Written));
+            assert_eq!(provides(fresh.path()), kept, "{names:?}");
         }
     }
 
@@ -467,7 +979,7 @@ mod tests {
                     )
                 } else {
                     Error::missing(
-                        "psr/log-implementation: not found; it is required by acme/app. If another package provides it, require that package in composer.json",
+                        "psr/log-implementation: not found on Packagist, the only repository the lock reads; it is required by acme/app. If another package provides it, require that package in composer.json",
                     )
                 };
                 assert_eq!(outcome, Err(want), "{case}");
@@ -1443,7 +1955,38 @@ mod tests {
     }
 
     #[test]
-    fn a_plugin_or_an_unreadable_offer_stops_the_lock_only_when_every_other_set_is_older() {
+    fn a_plugin_that_autoloads_code_locks_as_a_library() {
+        for (autoload, locks) in [
+            (json!({"psr-4": {"Acme\\": "src/"}}), true),
+            (json!({"psr-0": {"Acme_": "src/"}}), true),
+            (json!({"classmap": ["src/"]}), true),
+            (json!({"files": ["src/A.php"]}), true),
+            (json!({"psr-4": {}}), false),
+            (json!({"exclude-from-classmap": ["src/"]}), false),
+        ] {
+            let plugin = json!({
+                "type": "composer-plugin",
+                "autoload": autoload,
+                "extra": {"class": "Acme\\Plugin"},
+                "require": {"composer-plugin-api": "^2.0"},
+            });
+            let catalog = Catalog(&[("acme/lib", json!([release("1.1.0", plugin)]))]);
+            let dir = set(&json!({"require": {"acme/lib": "*"}}).to_string());
+            let outcome = lock(dir.path(), &catalog);
+            assert_eq!(outcome.is_ok(), locks, "{autoload}: {outcome:?}");
+            if locks {
+                let text = fs::read_to_string(dir.path().join("composer.lock.json")).expect("lock");
+                let lock = Lock::from_json(&text).expect("json");
+                let manifest = &lock.packages[0].extra["composer_manifest"];
+                assert_eq!(manifest["autoload"], autoload);
+                assert_eq!(manifest.get("extra"), None);
+            }
+        }
+    }
+
+    #[test]
+    fn a_plugin_without_code_or_an_unreadable_offer_stops_the_lock_only_when_every_other_set_is_older()
+     {
         let plugin = json!({"type": "composer-plugin"});
         let offers = |key: &str| json!({key: {"acme/part": "dev-main"}});
         let with_part = json!({"acme/lib": "*", "acme/part": "*"});
@@ -1452,7 +1995,7 @@ mod tests {
             (
                 &alone,
                 plugin.clone(),
-                Err("acme/lib 1.1.0 is a composer-plugin package"),
+                Err("acme/lib 1.1.0 is a composer-plugin package that autoloads no code"),
             ),
             (
                 &with_part,
@@ -1603,6 +2146,31 @@ mod tests {
     }
 
     #[test]
+    fn a_package_that_needs_an_extension_the_pinned_php_lacks_gets_a_warning() {
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let needs = json!({"require": {"ext-Json": "*", "ext-mongodb": "*", "ext-zip": "*"}});
+        let catalog = Catalog(&[("acme/db", json!([release("1.0.0", needs)]))]);
+        let dir = set(&json!({"require-dev": {"acme/db": "^1.0"}}).to_string());
+        let php = dx_lock_testing::dir_with(&[("php_version", PHP), ("loaded", "json\nZIP\n")]);
+        let resolver = Php::new(&spec, php.path().join("php_version"), &catalog)
+            .checking_extensions(php.path().join("loaded"));
+        assert_eq!(
+            dx_lock_testing::lock(&spec, dir.path(), &resolver, &NoFetch),
+            Ok(Outcome::Written)
+        );
+        let text = fs::read_to_string(dir.path().join("composer.lock.json")).expect("lock");
+        let lock = Lock::from_json(&text).expect("json");
+        let warnings = resolver.warnings(&lock);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            warnings[0].starts_with("acme/db 1.0.0 requires PHP extensions")
+                && warnings[0].contains("provide: mongodb."),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
     fn a_new_pinned_php_locks_again() {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
@@ -1693,7 +2261,10 @@ mod tests {
                 )],
                 "acme/lib requires acme/base dev-main, which allows no stable release",
             ),
-            (vec![], "acme/lib: not found"),
+            (
+                vec![],
+                "acme/lib: not found on Packagist, the only repository the lock reads",
+            ),
             (
                 vec![
                     (
@@ -1813,7 +2384,7 @@ mod tests {
                     "acme/lib",
                     json!([release("1.0.0", json!({"type": "composer-plugin"}))]),
                 )],
-                "acme/lib 1.0.0 is a composer-plugin package",
+                "acme/lib 1.0.0 is a composer-plugin package that autoloads no code, and Composer plugins never run here",
             ),
             (
                 vec![("acme/lib", json!([{"version": "1.0.0"}]))],
@@ -1906,7 +2477,9 @@ mod tests {
             let dir = set(&json!({"require": require}).to_string());
             assert_eq!(
                 lock(dir.path(), &catalog),
-                Err(Error::missing("acme/typo: not found")),
+                Err(Error::missing(
+                    "acme/typo: not found on Packagist, the only repository the lock reads"
+                )),
                 "{require}"
             );
         }
@@ -2074,7 +2647,6 @@ mod tests {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
         let php = pinned(PHP);
-        let scratch = Scratch::new().expect("scratch");
         let mut random = Random(seed);
         let names = ["acme/a", "acme/b", "acme/c", "acme/d", "acme/e"];
         let mut required_names = names.to_vec();
@@ -2126,10 +2698,11 @@ mod tests {
             let solvable = any_fits(&root, &packages, &mut Picks::new());
 
             let manifest = json!({"require": require(&root)}).to_string();
+            let scratch = Scratch::new().expect("scratch");
             fs::write(scratch.set().join(&hub.manifest), manifest).expect("manifest");
             let catalog = Catalog(&entries);
             let outcome = Php::new(&spec, php.path().join("php_version"), &catalog)
-                .resolve(&scratch, None)
+                .resolve(&scratch, None, None)
                 .map(|resolution| -> Vec<(String, String)> {
                     resolution
                         .packages
@@ -2219,11 +2792,11 @@ mod tests {
     }
 
     #[test]
-    fn a_plugin_or_an_unreadable_requirement_stops_the_lock_only_when_every_other_set_is_older() {
+    fn a_plugin_without_code_or_an_unreadable_requirement_stops_the_lock_only_when_every_other_set_is_older()
+     {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
         let php = pinned(PHP);
-        let scratch = Scratch::new().expect("scratch");
         let mut random = Random(31);
         let names = ["acme/a", "acme/b", "acme/c", "acme/d"];
         let mut outcomes = BTreeSet::new();
@@ -2288,10 +2861,11 @@ mod tests {
                     .map(|(name, releases)| (name.as_str(), releases.clone()))
                     .collect();
                 let manifest = json!({"require": require(&rename(&root))}).to_string();
+                let scratch = Scratch::new().expect("scratch");
                 fs::write(scratch.set().join(&hub.manifest), manifest).expect("manifest");
                 let catalog = Catalog(&entries);
                 let outcome = Php::new(&spec, php.path().join("php_version"), &catalog)
-                    .resolve(&scratch, None);
+                    .resolve(&scratch, None, None);
                 let error = outcome.as_ref().err().map(ToString::to_string);
                 assert_eq!(
                     outcome.is_ok(),

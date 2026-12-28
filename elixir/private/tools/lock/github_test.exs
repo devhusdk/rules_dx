@@ -59,12 +59,22 @@ defmodule DxLock.GitHubTest do
     for options <- [
           [git: "https://git.example/a/own.git"],
           [github: "a/own", sparse: "apps/own"],
+          [github: "a/own", sparse: "apps/own", app: false],
+          [github: "a/own", subdir: "apps/own"],
           [github: "a/own", submodules: true]
         ] do
       assert_raise Mix.Error, ~r/the git package own /, fn ->
         GitHub.accepts_options(:own, options)
       end
     end
+  end
+
+  test "a package without code may name the folder that holds its files" do
+    options = [github: "a/icons", sparse: "svg", app: false, compile: false]
+
+    opts = GitHub.accepts_options(:icons, [{:dest, "deps/icons"} | options])
+    assert opts[:checkout] == "deps/icons"
+    assert opts[:dest] == "deps/icons/svg"
   end
 
   @tag :tmp_dir
@@ -85,32 +95,56 @@ defmodule DxLock.GitHubTest do
     File.write!(Path.join(tmp, ".dx_commit"), @old)
     assert GitHub.lock_status(opts) == :ok
     assert GitHub.lock_status(Keyword.put(opts, :tag, "2.0")) == :outdated
+    assert GitHub.lock_status(Keyword.put(opts, :sparse, "svg")) == :outdated
     assert GitHub.lock_status(Keyword.put(opts, :lock, nil)) == :mismatch
+  end
+
+  defp entry(name, type, link \\ "", body \\ "") do
+    field = fn text, size ->
+      text <> :binary.copy(<<0>>, size - byte_size(text))
+    end
+
+    number = fn value, size ->
+      String.pad_leading(Integer.to_string(value, 8), size - 1, "0") <> <<0>>
+    end
+
+    head =
+      field.(name, 100) <>
+        number.(0o755, 8) <>
+        number.(0, 8) <>
+        number.(0, 8) <>
+        number.(byte_size(body), 12) <> number.(0, 12)
+
+    tail = type <> field.(link, 100) <> field.("ustar\000" <> "00", 255)
+    sum = Enum.sum(:binary.bin_to_list(head <> "        " <> tail))
+    padding = rem(512 - rem(byte_size(body), 512), 512)
+
+    head <>
+      number.(sum, 7) <> " " <> tail <> body <> :binary.copy(<<0>>, padding)
   end
 
   @tag :tmp_dir
   test "an archive is unpacked without its top folder and its links", %{
     tmp_dir: tmp
   } do
-    top = Path.join(tmp, "own-1")
-    File.mkdir_p!(Path.join(top, "src"))
-    File.write!(Path.join(top, "src/own.erl"), "-module(own).\n")
-    File.ln_s!("/outside", Path.join(top, "link"))
-    archive = Path.join(tmp, "own.tar.gz")
-
-    :ok =
-      :erl_tar.create(archive, [{~c"own-1", String.to_charlist(top)}], [
-        :compressed
-      ])
+    archive =
+      :zlib.gzip(
+        entry("own-1/", "5") <>
+          entry("own-1/src/", "5") <>
+          entry("own-1/src/own.erl", "0", "", "-module(own).\n") <>
+          entry("own-1/link", "2", "/outside") <>
+          :binary.copy(<<0>>, 1024)
+      )
 
     out = Path.join(tmp, "deps/own")
-    GitHub.extract(File.read!(archive), out)
+    GitHub.extract(archive, out)
 
     assert Path.wildcard(Path.join(out, "**")) == [
              Path.join(out, "src"),
              Path.join(out, "src/own.erl")
            ]
 
+    assert File.read!(Path.join(out, "src/own.erl")) == "-module(own).\n"
     assert File.ls!(Path.dirname(out)) == ["own"]
   end
 end

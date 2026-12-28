@@ -62,7 +62,7 @@ ex_unit_test = rule(
         "data": attr.label_list(allow_files = True, doc = "Files the tests read, copied next to the scripts."),
         "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications started before the tests."),
         "elixir_opts": attr.string_list(doc = "elixir options before the test scripts."),
-        "srcs": attr.label_list(allow_files = [".exs"], mandatory = True, doc = "Test scripts, required in order."),
+        "srcs": attr.label_list(allow_files = [".exs"], mandatory = True, doc = "Test scripts. The files before the first *_test.exs load in order, the rest load together as in mix test."),
         "tools": attr.label_list(cfg = "target", doc = "Programs the tests run, with their runfiles."),
         "_driver": attr.label(default = Label("//elixir/private/tools:elixir_driver.exs"), allow_single_file = True),
     }),

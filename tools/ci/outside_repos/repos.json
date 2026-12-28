@@ -7,25 +7,13 @@
 			"tools": ["checkmake", "clang_syntax", "clang_tidy", "typos"],
 			"reason": "problems in kilo.c and the Makefile"
 		},
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "kilo.c has compiler warnings, and the Makefile of kilo allows them"
-			}
-		]
+		"allow_warnings": "kilo.c has compiler warnings, and the Makefile of kilo allows them"
 	},
 	{
 		"url": "https://github.com/apple/swift-argument-parser",
 		"commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
 		"languages": ["swift"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "ToolInfo.swift has public types that do not say whether they are Sendable, and Package.swift allows the warnings"
-			}
-		]
+		"allow_warnings": "ToolInfo.swift has public types that do not say whether they are Sendable, and Package.swift allows the warnings"
 	},
 	{
 		"url": "https://github.com/axios/axios",
@@ -68,15 +56,8 @@
 		"url": "https://github.com/elixir-plug/plug",
 		"commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
 		"languages": ["elixir"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "lib/plug/adapters/cowboy.ex calls Plug.Cowboy, an optional package that mix.exs does not declare, and mix compiles it with a warning"
-			}
-		],
 		"expect_findings": {
-			"tools": ["credo", "elvis", "markdown_check", "typos", "zizmor"],
+			"tools": ["credo", "elvis", "markdown_check", "typos", "vale", "zizmor"],
 			"reason": "problems in the Elixir and Erlang code, the workflow and the documents"
 		}
 	},
@@ -92,7 +73,77 @@
 	{
 		"url": "https://github.com/google/gson",
 		"commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
-		"languages": ["java"]
+		"languages": ["java"],
+		"allow_warnings": "the Maven build of gson lets the warnings of javac and Error Prone pass",
+		"expect_failed_tests": [
+			{
+				"target": "//gson/src/test/java/com/google/gson/functional:enum_with_obfuscated_test",
+				"case": "testEnumClassWithObfuscated",
+				"reason": "the test loads a class that ProGuard obfuscates in the Maven build"
+			},
+			{
+				"target": "//gson/src/test/java/com/google/gson/functional:gson_version_diagnostics_test",
+				"case": "testAssertionErrorInDeserializationPrintsVersion",
+				"reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
+			},
+			{
+				"target": "//gson/src/test/java/com/google/gson/functional:gson_version_diagnostics_test",
+				"case": "testAssertionErrorInSerializationPrintsVersion",
+				"reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
+			},
+			{
+				"target": "//gson/src/test/java/com/google/gson/internal:gson_build_config_test",
+				"case": "testEnsureGsonBuildConfigGetsUpdatedToMavenVersion",
+				"reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:exported_packages_test",
+				"case": "testInaccessiblePackage",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:exported_packages_test",
+				"case": "testReflectionInternalField",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:module_test",
+				"case": "testGsonModule",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:module_test",
+				"case": "testOwnModule",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:reflection_inaccessible_test",
+				"case": "testDeserialization",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:reflection_inaccessible_test",
+				"case": "testSerialization",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			}
+		],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"ast_grep",
+				"buf",
+				"javac",
+				"lychee",
+				"markdown_check",
+				"pmd",
+				"spotbugs",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Java code, the .proto files, the workflows and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/GoogleCloudPlatform/microservices-demo",
@@ -151,13 +202,11 @@
 		"url": "https://github.com/jaspervdj/patat",
 		"commit": "867b2ac535d4402acb3b5fb48f9b061fb76b4c5c",
 		"languages": ["haskell"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "patat.cabal asks for -Wall and allows the warnings, and the warning set of rules_dx also asks for import lists and deriving strategies"
-			}
-		]
+		"expect_findings": {
+			"tools": ["ghc", "hlint", "lychee", "typos", "vale"],
+			"reason": "GHC warnings and HLint hints in the project's own modules, and broken links and wording in its Markdown"
+		},
+		"allow_warnings": "patat.cabal asks for -Wall and allows the warnings, and the warning set of rules_dx also asks for import lists and deriving strategies"
 	},
 	{
 		"url": "https://github.com/JuliaLang/Example.jl",
@@ -184,18 +233,23 @@
 		"url": "https://github.com/mirage/alcotest",
 		"commit": "304577a7fb3df5fc17b2d44d695fd9d874ca3203",
 		"languages": ["ocaml"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning"
-			},
-			{
-				"path": "test/e2e/alcotest-mirage/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import ocaml Mirage",
-				"reason": "config.ml is read by the mirage tool, which no opam file declares"
-			}
-		]
+		"allow_warnings": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning",
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"ast_grep",
+				"biome",
+				"clang_syntax",
+				"clang_tidy",
+				"markdown_check",
+				"ocaml",
+				"shellcheck",
+				"vale",
+				"zanuda",
+				"zizmor"
+			],
+			"reason": "problems in the OCaml code, the C stubs, the JavaScript stubs, the workflow, a shell script and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/mojolicious/mojo",
@@ -262,21 +316,12 @@
 		"url": "https://github.com/ninenines/cowboy",
 		"commit": "58363252df392d3b24fd680c01fd2994828a599f",
 		"languages": ["erlang"],
+		"allow_warnings": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning",
 		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning"
-			},
 			{
 				"path": "BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import erlang horse",
 				"reason": "the benchmarks under ifdef use horse, which the Makefile does not declare as a dependency"
-			},
-			{
-				"path": "BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import erlang quicer",
-				"reason": "the QUIC code under ifdef uses quicer, which rebar.config does not declare"
 			}
 		]
 	},
@@ -360,13 +405,7 @@
 		"url": "https://github.com/scopt/scopt",
 		"commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
 		"languages": ["scala"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them"
-			}
-		]
+		"allow_warnings": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them"
 	},
 	{
 		"url": "https://github.com/sharkdp/fd",
@@ -464,6 +503,22 @@
 		"url": "https://github.com/vuejs/create-vue",
 		"commit": "857c0d15b0ad76a662cd5105e87742494f106735",
 		"languages": ["typescript", "vue"],
+		"expect_findings": {
+			"tools": [
+				"ast_grep",
+				"biome",
+				"eslint",
+				"lychee",
+				"markdown_check",
+				"schema_check",
+				"stylelint",
+				"tsc",
+				"typos",
+				"vale",
+				"zizmor"
+			],
+			"reason": "an eslint-disable comment and problems in the templates, documents and workflows, where templates name files and packages that only a generated project has"
+		},
 		"user_steps": [
 			{
 				"path": "template/code/router/src/BUILD.bazel",

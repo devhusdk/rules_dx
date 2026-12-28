@@ -27,11 +27,15 @@ Without `--apply`, dx changes nothing. It checks that it can add the package, pr
 
 Without a version, dx takes the latest stable one. A `bazel` set needs a version.
 
+In a `cabal`, `cargo`, `composer`, `julia`, `opam`, `pub` or `uv` set, the version you give is the lowest one you accept. The lock can hold a newer one. To allow only one version, write that in the manifest, such as `anyhow = "=1.0.100"` in `Cargo.toml`, and run `dx update --apply <set>`.
+
 dx keeps your comments and formatting. It refuses a package that the manifest already declares.
 
 ### Choose the manifest
 
 When the set has more than one manifest, dx uses the nearest one at or above the directory you run it in. When none is above you, it uses the first manifest of the set.
+
+A `Cargo.toml` with `[workspace]` and no `[package]` holds no packages of its own. Run `dx add` in a member folder, or use `--group=workspace`.
 
 ### Choose the group
 
@@ -79,11 +83,19 @@ For any other set, write the package in the manifest and run `dx update --apply 
 
 To find the latest version, dx sends the name of the package to the public registry of the language. If a public package has the same name as your private one, dx adds the public one. Give a version to skip that lookup.
 
-dx does not look up a name when the settings of your project point it at a private registry. The [rules for new packages](update.md#prune-and-add-missing) list those settings.
+dx does not look up a name, and fails for it, when:
+
+- The lock file has the package from another registry.
+- `cargo`: `.cargo/config.toml` in the set directory or a folder above it sets another default registry or replaces crates.io.
+- `npm`: `.npmrc` or `pnpm-workspace.yaml` in the set directory sets another registry for its scope or for all packages.
+- `ruby`: a `source` line of the `Gemfile` outside a block names another registry or an address that dx cannot read, or `.bundle/config` sets a mirror for rubygems.org.
+- `uv`: `uv.toml` exists, or `[tool.uv]` names an index.
+
+dx does not read your own settings outside the workspace.
 
 ### Refresh the lock
 
-After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. dx asks Bazel which version it uses. If your other dependencies need a newer one, dx puts your files back and names that version. With `--offline`, dx skips this check.
+After the edit, dx runs the lock tool of the set. Packages that are already locked keep their versions in a `cargo` set. In a `go` set, dx also adds the `// indirect` lines the new module needs. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. dx asks Bazel which version it uses. If your other dependencies need a newer one, dx puts your files back and names that version. With `--offline`, dx skips this check.
 
 ## Flags
 
@@ -108,7 +120,7 @@ One `set:package`, then an optional version. A set without a package, an unknown
 Text prints one line:
 
 ```text
-dx: added crates:anyhow at 1.0.100 to Cargo.toml and refreshed crates via `dx update --apply crates` automatically (resolver-owned)
+dx: added crates:anyhow at 1.0.100 to Cargo.toml and refreshed crates via `cargo update --workspace` automatically (resolver-owned)
 ```
 
 Without `--apply`, it prints the command that adds the package:

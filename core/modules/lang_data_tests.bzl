@@ -1,7 +1,7 @@
 """Unit tests for the data of @dx_langs."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":lang_data.bzl", "cc_langs", "core_families", "core_families_error", "lock_files", "names_error", "starlark_langs", "with_defaults")
+load(":lang_data.bzl", "cc_langs", "core_families", "core_families_error", "lock_files", "lock_registry", "lock_registry_error", "names_error", "starlark_langs", "with_defaults")
 
 visibility("private")
 
@@ -9,6 +9,14 @@ _ROW = {"bzl": "core/quality:families/core.bzl", "classes": ["x"], "family": "x"
 
 def _rows_error(*rows):
     return core_families_error({"quality": rows})
+
+_LOCKED = {
+    "bare": {"name": "bare"},
+    "py": {"setup": {"hubs": [
+        {"ecosystem": "pip", "hub": "pypi", "lock": "req.txt", "sources": [], "state": None},
+        {"ecosystem": "nolock", "hub": "h", "lock": None},
+    ]}},
+}
 
 def lang_data_tests(name):
     """Declares the unit tests of lang_data.bzl."""
@@ -88,6 +96,9 @@ def lang_data_tests(name):
                 ]}),
                 {"toml": {"bzl": "b", "classes": ["toml"], "no_linter": "why"}, "x": {"bzl": "core/quality:families/core.bzl", "classes": ["x"], "file_extensions": [".yml"], "file_names": ["y"]}},
             ),
+            expect_equal("locks_skip_hubs_without_one_and_empty_keys", lock_registry(_LOCKED), {"pip": {"hub": "pypi", "lock": "req.txt"}}),
+            expect_equal("one_lock_per_ecosystem", lock_registry_error(_LOCKED), ""),
+            expect_equal("an_ecosystem_locked_twice", lock_registry_error(_LOCKED | {"py2": _LOCKED["py"]}), "setup.hubs ecosystem pip has two locks"),
             expect_equal("a_core_family", _rows_error(_ROW), ""),
             expect_equal("a_core_family_without_classes", _rows_error({"bzl": "b", "family": "x"}), "core_aspects family x needs classes"),
             expect_equal("a_core_family_listed_twice", _rows_error(_ROW, _ROW), "core_aspects family x is listed twice"),

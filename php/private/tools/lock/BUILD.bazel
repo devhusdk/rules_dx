@@ -7,7 +7,13 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_library(
     name = "php_lock_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/classmap.rs",
+        "src/content_hash.rs",
+        "src/declarations.rs",
+        "src/lib.rs",
+        "src/state.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "php_lock",
     visibility = ["//cli/lock_tools:__pkg__"],
@@ -33,7 +39,10 @@ rust_binary(
 
 dx_subcommand(
     name = "lock",
-    path_args = {"--php-version": "//php:php_version"},
+    path_args = {
+        "--php-extensions": "//php:php_extensions",
+        "--php-version": "//php:php_version",
+    },
     subcommand = "php_lock",
     visibility = ["//:__subpackages__"],
 )

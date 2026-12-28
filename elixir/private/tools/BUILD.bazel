@@ -8,7 +8,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":driver.bzl", "elixir_driver")
 load(":mix_format.bzl", "mix_format")
 
-exports_files(["elixir_driver.exs"])
+exports_files([
+    "binary_driver.exs",
+    "elixir_driver.exs",
+])
 
 elixir_driver(
     name = "elixir_driver",
@@ -68,6 +71,7 @@ module_srcs(name = "module_srcs")
 elixir_library(
     name = "elixir_files",
     srcs = [
+        "binary_driver.exs",
         "credo_driver.exs",
         "elixir_driver.exs",
     ],

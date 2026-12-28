@@ -1,0 +1,12 @@
+{
+	"matrix/stylelint_suppressed.css": {
+		"color-no-invalid-hex": {
+			"count": 3
+		}
+	},
+	"matrix/stylelint_gone.css": {
+		"block-no-empty": {
+			"count": 1
+		}
+	}
+}

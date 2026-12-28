@@ -1,0 +1,6 @@
+---
+tabWidth: 4
+overrides:
+  - files: matrix/prettier_root/wide/*.graphql
+    options:
+      tabWidth: 8

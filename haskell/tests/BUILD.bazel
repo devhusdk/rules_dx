@@ -70,9 +70,9 @@ dx_wrapper_contract_tests(
             DEFAULT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"],
         ),
         expect_equal(
-            "warnings follow the repo flag by default",
-            type(haskell_upstream_kwargs({})["ghcopts"]),
-            "select",
+            "warnings are errors by default",
+            haskell_upstream_kwargs({})["ghcopts"],
+            DEFAULT_GHCOPTS + ["-Werror"] + PANIC_FREE_GHCOPTS,
         ),
         expect_equal(
             "user ghcopts and -Werror follow the default warnings",
@@ -105,6 +105,11 @@ dx_wrapper_contract_tests(
             "other kwargs pass through",
             haskell_upstream_kwargs({"deps": [":a"]})["deps"],
             [":a"],
+        ),
+        expect_equal(
+            "a version of the user is kept",
+            haskell_upstream_kwargs({"version": "1.2.3"})["version"],
+            "1.2.3",
         ),
         expect_equal(
             "executables get gmp once",
@@ -214,6 +219,7 @@ test_suite(
         "//haskell/tests/fixtures/mingw_cc:mingw_cc_test",
         "//haskell/tests/fixtures/runtime:char_bits_test",
         "//haskell/tests/fixtures/runtime:external_header_test",
+        "//haskell/tests/fixtures/runtime:min_version_test",
         "//haskell/tests/fixtures/runtime:probe_test",
     ],
 )

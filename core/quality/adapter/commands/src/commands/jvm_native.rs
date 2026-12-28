@@ -2,6 +2,7 @@ use super::{
     FsharplintContext, Invocation, OsStr, OsString, Path, SCALAFMT_EMPTY, ScalafixContext,
     assemble, fixed, optional_flag, optional_joined,
 };
+use std::path::Component;
 
 const SCALAFMT_CHECK_PREFIX: &[&str] = &["--list"];
 
@@ -41,6 +42,10 @@ const DIALYZER_ARGS: &[&str] = &[
 ];
 
 const PHPCS_ARGS: &[&str] = &["--report=json", "-q", "--no-colors", "--no-cache"];
+
+type JsonObject = serde_json::Map<String, serde_json::Value>;
+
+const LUALS_MODULE_PATHS: [&str; 2] = ["?.lua", "?/init.lua"];
 
 const LUALS_ARGS: &[&str] = &["--quiet", "--checklevel=Warning", "--check_format=json"];
 
@@ -379,34 +384,84 @@ pub fn luals_check(
     }
 }
 
-#[must_use]
+fn luals_settings(from: &JsonObject, section: Option<&str>, out: &mut JsonObject) {
+    for (key, value) in from {
+        let full = section.map_or_else(|| key.clone(), |name| format!("{name}.{key}"));
+        let name = full.strip_prefix("Lua.").unwrap_or(&full);
+        match *value {
+            serde_json::Value::Object(ref inner) if !name.contains('.') => {
+                luals_settings(inner, Some(name).filter(|name| *name != "Lua"), out);
+            }
+            _ => {
+                let _replaced = out.insert(name.to_owned(), value.clone());
+            }
+        }
+    }
+}
+
+fn luals_list(settings: &JsonObject, key: &str) -> Result<Vec<String>, String> {
+    match settings.get(key) {
+        None | Some(&serde_json::Value::Null) => Ok(Vec::new()),
+        Some(value) => serde_json::from_value(value.clone())
+            .map_err(|_err| format!("`{key}` must be a list of strings")),
+    }
+}
+
+fn luals_library_is_staged(entry: &str) -> bool {
+    let inside = entry.strip_prefix("${3rd}/").unwrap_or(entry);
+    !inside.starts_with(['~', '$'])
+        && !inside.contains([':', '\\'])
+        && Path::new(inside)
+            .components()
+            .all(|part| matches!(part, Component::CurDir | Component::Normal(_)))
+}
+
+#[inline]
 pub fn luals_luarc(
-    consumer: &serde_json::Value,
+    consumer: &JsonObject,
     library: Option<&Path>,
     ignore_dirs: &[&str],
-) -> String {
-    let mut object = match *consumer {
-        serde_json::Value::Object(ref map) => map.clone(),
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::String(_)
-        | serde_json::Value::Array(_) => serde_json::Map::new(),
-    };
-    let _unused = object.remove("$schema");
-    let _unused1 = object.insert("runtime.version".to_owned(), "Lua 5.4".into());
-    let libraries: Vec<serde_json::Value> = library
-        .map(|dir| vec![dir.to_string_lossy().into_owned().into()])
-        .unwrap_or_default();
-    let _unused2 = object.insert("workspace.library".to_owned(), libraries.into());
-    let _unused3 = object.insert("workspace.checkThirdParty".to_owned(), false.into());
-    let _unused4 = object.insert("diagnostics.libraryFiles".to_owned(), "Disable".into());
-    let _unused5 = object.insert("workspace.ignoreDir".to_owned(), ignore_dirs.into());
-    let _unused6 = object.insert(
-        "runtime.path".to_owned(),
-        vec!["?.lua", "?/init.lua"].into(),
-    );
-    serde_json::Value::Object(object).to_string()
+) -> Result<String, String> {
+    let mut settings = JsonObject::new();
+    luals_settings(consumer, None, &mut settings);
+    let _schema = settings.remove("$schema");
+    if settings
+        .get("runtime.plugin")
+        .is_some_and(|plugin| !matches!(plugin.as_str(), Some("")) && !plugin.is_null())
+    {
+        return Err("`runtime.plugin` is not supported: dx does not run luals plugins".to_owned());
+    }
+    let mut libraries = luals_list(&settings, "workspace.library")?;
+    if let Some(entry) = libraries
+        .iter()
+        .find(|entry| !luals_library_is_staged(entry))
+    {
+        return Err(format!(
+            "`workspace.library` names {entry}, which dx cannot read: use a folder in the workspace or one below ${{3rd}}/"
+        ));
+    }
+    libraries.extend(library.map(|dir| dir.to_string_lossy().into_owned()));
+    let mut ignored = luals_list(&settings, "workspace.ignoreDir")?;
+    ignored.extend(ignore_dirs.iter().map(|&dir| dir.to_owned()));
+    let mut paths = luals_list(&settings, "runtime.path")?;
+    for path in LUALS_MODULE_PATHS {
+        if !paths.iter().any(|known| known == path) {
+            paths.push(path.to_owned());
+        }
+    }
+    let _version = settings
+        .entry("runtime.version")
+        .or_insert_with(|| "Lua 5.4".into());
+    for (key, value) in [
+        ("workspace.library", libraries.into()),
+        ("workspace.checkThirdParty", false.into()),
+        ("diagnostics.libraryFiles", "Disable".into()),
+        ("workspace.ignoreDir", ignored.into()),
+        ("runtime.path", paths.into()),
+    ] {
+        let _replaced = settings.insert(key.to_owned(), value);
+    }
+    Ok(serde_json::Value::Object(settings).to_string())
 }
 
 pub fn sorbet_check(binary: &Path, paths: &[&Path]) -> Invocation {
@@ -494,7 +549,13 @@ pub fn phpstan_neon(
 }
 
 #[must_use]
-pub fn detekt_check(binary: &Path, files: &[&Path], config: &Path, report: &Path) -> Invocation {
+pub fn detekt_check(
+    binary: &Path,
+    files: &[&Path],
+    config: &Path,
+    baseline: Option<&Path>,
+    report: &Path,
+) -> Invocation {
     let mut report_arg = OsString::from("xml:");
     report_arg.push(report);
     let mut input = OsString::new();
@@ -504,16 +565,22 @@ pub fn detekt_check(binary: &Path, files: &[&Path], config: &Path, report: &Path
         }
         input.push(file);
     }
+    let mut argv = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("--config"),
+        config.as_os_str().to_owned(),
+    ];
+    if let Some(path) = baseline {
+        argv.extend([OsString::from("--baseline"), path.as_os_str().to_owned()]);
+    }
+    argv.extend([
+        OsString::from("--report"),
+        report_arg,
+        OsString::from("--input"),
+        input,
+    ]);
     Invocation {
-        argv: vec![
-            binary.as_os_str().to_owned(),
-            OsString::from("--config"),
-            config.as_os_str().to_owned(),
-            OsString::from("--report"),
-            report_arg,
-            OsString::from("--input"),
-            input,
-        ],
+        argv,
         cwd_rel: String::new(),
     }
 }

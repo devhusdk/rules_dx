@@ -3,7 +3,7 @@
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
-load(":package_db.bzl", "boot_packages", "package_conf", "package_dirs", "package_imports")
+load(":package_db.bzl", "boot_packages", "exec_path", "package_conf", "package_dirs", "package_imports")
 
 visibility(["//haskell/tests"])
 
@@ -22,8 +22,6 @@ BSDTAR = {
 }
 
 LIBDIR = "lib"
-
-PROFILING_DIR = "dx_profiling"
 
 VERSION_FILE = "DX_GHC_VERSION"
 
@@ -181,9 +179,10 @@ def dropped_import_libs(paths):
     """Returns the paths whose file name is a dropped Windows import library."""
     return [path for path in paths if path.rsplit("/", 1)[-1] in WINDOWS_DROPPED_IMPORT_LIBS]
 
-def shared_profiling_files(paths):
-    """Returns the paths of the libraries and interfaces that only a profiled, dynamically linked program reads."""
-    return [path for path in paths if path.endswith(".p_dyn_hi") or "_p-ghc" in path.rsplit("/", 1)[-1]]
+def unused_profiling_files(paths, static):
+    """Returns the paths of the libraries and interfaces that only a profiled, dynamically linked program reads, and with `static` those of a statically linked one too."""
+    suffixes = [".p_dyn_hi"] + ([".p_hi", "_p.a"] if static else [])
+    return [path for path in paths if any([path.endswith(suffix) for suffix in suffixes]) or "_p-ghc" in path.rsplit("/", 1)[-1]]
 
 def host_path(settings):
     """Returns whether settings text quotes an absolute host path."""
@@ -259,14 +258,9 @@ package(default_visibility = ["//visibility:public"])
 exports_files(["{version_file}"])
 
 {libraries}
-
-config_setting(
-    name = "dbg",
-    values = {{"compilation_mode": "dbg"}},
-)
-
+{profiling_aliases}
 haskell_toolchain(
-    name = "toolchain-impl",
+    name = "toolchain-impl{suffix}",
     cross_compile = {cross_compile},
     docdir_path = "doc",
     fully_static_link = {fully_static_link},
@@ -294,12 +288,12 @@ filegroup(
 )
 
 filegroup(
-    name = "ghc_exe",
+    name = "ghc_exe{suffix}",
     {ghc_exe}
 )
 
 filegroup(
-    name = "ghc_files",
+    name = "ghc_files{suffix}",
     srcs = [":{tools}", ":libdir"],
 )
 
@@ -311,7 +305,33 @@ filegroup(
 )
 {cc}"""
 
-_MUSL_LOADS = """load("{musl_bzl}", "musl_tools")
+_DBG_SETTING = """
+config_setting(
+    name = "dbg",
+    values = {"compilation_mode": "dbg"},
+)
+"""
+
+_PROFILING_ALIAS = """
+alias(
+    name = "{name}",
+    actual = select({{
+        ":dbg": "@{repo}//:{name}",
+        "//conditions:default": ":{name}{suffix}",
+    }}),
+)
+"""
+
+_WITHOUT_PROFILING = "-without-profiling"
+
+def profiling_aliases(repo):
+    """Returns the aliases that take the toolchain, the compiler and its files from one repository, which is `repo` in `dbg`."""
+    return _DBG_SETTING + "".join([
+        _PROFILING_ALIAS.format(name = name, repo = repo, suffix = _WITHOUT_PROFILING)
+        for name in ["ghc_exe", "ghc_files", "toolchain-impl"]
+    ])
+
+_MUSL_LOADS = """load("@rules_dx//haskell/private/toolchain:musl.bzl", "musl_tools")
 """
 
 _MUSL_BUILD = """
@@ -369,8 +389,8 @@ _GMP_EMPTY = """cc_library(
 """
 
 LLVM_TOOLS = {
-    "llc": Label("@llvm-project//llvm:llc"),
-    "opt": Label("@llvm-project//llvm:opt"),
+    "llc": "@llvm-project//llvm:llc",
+    "opt": "@llvm-project//llvm:opt",
 }
 
 def llvm_toolchain_attrs(llvm_backend):
@@ -380,16 +400,12 @@ def llvm_toolchain_attrs(llvm_backend):
     return "".join(["\n    {} = \"{}\",".format(name, tool) for name, tool in sorted(LLVM_TOOLS.items())])
 
 def _lists_directories(host):
-    """Returns whether Cabal actions list GHC's libdir as whole directories, which moves the profiling files to PROFILING_DIR; not on a Windows host, where a symlink to a directory that is not downloaded yet can become a file link."""
+    """Returns whether Cabal actions list GHC's libdir as whole directories; not on a Windows host, where a symlink to a directory that is not downloaded yet can become a file link."""
     return host.exe_suffix != ".exe"
-
-def _libdir_directory_attrs(directories):
-    """Returns the haskell_toolchain attributes that make Cabal actions list whole directories, the profiling files only in dbg."""
-    return "\n    libdir_directories = {} + select({{\":dbg\": {}, \"//conditions:default\": []}}),".format(repr(directories), repr([PROFILING_DIR]))
 
 def ghc_flag_attrs(cell, ghcversion_file = ""):
     """Returns the haskell_toolchain attributes that keep sandbox paths and the link time out of the GHC outputs of the target cell; ELF Cabal links drop debug sections, because Cabal strips GHC's link options only after the linker hashed them into the build id."""
-    ghcopts = ["-ghcversion-file=" + ghcversion_file] if ghcversion_file else []
+    ghcopts = []
     cabalopts = []
     if cell.exe_suffix == ".exe":
         ghcopts.append(PE_LINK_FLAG)
@@ -397,14 +413,15 @@ def ghc_flag_attrs(cell, ghcversion_file = ""):
     if cell.ghc_libdir_triple.endswith("-linux"):
         cabalopts.append("--ghc-option=" + ELF_CABAL_LINK_FLAG)
     attrs = ""
-    if ghcopts:
-        attrs += "\n    ghcopts = {},".format(repr(ghcopts))
+    version_flag = ["[\"-ghcversion-file=\" + {}]".format(exec_path(ghcversion_file))] if ghcversion_file else []
+    if version_flag or ghcopts:
+        attrs += "\n    ghcopts = {},".format(" + ".join(version_flag + ([repr(ghcopts)] if ghcopts else [])))
     if cabalopts:
         attrs += "\n    cabalopts = {},".format(repr(cabalopts))
     return attrs
 
 def _ghcversion_file(rctx, library_dir):
-    """Returns the exec path of the rts ghcversion.h in library_dir."""
+    """Returns the repository path of the rts ghcversion.h in library_dir."""
     found = [
         entry.basename
         for entry in rctx.path(library_dir).readdir()
@@ -412,7 +429,7 @@ def _ghcversion_file(rctx, library_dir):
     ]
     if len(found) != 1:
         fail("{} holds {} rts include dirs with ghcversion.h, not one".format(library_dir, len(found)))
-    return "external/{}/{}/{}/include/ghcversion.h".format(rctx.name, library_dir, found[0])
+    return "{}/{}/include/ghcversion.h".format(library_dir, found[0])
 
 CC_TARGET_FLAGS = ["C compiler flags", "C++ compiler flags"]
 
@@ -465,23 +482,6 @@ def closure_library_dirs(conf, closure):
         fail("package registration has no library-dirs and dynamic-library-dirs pair")
     return "\n".join(out)
 
-_PROFILING_SUFFIXES = [".p_hi", ".p_dyn_hi", "_p.a"]
-
-_PROFILING_FIELDS = ["import-dirs", "library-dirs", "library-dirs-static"]
-
-def profiling_dirs(conf):
-    """Returns the package .conf text with the directory of the moved profiling files added after each import and static library dir of the bindist."""
-    libdir = "${pkgroot}/../" + LIBDIR + "/"
-    out = []
-    field = ""
-    for line in conf.split("\n"):
-        if not line.startswith(" "):
-            field = line.partition(":")[0]
-        if field in _PROFILING_FIELDS:
-            line += "".join([" ${pkgroot}/../" + PROFILING_DIR + "/" + word[len(libdir):] for word in line.split(" ") if word.startswith(libdir)])
-        out.append(line)
-    return "\n".join(out)
-
 def links_extra_libraries(conf):
     """Returns whether the package .conf text names any extra libraries."""
     return len([line for line in conf.split("\n") if line.startswith("extra-libraries:")]) > 0
@@ -514,12 +514,6 @@ def _files_under(root):
     if pending:
         fail("{} directory tree is deeper than expected".format(root))
     return found
-
-def _move_profiling_files(rctx):
-    root = rctx.path(LIBDIR)
-    for path in _files_under(root):
-        if any([path.endswith(suffix) for suffix in _PROFILING_SUFFIXES]):
-            rctx.rename(path, PROFILING_DIR + path[len(str(root)):])
 
 def _drop_import_libs(rctx):
     root = rctx.path("mingw")
@@ -560,7 +554,7 @@ def _package_imports(rctx, packages):
         root = rctx.path(directory)
         if root.exists:
             files[directory] = sorted([entry.basename for entry in root.readdir()])
-    return package_imports(rctx.name, packages, LIBDIR, headers, files)
+    return package_imports(packages, LIBDIR, headers, files)
 
 MUSL_CONFIG = "dx_ghc_musl.json"
 
@@ -713,7 +707,7 @@ def _ghc_repo_impl(rctx):
         _cross_libdir(rctx, host, cell)
         if host.runtime:
             _runtime_closure(rctx, host, HOST_CLOSURE_DIR)
-    for path in shared_profiling_files(_files_under(rctx.path(LIBDIR))):
+    for path in unused_profiling_files(_files_under(rctx.path(LIBDIR)), static = bool(rctx.attr.profiling_repo)):
         rctx.delete(path)
     apks = getattr(cell, "apks", [])
     if apks:
@@ -728,9 +722,6 @@ def _ghc_repo_impl(rctx):
         rctx.file(CLOSURE_DIR + "/licenses/gmp", rctx.read(rctx.attr._gmp_license), executable = False)
     if host.exe_suffix == ".exe":
         _drop_import_libs(rctx)
-    lists_directories = _lists_directories(host)
-    if lists_directories:
-        _move_profiling_files(rctx)
     for entry in _conf_files(rctx):
         conf = rctx.read(entry)
         stripped = host_cxx_library_dirs(drop_host_sdk_dirs(conf), CLOSURE_DIR)
@@ -738,8 +729,6 @@ def _ghc_repo_impl(rctx):
             stripped = closure_library_dirs(stripped, CLOSURE_DIR)
         if cell.host.startswith("linux_"):
             stripped = llvm_cxx_library(stripped)
-        if lists_directories:
-            stripped = profiling_dirs(stripped)
         if stripped != conf:
             rctx.file(entry, stripped, executable = False)
     if apks:
@@ -775,8 +764,8 @@ def _ghc_repo_impl(rctx):
             closure = CLOSURE_DIR,
             static = "\n    static_library = \"{}/lib/libgmp.a\",".format(CLOSURE_DIR) if apks else "",
         ),
-        libdir_directories = _libdir_directory_attrs(libdir_directories) if lists_directories else "",
-        libdir_globs = repr([directory + "/**" for directory in libdir_directories + ([PROFILING_DIR] if lists_directories else [])]),
+        libdir_directories = "\n    libdir_directories = {},".format(repr(libdir_directories)) if _lists_directories(host) else "",
+        libdir_globs = repr([directory + "/**" for directory in libdir_directories]),
         libraries = imports.build,
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
         ghc_flags = ghc_flag_attrs(cell, _ghcversion_file(rctx, library_dir)),
@@ -789,7 +778,9 @@ def _ghc_repo_impl(rctx):
             libdir = LIBDIR,
             tools = repr(sorted(MUSL_TOOL_ARGS.keys())),
         ) if apks else "",
-        musl_loads = _MUSL_LOADS.format(musl_bzl = str(Label("//haskell/private/toolchain:musl.bzl"))) if apks else "",
+        musl_loads = _MUSL_LOADS if apks else "",
+        profiling_aliases = profiling_aliases(rctx.attr.profiling_repo) if rctx.attr.profiling_repo else "",
+        suffix = _WITHOUT_PROFILING if rctx.attr.profiling_repo else "",
         tools = "musl_tools" if apks else "bin",
         toolchain_libraries = repr(imports.libraries),
         fully_static_link = bool(apks),
@@ -807,6 +798,7 @@ ghc_repo = repository_rule(
         "target": attr.string(doc = "JSON of the target cell of a cross toolchain, from cell_pin."),
         "cc_target": attr.string(doc = "C compiler target triple of a cross toolchain."),
         "llvm_backend": attr.bool(doc = "Whether GHC compiles through llc and opt instead of its native code generator."),
+        "profiling_repo": attr.string(doc = "Name of the repository of the same GHC with its static profiling files, whose toolchain and compiler `dbg` builds use; without it this repository keeps those files."),
         "version": attr.string(mandatory = True, doc = "GHC version of the bindists."),
         "_gmp_license": attr.label(default = Label("//haskell/private/toolchain:lgpl-3.0.txt")),
     },

@@ -1,0 +1,39 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+package(default_visibility = ["//ocaml/tests/fixtures/dune_cc_libs:__pkg__"])
+
+cc_library(
+    name = "units",
+    srcs = ["units.c"],
+    hdrs = ["units.h"],
+)
+
+cc_library(
+    name = "mass",
+    srcs = ["mass.c"],
+    hdrs = ["mass.h"],
+    defines = ["DX_MASS_TARE=5"],
+    includes = ["."],
+    deps = [
+        ":units",
+        "//ocaml/tests/fixtures/dune_cc_libs/box:units",
+    ],
+)
+
+cc_library(
+    name = "headers",
+    hdrs = ["mass.h"],
+)
+
+cc_library(
+    name = "spaced",
+    srcs = ["units.c"],
+    hdrs = ["units.h"],
+    defines = ["'DX_MASS_LABEL=net weight'"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

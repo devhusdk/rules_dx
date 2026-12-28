@@ -641,11 +641,10 @@ pub(crate) fn execute_status(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 
         checks.push(check);
     }
     let env_get = |name: &str| env::var(name).ok();
-    let cache_dir = dx_process::rc::user_cache_dir(&env_get);
     checks.push(remote_cache_check(
         workspace,
         dx_process::rc::current(),
-        &|state| state.reachable(cache_dir.as_deref()),
+        &RemoteState::reachable,
     ));
     checks.extend(environment_checks(
         workspace,

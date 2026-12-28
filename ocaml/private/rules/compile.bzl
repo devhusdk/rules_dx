@@ -1,6 +1,7 @@
 """What every OCaml compile rule shares: its attributes, its options, the ppx run and the compiler run."""
 
-load(":providers.bzl", "OCamlExecutableInfo", "OCamlModuleInfo", "OCamlSignatureInfo")
+load(":deps.bzl", "deps_depset")
+load(":providers.bzl", "OCamlExecutableInfo", "OCamlMemberInfo", "OCamlModuleInfo", "OCamlSignatureInfo")
 
 visibility("private")
 
@@ -21,6 +22,12 @@ COMPILE_ATTRS = {
     "ppx_data": attr.label_list(allow_files = True, doc = "Files the ppx reads from the directory of the source."),
 }
 
+LIBRARY_ATTRS = {
+    "library": attr.string(doc = "The library the module belongs to. Other modules of the library use the module's own name; the rest of the program reaches it through the library's module."),
+}
+
+_ALIAS_OPTS = ["-no-alias-deps", "-w", "-49"]
+
 def compile_options(defaults, opts):
     """Returns defaults and opts without the options that an opt such as -no-opaque turns off."""
     off = [_CANCELS[opt] for opt in opts if opt in _CANCELS]
@@ -29,6 +36,13 @@ def compile_options(defaults, opts):
 def capitalized(name):
     """Returns the module name OCaml gives a file or target name."""
     return name[:1].upper() + name[1:]
+
+def member_info(ctx, name):
+    """Returns the OCamlMemberInfo of the module name in the library of the target, or None without a library."""
+    if not ctx.attr.library:
+        return None
+    library = capitalized(ctx.attr.library)
+    return OCamlMemberInfo(library = library, name = name, modname = name if name == library else library + "__" + name)
 
 def _include_dir(file):
     return file.dirname if file.extension == "cmi" else None
@@ -70,7 +84,7 @@ def rewritten_source(ctx, module, src):
     )
     return out
 
-def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native = False):
+def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native = False, opens = []):
     """Compiles src to the first of outputs; native code also gets the C tools ocamlopt assembles with, which the launcher finds next to itself."""
     toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
     env = toolchain.module_compile_env if native else struct(fixed = toolchain.compiler_env, mapped = [])
@@ -80,7 +94,7 @@ def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native 
     args = ctx.actions.args()
     args.add_all(options)
     args.add_all(sigs, before_each = "-I", map_each = _include_dir, uniquify = True)
-    args.add_all([dep[OCamlModuleInfo].modname for dep in ctx.attr.open], before_each = "-open")
+    args.add_all(opens, before_each = "-open")
     if cmi:
         args.add("-cmi-file", cmi)
     args.add("-c")
@@ -99,10 +113,47 @@ def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native 
         toolchain = TOOLCHAIN_TYPE,
     )
 
-def compile_signature(ctx, module, src, sigs):
+def compile_aliases(ctx, module, members):
+    """Compiles a module that gives each of members its own name, without reading them, and returns its OCamlModuleInfo and the files a compile reads."""
+    toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
+    native = toolchain.target == "sys"
+    src = ctx.actions.declare_file(WORK_DIR + module + ".src/" + module + ".ml")
+    names = {member.name: member.modname for member in members}
+    ctx.actions.write(src, "".join(["module {} = {}\n".format(name, names[name]) for name in sorted(names)]))
+    struct_file = work_file(ctx, module + (".cmx" if native else ".cmo"))
+    object = work_file(ctx, module + toolchain.object_ext) if native else None
+    cmi = work_file(ctx, module + ".cmi")
+    options = (toolchain.module_compile_opts if native else []) + toolchain.compile_opts + _ALIAS_OPTS
+    run_compiler(ctx, "CompileOcamlAliases", src, options, depset(), [struct_file] + ([object] if native else []) + [cmi], native = native)
+    return struct(
+        module = OCamlModuleInfo(modname = module, struct = struct_file, ofile = object),
+        sigs = [cmi] + ([struct_file] if native else []),
+    )
+
+def source_scope(ctx, name, member, sigs):
+    """Returns the sigs, options and opened modules a source of the target compiles with, and the modules to link; member's source gets the names of its siblings from the module name."""
+    opens = [dep[OCamlModuleInfo].modname for dep in ctx.attr.open]
+    siblings = [
+        dep[OCamlMemberInfo]
+        for dep in ctx.attr.deps
+        if member and OCamlMemberInfo in dep and dep[OCamlMemberInfo].library == member.library
+    ]
+    if not siblings:
+        return struct(sigs = deps_depset(transitive = sigs), opts = [], opens = opens, own = [], aliases = [])
+    aliases = compile_aliases(ctx, name, siblings)
+    return struct(sigs = deps_depset(aliases.sigs, sigs), opts = ["-no-alias-deps"], opens = opens + [name], own = aliases.sigs, aliases = [aliases.module])
+
+def linked_files(modules):
+    """Returns the .cmo or .cmx files and the .o files of the OCamlModuleInfo modules."""
+    return struct(
+        structs = [module.struct for module in modules],
+        ofiles = [module.ofile for module in modules if module.ofile],
+    )
+
+def compile_signature(ctx, module, src, scope):
     """Compiles the .mli src and returns its OCamlSignatureInfo."""
-    options = compile_options(ctx.toolchains[TOOLCHAIN_TYPE].compile_opts, ctx.attr.opts)
+    options = compile_options(ctx.toolchains[TOOLCHAIN_TYPE].compile_opts, ctx.attr.opts) + scope.opts
     cmi = work_file(ctx, module + ".cmi")
     cmti = work_file(ctx, module + ".cmti") if "-bin-annot" in options else None
-    run_compiler(ctx, "CompileOcamlSignature", rewritten_source(ctx, module, src), options, sigs, [cmi] + ([cmti] if cmti else []))
-    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, xmo = "-opaque" not in options)
+    run_compiler(ctx, "CompileOcamlSignature", rewritten_source(ctx, module, src), options, scope.sigs, [cmi] + ([cmti] if cmti else []), opens = scope.opens)
+    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, xmo = "-opaque" not in options, aliases = scope.aliases)

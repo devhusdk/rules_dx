@@ -9,15 +9,24 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
-dx.tools(language = "css", format = [], lint = ["ast_grep"])
+dx.tools(language = "cc", format = [], lint = ["clang_tidy"], typecheck = [])
+dx.tools(language = "css", format = [], lint = ["ast_grep", "stylelint"])
+dx.tools(language = "fortran", format = [], lint = ["fortitude"], typecheck = [])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
+dx.tools(language = "kotlin", format = [], lint = ["detekt"], typecheck = [])
+dx.tools(language = "lua", format = ["stylua"], lint = [], typecheck = ["luals"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "php", format = [], lint = [], typecheck = ["phpstan"])
-dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
+dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = ["ty"])
 dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
+dx.tools(language = "scala", format = [], lint = ["scalafix"], typecheck = [])
+dx.tools(language = "terraform", format = [], lint = ["tflint"], typecheck = [])
 dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
 use_repo(dx, "dx_workspace")
+
+local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")
+local_repository(name = "dx_tools_registry", path = "registry")
 "#;
 
     const EXTENSIONS: &str = r#"load("//core/quality:workspace_extension.bzl", _dx = "dx")
@@ -33,7 +42,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,php,python,ruby";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,csharp,css,dockerfile,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -210,7 +219,14 @@ def dx_generated_policy(name, **_kwargs):
         case.write("BUILD.bazel", "");
         case.write("MODULE.bazel", MODULE);
         case.write_sources("DX_WORKSPACE_REPO_SOURCES");
+        case.write("registry/BUILD.bazel", "");
+        case.write("registry/REPO.bazel", "");
+        case.write(
+            "registry/tools_registry.bzl",
+            &dx_testing::read(&dx_testing::env_rlocation("DX_TOOLS_REGISTRY")),
+        );
         case.write("core/defs.bzl", CORE_DEFS);
+        case.write("platforms/BUILD.bazel", "");
         case.write("core/extensions.bzl", EXTENSIONS);
 
         for step in STEPS {
@@ -285,8 +301,13 @@ def dx_generated_policy(name, **_kwargs):
         );
         case.write(
             "stan/more.neon",
-            "includes: [baseline.php]\nparameters:\n\tbootstrapFiles:\n\t\t- boot.php\n\tscanFiles:\n\t\t- ../scan.php\n",
+            "includes: [baseline.php, by-version.neon.php]\nparameters:\n\tbootstrapFiles:\n\t\t- boot.php\n\tscanFiles:\n\t\t- ../scan.php\n",
         );
+        case.write(
+            "stan/by-version.neon.php",
+            "<?php\nreturn [\"includes\" => [__DIR__ . \"/version.neon\", __DIR__ . '/missing-' . PHP_MAJOR_VERSION . '.neon']];\n",
+        );
+        case.write("stan/version.neon", "parameters:\n\tignoreErrors: []\n");
         for file in [
             "scan.php",
             "stan/a.stub",
@@ -306,7 +327,9 @@ def dx_generated_policy(name, **_kwargs):
                 "stan/a.stub",
                 "stan/baseline.php",
                 "stan/boot.php",
+                "stan/by-version.neon.php",
                 "stan/more.neon",
+                "stan/version.neon",
             ]),
             "files that a PHPStan config names"
         );
@@ -327,6 +350,121 @@ def dx_generated_policy(name, **_kwargs):
                     failed.combined()
                 );
             }
+        }
+
+        let owned = "config/detekt/detekt.yml,detekt.yml";
+        let baselines: [(&str, &str, &[&str]); 5] = [
+            ("no config and no baseline", "", &[]),
+            (
+                "config/detekt/baseline.xml",
+                "",
+                &[
+                    ".cache/dx/config/detekt/base.yml",
+                    "config/detekt/baseline.xml",
+                ],
+            ),
+            (
+                "detekt.yml",
+                owned,
+                &["config/detekt/baseline.xml", "detekt.yml"],
+            ),
+            (
+                "config/detekt/detekt.yml",
+                owned,
+                &["config/detekt/baseline.xml", "config/detekt/detekt.yml"],
+            ),
+            (
+                "detekt-baseline.xml",
+                owned,
+                &["config/detekt/detekt.yml", "detekt-baseline.xml"],
+            ),
+        ];
+        for (added, configs, want) in baselines {
+            if !want.is_empty() {
+                case.write(added, "");
+            }
+            let listing = format!("--repo_env=DX_CONFIGS={configs}");
+            let targets = case.bazel(&["query", FAMILIES, &listing, "@dx_workspace//:all"]);
+            assert!(targets.status.success(), "{added}:\n{}", targets.combined());
+            let binds = targets
+                .stdout
+                .lines()
+                .any(|line| line.ends_with("//:detekt"));
+            assert_eq!(binds, !want.is_empty(), "{added}");
+            if binds {
+                let files = bound(&case, &listing, "detekt", added);
+                assert_eq!(files, set(want), "{added}");
+            }
+        }
+
+        let suppressions = "stylelint-suppressions.json";
+        case.write(suppressions, "{}\n");
+        for (configs, config) in [
+            ("", ".cache/dx/config/stylelint/base.json"),
+            (".stylelintrc.json", ".stylelintrc.json"),
+        ] {
+            if !configs.is_empty() {
+                case.write(configs, "{}\n");
+            }
+            let listing = format!("--repo_env=DX_CONFIGS={configs}");
+            let files = bound(&case, &listing, "stylelint", config);
+            assert_eq!(files, set(&[config, suppressions]), "{config}");
+        }
+
+        for (tool, config, ignores) in [
+            (
+                "ansible_lint",
+                ".config/ansible-lint.yaml",
+                &[".config/ansible-lint-ignore.txt", ".ansible-lint-ignore"][..],
+            ),
+            (
+                "redocly",
+                "redocly.yaml",
+                &[".redocly.lint-ignore.yaml"][..],
+            ),
+        ] {
+            case.write(config, "");
+            let listing = format!("--repo_env=DX_CONFIGS={config}");
+            assert_eq!(
+                bound(&case, &listing, tool, config),
+                set(&[config]),
+                "{tool}"
+            );
+            for ignore in ignores {
+                case.write(ignore, "");
+                let files = bound(&case, &listing, tool, ignore);
+                assert_eq!(files, set(&[config, ignore]), "{ignore}");
+            }
+        }
+
+        for (tool, file) in [
+            ("cfn_lint", ".cfnlintrc.yml"),
+            ("clang_tidy", ".clang-tidy"),
+            ("csharpier", ".csharpierrc.yml"),
+            ("fortitude", ".fortitude.toml"),
+            ("fsharplint", "fsharplint.json"),
+            ("gplint", ".gplintrc"),
+            ("hadolint", ".hadolint.yml"),
+            ("julialint", "JuliaLint.toml"),
+            ("latexindent", ".latexindent.yaml"),
+            ("luals", ".luarc.json"),
+            ("luals", ".luarc.jsonc"),
+            ("perlcritic", ".perlcriticrc"),
+            ("prettier", ".prettierrc"),
+            ("prettier", ".prettierrc.toml"),
+            ("qmlformat", ".qmlformat.ini"),
+            ("qmllint", ".qmllint.ini"),
+            ("scalafix", ".scalafix.conf"),
+            ("stylua", ".stylua.toml"),
+            ("swift_format", ".swift-format"),
+            ("swift_lint", ".swift-format"),
+            ("tflint", ".tflint.hcl"),
+            ("tflint", ".tflint.json"),
+            ("ty", "ty.toml"),
+        ] {
+            case.write(file, "");
+            let listing = format!("--repo_env=DX_CONFIGS={file}");
+            assert_eq!(bound(&case, &listing, tool, file), set(&[file]), "{tool}");
         }
 
         let made = set(&[".cache/dx/config/biome/base.json", "biome.json"]);

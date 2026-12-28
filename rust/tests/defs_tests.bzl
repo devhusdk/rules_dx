@@ -281,6 +281,27 @@ def rust_default_crate_name_tests(name, target, expected):
         expected = expected,
     )
 
+def _package_name_impl(ctx):
+    env = analysistest.begin(ctx)
+    names = [action.env.get("CARGO_PKG_NAME") for action in analysistest.target_actions(env) if action.mnemonic == "Rustc"]
+    asserts.equals(env, [ctx.attr.expected], names)
+    return analysistest.end(env)
+
+_package_name_test = analysistest.make(
+    _package_name_impl,
+    attrs = {"expected": attr.string(mandatory = True)},
+)
+
+def rust_package_name_tests(name, expected):
+    """Asserts the CARGO_PKG_NAME that each Rust target in expected, a dict from target to name, compiles with."""
+    for target, package in expected.items():
+        _package_name_test(
+            name = name + "_" + target.removeprefix(":"),
+            size = "small",
+            target_under_test = target + "_upstream",
+            expected = package,
+        )
+
 def _lints_forward_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -358,6 +379,49 @@ def rust_browser_cell_tests(name, target):
             "@platforms//cpu:x86_64",
             "@platforms//os:linux",
         ],
+    )
+
+_WASM_BINDGEN_TOOLCHAIN = Label("//rust/private/toolchain/types:wasm_bindgen")
+
+_BROWSER_REPOS = Label("@dx_firefox").repo_name.removesuffix("dx_firefox")
+
+_ReachedReposInfo = provider(
+    doc = "The repositories of the targets that a target reaches.",
+    fields = {"repos": "The canonical repository names."},
+)
+
+def _reached_repos_impl(target, ctx):
+    values = [getattr(ctx.rule.attr, name) for name in dir(ctx.rule.attr)]
+    deps = [dep for value in values for dep in (value if type(value) == "list" else [value]) if type(dep) == "Target" and _ReachedReposInfo in dep]
+    toolchains = ctx.rule.toolchains
+    if toolchains and _WASM_BINDGEN_TOOLCHAIN in toolchains:
+        deps.append(toolchains[_WASM_BINDGEN_TOOLCHAIN])
+    return [_ReachedReposInfo(repos = depset([target.label.repo_name], transitive = [dep[_ReachedReposInfo].repos for dep in deps]))]
+
+_reached_repos_aspect = aspect(
+    implementation = _reached_repos_impl,
+    doc = "Collects the repositories that a target reaches through its attributes and its wasm-bindgen toolchain.",
+    attr_aspects = ["*"],
+    toolchains_aspects = [str(_WASM_BINDGEN_TOOLCHAIN)],
+)
+
+def _browser_fetch_impl(env, target):
+    browsers = [repo for repo in target[_ReachedReposInfo].repos.to_list() if repo.startswith(_BROWSER_REPOS)]
+    asserts.equals(env, env.ctx.attr.fetches_browser, browsers != [], "browser repositories: {}".format(browsers))
+
+_browser_fetch_test = target_test(
+    _browser_fetch_impl,
+    attrs = {"fetches_browser": attr.bool(mandatory = True)},
+    extra_target_under_test_aspects = [_reached_repos_aspect],
+)
+
+def rust_browser_fetch_tests(name, target, fetches_browser):
+    """Asserts a target reaches the repository of a browser exactly when it runs one."""
+    _browser_fetch_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        fetches_browser = fetches_browser,
     )
 
 def _browser_binary_impl(env, target):

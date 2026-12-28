@@ -5,28 +5,29 @@ function option(args, name)
 end
 
 function parse_args(args)
+    root = option(args, "--root")
     scratch = option(args, "--scratch")
     report = option(args, "--report")
     config = option(args, "--config")
     files = String[]
     index = 1
     while index <= length(args)
-        if args[index] in ("--scratch", "--report", "--config")
+        if args[index] in ("--root", "--scratch", "--report", "--config")
             index += 2
         else
             push!(files, args[index])
             index += 1
         end
     end
-    (scratch === nothing || report === nothing || isempty(files)) && return nothing
-    return (; scratch, report, config, files)
+    (any(isnothing, (root, scratch, report, config)) || isempty(files)) && return nothing
+    return (; root, scratch, report, config, files)
 end
 
 const PARSED = parse_args(ARGS)
 if PARSED === nothing
     println(
         stderr,
-        "usage: lint.jl --scratch DIR --report OUT [--config JuliaLint.toml] FILE...",
+        "usage: lint.jl --root DIR --scratch DIR --report OUT --config JuliaLint.toml FILE...",
     )
     exit(2)
 end
@@ -106,7 +107,17 @@ function report_line(file, text, diagnostic)
     )
 end
 
-function main((; scratch, report, config, files))
+function check_config(diagnostics, uri, text)
+    found = get(diagnostics, uri, nothing)
+    (found === nothing || isempty(found)) && return
+    lines = map(sort(found; by = d -> first(d.range))) do diagnostic
+        line, col = line_col(text, first(diagnostic.range))
+        "JuliaLint.toml:$line:$col: $(diagnostic.message)"
+    end
+    error(join(lines, "\n"))
+end
+
+function main((; root, scratch, report, config, files))
     mkpath(scratch)
     workspace = JuliaWorkspace(
         dynamic = DynamicOff,
@@ -115,23 +126,17 @@ function main((; scratch, report, config, files))
         store_path = scratch,
     )
     texts = Dict{Any,Tuple{String,String}}()
-    root = common_dir(files)
+    config_uri = filepath2uri(joinpath(abspath(root), "JuliaLint.toml"))
+    config_text = read(config, String)
+    project = common_dir(files)
     textfiles = TextFile[
-        TextFile(filepath2uri(joinpath(root, "Project.toml")), SourceText("", "toml")),
+        TextFile(filepath2uri(joinpath(project, "Project.toml")), SourceText("", "toml")),
         TextFile(
-            filepath2uri(joinpath(root, "Manifest.toml")),
+            filepath2uri(joinpath(project, "Manifest.toml")),
             SourceText("manifest_format = \"2.0\"\n", "toml"),
         ),
+        TextFile(config_uri, SourceText(config_text, "toml")),
     ]
-    if config !== nothing
-        push!(
-            textfiles,
-            TextFile(
-                filepath2uri(joinpath(root, "JuliaLint.toml")),
-                SourceText(read(config, String), "toml"),
-            ),
-        )
-    end
     for file in files
         text = read(file, String)
         uri = filepath2uri(abspath(file))
@@ -140,6 +145,7 @@ function main((; scratch, report, config, files))
     end
     JuliaWorkspaces.add_files!(workspace, textfiles)
     diagnostics = get_diagnostics_blocking(workspace)
+    check_config(diagnostics, config_uri, config_text)
     lines = String[]
     for file in files
         uri = filepath2uri(abspath(file))

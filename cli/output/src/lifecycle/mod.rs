@@ -14,9 +14,10 @@ mod writer_tests;
 pub(crate) use events::{base, nonempty};
 pub use events::{
     benchmark_event, capability_event, capability_value, changed_line_coverage_event,
-    command_started, config_file_event, coverage_event, family_tools_event, init_plan_event,
-    nest_phase_event, operation_event, owned_file_event, quality_started, read_event, report_event,
-    schema, selection_event, slot_event, status_event, summary_event, with_correlation,
+    command_started, config_file_event, coverage_event, family_tools_event,
+    findings_accepted_event, init_plan_event, nest_phase_event, operation_event, owned_file_event,
+    quality_started, read_event, report_event, schema, selection_event, slot_event, status_event,
+    summary_event, with_correlation,
 };
 pub(crate) use failures::opt_str;
 pub use failures::{
@@ -27,13 +28,13 @@ pub use finished::{command_finished, write_event};
 pub use types::{
     ActionCounts, BenchmarkEvent, BenchmarkResult, BuildFailureEvent, CapabilityEvent,
     ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, FailureDiagnostic, FailureFacts,
-    FailureRelated, FamilyToolsEvent, FindingCounts, FinishedCounts, GenerationDetail, MnemonicCpu,
-    OwnedFileEvent, PhaseWall, PlanFindingEvent, ServerRss, SlotEvent, StatusEvent, SummaryEvent,
-    TestCase, TestCounts, TestOutcome,
+    FailureRelated, FamilyToolsEvent, FindingCounts, FindingsAcceptedEvent, FinishedCounts,
+    GenerationDetail, LeftCount, MnemonicCpu, OwnedFileEvent, PhaseWall, PlanFindingEvent,
+    ServerRss, SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome,
 };
 
 pub const SCHEMA_MAJOR: u64 = 5;
-pub const SCHEMA_MINOR: u64 = 1;
+pub const SCHEMA_MINOR: u64 = 2;
 
 pub const EVENTS: &[&str] = &[
     "benchmark",
@@ -47,6 +48,7 @@ pub const EVENTS: &[&str] = &[
     "coverage",
     "diagnostic",
     "error",
+    "findings_accepted",
     "init_plan",
     "notice",
     "operation",

@@ -16,7 +16,7 @@ def build_file(package):
         "zig_library(",
         '    name = "%s",' % name,
         '    srcs = glob(["**/*.zig"], exclude = ["build.zig", "%s"], allow_empty = True),' % main,
-        '    import_name = "%s",' % name,
+        '    import_name = "%s",' % package["extra"].get("zig_import", name),
         '    main = "%s",' % main,
         "    deps = %s," % list_literal(["//" + dep for dep in package.get("deps", [])]),
         '    visibility = ["//visibility:public"],',

@@ -40,6 +40,24 @@ dx test //app:list_spec
 - `--test_filter` picks cases by name:
   `dx test //app:list_spec -- --test_filter="is empty"`.
 - A spec file with no test case fails.
+- A `.busted` file or a `helper` file reaches busted only through `data`. Export
+  the file in the root `BUILD.bazel` with `exports_files([".busted"])`, then
+  name both in the test:
+
+  ```python
+  lua_test(
+      name = "list_spec",
+      srcs = ["list_spec.lua"],
+      data = [
+          "helper.lua",
+          "//:.busted",
+      ],
+      deps = ["@rocks//busted"],
+  )
+  ```
+
+  Without them the specs run with the defaults of busted. `dx generate` prints
+  a note when a root `.busted` is not in `data`.
 
 ## Dependencies
 
@@ -75,6 +93,9 @@ and its `deps`:
   `no module '<name>' in the deps of this target`.
 - Two targets that provide the same module name fail the build of every
   `lua_binary` and `lua_test` that reaches both, and the error names both.
+- When a rock has a module with the same name as one of yours, yours is used.
+  A library that busted itself depends on, such as Penlight, can so test its own
+  code with busted.
 - `package.path` and `package.cpath` are empty. `LUA_PATH`, `LUA_CPATH` and
   `LUA_INIT` are ignored, and C modules never load.
 
@@ -220,9 +241,12 @@ of plain `require` calls, found with a Lua parser.
   library. Without `main`, the binary runs `<name>.lua`, or its only src.
 - Standard library modules and `runfiles` need no dep.
 - A third-party module resolves through the lock. You need no directive.
-- `require` inside `pcall` or `xpcall` is optional and is skipped, as are
-  dynamic names, an aliased `require` (`local r = require`) and text in
-  comments or strings.
+- A `require` inside `pcall` or `xpcall`, the module in
+  `pcall(require, "x")`, and a `require` that runs only when that call failed
+  are optional. `dx generate` adds the dep when a target or locked rock has the
+  module, and says nothing when none does.
+- Dynamic names, an aliased `require` (`local r = require`) and text in
+  comments or strings are skipped.
 - `import_prefix` is never generated. A hand-written library that sets it or
   `strip_import_prefix` is indexed under the names they give.
 
@@ -252,8 +276,9 @@ Rename your target, or turn that check off with its tag.
 
 ### Format with StyLua
 
-StyLua never reads a `stylua.toml` or `.editorconfig` next to the sources.
-Bind a `dx_tool_config(tool = "stylua")` to set indent width or quote style.
+To set indent width or quote style, put a `stylua.toml` in the workspace root.
+See [configs you copy](../docs/cli/commands/config.md#configs-you-copy). StyLua
+never reads an `.editorconfig`, or a `stylua.toml` in a subfolder.
 
 ### Lint with selene
 
@@ -267,10 +292,12 @@ library. selene has no autofix.
 
 - Modules of `deps` are staged as a library and never reported. Only the
   target's own sources are.
-- Bind a `dx_tool_config(tool = "luals")`, a plain `.luarc.json` (never `.jsonc`), to set
-  globals or diagnostics.
-- dx always sets the runtime version, the library, `libraryFiles` and the
-  output paths.
+- `luals` uses the `.luarc.json` or `.luarc.jsonc` at the workspace root instead
+  of the config rules_dx ships. Set the Lua version, globals and diagnostics
+  there. To start from a copy of the shipped rules, run
+  `dx config override luals`. See
+  [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+- Without `runtime.version` in your file, luals checks for Lua 5.4.
 - `--@rules_dx//config:tool_luals` takes a `dx_quality_tool` of another
   `lua-language-server`.
 

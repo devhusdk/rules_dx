@@ -1,6 +1,6 @@
 """LuaLS pin tests."""
 
-load("//core:pins_data.bzl", "PINS")
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("//core/testing:defs.bzl", "expect_true", "load_tests")
 
 visibility("private")

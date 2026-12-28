@@ -23,7 +23,11 @@ const BinaryKind = "fsharp_binary"
 
 const TestKind = "fsharp_test"
 
-func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
+var projects = common.NewProjectFolders(".fsproj", SupportedExts, []string{"bin", "obj"})
+
+func TestTargetName(src string) (string, error) {
+	return common.SnakeName(strings.ReplaceAll(src, "/", "_"), SupportedExts)
+}
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
@@ -48,8 +52,11 @@ func NewLanguage() language.Language {
 		Dotnet:         true,
 		Mask:           common.MaskFSharpStyle,
 		Runtime:        "FSharp.Core",
+		Projects:       projects,
 		OrderSrcs: func(_ string, sources []string, contents map[string][]byte, parsed map[string]common.ParsedSource) ([]string, error) {
-			return orderSourcesByDependency(sources, contents, parsed)
+			ordered, err := orderSourcesByDependency(sources, contents, parsed)
+			slices.SortStableFunc(ordered, func(a, b string) int { return entryRank(parsed[a]) - entryRank(parsed[b]) })
+			return ordered, err
 		},
 		MakeRule: func(name string, sources []string, _ []string) *rule.Rule {
 			r := rule.NewRule(LibraryKind, name)
@@ -61,6 +68,18 @@ func NewLanguage() language.Language {
 			return r
 		},
 	})
+}
+
+func entryRank(source common.ParsedSource) int {
+	if source.Main {
+		return 1
+	}
+	return 0
+}
+
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(projects)
 }
 
 type compileOrder struct {
@@ -120,13 +139,9 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte, pars
 		stem := common.Stem(src, SupportedExts)
 		n, ok := byStem[stem]
 		if !ok {
-			id := common.ClassIdentity(src, SupportedExts)
-			n = &sourceNode{stem: stem, declared: map[string]bool{id: true}, deps: make(map[*sourceNode]string)}
+			n = &sourceNode{stem: stem, declared: make(map[string]bool), deps: make(map[*sourceNode]string)}
 			byStem[stem] = n
 			nodes = append(nodes, n)
-			if _, taken := owner[id]; !taken {
-				owner[id] = n
-			}
 		}
 		n.files = append(n.files, src)
 	}
@@ -140,8 +155,16 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte, pars
 	}
 	declaredBy := make(map[string][]*sourceNode)
 	for _, n := range nodes {
+		id := common.ClassIdentity(n.first(), SupportedExts)
 		for _, src := range n.files {
-			for _, name := range ParseDeclaredNames(contents[src]) {
+			names := ParseDeclaredNames(contents[src])
+			if _, declared := parseTopDecl(maskedLines(contents[src])); !declared || slices.Contains(names, id) {
+				n.declared[id] = true
+				if _, taken := owner[id]; !taken {
+					owner[id] = n
+				}
+			}
+			for _, name := range names {
 				if n.declared[name] {
 					continue
 				}
@@ -246,5 +269,3 @@ func cycleError(nodes []*sourceNode, emitted map[*sourceNode]bool) error {
 	sort.Strings(cycle)
 	return fmt.Errorf("cyclic F# compile order among %s, first edge %s; split the directory or order sources by hand", strings.Join(cycle, ", "), edge)
 }
-
-func init() { common.RegisterLanguage(NewLanguage) }

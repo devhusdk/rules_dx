@@ -42,12 +42,23 @@ To add another package and refresh the lock:
 dx add --apply hackage:containers
 ```
 
+`dx add` needs one `.cabal` file, beside `cabal.project`. When `packages` names
+folders, add the package to `build-depends` in the `.cabal` file of the folder
+instead, and run `dx generate --apply`. It refreshes the lock too.
+
 dx chooses from the packages that Hackage had at the `index-state:` of
 `cabal.project`. Without that line it uses the `index-state:` of
 `cabal.project.freeze`, and for the first lock the newest one.
+`dx update --apply <set>` drops the versions and the `index-state:` of
+`cabal.project.freeze`, so every package moves to the newest version that
+`build-depends` allows. An `index-state:` in `cabal.project` still counts.
 
 `dx update` without `--apply` checks the lock. `dx security`, `dx license`
 and `dx update` read `cabal.project.freeze`.
+
+The lock step keeps one copy of the Hackage index (about 145 MB) for all your
+projects in `dx/update/cabal` of your cache folder: `~/.cache`,
+`$XDG_CACHE_HOME`, or `%LOCALAPPDATA%` on Windows. You can delete it at any time.
 
 `cabal.lock.json` lists each package with its version, sdist sha256,
 `.cabal` revision and sha256, components, modules and dependencies. A public
@@ -76,10 +87,38 @@ a `package.yaml` or `.cabal` files and no `cabal.project` yet:
 - From `stack.yaml` it takes the folders, the snapshot, `extra-deps` and
   `flags`. `cabal.project.freeze` then holds the versions that Stack chose.
   When the snapshot is for another GHC series than the one rules_dx builds
-  with, a package that does not work with the new GHC gets another version.
+  with, a package whose bounds exclude the new GHC gets another version. An old
+  package can still fail to compile. Then run `dx update --apply hackage`,
+  which moves every package to its newest version.
 - For a `package.yaml` without a `.cabal` file it writes the `.cabal` file.
 - What it cannot move, such as the `nix` and `docker` settings of Stack, it
   names on stderr.
+
+`dx generate --apply` copies options from the `.cabal` file to `ghcopts` of
+each library and binary it writes. It takes the `default-extensions`, and from
+`ghc-options` the `-X` and `-f` options, except the `-fwarn-` and `-fno-warn-`
+ones. A binary also gets `-threaded`, `-rtsopts` and `-with-rtsopts`:
+
+```starlark
+haskell_binary(
+    name = "Main",
+    srcs = ["Main.hs"],
+    ghcopts = [
+        "-XOverloadedStrings",
+        "-threaded",
+    ],
+    deps = ["@hackage//:warp"],
+)
+```
+
+It leaves out options inside an `if` or `else` block, `-W` and `-O` options, and
+the options of `package.yaml` when there is no `.cabal` file. Write those you
+need in `ghcopts` yourself. It never changes a `ghcopts` that is already there,
+so update it by hand, or delete it and generate again, when you change the
+`.cabal` file. A `haskell_test` you write needs its own `ghcopts`.
+
+A Warp server needs `-threaded`, also when it runs in a `haskell_test`. Without
+it, the server starts but fails every request.
 
 ### Use the version of a package
 
@@ -96,12 +135,57 @@ haskell_cabal_paths(
 The module has `version`, read from the `.cabal` file. It has no functions for
 data files, such as `getDataFileName`.
 
+### Use the `MIN_VERSION` macros
+
+Code with `{-# LANGUAGE CPP #-}` can test the version of a package, such as
+`#if MIN_VERSION_base(4,18,0)`. The macros are there for every package in the
+`deps` of the target, as in Cabal.
+
+To test the version of your own `haskell_library`, set `package_name` and
+`version` on that library, for example `package_name = "slug"` and
+`version = "0.1.0.0"`. Then `MIN_VERSION_slug` is there too.
+
 ### How Hackage packages build
 
 Each Hackage package becomes one repository. Bazel fetches its sdist by the
 lock's sha256 and applies the pinned `.cabal` revision. Nothing is resolved
 at fetch time. Libraries build with `haskell_cabal_library` and executables
 with `haskell_cabal_binary`. Haddock is off for these packages.
+
+## Tests
+
+`dx generate` does not write a `haskell_test`, so write one yourself for each
+test program, in the `BUILD.bazel` file of its directory:
+
+```starlark
+load("@rules_dx//haskell:defs.bzl", "haskell_test")
+
+haskell_test(
+    name = "slug_test",
+    srcs = ["Main.hs"],
+    deps = [
+        "//src",
+        "@rules_dx//haskell/lib:base",
+    ],
+)
+```
+
+- One file in `srcs` has the `main`. The test fails when `main` exits with
+  another code than `0`.
+- List everything the test imports in `deps`: your own libraries, `base` and
+  the other libraries of GHC from `@rules_dx//haskell/lib`, and each Hackage
+  package as `@hackage//:<package>`. `dx generate` does not add them.
+- For a file with a `main`, such as the `test/Main.hs` of `cabal init`,
+  `dx generate --apply` writes a `haskell_binary`. Change that target to a
+  `haskell_test` and keep its `deps`. The next run leaves it alone.
+- A file named `*Spec.hs`, `*Test.hs` or `*Tests.hs` gets no target until you
+  write one.
+
+Then run it:
+
+```sh
+dx test //test:slug_test
+```
 
 ## Quality
 
@@ -124,8 +208,8 @@ flags and family setup.
 ### Compiler warnings
 
 `haskell_library`, `haskell_binary` and `haskell_test` compile with the
-rules_dx warning set ahead of your `ghcopts`. Warnings are errors unless
-`warnings_as_errors = False`.
+rules_dx warning set ahead of your `ghcopts`. Warnings fail the build. Set
+`warnings_as_errors = False` on a target to allow them.
 
 The warning set passes `-Weverything` and turns off
 `-Wimplicit-prelude`, `-Wmissing-safe-haskell-mode`, `-Wunsafe`, `-Wsafe`,

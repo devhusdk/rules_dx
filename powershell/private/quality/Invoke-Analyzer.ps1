@@ -56,6 +56,8 @@ function Assert-FormatterSetting {
     }
 }
 
+$UnloadedTypeErrors = @('CustomAttributeTypeNotFound', 'ModuleNotFoundDuringParse', 'TypeNotFound')
+
 function Format-One {
     param(
         [string]$Path,
@@ -75,6 +77,7 @@ function Format-One {
     $tokens = $null
     $errors = $null
     [void][System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
+    $errors = @($errors | Where-Object { $_.ErrorId -notin $UnloadedTypeErrors })
     if ($errors.Count -gt 0) {
         return [ordered]@{
             path         = $Path
@@ -308,7 +311,7 @@ function Get-GuardFinding {
     $tokens = $null
     $errors = $null
     $script = [Parser]::ParseFile([System.IO.Path]::GetFullPath($Path), [ref]$tokens, [ref]$errors)
-    if (@($errors | Where-Object { $_.ErrorId -notin 'ModuleNotFoundDuringParse', 'TypeNotFound' }).Count -gt 0) {
+    if (@($errors | Where-Object { $_.ErrorId -notin $UnloadedTypeErrors }).Count -gt 0) {
         return
     }
     if ([System.IO.Path]::GetExtension($Path) -eq '.ps1') {
@@ -394,7 +397,7 @@ function Main {
         $files = foreach ($path in $paths) {
             $found = @(foreach ($pass in $passes) {
                     Invoke-ScriptAnalyzer -Path ([WildcardPattern]::Escape($path)) -Settings $pass |
-                        Where-Object { $pass -eq $passes[0] -or $_.Severity -ne 'ParseError' }
+                        Where-Object { $_.RuleName -notin $UnloadedTypeErrors -and ($pass -eq $passes[0] -or $_.Severity -ne 'ParseError') }
                 })
             [ordered]@{
                 path        = $path

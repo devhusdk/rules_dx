@@ -1,8 +1,8 @@
 """The real aspect engine: request building and shard aspects. Families reach it through hooks."""
 
+load("@dx_langs//:langs.bzl", "QUALITY_ATTR_ASPECTS")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
-load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "CHECK_ONLY_CLASSES", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "UNSAFE_FIX_TOOLS")
 load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "check_only_sources", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources")
@@ -436,6 +436,7 @@ def real_context(
         late_staged = [],
         dep_lists = [],
         search_lists = [],
+        name_lists = [],
         classpath = None,
         upstream = [],
         with_config = None,
@@ -445,7 +446,7 @@ def real_context(
         delegated = False,
         notes = [],
         note_files = []):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, tool the target of the tool's flag to run instead of the aspect's own, notes the lines dx prints about files the tool skips, and note_files files with such lines that an action writes."""
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, name_lists (depset, map_each) pairs of workspace paths the runner stages as empty files so the tool finds them without the action reading them, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, tool the target of the tool's flag to run instead of the aspect's own, notes the lines dx prints about files the tool skips, and note_files files with such lines that an action writes."""
     return struct(
         classpath = classpath,
         resolved = resolved,
@@ -462,6 +463,7 @@ def real_context(
         late_staged = late_staged,
         dep_lists = dep_lists,
         search_lists = search_lists,
+        name_lists = name_lists,
         upstream = upstream,
         with_config = with_config,
         env = env,
@@ -1033,6 +1035,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         file_lists = []
         dep_lists = []
         search_lists = []
+        name_lists = []
         classpath_lists = []
         dll_lists = []
         binary_path = None
@@ -1078,6 +1081,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             for (files, map_each) in found.dep_lists:
                 dep_lists.append(_resolve_list(lists, files, map_each))
                 staged_inputs.append(files)
+            name_lists = [_resolve_list(lists, files, map_each) for (files, map_each) in found.name_lists]
             for entry in found.search_lists:
                 request_list = {"list": _resolve_list(lists, entry.values, entry.map_each, allow_closure = True)}
                 if entry.keys != None:
@@ -1103,6 +1107,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             upstream = [_ref(refs, f) for f in (found.upstream if found != None else [])],
             search_paths = options.get("search_paths", []),
             search_lists = search_lists,
+            name_lists = name_lists,
             dll_lists = dll_lists,
             path_tools = [_path_tool(refs, helper) for helper in options.get("path_tools", [])],
         )

@@ -516,7 +516,7 @@ fn a_module_bump_refreshes_its_lock_and_the_generated_files_before_the_check() {
     assert_eq!(apply(), [widen, "check"]);
     fs::write(dir.path().join(ROOT_LOCK), "{}\n").expect("lock");
     assert_eq!(apply(), [widen, "lock --apply", "check"]);
-    dx_test_scratch::write_file(dir.path(), pins::DATA_FILE, "");
+    dx_test_scratch::write_file(dir.path(), pins::GENERATED_BUILD, "");
     let generated = format!("run {}", pins::GENERATED_TARGET);
     assert_eq!(apply(), [widen, "lock --apply", &generated, "check"]);
 }
@@ -566,6 +566,33 @@ fn run_plans_ruby_sets() {
     let _: i32 = code;
     assert!(!out.contains("skipped gems:rake"), "{out}");
     assert_eq!(failed_branches(&err), ["dx-update/gems"], "{out}{err}");
+}
+
+#[test]
+fn run_skips_a_set_dx_cannot_edit() {
+    let manifest = manifest_of(Ecosystem::Terraform);
+    let lock = lock_hubs::lock_of("terraform").expect("terraform lock");
+    let module = format!(
+        "terraform = use_extension(\"@rules_dx//terraform:extensions.bzl\", \"terraform\")\nterraform.lock(name = \"tf\", lock = \"//:{lock}\")\n"
+    );
+    let (code, out, err) = run_pr_with(
+        &[
+            ("MODULE.bazel", module.as_str()),
+            (manifest, ""),
+            (
+                lock,
+                r#"{"packages": [{"name": "registry.terraform.io/hashicorp/null", "version": "3.0.0"}]}"#,
+            ),
+        ],
+        &[(
+            "registry.terraform.io/v1/providers/hashicorp/null/versions",
+            r#"{"versions": [{"version": "3.2.0"}]}"#,
+        )],
+    );
+    assert_eq!(code, 0i32, "{out}{err}");
+    let line =
+        "skipped tf:registry.terraform.io/hashicorp/null 3.0.0 -> 3.2.0: dx cannot edit this set\n";
+    assert!(out.contains(line), "{out}{err}");
 }
 
 #[test]

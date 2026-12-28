@@ -157,15 +157,20 @@ func madeBySync(c *config.Config, file string, rep common.Reporter) bool {
 	return err == nil && slices.ContainsFunc(common.ParseImportRefs(content, path.Dir(file)), importsSyncState)
 }
 
-// Why: git ignores the files that `dx sync` writes, so no target can provide them.
-func placeable(c *config.Config, refs []common.ImportRef, rep common.Reporter) []common.ImportRef {
+// Why: git ignores the files that `dx sync` writes, and the browser loads what importmap.php names, so no target can provide them.
+func placeable(c *config.Config, refs []common.ImportRef, browser map[string]bool, rep common.Reporter) []common.ImportRef {
 	return slices.DeleteFunc(refs, func(ref common.ImportRef) bool {
-		return importsSyncState(ref) || ref.Relative && madeBySync(c, ref.Root+ref.ModuleExt, rep)
+		return !ref.Relative && browser[ref.Spec] || importsSyncState(ref) || ref.Relative && madeBySync(c, ref.Root+ref.ModuleExt, rep)
 	})
 }
 
 func generateRules(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
-	rep.Adopt(adoption(args, rep))
+	browser, err := common.ImportMapNames(args.Config, args.Rel)
+	if err != nil {
+		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	rep.Adopt(adoption(args, browser, rep))
 	var sources []string
 	for _, name := range args.RegularFiles {
 		if isSource(name) && !madeBySync(args.Config, path.Join(args.Rel, name), rep) {
@@ -222,6 +227,15 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		}
 		packaged = !hasTypeScript(files)
 	}
+	data, err := common.ImportedDataLibraries(args, javascriptKinds, libraryKind)
+	if err != nil {
+		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	for _, library := range data {
+		result.Gen = append(result.Gen, library)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+	}
 	if len(sources) == 0 {
 		if packaged {
 			result = common.AddNpmPackage(result, packageKind, packageName, nil)
@@ -231,7 +245,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
 	for i := range plans {
-		plans[i].Refs = placeable(args.Config, plans[i].Refs, rep)
+		plans[i].Refs = placeable(args.Config, plans[i].Refs, browser, rep)
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}

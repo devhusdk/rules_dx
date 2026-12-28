@@ -29,6 +29,9 @@ func TestImportsUsesModuleName(t *testing.T) {
 	if got := l.Imports(nil, named, nil); len(got) != 1 || got[0].Imp != "Greeter" {
 		t.Errorf("Imports = %v", got)
 	}
+	if got := l.Imports(nil, rule.NewRule(BinaryKind, "greeter"), nil); got != nil {
+		t.Errorf("binary without a module_name indexed: %v", got)
+	}
 	if got := l.Imports(nil, rule.NewRule(TestKind, "t"), nil); got != nil {
 		t.Errorf("test rule indexed: %v", got)
 	}
@@ -53,6 +56,30 @@ swift_library(name = "cluster", srcs = ["cluster/cluster.swift"], module_name = 
 	if want := map[string]string{"os": "", "cluster": "", "app": ":cluster,:os"}; !maps.Equal(deps, want) {
 		t.Errorf("deps = %v, want %v", deps, want)
 	}
+}
+
+func TestATestImportsTheModuleOfABinary(t *testing.T) {
+	const program = `swift_binary(name = "tool", srcs = ["tool/main.swift"], module_name = "Tool")
+`
+	files := map[string]string{"tool/main.swift": "print(1)\n", "ToolTests.swift": "@testable import Tool\nimport XCTest\n"}
+	for _, tc := range []struct{ name, build, want string }{
+		{"a binary", program, `[":tool"]`},
+		{"a library of that name", program + `swift_library(name = "kit", srcs = ["kit/kit.swift"], module_name = "Tool")
+`, `[":kit"]`},
+		{"a resolve mapping", "# gazelle:resolve swift Tool //mapped\n" + program, `["//mapped"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.CheckMergedDeps(t, NewLanguage, files, tc.build, tc.want)
+		})
+	}
+}
+
+func TestALibraryDoesNotImportTheModuleOfABinary(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "swift_binary(name = \"tool\", srcs = [\"tool/main.swift\"], module_name = \"Tool\")\n", fixture.Step{
+		Write:   map[string]string{"tool/main.swift": "print(1)\n", "Kit.swift": "import Tool\n"},
+		Want:    map[string]string{"demo.srcs": `["Kit.swift"]`},
+		Refused: []string{"swift: //pkg/demo: unresolved import \"Tool\"; no swiftpm.lock.json is in scope; for a package from Package.swift, declare swiftpm.lock.json in MODULE.bazel with a lock tag of @rules_dx//swift:extensions.bzl, and run dx generate --apply; add a swift_library with that name or module_name, or an exact # gazelle:resolve swift mapping; or add \"# gazelle:dx_ignore_import swift Tool\" to pkg/demo/BUILD.bazel"},
+	})
 }
 
 func TestIsTestSource(t *testing.T) {
@@ -128,7 +155,7 @@ func TestGenerateSkipsPackagePlugins(t *testing.T) {
 		fixture.Step{
 			Write:   map[string]string{"Docs.swift": plugin, "Greet.swift": "public let greeting = 1\n"},
 			Want:    map[string]string{"demo.srcs": `["Greet.swift"]`, "Docs": ""},
-			Skipped: []string{"pkg/demo/Docs.swift is in no target: it is part of a SwiftPM plugin, and only SwiftPM can build those"},
+			Skipped: []string{"pkg/demo/Docs.swift is compiled by no target: it is part of a SwiftPM plugin, and only SwiftPM can build those"},
 		},
 	)
 }

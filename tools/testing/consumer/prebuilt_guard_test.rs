@@ -212,7 +212,9 @@ fn guarded(var: &str) -> Guarded {
     let targeted = target_keys(&registry, &runfile("DX_PREBUILT_TARGET_TOOLS"));
     let bundle = bundle_tools(&runfile("DX_PREBUILT_PYTHON_HUB_TARGETS"))
         .unwrap_or_else(|error| panic!("python_hub_targets.txt: {error}"));
-    let extra = stub_pins(&tools, &targeted, &bundle, platform);
+    let mut other_hosts = targeted.clone();
+    other_hosts.extend(released_elsewhere(&registry, &bundle, &tools));
+    let extra = stub_pins(&tools, &other_hosts, &bundle, platform);
     let (case, rules) = consumer_case(&guard.langs[0], &composed, &extra);
     Guarded {
         bundle,
@@ -768,7 +770,7 @@ fn loads_of_the_quality_pins(case: &Case, lang: &str) -> Option<String> {
     );
     files
         .iter()
-        .find(|file| file.ends_with("//core:quality_pins_data.bzl"))
+        .find(|file| file.ends_with("dx_pins_data//:quality_pins_data.bzl"))
         .map(|file| format!("a consumer package loads {file}, the pins of every quality tool"))
 }
 
@@ -800,8 +802,9 @@ fn check_targets(case: &Case, flag: Option<&str>, pattern: &str) -> Vec<String> 
 fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
     let off = settings_off(langs);
     let checks = check_targets(case, off.as_deref(), pattern);
-    let labels: Vec<&str> = checks.iter().map(String::as_str).collect();
-    plan(case, "build", off.as_deref(), &labels);
+    let mut patterns = vec!["--skip_incompatible_explicit_targets"];
+    patterns.extend(checks.iter().map(String::as_str));
+    plan(case, "build", off.as_deref(), &patterns);
 }
 
 fn expunge(case: &Case) {
@@ -1083,6 +1086,19 @@ fn stub_pins(
     tags
 }
 
+fn released_elsewhere(
+    registry: &str,
+    bundle: &[BundleTool],
+    host: &BTreeMap<String, String>,
+) -> BTreeMap<String, Vec<String>> {
+    let names: Vec<&str> = bundle
+        .iter()
+        .map(|python| python.name.as_str())
+        .filter(|name| !host.contains_key(*name))
+        .collect();
+    target_keys(registry, &names.join(" "))
+}
+
 fn target_keys(registry: &str, names: &str) -> BTreeMap<String, Vec<String>> {
     let wanted: Vec<&str> = names.split_whitespace().collect();
     let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -1158,6 +1174,28 @@ mod tests {
                 ("jmh_generate".to_owned(), "any".to_owned()),
             ])
         );
+    }
+
+    #[test]
+    fn a_python_tool_without_an_archive_for_the_host_is_pinned_on_the_others() {
+        let registry = "yamllint linux_x86_64 y\nyamllint macos_arm64 y\ndx linux_x86_64 d\n";
+        let bundle = bundle_tools("yamllint yamllint\n").expect("parses");
+        for (key, elsewhere) in [
+            (
+                "macos_x86_64",
+                BTreeMap::from([(
+                    "yamllint".to_owned(),
+                    vec!["linux_x86_64".to_owned(), "macos_arm64".to_owned()],
+                )]),
+            ),
+            ("linux_x86_64", BTreeMap::new()),
+        ] {
+            assert_eq!(
+                released_elsewhere(registry, &bundle, &host_tools(registry, key)),
+                elsewhere,
+                "{key}"
+            );
+        }
     }
 
     #[test]

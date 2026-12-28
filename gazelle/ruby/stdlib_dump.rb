@@ -19,19 +19,15 @@ def features
   set.keys.sort
 end
 
-if ARGV[0] == "--check"
-  want = features
-  have = File.read(ARGV[1]).split("\n").reject(&:empty?)
-  missing = want - have
-  extra = have - want
-  exit 0 if missing.empty? && extra.empty?
-  warn "stdlib.txt drifted from Ruby #{RUBY_VERSION}; regenerate with: bazel run //gazelle/ruby:stdlib_dump > gazelle/ruby/stdlib.txt"
-  missing.each { |f| warn "missing: #{f}" }
-  extra.each { |f| warn "extra: #{f}" }
-  if (out = ENV["TEST_UNDECLARED_OUTPUTS_DIR"])
-    File.write(File.join(out, "stdlib.txt"), want.join("\n") + "\n")
-  end
-  exit 1
-else
-  puts features
+want = features
+have = File.read(ARGV[0]).split("\n").reject(&:empty?)
+missing = want - have
+extra = have - want
+exit 0 if missing.empty? && extra.empty?
+warn "the generated stdlib.txt does not match Ruby #{RUBY_VERSION}"
+missing.each { |f| warn "missing: #{f}" }
+extra.each { |f| warn "extra: #{f}" }
+if (out = ENV["TEST_UNDECLARED_OUTPUTS_DIR"])
+  File.write(File.join(out, "stdlib.txt"), want.join("\n") + "\n")
 end
+exit 1

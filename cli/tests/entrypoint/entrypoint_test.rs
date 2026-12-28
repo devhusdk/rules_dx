@@ -365,6 +365,9 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         "{license}"
     );
     let not_found = launch_error_of_a_missing_program();
+    let opam = format!(
+        "failed to refresh ocaml_app:lwt: failed to launch `bazel run @rules_dx//ocaml/private/tools/lock`: {not_found} (add kept in apps/ml/ocaml_app.opam; run `dx update --apply ocaml_app:lwt` to lock it)"
+    );
     let composer = format!(
         "failed to refresh vendor:acme/other: failed to launch `bazel run @rules_dx//php/private/tools/lock`: {not_found} (add kept in apps/php/composer.json; run `dx update --apply vendor:acme/other` to lock it)"
     );
@@ -405,12 +408,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
             composer.as_str(),
             1i32,
         ),
-        (
-            "DX_SETS_EDIT_OPAM",
-            "update_failed",
-            "no_cache_dir: cannot run opam for ocaml_app: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory",
-            1i32,
-        ),
+        ("DX_SETS_EDIT_OPAM", "update_failed", opam.as_str(), 1i32),
         (
             "DX_SETS_BAD_KIND",
             "invalid_config",
@@ -492,15 +490,20 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
         "re-apply into the initialised directory writes nothing: {reapply}"
     );
     let apply = read("DX_INIT_APPLY").unwrap();
+    let only_in_a_new_directory = BTreeSet::from([
+        "MODULE.bazel",
+        "djlint.toml",
+        ".cache/dx/config/taplo/base.toml",
+        ".cache/dx/config/tombi/base.toml",
+    ]);
     let kept: BTreeSet<&str> = planned
-        .iter()
+        .difference(&only_in_a_new_directory)
         .copied()
-        .filter(|path| *path != "MODULE.bazel")
         .collect();
     assert_eq!(
         (wrote(&apply), exits(&apply)),
         (kept, vec!["0"]),
-        "a tree with its own MODULE.bazel keeps it and gets every other file: {apply}"
+        "a tree with its own MODULE.bazel keeps it and gets no template config: {apply}"
     );
     assert_eq!(
         read("DX_SCAFFOLD_MODULE").unwrap(),

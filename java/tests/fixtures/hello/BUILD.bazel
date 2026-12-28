@@ -2,6 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//java:defs.bzl", "java_binary", "java_library", "java_test")
 load("@rules_dx//tools/testing:hello_output.bzl", "dx_hello_output_test")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//java/private:docs_testing.bzl", "jvm_library_docs")
 
 package(default_testonly = True)
 
@@ -59,6 +61,26 @@ dx_hello_output_test(
     name = "inferred_main_output_test",
     binary = ":InferredMain",
     expected = "hello world",
+)
+
+jvm_library_docs(
+    name = "hello_docs",
+    testonly = True,
+    target = ":hello",
+)
+
+starlark_test(
+    name = "program_docs_test",
+    size = "small",
+    expected_observations = """subject //java/tests/fixtures/hello:hello_docs
+subject //java/tests/fixtures/hello:hello_lib.docs
+file hello_lib.ir.pb
+""",
+    mode = "analysis",
+    subjects = [
+        ":hello_lib.docs",
+        ":hello_docs",
+    ],
 )
 
 starlark_library(

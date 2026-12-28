@@ -34,7 +34,7 @@
 				"required": [
 					"package",
 					"command",
-					"out",
+					"outs",
 					"declarations",
 					"sources",
 					"configs"
@@ -42,7 +42,7 @@
 				"properties": {
 					"package": { "type": "string", "minLength": 1 },
 					"command": { "$ref": "#/$defs/strings" },
-					"out": { "type": "string", "minLength": 1 },
+					"outs": { "$ref": "#/$defs/strings" },
 					"declarations": { "$ref": "#/$defs/strings" },
 					"sources": { "$ref": "#/$defs/strings" },
 					"configs": { "$ref": "#/$defs/strings" },
@@ -127,6 +127,7 @@
 								"properties": {
 									"files": { "$ref": "#/$defs/strings" },
 									"locks": { "const": true },
+									"settings_in": { "$ref": "#/$defs/strings" },
 									"together": { "const": true },
 									"tool": { "type": "string", "minLength": 1 },
 									"unlocked": {

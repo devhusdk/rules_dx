@@ -6,6 +6,7 @@ rust_static_library(
     name = "flavors_staticlib",
     srcs = ["source/staticlib.rs"],
     edition = "2021",
+    version = "1.2.0",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
 )
@@ -13,6 +14,7 @@ rust_static_library(
 rust_test(
     name = "flavors_staticlib_test",
     crate = ":flavors_staticlib",
+    version = "1.2.0",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

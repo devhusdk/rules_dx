@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_perl_root_one_policy
+capability LINT
+stages 1
+stage perlcritic classes=perl sources=matrix/perlcritic_root.pl
+completed_rounds 1
+convergence STABLE
+initial 3
+initial ERROR perlcritic guard/warnings_not_fatal matrix/perlcritic_root.pl 26 26 fixable=false "`use warnings` lets the program run on: write `use warnings FATAL => 'all';`"
+initial ERROR perlcritic guard/reasonless_no_critic matrix/perlcritic_root.pl 85 85 fixable=false "a `## no critic (Policy)` needs a reason: add `# <why>` after the policy list"
+initial WARNING perlcritic ValuesAndExpressions::ProhibitMagicNumbers matrix/perlcritic_root.pl 132 132 fixable=false "42 is not one of the allowed literal values (0, 1, 2). Use the Readonly or Const::Fast module or the \"constant\" pragma instead"
+terminal 3
+terminal ERROR perlcritic guard/warnings_not_fatal matrix/perlcritic_root.pl 26 26 fixable=false "`use warnings` lets the program run on: write `use warnings FATAL => 'all';`"
+terminal ERROR perlcritic guard/reasonless_no_critic matrix/perlcritic_root.pl 85 85 fixable=false "a `## no critic (Policy)` needs a reason: add `# <why>` after the policy list"
+terminal WARNING perlcritic ValuesAndExpressions::ProhibitMagicNumbers matrix/perlcritic_root.pl 132 132 fixable=false "42 is not one of the allowed literal values (0, 1, 2). Use the Readonly or Const::Fast module or the \"constant\" pragma instead"
+replacements 0

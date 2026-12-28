@@ -1,4 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//csharp/private:docs_testing.bzl", "dotnet_library_docs")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 
 package(default_testonly = True)
@@ -23,6 +25,26 @@ fsharp_test(
     name = "hello_test",
     srcs = ["HelloTest.fs"],
     deps = [":hello"],
+)
+
+dotnet_library_docs(
+    name = "hello_bin_docs",
+    testonly = True,
+    target = ":hello_bin",
+)
+
+starlark_test(
+    name = "program_docs_test",
+    size = "small",
+    expected_observations = """subject //fsharp/tests/fixtures/hello:hello.docs
+file hello.ir.pb
+subject //fsharp/tests/fixtures/hello:hello_bin_docs
+""",
+    mode = "analysis",
+    subjects = [
+        ":hello.docs",
+        ":hello_bin_docs",
+    ],
 )
 
 starlark_library(

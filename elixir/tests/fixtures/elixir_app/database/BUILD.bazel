@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_test")
+
+elixir_test(
+    name = "database_test",
+    srcs = [
+        "test/database_test.exs",
+        "test/test_helper.exs",
+    ],
+    deps = ["@elixir_app_deps//exqlite"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

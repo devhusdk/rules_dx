@@ -1,0 +1,18 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+cc_library(
+    name = "units",
+    srcs = ["units.c"],
+    hdrs = ["units.h"],
+    linkopts = select({
+        "@platforms//os:linux": ["-lrt"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//ocaml/tests/fixtures/dune_cc_libs/mass:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

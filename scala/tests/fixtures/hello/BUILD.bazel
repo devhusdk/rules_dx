@@ -3,6 +3,8 @@ load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
 load("@rules_dx//tools/testing:javac_lint.bzl", "javac_lint_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//scala/private:docs_testing.bzl", "scala_library_docs")
 
 package(default_testonly = True)
 
@@ -65,6 +67,26 @@ dx_coverage_test(
     name = "hello_test_coverage_test",
     covered_source = "Hello.scala",
     subject = ":hello_test",
+)
+
+scala_library_docs(
+    name = "hello_docs",
+    testonly = True,
+    target = ":hello",
+)
+
+starlark_test(
+    name = "program_docs_test",
+    size = "small",
+    expected_observations = """subject //scala/tests/fixtures/hello:hello_docs
+subject //scala/tests/fixtures/hello:hello_lib.docs
+file hello_lib.ir.pb
+""",
+    mode = "analysis",
+    subjects = [
+        ":hello_lib.docs",
+        ":hello_docs",
+    ],
 )
 
 starlark_library(

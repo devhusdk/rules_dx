@@ -83,6 +83,8 @@ A target is one thing Bazel can build or test, such as a library or a test. A la
 
 On GitHub-hosted Linux and macOS runners, the `checks` job first deletes preinstalled SDKs to make room on the disk.
 
+On Windows runners, `checks` and `security-audit` set `BAZEL_SH` to the runner's Git bash. Bazel and `dx` then use the same shell, so the Bazel server does not restart between them. A `BAZEL_SH` already set on the runner is kept. See [Git and shell](cli/commands/windows.md#git-and-shell).
+
 Per platform, `checks (<platform>)` builds dx once, then runs these in order. A failing check does not stop the next one.
 
 | Check           | Command               | Reports                                                     |

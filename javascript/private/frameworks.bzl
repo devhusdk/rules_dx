@@ -3,7 +3,7 @@
 load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_binary")
 load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
-load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
+load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo", _js_info = "js_info")
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@dx_langs//:langs.bzl", "LANGS")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
@@ -12,6 +12,7 @@ load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "site_root_error")
 load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "framework_checks")
+load("//javascript/private/quality:tsc.bzl", "DeclarationsInfo")
 load("//tools/docs/components:aspect.bzl", "COMPONENTS_DOCS_ATTRS", "components_library_docs")
 load(":defs.bzl", "TYPES_ATTR", "javascript_forward_test")
 load(":source_specs.bzl", "TS_SOURCE_SPECS")
@@ -56,13 +57,29 @@ def _check_links(ctx):
     if error != "":
         fail(error)
 
-def dx_framework_forward_rule(language, ext, links = False):
-    """Creates the forwarding rule for one JS-framework wrapper; links adds the attributes for the files that its pages link to."""
+def _with_declarations(_ctx, upstream):
+    """Returns the JsInfo of a library whose dependents also get the declarations generated for its components."""
+    info = upstream[_JsInfo]
+    files = upstream[DeclarationsInfo].files
+    return [_js_info(
+        target = info.target,
+        sources = info.sources,
+        types = depset(transitive = [info.types, files]),
+        transitive_sources = info.transitive_sources,
+        transitive_types = depset(transitive = [info.transitive_types, files]),
+        npm_sources = info.npm_sources,
+        npm_package_store_infos = info.npm_package_store_infos,
+    )]
+
+def dx_framework_forward_rule(language, ext, links = False, declarations_aspect = None):
+    """Creates the forwarding rule for one JS-framework wrapper; links adds the attributes for the files that its pages link to, declarations_aspect provides the DeclarationsInfo of its components."""
     return dx_library_forward_rule(
         dx_language_spec(what = language + "_*", quality_specs = [(language, language)] + TS_SOURCE_SPECS, allow_files = [ext, ".d.ts"]),
         dx_forward_spec(
             provides = [_JsInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-            required_providers = [(_JsInfo, "JsInfo")],
+            required_providers = [] if declarations_aspect else [(_JsInfo, "JsInfo")],
+            extra_providers = _with_declarations if declarations_aspect else None,
+            upstream_aspects = [declarations_aspect] if declarations_aspect else None,
             upstream_providers = [[_JsInfo]],
             extra_attrs = COMPONENTS_DOCS_ATTRS | TYPES_ATTR | (LINKS_ATTRS if links else {}),
             extra_quality_attrs = TYPES_ATTR.keys(),
@@ -189,7 +206,7 @@ _dx_framework_inputs = rule(
     attrs = {"srcs": attr.label_list(allow_files = True, doc = "The srcs of the build.", mandatory = True)},
 )
 
-def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
+def _dx_framework_run(name, builder, outs, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
     inputs = list(srcs) + ([config] if builder != "types" else []) + ([package_json] if package_json else []) + (public or []) + (deps or []) + [node_modules + "/" + package for package in packages]
     _dx_framework_inputs(
         name = name + "_dx_inputs",
@@ -202,11 +219,11 @@ def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, 
         resource_set = "mem_2g",
         name = name,
         srcs = inputs + [":" + name + "_dx_inputs"],
-        args = [builder, out, config] + ([ssr_entry] if ssr_entry else []),
+        args = [builder, outs[0], config] + ([ssr_entry] if ssr_entry else []),
         chdir = native.package_name(),
         env = {"VITE_TOOL_INPUTS": name + "_dx_inputs.txt"},
         mnemonic = mnemonic + "SsrBuild" if ssr_entry else mnemonic + "Build",
-        out_dirs = [out],
+        out_dirs = outs,
         tool = tool,
         visibility = visibility,
         tags = tags,
@@ -222,21 +239,21 @@ def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_module
     compatible = kwargs.get("target_compatible_with", None)
     dist = name + "_dist"
     tool = _dx_framework_tool(name, tags, testonly)
-    _dx_framework_run(dist, builder, dist + ".out", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, ["//visibility:private"], tags, testonly, compatible, tool)
+    _dx_framework_run(dist, builder, [dist + ".out"], srcs, config, node_modules, packages, mnemonic, package_json, public, deps, ["//visibility:private"], tags, testonly, compatible, tool)
     _dx_framework_web_app(name = name, dist = ":" + dist, what = what, visibility = visibility, **kwargs)
     if ssr_entry:
-        _dx_framework_run(name + "_ssr", builder, name + "_ssr", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))
+        _dx_framework_run(name + "_ssr", builder, [name + "_ssr"], srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))
 
 _TYPES_STEPS = {step["package"]: step for lang in LANGS.values() for step in lang.get("types_steps", [])}
 
 def javascript_framework_types(name, framework, data, node_modules, packages = [], visibility = None, tags = [], testonly = None, target_compatible_with = None):
-    """Runs the command of the framework, an npm package, that writes its generated types into a directory of this package."""
+    """Runs the command of the framework, an npm package, that writes its generated types into directories of this package."""
     step = _TYPES_STEPS.get(framework)
     if step == None:
         fail("javascript_framework_types {}: framework must be one of {}, not \"{}\"".format(name, ", ".join(sorted(_TYPES_STEPS)), framework))
-    command = {key: step[key] for key in ["command", "declarations", "out", "package"]}
+    command = {key: step[key] for key in ["command", "declarations", "outs", "package"]}
     tool = _dx_framework_tool(name, tags, testonly)
-    _dx_framework_run(name, "types", step["out"], data, shell.quote(json.encode(command)), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)
+    _dx_framework_run(name, "types", step["outs"], data, shell.quote(json.encode(command)).replace("$", "$$"), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)
 
 def javascript_types_sources(name, data, visibility = None, tags = [], testonly = None):
     """Gives the files of one folder to the javascript_framework_types of a package above it."""

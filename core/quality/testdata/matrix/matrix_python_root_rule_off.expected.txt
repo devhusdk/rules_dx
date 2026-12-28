@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_python_root_rule_off
+capability TYPECHECK
+stages 1
+stage ty classes=python sources=matrix/ty_root.py
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR ty invalid-argument-type matrix/ty_root.py 92 92 fixable=false "Argument to function `size` is incorrect: Expected `str`, found `Literal[3]`"
+terminal 1
+terminal ERROR ty invalid-argument-type matrix/ty_root.py 92 92 fixable=false "Argument to function `size` is incorrect: Expected `str`, found `Literal[3]`"
+replacements 0

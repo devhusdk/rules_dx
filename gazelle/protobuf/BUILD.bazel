@@ -32,6 +32,7 @@ go_library(
         "@gazelle//resolve",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
+        "@in_yaml_go_yaml_v3//:yaml",
     ],
 )
 
@@ -46,6 +47,7 @@ go_test(
         "parser_test.go",
         "sourcefolder_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":protobuf"],
     deps = [
         "//gazelle/common/fixture",

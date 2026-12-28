@@ -1,6 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
-load("//core:wrapper.bzl", "dx_warnings_as_errors")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":javac_opts.bzl", "kotlin_javac_options")
 
@@ -18,7 +17,7 @@ kt_kotlinc_options(
     name = "warnings_as_errors",
     base = ":base_opts",
     visibility = ["//visibility:public"],
-    warn = dx_warnings_as_errors({}, "error", None)[1],
+    warn = "error",
 )
 
 kt_javac_options(name = "javac_defaults")
@@ -40,6 +39,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "docs_testing.bzl",
         "javac_opts.bzl",
         "kwargs.bzl",
         "toolchains.BUILD.bazel",

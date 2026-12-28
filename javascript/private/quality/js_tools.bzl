@@ -158,6 +158,7 @@ TOOLS = [
         config = config(
             suffixes = [".json"],
             files = [".stylelintrc.json", ".stylelintrc*", "stylelint.config.*"],
+            beside = ["stylelint-suppressions.json"],
             ext = "json",
             init_order = 4,
             extensions = [".css"],

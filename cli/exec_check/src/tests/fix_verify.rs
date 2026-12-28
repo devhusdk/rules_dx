@@ -1,7 +1,7 @@
+use super::super::Buffered;
 use super::super::Verification;
 use super::super::announce_verification_failure;
 use super::super::deliver_verification;
-use super::super::forward_phase;
 use super::runners::EditAt;
 use super::runners::FailAt;
 use super::support::clean_results;
@@ -475,22 +475,16 @@ fn verification_collection_failure_is_shown_without_a_failed_phase() {
         skipped: vec![],
         apply_failed: vec![],
         verified: vec![],
-        out: vec![],
-        err: vec![],
-        readable: true,
-        ended: None,
+        buffered: Buffered::new(),
     };
-    let forwarded = forward_phase(
-        &mut verification.out,
-        &mut verification.err,
+    verification.buffered.forward(
         OutputMode::Json,
-        ("check", "check"),
+        "check",
         "verify/lint",
         (b"not an event\n", b""),
         0,
     );
-    assert_eq!(forwarded, Ok(false));
-    verification.readable = false;
+    assert!(!verification.buffered.readable);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     deliver_verification(&mut out, &mut err, OutputMode::Json, "check", &verification)
         .expect("delivered");
@@ -515,10 +509,11 @@ fn clean_verification_delivers_nothing() {
         skipped: vec![],
         apply_failed: vec![],
         verified: vec![],
-        out: b"buffered out\n".to_vec(),
-        err: b"buffered err\n".to_vec(),
-        readable: true,
-        ended: None,
+        buffered: Buffered {
+            out: b"buffered out\n".to_vec(),
+            err: b"buffered err\n".to_vec(),
+            ..Buffered::new()
+        },
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     deliver_verification(&mut out, &mut err, OutputMode::Json, "check", &verification)

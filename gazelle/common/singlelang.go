@@ -26,10 +26,12 @@ type ImportSet struct {
 	Names     []string
 	Optional  bool
 	Projects  []string
+	Runtime   []string
 	Qualified []string
 	Web       bool
 	Packages  []string
 	Nearby    []string
+	Linked    []linkedProject
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -92,6 +94,7 @@ type SingleLangSpec struct {
 	Peers               []string
 	ProvidedBy          []string
 	CompileDeps         []string
+	Associates          bool
 	DefaultImport       func(name string) string
 	Companions          func(c *config.Config, names []string) []string
 	SourceSets          SourceSetPicker
@@ -106,10 +109,12 @@ type SingleLangSpec struct {
 
 	KindDefs       map[string]string
 	IndexKinds     []string
+	ProgramKind    string
 	IsIndexSource  func(name string) bool
 	CompilesSource func(name string) bool
 	Directives     []string
 	External       string
+	LowerObjects   bool
 	Source         func(path string) ([]string, SourceAPI, error)
 	PackageClass   func(name string) string
 	ConfigureExt   func(c *config.Config, rel string, f *rule.File, rep Reporter)
@@ -248,18 +253,26 @@ func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {
 	return loads
 }
 
-func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if r.Kind() != l.spec.LibraryKind && !slices.Contains(l.spec.IndexKinds, r.Kind()) {
+func (l *SingleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	program := f != nil && r.Kind() == l.spec.ProgramKind
+	wholeProject := program && programProject(c, f.Pkg)
+	if program && !wholeProject {
+		return []resolve.ImportSpec{l.programImport(f.Pkg)}
+	}
+	if !wholeProject && r.Kind() != l.spec.LibraryKind && !slices.Contains(l.spec.IndexKinds, r.Kind()) {
 		return nil
 	}
 	isSource := l.spec.IsImportSource
 	if l.spec.CompilesSource != nil {
 		isSource = l.spec.CompilesSource
 	}
-	if r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
+	if !wholeProject && r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
 		isSource = l.spec.IsIndexSource
 	}
 	var specs []resolve.ImportSpec
+	if wholeProject {
+		specs = append(specs, l.programImport(f.Pkg))
+	}
 	seen := make(map[string]bool)
 	packages := make(map[string]bool)
 	add := func(imp string) {
@@ -348,6 +361,9 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
 	rememberDepended(args, l.spec.Kinds, result.Gen)
+	if l.spec.Associates {
+		rememberAssociable(args, result.Gen)
+	}
 	forgetRegenerated(args, l.spec.Kinds, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
@@ -424,6 +440,28 @@ func (l *SingleLang) Failed() bool { return FailedIn(l.errors, l.generating) }
 
 func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
+func (l *SingleLang) programImport(dir string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: "program:" + dir}
+}
+
+func (l *SingleLang) linkedLibraries(c *config.Config, ix *resolve.RuleIndex, linked []linkedProject, from label.Label) []string {
+	var out []string
+	for _, project := range linked {
+		imports := []resolve.ImportSpec{l.programImport(project.dir)}
+		for _, namespace := range project.namespaces {
+			imports = append(imports, resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: namespace})
+		}
+		for _, imp := range imports {
+			for _, match := range ix.FindRulesByImportWithConfig(c, imp, l.spec.LanguageName) {
+				if match.Label.Pkg == project.dir && match.Label != from {
+					out = append(out, match.Label.Rel(from.Repo, from.Pkg).String())
+				}
+			}
+		}
+	}
+	return UnionStrings(nil, out)
+}
+
 func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	if l.spec.ShadowsStdLib {
@@ -440,8 +478,9 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		names := set.Names
 		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
 		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
-		spec.Implicit = slices.Concat(spec.Implicit, set.Projects)
+		spec.Implicit = slices.Concat(spec.Implicit, set.Projects, set.Runtime)
 		spec.ProjectDirs = set.Nearby
+		spec.Implicit = append(spec.Implicit, l.linkedLibraries(c, ix, set.Linked, from)...)
 		if set.Web || writtenWeb(r) {
 			platform := spec.IsStdLib
 			spec.IsStdLib = func(name string) bool { return platform(name) || isAspNetCorePlatform(name) }
@@ -561,7 +600,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	var external func(name string) ([]label.Label, string)
 	if eco := l.spec.External; eco != "" {
 		external = func(name string) ([]label.Label, string) {
-			return writtenExternal(c, eco, name, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
+			return writtenExternal(c, eco, name, l.spec.LowerObjects, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
 		}
 	}
 	var missing func(pkg, name string) string
@@ -582,6 +621,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		WantKind:            want,
 		Attr:                depsAttr(l.spec.Kinds[want]),
 		CompileDeps:         l.spec.CompileDeps,
+		Associates:          l.spec.Associates,
 		DefaultImport:       l.spec.DefaultImport,
 		SourceSets:          l.spec.SourceSets,
 		Unwrap:              UnwrapImportSet,

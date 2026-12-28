@@ -9,7 +9,13 @@ TOOLS = [
         id = "cfn_lint",
         suppressions = unguarded(["ignore_checks"], "The marker is a Metadata key of the template, not a comment."),
         adapters = {"lint": ["cloudformation"]},
-        config = config(suffixes = [".cfnlintrc", ".yaml", ".yml"], ships_config = True, unread = [".cfnlintrc", ".cfnlintrc.yaml", ".cfnlintrc.yml"]),
+        config = config(
+            suffixes = [".cfnlintrc", ".yaml", ".yml"],
+            files = [".cfnlintrc", ".cfnlintrc.yaml", ".cfnlintrc.yml"],
+            ext = "yaml",
+            comment = "#",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",

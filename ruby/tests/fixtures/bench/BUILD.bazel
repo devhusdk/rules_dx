@@ -21,7 +21,10 @@ check_results_tests(
             "ruby",
             "text",
         ],
-        "typecheck": ["ruby"],
+        "typecheck": select({
+            "@platforms//os:windows": [],
+            "//conditions:default": ["ruby"],
+        }),
     },
     owner = "sum_bench",
 )

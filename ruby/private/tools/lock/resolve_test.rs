@@ -2,11 +2,12 @@
 mod tests {
 
     use core::cell::RefCell;
+    use std::collections::BTreeMap;
     use std::fs;
     use std::path::Path;
 
     use dx_archive_testing::RawTar;
-    use dx_lock::{Download, Error, Lock, Outcome, Spec, run};
+    use dx_lock::{Args, Download, Error, Lock, Outcome, Spec, run};
     use dx_lock_testing::NoFetch;
     use ruby_lock::Ruby;
 
@@ -48,6 +49,19 @@ mod tests {
                 gems,
                 seen: RefCell::default(),
             }
+        }
+
+        fn gems(&self) -> Vec<String> {
+            self.seen
+                .borrow()
+                .iter()
+                .filter(|url| {
+                    Path::new(url.as_str())
+                        .extension()
+                        .is_some_and(|extension| extension.eq_ignore_ascii_case("gem"))
+                })
+                .cloned()
+                .collect()
         }
 
         fn sha(&self, gem: &str) -> String {
@@ -113,6 +127,13 @@ mod tests {
         let data = gz(&tar(&entries));
         let packed = gz(metadata.as_bytes());
         tar(&[("metadata.gz", &packed), ("data.tar.gz", &data)])
+    }
+
+    fn gemfile(gems: &[&str]) -> String {
+        format!(
+            "source \"https://rubygems.org\"\ngem \"{}\"\n",
+            gems.join("\"\ngem \"")
+        )
     }
 
     fn set(gemfile: &str) -> dx_lock_testing::TempDir {
@@ -219,6 +240,84 @@ mod tests {
         assert_eq!(lock(dir.path(), &Index::new(), true), Ok(Outcome::Fresh));
     }
 
+    struct Served(BTreeMap<String, Vec<u8>>);
+
+    impl Download for Served {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            self.0
+                .get(url)
+                .cloned()
+                .ok_or_else(|| Error::new(format!("unexpected download of {url}")))
+        }
+    }
+
+    fn rails() -> Served {
+        let mut served = BTreeMap::new();
+        for (name, deps, files) in [
+            ("engine", "rails:= 1.0.0", ["lib/engine.rb"].as_slice()),
+            ("rails", "railties:= 1.0.0", ["README.md"].as_slice()),
+            (
+                "railties",
+                "",
+                ["lib/rails.rb", "lib/minitest/rails_plugin.rb"].as_slice(),
+            ),
+            ("tzinfo-data", "", ["README.md"].as_slice()),
+        ] {
+            let bytes = gem("lib", files);
+            let sum = dx_digest::sha256_hex(&bytes);
+            let _info = served.insert(
+                format!("https://rubygems.org/info/{name}"),
+                format!("---\n1.0.0 {deps}|checksum:{sum}\n").into_bytes(),
+            );
+            let _gem = served.insert(format!("https://rubygems.org/gems/{name}-1.0.0.gem"), bytes);
+        }
+        Served(served)
+    }
+
+    fn providers(dir: &Path, name: &str) -> Vec<String> {
+        let text = fs::read_to_string(dir.join("ruby.lock.json")).expect("lock");
+        Lock::from_json(&text)
+            .expect("lock parses")
+            .packages
+            .into_iter()
+            .filter(|package| package.provides.iter().any(|provided| provided == name))
+            .map(|package| package.name)
+            .collect()
+    }
+
+    #[test]
+    fn one_gem_provides_the_name_of_a_gem_without_ruby_files() {
+        for (gems, name, provider) in [
+            (["rails"].as_slice(), "rails", "rails"),
+            (["rails", "railties"].as_slice(), "rails", "rails"),
+            (["railties"].as_slice(), "rails", "railties"),
+            (["engine", "railties"].as_slice(), "rails", "railties"),
+            (["rails"].as_slice(), "minitest/rails_plugin", "railties"),
+            (["tzinfo-data"].as_slice(), "tzinfo-data", "tzinfo-data"),
+        ] {
+            let dir = set(&gemfile(gems));
+            assert_eq!(lock(dir.path(), &rails(), false), Ok(Outcome::Written));
+            assert_eq!(providers(dir.path(), name), [provider], "{gems:?}");
+        }
+    }
+
+    #[test]
+    fn the_provider_of_a_name_follows_the_gemfile_of_a_locked_project() {
+        let dir = set(&gemfile(&["rails"]));
+        assert_eq!(lock(dir.path(), &rails(), false), Ok(Outcome::Written));
+        for (gems, provider) in [
+            (["railties"].as_slice(), "railties"),
+            (["rails"].as_slice(), "rails"),
+            (["engine", "railties"].as_slice(), "railties"),
+            (["rails", "engine"].as_slice(), "rails"),
+        ] {
+            fs::write(dir.path().join("Gemfile"), gemfile(gems)).expect("Gemfile");
+            assert_eq!(lock(dir.path(), &rails(), false), Ok(Outcome::Written));
+            assert_eq!(providers(dir.path(), "rails"), [provider], "{gems:?}");
+            assert_eq!(lock(dir.path(), &rails(), true), Ok(Outcome::Fresh));
+        }
+    }
+
     #[test]
     fn locked_versions_are_kept_and_unchanged_gems_are_not_downloaded() {
         let dir = set(GEMFILE);
@@ -235,17 +334,7 @@ mod tests {
         let index = Index::new();
         assert_eq!(lock(dir.path(), &index, false), Ok(Outcome::Written));
         assert_eq!(
-            index
-                .seen
-                .borrow()
-                .iter()
-                .filter(|url| {
-                    Path::new(url.as_str())
-                        .extension()
-                        .is_some_and(|extension| extension.eq_ignore_ascii_case("gem"))
-                })
-                .cloned()
-                .collect::<Vec<_>>(),
+            index.gems(),
             vec!["https://rubygems.org/gems/rainbow-3.0.0.gem".to_owned()]
         );
         let written = fs::read_to_string(&state).expect("state");
@@ -259,6 +348,497 @@ mod tests {
              rspec-support (3.13.8) sha256=53232a620ba8981650fadafc57fb110023390ba94e368c351224c065a086715c\n\n\
              BUNDLED WITH\n   2.6.9\n"
         );
+    }
+
+    #[test]
+    fn an_upgrade_that_moves_nothing_downloads_no_gem() {
+        let dir = set(GEMFILE);
+        assert_eq!(lock(dir.path(), &Index::new(), false), Ok(Outcome::Written));
+        let files = ["Gemfile.lock", "ruby.lock.json"].map(|name| dir.path().join(name));
+        let before = files.each_ref().map(|path| fs::read(path).expect("locked"));
+        let spec = Spec::from(dx_families::hub("ruby").expect("ruby is registered"));
+        let index = Index::new();
+        let args = Args {
+            upgrade_all: true,
+            ..dx_lock_testing::args(dir.path(), false)
+        };
+        assert_eq!(
+            run(&spec, &args, &Ruby::new(&spec, &index), &NoFetch),
+            Ok(Outcome::Written)
+        );
+        assert_eq!(index.gems(), Vec::<String>::new());
+        let after = files.each_ref().map(|path| fs::read(path).expect("locked"));
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn an_upgrade_moves_only_the_gems_it_names() {
+        const SUPPORT: &str = "---\n3.13.7 |checksum:SUPPORT\n3.13.8 |checksum:SUPPORT\n";
+        struct Older(Index);
+        impl Download for Older {
+            fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+                match url {
+                    "https://rubygems.org/info/rspec-support" => Ok(SUPPORT
+                        .replace("SUPPORT", &self.0.sha("rspec-support-3.13.8"))
+                        .into_bytes()),
+                    "https://rubygems.org/gems/rspec-support-3.13.7.gem" => self
+                        .0
+                        .bytes("https://rubygems.org/gems/rspec-support-3.13.8.gem"),
+                    other => self.0.bytes(other),
+                }
+            }
+        }
+        let hub = dx_families::hub("ruby").expect("ruby is registered");
+        let spec = Spec::from(hub);
+        for (flags, rainbow, support) in [
+            (vec![], "3.0.0", "3.13.7"),
+            (vec!["--upgrade", "rainbow"], "3.1.1", "3.13.7"),
+            (vec!["--upgrade", "rspec-support"], "3.0.0", "3.13.8"),
+            (vec!["--upgrade-all"], "3.1.1", "3.13.8"),
+        ] {
+            let dir = set(GEMFILE);
+            let state = dir.path().join("Gemfile.lock");
+            fs::write(
+                &state,
+                "GEM\n  remote: https://rubygems.org/\n  specs:\n    rainbow (3.0.0)\n    rspec-core (3.13.7)\n    rspec-support (3.13.7)\n\nBUNDLED WITH\n   2.6.9\n",
+            )
+            .expect("state");
+            let mut words = vec!["--dir".to_owned(), dir.path().display().to_string()];
+            words.extend(flags.iter().map(|&flag| flag.to_owned()));
+            let index = Older(Index::new());
+            assert_eq!(
+                run(
+                    &spec,
+                    &Args::parse(words).expect("flags"),
+                    &Ruby::new(&spec, &index),
+                    &NoFetch,
+                ),
+                Ok(Outcome::Written),
+                "{flags:?}"
+            );
+            let written = fs::read_to_string(&state).expect("state");
+            for wanted in [
+                format!("    rainbow ({rainbow})\n"),
+                format!("    rspec-support ({support})\n"),
+                "BUNDLED WITH\n   2.6.9\n".to_owned(),
+            ] {
+                assert!(written.contains(&wanted), "{flags:?}: {written}");
+            }
+        }
+    }
+
+    const BUILDS: &[(&str, &[&str])] = &[
+        (
+            "app",
+            &["1.0.0 bundler:>= 1.15|", "1.0.0-java bundler:>= 1.15|"],
+        ),
+        ("bundler", &["2.0.0 |"]),
+        (
+            "fast",
+            &[
+                "1.0.0 |",
+                "1.0.0-x86_64-linux |",
+                "1.1.0 |",
+                "1.1.0-aarch64-linux |",
+                "1.1.0-arm-linux-gnueabihf |",
+                "1.1.0-arm64-darwin |",
+                "1.1.0-arm64-darwin-23 |",
+                "1.1.0-universal-mingw32 |",
+                "1.1.0-x64-mingw-ucrt |ruby:< 3.0,",
+                "1.1.0-x86-linux |",
+                "1.1.0-x86_64-linux-gnu |",
+                "1.1.0-x86_64-linux-musl |",
+            ],
+        ),
+        (
+            "jar",
+            &["0.5.0 |", "0.5.0-java |", "0.6.0 |", "0.6.0-java |"],
+        ),
+        (
+            "native",
+            &[
+                "1.0.0 portile:~> 2.8|",
+                "1.0.0-arm64-darwin |",
+                "1.0.0-x86_64-linux-gnu |",
+                "1.1.0 portile:~> 2.8|",
+                "1.1.0-arm64-darwin |",
+                "1.1.0-x86_64-linux-gnu |",
+            ],
+        ),
+        ("portile", &["2.8.9 |"]),
+        ("script", &["1.0.0 |", "1.0.0-java jar:>= 0.5|"]),
+        (
+            "stuck",
+            &[
+                "1.0.0 portile:~> 2.8|",
+                "1.0.0-java portile:>= 3|",
+                "1.0.0-x86_64-linux jar:>= 100|",
+            ],
+        ),
+    ];
+
+    struct Platforms<'case> {
+        case: &'case str,
+        flags: &'case [&'case str],
+        gems: &'case [&'case str],
+        old: Option<(&'case [&'case str], &'case [&'case str])>,
+        packages: &'case [&'case str],
+        tail: &'case str,
+        want: (&'case [&'case str], &'case [&'case str]),
+    }
+
+    fn build_sum(name: &str, version: &str) -> String {
+        if version.contains('-') {
+            dx_digest::sha256_hex(format!("{name}-{version}").as_bytes())
+        } else {
+            dx_digest::sha256_hex(&gem("lib", &[&format!("lib/{name}.rb")]))
+        }
+    }
+
+    fn builds(later: &[&str]) -> Served {
+        let mut served = BTreeMap::new();
+        for &(name, lines) in BUILDS {
+            let mut info = vec!["---".to_owned()];
+            for line in lines.iter().chain(later) {
+                let version = line.split(' ').next().expect("version");
+                info.push(format!("{line}checksum:{}", build_sum(name, version)));
+                if !version.contains('-') {
+                    drop(served.insert(
+                        format!("https://rubygems.org/gems/{name}-{version}.gem"),
+                        gem("lib", &[&format!("lib/{name}.rb")]),
+                    ));
+                }
+            }
+            drop(served.insert(
+                format!("https://rubygems.org/info/{name}"),
+                format!("{}\n", info.join("\n")).into_bytes(),
+            ));
+        }
+        Served(served)
+    }
+
+    fn state_of(specs: &[&str], platforms: &[&str], gems: &[&str], tail: &str) -> String {
+        let is_bundler = |line: &str| line.starts_with("bundler (");
+        let list = |lines: Vec<String>| lines.join("\n");
+        let mut sums: Vec<String> = specs
+            .iter()
+            .filter(|line| !line.starts_with(' '))
+            .map(|line| {
+                let (name, version) = line
+                    .strip_suffix(')')
+                    .and_then(|pin| pin.split_once(" ("))
+                    .expect("pin");
+                format!("  {line} sha256={}", build_sum(name, version))
+            })
+            .collect();
+        sums.sort();
+        format!(
+            "GEM\n  remote: https://rubygems.org/\n  specs:\n{}\n\nPLATFORMS\n{}\n\nDEPENDENCIES\n{}\n\nCHECKSUMS\n{}\n{tail}",
+            list(
+                specs
+                    .iter()
+                    .filter(|line| !is_bundler(line))
+                    .map(|line| format!("    {line}"))
+                    .collect()
+            ),
+            list(platforms.iter().map(|line| format!("  {line}")).collect()),
+            list(gems.iter().map(|line| format!("  {line}")).collect()),
+            list(sums),
+        )
+    }
+
+    fn locked_packages(dir: &Path) -> Vec<String> {
+        let text = fs::read_to_string(dir.join("ruby.lock.json")).expect("lock");
+        Lock::from_json(&text)
+            .expect("lock parses")
+            .packages
+            .iter()
+            .map(|package| format!("{} {}", package.name, package.version))
+            .collect()
+    }
+
+    #[test]
+    fn the_platforms_of_a_gemfile_lock_are_kept() {
+        const TWO: &str = "\nRUBY VERSION\n  ruby 4.0.10\n\nBUNDLED WITH\n  4.0.23\n";
+        const THREE: &str = "\nRUBY VERSION\n   ruby 3.4.1p0\n\nBUNDLED WITH\n   2.6.9\n";
+        const HOSTS: &[&str] = &["arm64-darwin", "ruby", "x86_64-linux"];
+        const NATIVE: &[&str] = &[
+            "native (1.0.0)",
+            "  portile (~> 2.8)",
+            "native (1.0.0-arm64-darwin)",
+            "native (1.0.0-x86_64-linux-gnu)",
+            "portile (2.8.9)",
+        ];
+        const NATIVE_NEXT: &[&str] = &[
+            "native (1.1.0)",
+            "  portile (~> 2.8)",
+            "native (1.1.0-arm64-darwin)",
+            "native (1.1.0-x86_64-linux-gnu)",
+            "portile (2.8.9)",
+        ];
+        const FAST_NATIVE: &[&str] = &[
+            "fast (1.0.0)",
+            "fast (1.0.0-x86_64-linux)",
+            "native (1.0.0)",
+            "  portile (~> 2.8)",
+            "native (1.0.0-x86_64-linux-gnu)",
+            "portile (2.8.9)",
+        ];
+        for row in [
+            Platforms {
+                case: "an unchanged gem, two spaces",
+                flags: &[],
+                gems: &["native"],
+                old: Some((NATIVE, HOSTS)),
+                packages: &["native 1.0.0", "portile 2.8.9"],
+                tail: TWO,
+                want: (NATIVE, HOSTS),
+            },
+            Platforms {
+                case: "an unchanged gem, three spaces",
+                flags: &[],
+                gems: &["native"],
+                old: Some((NATIVE, HOSTS)),
+                packages: &["native 1.0.0", "portile 2.8.9"],
+                tail: THREE,
+                want: (NATIVE, HOSTS),
+            },
+            Platforms {
+                case: "an upgrade of one gem renames its build and leaves the other",
+                flags: &["--upgrade", "fast"],
+                gems: &["fast", "native"],
+                old: Some((FAST_NATIVE, HOSTS)),
+                packages: &["fast 1.1.0", "native 1.0.0", "portile 2.8.9"],
+                tail: TWO,
+                want: (
+                    &[
+                        "fast (1.1.0)",
+                        "fast (1.1.0-arm64-darwin)",
+                        "fast (1.1.0-x86_64-linux-gnu)",
+                        "native (1.0.0)",
+                        "  portile (~> 2.8)",
+                        "native (1.0.0-x86_64-linux-gnu)",
+                        "portile (2.8.9)",
+                    ],
+                    HOSTS,
+                ),
+            },
+            Platforms {
+                case: "an upgrade of every gem",
+                flags: &["--upgrade-all"],
+                gems: &["native"],
+                old: Some((NATIVE, HOSTS)),
+                packages: &["native 1.1.0", "portile 2.8.9"],
+                tail: THREE,
+                want: (NATIVE_NEXT, HOSTS),
+            },
+            Platforms {
+                case: "a new gem on platforms with a version, a libc and an old CPU name",
+                flags: &[],
+                gems: &["fast"],
+                old: Some((
+                    &["portile (2.8.9)"],
+                    &[
+                        "aarch64-linux-gnu",
+                        "arm64-darwin-24",
+                        "armv7-linux",
+                        "i686-linux",
+                        "x64-mingw-ucrt",
+                        "x86_64-linux-musl",
+                    ],
+                )),
+                packages: &["fast 1.1.0"],
+                tail: "",
+                want: (
+                    &[
+                        "fast (1.1.0)",
+                        "fast (1.1.0-aarch64-linux)",
+                        "fast (1.1.0-arm-linux-gnueabihf)",
+                        "fast (1.1.0-arm64-darwin)",
+                        "fast (1.1.0-universal-mingw32)",
+                        "fast (1.1.0-x86-linux)",
+                        "fast (1.1.0-x86_64-linux-musl)",
+                    ],
+                    &[
+                        "aarch64-linux-gnu",
+                        "arm64-darwin-24",
+                        "armv7-linux",
+                        "i686-linux",
+                        "ruby",
+                        "x64-mingw-ucrt",
+                        "x86_64-linux-musl",
+                    ],
+                ),
+            },
+            Platforms {
+                case: "a removed gem",
+                flags: &[],
+                gems: &["fast"],
+                old: Some((FAST_NATIVE, HOSTS)),
+                packages: &["fast 1.0.0"],
+                tail: TWO,
+                want: (&["fast (1.0.0)", "fast (1.0.0-x86_64-linux)"], HOSTS),
+            },
+            Platforms {
+                case: "a lock without the ruby platform keeps its version",
+                flags: &[],
+                gems: &["native"],
+                old: Some((&["native (1.0.0-x86_64-linux-gnu)"], &["x86_64-linux"])),
+                packages: &["native 1.0.0", "portile 2.8.9"],
+                tail: TWO,
+                want: (
+                    &[
+                        "native (1.0.0)",
+                        "  portile (~> 2.8)",
+                        "native (1.0.0-x86_64-linux-gnu)",
+                        "portile (2.8.9)",
+                    ],
+                    &["ruby", "x86_64-linux"],
+                ),
+            },
+            Platforms {
+                case: "a gem that only one platform needs",
+                flags: &[],
+                gems: &["script"],
+                old: Some((
+                    &[
+                        "jar (0.5.0)",
+                        "script (1.0.0)",
+                        "script (1.0.0-java)",
+                        "  jar (>= 0.5)",
+                    ],
+                    &["java", "ruby"],
+                )),
+                packages: &["script 1.0.0"],
+                tail: TWO,
+                want: (
+                    &[
+                        "jar (0.5.0)",
+                        "script (1.0.0)",
+                        "script (1.0.0-java)",
+                        "  jar (>= 0.5)",
+                    ],
+                    &["java", "ruby"],
+                ),
+            },
+            Platforms {
+                case: "a new gem that only one platform needs brings its own build",
+                flags: &[],
+                gems: &["script"],
+                old: Some((&["portile (2.8.9)"], &["java"])),
+                packages: &["script 1.0.0"],
+                tail: TWO,
+                want: (
+                    &[
+                        "jar (0.6.0)",
+                        "jar (0.6.0-java)",
+                        "script (1.0.0)",
+                        "script (1.0.0-java)",
+                        "  jar (>= 0.5)",
+                    ],
+                    &["java", "ruby"],
+                ),
+            },
+            Platforms {
+                case: "a build whose dependencies cannot be met",
+                flags: &[],
+                gems: &["stuck"],
+                old: Some((&["portile (2.8.9)"], &["java", "x86_64-linux"])),
+                packages: &["portile 2.8.9", "stuck 1.0.0"],
+                tail: TWO,
+                want: (
+                    &["portile (2.8.9)", "stuck (1.0.0)", "  portile (~> 2.8)"],
+                    &["java", "ruby", "x86_64-linux"],
+                ),
+            },
+            Platforms {
+                case: "a dependency on bundler",
+                flags: &[],
+                gems: &["app"],
+                old: Some((
+                    &[
+                        "app (1.0.0)",
+                        "  bundler (>= 1.15)",
+                        "app (1.0.0-java)",
+                        "  bundler (>= 1.15)",
+                        "bundler (2.0.0)",
+                    ],
+                    &["java", "ruby"],
+                )),
+                packages: &["app 1.0.0", "bundler 2.0.0"],
+                tail: TWO,
+                want: (
+                    &[
+                        "app (1.0.0)",
+                        "  bundler (>= 1.15)",
+                        "app (1.0.0-java)",
+                        "  bundler (>= 1.15)",
+                        "bundler (2.0.0)",
+                    ],
+                    &["java", "ruby"],
+                ),
+            },
+            Platforms {
+                case: "no Gemfile.lock",
+                flags: &[],
+                gems: &["app", "fast"],
+                old: None,
+                packages: &["app 1.0.0", "bundler 2.0.0", "fast 1.1.0"],
+                tail: "",
+                want: (
+                    &["app (1.0.0)", "  bundler (>= 1.15)", "fast (1.1.0)"],
+                    &["ruby"],
+                ),
+            },
+        ] {
+            let dir = set(&gemfile(row.gems));
+            let state = dir.path().join("Gemfile.lock");
+            if let Some((specs, platforms)) = row.old {
+                fs::write(&state, state_of(specs, platforms, row.gems, row.tail)).expect("state");
+            }
+            let spec = Spec::from(dx_families::hub("ruby").expect("ruby is registered"));
+            let mut words = vec!["--dir".to_owned(), dir.path().display().to_string()];
+            words.extend(row.flags.iter().map(|&flag| flag.to_owned()));
+            let index = builds(&[]);
+            let args = Args::parse(words).expect("flags");
+            assert_eq!(
+                run(&spec, &args, &Ruby::new(&spec, &index), &NoFetch),
+                Ok(Outcome::Written),
+                "{}",
+                row.case
+            );
+            let want = state_of(row.want.0, row.want.1, row.gems, row.tail);
+            let read = || fs::read_to_string(&state).expect("state");
+            assert_eq!(read(), want, "{}", row.case);
+            assert_eq!(locked_packages(dir.path()), row.packages, "{}", row.case);
+            assert_eq!(
+                lock(dir.path(), &index, true),
+                Ok(Outcome::Fresh),
+                "{}",
+                row.case
+            );
+            fs::write(
+                dir.path().join("Gemfile"),
+                format!("{}\n", gemfile(row.gems)),
+            )
+            .expect("Gemfile");
+            assert_eq!(
+                lock(dir.path(), &builds(&["99.0.0 |"]), false),
+                Ok(Outcome::Written),
+                "{}",
+                row.case
+            );
+            assert_eq!(read(), want, "{}, locked again", row.case);
+            assert_eq!(locked_packages(dir.path()), row.packages, "{}", row.case);
+        }
+    }
+
+    #[test]
+    fn a_state_that_is_not_text_is_refused() {
+        let dir = set(GEMFILE);
+        fs::write(dir.path().join("Gemfile.lock"), b"\xff").expect("state");
+        let error = lock(dir.path(), &Index::new(), false).expect_err("state");
+        assert!(error.to_string().starts_with("Gemfile.lock: "), "{error}");
     }
 
     #[test]

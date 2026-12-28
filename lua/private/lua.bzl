@@ -7,7 +7,7 @@ load("//core:platform_key.bzl", "exe_name")
 load("//core:rlocation.bzl", "repo_relative_path", "runfiles_path")
 load(":providers.bzl", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
 
-visibility(["//lua/tests"])
+visibility(["//lua/private/quality", "//lua/tests"])
 
 LUA_TOOLCHAIN_TYPE = Label("//lua:toolchain_type")
 
@@ -59,7 +59,7 @@ def entry_lines(main_rlocation, source_repo, modules):
 
 def write_entry(ctx, output, main, source_repo, modules):
     """Writes one .luaentry file; main is an rlocation and modules a depset of (name, File) tuples."""
-    module_map = _module_map(modules.to_list(), str(ctx.label))
+    module_map = _module_map(modules.to_list(), ctx.label)
     ctx.actions.write(output, entry_lines(
         main,
         source_repo,
@@ -70,14 +70,19 @@ def lua_executable_name(name, launcher_basename):
     """Returns the executable file name of one Lua target, keeping the launcher's .exe."""
     return exe_name(name, launcher_basename.endswith(".exe"))
 
-def _module_map(entries, what):
+def prefer_own_modules(entries, repo_name):
+    """Returns the (name, File) pairs, without the modules of other repositories that repo_name has itself."""
+    own = {name: True for name, file in entries if file.owner.repo_name == repo_name}
+    return [(name, file) for name, file in entries if name not in own or file.owner.repo_name == repo_name]
+
+def _module_map(entries, label):
     by_name = {}
-    for name, file in entries:
+    for name, file in prefer_own_modules(entries, label.repo_name):
         seen = by_name.get(name)
         if seen == None:
             by_name[name] = file
         elif seen != file:
-            fail("%s: module '%s' is provided by both %s and %s" % (what, name, seen.owner, file.owner))
+            fail("%s: module '%s' is provided by both %s and %s" % (label, name, seen.owner, file.owner))
     return by_name
 
 def _own_modules(ctx, srcs):

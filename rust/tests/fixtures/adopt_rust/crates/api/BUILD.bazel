@@ -14,6 +14,7 @@ rust_library(
     crate_name = "api",
     crate_root = "src/lib.rs",
     edition = "2021",
+    version = "0.1.0",
     visibility = ["//:__subpackages__"],
     deps = [":api_build_script"],
 )
@@ -25,6 +26,7 @@ rust_test(
         "default",
         "digest_extra",
     ],
+    version = "0.1.0",
     deps = [
         ":api_build_script",
         "//rust/tests/fixtures/adopt_rust/crates/support",
@@ -41,6 +43,7 @@ rust_test(
     crate_name = "helper_test",
     crate_root = "tests/helper.rs",
     edition = "2021",
+    version = "0.1.0",
     deps = [
         ":api",
         ":api_build_script",
@@ -62,6 +65,7 @@ rust_test(
     crate_name = "api_roundtrip_test",
     crate_root = "tests/api_roundtrip.rs",
     edition = "2021",
+    version = "0.1.0",
     deps = [
         ":api",
         ":api_build_script",
@@ -79,6 +83,7 @@ rust_test(
     crate_name = "common_test",
     crate_root = "tests/common.rs",
     edition = "2021",
+    version = "0.1.0",
     deps = [
         ":api",
         ":api_build_script",

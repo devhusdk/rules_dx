@@ -1,3 +1,5 @@
+load("@bazel_lib//lib:params_file.bzl", "params_file")
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
@@ -16,7 +18,7 @@ exports_files(
 
 copy_file(
     name = "lock_registry",
-    src = "//core/modules:generated/lock_registry.json",
+    src = "@dx_langs//:lock_registry.json",
     out = "lock_registry.json",
 )
 
@@ -43,13 +45,70 @@ exports_files(
     visibility = ["//core/quality/adapter/preflight:__pkg__"],
 )
 
-exports_files(
-    [
-        "aspnetcore_namespaces.txt",
-        "dotnet_namespaces.txt",
-        "fsharp_core_namespaces.txt",
+params_file(
+    name = "aspnetcore_namespaces_inputs",
+    out = "aspnetcore_namespaces.params",
+    args = ["$(execpaths @dx_aspnetcore_ref//:assemblies)"],
+    data = ["@dx_aspnetcore_ref//:assemblies"],
+)
+
+run_binary(
+    name = "aspnetcore_namespaces",
+    srcs = [
+        "aspnetcore_namespaces.params",
+        "@dx_aspnetcore_ref//:assemblies",
     ],
-    visibility = ["//gazelle/dotnetplatform:__pkg__"],
+    outs = ["aspnetcore_namespaces.txt"],
+    args = [
+        "namespaces",
+        "$(execpath aspnetcore_namespaces.txt)",
+        "@$(execpath aspnetcore_namespaces.params)",
+    ],
+    tool = "//gazelle/stdlibgen",
+)
+
+params_file(
+    name = "dotnet_namespaces_inputs",
+    out = "dotnet_namespaces.params",
+    args = ["$(execpaths @dx_netcore_ref//:assemblies)"],
+    data = ["@dx_netcore_ref//:assemblies"],
+)
+
+run_binary(
+    name = "dotnet_namespaces",
+    srcs = [
+        "dotnet_namespaces.params",
+        "@dx_netcore_ref//:assemblies",
+    ],
+    outs = ["dotnet_namespaces.txt"],
+    args = [
+        "namespaces",
+        "$(execpath dotnet_namespaces.txt)",
+        "@$(execpath dotnet_namespaces.params)",
+    ],
+    tool = "//gazelle/stdlibgen",
+)
+
+params_file(
+    name = "fsharp_core_namespaces_inputs",
+    out = "fsharp_core_namespaces.params",
+    args = ["$(execpaths @dx_fsharp_core//:assemblies)"],
+    data = ["@dx_fsharp_core//:assemblies"],
+)
+
+run_binary(
+    name = "fsharp_core_namespaces",
+    srcs = [
+        "fsharp_core_namespaces.params",
+        "@dx_fsharp_core//:assemblies",
+    ],
+    outs = ["fsharp_core_namespaces.txt"],
+    args = [
+        "fsharp",
+        "$(execpath fsharp_core_namespaces.txt)",
+        "@$(execpath fsharp_core_namespaces.params)",
+    ],
+    tool = "//gazelle/stdlibgen",
 )
 
 go_library(
@@ -60,6 +119,7 @@ go_library(
         "android.go",
         "api.go",
         "as.go",
+        "associates.go",
         "binarygen.go",
         "buildcode.go",
         "buildgraph.go",
@@ -87,15 +147,19 @@ go_library(
         "external_npm.go",
         "external_pub.go",
         "external_python.go",
+        "flutter.go",
         "generated.go",
         "gitignore.go",
         "htmlscripts.go",
         "idl.go",
         "ignore.go",
+        "importmap.go",
         "importorigin.go",
+        "jesttests.go",
         "joinedroots.go",
         "jsadopt.go",
         "jscycles.go",
+        "jsdata.go",
         "jsgen.go",
         "jsprograms.go",
         "jsresolve.go",
@@ -141,6 +205,7 @@ go_library(
         "testgen.go",
         "testhelper.go",
         "tsconfig.go",
+        "tsglobals.go",
         "twirl.go",
         "typessteps.go",
         "vitest.go",
@@ -212,6 +277,8 @@ go_test(
         "external_test.go",
         "gitignore_test.go",
         "ignore_test.go",
+        "importmap_test.go",
+        "jesttests_test.go",
         "jstestconfig_test.go",
         "jvmtest_test.go",
         "leftalone_test.go",

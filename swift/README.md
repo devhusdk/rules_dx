@@ -31,16 +31,17 @@ List your packages in `Package.swift`. Then:
 To add another package, run
 `dx add --apply swiftpkg:github.com/apple/swift-collections`. It edits
 `Package.swift` and writes both files again. When you edit `Package.swift`
-yourself, run step 2 again. `dx generate --apply` also writes both files when
-every requirement is `exact:`. For any other requirement that
-`Package.resolved` does not meet, it stops and names the package.
+yourself, run step 2 again. When `swiftpm.lock.json` is missing, `dx init --apply`
+and `dx generate --apply` add the stanza of step 1 and write both files. They keep
+the pins of `Package.resolved` that meet `Package.swift`.
 
-A package must be on github.com and must not depend on other packages.
+A package must be on github.com. The packages it depends on are locked with it.
+A product that needs a macro, a plugin or a binary target is left out.
 
 A package compiles with the Swift settings its `Package.swift` declares: language
 mode (4, 4.2, 5 or 6), upcoming and experimental features, default isolation, C++
-interoperability, strict memory safety, defines, and linked libraries and
-frameworks. The C and C++ language standards it declares apply to its C and C++
+interoperability, strict memory safety, defines, unsafe flags, and linked libraries
+and frameworks. The C and C++ language standards it declares apply to its C and C++
 targets, and the C++ one also to Swift targets with C++ interoperability. With
 `--@rules_dx//cc:compiler=msvc`, a standard older than C11 or C++14 has no effect,
 because `cl` has no option for it, and a GNU standard has no GNU extensions. A
@@ -48,27 +49,16 @@ setting with a condition applies on the platforms, in the
 configuration (`release` is `-c opt`) and with the traits it names. Settings that
 only change warnings have no effect.
 
-A package gets its default traits, or the `traits:` that your `Package.swift`
-asks for. Each enabled trait is also a define, as in SwiftPM.
+A package gets every trait that your `Package.swift` or another locked package asks
+for with `traits:`. A dependency without `traits:` asks for the defaults. Each enabled
+trait is also a define, as in SwiftPM.
 
-`dx generate` fails and names the target for `unsafeFlags` and for a setting or
-language mode it does not know. The defaults below apply only to your own targets.
+`dx generate` fails and names the target for a setting or language mode it does not
+know. The defaults below apply only to your own targets.
 
 ## Compiler defaults
 
-Your targets compile with strict rules, whatever your `Package.swift` says. If
-your code does not build with them, turn them off for the whole repository with
-this line in `.bazelrc`:
-
-```text
-common --@rules_dx//swift:strict=false
-```
-
-Your targets then compile with the defaults of `swiftc`: Swift 5 mode, no extra
-checks and warnings that stay warnings. A target that sets
-`warnings_as_errors = True` still fails on a warning.
-
-With the rules on, every target of yours compiles in Swift 6 mode with `-warnings-as-errors`,
+Every target of yours compiles in Swift 6 mode with `-warnings-as-errors`,
 `-strict-concurrency=complete` and these upcoming features: `ExistentialAny`,
 `ImmutableWeakCaptures`, `InferIsolatedConformances`, `InternalImportsByDefault`,
 `MemberImportVisibility` and `NonisolatedNonsendingByDefault`. They also get
@@ -88,6 +78,33 @@ swift_library(
 )
 ```
 
+### Ignore one warning
+
+Put `@diagnose` on the declaration that raises the warning. The group is the
+name after `#` in the message:
+
+```swift
+@diagnose(ExplicitSendable, as: ignored, reason: "stays on the main actor")
+public struct Point {}
+```
+
+This works for warnings such as `DeprecatedDeclaration`, `ExistentialAny`,
+`ExplicitSendable`, `NoUsage`, `StrictMemorySafety` and `VariableNeverMutated`.
+These are errors of Swift 6 itself, so `@diagnose` does not silence them:
+
+| Error                                                 | Fix                                           |
+| ----------------------------------------------------- | --------------------------------------------- |
+| `MutableGlobalVariable`                               | Use `let`, an actor or `nonisolated(unsafe)`. |
+| `SendingRisksDataRace`, `SendingClosureRisksDataRace` | Stop using the value after you send it.       |
+| A public declaration uses an internal type            | Write `public import` for the module.         |
+| A member comes from a module the file does not import | Import that module.                           |
+
+## Tests
+
+A `swift_test` that ends the process before its XCTest and Swift Testing tests
+have run fails, also with `exit(0)`. A test with its own `main`
+(`discover_tests = False`) keeps its exit code.
+
 ## Quality
 
 ### Format and lint
@@ -97,7 +114,14 @@ from the pinned toolchain. Both are on by default and enable every
 `swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
 and `OmitExplicitReturns`. `swiftlint` is on by default too and reports likely
 bugs that `swift-format` and the compiler miss.
-Turn them off in `MODULE.bazel`:
+`dx generate` adds a `swift_files` target for the Swift files that nothing
+compiles, such as `Package.swift` and plugin files, so `dx format` and `dx lint`
+cover them too.
+
+To choose your own rules or layout, put a `.swift-format` in the workspace root.
+See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+
+To turn the tools off, edit `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
@@ -264,8 +288,27 @@ A build fails when a target and everything it links define one module name twice
 A C module, named with `swift_interop_hint`, counts too. The C part that a Swift
 module takes in with `-import-underlying-module` in `copts` does not.
 The error names both targets; set a different `module_name` on one of them.
-`dx generate` keeps the `module_name` you wrote. It writes one only for a target
-of a `Package.swift` whose name differs from the name of its folder.
+`dx generate` keeps the `module_name` you wrote. It writes one only for the
+`swift_binary` of a `Package.swift` target, and for a library of such a target
+whose name differs from the name of its folder.
+
+A `swift_test` can import the module of a `swift_binary`, as SwiftPM allows, but
+a library cannot. `dx generate` adds the binary to the `deps` of a test that has
+`@testable import App` when the `module_name` of the binary is `App`:
+
+```starlark
+swift_binary(
+    name = "app",
+    srcs = ["main.swift"],
+    module_name = "App",
+)
+
+swift_test(
+    name = "app_tests",
+    srcs = ["AppTests.swift"],
+    deps = [":app"],
+)
+```
 
 `dx generate` also adds the `cc_library` that provides an imported C module,
 when the library lists a `swift_interop_hint` of the same package with that
@@ -286,6 +329,8 @@ Builds write no index store; build with
   Linux are left out of the unpacked toolchain. The Swift REPL needs LLDB, so
   it does not run.
 - C++ resolution stays with `@llvm`.
+- C++ code that a Swift program links compiles with libstdc++ 11.5, the C++ library
+  of the Swift runtime. `-lz` links the zlib of the package set statically.
 
 A Linux build host needs glibc 2.35 or newer. The Swift tools run on the host CPU
 and build for `aarch64` and `x86_64` Linux alike. Binaries and tests link the

@@ -31,7 +31,7 @@ TOOLS = {
 
 _KINDS = ["swift_binary", "swift_compiler_plugin", "swift_library", "swift_test"]
 
-swift_carried_tools_aspect = carried_tools_aspect([Label("//swift/private:defs.bzl")], TOOLS, _KINDS)
+swift_carried_tools_aspect = carried_tools_aspect([Label("//swift/private:defs.bzl"), Label("//swift/private:library.bzl")], TOOLS, _KINDS)
 
 SHARD_SPECS = {
     "real_swift_format": {"capability": "format", "requires": [swift_carried_tools_aspect]},

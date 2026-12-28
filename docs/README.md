@@ -110,6 +110,7 @@ Per-language guides in the repository:
 - [JavaScript](https://github.com/devhusdk/rules_dx/blob/main/javascript/README.md)
 - [Julia](https://github.com/devhusdk/rules_dx/blob/main/julia/README.md)
 - [Kotlin](https://github.com/devhusdk/rules_dx/blob/main/kotlin/README.md)
+- [Kubernetes](https://github.com/devhusdk/rules_dx/blob/main/kubernetes/README.md)
 - [Lua](https://github.com/devhusdk/rules_dx/blob/main/lua/README.md)
 - [MSIX](https://github.com/devhusdk/rules_dx/blob/main/msix/README.md)
 - [OCaml](https://github.com/devhusdk/rules_dx/blob/main/ocaml/README.md)

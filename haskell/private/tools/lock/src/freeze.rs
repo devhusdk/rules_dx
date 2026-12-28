@@ -1,7 +1,7 @@
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 
-use dx_lock::Error;
+use dx_lock::{Error, Upgrade};
 use dx_lockfiles::cabal_freeze::{self, Constraint};
 
 pub(crate) const ANY: &str = "any.";
@@ -101,4 +101,14 @@ where
 
 pub(crate) fn read(text: &str) -> Result<cabal_freeze::Freeze, Error> {
     cabal_freeze::freeze(text).map_err(|error| Error::new(format!("the freeze file: {error}")))
+}
+
+pub(crate) fn without(text: &str, upgrade: &Upgrade<'_>) -> Result<String, Error> {
+    Ok(constraints(
+        read(text)?
+            .constraints
+            .iter()
+            .filter(|constraint| !upgrade.includes(&constraint.name))
+            .map(|item| format!("{}{} {}", item.scope, item.name, item.value)),
+    ))
 }

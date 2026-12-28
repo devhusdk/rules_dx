@@ -8,6 +8,15 @@ run(Jobs) ->
 
 -spec run(#{term() => fun(() -> term())}, erlperf:run_options()) -> [map()].
 run(Jobs, Options) ->
+    case os:getenv("DX_BENCH") of
+        "1" ->
+            measure(Jobs, Options);
+        _ ->
+            lists:foreach(fun({_Name, Fun}) -> Fun() end, lists:sort(maps:to_list(Jobs))),
+            []
+    end.
+
+measure(Jobs, Options) ->
     {ok, _} = application:ensure_all_started(erlperf),
     Defaults = #{report => full, samples => 3, sample_duration => 200, warmup => 1},
     Results = [

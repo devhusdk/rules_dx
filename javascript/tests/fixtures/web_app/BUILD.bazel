@@ -215,7 +215,7 @@ failure_tests(
         "asset_collision_test": (":app_collision", "duplicate path"),
         "asset_shadows_app_file_test": (":app_shadows_index", "collides with the app's own 'index.html'"),
         "asset_shadows_snippets_test": (":app_shadows_snippets", "collides with the app's own 'snippets'"),
-        "bindgen_shape_test": (":app_raw", "requires bindgen to provide RustWasmBindgenInfo"),
+        "bindgen_shape_test": (":app_raw", "requires bindgen to be a rust_wasm_bindgen_binary"),
         "bundle_out_test": (":bundle_no_out", "must stage {OUT}"),
         "bundler_executable_test": (":bundle_no_executable", "has no executable"),
         "header_name_test": (":serve_bad_header", "invalid header name"),

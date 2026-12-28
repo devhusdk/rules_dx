@@ -53,6 +53,7 @@ platform(
 
 exports_files([
     "defs.bzl",
+    "rust.bzl",
     "extensions.bzl",
     "lang.json",
 ])
@@ -64,6 +65,7 @@ module_srcs(
         "defs.bzl",
         "extensions.bzl",
         "pins.json",
+        "rust.bzl",
     ],
 )
 
@@ -78,7 +80,9 @@ json_library(
 
 markdown_library(
     name = "markdown_files",
+    testonly = True,
     srcs = ["README.md"],
+    links = ["//docs:markdown_linked_files"],
 )
 
 starlark_library(
@@ -87,6 +91,7 @@ starlark_library(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "rust.bzl",
     ],
 )
 

@@ -105,6 +105,26 @@ fn generate_apply_runs_the_maven_resolver_for_a_missing_lock() {
 }
 
 #[test]
+fn a_resolver_warning_reaches_the_terminal_and_json_without_failing_the_lock() {
+    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
+    for (mode, args) in [
+        ("plain", ["generate", "--apply"].as_slice()),
+        ("json", ["generate", "--apply", "--output=json"].as_slice()),
+    ] {
+        let mut harness = Harness::new(&format!("generate-lock-warning-{mode}"));
+        harness.write_source(&hub.manifest, "");
+        harness.write_source("BUILD.bazel", "");
+        harness.intended = Some(intended_witness("default", true, "", ""));
+        harness.lock_warnings = Some("first package\nsecond package\n".to_owned());
+        let (_, out, err) = harness.run(args);
+        let shown = if mode == "json" { &out } else { &err };
+        for warning in ["first package", "second package"] {
+            assert!(shown.contains(warning), "{out}{err}");
+        }
+    }
+}
+
+#[test]
 fn a_flutter_project_gets_its_first_lock_from_the_flutter_sdk() {
     let mut harness = Harness::new("generate-flutter-lock");
     let hub = dx_families::hub("pub").expect("setup.hubs entry pub");
@@ -139,6 +159,59 @@ fn a_flutter_project_gets_its_first_lock_from_the_flutter_sdk() {
     );
     let resolver = hub.resolver.as_deref().expect("resolver");
     assert!(harness.resolver_runs(resolver).is_empty(), "{out}{err}");
+}
+
+fn swift_generate(name: &str, app_code: i32) -> (Vec<Vec<String>>, String) {
+    let mut harness = Harness::new(name);
+    let hub = dx_families::hub("swiftpm").expect("setup.hubs entry swiftpm");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source(&hub.manifest, "");
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    harness.app_code = Some(app_code);
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    let resolver = hub.resolver.as_deref().expect("resolver");
+    let tool = dx_families::command("swift", "swift").expect("command");
+    let runs = harness
+        .build_argv
+        .borrow()
+        .iter()
+        .filter_map(|argv| {
+            let start = argv.iter().position(|arg| arg == tool || arg == resolver)?;
+            argv.iter()
+                .any(|arg| arg == "--")
+                .then(|| argv[start..].to_vec())
+        })
+        .map(|argv| {
+            argv.into_iter()
+                .map(|arg| arg.replace(&*harness.workspace.to_string_lossy(), "."))
+                .collect()
+        })
+        .collect();
+    (runs, format!("{out}{err}"))
+}
+
+#[test]
+fn a_swift_project_gets_its_first_versions_from_swift_package() {
+    let resolve = [
+        "@rules_dx//swift/private/tools:swift",
+        "--",
+        "package",
+        "resolve",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let lock = ["@rules_dx//swift/private/tools/lock", "--", "--dir", "."]
+        .map(str::to_owned)
+        .to_vec();
+    let (runs, shown) = swift_generate("generate-swift-lock", 0i32);
+    assert_eq!(runs, [resolve.clone(), lock], "{shown}");
+    let (failed, notes) = swift_generate("generate-swift-lock-fails", 1i32);
+    assert_eq!(failed, [resolve], "{notes}");
+    assert!(
+        notes.contains("swiftpm.lock.json not written: swift package resolve exited 1"),
+        "{notes}"
+    );
 }
 
 fn mix_project(name: &str, mode: &str) -> (Harness, &'static dx_families::Hub) {
@@ -326,11 +399,16 @@ fn apply_runs_the_built_launcher_without_bazel_run() {
     );
     let workspace = harness.workspace.to_string_lossy().into_owned();
     let env = &harness.seen_env.borrow()[at];
+    let set: Vec<(&str, &str)> = env
+        .iter()
+        .filter(|(key, _)| key != dx_lock::WARNINGS_ENV)
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
     assert_eq!(
-        *env,
+        set,
         [
-            ("BUILD_WORKSPACE_DIRECTORY".to_owned(), workspace.clone()),
-            ("BUILD_WORKING_DIRECTORY".to_owned(), workspace)
+            ("BUILD_WORKSPACE_DIRECTORY", workspace.as_str()),
+            ("BUILD_WORKING_DIRECTORY", workspace.as_str())
         ]
     );
 }
@@ -582,8 +660,8 @@ fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
                 .borrow()
                 .iter()
                 .flatten()
-                .any(|pair| pair.0 == GENERATE_ENV_LOCK_SETS),
-            "{name}: the lock checks are left as they are"
+                .any(|pair| pair.0 == GENERATE_ENV_DEPENDENCY_SETS),
+            "{name}: the dependency set targets are left as they are"
         );
     }
 }

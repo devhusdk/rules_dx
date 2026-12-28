@@ -35,7 +35,7 @@ def _ios_simulator_test_runner_impl(ctx):
 
 ios_simulator_test_runner = rule(
     implementation = _ios_simulator_test_runner_impl,
-    doc = "Runs a test binary with `apple_ops spawn-test` in the booted simulator of `//apple:simulator_runtime`.",
+    doc = "Runs a test binary with `apple_ops spawn-test` in the simulator of `//apple:simulator_runtime`.",
     attrs = {
         "device_type": attr.string(mandatory = True, doc = "Simulator device type the declared simulator has."),
         "enter": attr.label(mandatory = True, allow_single_file = True, doc = "Shared library for the simulator that gives the test its working directory and PATH, which `simctl spawn` replaces."),

@@ -483,29 +483,51 @@ mod tests {
     }
 
     #[test]
-    fn a_runtime_is_declared_only_when_its_simulator_booted() {
+    fn a_runtime_is_declared_only_when_its_simulator_exists() {
         let scratch = dx_test_scratch::tempdir("ios_simulator");
         let work = scratch.path();
         dx_testing::shell_script(
             &work.join("bin/xcrun"),
-            "echo \"$*\" >> calls\ncase \"$2\" in\n  create) echo UDID-1 ;;\n  bootstatus) exit \"$BOOT\" ;;\nesac\n",
+            "echo \"$*\" >> calls\ncase \"$2\" in\n  create) echo UDID-1; exit \"$CREATE\" ;;\nesac\n",
         );
-        let boot = |runtime: &str, code: &str| {
-            run("DX_BOOT_SIMULATOR_SH", &[runtime], work, &[("BOOT", code)])
+        let create = |runtime: &str, code: &str| {
+            run(
+                "DX_CREATE_SIMULATOR_SH",
+                &[runtime],
+                work,
+                &[("CREATE", code)],
+            )
         };
-        assert_eq!(boot("17.5", "5").status.code(), Some(5));
+        assert_eq!(create("17.5", "5").status.code(), Some(5));
         assert!(!work.join("user.bazelrc").exists());
-        fs::remove_file(work.join("calls")).expect("forget the failed boot");
-        dx_testing::assert_success(&boot("17.5", "0"));
-        dx_testing::assert_success(&boot("", "0"));
+        fs::remove_file(work.join("calls")).expect("forget the failed creation");
+        dx_testing::assert_success(&create("17.5", "0"));
+        dx_testing::assert_success(&create("", "0"));
         assert_eq!(
             dx_testing::read(&work.join("calls")),
-            "simctl create dx-template iPhone 16 iOS 17.5 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-17-5\nsimctl bootstatus UDID-1 -b\nsimctl create dx-template iPhone 16 iOS 18.5 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-18-5\nsimctl bootstatus UDID-1 -b\n"
+            "simctl create dx-template iPhone 16 iOS 17.5 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-17-5\nsimctl create dx-template iPhone 16 iOS 18.5 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-18-5\n"
         );
         assert_eq!(
             dx_testing::read(&work.join("user.bazelrc")),
             "common --@rules_dx//apple:simulator_runtime=17.5\ncommon --@rules_dx//apple:simulator_runtime=18.5\n"
         );
+    }
+
+    #[test]
+    fn only_an_intel_runner_boots_the_simulator_it_creates() {
+        let boot = "simctl bootstatus dx-template iPhone 16 iOS 18.5 -b";
+        for (arch, booted) in [("X64", true), ("ARM64", false)] {
+            let scratch = dx_test_scratch::tempdir("ios_simulator_boot");
+            let work = scratch.path();
+            dx_testing::shell_script(&work.join("bin/xcrun"), "echo \"$*\" >> calls\n");
+            dx_testing::assert_success(&run("DX_CREATE_SIMULATOR_SH", &["", arch], work, &[]));
+            let calls = dx_testing::read(&work.join("calls"));
+            assert_eq!(
+                calls.lines().any(|call| call == boot),
+                booted,
+                "{arch}: {calls}"
+            );
+        }
     }
 
     #[test]

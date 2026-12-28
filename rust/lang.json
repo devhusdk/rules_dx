@@ -166,14 +166,14 @@
 				"type": "@rules_dx//rust/private/toolchain/types:prost",
 				"platforms": [],
 				"target_settings": [],
-				"target": "@rules_dx//rust/private/toolchain:default_prost_impl"
+				"target": "@rules_dx//rust/private/toolchain/prost:default_prost_impl"
 			},
 			{
 				"name": "wasm_bindgen",
 				"type": "@rules_dx//rust/private/toolchain/types:wasm_bindgen",
 				"platforms": [],
 				"target_settings": [],
-				"target": "@rules_dx//rust/private/toolchain:default_wasm_bindgen_impl"
+				"target": "@rules_dx//rust/private/toolchain/wasm_bindgen:default_wasm_bindgen_impl"
 			}
 		]
 	},

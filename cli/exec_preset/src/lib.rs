@@ -144,20 +144,20 @@ mod tests {
     fn every_syncing_command_names_a_config_dx_does_not_read_until_bazelrc_binds_it() {
         let scratch = workspace(true);
         let root = scratch.path();
-        for name in ["Dockerfile", ".hadolint.yaml"] {
+        for name in ["App.cs", ".globalconfig"] {
             fs::write(root.join(name), "").expect("file");
         }
         for command in ["build", "check", "generate"] {
             let err = run(command, root);
             assert_eq!(err.lines().count(), 1, "{command}: {err}");
             assert!(
-                err.starts_with("dx: warning: dx check does not read .hadolint.yaml"),
+                err.starts_with("dx: warning: dx check does not read .globalconfig"),
                 "{command}: {err}"
             );
         }
         fs::write(
             root.join(".bazelrc"),
-            "build --@rules_dx//config:config_hadolint=//:hadolint\n",
+            "build --@rules_dx//config:config_roslyn=//:roslyn\n",
         )
         .expect("rc");
         assert_eq!(run("check", root), "");
@@ -167,10 +167,10 @@ mod tests {
     fn a_bazelrc_dx_cannot_read_is_named_when_a_config_might_be_bound() {
         let scratch = workspace(true);
         let root = scratch.path();
-        fs::write(root.join("Dockerfile"), "").expect("file");
+        fs::write(root.join("App.cs"), "").expect("file");
         fs::write(root.join(".bazelrc"), b"\xff").expect("not UTF-8");
         assert_eq!(run("check", root), "");
-        fs::write(root.join(".hadolint.yaml"), "").expect("file");
+        fs::write(root.join(".globalconfig"), "").expect("file");
         let err = run("check", root);
         assert_eq!(err.lines().count(), 1, "{err}");
         assert!(

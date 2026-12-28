@@ -47,6 +47,12 @@ mod tests {
                 &"<packageTypes><packageType name=\"DotnetTool\" /></packageTypes>".to_owned(),
                 "tools/net10.0/any/gamma.dll",
             ),
+            (
+                "Delta.App.Ref",
+                "5.0.0",
+                &"<packageTypes><packageType name=\"DotnetPlatform\" /></packageTypes>".to_owned(),
+                "ref/net5.0/Delta.dll",
+            ),
         ] {
             let nuspec = format!(
                 "\u{feff}<package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>{id}</id><version>{version}</version><authors>dx</authors><description>{id}</description>{metadata}</metadata></package>"
@@ -127,6 +133,20 @@ mod tests {
                 "",
                 &[("Gamma.Tool", "[3.0.0-rc.1]")][..],
                 &[("Gamma.Tool", "3.0.0-rc.1")][..],
+            ),
+            (
+                "",
+                &[("Delta.App.Ref", "[5.0.0]")][..],
+                &[("Delta.App.Ref", "5.0.0")][..],
+            ),
+            (
+                "",
+                &[("Beta", "2.0.0"), ("Delta.App.Ref", "[5.0.0]")][..],
+                &[
+                    ("Alpha.Core", "1.2.0"),
+                    ("Beta", "2.0.0"),
+                    ("Delta.App.Ref", "5.0.0"),
+                ][..],
             ),
         ] {
             let dir = lock(&props(frameworks, packages)).expect(frameworks);

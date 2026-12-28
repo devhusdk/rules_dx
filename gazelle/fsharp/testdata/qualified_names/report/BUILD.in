@@ -5,7 +5,6 @@ fsharp_library(
     srcs = ["Report.fs"],
     visibility = ["//visibility:public"],
     deps = [
-        "@nuget//fsharp.core",
         "@nuget//google.protobuf",
         "@nuget//polly",
         "@nuget//serilog",

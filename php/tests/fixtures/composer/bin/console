@@ -1,0 +1,14 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+use Symfony\Component\Runtime\SymfonyRuntime;
+
+require_once dirname(__DIR__, 5) . "/vendor/autoload_runtime.php";
+
+return static function (array $options, array $argv): int {
+    echo json_encode([SymfonyRuntime::class, $options, array_slice($argv, 1)]);
+
+    return 3;
+};
+

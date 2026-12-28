@@ -636,6 +636,7 @@ type ParsedSource struct {
 	Definitions []string
 	TestHelper  bool
 	TestCases   bool
+	TestClasses []string
 	Expects     bool
 
 	PackageObject *ParsedSource
@@ -663,6 +664,7 @@ type SingleDirSpec struct {
 	NameSuffix    string
 	RootHint      func(args language.GenerateArgs) string
 	Parse         func(content []byte) ParsedSource
+	ParseAt       func(name string, content []byte) ParsedSource
 	DefinesMain   func(content []byte) bool
 	MainRule      string
 	ParseImports  func(content []byte) []string
@@ -694,7 +696,14 @@ func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
 }
 
 func (spec SingleDirSpec) parseFile(name string, content []byte) ParsedSource {
-	parsed := spec.parseSource(content, spec.IsMainFile == nil || spec.IsMainFile(name))
+	main := spec.IsMainFile == nil || spec.IsMainFile(name)
+	var parsed ParsedSource
+	if spec.ParseAt != nil {
+		parsed = spec.ParseAt(name, content)
+		parsed.Main = main && parsed.Main
+	} else {
+		parsed = spec.parseSource(content, main)
+	}
 	parsed.Main = parsed.Main || spec.IsEntryFile != nil && spec.IsEntryFile(name)
 	return parsed
 }
@@ -751,7 +760,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	var headers []string
 	var tests []string
 	for _, name := range args.RegularFiles {
-		test := spec.Tests != nil && spec.Tests.IsSource(name)
+		test := spec.Tests != nil && spec.Tests.IsSource(name) && (spec.Tests.HoldsTests == nil || spec.Tests.HoldsTests(name))
 		if test {
 			tests = append(tests, name)
 		}
@@ -1141,7 +1150,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 		}
 		parsed := spec.parseFile(file, content).in(filepath.Dir(filepath.Join(args.Dir, file)))
 		if parsed.Main {
-			if owned(file) && binaries[file].Rule == nil {
+			if spec.LibraryKind != spec.MainRule && owned(file) && binaries[file].Rule == nil {
 				skipped[file] = true
 				continue
 			}
@@ -1241,6 +1250,7 @@ type ResolveSpec struct {
 	WantKind            string
 	Attr                string
 	CompileDeps         []string
+	Associates          bool
 	Origins             map[string][]ImportOrigin
 	Unqualified         []Unqualified
 	Qualified           []string
@@ -1336,7 +1346,21 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		return
 	}
 	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Concat(imported.deps, runtimeData(c, r, spec.Attr), graph.unnamedDeps(r, from, spec)))
-	if kept := graph.withoutCycles(c, from, union); len(kept) > 0 {
+	gone := depsOnMissingFolders(c, r.Attr(spec.Attr), from, imported.deps)
+	if len(gone) > 0 {
+		union = slices.DeleteFunc(union, func(dep string) bool { return slices.Contains(gone, dep) })
+		r.DelAttr(spec.Attr)
+		noticeGoneDeps(r, fileBuildPath(&rule.File{Pkg: from.Pkg}), spec, gone)
+	}
+	kept := graph.withoutCycles(c, from, union)
+	if spec.Associates {
+		var associates []string
+		if associates, kept = graph.splitAssociates(r, from, spec.LanguageName+"_library", kept); len(associates) > 0 {
+			r.SetAttr(associatesAttr, KeepSelects(from, associates))
+		}
+		r.DelAttr(spec.Attr)
+	}
+	if len(kept) > 0 {
 		r.SetAttr(spec.Attr, KeepSelects(from, kept))
 	}
 }

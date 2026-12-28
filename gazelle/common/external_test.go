@@ -341,7 +341,7 @@ func TestExternalMavenSharedPackages(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "maven_install.json", `{
   "packages": {
-    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.members", "org.shared"], "a:right": ["org.members", "org.shared"], "a:alone": ["org.alone"]
+    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.members", "org.shared"], "a:right": ["org.members", "org.shared"], "a:alone": ["org.alone"], "a:flat": ["flat"]
   },
   "split_package_classes": {
     "a:direct": {"org.shared": ["Twice"]},
@@ -367,10 +367,53 @@ func TestExternalMavenSharedPackages(t *testing.T) {
 		{"org.members.inThePackageObject", "@maven//:a_left"},
 		{"org.members.*", "@maven//:a_left"},
 		{"org.alone.Any", "@maven//:a_alone"},
+		{"flat.topLevel", "@maven//:a_flat"},
+		{"flat.Type", "@maven//:a_flat"},
+		{"flat.*", "@maven//:a_flat"},
+		{"other.topLevel", ""},
 	} {
 		if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
 			t.Errorf("%s: labels = %q, want %q", tc.imp, labelStrings(got), tc.want)
 		}
+	}
+}
+
+func TestScalaImportsFromLowercaseObjects(t *testing.T) {
+	const lock = `{
+  "packages": {
+    "o:cats-core": ["cats", "cats.syntax"], "o:cats-kernel": ["cats", "cats.kernel"], "o:circe-core": ["io.circe"]%s
+  },
+  "split_package_classes": {
+    "o:cats-core": {"cats": ["Functor", "implicits", "package"]},
+    "o:cats-kernel": {"cats": ["Eq"]}
+  }
+}`
+	const core, generic = "@maven//:o_cats_core", "@maven//:o_circe_generic"
+	const withGeneric = `, "o:circe-generic": ["io.circe.generic"]`
+	for _, tc := range []struct{ name, libraries, imp, scala, java string }{
+		{"object in a shared package", "", "cats.implicits.*", core, ""},
+		{"member of an object in a shared package", "", "cats.implicits.toShow", core, ""},
+		{"object in a package of one library", "", "cats.syntax.all.*", core, ""},
+		{"member of an object", "", "cats.syntax.all.toFunctorOps", core, ""},
+		{"object of another library", withGeneric, "io.circe.generic.semiauto.*", generic, ""},
+		{"package", withGeneric, "io.circe.generic.*", generic, generic},
+		{"missing library", "", "io.circe.generic.semiauto.*", "", ""},
+		{"missing library below a shared package", "", "cats.effect.*", "", ""},
+		{"class of a missing library", "", "io.circe.generic.JsonCodec", "", ""},
+		{"unknown package", "", "other.thing.*", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			dotFile(t, root, "maven_install.json", fmt.Sprintf(lock, tc.libraries))
+			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			for objects, want := range map[bool]string{true: tc.scala, false: tc.java} {
+				if got, _ := writtenExternal(cfg, "maven", tc.imp, objects, nil, nil); labelStrings(got) != want {
+					t.Errorf("objects %t: labels = %q, want %q", objects, labelStrings(got), want)
+				}
+			}
+		})
 	}
 }
 

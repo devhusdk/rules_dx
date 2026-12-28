@@ -1,6 +1,9 @@
 #[cfg(test)]
 extern crate alloc;
 
+pub mod accept;
+mod accept_command;
+pub mod pass;
 mod relay;
 #[cfg(test)]
 mod test_support;
@@ -23,7 +26,7 @@ use dx_exec_core::failure::{Failure, error_event_of, report_problems};
 use dx_exec_core::guidance::fix_hint;
 use dx_exec_core::lock_files::LockFilesError;
 use dx_exec_core::mixed_sets::mixed_sets;
-use dx_exec_generate::{execute_generate_phase, execute_generate_request};
+use dx_exec_generate::execute_generate_phase;
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
 use dx_exec_workflow::FinishedTests;
@@ -302,17 +305,65 @@ impl PhaseCollector {
     }
 }
 
-struct Verification {
-    apply_failed: Vec<&'static str>,
+struct Buffered {
     ended: Option<i32>,
     err: Vec<u8>,
-    failed_phase: Option<&'static str>,
     out: Vec<u8>,
     readable: bool,
+}
+
+impl Buffered {
+    fn forward(
+        &mut self,
+        output: OutputMode,
+        command: &str,
+        phase: &str,
+        streams: (&[u8], &[u8]),
+        code: i32,
+    ) {
+        let forwarded = forward_phase(
+            &mut self.out,
+            &mut self.err,
+            output,
+            (command, "check"),
+            phase,
+            streams,
+            code,
+        );
+        if let Ok(readable) = forwarded {
+            self.readable &= readable;
+            return;
+        }
+        self.readable = false;
+        let message = format!("{phase} events could not be forwarded");
+        report_problems(
+            &mut self.err,
+            ErrorCode::CollectionFailed,
+            slice::from_ref(&message),
+        );
+        self.ended =
+            announce_collection_failure(&mut self.out, output, command, phase, &message).err();
+    }
+
+    const fn new() -> Self {
+        Self {
+            ended: None,
+            err: Vec::new(),
+            out: Vec::new(),
+            readable: true,
+        }
+    }
+}
+
+struct Verification {
+    apply_failed: Vec<&'static str>,
+    buffered: Buffered,
+    failed_phase: Option<&'static str>,
     skipped: Vec<&'static str>,
     verified: Vec<&'static str>,
 }
 
+#[derive(Clone, Copy)]
 struct VerifyContext<'input> {
     actions: &'input ActionTally,
     audit_today: Option<&'input str>,
@@ -326,6 +377,39 @@ struct VerifyContext<'input> {
     temp_dir: &'input Path,
     tree: &'input SourceTree,
     workspace: &'input Path,
+}
+
+impl<'input> VerifyContext<'input> {
+    fn env<'env>(self, out: &'env mut dyn Write, err: &'env mut dyn Write) -> Env<'env>
+    where
+        'input: 'env,
+    {
+        Env {
+            workspace: self.workspace,
+            runner: self.runner,
+            query_runner: self.query_runner,
+            temp_dir: self.temp_dir,
+            tree: self.tree,
+            pid: self.pid,
+            nonce: self.nonce,
+            out,
+            err,
+            ci: self.ci,
+            audit_today: self.audit_today,
+            actions: self.actions,
+            proc_root: self.proc_root,
+            edit_commit_json: self.edit_commit_json,
+        }
+    }
+
+    fn following(self, phases: usize) -> Self {
+        Self {
+            nonce: self
+                .nonce
+                .wrapping_add(u64::try_from(phases).unwrap_or(u64::MAX)),
+            ..self
+        }
+    }
 }
 
 struct Base<'input> {
@@ -355,22 +439,7 @@ impl Base<'_> {
         out: &'other mut dyn Write,
         err: &'other mut dyn Write,
     ) -> Env<'other> {
-        Env {
-            workspace: self.workspace,
-            runner: self.runner,
-            query_runner: self.query_runner,
-            temp_dir: self.temp_dir,
-            tree: self.tree,
-            pid: self.pid,
-            nonce,
-            out,
-            err,
-            ci: self.ci,
-            audit_today: self.audit_today,
-            actions: self.actions,
-            proc_root: self.proc_root,
-            edit_commit_json: self.edit_commit_json,
-        }
+        self.verify_context(nonce).env(out, err)
     }
 
     fn verify_context(&self, nonce: u64) -> VerifyContext<'_> {
@@ -843,23 +912,40 @@ fn test_phase_kind(code: i32, complete: bool, host: bool) -> PhaseKind {
     PhaseKind::from_bazel_exit(code, code == BAZEL_TESTS_FAILED && complete)
 }
 
+fn verify_phase(
+    request: &UmbrellaRequest,
+    context: VerifyContext<'_>,
+    phase: Command,
+    shared: &mut UmbrellaChecks,
+    (out, err): (&mut Vec<u8>, &mut Vec<u8>),
+) -> PhaseRun {
+    let env = context.env(out, err);
+    if phase == Command::Generate {
+        return execute_generate_phase(&request.verify_generate_request(), env);
+    }
+    match request.verify_quality_request(phase) {
+        Ok(phase_request) => execute_quality_phase(&phase_request, env, Some(shared)),
+        Err(message) => PhaseRun {
+            code: pre_exec(request.common.output, env.out, env.err, message.message()),
+            kind: PhaseKind::Selection,
+            effects: PhaseEffects::default(),
+        },
+    }
+}
+
 fn verify_fix(
     request: &UmbrellaRequest,
-    context: &VerifyContext<'_>,
+    context: VerifyContext<'_>,
     through: usize,
     failed_during_apply: &[(Command, &'static str)],
 ) -> Verification {
     let mut outcome = Verification {
         apply_failed: failed_during_apply.iter().map(|&(_, name)| name).collect(),
-        ended: None,
-        err: Vec::new(),
+        buffered: Buffered::new(),
         failed_phase: None,
-        out: Vec::new(),
-        readable: true,
         skipped: Vec::new(),
         verified: Vec::new(),
     };
-    let command = request.command.name();
     let phases: Vec<(usize, Command)> = UMBRELLA_PHASES
         .into_iter()
         .enumerate()
@@ -880,73 +966,24 @@ fn verify_fix(
         outcome.verified.push(phase.name());
         let mut phase_out = Vec::new();
         let mut phase_err = Vec::new();
-        let code = {
-            let phase_env = Env {
-                workspace: context.workspace,
-                runner: context.runner,
-                query_runner: context.query_runner,
-                temp_dir: context.temp_dir,
-                tree: context.tree,
-                pid: context.pid,
-                nonce: context
-                    .nonce
-                    .wrapping_add(u64::try_from(index).unwrap_or(u64::MAX)),
-                out: &mut phase_out,
-                err: &mut phase_err,
-                ci: context.ci,
-                audit_today: context.audit_today,
-                actions: context.actions,
-                proc_root: context.proc_root,
-                edit_commit_json: context.edit_commit_json,
-            };
-            if phase == Command::Generate {
-                execute_generate_request(&request.verify_generate_request(), phase_env)
-            } else {
-                match request.verify_quality_request(phase) {
-                    Ok(phase_request) => {
-                        execute_quality_phase(&phase_request, phase_env, Some(&mut shared)).code
-                    }
-                    Err(message) => pre_exec(
-                        request.common.output,
-                        phase_env.out,
-                        phase_env.err,
-                        message.message(),
-                    ),
-                }
-            }
-        };
-        let verify_phase = format!("verify/{}", phase.name());
-        let forwarded = forward_phase(
-            &mut outcome.out,
-            &mut outcome.err,
-            request.common.output,
-            (command, "check"),
-            &verify_phase,
-            (&phase_out, &phase_err),
-            code,
+        let ran = verify_phase(
+            request,
+            context.following(index),
+            phase,
+            &mut shared,
+            (&mut phase_out, &mut phase_err),
         );
-        if let Ok(readable) = forwarded {
-            outcome.readable &= readable;
-        } else {
-            outcome.readable = false;
-            let message = format!("{verify_phase} events could not be forwarded");
-            report_problems(
-                &mut outcome.err,
-                ErrorCode::CollectionFailed,
-                slice::from_ref(&message),
-            );
-            if let Err(exit) = announce_collection_failure(
-                &mut outcome.out,
-                request.common.output,
-                command,
-                &verify_phase,
-                &message,
-            ) {
-                outcome.ended = Some(exit);
-                break;
-            }
+        outcome.buffered.forward(
+            request.common.output,
+            request.command.name(),
+            &format!("verify/{}", phase.name()),
+            (&phase_out, &phase_err),
+            ran.code,
+        );
+        if outcome.buffered.ended.is_some() {
+            break;
         }
-        if code != 0i32 {
+        if ran.code != 0i32 {
             outcome.failed_phase = Some(phase.name());
         }
     }
@@ -961,12 +998,12 @@ fn deliver_verification(
     verification: &Verification,
 ) -> Result<(), i32> {
     let partial = !verification.apply_failed.is_empty() && !verification.verified.is_empty();
-    if verification.failed_phase.is_none() && verification.readable && !partial {
+    if verification.failed_phase.is_none() && verification.buffered.readable && !partial {
         return Ok(());
     }
-    check_stdout_write(out.write_all(&verification.out))?;
-    check_stdout_write(err.write_all(&verification.err))?;
-    if let Some(exit) = verification.ended {
+    check_stdout_write(out.write_all(&verification.buffered.out))?;
+    check_stdout_write(err.write_all(&verification.buffered.err))?;
+    if let Some(exit) = verification.buffered.ended {
         return Err(exit);
     }
     if let Some(failed) = verification.failed_phase {
@@ -1266,6 +1303,38 @@ fn wall_ms(elapsed: Duration) -> u64 {
     u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }
 
+fn phase_walls(
+    output: OutputMode,
+    actions: &ActionTally,
+    shared: &mut UmbrellaChecks,
+    (label, mut elapsed): (&str, Duration),
+    err: &mut dyn Write,
+) -> (Vec<PhaseWall>, bool) {
+    let mut walls = Vec::new();
+    let mut build_finished = true;
+    if let Some(build) = shared.take_timing() {
+        build_finished = build.finished;
+        elapsed = elapsed.saturating_sub(build.wall);
+        let counts = print_phase(
+            output,
+            actions,
+            (SHARED_BUILD, build.wall),
+            build.actions,
+            err,
+        );
+        walls.push(
+            PhaseWall::new(SHARED_BUILD.to_owned(), wall_ms(build.wall), counts).with_build(
+                build.configured_targets,
+                build.critical_path_ms,
+                build.mnemonics,
+            ),
+        );
+    }
+    let counts = print_phase(output, actions, (label, elapsed), actions.take_phase(), err);
+    walls.push(PhaseWall::new(label.to_owned(), wall_ms(elapsed), counts));
+    (walls, build_finished)
+}
+
 fn run_step(
     base: &Base<'_>,
     memo: &MemoizedGraphQuery<'_>,
@@ -1323,37 +1392,14 @@ fn run_step(
             err,
         )
     };
-    let mut elapsed = started.elapsed();
-    let mut build_finished = true;
-    if let Some(build) = run.shared.take_timing() {
-        build_finished = build.finished;
-        elapsed = elapsed.saturating_sub(build.wall);
-        let counts = print_phase(
-            output,
-            base.actions,
-            (SHARED_BUILD, build.wall),
-            build.actions,
-            err,
-        );
-        run.walls.push(
-            PhaseWall::new(SHARED_BUILD.to_owned(), wall_ms(build.wall), counts).with_build(
-                build.configured_targets,
-                build.critical_path_ms,
-                build.mnemonics,
-            ),
-        );
-    }
-    run.walls.push(PhaseWall::new(
-        label.to_owned(),
-        wall_ms(elapsed),
-        print_phase(
-            output,
-            base.actions,
-            (label, elapsed),
-            base.actions.take_phase(),
-            err,
-        ),
-    ));
+    let (walls, build_finished) = phase_walls(
+        output,
+        base.actions,
+        &mut run.shared,
+        (label, started.elapsed()),
+        err,
+    );
+    run.walls.extend(walls);
     run.proposed |= !base.fix_apply && effects.changes > 0;
     if effects.touched() {
         run.last_touched = Some(run.planned_through(index));
@@ -1546,6 +1592,8 @@ fn run_umbrella(
     let fix_apply = request.applies();
     let _files = (!fix_apply).then(FileSnapshot::begin);
     let fork_point = base_commit(workspace, &graph_memo);
+    let writes_ignores =
+        request.accept_reason.is_some() && request.common.output != OutputMode::Diff;
     let mut base = Base {
         actions,
         audit_today,
@@ -1554,7 +1602,11 @@ fn run_umbrella(
         edit_commit_json,
         fix_apply,
         fork_point: &fork_point,
-        mode: if fix_apply { "default" } else { "check" },
+        mode: if fix_apply || writes_ignores {
+            "default"
+        } else {
+            "check"
+        },
         nonce,
         pid,
         proc_root,
@@ -1567,6 +1619,9 @@ fn run_umbrella(
     };
     if let Some(exit) = preflight(&base, out, err) {
         return exit;
+    }
+    if let Some(reason) = &request.accept_reason {
+        return accept_command::run_accept(&base, query_runner, reason, out, err);
     }
     let mut run = Run::new(request);
     while let Some(&current) = run.phases.get(run.index) {
@@ -1685,12 +1740,9 @@ fn finish_umbrella(
     };
     if let Some(through) = verify_through {
         memo.invalidate();
-        let context = base.verify_context(
-            base.nonce
-                .wrapping_add(u64::try_from(run.phases.len()).unwrap_or(u64::MAX)),
-        );
-        let verification = verify_fix(request, &context, through, &run.failed_phases);
-        run.reports_ok &= verification.readable;
+        let context = base.verify_context(base.nonce).following(run.phases.len());
+        let verification = verify_fix(request, context, through, &run.failed_phases);
+        run.reports_ok &= verification.buffered.readable;
         verification_failed = verification.failed_phase.is_some();
         if let Err(exit) =
             deliver_verification(out, err, request.common.output, base.command, &verification)

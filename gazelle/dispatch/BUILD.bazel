@@ -36,6 +36,15 @@ gazelle_binary(
     visibility = ["//tools/quality/call_count:__pkg__"],
 )
 
+genquery(
+    name = "gazelle_deps",
+    expression = "deps(filter('^(@@)?//', deps(//gazelle/dispatch:partial_gazelle)), 1)",
+    opts = ["--noimplicit_deps"],
+    scope = [":partial_gazelle"],
+    tags = ["no-coverage"],
+    visibility = ["//core/modules:__pkg__"],
+)
+
 language_generation_test(name = "generation_test")
 
 second_run_test(
@@ -65,6 +74,7 @@ go_test(
         "conformance_test.go",
         "default_attrs_test.go",
         "directiveuse_test.go",
+        "git_ignored_test.go",
         "lang_test.go",
         "language_owner_rerun_test.go",
         "owner_test.go",
@@ -77,16 +87,21 @@ go_test(
     ],
     data = [
         ":module_srcs",
+        "//gazelle:gazelle_without_coverage",
         "//gazelle:subpackages",
         "//gazelle/common:module_srcs",
         "//gazelle/dispatch/tests:default_attrs.json",
     ] + ["//gazelle/%s:module_srcs" % name for name in GAZELLE_LANGUAGES],
     embed = [":dispatch"],
-    env = {"GAZELLE_SUBPACKAGES": "$(rlocationpath //gazelle:subpackages)"},
+    env = {
+        "GAZELLE_BINARY": "$(rlocationpath //gazelle:gazelle_without_coverage)",
+        "GAZELLE_SUBPACKAGES": "$(rlocationpath //gazelle:subpackages)",
+    },
     deps = ["//gazelle/%s" % name for name in GAZELLE_LANGUAGES] + [
         "//gazelle/common",
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
+        "//gazelle/common/treetest",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//merger",

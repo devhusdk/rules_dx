@@ -16,6 +16,8 @@ var pytestRefs = []common.ImportRef{
 	{Spec: coverageImport, Root: coverageImport, Optional: true, Implied: true},
 }
 
+var benchRefs = append(slices.Clone(pytestRefs), common.ImportRef{Spec: benchImport, Root: benchImport, Implied: true})
+
 func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 	owners := common.FileOwners(args, pythonKinds)
 	kinds := maps.Clone(pythonKinds)
@@ -57,10 +59,17 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 			if runner := r.AttrString("runner"); r.Kind() == testKind && (r.Attr("runner") == nil || runner == "pytest") {
 				refs = append(refs, pytestRefs...)
 			}
+			if r.Kind() == benchKind {
+				refs = append(refs, benchRefs...)
+			}
 			out.Imports = common.WrapRefImportSet(mergeRefs(refs))
 			return out
 		},
 	}
+}
+
+func moduleName(file, pkgDotted string) string {
+	return packageOf(file, pkgDotted) + "." + strings.TrimSuffix(path.Base(file), ".py")
 }
 
 func packageOf(file, pkgDotted string) string {

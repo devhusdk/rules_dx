@@ -1,6 +1,6 @@
 use crate::spawn::{Output, shell_signal};
-use alloc::collections::BTreeMap;
-use core::fmt;
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::{fmt, str};
 use serde_json::{Map, Value};
 use std::path::Path;
 
@@ -138,19 +138,30 @@ impl Globs {
 #[non_exhaustive]
 pub enum CleanReport {
     Blank,
+    Exit,
     FileStates,
+    Listed,
     MessageList,
     #[default]
     None,
+    Rewrite,
 }
 
 impl CleanReport {
     #[inline]
     pub fn from_name(name: &str) -> Result<Self, Malformed> {
-        [Self::Blank, Self::FileStates, Self::MessageList, Self::None]
-            .into_iter()
-            .find(|known| known.name() == name)
-            .ok_or_else(|| bad(format!("unknown clean report {name:?}")))
+        [
+            Self::Blank,
+            Self::Exit,
+            Self::FileStates,
+            Self::Listed,
+            Self::MessageList,
+            Self::None,
+            Self::Rewrite,
+        ]
+        .into_iter()
+        .find(|known| known.name() == name)
+        .ok_or_else(|| bad(format!("unknown clean report {name:?}")))
     }
 
     #[inline]
@@ -158,21 +169,48 @@ impl CleanReport {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Blank => "blank",
+            Self::Exit => "exit",
             Self::FileStates => "file_states",
+            Self::Listed => "listed",
             Self::MessageList => "message_list",
             Self::None => "none",
+            Self::Rewrite => "rewrite",
         }
     }
 
     #[inline]
     #[must_use]
-    pub fn proves_clean(self, run: &Run) -> bool {
+    pub fn clean_files<'run>(
+        self,
+        run: &'run Run,
+        texts: &BTreeMap<String, String>,
+    ) -> BTreeSet<&'run str> {
+        let mut clean: BTreeSet<&str> = run.batch.iter().map(String::as_str).collect();
+        if self == Self::Listed && !run.stdout.iter().all(u8::is_ascii_whitespace) {
+            let Some(listed) = listed_files(run) else {
+                return BTreeSet::new();
+            };
+            clean.retain(|path| !listed.contains(path));
+        } else if !self.proves_clean(run, texts) {
+            clean.clear();
+        }
+        clean
+    }
+
+    fn proves_clean(self, run: &Run, texts: &BTreeMap<String, String>) -> bool {
         if run.code != Some(0i32) {
             return false;
         }
         let report = || serde_json::from_slice::<Value>(&run.stdout).ok();
         match self {
-            Self::Blank => {
+            Self::Exit => true,
+            Self::Rewrite => match *run.batch.as_slice() {
+                [ref path] => texts
+                    .get(path)
+                    .is_some_and(|text| text.as_bytes() == run.stdout),
+                _ => false,
+            },
+            Self::Blank | Self::Listed => {
                 run.stdout.iter().all(u8::is_ascii_whitespace)
                     || report()
                         .as_ref()
@@ -207,6 +245,29 @@ impl CleanReport {
             Self::None => false,
         }
     }
+}
+
+fn listed_files(run: &Run) -> Option<BTreeSet<&str>> {
+    if run.code.is_none() || !run.stderr.iter().all(u8::is_ascii_whitespace) {
+        return None;
+    }
+    str::from_utf8(&run.stdout)
+        .ok()?
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let named = line.replace('\\', "/");
+            let rel = named
+                .strip_prefix(SCRATCH)
+                .map_or(named.as_str(), |rest| rest.trim_start_matches('/'));
+            let wanted = rel.strip_prefix("./").unwrap_or(rel);
+            run.batch
+                .iter()
+                .map(String::as_str)
+                .find(|path| *path == wanted)
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -332,6 +393,12 @@ impl Results {
                 .iter()
                 .any(|output| self.report.is_in(output, files) || self.is_phrased(output));
         (!reported).then(|| format!("exited {exit} without a report"))
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn is_explained(&self, out: &Output) -> bool {
+        self.is_phrased(&out.stdout) || self.is_phrased(&out.stderr)
     }
 
     fn is_phrased(&self, output: &[u8]) -> bool {

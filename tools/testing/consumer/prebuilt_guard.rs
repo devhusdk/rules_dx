@@ -3,11 +3,15 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use serde_json::Value;
+use std::env::consts::{ARCH, OS};
 use std::fs;
 use std::io::Result as IoResult;
 use std::path::Path;
 
 pub const ANY_LANG: &str = "*";
+const HOST_CPU: &str = "{cpu}";
+
+const HOST_OS: &str = "{os}";
 
 const NO_LANG: &str = "none";
 
@@ -24,6 +28,8 @@ pub const PREBUILT_HUB_REPO: &str = "rules_dx++dx_prebuilt+dx_prebuilt";
 pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
 pub const CRATE_EXTENSION: &str = "rules_rs++crate";
+
+const GENERATED_EXTENSION: &str = "rules_dx++dx";
 
 const NPM_EXTENSION: &str = "aspect_rules_js++npm";
 
@@ -290,10 +296,52 @@ pub fn eager_repos(
         .collect()
 }
 
+fn cpu_names(cpu: &str) -> &'static [&'static str] {
+    match cpu {
+        "aarch64" => &["aarch64", "aarch_64", "arm64"],
+        "x86_64" => &["amd64", "x86_64"],
+        _ => &[],
+    }
+}
+
+fn os_names(os: &str) -> &'static [&'static str] {
+    match os {
+        "linux" => &["linux"],
+        "macos" => &["darwin", "macos", "osx"],
+        "windows" => &["windows"],
+        _ => &[],
+    }
+}
+
+fn spellings(patterns: Vec<String>, placeholder: &str, names: &[&str]) -> Vec<String> {
+    patterns
+        .into_iter()
+        .flat_map(|pattern| {
+            if pattern.contains(placeholder) {
+                names
+                    .iter()
+                    .map(|name| pattern.replace(placeholder, name))
+                    .collect()
+            } else {
+                vec![pattern]
+            }
+        })
+        .collect()
+}
+
+fn names_repo_on(os: &str, cpu: &str, pattern: &str, repo: &str) -> bool {
+    let on_os = spellings(vec![pattern.to_owned()], HOST_OS, os_names(os));
+    spellings(on_os, HOST_CPU, cpu_names(cpu))
+        .iter()
+        .any(|spelled| {
+            spelled
+                .strip_suffix('*')
+                .map_or_else(|| repo == spelled, |prefix| repo.starts_with(prefix))
+        })
+}
+
 fn names_repo(pattern: &str, repo: &str) -> bool {
-    pattern
-        .strip_suffix('*')
-        .map_or_else(|| repo == pattern, |prefix| repo.starts_with(prefix))
+    names_repo_on(OS, ARCH, pattern, repo)
 }
 
 #[inline]
@@ -459,7 +507,7 @@ pub fn linter_repos(
         let Some((extension, apparent)) = repo.rsplit_once('+') else {
             continue;
         };
-        if extension == CRATE_EXTENSION {
+        if [CRATE_EXTENSION, GENERATED_EXTENSION].contains(&extension) {
             continue;
         }
         let (scope, name) = npm_scope(extension, apparent).unwrap_or(("", apparent));
@@ -858,6 +906,47 @@ mod tests {
             stale_exceptions(&none, &exceptions, "zig"),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn a_host_row_names_the_download_of_that_host_only() {
+        for (os, cpu, pattern, repo, named) in [
+            ("linux", "x86_64", "go_{os}_{cpu}", "go_linux_amd64", true),
+            ("macos", "x86_64", "go_{os}_{cpu}", "go_darwin_amd64", true),
+            ("macos", "aarch64", "go_{os}_{cpu}", "go_linux_arm64", false),
+            ("macos", "aarch64", "erlang_{os}", "erlang_macos", true),
+            (
+                "macos",
+                "aarch64",
+                "protoc.{os}_{cpu}",
+                "protoc.osx_aarch_64",
+                true,
+            ),
+            ("linux", "x86_64", "erlang_{cpu}", "erlang_x86_64", true),
+            ("linux", "x86_64", "erlang_{cpu}", "erlang_arm64", false),
+            ("linux", "aarch64", "erlang_{cpu}", "erlang_arm64", true),
+            (
+                "linux",
+                "aarch64",
+                "python_{cpu}_*",
+                "python_aarch64_gnu",
+                true,
+            ),
+            (
+                "linux",
+                "aarch64",
+                "python_{cpu}_*",
+                "python_x86_64_gnu",
+                false,
+            ),
+            ("linux", "aarch64", "shared+", "shared+", true),
+        ] {
+            assert_eq!(
+                names_repo_on(os, cpu, pattern, repo),
+                named,
+                "{pattern} {repo} on {os} {cpu}"
+            );
+        }
     }
 
     #[test]
@@ -1324,6 +1413,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
         let found = linter_repos(
             &repo_set(&[
                 "rules_clippy+",
+                "rules_dx++dx+dx_typos",
                 "rules_dx++dx_prebuilt+dx_go_prebuilt_linux_x86_64",
                 "rules_dx++dx_tools+dx_tools",
                 "rules_dx++dx_tools+dx_typos_linux_x86_64",

@@ -3,9 +3,10 @@ defmodule DxLock.GitHub do
   @behaviour Mix.SCM
 
   @asks [:branch, :ref, :tag]
+  @checkouts [:sparse, :subdir, :depth]
   @commit ~r/\A[0-9a-f]{40}\z/
   @marker ".dx_commit"
-  @refused [:sparse, :subdir, :submodules]
+  @refused [:subdir, :submodules]
   @repository ~r{\A(?:(?:https?|git|ssh)://(?:git@)?github\.com/|git@github\.com:)([^/]+)/([^/]+?)(?:\.git)?/?\z}
 
   @impl true
@@ -20,11 +21,23 @@ defmodule DxLock.GitHub do
         Mix.raise("the git package #{app} sets `#{key}`, which dx can't lock")
       end
 
+      if opts[:sparse] && !assets?(opts) do
+        Mix.raise(
+          "the git package #{app} sets `sparse`, which dx locks only with `app: false` and `compile: false`"
+        )
+      end
+
       opts
       |> Keyword.delete(:github)
-      |> Keyword.merge(git: url(app, url), checkout: opts[:dest])
+      |> Keyword.merge(
+        git: url(app, url),
+        checkout: opts[:dest],
+        dest: Path.join(opts[:dest], opts[:sparse] || "")
+      )
     end
   end
+
+  def assets?(opts), do: opts[:app] == false and opts[:compile] == false
 
   @impl true
   def fetchable?, do: true
@@ -72,14 +85,17 @@ defmodule DxLock.GitHub do
   def checkout(opts) do
     url = opts[:git]
 
+    asked = Keyword.take(opts, @asks)
+    locked = locked(opts)
+
     commit =
-      locked(opts) || commit(asked(opts), fn -> refs(url) end) ||
-        Mix.raise("#{url} has no #{inspect(asked(opts))}")
+      locked || commit(asked, fn -> refs(url) end) ||
+        Mix.raise("#{url} has no #{inspect(asked)}")
 
     _ = File.rm_rf!(opts[:checkout])
     extract(read("#{url}/archive/#{commit}.tar.gz"), opts[:checkout])
     File.write!(marker(opts), commit)
-    {:git, url, commit, asked(opts)}
+    if locked, do: opts[:lock], else: {:git, url, commit, asked(opts)}
   end
 
   def url(app, url) do
@@ -142,7 +158,7 @@ defmodule DxLock.GitHub do
     end
   end
 
-  defp asked(opts), do: Keyword.take(opts, @asks)
+  defp asked(opts), do: Keyword.take(opts, @asks ++ @checkouts)
 
   defp locked(opts) do
     with {:git, url, commit, asked} <- opts[:lock],
@@ -170,7 +186,11 @@ defmodule Mix.Tasks.DxLock.Deps do
       for %{scm: DxLock.GitHub} = dep <- Converger.converge([]),
           into: %{},
           do:
-            {dep.app, for(child <- dep.deps, name = name(dep, child), do: name)}
+            {dep.app,
+             [
+               DxLock.GitHub.assets?(dep.opts),
+               for(child <- dep.deps, name = name(dep, child), do: name)
+             ]}
 
     File.write!(out, JSON.encode!(found))
   end

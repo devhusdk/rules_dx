@@ -1,0 +1,3 @@
+BeforeAll {
+    $script:Greeting = 'hello'
+}

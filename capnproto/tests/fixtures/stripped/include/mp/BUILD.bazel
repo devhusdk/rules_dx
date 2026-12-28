@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//capnproto:defs.bzl", "capnproto_library")
+
+package(default_visibility = ["//capnproto:__subpackages__"])
+
+capnproto_library(
+    name = "mp",
+    srcs = [
+        "proxy.capnp",
+        "types.capnp",
+    ],
+    strip_import_prefix = "/capnproto/tests/fixtures/stripped/include",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

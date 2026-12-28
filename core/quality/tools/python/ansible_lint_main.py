@@ -3,6 +3,7 @@
 import contextlib
 import copy
 import importlib
+import inspect
 import logging
 import os
 import pathlib
@@ -554,6 +555,102 @@ def report_rule_errors() -> None:
     internal_error.options = property(lambda _rule: options)
 
 
+def hide_ignored_findings() -> None:
+    """Leave the findings that the ignore file lists out of the report.
+
+    They do not fail ansible-lint, unless the config is strict, but its SARIF report
+    lists them without a mark.
+    """
+    app = import_module("ansiblelint.app").App
+    render = app.render_matches
+
+    def render_matches(self: Dynamic, matches: Sequence[Dynamic]) -> None:
+        strict = self.options.strict
+        render(self, [match for match in matches if strict or not match.ignored])
+
+    app.render_matches = render_matches
+
+
+def fix_what_the_command_line_names() -> None:
+    """Fix the rules that `--fix` names, whatever the config says.
+
+    A `write_list` in the config replaces those of `--fix`, and turns a run that only
+    reports into one that also fixes. A rule in `--fix` that the profile leaves out
+    ends ansible-lint.
+    """
+    fix_action = import_module("ansiblelint.cli").WriteArgAction
+
+    def merge_fixes(from_file: Dynamic, from_cli: Dynamic) -> Dynamic:
+        del from_file
+        return from_cli
+
+    fix_action.merge_fix_list_config = staticmethod(merge_fixes)
+    collection = import_module("ansiblelint.rules").RulesCollection
+    known_tags = collection.known_transform_tags
+
+    def known_transform_tags(rules: Dynamic) -> list[str]:
+        return sorted({*known_tags(rules), *rules.options.write_list})
+
+    collection.known_transform_tags = known_transform_tags
+
+
+def explain_a_broken_config() -> None:
+    """Report a broken config or ignore file in one line, with its path in the project.
+
+    ansible-lint shows a traceback for a config that is not YAML and for an ignored
+    path without a rule, and names the scratch copy of the config.
+    """
+    cli: Dynamic = importlib.import_module("ansiblelint.cli")
+    loaders = import_module("ansiblelint.loaders")
+    parse, read_config_and_flags = loaders.yaml_load_safe, cli.get_config
+    yaml = import_module("yaml")
+    stop, validate = vars(cli)["_fatal_config_error"], cli.validate_file_schema
+
+    def stop_with_project_path(message: str) -> None:
+        stop(message.replace(f"{pathlib.Path.cwd().resolve().as_posix()}/", ""))
+
+    def validate_config(file: Dynamic) -> Dynamic:
+        text = file.content
+        try:
+            parse(text)
+        except yaml.MarkedYAMLError as error:
+            mark = error.problem_mark
+            line, column = mark.line, mark.column
+            reason = ": ".join(filter(None, (error.context, error.problem)))
+        except yaml.reader.ReaderError as error:
+            # Why: libyaml counts the position in bytes.
+            before = text.encode()[: error.position].decode()
+            line = before.count("\n")
+            column, reason = len(before.rpartition("\n")[2]), error.reason
+        else:
+            return validate(file)
+        path = file.abspath.resolve().as_posix()
+        stop_with_project_path(
+            f"{path}:{line + 1}:{column + 1}: invalid YAML: {reason}"
+        )
+        return []
+
+    def get_config(arguments: list[str]) -> Dynamic:
+        options = read_config_and_flags(arguments)
+        # Why: ansible-lint reads the ignore file last, after its warnings.
+        try:
+            loaders.load_ignore_txt(options.ignore_file)
+        except IndexError:
+            # Why: the error itself does not say which line the parser was at.
+            parser = inspect.trace()[-1].frame.f_locals
+            path, entry = parser["ignore_file"], parser["line"]
+            with pathlib.Path(path).open(encoding="utf-8") as file:
+                line = list(file).index(entry) + 1
+            stop_with_project_path(
+                f"{path}:{line}: a rule is missing after the path {parser['path']!r}"
+            )
+        return options
+
+    cli.__dict__["_fatal_config_error"] = stop_with_project_path
+    cli.validate_file_schema = validate_config
+    cli.get_config = get_config
+
+
 def name_modules_like_ansible() -> None:
     """Import a module under the full name that Ansible's plugin loader gives it.
 
@@ -637,8 +734,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     sys.argv = [str(pathlib.Path(shims, "ansible-lint")), *args]
     take_defaults_unparsed()
     entry = import_module("ansiblelint.__main__").__dict__["_run_cli_entrypoint"]
+    explain_a_broken_config()
     name_modules_like_ansible()
     report_rule_errors()
+    hide_ignored_findings()
+    fix_what_the_command_line_names()
     answer_without_ansible_commands()
     return int(entry())
 

@@ -58,7 +58,10 @@ dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=$(date +%s)
 
 Bazel options after `--` are passed on. Options that change how often, how many, or whether cached tests run (`--runs_per_test`, `--cache_test_results`, `--nocache_test_results`, `--local_test_jobs`), and the protected flags of `dx test`, exit `2`.
 
-`dx test //...` also runs `dx-bench` tests, as plain tests. The `go_bench`, `rust_bench`, `cc_bench` and `haskell_bench` targets then run each benchmark once, to prove that it works, and do not measure it.
+`dx test //...` also runs `dx-bench` tests, as plain tests. Each `<lang>_bench` target then runs each benchmark once, to prove that it works, and does not measure it. Three of them differ:
+
+- `php_bench` calls each benchmark twice, because phpbench needs a warmup call. It ignores the time limits in `#[Assert]`.
+- The program of a `d_bench` or `zig_bench` target times itself, so it measures here too. To keep `dx test` quick, let the program run its loop once unless the environment variable `DX_BENCH` is `1`.
 
 ## Write a benchmark
 
@@ -93,7 +96,7 @@ A test that passes but writes no `dx-bench.json`, or an invalid one, fails the r
 
 ### `<lang>_bench` macros
 
-Each `<lang>_bench` macro declares `<name>` as the `dx-bench` test and adds `dx-bench` to `tags`. `size` defaults to `small`.. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) names the macro of each language.
+Each `<lang>_bench` macro declares `<name>` as the `dx-bench` test and adds `dx-bench` to `tags`. `size` defaults to `small`. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) names the macro of each language.
 
 Some macros build your code as a separate private target, `<name>_bin`. They pass test attributes such as `size`, `timeout`, `env`, `args`, `data`, `flaky` and `shard_count` to `<name>`, and all other attributes to `<name>_bin`. Both get `target_compatible_with` and `deprecation`. A bench target is always `testonly`, so `testonly = False` is an error.
 

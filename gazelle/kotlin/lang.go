@@ -18,7 +18,7 @@ const TestKind = "kotlin_test"
 
 var SupportedExts = []string{".kt"}
 
-var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}}
+var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}, FrameworkSuffixes: map[string]string{"Spec": common.Kotest}}
 
 var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, fileClass).WithSourceSets(projectSets)
 
@@ -47,6 +47,7 @@ func NewLanguage() language.Language {
 		External:       "maven",
 		Resources:      true,
 		CompileDeps:    []string{"associates"},
+		Associates:     true,
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			Name: TestTargetName,

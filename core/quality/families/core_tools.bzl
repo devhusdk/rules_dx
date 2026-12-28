@@ -31,6 +31,7 @@ _AST_GREP_CLASSES = {
         "html_template",
         "java",
         "javascript",
+        "jupyter",
         "kotlin",
         "kubernetes",
         "latex",
@@ -252,7 +253,12 @@ TOOLS = [
         id = "gplint",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["gherkin"]},
-        config = config(suffixes = [".gplintrc", ".json"], ships_config = True, unread = [".gplintrc"]),
+        config = config(
+            suffixes = [".gplintrc", ".json"],
+            files = [".gplintrc"],
+            ext = "json",
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -354,7 +360,13 @@ TOOLS = [
         adapters = {
             "format": ["api_spec", "api_spec_ref", "astro", "avro", "cloudformation", "css", "dockerfile", "gherkin", "graphql", "helm", "html", "json5", "less", "markdown", "php", "scss", "svelte", "vue", "xml"],
         },
-        config = config(suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"], ships_config = True, binds_base = False, unread = [".prettierrc", ".prettierrc.json", ".prettierrc.json5", ".prettierrc.yml", ".prettierrc.yaml", ".prettierrc.toml", ".prettierrc.js", ".prettierrc.mjs", ".prettierrc.cjs", ".prettierrc.ts", ".prettierrc.mts", ".prettierrc.cts", "prettier.config.js", "prettier.config.mjs", "prettier.config.cjs", "prettier.config.ts", "prettier.config.mts", "prettier.config.cts"]),
+        config = config(
+            suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"],
+            files = [".prettierrc", ".prettierrc.json", ".prettierrc.yml", ".prettierrc.yaml", ".prettierrc.json5", ".prettierrc.toml"],
+            ships_config = True,
+            binds_base = False,
+            unread = [".prettierrc.js", ".prettierrc.mjs", ".prettierrc.cjs", ".prettierrc.ts", ".prettierrc.mts", ".prettierrc.cts", "prettier.config.js", "prettier.config.mjs", "prettier.config.cjs", "prettier.config.ts", "prettier.config.mts", "prettier.config.cts"],
+        ),
         support = [
             row(
                 capability = "format",
@@ -458,7 +470,13 @@ TOOLS = [
         id = "qmlformat",
         suppressions = NO_MARKERS,
         adapters = {"format": ["qml"]},
-        config = config(suffixes = [".qmlformat.ini"], ships_config = True, unread = [".qmlformat.ini"]),
+        config = config(
+            suffixes = [".qmlformat.ini"],
+            files = [".qmlformat.ini"],
+            ext = "qmlformat.ini",
+            comment = ";",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "format",
@@ -476,7 +494,13 @@ TOOLS = [
             "lint": ["qml"],
             "typecheck": ["qml"],
         },
-        config = config(suffixes = [".qmllint.ini"], ships_config = True, unread = [".qmllint.ini"]),
+        config = config(
+            suffixes = [".qmllint.ini"],
+            files = [".qmllint.ini"],
+            ext = "qmllint.ini",
+            comment = ";",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",
@@ -496,7 +520,14 @@ TOOLS = [
         id = "redocly",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["api_spec"]},
-        config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and an explicit rule list", unread = ["redocly.yaml"]),
+        config = config(
+            suffixes = [".yaml", ".yml"],
+            files = ["redocly.yaml"],
+            beside = [".redocly.lint-ignore.yaml"],
+            ext = "yaml",
+            ships_config = True,
+            config_source = "redocly spec and an explicit rule list",
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

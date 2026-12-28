@@ -1,6 +1,6 @@
-load("@rules_dotnet//dotnet/private/rules/nuget:package_metadata.bzl", "ANY_FRAMEWORK", "parse_nuspec")
+load("@dx_pins_data//:pins_data.bzl", "ARCHIVES")
+load("@rules_dotnet//dotnet/private/rules/nuget:package_metadata.bzl", "ANY_FRAMEWORK", "parse_interceptors_namespaces", "parse_nuspec")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:pins_data.bzl", "ARCHIVES")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
@@ -9,6 +9,7 @@ load("//dotnet/private:wrapper.bzl", "dotnet_test_main", "dotnet_tfm_forward_kwa
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
 load(":fsharplint_tests.bzl", "fsharplint_unit_tests")
+load(":interceptors_tests.bzl", "interceptors_tests")
 
 toolchain_tests(
     name = "toolchain",
@@ -59,34 +60,68 @@ starlark_test(
 )
 
 starlark_test(
+    name = "interceptors_namespaces",
+    checks = [
+        expect_equal(
+            what,
+            parse_interceptors_namespaces("<Project><PropertyGroup>" + properties + "</PropertyGroup></Project>"),
+            expected,
+        )
+        for (what, properties, expected) in [
+            ("a file without the property adds nothing", "<Nullable>enable</Nullable>", []),
+            (
+                "a property added to keeps only what the package names",
+                "<InterceptorsNamespaces>$(InterceptorsNamespaces);A.Generated</InterceptorsNamespaces>",
+                ["A.Generated"],
+            ),
+            (
+                "the preview property and several namespaces count",
+                "<InterceptorsPreviewNamespaces Condition=\"'$(X)' == ''\">B.Generated; A.Generated</InterceptorsPreviewNamespaces>",
+                [
+                    "A.Generated",
+                    "B.Generated",
+                ],
+            ),
+        ]
+    ],
+    mode = "unit",
+)
+
+interceptors_tests(name = "interceptors_propagation")
+
+starlark_test(
     name = "wrapper_defaults",
     checks = [
         expect_equal(
             "empty kwargs gain the framework of the pinned SDK",
-            dotnet_with_defaults({})["target_frameworks"],
+            dotnet_with_defaults("lib", {})["target_frameworks"],
             [DOTNET_FRAMEWORK],
         ),
         expect_equal(
             "empty kwargs follow the warnings flag",
-            type(dotnet_with_defaults({})["treat_warnings_as_errors"]),
+            type(dotnet_with_defaults("lib", {})["treat_warnings_as_errors"]),
             "select",
         ),
         expect_equal(
             "explicit kwargs win",
-            dotnet_with_defaults({
-                "deps": [":hello_lib"],
-                "target_frameworks": [
-                    "net8.0",
-                    "net10.0",
-                ],
-                "warnings_as_errors": False,
-            }),
+            dotnet_with_defaults(
+                "lib",
+                {
+                    "deps": [":hello_lib"],
+                    "target_frameworks": [
+                        "net8.0",
+                        "net10.0",
+                    ],
+                    "warnings_as_errors": False,
+                },
+            ),
             {
                 "deps": [":hello_lib"],
                 "target_frameworks": [
                     "net8.0",
                     "net10.0",
                 ],
+                "root_namespace": "lib",
                 "treat_warnings_as_errors": False,
             },
         ),
@@ -128,10 +163,13 @@ starlark_test(
         ),
         expect_equal(
             "friends match wrapped assemblies and keep their public key",
-            dotnet_with_defaults({"internals_visible_to": [
-                "app_test",
-                "Signed, PublicKey=0024",
-            ]})["internals_visible_to"],
+            dotnet_with_defaults(
+                "lib",
+                {"internals_visible_to": [
+                    "app_test",
+                    "Signed, PublicKey=0024",
+                ]},
+            )["internals_visible_to"],
             [
                 "app_test",
                 "Signed, PublicKey=0024",
@@ -207,7 +245,11 @@ starlark_library(
         "fsc_logs.bzl",
         "fsc_tests.bzl",
         "fsharplint_tests.bzl",
+        "interceptors_tests.bzl",
+        "program_reference_tests.bzl",
+        "resource_name_tests.bzl",
         "rid_tests.bzl",
+        "runtime_pack_tests.bzl",
     ],
     visibility = ["//visibility:public"],
 )

@@ -20,6 +20,27 @@ It takes the same attributes as `proto_library` from `@protobuf`. Use it whereve
 rule asks for a `proto_library`, such as in `java_proto_library`,
 `typescript_proto_library` or the `deps` of another library.
 
+### Imports below a folder
+
+When your files import each other by the path below a folder, such as
+`import "shop/v1/item.proto"` for `proto/shop/v1/item.proto`, set that folder as
+`strip_import_prefix`. End the line with `# keep`, so `dx generate` leaves it as you
+wrote it:
+
+```starlark
+protobuf_library(
+    name = "v1_proto",
+    srcs = [
+        "item.proto",
+        "order.proto",
+    ],
+    strip_import_prefix = "/proto",  # keep
+)
+```
+
+You do not need this in `src/main/proto`, `src/test/proto`, `src/main/protobuf` and
+`src/test/protobuf`. `dx generate` sets it there.
+
 ## Check it
 
 ```sh

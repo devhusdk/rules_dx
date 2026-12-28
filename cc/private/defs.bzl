@@ -24,7 +24,7 @@ load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 
-visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//python/private", "//qt/private"])
+visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//fortran/private", "//ocaml/private", "//python/private", "//qt/private"])
 
 _DX_CC_LIBRARY_PROVIDES = [
     CcInfo,
@@ -137,16 +137,14 @@ _cc_coverage_transition = transition(
     outputs = ["//command_line_option:features"],
 )
 
-def cc_coverage_unsupported(compiler):
-    """Returns why native coverage cannot run on a known non-LLVM compiler, or an empty string."""
+def cc_collects_coverage(compiler):
+    """Returns whether a compiler can build for coverage; MSVC cannot, so its tests run without it."""
     if not compiler:
-        return ""
+        return True
     identity = cc_compiler_identity(compiler, "")
-    if identity.family == "unknown" or identity.coverage in ("llvm", "gcov"):
-        return ""
-    return "cc_test coverage needs an LLVM compiler (clang or clang-cl); the toolchain compiler is '%s'. Run without --collect_code_coverage or select an LLVM toolchain." % compiler
+    return identity.family == "unknown" or identity.coverage != ""
 
-def cc_coverage_mismatch(compiler, llvm_maps):
+def cc_coverage_mismatch(compiler, llvm_maps, rule = "cc_test"):
     """Returns why a known non-LLVM compiler cannot use the LLVM coverage features the transition added."""
     if not llvm_maps or not compiler:
         return ""
@@ -156,7 +154,7 @@ def cc_coverage_mismatch(compiler, llvm_maps):
     hint = "Pass --compiler=%s" % compiler
     if compiler == "gcc":
         hint += " or --@rules_dx//cc:compiler=gcc"
-    return "cc_test coverage under the '%s' toolchain needs %s coverage maps, but LLVM coverage features were added. %s." % (compiler, identity.coverage, hint)
+    return "%s coverage under the '%s' toolchain needs %s coverage maps, but LLVM coverage features were added. %s." % (rule, compiler, identity.coverage, hint)
 
 CcCoverageProbeInfo = provider(doc = "Whether LLVM coverage maps are enabled in the cc_test configuration.", fields = {"llvm": "True when llvm_coverage_map_format is a feature."})
 
@@ -167,13 +165,13 @@ cc_coverage_probe = rule(implementation = _cc_coverage_probe_impl, doc = "Report
 
 def _cc_test_coverage(ctx, upstream):
     toolchain = dx_optional_cc_toolchain(ctx)
-    reason = cc_coverage_unsupported(toolchain.compiler if toolchain else "")
-    if reason:
-        fail(reason)
-    mismatch = cc_coverage_mismatch(toolchain.compiler if toolchain else "", ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
+    compiler = toolchain.compiler if toolchain else ""
+    if not cc_collects_coverage(compiler):
+        return None
+    mismatch = cc_coverage_mismatch(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
     if mismatch:
         fail(mismatch)
-    gcov = bool(toolchain) and cc_compiler_identity(toolchain.compiler, "").coverage == "gcov"
+    gcov = bool(toolchain) and cc_compiler_identity(compiler, "").coverage == "gcov"
     return dx_native_test_coverage(ctx, upstream, gcov = gcov)
 
 CC_COVERAGE_TRANSITION = _cc_coverage_transition
@@ -305,14 +303,9 @@ _MSVC_CL = Label("@rules_cc//cc/compiler:msvc-cl")
 
 def _werror(kwargs):
     """Returns -Werror for the compilers whose toolchain has no treat_warnings_as_errors feature: LLVM and GCC."""
-    setting = kwargs.get("warnings_as_errors")
-    if setting == None:
-        return select({
-            _MSVC_CL: [],
-            Label("//config:warnings_as_errors_off"): [],
-            "//conditions:default": ["-Werror"],
-        })
-    return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]}) if setting else []
+    if kwargs.get("warnings_as_errors") == False:
+        return []
+    return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]})
 
 def _cc_warnings_as_errors(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
@@ -403,9 +396,13 @@ _cc_driver_lib = dx_private_dep_rule(
     "Provides the driver cc_fuzz_test links when libFuzzer is not linked.",
 )
 
+def cc_libfuzzer_inputs(name, tags):
+    """Returns the libFuzzer flags of a fuzz test and the driver it links when libFuzzer is off."""
+    return dx_libfuzzer_inputs(name, _cc_driver_lib, dx_upstream_tags(tags))
+
 def cc_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer."""
-    fuzzer = dx_libfuzzer_inputs(name, _cc_driver_lib, dx_upstream_tags(tags))
+    fuzzer = cc_libfuzzer_inputs(name, tags)
     dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "copts": fuzzer.flags + (copts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 
 def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, **kwargs):

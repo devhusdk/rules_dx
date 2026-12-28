@@ -33,6 +33,9 @@ sub run_benchmarks {
     my ( $cases, %opts ) = @_;
     my $iterations = $opts{iterations} // $DEFAULT_ITERATIONS;
     my $rounds     = $opts{rounds}     // $DEFAULT_ROUNDS;
+    if ( ( $ENV{DX_BENCH} // q{} ) ne '1' ) {
+        $iterations = $rounds = 1;
+    }
     my @results;
     while ( my ( $name, $code ) = splice @{$cases}, 0, 2 ) {
         my ( $mean, $stddev ) = _measure( $code, $iterations, $rounds );

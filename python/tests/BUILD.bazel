@@ -147,6 +147,19 @@ python_test(
 )
 
 python_test(
+    name = "bench_plugin_test",
+    srcs = ["bench_plugin_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        "//python/private:bench_plugin",
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
+    ],
+)
+
+python_test(
     name = "unrun_subject_test",
     srcs = ["temp_dir_test.py"],
     main = "temp_dir_test.py",
@@ -524,4 +537,25 @@ starlark_library(
         "ty_search_tests.bzl",
         "wheel_platform_tests.bzl",
     ],
+)
+
+python_binary(
+    name = "module_run",
+    srcs = [
+        "module_demo/demo/__init__.py",
+        "module_demo/demo/__main__.py",
+        "module_demo/demo/greet.py",
+    ],
+    imports = ["module_demo"],
+    main = "module_demo/demo/__main__.py",
+    main_module = "demo.__main__",
+)
+
+python_test(
+    name = "module_run_test",
+    srcs = ["module_run_test.py"],
+    args = ["$(rootpath :module_run)"],
+    data = [":module_run"],
+    main = "module_run_test.py",
+    runner = "plain",
 )

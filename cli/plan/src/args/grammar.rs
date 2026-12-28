@@ -164,8 +164,8 @@ pub enum Ci {
 #[derive(Debug, Default)]
 pub(crate) struct Flags {
     pub accept: Vec<String>,
+    pub accept_existing: bool,
     pub accept_license: Vec<String>,
-    pub add_missing: bool,
     pub agents: Vec<Agent>,
     pub all: bool,
     pub allow_major: bool,
@@ -721,13 +721,6 @@ flag_group! {
 }
 
 flag_group! {
-    AddMissingFlag, {
-        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare dependencies that a target uses but no manifest declares, at their latest stable version (needs --apply; not with --offline)")]
-        add_missing: bool,
-    }
-}
-
-flag_group! {
     GroupFlag, {
         #[arg(long, value_name = "NAME", overrides_with = "group", value_parser = non_empty, help = "The group to add the package to, such as dev (default: the packages your code needs at run time)")]
         group: Option<String>,
@@ -818,6 +811,20 @@ flag_group! {
     ExpiresFlag, {
         #[arg(long, value_name = "YYYY-MM-DD", overrides_with = "expires", value_parser = non_empty, help = "The date the accepted finding must be reviewed again, YYYY-MM-DD (needs --accept)")]
         expires: Option<String>,
+    }
+}
+
+flag_group! {
+    AcceptExistingFlag, {
+        #[arg(long, overrides_with = "accept_existing", help = "Write an ignore for each finding the check reports now, then check again (with --diff: only print the changes; not with --apply, --coverage, --offline, --report or --unsafe)")]
+        accept_existing: bool,
+    }
+}
+
+flag_group! {
+    ExistingReasonFlag, {
+        #[arg(long, value_name = "TEXT", overrides_with = "reason", value_parser = non_empty, help = "The reason in each ignore, default \"accepted as existing by dx\" (needs --accept-existing)")]
+        reason: Option<String>,
     }
 }
 
@@ -1111,6 +1118,8 @@ command_args! {
         here: HereFlag,
         coverage: CoverageFlag,
         no_coverage_min: NoCoverageMinFlag,
+        accept_existing: AcceptExistingFlag,
+        reason: ExistingReasonFlag,
     };
     Clean => 13, NoScopeTail, {
         output: OutputFlag,
@@ -1124,7 +1133,6 @@ command_args! {
         apply: ApplyFlag,
         outdated: OutdatedFlag,
         prune: PruneFlag,
-        add_missing: AddMissingFlag,
         pr: PrFlag,
         automerge: AutomergeFlag,
         min_age: MinAgeFlag,

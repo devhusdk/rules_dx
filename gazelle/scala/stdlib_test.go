@@ -16,3 +16,9 @@ func TestPlatformPackagesAreNotExternal(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectionCompatComesFromItsArtifact(t *testing.T) {
+	if IsStdLib("scala.collection.compat") {
+		t.Error("a wildcard import of scala.collection.compat must keep the dep on scala-collection-compat")
+	}
+}

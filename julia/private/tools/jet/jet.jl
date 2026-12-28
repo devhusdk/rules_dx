@@ -168,6 +168,10 @@ function main(config, scratch, report)
             joinpath(scratch, root);
             analyze_from_definitions = true,
             toplevel_logger = nothing,
+            concretization_patterns = [
+                :(const T_ = U_ where {P__}),
+                :(T_ = U_ where {P__}),
+            ],
             # Why: a helper that is written to throw is ordinary code, and JET ignores it in a package too.
             ignore_throws = true,
         )

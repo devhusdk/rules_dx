@@ -8,15 +8,20 @@ nested_sources(
     srcs = [
         "//core/modules:lang_json_files",
         "//core/quality:core_aspects.json",
+        "//core/quality/configs/ansible_lint:config.yaml",
         "//core/quality/configs/biome:config.json",
+        "//core/quality/configs/detekt:config.yml",
         "//core/quality/configs/eslint:config.mjs",
         "//core/quality/configs/phpstan:config.neon",
+        "//core/quality/configs/redocly:config.yaml",
         "//core/quality/configs/rubocop:config.yml",
         "//core/quality/configs/ruff:config.toml",
+        "//core/quality/configs/stylelint:config.json",
         "//core/quality/configs/vale:styles/.vale-config/base.ini",
         "//core/quality/configs/vale:styles/Dx/Filler.yml",
         "//core/quality/configs/vale:styles/Dx/Markers.yml",
         "//core/quality/configs/vale:styles/Dx/Placeholders.yml",
+        "//platforms:platforms.json",
     ],
     module_srcs = [
         "//config:module_srcs",
@@ -27,9 +32,18 @@ nested_sources(
 nested_bazel_test(
     name = "workspace_repo_test",
     srcs = ["workspace_repo_test.rs"],
-    data = [":nested_sources"],
-    env = {"DX_WORKSPACE_REPO_SOURCES": "$(rlocationpath :nested_sources)"},
-    deps = ["//tools/testing/nested:dx_nested_core"],
+    data = [
+        ":nested_sources",
+        "@dx_tools_registry//:tools_registry.bzl",
+    ],
+    env = {
+        "DX_TOOLS_REGISTRY": "$(rlocationpath @dx_tools_registry//:tools_registry.bzl)",
+        "DX_WORKSPACE_REPO_SOURCES": "$(rlocationpath :nested_sources)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+    ],
 )
 
 starlark_library(

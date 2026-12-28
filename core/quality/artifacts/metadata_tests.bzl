@@ -1,7 +1,7 @@
 """Load tests pinning standalone-artifact metadata."""
 
+load("@dx_pins_data//:quality_pins_data.bzl", "quality_data")
 load("//core:pins.bzl", "is_sha256")
-load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/modules:platforms.bzl", "HOST_GLIBC_FLOOR")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load(":hub_render.bzl", "artifact_metadata_errors")

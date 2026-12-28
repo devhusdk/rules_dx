@@ -11,6 +11,16 @@ using Test: @test, @testset
     @test occursin("\"name\":\"noop\"", report)
 end
 
+@testset "runs per case" begin
+    for (value, once) in (nothing => true, "1" => false)
+        runs = 0
+        withenv("TEST_UNDECLARED_OUTPUTS_DIR" => mktempdir(), "DX_BENCH" => value) do
+            run_benchmarks(["count" => () -> runs += 1]; seconds = 0.0)
+        end
+        @test (runs == 1) == once
+    end
+end
+
 @testset "escaped names" begin
     dir = mktempdir()
     withenv("TEST_UNDECLARED_OUTPUTS_DIR" => dir) do

@@ -19,7 +19,7 @@ const PROJECT: &str = "packages.csproj";
 
 const ROUNDS: usize = 32;
 
-const TOOL_TYPE: &str = "DotnetTool";
+const UNREFERENCED_TYPES: [&str; 2] = ["DotnetPlatform", "DotnetTool"];
 
 const SETTINGS: [(&str, &str); 13] = [
     ("AutomaticallyUseReferenceAssemblyPackages", "false"),
@@ -54,7 +54,7 @@ struct Locked {
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(crate) struct Nuspec {
     pub(crate) id: String,
-    pub(crate) is_tool: bool,
+    pub(crate) is_unreferenced: bool,
 }
 
 #[derive(Debug)]
@@ -134,12 +134,12 @@ impl<'run> Project<'run> {
         }
         let _downloaded: NugetLock = self.restore(&downloads)?;
         let mut references = BTreeMap::new();
-        let mut tools = Resolved::new();
+        let mut unreferenced = Resolved::new();
         for entry in &self.props.packages {
             let version = normal_version(&entry.version);
             let nuspec = self.folder(&entry.name, &version).nuspec()?;
-            if nuspec.is_tool {
-                tools.extend([(nuspec.id, (version, Vec::new()))]);
+            if nuspec.is_unreferenced {
+                unreferenced.extend([(nuspec.id, (version, Vec::new()))]);
             } else {
                 let range = if entry.exact {
                     format!("[{version}]")
@@ -150,7 +150,7 @@ impl<'run> Project<'run> {
             }
         }
         if references.is_empty() {
-            return Ok(tools);
+            return Ok(unreferenced);
         }
         for _ in 0..ROUNDS {
             let mut items = String::new();
@@ -159,7 +159,7 @@ impl<'run> Project<'run> {
             }
             let (mut resolved, raised) = merge(self.restore(&items)?);
             if raised.is_empty() {
-                resolved.append(&mut tools);
+                resolved.append(&mut unreferenced);
                 return Ok(resolved);
             }
             for (id, version) in raised {
@@ -317,7 +317,9 @@ fn nuspec(text: &str) -> Result<Nuspec, String> {
                     let value = attribute
                         .normalized_value(XmlVersion::Implicit1_0)
                         .map_err(|error| error.to_string())?;
-                    found.is_tool |= value.eq_ignore_ascii_case(TOOL_TYPE);
+                    found.is_unreferenced |= UNREFERENCED_TYPES
+                        .iter()
+                        .any(|kind| value.eq_ignore_ascii_case(kind));
                 }
                 if matches!(event, Event::Start(_)) {
                     path.push(name);

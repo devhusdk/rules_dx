@@ -120,14 +120,21 @@ struct TargetFailure {
 }
 
 fn summary_line(text: &str) -> Option<String> {
-    let mut lines = text.lines();
-    let first = lines.next()?;
-    let line = if first.starts_with(TRACEBACK) {
-        lines.next_back().unwrap_or(first)
-    } else {
-        first
-    }
-    .trim();
+    let raised = text
+        .lines()
+        .any(|line| line.starts_with(TRACEBACK))
+        .then(|| text.lines().rfind(|line| line.starts_with("Error")))
+        .flatten();
+    let line = raised.or_else(|| {
+        let mut lines = text.lines();
+        let first = lines.next()?;
+        Some(if first.starts_with(TRACEBACK) {
+            lines.next_back().unwrap_or(first)
+        } else {
+            first
+        })
+    })?;
+    let line = line.trim();
     if line.is_empty() {
         return None;
     }
@@ -175,6 +182,9 @@ fn classify_mnemonic(mnemonic: Option<&str>) -> (FailureStage, &'static str) {
             if name.starts_with("Rustc")
                 || name == "Clippy"
                 || name.contains("Compile")
+                || name.starts_with("HaskellBuild")
+                || name.starts_with("ZigBuild")
+                || name == "LuacCheck"
                 || name == "Javac" =>
         {
             (FailureStage::Compilation, "compile_failed")
@@ -460,8 +470,14 @@ mod tests {
     }
 
     #[test]
-    fn clippy_and_pipelined_rustc_actions_are_compile_failures() {
-        for mnemonic in ["Clippy", "RustcMetadata"] {
+    fn compiler_actions_are_compile_failures() {
+        for mnemonic in [
+            "Clippy",
+            "HaskellBuildLibrary",
+            "LuacCheck",
+            "RustcMetadata",
+            "ZigBuildExe",
+        ] {
             let line = action_line("//a:lib", "c1", mnemonic, "out/a");
             let found = collect(&[&line]);
             assert_eq!(found.failures.len(), 1, "{mnemonic}");
@@ -824,6 +840,15 @@ mod tests {
         let found = collect(&[line]);
         assert_eq!(found.failures[0].target.as_deref(), Some("//a:b"));
         assert_eq!(found.failures[0].configuration.as_deref(), Some("c9"));
+    }
+
+    #[test]
+    fn a_fail_call_keeps_its_message_and_not_the_rule_line() {
+        let text = "in sql_library rule //q:sql:\nTraceback (most recent call last):\n\tFile \"/w/sql.bzl\", line 3, column 9, in _impl\nError in fail: wrong dialect";
+        assert_eq!(
+            summary_line(text).as_deref(),
+            Some("Error in fail: wrong dialect")
+        );
     }
 
     #[test]

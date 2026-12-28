@@ -27,6 +27,14 @@ type lexed struct {
 
 type lexCache map[string]lexed
 
+var testFrameworkDirs = []string{"catch2/", "doctest/", "gmock/", "gtest/"}
+
+func (l lexed) runsTests() bool {
+	return l.main || slices.ContainsFunc(slices.Concat(l.quoted, l.systemPaths()), func(include string) bool {
+		return slices.ContainsFunc(testFrameworkDirs, func(dir string) bool { return strings.HasPrefix(include, dir) })
+	})
+}
+
 func (c lexCache) get(content []byte) lexed {
 	if l, ok := c[string(content)]; ok {
 		return l
@@ -227,9 +235,13 @@ func qtModules(parsed lexCache, contents map[string][]byte) ([]string, error) {
 	return modules, nil
 }
 
-var qtMetaRe = regexp.MustCompile(`\b(Q_OBJECT|Q_GADGET)\b`)
+var qtMetaRe = regexp.MustCompile(`\b(Q_OBJECT|Q_GADGET|Q_NAMESPACE)\b`)
+
+var qtTestMainRe = regexp.MustCompile(`\bQTEST(_GUILESS|_APPLESS)?_MAIN\s*\(`)
 
 func (l lexed) definesQtMeta() bool { return qtMetaRe.Match(l.code) }
+
+func (l lexed) definesQtTest() bool { return qtTestMainRe.Match(l.code) }
 
 func usesQt(parsed lexCache, contents map[string][]byte) bool {
 	for _, content := range contents {

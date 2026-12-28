@@ -52,7 +52,11 @@ func folderNeeds(dir string, files []string) map[string]map[string]bool {
 		if err != nil {
 			continue
 		}
-		parsed := ParseModule(content).Imports
+		module := ParseModule(content)
+		if unittestName(name) && module.TestCases {
+			continue
+		}
+		parsed := module.Imports
 		if path.Base(name) == "__init__.py" || highestLevel(parsed) > 0 {
 			grouped[path.Dir(name)] = true
 		}

@@ -45,6 +45,28 @@ struct Needs {
     libraries: BTreeSet<String>,
 }
 
+impl Needs {
+    fn add(&mut self, raw: Option<&toml::Value>, table: &str) -> Result<(), Error> {
+        let Some(found) = raw else {
+            return Ok(());
+        };
+        let entries = found
+            .as_table()
+            .ok_or_else(|| Error::new(format!("[{table}] is not a table")))?;
+        for (name, value) in entries {
+            if value.get("path").is_some() {
+                continue;
+            }
+            if value.as_str() == Some("*") && LIBRARY_NAMES.contains(&name.as_str()) {
+                let _new: bool = self.libraries.insert(name.clone());
+                continue;
+            }
+            self.dependencies.push(dependency(name, value)?);
+        }
+        Ok(())
+    }
+}
+
 struct Chosen {
     by: String,
     dependency: Dependency,
@@ -155,7 +177,12 @@ impl fmt::Debug for Fpm<'_> {
 
 impl Resolver for Fpm<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let text = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let roots = parse_dependencies(&text, true)
@@ -183,12 +210,15 @@ impl Resolver for Fpm<'_> {
                 }
                 continue;
             }
-            let kept = old
+            let kept = known
                 .and_then(|lock| lock.locked(&dependency.name, &reference, &url))
                 .filter(|package| from_package(package).as_ref() == Some(&dependency))
                 .and_then(|package| {
-                    let deps: Option<Vec<Dependency>> =
-                        package.deps.iter().map(|dep| from_lock(old, dep)).collect();
+                    let deps: Option<Vec<Dependency>> = package
+                        .deps
+                        .iter()
+                        .map(|dep| from_lock(known, dep))
+                        .collect();
                     Some((package.clone(), deps?))
                 });
             let (package, deps) = match kept {
@@ -276,33 +306,17 @@ fn dependency(name: &str, value: &toml::Value) -> Result<Dependency, Error> {
     })
 }
 
-fn parse_dependencies(text: &str, with_dev: bool) -> Result<Needs, Error> {
+fn parse_dependencies(text: &str, of_project: bool) -> Result<Needs, Error> {
     let data: toml::Table = toml::from_str(text).map_err(|error| Error::new(error.to_string()))?;
-    let tables: &[&str] = if with_dev {
-        &["dependencies", "dev-dependencies"]
-    } else {
-        &["dependencies"]
-    };
     let mut needs = Needs::default();
-    for table in tables {
-        let Some(raw) = data.get(*table) else {
-            continue;
-        };
-        let entries = raw
-            .as_table()
-            .ok_or_else(|| Error::new(format!("[{table}] is not a table")))?;
-        for (name, value) in entries {
-            if value.get("path").is_some() {
-                continue;
+    needs.add(data.get("dependencies"), "dependencies")?;
+    if of_project {
+        needs.add(data.get("dev-dependencies"), "dev-dependencies")?;
+        for kind in ["executable", "example", "test"] {
+            let targets = data.get(kind).and_then(toml::Value::as_array);
+            for target in targets.into_iter().flatten() {
+                needs.add(target.get("dependencies"), &format!("{kind}.dependencies"))?;
             }
-            if value.as_str() == Some("*") && LIBRARY_NAMES.contains(&name.as_str()) {
-                let _new: bool = needs.libraries.insert(name.clone());
-                continue;
-            }
-            if needs.dependencies.iter().any(|seen| &seen.name == name) {
-                return Err(Error::new(format!("{name} is listed twice")));
-            }
-            needs.dependencies.push(dependency(name, value)?);
         }
     }
     Ok(needs)
@@ -368,8 +382,13 @@ fn source_form(path: &str) -> Option<bool> {
     }
 }
 
-fn from_lock(old: Option<&Lock>, name: &str) -> Option<Dependency> {
-    from_package(old?.packages.iter().find(|package| package.name == name)?)
+fn from_lock(known: Option<&Lock>, name: &str) -> Option<Dependency> {
+    from_package(
+        known?
+            .packages
+            .iter()
+            .find(|package| package.name == name)?,
+    )
 }
 
 fn from_package(package: &Package) -> Option<Dependency> {

@@ -1,11 +1,21 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//powershell/private:defs.bzl", "powershell_library")
+load("//powershell/private:defs.bzl", "powershell_library", "powershell_source_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+exports_files(
+    ["main.ps1"],
+    visibility = ["//powershell/private:__pkg__"],
+)
 
 powershell_library(
     name = "dx_coverage",
     srcs = ["DxCoverage/DxCoverage.psm1"],
     deps = ["//powershell/private/gallery:pester"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = ["main.ps1"],
 )
 
 module_srcs(name = "module_srcs")

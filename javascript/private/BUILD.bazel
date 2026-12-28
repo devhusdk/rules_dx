@@ -18,6 +18,14 @@ javascript_library(
     srcs = ["fuzz_driver.cjs"],
 )
 
+exports_files(
+    [
+        "jest_config.mjs",
+        "jest_reporter.cjs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 javascript_library(
     name = "vitest_driver",
     srcs = ["vitest_driver.mjs"],
@@ -38,6 +46,8 @@ module_srcs(
         "BUILD.bazel",
         "bench_driver.mjs",
         "fuzz_driver.cjs",
+        "jest_config.mjs",
+        "jest_reporter.cjs",
         "vite_tool.mjs",
         "vitest_driver.mjs",
     ],
@@ -51,6 +61,7 @@ starlark_library(
         "dev_hub.bzl",
         "drivers.bzl",
         "frameworks.bzl",
+        "jest.bzl",
         "source_specs.bzl",
         "web.bzl",
     ],
@@ -59,4 +70,14 @@ starlark_library(
 javascript_library(
     name = "vite_tool",
     srcs = ["vite_tool.mjs"],
+)
+
+javascript_library(
+    name = "jest_config",
+    srcs = ["jest_config.mjs"],
+)
+
+javascript_library(
+    name = "jest_reporter",
+    srcs = ["jest_reporter.cjs"],
 )

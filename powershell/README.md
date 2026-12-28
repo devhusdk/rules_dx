@@ -56,6 +56,36 @@ $path = Resolve-BazelRunfile '_main/app/data.txt'
 modules and a `powershell_test` per `*.Tests.ps1` script. The
 `powershell/tests/fixtures/adopt_powershell` tree shows a full layout.
 
+A module manifest (`.psd1`) can name files in `RequiredAssemblies`,
+`TypesToProcess`, `FormatsToProcess`, `ScriptsToProcess` and `FileList`.
+`dx generate` puts the ones it finds in `data` of the library, and scripts in
+`srcs`. It prints each file it leaves out. When you write `data` yourself with
+`glob`, add these files to it.
+
+A module often loads its functions from a folder such as `Public/`:
+
+```powershell
+Get-ChildItem -Path (Join-Path $PSScriptRoot 'Public') -Filter '*.ps1' | ForEach-Object { . $_.FullName }
+```
+
+`dx generate` puts the scripts of that folder in `srcs` of the library. With
+`-Recurse`, it takes the folders below it too. The folder must be named in the
+`Get-ChildItem` line, below `$PSScriptRoot`. When the module names it through a
+variable, add the folder to `srcs` yourself:
+
+```starlark
+load("@rules_dx//powershell:defs.bzl", "powershell_library")
+
+powershell_library(
+    name = "Greeter",
+    srcs = ["Greeter.psm1"] + glob(["Public/*.ps1"]),
+    visibility = ["//visibility:public"],
+)
+```
+
+`dx generate` keeps the `glob`. Do not list the scripts one by one: it takes out
+each line that has no `# keep`.
+
 A PowerShell file that no other target lists goes in a
 `powershell_source_library` named `powershell_files`, so dx checks it. When a module in
 the directory starts to use the script, the script moves to the target of the module. If a
@@ -67,8 +97,43 @@ these `deps`. See
 
 ### Pester
 
-A Pester test is two files: one holds the `Describe` blocks, and the test's
-script runs it with the pinned Pester 5.7.1:
+A Pester test file runs as it is, with the pinned Pester 5.7.1:
+
+```powershell
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot 'Greeter.psm1') -Force
+}
+
+Describe 'Get-Greeting' {
+    It 'greets by name' {
+        Get-Greeting -Name 'dx' | Should -Be 'hello dx'
+    }
+}
+```
+
+`dx generate --apply` writes its target:
+
+```starlark
+powershell_test(
+    name = "greeter_test",
+    srcs = ["Greeter.Tests.ps1"],
+    deps = [":Greeter"],
+)
+```
+
+- The test fails when an `It` fails, or when the file holds none. Skipped tests
+  count as tests. It also fails when a test ends the process, as with
+  `[Environment]::Exit(0)`.
+- To run some of the tests, name them as `Describe.Context.It`, or give a part of
+  that: `dx test //:greeter_test -- --test_filter=Get-Greeting.greets`. A name that
+  holds a placeholder such as `<Name>` matches as you wrote it, not with its value.
+- `dx generate` puts a script of the same folder that the tests dot-source in `data`,
+  as in `. "$PSScriptRoot/Helper.ps1"`, and reads the modules it imports. Add any other
+  file that the tests read to `data` yourself. A module that they import through a
+  variable goes in `deps`, on a line that ends with `# keep`.
+
+A script that needs its own setup can run the test files itself. Put the files in
+`data` and `@rules_dx//powershell:dx_coverage` in `deps`:
 
 ```powershell
 Set-StrictMode -Version Latest
@@ -79,18 +144,24 @@ Import-Module DxCoverage
 Invoke-DxPester -Path (Join-Path $PSScriptRoot 'Greeter.Describe.ps1')
 ```
 
-Put the first file in `data`, the script in `srcs` and
-`@rules_dx//powershell:dx_coverage` in `deps` of the `powershell_test`.
+`dx generate` reads the modules that these files import and writes them in `deps`. A file
+that the script names, as above, also goes in `data`. When the script names it through a
+variable, add it to `data` yourself.
 
 - `Invoke-DxPester` ends the script with exit code 1 when a test fails, or
-  when the files hold no test. Skipped tests count as tests.
-- A script that runs `Describe` or `Context` itself fails, also in a function or
-  in a file it dot-sources: Pester does not report an empty file there. A script
-  that sets `$ExecutionContext.InvokeCommand.PostCommandLookupAction` turns this
-  check off.
+  when the files hold no test.
 - A script that calls `Invoke-Pester` directly sets its own exit code. Make it
   exit with 1 when the `Result` is `Failed` or the `TotalCount` is 0.
+- A script that runs `Describe` or `Context` only in a function, or in a file it
+  dot-sources, fails: Pester does not report an empty file there. A script
+  that sets `$ExecutionContext.InvokeCommand.PostCommandLookupAction` turns this
+  check off.
+- Every `powershell_test` can load the pinned Pester without listing it. A script
+  that imports Pester itself gets the version you list in `deps` instead.
 - A script that does not use Pester is one test: its exit code.
+- Such a script also fails when it uses a command or dot-sources a file that
+  PowerShell does not find, even if it ends with `exit 0`. Catch the error, or probe with
+  `Get-Command -ErrorAction SilentlyContinue`, when the command may be missing.
 
 ### Formatting and linting
 
@@ -129,12 +200,12 @@ Rename your target, or turn that check off with its tag.
 
 ## Coverage
 
-A test that runs `Invoke-DxPester` writes LCOV under `bazel coverage` and
+A Pester test file, or a test that runs `Invoke-DxPester`, writes LCOV under `bazel coverage` and
 `dx coverage`.
 
 Only the first-party `.ps1` and `.psm1` sources the test depends on are
-measured. A line counts as covered when Pester ran a command on it. A test
-that does not call `Invoke-DxPester` writes no coverage.
+measured. A line counts as covered when Pester ran a command on it. Any
+other test writes no coverage.
 
 ## Platforms
 

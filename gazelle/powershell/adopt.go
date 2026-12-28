@@ -26,11 +26,12 @@ type adopter struct {
 	args   language.GenerateArgs
 	owners *common.Owners
 	fail   common.FailFunc
+	rep    common.Reporter
 	joins  map[string][]string
 }
 
 func newAdopter(args language.GenerateArgs, owners *common.Owners, rep common.Reporter) *adopter {
-	return &adopter{args: args, owners: owners, fail: rep.Fail, joins: make(map[string][]string)}
+	return &adopter{args: args, owners: owners, fail: rep.Fail, rep: rep, joins: make(map[string][]string)}
 }
 
 func (a *adopter) place(modules []string, conventional string, unkept *common.Owners) []string {
@@ -88,7 +89,15 @@ func (a *adopter) read(r *rule.Rule, files []common.SourceFile) common.SourceImp
 			join(name)
 		}
 		for i := 0; i < len(files); i++ {
-			for _, sibling := range parseFile(files[i]).Siblings {
+			script := parseFile(files[i])
+			if isModuleFile(files[i].Name) {
+				for _, name := range loadedScripts(a.args, files[i].Name, script, a.rep) {
+					if !listed[name] && a.free(name) {
+						join(name)
+					}
+				}
+			}
+			for _, sibling := range script.Siblings {
 				name := path.Join(path.Dir(files[i].Name), sibling)
 				switch {
 				case listed[name]:

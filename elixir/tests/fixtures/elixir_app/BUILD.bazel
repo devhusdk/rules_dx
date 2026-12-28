@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
-load("@rules_dx//elixir:defs.bzl", "elixir_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
+load("@rules_dx//elixir:defs.bzl", "elixir_library", "elixir_test")
 
 exports_files(
     [
@@ -8,12 +8,6 @@ exports_files(
         "mix.exs",
     ],
     visibility = ["//visibility:public"],
-)
-
-dx_lock_check(
-    name = "elixir_app_deps_lock_check",
-    ecosystem = "hex",
-    set = "elixir_app_deps",
 )
 
 elixir_library(
@@ -30,3 +24,14 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+elixir_test(
+    name = "project_test",
+    srcs = [
+        "test/project_test.exs",
+        "test/test_helper.exs",
+    ],
+    data = ["mix.exs"],
+)
+
+dx_dependency_set(name = "elixir_app_deps")

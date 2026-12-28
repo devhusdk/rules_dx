@@ -2,10 +2,10 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeMap;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use core::cmp::Ordering;
 
-    use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
+    use dx_module_bazel::{Call, ModuleError, ModuleFile, Value, compare_module_versions};
 
     const UNPINNED: &[&str] = &["tar.bzl", "rules_batch"];
 
@@ -20,6 +20,46 @@ mod tests {
             })
             .filter_map(|call| call.str("name"))
             .filter(|name| !UNPINNED.contains(name))
+    }
+
+    fn is_dev(call: &Call) -> bool {
+        matches!(call.arg("dev_dependency"), Some(Value::Ident(value)) if value == "True")
+    }
+
+    fn dev_only_repos(module: &ModuleFile) -> BTreeSet<&str> {
+        let extensions: BTreeSet<&str> = module
+            .calls_named("use_extension")
+            .filter(|call| is_dev(call))
+            .filter_map(|call| call.binding.as_deref())
+            .collect();
+        let generated = module
+            .calls_named("use_repo")
+            .filter(|call| {
+                matches!(call.positional.first(), Some(Value::Ident(binding)) if extensions.contains(binding.as_str()))
+            })
+            .flat_map(|call| call.positional.iter().skip(1))
+            .filter_map(Value::as_str_literal)
+            .map(|literal| literal.value.as_str());
+        let modules = module
+            .calls_named("bazel_dep")
+            .filter(|call| is_dev(call))
+            .filter_map(|call| call.str("repo_name").or_else(|| call.str("name")));
+        generated.chain(modules).collect()
+    }
+
+    fn dev_only_labels<'labels>(source: &str, labels: &'labels str) -> Vec<&'labels str> {
+        let module = ModuleFile::parse(source).expect("parse MODULE.bazel");
+        let dev = dev_only_repos(&module);
+        labels
+            .lines()
+            .filter(|label| {
+                let Some((repo, _)) = label.trim_start_matches('@').split_once("//") else {
+                    return false;
+                };
+                let apparent = repo.trim_end_matches('+').rsplit('+').next();
+                label.starts_with('@') && apparent.is_some_and(|name| dev.contains(name))
+            })
+            .collect()
     }
 
     fn pin_problems(module: &ModuleFile, name: &str) -> Vec<String> {
@@ -104,6 +144,35 @@ mod tests {
             }
         }
         problems
+    }
+
+    #[test]
+    fn gazelle_reads_no_repo_that_only_a_dev_dependency_brings_in() {
+        let labels = dx_testing::read_runfiles("gazelle/dispatch/gazelle_deps");
+        assert!(
+            labels.lines().any(|label| label.starts_with('@')),
+            "{labels}"
+        );
+        let hidden = dev_only_labels(&dx_testing::read_runfiles("MODULE.bazel"), &labels);
+        assert!(hidden.is_empty(), "{}", hidden.join("\n"));
+    }
+
+    #[test]
+    fn a_label_in_a_dev_only_repo_is_found() {
+        let source = "bazel_dep(name = \"test_only\", version = \"1\", dev_dependency = True)\n\
+            maven = use_extension(\"@jvm//:extensions.bzl\", \"maven\", dev_dependency = True)\n\
+            use_repo(maven, \"hidden\")\n\
+            pins = use_extension(\"//:pins.bzl\", \"pins\")\n\
+            use_repo(pins, \"seen\")\n";
+        let labels = "//a:a\n@@jvm++maven+hidden//:jar\n@@test_only+//:lib\n@@_main~pins+seen//file:file\n@hidden//:jar\n";
+        assert_eq!(
+            dev_only_labels(source, labels),
+            [
+                "@@jvm++maven+hidden//:jar",
+                "@@test_only+//:lib",
+                "@hidden//:jar"
+            ]
+        );
     }
 
     #[test]

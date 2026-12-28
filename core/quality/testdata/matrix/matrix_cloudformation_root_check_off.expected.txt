@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_cloudformation_root_check_off
+capability LINT
+stages 1
+stage cfn_lint classes=cloudformation sources=matrix/cfn_root/a.yaml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR cfn_lint E3006 matrix/cfn_root/a.yaml 130 134 fixable=false "Resource type 'AWS::S3::Buckett' does not exist in 'us-east-1'"
+terminal 1
+terminal ERROR cfn_lint E3006 matrix/cfn_root/a.yaml 130 134 fixable=false "Resource type 'AWS::S3::Buckett' does not exist in 'us-east-1'"
+replacements 0

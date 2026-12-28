@@ -37,6 +37,9 @@
 			"$ref": "#/$defs/error"
 		},
 		{
+			"$ref": "#/$defs/findings_accepted"
+		},
+		{
 			"$ref": "#/$defs/init_plan"
 		},
 		{
@@ -97,7 +100,7 @@
 					"const": 5
 				},
 				"minor": {
-					"const": 1
+					"const": 2
 				}
 			},
 			"required": ["major", "minor"],
@@ -1162,6 +1165,46 @@
 				}
 			},
 			"required": ["schema", "event", "code", "message"],
+			"additionalProperties": false
+		},
+		"findings_accepted": {
+			"type": "object",
+			"properties": {
+				"schema": {
+					"$ref": "#/$defs/schema"
+				},
+				"event": {
+					"const": "findings_accepted"
+				},
+				"correlation": {
+					"type": "string"
+				},
+				"tool": {
+					"type": "string"
+				},
+				"accepted": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"left": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"reason": {
+								"type": "string"
+							},
+							"count": {
+								"type": "integer",
+								"minimum": 1
+							}
+						},
+						"required": ["reason", "count"],
+						"additionalProperties": false
+					}
+				}
+			},
+			"required": ["schema", "event", "tool", "accepted", "left"],
 			"additionalProperties": false
 		},
 		"init_plan": {

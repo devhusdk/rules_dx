@@ -36,9 +36,14 @@ def placeholder_files(paths, mode):
         if entry.get("prefix_placeholder") and entry.get("file_mode", "text") == mode
     ])
 
-def softlink_paths(paths):
-    """Returns the softlink entries of a conda paths.json."""
-    return sorted([entry["_path"] for entry in paths if entry.get("path_type") == "softlink"])
+def copied_softlink_paths(paths):
+    """Returns the softlink entries of a conda paths.json to replace with a copy: all but the short names of .opt programs, which only the whole tree stages, together with their targets."""
+    installed = {entry["_path"]: True for entry in paths}
+    return sorted([
+        entry["_path"]
+        for entry in paths
+        if entry.get("path_type") == "softlink" and entry["_path"] + ".opt" not in installed
+    ])
 
 def conda_stem(url):
     """Returns the package file name without its .conda suffix."""
@@ -84,7 +89,7 @@ def _install_package(rctx, package):
         path = entry["_path"]
         rctx.file(path, relocated(rctx.read(path), placeholder, path, windows), executable = path.startswith("bin/"))
     root = str(rctx.path("."))
-    for path in softlink_paths(paths):
+    for path in copied_softlink_paths(paths):
         target = rctx.path(path).realpath
         real = str(target)
         if not real.startswith(root + "/") or target.is_dir:
@@ -101,6 +106,8 @@ def _dist_impl(rctx):
     packages = decode_packages(rctx.attr.packages)
     for package in packages:
         _install_package(rctx, package)
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
     rctx.delete("_conda")
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
@@ -118,6 +125,7 @@ dist_repo = repository_rule(
     attrs = {
         "emitters": attr.string_list(mandatory = True, doc = "Code emitters the cell's compiler supports."),
         "packages": attr.string(mandatory = True, doc = "JSON of the cell's packages in OCAML_CELLS."),
+        "patches": attr.label_list(default = ["//ocaml/private/toolchain:patches/debug_runtime_macro.patch"], allow_files = [".patch"], doc = "Patches applied at the root of the installed tree."),
         "version": attr.string(mandatory = True, doc = "OCaml version of the packages."),
         "windows": attr.bool(doc = "Whether the packages are laid out for Windows."),
     },

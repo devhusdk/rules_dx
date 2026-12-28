@@ -4,21 +4,11 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
-	ts "github.com/odvcencio/gotreesitter"
-	"github.com/odvcencio/gotreesitter/grammars/ocaml"
+	"github.com/devhusdk/rules_dx/gazelle/ocaml/syntax"
 )
-
-var grammar = sync.OnceValue(func() *ts.Language { return ocaml.Language() })
-
-const interfacePrefix = "module type Dx_interface = sig\n"
-
-func interfaceSource(content []byte) []byte {
-	return slices.Concat([]byte(interfacePrefix), content, []byte("\nend\n"))
-}
 
 type Prelude struct {
 	Modules []string
@@ -30,28 +20,7 @@ func ParseImplementation(content []byte, prelude Prelude) []common.ImportRef {
 }
 
 func ParseInterface(content []byte, prelude Prelude) []common.ImportRef {
-	return references(interfaceSource(content), prelude)
-}
-
-func InterfaceModules(content []byte) []string {
-	tree := treesitter.Parse(grammar(), interfaceSource(content))
-	defer tree.Release()
-	var names []string
-	signature := false
-	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
-		switch tree.Type(n) {
-		case "signature":
-			first := !signature
-			signature = true
-			return first
-		case "module_binding":
-			names = append(names, tree.Text(tree.FirstChild(n, "module_name")))
-			return false
-		}
-		return true
-	})
-	slices.Sort(names)
-	return slices.Compact(names)
+	return references(syntax.InterfaceSource(content), prelude)
 }
 
 type scope struct {
@@ -95,7 +64,7 @@ type refScanner struct {
 }
 
 func references(content []byte, prelude Prelude) []common.ImportRef {
-	tree := treesitter.Parse(grammar(), content)
+	tree := treesitter.Parse(syntax.Grammar(), content)
 	defer tree.Release()
 	if tree.Root == nil {
 		return nil

@@ -141,6 +141,37 @@ path. Write other test rules by hand.
 
 ## Program
 
+### Start an application
+
+`erlang_binary` starts an app, such as a Cowboy server, with all its
+dependencies. It runs until the app stops or you press Ctrl+C twice. Write it
+yourself: `dx generate` does not add one.
+
+```starlark
+load("@rules_dx//erlang:defs.bzl", "erlang_binary")
+
+erlang_binary(
+    name = "server",
+    app = ":kv",
+    sys_config = "config/sys.config",
+)
+```
+
+```sh
+dx run //:server
+```
+
+- The app needs a module that starts it: `mod` in the `.app.src`, or
+  `app_module` on the `erlang_app`.
+- `sys_config` is the file that `{shell, [{config, ...}]}` in `rebar.config`
+  names. Leave it out when you have none.
+- `dx run` starts the app in the directory of its `BUILD.bazel`.
+- Arguments after `--` are in `init:get_plain_arguments()`.
+- Set variables with `env`, or pass on your own with `env_inherit`.
+- Restart it after a code change.
+
+### Build an escript
+
 To build a command-line program, wrap the application in an escript:
 
 ```starlark
@@ -255,11 +286,6 @@ the files it did not check. To check a module, put it in an `erlang_app`.
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on an
 `erlang_app`, `erlang_bytecode`, `erlang_test` or `erlang_ct_test` to allow them.
-For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
 
 ### Run or turn off one check
 
@@ -296,7 +322,8 @@ erlang_bench(
 In a test case, call `dx_bench:run/1,2` with a map of names to funs. It
 measures each fun with erlperf and writes `dx-bench.json`, one row per job
 in ops/s. Pass erlperf run options as the second argument. The target is
-tagged `dx-bench`.
+tagged `dx-bench`. Under `dx test`, each fun runs once, nothing is written and
+`dx_bench:run` returns `[]`.
 
 There is no `erlang_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 

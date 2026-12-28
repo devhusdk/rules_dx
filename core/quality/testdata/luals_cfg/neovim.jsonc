@@ -1,0 +1,8 @@
+{
+	// Neovim 0.10
+	"runtime": { "version": "LuaJIT" },
+	"Lua": {
+		"diagnostics": { "globals": ["vim"], "disable": ["unused-local"] }
+	},
+	"workspace.library": ["${3rd}/luv/library"]
+}

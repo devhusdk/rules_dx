@@ -43,8 +43,8 @@ ocaml_module(
 )
 
 ocaml_module(
-    name = "shadow",
-    src = "shadow.ml",
+    name = "partial_pattern",
+    src = "partial_pattern.ml",
     tags = ["manual"],
     warnings_as_errors = False,
 )

@@ -13,6 +13,9 @@ and run `dx generate --apply`. It writes `Manifest.toml` and
 Bazel repository that holds one target per locked package. Depend on a package
 as `@julia//:<Name>`. `dx update --apply` moves the versions later.
 
+The lock also holds the packages that `[targets]` lists under `test`. They stay
+out of the dependencies of your package.
+
 To add another package and refresh the lock:
 
 ```sh
@@ -64,6 +67,10 @@ A test that runs on a Distributed worker counts when the worker returns its
 result or test set. When it returns `nothing`, the target has no tests. A
 script that does not load `Test` is one test: its exit code.
 
+A test set reports its failures when it ends. A `julia_test` that ends the
+process inside a test set fails, also with `exit(0)`. After the last test set,
+`exit(0)` still passes.
+
 ## Standalone binaries
 
 `julia_standalone_binary` compiles a package and its dependencies into a system
@@ -99,11 +106,7 @@ build stops with `No matching toolchains found` for
 `julia_binary` and `julia_test` run with `--depwarn=error` and
 `--warn-overwrite=yes`, so a deprecated call throws, and a program that
 redefines a method exits with 1. Set `warnings_as_errors = False` on one target
-to drop both, or turn them off for the whole build in `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to drop both.
 
 All these tools and `typos` run by default:
 
@@ -117,7 +120,9 @@ All these tools and `typos` run by default:
 - A syntax error is reported with its line and column, and the file is never
   rewritten.
 - Lint findings are named `julialint/<code>` at their line and column. The
-  linter works offline and reads only the files dx passes.
+  linter works offline and reads only the files dx passes. To choose your own
+  rules, put a `JuliaLint.toml` in the workspace root. See
+  [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 - JET findings are reported at their line. An error that a package or Julia's
   own library has for every caller is not reported, and neither is a function
   that only throws. A wrong call that fails inside a package is reported at

@@ -93,6 +93,17 @@ class TestGriffeDump:
         assert document["module"]["relative_filepath"] == "pkg/__init__.py"
         assert document["module"]["members"]["sub"]["filepath"] == "pkg/sub.py"
 
+    def test_a_package_folder_in_the_working_directory_is_not_loaded(self) -> None:
+        """A flat layout has the sources next to the staged copy."""
+        self.write("pkg/__init__.py", '"""Staged."""\n')
+        source = self.base / "work" / "pkg"
+        source.mkdir(parents=True)
+        (source / "__init__.py").write_text('"""Source."""\n', encoding="utf-8")
+        with contextlib.chdir(source.parent):
+            assert self.run_driver("pkg") == 0, self.stderr
+        document = json.loads(self.out.read_text(encoding="utf-8"))
+        assert document["module"]["docstring"]["value"] == "Staged."
+
     def test_symlink_staged_package_is_accepted(self) -> None:
         """A package linked to a directory outside the root still resolves."""
         source = self.base / "source"

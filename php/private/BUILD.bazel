@@ -5,16 +5,20 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "PHP_COMPATIBLE_WITH")
 
 # gazelle:exclude BenchTest.php
+# gazelle:resolve_regexp php ^PHPUnit\\ :phpunit
 
 package(default_visibility = ["//php:__subpackages__"])
 
 exports_files([
     "BUILD.bazel",
     "BenchTest.php",
+    "UnreadAnnotations.php",
     "defs.bzl",
+    "fuzz_driver.php",
     "pcov.BUILD.bazel",
     "php.bzl",
     "providers.bzl",
+    "shared_autoload.php",
     "tool.php",
 ])
 
@@ -23,9 +27,22 @@ module_srcs(
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
         "BenchTest.php",
+        "UnreadAnnotations.php",
+        "fuzz_driver.php",
         "pcov.BUILD.bazel",
+        "shared_autoload.php",
         "tool.php",
     ],
+)
+
+php_library(
+    name = "fuzz_driver",
+    srcs = ["fuzz_driver.php"],
+)
+
+php_library(
+    name = "shared_autoload",
+    srcs = ["shared_autoload.php"],
 )
 
 php_library(
@@ -37,6 +54,13 @@ php_library(
     name = "bench_test_php",
     testonly = True,
     srcs = ["BenchTest.php"],
+    deps = [":phpunit"],
+)
+
+php_library(
+    name = "unread_annotations",
+    testonly = True,
+    srcs = ["UnreadAnnotations.php"],
     deps = [":phpunit"],
 )
 

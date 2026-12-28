@@ -138,6 +138,7 @@ impl Hub {
 pub struct Import {
     pub files: Vec<String>,
     pub locks: bool,
+    pub settings_in: Vec<String>,
     pub together: bool,
     pub tool: String,
     pub unlocked: Option<Unlocked>,

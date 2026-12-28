@@ -25,6 +25,7 @@ exports_files(
         "tsc_common.mjs",
         "typedoc.mjs",
         "vue_component_meta.mjs",
+        "vue_declarations.mjs",
         "vue_tsc.mjs",
     ],
     visibility = ["//javascript/private/quality/bin/tests:__pkg__"],
@@ -136,6 +137,18 @@ js_binary(
         "//javascript/private/quality:node_modules/vue-tsc",
     ],
     entry_point = "vue_tsc.mjs",
+    visibility = ["//visibility:public"],
+)
+
+js_binary(
+    name = "vue_declarations",
+    data = [
+        "tsc_common.mjs",
+        "//javascript/private/quality:node_modules/@volar/typescript",
+        "//javascript/private/quality:node_modules/typescript",
+        "//javascript/private/quality:node_modules/vue-tsc",
+    ],
+    entry_point = "vue_declarations.mjs",
     visibility = ["//visibility:public"],
 )
 

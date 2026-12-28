@@ -4,10 +4,12 @@ load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "own_guard", "row",
 
 visibility(["//tools/quality"])
 
+_LINT_IGNORE = own_guard("lintdirective", template = "//lint:ignore {rules} {reason}", place = "line_above", separator = ",", never = ["typecheck"])
+
 TOOLS = [
     tool(
         id = "errcheck",
-        suppressions = own_guard("lintdirective"),
+        suppressions = _LINT_IGNORE,
         adapters = {"lint": ["go"]},
         concerns = {"lint": "unchecked_errors"},
         config = config(suffixes = [".txt"], ships_config = True),
@@ -54,7 +56,7 @@ TOOLS = [
     ),
     tool(
         id = "govet",
-        suppressions = own_guard("lintdirective"),
+        suppressions = _LINT_IGNORE,
         adapters = {"lint": ["go"]},
         concerns = {"lint": "vet"},
         config = config(suffixes = [".json"], ships_config = True),
@@ -85,7 +87,7 @@ TOOLS = [
     ),
     tool(
         id = "staticcheck",
-        suppressions = own_guard("lintdirective"),
+        suppressions = _LINT_IGNORE,
         adapters = {"lint": ["go"]},
         config = config(suffixes = [".conf"], files = ["staticcheck.conf"], ships_config = True, stage_native = True),
         severity = severity(categories = {

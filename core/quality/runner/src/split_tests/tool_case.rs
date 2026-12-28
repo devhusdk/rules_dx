@@ -1,8 +1,9 @@
 use super::fixtures::slashed;
 use super::shard::{KILLED, Out, Planned, Shard, Texts, commands};
 use quality_commands::exec;
-use quality_exec::schema::Command;
+use quality_exec::schema::{CleanReport, Command};
 use quality_result::proto::{Diagnostic, Severity};
+use std::collections::BTreeMap;
 
 pub(super) type Pairs = &'static [(&'static str, &'static str)];
 pub(super) type Found = (&'static str, &'static str, Severity, &'static str);
@@ -132,6 +133,40 @@ impl ToolCase {
         );
         let clean = planned.checked(&self.first(&planned, self.clean)).unwrap();
         assert_eq!(clean.initial_diagnostics, [], "{id}");
+        self.assert_clean_report(&planned);
+    }
+
+    fn assert_clean_report(&self, planned: &Planned) {
+        let id = self.shard.id;
+        let stage = &planned.plan.stages[0];
+        let Some(fix) = stage.fix.as_ref().filter(|_| self.fix.is_some()) else {
+            return;
+        };
+        let texts: BTreeMap<String, String> = self
+            .shard
+            .files
+            .iter()
+            .chain(self.fix.iter().flat_map(|case| case.changed))
+            .map(|&(rel, text)| (rel.to_owned(), text.to_owned()))
+            .collect();
+        for run in planned.runs(&self.first(planned, self.dirty)).unwrap() {
+            let proven = fix.clean_report.clean_files(&run, &texts);
+            let named = self.found.iter().find(|found| proven.contains(found.0));
+            assert_eq!(named, None, "{id}: a file with a finding is not clean");
+        }
+        if fix.clean_report == CleanReport::None {
+            return;
+        }
+        for run in planned.runs(&self.first(planned, self.clean)).unwrap() {
+            let proven: Vec<&str> = fix
+                .clean_report
+                .clean_files(&run, &texts)
+                .into_iter()
+                .collect();
+            let mut batch: Vec<&str> = run.batch.iter().map(String::as_str).collect();
+            batch.sort_unstable();
+            assert_eq!(proven, batch, "{id}: a clean run proves its files clean");
+        }
     }
 
     pub(super) fn assert_failures(&self) {

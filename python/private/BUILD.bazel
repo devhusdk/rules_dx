@@ -3,6 +3,8 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "python_library")
 
+# gazelle:dx_ignore_import python pytest
+
 package(default_visibility = [
     "//:__pkg__",
     "//python:__subpackages__",
@@ -13,7 +15,7 @@ python_library(
     name = "bench_plugin",
     srcs = ["dx_bench_plugin.py"],
     imports = ["."],
-    visibility = ["//visibility:private"],
+    visibility = ["//python/tests:__pkg__"],
 )
 
 platform_settings(
@@ -41,6 +43,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "docs_testing.bzl",
         "extension.bzl",
         "extensions.bzl",
         "grpc.bzl",

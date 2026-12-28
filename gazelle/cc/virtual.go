@@ -3,6 +3,7 @@ package cc
 import (
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -16,7 +17,9 @@ import (
 
 const (
 	implementationName = "cc_implementation"
+	folderName         = "cc_implementation_folder"
 	includeDir         = "include"
+	cppTag             = "c++"
 )
 
 func under(dir, file string) (string, bool) {
@@ -58,11 +61,26 @@ func setIncludeRoot(file *rule.File, rel string, r *rule.Rule) {
 	r.SetAttr("strip_include_prefix", "/"+path.Join(parts[:at+1]...))
 }
 
+var cppDeclarationRe = regexp.MustCompile(`(?m)^\s*(namespace(\s+[\w:]+)?\s*\{|template\s*<|class\s+\w+(\s+final)?\s*(\{|:[^;]*$))`)
+
+func setHeaderLanguage(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
+	if r.Attr("srcs") != nil {
+		return
+	}
+	for _, header := range r.AttrStrings("hdrs") {
+		if path.Ext(header) == ".h" && cppDeclarationRe.Match(unconditional(parsed.get(contents[header]).code)) {
+			r.SetAttr("tags", []string{cppTag})
+			return
+		}
+	}
+}
+
 func (l *ccLang) implementedHeaders(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if f == nil || r.Kind() != LibraryKind && r.Kind() != QtLibraryKind {
 		return nil
 	}
 	var specs []resolve.ImportSpec
+	var includes []string
 	parsed := lexCache{}
 	for _, src := range common.LocalSources(f, r, "srcs") {
 		if !IsSource(src) {
@@ -73,12 +91,18 @@ func (l *ccLang) implementedHeaders(r *rule.Rule, f *rule.File) []resolve.Import
 			l.FailRead(f.Pkg, src, err)
 		}
 		source := parsed.get(content)
+		folder := path.Base(path.Dir(path.Join(f.Pkg, src)))
 		for _, include := range slices.Concat(source.quoted, source.systemPaths()) {
+			includes = append(includes, include)
 			if stem(include) == stem(src) {
 				specs = append(specs, resolve.ImportSpec{Lang: implementationName, Imp: include})
 			}
+			if path.Base(path.Dir(include)) == folder {
+				specs = append(specs, resolve.ImportSpec{Lang: folderName, Imp: include})
+			}
 		}
 	}
+	l.sourceIncludes[label.New("", f.Pkg, r.Name())] = includes
 	return specs
 }
 
@@ -86,13 +110,36 @@ func stem(file string) string {
 	return strings.TrimSuffix(path.Base(file), path.Ext(file))
 }
 
-func implementations(c *config.Config, ix *resolve.RuleIndex, includes []string, from label.Label) []string {
-	var found []string
-	for _, include := range includes {
-		matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: implementationName, Imp: include}, languageName)
-		if len(matches) == 1 && !matches[0].IsSelfImport(from) {
-			found = append(found, matches[0].Label.Rel(from.Repo, from.Pkg).String())
+func implementation(c *config.Config, ix *resolve.RuleIndex, include string) (label.Label, bool) {
+	for _, lang := range []string{implementationName, folderName} {
+		matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: include}, languageName)
+		if len(matches) > 0 {
+			return matches[0].Label, len(matches) == 1
 		}
+	}
+	return label.NoLabel, false
+}
+
+func declares(c *config.Config, ix *resolve.RuleIndex, library label.Label, include string) bool {
+	matches := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: include}, languageName)
+	return slices.ContainsFunc(matches, func(match resolve.FindResult) bool { return match.Label == library })
+}
+
+func (l *ccLang) implementations(c *config.Config, ix *resolve.RuleIndex, includes []string, from label.Label) []string {
+	var found []string
+	seen := map[label.Label]bool{label.New("", from.Pkg, from.Name): true}
+	pending := slices.Clone(includes)
+	for i := 0; i < len(pending); i++ {
+		library, ok := implementation(c, ix, pending[i])
+		key := label.New("", library.Pkg, library.Name)
+		if !ok || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if !declares(c, ix, library, pending[i]) {
+			found = append(found, library.Rel(from.Repo, from.Pkg).String())
+		}
+		pending = append(pending, l.sourceIncludes[key]...)
 	}
 	return found
 }

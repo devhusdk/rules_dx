@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -6,6 +7,22 @@ package(default_visibility = ["//swift:__subpackages__"])
 exports_files([
     "defs.bzl",
 ])
+
+exports_files(
+    ["library.bzl"],
+    visibility = ["//tools/api:__pkg__"],
+)
+
+bool_setting(
+    name = "fuzz_flag",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "fuzz",
+    flag_values = {":fuzz_flag": "True"},
+    visibility = ["//visibility:public"],
+)
 
 module_srcs(
     name = "module_srcs",
@@ -22,6 +39,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "library.bzl",
         "module_name.bzl",
         "providers.bzl",
         "source_specs.bzl",

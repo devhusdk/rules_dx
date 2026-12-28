@@ -20,8 +20,12 @@
 		{
 			"package": "@sveltejs/kit",
 			"command": ["sync"],
-			"out": ".svelte-kit",
-			"declarations": ["ambient.d.ts", "non-ambient.d.ts"],
+			"outs": [".svelte-kit", "node_modules/$app"],
+			"declarations": [
+				".svelte-kit/ambient.d.ts",
+				".svelte-kit/non-ambient.d.ts",
+				"node_modules/$app/types/index.d.ts"
+			],
 			"sources": ["src", "static"],
 			"configs": ["svelte.config", "vite.config"],
 			"modules": ["$types"]

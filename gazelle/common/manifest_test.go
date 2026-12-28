@@ -1046,3 +1046,17 @@ func TestTakeAncestorOwnedSortsDedupesAndEmpties(t *testing.T) {
 		t.Fatalf("second TakeAncestorOwned() = %v, want empty", again)
 	}
 }
+
+func TestSkippedFileNoticedOnce(t *testing.T) {
+	TakeSkippedFiles()
+	NoticeSkippedFileOnce("module demo", "b/one.cc", "includes <demo/b.h>")
+	NoticeSkippedFileOnce("module demo", "a/one.cc", "includes <demo/a.h>")
+	NoticeSkippedFile("c/two.cc", "is in no target")
+	want := []BuildNotice{
+		{Path: "a/one.cc", Message: "a/one.cc includes <demo/a.h>", once: "module demo"},
+		{Path: "c/two.cc", Message: "c/two.cc is in no target"},
+	}
+	if got := TakeSkippedFiles(); !slices.Equal(got, want) {
+		t.Fatalf("TakeSkippedFiles() = %+v, want %+v", got, want)
+	}
+}

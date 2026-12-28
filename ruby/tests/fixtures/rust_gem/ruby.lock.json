@@ -1,8 +1,8 @@
 {
   "ecosystem": "ruby",
   "inputs": {
-    "Gemfile": "beaffa902e0ed1ceda12b08679c5c7187ee321e79580845d73ff768c3da03f16",
-    "Gemfile.lock": "89f0adb6b8f6c19accd9e9d697056f7be03b3f596ec38ac53a506a996d878841"
+    "Gemfile": "c56dfd513184f6ba808ab0e72faae2ba00f4ca793e4d807557c851e87cf06ac0",
+    "Gemfile.lock": "e6207b404f95dca7a343881d08db242d241c5fcc766a6155ce0c7c4bf8cdd16b"
   },
   "packages": [
     {
@@ -28,6 +28,22 @@
         "digest/blake3"
       ],
       "version": "1.8.3.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "a25675ffbd055ae1186766cc1e120b4cf62588e88abb59b99c57e22b1c55c9eb",
+          "urls": [
+            "https://rubygems.org/gems/bundler-2.6.9.gem"
+          ]
+        }
+      ],
+      "deps": [],
+      "name": "bundler",
+      "provides": [
+        "bundler"
+      ],
+      "version": "2.6.9"
     },
     {
       "archives": [

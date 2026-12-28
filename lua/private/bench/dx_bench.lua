@@ -36,6 +36,9 @@ function M.run(cases, opts)
 	opts = opts or {}
 	local iterations = opts.iterations or 100
 	local rounds = opts.rounds or 5
+	if os.getenv("DX_BENCH") ~= "1" then
+		iterations, rounds = 1, 1
+	end
 	local rows = {}
 	for _, case in ipairs(cases) do
 		local mean, stddev = measure(case[2], iterations, rounds)

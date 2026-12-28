@@ -1,0 +1,2 @@
+precompiled_entrypoint.patch -text
+windows_launcher_reads.patch -text

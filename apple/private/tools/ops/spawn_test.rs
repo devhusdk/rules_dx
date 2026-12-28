@@ -106,7 +106,16 @@ fn a_test_gets_its_directory_arguments_and_whole_environment_in_the_booted_templ
     assert_eq!(
         fake.calls.borrow().last(),
         Some(&Cmd {
-            args: args(&["simctl", "spawn", UDID, BINARY, "--exact", "two words", ""]),
+            args: args(&[
+                "simctl",
+                "spawn",
+                "--standalone",
+                UDID,
+                BINARY,
+                "--exact",
+                "two words",
+                ""
+            ]),
             env,
             program: XCRUN.to_owned(),
         })
@@ -137,17 +146,15 @@ fn a_spawn_killed_by_a_signal_fails() {
 }
 
 #[test]
-fn a_test_never_runs_without_one_booted_template() {
+fn a_test_never_runs_without_one_template() {
     let shut_down = format!("    dx-template iPhone 16 iOS 18.5 ({UDID}) (Shutdown)");
     let twin = "    dx-template iPhone 16 iOS 18.5 (0F4B8C2D-1A3E-4F5B-8C7D-9E0F1A2B3C4D) (Booted)";
     let user = "    iPhone 16 (0F4B8C2D-1A3E-4F5B-8C7D-9E0F1A2B3C4D) (Booted)";
-    let boot = format!("is not booted; boot it with xcrun simctl bootstatus {UDID} -b");
     for (lines, wanted) in [
         (
             vec![user],
             "no simulator named \"dx-template iPhone 16 iOS 18.5\"",
         ),
-        (vec![user, shut_down.as_str()], boot.as_str()),
         (
             vec![shut_down.as_str(), twin],
             "more than one simulator is named",
@@ -159,6 +166,14 @@ fn a_test_never_runs_without_one_booted_template() {
         assert!(failure.message.contains(wanted), "{}", failure.message);
         assert_eq!(fake.log(), ["simctl list devices"]);
     }
+}
+
+#[test]
+fn a_test_runs_in_a_template_that_is_shut_down() {
+    let shut_down = format!("    dx-template iPhone 16 iOS 18.5 ({UDID}) (Shutdown)");
+    let fake = simulator(devices(&[&shut_down]), || ok(""));
+    assert_eq!(start(&fake, &request(), []).unwrap(), 0);
+    assert_eq!(fake.log().len(), 2);
 }
 
 #[test]

@@ -58,6 +58,9 @@ Publish with `dx deploy --apply <label>`, the credentials and an
 | Helm chart repository | [`helm_chart_deploy`](#helm_chart_deploy)                                      |
 | opam                  | [`opam_deploy`](#opam_deploy)                                                  |
 | Packagist             | [`packagist_deploy`](#packagist_deploy)                                        |
+| PowerShell Gallery    | [`powershell_gallery_deploy`](#powershell_gallery_deploy)                      |
+| Ansible Galaxy        | [`ansible_galaxy_deploy`](#ansible_galaxy_deploy)                              |
+| Bicep registry        | [`bicep_registry_deploy`](#bicep_registry_deploy)                              |
 
 Files that ship with a release: [the package list](#sbom), which every rule
 writes for you, [`resources`](#resources), and the
@@ -106,7 +109,8 @@ maven_deploy(
 )
 ```
 
-- `jar`, `pom`: required. The files to upload.
+- `jar`, `pom`: required. The files to upload. The name of the pom must end in
+  `.pom`.
 - `group`: required. The Maven group id.
 - `artifact`: defaults to `name`.
 - `sources`, `javadoc`: optional. One `.jar` each, staged as
@@ -350,8 +354,12 @@ archive_deploy(
 )
 ```
 
-- `app`: required. One executable target. It is the only file in the
-  tarball.
+- `app`: required. One executable target. The tarball holds only the app and
+  the libraries in `runtime`, so the build fails when the app
+  [needs other files](#programs-that-need-other-files).
+- `runtime`: [`native_runtime`](#shared-libraries) targets for the shared
+  libraries the app needs. A library ships beside the app and its notice as
+  `notices/<name>`. Defaults to `[]`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Build the files only:
@@ -378,6 +386,66 @@ For an app built with GCC on Linux, `@rules_dx//cc:gcc_linux_glibc` is an
 [`consumer_archive`](#consumer_archive) section explains runtimes.
 
 Example: [shared-rust](../examples/shared-rust/README.md#deploy).
+
+## Programs that need other files
+
+`archive_deploy`, `consumer_archive`, `linux_package_deploy` and
+`appimage_package` copy the program file, not the files Bazel puts beside it
+when it runs. A `python_binary` needs its interpreter and sources, and a
+program with `data` needs those files. When the package would leave such files
+out, the build fails with
+`<app> needs files at run time that the package leaves out: <files>`.
+
+- Package a Python, Java, Node.js or similar program with
+  [`oci_image_from_binary`](#oci_image_from_binary), which ships all its files.
+- For a compiled program with `data`, list the files in `runtime`,
+  `resources`, `extra_files` or the AppImage `data`, and open them at the path
+  where the package puts them.
+
+The check does not cover files that come from another repository unless
+`data` names them.
+
+### Shared libraries
+
+The same four rules read which shared libraries the packaged programs and
+libraries load. Each one must be in the package or be part of every supported
+Linux, macOS or Windows, such as `libc`, `libm`, `/usr/lib` on macOS and
+`kernel32.dll`. Otherwise the build fails and names the library:
+
+```text
+archiver: tool: not shipped and not a system import: ["libpq.so.5"]
+```
+
+Add a `native_runtime` target for the library to `runtime`. Ship the library
+with `app_local`, or use `os_supplied` when the user installs it another way:
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "archive_deploy", "native_runtime")
+
+native_runtime(
+    name = "libpq",
+    provides = ["libpq.so.5"],
+    redistribution = "os_supplied",
+    source = "the libpq5 package",
+    version = "16",
+)
+
+archive_deploy(
+    name = "tool_deploy",
+    app = ":tool",
+    runtime = [":libpq"],
+)
+```
+
+The [`consumer_archive`](#consumer_archive) section lists the attributes of
+`native_runtime`. For a library that ships, link the program with an rpath to
+the folder where the package puts it, such as `-Wl,-rpath,$ORIGIN`.
+
+`archive_deploy` lets Windows programs load the Visual C++ runtime
+(`vcruntime140.dll`, `msvcp140.dll`) without a setting, because most C++ and
+Rust programs need it. Windows does not include it. Ship it through `runtime`,
+or tell users to install the Visual C++ Redistributable. `consumer_archive`
+fails when it is neither shipped nor `os_supplied`.
 
 ## consumer_archive
 
@@ -409,7 +477,9 @@ bazel build //pkg:ledger_release //pkg:ledger_release_checksum
 `<name>.<format>.sha256`. The app has mode 0755 and every other file mode
 0644, in both formats.
 
-- `app`: required. One executable target, stored at the archive root.
+- `app`: required. One executable target, stored at the archive root. The
+  build fails when it [needs other files](#programs-that-need-other-files)
+  that neither `runtime` nor `resources` lists.
 - `min_runtime`: required. A non-empty requirement such as `glibc-2.34`.
 - `notice`: required. Exactly one file, stored as `NOTICE`.
 - `license_file`: optional. Exactly one file, stored as `LICENSE`.
@@ -466,15 +536,45 @@ The build also checks which libraries the app and each shipped runtime file
 load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import or delay-load import) must be
 shipped in the archive, be a system library for that format, or be listed in
 an `os_supplied` runtime's `provides`. Otherwise the build fails with
-`<member>: not shipped and not a system import: [...]`. Files that are not
+`<member>: not shipped and not a system import: [...]` and says what to add to
+`runtime`. Files that are not
 binaries are skipped. Set `check_imports = False` to turn the check off.
 
 To ship the pinned GCC's `libstdc++.so.6` and `libgcc_s.so.1`, use
 `@rules_dx//cc:gcc_linux_libstdcxx`. It is an `app_local` runtime with the
-GCC Runtime Library Exception notice. Build the app with
-`extra_features = ["dynamic_libstdcxx"]` on `cc_toolchain_binary`, which
-adds `-Wl,-rpath,$ORIGIN`. List it in `runtime` next to
-`@rules_dx//cc:gcc_linux_glibc`.
+GCC Runtime Library Exception notice. Turn on GCC in `.bazelrc`:
+
+```text
+build --@rules_dx//cc:compiler=gcc
+```
+
+Then link the app dynamically and list both runtimes:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//deploy:defs.bzl", "consumer_archive")
+
+cc_binary(
+    name = "tool",
+    srcs = ["tool.cc"],
+    features = ["dynamic_libstdcxx"],
+    linkstatic = False,
+)
+
+consumer_archive(
+    name = "tool_release",
+    app = ":tool",
+    min_runtime = "glibc-2.28",
+    notice = "NOTICE",
+    runtime = [
+        "@rules_dx//cc:gcc_linux_glibc",
+        "@rules_dx//cc:gcc_linux_libstdcxx",
+    ],
+)
+```
+
+Set `linkstatic = True` on each `cc_library` the app uses. Without it, the
+library becomes a `.so` file of its own that you must ship too.
 
 Examples: [Qt packaging](../qt/README.md#packaging) and
 [qt-rust](../qt/tests/fixtures/qt_rust/app/BUILD.bazel).
@@ -665,7 +765,8 @@ github_deploy(
 )
 ```
 
-- `artifacts`: required. The files to attach. Asset names must be unique.
+- `artifacts`: required. Targets that build the files to attach. Put a file
+  from your source tree in a `filegroup`. Asset names must be unique.
   An empty list creates a draft with release notes only.
 - `release_tag`: the tag. Defaults to `v0.0.0-dryrun`.
 - `tag_from_head`: `True` uses the tag that points at HEAD. Defaults to
@@ -824,7 +925,10 @@ linux_package_deploy(
 )
 ```
 
-- `binary`: required. The executable to install.
+- `binary`: required. The executable to install. The build fails when it, or
+  a program in `extra_files`,
+  [needs other files](#programs-that-need-other-files) that `extra_files`
+  does not list.
 - `version`: required. The package version, such as `1.2.3`. It must start
   with a digit.
 - `install_path`: where `binary` is installed. Defaults to
@@ -840,7 +944,13 @@ linux_package_deploy(
   `unknown <unknown@example.com>`.
 - `description`: defaults to the package name.
 - `extra_files`: more files, mapped to absolute install paths. They are
-  installed as `0644`.
+  installed as `0644`. A program that a rule such as `rust_binary` or
+  `sh_binary` builds is installed as `0755`.
+- `runtime`: [`native_runtime`](#shared-libraries) targets for the shared
+  libraries that `binary` and `extra_files` need. A library is installed in
+  the folder of `install_path` and its notice as
+  `/usr/share/doc/<package>/notices/<name>`. To install a library elsewhere,
+  list it in `extra_files` instead. Defaults to `[]`.
 - `release_tag`, `tag_from_head`, `notes`, `notes_file`, `build_mode`,
   `sbom`: as for [`github_deploy`](#github_deploy).
 
@@ -1331,7 +1441,8 @@ oci_image_from_binary(
 )
 ```
 
-The binary and its runfiles go in one layer under `/app`. The entrypoint is
+The binary and its runfiles go in one layer under `/app`. The layer holds the
+binary once, and its paths in the runfiles are links to it. The entrypoint is
 `/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer
 leaves out the managed interpreter or runtime from the binary's runfiles: the
 image runs the base's own, or the `runtime` layer's.
@@ -1340,20 +1451,24 @@ image runs the base's own, or the `runtime` layer's.
   binary, or the app a `python`, `java`, `node` or `dotnet` base runs.
 - `base`: the base image. `static` or `cc`, the distroless images in
   [Base images](#base-images), or `python`, `java`, `node` or `dotnet`.
-  Without it, the image uses `static` when the binary can start there and
+  `dotnet` has no ASP.NET Core, so an app that needs it also needs
+  `runtime = True`. The build fails when the image has no .NET framework that
+  the app needs.
+  Without `base`, the image uses `static` when the binary can start there and
   `cc` when the binary needs glibc.
-- `main`: the entry script of a `python` or `node` base. Defaults to the
-  binary's package and name with `.py` or `.js`, so `//app:server` runs
-  `app/server.py` and `//app/server` runs `app/server/server.py`. A `dotnet`
-  base defaults to `<pkg>/<name>/net11.0/<name>.dll`, so set `main` when the
-  binary builds for another framework.
+- `main`: the workspace path of the file that a `python`, `node` or `dotnet`
+  base runs, such as `app/server.py`. Defaults to the main script of the
+  `python_binary` or `javascript_binary`, the compiled main of the
+  `typescript_binary`, or the assembly that a .NET binary builds. Set it to run
+  another file in the binary's runfiles. The build fails when the file is not
+  there, or when the binary does not name its main file.
 - `main_class`: the class of a `java` base. Defaults to the `main_class` of
   the `java_binary`, written to an argument file next to the jars.
 - `runtime`: `True` or `False`, for the `python`, `java`, `node` and
   `dotnet` bases. Defaults to `False`. `True` replaces the base interpreter
   with a layer from the managed toolchain, installed under `/opt/<base>` on
-  the distroless `cc` image. The dotnet runtime runs with invariant
-  globalization.
+  the distroless `cc` image. The dotnet runtime includes ASP.NET Core and runs
+  with invariant globalization.
 - `platforms`: `linux_x86_64` or `linux_x86_64_musl`, `linux_arm64` or
   `linux_arm64_musl`, or one of each architecture for an image index.
   Defaults to `["linux_x86_64"]`.
@@ -1370,10 +1485,19 @@ Linux-target Rust and cc toolchains.
 
 Use `oci_image` when you choose the layers of a container image yourself. It is
 the `oci_image` of the `rules_oci` module, and also checks the image config.
-[Base images](#base-images) shows how to declare `@static_base`.
+[Base images](#base-images) shows how to declare `@static_base`. `pkg_tar` makes
+a layer from the files you list. It comes from the `rules_pkg` module, so add
+`bazel_dep(name = "rules_pkg", version = "1.4.0")` to `MODULE.bazel`.
 
 ```starlark
 load("@rules_dx//deploy:defs.bzl", "oci_image")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+
+pkg_tar(
+    name = "hello_layer",
+    srcs = [":hello"],
+    package_dir = "/app",
+)
 
 oci_image(
     name = "image",
@@ -1604,7 +1728,9 @@ pypi_deploy(
   directory.
 - `wheel`: required. One `.whl` file named
   `name-version-python-abi-platform.whl`. An optional build tag adds a sixth
-  field. Native wheels come from `py_wheel`. `pypi_deploy` never rebuilds an
+  field. To build one, add `bazel_dep(name = "rules_python", version = "...")`
+  to `MODULE.bazel` and load `py_wheel` from
+  `@rules_python//python:packaging.bzl`. `pypi_deploy` never rebuilds an
   extension from the sdist.
 - `sdist`: optional. One `.tar.gz` file named `name-version.tar.gz`. Its
   project and version must match the wheel's.
@@ -1962,6 +2088,178 @@ A live run refuses, with exit code 1, when:
 - `PACKAGIST_USERNAME` or `PACKAGIST_API_TOKEN` is missing.
 - `PACKAGIST_PUBLISH_APPROVED=1` is missing.
 
+## powershell_gallery_deploy
+
+Use `powershell_gallery_deploy` to pack a PowerShell module and publish it to
+the PowerShell Gallery.
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "powershell_gallery_deploy")
+
+powershell_gallery_deploy(
+    name = "tasks_deploy",
+    module = ":tasks_module",
+    package = "Tasks",
+)
+```
+
+- `module`: required. The files of the module, such as a `filegroup` with the
+  `.psd1` manifest and the `.psm1` sources.
+- `package`: the module name. Defaults to `name`. `<package>.psd1` must be in
+  `module`.
+- `version`: empty by default, which publishes `ModuleVersion` from the
+  manifest. When you set it, it must equal the version of the package that
+  `pwsh` packs.
+- `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
+
+Check it first. This needs no credentials and pushes nothing:
+
+```sh
+dx deploy //pkg:tasks_deploy
+```
+
+The dry run runs `Publish-PSResource` against a temporary folder. It writes
+`<name>.<version>.nupkg` to the output directory.
+
+Before you publish, you need:
+
+- A PowerShell Gallery API key for `PSGALLERY_API_KEY`.
+
+Publish:
+
+```sh
+PSGALLERY_PUBLISH_APPROVED=1 PSGALLERY_API_KEY=... \
+dx deploy --apply //pkg:tasks_deploy
+```
+
+This packs the module, then runs `Publish-PSResource -Repository PSGallery`.
+The key reaches `pwsh` through the environment, never the command line. If the
+version is already published, the gallery refuses it.
+
+A live run refuses, with exit code 1, when:
+
+- The module version is `0.0.0` or `0.0.0-dryrun`.
+- `PSGALLERY_API_KEY` is missing.
+- `PSGALLERY_PUBLISH_APPROVED=1` is missing.
+
+## ansible_galaxy_deploy
+
+Use `ansible_galaxy_deploy` to build an Ansible collection and publish it to
+Ansible Galaxy.
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "ansible_galaxy_deploy")
+
+ansible_galaxy_deploy(
+    name = "tasks_deploy",
+    collection = ":tasks_collection",
+    package = "acme.tasks",
+)
+```
+
+- `collection`: required. The files of the collection, such as a `filegroup`
+  with `galaxy.yml` and the sources.
+- `package`: the collection name, as `namespace.name`. Defaults to `name`. Each
+  part takes `a-z`, `0-9` and `_`.
+- `version`: empty by default, which publishes `version` from `galaxy.yml`.
+  When you set it, it must equal that version.
+- `server_url`: an https URL. Defaults to `https://galaxy.ansible.com/`.
+- `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
+
+The rule runs the `ansible-galaxy` that rules_dx pins. It does not work on
+macOS x86_64.
+
+Check it first. This needs no credentials and pushes nothing:
+
+```sh
+dx deploy //pkg:tasks_deploy
+```
+
+The dry run runs `ansible-galaxy collection build`. It writes
+`<namespace>-<name>-<version>.tar.gz` to the output directory.
+
+Before you publish, you need:
+
+- A Galaxy API token for `ANSIBLE_GALAXY_TOKEN`.
+
+Publish:
+
+```sh
+ANSIBLE_GALAXY_PUBLISH_APPROVED=1 ANSIBLE_GALAXY_TOKEN=... \
+dx deploy --apply //pkg:tasks_deploy
+```
+
+This builds the collection, then runs `ansible-galaxy collection publish`. The
+token reaches `ansible-galaxy` through the environment, never the command line.
+If the version is already published, the server refuses it.
+
+A live run refuses, with exit code 1, when:
+
+- The collection version is `0.0.0` or `0.0.0-dryrun`.
+- `ANSIBLE_GALAXY_TOKEN` is missing.
+- `ANSIBLE_GALAXY_PUBLISH_APPROVED=1` is missing.
+
+## bicep_registry_deploy
+
+Use `bicep_registry_deploy` to publish a Bicep module to a registry, such as
+Azure Container Registry.
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "bicep_registry_deploy")
+
+bicep_registry_deploy(
+    name = "storage_deploy",
+    module = "storage.bicep",
+    package = "bicep/storage",
+    registry = "example.azurecr.io",
+    version = "1.0.0",
+)
+```
+
+- `module`: required. The `.bicep` file to publish.
+- `registry`: required. The registry host, with no `https://` and no path.
+- `version`: required. The tag to publish.
+- `deps`: the `bicep_library` targets and files that `module` uses.
+- `package`: the module path in the registry, in lowercase. Defaults to `name`.
+- `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
+
+The rule writes its own `bicepconfig.json`, so you cannot list one in `deps`.
+It does not work on macOS x86_64.
+
+Check it first. This needs no credentials and pushes nothing:
+
+```sh
+dx deploy //pkg:storage_deploy
+```
+
+The dry run runs `bicep build --no-restore`. It writes
+`<last part of package>-<version>.json` to the output directory.
+
+Before you publish, you need:
+
+- A service principal that can push to the registry, for `AZURE_TENANT_ID`,
+  `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`.
+
+Publish:
+
+```sh
+BICEP_REGISTRY_PUBLISH_APPROVED=1 \
+AZURE_TENANT_ID=... AZURE_CLIENT_ID=... AZURE_CLIENT_SECRET=... \
+dx deploy --apply //pkg:storage_deploy
+```
+
+This runs `bicep publish` to `br:<registry>/<package>:<version>`. If the tag
+is already published, bicep refuses it.
+
+Bicep trusts `*.azurecr.io` and its other built-in registry hosts. For another
+host, set `BICEP_TRUSTED_REGISTRIES` to its name, without a port.
+
+A live run refuses, with exit code 1, when:
+
+- `version` is `0.0.0` or `0.0.0-dryrun`.
+- `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` or `AZURE_CLIENT_SECRET` is missing.
+- `BICEP_REGISTRY_PUBLISH_APPROVED=1` is missing.
+
 ## Registries released by tag
 
 Go, Julia, Swift and dub have no deploy rule. You release by pushing a git
@@ -1999,6 +2297,10 @@ the breaking changes.
 
 A first release passes. When the earlier release cannot be fetched, the check
 prints why and is skipped. The tools are pinned and come with the rule.
+
+When the tool itself fails, for example because the code does not compile, the
+run prints the tool's errors and says that nothing was compared. `fail`
+refuses the run unless the major version goes up. `warn` lets it pass.
 
 griffe reads Python source with Python 3.12. A public module that it cannot
 parse, for example because of newer syntax, is not compared. If its source
@@ -2038,9 +2340,12 @@ Exit codes:
 - npm's or Wrangler's own code when `npm publish` or the Wrangler upload fails.
 
 Publisher tools (`twine`, `dotnet`, `cargo`, `gh`, `npm`, `cabal`,
-`luarocks`) run with a cleared environment plus a keep-list for each tool.
+`luarocks`, `pwsh`, `ansible-galaxy`, `bicep`) run with a cleared environment
+plus a keep-list for each tool.
 `wrangler` has its own, narrower list. Secrets reach a tool only through that
 environment, stdin or a temp file, never its command line. On Unix the temp
 file is mode 0600. On Windows it relies on the access list of your temp
 directory. In `npm`, `twine` and `dotnet` output, the token is
-replaced with `[redacted]`, and the output appears when the tool exits.
+replaced with `[redacted]`, and the output appears when the tool exits. A failed `pwsh`,
+`ansible-galaxy` or `bicep` step prints its last output lines, with the key,
+token or client secret replaced by `[redacted]`.

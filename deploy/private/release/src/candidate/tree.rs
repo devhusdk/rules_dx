@@ -3,6 +3,7 @@ use super::{Candidate, CandidateError};
 use alloc::collections::BTreeSet;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_path::state::LOCAL_DIR;
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -170,7 +171,7 @@ pub(super) fn commit_tree(
     Ok(files)
 }
 
-fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
+pub(super) fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
     let consumer: Vec<(&str, &TreeFile)> = files
         .iter()
         .filter_map(|file| Some((file.path.strip_prefix(E2E_DIR)?, file)))
@@ -195,6 +196,7 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
             let path = file.path.strip_prefix(CONFIGS_DIR)?;
             Some((path, core::str::from_utf8(&file.data).ok()?))
         })
+        .chain(SHIPPED_CONFIGS.iter().copied())
         .collect();
     let not_wired = |detail: String| CandidateError::ConsumerNotWired { detail };
     let planned = dx_generate::plan(&scratch.0, &configs, &mut || {

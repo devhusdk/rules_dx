@@ -6,15 +6,19 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("//core:defs.bzl", "shell_binary")
 load("//core:failure_test.bzl", "failure_tests")
-load("//core:platform_key.bzl", "on_windows", "platform_constraints")
+load("//core:platform_key.bzl", "except_on", "on_windows", "platform_constraints")
 load("//java:defs.bzl", "java_library")
 load("//python:defs.bzl", "python_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":ansible_galaxy.bzl", "ansible_galaxy_deploy")
+load(":ansible_galaxy_tests.bzl", "ansible_galaxy_unit_tests")
 load(":api_compat_tests.bzl", "api_compat_unit_tests")
 load(":archive.bzl", "archive_deploy")
 load(":archive_tests.bzl", "archive_unit_tests", "consumer_archive_unit_tests")
+load(":bicep_registry.bzl", "bicep_registry_deploy")
+load(":bicep_registry_tests.bzl", "bicep_registry_unit_tests")
 load(":cloudflare.bzl", "cloudflare_pages_deploy")
 load(":cloudflare_tests.bzl", "cloudflare_program_closure_tests", "cloudflare_unit_tests", "site_dir")
 load(":conan.bzl", "conan_deploy")
@@ -35,7 +39,7 @@ load(":hex.bzl", "hex_deploy")
 load(":hex_tests.bzl", "hex_unit_tests")
 load(":homebrew.bzl", "homebrew_tap_deploy")
 load(":homebrew_tests.bzl", "homebrew_unit_tests")
-load(":image_tests.bzl", "image_base_tests", "image_unit_tests")
+load(":image_tests.bzl", "image_base_tests", "image_missing_main_tests", "image_unit_tests")
 load(":linux_package_tests.bzl", "linux_package_unit_tests")
 load(":luarocks.bzl", "luarocks_deploy")
 load(":luarocks_tests.bzl", "luarocks_unit_tests")
@@ -55,6 +59,8 @@ load(":opam.bzl", "opam_deploy")
 load(":opam_tests.bzl", "opam_unit_tests")
 load(":packagist.bzl", "packagist_deploy")
 load(":packagist_tests.bzl", "packagist_unit_tests")
+load(":powershell_gallery.bzl", "powershell_gallery_deploy")
+load(":powershell_gallery_tests.bzl", "powershell_gallery_unit_tests")
 load(":pub.bzl", "pub_deploy")
 load(":pub_tests.bzl", "pub_config_content_tests", "pub_unit_tests")
 load(":pypi.bzl", "pypi_deploy")
@@ -82,8 +88,10 @@ exports_files([
 rust_library(
     name = "dx_deploy_tools",
     srcs = [
+        "src/ansible_galaxy.rs",
         "src/api_compat.rs",
         "src/archive.rs",
+        "src/bicep_registry.rs",
         "src/cloudflare/deploy.rs",
         "src/cloudflare/error.rs",
         "src/cloudflare/identity.rs",
@@ -138,6 +146,7 @@ rust_library(
         "src/octopus.rs",
         "src/opam.rs",
         "src/packagist.rs",
+        "src/powershell_gallery.rs",
         "src/pub_dev.rs",
         "src/pypi/api_check.rs",
         "src/pypi/auth.rs",
@@ -151,6 +160,7 @@ rust_library(
         "src/run.rs",
         "src/signing.rs",
         "src/stage.rs",
+        "src/staged.rs",
     ],
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True) + [
@@ -213,8 +223,10 @@ _DEMO_IMAGES = [
     "//deploy/private/image_demo:" + name
     for name in [
         "image",
+        "image_aspnet_runtime",
         "image_cc",
         "image_dotnet",
+        "image_dotnet_named",
         "image_dotnet_runtime",
         "image_go",
         "image_java",
@@ -349,8 +361,10 @@ rust_binary(
 rust_test(
     name = "dx_deploy_tools_test",
     srcs = [
+        "src/ansible_galaxy.rs",
         "src/api_compat.rs",
         "src/archive.rs",
+        "src/bicep_registry.rs",
         "src/cloudflare/deploy.rs",
         "src/cloudflare/error.rs",
         "src/cloudflare/identity.rs",
@@ -444,6 +458,7 @@ rust_test(
         "src/octopus.rs",
         "src/opam.rs",
         "src/packagist.rs",
+        "src/powershell_gallery.rs",
         "src/pub_dev.rs",
         "src/pypi/api_check.rs",
         "src/pypi/auth.rs",
@@ -463,6 +478,7 @@ rust_test(
         "src/run.rs",
         "src/signing.rs",
         "src/stage.rs",
+        "src/staged.rs",
         "src/test_support.rs",
     ],
     allow_unsafe_code = True,
@@ -479,10 +495,12 @@ rust_test(
         ":maven_api_old_lib",
         ":maven_demo_lib",
         ":npm_demo_config",
+        "//core/quality/tools/python:griffe_check",
         "//deploy/private/pins:apidiff",
         "//deploy/private/pins:cargo_semver_checks",
         "//deploy/private/pins:japicmp",
         "//deploy/private/release/cosign",
+        "//javascript/private/quality/bin:api_extractor",
         "//tools/testing/stub_tool",
         "@ruby//:files",
         "@ruby//:ruby_file",
@@ -495,7 +513,9 @@ rust_test(
     ],
     env = {
         "APIDIFF_BIN": "$(rlocationpath //deploy/private/pins:apidiff)",
+        "DX_API_EXTRACTOR": "$(rlocationpath //javascript/private/quality/bin:api_extractor)",
         "DX_COSIGN_BIN": "$(rootpath //deploy/private/release/cosign)",
+        "DX_GRIFFE_CHECK": "$(rlocationpath //core/quality/tools/python:griffe_check)",
         "DX_NPM_CONFIG": "$(rlocationpath :npm_demo_config)",
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
         "DX_TEST_CARGO": "$(rlocationpath @rules_rust//cargo:current_cargo_toolchain)",
@@ -736,6 +756,10 @@ config_runfiles_tests(
         "nuget_demo": ["nuget_demo.0.0.0.nupkg"],
         "oci_demo": ["oci_demo.tar"],
         "octopus_demo": ["octopus_demo.0.0.0.tar.gz"],
+        "powershell_gallery_demo": [
+            "DxDemo.psd1",
+            "DxDemo.psm1",
+        ],
         "pub_demo": [
             "pubspec.yaml",
             "CHANGELOG.md",
@@ -1061,7 +1085,7 @@ deploy_verify_test(
         "DX_GITHUB_ASSETS": "demo.spdx.json demo_1.2.3_amd64.deb demo_1.2.3_amd64.rpm demo_1.2.3_amd64.apk",
         "DX_GITHUB_SBOM": "demo.spdx.json 1 package",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
-        "DX_PKG_FILES": "usr/bin/demo etc/demo/demo.conf",
+        "DX_PKG_FILES": "usr/bin/demo=755 usr/bin/demo-helper=755 etc/demo/demo.conf=644 etc/demo/source.conf=644 usr/bin/libdemo.so=644 usr/share/doc/demo/notices/demo_runtime=644",
     },
     files = {
         "DX_GITHUB_CONFIG": "//deploy/tests/fixtures/linux_package:demo_config",
@@ -1576,6 +1600,37 @@ crates_unit_tests(name = "crates_unit")
 
 crates_config_content_tests(name = "crates_config_content")
 
+ansible_galaxy_deploy(
+    name = "ansible_galaxy_demo",
+    testonly = True,
+    collection = "//deploy/tests/fixtures/ansible_collection:collection",
+    package = "dx.demo",
+    target_compatible_with = except_on(["//core/quality/tools/python:macos_x86_64"]),
+)
+
+ansible_galaxy_unit_tests(name = "ansible_galaxy_unit")
+
+bicep_registry_deploy(
+    name = "bicep_registry_demo",
+    testonly = True,
+    module = "//deploy/tests/fixtures/bicep_module:main.bicep",
+    registry = "dxdemo.azurecr.io",
+    target_compatible_with = except_on(["//core/quality/tools/python:macos_x86_64"]),
+    version = "0.0.0",
+    deps = ["//deploy/tests/fixtures/bicep_module:greeting"],
+)
+
+bicep_registry_unit_tests(name = "bicep_registry_unit")
+
+powershell_gallery_deploy(
+    name = "powershell_gallery_demo",
+    testonly = True,
+    module = "//deploy/tests/fixtures/powershell_module:module",
+    package = "DxDemo",
+)
+
+powershell_gallery_unit_tests(name = "powershell_gallery_unit")
+
 rubygems_deploy(
     name = "rubygems_demo",
     testonly = True,
@@ -1808,6 +1863,8 @@ image_unit_tests(name = "image_unit")
 
 image_base_tests(name = "image_base_tests")
 
+image_missing_main_tests(name = "image_missing_main")
+
 oci_unit_tests(name = "oci_unit")
 
 oci_layout_fixture(
@@ -1891,6 +1948,8 @@ standard_attrs_unit_tests(
     artifacts = artifacts,
     subject = subject,
 ) for subject, artifacts in {
+    "ansible_galaxy_demo": ["//deploy/tests/fixtures/ansible_collection:collection"],
+    "bicep_registry_demo": ["//deploy/tests/fixtures/bicep_module:main.bicep"],
     "cloudflare_demo": ["//deploy/private:cloudflare_demo_site"],
     "conan_demo": ["//deploy/private:testdata/conan_demo/conanfile.py"],
     "cpan-demo": ["//deploy/private:cpan_demo_dist"],
@@ -1925,6 +1984,7 @@ standard_attrs_unit_tests(
     "opam-demo": ["//deploy/private:testdata/opam/opam"],
     "packagist-demo": ["//deploy/private:testdata/packagist/composer.json"],
     "pub-demo-alias": ["//deploy/private:pub_demo_package"],
+    "powershell_gallery_demo": ["//deploy/tests/fixtures/powershell_module:module"],
     "pub_demo": ["//deploy/private:pub_demo_package"],
     "pypi_demo": [
         "//deploy/private:pypi_demo_wheel",
@@ -1962,6 +2022,8 @@ failure_tests(
     mode = "demo",
     tags = ["block-network"],
 ) for demo, want in {
+    "ansible_galaxy_demo": "ansible_galaxy_deploy: staged dx.demo 1.0.0 (build_mode: <unset>)",
+    "bicep_registry_demo": "bicep_registry_deploy: staged br:dxdemo.azurecr.io/bicep_registry_demo:0.0.0 (build_mode: <unset>)",
     "conan_demo": "conan_deploy: staged conan_demo/0.0.0 (build_mode: <unset>)",
     "cpan-demo": "cpan_deploy: staged Cpan-Demo 0.01 (build_mode: <unset>)",
     "crates_demo": "crates_deploy: staged crates_demo 0.0.0 (build_mode: <unset>)",
@@ -1974,6 +2036,7 @@ failure_tests(
     "octopus_demo": "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
     "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/opam-demo/opam-demo.1.0.0/opam (build_mode: <unset>)",
     "packagist-demo": "packagist_deploy: would request an update of acme/demo from https://github.com/acme/demo (build_mode: <unset>)",
+    "powershell_gallery_demo": "powershell_gallery_deploy: staged DxDemo 1.0.0 (build_mode: <unset>)",
 }.items()]
 
 html_library(
@@ -2008,10 +2071,14 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "ansible_galaxy.bzl",
+        "ansible_galaxy_tests.bzl",
         "api_compat.bzl",
         "api_compat_tests.bzl",
         "archive.bzl",
         "archive_tests.bzl",
+        "bicep_registry.bzl",
+        "bicep_registry_tests.bzl",
         "cloudflare.bzl",
         "cloudflare_tests.bzl",
         "conan.bzl",
@@ -2061,6 +2128,10 @@ starlark_library(
         "opam_tests.bzl",
         "packagist.bzl",
         "packagist_tests.bzl",
+        "powershell_gallery.bzl",
+        "powershell_gallery_tests.bzl",
+        "program_imports.bzl",
+        "program_runfiles.bzl",
         "pub.bzl",
         "pub_tests.bzl",
         "pypi.bzl",
@@ -2074,7 +2145,9 @@ starlark_library(
         "single_file.bzl",
         "standard_attrs_tests.bzl",
         "validate.bzl",
+        "validate_ansible_galaxy.bzl",
         "validate_archive.bzl",
+        "validate_bicep_registry.bzl",
         "validate_cloudflare.bzl",
         "validate_conan.bzl",
         "validate_cpan.bzl",
@@ -2095,6 +2168,7 @@ starlark_library(
         "validate_octopus.bzl",
         "validate_opam.bzl",
         "validate_packagist.bzl",
+        "validate_powershell_gallery.bzl",
         "validate_pub.bzl",
         "validate_pypi.bzl",
         "validate_resources.bzl",

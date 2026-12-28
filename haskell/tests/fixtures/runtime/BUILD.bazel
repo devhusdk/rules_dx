@@ -141,6 +141,23 @@ haskell_test(
     ],
 )
 
+haskell_library(
+    name = "min_version",
+    srcs = ["src/MinVersion.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = ["//haskell/lib:base"],
+)
+
+haskell_test(
+    name = "min_version_test",
+    srcs = ["test/MinVersionTest.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = [
+        ":min_version",
+        "//haskell/lib:base",
+    ],
+)
+
 haskell_test(
     name = "external_header_test",
     srcs = ["test/ExternalHeaderTest.hs"],

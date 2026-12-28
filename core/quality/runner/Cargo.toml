@@ -9,9 +9,14 @@ name = "quality_runner"
 path = "src/lib.rs"
 
 [dependencies]
+jsonc-parser = { version = "0.34", features = ["serde_json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+toml = { version = "1", default-features = false, features = [
+  "parse",
+  "serde",
+] }
 
 [[bin]]
 name = "matrix_harness"

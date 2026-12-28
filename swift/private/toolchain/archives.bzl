@@ -76,16 +76,18 @@ _UNUSED_PREFIXES = (
     "usr/bin/repl_swift",
     "usr/bin/sourcekit-lsp",
     "usr/bin/swift-build-sdk-interfaces",
+    "usr/bin/wasmkit",
     "usr/lib/libLTO.",
     "usr/lib/libSwiftSourceKit",
     "usr/lib/liblldb.",
     "usr/lib/libsourcekitd",
+    "usr/lib/swift/FrameworkABIBaseline",
     "usr/local/lib/python",
     "usr/share/sourcekit-lsp",
 )
 
 def swift_linux_unused(paths):
-    """Returns the paths of LLDB, which needs a Python the archive does not hold, of the editor servers, of the Apple-only tools, and of the embedded standard library for other systems."""
+    """Returns the paths of LLDB, which needs a Python the archive does not hold, of the editor servers, of the Apple-only tools and data, of the WebAssembly runtime, and of the embedded standard library for other systems."""
     return [
         path
         for path in paths
@@ -97,7 +99,7 @@ def _children(repository_ctx, directory):
 
 def _delete_unused(repository_ctx, target_only):
     embedded = _children(repository_ctx, _EMBEDDED)
-    paths = embedded + [
+    paths = embedded + _children(repository_ctx, "usr/lib/swift") + [
         path
         for module in embedded
         if module.endswith(".swiftmodule")

@@ -90,6 +90,19 @@ fn check(files: &[String]) -> io::Result<i32> {
     Ok(code)
 }
 
+fn names(files: &[String]) -> io::Result<i32> {
+    let mut code = 0i32;
+    let mut out = io::stdout().lock();
+    for file in files {
+        let text = fs::read_to_string(file)?;
+        if text != text.to_ascii_uppercase() {
+            writeln!(out, "{file}")?;
+            code = 1i32;
+        }
+    }
+    Ok(code)
+}
+
 fn append(files: &[String]) -> io::Result<i32> {
     let mut refused = files.len() > 1;
     for file in files {
@@ -115,6 +128,7 @@ fn run(args: &[String]) -> io::Result<i32> {
         "single" if files.len() > 1 => Ok(2),
         "upper" | "single" => rewrite(files, str::to_ascii_uppercase),
         "append" => append(files),
+        "names" => names(files),
         "binary" => binary(files),
         "delete" => {
             for file in files {

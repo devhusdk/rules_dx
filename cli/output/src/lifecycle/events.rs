@@ -1,7 +1,7 @@
 use super::types::{
     BenchmarkEvent, BenchmarkResult, CapabilityEvent, ChangedLineCoverageEvent, ConfigFileEvent,
-    CoverageEvent, FamilyToolsEvent, OwnedFileEvent, PlanFindingEvent, SlotEvent, StatusEvent,
-    SummaryEvent,
+    CoverageEvent, FamilyToolsEvent, FindingsAcceptedEvent, OwnedFileEvent, PlanFindingEvent,
+    SlotEvent, StatusEvent, SummaryEvent,
 };
 use super::{EVENTS, SCHEMA_MAJOR, SCHEMA_MINOR};
 use crate::severity::Severity;
@@ -268,6 +268,22 @@ pub fn family_tools_event(entry: &FamilyToolsEvent) -> Result<Value, OutputError
         "tools".to_owned(),
         Value::Array(entry.tools.iter().cloned().map(Value::String).collect()),
     );
+    Ok(Value::Object(map))
+}
+
+#[inline]
+pub fn findings_accepted_event(entry: &FindingsAcceptedEvent) -> Result<Value, OutputError> {
+    nonempty("tool", &entry.tool)?;
+    let left = entry.left.iter().map(|left| {
+        nonempty("reason", &left.reason)?;
+        Ok::<Value, OutputError>(json!({"reason": left.reason, "count": left.count}))
+    });
+    let mut map = base("findings_accepted");
+    map.extend([
+        ("tool".to_owned(), json!(entry.tool)),
+        ("accepted".to_owned(), json!(entry.accepted)),
+        ("left".to_owned(), left.collect::<Result<_, _>>()?),
+    ]);
     Ok(Value::Object(map))
 }
 

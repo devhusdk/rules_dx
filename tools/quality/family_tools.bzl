@@ -1,4 +1,4 @@
-"""Quality tool rows of every family, rendered into //core/quality:tools_registry.bzl."""
+"""Quality tool rows of every family, rendered into @dx_tools_registry//:tools_registry.bzl."""
 
 load("//ansible/private/quality:ansible_tools.bzl", _ANSIBLE = "TOOLS")
 load("//bicep/private/quality:bicep_tools.bzl", _BICEP = "TOOLS")
@@ -96,8 +96,8 @@ _FAMILIES = [
 ]
 
 def tools_registry_bzl():
-    """Returns the source of //core/quality:tools_registry.bzl, one tool per line."""
+    """Returns the source of @dx_tools_registry//:tools_registry.bzl, one tool per line."""
     tools = sorted([tool for family in _FAMILIES for tool in family], key = lambda tool: tool.id)
-    return ('"""Generated from every family tool in //tools/quality:family_tools.bzl by //core/quality:tools_registry; refresh with bazel run //core/quality:tools_registry."""\n\n' +
-            'visibility("private")\n\n' +
+    return ('"""The packed row of every family quality tool."""\n\n' +
+            'visibility("public")\n\n' +
             'PACKED_TOOLS = json.decode(r"""[\n' + ",\n".join([json.encode(pack_tool(tool)) for tool in tools]) + '\n]""")\n')

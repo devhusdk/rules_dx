@@ -3,13 +3,6 @@ load("@rules_dx//javascript:defs.bzl", "javascript_framework_types", "javascript
 load("@rules_dx//typescript:defs.bzl", "typescript_config")
 
 javascript_library(
-    name = "svelte_config",
-    testonly = True,
-    srcs = ["svelte.config.js"],
-    deps = [":tsconfig"],
-)
-
-javascript_library(
     name = "vite_config",
     testonly = True,
     srcs = ["vite.config.js"],
@@ -25,12 +18,12 @@ javascript_framework_types(
     testonly = True,
     data = [
         "package.json",
-        "svelte.config.js",
         "tsconfig.json",
         "vite.config.js",
         "//svelte/tests/fixtures/kit_types/src:types_srcs",
         "//svelte/tests/fixtures/kit_types/src/lib:types_srcs",
         "//svelte/tests/fixtures/kit_types/src/routes:types_srcs",
+        "//svelte/tests/fixtures/kit_types/src/routes/[total=count]:types_srcs",
     ],
     framework = "@sveltejs/kit",
     node_modules = "//:node_modules",

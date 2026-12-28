@@ -1,31 +1,33 @@
 # gazelle:dx_fixture_testonly true
 
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_library")
+load("@rules_dx//thrift:java.bzl", "thrift_java_library")
+load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 
 package(default_testonly = True)
 
 thrift_library(
-    name = "defaulted",
+    name = "defaulted_thrift",
     srcs = ["point.thrift"],
     visibility = ["//visibility:public"],
 )
 
 thrift_cc_library(
-    name = "defaulted_cc",
+    name = "defaulted_thrift_cc",
     visibility = ["//visibility:public"],
-    deps = [":defaulted"],
+    deps = [":defaulted_thrift"],
 )
 
 thrift_java_library(
-    name = "defaulted_java",
+    name = "defaulted_thrift_java",
     visibility = ["//visibility:public"],
-    deps = [":defaulted"],
+    deps = [":defaulted_thrift"],
 )
 
 thrift_rust_library(
-    name = "defaulted_rust",
-    library = ":defaulted",
+    name = "defaulted_thrift_rust",
+    library = ":defaulted_thrift",
     visibility = ["//visibility:public"],
 )
 

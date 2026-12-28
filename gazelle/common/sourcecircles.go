@@ -1,7 +1,6 @@
 package common
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"path"
 	"path/filepath"
@@ -99,7 +98,7 @@ func (p *ProjectFolders) listed(c *config.Config, root string) bool {
 		return false
 	}
 	for _, r := range file.Rules {
-		for _, src := range LocalSources(file, r, "srcs") {
+		for _, src := range slices.Concat(LocalSources(file, r, "srcs"), LocalSources(file, r, "hdrs")) {
 			top, _, nested := strings.Cut(src, "/")
 			if nested && !slices.Contains(p.trees, top) && HasExt(src, p.Exts) {
 				return true
@@ -148,11 +147,8 @@ func (s *sourceCircles) load(dir, file string, exts []string, shared map[string]
 	if src.PackageErr != nil || src.Package == "" {
 		return found, true
 	}
-	found.provides = []string{src.Package, src.Package + "." + ClassIdentity(path.Base(file), exts)}
-	if src.Facade && s.fileClass != nil {
-		found.provides = append(found.provides, src.Package+"."+cmp.Or(src.FacadeName, s.fileClass(stemOf(path.Base(file)))))
-	}
-	for _, name := range src.Definitions {
+	found.provides = []string{src.Package}
+	for _, name := range s.declared(src, file, exts) {
 		found.provides = append(found.provides, src.Package+"."+name)
 	}
 	return found, true
@@ -162,10 +158,7 @@ func circleAmong(sources []circleSource) bool {
 	provided := make(map[string]map[string]bool)
 	for _, source := range sources {
 		for _, name := range source.provides {
-			if provided[name] == nil {
-				provided[name] = make(map[string]bool)
-			}
-			provided[name][source.node] = true
+			addTo(provided, name, source.node)
 		}
 	}
 	needs := make(map[string]map[string]bool)

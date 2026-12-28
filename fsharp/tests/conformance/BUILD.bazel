@@ -4,6 +4,7 @@ load("//core:defs.bzl", "json_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//dotnet/tests:content_root_tests.bzl", "content_root_tests")
+load("//dotnet/tests:resource_name_tests.bzl", "resource_name_tests")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
@@ -51,6 +52,16 @@ upstream_fsharp_library(
 fsharp_binary(
     name = "hello",
     srcs = ["Hello.fs"],
+    deps = [
+        ":greet",
+        "@nuget//fsharp.core",
+    ],
+)
+
+fsharp_binary(
+    name = "web",
+    srcs = ["Web.fs"],
+    framework_references = ["Microsoft.AspNetCore.App"],
     deps = [
         ":greet",
         "@nuget//fsharp.core",
@@ -138,6 +149,20 @@ content_root_tests(
     ],
 )
 
+resource_name_tests(
+    name = "resource_name_test",
+    srcs = ["Hello.fs"],
+    rules = {
+        "binary": fsharp_binary,
+        "library": fsharp_library,
+        "test": fsharp_test,
+    },
+    deps = [
+        ":greet",
+        "@nuget//fsharp.core",
+    ],
+)
+
 rid_tests(
     name = "rid_test",
     srcs = ["Hello.fs"],
@@ -205,7 +230,7 @@ dx_conformance_suite(
     },
     passing_test = ":pass_subject_test",
     quality = {
-        "clean": ":greet",
+        "clean": ":web",
         "format_dirty": ":format_dirty",
         "format_source": "quality/FormatDirty.fs",
         "format_subject": dotnet_format_subject,

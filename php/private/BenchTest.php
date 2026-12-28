@@ -22,6 +22,7 @@ final class BenchTest extends TestCase
         $command = array_merge([PHP_BINARY, $phar, "run"], $files, [
             "--progress=none",
             "--dump-file=" . $dump,
+            ...self::runOnceFlags(),
         ]);
         $process = proc_open($command, [1 => ["pipe", "w"]], $pipes);
         self::assertNotFalse($process);
@@ -61,5 +62,22 @@ final class BenchTest extends TestCase
             $out . "/dx-bench.json",
             json_encode(["schema" => "dx-bench/v1", "results" => $results]),
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function runOnceFlags(): array
+    {
+        if (getenv("DX_BENCH") === "1") {
+            return [];
+        }
+
+        return [
+            "--revs=1",
+            "--iterations=1",
+            "--warmup=1",
+            "--tolerate-failure",
+        ];
     }
 }

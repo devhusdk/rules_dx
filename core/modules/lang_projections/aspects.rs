@@ -1,8 +1,11 @@
 use crate::manifests::str_at;
-use crate::quality::rules_dx_label;
 use crate::registries::core_manifests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
+
+fn rules_dx_label(bzl: &str) -> String {
+    format!("@rules_dx//{bzl}")
+}
 
 pub(super) const LOADS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT LOADS\n";
 

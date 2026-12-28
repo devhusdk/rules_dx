@@ -1,9 +1,8 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//julia:defs.bzl", "julia_binary")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":julia_tool.bzl", "dx_julia_tool")
 
@@ -34,17 +33,9 @@ exec_tool(
     testonly = True,
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     tool = ":julia_format",
-)
-
-rust_test(
-    name = "format_cli_test",
-    srcs = ["format_cli_test.rs"],
-    data = [":julia_format_exec"],
-    env = {"JULIA_FORMAT": "$(rootpath :julia_format_exec)"},
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
+    visibility = [
+        "//julia/private/tools/rust:__pkg__",
+        "//julia/tests/fixtures/julia_app/diagnostics:__pkg__",
     ],
 )
 
@@ -60,26 +51,7 @@ starlark_library(
 
 toml_library(
     name = "toml_files",
-    srcs = [
-        "Cargo.toml",
-        "Project.toml",
-    ],
+    srcs = ["Project.toml"],
 )
 
-rust_binary(
-    name = "julia_src_gen",
-    srcs = ["src/bin/julia_src_gen.rs"],
-    deps = ["//cli/process_core:dx_process_core"],
-)
-
-rust_test(
-    name = "julia_src_gen_bin_test",
-    crate = ":julia_src_gen",
-    deps = [],
-)
-
-dx_lock_check(
-    name = "dx_julia_tools_lock_check",
-    ecosystem = "julia",
-    set = "dx_julia_tools",
-)
+dx_dependency_set(name = "dx_julia_tools")

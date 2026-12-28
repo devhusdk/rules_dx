@@ -21,6 +21,8 @@ const (
 	ocamlSyntaxStart = "(*"
 	everyModule      = ":standard"
 	ocamlVersion     = "%{ocaml_version}"
+	duneProfile      = "%{profile}"
+	defaultProfile   = "dev"
 	testAlias        = "runtest"
 	notInstalled     = "-"
 )
@@ -312,12 +314,24 @@ func outcomes(condition sexp) (canHold, canFail bool) {
 			return fail, hold
 		}
 	case "=", "<>", "<", "<=", ">", ">=":
+		if same, ok := inProfile(atoms(operands)); ok && (condition.head() == "=" || condition.head() == "<>") {
+			held := same == (condition.head() == "=")
+			return held, !held
+		}
 		if order, ok := versionOrder(atoms(operands)); ok {
 			held := map[string]bool{"=": order == 0, "<>": order != 0, "<": order < 0, "<=": order <= 0, ">": order > 0, ">=": order >= 0}[condition.head()]
 			return held, !held
 		}
 	}
 	return true, true
+}
+
+func inProfile(operands []string) (same, known bool) {
+	at := slices.Index(operands, duneProfile)
+	if len(operands) != 2 || at < 0 || strings.Contains(operands[1-at], "%{") {
+		return false, false
+	}
+	return operands[1-at] == defaultProfile, true
 }
 
 func versionOrder(operands []string) (int, bool) {

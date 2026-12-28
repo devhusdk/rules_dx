@@ -1,0 +1,1 @@
+{"ecosystem":"hex","packages":[{"name":"phoenix","provides":["Phoenix","app:phoenix"]},{"name":"phoenix_html","provides":["Phoenix.HTML","app:phoenix_html"]},{"name":"phoenix_live_view","provides":["Phoenix.LiveView","app:phoenix_live_view"]},{"name":"tailwind","provides":["Tailwind","app:tailwind"]}]}

@@ -34,7 +34,9 @@ no dependency.
 directory become one `fortran_library`, each source with a `program` statement
 a `fortran_binary`. A program is a `fortran_test` instead if its file name ends
 in `_test` or it is in a `test` directory; `test/check.f90` becomes
-`//test:check_test`. A file that a source includes from its own directory goes
+`//test:check_test`. It stays a `fortran_binary` if the nearest `fpm.toml` lists
+it under `[[executable]]`, or if a `fortran_binary` of yours already has it. A
+`fortran_test` you already have for it stays too. A file that a source includes from its own directory goes
 into `hdrs`. Each `use` and `submodule` statement is matched to the target or
 locked package that declares the module. A target of your own wins over a locked package. Outside an
 `#if`, the run fails if nothing declares the module, or if several do and none

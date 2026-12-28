@@ -354,6 +354,48 @@ before it runs anything. On Windows the extension links the dynamic CRT, so
 an app that ships it must also ship `msvcp140` and `vcruntime140*` from
 the hermetic MSVC runtime.
 
+### Rust modules
+
+`dx generate` writes a `rust_shared_library` for a PyO3 module that you build
+with maturin, but does not connect it to your Python package. The import stops
+with `ModuleNotFoundError`. Connect them yourself in the `BUILD.bazel` file of
+the Python package. This example is for `module-name = "demo._native"`:
+
+```starlark
+load("@rules_dx//python:defs.bzl", "python_library")
+
+genrule(
+    name = "native_module",
+    srcs = ["//:_native"],
+    outs = ["_native.so"],
+    cmd = "cp $(SRCS) $@",
+)
+
+python_library(
+    name = "demo",
+    srcs = [
+        "__init__.py",
+        "main.py",
+    ],
+    data = [
+        ":native_module",
+        "//:_native",
+    ],
+    imports = [".."],
+    pyi_srcs = ["_native.pyi"],
+    visibility = ["//visibility:public"],
+)
+```
+
+- The `genrule` copies the Rust library to the file name that Python looks for.
+  These lines work on Linux.
+- `data` also lists the Rust library itself, because the copy needs the C++
+  runtime that comes with it.
+- `pyi_srcs` lists the type stub, so `dx typecheck` knows the functions of the
+  module.
+
+`dx generate --apply` keeps these lines.
+
 ### Runfiles
 
 `python_binary` needs a runfiles directory; a runfiles manifest alone is not

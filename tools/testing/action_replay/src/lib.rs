@@ -211,25 +211,7 @@ fn is_mapped_at_execution(
         if !has_digest || !first_has_digest || contents(first)? != contents(&path)? {
             return Ok(false);
         }
-        println!(
-            "DIAG shared {first} {path} {:?} {}",
-            list(&action["inputs"])
-                .iter()
-                .find(|input| text(&input[0]) == path)
-                .map(ToString::to_string),
-            contents(&path)?
-                .iter()
-                .map(|(name, bytes)| format!("{name}={}", bytes.len()))
-                .collect::<Vec<_>>()
-                .join(",")
-        );
         shares_a_path = true;
-    }
-    if shares_a_path {
-        println!("DIAG late {} {}", action["label"], action["outputs"]);
-        for input in list(&action["inputs"]) {
-            println!("DIAG input {input}");
-        }
     }
     Ok(shares_a_path)
 }

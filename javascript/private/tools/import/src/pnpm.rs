@@ -215,6 +215,7 @@ pub(crate) fn import(
     let passed = tools.env.iter().filter(|(name, _)| is_passed(name, &npmrc));
     let mut command = scratch.command(&tools.node);
     let _command = command
+        .arg("--use-system-ca")
         .arg(tools.pnpm.join("dist").join("pnpm.cjs"))
         .arg("import")
         .envs(passed.map(|(name, value)| (name, value)))

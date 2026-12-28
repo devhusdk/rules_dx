@@ -267,8 +267,12 @@ positions in the code: `extends`, `implements`, `new`, `X::`, `instanceof`,
 `catch`, type declarations, attributes and `::class`. They resolve by PHP's
 own rules: the current namespace and the `use` aliases.
 
-- Classes, functions and constants that ship with PHP need no dep.
-  `PHPUnit\` names need none in a `php_test` or in these test libraries.
+- Classes, functions and constants that ship with PHP need no dep, and neither
+  do `Composer\InstalledVersions`, `Composer\Autoload\ClassLoader` and
+  `PHPUnit\` names, also in `src/`. When a target of yours has the name, or a
+  Composer package other than PHPUnit, that one becomes a dep.
+- A name that the file declares itself, such as a helper class in a test, needs
+  no dep.
 - A Composer package resolves through the lock. You need no directive. The lock
   lists the `psr-4` namespaces of each package and the classes in its
   `classmap`. When several packages declare the same class, the one with the

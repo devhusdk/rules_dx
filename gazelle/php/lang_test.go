@@ -57,8 +57,8 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 		t.Errorf("library imports = %v", libImports)
 	}
 	testImports := common.MustAs[common.ImportSet](result.Imports[2]).Names
-	if !reflect.DeepEqual(testImports, []string{"Demo\\Sub\\Thing"}) {
-		t.Errorf("test imports = %v, want PHPUnit dropped", testImports)
+	if !reflect.DeepEqual(testImports, []string{"Demo\\Sub\\Thing", "PHPUnit\\Framework\\TestCase"}) {
+		t.Errorf("test imports = %v", testImports)
 	}
 }
 
@@ -273,6 +273,34 @@ func TestResolveDoesNotTreatNamespacedNamesAsBuiltins(t *testing.T) {
 	if !lang.Failed() {
 		t.Error("App\\Exception resolved as a builtin")
 	}
+}
+
+func TestResolveSkipsNamesThatAreAlwaysLoaded(t *testing.T) {
+	names := []string{`Composer\Autoload\ClassLoader`, `Composer\InstalledVersions`, `Dom\HTMLDocument`, `Pdo\Mysql`, `PHPUnit\Framework\TestCase`}
+	lang, r := resolveImports(t, names)
+	if lang.Failed() {
+		t.Fatalf("imports were reported: %v", lang.Errors())
+	}
+	if deps := r.AttrStrings("deps"); len(deps) != 0 {
+		t.Errorf("deps = %v, want none", deps)
+	}
+	unknown, _ := resolveImports(t, []string{`Composer\Semver\Semver`, `Pdo\Missing`})
+	if errs := unknown.Errors(); len(errs) != 2 {
+		t.Errorf("errors = %v, want one for each name that nothing loads", errs)
+	}
+}
+
+func TestProvidersOfNamesThatAreAlwaysLoaded(t *testing.T) {
+	const directives = "# gazelle:dx_external composer app/composer.lock.json\n"
+	files := map[string]string{
+		"composer.lock.json": `{"ecosystem": "composer", "packages": [
+			{"name": "google/protobuf", "provides": ["Google\\Protobuf"]},
+			{"name": "phpunit/phpunit", "provides": ["PHPUnit\\Framework\\TestCase"]}]}`,
+		"Own.php":  "<?php\nnamespace PHPUnit\\Own;\nclass Base {}\n",
+		"Main.php": "<?php\nnew \\Google\\Protobuf\\Timestamp();\nnew \\PHPUnit\\Own\\Base();\nclass Main extends \\PHPUnit\\Framework\\TestCase {}\n",
+	}
+	build := directives + "php_library(name = \"own\", srcs = [\"Own.php\"])\n"
+	fixture.CheckMergedDeps(t, NewLanguage, files, build, `[":own", "@composer//google/protobuf"]`)
 }
 
 func TestResolveMapsRunfilesClassToRulesDx(t *testing.T) {
@@ -564,17 +592,12 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 				t.Fatalf("errors = %v", lang.Errors())
 			}
 			var got []string
-			for i, r := range result.Gen {
+			for _, r := range result.Gen {
 				line := r.Kind() + " " + r.Name() + " srcs=" + strings.Join(r.AttrStrings("srcs"), ",") + " autoload=" + strings.Join(r.AttrStrings("autoload_files"), ",")
 				if r.AttrBool("testonly") {
 					line += " testonly"
 				}
 				got = append(got, line)
-				for _, name := range common.MustAs[common.ImportSet](result.Imports[i]).Names {
-					if strings.HasPrefix(name, `PHPUnit\`) {
-						t.Errorf("%s imports %s, want PHPUnit dropped", r.Name(), name)
-					}
-				}
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("rules = %q, want %q", got, tc.want)

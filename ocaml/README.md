@@ -42,6 +42,11 @@ builds with. When `*.opam.locked` files exist, it keeps their versions and
 adds only the packages that are missing. `dx update --apply` moves them to newer
 versions. Each version must be in that opam repository.
 
+The lock step keeps one copy of what opam reads from that repository (about
+22 MB) for all your projects in `dx/update/opam` of your cache folder:
+`~/.cache`, `$XDG_CACHE_HOME`, or `%LOCALAPPDATA%` on Windows. You can delete it
+at any time.
+
 The hub has one package per lock entry. Compiler packages, `base-*`
 packages and `dune` come from the toolchain and get no package.
 

@@ -595,7 +595,8 @@ rust_binary(
 
 `rust_wasm_bindgen_binary` builds for `wasm32-unknown-unknown` and emits
 the JavaScript bindings: `<name>.js`, `<name>_bg.wasm` and the type
-declarations. Guard browser-only code with
+declarations. The files are in the folder `<name>_bindgen` of the package in
+`bazel-bin`. Guard browser-only code with
 `#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]`. When no dep
 brings the `wasm_bindgen` crate, it is added to `deps`, so
 `use wasm_bindgen::prelude::*` works without another `bazel_dep`. When a dep

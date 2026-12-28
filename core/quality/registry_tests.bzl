@@ -37,9 +37,9 @@ def registry_unit_tests(name):
             ),
             expect_equal("taxonomy schema validates", taxonomy_schema_error(), ""),
             expect_equal(
-                "ast_grep checks every class whose tools have markers, except notebooks: their markers sit inside JSON strings",
+                "ast_grep checks every class whose tools have markers",
                 unguarded_classes(),
-                ["jupyter"],
+                [],
             ),
             expect_equal(
                 "a class that only a tool with markers checks is reported",

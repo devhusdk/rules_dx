@@ -1,0 +1,70 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+javascript_types_sources(
+    name = "global_types",
+    data = [
+        "shims.d.ts",
+        "vite-env.d.ts",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "base",
+    srcs = ["base.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "theme",
+    srcs = ["theme.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "legacy",
+    declaration_srcs = ["legacy.d.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "local",
+    declaration_srcs = ["local.d.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = [":theme"],
+)
+
+typescript_library(
+    name = "shared",
+    declaration_srcs = ["shared.d.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "shims",
+    declaration_srcs = ["shims.d.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/vue"],
+)
+
+typescript_library(
+    name = "vite_env",
+    declaration_srcs = ["vite-env.d.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/vite"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

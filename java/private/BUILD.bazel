@@ -20,6 +20,7 @@ starlark_library(
         "jazzer.bzl",
         "jmh.bzl",
         "kwargs.bzl",
+        "pmd_core.BUILD.bazel",
         "proto.bzl",
         "spotbugs_dist.BUILD.bazel",
         "tree_sitter.BUILD.bazel",

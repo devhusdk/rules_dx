@@ -174,6 +174,34 @@ fn eslint_columns_are_utf16_units() {
 }
 
 #[test]
+fn pmd_checks_a_file_with_lone_surrogates() {
+    let dir_guard = dx_test_scratch::tempdir("pmd");
+    let dir = dir_guard.path();
+    let text =
+        "class C {\n  String s = \"\\uD834\\uD834\";\n  char c = '\\uDD1E';\n  int i = (1);\n}\n";
+    let file = write_at(dir, "C.java", text);
+    let ruleset = write_at(
+        dir,
+        "ruleset.xml",
+        "<?xml version=\"1.0\"?>\n<ruleset name=\"t\" xmlns=\"http://pmd.sourceforge.net/ruleset/2.0.0\">\n  <description>t</description>\n  <rule ref=\"category/java/codestyle.xml/UselessParentheses\"/>\n  <rule ref=\"category/java/errorprone.xml/DoNotHardCodeSDCard\"/>\n</ruleset>\n",
+    );
+    let invocation = commands::pmd_check(&env_file("DX_PMD"), &[file.as_path()], &ruleset);
+    let out = run(&invocation, dir);
+    let name = file.to_str().expect("utf-8 path");
+    let findings = parse_pmd(out.stdout.as_bytes(), out.code, &[name])
+        .unwrap_or_else(|err| panic!("pmd output: {err}: {}", out.combined));
+    assert_sarif_lands(
+        &out,
+        "pmd",
+        &findings,
+        ColumnEncoding::Utf16,
+        "UselessParentheses",
+        text,
+        &["(1)"],
+    );
+}
+
+#[test]
 fn pmd_sarif_columns_land_after_an_emoji() {
     let dir_guard = dx_test_scratch::tempdir("pmd");
     let dir = dir_guard.path();

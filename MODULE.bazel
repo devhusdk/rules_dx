@@ -1717,6 +1717,12 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_pmd_core_src",
+    build = "//java/private:pmd_core.BUILD.bazel",
+    patches = ["//patches:pmd/lone_surrogates.patch"],
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_sbt_launch",
     pins = "//java:pins.json",
 )
@@ -2800,6 +2806,7 @@ use_repo(
     "dx_ocaml_src",
     "dx_opam_repository",
     "dx_penlight",
+    "dx_pmd_core_src",
     "dx_powershell_toolchains__linux_arm64",
     "dx_powershell_toolchains__linux_x86_64",
     "dx_powershell_toolchains__macos_arm64",

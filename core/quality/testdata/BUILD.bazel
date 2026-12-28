@@ -18,6 +18,7 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:defs.bzl", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "toml_library", "xml_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
+load("//core:platform_key.bzl", "except_on", "platform_settings")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
@@ -2701,14 +2702,19 @@ typescript_library(
     tsconfig = {"compilerOptions": {"declaration": True}},
 )
 
+platform_settings(
+    name = "platform_settings",
+    names = ["macos_x86_64"],
+)
+
 python_library(
     name = "python_files",
     testonly = True,
     srcs = ["ansible_collection_cfg/hello.py"],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = except_on([
+        ":macos_x86_64",
+        "@platforms//os:windows",
+    ]),
     deps = ["@dx_quality_pypi//ansible_core"],
 )
 

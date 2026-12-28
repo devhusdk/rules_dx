@@ -3,6 +3,7 @@
 Use `dx worktree` to give each AI agent session its own warm checkout, called a slot.
 A slot keeps its build state between branches, so a new branch builds quickly.
 A cloud session or container already has a checkout of its own, so it needs no slot.
+To start one warm, see [Cloud sessions](#cloud-sessions).
 
 Lease a slot for a branch, work in it, then give it back:
 
@@ -86,7 +87,8 @@ It picks the slot in this order:
    [slot settings](#files-copied-into-a-slot). While another `add` still sets that slot up, it exits
    `1` with `slot_busy`; run it again.
 2. A free slot with no [work to keep](#work-dx-keeps). Here, unpushed commits on a local branch do
-   not count, because the branch keeps them.
+   not count, because the branch keeps them. Of several, it takes the one that last had `<branch>`,
+   then one with the same `MODULE.bazel.lock`, then the one with the fewest files to change.
 3. A `reclaimable` slot: its holder is gone, it has no work to keep and nothing runs in it.
 4. A new slot, while the pool holds fewer than `DX_WORKTREE_MAX_SLOTS` slots (default
    `24`, `0` for no limit). At the limit it exits `1` with `pool_full`: release a slot, delete the
@@ -363,6 +365,22 @@ read and `bazel_unused` for the daily cleanup.
 | `77`              | `hook bazel` refused the Bazel call.                                                                                                                                                                                                                                                                                                                                                       |
 | `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `add`, `release`, `list --disk`, `prune` or `hook create`.                                                                                                                                                                                                                                                                                           |
 
+## Cloud sessions
+
+Build once in your environment's setup script, so new sessions start with a warm cache. For Claude
+Code on the web, install Bazelisk and `dx`, then add:
+
+```sh
+cd /home/user/<repo>
+timeout 270 dx build //... || true
+```
+
+- The script starts in `/home/user`, not in your repository.
+- It does not see the environment's variables. Set what the build needs in the script.
+- Claude Code saves the result only if the script ends within about five minutes. `timeout` stops the
+  build before that, and `|| true` keeps the script passing. A later build keeps what was finished.
+- The saved result lasts about two days. Then the script runs again.
+
 ## Hooks
 
 With hooks, your agent leases and releases slots by itself. Write the hook files:
@@ -450,7 +468,8 @@ the error code, what went wrong and a `next:` line.
 
 In the main checkout it lets that second group run and prints
 `hookSpecificOutput.additionalContext` set to `tip: dx worktree add <branch> gives you an isolated slot`.
-In a Claude Code cloud session (`CLAUDE_CODE_REMOTE=true`) the checkout is yours alone, so `guard` prints no tip.
+In a Claude Code cloud session (`CLAUDE_CODE_REMOTE=true`) the checkout is yours alone, so `guard` prints no tip,
+and `add` leases the slot but warns `cloud_slot`.
 
 Read-only git, `gh` and `dx worktree add`, `release` and `list` stay allowed.
 

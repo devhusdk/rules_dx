@@ -8,6 +8,13 @@ function fail(string $message): never
     exit(1);
 }
 
+function writeFile(string $path, string $text): void
+{
+    if (file_put_contents($path, $text) !== strlen($text)) {
+        fail("cannot write " . $path);
+    }
+}
+
 /** @return array<string, string> */
 function hostEnv(): array
 {
@@ -81,7 +88,7 @@ function lint(array $args): void
     if ($errors !== []) {
         fail(implode("\n", $errors));
     }
-    file_put_contents($args[0], "ok\n");
+    writeFile($args[0], "ok\n");
 }
 
 function mkdirs(string $dir): void
@@ -174,7 +181,7 @@ function loaded(array $args): void
     if (count($args) !== 1) {
         fail("usage: tool.php loaded <out>");
     }
-    file_put_contents($args[0], implode("\n", get_loaded_extensions()) . "\n");
+    writeFile($args[0], implode("\n", get_loaded_extensions()) . "\n");
 }
 
 /** @param list<string> $args */
@@ -201,7 +208,7 @@ function extensions(array $args): void
                 "\nRemove the package from composer.json, or keep it out of deps with \"# gazelle:dx_ignore_import php <import>\" in the BUILD.bazel file",
         );
     }
-    file_put_contents($marker, "ok\n");
+    writeFile($marker, "ok\n");
 }
 
 function digest(string $path): string
@@ -317,10 +324,10 @@ function writeBootstrap(string $out, ?string $bootstrap): void
     $script =
         "<?php\n\nrequire __DIR__ . '/autoload.php';\nDx\\PhpUnit\\UnreadAnnotations::register();\n";
     if ($bootstrap === null) {
-        file_put_contents($out . "/vendor/bootstrap.php", $script);
+        writeFile($out . "/vendor/bootstrap.php", $script);
         return;
     }
-    file_put_contents(
+    writeFile(
         $out . "/vendor/bootstrap.php",
         $script .
             "require dirname(__DIR__) . '/" .
@@ -332,7 +339,7 @@ function writeBootstrap(string $out, ?string $bootstrap): void
         $forward = $out . "/" . $dir . "/vendor/autoload.php";
         if (!is_file($forward)) {
             mkdirs(dirname($forward));
-            file_put_contents(
+            writeFile(
                 $forward,
                 "<?php\n\nreturn require dirname(__DIR__, " .
                     $levels .
@@ -422,7 +429,7 @@ function writeInstalledVersions(
         ],
         JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
     );
-    file_put_contents(
+    writeFile(
         $out . "/vendor/composer/installed.php",
         <<<PHP
         <?php
@@ -468,8 +475,9 @@ function stageAutoloader(string $work, string $out): void
     foreach (["composer.json", "vendor/autoload.php"] as $path) {
         stage($work . "/" . $path, $out . "/" . $path);
     }
+    mkdirs($out . "/vendor/composer");
     foreach (["autoload_files.php", "include_paths.php"] as $optional) {
-        file_put_contents(
+        writeFile(
             $out . "/vendor/composer/" . $optional,
             "<?php\n\nreturn [];\n",
         );
@@ -564,7 +572,7 @@ function writeRuntime(string $work, string $out): void
     }
     $options = runtimeOptions($out . "/composer.json");
     if ($options === false) {
-        file_put_contents(
+        writeFile(
             $target,
             "<?php\n\nthrow new LogicException('extra.runtime in composer.json is false, so there is no Symfony runtime.');\n",
         );
@@ -585,7 +593,7 @@ function writeRuntime(string $work, string $out): void
         $options,
         JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR,
     );
-    file_put_contents(
+    writeFile(
         $target,
         strtr(runtimeTemplate($work, $out, $template), [
             "%project_dir%" => $projectDir,
@@ -662,12 +670,9 @@ function autoload(array $args): void
         $manifest["autoload"]["files"] = array_values(array_unique($files));
     }
     $flags = JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
-    file_put_contents(
-        $work . "/composer.json",
-        json_encode($manifest, $flags) . "\n",
-    );
     mkdirs($work . "/vendor/composer");
-    file_put_contents(
+    writeFile($work . "/composer.json", json_encode($manifest, $flags) . "\n");
+    writeFile(
         $work . "/vendor/composer/installed.json",
         json_encode(
             [

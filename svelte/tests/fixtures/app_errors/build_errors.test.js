@@ -97,19 +97,24 @@ test("a relative link in the output stays relative", () => {
 	);
 	expect(run).toMatchObject({ status: 0, stderr: "" });
 	const { files, status, stderr } = JSON.parse(fs.readFileSync(record, "utf8"));
-	if (process.env.DX_WINDOWS_SYMLINKS === "off") {
-		expect(stderr).toContain("EPERM");
-		expect(status).toBe(1);
-		expect(files).toEqual({});
-		return;
-	}
-	if (process.platform === "win32" && stderr.includes("EPERM")) {
+	const refused = process.env.DX_WINDOWS_SYMLINKS === "off";
+	if (!refused && process.platform === "win32" && stderr.includes("EPERM")) {
 		throw new Error(
 			`Windows refused to create a link. Turn on Developer Mode, or run Bazel with --test_env=DX_WINDOWS_SYMLINKS=off.\n${stderr}`,
 		);
 	}
-	expect(stderr).toBe("");
-	expect(status).toBe(0);
-	expect(files["d/f"]).toEqual({ text: "linked" });
-	expect(files["d/rel"]).toEqual({ link: "f" });
+	const built = {
+		files: expect.objectContaining({
+			"d/f": { text: "linked" },
+			"d/rel": { link: "f" },
+		}),
+		status: 0,
+		stderr: "",
+	};
+	const failed = {
+		files: {},
+		status: 1,
+		stderr: expect.stringContaining("EPERM"),
+	};
+	expect({ files, status, stderr }).toEqual(refused ? failed : built);
 });

@@ -109,6 +109,10 @@ The default policy selects these tools for the `fortran` family:
 
 - fortitude reads free-form source only, so it does not lint `.f` and `.F`
   files.
+- fortitude uses the `.fortitude.toml` or `fortitude.toml` at the workspace root
+  instead of the config rules_dx ships. To start from a copy of the shipped
+  rules, run `dx config override fortitude`. See
+  [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 Fortran targets build with `-fimplicit-none -fimplicit-none-ext -std=f2018
 -pedantic -Werror`, so implicit typing, implicit external procedures,

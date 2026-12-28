@@ -304,9 +304,17 @@ fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
             "fortitude",
             "pyproject.toml",
             "[tool.fortitude.check]\n",
+            &["read [tool.fortitude] in pyproject.toml; move its rules to .fortitude.toml"],
+        ),
+        (
+            "python",
+            "lint",
+            "pydoclint",
+            "pyproject.toml",
+            "[tool.pydoclint]\n",
             &[
-                "read [tool.fortitude] in pyproject.toml for fortitude; move it to a file that ends in .toml",
-                "config:config_fortitude in .bazelrc",
+                "read [tool.pydoclint] in pyproject.toml for pydoclint; move it to a file that ends in .toml",
+                "config:config_pydoclint in .bazelrc",
             ],
         ),
     ] {
@@ -454,6 +462,27 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
                 "phpstan.dist.neon",
             ][..],
             ["app/phpstan.neon", "phpstan-baseline.neon"],
+        ),
+        (
+            "fortran",
+            "lint",
+            "fortitude",
+            &[".fortitude.toml", "fortitude.toml"][..],
+            ["app/fortitude.toml", "fpm.toml"],
+        ),
+        (
+            "terraform",
+            "lint",
+            "tflint",
+            &[".tflint.hcl", ".tflint.json"][..],
+            ["app/.tflint.hcl", "tflint.hcl"],
+        ),
+        (
+            "lua",
+            "typecheck",
+            "luals",
+            &[".luarc.json", ".luarc.jsonc"][..],
+            ["app/.luarc.json", "luarc.json"],
         ),
         (
             "kotlin",

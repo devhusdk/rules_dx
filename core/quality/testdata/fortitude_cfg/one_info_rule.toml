@@ -1,0 +1,5 @@
+[check]
+select = ["C001"]
+
+[check.severity-overrides]
+C001 = "info"

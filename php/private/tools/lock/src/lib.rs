@@ -218,11 +218,12 @@ impl<'download> Php<'download> {
             .download
             .bytes(&format!("{METADATA}/{name}.json"))
             .map_err(|error| {
-                let text = format!("{name}: {error}");
                 if error.is_missing() {
-                    Error::missing(text)
+                    Error::missing(format!(
+                        "{name}: {error} on Packagist, the only repository the lock reads"
+                    ))
                 } else {
-                    Error::new(text)
+                    Error::new(format!("{name}: {error}"))
                 }
             })?;
         let mut found: Vec<Pick> = expand(name, &bytes)?

@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "app_entrypoint", "image_app_entrypoint", "image_app_runfile", "image_binary_name", "image_entrypoint", "image_main_error", "image_program_link", "image_runtime_dest")
+load(":image_checks.bzl", "image_owner_tags")
 load(":validate_image.bzl", "image_options_error")
 
 visibility("private")
@@ -12,11 +13,27 @@ _AMD64 = str(Label("//tools/platforms:linux_x86_64"))
 
 _ARM64 = str(Label("//tools/platforms:linux_arm64"))
 
+_OWNER_TAG_CASES = [
+    ("no tag", [], []),
+    ("no-format", ["no-format"], ["no-format"]),
+    ("no-lint", ["no-lint"], ["no-lint"]),
+    ("no-typecheck", ["no-typecheck"], ["no-typecheck"]),
+    ("all three", ["no-typecheck", "no-format", "no-lint"], ["no-format", "no-lint", "no-typecheck"]),
+    ("a tag of the user", ["gpu", "no-lint"], ["gpu", "no-lint"]),
+]
+
 def image_unit_tests(name):
     starlark_test(
         name = name,
         mode = "unit",
         checks = [
+            expect_equal(
+                "image_owner_tags with " + what,
+                sorted(image_owner_tags("image", tags + ["dx-has-checks"])),
+                sorted(["dx-has-checks", "dx-public-image", "manual"] + want),
+            )
+            for what, tags, want in _OWNER_TAG_CASES
+        ] + [
             expect_equal(
                 "image_program_link links a runfile of the main repository",
                 image_program_link("hello", "_main", "app/hello_upstream", "hello"),

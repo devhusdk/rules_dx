@@ -127,13 +127,16 @@ func TestImportsReportUnreadableSource(t *testing.T) {
 
 func TestGenerateMainImportedBySibling(t *testing.T) {
 	const main = "module App where\n\nmain :: IO ()\nmain = pure ()\n"
-	for _, tc := range []struct{ file, srcs string }{
-		{"Usage.hs", `["App.hs","Usage.hs"]`},
-		{"AppTest.hs", `["App.hs"]`},
+	for _, tc := range []struct {
+		file, srcs string
+		skipped    []string
+	}{
+		{"Usage.hs", `["App.hs","Usage.hs"]`, nil},
+		{"AppTest.hs", `["App.hs"]`, []string{"pkg/demo/AppTest.hs declares no main, so no haskell_test runs it: import it from a test program"}},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			fixture.Rerun(t, NewLanguage, "",
-				fixture.Step{Write: map[string]string{"App.hs": main, tc.file: "module " + strings.TrimSuffix(tc.file, ".hs") + " where\n\nimport App\n"}, Want: map[string]string{"demo.srcs": tc.srcs, "App.srcs": `["App.hs"]`, "App.main_function": `"App.main"`}},
+				fixture.Step{Write: map[string]string{"App.hs": main, tc.file: "module " + strings.TrimSuffix(tc.file, ".hs") + " where\n\nimport App\n"}, Want: map[string]string{"demo.srcs": tc.srcs, "App.srcs": `["App.hs"]`, "App.main_function": `"App.main"`}, Skipped: tc.skipped},
 			)
 		})
 	}

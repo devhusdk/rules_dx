@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//cli/audit:__pkg__"])
+
+exports_files(["pins.json"])
+
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "extensions.bzl",
+    ],
+)

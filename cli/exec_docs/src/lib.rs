@@ -13,8 +13,8 @@ use dx_path::host::Os;
 use dx_plan::args::Invocation;
 use dx_plan::plan::{DOCS_SITE_OUTPUT_GROUP, bep_path, plan_docs};
 use dx_plan::resolve::{languages_in_scope, resolve};
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{io, panic, thread};
 
 const DOCS_DEFAULT_PORT: u16 = 8000;
 
@@ -24,7 +24,7 @@ pub trait PreviewServer {
     fn bind(&self, host: &str, port: u16, root: &Path) -> io::Result<Box<dyn RunningPreview>>;
 }
 
-pub trait RunningPreview {
+pub trait RunningPreview: Send {
     fn run(self: Box<Self>) -> io::Result<()>;
 }
 
@@ -354,10 +354,16 @@ fn serve_docs(
             return exit;
         }
     }
-    if invocation.open {
-        open_browser(env, &url);
-    }
-    if let Err(error) = running.run() {
+    let served = thread::scope(|scope| {
+        let server = scope.spawn(move || running.run());
+        if invocation.open {
+            open_browser(env, &url);
+        }
+        server
+            .join()
+            .unwrap_or_else(|panic| panic::resume_unwind(panic))
+    });
+    if let Err(error) = served {
         return operational(
             invocation,
             env.out,

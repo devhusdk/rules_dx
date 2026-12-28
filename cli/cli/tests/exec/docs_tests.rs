@@ -15,6 +15,8 @@ use std::io;
 use std::io::Error;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Duration;
 
 #[derive(Default)]
 struct FakePreview {
@@ -818,6 +820,62 @@ fn docs_serve_goes_on_when_no_browser_opens() {
         assert_eq!(code, 0i32, "{warning}");
         assert_eq!(preview.bound.borrow().len(), 1, "{warning}");
     }
+}
+
+struct AnnouncingPreview(mpsc::Sender<()>);
+
+struct AnnouncingRunning(mpsc::Sender<()>);
+
+impl PreviewServer for AnnouncingPreview {
+    fn bind(&self, _: &str, _: u16, _: &Path) -> io::Result<Box<dyn RunningPreview>> {
+        Ok(Box::new(AnnouncingRunning(self.0.clone())))
+    }
+}
+
+impl RunningPreview for AnnouncingRunning {
+    fn run(self: Box<Self>) -> io::Result<()> {
+        self.0.send(()).map_err(Error::other)
+    }
+}
+
+struct ForegroundBrowser<R> {
+    build: R,
+    serving: mpsc::Receiver<()>,
+}
+
+impl<R: Runner> Runner for ForegroundBrowser<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        if argv.iter().any(|arg| arg == "build") {
+            return self.build.run(argv, cwd, env);
+        }
+        self.serving
+            .recv_timeout(Duration::from_secs(30))
+            .map(|()| ChildStatus::exited(0))
+            .map_err(Error::other)
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.build.vars()
+    }
+}
+
+#[test]
+fn docs_serve_answers_while_the_browser_opener_is_still_running() {
+    let mut harness = Harness::new("docs-serve-foreground-browser");
+    script_site_tree(&mut harness, "bazel-bin/a/site");
+    let (serving, served) = mpsc::channel();
+    let runner = ForegroundBrowser {
+        build: harness.runner(),
+        serving: served,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = execute_docs_with(
+        &invocation(&["docs", "--serve", "--port=8080", "--open"]),
+        harness.env(&runner, &mut out, &mut err),
+        &AnnouncingPreview(serving),
+    );
+    assert_eq!(String::from_utf8(err).expect("stderr"), "");
+    assert_eq!(code, 0i32);
 }
 
 #[test]

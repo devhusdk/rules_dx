@@ -482,6 +482,29 @@ sql_library(
 
 For the names you can use, set a wrong one, such as `dialect = "postgres"`, and run `dx build`. The error lists them all: `invalid value in 'dialect' attribute: has to be one of ...`. You can also put the dialect in a file name, such as `users.mysql.sql`. When the target sets a `dialect` too, both must be the same.
 
+### Rego
+
+`opa` reads policies as Rego v1. A policy for OPA 0.x (Rego v0) then fails format, typecheck and its tests with `` `if` keyword is required before rule body ``. Convert the policies with [OPA](https://www.openpolicyagent.org/docs/v0-upgrade):
+
+```sh
+opa fmt --write --v0-v1 policy
+```
+
+To run the tests of policies that must stay v0, set `args` on each test in its `BUILD.bazel`. `dx generate` keeps it. Turn off the format and typecheck of their targets with the tags `no-format` and `no-typecheck`:
+
+```starlark
+rego_test(
+    name = "authz_test",
+    srcs = ["authz_test.rego"],
+    args = ["--v0-compatible"],
+    tags = [
+        "no-format",
+        "no-typecheck",
+    ],
+    deps = [":policy"],
+)
+```
+
 ### Dockerfiles
 
 The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` does not silence a finding. `hadolint` also fails on these patterns:

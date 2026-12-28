@@ -34,6 +34,7 @@ go_test(
         "naming_test.go",
         "parser_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":rego"],
     deps = ["//gazelle/common/fixture"],
 )

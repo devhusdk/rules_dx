@@ -143,6 +143,12 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 	return own || entries.classify(srcs[0]) != FileEntry
 }
 
+const GoTestDataDir = "testdata"
+
+func GoTestData() rule.GlobValue {
+	return rule.GlobValue{Patterns: []string{GoTestDataDir + "/**"}}
+}
+
 type attrCheck func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool
 
 func anyValue(language.GenerateArgs, *rule.Rule, build.Expr) bool { return true }
@@ -228,7 +234,7 @@ var writtenAttrs = map[string]attrCheck{
 		return slices.Contains(JestConfigs, value)
 	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig)),
 	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
-	"data": anyOf(ofKinds(anyValue, "elixir_app"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	}),
 	"edition":       anyValue,

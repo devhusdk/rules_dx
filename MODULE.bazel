@@ -3925,7 +3925,10 @@ bazel_dep(name = "rules_nodejs", version = "6.7.7")
 single_version_override(
     module_name = "rules_nodejs",
     patch_strip = 1,
-    patches = ["//patches:rules_nodejs/registered_toolchains_lazy.patch"],
+    patches = [
+        "//patches:rules_nodejs/registered_toolchains_lazy.patch",
+        "//patches:rules_nodejs/one_openssl_platform.patch",
+    ],
     version = "6.7.7",
 )
 

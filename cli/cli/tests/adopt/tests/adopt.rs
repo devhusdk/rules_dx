@@ -45,6 +45,7 @@ fn dx_command(root: &Path, home: &Path, args: &[&str]) -> Command {
                 .join("fake-bin")
                 .join(dx_path::host::host_filename("python")),
         )
+        .env("DX_RELEASE_BASE_URL", dx_testing::http::release_base())
         .args(args)
         .arg("--workspace")
         .arg(root)

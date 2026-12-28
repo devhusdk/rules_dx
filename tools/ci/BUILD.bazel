@@ -81,7 +81,7 @@ E2E_CONSUMER_DATA = [
 ]
 
 E2E_ANALYSIS_DATA = [
-    "//tools/testing/consumer:guard_module_srcs",
+    "//tools/testing/consumer:member_module_srcs",
     "//tools/testing/consumer:guard_placeholder",
 ]
 
@@ -131,8 +131,8 @@ E2E_FIRST_RUN_TOOLS = E2E_RELEASE_TOOLS + [
 E2E_FIRST_RUN_GO = "//go/private/tools/analysis/dx_go"
 
 E2E_FIRST_RUN_DATA = [
-    "//:module_srcs",
     "//cli/cli:dx",
+    "//tools/testing/consumer:member_module_srcs",
     E2E_FIRST_RUN_GO,
 ] + glob(["first_run/**"]) + ["@dx_prebuilt//:" + tool for tool in E2E_FIRST_RUN_TOOLS]
 
@@ -152,10 +152,14 @@ E2E_CONSUMER_DEPS = [
     "//cli/module_bazel:dx_module_bazel",
     "//cli/path:dx_path",
     "//cli/test_scratch:dx_test_scratch",
+    "//deploy/private:dx_deploy_tools",
+    "//tools/ci/fill_pins",
     "//tools/testing:dx_testing",
     "//tools/testing/consumer:consumer_network",
     "//tools/testing/nested:dx_nested",
+    "@dx_crates//base64",
     "@dx_crates//serde_json",
+    "@dx_crates//sha2",
 ]
 
 rust_library(
@@ -284,8 +288,8 @@ nested_bazel_test(
     crate_name = "private_bzl_visibility_test",
     crate_root = "private_bzl_visibility_test.rs",
     data = [
-        "//tools/testing/consumer:guard_module_srcs",
         "//tools/testing/consumer:guard_placeholder",
+        "//tools/testing/consumer:member_module_srcs",
     ],
     env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
     deps = [

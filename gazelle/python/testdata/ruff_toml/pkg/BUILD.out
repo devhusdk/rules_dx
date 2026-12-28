@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 
 python_library(
     name = "lib",
@@ -21,17 +21,6 @@ python_binary(
     imports = ["."],
     main = "main.py",
     deps = [":main"],
-)
-
-python_test(
-    name = "lib_test",
-    srcs = ["lib_test.py"],
-    aspect_hints = ["//:ruff_config"],
-    imports = ["."],
-    deps = [
-        ":lib",
-        "@pypi//pytest",
-    ],
 )
 
 python_library(

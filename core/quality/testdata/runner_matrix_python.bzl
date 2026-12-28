@@ -185,6 +185,15 @@ PYTHON_CASES = [
         toolfile_rels = ["core/quality/testdata/ruff_profile/ruff.toml", "core/quality/testdata/ruff_profile/.dx/config/ruff/config.toml"],
     ),
     matrix_case(
+        name = "matrix_python_lint_leaves_script_permission_alone",
+        capability = "lint",
+        tool = "ruff",
+        binary = "@dx_tools//:ruff",
+        source_class = "python",
+        generated = {"matrix/script.py": "#!/usr/bin/env python3\n\"\"\"Run as a script.\"\"\"\n"},
+        config = ":ruff_exe.toml",
+    ),
+    matrix_case(
         name = "matrix_python_lint_ruff_first_party",
         capability = "lint",
         tool = "ruff",

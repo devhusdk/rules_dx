@@ -583,12 +583,12 @@ fn ran(
 
 fn consumer_module(init_module: &str, checkout: &Path) -> Result<String, CellError> {
     let mut kept = Vec::new();
-    let mut in_module = false;
+    let mut dropping = false;
     for line in init_module.lines() {
-        if line.starts_with("module(") {
-            in_module = !line.trim_end().ends_with(')');
-        } else if in_module {
-            in_module = line.trim_end() != ")";
+        if line.starts_with("module(") || line.starts_with("archive_override(") {
+            dropping = !line.trim_end().ends_with(')');
+        } else if dropping {
+            dropping = line.trim_end() != ")";
         } else {
             kept.push(line);
         }

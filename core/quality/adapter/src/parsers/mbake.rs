@@ -34,6 +34,9 @@ pub fn parse_mbake(
             }
             continue;
         }
+        if unnumbered_warning(files, trimmed) {
+            continue;
+        }
         if let Some((file, number, rest)) = located(files, trimmed) {
             if rest.starts_with("Warning: ") {
                 continue;
@@ -85,6 +88,13 @@ pub fn parse_mbake(
     Ok(findings)
 }
 
+fn unnumbered_warning(files: &[&str], text: &str) -> bool {
+    files.iter().any(|file| {
+        text.strip_prefix(file)
+            .is_some_and(|rest| rest.starts_with(": Warning: "))
+    })
+}
+
 fn located<'input, 'line>(
     files: &[&'input str],
     text: &'line str,
@@ -125,7 +135,7 @@ mod tests {
 
     #[test]
     fn advisories_alone_are_clean() {
-        let out = "/w/b.mk:3: Warning: Missing final newline\n";
+        let out = "/w/b.mk:3: Warning: Missing final newline\n/w/b.mk: Warning: Line 570: Possible typo in assignment operator\n";
         let actual = parse_mbake(out.as_bytes(), b"", Some(0i32), &FILES).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
     }
@@ -243,6 +253,11 @@ mod tests {
         );
         assert!(
             parse_mbake(b"/w/other.mk:1: Warning: x\n", b"", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_mbake(b"/w/other.mk: Warning: x\n", b"", Some(0i32), &FILES)
                 .err()
                 .is_some()
         );

@@ -1,0 +1,29 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_test")
+
+php_test(
+    name = "a_test",
+    srcs = ["tests/ATest.php"],
+    config = "phpunit.xml.dist",
+)
+
+filegroup(
+    name = "phpunit_config",
+    srcs = ["phpunit.xml.dist"],
+    visibility = ["//:__subpackages__"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["composer.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

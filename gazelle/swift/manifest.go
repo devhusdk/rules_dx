@@ -82,8 +82,9 @@ func targetsAbove(c *config.Config, rel string) (string, packageTargets, bool) {
 		if err != nil {
 			return packageTargets{err: err}
 		}
-		targets := locateTargets(c, dir, ParseManifest(content))
-		targets.mode = olderLanguageMode(content)
+		declared := ParseManifest(content)
+		targets := locateTargets(c, dir, declared)
+		targets.mode = languageMode(content, len(declared) > 0)
 		return targets
 	}), true
 }
@@ -254,6 +255,13 @@ func ParseManifest(content []byte) []manifestTarget {
 var toolsVersion = regexp.MustCompile(`^//\s*swift-tools-version\s*:\s*(\d+)(?:\.(\d+))?`)
 
 var olderModes = map[string]string{"4": "4", "4_2": "4.2", "4.2": "4.2", "5": "5"}
+
+func languageMode(content []byte, declaresTargets bool) string {
+	if mode := olderLanguageMode(content); mode != "" || !declaresTargets {
+		return mode
+	}
+	return "6"
+}
 
 func olderLanguageMode(content []byte) string {
 	tokens := manifestTokens(string(content))

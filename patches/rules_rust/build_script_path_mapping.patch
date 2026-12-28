@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#195
 Why: `cargo_build_script` passes the environment values that name a configured file (`RUSTC`, `RUSTDOC`, `CARGO`, `TARGET`, `CARGO_MANIFEST_DIR`, the sysroot in `CARGO_ENCODED_RUSTFLAGS`, and `CC`, `CXX`, `AR`, `LD`, `CFLAGS`, `CXXFLAGS`, `LDFLAGS` and `INCLUDE` from the C++ toolchain) to the runner as `--env=KEY=VALUE` arguments, which Bazel path maps, and the action supports path mapping unless a remaining value or rustc flag names a file in the output tree. `DEP_*` values that name the build script's `OUT_DIR` or `.crf` directory are written relative to the `.depenv` file, as the flag files already are. A build script that runs in both the target and the exec configuration of a platform now has one command line, so it runs once (upstream: hermeticbuild/rules_rust#195; drop when a rules_rs release has it)
 The build script part of hermeticbuild/rules_rust#195 makes the same change with the same --env=KEY=VALUE runner arguments.
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl

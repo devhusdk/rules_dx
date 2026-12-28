@@ -613,8 +613,11 @@ fn ruff_plans_first_party_roots_per_spawn_and_parses_a_clean_check() {
                 ruff("format", &[])
             ],
             [
-                ruff("check", &["--output-format", "json"]),
-                ruff("check", &["--fix"])
+                ruff(
+                    "check",
+                    &["--ignore", "EXE001,EXE002", "--output-format", "json"]
+                ),
+                ruff("check", &["--ignore", "EXE001,EXE002", "--fix"])
             ],
         ]
     );

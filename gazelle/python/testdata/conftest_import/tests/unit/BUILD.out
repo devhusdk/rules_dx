@@ -19,8 +19,8 @@ python_library(
 )
 
 python_test(
-    name = "unit_test",
-    srcs = ["unit_test.py"],
+    name = "test_unit",
+    srcs = ["test_unit.py"],
     imports = ["."],
     deps = [
         ":conftest",

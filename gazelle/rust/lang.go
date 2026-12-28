@@ -25,7 +25,7 @@ import (
 var cargoManifestFile = common.ManifestName("cargo")
 
 const (
-	languageName  = "rust"
+	languageName  = common.RustLanguage
 	libraryKind   = "rust_library"
 	binaryKind    = "rust_binary"
 	testKind      = "rust_test"
@@ -277,6 +277,9 @@ func rustLoads(rulesRepo string) []rule.LoadInfo {
 
 func (l *rustLang) Imports(c *config.Config, r *rule.Rule, file *rule.File) []resolve.ImportSpec {
 	common.InsertNewFileLoads(file, r)
+	if r.Kind() == sharedKind && file != nil {
+		return []resolve.ImportSpec{{Lang: languageName, Imp: common.SharedLibrarySpec(file.Pkg)}}
+	}
 	if r.Kind() != libraryKind && r.Kind() != procMacroKind {
 		return nil
 	}

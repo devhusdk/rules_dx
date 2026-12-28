@@ -1,7 +1,7 @@
 Needs cc_interop_info's unsupported_features from ghc_xcode_env.patch.
 On macOS GHC, the C compiler wrapper and the link actions run llvm-otool, llvm-nm and llvm-install-name-tool instead of Xcode's tools in /usr/bin.
 The LLVM tool keeps the ad-hoc signature valid, so codesign does not run.
-Upstream: none (rules_dx only: @macos_sdk hermetic SDK wiring)
+Upstream: held (tweag/rules_haskell)
 diff --git a/haskell/BUILD.bazel b/haskell/BUILD.bazel
 --- a/haskell/BUILD.bazel
 +++ b/haskell/BUILD.bazel

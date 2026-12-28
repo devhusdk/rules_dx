@@ -161,6 +161,7 @@ pub(super) fn wire_module<'tree>(
             seed_uv_lock(env, &mut wiring, closure, dir, &lock);
         }
     }
+    seed_go_sums(request, env, &mut wiring);
     let hubs = dx_adopt::plan_lock_hubs(env.tree).map(|hubs| (hubs.notes, hubs.edit));
     if matches!(hubs, Ok((_, Some(_)))) && !has_root_build(workspace) {
         wiring.pending(
@@ -784,6 +785,73 @@ pub(super) fn fill_cargo_lock(
         "cargo generate-lockfile",
         env.runner.run(&argv, env.workspace, &[]),
     );
+}
+
+fn seed_go_sums(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let Ok(plan) = dx_adopt::plan_lock_hubs(env.tree) else {
+        return;
+    };
+    for dir in plan.unsummed {
+        let lock = UnlockedManifest {
+            dir,
+            manifest: manifest_of(Ecosystem::Go),
+        }
+        .beside(Ecosystem::Go.lockfile());
+        if !request.applies() {
+            wiring.pending(
+                env.err,
+                format!("would create {lock}; run dx generate --apply"),
+            );
+            continue;
+        }
+        download_go_sum(request, env, wiring, &lock);
+    }
+}
+
+fn download_go_sum(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    lock: &str,
+) {
+    let Some(label) = dx_families::command("go", "go") else {
+        wiring.failed(
+            env.err,
+            format!("{lock} not written: go/lang.json names no go command"),
+        );
+        return;
+    };
+    let label = match dx_module_bazel::workspace_label(env.workspace, label) {
+        Ok(found) => found,
+        Err(error) => {
+            wiring.failed(env.err, format!("{lock} not written: {error}"));
+            return;
+        }
+    };
+    let manifest = env.workspace.join(lock);
+    let Some(folder) = manifest.parent().and_then(Path::to_str) else {
+        wiring.failed(env.err, format!("{lock} not written: non-UTF-8 path"));
+        return;
+    };
+    let argv = backend::resolver_run_argv(
+        &lock_tools::keep_analysis_state(request.bazel_head()),
+        &label,
+        &["-C", folder, "mod", "download", "all"],
+    );
+    let status = env.runner.run(
+        &argv,
+        env.workspace,
+        &[("GOTOOLCHAIN", "local"), ("GOWORK", "off")],
+    );
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        lock,
+        "go mod download all",
+        status,
+    );
+    wiring.wrote();
 }
 
 pub(super) fn report_seed(

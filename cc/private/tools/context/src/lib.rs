@@ -374,9 +374,10 @@ impl AqueryGraph {
         labels
             .iter()
             .filter(|label| {
-                !self.targets.iter().any(|target| {
-                    compiled.contains(&target.id) && owns_label(&target.label, label)
-                })
+                !self
+                    .targets
+                    .iter()
+                    .any(|target| compiled.contains(&target.id) && owns_label(&target.label, label))
             })
             .map(String::as_str)
             .collect()

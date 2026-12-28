@@ -74,10 +74,9 @@ fn check_signed(tools: &Tools<'_>, app: &Path, name: &str, bundle_id: &str) -> R
             "{name} is {app_id}, not the declared {bundle_id}"
         )));
     }
-    let details = describe(tools, &["-dv"], app)
-        .map_err(|out| {
-            usage(out.explain(format!("{name} is not signed; run apple_macos_sign first")))
-        })?;
+    let details = describe(tools, &["-dv"], app).map_err(|out| {
+        usage(out.explain(format!("{name} is not signed; run apple_macos_sign first")))
+    })?;
     if details
         .lines()
         .any(|line| line.starts_with("Signature=adhoc"))

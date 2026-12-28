@@ -477,9 +477,9 @@ fn a_failed_keychain_step_shows_what_security_said_without_the_secrets() {
     let failure = certificate_call(&set, &fake).unwrap_err();
     assert_eq!(failure.code, 2);
     assert!(
-        failure.message.ends_with(
-            "into the signing keychain: security: MAC check failed for <redacted>"
-        ),
+        failure
+            .message
+            .ends_with("into the signing keychain: security: MAC check failed for <redacted>"),
         "{}",
         failure.message
     );

@@ -92,7 +92,10 @@ fn aliased_replaces_fixed_strings_on_every_line() {
 #[test]
 fn run_step_fails_when_no_compiler_ran() {
     let missing = run_step(&strings(&["/dx/no/such/program"])).expect_err("no such program");
-    assert!(missing.contains("cannot run /dx/no/such/program"), "{missing}");
+    assert!(
+        missing.contains("cannot run /dx/no/such/program"),
+        "{missing}"
+    );
     assert_eq!(run_step(&[]), Err("empty step".to_owned()));
 }
 

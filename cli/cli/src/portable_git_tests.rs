@@ -32,9 +32,7 @@ fn portable_git() -> PortableGit {
     }
 }
 
-fn downloads(
-    run: impl Fn(&Path) -> Result<String, String> + Send + Sync + 'static,
-) -> Download {
+fn downloads(run: impl Fn(&Path) -> Result<String, String> + Send + Sync + 'static) -> Download {
     Arc::new(run)
 }
 
@@ -199,7 +197,10 @@ fn ensure_waits_for_another_install_instead_of_replacing_it() {
 #[test]
 fn ensure_removes_the_staging_folders_of_stopped_runs() {
     let cache = dx_test_scratch::tempdir("dx-portable-git-");
-    let abandoned = cache.path().join("portable-git").join("0.9-x86_64.partial-1");
+    let abandoned = cache
+        .path()
+        .join("portable-git")
+        .join("0.9-x86_64.partial-1");
     fs::create_dir_all(&abandoned).unwrap();
     fs::write(abandoned.join("half"), b"x").unwrap();
     let download = writes_sfx(SFX_SHA256, &Arc::default());

@@ -495,10 +495,7 @@ fn tree_swap_replaces_a_dangling_link_at_current() {
     scratch.close().expect("cleanup");
 }
 
-fn install_reason_of_a_refused_swap(
-    dir: &Path,
-    refused: &dyn Fn(&Path, &Path) -> bool,
-) -> String {
+fn install_reason_of_a_refused_swap(dir: &Path, refused: &dyn Fn(&Path, &Path) -> bool) -> String {
     let rename = |from: &Path, to: &Path| {
         if refused(from, to) {
             Err(io::Error::from(io::ErrorKind::PermissionDenied))

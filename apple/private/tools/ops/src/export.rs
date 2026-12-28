@@ -365,9 +365,9 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     }
     let otool = tools.xcrun(&["otool", "-l", &binary]);
     if !otool.success() {
-        return Err(reject(otool.explain(format!(
-            "cannot read the load commands of {executable}"
-        ))));
+        return Err(reject(
+            otool.explain(format!("cannot read the load commands of {executable}")),
+        ));
     }
     let (platform, minos) = build_version(&otool.stdout);
     if platform != "2" {

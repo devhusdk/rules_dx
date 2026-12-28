@@ -25,7 +25,7 @@ mod tests {
 
     fn installed(cache: &dx_test_scratch::TempDir, body: &[u8]) -> PathBuf {
         let server = Server::start().expect("server");
-        server.release(VERSION, ASSET, body);
+        server.release(VERSION, ASSET, body).expect("release");
         install(&server.url(VERSION, ASSET), &dest(cache), body).expect("installs")
     }
 
@@ -52,7 +52,7 @@ mod tests {
     #[test]
     fn good_binary_installs() {
         let server = Server::start().expect("server");
-        server.release(VERSION, ASSET, b"binary");
+        server.release(VERSION, ASSET, b"binary").expect("release");
         let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let url = server.url(VERSION, ASSET);
@@ -73,7 +73,7 @@ mod tests {
     #[test]
     fn another_binary_is_refused_and_leaves_nothing() {
         let server = Server::start().expect("server");
-        server.release(VERSION, ASSET, b"evil");
+        server.release(VERSION, ASSET, b"evil").expect("release");
         let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let url = server.url(VERSION, ASSET);
@@ -91,10 +91,64 @@ mod tests {
     }
 
     #[test]
+    fn windows_binary_comes_out_of_a_zip() {
+        const WINDOWS: &str = "dx-windows-x86_64";
+        let server = Server::start().expect("server");
+        server
+            .release(VERSION, WINDOWS, b"binary")
+            .expect("release");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
+        let dest = cache.path().join("bin").join(VERSION).join("dx.exe");
+        let url = server.url(VERSION, WINDOWS);
+        assert!(url.ends_with("/dx-windows-x86_64.zip"), "{url}");
+        let sha256 = dx_digest::sha256_hex(b"binary");
+        let request = Request::new(VERSION, WINDOWS, &url, &dest, &sha256);
+        let _installed = fetch::install(&request).expect("installs");
+        assert_eq!(fs::read(&dest).expect("read"), b"binary");
+    }
+
+    #[test]
+    fn an_archive_without_the_binary_leaves_nothing() {
+        let server = Server::start().expect("server");
+        server
+            .release_member(VERSION, ASSET, "other", b"binary")
+            .expect("release");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
+        let dest = dest(&cache);
+        let url = server.url(VERSION, ASSET);
+        let err = install(&url, &dest, b"binary").expect_err("refused");
+        assert!(
+            err.starts_with(&format!(
+                "dx: cannot unpack the download from {url}: no file dx in the archive; "
+            )),
+            "{err}"
+        );
+        assert_eq!(names(dest.parent().expect("dir")), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_body_that_is_no_archive_is_refused() {
+        let server = Server::start().expect("server");
+        server.route(
+            &format!("/v{VERSION}/{ASSET}.tar.gz"),
+            Reply::Ok(b"binary".to_vec()),
+        );
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
+        let dest = dest(&cache);
+        let url = server.url(VERSION, ASSET);
+        let err = install(&url, &dest, b"binary").expect_err("refused");
+        assert!(
+            err.starts_with(&format!("dx: cannot unpack the download from {url}: ")),
+            "{err}"
+        );
+        assert_eq!(names(dest.parent().expect("dir")), Vec::<String>::new());
+    }
+
+    #[test]
     fn truncated_body_is_refused() {
         let server = Server::start().expect("server");
         server.route(
-            &format!("/v{VERSION}/{ASSET}"),
+            &format!("/v{VERSION}/{ASSET}.tar.gz"),
             Reply::Truncated(b"bin".to_vec(), 1000),
         );
         let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
@@ -127,7 +181,7 @@ mod tests {
     fn offline_names_the_version_url_and_no_fallback() {
         let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let url = format!(
-            "{}/v{VERSION}/{ASSET}",
+            "{}/v{VERSION}/{ASSET}.tar.gz",
             release_server::dead_base().expect("dead base")
         );
         let err = install(&url, &dest(&cache), b"binary").expect_err("refused");
@@ -208,7 +262,7 @@ mod tests {
     fn concurrent_installs_leave_one_file() {
         let server = Server::start().expect("server");
         let body = vec![7u8; 4 * 1024 * 1024];
-        server.release(VERSION, ASSET, &body);
+        server.release(VERSION, ASSET, &body).expect("release");
         let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let url = server.url(VERSION, ASSET);
@@ -242,7 +296,7 @@ mod tests {
     fn read_only_cache_names_the_path() {
         use std::os::unix::fs::PermissionsExt as _;
         let server = Server::start().expect("server");
-        server.release(VERSION, ASSET, b"binary");
+        server.release(VERSION, ASSET, b"binary").expect("release");
         let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let dir = dest.parent().expect("dir");
@@ -263,7 +317,7 @@ mod tests {
     #[test]
     fn old_staging_files_are_swept_and_fresh_ones_kept() {
         let server = Server::start().expect("server");
-        server.release(VERSION, ASSET, b"binary");
+        server.release(VERSION, ASSET, b"binary").expect("release");
         let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let dir = dest.parent().expect("dir");

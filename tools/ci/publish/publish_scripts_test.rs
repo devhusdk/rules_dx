@@ -260,7 +260,7 @@ mod tests {
             }
             assert_eq!(
                 uploaded.lines().filter(|file| file == asset).count(),
-                1,
+                usize::from(*kind != "dx"),
                 "{asset} in files.list"
             );
         }
@@ -378,6 +378,32 @@ mod tests {
                 &format!("{changed}: FAILED"),
             );
         }
+    }
+
+    #[test]
+    fn a_published_dx_is_checked_out_of_its_archive() {
+        let downloaded = |listed: &str| {
+            let harness = released("verify")
+                .with("gh", "")
+                .with(
+                    "tar",
+                    &format!("*-xzOf*) echo {RELEASED_DX} ;;\n*) printf '#!/bin/sh\\n' > verify/dx; chmod +x verify/dx ;;"),
+                )
+                .with("unzip", &format!("*) echo {RELEASED_DX} ;;"));
+            let sums = harness.read("verify/dx-sha256sums.txt");
+            harness
+                .file("verify/dx-linux-x86_64.tar.gz", "archive")
+                .file("verify/dx-windows-x86_64.zip", "archive")
+                .file(
+                    "verify/dx-sha256sums.txt",
+                    &format!(
+                        "{sums}{listed}  dx-linux-x86_64\n{RELEASED_DX_SHA256}  dx-windows-x86_64\n"
+                    ),
+                )
+                .run("DX_CHECK_PUBLISHED_SH", &[])
+        };
+        dx_testing::assert_success(&downloaded(RELEASED_DX_SHA256));
+        assert_refused(&downloaded(&"0".repeat(64)), "dx-linux-x86_64: FAILED");
     }
 
     #[test]

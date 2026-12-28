@@ -4,7 +4,7 @@ load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:module_tags.bzl", "unique_tags")
 load("//core:pins.bzl", "is_sha256")
 load("//core:platform_key.bzl", "exe_name")
-load(":tools.bzl", "ARCHIVES", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
+load(":tools.bzl", "ARCHIVES", "DEV_SOURCE_FALLBACK", "DX_ARCHIVE", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "dx_archive_name", "release_parts")
 
 visibility(["//cli/...", "//fortran/private/..."])
 
@@ -110,7 +110,7 @@ def dx_facts(version, assets):
 def plan_hub(plan, version, pins, url_template, prebuilt):
     """Returns struct(downloads, jars, bundles, facts, files): the @dx_prebuilt downloads to declare, the lock file facts and the hub files; prebuilt is read_prebuilt of prebuilt.json."""
     pins = release_pins(plan, pins) | prebuilt.pins
-    assets = plan_assets("dx", version, pins, [url_template], plan.overrides.get("dx", {}))
+    assets = plan_assets("dx", version, pins, [url_template], plan.overrides.get("dx", {}), archives = pins.get(DX_ARCHIVE, {}))
     go_assets = plan_assets("go", version, pins, [url_template], plan.overrides.get("go", {}), exe = "dx-go", repo_prefix = "dx_go_prebuilt_")
     jars = plan_jars(version, pins, url_template, plan.overrides, prebuilt.urls)
     native_tools = plan_native_tools(version, pins, url_template, plan.overrides, prebuilt.urls)
@@ -135,13 +135,14 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
 def _supported(assets):
     return ", ".join(["{} {}".format(a.os, a.cpu) for a in assets])
 
-def _planned(os, cpu, exe, repo_prefix, asset, sha256, urls, library = ""):
+def _planned(os, cpu, exe, repo_prefix, asset, sha256, urls, library = "", archive = ""):
     key = "{}_{}".format(os, cpu)
     if library:
         exe = library
     else:
         exe = exe_name(exe, os == "windows")
     return struct(
+        archive = archive,
         asset = asset,
         cpu = cpu,
         exe = exe,
@@ -156,8 +157,8 @@ def _planned(os, cpu, exe, repo_prefix, asset, sha256, urls, library = ""):
 def _urls(templates, version, asset):
     return [template.format(version = version, asset = asset) for template in templates]
 
-def plan_assets(tool, version, pins, url_templates, overrides, exe = "dx", repo_prefix = "dx_prebuilt_", library = ""):
-    """Returns one struct per platform of tool, sorted by key: its platform and, when pinned, a verified download."""
+def plan_assets(tool, version, pins, url_templates, overrides, exe = "dx", repo_prefix = "dx_prebuilt_", library = "", archives = None):
+    """Returns one struct per platform of tool, sorted by key: its platform and, when pinned, a verified download; archives holds the sha256 by platform key of the archive a pinned tool downloads in."""
     entry = TOOLS[tool]
     tool_pins = pins.get(tool, {})
     planned = {}
@@ -165,7 +166,9 @@ def plan_assets(tool, version, pins, url_templates, overrides, exe = "dx", repo_
         os, cpu = release_parts(release_key)
         asset = asset_name(tool, release_key)
         sha256 = tool_pins.get(release_key, "")
-        planned["{}_{}".format(os, cpu)] = _planned(os, cpu, exe, repo_prefix, asset, sha256, _urls(url_templates, version, asset), library)
+        archive = archives[release_key] if sha256 and archives != None else ""
+        download = dx_archive_name(release_key) if archive else asset
+        planned["{}_{}".format(os, cpu)] = _planned(os, cpu, exe, repo_prefix, asset, sha256, _urls(url_templates, version, download), library, archive)
     for key, override in overrides.items():
         planned[key] = _planned(override.os, override.cpu, exe, repo_prefix, "", override.sha256, override.urls, library)
     for release_key, fallback_key in entry.fallbacks.items():
@@ -176,6 +179,7 @@ def plan_assets(tool, version, pins, url_templates, overrides, exe = "dx", repo_
         fallback = planned["{}_{}".format(fallback_os, fallback_cpu)]
         if not own.repo and fallback.repo:
             own = struct(
+                archive = fallback.archive,
                 asset = fallback.asset,
                 cpu = own.cpu,
                 exe = own.exe,
@@ -449,6 +453,9 @@ def unsupported_message(assets):
         " or build every tool from source with --@rules_dx//config:prebuilt=false, which requires Rust and C toolchains."
     )
 
+def _download_label(asset):
+    return "@{}//{}:{}".format(asset.repo, "" if asset.archive else "file", asset.exe)
+
 def consumer_build(assets, go_assets = []):
     """Returns the hub BUILD text that selects a prebuilt dx and Go lint tools by os and cpu."""
     if not [a for a in assets + go_assets if a.repo]:
@@ -494,7 +501,7 @@ def consumer_build(assets, go_assets = []):
                 "",
                 "native_binary(",
                 '    name = "dx_{}",'.format(a.key),
-                '    src = "@{}//file:{}",'.format(a.repo, a.exe),
+                '    src = "{}",'.format(_download_label(a)),
                 '    out = "{}/{}",'.format(a.key, a.exe),
                 ")",
             ]

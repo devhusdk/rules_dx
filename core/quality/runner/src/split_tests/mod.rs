@@ -14,6 +14,7 @@ mod format_cases;
 mod formatters;
 mod grouped_runs;
 mod module_runs;
+mod not_utf8;
 mod parsed_tools;
 mod plan_bytes;
 mod plan_parse;

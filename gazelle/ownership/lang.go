@@ -67,9 +67,11 @@ var (
 	k8sKind       = regexp.MustCompile(`(?m)^kind:`)
 )
 
+const cmakeKind = "cmake_library"
+
 var dedicatedFamilies = []family{
 	{kind: "dockerfile_library", target: "dockerfile", defs: "dockerfile:defs.bzl", isSource: isDockerfile},
-	{kind: "cmake_library", target: "cmake", defs: "cmake:defs.bzl", isSource: isCMake},
+	{kind: cmakeKind, target: "cmake", defs: "cmake:defs.bzl", isSource: isCMake},
 	{kind: "bicep_library", target: "bicep", defs: "bicep:defs.bzl", isSource: isBicep},
 	{kind: asciidocKind, target: asciidocName, defs: "asciidoc:defs.bzl", isSource: isAsciiDoc},
 	{kind: "cloudformation_library", target: "cloudformation", defs: "cloudformation:defs.bzl", isSource: isYAML, sniff: isCloudFormation},
@@ -295,7 +297,11 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	owners := common.FileOwners(args, kinds)
 	adoptReferences(args, rep, families)
 	owns := func(f family, entry string) bool { return f.couldWrite(args, entry) }
+	_, flutterDesktop := common.FlutterDesktopFolder(args.Config, args.Rel)
 	for _, f := range families {
+		if flutterDesktop && f.kind == cmakeKind {
+			continue
+		}
 		listed := owners.Where(func(o common.Owner) bool {
 			return o.LeavesOut() || o.Ours() && o.Kind == f.kind && o.Name != f.target && o.Attr == "srcs"
 		})

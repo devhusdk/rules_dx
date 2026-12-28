@@ -1,0 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["app/pubspec.yaml"],
+    visibility = ["//visibility:public"],
+)

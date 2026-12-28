@@ -250,6 +250,41 @@ def julia_stdlibs(files: list[str]) -> Iterator[str]:
         yield f"{name} {uuids[name]}"
 
 
+def registration_fields(configuration: str) -> dict[str, str]:
+    """Return the fields of one GHC package configuration."""
+    found: dict[str, str] = {}
+    name = ""
+    for line in configuration.splitlines():
+        key, separator, value = line.partition(":")
+        if separator and not line.startswith(" "):
+            name, line = key, value
+        found[name] = found.get(name, "") + " " + line
+    return found
+
+
+def haskell_lines(files: list[str]) -> set[str]:
+    """Return each module GHC package configurations expose, followed by its package."""
+    owners: dict[str, str] = {}
+    for file in files:
+        found = registration_fields(Path(file).read_text(encoding="utf-8"))
+        package = found.get("name", "").strip()
+        if not package:
+            message = f"{file}: the package configuration has no name"
+            raise ValueError(message)
+        for item in found.get("exposed-modules", "").split(","):
+            module, reexport, _ = item.partition(" from ")
+            if reexport and package != "base":
+                continue
+            for name in module.split():
+                known = owners.get(name)
+                if known and "base" not in {known, package}:
+                    message = f"{known} and {package} both own {name}"
+                    raise ValueError(message)
+                if known != "base":
+                    owners[name] = package
+    return {f"{module} {package}" for module, package in owners.items()}
+
+
 def otp_line(beam: str) -> str:
     """Return the module of an OTP beam file, followed by its application."""
     path = Path(beam)
@@ -275,6 +310,8 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
         return {otp_line(beam) for beam in inputs}
     if mode == "ruby":
         return {ruby_feature(file) for file in inputs} | RUBY_BUILTINS
+    if mode == "haskell":
+        return haskell_lines(inputs)
     if mode == "julia":
         return set(julia_stdlibs(inputs))
     readers_of_assemblies = {
@@ -310,7 +347,7 @@ def expand(inputs: list[str]) -> list[str]:
 def main(args: list[str]) -> None:
     """Write the sorted names to the output file."""
     if len(args) < MIN_ARGS:
-        message = "usage: stdlibgen <packages|members|beams|interfaces|julia|otp|ruby|namespaces|fsharp> <out> <input>..."
+        message = "usage: stdlibgen <packages|members|beams|interfaces|julia|otp|ruby|haskell|namespaces|fsharp> <out> <input>..."
         raise SystemExit(message)
     mode, out, *inputs = args
     text = "".join(line + "\n" for line in sorted(collect(mode, expand(inputs))))

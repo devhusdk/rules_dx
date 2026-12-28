@@ -3591,6 +3591,7 @@ use_repo(composer, php_fixture_vendor = "composer_php.tests.fixtures.composer")
 haskell = use_extension("//haskell:extensions.bzl", "haskell")
 use_repo(
     haskell,
+    "dx_haskell_boot_packages",
     "dx_haskell_toolchains",
     "dx_haskell_toolchains__linux_arm64",
     "dx_haskell_toolchains__linux_arm64_musl",

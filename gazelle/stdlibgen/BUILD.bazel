@@ -23,6 +23,7 @@ python_binary(
         "//gazelle/common:__pkg__",
         "//gazelle/elixir:__pkg__",
         "//gazelle/erlang/otp:__pkg__",
+        "//gazelle/haskell:__pkg__",
         "//gazelle/julia:__pkg__",
         "//gazelle/kotlin:__pkg__",
         "//gazelle/ocaml:__pkg__",

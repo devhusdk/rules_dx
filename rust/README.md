@@ -424,6 +424,25 @@ Targets build with Rust edition 2024. To use another edition, set `edition`
 on the target, for example `edition = "2021"`. In a package with a
 `Cargo.toml`, `dx generate` copies its `edition` to the targets.
 
+### Name, version and description
+
+`env!("CARGO_PKG_NAME")` is the name of the target. `clap` prints it, the
+version and the description for `--version` and `--help`. Set the last two on
+the target yourself, and change them when `Cargo.toml` changes:
+
+```python
+rust_binary(
+    name = "tool",
+    srcs = ["src/main.rs"],
+    rustc_env = {"CARGO_PKG_DESCRIPTION": "A small tool"},
+    version = "1.2.3",
+)
+```
+
+Without them, the version is `0.0.0` and the description is empty. When the
+Cargo package has another name than the target, add `CARGO_PKG_NAME` to
+`rustc_env`.
+
 ### WebAssembly
 
 `rust_binary` builds native or WASI output: leave `platforms` out for a native

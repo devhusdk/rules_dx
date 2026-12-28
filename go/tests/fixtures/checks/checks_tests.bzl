@@ -37,6 +37,11 @@ def go_checks_tests(name):
     go_test(name = name + "_wasi", srcs = ["greet_test.go"], embed = embed, platforms = ["wasip1_wasm32"])
     go_fuzz_test(name = name + "_fuzz", srcs = ["speed_test.go"], embed = embed)
     go_bench(name = name + "_bench", srcs = ["speed_test.go"], embed = embed)
+    selected_bench_tests = [
+        target
+        for target, rule in native.existing_rules().items()
+        if target.startswith(name + "_bench") and rule["kind"].endswith("_test") and "manual" not in rule["tags"]
+    ]
 
     tests = []
     for owner, target, shards in [
@@ -78,6 +83,11 @@ def go_checks_tests(name):
                     for public in ["_fuzz", "_bench"]
                 ],
                 [True, True],
+            ),
+            expect_equal(
+                "//... selects only the bench test of a go_bench, not its program",
+                selected_bench_tests,
+                [name + "_bench"],
             ),
         ],
     )

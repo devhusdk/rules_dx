@@ -478,6 +478,25 @@ def _package_labels(rctx, text, folder):
     labels = [_package_label(rctx, package, folder) for package in imported_packages(text)]
     return [label for label in labels if label]
 
+def php_neon_literals(text):
+    """Lists the quoted strings of a PHP file that name a NEON file, without the slash that joins one to `__DIR__`."""
+    return [
+        literal.lstrip("/")
+        for quote in ["'", "\""]
+        for line in text.splitlines()
+        for literal in line.split(quote)[1::2]
+        if literal.endswith((".neon", ".neon.dist"))
+    ]
+
+def _present(rctx, value, folder):
+    """Returns whether a file in folder names a file of the workspace, and watches it."""
+    path = normalized(value, folder)
+    if not path:
+        return False
+    file = rctx.workspace_root.get_child(path)
+    rctx.watch(file)
+    return file.exists and not file.is_dir
+
 def _binding(rctx, tool, file, given):
     """Returns the tool_binding() of one config: the files it names, through other configs too; given lists files the repo makes itself."""
     if not tool.config.references:
@@ -488,6 +507,7 @@ def _binding(rctx, tool, file, given):
     pending = [file]
     packages = {}
     read = {}
+    included = {}
     for _ in range(_MAX_ENTRIES):
         if not pending:
             break
@@ -499,7 +519,10 @@ def _binding(rctx, tool, file, given):
         folder = current.rpartition("/")[0]
         if "js" in tool.config.references:
             packages.update({label: True for label in _package_labels(rctx, text, folder)})
-        for spec, value in [(spec, value) for spec in tool.config.references for value in referenced_paths(spec, text)]:
+        values = [(spec, value) for spec in tool.config.references for value in referenced_paths(spec, text)]
+        if current in included:
+            values += [("neon:includes", value) for value in php_neon_literals(text) if _present(rctx, value, folder)]
+        for spec, value in values:
             path = normalized(value, folder)
             supplied, problem = provided_reference(tool, value, path)
             files = []
@@ -520,6 +543,8 @@ def _binding(rctx, tool, file, given):
                     problem = "no such file or directory in the workspace"
                 elif files == [path]:
                     pending.append(path)
+                    if spec == "neon:includes" and path.endswith(".php"):
+                        included[path] = True
             if problem:
                 problems.append("%s: the %s reference `%s` cannot be bound: %s" % (current, tool.id, value, problem))
             found.update({path: True for path in files})

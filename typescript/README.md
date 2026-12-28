@@ -1,64 +1,28 @@
 # TypeScript
 
-This directory helps you build, run and test TypeScript code with rules_dx.
+Build, run and test TypeScript code with rules_dx.
 The [TypeScript page](https://devhusdk.github.io/rules_dx/docs/languages/typescript.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
-Add the package to the root `package.json`, then run `dx generate --apply`.
-dx writes `pnpm-lock.yaml` if it is missing. For that first lock,
-`package.json` must name the pnpm version:
+Add the package to the root `package.json` and run `dx generate --apply`. An
+import of it resolves to `//:node_modules/<package>`, and `paths` in the nearest
+`tsconfig.json` resolve to local targets. dx writes `pnpm-lock.yaml` if it is
+missing, which needs the pnpm version in `package.json`:
 
 ```json
 "packageManager": "pnpm@10.18.0"
 ```
 
-An import of a package listed in
-the root `package.json` resolves to `//:node_modules/<package>`. Imports that
-match `paths` in the nearest `tsconfig.json` resolve to local targets.
-
-To add another package and refresh the lock:
-
 ```sh
 dx add --apply npm:zod
 ```
 
-### Type errors in tests
-
-A type error in a test file does not stop `dx test` from running the test.
-The type check of that test fails on its own, in `dx test` and `dx typecheck`.
-
-### Files that import each other
-
-Files in one folder that import each other, directly or through other files,
-share one `typescript_library`. It takes the name of the first file.
-`dx generate` only reports a cycle that crosses folders.
-
-### JSON files
-
-When a file imports a JSON file by a relative path, `dx generate` writes a
-`javascript_library` for the JSON file in its folder and adds it to the `deps`
-of the importer:
-
-```starlark
-load("@rules_dx//javascript:defs.bzl", "javascript_library")
-
-javascript_library(
-    name = "prices_json",
-    srcs = ["prices.json"],
-    visibility = ["//visibility:public"],
-)
-```
-
-It writes none for a `package.json`, or for a file that another target lists.
-
 ### Packages that use a package they do not list
 
-A build gives each npm package only the packages it lists in its own
-`package.json`. Some packages use another one without listing it. That works in
-an installed `node_modules`, but a test then fails with
-`Cannot find module '<package>'`. Name the missing packages in
-`pnpm-workspace.yaml`, for example for `@vue/test-utils`:
+Each npm package gets only what its own `package.json` lists. If a test fails with
+`Cannot find module '<package>'`, name the missing ones in `pnpm-workspace.yaml`
+and run `dx update --apply npm`:
 
 ```yaml
 packageExtensions:
@@ -68,38 +32,39 @@ packageExtensions:
       "@vue/server-renderer": "*"
 ```
 
-Then refresh the lock:
-
-```sh
-dx update --apply npm
-```
-
 ### A project that uses TypeScript 5
 
-dx compiles with TypeScript 6, also when `package.json` names an older version.
-Some defaults and options changed. These settings work in both versions:
+dx compiles with TypeScript 6, whatever version `package.json` names. These
+settings work in both:
 
-| Error                                    | Change in `tsconfig.json`                                                                                           |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `TS5101` for `baseUrl`                   | Remove `baseUrl`, and start each path in `paths` with `./`, such as `"@/*": ["./src/*"]`.                           |
-| `TS5107` for `moduleResolution`          | Set `"module": "esnext"` and `"moduleResolution": "bundler"`, or set both to `"nodenext"`.                          |
-| `TS5107` for `target`                    | Set `"target": "es2015"` or newer.                                                                                  |
-| `TS2304` or `TS2593` for a global name   | List the packages that declare it in `types`, such as `["node", "vitest/globals"]`. Then run `dx generate --apply`. |
-| `TS2591` for a Node.js name or module    | Run `dx add --apply --group=dev npm:@types/node` and add `"node"` to `types`. Then run `dx generate --apply`.       |
-| `TS2882` for an import such as `./a.css` | Set `"noUncheckedSideEffectImports": false`.                                                                        |
+| Error                                    | Change in `tsconfig.json`                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `TS5101` for `baseUrl`                   | Remove `baseUrl` and start each `paths` entry with `./`, such as `"@/*": ["./src/*"]`.     |
+| `TS5107` for `moduleResolution`          | Use `"module": "esnext"` with `"moduleResolution": "bundler"`, or `"nodenext"` for both.   |
+| `TS5107` for `target`                    | Set `"target": "es2015"` or newer.                                                         |
+| `TS2304` or `TS2593` for a global name   | Add the declaring packages to `types`, such as `["node", "vitest/globals"]`, and generate. |
+| `TS2591` for a Node.js name or module    | `dx add --apply --group=dev npm:@types/node`, add `"node"` to `types`, and generate.       |
+| `TS2882` for an import such as `./a.css` | Set `"noUncheckedSideEffectImports": false`.                                               |
 
-### Writing targets
+"Generate" means `dx generate --apply`.
 
-`typescript_binary` compiles `srcs` and runs the compiled `main`, which must be
-a `.ts`, `.mts` or `.cts` file in `srcs`. Without `main`, it runs the source
-named after the target, such as `<name>.ts`, or its only source. The binary
-also takes `deps`, `data`, `args`, `env`, `tsconfig`, `extends`, `transpiler`
-and `declaration`. Do not set `entry_point`: it comes from `main`, and setting
-it fails.
+## Writing targets
 
-To run a file that a `typescript_library` in the same package already compiles,
-set `library` and `main` instead of `srcs`. `dx generate` writes this for a
-program that other code can import:
+`dx generate` handles most of this:
+
+- Files in one folder that import each other share one `typescript_library`.
+  Cycles across folders are reported.
+- An imported JSON file gets a `javascript_library`.
+- A `.ts` file gets no target if there is no `package.json` or `tsconfig.json`
+  here or above, or its `package.json` lists a package no lock installs. dx tells
+  you; add a root `tsconfig.json` or add the folder to your pnpm workspace.
+- A type error in a test does not stop the test from running. Its type check
+  fails separately, in `dx test` and `dx typecheck`.
+
+`typescript_binary` runs the compiled `main`, or the source named after the target
+or the only source. Don't set `entry_point`. To run a file a library in the same
+package compiles, use `library` and `main`, and put compile settings on the
+library:
 
 ```starlark
 load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library")
@@ -116,19 +81,10 @@ typescript_binary(
 )
 ```
 
-Set `deps`, `tsconfig` and the other compile settings on the library.
+### tsconfig
 
-A `.ts` file with no `package.json` or `tsconfig.json` here or above gets no
-target, and `dx generate` names it in a notice. Add a `tsconfig.json` at the
-workspace root to build it.
-
-A `.ts` file also gets no target, only a notice, when the `package.json` of its
-folder lists a package that no lock installs. Add the folder to your pnpm
-workspace, then run `dx generate --apply`.
-
-`tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
-when the workspace root has a `tsconfig.json`. To write it yourself, for example
-for a file with another name, add this to the root `BUILD.bazel`:
+`tsconfig` defaults to `//:tsconfig`, which `dx generate` writes for a root
+`tsconfig.json`. Yourself:
 
 ```starlark
 load("@rules_dx//typescript:defs.bzl", "typescript_config")
@@ -140,19 +96,10 @@ typescript_config(
 )
 ```
 
-`dx check` formats and lints `src`, so it needs no `json_library`.
-
-`types` replaces `compilerOptions.types` of `src` for every target that uses the
-config. `dx generate` writes it for an Astro project, and removes other entries
-unless you mark them with `# keep`.
-
-For another config, set `tsconfig` to a `tsconfig.json` file, a
-`typescript_config` target or a dictionary with the content of a
-`tsconfig.json`. A `tsconfig.json` next to the target is not used on its own;
-`dx generate` sets `tsconfig` for it. dx compiles only the sources
-of the target, also when the file has an `include`. A dictionary can add
-`extends`, a file or `typescript_config` it inherits from. `extends` without
-`tsconfig` uses that config as it is:
+It also takes a file, a `typescript_config` target or a dictionary, which can have
+`extends`. A `tsconfig.json` next to a target is used only when `tsconfig` says so
+(`dx generate` sets it). dx compiles only the target's sources, whatever `include`
+says.
 
 ```starlark
 typescript_library(
@@ -169,75 +116,82 @@ typescript_library(
 )
 ```
 
-`isolated_typecheck` is on by default, which needs `isolatedDeclarations` in
-the `tsconfig.json` or in one it extends. Set `isolated_typecheck = False` to
-do without it; `dx generate` does so when the config does not set
-`isolatedDeclarations`. On Windows, a target with `False` can fail with
-`TS5033` when it imports a file of another target. Every rule that compiles also writes `.d.ts` files, unless you set `declaration = False`.
+The target's attributes decide the output, not the config: `noEmit`, `outDir`,
+`sourceMap` and the like have no effect, so set `source_map`, `allow_js` or
+`declaration` on the target. Every compiling rule writes `.d.ts` files. With
+`"jsx": "preserve"`, a library with `.tsx` files needs `preserve_jsx = True`.
+`import "./greet.ts"` becomes `./greet.js`.
 
-Some exports have a type that a `.d.ts` file cannot name, for example one that
-its module does not export. `tsc` reports `TS4082`, `TS4023` or `TS2742` for
-them. The build then uses the source text as the `.d.ts` file, so the targets
-that import it still check against the real types. To get the error instead, set
-`"declaration": true` in the `tsconfig.json` or `declaration = True` on the
-target.
+`isolated_typecheck` is on by default and needs `isolatedDeclarations` in the
+config; `dx generate` turns it off when that is missing. On Windows, a target with
+it off can fail with `TS5033`.
 
-The attributes of the target decide what it writes, not the `tsconfig.json`.
-So a config made for a bundler, such as the one of Astro or Vite, works
-unchanged: `noEmit`, `composite`, `sourceMap`, `outDir` and similar
-options in it have no effect. Set `source_map = True`, `allow_js = True` and so
-on for the target instead. An import such as `./greet.ts` becomes `./greet.js`
-in the output. When the config sets `"jsx": "preserve"`, a library with `.tsx`
-files needs `preserve_jsx = True`, and then writes `.jsx` files.
+If a type can't be named in a `.d.ts` (`TS4082`, `TS4023`, `TS2742`), the build
+uses the source text as the declaration. Set `declaration = True` to get the error
+instead.
 
-A `typescript_library` can list a `javascript_library` in `deps`, and the other
-way round. When `strict` is on, `tsc` reports `TS7016` for the import of a
-JavaScript file. To allow the import, set one of these in the `tsconfig.json`:
+`typescript_library` and `javascript_library` can depend on each other. With
+`strict`, importing JavaScript gives `TS7016`: set `"allowJs": true`,
+`"checkJs": true` or `"noImplicitAny": false`.
 
-- `"allowJs": true` or `"checkJs": true` gives the import the types in the
-  JavaScript source. This has no effect on a target that sets `declaration`.
-- `"noImplicitAny": false` gives the import the type `any`.
+## Tests
 
-`typescript_test` runs `jest` by default, with the packages of
-`//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
-`package_json` to use those of another package. On Windows, Jest coverage uses
-the v8 provider. Coverage reports name the `.ts` sources, not the compiled
-`.js` files; a `transpiler` other than `tsc` must write source maps for that.
+`typescript_test` runs `jest` by default, using `//:node_modules` and
+`//:package_json` (set `node_modules` or `package_json` for another package).
+Without `testMatch` or `testRegex`, Jest runs `*.test.*`, `*.spec.*`, `*_test.*`
+and `__tests__` files. `--test_filter` is a path regex. Coverage names the `.ts`
+sources; another `transpiler` must write source maps for that.
 
-Without `testMatch` or `testRegex` in its `config`, Jest runs the files in
-`srcs` named `*.test.*`, `*.spec.*` or `*_test.*`, and those in `__tests__`.
-With `--test_filter`, Jest runs the files whose path matches that regular
-expression, and ignores `testMatch` and `testRegex`. With `shard_count`, each
-shard runs a part of the files, and a shard without files passes.
+Set `runner = "vitest"` for Vitest, with `config` as the label of the library that
+holds its config. For coverage, add `@vitest/coverage-v8` in the same version as
+`vitest` and run `dx generate --apply`. If a test says `Vitest cannot be imported
+in a CommonJS module`, set `"type": "module"` in the root `package.json`. Set
+`runner = "node"` and a `main` to run a file with Node.
 
-Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
-of the library that holds the Vitest or Vite configuration file. For coverage,
-add `@vitest/coverage-v8` to `package.json` in the same version as `vitest`, and run
-`dx generate --apply` to add it to `deps`.
-Vitest runs the files in `srcs` with a test name, such as `greet.test.ts`, and
-the other files in `srcs` that call `test`, `it`, `describe` or `suite`.
-If a test fails with `Vitest cannot be imported in a CommonJS module`, set
-`"type": "module"` in the root `package.json` and run `dx generate --apply`.
-`dx generate` adds the snapshot file of the test to `data`, such as
-`__snapshots__/greet.test.ts.snap`. It also adds the files that are not modules
-and that a source imports, such as CSS and SVG files, to the `data` of its target.
-With `importHelpers` in `tsconfig.json`, it adds `tslib` to `deps` when
-`package.json` lists it.
+`dx generate` picks the runner from the imports (`node:test`, `vitest`,
+`@jest/globals`), else from the nearest `package.json`. It also adds snapshots,
+imported assets and `tslib` (with `importHelpers`).
 
-Set `runner = "node"` and a `main` to run the file with Node.
+### Browser tests
 
-`dx generate` picks the runner. A file that imports `node:test`, `vitest` or
-`@jest/globals` gets that one. Any other test file gets the runner that the
-nearest `package.json` lists. When it lists both Jest and Vitest, the nearest
-`jest.config` or `vitest.config` file decides, and without one the test runs
-with Jest.
+`typescript_playwright_test` runs Playwright in a pinned headless Chromium that
+Bazel downloads. Add `@playwright/test` 1.66.0 to the root `package.json`.
 
-### Protocol Buffers
+```python
+load("@rules_dx//typescript:defs.bzl", "typescript_playwright_test")
 
-`typescript_proto_library` generates a module with type declarations for each
-`.proto` file of a `protobuf_library`, and for the protos it imports. The
-`protobuf_library` can be in any package, or in another Bazel module. Add
-`@bufbuild/protobuf` to `package.json`, then:
+typescript_playwright_test(
+    name = "app_e2e_test",
+    srcs = ["app.spec.ts"],
+    app = ":server",
+    config = "playwright.config.ts",
+)
+```
+
+`DX_PLAYWRIGHT_APP` is the `app` binary. Have it listen on port 0 and print its
+URL, such as `listening on http://127.0.0.1:41234`:
+
+```ts
+export default defineConfig({
+  use: {
+    baseURL: process.env.DX_PLAYWRIGHT_URL,
+    screenshot: "only-on-failure",
+  },
+  webServer: {
+    command: process.env.DX_PLAYWRIGHT_APP ?? "",
+    wait: { stdout: /listening on (?<dx_playwright_url>http:\/\/\S+)/ },
+  },
+});
+```
+
+Traces and screenshots of failures go to `playwright/` in the undeclared outputs,
+and `dx test --output=json` lists the zip as `outputs_path`. It runs on Linux,
+macOS arm64 and Windows (x64 browser on Windows arm64).
+
+## Protocol Buffers
+
+`typescript_proto_library` generates modules and types for a `protobuf_library`
+and the protos it imports. Add `@bufbuild/protobuf` to `package.json`:
 
 ```starlark
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
@@ -265,42 +219,25 @@ typescript_binary(
 )
 ```
 
-`dx generate` writes the first two targets for you when `MODULE.bazel` has this
-line. Without it, `dx generate` fails on the import of a generated module with
-`unresolved import`:
-
-```starlark
-bazel_dep(name = "aspect_rules_ts")
-```
-
-Import the module from the directory of the `.proto` file:
-
 ```ts
 import { create } from "@bufbuild/protobuf";
 import { UserSchema } from "./user_pb.js";
 ```
 
-- With `strip_import_prefix` or `import_prefix`, the module is in
-  `_virtual_imports/<protobuf_library name>/`, under its new import path.
-- For a proto of another Bazel module, the module is in
-  `external/<canonical repo name>/` at the workspace root.
-- `deps` needs `@bufbuild/protobuf` from a `package.json` in the package of
-  each `.proto` file or above it. For a proto of another Bazel module, that is
-  the root `package.json`. A link anywhere else fails at analysis, the step
-  where Bazel reads BUILD files before it runs anything.
+`dx generate` writes the first two targets when `MODULE.bazel` has
+`bazel_dep(name = "aspect_rules_ts")`; without it, the import is `unresolved`.
+With `strip_import_prefix` or `import_prefix`, the module is under
+`_virtual_imports/<name>/`; for another Bazel module, under
+`external/<canonical repo name>/`. `deps` needs `@bufbuild/protobuf` from a
+`package.json` at or above each `.proto` (the root one for other modules).
 
-The modules are ES modules. If your packages are CommonJS, make every
-generated module CommonJS in your `.bazelrc`:
+Modules are ES modules. For CommonJS, put this in `.bazelrc`:
 
 ```text
 common --@rules_dx//config:typescript_proto_import_style=legacy_commonjs
 ```
 
-One build generates one style. It cannot mix the two.
-
 ## Quality
-
-### Format, lint and typecheck
 
 | Check     | Tools                                  |
 | --------- | -------------------------------------- |
@@ -308,9 +245,9 @@ One build generates one style. It cannot mix the two.
 | Lint      | `ast_grep`, `biome`, `eslint`, `typos` |
 | Typecheck | `tsc`                                  |
 
-`biome` reads `biome.json` at the workspace root, and `eslint` reads
-`eslint.config.mjs` there. `ast_grep` reports comments that turn off a check,
-see [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
+`biome` reads `biome.json` and `eslint` reads `eslint.config.mjs`, both at the
+root. `ast_grep` reports
+[comments that turn off a check](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
 
 ```sh
 dx format --apply
@@ -318,7 +255,7 @@ dx lint
 dx typecheck
 ```
 
-To turn a tool off, remove it in `MODULE.bazel`:
+Turn a tool off in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
@@ -327,74 +264,19 @@ dx.tools(language = "typescript", lint = ["-eslint"])
 
 ### Checks
 
-To run one check of one target, name both:
-
-```sh
-dx lint //hello:hello
-```
-
-Use `dx format` or `dx typecheck` for the other checks.
-
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each TypeScript target also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. For `typescript_fuzz_test`, they start with `<name>_bin`
-instead of `<name>`. These names are reserved. If your `BUILD` file already has a
-target with one of them, Bazel stops with an error that the name is already used.
-Rename your target, or turn that check off with its tag.
-
-### Browser tests
-
-`typescript_playwright_test` runs Playwright tests in a pinned headless
-Chromium. Bazel downloads the browser and the Linux libraries it loads, so
-you install nothing. Add `@playwright/test` 1.66.0 to the root
-`package.json`. With another version, the test fails and names the version to
-install.
-
-```python
-load("@rules_dx//typescript:defs.bzl", "typescript_playwright_test")
-
-typescript_playwright_test(
-    name = "app_e2e_test",
-    srcs = ["app.spec.ts"],
-    app = ":server",
-    config = "playwright.config.ts",
-)
-```
-
-The test sets `DX_PLAYWRIGHT_APP` to the `app` binary. Have the app listen on
-port 0 and print its URL, such as `listening on http://127.0.0.1:41234`. The
-config starts the app, waits for that line and uses the URL:
-
-```ts
-export default defineConfig({
-  use: {
-    baseURL: process.env.DX_PLAYWRIGHT_URL,
-    screenshot: "only-on-failure",
-  },
-  webServer: {
-    command: process.env.DX_PLAYWRIGHT_APP ?? "",
-    wait: { stdout: /listening on (?<dx_playwright_url>http:\/\/\S+)/ },
-  },
-});
-```
-
-`dx test` reads the JUnit `test.xml`. Traces and screenshots of failed tests
-go to `playwright/` in the undeclared outputs. `dx test --output=json` lists
-the outputs zip as `outputs_path` on each failed `test_outcome`.
-
-The test runs on Linux x86_64, Linux arm64, macOS arm64, Windows x86_64 and
-Windows arm64. Other platforms skip it. On Windows arm64 the browser is the x64
-build, which Windows runs emulated.
+`dx lint //hello:hello` checks one target. Tag it `no-format`, `no-lint` or
+`no-typecheck` to turn a check off. The target names `<name>.format`,
+`<name>.lint` and `<name>.typecheck` are reserved (`<name>_bin.*` for
+`typescript_fuzz_test`).
 
 ## Bench and fuzz
 
-`typescript_bench` runs a tinybench `Bench` for `dx bench`. `dx test` runs each
-benchmark once and measures nothing.
-`typescript_fuzz_test` runs a Jazzer.js target for `dx fuzz`. List
-`tinybench` or `@jazzer.js/core` in the root `package.json`, or set
-`node_modules` to the packages of another one. See [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md)
-and [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md).
+`typescript_bench` runs a tinybench `Bench` under
+[`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md),
+and `typescript_fuzz_test` a Jazzer.js target under
+[`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md).
+Add `tinybench` or `@jazzer.js/core` to the root `package.json`, or point
+`node_modules` elsewhere.
 
 ## Platforms
 

@@ -1,0 +1,98 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: Each package version of a NuGet hub and of its downloaded repository carries `package_metadata` with its `pkg:nuget` PURL as the default of its targets, so a build's software bill of materials names every NuGet package it holds (upstream: held, bazel-contrib/rules_dotnet; drop when a rules_dotnet release has it)
+--- a/dotnet/private/rules/nuget/nuget_repo.bzl
++++ b/dotnet/private/rules/nuget/nuget_repo.bzl
+@@ -6,6 +6,7 @@
+ package that nothing depends on is never downloaded.
+ """
+ 
++load("@package_metadata//purl:purl.bzl", "purl")
+ load("//dotnet/private/rules/nuget:nuget_archive.bzl", "nuget_archive")
+ 
+ _GLOBAL_NUGET_PREFIX = "nuget"
+@@ -25,6 +26,7 @@
+ _PACKAGE_TEMPLATE = """\
+ "GENERATED"
+ 
++load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+ load("{package_bzl}", "nuget_package")
+ load(
+     "@{archive}//:package_info.bzl",
+@@ -38,7 +40,15 @@
+ )
+ load("//:packages.bzl", "PACKAGES")
+ 
+-package(default_visibility = ["//visibility:public"])
++package(
++    default_package_metadata = [":package_metadata"],
++    default_visibility = ["//visibility:public"],
++)
++
++package_metadata(
++    name = "package_metadata",
++    purl = {purl},
++)
+ 
+ nuget_package(
+     version = "{version}",
+@@ -139,11 +149,13 @@
+         name = package["name"].lower()
+         version = package["version"]
+         archive = nuget_archive_name(package["id"], version)
++        package_purl = purl.builder().type("nuget").name(package["id"]).version(version).build()
+ 
+         ctx.file("{}/{}/BUILD.bazel".format(id, version), _PACKAGE_TEMPLATE.format(
+             archive = archive,
+             library_name = package["id"],
+             package_bzl = _PACKAGE_BZL,
++            purl = repr(package_purl),
+             sha512 = package.get("sha512", ""),
+             version = version,
+         ))
+@@ -195,6 +207,7 @@
+             name = name,
+             id = package["id"].lower(),
+             netrc = package.get("netrc", None),
++            purl = purl.builder().type("nuget").name(package["id"]).version(package["version"]).build(),
+             sha512 = package.get("sha512", ""),
+             sources = package["sources"],
+             version = package["version"].lower(),
+--- a/dotnet/private/rules/nuget/nuget_archive.bzl
++++ b/dotnet/private/rules/nuget/nuget_archive.bzl
+@@ -897,6 +897,16 @@
+ 
+     return urls
+ 
++_METADATA_BUILD = """\
++load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
++
++package_metadata(
++    name = "_package_metadata",
++    purl = {purl},
++    visibility = ["//visibility:public"],
++)
++"""
++
+ def _nuget_archive_impl(ctx):
+     netrc = read_netrc(ctx, ctx.attr.netrc) if ctx.attr.netrc else read_user_netrc(ctx)
+ 
+@@ -911,6 +921,9 @@
+     ctx.file(nupkg_name, "")
+ 
+     _write_repository(ctx, ctx.attr.id, nupkg_name, _list_files(ctx))
++    if ctx.attr.purl:
++        ctx.file("_package_metadata/BUILD.bazel", _METADATA_BUILD.format(purl = repr(ctx.attr.purl)))
++        ctx.file("REPO.bazel", "repo(default_package_metadata = [\"//_package_metadata\"])\n")
+ 
+     # Without a checksum the package is whatever the feed serves today.
+     return ctx.repo_metadata(reproducible = bool(ctx.attr.sha512))
+@@ -938,6 +951,9 @@
+         "id": attr.string(
+             doc = "The package id.",
+         ),
++        "purl": attr.string(
++            doc = "The package URL its targets carry as `package_metadata`. Empty for no metadata.",
++        ),
+         "version": attr.string(
+             doc = "The package version, normalized the way NuGet names its files: `6.0.0` rather than `6.0`.",
+         ),

@@ -188,54 +188,18 @@ type npmWorkspace struct {
 func readNpmWorkspace(c *config.Config, dir string) npmWorkspace {
 	var patterns []string
 	err := ReadManifest(c.RepoRoot, path.Join(dir, "pnpm-workspace.yaml"), func(content []byte) error {
-		patterns = workspacePatterns(string(content))
-		return nil
+		var declared struct {
+			Packages []string `yaml:"packages"`
+		}
+		err := yaml.Unmarshal(content, &declared)
+		patterns = declared.Packages
+		return err
 	})
 	if err != nil {
 		return npmWorkspace{err: err}
 	}
 	pkg, err := readPackageJSON(c, path.Join(dir, npmManifestFile))
 	return npmWorkspace{append(patterns, pkg.Workspaces...), err}
-}
-
-func workspacePatterns(yaml string) []string {
-	var patterns []string
-	inPackages := false
-	for line := range strings.SplitSeq(yaml, "\n") {
-		trimmed := strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "packages:"):
-			rest := strings.TrimSpace(cutComment(strings.TrimPrefix(line, "packages:")))
-			inPackages = false
-			if after, ok := strings.CutPrefix(rest, "["); ok {
-				for part := range strings.SplitSeq(strings.TrimSuffix(after, "]"), ",") {
-					if item := cleanWorkspaceItem(part); item != "" {
-						patterns = append(patterns, item)
-					}
-				}
-			} else {
-				inPackages = true
-			}
-		case inPackages && strings.HasPrefix(trimmed, "- "):
-			if item := cleanWorkspaceItem(trimmed[2:]); item != "" {
-				patterns = append(patterns, item)
-			}
-		case inPackages && trimmed != "" && !strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(line, " "):
-			inPackages = false
-		}
-	}
-	return patterns
-}
-
-func cutComment(s string) string {
-	if before, _, ok := strings.Cut(s, " #"); ok {
-		return before
-	}
-	return s
-}
-
-func cleanWorkspaceItem(s string) string {
-	return strings.Trim(strings.TrimSpace(cutComment(s)), `'"`)
 }
 
 func matchesWorkspace(patterns []string, rel string) bool {

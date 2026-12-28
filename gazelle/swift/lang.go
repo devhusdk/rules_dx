@@ -24,15 +24,17 @@ const (
 )
 
 var swiftKinds = map[string]rule.KindInfo{
-	LibraryKind:  common.LibraryKindInfo(),
-	BinaryKind:   common.LibraryKindInfo(),
-	TestKind:     common.LibraryKindInfo(),
+	LibraryKind:  common.LibraryKindInfo(modeAttr),
+	BinaryKind:   common.LibraryKindInfo(modeAttr),
+	TestKind:     common.LibraryKindInfo(modeAttr),
 	importKind:   {},
 	IOSAppKind:   appKindInfo,
 	MacOSAppKind: appKindInfo,
 }
 
 var manifestName = regexp.MustCompile(`^Package(@swift-\d+(\.\d+){0,2})?\.swift$`)
+
+const modeAttr = "language_mode"
 
 var flutterModules = []string{"Flutter", "FlutterMacOS"}
 
@@ -103,6 +105,21 @@ const linuxMainFile = "LinuxMain.swift"
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	res := generateSources(args, kinds, rep)
+	_, targets, found := targetsAbove(args.Config, args.Rel)
+	for _, r := range res.Gen {
+		switch {
+		case r.Kind() != LibraryKind && r.Kind() != BinaryKind && r.Kind() != TestKind:
+		case !found:
+			common.CarryAttr(args.File, r, modeAttr)
+		case targets.mode != "":
+			r.SetAttr(modeAttr, targets.mode)
+		}
+	}
+	return res
+}
+
+func generateSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	reportManifest(args, rep)
 	args, _, joined := targetFolders.Join(args, kinds, languageName, rep)
 	if !joined {

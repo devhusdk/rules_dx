@@ -87,12 +87,13 @@ func (m rockModules) root(full string) string {
 		}
 		return ""
 	}
+	longest := ""
 	for file, module := range m.paths {
-		if root := rootBefore(file, module); root != "" && strings.HasPrefix(full, root+"/") {
-			return root
+		if root := rootBefore(file, module); len(root) > len(longest) && strings.HasPrefix(full, root+"/") {
+			longest = root
 		}
 	}
-	return ""
+	return longest
 }
 
 func rootBefore(file, module string) string {

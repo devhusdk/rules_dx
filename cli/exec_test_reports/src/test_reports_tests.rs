@@ -9,7 +9,7 @@ use super::stable_exec_path;
 use core::fmt::Write as _;
 use dx_bep::TestEvents;
 use dx_error::code::ErrorCode;
-use dx_lcov::CellAccount;
+use dx_lcov::{CellAccount, LcovFiles};
 use dx_output::OutputMode;
 use dx_output::TestOutcome;
 use dx_plan::plan::WorkflowVerb;
@@ -527,7 +527,7 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
     );
     assert_eq!(collected.gap, None);
     assert_eq!(collected.empty_coverage, 2);
-    assert_eq!(collected.lcov_documents, Vec::<String>::new());
+    assert_eq!(collected.lcov, LcovFiles::new());
     let mut err = Vec::new();
     super::announce_empty_coverage(
         OutputMode::Text { quiet: false },

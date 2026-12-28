@@ -202,6 +202,19 @@ flutter_android_app(
         case.write("Hello.fs", "module Hello\n");
         case.write("lib/greet.dart", "String greet() => 'hi';\n");
         case.write("lib/main.dart", "void main() {}\n");
+        let (os, cpu) = native();
+        let tool_repo = toml2json(os, cpu);
+        let own_copy = case.bazel(&[
+            "fetch",
+            "--remote_cache=",
+            "--repo_contents_cache=",
+            &format!("--repo=@@{tool_repo}"),
+        ]);
+        assert!(
+            own_copy.status.success(),
+            "bazel fetch {tool_repo}: {}",
+            own_copy.combined()
+        );
         let here = table(&case, &[]);
         assert_reads_only_analysis_inputs(&case, &rules);
         assert!(
@@ -213,24 +226,23 @@ flutter_android_app(
         let info = case.bazel(&["info", "output_base"]);
         assert!(info.status.success(), "bazel info: {}", info.combined());
         let external = Path::new(info.stdout.trim()).join("external");
-        let (os, cpu) = native();
-        let tool = external.join(toml2json(os, cpu));
+        let tool = external.join(tool_repo);
         let scratch = dx_test_scratch::tempdir("hosts");
         for &(sim_os, sim_cpu) in HOSTS.iter().filter(|host| **host != (os, cpu)) {
             let dir = scratch.path().join(format!("{sim_os}_{sim_cpu}"));
             fake_host(&dir.join("host"), sim_os, sim_cpu);
-            let mut overrides = vec![format!(
-                "--override_repository={HOST_REPO}={}",
-                dir.join("host").display()
-            )];
-            if tool.is_dir() {
-                dx_testing::copy_tree(&tool, &dir.join("toml2json"));
-                overrides.push(format!(
+            dx_testing::copy_tree(&tool, &dir.join("toml2json"));
+            let overrides = [
+                format!(
+                    "--override_repository={HOST_REPO}={}",
+                    dir.join("host").display()
+                ),
+                format!(
                     "--override_repository={}={}",
                     toml2json(sim_os, sim_cpu),
                     dir.join("toml2json").display()
-                ));
-            }
+                ),
+            ];
             let there = table(&case, &overrides);
             let differ: BTreeSet<&String> = here
                 .keys()

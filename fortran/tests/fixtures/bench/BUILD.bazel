@@ -1,0 +1,37 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("@rules_dx//fortran:defs.bzl", "fortran_bench", "fortran_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+fortran_bench(
+    name = "sum_bench",
+    srcs = [
+        "sum_bench.f90",
+        "sum_cases.f90",
+    ],
+)
+
+fortran_test(
+    name = "bench_report_test",
+    srcs = [
+        "count_cases.f90",
+        "report_test.f90",
+    ],
+    env = {"DX_BENCH": "1"},
+    deps = ["//fortran/private/bench:dx_bench"],
+)
+
+dx_runner_attr_test(
+    name = "sum_bench_default_size",
+    expected = {"size": "small"},
+    runner = "sum_bench",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

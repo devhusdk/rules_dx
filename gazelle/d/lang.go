@@ -341,8 +341,8 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			if err != nil {
 				return err
 			}
-			if _, moduleErr := ModuleOf(args.Rel, src, info.Module); moduleErr != nil {
-				return moduleErr
+			if _, err = ModuleOf(args.Rel, src, info.Module); err != nil {
+				return err
 			}
 			if importRoot, rootErr := ImportRoot(args.Rel, src, info.Module); rootErr == nil && importRoot != "." {
 				r.SetAttr("imports", []string{importRoot})

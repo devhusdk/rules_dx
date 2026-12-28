@@ -151,9 +151,15 @@ mod tests {
                 .iter()
                 .map(|(path, _)| (*path).to_owned())
                 .filter(|path| {
-                    ["pom.xml", "build.gradle", "build.gradle.kts", "build.sbt"]
-                        .iter()
-                        .any(|name| Path::new(path).ends_with(name))
+                    [
+                        "pom.xml",
+                        "build.gradle",
+                        "build.gradle.kts",
+                        "build.sbt",
+                        "libs.versions.toml",
+                    ]
+                    .iter()
+                    .any(|name| Path::new(path).ends_with(name))
                 })
                 .collect(),
             root,
@@ -317,6 +323,39 @@ part = { module = "org.bom:part", version = "2.5" }
                 "web/build.gradle: lib/old.jar is a jar on disk; add it with java_import",
                 "web/build.gradle: only this use of a:lib excludes b:c; add the exclusion in the catalog if every module can do without it",
             ]
+        );
+    }
+
+    #[test]
+    fn a_catalog_a_gradle_build_already_has_gains_what_it_lacks() {
+        let build = "plugins { id 'java-library' }
+repositories { maven { url = uri(central) } }
+dependencies {
+    implementation platform(libs.all)
+    implementation 'org.bom:part'
+    implementation 'a:lib:1.10'
+}
+";
+        let catalog = "# kept
+[libraries]
+all = { group = \"org.bom\", name = \"all\", version = \"2\" }
+lib = \"org.other:lib:3\"
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+            ("gradle/libs.versions.toml", catalog.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            imported.manifest,
+            "# kept
+[libraries]
+a-lib = { module = \"a:lib\", version = \"1.10\" }
+all = { group = \"org.bom\", name = \"all\", version = \"2\", is_bom = \"true\" }
+lib = \"org.other:lib:3\"
+part = { module = \"org.bom:part\", version = \"2.5\" }
+"
         );
     }
 

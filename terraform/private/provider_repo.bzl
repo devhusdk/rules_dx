@@ -1,6 +1,7 @@
 """The cached repository rule that fetches one Terraform provider archive."""
 
 load("//core:fetch.bzl", "fetch_pinned")
+load("//core:package_metadata.bzl", "write_repo_metadata")
 
 visibility(["//terraform/..."])
 
@@ -23,6 +24,7 @@ def _repo_impl(ctx):
         sha256 = ctx.attr.sha256,
         output = "%s/%s/%s" % (ctx.attr.source, ctx.attr.version, ctx.attr.target),
     )
+    write_repo_metadata(ctx, "terraform", {"archives": [{"sha256": ctx.attr.sha256, "urls": ctx.attr.urls}], "name": ctx.attr.source, "version": ctx.attr.version})
     ctx.file("BUILD.bazel", _PROVIDER_BUILD.format(source = repr(ctx.attr.source), target = repr(ctx.attr.target), version = repr(ctx.attr.version)))
     return ctx.repo_metadata(reproducible = True)
 

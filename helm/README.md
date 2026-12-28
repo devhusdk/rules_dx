@@ -17,20 +17,13 @@ JSON files in a chart. `dx format` leaves these files as written:
 
 ## Checks
 
-To run one check of one target, name both:
-
 ```sh
 dx lint //charts/app
 ```
 
-Use `dx format` or `dx typecheck` for the other checks.
-
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each `helm_library` also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
-target with one of them, Bazel stops with an error that the name is already used.
-Rename your target, or turn that check off with its tag.
+Turn a check off with the tag `no-format`, `no-lint` or `no-typecheck`. Each
+library declares `<name>.format`, `<name>.lint` and `<name>.typecheck`, so don't
+reuse those names.
 
 ## Packaging
 

@@ -12,14 +12,12 @@ use std::process;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StandardFormat {
-    Cyclonedx = 7,
     Failures = 4,
     Junit = 1,
     Lcov = 2,
     Results = 5,
     Sarif = 0,
     Sources = 3,
-    Spdx = 6,
 }
 
 impl StandardFormat {
@@ -33,8 +31,6 @@ impl StandardFormat {
             Self::Sources => "sources",
             Self::Failures => "failures",
             Self::Results => "results",
-            Self::Spdx => "spdx",
-            Self::Cyclonedx => "cyclonedx",
         }
     }
 
@@ -48,8 +44,6 @@ impl StandardFormat {
             "sources" => Some(Self::Sources),
             "failures" => Some(Self::Failures),
             "results" => Some(Self::Results),
-            "spdx" => Some(Self::Spdx),
-            "cyclonedx" => Some(Self::Cyclonedx),
             _ => None,
         }
     }
@@ -579,7 +573,7 @@ mod tests {
             (Command::Lint, &["sarif"][..]),
             (Command::Typecheck, &["sarif"]),
             (Command::Security, &["sarif"]),
-            (Command::License, &["sarif", "spdx", "cyclonedx"]),
+            (Command::License, &["sarif"]),
             (Command::Build, &["failures"]),
             (Command::Test, &["junit", "failures", "results"]),
             (
@@ -598,7 +592,8 @@ mod tests {
             (Command::Lint, "bogus", &["sarif"]),
             (Command::Test, "sarif", &["junit", "failures", "results"]),
             (Command::Build, "sarif", &["failures"]),
-            (Command::Security, "spdx", &["sarif"]),
+            (Command::Security, "junit", &["sarif"]),
+            (Command::License, "junit", &["sarif"]),
             (Command::Format, "sarif", &[]),
             (Command::Run, "junit", &[]),
         ] {

@@ -187,6 +187,7 @@ func TestGenerateStripsTheFolderTheRockspecLeavesOut(t *testing.T) {
 	for _, tc := range []struct{ name, rockspec, pkg, want string }{
 		{"listed", `build = { modules = { ["textkit.slug"] = "src/textkit/slug.lua" } }`, "src/textkit", "/src"},
 		{"builtin", `build = { type = "builtin" }`, "src/textkit", "/src"},
+		{"nested roots", `build = { modules = { x = "src/x.lua", y = "src/textkit/y.lua" } }`, "src/textkit", "/src/textkit"},
 		{"named by path", `build = { modules = { ["src.textkit.slug"] = "src/textkit/slug.lua" } }`, "src/textkit", ""},
 		{"other folder", `build = { type = "builtin" }`, "app/textkit", ""},
 		{"no rockspec", "", "src/textkit", ""},

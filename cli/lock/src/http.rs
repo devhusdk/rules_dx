@@ -57,6 +57,7 @@ fn lock_error(error: dx_http::Error) -> Error {
         | dx_http::Error::Blocked(_)
         | dx_http::Error::Transport { .. }
         | dx_http::Error::TooLarge { .. }
+        | dx_http::Error::Tried(_)
         | dx_http::Error::Write { .. }) => Error::new(other.to_string()),
     }
 }

@@ -408,13 +408,6 @@ pub fn report_unseen(
     report_collected(&collected, foreign, output, (out, err), printed)
 }
 
-#[must_use]
-#[inline]
-pub fn read_build_failures(bep: &Path) -> Option<BuildFailures> {
-    let file = File::open(bep).ok()?;
-    Some(collect_build_failures(BufReader::new(file)))
-}
-
 fn follows_checked_target(
     failure: &BuildFailure,
     foreign: &Foreign,

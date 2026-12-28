@@ -5,7 +5,10 @@ vue_library(
     name = "Button",
     srcs = ["Button.vue"],
     visibility = ["//visibility:public"],
-    deps = ["//:tsconfig"],
+    deps = [
+        "//:node_modules/vue",
+        "//:tsconfig",
+    ],
 )
 
 starlark_library(

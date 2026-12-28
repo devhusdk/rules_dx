@@ -15,6 +15,7 @@ const SETTINGS: &[&str] = &[
     "copy_local",
     "external_lock",
     "framework",
+    "frameworks",
     "generate_load_scripts",
     "import_targets",
     "license_download",
@@ -164,6 +165,7 @@ storage: none
 /* nuget Not.This
 nuget Nor.This */
 framework: net8.0, net48
+frameworks netstandard2.0
 nuget a.core ~> 1.0 content: none # why
 github o/r src/x.fs
 
@@ -187,9 +189,9 @@ group Build
         assert_eq!(
             packages,
             [
-                "Some(7) a.core 1.2",
-                "Some(12) A.Core 1.3",
-                "Some(13) Fake 6.0"
+                "Some(8) a.core 1.2",
+                "Some(13) A.Core 1.3",
+                "Some(14) Fake 6.0"
             ]
         );
         let left: Vec<&str> = paket

@@ -40,15 +40,31 @@ def ty_search_lines(f, workspace_name):
         lines.append(imported + "\t" + base)
     return lines
 
-def _ty_hook(target, ctx, _resolved, _capability, _what, _shared):
+def _transitive_sources(target):
+    """Returns the sources and stubs a target can import, or None."""
     if _PyInfo not in target:
-        return real_context()
+        return None
     info = target[_PyInfo]
     transitive = getattr(info, "transitive_sources", None)
     if transitive == None:
-        return real_context()
+        return None
     stubs = getattr(info, "transitive_pyi_files", None)
-    sources = depset(transitive = [transitive] + ([stubs] if stubs else []))
+    return depset(transitive = [transitive] + ([stubs] if stubs else []))
+
+def _repository_source(f):
+    return f.short_path if f.is_source and not f.short_path.startswith("../") else None
+
+def _ruff_hook(target, _ctx, _resolved, capability, _what, _shared):
+    sources = _transitive_sources(target) if capability == "lint" else None
+    if sources == None:
+        return real_context()
+    return real_context(name_lists = [(sources, _repository_source)])
+
+def _ty_hook(target, ctx, _resolved, _capability, _what, _shared):
+    sources = _transitive_sources(target)
+    if sources == None:
+        return real_context()
+    info = target[_PyInfo]
     workspace_name = ctx.workspace_name
     return real_context(
         resolve_lists = [real_resolve_list(sources, ["py", "pyi"])],
@@ -70,9 +86,9 @@ def _python_sources(target, ctx):
 
 RECOGNIZER = _python_sources
 
-HOOK_ORDER = ["ty"]
+HOOK_ORDER = ["ruff", "ty"]
 
-HOOKS = {"ty": _ty_hook}
+HOOKS = {"ruff": _ruff_hook, "ty": _ty_hook}
 
 _CFG = real_config(
     tools = TOOLS,

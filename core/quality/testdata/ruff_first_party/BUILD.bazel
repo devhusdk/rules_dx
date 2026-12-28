@@ -1,0 +1,38 @@
+load("//core:defs.bzl", "starlark_library")
+load("//python:defs.bzl", "python_binary", "python_library")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+python_library(
+    name = "shop",
+    srcs = [
+        "shop/__init__.py",
+        "shop/pricing.py",
+    ],
+    aspect_hints = ["//core/quality/testdata:ruff_cfg"],
+    imports = ["."],
+)
+
+python_binary(
+    name = "shop_bin",
+    srcs = ["shop/main.py"],
+    aspect_hints = ["//core/quality/testdata:ruff_cfg"],
+    dep_group = "hello",
+    imports = ["."],
+    main = "shop/main.py",
+    deps = [
+        ":shop",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

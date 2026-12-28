@@ -6,7 +6,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan, Stage};
 use quality_plan_types::entry::{RunnerError, read_resolves, read_sources};
 use quality_request::entry::{
-    invocations, listed_dll_dirs, listed_files, listed_resolves, listed_search_paths,
+    invocations, listed_dll_dirs, listed_files, listed_names, listed_resolves, listed_search_paths,
     read_tool_list, unique, upstream_reports,
 };
 use quality_request::request::{RealRequest, RequestTool};
@@ -250,29 +250,33 @@ pub fn plan_shard(
         if real::reads_resolves(&stage.tool_id) {
             read.extend(read_resolves(&resolve_pairs)?);
         }
-        stages.push(
-            real::split_stage(
-                &backend,
-                &stage.tool_id,
-                &request.capability,
-                source_paths,
-                files,
-                &real::Surroundings {
-                    check_only: &stage.check_only,
-                    known: &known,
-                    listed: &listed,
-                    resolves: &resolves,
-                    siblings: &siblings,
-                    sources: &read,
-                },
-            )
-            .map_err(|error| RunnerError::PipelineFailed {
-                detail: tool.config_rel.as_ref().map_or_else(
-                    || error.to_string(),
-                    |config| format!("{error} (config {config})"),
-                ),
-            })?,
+        let mut planned = real::split_stage(
+            &backend,
+            &stage.tool_id,
+            &request.capability,
+            source_paths,
+            files,
+            &real::Surroundings {
+                check_only: &stage.check_only,
+                known: &known,
+                listed: &listed,
+                resolves: &resolves,
+                siblings: &siblings,
+                sources: &read,
+            },
+        )
+        .map_err(|error| RunnerError::PipelineFailed {
+            detail: tool.config_rel.as_ref().map_or_else(
+                || error.to_string(),
+                |config| format!("{error} (config {config})"),
+            ),
+        })?;
+        planned.placeholders.extend(
+            listed_names(&stage.tool_id, tool)?
+                .into_iter()
+                .filter(|name| !known.contains(name)),
         );
+        stages.push(planned);
     }
     let source_map = unique(request.sources.clone())?;
     let mut checked_sources = source_map.clone();

@@ -6,7 +6,7 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-var SupportedExts = []string{".hs"}
+var SupportedExts = []string{".hs", ".hsc", ".lhs"}
 
 var TestSourceSuffixes = []string{"Spec", "Test", "Tests"}
 

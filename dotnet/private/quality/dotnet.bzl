@@ -6,7 +6,7 @@ load("//core/quality:family_hooks.bzl", "stage", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//core/quality:sources.bzl", "is_workspace_file")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
-load("//dotnet/private/quality:fsc.bzl", "FSHARP_KINDS", "FscInfo", "fsc_aspect")
+load("//dotnet/private/quality:fsc.bzl", "FSHARP_KINDS", "FscInfo", "FsharpFrameworkInfo", "fsc_aspect", "fsharp_framework_aspect")
 load("//dotnet/private/quality:roslyn.bzl", "CSharpAnalyzerInfo", "RoslynInfo", "is_csharp_compilation", "roslyn_aspect")
 
 visibility(["//core/quality/testdata", "//csharp/private", "//csharp/tests", "//dotnet/tests", "//fsharp/private", "//tools/testing/conformance"])
@@ -46,16 +46,18 @@ def _fsharplint_context(target, ctx, what):
     """Returns the dependency assemblies and the compile context file for one F# target."""
     if DotnetAssemblyRuntimeInfo not in target:
         fail(what + ": fsharplint needs the compiled dependency assemblies of this target")
+    if FsharpFrameworkInfo not in target:
+        fail(what + ": fsharplint needs the shared frameworks of an fsharp_* target")
     if not (hasattr(ctx.rule.attr, "defines") and hasattr(ctx.rule.attr, "target_frameworks") and hasattr(ctx.rule.attr, "_target_framework")):
         fail(what + ": fsharplint needs an fsharp_* target with compile symbols")
     runtime = target[DotnetAssemblyRuntimeInfo]
     seen = {lib.basename: True for lib in runtime.libs}
     refs = []
-    for info in runtime.deps.to_list():
-        for lib in info.libs:
-            if lib.basename.endswith(".dll") and lib.basename not in seen:
-                seen[lib.basename] = True
-                refs.append(lib)
+    libs = [lib for info in runtime.deps.to_list() for lib in info.libs]
+    for lib in libs + target[FsharpFrameworkInfo].refs:
+        if lib.basename.endswith(".dll") and lib.basename not in seen:
+            seen[lib.basename] = True
+            refs.append(lib)
     context = ctx.actions.declare_file(target.label.name + "-fsharplint-context.json")
     ctx.actions.write(
         output = context,
@@ -130,7 +132,7 @@ RECOGNIZER = _dotnet_sources
 
 SHARD_SPECS = {
     "real_dotnet_lint": {
-        "tool_requires": {"roslyn": [roslyn_aspect]},
+        "tool_requires": {"fsharplint": [fsharp_framework_aspect], "roslyn": [roslyn_aspect]},
     },
     "real_dotnet_typecheck": {
         "tool_requires": {"csc": [roslyn_aspect], "fsc": [fsc_aspect]},

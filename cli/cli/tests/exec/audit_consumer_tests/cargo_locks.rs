@@ -230,7 +230,7 @@ fn consumer_cargo_license_comes_from_the_cached_crate_manifest() {
     fs::write(entry.join("file"), tar.finish().expect("archive")).expect("crate");
     harness.write_source(
         ".bazelrc",
-        &format!("common --repository_cache={}\n", cache.display()),
+        &format!("common --repository_cache={}\n", cache.display().to_string().replace('\\', "/")),
     );
     let runner = clean_runner();
     let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);

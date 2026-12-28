@@ -494,3 +494,55 @@ fn tree_swap_replaces_a_dangling_link_at_current() {
     drop(fs::symlink_metadata(&swap.retired).expect_err("retired path is gone"));
     scratch.close().expect("cleanup");
 }
+
+fn install_reason_of_a_refused_swap(dir: &Path, refused: &dyn Fn(&Path, &Path) -> bool) -> String {
+    let rename = |from: &Path, to: &Path| {
+        if refused(from, to) {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        } else {
+            fs::rename(from, to)
+        }
+    };
+    install_reason(
+        publish_pointer_swap_with(&swap_in(dir, "record-b"), true, &rename)
+            .expect_err("rename must fail"),
+    )
+}
+
+#[test]
+fn a_refused_swap_puts_the_prior_pointer_back() {
+    let scratch = dx_test_scratch::tempdir("dx-commit-publish-restore-");
+    let dir = scratch.path().join("setups");
+    fs::create_dir_all(&dir).expect("setups dir");
+    publish_pointer_swap(&swap_in(&dir, "record-a")).expect("first publish");
+    let stage = dir.join("current.next");
+    for refused in [dir.join("current"), stage.clone()] {
+        let reason = install_reason_of_a_refused_swap(&dir, &|from, _| from == refused);
+        assert!(
+            reason.ends_with("; the prior pointer is preserved"),
+            "{reason}"
+        );
+        assert_eq!(
+            fs::read_link(dir.join("current")).expect("prior pointer survives"),
+            recorded_target(&dir, "record-a")
+        );
+        assert!(fs::symlink_metadata(&stage).is_err(), "stage left behind");
+    }
+    scratch.close().expect("cleanup");
+}
+
+#[test]
+fn a_swap_that_cannot_restore_says_no_pointer_is_left() {
+    let scratch = dx_test_scratch::tempdir("dx-commit-publish-lost-");
+    let dir = scratch.path().join("setups");
+    fs::create_dir_all(&dir).expect("setups dir");
+    publish_pointer_swap(&swap_in(&dir, "record-a")).expect("first publish");
+    let current = dir.join("current");
+    let reason = install_reason_of_a_refused_swap(&dir, &|_, to| to == current);
+    assert!(
+        reason.contains("cannot restore the prior pointer from")
+            && reason.ends_with("; no pointer is there now, run the command again"),
+        "{reason}"
+    );
+    scratch.close().expect("cleanup");
+}

@@ -34,17 +34,23 @@ def builds_from_source(plan, modules):
 def _gazelle_binary(name, labels, visibility):
     languages = "".join(['        "%s",\n' % label for label in hub_languages(labels)])
     return """gazelle_binary(
-    name = "{name}",
+    name = "{name}_binary",
     languages = [
 {languages}    ],
     tags = ["no-coverage"],
     version = 1,
+)
+
+dx_msvc_binary(
+    name = "{name}",
+    tags = ["no-coverage"],
+    upstream = ":{name}_binary",
 {visibility})
 """.format(name = name, languages = languages, visibility = visibility)
 
 def render_hub_build(labels):
     """Renders the BUILD file with one gazelle_binary of the given languages."""
-    return 'load("@gazelle//:def.bzl", "gazelle_binary")\n\n' + _gazelle_binary("gazelle", labels, _VISIBILITY)
+    return 'load("@gazelle//:def.bzl", "gazelle_binary")\nload("@rules_dx//cli/prebuilt:msvc_binary.bzl", "dx_msvc_binary")\n\n' + _gazelle_binary("gazelle", labels, _VISIBILITY)
 
 def unsupported_message(assets):
     """Returns the failure text for a platform with no gazelle asset."""
@@ -61,6 +67,7 @@ def prebuilt_build(assets, labels):
         'load("@bazel_skylib//rules:native_binary.bzl", "native_binary")',
         'load("@gazelle//:def.bzl", "gazelle_binary")',
         'load("@rules_dx//cli/prebuilt:fail.bzl", "dx_unavailable")',
+        'load("@rules_dx//cli/prebuilt:msvc_binary.bzl", "dx_msvc_binary")',
         "",
         "alias(",
         '    name = "gazelle",',

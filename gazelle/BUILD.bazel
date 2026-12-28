@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":generation.bzl", "gazelle_without_coverage")
+load(":windows_tests.bzl", "gazelle_windows_tests")
 
 # gazelle:exclude */testdata
 
@@ -22,6 +23,8 @@ gazelle_without_coverage(
     visibility = ["//gazelle:__subpackages__"],
 )
 
+gazelle_windows_tests(name = "windows_test")
+
 module_srcs(name = "module_srcs")
 
 starlark_library(
@@ -30,6 +33,7 @@ starlark_library(
         "BUILD.bazel",
         "generation.bzl",
         "languages.bzl",
+        "windows_tests.bzl",
     ],
     visibility = ["//visibility:public"],
 )

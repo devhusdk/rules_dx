@@ -17,10 +17,12 @@ pub mod xcframework_check;
 pub mod xcode;
 
 use dx_error::tool::{report, usage};
+use dx_os_sys::signals;
 use dx_os_sys_core::fs::inherited;
 use dx_os_sys_core::process::{Presence, own_group, probe};
 use dx_path_resolve::launched_test_binary;
 use std::env;
+use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -32,6 +34,16 @@ use xcode::Tools;
 pub fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     ExitCode::from(run(&args))
+}
+
+extern "C" fn record_stop(signo: i32) {
+    dx_process_core::record_interrupt(signo);
+}
+
+#[inline]
+pub fn record_stops() -> io::Result<()> {
+    // SAFETY: record_stop only calls record_interrupt, which stores an atomic and writes to a nonblocking pipe.
+    unsafe { signals::handle_stops(record_stop) }
 }
 
 #[inline]
@@ -85,6 +97,8 @@ pub fn run(args: &[String]) -> u8 {
                 _ => notarize::PREFIX,
             },
             xcode::for_launcher(&process_env).and_then(|developer_dir| {
+                record_stops()
+                    .map_err(|error| usage(format!("cannot handle stop signals: {error}")))?;
                 let tools = Tools {
                     developer_dir: Some(developer_dir),
                     runner: &System,

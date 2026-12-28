@@ -277,6 +277,9 @@ pub fn parse_output(
         "scalafix" if batch.recheck && ran_no_rules(&out.stdout) => {
             Ok(Reading::explained(Vec::new()))
         }
+        "phpstan" | "qmllint" | "qmllint_typecheck" => {
+            every_finding(tool_id, parser, out, batch).map(Reading::explained)
+        }
         _ => every_finding(tool_id, parser, out, batch).map(Reading::all),
     }?;
     reading.accept(tool_id, out)

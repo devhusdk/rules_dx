@@ -7,7 +7,7 @@ mod pinned_locks;
 mod python_findings;
 mod snapshot_ecosystems;
 
-use crate::audit_live_tests::{AuditRunner, seed_yanked};
+use crate::audit_live_tests::{AuditRunner, offline_security, seed_yanked};
 use crate::test_support::{Harness, PYPROJECT, UV_LOCK, event_codes, finished_event, json_events};
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_plan::args;
@@ -61,6 +61,11 @@ fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
 }
 
 fn run_with(argv: &[&str], runner: &AuditRunner, harness: &Harness) -> (i32, String, String) {
+    let invocation = args::parse(&offline_security(argv)).expect("parse");
+    harness.execute_with(&invocation, runner)
+}
+
+fn run_online(argv: &[&str], runner: &AuditRunner, harness: &Harness) -> (i32, String, String) {
     let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
     let invocation = args::parse(&words).expect("parse");
     harness.execute_with(&invocation, runner)

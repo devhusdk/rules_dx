@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+exports_files(
+    ["Pure.scala"],
+    visibility = ["//java/tests:__pkg__"],
+)
+
+scala_library(
+    name = "solo",
+    testonly = True,
+    srcs = ["Pure.scala"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

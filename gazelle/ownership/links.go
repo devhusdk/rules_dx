@@ -41,7 +41,7 @@ const (
 	lycheeConfig  = "lychee.toml"
 	directoryPage = "index.html"
 
-	linkPlanKey = "dx_link_plan"
+	groupPlanKey = "dx_group_plan"
 )
 
 var isMarkdown = isLeftover("markdown")
@@ -62,9 +62,14 @@ func isPage(name string) bool {
 }
 
 func (l *leftovers) planLinks(r *rule.Rule, srcs []string) {
+	plan := l.planNamed(linkedFiles, r, srcs)
+	common.WhenResolved(r, func(c *config.Config) { plan.resolve(c, r) })
+}
+
+func (l *leftovers) planNamed(group fileGroup, r *rule.Rule, srcs []string, also ...string) *groupPlan {
 	entries := common.NewEntries(l.args, map[string]rule.KindInfo{r.Kind(): common.LibraryKindInfo()})
 	existing := common.ExistingRule(l.args.File, r.Kind(), r.Name())
-	plan := l.newGroupPlan(linkedFiles, entries, existing)
+	plan := l.newGroupPlan(group, entries, existing)
 	checked := make(map[string]bool)
 	for _, src := range srcs {
 		checked[path.Join(l.args.Rel, src)] = true
@@ -77,22 +82,25 @@ func (l *leftovers) planLinks(r *rule.Rule, srcs []string) {
 		}
 	}
 	maps.Copy(plan.byHand, checked)
-	linked := make(map[string]bool)
+	needed := make(map[string]bool)
+	for _, file := range also {
+		needed[file] = true
+	}
 	for source := range checked {
-		named := l.linksOf(source)
+		named := group.named(l, source)
 		plan.known = plan.known && named.complete
 		for _, file := range named.files {
-			linked[file] = true
+			needed[file] = true
 		}
 	}
-	plan.list(linked)
-	r.SetPrivateAttr(linkPlanKey, plan)
-	common.WhenResolved(r, func(c *config.Config) { plan.resolve(c, r) })
+	plan.list(needed)
+	r.SetPrivateAttr(groupPlanKey, plan)
+	return plan
 }
 
-func (l *leftovers) dropShadowedLinks(gen []*rule.Rule, shadowed map[string]bool) {
+func (l *leftovers) dropShadowedFiles(gen []*rule.Rule, shadowed map[string]bool) {
 	for _, r := range gen {
-		if plan := common.As[*groupPlan](r.PrivateAttr(linkPlanKey)); plan != nil {
+		if plan := common.As[*groupPlan](r.PrivateAttr(groupPlanKey)); plan != nil {
 			plan.files = slices.DeleteFunc(plan.files, func(file string) bool {
 				name, own := l.ownFile(file)
 				return own && shadowed[name]

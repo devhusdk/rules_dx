@@ -16,7 +16,10 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
-const fileGroupKind = "filegroup"
+const (
+	fileGroupKind    = "filegroup"
+	typesSourcesKind = "javascript_types_sources"
+)
 
 type namedFiles struct {
 	files    []string
@@ -24,6 +27,7 @@ type namedFiles struct {
 }
 
 type fileGroup struct {
+	kind    string
 	name    string
 	attr    string
 	targets map[string]string
@@ -33,9 +37,11 @@ type fileGroup struct {
 }
 
 var (
-	linkedFiles = fileGroup{name: "markdown_linked_files", attr: "links", targets: pageTargets, names: isPage, named: (*leftovers).linksOf, lists: func(string) bool { return true }}
-	schemaFiles = fileGroup{name: "schema_linked_files", attr: "schemas", targets: schemaTargets, names: canNameSchema, named: (*leftovers).groupableSchemasOf, lists: isSchema}
-	fileGroups  = []fileGroup{linkedFiles, schemaFiles}
+	linkedFiles = fileGroup{kind: fileGroupKind, name: "markdown_linked_files", attr: "links", targets: pageTargets, names: isPage, named: (*leftovers).linksOf, lists: func(string) bool { return true }}
+	schemaFiles = fileGroup{kind: fileGroupKind, name: "schema_linked_files", attr: "schemas", targets: schemaTargets, names: canNameSchema, named: (*leftovers).groupableSchemasOf, lists: isSchema}
+	// Why: a script reads its files from the output tree, and only a JavaScript rule copies the files of another package there.
+	importedFiles = fileGroup{kind: typesSourcesKind, name: common.ImportedFilesName, attr: "data", names: common.IsScript, named: (*leftovers).importsOf, lists: func(string) bool { return false }}
+	fileGroups    = []fileGroup{linkedFiles, schemaFiles, importedFiles}
 )
 
 type groupPlan struct {
@@ -60,30 +66,44 @@ func (p *groupPlan) list(files map[string]bool) {
 	p.files = slices.DeleteFunc(slices.Sorted(maps.Keys(files)), func(file string) bool { return p.byHand[file] })
 }
 
-func (p *groupPlan) resolve(c *config.Config, r *rule.Rule) {
-	var listed []string
-	grouped := make(map[string]bool)
+func (p *groupPlan) labels(c *config.Config) (listed []string, grouped map[string]bool) {
+	grouped = make(map[string]bool)
 	for _, file := range p.files {
 		pkg, found := packageHolding(c, file)
 		name := nameIn(pkg, file)
 		switch {
 		case pkg == p.from.Pkg:
 			listed = append(listed, name)
-		case found && slices.Contains(groupedFiles(c, p.group.name, pkg), name):
+		case found && slices.Contains(groupedFiles(c, p.group, pkg), name):
 			listed = append(listed, label.New("", pkg, p.group.name).String())
 			grouped[file] = true
 		}
 	}
 	slices.Sort(listed)
-	p.entries.Set(r, p.group.attr, slices.Compact(listed), func(entry string, kind common.EntryKind) bool {
+	return slices.Compact(listed), grouped
+}
+
+func (p *groupPlan) staleGroup(target label.Label) bool {
+	return p.known && target.Repo == "" && target.Name == p.group.name && (p.group.targets == nil || target.Pkg != p.from.Pkg)
+}
+
+func (p *groupPlan) outsidePackage(c *config.Config, target label.Label) bool {
+	file := path.Join(target.Pkg, target.Name)
+	pkg, _ := packageHolding(c, file)
+	return target.Repo == "" && target.Pkg == p.from.Pkg && pkg != target.Pkg && common.IsFile(c, file)
+}
+
+func (p *groupPlan) resolve(c *config.Config, r *rule.Rule) {
+	listed, grouped := p.labels(c)
+	p.entries.Set(r, p.group.attr, listed, func(entry string, kind common.EntryKind) bool {
 		target := common.CanonicalLabel(p.from, entry)
 		switch {
 		case target.Repo != "":
 			return false
 		case kind == common.LabelEntry:
-			return grouped[path.Join(target.Pkg, target.Name)] || p.known && target.Name == p.group.name && target.Pkg != p.from.Pkg
+			return grouped[path.Join(target.Pkg, target.Name)] || p.staleGroup(target)
 		}
-		return p.known && (kind == common.MissingEntry || kind == common.FileEntry && p.group.lists(target.Name))
+		return kind == common.FileEntry && p.outsidePackage(c, target) || p.known && (kind == common.MissingEntry || kind == common.FileEntry && p.group.lists(target.Name))
 	})
 }
 
@@ -91,17 +111,24 @@ func generatedGroups(c *config.Config, group string) map[string][]string {
 	return common.Cached(c, "file group", group, func() map[string][]string { return make(map[string][]string) })
 }
 
-func groupedFiles(c *config.Config, group, pkg string) []string {
-	if files, finished := generatedGroups(c, group)[pkg]; finished {
+func groupedFiles(c *config.Config, group fileGroup, pkg string) []string {
+	if files, finished := generatedGroups(c, group.name)[pkg]; finished {
 		return files
 	}
 	return writtenGroup(c, group, pkg)
 }
 
-func writtenGroup(c *config.Config, group, pkg string) []string {
+func filesAttr(kind string) string {
+	if kind == typesSourcesKind {
+		return "data"
+	}
+	return "srcs"
+}
+
+func writtenGroup(c *config.Config, group fileGroup, pkg string) []string {
 	file := common.BuildFile(c, pkg)
-	if existing := common.ExistingRule(file, fileGroupKind, group); existing != nil {
-		return common.LocalSources(file, existing, "srcs")
+	if existing := common.ExistingRule(file, group.kind, group.name); existing != nil {
+		return common.LocalSources(file, existing, filesAttr(group.kind))
 	}
 	return nil
 }
@@ -135,7 +162,7 @@ func filesOf(c *config.Config, target label.Label) []string {
 	var files []string
 	for _, r := range file.Rules {
 		if r.Name() == target.Name {
-			for _, name := range common.LocalSources(file, r, "srcs") {
+			for _, name := range common.LocalSources(file, r, filesAttr(r.Kind())) {
 				files = append(files, path.Join(target.Pkg, name))
 			}
 		}
@@ -149,32 +176,32 @@ func (l *leftovers) addFileGroups(merged language.GenerateArgs, entries *common.
 	for _, r := range rules {
 		shadowed[r.Name()] = true
 	}
-	l.dropShadowedLinks(merged.OtherGen, shadowed)
+	l.dropShadowedFiles(merged.OtherGen, shadowed)
 	for _, group := range fileGroups {
-		taken := nameTaken(rules, group.name)
+		taken := nameTaken(rules, group)
 		var files []string
 		if !taken && len(rules) > 0 && !inNestedWorkspace(l.args.Config, l.args.Rel) {
 			files = slices.DeleteFunc(l.members(group), func(name string) bool { return shadowed[name] })
 		}
 		switch {
 		case len(files) > 0:
-			r := rule.NewRule(fileGroupKind, group.name)
-			entries.SetInherited(r, "srcs", nil, files, func(_ string, kind common.EntryKind) bool {
+			r := rule.NewRule(group.kind, group.name)
+			entries.SetInherited(r, filesAttr(group.kind), nil, files, func(_ string, kind common.EntryKind) bool {
 				return kind == common.FileEntry || kind == common.MissingEntry
 			})
 			r.SetAttr("visibility", []string{"//visibility:public"})
-			files = common.LocalSources(merged.File, r, "srcs")
+			files = common.LocalSources(merged.File, r, filesAttr(group.kind))
 			result.Gen, result.Imports = append(result.Gen, r), append(result.Imports, nil)
-		case !taken && common.ExistingRule(l.args.File, fileGroupKind, group.name) != nil:
-			result.Empty = append(result.Empty, rule.NewRule(fileGroupKind, group.name))
+		case !taken && common.ExistingRule(l.args.File, group.kind, group.name) != nil:
+			result.Empty = append(result.Empty, rule.NewRule(group.kind, group.name))
 		}
 		generatedGroups(l.args.Config, group.name)[l.args.Rel] = files
 	}
 	return result
 }
 
-func nameTaken(rules []*rule.Rule, group string) bool {
-	return slices.ContainsFunc(rules, func(r *rule.Rule) bool { return r.Name() == group && r.Kind() != fileGroupKind })
+func nameTaken(rules []*rule.Rule, group fileGroup) bool {
+	return slices.ContainsFunc(rules, func(r *rule.Rule) bool { return r.Name() == group.name && r.Kind() != group.kind })
 }
 
 func (l *leftovers) ownFile(file string) (string, bool) {
@@ -194,7 +221,7 @@ func (l *leftovers) members(group fileGroup) []string {
 		}
 	}
 	if !named.complete {
-		for _, name := range writtenGroup(l.args.Config, group.name, l.args.Rel) {
+		for _, name := range writtenGroup(l.args.Config, group, l.args.Rel) {
 			if _, own := l.ownFile(path.Join(l.args.Rel, name)); own && common.IsFile(l.args.Config, path.Join(l.args.Rel, name)) {
 				members[name] = true
 			}
@@ -291,10 +318,10 @@ func (l *leftovers) canGroup(group fileGroup, file string) bool {
 	case !found:
 		return false
 	case !common.InRun(c, pkg) || !generatesIn(c, pkg):
-		return slices.Contains(writtenGroup(c, group.name, pkg), nameIn(pkg, file))
+		return slices.Contains(writtenGroup(c, group, pkg), nameIn(pkg, file))
 	}
 	build := common.BuildFile(c, pkg)
-	return l.groupable(file) && (build == nil || !nameTaken(build.Rules, group.name))
+	return l.groupable(file) && (build == nil || !nameTaken(build.Rules, group))
 }
 
 func (l *leftovers) groupable(file string) bool {

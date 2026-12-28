@@ -39,8 +39,9 @@ def add_mix_config(args, config):
     """Adds the argument that makes the Elixir driver load one Mix configuration."""
     args.add_all([config.entry], before_each = "--mix-config", format_each = config.env + ":%s")
 
-def elixirc_arguments(args, label, erl_libs, erlang, opts, srcs, config = None, no_warn_undefined = []):
+def elixirc_arguments(args, label, erl_libs, erlang, opts, srcs, config = None, no_warn_undefined = [], mix_exs = []):
     """Adds the arguments both commands of the Elixir driver that run elixirc end with; the compiler runs in the package of label."""
+    args.add_all(mix_exs, before_each = "--mix-exs")
     args.add("/".join([part for part in [label.workspace_root, label.package] if part]) or ".")
     args.add_all(erl_libs.roots, map_each = erl_libs_root_path, before_each = "--erl-libs")
     args.add_all(erlang, before_each = "--erlang")
@@ -65,8 +66,7 @@ def _compile(ctx, dest, deps, config, libs_name):
     args.add_all([out], expand_directories = False)
     args.add(erl_libs.app_file)
     args.add("true" if "--warnings-as-errors" in ctx.attr.elixirc_opts else "false")
-    args.add_all(ctx.files.mix_exs, before_each = "--mix-exs")
-    elixirc_arguments(args, ctx.label, erl_libs, ctx.files.erlang, ctx.attr.elixirc_opts, ctx.files.srcs, config, ctx.attr.no_warn_undefined)
+    elixirc_arguments(args, ctx.label, erl_libs, ctx.files.erlang, ctx.attr.elixirc_opts, ctx.files.srcs, config, ctx.attr.no_warn_undefined, ctx.files.mix_exs)
     ctx.actions.run(
         mnemonic = "ELIXIRC",
         progress_message = "Compiling %{label} with elixirc" + (" for " + config.env if config else ""),
@@ -108,7 +108,7 @@ elixir_bytecode = rule(
         "elixirc_opts": attr.string_list(doc = "elixirc options."),
         "erlang": attr.label_list(allow_files = [".beam"], doc = "The compiled Erlang modules of the same application, which the sources can call at compile time."),
         "mix_config": attr.label_list(allow_files = [".exs"], doc = "config.exs and the files it imports, loaded before the compile."),
-        "mix_exs": attr.label(allow_single_file = [".exs"], doc = "The mix.exs whose application/0 entries the .app file takes."),
+        "mix_exs": attr.label(allow_single_file = [".exs"], doc = "The mix.exs whose application/0 entries the .app file takes, and whose project the sources can read at compile time."),
         "mix_env": attr.string(values = ["", "dev", "prod", "test"], doc = "The Mix environment of builds and tests; empty is prod under -c opt, dev otherwise, and test for tests."),
         "no_warn_undefined": attr.string_list(doc = "Modules and functions, written as in Elixir, whose absence is no warning."),
         "priv": attr.label_list(allow_files = True, doc = "Files of the priv directory, which the sources can read at compile time."),

@@ -383,6 +383,22 @@ func TestLibraryListsTheFilesBesideItsModules(t *testing.T) {
 			}},
 		},
 		{
+			name: "views and settings of a Dancer2 app are data", rel: "demo",
+			build: "# gazelle:dx_ignore_import perl Dancer2\n",
+			steps: []fixture.Step{{
+				Write: files{"lib/Demo.pm": "use Dancer2;\n1;\n", "lib/Demo/Api.pm": "use Dancer2;\n1;\n", "views/index.tt": "", "views/layouts/main.tt": "", "environments/production.yml": "", "config.yml": "", "other.yml": ""},
+				Want:  files{"demo.data": `["config.yml","environments/production.yml","views/index.tt","views/layouts/main.tt"]`},
+			}},
+		},
+		{
+			name: "the settings of a Mojolicious app are data", rel: "demo",
+			build: "# gazelle:dx_ignore_import perl Mojo::Base\n# gazelle:dx_ignore_import perl Mojolicious\n",
+			steps: []fixture.Step{{
+				Write: files{"lib/ShopApp.pm": "use Mojo::Base 'Mojolicious';\nsub startup { shift->plugin('NotYAMLConfig') }\n1;\n", "shop_app.yml": "", "config.yml": ""},
+				Want:  files{"demo.data": `["shop_app.yml"]`},
+			}},
+		},
+		{
 			name: "files leave when their folder becomes a package", rel: "demo",
 			steps: []fixture.Step{
 				{Write: files{"lib/Demo.pm": "1;\n", "lib/res/a.txt": "", "lib/b.txt": ""}, Want: files{"demo.data": `["lib/b.txt","lib/res/a.txt"]`}},

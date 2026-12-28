@@ -179,6 +179,7 @@ func anyOf(checks ...attrCheck) attrCheck {
 }
 
 var binaryAttrs = map[string]attrCheck{
+	associatesAttr:       listsOwnModule,
 	"isolated_typecheck": onlyValue(false),
 	"main":               anyValue,
 	"name":               anyValue,
@@ -292,6 +293,10 @@ func cargoPackageEnv(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bo
 		key, text := kv.Key.(*build.StringExpr)
 		return !text || key.Value != "CARGO_PKG_NAME" && key.Value != "CARGO_PKG_DESCRIPTION"
 	})
+}
+
+func RegisterWrittenAttr(attr string, kinds []string, written func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool) {
+	writtenAttrs[attr] = ofKinds(written, kinds...)
 }
 
 var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}

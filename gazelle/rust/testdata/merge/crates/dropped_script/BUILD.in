@@ -1,0 +1,16 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script")
+
+rust_build_script(
+    name = "dropped_script_build_script",
+    srcs = ["build.rs"],
+    edition = "2021",
+    version = "0.1.0",
+)
+
+rust_binary(
+    name = "dropped_script",
+    srcs = ["src/main.rs"],
+    edition = "2021",
+    version = "0.1.0",
+    deps = [":dropped_script_build_script"],
+)

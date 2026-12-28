@@ -13,6 +13,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
@@ -100,6 +101,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
 			Derived: isBootLibrary,
+			Generated: func(attr string, value build.Expr) bool {
+				return attr == "main_function" || attr == optionsAttr && fromCabalOptions(args, nil, value)
+			},
 			Shared: func(file string, parsed common.ParsedSource) bool {
 				return imported(common.MustAs[string](parsed.Facts), file)
 			},
@@ -111,6 +115,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		IsStdLib: IsStdLib,
 		Wrap:     common.WrapImportSet,
 	}, rep)
+	setCabalOptions(args, result.Gen)
 	addCabalPaths(args, &result, rep)
 	return result
 }
@@ -159,4 +164,5 @@ func setMainFunction(r, existing *rule.Rule, module string) {
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(sourceRoots)
+	common.RegisterWrittenAttr(optionsAttr, []string{LibraryKind, BinaryKind}, fromCabalOptions)
 }

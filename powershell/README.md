@@ -56,6 +56,12 @@ $path = Resolve-BazelRunfile '_main/app/data.txt'
 modules and a `powershell_test` per `*.Tests.ps1` script. The
 `powershell/tests/fixtures/adopt_powershell` tree shows a full layout.
 
+A module manifest (`.psd1`) can name files in `RequiredAssemblies`,
+`TypesToProcess`, `FormatsToProcess`, `ScriptsToProcess` and `FileList`.
+`dx generate` puts the ones it finds in `data` of the library, and scripts in
+`srcs`. It prints each file it leaves out. When you write `data` yourself with
+`glob`, add these files to it.
+
 A module often loads its functions from a folder such as `Public/`:
 
 ```powershell

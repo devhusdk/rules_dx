@@ -2,6 +2,7 @@ package ruby
 
 import (
 	"context"
+	"maps"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -90,6 +91,38 @@ func TestGenerateSpecRunner(t *testing.T) {
 			got := []string{r.AttrString("main"), strings.Join(r.AttrStrings("args"), ","), strings.Join(r.AttrStrings("deps"), ",")}
 			if want := []string{tc.main, tc.args, tc.deps}; !reflect.DeepEqual(got, want) {
 				t.Errorf("main, args, deps = %q, want %q in\n%s", got, want, merged)
+			}
+		})
+	}
+}
+
+func TestGenerateSpecRequiresOptionsFile(t *testing.T) {
+	const directive = "# gazelle:resolve ruby rspec @gems\n"
+	const spec = "$(rootpath demo_spec.rb)"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		args  []string
+		deps  []string
+	}{
+		{"package folder", map[string]string{".rspec": "--color\n--require spec_helper\n", "spec/spec_helper.rb": "module Helper\n"}, []string{spec, "-I", "app/spec", "--require", "spec_helper"}, []string{"//app/spec", "@gems"}},
+		{"nothing required", map[string]string{".rspec": "--color\n"}, []string{spec}, []string{"@gems"}},
+		{"no options file", nil, []string{spec}, []string{"@gems"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"demo_spec.rb": "RSpec.describe 1\n"}
+			maps.Copy(files, tc.files)
+			build := directive + "# gazelle:resolve ruby //app/spec/spec_helper //app/spec\n"
+			file, err := rule.LoadData("BUILD.bazel", "app", []byte(fixture.MergeDeps(t, NewLanguage, files, build)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := file.Rules[0]
+			if got := r.AttrStrings("args"); !reflect.DeepEqual(got, tc.args) {
+				t.Errorf("args = %q, want %q", got, tc.args)
+			}
+			if got := r.AttrStrings("deps"); !reflect.DeepEqual(got, tc.deps) {
+				t.Errorf("deps = %q, want %q", got, tc.deps)
 			}
 		})
 	}

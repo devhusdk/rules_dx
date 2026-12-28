@@ -214,6 +214,20 @@ func featuresOfTestedCrate(args language.GenerateArgs, r *rule.Rule, value build
 	})
 }
 
+var rspecSetupFlags = []string{"-I", "--require"}
+
+func runsOwnSpec(srcs, written []string) bool {
+	if len(srcs) != 1 || len(written)%2 != 1 || written[0] != "$(rootpath "+srcs[0]+")" {
+		return false
+	}
+	for i := 1; i < len(written); i += 2 {
+		if !slices.Contains(rspecSetupFlags, written[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 var notIdentifier = regexp.MustCompile(`\W+`)
 
 var writtenAttrs = map[string]attrCheck{
@@ -228,8 +242,7 @@ var writtenAttrs = map[string]attrCheck{
 	"app_name":        anyValue,
 	"app_version":     anyValue,
 	"args": ofKinds(func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
-		srcs := ExprSources(args.File, r.Attr("srcs"))
-		return len(srcs) == 1 && SameExpr(value, rule.ExprFromValue([]string{"$(rootpath " + srcs[0] + ")"}))
+		return runsOwnSpec(ExprSources(args.File, r.Attr("srcs")), r.AttrStrings("args")) && SameExpr(value, rule.ExprFromValue(r.AttrStrings("args")))
 	}, "ruby_test"),
 	"aspect_hints": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
 	"bundle_id":    anyValue,

@@ -17,6 +17,7 @@ go_library(
         "parser.go",
         "rails.go",
         "roots.go",
+        "rspec.go",
         "stdlib.go",
     ],
     embedsrcs = ["stdlib.txt"],

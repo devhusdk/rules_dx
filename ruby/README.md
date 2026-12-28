@@ -181,6 +181,10 @@ A `*_spec.rb` file gets the RSpec bin of
 your gem lock as `main`, unless it requires `minitest/autorun`,
 `rspec/autorun` or `test/unit`.
 
+A generated spec also loads what the `--require` lines of the nearest `.rspec`
+name, with the `spec` and `lib` folders beside that file on the load path. Other
+`.rspec` options are not read.
+
 A file gets a `ruby_binary` when it checks that it is the program that runs:
 
 ```ruby

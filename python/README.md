@@ -197,6 +197,35 @@ your project dependencies and `@pypi//pytest_benchmark` in `deps`, and set
 `None` there. It also runs the tests in the file that do not use `benchmark`;
 `dx bench` skips them.
 
+### Run a package
+
+These steps give you a target that starts the package `demo` as
+`python -m demo` does:
+
+1. In `demo/__main__.py`, import with the full package name, such as
+   `from demo.main import greet`. A relative import, such as
+   `from .main import greet`, stops with `ImportError`.
+2. Run `dx generate --apply`. If the package has a `main.py`, dx writes a
+   `python_binary` named `demo_bin` for it, also when `main.py` is only a
+   library. Set its `main` to `__main__.py` in `demo/BUILD.bazel`:
+
+   ```starlark
+   python_binary(
+       name = "demo_bin",
+       imports = [".."],
+       main = "__main__.py",
+       deps = [":demo"],
+   )
+   ```
+
+   Delete the binary `__main___bin` if dx wrote one too.
+
+3. Run `dx run //demo:demo_bin`.
+
+`dx generate --apply` keeps your change. It prints that `main.py` gets no
+`python_binary`, which is what you want here. In a package without a `main.py`,
+skip the change and run `dx run //demo:__main___bin`.
+
 ### Protobuf and gRPC
 
 `python_proto_library` generates the Python module of a `protobuf_library`.

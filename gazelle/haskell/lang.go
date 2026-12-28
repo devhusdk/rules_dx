@@ -108,7 +108,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Parse:        Parse,
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
-			Derived: isBootLibrary,
+			LibraryByImport: true,
+			Derived:         isBootLibrary,
 			Generated: func(attr string, value build.Expr) bool {
 				return attr == "main_function" || attr == optionsAttr && fromCabalOptions(args, nil, value)
 			},

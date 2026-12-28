@@ -218,3 +218,12 @@ func TestGenerateRefusesTargetsThatShareAFolder(t *testing.T) {
 		t.Errorf("errors = %q", errors)
 	}
 }
+
+func TestGenerateSkipsTheLinuxTestListOutsideEveryTarget(t *testing.T) {
+	const manifest = "// swift-tools-version: 5.5\nimport PackageDescription\n\nlet package = Package(name: \"demo\", targets: [.target(name: \"Greeter\")])\n"
+	fixture.Rerun(t, NewLanguage, "", fixture.Step{
+		Write:   map[string]string{"Package.swift": manifest, "LinuxMain.swift": "import XCTest\n\nXCTMain([])\n"},
+		Want:    map[string]string{"demo": ""},
+		Skipped: []string{"pkg/demo/LinuxMain.swift is in no target of Package.swift"},
+	})
+}

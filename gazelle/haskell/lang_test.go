@@ -65,7 +65,7 @@ func TestGenerateSkipsTheCabalSetup(t *testing.T) {
 func TestGenerateMain(t *testing.T) {
 	const main = "module App where\n\nmain :: IO ()\nmain = pure ()\n"
 	fixture.Rerun(t, NewLanguage, "",
-		fixture.Step{Write: map[string]string{"App.hs": main, "Greet.hs": "module Greet where\n"}, Want: map[string]string{"demo.srcs": `["Greet.hs"]`, "App": BinaryKind, "App.srcs": `["App.hs"]`, "App.deps": `[":demo"]`, "App.main_function": `"App.main"`}},
+		fixture.Step{Write: map[string]string{"App.hs": main, "Greet.hs": "module Greet where\n"}, Want: map[string]string{"demo.srcs": `["Greet.hs"]`, "App": BinaryKind, "App.srcs": `["App.hs"]`, "App.deps": "", "App.main_function": `"App.main"`}},
 		fixture.Step{Write: map[string]string{"App.hs": strings.Replace(main, "module App", "module Renamed", 1)}, Want: map[string]string{"App.main_function": `"Renamed.main"`}},
 		fixture.Step{Replace: `"Renamed.main"`, New: `"Renamed.run"`, Want: map[string]string{"App.main_function": `"Renamed.run"`}},
 		fixture.Step{Write: map[string]string{"App.hs": strings.Replace(main, "module App", "module Main", 1)}, Replace: `"Renamed.run"`, New: `"Renamed.main"`, Want: map[string]string{"App.srcs": `["App.hs"]`, "App.main_function": ""}},

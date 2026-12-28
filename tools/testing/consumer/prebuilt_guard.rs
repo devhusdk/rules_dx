@@ -29,6 +29,8 @@ pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
 pub const CRATE_EXTENSION: &str = "rules_rs++crate";
 
+const GENERATED_EXTENSION: &str = "rules_dx++dx";
+
 const NPM_EXTENSION: &str = "aspect_rules_js++npm";
 
 const GO_TOOL_REPO: &str = "dx_go_prebuilt_";
@@ -505,7 +507,7 @@ pub fn linter_repos(
         let Some((extension, apparent)) = repo.rsplit_once('+') else {
             continue;
         };
-        if extension == CRATE_EXTENSION {
+        if [CRATE_EXTENSION, GENERATED_EXTENSION].contains(&extension) {
             continue;
         }
         let (scope, name) = npm_scope(extension, apparent).unwrap_or(("", apparent));
@@ -1411,6 +1413,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
         let found = linter_repos(
             &repo_set(&[
                 "rules_clippy+",
+                "rules_dx++dx+dx_typos",
                 "rules_dx++dx_prebuilt+dx_go_prebuilt_linux_x86_64",
                 "rules_dx++dx_tools+dx_tools",
                 "rules_dx++dx_tools+dx_typos_linux_x86_64",

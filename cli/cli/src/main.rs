@@ -675,6 +675,9 @@ fn run() -> i32 {
         write_stderr(&mut err, format_args!("{notice}\n"));
     }
     state_loss::set_launched_by_shim(state_loss::launched_by_shim(&env_get));
+    if !invocation.raw_bazel_options().is_empty() || invocation.build_mode_flag().is_some() {
+        state_loss::expect_asked_options();
+    }
     let mut reported = StateLossOutput::new(
         &mut out,
         invocation.output == OutputMode::Json,

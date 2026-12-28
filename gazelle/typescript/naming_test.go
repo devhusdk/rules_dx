@@ -20,6 +20,11 @@ func TestIsTestFile(t *testing.T) {
 		name string
 		want bool
 	}{
+		{"core.test.svelte.ts", true},
+		{"core.spec.svelte.ts", true},
+		{"core.svelte.test.ts", true},
+		{"core.svelte.ts", false},
+		{"core.test.page.ts", false},
 		{"helper_test.ts", true},
 		{"pkg/helper_test.tsx", true},
 		{"helper_test.mts", true},

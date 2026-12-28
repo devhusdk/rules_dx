@@ -1,9 +1,0 @@
-load("@rules_dx//vue:defs.bzl", "vue_library")
-
-vue_library(
-    name = "Logo",
-    srcs = [
-        "Logo.vue",
-        "env.d.ts",
-    ],
-)

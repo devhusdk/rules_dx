@@ -105,8 +105,9 @@ def maps_paths(execution_info):
 
 def _action_inputs(target, action):
     """Returns the inputs of action, with the headers a C++ compile discovers only when it runs."""
-    if action.mnemonic == "CppCompile" and CcInfo in target:
-        return depset(transitive = [action.inputs, target[CcInfo].compilation_context.headers])
+    cc_info = target[CcInfo] if CcInfo in target else target[SchemaCcInfo].cc_info if SchemaCcInfo in target else None
+    if action.mnemonic == "CppCompile" and cc_info:
+        return depset(transitive = [action.inputs, cc_info.compilation_context.headers])
     return action.inputs
 
 def replay_tool(ctx, tool):

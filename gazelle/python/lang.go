@@ -476,13 +476,6 @@ func mergeRefs(refs []common.ImportRef) []common.ImportRef {
 	return slices.CompactFunc(refs, func(a, b common.ImportRef) bool { return a == b })
 }
 
-func sourceKind(src string) string {
-	if IsTestFile(src) {
-		return testKind
-	}
-	return libraryKind
-}
-
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	args, _, joined := packageRoots.Join(args, kinds, languageName, rep)
 	if !joined {
@@ -499,17 +492,27 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	sort.Strings(sources)
+	tests := testSources(args, sources)
+	sourceKind := func(src string) string {
+		if tests[src] {
+			return testKind
+		}
+		return libraryKind
+	}
 	depth := packageDepth(args.Config, args.Rel)
 	if d, ok := existingDepth(args.File, args.Rel); ok {
 		depth = d
 	}
 	pkgName, pkgNameErr := common.Normalize(path.Base(args.Rel))
 	owners := common.FileOwners(args, pythonKinds)
-	held := heldSources(owners)
-	inPackage := func(src string) bool { return depth > 0 && !IsTestFile(src) && !IsConftest(src) }
+	held := heldSources(owners, tests)
+	inPackage := func(src string) bool { return depth > 0 && !tests[src] && !IsConftest(src) }
 	conventionalName := func(src string) (string, error) {
 		if inPackage(src) {
 			return pkgName, pkgNameErr
+		}
+		if tests[src] {
+			return testTargetName(src)
 		}
 		return sourceTargetName(src)
 	}
@@ -555,7 +558,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Empty = append(result.Empty, rule.NewRule(metadataKind, metadataName))
 	}
 	if len(sources) == 0 {
-		return mergeStale(args, result)
+		return mergeStale(args, result, tests)
 	}
 
 	writes := packagePrograms{args: args, inPackage: inPackage, files: make(map[string]program, len(sources))}
@@ -574,7 +577,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		writes.files[src] = program{}
 	}
 	for _, src := range sources {
-		test, kind := IsTestFile(src), sourceKind(src)
+		test, kind := tests[src], sourceKind(src)
 		if leftAlone(src, kind) {
 			continue
 		}
@@ -605,7 +608,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			names = []string{conventional}
 		}
 		var prog program
-		if mayBeProgram(src) {
+		if !test && mayBeProgram(src) {
 			prog = program{src: src, runs: isProgram(src, module)}
 			prog.library, prog.tied = writes.libraryFor(owners, src, names, conventional)
 		}
@@ -666,7 +669,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
-	left := common.WithoutStale(args, pythonKinds, staleRules(args))
+	left := common.WithoutStale(args, pythonKinds, staleRules(args, tests))
 	if err := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
@@ -778,7 +781,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			common.MarkFixtureTestonly(args, r)
 		}
 	}
-	return mergeStale(args, result)
+	return mergeStale(args, result, tests)
 }
 
 func enclosingPackageRefs(c *config.Config, rel string) []common.ImportRef {
@@ -934,7 +937,7 @@ func dropLocalRefs(refs []common.ImportRef, srcs []string, pkgDotted string) []c
 	})
 }
 
-func heldSources(owners *common.Owners) map[string]bool {
+func heldSources(owners *common.Owners, tests map[string]bool) map[string]bool {
 	held := owners.Where(func(o common.Owner) bool {
 		switch {
 		case !o.Ours() || !strings.HasPrefix(o.Kind, "python_") || o.Kind == libraryKind || o.Kind == testKind:
@@ -945,11 +948,11 @@ func heldSources(owners *common.Owners) map[string]bool {
 		return true
 	})
 	for file := range owners.Where(func(o common.Owner) bool { return o.Ours() && o.Kind == testKind }) {
-		held[file] = held[file] || !IsTestFile(file)
+		held[file] = held[file] || !tests[file]
 	}
 	maps.DeleteFunc(held, func(file string, held bool) bool {
 		return !held || slices.ContainsFunc(owners.Of(file), func(o common.Owner) bool {
-			return o.Ours() && (o.Kind == libraryKind || o.Kind == testKind && IsTestFile(file))
+			return o.Ours() && (o.Kind == libraryKind || o.Kind == testKind && tests[file])
 		})
 	})
 	return held
@@ -960,11 +963,11 @@ func isPythonKind(kind string) bool {
 	return ok
 }
 
-func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(args, result, pythonKinds, staleRules(args))
+func mergeStale(args language.GenerateArgs, result language.GenerateResult, tests map[string]bool) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, pythonKinds, staleRules(args, tests))
 }
 
-func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
+func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Rule) bool {
 	lostOwnFile := common.LostRule(args, pythonKinds, func(file string) bool { return strings.HasSuffix(file, ".py") }, func(r *rule.Rule, files []string) bool {
 		module := strings.TrimSuffix(files[0], "i")
 		name, err := TargetName(module)
@@ -972,12 +975,23 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 		return err == nil && nestedErr == nil && (name == r.Name() || nested == r.Name()) && common.AllMatch(files, func(file string) bool { return file == module || file == module+"i" })
 	})
 	lostProgram := common.LostProgram(args, pythonKinds)
+	entries := common.NewEntries(args, pythonKinds)
+	generatedFor := func(r *rule.Rule) string {
+		srcs := r.AttrStrings("srcs")
+		if len(srcs) != 1 || common.Commented(args.File, r) || !common.AllMatch(entries.EditedAttrs(r), func(attr string) bool { return attr == depGroupAttr }) {
+			return ""
+		}
+		if name, err := sourceTargetName(srcs[0]); err != nil || name != r.Name() {
+			return ""
+		}
+		return srcs[0]
+	}
 	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case libraryKind:
-			return common.OwnsByName(args, "")(r) || lostOwnFile(r)
+			return common.OwnsByName(args, "")(r) || lostOwnFile(r) || tests[generatedFor(r)]
 		case testKind:
-			return r.AttrString("runner") == "" || r.AttrString("runner") == "plain" && lostOwnFile(r)
+			return r.AttrString("runner") == "" && (!common.HasSourcesOnDisk(args, r) || IsTestFile(generatedFor(r))) || r.AttrString("runner") == "plain" && lostOwnFile(r)
 		case binaryKind:
 			return lostProgram(r)
 		case ruffKind:

@@ -251,21 +251,26 @@ func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {
 	return loads
 }
 
-func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if f != nil && r.Kind() == l.spec.ProgramKind {
+func (l *SingleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	program := f != nil && r.Kind() == l.spec.ProgramKind
+	wholeProject := program && programProject(c, f.Pkg)
+	if program && !wholeProject {
 		return []resolve.ImportSpec{l.programImport(f.Pkg)}
 	}
-	if r.Kind() != l.spec.LibraryKind && !slices.Contains(l.spec.IndexKinds, r.Kind()) {
+	if !wholeProject && r.Kind() != l.spec.LibraryKind && !slices.Contains(l.spec.IndexKinds, r.Kind()) {
 		return nil
 	}
 	isSource := l.spec.IsImportSource
 	if l.spec.CompilesSource != nil {
 		isSource = l.spec.CompilesSource
 	}
-	if r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
+	if !wholeProject && r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
 		isSource = l.spec.IsIndexSource
 	}
 	var specs []resolve.ImportSpec
+	if wholeProject {
+		specs = append(specs, l.programImport(f.Pkg))
+	}
 	seen := make(map[string]bool)
 	packages := make(map[string]bool)
 	add := func(imp string) {

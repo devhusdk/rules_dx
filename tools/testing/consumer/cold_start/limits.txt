@@ -17,7 +17,9 @@ bazel_tools *  # part of Bazel
 dx_apple_xcode build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
 dx_lang_settings *  # generated from the languages of the repo, no download
 dx_langs *  # generated from the lang.json files, no download
+dx_pins_data *  # generated from the pins.json files of the repo, no download
 dx_platforms *  # generated from the host, no download
+dx_tools_registry *  # generated from the tool rows of the repo, no download
 dx_workspace *  # generated from the policy of the repo, no download
 llvm *  # every build fetches it
 rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle

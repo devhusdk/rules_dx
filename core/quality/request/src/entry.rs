@@ -207,6 +207,24 @@ pub fn read_tool_list(tool_id: &str, list: &Listed) -> Result<Vec<(String, Strin
 }
 
 #[inline]
+pub fn listed_names(tool_id: &str, entry: &RequestTool) -> Result<BTreeSet<String>, RunnerError> {
+    entry
+        .name_lists
+        .iter()
+        .flat_map(|list| list.text.lines().map(move |line| (list, line)))
+        .filter(|(_, line)| !line.is_empty())
+        .map(|(list, line)| match dx_path_core::reject_reason(line) {
+            Some(reason) => Err(RunnerError::UnreadableToolFile {
+                detail: format!("path {line:?}: {reason}"),
+                rel: list.name.clone(),
+                tool: tool_id.to_owned(),
+            }),
+            None => Ok(line.to_owned()),
+        })
+        .collect()
+}
+
+#[inline]
 pub fn listed_dll_dirs(entry: &RequestTool) -> Vec<PathBuf> {
     entry
         .dll_lists

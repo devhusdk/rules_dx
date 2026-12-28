@@ -59,11 +59,57 @@ How each package builds:
   dune files from the `META` file and the `*.mllib` files.
 - A dune package that depends on a package no `*.opam.locked` file pins
   fails.
+- A program that uses `dune-site`, for example through `caqti`, links and runs
+  but cannot load dune plugins at run time: the load raises an exception. The
+  `sites` of a package are empty unless you set `DUNE_DIR_LOCATIONS`.
 - A package that builds another way, such as with `configure` and `make`,
-  needs `opam.annotation(package, build_file)`.
+  needs `opam.annotation(package, build_file)`. Without one, a build of the
+  package fails and prints the tag to add. The packages that depend on it
+  build without it in their `deps`.
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
 - An annotation for a package that no lock holds is an error.
+
+#### Packages that need a C library
+
+opam expects the C libraries of packages such as `ssl` on your machine.
+Bazel builds don't see those, so name a `cc_library` for each in
+`MODULE.bazel`:
+
+```starlark
+bazel_dep(name = "openssl", version = "3.5.8.bcr.6")
+
+opam.native_package(
+    cc_libs = {"openssl": "@openssl//:ssl"},
+    hub = "opam",
+    package = "ssl",
+)
+```
+
+`zarith` needs GMP. rules_dx builds it with dune, not with its `configure`
+script:
+
+```starlark
+bazel_dep(name = "gmp", version = "6.3.0.bcr.5")
+
+opam.native_package(
+    cc_libs = {"gmp": "@gmp//:gmp"},
+    hub = "opam",
+    package = "zarith",
+)
+```
+
+- You choose the GMP library. GMP is under the LGPL 3 or the GPL 2, so check
+  its terms before you ship a program that links it.
+- `hub` is the `name` of the `opam.lock` tag.
+- The keys of `cc_libs` are the names the package gives pkg-config. A
+  `conf-*` package in its opam file often tells you which library it needs.
+  [Dune libraries](#dune-libraries) says how the build finds them.
+- Without the tag, the package fails on the first missing header, such as
+  `'openssl/crypto.h' file not found`. `zarith` and the packages that depend
+  on it fail with the tag to add.
+- The package must be in the lock and build with dune. A package with an
+  `opam.annotation` gets its C libraries in the BUILD file you wrote.
 
 ### Import a dune project
 
@@ -123,9 +169,43 @@ ocaml_dune_library(
   `OCAMLPATH`.
 - `stubs` names the C stubs to link, written like `libraries`: `greet_stubs`
   for `libgreet_stubs.a`, or `dllgreet_stubs.so` in a bytecode program.
+- `cc_libs` gives the package the C libraries it needs, see below.
 
 The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml/tests/fixtures/dune_lib` is a working example.
+
+If the C stubs of a package need a C library, name it in `cc_libs`. The key is
+the name the package gives pkg-config, the value is a `cc_library`:
+
+```python
+ocaml_dune_library(
+    name = "ssl",
+    srcs = glob(["src/**", "*.opam"]) + ["dune-project"],
+    cc_libs = {"openssl": "@openssl//:ssl"},
+    dune = "@rules_dx//ocaml:dune",
+    libraries = ["ssl"],
+    package = "ssl",
+    stubs = ["ssl_stubs"],
+    workspace = "dune-project",
+    deps = [
+        "@opam//dune-configurator",
+        "@rules_dx//ocaml:unix",
+    ],
+)
+```
+
+- The C compiler finds the headers and defines of the library and of everything
+  it depends on. The linker finds each of them by its file name: `-lcrypto` for
+  `libcrypto.a`.
+- On Linux and macOS, pkg-config runs inside the build and knows only the names
+  in `cc_libs`. It reports version 9999, so check yourself that the library is
+  new enough. Windows has no pkg-config: the package must name its libraries
+  another way there.
+- Each library needs a static version. Header-only libraries fail.
+- Programs and packages that use the package link the C library too. You don't
+  repeat it.
+
+`ocaml/tests/fixtures/dune_cc_libs` is a working example.
 
 ### Preprocessors
 

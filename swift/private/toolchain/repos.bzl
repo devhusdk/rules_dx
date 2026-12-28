@@ -24,6 +24,7 @@ _LINK_LIBS = {
     "libgcc_eh.a": "usr/lib/gcc/{triple}/11/libgcc_eh.a",
     "libstdc++.a": "usr/lib/gcc/{triple}/11/libstdc++.a",
     "libxml2.so": "usr/lib/{triple}/libxml2.so.2",
+    "libz.a": "usr/lib/{triple}/libz.a",
 }
 
 _SWIFT_LIBS_BUILD = """package(default_visibility = ["//visibility:public"])

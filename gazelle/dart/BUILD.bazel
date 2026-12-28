@@ -46,6 +46,7 @@ go_test(
         "parser_test.go",
         "pubspec_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":dart"],
     deps = [
         "//gazelle/common/fixture",

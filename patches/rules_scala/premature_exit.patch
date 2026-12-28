@@ -1,0 +1,33 @@
+Upstream: held (bazel-contrib/rules_scala)
+Why: a ScalaTest suite that calls `System.exit(0)` ended the JVM with status 0, so the target passed and earlier failures were lost. The file that Bazel names in `TEST_PREMATURE_EXIT_FILE` exists until the suites have ended, and Bazel fails a test that leaves it behind. `//scala/tests/conformance:exit_spec_test` checks it
+--- a/src/java/io/bazel/rulesscala/scala_test/Runner.java
++++ b/src/java/io/bazel/rulesscala/scala_test/Runner.java
+@@ -7,6 +7,7 @@
+ import java.lang.reflect.Modifier;
+ import java.nio.charset.Charset;
+ import java.nio.file.Files;
++import java.nio.file.Path;
+ import java.nio.file.Paths;
+ import java.util.Arrays;
+ import java.util.Collections;
+@@ -60,12 +61,20 @@
+     String[] runnerArgs = Arrays.copyOf(events, events.length + extended.length);
+     System.arraycopy(extended, 0, runnerArgs, events.length, extended.length);
+ 
++    String prematureExitFile = System.getenv("TEST_PREMATURE_EXIT_FILE");
++    Path premature = prematureExitFile == null ? null : Paths.get(prematureExitFile);
++    if (premature != null) {
++      Files.write(premature, new byte[0]);
++    }
+     boolean passed = org.scalatest.tools.Runner.run(runnerArgs);
+     if (passed && !sawTest && !containsTests()) {
+       System.err.println(
+           System.getenv("TEST_TARGET") + " contains no tests. Add one, or remove the target.");
+       passed = false;
+     }
++    if (premature != null) {
++      Files.deleteIfExists(premature);
++    }
+     System.exit(passed ? 0 : 1);
+   }
+ 

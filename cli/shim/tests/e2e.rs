@@ -309,6 +309,21 @@ mod tests {
     }
 
     #[test]
+    fn a_lock_check_through_bazel_leaves_the_lock_alone() {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (bin, log) = Fixture::stub_bazel();
+        fs::remove_file(root.join("MODULE.bazel.lock")).expect("rm lock");
+        for words in [&["lock"][..], &["lock", "--apply"]] {
+            dx_testing::assert_success(&fixture.run_with_bazel(bin.path(), words));
+        }
+        assert_eq!(
+            fs::read_to_string(log).expect("log"),
+            "run --check_direct_dependencies=off --lockfile_mode=off @rules_dx//dx/launch:dx -- lock\nrun --check_direct_dependencies=off @rules_dx//dx/launch:dx -- lock --apply\n"
+        );
+    }
+
+    #[test]
     fn a_binary_the_lock_does_not_pin_is_never_run() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();

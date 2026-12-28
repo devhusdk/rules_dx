@@ -1394,8 +1394,8 @@ takes one of its `platforms`. The macro also makes:
 - `<name>_binary`: the binary built for Linux.
 - `<image>.format`, `<image>.lint` and `<image>.typecheck`: the checks of each
   image. `<image>` is `<name>` with one platform, and `<name>_image_<arch>`,
-  such as `<name>_image_amd64`, with several. `dx lint //pkg:all` runs them
-  for every platform. `dx lint //pkg:image` checks nothing.
+  such as `<name>_image_amd64`, with several. `dx lint //pkg:image` runs them
+  for every platform.
 - `<image>_quality`: the private target that holds the image config for those
   checks.
 
@@ -1508,12 +1508,9 @@ oci_image(
 Check it:
 
 ```sh
-dx lint //pkg:all
-dx typecheck //pkg:all
+dx lint //pkg:image
+dx typecheck //pkg:image
 ```
-
-`:all` stands for every target in the package. Don't name the image itself:
-`dx lint //pkg:image` checks nothing and passes.
 
 The macro makes `<name>.format`, `<name>.lint` and `<name>.typecheck`. Turn one
 off with the tag `no-format`, `no-lint` or `no-typecheck`. An `oci_image` that

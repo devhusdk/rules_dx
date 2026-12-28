@@ -1,6 +1,6 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
 load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_types_sources")
-load("//typescript:defs.bzl", "typescript_library")
 
 package(default_testonly = True)
 

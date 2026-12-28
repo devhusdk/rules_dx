@@ -10,7 +10,7 @@ The [PHP page](https://devhusdk.github.io/rules_dx/docs/languages/php.html) show
 Each `php_binary` and `php_test` runs one build action on the pinned PHP:
 
 1. It copies the sources and the `data` files of the target and all its
-   `deps` into `<name>.php/`.
+   `deps` into `<name>.php/`, in a folder of its own for each set of files.
 2. It runs `composer dump-autoload --classmap-authoritative` offline, with
    no network, no git and an empty home directory.
 3. The binary loads the result with `auto_prepend_file`. The test loads it

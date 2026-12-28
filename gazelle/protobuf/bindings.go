@@ -343,7 +343,7 @@ func wrappedLibrary(r *rule.Rule, f *rule.File) *rule.Rule {
 
 func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	lib := wrappedLibrary(r, f)
-	if lib == nil {
+	if lib == nil && r.Kind() != goKind {
 		return nil
 	}
 	var specs []resolve.ImportSpec
@@ -357,7 +357,9 @@ func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File)
 	}
 	if r.Kind() == goKind {
 		add(keyGo, r.AttrString("importpath"))
-		add(keyGoProto, protoLabel(c, f.Pkg, lib.Name()))
+		if lib != nil {
+			add(keyGoProto, protoLabel(c, f.Pkg, lib.Name()))
+		}
 		return specs
 	}
 	for _, src := range common.LocalSources(f, lib, "srcs") {

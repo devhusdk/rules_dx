@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_go//go:def.bzl", upstream_go_library = "go_library", upstream_go_test = "go_test")
 load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(default_testonly = True)
@@ -103,6 +104,34 @@ go_test(
     embed = [":conformance"],
     tags = ["manual"],
 )
+
+go_test(
+    name = "premature_exit_subject_test",
+    srcs = ["premature_exit_subject_test.go"],
+    tags = ["manual"],
+)
+
+[
+    rust_test(
+        name = "premature_%s_exit_test" % call,
+        size = "small",
+        srcs = ["//rust/tests/premature_exit:premature_exit_test.rs"],
+        crate_root = "//rust/tests/premature_exit:premature_exit_test.rs",
+        data = [":premature_exit_subject_test"],
+        env = {
+            "EXIT_WITH": call,
+            "SUBJECT": "$(rlocationpath :premature_exit_subject_test)",
+        },
+        deps = [
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
+    )
+    for call in [
+        "os",
+        "syscall",
+    ]
+]
 
 go_binary(
     name = "runfiles_hello",

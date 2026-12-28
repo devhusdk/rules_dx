@@ -30,13 +30,8 @@ final class Dependencies {
   }
 
   void add(final Path pom, final Model model) {
-    model.getDependencies().stream()
-        .filter(dependency -> !files.builds(Names.of(dependency)))
-        .forEach(
-            dependency ->
-                project.add(
-                    Objects.equals(dependency.getScope(), ON_DISK) ? ON_DISK : "libraries",
-                    library(dependency)));
+    project.module(Names.of(model));
+    model.getDependencies().forEach(this::dependency);
     PomReader.managed(model).stream()
         .filter(
             managed ->
@@ -53,6 +48,25 @@ final class Dependencies {
           .flatMap(Dependencies::processors)
           .forEach(path -> processor(path, versions));
     }
+  }
+
+  private void dependency(final Dependency dependency) {
+    final String name = Names.of(dependency);
+    final boolean runs = runs(dependency.getScope());
+    if (files.builds(name)) {
+      if (runs) {
+        project.add("runtime_projects", name);
+      }
+      project.add("test_projects", name);
+    } else if (Objects.equals(dependency.getScope(), ON_DISK)) {
+      project.add(ON_DISK, library(dependency));
+    } else {
+      project.add("libraries", library(dependency).classpaths(runs));
+    }
+  }
+
+  private static boolean runs(final String scope) {
+    return scope == null || scope.equals("compile") || scope.equals("runtime");
   }
 
   static Library named(final Dependency dependency) {

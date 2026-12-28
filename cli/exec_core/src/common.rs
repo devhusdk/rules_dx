@@ -13,7 +13,7 @@ use core::str;
 use core::time::Duration;
 use dx_adopt::SourceTree;
 use dx_atomic_fs::path_io::if_exists;
-use dx_bep::ArtifactReader;
+use dx_bep::FsArtifacts;
 use dx_digest::blake3 as digest;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -329,15 +329,6 @@ impl ActionTally {
     #[inline]
     pub fn total(&self) -> Option<ActionCounts> {
         self.total.borrow().clone()
-    }
-}
-#[derive(Debug, Clone, Copy)]
-pub struct FsArtifacts;
-
-impl ArtifactReader for FsArtifacts {
-    #[inline]
-    fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
-        fs::read(path)
     }
 }
 
@@ -990,9 +981,11 @@ pub fn bazel_exit_event(
     };
     let next = code_step(code);
     let message = match code {
-        ErrorCode::NoToolchain => {
-            bazel_hint::name_toolchain(message, &stderr_tail::last_bazel_stderr())
-        }
+        ErrorCode::NoToolchain => bazel_hint::name_toolchain(
+            message,
+            &stderr_tail::last_bazel_stderr(),
+            &stderr_tail::last_bazel_evidence(),
+        ),
         _ => message.to_owned(),
     };
     dx_output::failure_event(

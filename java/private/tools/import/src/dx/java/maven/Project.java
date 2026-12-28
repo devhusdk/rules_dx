@@ -28,6 +28,10 @@ final class Project {
     return project;
   }
 
+  void module(final String name) {
+    content.addProperty("module", name);
+  }
+
   void add(final String list, final String value) {
     final JsonPrimitive element = new JsonPrimitive(value);
     final JsonArray values = array(content, list);

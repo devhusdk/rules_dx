@@ -34,8 +34,9 @@ underscores, such as `@maven//:com_google_guava_guava`.
 
 dx locks from Maven Central and
 [a few others](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/init.md#maven-gradle-and-sbt-projects)
-for Android and Gradle libraries. When a library is in another repository, list
-every repository you need, Maven Central too, in `MODULE.bazel`:
+for Android and Gradle libraries. When your Gradle or Maven build declares other
+repositories, `dx generate` writes them to `MODULE.bazel` for you. To add one
+later, list every repository you need, Maven Central too:
 
 ```starlark
 maven = use_extension("@rules_dx//java:extensions.bzl", "maven")

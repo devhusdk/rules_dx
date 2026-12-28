@@ -1,6 +1,6 @@
 use crate::locks::sort_unique;
 use crate::registry::{all_sources, registry_source};
-use crate::vuln::{LockedPackage, PackageSource, split_gem_lock_version};
+use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::gemfile_lock::{self, Gem};
 
@@ -51,7 +51,7 @@ pub fn parse_gemfile_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         .map_err(|error| DxError::failure(format!("invalid Gemfile.lock: {error}")))?;
     let mut out = Vec::new();
     for gem in &lock.gems {
-        let (version, platform) = split_gem_lock_version(gem.version);
+        let (version, platform) = gemfile_lock::split_platform(gem.version);
         for source in sources(gem) {
             out.push(LockedPackage {
                 platform: platform.map(str::to_owned),

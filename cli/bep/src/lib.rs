@@ -1,4 +1,5 @@
 extern crate alloc;
+pub mod evidence;
 pub mod failures;
 pub mod ledger;
 pub mod log_tail;
@@ -20,6 +21,7 @@ use prost::Message as _;
 use prost::encoding::{WireType, decode_key, decode_varint};
 use proto::{BuildEvent, build_event, build_event_id};
 
+pub use evidence::{FailureEvidence, LoadError, SourcePlace, collect_failure_evidence};
 pub use failures::{
     BuildFailure, BuildFailures, FailedTargetKind, FailureStage, StderrRef, collect_build_failures,
 };
@@ -57,6 +59,16 @@ pub fn configured_target(event: &BuildEvent) -> Option<(&str, &str)> {
 
 pub trait ArtifactReader {
     fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>>;
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct FsArtifacts;
+
+impl ArtifactReader for FsArtifacts {
+    #[inline]
+    fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
+        std::fs::read(path)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -476,13 +476,7 @@ mod tests {
         }
     }
 
-    struct FsArtifacts;
-
-    impl ArtifactReader for FsArtifacts {
-        fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
-            fs::read(path)
-        }
-    }
+    use crate::FsArtifacts;
 
     fn events(json: &str) -> Cursor<Vec<u8>> {
         fixture::stream(json)

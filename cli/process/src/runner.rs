@@ -430,9 +430,13 @@ fn watched<T>(
     run: impl FnOnce(StreamSpec) -> io::Result<T>,
 ) -> io::Result<T> {
     let watch = dx_process_core::state_loss::watch(&mut spec);
+    let argv = watch.is_some().then(|| spec.argv.clone());
     let result = run(spec);
     if let Some(watch) = watch {
         watch.finish(state_loss::bep_stderr);
+    }
+    if let Some(argv) = argv {
+        stderr_tail::record_evidence(state_loss::bep_evidence(&argv));
     }
     result
 }

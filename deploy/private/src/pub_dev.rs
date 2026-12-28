@@ -1,7 +1,7 @@
 use crate::Env;
 use crate::api_compat::{
-    ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, export_git_dir,
-    fetch_with, highest_below, previous_git_tag, workspace_dir,
+    ApiCheckError, ApiCheckMode, Baseline, Outcome, compared, conclude, export_git_dir, fetch_with,
+    highest_below, previous_git_tag, workspace_dir,
 };
 use crate::http;
 use crate::run;
@@ -590,10 +590,13 @@ fn pub_api_compare(
         .ok()
         .and_then(|raw| apitool_changes(&raw));
     let success = output.success() && parsed.is_some();
-    Ok(Outcome::Compared {
+    Ok(compared(
         previous,
-        changes: changes_or_failure(parsed.unwrap_or_default(), success, "dart_apitool", &text),
-    })
+        parsed.unwrap_or_default(),
+        success,
+        "dart_apitool",
+        &text,
+    ))
 }
 
 fn pub_tools(

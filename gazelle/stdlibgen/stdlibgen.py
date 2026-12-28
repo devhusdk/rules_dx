@@ -275,13 +275,24 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
     return {name for jar in inputs for name in readers[mode](jar)}
 
 
+def expand(inputs: list[str]) -> list[str]:
+    """Return the inputs, reading each @file as one input per line."""
+    expanded: list[str] = []
+    for item in inputs:
+        if item.startswith("@"):
+            expanded += Path(item[1:]).read_text(encoding="utf-8").splitlines()
+        else:
+            expanded.append(item)
+    return expanded
+
+
 def main(args: list[str]) -> None:
     """Write the sorted names to the output file."""
     if len(args) < MIN_ARGS:
         message = "usage: stdlibgen <packages|members|beams|interfaces|julia|namespaces|fsharp> <out> <input>..."
         raise SystemExit(message)
     mode, out, *inputs = args
-    text = "".join(line + "\n" for line in sorted(collect(mode, inputs)))
+    text = "".join(line + "\n" for line in sorted(collect(mode, expand(inputs))))
     Path(out).write_text(text, encoding="utf-8", newline="\n")
 
 

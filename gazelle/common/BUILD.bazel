@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:params_file.bzl", "params_file")
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
@@ -44,38 +45,68 @@ exports_files(
     visibility = ["//core/quality/adapter/preflight:__pkg__"],
 )
 
+params_file(
+    name = "aspnetcore_namespaces_inputs",
+    out = "aspnetcore_namespaces.params",
+    args = ["$(execpaths @dx_aspnetcore_ref//:assemblies)"],
+    data = ["@dx_aspnetcore_ref//:assemblies"],
+)
+
 run_binary(
     name = "aspnetcore_namespaces",
-    srcs = ["@dx_aspnetcore_ref//:assemblies"],
+    srcs = [
+        "aspnetcore_namespaces.params",
+        "@dx_aspnetcore_ref//:assemblies",
+    ],
     outs = ["aspnetcore_namespaces.txt"],
     args = [
         "namespaces",
         "$(execpath aspnetcore_namespaces.txt)",
-        "$(execpaths @dx_aspnetcore_ref//:assemblies)",
+        "@$(execpath aspnetcore_namespaces.params)",
     ],
     tool = "//gazelle/stdlibgen",
+)
+
+params_file(
+    name = "dotnet_namespaces_inputs",
+    out = "dotnet_namespaces.params",
+    args = ["$(execpaths @dx_netcore_ref//:assemblies)"],
+    data = ["@dx_netcore_ref//:assemblies"],
 )
 
 run_binary(
     name = "dotnet_namespaces",
-    srcs = ["@dx_netcore_ref//:assemblies"],
+    srcs = [
+        "dotnet_namespaces.params",
+        "@dx_netcore_ref//:assemblies",
+    ],
     outs = ["dotnet_namespaces.txt"],
     args = [
         "namespaces",
         "$(execpath dotnet_namespaces.txt)",
-        "$(execpaths @dx_netcore_ref//:assemblies)",
+        "@$(execpath dotnet_namespaces.params)",
     ],
     tool = "//gazelle/stdlibgen",
 )
 
+params_file(
+    name = "fsharp_core_namespaces_inputs",
+    out = "fsharp_core_namespaces.params",
+    args = ["$(execpaths @dx_fsharp_core//:assemblies)"],
+    data = ["@dx_fsharp_core//:assemblies"],
+)
+
 run_binary(
     name = "fsharp_core_namespaces",
-    srcs = ["@dx_fsharp_core//:assemblies"],
+    srcs = [
+        "fsharp_core_namespaces.params",
+        "@dx_fsharp_core//:assemblies",
+    ],
     outs = ["fsharp_core_namespaces.txt"],
     args = [
         "fsharp",
         "$(execpath fsharp_core_namespaces.txt)",
-        "$(execpaths @dx_fsharp_core//:assemblies)",
+        "@$(execpath fsharp_core_namespaces.params)",
     ],
     tool = "//gazelle/stdlibgen",
 )

@@ -124,6 +124,13 @@ class StdlibgenTest(unittest.TestCase):
                 stdlibgen.main([mode, str(out), *inputs])
                 assert out.read_text(encoding="utf-8") == want
 
+    def test_reads_inputs_listed_in_a_file(self) -> None:
+        """An @file stands for the inputs on its lines."""
+        listed = self.source("inputs", "x/Elixir.Kernel.beam\r\ny/Elixir.Access.beam")
+        out = self.root / "out.txt"
+        stdlibgen.main(["beams", str(out), f"@{listed}"])
+        assert out.read_text(encoding="utf-8") == "Access\nKernel\n"
+
     def test_reads_public_namespaces_of_assemblies(self) -> None:
         """Only namespaces with a public type count, with the ones that hold them."""
         names = stdlibgen.collect("namespaces", [assembly("SHAPES")])

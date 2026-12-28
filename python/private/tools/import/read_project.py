@@ -588,6 +588,12 @@ def group_of(path: pathlib.Path) -> str | None:
     return "" if name in MAIN_NAMES else canonicalize_name(name)
 
 
+def is_constraints(path: pathlib.Path) -> bool:
+    """Return whether the name of a requirements file says that it only limits."""
+    words = re.split(r"[-_.]+", path.stem.lower())
+    return "constraints" in words
+
+
 def is_compiled(path: pathlib.Path) -> bool:
     """Return whether pip-compile or uv wrote a file from another file of the project."""
     head = path.read_text(encoding="utf-8", errors="replace")[:400]
@@ -626,7 +632,9 @@ def add_lines(project: Project, text: str | None, group: str) -> None:
     for line in requirement_lines(project, text):
         path = pathlib.Path(line.filename)
         own = path == project.source
-        if not own and group_of(path) is not None:
+        if line.constraint and not own:
+            project.settings[f"constraint-file:{path.resolve()}"] = ""
+        elif not own and group_of(path) is not None:
             continue
         number = line.lineno if own and text is None else None
         if line.requirement is None:
@@ -647,6 +655,15 @@ def add_indexes(project: Project, options: Dynamic) -> None:
         project.index(url)
     for link in options.find_links or ():
         project.leave(f"the package folder {without_login(link)}", BY_HAND)
+
+
+def add_constraint(project: Project, text: str) -> None:
+    """Limit the version of a package without asking for it."""
+    requirement = Requirement(text)
+    needed, _ = where_needed(requirement.marker)
+    if needed and requirement.url is None:
+        name = canonicalize_name(requirement.name)
+        project.settings[f"constraint:{name}"] = str(requirement)
 
 
 def add_line(project: Project, line: Dynamic, group: str, number: int | None) -> None:
@@ -673,12 +690,8 @@ def add_line(project: Project, line: Dynamic, group: str, number: int | None) ->
     elif line.is_editable:
         project.local(address, address, number)
         return
-    if line.constraint:
-        requirement = Requirement(text)
-        needed, _ = where_needed(requirement.marker)
-        if needed and requirement.url is None:
-            name = canonicalize_name(requirement.name)
-            project.settings[f"constraint:{name}"] = str(requirement)
+    if line.constraint or is_constraints(project.source):
+        add_constraint(project, text)
         return
     project.add(text, group, number)
 

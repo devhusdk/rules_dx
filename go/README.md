@@ -90,7 +90,7 @@ A test that ends the process before all tests have run fails, also with
 `logger_test.go`. With `go test` it is an absolute path. In a test, compare only
 the end of the path.
 
-`go_fuzz_test` only runs under [`dx fuzz`](../docs/cli/commands/fuzz.md). To run
+`go_fuzz_test` only runs under `dx fuzz`. To run
 the seed inputs and `Test` functions of its `srcs`, add them to a `go_test` too.
 
 ## Quality

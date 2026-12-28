@@ -1,4 +1,4 @@
-Upstream: held (perl-carton/carton)
+Upstream: perl-carton/carton#166
 Why: `carton update` of a module that only another distribution requires passes the empty requirement `Clone~` to cpanm and fails, so `dx update` cannot move it.
 
 --- a/Carton/lib/Carton/CLI.pm

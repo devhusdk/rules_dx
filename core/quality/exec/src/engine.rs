@@ -4,7 +4,7 @@ use crate::jacoco;
 use crate::oci;
 use crate::schema::{
     Capture, CleanReport, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix,
-    Plan, Rendered, Results, Run, SCRATCH, SCRATCH_URL, Stage, Step,
+    Globs, Plan, Rendered, Results, Run, SCRATCH, SCRATCH_URL, Stage, Step, literal_glob,
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::semanticdb;
@@ -94,8 +94,15 @@ impl Engine<'_> {
         let mut current: Vec<usize> = Vec::new();
         let mut bytes = head_bytes;
         let mut units = head_units;
+        let globs = commands
+            .iter()
+            .any(|command| command.globs != Globs::Literal);
         for (index, file) in files.iter().enumerate() {
-            let (one_bytes, one_units) = file_units(file, lists_dirs);
+            let (one_bytes, one_units) = if globs {
+                file_units(&literal_glob(file), lists_dirs)
+            } else {
+                file_units(file, lists_dirs)
+            };
             let fits = current.is_empty()
                 || (bytes.saturating_add(one_bytes) <= limit
                     && units.saturating_add(one_units) <= limit);
@@ -116,7 +123,7 @@ impl Engine<'_> {
 
     fn captured(
         stage: &Stage,
-        command: &Command,
+        step: &Step,
         out: &Output,
         root: &str,
         exec_root: &str,
@@ -124,15 +131,20 @@ impl Engine<'_> {
     ) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
         let tool = &stage.tool;
         let mut files = BTreeMap::new();
-        for template in &command.outputs {
+        for template in &step.command.outputs {
             let path = expanded(template, root, exec_root);
             let name = String::from_utf8_lossy(&tokenized(path.as_bytes(), roots)).into_owned();
-            let bytes = fs::read(&path).map_err(|err| match err.kind() {
-                io::ErrorKind::NotFound => {
-                    crashed(stage, &format!("check did not write {name}"), &printed(out))
+            let bytes = match fs::read(&path) {
+                Ok(bytes) => bytes,
+                Err(err) if err.kind() != io::ErrorKind::NotFound => {
+                    return Err(failed(tool, format!("read output {path}: {err}")));
                 }
-                _ => failed(tool, format!("read output {path}: {err}")),
-            })?;
+                Err(_) if step.results.is_explained(out) => continue,
+                Err(_) => {
+                    let reason = format!("check did not write {name}");
+                    return Err(crashed(stage, &reason, &printed(out)));
+                }
+            };
             fs::remove_file(&path)
                 .map_err(|err| failed(tool, format!("remove output {path}: {err}")))?;
             let _unused = files.insert(name, bytes);
@@ -263,7 +275,8 @@ impl Engine<'_> {
         let mut argv = Vec::with_capacity(command.argv.len().saturating_add(files.len()));
         for item in &command.argv {
             if item == FILES {
-                argv.extend(files.iter().cloned());
+                let cwd = Path::new(root).join(&command.cwd);
+                argv.extend(files.iter().map(|file| file_arg(command.globs, file, &cwd)));
             } else if let Some(joined) = join_files(item, files) {
                 argv.push(expanded(&joined, root, &exec_root));
             } else if item.contains(FILE_DIRS) {
@@ -456,19 +469,19 @@ impl Engine<'_> {
 
     fn record(
         stage: &Stage,
-        command: &Command,
+        step: &Step,
         spawned: Spawned,
         root: &str,
         exec_root: &str,
         optional: bool,
-        (origin, step): (Origin<'_>, usize),
+        (origin, at): (Origin<'_>, usize),
     ) -> Result<Run, ExecError> {
         let roots = spawned.roots(root, exec_root);
-        let files = Self::captured(stage, command, &spawned.out, root, exec_root, &roots)?;
-        let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &command.scrub);
+        let files = Self::captured(stage, step, &spawned.out, root, exec_root, &roots)?;
+        let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &step.command.scrub);
         let ordered = |bytes: &[u8]| {
             let bytes = fixed(bytes);
-            if command.sort_json {
+            if step.command.sort_json {
                 sorted_json(&bytes)
             } else {
                 bytes
@@ -485,7 +498,7 @@ impl Engine<'_> {
             recheck: origin.recheck,
             stage: u64::try_from(origin.stage).unwrap_or(u64::MAX),
             stderr: fixed(&spawned.out.stderr),
-            step: u64::try_from(step).unwrap_or(u64::MAX),
+            step: u64::try_from(at).unwrap_or(u64::MAX),
             stdout: ordered(&spawned.out.stdout),
             args: spawned.args,
         })
@@ -523,7 +536,7 @@ impl Engine<'_> {
             passed &= finished(stage, "check", &step.results, &spawned.out, &paths)? == 0i32;
             runs.push(Self::record(
                 stage,
-                &step.command,
+                step,
                 spawned,
                 root,
                 &exec_root,
@@ -853,7 +866,7 @@ impl Engine<'_> {
             }
             runs.push(Self::record(
                 stage,
-                &step.command,
+                step,
                 spawned,
                 root,
                 &exec_root,
@@ -1080,6 +1093,21 @@ fn path_text(path: &Path) -> Result<String, ExecError> {
         .ok_or_else(|| ExecError(format!("path is not UTF-8: {}", path.display())))
 }
 
+fn file_arg(globs: Globs, file: &str, cwd: &Path) -> String {
+    if globs == Globs::Literal {
+        return file.to_owned();
+    }
+    let escaped = literal_glob(file);
+    if globs == Globs::Paths || escaped == file {
+        return escaped;
+    }
+    Path::new(file)
+        .strip_prefix(cwd)
+        .ok()
+        .and_then(Path::to_str)
+        .map_or(escaped, literal_glob)
+}
+
 fn join_files(item: &str, files: &[String]) -> Option<String> {
     let start = item.find(FILES_JOINED)?;
     let after = start.saturating_add(FILES_JOINED.len());
@@ -1115,9 +1143,9 @@ fn argv_units(argv: &[String]) -> (usize, usize) {
     })
 }
 
-// Why: Node finds the dependencies of a package beside the real folder of the package, which a copy does not have.
+// Why: Node finds the dependencies of a package beside the real folder of the package, which a copy does not have. A folder without a package.json, such as the $app that SvelteKit generates, names the files of the project beside it, which only a copy has.
 fn is_package(rel: &str, path: &Path) -> bool {
-    rel.split('/').any(|part| part == "node_modules") && path.is_dir()
+    rel.split('/').any(|part| part == "node_modules") && path.join("package.json").is_file()
 }
 
 fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {

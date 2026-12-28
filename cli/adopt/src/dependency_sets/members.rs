@@ -1,10 +1,10 @@
 use super::discovery::{file_names, matching, member_dirs, subdirs};
 use super::file_checks::{in_dir, read_failed, toml_table};
-use super::layouts::project_packages;
 use super::npm::yaml_list;
 use super::types::{DependencySet, DependencySetsError};
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::{Ecosystem, name_matches};
+use dx_lockfiles::cabal::project_packages;
 use dx_lockfiles::{Error, pnpm, uv};
 use std::fs;
 use std::io;
@@ -122,8 +122,8 @@ fn members_of(
                 return matching(&dir, CABAL_FILES, &files);
             }
             let mut found = Vec::new();
-            for package in &listed {
-                let entry = package.trim_matches(',').trim_end_matches('/');
+            for package in listed.iter().filter(|package| !package.contains("://")) {
+                let entry = package.trim_end_matches('/');
                 let (member, file) = if name_matches(CABAL_FILES, entry) {
                     entry.rsplit_once('/').unwrap_or((".", entry))
                 } else {

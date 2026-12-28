@@ -8,6 +8,7 @@ load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
 load("//dotnet/private:wrapper.bzl", "dotnet_test_main", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
+load(":fsharplint_tests.bzl", "fsharplint_unit_tests")
 
 toolchain_tests(
     name = "toolchain",
@@ -21,6 +22,11 @@ nuget_unit_tests(
 
 fsc_unit_tests(
     name = "fsc_unit",
+    size = "small",
+)
+
+fsharplint_unit_tests(
+    name = "fsharplint_unit",
     size = "small",
 )
 
@@ -57,30 +63,34 @@ starlark_test(
     checks = [
         expect_equal(
             "empty kwargs gain the framework of the pinned SDK",
-            dotnet_with_defaults({})["target_frameworks"],
+            dotnet_with_defaults("lib", {})["target_frameworks"],
             [DOTNET_FRAMEWORK],
         ),
         expect_equal(
             "empty kwargs follow the warnings flag",
-            type(dotnet_with_defaults({})["treat_warnings_as_errors"]),
+            type(dotnet_with_defaults("lib", {})["treat_warnings_as_errors"]),
             "select",
         ),
         expect_equal(
             "explicit kwargs win",
-            dotnet_with_defaults({
-                "deps": [":hello_lib"],
-                "target_frameworks": [
-                    "net8.0",
-                    "net10.0",
-                ],
-                "warnings_as_errors": False,
-            }),
+            dotnet_with_defaults(
+                "lib",
+                {
+                    "deps": [":hello_lib"],
+                    "target_frameworks": [
+                        "net8.0",
+                        "net10.0",
+                    ],
+                    "warnings_as_errors": False,
+                },
+            ),
             {
                 "deps": [":hello_lib"],
                 "target_frameworks": [
                     "net8.0",
                     "net10.0",
                 ],
+                "root_namespace": "lib",
                 "treat_warnings_as_errors": False,
             },
         ),
@@ -122,10 +132,13 @@ starlark_test(
         ),
         expect_equal(
             "friends match wrapped assemblies and keep their public key",
-            dotnet_with_defaults({"internals_visible_to": [
-                "app_test",
-                "Signed, PublicKey=0024",
-            ]})["internals_visible_to"],
+            dotnet_with_defaults(
+                "lib",
+                {"internals_visible_to": [
+                    "app_test",
+                    "Signed, PublicKey=0024",
+                ]},
+            )["internals_visible_to"],
             [
                 "app_test",
                 "Signed, PublicKey=0024",
@@ -200,6 +213,8 @@ starlark_library(
         "content_root_tests.bzl",
         "fsc_logs.bzl",
         "fsc_tests.bzl",
+        "fsharplint_tests.bzl",
+        "resource_name_tests.bzl",
         "rid_tests.bzl",
     ],
     visibility = ["//visibility:public"],

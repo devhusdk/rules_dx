@@ -23,10 +23,17 @@ List your packages in `Package.swift`. Then:
    `@swiftpkg` is a hub: one Bazel repository that holds a target for every
    locked package.
 
-2. Run `dx generate --apply` on Linux or macOS. It writes
-   `swiftpm.lock.json` and `Package.resolved` beside `Package.swift`.
+2. Run `dx update --apply swiftpkg` on Linux or macOS. It picks the versions and
+   writes `swiftpm.lock.json` and `Package.resolved` beside `Package.swift`.
 3. Put a product in `deps` as `@swiftpkg//<package>:<product>`, for example
    `@swiftpkg//swift-argument-parser:ArgumentParser`.
+
+To add another package, run
+`dx add --apply swiftpkg:github.com/apple/swift-collections`. It edits
+`Package.swift` and writes both files again. When you edit `Package.swift`
+yourself, run step 2 again. `dx generate --apply` also writes both files when
+every requirement is `exact:`. For any other requirement that
+`Package.resolved` does not meet, it stops and names the package.
 
 A package must be on github.com and must not depend on other packages.
 
@@ -69,6 +76,27 @@ swift_library(
 )
 ```
 
+### Ignore one warning
+
+Put `@diagnose` on the declaration that raises the warning. The group is the
+name after `#` in the message:
+
+```swift
+@diagnose(ExplicitSendable, as: ignored, reason: "stays on the main actor")
+public struct Point {}
+```
+
+This works for warnings such as `DeprecatedDeclaration`, `ExistentialAny`,
+`ExplicitSendable`, `NoUsage`, `StrictMemorySafety` and `VariableNeverMutated`.
+These are errors of Swift 6 itself, so `@diagnose` does not silence them:
+
+| Error                                                 | Fix                                           |
+| ----------------------------------------------------- | --------------------------------------------- |
+| `MutableGlobalVariable`                               | Use `let`, an actor or `nonisolated(unsafe)`. |
+| `SendingRisksDataRace`, `SendingClosureRisksDataRace` | Stop using the value after you send it.       |
+| A public declaration uses an internal type            | Write `public import` for the module.         |
+| A member comes from a module the file does not import | Import that module.                           |
+
 ## Quality
 
 ### Format and lint
@@ -78,7 +106,14 @@ from the pinned toolchain. Both are on by default and enable every
 `swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
 and `OmitExplicitReturns`. `swiftlint` is on by default too and reports likely
 bugs that `swift-format` and the compiler miss.
-Turn them off in `MODULE.bazel`:
+`dx generate` adds a `swift_files` target for the Swift files that nothing
+compiles, such as `Package.swift` and plugin files, so `dx format` and `dx lint`
+cover them too.
+
+To choose your own rules or layout, put a `.swift-format` in the workspace root.
+See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+
+To turn the tools off, edit `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")

@@ -130,6 +130,7 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 		after := args
 		after.OtherGen, after.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
 		common.NoticeMissingMains(after)
+		common.NoticeExcludedOnly(after)
 		common.NoticeUncheckedFiles(after)
 		noticeLostDeps := common.DeletedPrograms(after)
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)

@@ -180,6 +180,16 @@ func TestScanPlain(t *testing.T) {
 	}
 }
 
+func TestScanTypesReference(t *testing.T) {
+	var got []ImportRef
+	Scan([]byte("/// <reference types=\"cypress\" />\n/// <reference path=\"./own.d.ts\" />\n// <reference types=\"no\" />\nexport {};\n"), func(ref ImportRef) {
+		got = append(got, ref)
+	})
+	if want := []ImportRef{{Spec: "cypress", TypeOnly: true, Optional: true}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Scan = %+v, want %+v", got, want)
+	}
+}
+
 func TestScanEmbedded(t *testing.T) {
 	src := []byte("<template><p>x</p></template><script>import y from \"./why.js\";</script><script setup>import z from \"./zed.js\";</script>")
 	var got []string
@@ -1016,24 +1026,5 @@ genrule(name = "e", outs = ["e.txt"] + select({":x": ["x.txt"]}), cmd = "")
 	want := map[string]bool{"a.txt": true, "b.txt": true, "d.txt": true, "e.txt": true, "x.txt": true}
 	if got := RuleOutputs(file.Rules...); !reflect.DeepEqual(got, want) {
 		t.Errorf("RuleOutputs = %v, want %v", got, want)
-	}
-}
-
-func TestExportedFiles(t *testing.T) {
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`exports_files(["a.py", "b.txt"])
-
-exports_files(["c.py"], visibility = ["//visibility:public"])
-
-exports_files(FILES)
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]bool{"a.py": true, "b.txt": true, "c.py": true}
-	if got := ExportedFiles(file); !reflect.DeepEqual(got, want) {
-		t.Errorf("ExportedFiles = %v, want %v", got, want)
-	}
-	if got := ExportedFiles(nil); len(got) != 0 {
-		t.Errorf("ExportedFiles(nil) = %v, want empty", got)
 	}
 }

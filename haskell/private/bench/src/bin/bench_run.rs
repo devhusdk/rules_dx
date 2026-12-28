@@ -72,6 +72,8 @@ fn main() -> ExitCode {
         csv: Some(csv),
         empty: "no benchmark results in the csv",
         env: Vec::new(),
+        once_args: Vec::new(),
+        once_env: vec![("TASTY_STDEV", "Infinity")],
         parse,
     })
 }

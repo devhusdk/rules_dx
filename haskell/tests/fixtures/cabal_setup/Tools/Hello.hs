@@ -1,6 +1,11 @@
+{-# LANGUAGE TemplateHaskell #-}
+
 module Main (main) where
 
-import Greeting.Setup (greeting)
+import Greeting.Setup (greeting, greetingEnding)
+import Tools.Length (greetingSize)
 
 main :: IO ()
-main = putStrLn greeting
+main = do
+  ending <- greetingEnding
+  putStr (greeting <> show ($greetingSize :: Int) <> ending)

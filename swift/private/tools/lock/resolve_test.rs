@@ -24,9 +24,11 @@ let package = Package(
 ";
 
     const TAG: &str = "https://api.github.com/repos/example/multi/git/ref/tags/1.0.0";
+    const V_TAG: &str = "https://api.github.com/repos/example/multi/git/ref/tags/v1.0.0";
 
     struct Archives {
         archive: Vec<u8>,
+        tag: &'static str,
         urls: RefCell<Vec<String>>,
     }
 
@@ -34,6 +36,7 @@ let package = Package(
         fn new(archive: Vec<u8>) -> Self {
             Self {
                 archive,
+                tag: TAG,
                 urls: RefCell::default(),
             }
         }
@@ -42,11 +45,14 @@ let package = Package(
     impl Download for Archives {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             self.urls.borrow_mut().push(url.to_owned());
-            if url == TAG {
+            if url == self.tag {
                 return Ok(format!(
                     "{{\"object\": {{\"type\": \"commit\", \"sha\": \"{REVISION}\"}}}}"
                 )
                 .into_bytes());
+            }
+            if url.starts_with("https://api.github.com/") {
+                return Err(Error::missing("HTTP 404"));
             }
             Ok(self.archive.clone())
         }
@@ -108,6 +114,29 @@ let package = Package(
         );
     }
 
+    #[test]
+    fn a_version_is_also_found_at_a_tag_that_starts_with_v() {
+        let dir = bare(MANIFEST);
+        let mut archives =
+            Archives::new(fs::read(dx_testing::env_file("ARCHIVE")).expect("archive"));
+        archives.tag = V_TAG;
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let state = fs::read_to_string(dir.path().join(hub.state.as_deref().expect("state")))
+            .expect("state");
+        assert_eq!(state, self::state("https://github.com/example/multi"));
+    }
+
+    #[test]
+    fn a_version_with_no_tag_names_the_manifest_line_and_the_version() {
+        let dir = bare(MANIFEST);
+        let mut archives = Archives::new(Vec::new());
+        archives.tag = "";
+        let error = lock(dir.path(), &archives).expect_err("no tag").to_string();
+        assert!(error.contains("Package.swift:7: "), "{error}");
+        assert!(error.contains("no tag 1.0.0 or v1.0.0"), "{error}");
+    }
+
     fn refused_dependency(url: &str, requirement: &serde_json::Value) -> String {
         let dumped = serde_json::json!({"dependencies": [{"sourceControl": [{
             "location": {"remote": [{"urlString": url}]},
@@ -154,6 +183,79 @@ let package = Package(
         let archives = Archives::new(Vec::new());
         assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
         assert_eq!(archives.urls.borrow().as_slice(), Vec::<String>::new());
+    }
+
+    fn lock_with_state(requirement: &str, pins: &str) -> (Result<Outcome, Error>, String) {
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let dir = set("https://github.com/example/multi");
+        let state = dir.path().join(hub.state.as_deref().expect("state"));
+        fs::write(&state, pins).expect("state");
+        fs::write(
+            dir.path().join(&hub.manifest),
+            MANIFEST.replace("exact: \"1.0.0\"", requirement),
+        )
+        .expect("manifest");
+        let archives = Archives::new(fs::read(dx_testing::env_file("ARCHIVE")).expect("archive"));
+        let outcome = lock(dir.path(), &archives);
+        (outcome, fs::read_to_string(&state).expect("state"))
+    }
+
+    #[test]
+    fn an_exact_requirement_that_the_state_does_not_meet_is_resolved_again() {
+        let good = state("https://github.com/example/multi");
+        for stale in [
+            good.replace("1.0.0", "1.1.0"),
+            "{\n  \"pins\" : [],\n  \"version\" : 3\n}\n".to_owned(),
+        ] {
+            let (outcome, written) = lock_with_state("exact: \"1.0.0\"", &stale);
+            assert_eq!(outcome, Ok(Outcome::Written));
+            assert_eq!(written, good);
+        }
+    }
+
+    #[test]
+    fn a_state_inside_the_requirement_is_kept() {
+        let good = state("https://github.com/example/multi");
+        let on_main = good.replace("\"version\" : \"1.0.0\"", "\"branch\" : \"main\"");
+        for (requirement, pins) in [
+            ("from: \"1.0.0\"".to_owned(), &good),
+            ("\"0.9.0\"..<\"1.0.1\"".to_owned(), &good),
+            (format!("revision: \"{REVISION}\""), &good),
+            ("branch: \"main\"".to_owned(), &on_main),
+        ] {
+            let (outcome, kept) = lock_with_state(&requirement, pins);
+            assert_eq!(outcome, Ok(Outcome::Written), "{requirement}");
+            assert_eq!(&kept, pins, "{requirement}");
+        }
+    }
+
+    #[test]
+    fn a_state_outside_a_requirement_that_is_not_exact_names_the_update_command() {
+        let good = state("https://github.com/example/multi");
+        for (requirement, problem) in [
+            (
+                "from: \"1.0.1\"",
+                "multi 1.0.0 does not meet the requirement",
+            ),
+            (
+                "\"0.8.0\"..<\"1.0.0\"",
+                "multi 1.0.0 does not meet the requirement",
+            ),
+            (
+                "branch: \"main\"",
+                "multi 1.0.0 does not meet the requirement",
+            ),
+            (
+                "revision: \"2222222222222222222222222222222222222222\"",
+                "multi 1.0.0 does not meet the requirement",
+            ),
+        ] {
+            let (outcome, kept) = lock_with_state(requirement, &good);
+            let error = outcome.expect_err(requirement).to_string();
+            assert!(error.contains(problem), "{error}");
+            assert!(error.contains("run `dx update --apply <set>`"), "{error}");
+            assert_eq!(kept, good, "{requirement}");
+        }
     }
 
     #[test]
@@ -481,6 +583,82 @@ let package = Package(
                 .expect("entry");
         }
         writer.finish().expect("tar.gz")
+    }
+
+    const C_PATHS_MANIFEST: &str = "// swift-tools-version: 5.9
+import PackageDescription
+
+let package = Package(
+    name: \"multi\",
+    products: [.library(name: \"Multi\", targets: [\"Root\", \"Flat\", \"Sibling\"])],
+    targets: [
+        .target(
+            name: \"Root\", path: \".\", sources: [\"src/root.c\"], publicHeadersPath: \"api\",
+            cSettings: [.headerSearchPath(\"src\"), .headerSearchPath(\".\")]),
+        .target(
+            name: \"Flat\", path: \"flat\", publicHeadersPath: \"./\",
+            cSettings: [.headerSearchPath(\".\")]),
+        .target(name: \"Sibling\", cSettings: [.headerSearchPath(\"../Shared\")]),
+    ]
+)
+";
+
+    #[test]
+    fn the_paths_of_a_c_target_have_no_dot_segments() {
+        let mut writer = dx_archive::TarWriter::new();
+        for (name, text) in [
+            ("Package.swift", C_PATHS_MANIFEST),
+            ("api/root.h", ""),
+            ("src/root.c", "int root(void) { return 1; }\n"),
+            ("flat/flat.h", ""),
+            ("flat/flat.c", "int flat(void) { return 1; }\n"),
+            ("Sources/Shared/shared.h", ""),
+            ("Sources/Sibling/include/sibling.h", ""),
+            (
+                "Sources/Sibling/sibling.c",
+                "int sibling(void) { return 1; }\n",
+            ),
+        ] {
+            writer
+                .add_file(&format!("multi-{REVISION}/{name}"), text.as_bytes(), 0o644)
+                .expect("entry");
+        }
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let dir = set("https://github.com/example/multi");
+        let archives = Archives::new(writer.finish().expect("tar.gz"));
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        let text =
+            fs::read_to_string(dir.path().join(hub.lock.as_deref().expect("lock"))).expect("lock");
+        let locked: serde_json::Value = serde_json::from_str(&text).expect("json");
+        for (name, path, include, header_paths, srcs) in [
+            (
+                "Root",
+                ".",
+                "api",
+                serde_json::json!(["src", "."]),
+                "src/root.c",
+            ),
+            (
+                "Flat",
+                "flat",
+                "flat",
+                serde_json::json!(["flat"]),
+                "flat/flat.c",
+            ),
+            (
+                "Sibling",
+                "Sources/Sibling",
+                "Sources/Sibling/include",
+                serde_json::json!(["Sources/Shared"]),
+                "Sources/Sibling/sibling.c",
+            ),
+        ] {
+            let target = &locked["packages"][0]["extra"]["swift_targets"][name];
+            assert_eq!(target["path"], path, "{name}");
+            assert_eq!(target["include"], include, "{name}");
+            assert_eq!(target["header_paths"], header_paths, "{name}");
+            assert_eq!(target["srcs"], serde_json::json!([srcs]), "{name}");
+        }
     }
 
     fn manifest_with_traits(traits: &str) -> String {

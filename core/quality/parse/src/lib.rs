@@ -36,7 +36,7 @@ use quality_adapter::parsers::cue::{VetFiles, parse_cue, parse_cue_vet};
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::deadnix::parse_deadnix;
-use quality_adapter::parsers::detekt::parse_detekt;
+use quality_adapter::parsers::detekt::{detekt_took_config, parse_detekt};
 use quality_adapter::parsers::dialyzer::parse_dialyzer;
 use quality_adapter::parsers::dscanner::parse_dscanner;
 use quality_adapter::parsers::elvis::parse_elvis;
@@ -96,7 +96,7 @@ use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::perl_guard::perl_guard;
-use quality_adapter::suppression_guard::suppression_guard;
+use quality_adapter::suppression_guard::{bans_ignores, suppression_guard, without_reasoned};
 use quality_adapter::zig_guard::zig_guard;
 use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_finding_with};
 use quality_exec_schema::paths::lexical_normal;
@@ -236,22 +236,7 @@ pub fn parse_output(
                 parse_asciidoctor(&out.stderr, out.code, name)
             });
         }
-        "ast_grep" => {
-            let inputs = inputs(tool_id, batch)?;
-            parse_sarif(
-                "ast_grep",
-                &out.stdout,
-                out.code,
-                names,
-                ColumnEncoding::Scalars,
-            )
-            .map(|mut found| {
-                for (name, text) in inputs {
-                    found.extend(suppression_guard(name, &String::from_utf8_lossy(text)));
-                }
-                found
-            })
-        }
+        "ast_grep" => return ast_grep(tool_id, out, batch),
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
         "avro_tools" => return avro(tool_id, out, batch),
         "bicep" => return bicep_lint(tool_id, out, batch),
@@ -301,6 +286,7 @@ pub fn parse_output(
         }
         "deadnix" => parse_deadnix(&out.stdout, &out.stderr, out.code, names),
         "detekt" => {
+            detekt_took_config(&out.stdout, out.code).map_err(|err| failure(tool_id, err))?;
             let report = report(tool_id, out, batch, DETEKT_REPORT_REL)?;
             parse_detekt(&report, out.code, names)
         }
@@ -431,7 +417,7 @@ pub fn parse_output(
         "pmd" => parse_pmd(&out.stdout, out.code, names),
         "prettier" => return prettier(tool_id, out, batch),
         "phpcs" => parse_phpcs(&out.stdout, out.code, names),
-        "phpstan" => parse_phpstan(&out.stdout, out.code, names),
+        "phpstan" => parse_phpstan(&out.stdout, &out.stderr, out.code, names),
         "perltidy" => {
             let (name, text) = sole_input(tool_id, batch)?;
             parse_perltidy(&out.stdout, &out.stderr, out.code, text, name)
@@ -937,19 +923,11 @@ fn in_cell(tool_id: &str, rel: &str, text: &[u8], finding: &mut Finding) -> Resu
     let Place::Range { end, start } = finding.place() else {
         return Ok(());
     };
-    let unreadable = |detail: String| Failure::Execution {
-        detail: format!("{rel}: {detail}"),
-        tool_id: tool_id.to_owned(),
-    };
     let unplaced = || Failure::Unplaceable {
         detail: format!("{rel}: finding outside a code cell"),
         tool_id: tool_id.to_owned(),
     };
-    let source = str::from_utf8(text).map_err(|err| unreadable(err.to_string()))?;
-    let notebook = Notebook::parse(source).map_err(|err| unreadable(err.to_string()))?;
-    let script: PythonScript = notebook
-        .python_script()
-        .ok_or_else(|| unreadable("unreadable cell source".to_owned()))?;
+    let (notebook, script) = python_script(tool_id, rel, text)?;
     let (cell, row) = script.cell_row(start.line).ok_or_else(unplaced)?;
     let place = |position: TextPosition| {
         let (end_cell, end_row) = script.cell_row(position.line).ok_or_else(unplaced)?;
@@ -1603,7 +1581,7 @@ pub fn preflight(
             .into_iter()
             .collect(),
         "kubeconform" => kubernetes_preflight::check_file(rel, text).problems,
-        "ruff" | "ty" => other_notebook(rel, text).into_iter().collect(),
+        "ast_grep" | "ruff" | "ty" => other_notebook(rel, text).into_iter().collect(),
         "shfmt" => shell_preflight::check_format(rel, text, subject.unwrap_or_default()),
         "shellcheck" => shell_preflight::check_script(rel, text)
             .into_iter()
@@ -1872,6 +1850,79 @@ fn inputs<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<Vec<(&'a str, &'a [u8]
         .copied()
         .zip(batch.texts.iter().copied())
         .collect())
+}
+
+fn ast_grep(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let pack = batch.subject.unwrap_or_default();
+    let banned = bans_ignores(pack).map_err(|err| failure(tool_id, err))?;
+    let checked = inputs(tool_id, batch)?
+        .into_iter()
+        .zip(batch.rels)
+        .map(|((name, text), rel)| {
+            let source = if is_notebook(rel) {
+                let script = python_script(tool_id, rel, text)?.1;
+                (format!("{name}.py"), Cow::Owned(script.source))
+            } else {
+                (name.to_owned(), String::from_utf8_lossy(text))
+            };
+            Ok((source, name, text, *rel))
+        })
+        .collect::<Result<Vec<_>, Failure>>()?;
+    let shown: Vec<&str> = checked.iter().map(|entry| entry.0.0.as_str()).collect();
+    let mut found = parse_sarif(
+        "ast_grep",
+        &out.stdout,
+        out.code,
+        &shown,
+        ColumnEncoding::Scalars,
+    )
+    .map_err(|err| failure(tool_id, err))?;
+    let sources: BTreeMap<&str, _> = checked
+        .iter()
+        .map(|entry| (entry.0.0.as_str(), entry))
+        .collect();
+    for (script_name, ((_, source), ..)) in &sources {
+        found.extend(suppression_guard(script_name, source, banned));
+    }
+    let mut kept = Vec::with_capacity(found.len());
+    for entry in found {
+        let Some(((script, source), name, text, rel)) = sources.get(entry.file.as_str()).copied()
+        else {
+            kept.push(entry);
+            continue;
+        };
+        let reported = if banned {
+            Some(entry)
+        } else {
+            without_reasoned(entry, source)
+        };
+        let Some(mut reported) = reported else {
+            continue;
+        };
+        if script.as_str() != *name {
+            in_cell(tool_id, rel, text, &mut reported.finding)?;
+        }
+        (*name).clone_into(&mut reported.file);
+        kept.push(reported);
+    }
+    Ok(kept)
+}
+
+fn python_script<'text>(
+    tool_id: &str,
+    rel: &str,
+    text: &'text [u8],
+) -> Result<(Notebook<'text>, PythonScript), Failure> {
+    let unreadable = |detail: String| Failure::Execution {
+        detail: format!("{rel}: {detail}"),
+        tool_id: tool_id.to_owned(),
+    };
+    let source = str::from_utf8(text).map_err(|err| unreadable(err.to_string()))?;
+    let notebook = Notebook::parse(source).map_err(|err| unreadable(err.to_string()))?;
+    let script = notebook
+        .python_script()
+        .ok_or_else(|| unreadable("unreadable cell source".to_owned()))?;
+    Ok((notebook, script))
 }
 
 fn sole_rel<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<&'a str, Failure> {

@@ -24,25 +24,21 @@ versions:
 
 A plain version such as `3.37.1` is the lowest one you accept. A version in
 brackets, such as `[13.0.3]`, allows only that one. `nuget.lock.json` holds
-the exact version of every package. Then:
+the exact version of every package.
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+Then run `dx generate --apply`. It writes `nuget.lock.json`, adds the `@nuget`
+hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub is one
+Bazel repository that holds a target for every locked package. Each package is
+the label `@nuget//<lowercase package id>`.
 
-   ```starlark
-   nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
-   nuget.lock(
-       name = "nuget",
-       lock = "//:nuget.lock.json",
-   )
-   use_repo(nuget, "nuget")
-   ```
+`dx init` also lists the `PackageDownload` items of your projects. A .NET tool or
+targeting pack among them is locked on its own, without dependencies.
 
-   `@nuget` is a hub: one Bazel repository that holds a target for every
-   locked package.
+To add another package and refresh the lock:
 
-2. Run `dx generate --apply`. It writes `nuget.lock.json` beside
-   `Directory.Packages.props`.
-3. Depend on a package as `@nuget//<lowercase package id>`.
+```sh
+dx add --apply nuget:Serilog
+```
 
 If two projects need different versions of one package, give one of them its
 own directory with its own `Directory.Packages.props`. Declare its lock with a
@@ -61,6 +57,17 @@ string that may be null.
 
 To turn this off for one target, set `nullable = "disable"` on it.
 
+## XML documentation file
+
+A `csharp_*` target writes no XML documentation file, so a mistake in a `///`
+comment does not stop the build. `dx check` still reports the mistake, and
+`dx docs` fails on it. `dx docs` needs no XML file. To ship one with your
+assembly, set `generate_documentation_file = True` on the target. The build then
+fails on a comment that is not valid XML.
+
+`dx init --apply` sets it for a project with `GenerateDocumentationFile` or
+`DocumentationFile` in its `.csproj`.
+
 ## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
@@ -69,6 +76,8 @@ targets from your `.cs` files and their `using` directives. A file with a
 depends on the library of its folder. The library lists the binary and its
 tests in `internals_visible_to`, so they can use its `internal` types. A
 `using` of a namespace that a local library declares resolves to that library.
+When several declare it, the one inside the project, or inside a project it
+references, wins. When none is there, the package that provides it wins.
 Any other namespace resolves to the package in `nuget.lock.json` whose name, or
 whose assembly name, starts it, so `Newtonsoft.Json.Linq` resolves to
 `newtonsoft.json`. When no name fits, it resolves to the package that declares
@@ -96,6 +105,17 @@ A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that uses a
 `Microsoft.AspNetCore` namespace that no package provides, gets
 `framework_references = ["Microsoft.AspNetCore.App"]`. A `GlobalUsings.cs` file
 with only `global using` lines goes to every target of the project.
+
+The compiler does not read the `ImplicitUsings` setting and the `<Using>` items
+of a `.csproj`. They go in a `GlobalUsings.cs` file in the folder of the
+project. `dx init --apply` writes it when it imports the project. For a later
+project, write it yourself:
+
+```csharp
+global using System;
+global using System.Collections.Generic;
+global using Xunit;
+```
 
 The F# core namespaces, such as `Microsoft.FSharp.Core`, resolve to
 `fsharp.core`. A `using System.…` inside an `#if` that matches nothing is
@@ -144,6 +164,9 @@ dx.tools(language = "csharp", format = ["-csharpier"])
 
 The [config reference](../docs/cli/commands/config.md#dxtools) covers
 `dx.tools`.
+
+`csharpier` reads your `.csharpierrc` when it is in the root of the workspace.
+See [Configs of csharpier, latexindent and prettier](../docs/cli/commands/config.md#configs-of-csharpier-latexindent-and-prettier).
 
 `roslyn` analyzes every framework in a `target_frameworks` list, for the host
 runtime only. A finding that only some frameworks report ends with those

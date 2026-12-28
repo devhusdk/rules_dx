@@ -761,6 +761,7 @@ filegroup(
 html_template_library(
     name = "clean_html_template",
     srcs = [":html_template_module"],
+    aspect_hints = ["//core/quality/testdata:djlint_config"],
 )
 
 filegroup(

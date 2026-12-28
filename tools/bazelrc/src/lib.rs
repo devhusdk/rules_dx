@@ -176,7 +176,11 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "Build a runfiles tree only when an action or bazel run reads it, not for every target.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 6] = [
+const WINDOWS_FLAGS: [Flag; 7] = [
+    (
+        "startup:windows --output_user_root=C:/bz",
+        "On Windows, keep Bazel output in a short folder, so paths stay under the Windows path limit.",
+    ),
     (
         r"common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.",
@@ -276,7 +280,11 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 31] = [
+const RESOURCE_FLAGS: [Flag; 32] = [
+    (
+        "common --local_resources=ios_simulator=1",
+        "Run one iOS simulator test at a time, and let Bazel schedule it.",
+    ),
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -426,10 +434,14 @@ const SANDBOX_FLAGS: [Flag; 5] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 2] = [
+const OUTPUT_PATH_FLAGS: [Flag; 3] = [
     (
-        "common --experimental_output_paths=strip",
-        "Drop the configuration from output paths of actions that support it.",
+        "common:linux --experimental_output_paths=strip",
+        "On Linux, drop the configuration from output paths of actions that support it.",
+    ),
+    (
+        "common:macos --experimental_output_paths=strip",
+        "On macOS, drop the configuration from output paths of actions that support it.",
     ),
     (
         "common:rules_xcodeproj --experimental_output_paths=off",

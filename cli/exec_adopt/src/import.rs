@@ -2,7 +2,8 @@ use std::io::Write;
 use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_adopt::SourceTree;
+use dx_adopt::{AdoptError, SourceTree};
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_code_manifests::Content;
 use dx_ecosystems::name_matches;
 use dx_error::DxError;
@@ -11,10 +12,13 @@ use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     check_stdout_write, emit_built, emit_event, emit_started, report_dx_error,
 };
+use dx_exec_core::module_graph;
 use dx_exec_reports::lock_tools::{self, Resolver};
 use dx_families::{Hub, Import, Unlocked};
 use dx_import::{Attributes, Imported};
-use dx_module_bazel::{MODULE_BAZEL, ModuleFile, RULES_DX, compare_module_versions};
+use dx_module_bazel::{
+    MODULE_BAZEL, ModuleFile, RULES_DX, compare_module_versions, rules_dx_repo_of,
+};
 use dx_output::{
     FileWrite, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
     write_stderr, written_value,
@@ -174,6 +178,18 @@ fn found<'lang>(root: &Path, adapters: &Adapters<'lang>) -> Result<Vec<Found<'la
     Ok(all)
 }
 
+fn resolves_a_graph(versions: &BTreeMap<String, String>) -> bool {
+    versions.keys().any(|name| name != RULES_DX)
+}
+
+pub(super) fn reads_the_module_graph(root: &Path) -> Result<bool, AdoptError> {
+    let text = read_to_string_if_exists(&root.join(MODULE_BAZEL))
+        .map_err(|error| AdoptError::path_io(root, &error))?;
+    Ok(text
+        .and_then(|text| ModuleFile::parse(&text).ok())
+        .is_some_and(|module| resolves_a_graph(&module_versions(&module))))
+}
+
 fn module_versions(module: &ModuleFile) -> BTreeMap<String, String> {
     module
         .calls_named("bazel_dep")
@@ -255,7 +271,21 @@ fn found_hubs<'hub>(
                 Content::Settings => {}
             }
         }
-        files.retain(|file| !plain.iter().any(|manifest| is_below(file, manifest)));
+        let mut keeps_manifest = false;
+        files.retain(|file| {
+            let mut above = plain.iter().filter(|manifest| is_below(file, manifest));
+            let Some(first) = above.next() else {
+                return true;
+            };
+            let carries = *first == hub.manifest
+                && above.next().is_none()
+                && import
+                    .settings_in
+                    .iter()
+                    .any(|pattern| name_matches(pattern, base(file)));
+            keeps_manifest |= carries;
+            carries
+        });
         renamed.retain(|file| files.contains(file));
         if files.is_empty() {
             continue;
@@ -263,6 +293,10 @@ fn found_hubs<'hub>(
         if let Some(file) = settings {
             renamed.push(file.clone());
             files.push(file);
+            files.sort();
+        }
+        if keeps_manifest {
+            files.push(hub.manifest.clone());
             files.sort();
         }
         let all_files = files.clone();
@@ -284,7 +318,7 @@ fn found_hubs<'hub>(
                 files.sort();
             }
         }
-        if lock.is_none() && there.iter().any(|name| !renamed.contains(name)) {
+        if lock.is_none() && !keeps_manifest && there.iter().any(|name| !renamed.contains(name)) {
             continue;
         }
         let Some(first) = files.first() else {
@@ -391,6 +425,9 @@ impl Done {
         if !imported.modules.is_empty() {
             self.add_modules(root, graph, &imported.modules)?;
         }
+        if !imported.toolchains.is_empty() {
+            self.add_toolchains(root, &imported.toolchains)?;
+        }
         self.attributes.extend(imported.attributes.clone());
         self.notes.extend(
             imported
@@ -445,6 +482,38 @@ impl Done {
         Ok(())
     }
 
+    fn add_toolchains(
+        &mut self,
+        root: &Path,
+        wanted: &BTreeMap<String, String>,
+    ) -> Result<(), String> {
+        let path = root.join(MODULE_BAZEL);
+        let failed = |error: String| format!("{MODULE_BAZEL}: {error}");
+        let before = fs::read_to_string(&path).map_err(|error| failed(error.to_string()))?;
+        let repo = rules_dx_repo_of(&before).map_err(|error| failed(error.to_string()))?;
+        let mut text = before.clone();
+        for (language, version) in wanted {
+            let label = format!("@{repo}//{language}:extensions.bzl");
+            if before.contains(&label) {
+                self.notes.push(format!(
+                    "{MODULE_BAZEL}: your build asks for {language} {version}; set it in `{language}.toolchain` if you need it"
+                ));
+                continue;
+            }
+            text = format!(
+                "{text}\n{language} = use_extension(\"{label}\", \"{language}\")\n{language}.toolchain({language}_version = \"{version}\")\n"
+            );
+        }
+        if text == before {
+            return Ok(());
+        }
+        let module = ModuleFile::parse(&text).map_err(|error| failed(error.to_string()))?;
+        dx_atomic_fs::write_atomic(&path, module.source().as_bytes())
+            .map_err(|error| failed(error.to_string()))?;
+        self.wrote_modules();
+        Ok(())
+    }
+
     fn raise_modules(&mut self, root: &Path, graph: &Graph<'_>) -> Result<(), String> {
         let path = root.join(MODULE_BAZEL);
         let failed = |error: String| format!("{MODULE_BAZEL}: {error}");
@@ -460,7 +529,7 @@ impl Done {
         };
         let mut module = edited(Ok(before.clone()))?;
         let own = module_versions(&module);
-        if own.keys().all(|name| name == RULES_DX) {
+        if !resolves_a_graph(&own) {
             return Ok(());
         }
         let resolved = graph.versions(root)?;
@@ -495,12 +564,15 @@ impl Done {
     fn place(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
         let manifest = found.manifest.as_str();
         let root_manifest = root.join(manifest);
-        let is_same = found.lock.is_some()
+        let replaces = !imported.manifest.is_empty()
+            && (found.lock.is_some() || found.files.iter().any(|file| file == manifest));
+        let is_same = replaces
             && root_manifest.exists()
             && fs::read(&root_manifest).map_err(|error| format!("{manifest}: {error}"))?
                 == imported.manifest.as_bytes();
         let mut renamed = found.renamed.clone();
-        if found.lock.is_some() && root_manifest.exists() && !is_same {
+        if replaces && root_manifest.exists() && !is_same && !renamed.iter().any(|f| f == manifest)
+        {
             renamed.push(manifest.to_owned());
         }
         free_to_keep(root, &renamed)?;
@@ -655,39 +727,7 @@ struct Graph<'run> {
 
 impl Graph<'_> {
     fn versions(&self, root: &Path) -> Result<BTreeMap<String, String>, String> {
-        let mut argv = self.head.argv("mod");
-        argv.extend(
-            [
-                "graph",
-                "--depth=1",
-                "--output=json",
-                "--check_direct_dependencies=off",
-            ]
-            .map(str::to_owned),
-        );
-        let failed = |detail: String| format!("`bazel mod graph` failed: {detail}");
-        let ran = self
-            .query_runner
-            .run_query(&argv, root)
-            .map_err(|error| failed(error.to_string()))?;
-        if ran.code != Some(0i32) {
-            return Err(failed(
-                String::from_utf8_lossy(&ran.stderr).trim().to_owned(),
-            ));
-        }
-        let graph: Value =
-            serde_json::from_slice(&ran.stdout).map_err(|error| failed(error.to_string()))?;
-        let modules = graph
-            .get("dependencies")
-            .and_then(Value::as_array)
-            .ok_or_else(|| failed("it lists no dependencies".to_owned()))?;
-        Ok(modules
-            .iter()
-            .filter_map(|module| {
-                let text = |key| module.get(key).and_then(Value::as_str).map(str::to_owned);
-                Some((text("name")?, text("version")?))
-            })
-            .collect())
+        module_graph::versions(self.head, self.query_runner, root)
     }
 }
 
@@ -753,6 +793,7 @@ mod tests {
         fails: &'static str,
         graph: &'static str,
         modules: &'static [(&'static str, &'static str)],
+        toolchains: &'static [(&'static str, &'static str)],
     }
 
     impl QueryRunner for Adapter {
@@ -805,6 +846,11 @@ mod tests {
                     .modules
                     .iter()
                     .map(|&(name, version)| (name.to_owned(), version.to_owned()))
+                    .collect(),
+                toolchains: self
+                    .toolchains
+                    .iter()
+                    .map(|&(language, version)| (language.to_owned(), version.to_owned()))
                     .collect(),
                 unmoved: vec![Unmoved {
                     file: files[0].to_owned(),
@@ -1014,6 +1060,28 @@ mod tests {
         assert_eq!(events_of_kind(&events, "change").len(), 2);
         assert_eq!(events_of_kind(&events, "notice").len(), 1);
         assert_eq!(events_of_kind(&events, "error").len(), 1);
+    }
+
+    #[test]
+    fn project_files_with_settings_are_imported_beside_a_plain_root_manifest() {
+        let mut hubs = gemfiles();
+        for import in hubs.iter_mut().filter_map(|hub| hub.import.as_mut()) {
+            import.settings_in = vec!["*.csproj".to_owned()];
+        }
+        for (manifest, planned_lines) in [
+            (
+                "Directory.Packages.props",
+                &[
+                    "would import Directory.Packages.props, app/lib/app.csproj into Directory.Packages.props",
+                ][..],
+            ),
+            ("app/Directory.Packages.props", &[]),
+        ] {
+            let dir = tempdir("dx-import-settings-");
+            write(dir.path(), manifest, "<Project />\n").unwrap();
+            write(dir.path(), "app/lib/app.csproj", "<Project />\n").unwrap();
+            assert_eq!(planned(dir.path(), "", &hubs).unwrap(), planned_lines);
+        }
     }
 
     #[test]
@@ -1334,6 +1402,7 @@ mod tests {
         fails: "",
         graph: r#"{"dependencies":[{"name":"rules_dx","version":""},{"name":"fmt","version":"11.0.2"},{"name":"zlib","version":"1.3"}]}"#,
         modules: &[("fmt", "10.0.0"), ("zlib", "1.3")],
+        toolchains: &[],
     };
 
     const UNMOVED: &str = "dx: lib/vcpkg.json:4: a plugin from https://(credentials)@example.invalid/x; write it by hand";
@@ -1484,6 +1553,35 @@ mod tests {
             import_from(FMT, dir.path(), &apply, &adapters),
             (0i32, String::new(), String::new())
         );
+    }
+
+    #[test]
+    fn a_language_version_the_build_asks_for_sets_its_toolchain_once() {
+        let modules = packages();
+        let adapters = Adapters {
+            hubs: &[],
+            modules: &modules,
+        };
+        let scala = Adapter {
+            modules: &[],
+            toolchains: &[("scala", "3.3")],
+            ..FMT
+        };
+        let dir = packages_project(OWN);
+        let (code, _, err) = import_from(scala, dir.path(), &["init", "--apply"], &adapters);
+        assert_eq!(code, 0i32, "{err}");
+        let added = "\nscala = use_extension(\"@rules_dx//scala:extensions.bzl\", \"scala\")\nscala.toolchain(scala_version = \"3.3\")\n";
+        assert_eq!(read(dir.path()), format!("{OWN}{added}"));
+
+        let again = Adapter {
+            modules: &[],
+            toolchains: &[("scala", "2.13")],
+            ..FMT
+        };
+        let (second, _, notes) = import_from(again, dir.path(), &["init", "--apply"], &adapters);
+        assert_eq!(second, 0i32, "{notes}");
+        assert!(notes.contains("your build asks for scala 2.13"), "{notes}");
+        assert_eq!(read(dir.path()), format!("{OWN}{added}"));
     }
 
     fn read(root: &Path) -> String {

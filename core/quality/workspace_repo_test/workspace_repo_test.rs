@@ -9,11 +9,14 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
-dx.tools(language = "css", format = [], lint = ["ast_grep"])
+dx.tools(language = "css", format = [], lint = ["ast_grep", "stylelint"])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
+dx.tools(language = "kotlin", format = [], lint = ["detekt"], typecheck = [])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
-dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
+dx.tools(language = "php", format = [], lint = [], typecheck = ["phpstan"])
+dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = ["ty"])
+dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
 dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
 use_repo(dx, "dx_workspace")
 "#;
@@ -31,7 +34,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,python";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cloudformation,csharp,css,dockerfile,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,swift";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -242,6 +245,197 @@ def dx_generated_policy(name, **_kwargs):
                     );
                 }
             }
+        }
+
+        case.write(".rubocop.yml", "inherit_from: .rubocop_todo.yml\n");
+        case.write(".rubocop_todo.yml", "inherit_from: [cops/base.yml]\n");
+        case.write(
+            "cops/base.yml",
+            "inherit_from: ../.cache/dx/config/rubocop/base.yml\nrequire:\n  - rubocop-rails\n  - ./acme\n",
+        );
+        case.write("cops/acme.rb", "");
+        let with_rubocop = "--repo_env=DX_CONFIGS=.rubocop.yml";
+        let rubocop = || case.bazel(&["build", FAMILIES, with_rubocop, "@dx_workspace//:rubocop"]);
+        assert_eq!(
+            bound(&case, with_rubocop, "rubocop", "a RuboCop config"),
+            set(&[
+                ".cache/dx/config/rubocop/base.yml",
+                ".rubocop.yml",
+                ".rubocop_todo.yml",
+                "cops/acme.rb",
+                "cops/base.yml",
+            ]),
+            "files that other files name"
+        );
+        let whole = rubocop();
+        assert!(whole.status.success(), "{}", whole.combined());
+        case.write(".rubocop_todo.yml", "inherit_from: cops/*.yml\n");
+        let glob = rubocop();
+        assert!(!glob.status.success(), "a glob builds");
+        for want in [".rubocop_todo.yml", "`cops/*.yml`", "only a plain path"] {
+            assert!(
+                glob.combined().contains(want),
+                "no {want}:\n{}",
+                glob.combined()
+            );
+        }
+
+        case.write(
+            "phpstan.neon",
+            "includes:\n\t- .cache/dx/config/phpstan/base.neon\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- vendor/phpstan/phpstan-strict-rules/rules.neon\n\t- stan/more.neon\nparameters:\n\tstubFiles: [stan/a.stub]\n",
+        );
+        case.write(
+            "stan/more.neon",
+            "includes: [baseline.php]\nparameters:\n\tbootstrapFiles:\n\t\t- boot.php\n\tscanFiles:\n\t\t- ../scan.php\n",
+        );
+        for file in [
+            "scan.php",
+            "stan/a.stub",
+            "stan/baseline.php",
+            "stan/boot.php",
+        ] {
+            case.write(file, "<?php\n");
+        }
+        let with_phpstan = "--repo_env=DX_CONFIGS=phpstan.neon";
+        let phpstan = || case.bazel(&["build", FAMILIES, with_phpstan, "@dx_workspace//:phpstan"]);
+        assert_eq!(
+            bound(&case, with_phpstan, "phpstan", "a PHPStan config"),
+            set(&[
+                ".cache/dx/config/phpstan/base.neon",
+                "phpstan.neon",
+                "scan.php",
+                "stan/a.stub",
+                "stan/baseline.php",
+                "stan/boot.php",
+                "stan/more.neon",
+            ]),
+            "files that a PHPStan config names"
+        );
+        let chain = phpstan();
+        assert!(chain.status.success(), "{}", chain.combined());
+        for (include, reason) in [
+            ("%rootDir%/a.neon", "only a plain path"),
+            ("vendor/acme/rules.neon", "phpstan-strict-rules"),
+            ("gone.neon", "gone.neon"),
+        ] {
+            case.write("phpstan.neon", &format!("includes: [{include}]\n"));
+            let failed = phpstan();
+            assert!(!failed.status.success(), "{include} builds");
+            for want in [include, reason] {
+                assert!(
+                    failed.combined().contains(want),
+                    "no {want}:\n{}",
+                    failed.combined()
+                );
+            }
+        }
+
+        let owned = "config/detekt/detekt.yml,detekt.yml";
+        let baselines: [(&str, &str, &[&str]); 5] = [
+            ("no config and no baseline", "", &[]),
+            (
+                "config/detekt/baseline.xml",
+                "",
+                &[
+                    ".cache/dx/config/detekt/base.yml",
+                    "config/detekt/baseline.xml",
+                ],
+            ),
+            (
+                "detekt.yml",
+                owned,
+                &["config/detekt/baseline.xml", "detekt.yml"],
+            ),
+            (
+                "config/detekt/detekt.yml",
+                owned,
+                &["config/detekt/baseline.xml", "config/detekt/detekt.yml"],
+            ),
+            (
+                "detekt-baseline.xml",
+                owned,
+                &["config/detekt/detekt.yml", "detekt-baseline.xml"],
+            ),
+        ];
+        for (added, configs, want) in baselines {
+            if !want.is_empty() {
+                case.write(added, "");
+            }
+            let listing = format!("--repo_env=DX_CONFIGS={configs}");
+            let targets = case.bazel(&["query", FAMILIES, &listing, "@dx_workspace//:all"]);
+            assert!(targets.status.success(), "{added}:\n{}", targets.combined());
+            let binds = targets
+                .stdout
+                .lines()
+                .any(|line| line.ends_with("//:detekt"));
+            assert_eq!(binds, !want.is_empty(), "{added}");
+            if binds {
+                let files = bound(&case, &listing, "detekt", added);
+                assert_eq!(files, set(want), "{added}");
+            }
+        }
+
+        let suppressions = "stylelint-suppressions.json";
+        case.write(suppressions, "{}\n");
+        for (configs, config) in [
+            ("", ".cache/dx/config/stylelint/base.json"),
+            (".stylelintrc.json", ".stylelintrc.json"),
+        ] {
+            if !configs.is_empty() {
+                case.write(configs, "{}\n");
+            }
+            let listing = format!("--repo_env=DX_CONFIGS={configs}");
+            let files = bound(&case, &listing, "stylelint", config);
+            assert_eq!(files, set(&[config, suppressions]), "{config}");
+        }
+
+        for (tool, config, ignores) in [
+            (
+                "ansible_lint",
+                ".config/ansible-lint.yaml",
+                &[".config/ansible-lint-ignore.txt", ".ansible-lint-ignore"][..],
+            ),
+            (
+                "redocly",
+                "redocly.yaml",
+                &[".redocly.lint-ignore.yaml"][..],
+            ),
+        ] {
+            case.write(config, "");
+            let listing = format!("--repo_env=DX_CONFIGS={config}");
+            assert_eq!(
+                bound(&case, &listing, tool, config),
+                set(&[config]),
+                "{tool}"
+            );
+            for ignore in ignores {
+                case.write(ignore, "");
+                let files = bound(&case, &listing, tool, ignore);
+                assert_eq!(files, set(&[config, ignore]), "{ignore}");
+            }
+        }
+
+        for (tool, file) in [
+            ("cfn_lint", ".cfnlintrc.yml"),
+            ("csharpier", ".csharpierrc.yml"),
+            ("fsharplint", "fsharplint.json"),
+            ("gplint", ".gplintrc"),
+            ("hadolint", ".hadolint.yml"),
+            ("julialint", "JuliaLint.toml"),
+            ("latexindent", ".latexindent.yaml"),
+            ("perlcritic", ".perlcriticrc"),
+            ("prettier", ".prettierrc"),
+            ("prettier", ".prettierrc.toml"),
+            ("qmlformat", ".qmlformat.ini"),
+            ("qmllint", ".qmllint.ini"),
+            ("stylua", ".stylua.toml"),
+            ("swift_format", ".swift-format"),
+            ("swift_lint", ".swift-format"),
+            ("ty", "ty.toml"),
+        ] {
+            case.write(file, "");
+            let listing = format!("--repo_env=DX_CONFIGS={file}");
+            assert_eq!(bound(&case, &listing, tool, file), set(&[file]), "{tool}");
         }
 
         let made = set(&[".cache/dx/config/biome/base.json", "biome.json"]);

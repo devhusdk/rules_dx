@@ -26,6 +26,7 @@ pub fn classify(stderr: &str) -> Option<Hint> {
         .or_else(|| lockfile_drift(stderr))
         .or_else(|| no_toolchain(stderr))
         .or_else(|| stale_generated(stderr))
+        .or_else(|| swift_strict(stderr))
         .or_else(|| warnings_as_errors(stderr, rules_dx_repo()))
         .or_else(|| fetch_failed(stderr))
 }
@@ -256,19 +257,36 @@ fn path_too_long(stderr: &str) -> Option<Hint> {
     })
 }
 
+fn swift_strict(stderr: &str) -> Option<Hint> {
+    const SIGNS: &[&str] = &[
+        "[#DeprecatedDeclaration]: <",
+        "[#ExistentialAny]: <",
+        "[#ExplicitSendable]: <",
+        "[#MutableGlobalVariable]: <",
+        "[#NoUsage]: <",
+        "[#SendingClosureRisksDataRace]: <",
+        "[#SendingRisksDataRace]: <",
+        "[#StrictMemorySafety]: <",
+        "[#VariableNeverMutated]: <",
+        "because its parameter uses an internal type",
+        "due to missing import of defining module",
+    ];
+    let stderr = strip_ansi(stderr);
+    SIGNS.iter().any(|sign| stderr.contains(sign)).then(|| Hint {
+        code: ErrorCode::WarningsAsErrors,
+        next: "next: fix the Swift errors above; to accept one warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target; then run the command again.".to_owned(),
+    })
+}
+
 fn warnings_as_errors(stderr: &str, repo: &str) -> Option<Hint> {
     const SIGNS: &[&str] = &[
         "[-Werror",
-        ", -Werror=",
+        ", Werror=",
         "-Werror specified",
         "error C2220",
         "implied by `-D warnings`",
         "Error (warning ",
         "incurred under -Werror",
-        "[#DeprecatedDeclaration]: <",
-        "[#ExplicitSendable]: <",
-        "[#NoUsage]: <",
-        "[#StrictMemorySafety]: <",
         "using the --warnings-as-errors option",
     ];
     let stderr = strip_ansi(stderr);
@@ -417,13 +435,12 @@ mod tests {
             "kilo.c:168:5: error: discards qualifiers [-Werror,-Wincompatible-pointer-types-discards-qualifiers]",
             "\u{1b}[1mkilo.c:168:5: \u{1b}[31merror: \u{1b}[0munused variable [\u{1b}[1m-Werror=unused-variable\u{1b}[0m]",
             "a.c(3): error C2220: the following warning is treated as an error",
-            "A.hs:3:1: error: [GHC-66111] [-Wunused-imports, -Werror=unused-imports]",
+            "A.hs:3:1: error: [GHC-66111] [-Wunused-imports, Werror=unused-imports]",
             "error: warnings found and -Werror specified",
             "  = note: `-D unused-imports` implied by `-D warnings`",
             "Error (warning 32 [unused-value-declaration]): unused value x.",
             "Compilation failed due to warnings while using the --warnings-as-errors option",
             "error: No warnings can be incurred under -Werror.",
-            "[#StrictMemorySafety]: <https://docs.swift.org/compiler/documentation/diagnostics/strict-memory-safety>",
         ] {
             let stderr = format!(
                 "ERROR: /w/BUILD.bazel:3:10: Compiling a failed: (Exit 1): compiler failed\n{output}\n"
@@ -456,6 +473,31 @@ mod tests {
         assert_eq!(classify(&error_prone.replace("error:", "warning:")), None);
         let strict_command = "ERROR: /w/BUILD.bazel:3:10: Compiling a.c failed: (Exit 1): clang failed: error executing CppCompile command clang -Wall -Werror -c a.c\na.c:1:1: error: unknown type name 'x'\n";
         assert_eq!(classify(strict_command), None);
+    }
+
+    #[test]
+    fn a_swift_strictness_error_names_the_narrow_ignore() {
+        for output in [
+            "[#StrictMemorySafety]: <https://docs.swift.org/compiler/documentation/diagnostics/strict-memory-safety>",
+            "[#ExistentialAny]: <https://docs.swift.org/compiler/documentation/diagnostics/existential-any>",
+            "b/F.swift:7:13: \u{1b}[31merror: \u{1b}[0mfunction cannot be declared public because its parameter uses an internal type",
+        ] {
+            let stderr = format!(
+                "ERROR: /w/BUILD.bazel:3:10: Compiling Swift module //b:b failed: (Exit 1): worker failed\n{output}\n"
+            );
+            assert_eq!(
+                classify(&stderr),
+                hint(
+                    ErrorCode::WarningsAsErrors,
+                    "next: fix the Swift errors above; to accept one warning, add `@diagnose(Group, as: ignored, reason: \"...\")` to its declaration, where Group is the name after `#`; an error that `@diagnose` does not silence needs a code change, or `features = [\"-swift.enable_v6\"]` and `warnings_as_errors = False` on its target; then run the command again.",
+                ),
+                "{output}"
+            );
+        }
+        assert_eq!(
+            classify("b/F.swift:1:1: error: cannot find 'x' in scope\n"),
+            None
+        );
     }
 
     #[test]

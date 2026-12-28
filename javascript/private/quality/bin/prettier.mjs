@@ -91,23 +91,6 @@ function isHelmOnly(arg) {
 	}
 	return false;
 }
-const forwarded = args.filter((arg) => !isAvdl(arg) && !isHelmOnly(arg));
-if (
-	forwarded.length < args.length &&
-	forwarded.every((arg) => arg.startsWith("-"))
-) {
-	process.exit(0);
-}
-const files = forwarded
-	.filter((arg) => !arg.startsWith("-"))
-	.map((arg) => arg.toLowerCase());
-const plugins = Object.entries(PLUGINS)
-	.filter(([, extensions]) =>
-		files.some((file) =>
-			extensions.some((extension) => file.endsWith(extension)),
-		),
-	)
-	.map(([name]) => `--plugin=${fileURLToPath(import.meta.resolve(name))}`);
 function isDockerfileName(file) {
 	const base = path.basename(file);
 	if (base.endsWith(".dockerignore")) {
@@ -126,12 +109,64 @@ function isDockerfileName(file) {
 		)
 	);
 }
-const dockerfiles = files.length > 0 && files.every(isDockerfileName);
-if (files.some(isDockerfileName)) {
-	plugins.push(
-		`--plugin=${fileURLToPath(import.meta.resolve(DOCKERFILE_PLUGIN))}`,
-	);
+function pluginsFor(names) {
+	const lower = names.map((file) => file.toLowerCase());
+	const needed = Object.entries(PLUGINS)
+		.filter(([, extensions]) =>
+			lower.some((file) =>
+				extensions.some((extension) => file.endsWith(extension)),
+			),
+		)
+		.map(([name]) => name);
+	if (lower.some(isDockerfileName)) {
+		needed.push(DOCKERFILE_PLUGIN);
+	}
+	return needed.map((name) => fileURLToPath(import.meta.resolve(name)));
 }
+function inChart(file) {
+	let dir = path.dirname(path.resolve(file));
+	while (!existsSync(path.join(dir, "Chart.yaml"))) {
+		if (dir === path.dirname(dir)) {
+			return false;
+		}
+		dir = path.dirname(dir);
+	}
+	return true;
+}
+// Why: a chart also holds Chart.lock, a LICENSE and files of any other type, and prettier fails on a file it has no parser for.
+async function isOtherChartFile(arg) {
+	if (
+		arg.startsWith("-") ||
+		arg.toLowerCase().endsWith(".template") ||
+		!inChart(arg)
+	) {
+		return false;
+	}
+	const { getFileInfo } = await import("prettier");
+	const { inferredParser } = await getFileInfo(arg, {
+		plugins: pluginsFor([arg]),
+		resolveConfig: false,
+	});
+	return inferredParser === null;
+}
+const skipped = await Promise.all(
+	args.map(
+		async (arg) =>
+			isAvdl(arg) || isHelmOnly(arg) || (await isOtherChartFile(arg)),
+	),
+);
+const forwarded = args.filter((_, index) => !skipped[index]);
+if (
+	forwarded.length < args.length &&
+	forwarded.every((arg) => arg.startsWith("-"))
+) {
+	process.exit(0);
+}
+const files = forwarded
+	.filter((arg) => !arg.startsWith("-"))
+	.map((arg) => arg.toLowerCase());
+const plugins = pluginsFor(files).map((plugin) => `--plugin=${plugin}`);
+const dockerfiles = files.length > 0 && files.every(isDockerfileName);
 const parser = dockerfiles ? ["--parser=dockerfile"] : [];
 function templateParser(file) {
 	const lower = file.toLowerCase();

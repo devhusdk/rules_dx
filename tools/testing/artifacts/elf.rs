@@ -9,6 +9,27 @@ pub struct Dynamic {
     pub needed: Vec<String>,
     pub rpath: Vec<String>,
     pub runpath: Vec<String>,
+    pub versions: Vec<String>,
+}
+
+impl Dynamic {
+    #[must_use]
+    #[inline]
+    pub fn glibc(&self) -> Option<(u32, u32)> {
+        self.versions
+            .iter()
+            .filter_map(|version| glibc_version(version.strip_prefix("GLIBC_")?))
+            .max()
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn glibc_version(text: &str) -> Option<(u32, u32)> {
+    let mut parts = text.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    Some((major, minor))
 }
 
 fn read<H>(data: &[u8]) -> object::Result<Dynamic>
@@ -37,6 +58,17 @@ where
             Some(DT_RPATH) => found.rpath.extend(paths()?),
             Some(DT_RUNPATH) => found.runpath.extend(paths()?),
             _ => {}
+        }
+    }
+    if let Some((mut files, names)) = sections.gnu_verneed(endian, data)? {
+        let version_names = sections.strings(endian, data, names)?;
+        while let Some((_, mut versions)) = files.next()? {
+            while let Some(version) = versions.next()? {
+                let name = version.name(endian, version_names)?;
+                found
+                    .versions
+                    .push(String::from_utf8_lossy(name).into_owned());
+            }
         }
     }
     Ok(found)

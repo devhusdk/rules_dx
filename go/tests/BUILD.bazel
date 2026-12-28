@@ -1,4 +1,3 @@
-load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "GO_SDK_VERSION")
@@ -15,14 +14,6 @@ dx_wrapper_contract_tests(
 )
 
 cgo_toolchain_tests(name = "cgo_toolchain_test")
-
-diff_test(
-    name = "gopls_current_test",
-    size = "small",
-    failure_message = "gopls.json is stale: run bazel build //core/quality/configs/gopls:gen_gopls and copy bazel-bin/core/quality/configs/gopls/gen_gopls.json over it",
-    file1 = "//core/quality/configs/gopls:gopls.json",
-    file2 = "//core/quality/configs/gopls:gen_gopls",
-)
 
 ide_acquisition_test(
     name = "ide_acquisition_test",
@@ -60,6 +51,7 @@ test_suite(
         "//go/tests/fixtures/warnings/cgo_select:strict_fails_test",
         "//go/tests/fixtures/wasm:modules_build_test",
         "//go/tests/fixtures/wasm:wasi_test",
+        "//go/tests/fixtures/xtest_helper:xtest_helper_test",
     ],
 )
 

@@ -74,13 +74,25 @@ def _standard_flags_literal(standard):
         for condition, flags in standard_flags(standard).items()
     ])
 
-def _header_paths(target):
-    """Returns the header search paths of all variants of a target."""
-    paths = {}
-    for settings in [target] + target.get("variants", {}).values():
+def _is_below(path, directory):
+    return directory == "." or path == directory or path.startswith(directory + "/")
+
+def _headers(*paths):
+    """Returns the literal of the patterns for the headers below directories, where "." is the package root."""
+    return list_literal([
+        "%s**/*%s" % ("" if path == "." else path + "/", extension)
+        for path in paths
+        for extension in _HEADER_EXTENSIONS
+    ])
+
+def _header_roots(target):
+    """Returns the folder of a C target, and its header search paths outside that folder on any platform."""
+    roots = {target["path"]: True}
+    for settings in target.get("variants", {"": target}).values():
         for path in settings.get("header_paths", []):
-            paths[path] = True
-    return paths.keys()
+            if not _is_below(path, target["path"]):
+                roots[path] = True
+    return roots.keys()
 
 def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
@@ -97,7 +109,7 @@ def build_file(package):
         if not target["srcs"]:
             fail("target %s of %s has no sources" % (name, package["name"]))
         for src in target["srcs"]:
-            if not src.startswith(target["path"] + "/"):
+            if not _is_below(src, target["path"]):
                 fail("source %s of target %s is outside %s" % (src, name, target["path"]))
         deps = [":" + dep for dep in target["deps"]]
         for product_dep in target["product_deps"]:
@@ -105,7 +117,6 @@ def build_file(package):
             deps.append("//%s:%s" % (identity, product))
         if target.get("kind") == "clang":
             include = target["include"]
-            private = ['"%s/**/*.h"' % path for path in _header_paths(target)]
             lines += [
                 "swift_interop_hint(",
                 '    name = "%s_hint",' % name,
@@ -114,9 +125,10 @@ def build_file(package):
                 "",
                 "cc_library(",
                 '    name = "%s",' % name,
-                "    srcs = %s + glob([%s])," % (list_literal(target["srcs"]), ", ".join(private)),
-                "    hdrs = glob([%s])," % ", ".join(['"%s/**/*%s"' % (include, ext) for ext in _HEADER_EXTENSIONS]),
+                "    srcs = %s + glob(%s, allow_empty = True, exclude = %s)," % (list_literal(target["srcs"]), _headers(*_header_roots(target)), _headers(include)),
+                "    hdrs = glob(%s, allow_empty = True)," % _headers(include),
                 "    defines = %s," % _per_variant(target, lambda settings: settings.get("defines", [])),
+                '    local_defines = ["SWIFT_PACKAGE=1"],',
                 "    conlyopts = %s," % _standard_flags_literal(extra["swift_c_standard"]),
                 "    cxxopts = %s," % _standard_flags_literal(extra["swift_cxx_standard"]),
                 "    includes = %s," % _per_variant(target, lambda settings: [include] + settings.get("header_paths", [])),
@@ -124,6 +136,7 @@ def build_file(package):
                 "    deps = %s," % list_literal(deps),
                 '    aspect_hints = [":%s_hint"],' % name,
                 "    warnings_as_errors = False,",
+                '    copts = ["-w"],',
                 '    visibility = ["//visibility:public"],',
                 ")",
                 "",
@@ -133,6 +146,7 @@ def build_file(package):
             "swift_package_library(",
             '    name = "%s",' % name,
             '    module_name = "%s",' % target["module"],
+            '    package_name = "%s",' % package["name"],
             "    srcs = %s," % list_literal(target["srcs"]),
             "    deps = %s," % list_literal(deps),
             "    settings = %s," % json.encode({key: target[key] for key in _SWIFT_SETTINGS if key in target}),

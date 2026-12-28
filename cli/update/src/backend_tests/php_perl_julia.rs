@@ -47,9 +47,9 @@ fn composer_update_runs_the_lock_step() {
         panic!("expected a run");
     };
     assert_eq!(
-        argv[argv.len() - 5..].join(" "),
+        argv[argv.len() - 6..].join(" "),
         format!(
-            "run @rules_dx//php/private/tools/lock -- --dir {}",
+            "run @rules_dx//php/private/tools/lock -- --dir {} --upgrade-all",
             ws().join("php").display()
         )
     );
@@ -163,25 +163,30 @@ fn cpan_update_runs_carton_then_the_lock_step() {
     let BackendPlan::Sequence(runs) = cpan_update(dir.path(), false).expect("plan") else {
         panic!("expected a sequence");
     };
-    assert_eq!(runs.len(), 2);
-    let carton = &runs[0].argv;
-    let tail = carton
-        .iter()
-        .position(|arg| arg.starts_with("--run_under="));
-    assert_eq!(
-        carton[tail.expect("run_under") + 1..],
-        [
-            "@rules_dx//perl/private/tools:carton",
-            "--",
-            "update",
-            "Try::Tiny"
-        ]
-    );
-    assert!(runs[0].env.iter().any(|entry| {
-        let name = &entry.0;
-        name == "PERL_CARTON_PATH"
-    }));
-    let step = &runs[1].argv;
+    assert_eq!(runs.len(), 3);
+    for (run, (command, empties_the_folder)) in runs.iter().zip([
+        (["install"].as_slice(), true),
+        (&["update", "Try::Tiny"], false),
+    ]) {
+        let carton = &run.argv;
+        let tail = carton
+            .iter()
+            .position(|arg| arg.starts_with("--run_under="))
+            .expect("run_under");
+        assert_eq!(
+            carton[tail].ends_with("&& rm -rf \"$PERL_CARTON_PATH\" &&"),
+            empties_the_folder
+        );
+        assert_eq!(
+            carton[tail + 1..],
+            [&["@rules_dx//perl/private/tools:carton", "--"], command].concat()
+        );
+        assert!(run.env.iter().any(|entry| {
+            let name = &entry.0;
+            name == "PERL_CARTON_PATH"
+        }));
+    }
+    let step = &runs[2].argv;
     assert_eq!(
         step[step.len() - 4..step.len() - 1],
         ["@rules_dx//perl/private/tools/lock", "--", "--dir"]

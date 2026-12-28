@@ -2,7 +2,14 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_test_tags_sources//:packages.bzl", "BUILD_FILES")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_test")
+load("//core/quality:sources.bzl", "SOURCE_HOLDING_ATTRIBUTES")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:query_set.bzl", "query_set")
+
+HOLDING_ATTRIBUTES = SOURCE_HOLDING_ATTRIBUTES + ["actual"]
+
+SAMPLES = ["//tools/testing/opt_out_tags/samples:BUILD.bazel"]
 
 [
     filegroup(
@@ -39,10 +46,10 @@ genquery(
     name = "unexplained",
     testonly = True,
     expression = """
-let all = siblings(set({})) in
+let all = siblings({}) in
 attr(tags, '[\\[ ]no-(format|lint|typecheck)[,\\]]', $all)
 except attr(tags, '[\\[ ](negative-fixture|issue-[0-9]+)[,\\]]', $all)
-""".format(" ".join(BUILD_FILES)),
+""".format(query_set(BUILD_FILES)),
     scope = BUILD_FILES,
 )
 
@@ -66,10 +73,80 @@ diff_test(
     file2 = ":unexplained_samples",
 )
 
+[
+    genquery(
+        name = name,
+        testonly = True,
+        expression = """
+let all = siblings({}) in
+{}
+union (attr(tags, '[\\[ ]dx-check[,\\]]', $all) except attr(tags, '[\\[ ]dx-output[,\\]]', $all))
+""".format(
+            query_set(build_files),
+            " union ".join(["attr(%s, '//', $all)" % attribute for attribute in HOLDING_ATTRIBUTES]),
+        ),
+        opts = [
+            "--output=streamed_jsonproto",
+            "--noproto:default_values",
+            "--noproto:instantiation_stack",
+            "--noproto:locations",
+            "--noproto:rule_inputs_and_outputs",
+            "--proto:output_rule_attrs=" + ",".join(HOLDING_ATTRIBUTES + [
+                "owner",
+                "tags",
+                "target",
+            ]),
+        ],
+        scope = build_files,
+    )
+    for name, build_files in {
+        "rules": BUILD_FILES,
+        "sample_rules": SAMPLES,
+    }.items()
+]
+
+filegroup(
+    name = "samples_without_checks",
+    srcs = [
+        "//tools/testing/opt_out_tags/samples:only_data.sh",
+        "//tools/testing/opt_out_tags/samples:without_tag.sh",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+rust_test(
+    name = "sources_test",
+    size = "small",
+    srcs = ["sources_test.rs"],
+    data = [
+        ":rules",
+        ":sample_rules",
+        "@dx_test_tags_sources//:all_paths.json",
+    ],
+    env = {
+        "DX_ALL_PATHS_JSON": "$(rootpath @dx_test_tags_sources//:all_paths.json)",
+        "DX_RULES": "$(rootpath :rules)",
+        "DX_SAMPLE_RULES": "$(rootpath :sample_rules)",
+    },
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/plan:dx_plan",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
 module_srcs(name = "module_srcs")
 
 starlark_library(
     name = "starlark_files",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+    ],
     visibility = ["//visibility:public"],
 )

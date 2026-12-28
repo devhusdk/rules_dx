@@ -169,6 +169,25 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct Members(RefCell<String>);
+
+    impl Resolver for Members {
+        fn members(&self, _: &Path) -> Result<Vec<String>, Error> {
+            Ok(vec!["one/fixture.json".to_owned()])
+        }
+
+        fn resolve(&self, scratch: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
+            drop(
+                self.0
+                    .replace(text(&scratch.set().join("one/fixture.json"))),
+            );
+            Ok(Resolution {
+                packages: Vec::new(),
+            })
+        }
+    }
+
     fn text(path: &Path) -> String {
         fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
     }
@@ -982,6 +1001,32 @@ mod tests {
     }
 
     #[test]
+    fn a_member_keeps_its_folder_and_makes_the_lock_stale() {
+        let dir =
+            dx_lock_testing::dir_with(&[("fixture.json", "root"), ("one/fixture.json", "member")]);
+        let members = Members::default();
+        let ran = |check: bool| {
+            run(
+                &spec(),
+                &args(dir.path(), check),
+                &members,
+                &Archives::default(),
+            )
+            .expect("run")
+        };
+        assert_eq!(ran(false), Outcome::Written);
+        assert_eq!(*members.0.borrow(), "member");
+        let lock = Lock::from_json(&text(&dir.path().join("fixture.lock.json"))).expect("lock");
+        assert_eq!(
+            lock.inputs.keys().collect::<Vec<_>>(),
+            ["fixture.json", "one/fixture.json"]
+        );
+        assert_eq!(ran(true), Outcome::Fresh);
+        fs::write(dir.path().join("one/fixture.json"), "changed").expect("file");
+        assert_eq!(ran(true), Outcome::Stale);
+    }
+
+    #[test]
     fn every_source_file_is_copied_and_digested() {
         let dir = dx_lock_testing::dir_with(&[
             ("fixture.json", "fixture.json"),
@@ -1182,6 +1227,7 @@ mod tests {
                 "fpm_branch": "main",
                 "fpm_defines": ["MAXRANK=7"],
                 "fpm_include_dirs": ["include", "extra/include"],
+                "fpm_libs": ["blas"],
                 "fpm_preprocess": true,
                 "fpm_source_dir": "src",
             }),

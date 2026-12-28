@@ -6,6 +6,7 @@ mod tests {
 
     use dx_import::{Imported, Request};
     use dx_test_scratch::{tempdir, write};
+    use dx_test_wait::before_test_ends;
     use dx_testing::resolve_runfiles;
     use ocaml_import::import;
 
@@ -44,7 +45,9 @@ mod tests {
                 .collect(),
             root: root.to_path_buf(),
         };
-        import(&dune, &request).map_err(|error| error.to_string())
+        before_test_ends("the import", move || {
+            import(&dune, &request).map_err(|error| error.to_string())
+        })
     }
 
     fn depends(extra: &BTreeMap<String, String>) -> Vec<(&str, Vec<&str>)> {

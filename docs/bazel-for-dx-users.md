@@ -55,8 +55,13 @@ the files a target can read at run time its runfiles.
 - Files: list them in `data`. They appear under the test's runfiles
   directory. Read them through the runfiles library or a path relative to the
   test's working directory.
+- dx fills in `data` for Python tests in a `test` or `tests` directory, for
+  `conftest.py` and `__init__.py` packages, and for Perl. Add only what it does
+  not find.
 - A path such as `../fixtures/x.json` fails. Put `x.json` in `data` (or in a
   target listed in `data`) and open it by its path inside the runfiles.
+- A test can't change the files in `data`: they are read-only in the sandbox.
+  Copy them to the directory in `TEST_TMPDIR` and change the copy.
 - Environment variables are not passed through. Set fixed ones with `env`
   on the target, or pass one for a single run with
   `--test_env=NAME` (value from your shell) or `--test_env=NAME=value`.
@@ -69,8 +74,9 @@ Bazel normally runs each command in a sandbox, a separate directory with only
 the files the command declares. The way it runs a command is called a strategy,
 and the `local` strategy uses no sandbox.
 
-Some commands, such as C++ compiles and the precompilation of Julia packages,
-fail if `local` is the only strategy Bazel can use for them. This can happen
+On Linux and macOS, some commands, such as C++ compiles and the precompilation
+of Julia packages, fail if `local` is the only strategy Bazel can use for them.
+This can happen
 with `--spawn_strategy=local`, or with `no-sandbox` but not `no-remote` in the
 `tags` of the target:
 

@@ -34,6 +34,12 @@ Then run `dx generate --apply`. It writes `maven_install.json`, adds the
 `@maven` hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub
 is one Bazel repository that holds a target for every locked artifact.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply maven:com.google.code.gson:gson 2.13.1
+```
+
 Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
 turned into underscores, for example `@maven//:com_google_guava_guava`. If you
 already pin a `maven_install.json` with rules_jvm_external, `dx generate`
@@ -44,10 +50,23 @@ reads that one.
 Warnings fail the build unless a target turns that off.
 
 `java_binary` and `java_test` work out `main_class` and `test_class` from the
-sources and the package path. Set them to override. Without `srcs`, or with
-`srcs` in a `select()`, the class comes from the package path. When the
-package path has no Java root, the build fails and asks you to set
-`main_class` or `test_class`.
+source that has the name of the target, such as `GreetTest.java` for a target
+`GreetTest`. Without such a source, or with `srcs` in a `select()`, the class
+comes from the package path and the target name. When that path has no Java root,
+such as `src/test/java`, the build fails and asks you to set `main_class` or
+`test_class`.
+
+### Resources
+
+`dx generate` puts the files of `src/main/resources` and `src/test/resources`
+on the class path. Code in `src/main/java` then reads
+`src/main/resources/shop/prices.json` with
+`getResourceAsStream("/shop/prices.json")`. For files in another folder, list
+them in `resources` of your own `java_library`.
+
+Resources are in a jar, also in tests. `Paths.get(url.toURI())` and
+`new File(url.getFile())` on a URL from `getResource` then fail, although they
+work with Maven. Read the resource with `getResourceAsStream`.
 
 ### Native methods
 
@@ -88,6 +107,9 @@ java_grpc_library(
   another name, or when you use the `grpc-java` module.
 - The code generator is downloaded, not compiled. On Linux it needs glibc 2.34
   or newer. Windows on Arm runs the x86_64 one.
+- Generated classes only run with the `protobuf-java` of their compiler. When
+  your Maven lock has another version, `dx generate --apply` adds a
+  `maven.override` to `MODULE.bazel`, so your program gets one copy.
 
 ## Tests
 
@@ -100,6 +122,7 @@ java_test(
     name = "greet_test",
     srcs = ["GreetTest.java"],
     runner = "junit_platform",
+    test_class = "greet.GreetTest",
     runtime_deps = [
         "@maven//:org_junit_jupiter_junit_jupiter_engine",
         "@maven//:org_junit_platform_junit_platform_launcher",
@@ -108,8 +131,8 @@ java_test(
 )
 ```
 
-`dx generate` writes all of this for you, and adds the engine and
-the launcher to your lock.
+`test_class` is the package and class of the test. `dx generate` writes all of
+this for you, and adds the engine and the launcher to your lock.
 
 A `java_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
@@ -123,16 +146,15 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 | Lint      | `ast_grep`, `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac`                                |
 
-`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
-ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
-and assignments as info. See the
+`pmd` uses the shipped ruleset below. To use your own, bind it with `dx_tool_config(tool = "pmd")`. `pmd`
+carries only the Java rules, so the ruleset can name only those. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Shipped config
 
-| `javac`                                                                                                                                                                                                   | `pmd`                                                                                                                                                                                                                                                                                                               | `spotbugs`                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `OnlyOneReturn` (forbids early returns), `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
+| `javac`                                                                                                                                                                                                   | `pmd`                                                                                                                                                  | `spotbugs`                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every PMD category, without the rules that [`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml) excludes | Every rank and confidence, with maximum analysis effort |
 
 Error Prone leaves out the nullness annotation checks, checks that need an
 Android API level or the errorprone annotations library, `CannotMockFinalClass`
@@ -169,9 +191,9 @@ A `javac` warning is turned off the same way. `-Xlint:-restricted` allows
 
 `pmd` takes a ruleset for one target instead. Copy the shipped
 [`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml)
-to `pmd_jni.xml` next to your `BUILD.bazel`, delete the line of each rule you
-want off, such as `AvoidUsingNativeCode`, and list the ruleset in the
-`aspect_hints` of the target. Every other rule stays on:
+to `pmd_jni.xml` next to your `BUILD.bazel`. In the category of each rule you
+want off, add a line such as `<exclude name="AvoidUsingNativeCode" />`. Then list
+the ruleset in the `aspect_hints` of the target. Every other rule stays on:
 
 ```python
 load("@rules_dx//core:defs.bzl", "dx_tool_config")
@@ -259,9 +281,10 @@ java_bench(
 ```
 
 The test is tagged `dx-bench` and runs with your other tests. It writes
-`dx-bench.json` with one row per `@Benchmark` method. Each benchmark runs one
-warmup and three measured iterations of 200 ms in the test JVM, without
-forking.
+`dx-bench.json` with one row per `@Benchmark` method. Under `dx bench`, each
+benchmark runs one warmup and three measured iterations of 200 ms in the test
+JVM, without forking. Under `dx test`, each benchmark runs once, to prove that
+it works. A benchmark that throws fails the test.
 
 `size`, `timeout`, `args`, `env`, `flaky`, `jvm_flags`, `data` and
 `visibility` go to the test. The other attributes go to the library that

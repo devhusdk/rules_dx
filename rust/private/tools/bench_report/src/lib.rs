@@ -39,6 +39,8 @@ pub fn main() -> ExitCode {
         csv: None,
         empty: "the benchmark printed no bencher lines",
         env: criterion.into_iter().collect(),
+        once_args: vec!["--test"],
+        once_env: Vec::new(),
         parse,
     })
 }

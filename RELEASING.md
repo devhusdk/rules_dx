@@ -6,6 +6,8 @@ You need `gh` on `PATH`, logged in to `devhusdk/rules_dx` with rights to push ta
 
 ## 1. Rehearse on main
 
+On Windows, the release workflow accepts the [Visual Studio Build Tools license](https://visualstudio.microsoft.com/license-terms/) for its test project, in dry runs too. Read the license first, and run the workflow only if you accept it.
+
 A dry run builds and checks every release file without uploading anything. Run it on `main` before you bump the version:
 
 ```sh
@@ -36,9 +38,20 @@ It also points these pins at a commit of `main`:
 
 The commit is `origin/main` unless you pass `--workflow-ref <commit>`. If its reusable workflows or GitLab template differ from your checkout, the command changes nothing and names the file. Merge your version to `main` or update your checkout, run `git fetch origin main` (or `git fetch origin <commit>`), then run it again.
 
+Last, it refreshes `MODULE.bazel.lock`.
+
 Open a pull request with the result and merge it to `main`.
 
 ## 3. Tag the release commit
+
+First compare the `v*` tags in your clone with those on GitHub:
+
+```sh
+git ls-remote --tags origin 'v*'
+git tag -l 'v*'
+```
+
+Delete each tag that only your clone has with `git tag -d <tag>`. An old local `v0.0.1` makes `git tag` fail, and `git push` would then push the old commit. Any other old `v*` tag changes the release notes, which start at the previous `v*` tag.
 
 Check the merged bump commit, then tag it and push the tag:
 
@@ -75,7 +88,13 @@ dx deploy //cli/cli:github_tag_draft
 GITHUB_PUBLISH_APPROVED=1 dx deploy --apply //cli/cli:github_tag_draft
 ```
 
-The first deploy is a dry run: it stages the draft and prints what it would do. The second creates a draft release for the tag at `HEAD`, with the release notes and no files. The tag must already be on GitHub.
+The first deploy is a dry run: it stages the draft and prints what it would do. Check that it prints `tag: v0.0.1`. When no tag points at `HEAD`, it prints `notes: unavailable` and still exits `0`. The second creates a draft release for the tag at `HEAD`, with the release notes and no files. The tag must already be on GitHub.
+
+The notes list the commits since the previous `v*` tag, or every commit when there is none. A list too long for GitHub is cut and ends with the `git log` command that shows the rest. For the first release, write your own notes in a file and put them in the draft:
+
+```sh
+gh release edit v0.0.1 --notes-file <file>
+```
 
 ## 5. Build and upload the release files
 
@@ -114,6 +133,12 @@ CI on that pull request fails when `main` builds a runtimes archive other than t
 
 ## 6. Publish
 
+For a `v0.0.x` release, put the `archive_override` that users need in the notes. Step 7 says why. Take its `integrity`, `strip_prefix` and `url` from `source.json` in the draft:
+
+```sh
+gh release download v0.0.1 --pattern source.json --output -
+```
+
 Open the draft on GitHub, check the notes and files, and publish it.
 
 Publishing starts `release-consumer.yml`. On each platform it checks the attestations of the published archives, resolves `rules_dx` in a small consumer project, and checks that `dx` prints `0.0.1`, that the tools are the prebuilt downloads, and that the Go packages driver can load a Go file of the project. The project uses the BCR once it lists the version, and until then a local registry made from the release files. To run it again:
@@ -126,7 +151,7 @@ Wait until every `consumer` job is green.
 
 ## 7. Submit to the Bazel Central Registry
 
-Once every `consumer` job is green, the `bcr` job in `release-consumer.yml` opens a draft pull request on the BCR that adds `rules_dx` at the released version. It reads the module root from `.bcr/config.yml`. The `bcr` job skips `v0.0.*` tags, so a `v0.0.x` release ends at step 6 and its consumers resolve `rules_dx` from the release's `source.json`. The `bcr-ledger` job then records the pull request URL, `failed`, or `not-authorized` when the `bcr` job is skipped, in the run summary and the `bcr-ledger` artifact.
+Once every `consumer` job is green, the `bcr` job in `release-consumer.yml` opens a draft pull request on the BCR that adds `rules_dx` at the released version. It reads the module root from `.bcr/config.yml`. The `bcr` job skips `v0.0.*` tags, so a `v0.0.x` release ends at step 6. Bazel can't find such a version in the BCR: a project that uses it needs an `archive_override` for `rules_dx`, or a registry that lists it, in addition to the `bazel_dep` that `dx init` writes. The `bcr-ledger` job then records the pull request URL, `failed`, or `not-authorized` when the `bcr` job is skipped, in the run summary and the `bcr-ledger` artifact.
 
 Before the first release, the owner sets up two things once:
 

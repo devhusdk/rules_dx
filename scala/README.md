@@ -34,6 +34,12 @@ Then run `dx generate --apply`. It writes `maven_install.json`, adds the
 `@maven` hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub
 is one Bazel repository that holds a target for every locked artifact.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply maven:com.google.code.gson:gson 2.13.1
+```
+
 Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
 turned into underscores, for example `@maven//:com_google_guava_guava`. If you
 already pin a `maven_install.json` with rules_jvm_external, `dx generate`
@@ -134,16 +140,12 @@ there to `scala3`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 `scalafix` gets the Scala version and the `-Xsource:3` option of the target too.
-Its rule `ExplicitResultTypes` does not work on Scala 3, so the shipped config
-leaves it out there. With the rule in your own config, `dx lint` fails on a
-Scala 3 target: take the rule out, or give the Scala 3 targets a
-`dx_tool_config` without it in `aspect_hints`.
 
 ### Shipped config
 
-| `scalac`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `scalafix`                                                                                                                                                                                                            | `wartremover`                                                                                                                                                                          |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes` (Scala 2 only), `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
+| `scalac`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `scalafix`                                                                                                                                                                                             | `wartremover`                                                                                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`), `Recursion` (bans every non-tail recursion) and, on Scala 2, `Nothing` (fires on a call that leaves a default argument out) |
 
 The wartremover plugin for Scala 3.4.3, 3.5.2 and 3.6.4 has no
 `SynchronizedValueBasedClasses` wart, so it is not checked there.
@@ -210,9 +212,11 @@ scala.toolchain(
 sets up a compiler and a test toolchain for each one. Only your root module's
 `toolchain` tag counts, and it may appear once.
 
-rules_dx accepts one exact version of each release line it supports. With any
-other version, such as `2.13.0`, the build stops and the error lists the accepted
-ones.
+rules_dx accepts one exact version of each release line it supports. Write the
+line, such as `3.3`, to get that version. With any other version, such as
+`2.13.0`, the build stops and the error lists the accepted ones.
+`dx init` adds the `toolchain` tag for an sbt or Maven project that uses
+another line.
 Scala 3.1 and 3.2 cannot read the class files of the JDK rules_dx uses.
 
 To build one target with another version, set its `scala_version`:

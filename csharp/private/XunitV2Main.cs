@@ -1,6 +1,3 @@
-using System;
-using System.IO;
-using System.Threading;
 using Xunit.Runners;
 
 namespace RulesDx
@@ -10,9 +7,9 @@ namespace RulesDx
         private static int Main()
         {
             int failed = 0;
-            TextWriter output = Console.Out;
-            TextWriter errors = Console.Error;
-            using (ManualResetEventSlim done = new())
+            global::System.IO.TextWriter output = global::System.Console.Out;
+            global::System.IO.TextWriter errors = global::System.Console.Error;
+            using (global::System.Threading.ManualResetEventSlim done = new())
             using (
                 AssemblyRunner runner = AssemblyRunner.WithoutAppDomain(
                     typeof(XunitV2Main).Assembly.Location
@@ -28,7 +25,7 @@ namespace RulesDx
                     );
                 runner.OnErrorMessage = error =>
                 {
-                    _ = Interlocked.Increment(ref failed);
+                    _ = global::System.Threading.Interlocked.Increment(ref failed);
                     errors.WriteLine(
                         "{0}: {1}\n{2}",
                         error.ExceptionType,
@@ -38,7 +35,7 @@ namespace RulesDx
                 };
                 runner.OnExecutionComplete = result =>
                 {
-                    _ = Interlocked.Add(ref failed, result.TestsFailed);
+                    _ = global::System.Threading.Interlocked.Add(ref failed, result.TestsFailed);
                     output.WriteLine(
                         "{0} tests, {1} failed, {2} skipped",
                         result.TotalTests,
@@ -49,7 +46,7 @@ namespace RulesDx
                 };
                 runner.Start();
                 done.Wait();
-                _ = SpinWait.SpinUntil(() => runner.Status == AssemblyRunnerStatus.Idle, -1);
+                _ = global::System.Threading.SpinWait.SpinUntil(() => runner.Status == AssemblyRunnerStatus.Idle, -1);
             }
             return failed == 0 ? 0 : 1;
         }

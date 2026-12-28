@@ -1,0 +1,127 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "except_on")
+load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(default_testonly = True)
+
+ruby_library(
+    name = "units",
+    srcs = ["units/lib/units.rb"],
+)
+
+ruby_library(
+    name = "geometry",
+    srcs = [
+        "geometry/lib/geometry.rb",
+        "geometry/lib/geometry/rectangle.rb",
+    ],
+    deps = [":units"],
+)
+
+ruby_binary(
+    name = "area",
+    srcs = ["area.rb"],
+    deps = [":geometry"],
+)
+
+dx_hello_output_test(
+    name = "area_output_test",
+    binary = ":area",
+    expected = "10 m2",
+)
+
+genrule(
+    name = "built_area",
+    outs = ["area.txt"],
+    cmd = "$(execpath :area) > $@",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    tools = [":area"],
+)
+
+ruby_test(
+    name = "built_area_test",
+    srcs = ["built_area_test.rb"],
+    data = [":built_area"],
+    env = {"AREA": "$(rootpath :built_area)"},
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = ["@gems//minitest"],
+)
+
+ruby_test(
+    name = "area_test",
+    srcs = ["area_test.rb"],
+    deps = [
+        ":geometry",
+        "@gems//minitest",
+    ],
+)
+
+ruby_test(
+    name = "area_spec",
+    srcs = ["area_spec.rb"],
+    args = ["$(rootpath area_spec.rb)"],
+    main = "@gems//bin:rspec",
+    deps = [
+        ":geometry",
+        "@gems",
+    ],
+)
+
+ruby_library(
+    name = "extra",
+    srcs = ["extra/extra.rb"],
+)
+
+ruby_test(
+    name = "environment_test",
+    srcs = ["environment_test.rb"],
+    data = ["extra/extra.rb"],
+    env = {
+        "RUBYLIB": package_name() + "/extra",
+        "RUBYOPT": "-Eiso-8859-1",
+    },
+    deps = [
+        ":geometry",
+        "@gems//minitest",
+    ],
+)
+
+ruby_library(
+    name = "first",
+    srcs = ["first/lib/shared.rb"],
+)
+
+ruby_library(
+    name = "second",
+    srcs = ["second/lib/shared.rb"],
+)
+
+ruby_test(
+    name = "deps_order_test",
+    srcs = ["order_test.rb"],
+    env = {"WANTED": "first"},
+    deps = [
+        ":first",
+        ":second",
+    ],
+)
+
+ruby_test(
+    name = "own_srcs_first_test",
+    srcs = [
+        "order_test.rb",
+        "own/lib/shared.rb",
+    ],
+    env = {"WANTED": "own"},
+    main = "order_test.rb",
+    deps = [
+        ":first",
+        ":second",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

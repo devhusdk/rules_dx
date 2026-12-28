@@ -4,7 +4,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 use std::path::Path;
 
-pub const SCHEMA_VERSION: u64 = 34;
+pub const SCHEMA_VERSION: u64 = 35;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -14,6 +14,16 @@ pub const FILES: &str = "${files}";
 pub const FILES_JOINED: &str = "${files_joined:";
 pub const FILES_COMMA_JOINED: &str = "${files_joined:,}";
 pub const FILE_DIRS: &str = "${file_dirs}";
+
+#[must_use]
+pub fn literal_glob(path: &str) -> String {
+    path.chars()
+        .map(|c| match c {
+            '*' | '?' | '[' | '{' | '}' => format!("[{c}]"),
+            _ => c.to_string(),
+        })
+        .collect()
+}
 
 const JVM_START_FAILURES: &[&[u8]] = &[
     b"Error occurred during initialization of VM",
@@ -49,6 +59,7 @@ pub struct Command {
     pub cwd: String,
     pub dll_dirs: Vec<String>,
     pub env: Vec<(String, String)>,
+    pub globs: Globs,
     pub inherit: Vec<String>,
     pub make_archives: Vec<(String, String)>,
     pub make_copies: Vec<(String, String)>,
@@ -90,6 +101,35 @@ impl Runfiles {
             Self::None => "none",
             Self::Own => "own",
             Self::OwnIfPresent => "own_if_present",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Globs {
+    #[default]
+    Literal,
+    Paths,
+    CwdPaths,
+}
+
+impl Globs {
+    #[inline]
+    pub fn from_name(name: &str) -> Result<Self, Malformed> {
+        [Self::Literal, Self::Paths, Self::CwdPaths]
+            .into_iter()
+            .find(|known| known.name() == name)
+            .ok_or_else(|| bad(format!("unknown globs mode {name:?}")))
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Literal => "literal",
+            Self::Paths => "paths",
+            Self::CwdPaths => "cwd_paths",
         }
     }
 }
@@ -292,6 +332,12 @@ impl Results {
                 .iter()
                 .any(|output| self.report.is_in(output, files) || self.is_phrased(output));
         (!reported).then(|| format!("exited {exit} without a report"))
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn is_explained(&self, out: &Output) -> bool {
+        self.is_phrased(&out.stdout) || self.is_phrased(&out.stderr)
     }
 
     fn is_phrased(&self, output: &[u8]) -> bool {
@@ -503,6 +549,7 @@ impl Command {
             cwd: text(field(doc, "cwd")?, "cwd")?,
             dll_dirs: texts(field(doc, "dll_dirs")?, "dll_dirs")?,
             env: pairs(field(doc, "env")?, "env")?,
+            globs: Globs::from_name(&text(field(doc, "globs")?, "globs")?)?,
             inherit: texts(field(doc, "inherit")?, "inherit")?,
             make_archives: pairs(field(doc, "make_archives")?, "make_archives")?,
             make_copies: pairs(field(doc, "make_copies")?, "make_copies")?,
@@ -535,6 +582,7 @@ impl Command {
             ("cwd", Value::String(self.cwd.clone())),
             ("dll_dirs", string_array(&self.dll_dirs)),
             ("env", pair_array(&self.env)),
+            ("globs", Value::String(self.globs.name().to_owned())),
             ("inherit", string_array(&self.inherit)),
             ("make_archives", pair_array(&self.make_archives)),
             ("make_copies", pair_array(&self.make_copies)),

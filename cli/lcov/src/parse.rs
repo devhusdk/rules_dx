@@ -238,6 +238,26 @@ fn merge_section(files: &mut BTreeMap<String, FileHits>, section: Section) {
 }
 
 #[inline]
+pub fn compact_lcov_reports(documents: &[String]) -> Result<String, LcovError> {
+    let mut out = String::new();
+    for (path, hits) in merge_documents(documents)? {
+        writeln!(out, "SF:{path}").unwrap_or_default();
+        for (line, count) in &hits.lines {
+            writeln!(out, "DA:{line},{count}").unwrap_or_default();
+        }
+        for ((line, block, branch), taken) in &hits.branches {
+            let taken = taken.map_or_else(|| "-".to_owned(), |count| count.to_string());
+            writeln!(out, "BRDA:{line},{block},{branch},{taken}").unwrap_or_default();
+        }
+        if hits.branch_data {
+            writeln!(out, "BRF:{}", hits.branches.len()).unwrap_or_default();
+        }
+        out.push_str("end_of_record\n");
+    }
+    Ok(out)
+}
+
+#[inline]
 pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError> {
     merge_documents([report])
 }
@@ -302,6 +322,22 @@ mod tests {
         .unwrap();
         assert_eq!(report["a.rs"].lines.len(), 1);
         assert_eq!(report["a.rs"].lines[&1], 1);
+    }
+
+    #[test]
+    fn a_compacted_report_parses_to_the_union_of_its_sources() {
+        let documents = [
+            "SF:a.rs\nDA:1,0\nDA:2,3\nBRDA:2,0,0,-\nBRDA:2,0,1,1\nBRF:2\nend_of_record\n",
+            "SF:a.rs\nDA:1,2\nBRDA:2,0,0,4\nBRF:1\nend_of_record\nSF:b.rs\nBRF:0\nend_of_record\n",
+            "SF:c.rs\nBRDA:1,0,0,-\nend_of_record\n",
+        ]
+        .map(str::to_owned);
+        let compacted = compact_lcov_reports(&documents).unwrap();
+        validate_lcov_report(&compacted).unwrap();
+        assert_eq!(
+            parse_lcov(&compacted).unwrap(),
+            merge_lcov_reports(&documents).unwrap()
+        );
     }
 
     #[test]

@@ -6,6 +6,7 @@ use dx_lock::{
     Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use dx_lockfiles::package_resolved;
+use dx_semver::Version;
 use serde_json::{Map, Value, json};
 
 pub struct Swift<'a> {
@@ -62,11 +63,34 @@ struct Settings {
 
 impl<'a> Swift<'a> {
     fn api(&self, url: &str) -> Result<Value, Error> {
-        let bytes = self
-            .download
-            .bytes(url)
-            .map_err(|error| Error::new(format!("{url}: {error}")))?;
+        let bytes = self.download.bytes(url).map_err(|error| {
+            let message = format!("{url}: {error}");
+            if error.is_missing() {
+                Error::missing(message)
+            } else {
+                Error::new(message)
+            }
+        })?;
         serde_json::from_slice(&bytes).map_err(|error| Error::new(format!("{url}: {error}")))
+    }
+
+    fn tag(&self, owner: &str, repo: &str, version: &str) -> Result<Value, Error> {
+        for tag in [version.to_owned(), format!("v{version}")] {
+            let url = format!("https://api.github.com/repos/{owner}/{repo}/git/ref/tags/{tag}");
+            match self.api(&url) {
+                Err(error) if error.is_missing() => {}
+                Err(error) => return Err(error),
+                Ok(reference) => {
+                    return reference
+                        .get("object")
+                        .cloned()
+                        .ok_or_else(|| Error::new(format!("{url} has no object")));
+                }
+            }
+        }
+        Err(Error::new(format!(
+            "https://github.com/{owner}/{repo} has no tag {version} or v{version}"
+        )))
     }
 
     fn describe(&self, scratch: &Scratch, pin: Pin) -> Result<Described, Error> {
@@ -162,11 +186,13 @@ impl<'a> Swift<'a> {
         if !path.exists() {
             self.write_state(scratch, &dumped)?;
         }
-        let text = std::fs::read_to_string(&path)
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        package_resolved::pins(&text)
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?
-            .into_iter()
+        let mut pins = self.read_state(&path)?;
+        if let Some(problem) = unmet_dependency(&dumped, &pins) {
+            self.write_state(scratch, &dumped)
+                .map_err(|error| Error::new(format!("{}: {problem}; {error}", self.state)))?;
+            pins = self.read_state(&path)?;
+        }
+        pins.into_iter()
             .map(|pin| {
                 let identity = pin.identity;
                 let location = pin.location;
@@ -191,6 +217,13 @@ impl<'a> Swift<'a> {
             .collect()
     }
 
+    fn read_state(&self, path: &std::path::Path) -> Result<Vec<package_resolved::Pin>, Error> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        package_resolved::pins(&text)
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
+
     fn write_state(&self, scratch: &Scratch, dumped: &Value) -> Result<(), Error> {
         let text = std::fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
@@ -204,15 +237,9 @@ impl<'a> Swift<'a> {
         } in exact_dependencies(&self.manifest, &text, dumped)?
         {
             let at = |message: String| Error::new(format!("{}:{line}: {message}", self.manifest));
-            let reference =
-                format!("https://api.github.com/repos/{owner}/{repo}/git/ref/tags/{version}");
-            let response = self
-                .api(&reference)
+            let mut object = self
+                .tag(owner, repo, version)
                 .map_err(|error| at(error.to_string()))?;
-            let mut object = response
-                .get("object")
-                .cloned()
-                .ok_or_else(|| at(format!("{reference} has no object")))?;
             if object.get("type").and_then(Value::as_str) == Some("tag") {
                 let tag = field(&object, "url")
                     .map_err(|error| at(error.to_string()))?
@@ -225,7 +252,7 @@ impl<'a> Swift<'a> {
                     .ok_or_else(|| at(format!("{tag} has no object")))?;
             }
             let revision =
-                field(&object, "sha").map_err(|error| at(format!("{reference}: {error}")))?;
+                field(&object, "sha").map_err(|error| at(format!("{url} {version}: {error}")))?;
             pins.extend([(
                 repo.to_lowercase(),
                 (url.to_owned(), version.to_owned(), revision.to_owned()),
@@ -251,6 +278,58 @@ impl<'a> Swift<'a> {
         );
         dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), state.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
+}
+
+fn unmet_dependency(dumped: &Value, pins: &[package_resolved::Pin]) -> Option<String> {
+    elements(dumped.get("dependencies"))
+        .iter()
+        .filter_map(|dependency| dependency.pointer("/sourceControl/0"))
+        .find_map(|source| {
+            let identity = source["identity"].as_str()?;
+            let Some(pin) = pins.iter().find(|pin| pin.identity == identity) else {
+                return Some(format!("{identity} has no pin"));
+            };
+            (!meets(&source["requirement"], pin)).then(|| {
+                let found = [&pin.version, &pin.branch, &pin.revision]
+                    .into_iter()
+                    .flatten()
+                    .next()
+                    .map_or("", String::as_str);
+                format!("{identity} {found} does not meet the requirement in Package.swift")
+            })
+        })
+}
+
+fn meets(requirement: &Value, pin: &package_resolved::Pin) -> bool {
+    let asked = |kind: &str| requirement.pointer(&format!("/{kind}/0"));
+    if let Some(exact) = asked("exact") {
+        return exact.as_str() == pin.version.as_deref();
+    }
+    if let Some(branch) = asked("branch") {
+        return branch.as_str() == pin.branch.as_deref();
+    }
+    if let Some(revision) = asked("revision") {
+        return revision.as_str() == pin.revision.as_deref();
+    }
+    let version = |text: Option<&str>| {
+        let text = text?;
+        Version::parse(text).ok()
+    };
+    let bound = |key: &str| {
+        version(
+            asked("range")
+                .and_then(|range| range.get(key))
+                .and_then(Value::as_str),
+        )
+    };
+    match (
+        bound("lowerBound"),
+        version(pin.version.as_deref()),
+        bound("upperBound"),
+    ) {
+        (Some(lower), Some(locked), Some(upper)) => lower <= locked && locked < upper,
+        _ => false,
     }
 }
 
@@ -294,7 +373,7 @@ pub fn exact_dependencies<'d>(
             .and_then(Value::as_str)
             .ok_or_else(|| {
                 Error::new(format!(
-                    "{manifest}:{line}: {url} is not an exact version requirement"
+                    "{manifest}:{line}: {url} is not an exact version requirement; run `dx update --apply <set>` to pick its version, where <set> is the name of the swiftpm.lock tag in MODULE.bazel"
                 ))
             })?;
         let (owner, repo) = github_repository(url).ok_or_else(|| {
@@ -350,6 +429,22 @@ fn strings(value: &Value) -> Vec<String> {
         .flatten()
         .filter_map(|item| item.as_str().map(str::to_owned))
         .collect()
+}
+
+fn joined(base: &str, relative: &str) -> String {
+    let mut segments = Vec::new();
+    for segment in base.split('/').chain(relative.split('/')) {
+        match segment {
+            "" | "." => {}
+            ".." => segments.truncate(segments.len().saturating_sub(1)),
+            name => segments.push(name),
+        }
+    }
+    if segments.is_empty() {
+        ".".to_owned()
+    } else {
+        segments.join("/")
+    }
 }
 
 fn github_repository(location: &str) -> Option<(&str, &str)> {
@@ -560,7 +655,7 @@ impl Settings {
         let header_paths = self
             .header_paths
             .iter()
-            .map(|header| format!("{path}/{header}"))
+            .map(|header| joined(path, header))
             .collect();
         let mut copts = Vec::new();
         if self.cxx_interoperability {
@@ -659,7 +754,7 @@ pub fn target_settings(
         if !swift {
             let include = target["publicHeadersPath"].as_str().unwrap_or("include");
             fields.extend([
-                ("include".to_owned(), json!(format!("{path}/{include}"))),
+                ("include".to_owned(), json!(joined(path, include))),
                 ("kind".to_owned(), json!("clang")),
             ]);
         }
@@ -798,7 +893,7 @@ fn target_json(
         field(target, "path").map_err(|error| Error::new(format!("pin {identity}: {error}")))?;
     let srcs: Vec<String> = strings(&target["sources"])
         .iter()
-        .map(|source| format!("{path}/{source}"))
+        .map(|source| joined(path, source))
         .collect();
     let mut value = json!({
         "deps": strings(&target["target_dependencies"]),

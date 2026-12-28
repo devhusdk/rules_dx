@@ -399,12 +399,15 @@ pub fn jet_check(binary: &Path, config: &Path, scratch: &Path, report: &Path) ->
 #[must_use]
 pub fn julialint_check(
     binary: &Path,
+    root: &Path,
     scratch: &Path,
     report: &Path,
     config: &Path,
     files: &[&Path],
 ) -> Invocation {
     let mut argv = vec![binary.as_os_str().to_owned()];
+    argv.push(OsString::from("--root"));
+    argv.push(root.as_os_str().to_owned());
     argv.push(OsString::from("--scratch"));
     argv.push(scratch.as_os_str().to_owned());
     argv.push(OsString::from("--report"));

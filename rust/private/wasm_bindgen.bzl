@@ -9,13 +9,14 @@ load("//core:entry.bzl", "dx_rejection", "dx_require_srcs", "dx_srcs_rejection")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
+load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/pins:dx_rust.bzl", PINS = "DATA")
 load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load("//rust/private/toolchain:browser_pins.bzl", "browser_platforms")
-load(":defs.bzl", "RUST_SOURCE_EXTS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
+load(":defs.bzl", "RUST_SOURCE_EXTS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream", "rust_package_name_env")
 load(":upstream.bzl", "rust_upstream", _rust_binary_rule = "rust_binary")
 
 visibility(["//rust", "//rust/tests", "//rust/tests/fixtures/wasm_bindgen"])
@@ -122,9 +123,11 @@ def _rust_browser_forward_impl(ctx):
     """Forwards the bindgen bundle with the crate the browser test reads."""
     upstream = ctx.attr.upstream
     crate = ctx.attr.wasm_file[0]
+    bundle = upstream[RustWasmBindgenInfo]
     providers = [
         upstream[DefaultInfo],
-        upstream[RustWasmBindgenInfo],
+        bundle,
+        DxWasmBindgenInfo(js = bundle.js, snippets = bundle.snippets, ts = bundle.ts, wasm = bundle.wasm),
         crate[_rust_common.crate_info],
         crate[_rust_common.dep_info],
         dx_quality_sources(ctx.files.srcs, RUST_SOURCE_SPECS, str(ctx.label)),
@@ -179,7 +182,7 @@ def _browser_bundle(name, srcs, crate_name, edition, visibility, checks, kwargs,
     kwargs["deps"] = _with_wasm_bindgen(name + "_wasm_bindgen", kwargs.get("deps"), private)
     _rust_binary(
         name = upstream,
-        **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True), srcs),
+        **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition, rustc_env = rust_package_name_env(name, kwargs.get("rustc_env"))), link = True), srcs),
     )
     _rust_wasm_input(name = wasm_input, wasm_file = upstream, **private)
     _rust_wasm_bindgen(name = bindgen, wasm_file = wasm_input, target = target, bindgen_flags = bindgen_flags, out_name = name, **private)

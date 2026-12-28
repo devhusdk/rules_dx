@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fortran:defs.bzl", "fortran_test")
 load("//cc:defs.bzl", "cc_library")
+load("//core:platform_key.bzl", "except_on")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//fortran/private:defs.bzl", "fpm_package")
 
@@ -8,6 +9,7 @@ fpm_package(
     name = "fpm_package",
     defines = ["SCALE=4"],
     include_dirs = ["src/headers"],
+    libs = ["//fortran/tests/fixtures/runtime:c_add"],
     preprocess = True,
     source_dir = "src",
 )
@@ -42,4 +44,5 @@ cc_library(
     srcs = ["src/twice.c"],
     hdrs = ["src/headers/twice.h"],
     includes = ["src/headers"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )

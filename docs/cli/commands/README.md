@@ -202,8 +202,9 @@ off. More for agents: [`dx worktree`](worktree.md).
 
 dx reads the stderr and build event file of every Bazel call it runs. When
 Bazel throws away server or analysis state, dx prints a `dx: error:` line on
-stderr and, with `--output json`, a `diagnostic` event with `severity`
-`error`, `tool` `bazel` and one of these `rule` values before
+stderr, or a `dx: warning:` line when the finding does not change the exit
+code. With `--output json` it also prints a `diagnostic` event with that
+`severity`, `tool` `bazel` and one of these `rule` values before
 `command_finished`:
 
 | Rule                       | Bazel event                                                                                                                                                                                  |
@@ -222,14 +223,17 @@ A finding turns exit code `0` into `1` when dx caused it:
   `coverage`, `run`, `cquery` or `aquery` call in the run.
 
 Any other finding only reports, and the exit code stays as it was.
-`diagnostics.error` in `command_finished` counts both kinds.
+`command_finished` counts them in `diagnostics.error` and `diagnostics.warning`.
 
 These discards are not findings:
 
 - a `dx lint --hosts` host build where only `--platforms` changed;
 - a switch between coverage and plain runs, when the changed options are
   `--collect_code_coverage` and, at most, `--instrument_test_targets` and
-  `--instrumentation_filter`.
+  `--instrumentation_filter`;
+- a change of only options that dx itself just rewrote in its `.dx/bazelrc`;
+- a change of only `--compilation_mode` or `--host_compilation_mode` during
+  `dx deploy`.
 
 ## Disk Space
 
@@ -246,10 +250,6 @@ dx worktree prune --apply
 The `.dx/bazelrc` preset of `dx init` limits Bazel's caches. Bazel trims them
 once its server has idled for 10 seconds, and applies the size limits also after
 each command that added to the cache:
-
-The disk is the filesystem that holds the repository contents cache, without
-the blocks only an administrator can use. The limits `dx` sets are at least
-1 GiB. A limit you set in a bazelrc or on the command line wins.
 
 - Repository cache downloads: 30 GB, and 30 days unused
   (`--experimental_repository_cache_gc_max_size`,
@@ -277,6 +277,10 @@ the blocks only an administrator can use. The limits `dx` sets are at least
   ```sh
   echo 'common --repo_contents_cache_gc_min_free_space=5G' >> user.bazelrc
   ```
+
+Here "the disk" is the filesystem that holds the repository contents cache,
+without the blocks only an administrator can use. The limits `dx` sets are at
+least 1 GiB. A limit you set in a bazelrc or on the command line wins.
 
 The size and free space limits of the repository contents cache delete the
 entries that only queries used first, then the least recently used ones. They
@@ -342,14 +346,16 @@ How it picks and runs dx:
    with no network access.
 3. The shim runs only a binary with the expected sha256. The sha256 comes from
    your `MODULE.bazel.lock`, where Bazel records it, so commit that file. With
-   `DX_VERSION`, it is `DX_SHA256`. With no `MODULE.bazel`, it is built into
+   `DX_VERSION`, it is `DX_SHA256`. With no `MODULE.bazel`, or for the shim's
+   own version before the lock records it, it is built into
    a released shim, and a shim you built yourself stops with an error. A
    download with another sha256 is deleted. A cached binary that changed is
    refused until you delete it.
 4. The shim runs `bazel run @rules_dx//dx/launch:dx -- ...` when it cannot tell
    which release you use:
-   - `MODULE.bazel.lock` has no sha256 for the version. Bazel then checks dx
-     itself and updates the lock, so the next run uses the release binary.
+   - `MODULE.bazel.lock` has no sha256 for the version, and it is not the
+     shim's own version. Bazel then checks dx itself and updates the lock, so
+     the next run uses the release binary.
    - A `local_path_override`, `git_override`, `archive_override` or
      `multiple_version_override` names `rules_dx`.
    - The version is missing, computed, or not semver, such as `1.2.3.bcr.1`.

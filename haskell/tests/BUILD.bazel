@@ -14,6 +14,7 @@ load("//rust:defs.bzl", "rust_test")
 load(":cabal_cc_flags_tests.bzl", "haskell_cabal_cc_flags_tests", "haskell_cabal_setup_cc_tests")
 load(":coverage_tests.bzl", "dx_haskell_coverage_tests")
 load(":locale_tests.bzl", "haskell_locale_test")
+load(":package_db_tests.bzl", "haskell_package_order_test")
 load(":resolution_tests.bzl", "haskell_mingw_tests", "haskell_resolution_tests")
 load(":toolchain_tests.bzl", "cabal_tool_inputs_test", "ghc_libdir_inputs_tests", "ghc_pkg_inputs_test", "haskell_metadata_tests")
 
@@ -24,6 +25,12 @@ haskell_metadata_tests(
 
 ghc_pkg_inputs_test(
     name = "ghc_pkg_inputs",
+    size = "small",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+haskell_package_order_test(
+    name = "package_db_order",
     size = "small",
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
@@ -98,6 +105,11 @@ dx_wrapper_contract_tests(
             "other kwargs pass through",
             haskell_upstream_kwargs({"deps": [":a"]})["deps"],
             [":a"],
+        ),
+        expect_equal(
+            "a version of the user is kept",
+            haskell_upstream_kwargs({"version": "1.2.3"})["version"],
+            "1.2.3",
         ),
         expect_equal(
             "executables get gmp once",
@@ -207,6 +219,7 @@ test_suite(
         "//haskell/tests/fixtures/mingw_cc:mingw_cc_test",
         "//haskell/tests/fixtures/runtime:char_bits_test",
         "//haskell/tests/fixtures/runtime:external_header_test",
+        "//haskell/tests/fixtures/runtime:min_version_test",
         "//haskell/tests/fixtures/runtime:probe_test",
     ],
 )
@@ -264,6 +277,7 @@ starlark_library(
         "cabal_cc_flags_tests.bzl",
         "coverage_tests.bzl",
         "locale_tests.bzl",
+        "package_db_tests.bzl",
         "resolution_tests.bzl",
         "toolchain_tests.bzl",
     ],

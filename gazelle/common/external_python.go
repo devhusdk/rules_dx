@@ -137,7 +137,7 @@ func (m *pythonManifest) Lookup(repo, name string) ([]label.Label, string) {
 	top, _, _ := strings.Cut(name, ".")
 	dist := pythonNormalize(top)
 	if !m.names[dist] {
-		return nil, ""
+		return nil, registryEntry("uv").notProvided(top)
 	}
 	hub := pythonHubName(top)
 	return []label.Label{{Repo: repo, Pkg: hub, Name: hub}}, ""

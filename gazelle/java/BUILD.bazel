@@ -11,6 +11,7 @@ go_library(
         "doc.go",
         "lang.go",
         "parser.go",
+        "sourceset.go",
         "stdlib.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/java",
@@ -23,6 +24,7 @@ go_library(
         "//gazelle/common/treesitter",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/java",
+        "@gazelle//config",
         "@gazelle//language",
     ],
 )
@@ -53,7 +55,6 @@ go_test(
     embed = [":java"],
     deps = [
         "//gazelle/common/fixture",
-        "@gazelle//config",
         "@gazelle//resolve",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",

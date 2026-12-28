@@ -6,8 +6,43 @@ The [JavaScript page](https://devhusdk.github.io/rules_dx/docs/languages/javascr
 ## Dependencies
 
 Add the package to the root `package.json`, then run `dx generate --apply`.
-dx writes `pnpm-lock.yaml` if it is missing. An import of a package listed in
+dx writes `pnpm-lock.yaml` if it is missing. For that first lock,
+`package.json` must name the pnpm version:
+
+```json
+"packageManager": "pnpm@10.18.0"
+```
+
+An import of a package listed in
 the root `package.json` resolves to `//:node_modules/<package>`.
+
+To add another package and refresh the lock:
+
+```sh
+dx add --apply npm:zod
+```
+
+### Packages that use a package they do not list
+
+A build gives each npm package only the packages it lists in its own
+`package.json`. Some packages use another one without listing it. That works in
+an installed `node_modules`, but a test then fails with
+`Cannot find module '<package>'`. Name the missing packages in
+`pnpm-workspace.yaml`, for example for `@vue/test-utils`:
+
+```yaml
+packageExtensions:
+  "@vue/test-utils":
+    dependencies:
+      "@vue/compiler-dom": "*"
+      "@vue/server-renderer": "*"
+```
+
+Then refresh the lock:
+
+```sh
+dx update --apply npm
+```
 
 ### Writing targets
 
@@ -22,6 +57,9 @@ the v8 provider.
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `data`.
+List the snapshot files of the test in `data`, such as
+`__snapshots__/greet.test.js.snap`. A library lists the CSS files it imports in
+its `data`.
 
 Set `runner = "node"` and a `main` to run the file with Node.
 
@@ -81,7 +119,8 @@ Rename your target, or turn that check off with its tag.
 
 ## Bench and fuzz
 
-`javascript_bench` runs a tinybench `Bench` for `dx bench`.
+`javascript_bench` runs a tinybench `Bench` for `dx bench`. `dx test` runs each
+benchmark once and measures nothing.
 `javascript_fuzz_test` runs a Jazzer.js target for `dx fuzz`. List `tinybench`
 or `@jazzer.js/core` in the root `package.json`, or set `node_modules` to the
 packages of another one. See

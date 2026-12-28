@@ -46,6 +46,7 @@ pub(crate) enum Step {
         archives: Vec<(String, String)>,
         dune: String,
         package: String,
+        shared: Vec<(String, String)>,
         shell: Option<String>,
         stubs: Vec<(String, String)>,
         tree: String,
@@ -138,6 +139,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Request, String> {
             archives: pairs(&found, "archive")?,
             dune: one(&found, "dune")?,
             package: one(&found, "package")?,
+            shared: pairs(&found, "shared")?,
             shell: found
                 .get("shell")
                 .and_then(|values| values.first())
@@ -235,15 +237,19 @@ fn executable(name: &str) -> String {
     format!("{name}{}", env::consts::EXE_SUFFIX)
 }
 
+fn real_compiler(root: &Path, ocaml_bin: &Path) -> Result<PathBuf, String> {
+    let compiler = root.join(ocaml_bin).join(executable("ocamlopt.opt"));
+    fs::canonicalize(&compiler)
+        .map(|path| without_verbatim(&path))
+        .map_err(|error| io(&compiler.display().to_string(), &error))
+}
+
 pub(crate) fn path_prefixes(
     root: &Path,
     scratch: &Path,
     ocaml_bin: &Path,
 ) -> Result<Vec<(String, PathBuf)>, String> {
-    let compiler = root.join(ocaml_bin).join(executable("ocamlopt.opt"));
-    let real = fs::canonicalize(&compiler)
-        .map(|path| without_verbatim(&path))
-        .map_err(|error| io(&compiler.display().to_string(), &error))?;
+    let real = real_compiler(root, ocaml_bin)?;
     let mut prefixes = vec![
         ("/dx/scratch".to_owned(), scratch.to_owned()),
         ("/dx/root".to_owned(), root.to_owned()),
@@ -354,6 +360,12 @@ fn step_env(
         let mut c_prefixes = prefixes.clone();
         c_prefixes.extend(output_prefixes(root, cc));
         cc.push_str(&c_prefix_flags("-ffile-prefix-map", &c_prefixes));
+    }
+    if let Some(tree) = real_compiler(root, ocaml_bin)?
+        .parent()
+        .and_then(Path::parent)
+    {
+        set(&mut env, "OCAMLLIB", &tree.join("lib/ocaml"));
     }
     set(&mut env, "HOME", &home);
     set(&mut env, "XDG_CACHE_HOME", &home.join(".cache"));
@@ -539,6 +551,7 @@ pub(crate) fn unlisted_stubs(
 struct Installed<'request> {
     archives: &'request [(String, String)],
     package: &'request str,
+    shared: &'request [(String, String)],
     stubs: &'request [(String, String)],
     tree: &'request str,
 }
@@ -552,6 +565,7 @@ fn install_library(
     let &Installed {
         archives,
         package,
+        shared,
         stubs,
         tree,
     } = installed;
@@ -576,8 +590,14 @@ fn install_library(
     if tools.is_dir() {
         copy_tree(&tools, &output.join(TOOLS))?;
     }
-    for (name, to) in archives.iter().chain(stubs) {
-        let built = lib.join(name);
+    let shared_lib = install.join("lib/stublibs");
+    let files = archives
+        .iter()
+        .chain(stubs)
+        .map(|file| (&lib, file))
+        .chain(shared.iter().map(|file| (&shared_lib, file)));
+    for (from, (name, to)) in files {
+        let built = from.join(name);
         let target = root.join(to);
         if built.is_file() {
             copy_tree(&built, &target)?;
@@ -652,6 +672,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
             archives,
             dune,
             package,
+            shared,
             shell,
             stubs,
             tree,
@@ -674,6 +695,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
                 &Installed {
                     archives,
                     package,
+                    shared,
                     stubs,
                     tree,
                 },

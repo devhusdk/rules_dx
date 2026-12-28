@@ -19,7 +19,7 @@ var (
 
 func adoption() common.Adoption {
 	return common.Adoption{
-		Kinds:  elixirKinds,
+		Kinds:  sourceKinds,
 		Judged: append([]string{"app_description", "app_name", "app_version", "elixirc_opts", "extra_apps"}, moduleAttrs...),
 		Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
 			var infos []fileInfo

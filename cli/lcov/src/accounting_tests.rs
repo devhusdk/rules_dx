@@ -792,6 +792,7 @@ fn orphan_candidates_keep_covered_languages_only() {
         "include/api.h",
         "types/api.d.ts",
         "types/api.ts",
+        "app/module-info.java",
         "README.md",
         ".dx/state/x.rs",
     ]);

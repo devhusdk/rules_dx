@@ -1,18 +1,18 @@
 """Quality tool rows for the html_template family."""
 
-load("//core/quality:tool_defs.bzl", "config", "markers", "row", "tool")
+load("//core/quality:tool_defs.bzl", "config", "ignore", "markers", "row", "tool")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "djlint",
-        suppressions = markers(["djlint:off"], [".gohtml", ".hbs", ".htm", ".html", ".j2", ".jinja", ".jinja2", ".njk", ".tmpl"]),
+        suppressions = markers([ignore(["djlint:off"], [".gohtml", ".hbs", ".htm", ".html", ".j2", ".jinja", ".jinja2", ".njk", ".tmpl"])]),
         adapters = {
             "format": ["html_template"],
             "lint": ["html_template"],
         },
-        config = config(suffixes = ["djlint.toml", ".djlintrc"], ships_config = True, binds_base = False),
+        config = config(suffixes = ["djlint.toml", ".djlintrc"], files = ["djlint.toml", ".djlint.toml", ".djlintrc"], ships_config = True, binds_base = False, format_needs_config = True),
         support = [
             row(
                 capability = "format",

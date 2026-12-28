@@ -30,10 +30,12 @@ load("//java:defs.bzl", "java_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//kubernetes:defs.bzl", "kubernetes_library")
+load("//php:defs.bzl", "php_library")
 load("//python:defs.bzl", "python_library")
 load("//qt:defs.bzl", "qt_qml_module")
 load("//rego:defs.bzl", "rego_library")
 load("//rst:defs.bzl", "rst_library")
+load("//ruby:defs.bzl", "ruby_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("//scala:defs.bzl", "scala_library")
 load("//thrift:defs.bzl", "thrift_library")
@@ -111,7 +113,6 @@ exports_files(
         "ruff.toml",
         "styles/Dx/Markers.yml",
         "schema_check/schema.json",
-        "vale_filler.ini",
         "vale_test.ini",
     ],
     visibility = [
@@ -159,6 +160,13 @@ dx_tool_config(
     src = "vale_test.ini",
     data = ["styles/Dx/Markers.yml"],
     tool = "vale",
+)
+
+dx_tool_config(
+    name = "djlint_config",
+    src = "djlint.toml",
+    tool = "djlint",
+    visibility = ["//core/quality:__subpackages__"],
 )
 
 dx_tool_config(
@@ -2567,7 +2575,9 @@ json_library(
         "bicep_cfg/bicepconfig.json",
         "biome_narrow/narrow.json",
         "biome_profiles/profile.json",
+        "csharpier_cfg/wide.json",
         "eslint_cfg/typed_tsconfig.json",
+        "gplint_cfg/name_length.json",
         "graphql_cfg/graphql.json",
         "graphql_cfg/missing_schema.json",
         "graphql_cfg/unknown_key.json",
@@ -2586,6 +2596,10 @@ json_library(
         "schema_check/outer_ref.schema.json",
         "schema_check/schema.json",
         "stylelint_cfg/profile.stylelintrc.json",
+        "stylelint_cfg/suppress_one.json",
+        "stylelint_cfg/suppress_two.json",
+        "stylelint_cfg/suppress_unused.json",
+        "swift_format_cfg/one_rule.json",
     ],
 )
 
@@ -2599,15 +2613,23 @@ toml_library(
     name = "toml_files",
     testonly = True,
     srcs = [
+        "djlint.toml",
+        "julialint_cfg/exclude.toml",
         "ruff_profile/ruff.toml",
         "rustfmt.toml",
+        "stylua_cfg/single_quotes.toml",
+        "ty_cfg/import_folders.toml",
+        "ty_cfg/no_assignment.toml",
     ],
 )
 
 xml_library(
     name = "xml_files",
     testonly = True,
-    srcs = ["pmd_cfg/pmd.xml"],
+    srcs = [
+        "detekt_cfg/baseline.xml",
+        "pmd_cfg/pmd.xml",
+    ],
 )
 
 yaml_library(
@@ -2615,6 +2637,9 @@ yaml_library(
     testonly = True,
     srcs = [
         "ansible_lint_cfg/ansible_lint.yml",
+        "ansible_lint_cfg/production.yml",
+        "ansible_lint_cfg/profile_min.yml",
+        "ansible_lint_cfg/rule_off.yml",
         "api_spec/asyncapi.yaml",
         "api_spec/asyncapi_bad.yaml",
         "api_spec/messages/pet_added.yaml",
@@ -2623,20 +2648,47 @@ yaml_library(
         "api_spec/schemas/pet.yaml",
         "api_spec/schemas/pet_bad.yaml",
         "cfn_lint_cfg/cfn_lint.yaml",
+        "cfn_lint_cfg/templates.yaml",
+        "detekt_cfg/one_rule.yml",
+        "detekt_cfg/plugin.yml",
+        "hadolint_cfg/one_ignored.yaml",
         "latexindent_cfg/localSettings.yaml",
         "prettier_cfg/tab4.yaml",
+        "prettier_cfg/wide_folder.yaml",
+        "redocly_cfg/extends_path.yaml",
+        "redocly_cfg/lint_ignore.yaml",
+        "redocly_cfg/minimal.yaml",
         "redocly_cfg/plugins.yaml",
         "redocly_cfg/recommended.yaml",
         "redocly_cfg/spec.yaml",
         "redocly_cfg/unknown_rule.yaml",
         "regal_off_cfg/config.yaml",
         "regal_warning_cfg/config.yaml",
+        "rubocop_cfg/base.yml",
+        "rubocop_cfg/cop_off.yml",
+        "rubocop_cfg/excluded.yml",
+        "rubocop_cfg/extends_todo.yml",
+        "rubocop_cfg/missing_inherited_gem.yml",
+        "rubocop_cfg/missing_required_gem.yml",
+        "rubocop_cfg/todo.yml",
         "rubocop_root.yml",
         "schema_check/clean.yaml",
         "styles/Dx/Markers.yml",
         "yamllint_profile/yamllint.yaml",
     ],
     schemas = ["schema_check/schema.json"],
+)
+
+php_library(
+    name = "php_files",
+    testonly = True,
+    srcs = ["phpstan_cfg/baseline.php"],
+)
+
+ruby_library(
+    name = "ruby_files",
+    testonly = True,
+    srcs = ["rubocop_cfg/acme_cop.rb"],
 )
 
 typescript_library(

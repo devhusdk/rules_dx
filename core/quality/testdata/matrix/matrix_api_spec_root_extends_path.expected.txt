@@ -1,0 +1,1 @@
+pipeline failed: tool execution failed for redocly: redocly config extends ./base.yaml, which is not a builtin ruleset: want one of all, minimal, recommended, recommended-strict, spec (config redocly.yaml)

@@ -342,6 +342,53 @@ func TestMergeStaleCleansBinary(t *testing.T) {
 	}
 }
 
+func TestGenerateJoinsFilesThatImportEachOther(t *testing.T) {
+	const a, b = "import { b } from \"./b\";\n", "import { a } from \"./a\";\n"
+	perFile := `typescript_library(
+    name = "a",
+    srcs = ["a.ts"],
+)
+
+typescript_library(
+    name = "b",
+    srcs = ["b.ts"],
+)
+`
+	grouped := `typescript_library(
+    name = "b",
+    srcs = [
+        "a.ts",
+        "b.ts",
+    ],
+)
+`
+	for _, tc := range []struct {
+		name    string
+		files   map[string]string
+		written string
+		want    string
+	}{
+		{"pair", map[string]string{"a.ts": a, "b.ts": b}, "", "a=a.ts,b.ts"},
+		{"through a third file", map[string]string{"a.ts": a, "b.ts": "import \"./c\";\n", "c.ts": b, "d.ts": b}, "", "a=a.ts,b.ts,c.ts d=d.ts"},
+		{"separate libraries", map[string]string{"a.ts": a, "b.ts": b}, perFile, "a=a.ts,b.ts"},
+		{"keeps the name of the group", map[string]string{"a.ts": a, "b.ts": "import \"./c\";\n", "c.ts": b}, grouped, "b=a.ts,b.ts,c.ts"},
+		{"test files stay apart", map[string]string{"a.ts": "import \"./a_test\";\n", "a_test.ts": b}, "", "a=a.ts"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			for _, r := range regenerate(t, tc.files, tc.written).Rules {
+				if r.Kind() == libraryKind {
+					got = append(got, r.Name()+"="+strings.Join(r.AttrStrings("srcs"), ","))
+				}
+			}
+			slices.Sort(got)
+			if joined := strings.Join(got, " "); joined != tc.want {
+				t.Errorf("libraries = %q, want %q", joined, tc.want)
+			}
+		})
+	}
+}
+
 func TestImportsIndexesNonTestOnly(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(libraryKind, "demo")
@@ -572,7 +619,7 @@ func TestResolveParentDirImport(t *testing.T) {
 
 func TestResolveIndexDottedAndAssets(t *testing.T) {
 	files := map[string]string{
-		"pkg/demo/app.ts": "import c from \"./components\";\nimport p from \"./config.prod\";\nimport d from \"./data.json\";\nimport s from \"./styles.module.css\";\nimport x from \"./x\";\n",
+		"pkg/demo/app.ts": "import c from \"./components\";\nimport p from \"./config.prod\";\nimport s from \"./styles.module.css\";\nimport x from \"./x\";\n",
 	}
 	result := generateFixture(t, files, []string{"app.ts"})
 	if len(result.Imports) == 0 {
@@ -855,13 +902,17 @@ func importRefs(raw any) []common.ImportRef {
 	return out
 }
 
-func TestResolveUnownedAssetSkippedSilently(t *testing.T) {
-	l := newLang()
+func TestResolveUnownedJSONImportIsReported(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "catalog/prices.json", "{}\n")
 	cfg := fixture.ResolverConfig(t, nil)
+	cfg.RepoRoot = root
+	l := newLang()
 	r := rule.NewRule(libraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet([]common.ImportRef{{Root: "pkg/app/data.json", Relative: true, Ext: ".json"}}), label.New("", "pkg/app", "app"))
-	if len(l.Errors()) != 0 || r.Attr("deps") != nil {
-		t.Errorf("unowned asset: errors = %v, deps = %v, want none", l.Errors(), r.AttrStrings("deps"))
+	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet([]common.ImportRef{{Root: "catalog/prices.json", Relative: true, Ext: ".json"}}), label.New("", "pkg/app", "app"))
+	want := "add prices.json to the srcs of a javascript_library in //catalog"
+	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], want) || r.Attr("deps") != nil {
+		t.Errorf("errors = %v, deps = %v, want %q", l.Errors(), r.AttrStrings("deps"), want)
 	}
 }
 
@@ -998,8 +1049,24 @@ func TestGenerateNearestAncestorTSConfig(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsLooseFileOutsideATypeScriptProject(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "extra/spec.ts", "export const spec = 1;\n")
+	common.TakeSkippedFiles()
+	result, l := generateAt(t, root, "extra", "spec.ts")
+	fixture.WantErrors(t, l.Errors())
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %v without a tsconfig", result.Gen)
+	}
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "extra/spec.ts" {
+		t.Errorf("notices = %v, want one for extra/spec.ts", notices)
+	}
+}
+
 func TestGenerateWithoutTSConfigFails(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "package.json", "{}\n")
 	fixture.Write(t, root, "a/lib.ts", "export const x = 1;\n")
 	result, l := generateAt(t, root, "a", "lib.ts")
 	if len(result.Gen) != 0 {
@@ -1155,6 +1222,25 @@ func TestMergeKeepsHandSetTSConfig(t *testing.T) {
 	rule.MergeRules(gen, hand, info.MergeableAttrs, "BUILD.bazel")
 	if got := hand.AttrString("tsconfig"); got != "tsconfig.app.json" {
 		t.Errorf("merged tsconfig = %q, want the hand-set one", got)
+	}
+}
+
+func TestGenerateSkipsFoldersNoLockInstalls(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "package.json", `{"devDependencies":{"typescript":"1"}}`)
+	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	fixture.Write(t, root, "template/package.json", `{"devDependencies":{"cypress":"1"}}`)
+	fixture.Write(t, root, "template/e2e/support.ts", "export {};\n")
+	common.TakeSkippedFiles()
+	result, l := generateAt(t, root, "template/e2e", "support.ts")
+	fixture.WantErrors(t, l.Errors())
+	if ruleOf(result, libraryKind, "support") != nil {
+		t.Errorf("generated %v, want no library", result.Gen)
+	}
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "template/e2e/support.ts" || !strings.Contains(notices[0].Message, `template/package.json declares "cypress", which no lock installs`) {
+		t.Errorf("notices = %v, want the missing dependency", notices)
 	}
 }
 

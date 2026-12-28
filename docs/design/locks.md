@@ -32,7 +32,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 - Upstream class: `cargo`, `go`, `julia`, `maven`, `npm`, `pub` and `uv`. The `pnpm` hub has no lock.
 - The others are dx class. Their lock is `<ecosystem>.lock.json`.
-- `hex` reads `mix.exs` and `mix.lock`, for Elixir and Erlang.
+- `hex` reads `mix.exs` and `mix.lock`, for Elixir and Erlang. It locks a git package as the GitHub archive of its commit, and never runs `git`.
 
 ## Manifest
 
@@ -63,6 +63,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 - `core/modules/lock.schema.json` is the schema of each `<ecosystem>.lock.json`.
 - `inputs` maps the manifest, state and source files to their sha256, and each file of the hub's `toolchain_inputs` too. The cabal hub names `@rules_dx//haskell:ghc_version`, written from `haskell/pins.json`: the GHC version, and the target triple and boot packages of the GHC of each platform, because they fix what the solve takes. A GHC bump or a new platform therefore makes every cabal lock stale. The composer hub names `@rules_dx//php:php_version`, the pinned PHP version, because the solve only takes releases that run on it. The nuget hub names `@rules_dx//dotnet:target_framework`, the framework the solve uses when the manifest names none.
+- A file a member holds in a subfolder is in `inputs` under its relative path. The lock tool checks it; the build check sees only the files beside the lock.
 - A cabal lock is solved once per platform that has a GHC, in one run on any host. The lock tool gives cabal the target triple and the boot packages of the platform from `haskell/pins.json`, and each solve starts from the versions the earlier ones chose. A CPAN lock is read from `cpanfile.snapshot`, so it is the same on every host, but the snapshot holds the prerequisites `carton install` found on one platform: a distribution's `Makefile.PL` can choose them by running Perl code.
 - A swiftpm lock is also stale when a package has no `swift_c_standard` or `swift_cxx_standard`. Both are `null` for a package that declares none. The hub refuses such a lock, and the lock step resolves the package again.
 - An fpm lock is stale in the same way when a package has no `fpm_source_dir`, the `source-dir` of the `[library]` table in its `fpm.toml` or `src`. A branch, or a git dependency with no `tag` or `rev`, is locked to its commit and keeps it until `--upgrade`. The include directories, macros and preprocessing of the package are recorded only where they differ from the fpm defaults. `provides` names the modules that the sources in that directory declare.
@@ -72,7 +73,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 ## Extension
 
 - A consumer loads a hub extension only from `@rules_dx//<lang>:extensions.bzl`, named for the ecosystem. When the language's toolchain extension has that name, `extension_name` in `lang.json` names the hub extension, such as `go_deps` and `julia_pkg`.
-- A dx class extension has one tag, `lock`, with attributes `name` and `lock`. A development hub sets `dev_dependency = True`.
+- A dx class extension has one tag, `lock`, with attributes `name` and `lock`, and `patches` for a fix to a locked package. A development hub sets `dev_dependency = True`.
 - An upstream class extension is the upstream one under the rules_dx label. Its tag takes the lock label, and the manifest label if upstream needs it.
 - No tag has a `sha256`, `integrity`, `digest`, `digests`, `checksums`, `version` or `url` attribute.
 - No package is declared with `use_repo_rule` or one tag per package.

@@ -15,15 +15,18 @@ def hex_metadata_entry(key, value):
     return '{<<"' + key + '">>,<<"' + value + '">>}.'
 
 def hex_extract(rctx, releases):
-    """Downloads the pinned Hex releases, each a struct with package, version, sha256, urls and output, checks their metadata and extracts their sources."""
+    """Downloads the pinned Hex releases, each a struct with package, version, sha256, urls, output and the strip_prefix of a git archive, checks the metadata of a Hex release and extracts the sources."""
     fetch_files(rctx, [struct(
         canonical_id = " ".join(release.urls),
-        path = "_hex/{}.tar".format(release.package),
+        path = "_hex/{}.{}".format(release.package, "tar.gz" if release.strip_prefix else "tar"),
         sha256 = release.sha256,
         urls = release.urls,
     ) for release in releases])
     for release in releases:
         scratch = "_hex/" + release.package
+        if release.strip_prefix:
+            rctx.extract(scratch + ".tar.gz", output = release.output, strip_prefix = release.strip_prefix)
+            continue
         rctx.extract(scratch + ".tar", output = scratch)
         metadata = rctx.read(scratch + "/metadata.config")
         for key, value in [("name", release.package), ("version", release.version)]:
@@ -37,6 +40,7 @@ def _hex_package_impl(rctx):
         output = ".",
         package = rctx.attr.package,
         sha256 = rctx.attr.sha256,
+        strip_prefix = "",
         urls = [hex_tarball_url(rctx.attr.package, rctx.attr.version)],
         version = rctx.attr.version,
     )])

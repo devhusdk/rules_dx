@@ -14,6 +14,7 @@ use core::cell::LazyCell;
 use dx_error::DxError;
 
 use dx_path::state::in_dx_dirs;
+use std::ffi::OsStr;
 use std::path::Path;
 
 pub const SOURCES_ASPECT: &str = "core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
@@ -144,6 +145,7 @@ pub fn orphan_candidates(tracked: &[String]) -> Vec<String> {
         .iter()
         .filter(|path| is_covered_language(path))
         .filter(|path| !in_dx_dirs(Path::new(path)))
+        .filter(|path| Path::new(path).file_name() != Some(OsStr::new("module-info.java")))
         .cloned()
         .collect();
     out.sort();

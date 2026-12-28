@@ -11,25 +11,30 @@ List your gems in `Gemfile`, each on its own line, such as
 `gem "rack", "3.1.8"`. dx reads the file as a plain list and does not run it, so
 an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
-
-   ```starlark
-   ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
-   ruby.lock(
-       name = "gems",
-       lock = "//:ruby.lock.json",
-   )
-   use_repo(ruby, "gems")
-   ```
-
-   `@gems` is a hub: one Bazel repository that holds a target for every
-   locked package.
-
-2. Run `dx generate --apply`. It resolves exact versions from the
+1. Run `dx generate --apply`. It resolves exact versions from the
    rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
-   `Gemfile`.
-3. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
+   `Gemfile`. For a `Gemfile` at the root it also adds the `@gems` hub to
+   `MODULE.bazel`. A hub is one Bazel repository that holds a target for every
+   locked package.
+2. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
    `dx generate` adds the gem that a `require` names.
+
+To add another package and refresh the lock:
+
+```sh
+dx add --apply gems:rack
+```
+
+For a `Gemfile` in another folder, declare the lock in `MODULE.bazel` first:
+
+```starlark
+ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
+ruby.lock(
+    name = "tools_gems",
+    lock = "//tools:ruby.lock.json",
+)
+use_repo(ruby, "tools_gems")
+```
 
 The hub downloads each gem by the sha256 in `ruby.lock.json` and installs the
 bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
@@ -73,7 +78,7 @@ Update commands:
 | Command                                   | What it does                                                    |
 | ----------------------------------------- | --------------------------------------------------------------- |
 | `dx update`                               | checks the lock                                                 |
-| `dx update --apply`                       | resolves and writes the lock                                    |
+| `dx update --apply`                       | moves every gem to the newest version the `Gemfile` allows      |
 | `dx update <set>:<gem> --apply`           | upgrades one gem                                                |
 | `dx update <set>:<gem> <version> --apply` | sets the gem's `Gemfile` line to that version, then upgrades it |
 
@@ -121,8 +126,31 @@ A test that sets `RUBYOPT` in `env` replaces this setup.
 `dx generate` writes `ruby_library`, `ruby_binary` and `ruby_test` targets from
 your `.rb` files and `require` lines. A `*_spec.rb` file gets the RSpec bin of
 your gem lock as `main`, unless it requires `minitest/autorun`,
-`rspec/autorun` or `test/unit`. The
-[generate command page](../docs/cli/commands/generate.md) covers the flags.
+`rspec/autorun` or `test/unit`.
+
+A file gets a `ruby_binary` when it checks that it is the program that runs:
+
+```ruby
+require "geometry"
+
+if __FILE__ == $PROGRAM_NAME
+  puts Geometry::Rectangle.new(2, 5).area
+end
+```
+
+Run it with `dx run` and its label, such as `dx run //exe:area`.
+
+A program or test can also `require` a file by its path below the last `lib`
+folder: `require "geometry"` loads `lib/geometry.rb`, and
+`require "geometry/rectangle"` loads `lib/geometry/rectangle.rb`. This works for
+its own `srcs`, for its `deps` and for what those depend on. Load a file that is
+not in a `lib` folder with `require_relative`.
+
+When two `lib` folders have a file with the same path, Ruby takes the first one
+in this order: a `RUBYLIB` in `env`, the target's own `srcs`, then `deps` in the
+order you list them.
+
+The [generate command page](../docs/cli/commands/generate.md) covers the flags.
 The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.
 
 ## Quality
@@ -145,8 +173,8 @@ common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop
 Run the checks:
 
 ```sh
-bazel run @rules_dx//dx/launch:dx -- format //app/...
-bazel run @rules_dx//dx/launch:dx -- lint //app/...
+dx format //app/...
+dx lint //app/...
 ```
 
 ### Run or turn off one check

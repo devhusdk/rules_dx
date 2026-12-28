@@ -69,6 +69,10 @@ LOCK_ATTRS = {
     "name": attr.string(mandatory = True, doc = "The name of the repository."),
 }
 
+_PATCHES_ATTR = {
+    "patches": attr.label_list(doc = "Patches applied in order with strip 1 to the unpacked packages. Each path starts with the name of a package in the lock."),
+}
+
 lock_tag = tag_class(attrs = LOCK_ATTRS)
 
 def read_lock(mctx, tag, validate = None):
@@ -106,7 +110,7 @@ def list_literal(items):
     """Returns the Starlark list literal of a list of strings."""
     return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
 
-def _lock_hub(mctx, kind, build_file, validate, files_root, attrs):
+def _lock_hub(mctx, kind, build_file, validate, files_root, attrs, strip_components):
     def create(tag):
         lock = read_lock(mctx, tag, validate)
         options = {name: getattr(tag, name) for name in attrs}
@@ -115,14 +119,16 @@ def _lock_hub(mctx, kind, build_file, validate, files_root, attrs):
             lock = json.encode(lock),
             builds = {package["name"]: build_file(package, **options) for package in lock["packages"]},
             files_root = files_root,
+            patches = tag.patches,
+            strip_components = strip_components,
         )
         return [tag.name]
 
     return create_hubs(mctx, kind, create)
 
-def lock_extension(kind, build_file, validate = None, files_root = "", attrs = {}):
-    """Returns the hub module extension that creates one repository per `lock` tag; `kind` names the hub in errors, the archives unpack into the folder `files_root` of each package, and `build_file` gets the value of each tag attribute in `attrs`."""
+def lock_extension(kind, build_file, validate = None, files_root = "", attrs = {}, strip_components = 0):
+    """Returns the hub module extension that creates one repository per `lock` tag; `kind` names the hub in errors, the archives unpack into the folder `files_root` of each package, and `build_file` gets the value of each tag attribute in `attrs`. An archive without a strip_prefix drops `strip_components` leading folders."""
     return module_extension(
-        implementation = lambda mctx: _lock_hub(mctx, kind, build_file, validate, files_root, attrs),
-        tag_classes = {"lock": tag_class(attrs = LOCK_ATTRS | attrs)},
+        implementation = lambda mctx: _lock_hub(mctx, kind, build_file, validate, files_root, attrs, strip_components),
+        tag_classes = {"lock": tag_class(attrs = LOCK_ATTRS | _PATCHES_ATTR | attrs)},
     )

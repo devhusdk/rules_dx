@@ -31,7 +31,7 @@ dx sync [<label>] [-- bazel-options...]
 
 ## Scopes
 
-With no scope, `dx sync` selects the whole repository. One exact `//` or `@` label, such as `//proto:api`, selects that target and every codegen shard in its package that depends on it. A label names one Bazel target; a pattern such as `//proto/...` names many. A pattern, relative label, path, empty value, or second label is a usage error.
+With no scope, `dx sync` selects the whole repository: every codegen rule that `//...` matches, so not `manual` ones. It fails if a package does not load. One exact `//` or `@` label, such as `//proto:api`, selects that target and every codegen shard in its package that depends on it. A label names one Bazel target; a pattern such as `//proto/...` names many. A pattern, relative label, path, empty value, or second label is a usage error.
 
 ## What it does
 
@@ -41,7 +41,7 @@ Run `dx sync` after you edit a `.capnp`, `.fbs`, or OpenAPI spec that a codegen 
 
 `dx sync` refreshes `.cache/dx/ide/`: the TypeScript `lib` link, the Python interpreter and the locked packages of every dependency group, `cc/compile_commands.json` and the `cc/clangd` link for C and C++ targets, `go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) for Go targets, and for Rust targets `rust_analyzer/flycheck.exe`, `rust_analyzer/discover_bazel_rust_project.exe` and a `user_config.json` that makes flycheck run clippy. When a language uses eslint, it also links the plugins of the shipped config to `.cache/dx/config/eslint/node_modules`. Set `go.toolsEnvVars.GOPACKAGESDRIVER` to the Go wrapper. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
 
-dx picks the languages from the rules of the targets in your repository. A file that no target lists adds no editor files, and neither does a folder with `# dx:exclude`. `dx sync` asks Bazel each time. The sync after another command asks again only when you add, remove or rename a file, or change a `BUILD`, `.bzl`, `MODULE.bazel` or `.bazelrc` file. When Bazel cannot read the targets, dx prints one `ide_refresh_failed` warning and keeps the editor files it has.
+dx picks the languages from the rules of the targets in your repository. A file that no target lists adds no editor files, and neither does a folder with `# dx:exclude`. `dx sync` asks Bazel each time. The sync after another command asks again only when you add, remove or rename a file, or change a `BUILD`, `.bzl`, `MODULE.bazel` or `.bazelrc` file. When Bazel cannot read the targets, `dx sync` fails. After another command, dx prints a `sync_failed` warning instead. When you synced only some targets and Bazel cannot read another one, dx prints one `ide_refresh_failed` warning. In each case dx keeps the editor files it has.
 
 The refresh runs when `MODULE.bazel`, a lockfile or an editor file changed, and first prints `dx: updating the editor files for <names>`. If a Python dependency group does not build on your platform, the other groups are still linked and the failed group keeps its earlier links. `dx build`, `dx test`, `dx coverage`, `dx run` and `dx check` do not try a failed refresh again until one of those files changes. Run `dx sync` to try again now, or `dx status` to see the failure.
 
@@ -68,13 +68,13 @@ JSON emits `command_started`, an `operation` event, a `selection` event, and `co
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0`          | Success.                                                                                                                                                  |
 | `1`          | `no_capability`, `managed_commit_failed`, unreadable or invalid build events, a Bazel or `bazel query` that cannot start, or a Bazel stopped by a signal. |
-| `2`          | Usage or scope error, a conflicting diagnostics flag, a rejected arg, or a failed label query.                                                            |
+| `2`          | Usage or scope error, a conflicting diagnostics flag, a rejected arg, or a failed `bazel query`.                                                          |
 | `36`         | dx could not lock the [worktree slot](worktree.md) it runs in.                                                                                            |
 | Bazel's code | Bazel failed.                                                                                                                                             |
 
 ## Codegen pairs
 
-The plan admits these generator and language pairs: protobuf/rust, flatbuffers/cpp, flatbuffers/rust, flatbuffers/java, capnp/cpp, capnp/rust, capnp/java, thrift/cpp, thrift/rust, thrift/java, avro/cpp, openapi/typescript, openapi/go, openapi/python, and openapi/rust.
+The plan admits these generator and language pairs: protobuf/rust, flatbuffers/cpp, flatbuffers/rust, flatbuffers/java, capnp/cpp, capnp/rust, capnp/java, thrift/cpp, thrift/rust, thrift/java, avro/cpp, avro/java, openapi/typescript, openapi/go, openapi/python, and openapi/rust.
 
 Each library rule carries its own plan entries. Each generated file lands at `gen/` plus its schema path, or its file name for a rule that generates one file. A srcjar lands at `gen/` plus its library package and file name. Set `codegen_path` on the library to replace the `gen` directory. A `rust_proto_library` lands its `<protobuf_library name>.lib.rs` at `gen/` plus the protobuf_library package and takes no `codegen_path`. Select generated sources with `dx sync`. To encode or decode `rust_proto_library` messages, a crate depends on `@rules_dx//rust:prost`, and on `@rules_dx//rust:prost_types` for well-known types. `dx generate` adds these deps for `use prost::` and `use prost_types::`. A custom prost toolchain uses its own runtime crates and needs a `# gazelle:resolve rust prost <label>` line for each.
 
@@ -86,4 +86,3 @@ Each library rule carries its own plan entries. Each generated file lands at `ge
 - `avro_cc_library` generates one header, `<package>/<name>.hh`, for each `avro_library`. The header includes the headers of the libraries in its `deps`, so a type two schemas import is one C++ type. Set the C++ namespace with `cc_namespace` on the `avro_library`. Keep each Avro type in one `.avsc` file or use an `.avdl`. Read Java classes with `SpecificDatumReader` using `-Dorg.apache.avro.SERIALIZABLE_PACKAGES=<your.package>`.
 - Avro has no Rust codegen.
 - OpenAPI roots must be OpenAPI 3.0, 3.1, or 3.2. A remote `$ref` or an undeclared file `$ref` fails the build. `root` is required when the spec has several roots.
-- capnp and thrift codegen build for Linux x86_64 only.

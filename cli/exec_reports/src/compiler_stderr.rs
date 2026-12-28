@@ -1,12 +1,24 @@
 use crate::rustc_stderr::ActionDiagnostic;
 use dx_tool_sys::text::plain_stderr;
+use std::collections::HashSet;
 
 #[inline]
 #[must_use]
 pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
+    let mut seen = HashSet::new();
     plain_stderr(stderr)
         .lines()
         .filter_map(|line| colon_form(line).or_else(|| paren_form(line)))
+        .filter(|found| {
+            seen.insert((
+                found.severity,
+                found.file.clone(),
+                found.line,
+                found.column,
+                found.code.clone(),
+                found.message.clone(),
+            ))
+        })
         .collect()
 }
 
@@ -183,6 +195,14 @@ mod tests {
             "{:?}",
             parse(text.as_bytes())
         );
+    }
+
+    #[test]
+    fn an_error_a_compiler_prints_twice_is_listed_once() {
+        let text = "a/B.kt:3:18: error: mismatch\nSEVERE: compile phase failed:\na/B.kt:3:18: error: mismatch\na/B.kt:4:1: error: mismatch\n";
+        let found = parse(text.as_bytes());
+        let lines: Vec<Option<u64>> = found.iter().map(|one| one.line).collect();
+        assert_eq!(lines, [Some(3), Some(4)]);
     }
 
     #[test]

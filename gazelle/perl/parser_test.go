@@ -27,6 +27,7 @@ func TestParseImports(t *testing.T) {
 		{"parent norequire", "use parent -norequire, 'Base::A';\n", []string{"parent"}},
 		{"mojo parent", "use Mojo::Base 'Base::A', -signatures;\n", []string{"Base::A", "Mojo::Base"}},
 		{"mojo base", "use Mojo::Base -base;\n", []string{"Mojo::Base"}},
+		{"parent of the same file", "package Own;\nuse Mojo::Base -base;\npackage Own::Child;\nuse Mojo::Base 'Own';\nuse base ('Own', 'Base::A');\n", []string{"Base::A", "Mojo::Base", "base"}},
 		{"moose", "package Own;\nuse Moose;\nextends 'Base::A', 'Own';\nwith 'Role::A' => { -excludes => 'b' };\nwith qw(Role::B Role::C);\n", []string{"Base::A", "Moose", "Role::A", "Role::B", "Role::C"}},
 		{"extends without an object system", "extends('Base::A');\n", nil},
 		{"base list", "use base ('Base::A', \"Base::B\");\n", []string{"Base::A", "Base::B", "base"}},

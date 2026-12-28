@@ -4,7 +4,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
 load("//swift/private/lock:package.bzl", "swift_package_library")
 load("//swift/tests:apple_compiler_tests.bzl", "swift_apple_compiler_tests")
-load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_package_language_test", "swift_package_linkopts_test", "swift_package_release_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
+load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_package_language_test", "swift_package_linkopts_test", "swift_package_release_test", "swift_strict_concurrency_test", "swift_suppressed_warnings_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
 
 package(default_testonly = True)
 
@@ -116,10 +116,25 @@ swift_package_library(
     deps = [":package_variants"],
 )
 
+swift_suppressed_warnings_test(
+    name = "package_warnings_test",
+    size = "small",
+    expect = True,
+    target_under_test = ":package_upstream",
+)
+
+swift_suppressed_warnings_test(
+    name = "greet_warnings_test",
+    size = "small",
+    expect = False,
+    target_under_test = ":greet_upstream",
+)
+
 swift_package_language_test(
     name = "package_user_test",
     size = "small",
     expect = [
+        "-DSWIFT_PACKAGE",
         "-enable-experimental-feature AccessLevelOnImport",
         "-swift-version 5",
     ],
@@ -137,6 +152,7 @@ swift_package_language_test(
     name = "package_language_test",
     size = "small",
     expect = [
+        "-DSWIFT_PACKAGE",
         "-default-isolation MainActor",
         "-enable-experimental-feature AccessLevelOnImport",
         "-enable-experimental-feature Extern",
@@ -151,6 +167,7 @@ swift_package_language_test(
     size = "small",
     expect = [
         "-DPACKAGE_DEBUG",
+        "-DSWIFT_PACKAGE",
         "-enable-experimental-feature AccessLevelOnImport",
         "-swift-version 4.2",
         "-swift-version 5",
@@ -163,6 +180,7 @@ swift_package_release_test(
     size = "small",
     expect = [
         "-DPACKAGE_RELEASE",
+        "-DSWIFT_PACKAGE",
         "-enable-experimental-feature AccessLevelOnImport",
         "-swift-version 6",
     ],

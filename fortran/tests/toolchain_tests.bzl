@@ -15,6 +15,8 @@ _SOURCE = {"sha256": "llvm", "strip_prefix": "llvm-project", "urls": ["https://a
 
 _ARCHIVE_URLS = ["https://a.test/flang-rt.tar.gz"]
 
+_LINKED = {"extra": {"fpm_libs": ["blas", "hdf5"], "fpm_source_dir": "src"}, "name": "solver"}
+
 def _archive(inputs_sha256):
     return struct(inputs_sha256 = inputs_sha256, sha256 = "archive", urls = _ARCHIVE_URLS)
 
@@ -32,6 +34,11 @@ def _checks():
         ),
         expect_equal("without an archive flang-rt comes from the sources", flang_rt_sources(_SOURCE, None).urls, _SOURCE["urls"]),
         expect_equal("fpm packages link their locked dependencies", build_targets(fpm_build_file(_PACKAGE))["app"].kwargs["deps"], ["//stdlib"]),
+        expect_equal(
+            "fpm packages link the libraries that have a label",
+            build_targets(fpm_build_file(_LINKED, libs = {"blas": Label("//third_party/blas")}))["solver"].kwargs["libs"],
+            [str(Label("//third_party/blas"))],
+        ),
         expect_equal("fpm packages compile their library source directory", build_targets(fpm_build_file(_PACKAGE))["app"].kwargs["source_dir"], "lib/core"),
         expect_equal("a lock with source directories has no problems", fpm_problems({"packages": [_PACKAGE]}), []),
         expect_equal(

@@ -111,6 +111,7 @@ pub struct Hub {
     pub import: Option<Import>,
     pub imports: String,
     pub lock: Option<String>,
+    pub lock_attr: Option<String>,
     pub manifest: String,
     pub resolver: Option<String>,
     pub sources: Vec<String>,
@@ -124,6 +125,12 @@ impl Hub {
     pub fn extension_name(&self) -> &str {
         self.extension_name.as_deref().unwrap_or(&self.ecosystem)
     }
+
+    #[inline]
+    #[must_use]
+    pub fn lock_attr(&self) -> &str {
+        self.lock_attr.as_deref().unwrap_or("lock")
+    }
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
@@ -131,6 +138,7 @@ impl Hub {
 pub struct Import {
     pub files: Vec<String>,
     pub locks: bool,
+    pub settings_in: Vec<String>,
     pub together: bool,
     pub tool: String,
     pub unlocked: Option<Unlocked>,

@@ -109,8 +109,6 @@ fn scalafix_invocation(
     head.push(context.sourceroot.as_os_str().to_owned());
     head.push(OsString::from("--classpath"));
     head.push(std::env::join_paths(context.classpath)?);
-    head.push(OsString::from("--scalac-options"));
-    head.push(OsString::from("-Wunused"));
     head.extend(context.args.iter().map(OsString::from));
     Ok(assemble(binary, head, files, ""))
 }
@@ -496,7 +494,13 @@ pub fn phpstan_neon(
 }
 
 #[must_use]
-pub fn detekt_check(binary: &Path, files: &[&Path], config: &Path, report: &Path) -> Invocation {
+pub fn detekt_check(
+    binary: &Path,
+    files: &[&Path],
+    config: &Path,
+    baseline: Option<&Path>,
+    report: &Path,
+) -> Invocation {
     let mut report_arg = OsString::from("xml:");
     report_arg.push(report);
     let mut input = OsString::new();
@@ -506,16 +510,22 @@ pub fn detekt_check(binary: &Path, files: &[&Path], config: &Path, report: &Path
         }
         input.push(file);
     }
+    let mut argv = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("--config"),
+        config.as_os_str().to_owned(),
+    ];
+    if let Some(path) = baseline {
+        argv.extend([OsString::from("--baseline"), path.as_os_str().to_owned()]);
+    }
+    argv.extend([
+        OsString::from("--report"),
+        report_arg,
+        OsString::from("--input"),
+        input,
+    ]);
     Invocation {
-        argv: vec![
-            binary.as_os_str().to_owned(),
-            OsString::from("--config"),
-            config.as_os_str().to_owned(),
-            OsString::from("--report"),
-            report_arg,
-            OsString::from("--input"),
-            input,
-        ],
+        argv,
         cwd_rel: String::new(),
     }
 }

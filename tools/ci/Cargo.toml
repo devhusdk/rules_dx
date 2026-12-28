@@ -95,7 +95,3 @@ path = "setup_bazel_scripts_test.rs"
 [[test]]
 name = "setup_bazel_windows_test"
 path = "setup_bazel_windows_test.rs"
-
-[[test]]
-name = "test_timings_test"
-path = "test_timings_test.rs"

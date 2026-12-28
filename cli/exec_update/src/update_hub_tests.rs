@@ -584,6 +584,26 @@ use_repo(other, "broken")"#;
     }
 }
 
+#[test]
+fn a_shared_hub_beside_a_broken_manifest_is_an_error_not_a_missing_package() {
+    const BESIDE: &str = r#"ext.project(hub_name = "deps", lock = "//rs:uv.lock", pyproject = "//rs:pyproject.toml")"#;
+    let row = ROWS
+        .iter()
+        .find(|row| row.ecosystem == Ecosystem::Uv)
+        .expect("a row");
+    let dir = dx_test_scratch::tempdir("dx-exec-update-hub-");
+    let root = dir.path();
+    row.write(root, &format!("{}\n{BESIDE}", row.repos()));
+    write_file(root, "rs/pyproject.toml", "[project\n");
+    write_file(root, "rs/uv.lock", UV_LOCK);
+    let [_, idle] = row.idle;
+    let [_, extra] = row.extra;
+    let error = row
+        .report(root, &[row.used, idle, extra])
+        .expect_err("a broken manifest");
+    assert!(error.starts_with("read rs/pyproject.toml:"), "{error}");
+}
+
 struct Special {
     ecosystem: Ecosystem,
     files: &'static [(&'static str, &'static str)],
@@ -593,6 +613,127 @@ struct Special {
 }
 
 const SPECIAL: &[Special] = &[
+    Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[(
+            "app/maven_install.json",
+            r#"{"artifacts": {"acme:used": {"version": "1"}, "acme:idle": {"version": "1"}, "acme:mid": {"version": "1"}, "acme:extra": {"version": "1"}, "org.junit.platform:junit-platform-launcher": {"version": "1"}}, "dependencies": {"acme:idle": ["acme:mid"], "acme:mid": ["acme:extra:jdk8"]}}"#,
+        )],
+        name: "a maven artifact used only through what it brings in",
+        rules: &[("//app:bin", &["@deps//:acme_used", "@deps//:acme_extra"])],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[(
+            "app/maven_install.json",
+            r#"{"artifacts": {"acme:used": {"version": "1"}, "acme:idle": {"version": "1"}, "acme:mid": {"version": "1"}, "acme:extra": {"version": "1"}, "org.junit.platform:junit-platform-launcher": {"version": "1"}}, "dependencies": {"acme:idle": ["acme:extra"], "acme:used": ["acme:extra"]}}"#,
+        )],
+        name: "a maven artifact another used one already brings in",
+        rules: &[("//app:bin", &["@deps//:acme_used", "@deps//:acme_extra"])],
+        want: "unused: deps: acme:idle (declared in app/gradle/libs.versions.toml:3): no target uses it; if needed, add @deps//:acme_idle to deps or data\nmissing: deps: acme:extra (used by //app:bin)\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[(
+            "app/maven_install.json",
+            r#"{"artifacts": {"acme:used": {"version": "1"}, "acme:idle": {"version": "1"}, "acme:mid": {"version": "1"}, "acme:extra": {"version": "1"}, "org.junit.platform:junit-platform-launcher": {"version": "1"}, "org.junit.jupiter:junit-jupiter-engine": {"version": "1"}}, "dependencies": {"acme:idle": ["org.junit.jupiter:junit-jupiter-engine"], "org.junit.jupiter:junit-jupiter-engine": ["acme:mid"]}}"#,
+        )],
+        name: "a maven artifact that brings in the engine dx would add",
+        rules: &[(
+            "//app:bin",
+            &[
+                "@deps//:acme_used",
+                "@deps//:org_junit_jupiter_junit_jupiter_engine",
+            ],
+        )],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[(
+            "app/maven_install.json",
+            r#"{"artifacts": {"acme:used": {"version": "1"}, "acme:idle": {"version": "1"}, "acme:mid": {"version": "1"}, "acme:extra": {"version": "1"}, "org.junit.platform:junit-platform-launcher": {"version": "1"}}, "dependencies": {}}"#,
+        )],
+        name: "the artifacts dx adds for tests are not missing",
+        rules: &[(
+            "//app:bin",
+            &[
+                "@deps//:acme_used",
+                "@deps//:acme_idle",
+                "@deps//:org_junit_platform_junit_platform_launcher",
+            ],
+        )],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Maven,
+        files: &[
+            (
+                "app/maven_install.json",
+                r#"{"artifacts": {"org.jetbrains.kotlin:kotlin-test": {"version": "1"}, "org.jetbrains.kotlin:kotlin-test-junit5": {"version": "1"}}, "dependencies": {"org.jetbrains.kotlin:kotlin-test-junit5": ["org.jetbrains.kotlin:kotlin-test"]}}"#,
+            ),
+            (
+                "app/gradle/libs.versions.toml",
+                "[libraries]\nkotlin-test = { module = \"org.jetbrains.kotlin:kotlin-test\", version = \"1\" }\n",
+            ),
+        ],
+        name: "the kotlin-test that dx extends with a framework",
+        rules: &[(
+            "//app:bin",
+            &["@deps//:org_jetbrains_kotlin_kotlin_test_junit5"],
+        )],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Composer,
+        files: &[
+            (
+                "app/composer.json",
+                "{\n  \"require-dev\": {\n    \"phpunit/phpunit\": \"1\"\n  }\n}\n",
+            ),
+            (
+                "app/deps.lock.json",
+                r#"{"packages": [{"name": "phpunit/phpunit", "version": "1"}]}"#,
+            ),
+        ],
+        name: "the PHPUnit that php_test brings itself",
+        rules: &[("//app:bin", &[])],
+        want: "",
+    },
+    Special {
+        ecosystem: Ecosystem::Cargo,
+        files: &[(
+            ".github/workflows/ci.yml",
+            "jobs:\n  a:\n    steps:\n      - run: bazel run @deps//idle -- --check\n",
+        )],
+        name: "a label only a CI workflow runs",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: idle (declared in app/Cargo.toml:6): .github/workflows/ci.yml names it\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Cargo,
+        files: &[("tools/run.sh", "#!/bin/sh\nbazel run \"@deps//idle\"\n")],
+        name: "a label only a script runs",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: idle (declared in app/Cargo.toml:6): tools/run.sh names it\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Cargo,
+        files: &[
+            (
+                "app/Cargo.toml",
+                "[package]\nname = \"app\"\n\n[dependencies]\nused = \"1\"\nidle = { version = \"1\", features = [\"vendored\"] }\n",
+            ),
+            (
+                "app/Cargo.lock",
+                "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.0.0\"\ndependencies = [\"idle\", \"used\"]\n\n[[package]]\nname = \"used\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\"idle\"]\n\n[[package]]\nname = \"idle\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+            ),
+        ],
+        name: "a crate declared to turn on a feature",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: idle (declared in app/Cargo.toml:6): it may only turn on features for a crate that depends on it\n",
+    },
     Special {
         ecosystem: Ecosystem::Go,
         files: &[
@@ -673,6 +814,16 @@ use_repo(ext, crates = "deps")
         name: "a hub under another name",
         rules: &[("//app:bin", &["@crates//used", "@deps//idle"])],
         want: "unused: deps: idle (declared in app/Cargo.toml:6): no target uses it; if needed, add @crates//idle to deps or data\n",
+    },
+    Special {
+        ecosystem: Ecosystem::Cargo,
+        files: &[(
+            "app/Cargo.toml",
+            "[package]\nname = \"app\"\n\n[dependencies]\ngone = \"1\"\nlost = \"1\"\nused = \"1\"\n",
+        )],
+        name: "several crates the lock does not have",
+        rules: &[("//app:bin", &["@deps//used"])],
+        want: "not checked: deps: gone, lost (declared in app/Cargo.toml): they have no label in the hub\n",
     },
     Special {
         ecosystem: Ecosystem::Cargo,

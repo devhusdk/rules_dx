@@ -108,8 +108,9 @@ nothing it reads has changed, so Bazel reuses the last result.
 
 ## Fix problems
 
-`dx check` runs generate, format, lint and typecheck. `--apply` writes the
-fixes the tools can make, then checks again and reports what is left.
+`dx check` runs generate, format, lint and typecheck. With no scope, or with
+`//...`, it also runs every test. `--apply` writes the fixes the tools can
+make, then checks again and reports what is left. It runs no tests.
 
 ```sh
 dx check --apply //...
@@ -185,7 +186,7 @@ Commit everything that `git add .` picks up. CI needs the files `dx` wrote,
 such as `.dx/bazelrc` and `MODULE.bazel.lock`.
 
 The push starts the `ci` workflow. Open the Actions tab of your repository to
-watch it. The `dx-ci (aggregate)` job has the overall result.
+watch it. The `dx / dx-ci (aggregate)` check has the overall result.
 [GitHub CI](github-ci.md) shows the repository settings to make next.
 
 ## Next steps

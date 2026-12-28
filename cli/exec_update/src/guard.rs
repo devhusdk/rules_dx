@@ -91,9 +91,28 @@ impl FileGuard {
     }
 
     pub(super) fn restore(&self, workspace: &Path) -> Rollback {
+        self.restore_written(workspace, &[])
+    }
+
+    pub(super) fn restore_written(
+        &self,
+        workspace: &Path,
+        written: &[(String, String)],
+    ) -> Rollback {
         let mut rollback = Rollback::default();
         for file in self.files.iter().filter(|file| file.changed(workspace)) {
             let rel = &file.rel;
+            let edited_since = written.iter().any(|(name, text)| {
+                name == rel
+                    && read_if_exists(&file.stored).ok().flatten().as_deref()
+                        != Some(text.as_bytes())
+            });
+            if edited_since {
+                rollback.stuck.push(format!(
+                    "{rel} (not restored: it changed while dx ran; check it with `git diff`)"
+                ));
+                continue;
+            }
             match file.undo(workspace) {
                 Ok(()) => rollback.restored.push(rel.clone()),
                 Err(error) if file.before.is_some() => {

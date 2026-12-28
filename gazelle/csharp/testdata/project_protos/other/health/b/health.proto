@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package grpc.health.v1;
+
+message Status {
+  string name = 1;
+}

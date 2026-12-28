@@ -9,7 +9,13 @@ TOOLS = [
         id = "hadolint",
         suppressions = own_guard("guard/reasonless_ignore"),
         adapters = {"lint": ["dockerfile"]},
-        config = config(suffixes = [".yaml", ".yml"], ships_config = True),
+        config = config(
+            suffixes = [".yaml", ".yml"],
+            files = [".hadolint.yaml", ".hadolint.yml"],
+            ext = "yaml",
+            comment = "#",
+            ships_config = True,
+        ),
         severity = severity(default = "warning", categories = {
             "DL1": "error",
             "DL3002": "error",

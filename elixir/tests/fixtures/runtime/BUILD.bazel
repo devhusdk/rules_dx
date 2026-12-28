@@ -2,9 +2,11 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("@rules_dx//elixir/private/toolchain:pins.bzl", "ELIXIR_VERSION")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
 load("@rules_dx//erlang/private/toolchain:pins.bzl", "OTP_RELEASE")
 load("@rules_dx//erlang/tests:beam_deps_tests.bzl", "erlang_beam_deps_test")
 load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_beam_info_test", "erlang_test_erl_libs_test")
+load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 elixir_app(
     name = "dx_runtime_probe",
@@ -26,6 +28,38 @@ erlang_beam_deps_test(
     name = "beam_deps_test",
     beams = [],
     target = ":dx_runtime_probe",
+)
+
+erlang_app(
+    name = "elixir_user",
+    srcs = ["quality/elixir_user.erl"],
+    app_version = "1.0.0",
+    tags = ["manual"],
+    deps = [":dx_runtime_probe"],
+)
+
+erlang_beam_info_test(
+    name = "erlang_beam_info_test",
+    app_name = "elixir_user",
+    owned = ["elixir_user.beam"],
+    plts = ["elixir_plt.plt"],
+    target = ":elixir_user",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+erlang_beam_deps_test(
+    name = "erlang_beam_deps_test",
+    beams = ["ebin"],
+    target = ":elixir_user",
+)
+
+dx_typecheck_error_test(
+    name = "erlang_typecheck_error_test",
+    lang = "erlang",
+    line = 5,
+    rule = "invalid_contract",
+    source = "quality/elixir_user.erl",
+    target = ":elixir_user.typecheck",
 )
 
 elixir_app(

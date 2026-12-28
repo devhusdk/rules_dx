@@ -6,7 +6,7 @@ use dx_test_scratch::{TempDir, read_file, tempdir, write};
 
 use crate::render_tests::repo_env;
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
-use crate::{Detected, GITIGNORE, SyncReport, sync};
+use crate::{Detected, GITIGNORE, SyncError, SyncReport, sync};
 
 const BLOCK: &str = "# dx:begin\n/ruff.toml\n# dx:end\n";
 const MODULE: &str = "module(name = \"ws\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
@@ -233,20 +233,174 @@ fn a_ruff_table_in_a_manifest_is_named() {
     }
 }
 
-fn tagged(language: &str, tool: &str) -> String {
+fn tagged(language: &str, capability: &str, tool: &str) -> String {
     format!(
-        "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"{language}\", lint = [\"{tool}\"])\n"
+        "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"{language}\", {capability} = [\"{tool}\"])\n"
     )
 }
 
 fn run_for(root: &Path, language: &str, owned: &[&str]) -> SyncReport {
+    sync_with(root, language, owned, &[]).expect("sync")
+}
+
+fn sync_with(
+    root: &Path,
+    language: &str,
+    owned: &[&str],
+    flags: &[&str],
+) -> Result<SyncReport, SyncError> {
+    let set = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
     let mut detect = || {
         Ok(Detected {
-            configs: owned.iter().map(|path| (*path).to_owned()).collect(),
+            configs: set(owned),
             families: [language.to_owned()].into(),
+            flags: Ok(set(flags)),
         })
     };
-    sync(root, SHIPPED_CONFIGS, &mut detect).expect("sync")
+    sync(root, SHIPPED_CONFIGS, &mut detect)
+}
+
+#[test]
+fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
+    for (language, capability, tool, file, text, words) in [
+        (
+            "csharp",
+            "lint",
+            "roslyn",
+            ".globalconfig",
+            "",
+            &[
+                "read .globalconfig for roslyn; wrap it in a dx_tool_config",
+                "--@rules_dx//config:config_roslyn in .bazelrc",
+            ][..],
+        ),
+        (
+            "css",
+            "format",
+            "prettier",
+            "prettier.config.ts",
+            "",
+            &["read prettier.config.ts for prettier; move its rules to a file that ends in"],
+        ),
+        (
+            "css",
+            "lint",
+            "stylelint",
+            ".stylelintrc.yml",
+            "",
+            &["read .stylelintrc.yml; move its rules to .stylelintrc.json"],
+        ),
+        (
+            "python",
+            "typecheck",
+            "ty",
+            "pyproject.toml",
+            "[tool.ty.rules]\n",
+            &["read [tool.ty] in pyproject.toml; move its rules to ty.toml"],
+        ),
+        (
+            "fortran",
+            "lint",
+            "fortitude",
+            "pyproject.toml",
+            "[tool.fortitude.check]\n",
+            &[
+                "read [tool.fortitude] in pyproject.toml for fortitude; move it to a file that ends in .toml",
+                "config:config_fortitude in .bazelrc",
+            ],
+        ),
+    ] {
+        let dir = workspace(&[(file, text)]);
+        let root = dir.path();
+        write(root, "MODULE.bazel", &tagged(language, capability, tool)).expect("module");
+        let own = if file == "pyproject.toml" {
+            &[file][..]
+        } else {
+            &[]
+        };
+        for _again in ["first", "second"] {
+            assert_one_warning(&run_for(root, language, own), words);
+        }
+        for flag in [format!("config_{tool}"), "workspace".to_owned()] {
+            let flag = format!("@rules_dx//config:{flag}");
+            let bound = sync_with(root, language, own, &[&flag]).expect("sync");
+            assert_eq!(bound.warnings, Vec::<String>::new(), "{flag}");
+        }
+        let other = "@rules_dx//config:config_other";
+        assert_one_warning(
+            &sync_with(root, language, own, &[other]).expect("sync"),
+            words,
+        );
+        write(root, "MODULE.bazel", MODULE).expect("no tag");
+        let unselected = run_for(root, "toml", own);
+        assert_eq!(unselected.warnings, Vec::<String>::new(), "{file}");
+    }
+}
+
+#[test]
+fn a_ty_table_is_not_named_beside_a_ty_toml() {
+    let files = ["pyproject.toml", "ty.toml"];
+    let dir = workspace(&[(files[0], "[tool.ty.rules]\n"), (files[1], "")]);
+    write(
+        dir.path(),
+        "MODULE.bazel",
+        &tagged("python", "typecheck", "ty"),
+    )
+    .expect("module");
+    let report = run_for(dir.path(), "python", &files);
+    assert_eq!(report.warnings, Vec::<String>::new());
+    assert_eq!(listed(dir.path()), "ty.toml");
+}
+
+#[test]
+fn a_file_two_tools_read_is_listed_once_while_either_runs() {
+    for (format, lint, want) in [
+        ("\"swift_format\"", "\"swift_lint\"", ".swift-format"),
+        ("\"swift_format\"", "", ".swift-format"),
+        ("", "\"swift_lint\"", ".swift-format"),
+        ("", "", ""),
+    ] {
+        let dir = workspace(&[(".swift-format", "{}")]);
+        let root = dir.path();
+        let module = format!(
+            "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"swift\", format = [{format}], lint = [{lint}])\n"
+        );
+        write(root, "MODULE.bazel", &module).expect("module");
+        let report = run_for(root, "swift", &[".swift-format"]);
+        assert_eq!(report.warnings, Vec::<String>::new(), "{format} {lint}");
+        assert_eq!(listed(root), want, "{format} {lint}");
+    }
+}
+
+#[test]
+fn a_renamed_rules_dx_is_the_repo_of_the_flag() {
+    let dir = workspace(&[(".globalconfig", "")]);
+    let root = dir.path();
+    let module = tagged("csharp", "lint", "roslyn")
+        .replace(
+            "version = \"1.0.0\"",
+            "version = \"1.0.0\", repo_name = \"my_dx\"",
+        )
+        .replace("@rules_dx//", "@my_dx//");
+    write(root, "MODULE.bazel", &module).expect("module");
+    let flag = "@my_dx//config:config_roslyn";
+    assert_one_warning(&run_for(root, "csharp", &[]), &[flag]);
+    let bound = sync_with(root, "csharp", &[], &[flag]).expect("sync");
+    assert_eq!(bound.warnings, Vec::<String>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_config_path_that_cannot_be_read_is_an_error_and_a_folder_is_no_config() {
+    let name = ".globalconfig";
+    let dir = workspace(&[(".globalconfig/notes.txt", "")]);
+    let root = dir.path();
+    write(root, "MODULE.bazel", &tagged("csharp", "lint", "roslyn")).expect("module");
+    assert_eq!(run_for(root, "csharp", &[]).warnings, Vec::<String>::new());
+    fs::remove_dir_all(root.join(name)).expect("folder");
+    std::os::unix::fs::symlink(name, root.join(name)).expect("loop");
+    let error = sync_with(root, "csharp", &[], &[]).expect_err("a link to itself");
+    assert!(error.to_string().contains(name), "{error}");
 }
 
 #[test]
@@ -263,7 +417,7 @@ fn a_config_dx_check_cannot_read_is_never_shadowed() {
         for name in found {
             let dir = workspace(&[]);
             let root = dir.path();
-            write(root, "MODULE.bazel", &tagged(language, tool)).expect("module");
+            write(root, "MODULE.bazel", &tagged(language, "lint", tool)).expect("module");
             assert_eq!(run_for(root, language, &[]).warnings, Vec::<String>::new());
             assert!(root.join(made).is_file());
             write(root, name, "").expect("config");
@@ -274,11 +428,198 @@ fn a_config_dx_check_cannot_read_is_never_shadowed() {
 }
 
 #[test]
+fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
+    for (language, capability, tool, names, never) in [
+        (
+            "ruby",
+            "lint",
+            "rubocop",
+            &[
+                ".rubocop.yml",
+                ".config/.rubocop.yml",
+                ".config/rubocop/config.yml",
+            ][..],
+            ["app/.rubocop.yml", "app/config.yml"],
+        ),
+        (
+            "php",
+            "typecheck",
+            "phpstan",
+            &[
+                ".phpstan.neon",
+                "phpstan.neon",
+                ".phpstan.neon.dist",
+                "phpstan.neon.dist",
+                ".phpstan.dist.neon",
+                "phpstan.dist.neon",
+            ][..],
+            ["app/phpstan.neon", "phpstan-baseline.neon"],
+        ),
+        (
+            "kotlin",
+            "lint",
+            "detekt",
+            &["config/detekt/detekt.yml", "detekt.yml"][..],
+            ["app/detekt.yml", "app/config/detekt/detekt.yml"],
+        ),
+        (
+            "ansible",
+            "lint",
+            "ansible_lint",
+            &[
+                ".ansible-lint",
+                ".ansible-lint.yml",
+                ".ansible-lint.yaml",
+                ".config/ansible-lint.yml",
+                ".config/ansible-lint.yaml",
+            ][..],
+            ["app/.ansible-lint", ".config/ansible-lint-ignore.txt"],
+        ),
+        (
+            "api_spec",
+            "lint",
+            "redocly",
+            &["redocly.yaml"][..],
+            ["app/redocly.yaml", ".redocly.lint-ignore.yaml"],
+        ),
+        (
+            "cloudformation",
+            "lint",
+            "cfn_lint",
+            &[".cfnlintrc", ".cfnlintrc.yaml", ".cfnlintrc.yml"][..],
+            ["app/.cfnlintrc", "cfnlintrc.yaml"],
+        ),
+        (
+            "csharp",
+            "format",
+            "csharpier",
+            &[
+                ".csharpierrc",
+                ".csharpierrc.json",
+                ".csharpierrc.yaml",
+                ".csharpierrc.yml",
+            ][..],
+            ["app/.csharpierrc", "csharpierrc.json"],
+        ),
+        (
+            "css",
+            "format",
+            "prettier",
+            &[
+                ".prettierrc",
+                ".prettierrc.json",
+                ".prettierrc.yml",
+                ".prettierrc.yaml",
+                ".prettierrc.json5",
+                ".prettierrc.toml",
+            ][..],
+            ["app/.prettierrc", "prettierrc.json"],
+        ),
+        (
+            "dockerfile",
+            "lint",
+            "hadolint",
+            &[".hadolint.yaml", ".hadolint.yml"][..],
+            ["app/.hadolint.yaml", "hadolint.yaml"],
+        ),
+        (
+            "fsharp",
+            "lint",
+            "fsharplint",
+            &["fsharplint.json"][..],
+            ["app/fsharplint.json", ".fsharplint.json"],
+        ),
+        (
+            "julia",
+            "lint",
+            "julialint",
+            &["JuliaLint.toml"][..],
+            ["app/JuliaLint.toml", ".JuliaLint.toml"],
+        ),
+        (
+            "qml",
+            "format",
+            "qmlformat",
+            &[".qmlformat.ini"][..],
+            ["app/.qmlformat.ini", "qmlformat.ini"],
+        ),
+        (
+            "qml",
+            "lint",
+            "qmllint",
+            &[".qmllint.ini"][..],
+            ["app/.qmllint.ini", "qmllint.ini"],
+        ),
+        (
+            "gherkin",
+            "lint",
+            "gplint",
+            &[".gplintrc"][..],
+            ["app/.gplintrc", "gplintrc.json"],
+        ),
+        (
+            "latex",
+            "format",
+            "latexindent",
+            &[
+                "localSettings.yaml",
+                "latexindent.yaml",
+                ".localSettings.yaml",
+                ".latexindent.yaml",
+            ][..],
+            ["app/localSettings.yaml", "localSettings.yml"],
+        ),
+        (
+            "lua",
+            "format",
+            "stylua",
+            &["stylua.toml", ".stylua.toml"][..],
+            ["app/stylua.toml", "app/.stylua.toml"],
+        ),
+        (
+            "perl",
+            "lint",
+            "perlcritic",
+            &[".perlcriticrc"][..],
+            ["app/.perlcriticrc", "perlcriticrc"],
+        ),
+        (
+            "swift",
+            "format",
+            "swift_format",
+            &[".swift-format"][..],
+            ["app/.swift-format", "swift-format.json"],
+        ),
+        (
+            "swift",
+            "lint",
+            "swift_lint",
+            &[".swift-format"][..],
+            ["app/.swift-format", "swift-format.json"],
+        ),
+    ] {
+        for (at, name) in names.iter().enumerate() {
+            let dir = workspace(&[]);
+            let root = dir.path();
+            write(root, "MODULE.bazel", &tagged(language, capability, tool)).expect("module");
+            let mut owned = names[at..].to_vec();
+            owned.extend(never);
+            for own in &owned {
+                write(root, own, "").expect("config");
+            }
+            let report = run_for(root, language, &owned);
+            assert_eq!(report.warnings, Vec::<String>::new(), "{name}");
+            assert_eq!(listed(root), *name);
+        }
+    }
+}
+
+#[test]
 fn a_vale_config_of_the_user_is_the_only_one() {
     for name in ["vale.ini", VALE, "_vale.ini", ".config/vale.ini"] {
         let dir = workspace(&[(name, "MinAlertLevel = error\n")]);
         let root = dir.path();
-        write(root, "MODULE.bazel", &tagged("markdown", "vale")).expect("module");
+        write(root, "MODULE.bazel", &tagged("markdown", "lint", "vale")).expect("module");
         let report = run_for(root, "markdown", &[name, "docs/.vale.ini"]);
         assert_eq!(report.warnings, Vec::<String>::new(), "{name}");
         assert_eq!(read_file(root, name), "MinAlertLevel = error\n");
@@ -291,7 +632,7 @@ fn a_vale_config_of_the_user_is_the_only_one() {
 fn a_folder_of_vale_styles_does_not_stop_the_root_file() {
     let dir = workspace(&[(".vale/styles/Own/Rule.yml", "extends: existence\n")]);
     let root = dir.path();
-    write(root, "MODULE.bazel", &tagged("markdown", "vale")).expect("module");
+    write(root, "MODULE.bazel", &tagged("markdown", "lint", "vale")).expect("module");
     let report = run_for(root, "markdown", &[]);
     assert_eq!(report.warnings, Vec::<String>::new());
     let text = read_file(root, VALE);

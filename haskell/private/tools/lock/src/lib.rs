@@ -12,8 +12,11 @@ extern crate alloc;
 
 mod freeze;
 mod ghc;
+mod index;
+mod members;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use std::env;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write as _};
 use std::path::{Path, PathBuf};
@@ -22,14 +25,15 @@ use dx_archive::{Format, Limits};
 
 use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution,
-    Resolver, Scratch, Spec,
+    Resolver, Scratch, Spec, Upgrade,
 };
-use dx_lockfiles::cabal::{exposed_modules, flag_defaults};
+use dx_lockfiles::cabal::{exposed_modules, flag_defaults, project_packages};
 use dx_path::host::host_filename;
 pub use freeze::Freeze;
 pub use ghc::{
     BootPackage, Ghc, GhcTree, Platform, boot_versions, locked_ghc, package_confs, target_settings,
 };
+pub use index::shared_index;
 use serde_json::{Value, json};
 
 pub const HACKAGE: &str = "https://hackage.haskell.org";
@@ -73,6 +77,7 @@ struct Entry {
     flags: BTreeMap<(String, bool), BTreeSet<String>>,
     locked_deps: BTreeSet<String>,
     sdist: String,
+    setup_deps: ByCell,
     source: String,
     tools: ByCell,
     url: String,
@@ -84,6 +89,7 @@ pub struct Cabal {
     pub cabal: PathBuf,
     pub ghc: PathBuf,
     pub ghc_version: PathBuf,
+    pub index: Option<PathBuf>,
     pub sources: Vec<String>,
 }
 
@@ -100,8 +106,15 @@ impl Cabal {
             cabal,
             ghc,
             ghc_version,
+            index: None,
             sources,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_index(self, index: Option<PathBuf>) -> Self {
+        Self { index, ..self }
     }
 
     fn bindist(&self) -> Result<&Path, Error> {
@@ -143,6 +156,11 @@ impl Cabal {
 
 impl Resolver for Cabal {
     #[inline]
+    fn members(&self, dir: &Path) -> Result<Vec<String>, Error> {
+        members::cabal_files(dir)
+    }
+
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let set = scratch.set();
         let hub =
@@ -163,10 +181,7 @@ impl Resolver for Cabal {
         };
         dx_atomic_fs::write_scratch(&set.join(&hub.manifest), solved.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
-        let state_file = hub
-            .state
-            .as_deref()
-            .ok_or_else(|| Error::new("the hub names no state file"))?;
+        let state_file = state_file()?;
         let freeze = set.join(state_file);
         let write = |contents: String| {
             dx_atomic_fs::write_scratch(&freeze, contents.as_bytes())
@@ -200,7 +215,13 @@ impl Resolver for Cabal {
         let at = state.map(|time| format!("--index-state={time}"));
         let mut update = vec!["update"];
         update.extend(at.as_deref());
+        if let Some(shared) = &self.index {
+            index::reuse(shared, &cabal_dir(scratch));
+        }
         self.run(scratch, &tree, &update)?;
+        if let Some(shared) = &self.index {
+            index::keep(shared, &cabal_dir(scratch));
+        }
         let mut plans = BTreeMap::new();
         let mut merged = Freeze::default();
         let mut unsolved = Vec::new();
@@ -233,7 +254,7 @@ impl Resolver for Cabal {
         }
         remove_dir(&set.join(BUILT))?;
         write(merged.text())?;
-        let index = cabal_dir(scratch).join("packages/hackage.haskell.org/01-index.tar");
+        let index = index::tar(&cabal_dir(scratch));
         let file = File::open(&index)
             .map_err(|error| Error::new(format!("{}: {error}", index.display())))?;
         let found = revisions(file, &plans.values().flat_map(hackage_pairs).collect())?;
@@ -256,6 +277,26 @@ impl Resolver for Cabal {
     fn toolchain_inputs(&self) -> Vec<PathBuf> {
         vec![self.ghc_version.clone()]
     }
+
+    #[inline]
+    fn upgrade(&self, scratch: &Scratch, upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        let name = state_file()?;
+        let path = scratch.set().join(name);
+        let failed = |error: io::Error| Error::new(format!("{name}: {error}"));
+        let frozen = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(failed(error)),
+        };
+        let kept = freeze::without(&frozen, upgrade)?;
+        dx_atomic_fs::write_scratch(&path, kept.as_bytes()).map_err(failed)
+    }
+}
+
+fn state_file() -> Result<&'static str, Error> {
+    dx_families::hub("cabal")
+        .and_then(|hub| hub.state.as_deref())
+        .ok_or_else(|| Error::new("the cabal hub names no state file"))
 }
 
 fn remove_dir(path: &Path) -> Result<(), Error> {
@@ -389,12 +430,11 @@ where
 #[must_use]
 pub fn remote_packages(project: &str) -> Vec<String> {
     let mut urls: Vec<String> = Vec::new();
-    drop(map_packages(project, |token| {
-        if is_url(token) && !urls.iter().any(|url| url == token) {
-            urls.push(token.to_owned());
+    for package in project_packages(project) {
+        if is_url(package) && !urls.iter().any(|url| url == package) {
+            urls.push(package.to_owned());
         }
-        None
-    }));
+    }
     urls
 }
 
@@ -450,14 +490,10 @@ pub fn fetch_packages(
     old: Option<&Lock>,
     download: &dyn Fn(&str) -> Result<Vec<u8>, Error>,
 ) -> Result<(String, Fetched), Error> {
-    let mut plain = None;
-    drop(map_packages(project, |token| {
-        if plain.is_none() && token.starts_with("http://") {
-            plain = Some(token.to_owned());
-        }
-        None
-    }));
-    if let Some(url) = plain {
+    if let Some(url) = project_packages(project)
+        .into_iter()
+        .find(|package| package.starts_with("http://"))
+    {
         return Err(Error::new(format!("{url}: packages must be https URLs")));
     }
     let mut fetched = Fetched::new();
@@ -583,6 +619,21 @@ fn component(entry: &Value) -> &str {
         .unwrap_or("lib")
 }
 
+fn parts(entry: &Value) -> Vec<(&str, &Value)> {
+    entry
+        .get("components")
+        .and_then(Value::as_object)
+        .map_or_else(
+            || vec![(component(entry), entry)],
+            |parts| {
+                parts
+                    .iter()
+                    .map(|(part, needs)| (part.as_str(), needs))
+                    .collect()
+            },
+        )
+}
+
 fn source(entry: &Value) -> &str {
     match entry.pointer("/pkg-src/type").and_then(Value::as_str) {
         Some("repo-tar") => "hackage",
@@ -648,39 +699,47 @@ fn merge_plan(
                 .or_default()
                 .insert(cell.to_owned());
         }
-        let own = component(entry);
-        if !(own == "lib" || own.starts_with("lib:") || own.starts_with("exe:")) {
-            continue;
-        }
-        let _component = package.components.insert(own.to_owned());
-        let ids = |field: &str| {
-            entry
-                .get(field)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .filter_map(|id| names.get(id).copied())
-                .filter(|&(other, _)| other != name)
-                .collect::<Vec<_>>()
-        };
-        for (other, part) in ids("depends") {
-            if locked.contains(other) {
-                let _dep = package.locked_deps.insert(other.to_owned());
+        for (own, needs) in parts(entry) {
+            let setup = own == "setup";
+            if !(setup || own == "lib" || own.starts_with("lib:") || own.starts_with("exe:")) {
+                continue;
             }
-            let _cell = package
-                .deps
-                .entry(dependency(other, part))
-                .or_default()
-                .insert(cell.to_owned());
-        }
-        for (other, part) in ids("exe-depends") {
-            if let Some(exe) = part.strip_prefix("exe:") {
-                let _cell = package
-                    .tools
-                    .entry(format!("{other}:{exe}"))
+            if !setup {
+                let _component = package.components.insert(own.to_owned());
+            }
+            let ids = |field: &str| {
+                needs
+                    .get(field)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .filter_map(|id| names.get(id).copied())
+                    .filter(|&(other, _)| other != name)
+                    .collect::<Vec<_>>()
+            };
+            for (other, part) in ids("depends") {
+                if locked.contains(other) {
+                    let _dep = package.locked_deps.insert(other.to_owned());
+                }
+                let deps = if setup {
+                    &mut package.setup_deps
+                } else {
+                    &mut package.deps
+                };
+                let _cell = deps
+                    .entry(dependency(other, part))
                     .or_default()
                     .insert(cell.to_owned());
+            }
+            for (other, part) in ids("exe-depends") {
+                if let Some(exe) = part.strip_prefix("exe:") {
+                    let _cell = package
+                        .tools
+                        .entry(format!("{other}:{exe}"))
+                        .or_default()
+                        .insert(cell.to_owned());
+                }
             }
         }
     }
@@ -743,6 +802,11 @@ fn lock_package(
     }
     for (found, all, some) in [
         (&entry.deps, "cabal_deps", "cabal_platform_deps"),
+        (
+            &entry.setup_deps,
+            "cabal_setup_deps",
+            "cabal_platform_setup_deps",
+        ),
         (&entry.tools, "cabal_tools", "cabal_platform_tools"),
         (&flags, "cabal_flags", "cabal_platform_flags"),
     ] {
@@ -819,7 +883,10 @@ pub fn run_process(args: &[String]) -> i32 {
         args,
         |[cabal, ghc, ghc_version], rest| {
             dx_lock::run_hub("cabal", Spec::from, rest, |hub, _, _| {
-                Box::new(Cabal::new(cabal, ghc, ghc_version, hub.sources.clone()))
+                Box::new(
+                    Cabal::new(cabal, ghc, ghc_version, hub.sources.clone())
+                        .with_index(shared_index(&|name| env::var_os(name))),
+                )
             })
         },
     )

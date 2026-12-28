@@ -257,7 +257,7 @@ use_repo(ruby, "gems")
 ```
 
 - `dx update` runs the pinned Ruby resolver in check mode: current, or failed when stale.
-- `dx update --apply <set>` runs the pinned Ruby resolver, which rewrites the lock. `<set>:<gem>` upgrades each named gem. A check with `<set>:<gem>` is refused.
+- `dx update --apply <set>` runs the pinned Ruby resolver, which moves every gem to the newest version that the `Gemfile` allows and rewrites the lock. `<set>:<gem>` upgrades each named gem. A check with `<set>:<gem>` is refused.
 - `--offline` fails with `offline_required`.
 - `dx security` matches `Gemfile.lock` against the `rubygems` advisories. `dx license` needs `[[inventory]]` with `family = "ruby"`.
 
@@ -291,7 +291,7 @@ use_repo(composer, "php_deps")
 
 - `composer.json` must sit beside `composer.lock.json`.
 - A check runs `composer validate --check-lock --no-check-publish` with the pinned Composer. It takes no `set:package`.
-- `dx update --apply <set>` runs the pinned Composer resolver, which rewrites both locks. `<set>:<vendor/name>` upgrades only that package.
+- `dx update --apply <set>` runs the pinned Composer resolver, which moves every package to the newest version that `composer.json` allows and rewrites both locks. `<set>:<vendor/name>` upgrades only that package.
 - `dx update <set>:<vendor/name> <version>` edits the constraint in `composer.json` and runs the pinned Composer resolver, which rewrites `composer.lock.json` and `composer.lock`.
 - `dx security` matches `composer.lock` against the `packagist` advisories. It reads the registry of a package from its `notification-url`. A package without one is unassessed. An older dx wrote the lock without it. To add it to every package, run `dx update --apply <set>:<vendor/name>` for one of them.
 
@@ -346,7 +346,7 @@ use_repo(luarocks, "rocks")
 ```
 
 - `dx security` has no advisory source for luarocks, so it reports the set as not checked.
-- `dx update --apply <set>` runs the pinned luarocks resolver, which resolves the `dependencies` of the `*.rockspec` from luarocks.org and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
+- `dx update --apply <set>` runs the pinned luarocks resolver, which moves every rock to the newest version on luarocks.org that the `dependencies` of the `*.rockspec` allow and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
 
 ## dub
 
@@ -360,7 +360,7 @@ use_repo(dub, "dub_deps")
 ```
 
 - `dub.json` must sit beside `dub.lock.json`.
-- `dx update --apply <set>` runs the pinned dub resolver, which resolves `dub.json` against `code.dlang.org`, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
+- `dx update --apply <set>` runs the pinned dub resolver, which moves every package to the newest version on `code.dlang.org` that `dub.json` allows, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
 - `dx security` has no advisory source for dub, so it reports the set as not checked.
 
 ## fpm
@@ -375,7 +375,7 @@ use_repo(fpm, "fpm_deps")
 ```
 
 - `fpm.toml` must sit beside `fpm.lock.json`.
-- `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. It updates the whole set; `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. `dx update --apply <set>:<package>` upgrades only that package; a check of `<set>:<package>` is refused. `dx update --outdated` checks no registry.
 - `dx security` has no advisory source for fpm, so it reports the set as not checked.
 
 ## zig
@@ -391,7 +391,7 @@ zig.lock(
 use_repo(zig, "zig")
 ```
 
-- `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it. Each `.url` dependency needs an `https://` archive URL and a `.hash`. `.path` dependencies are skipped.
+- `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it. Each `.url` dependency needs an `https://` archive URL and a `.hash`. A `.hash` that is missing or does not match the archive fails, and the error prints the right one. `.path` dependencies are skipped.
 - `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
 - `dx security` has no advisory source for zig, so it reports the set as not checked.
 
@@ -406,15 +406,15 @@ opam.lock(
 use_repo(opam, "opam")
 ```
 
-An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it. When there is no `.opam.locked` file, `dx generate --apply` writes one for each `.opam` file.
+An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it. When there is no `.opam.locked` file, `dx generate --apply` writes one for each `.opam` file. When `depends:` lists a package that no `.opam.locked` file has, `dx generate --apply` adds it and keeps the other versions.
 
 - `dx security`, `dx license` and `dx update` fail and name the `.opam.locked` file when it is missing.
 - They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Delete the `.opam.locked` files and run `dx generate --apply`, or run `opam lock`.
 - `dx security`, `dx license` and `dx update` fail when it has merge conflict markers. Resolve the conflict, then run `dx update --apply <set>`.
-- A check runs `opam install --locked --deps-only --dry-run --show-actions .` with the pinned opam. `--offline` fails with `offline_required`.
-- `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.
+- A check compares `opam.lock.json` with the `.opam` and `.opam.locked` files. `--offline` fails with `offline_required`.
+- `dx update --apply <set>` moves every package to the newest version that the constraints allow in the opam packages that rules_dx pins. It rewrites the `.opam.locked` files and `opam.lock.json`.
 - `dx update <set>:<package> <version>` edits the one literal version constraint of the package in `depends:` of the `.opam` file. It keeps the operator and the filters (`{>= "1.1.0" & with-test}`). It refuses a package that `depends:` does not list, one without a constraint, and one with two constraints. The version starts with a digit, or with `v` and a digit, and may hold `.`, `+`, `-`, `~` and `_`, such as `1.3.0`, `v0.17.0` or `0.9.0~rc1`.
-- With a package, `--apply` then runs `opam upgrade <package>` and `opam lock` from the pinned opam and the opam-repository snapshot. It fails with `offline_required` under `--offline`.
+- With a package, `--apply` then moves that package and keeps the versions of the others where the constraints allow it. It fails with `offline_required` under `--offline`.
 - `dx security` matches the locked packages against the `opam` advisories.
 - `dx security` and `dx license` leave out the OCaml compiler packages and dune, because the hub skips them and builds use the versions that rules_dx pins.
 
@@ -467,8 +467,8 @@ use_repo(cabal, "hackage")
 
 - The manifest is `cabal.project` beside the lock. The locks are `cabal.lock.json` and the `cabal.project.freeze` beside it.
 - One lock covers every platform that has a GHC. A platform that the packages do not support is left out, and the lock step says so.
-- A check runs the cabal lock step with `--check`. `--apply` runs it and keeps both lock files in step. `--offline` fails with `offline_required`.
-- A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then resolves again.
+- A check runs the cabal lock step with `--check`. `--apply` moves every package to the newest version that the `build-depends` allow and rewrites both lock files. An `index-state:` in `cabal.project` still limits which versions count. `--offline` fails with `offline_required`.
+- A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then moves the whole set in the same way.
 - `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
 
 ## ansible

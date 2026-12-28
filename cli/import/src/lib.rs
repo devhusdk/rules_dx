@@ -56,6 +56,8 @@ pub struct Imported {
     pub manifest: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub modules: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub toolchains: BTreeMap<String, String>,
     pub unmoved: Vec<Unmoved>,
 }
 

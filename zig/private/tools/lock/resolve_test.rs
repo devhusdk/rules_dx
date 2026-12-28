@@ -15,6 +15,9 @@ mod tests {
     const MINI: &str = "https://example.com/mini-1.tar.gz";
     const BASE: &str = "https://example.com/base-1.zip";
 
+    const MINI_HASH: &str = "mini-1.2.3-_sqtC3IBAADiTs9MALA82fKq47CF26N7vgDnae17VLv1";
+    const BASE_HASH: &str = "N-V-__8AABEAAABK43EuqNajljpCou2oS9kt8jbU6Cw7KLwf";
+
     const MANIFEST: &str = "// root manifest
 .{
     .name = .app,
@@ -22,11 +25,11 @@ mod tests {
     .dependencies = .{
         .mini = .{
             .url = \"https://example.com/mini-1.tar.gz\",
-            .hash = \"mini-1\",
+            .hash = \"mini-1.2.3-_sqtC3IBAADiTs9MALA82fKq47CF26N7vgDnae17VLv1\",
         },
         .base = .{
             .url = \"https://example.com/base-1.zip\",
-            .hash = \"base-1\",
+            .hash = \"N-V-__8AABEAAABK43EuqNajljpCou2oS9kt8jbU6Cw7KLwf\",
         },
     },
 }
@@ -36,7 +39,7 @@ mod tests {
 
     struct Crafted(Vec<u8>);
 
-    struct Replaced(&'static str, Vec<u8>);
+    struct Replaced(Vec<(&'static str, Vec<u8>)>);
 
     struct UnsafeArchive;
 
@@ -68,10 +71,10 @@ mod tests {
 
     impl Download for Replaced {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-            if url == self.0 {
-                return Ok(self.1.clone());
+            match self.0.iter().find(|(replaced, _)| *replaced == url) {
+                Some((_, archive)) => Ok(archive.clone()),
+                None => Archives::new().bytes(url),
             }
-            Archives::new().bytes(url)
         }
     }
 
@@ -162,11 +165,11 @@ mod tests {
             .expect("golden")
             .replace("mini-1.tar.gz", &format!("mini-1.{extension}"))
             .replace(
-                "39e7449a41c316a9ec6bbd0c6fd652862c4bbc66b0467bc53b74442650349efc",
+                "3468553d499f94735ef0f91b935bcca1cf46c57fa415aba489c528d7683b468d",
                 sha256,
             )
             .replace(
-                "a8b9b2fb7140e173cfe77e77025f50bc5a70a4ef8c87c9a7815acdde5e88505b",
+                "3d639ddca6b98b1daf0c884456deefde5639de6f96d946d1852b8035afcf46e2",
                 inputs,
             );
         assert_eq!(
@@ -179,8 +182,8 @@ mod tests {
     fn a_tar_xz_archive_writes_the_same_lock() {
         other_format_lock(
             "tar.xz",
-            "00cda170c7fdaddaa2668dcf0340e70f804ffe37535723fedf3b20b7d4d9f654",
-            "54ad6fdce2fcb9e1d4372a880942535a50bec04f25216e50211a291f51cb42ba",
+            "b6757021382a20f4c0a106a7421a6a64a754167920db6cc48191ec7c65f67da5",
+            "440577ce6059dd001de1d0ff01e8d39812189a5a248be3bfcff74519e8beb0df",
         );
     }
 
@@ -188,8 +191,8 @@ mod tests {
     fn a_tar_zst_archive_writes_the_same_lock() {
         other_format_lock(
             "tar.zst",
-            "581896a1f9d840367da9331c41a9a076d6552eb7621a3db037ad8dddbe101b67",
-            "a6636650c80bf09aa7a7c4b5bbfa1c77135bb5714d8b8c32d1b886da43feebc2",
+            "6292198998809fa98a8532181dc1491486fd06e7fa87555001c4c8d0599ae31e",
+            "9159e3682ac94c9c9895d3e305e74a0d089d9bda534640d4dd40197847282acf",
         );
     }
 
@@ -218,7 +221,9 @@ mod tests {
 
     fn without_base() -> String {
         MANIFEST.replace(
-            "        .base = .{\n            .url = \"https://example.com/base-1.zip\",\n            .hash = \"base-1\",\n        },\n",
+            &format!(
+                "        .base = .{{\n            .url = \"{BASE}\",\n            .hash = \"{BASE_HASH}\",\n        }},\n"
+            ),
             "",
         )
     }
@@ -262,41 +267,278 @@ mod tests {
     }
 
     #[test]
-    fn two_hashes_for_one_name_fail() {
-        let dir = set(&MANIFEST.replace("\"base-1\"", "\"base-2\""));
-        let error = lock(dir.path(), &Archives::new()).expect_err("refused");
-        assert!(
-            error.to_string().contains(
-                "dependency mini needs base with hash \"base-1\", but the root build.zig.zon has \"base-2\""
+    fn two_versions_of_one_name_are_locked_and_kept() {
+        let other = "https://example.com/base-2.zip";
+        let other_hash = "N-V-__8AABEAAAAGrjpObEpE-8zNxL_ahEZCuL_FjLzDZlfm";
+        let archives = Replaced(vec![(
+            other,
+            zip(&[("base-2/root.zig", "pub const y = 3;\n")]),
+        )]);
+        let manifest = MANIFEST.replace(BASE, other).replace(BASE_HASH, other_hash);
+        let older = "base_f5e5d8f1";
+        let expected = [
+            ("base".to_owned(), vec![], vec![other.to_owned()]),
+            (older.to_owned(), vec![], vec![BASE.to_owned()]),
+            (
+                "mini".to_owned(),
+                vec![older.to_owned()],
+                vec![MINI.to_owned()],
             ),
-            "{error}"
+        ];
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let spec = Spec::from(hub);
+        let relock = |dir: &Path, download: &dyn Download| {
+            dx_lock_testing::lock(&spec, dir, &Zig::new(&spec, download), &NoFetch)
+        };
+        let lock_text = |dir: &Path| {
+            fs::read_to_string(dir.join(hub.lock.as_deref().expect("lock"))).expect("lock")
+        };
+        let dir = set(&manifest);
+        assert_eq!(relock(dir.path(), &archives), Ok(Outcome::Written));
+        assert_eq!(locked(dir.path()), expected);
+        let first = dx_lock::Lock::from_json(&lock_text(dir.path())).expect("lock");
+        let names: Vec<_> = first
+            .packages
+            .iter()
+            .map(|package| (package.provides.as_slice(), package.extra.get("zig_import")))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                (["base".to_owned()].as_slice(), None),
+                ([].as_slice(), Some(&serde_json::json!("base"))),
+                (["mini".to_owned()].as_slice(), None),
+            ]
         );
+
+        fs::write(dir.path().join(&hub.manifest), format!("{manifest}\n")).expect("manifest");
+        assert_eq!(relock(dir.path(), &NoFetch), Ok(Outcome::Written));
+        let second = dx_lock::Lock::from_json(&lock_text(dir.path())).expect("lock");
+        assert_eq!(second.packages, first.packages);
+
+        fs::write(dir.path().join(&hub.manifest), without_base()).expect("manifest");
+        assert_eq!(relock(dir.path(), &NoFetch), Ok(Outcome::Written));
+        let alone = set(&without_base());
+        assert_eq!(relock(alone.path(), &archives), Ok(Outcome::Written));
+        assert_eq!(lock_text(dir.path()), lock_text(alone.path()));
     }
 
     #[test]
     fn a_nested_package_without_a_root_module_is_left_out() {
-        let empty = zip(&[("base/readme.txt", "")]);
-        let dir = set(&without_base());
+        let hollow_hash = "N-V-__8AAAAAAABuVxVVGDIKomGZWQ7u2WEHYIma_VlIdXsr";
+        let wrapper = "https://example.com/mini-1.zip";
+        let wrapper_manifest = format!(
+            ".{{ .name = .mini, .version = \"1.0.0\", .fingerprint = 0x601e9fb80badcafe, .paths = .{{\"\"}}, .dependencies = .{{ .base = .{{ .url = \"{BASE}\", .hash = \"{hollow_hash}\" }} }} }}"
+        );
+        let archives = Replaced(vec![
+            (BASE, zip(&[("base/readme.txt", "")])),
+            (
+                wrapper,
+                zip(&[("build.zig.zon", &wrapper_manifest), ("mini.zig", "")]),
+            ),
+        ]);
+        let changed = |manifest: &str| {
+            manifest
+                .replace(MINI, wrapper)
+                .replace(
+                    MINI_HASH,
+                    "mini-1.0.0-_sqtC-AAAADvBnFlQHEfNLJ3C-C98FhW4-TWm2-6GJRu",
+                )
+                .replace(BASE_HASH, hollow_hash)
+        };
+        let dir = set(&changed(&without_base()));
         let hub = dx_families::hub("zig").expect("zig is registered");
         let spec = Spec::from(hub);
-        let archives = Replaced(BASE, empty);
         let outcome =
             dx_lock_testing::lock(&spec, dir.path(), &Zig::new(&spec, &archives), &NoFetch);
         assert_eq!(outcome, Ok(Outcome::Written));
         assert_eq!(
             locked(dir.path()),
-            [("mini".to_owned(), vec![], vec![MINI.to_owned()])]
+            [("mini".to_owned(), vec![], vec![wrapper.to_owned()])]
         );
-        let listed = set(MANIFEST);
-        let error =
-            dx_lock_testing::lock(&spec, listed.path(), &Zig::new(&spec, &archives), &NoFetch)
-                .expect_err("refused");
+        let error = lock_with(&changed(MANIFEST), &archives).expect_err("refused");
         assert!(
             error
                 .to_string()
                 .contains("dependency base: no root source file"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn a_root_module_may_be_named_with_dashes() {
+        let url = "https://example.com/two-words-1.zip";
+        let hash = "N-V-__8AAAAAAADdfyCZ_J84h7FW6FXJPqCKNlnbnx8cLeEd";
+        let archives = Replaced(vec![(url, zip(&[("top/two-words.zig", "")]))]);
+        let manifest = format!(
+            ".{{ .name = .app, .version = \"1.0.0\", .fingerprint = 0x601e9fb80badcafe, .paths = .{{\"\"}}, .dependencies = .{{ .two_words = .{{ .url = \"{url}\", .hash = \"{hash}\" }} }} }}"
+        );
+        let dir = set(&manifest);
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let spec = Spec::from(hub);
+        let outcome =
+            dx_lock_testing::lock(&spec, dir.path(), &Zig::new(&spec, &archives), &NoFetch);
+        assert_eq!(outcome, Ok(Outcome::Written));
+        let lock = fs::read_to_string(dir.path().join("zig.lock.json")).expect("lock");
+        assert!(lock.contains("\"zig_main\": \"two-words.zig\""), "{lock}");
+    }
+
+    fn lock_with(manifest: &str, archives: &dyn Download) -> Result<Outcome, Error> {
+        let dir = set(manifest);
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let spec = Spec::from(hub);
+        dx_lock_testing::lock(&spec, dir.path(), &Zig::new(&spec, archives), &NoFetch)
+    }
+
+    fn lock_mini(url: &str, hash: &str, archive: &[u8]) -> Result<Outcome, Error> {
+        let manifest = without_base().replace(MINI, url).replace(MINI_HASH, hash);
+        lock_with(&manifest, &Crafted(archive.to_vec()))
+    }
+
+    fn assert_refused(result: Result<Outcome, Error>, reason: &str) {
+        let error = result.expect_err("refused").to_string();
+        assert!(error.contains(reason), "{error}");
+    }
+
+    fn tar_xz(change: impl FnOnce(&mut dx_archive_testing::RawTar) -> io::Result<()>) -> Vec<u8> {
+        let mut tar = dx_archive_testing::RawTar::new();
+        change(&mut tar).expect("members");
+        let mut writer = XzWriter::new(Vec::new(), XzOptions::with_preset(0)).expect("options");
+        writer
+            .write_all(&tar.finish().expect("archive"))
+            .expect("tar");
+        writer.finish().expect("stream")
+    }
+
+    #[test]
+    fn a_hash_must_match_the_content() {
+        let mini = b"pub const x = 1;\n";
+        let escaped = "// .version = \"9\"\n.{ .fingerprint = 6926148889761139454, .@\"name\" = .mini, .version = \"0.1.0-\\x61\\u{62}\", .paths = .{\"m\\x69ni.zig\"}, .x = .{ .version = \"8\" } }\n";
+        for (extension, archive, hash) in [
+            (
+                "tar.gz",
+                Archives::new().bytes(MINI).expect("mini"),
+                MINI_HASH,
+            ),
+            (
+                "tar.xz",
+                tar_xz(|tar| {
+                    tar.add_file("mini.zig", mini)?;
+                    tar.add_file("src/a.zig", b"")
+                }),
+                "N-V-__8AABEAAADL_4E7hXHzE_8FlBgrRDZ0cm1Bt4cyhl_n",
+            ),
+            (
+                "tar.xz",
+                tar_xz(|tar| {
+                    tar.add_file("mini-1/mini.zig", mini)?;
+                    tar.add_symlink("mini-1/alias.zig", "mini.zig")
+                }),
+                "N-V-__8AABEAAABu7WI7PZqUR50ByIrk8rOQ0ap9vDUs6g8f",
+            ),
+            (
+                "zip",
+                {
+                    let mut writer = dx_archive_testing::RawZip::new();
+                    writer.add_file("mini-1/mini.zig", mini).expect("member");
+                    writer
+                        .add_symlink("mini-1/link.zig", "mini.zig")
+                        .expect("member");
+                    writer.finish().expect("archive")
+                },
+                "N-V-__8AABkAAADwp9iC8G1fSbhoj9xYILlRGmStnUuMNKkK",
+            ),
+            (
+                "tar.xz",
+                tar_xz(|tar| {
+                    tar.add_file("mini-1/build.zig.zon", escaped.as_bytes())?;
+                    tar.add_file("mini-1/mini.zig", mini)
+                }),
+                "mini-0.1.0-ab-_sqtCxEAAAACfxLlTzdlgQ82MhBrKFBrGdSx6WS6M8Vy",
+            ),
+        ] {
+            let url = format!("https://example.com/crafted.{extension}");
+            assert_eq!(lock_mini(&url, hash, &archive), Ok(Outcome::Written));
+            assert_refused(
+                lock_mini(&url, "mini-1", &archive),
+                &format!(
+                    "hash mismatch: build.zig.zon declares mini-1 but the fetched package has {hash}"
+                ),
+            );
+            assert_refused(
+                lock_mini(&url, "", &archive),
+                &format!("no .hash; expected .hash = \"{hash}\","),
+            );
+        }
+    }
+
+    #[test]
+    fn a_tar_that_starts_at_the_current_directory_keeps_its_top_directory() {
+        let archive = tar_xz(|tar| {
+            tar.add_dir("./")?;
+            tar.add_dir("./mini-1/")?;
+            tar.add_file("./mini-1/mini.zig", b"pub const x = 1;\n")
+        });
+        assert_eq!(
+            lock_mini(
+                "https://example.com/crafted.tar.xz",
+                "N-V-__8AABEAAAACfxLlTzdlgQ82MhBrKFBrGdSx6WS6M8Vy",
+                &archive,
+            ),
+            Ok(Outcome::Written)
+        );
+    }
+
+    #[test]
+    fn a_git_archive_may_differ_from_the_checkout_but_not_in_its_package() {
+        let url = "git+https://github.com/owner/mini#e47028deaefc2fb396d3d9e9f7bd776ae0b2a43a";
+        let archive = Archives::new().bytes(MINI).expect("mini");
+        let same_package = "mini-1.2.3-_sqtCxEAAAACfxLlTzdlgQ82MhBrKFBrGdSx6WS6M8Vy";
+        for hash in [MINI_HASH, same_package] {
+            assert_eq!(lock_mini(url, hash, &archive), Ok(Outcome::Written));
+        }
+        for hash in [
+            "mini-1.2.4-_sqtC3IBAADiTs9MALA82fKq47CF26N7vgDnae17VLv1",
+            "mini-1.2.3-AsqtC3IBAADiTs9MALA82fKq47CF26N7vgDnae17VLv1",
+        ] {
+            assert_refused(lock_mini(url, hash, &archive), "hash mismatch");
+        }
+        assert_refused(lock_mini(MINI, same_package, &archive), "hash mismatch");
+        assert_refused(
+            lock_mini(url, "", &archive),
+            &format!("expected .hash = \"{MINI_HASH}\","),
+        );
+    }
+
+    #[test]
+    fn a_package_manifest_that_zig_refuses_fails() {
+        let valid = ".{ .name = .mini, .version = \"1.0.0\", .fingerprint = 0x601e9fb80badcafe }";
+        for (from, to, reason) in [
+            (".name = .mini, ", "", "missing top-level 'name' field"),
+            (
+                ".version = \"1.0.0\", ",
+                "",
+                "missing top-level 'version' field",
+            ),
+            (
+                ", .fingerprint = 0x601e9fb80badcafe",
+                "",
+                "missing top-level 'fingerprint' field",
+            ),
+            (".mini", "\"mini\"", "expected .name to be an enum literal"),
+            ("0x601e9fb80badcafe", "\"a\"", "expected .fingerprint"),
+            ("\"1.0.0\"", ".one", "expected a string"),
+        ] {
+            let zon = valid.replace(from, to);
+            assert_refused(
+                lock_mini(
+                    "https://example.com/crafted.zip",
+                    MINI_HASH,
+                    &zip(&[("build.zig.zon", &zon), ("mini.zig", "")]),
+                ),
+                reason,
+            );
+        }
     }
 
     #[test]

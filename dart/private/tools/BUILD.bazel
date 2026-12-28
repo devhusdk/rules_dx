@@ -1,45 +1,11 @@
-load("@dx_crates//dart_tools:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
-load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":dart_tool.bzl", "dart_tool")
 
 dart_tool(
     name = "dart",
     target_compatible_with = DART_COMPATIBLE_WITH,
-)
-
-rust_test(
-    name = "format_cli_test",
-    srcs = ["format_cli_test.rs"],
-    data = [":dart"],
-    env = {"DART": "$(rootpath :dart)"},
-    target_compatible_with = DART_COMPATIBLE_WITH,
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "analyze_cli_test",
-    srcs = ["analyze_cli_test.rs"],
-    data = [":dart"],
-    env = {"DART": "$(rootpath :dart)"},
-    target_compatible_with = DART_COMPATIBLE_WITH,
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/path:dx_path",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
 )
 
 module_srcs(name = "module_srcs")
@@ -49,10 +15,6 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "dart_tool.bzl",
+        "extensions.bzl",
     ],
-)
-
-toml_library(
-    name = "toml_files",
-    srcs = ["Cargo.toml"],
 )

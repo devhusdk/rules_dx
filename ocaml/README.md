@@ -30,10 +30,22 @@ List the packages you need in the `depends:` of an `*.opam` file. Then:
    package in the lock and adds it to `deps`. By hand, depend on a package as
    `@opam//<package>`, for example `@opam//crowbar`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply opam:lwt
+```
+
 dx chooses the versions with opam, from the packages that the opam repository
 had at the commit that rules_dx pins, for the OCaml version that rules_dx
-builds with. When `*.opam.locked` files exist, it keeps their versions. Each
-version must be in that opam repository.
+builds with. When `*.opam.locked` files exist, it keeps their versions and
+adds only the packages that are missing. `dx update --apply` moves them to newer
+versions. Each version must be in that opam repository.
+
+The lock step keeps one copy of what opam reads from that repository (about
+22 MB) for all your projects in `dx/update/opam` of your cache folder:
+`~/.cache`, `$XDG_CACHE_HOME`, or `%LOCALAPPDATA%` on Windows. You can delete it
+at any time.
 
 The hub has one package per lock entry. Compiler packages, `base-*`
 packages and `dune` come from the toolchain and get no package.
@@ -49,8 +61,6 @@ How each package builds:
   fails.
 - A package that builds another way, such as with `configure` and `make`,
   needs `opam.annotation(package, build_file)`.
-- A package with C stubs links only into native programs. Build with
-  [`emitter=sys`](#native-code).
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
 - An annotation for a package that no lock holds is an error.
@@ -68,6 +78,16 @@ writes the lock.
   their lock yourself.
 - A `dune-project` without a `(package ...)` lists no packages, so dx has
   nothing to import.
+- `dx generate` reads your `dune` files to pick the right target for each `.ml`
+  file. See [Generate](#generate).
+- dx doesn't use the name of a dune library yet. If your code uses
+  `Inventory.Stock` or `open Inventory`, and the library `inventory` has no
+  `inventory.ml`, add that file with one line for each module. Dune accepts it
+  too:
+
+  ```ocaml
+  module Stock = Stock
+  ```
 
 ### Compiler libraries
 
@@ -105,18 +125,35 @@ ocaml_dune_library(
   installed package first if there is one: `unix/lwt_unix`.
 - `deps` names other `ocaml_dune_library` targets. Their packages go on
   `OCAMLPATH`.
-- `stubs` names the C stubs to link into native programs, written like
-  `libraries`: `greet_stubs` for `libgreet_stubs.a`. Bytecode does not support
-  C stubs.
+- `stubs` names the C stubs to link, written like `libraries`: `greet_stubs`
+  for `libgreet_stubs.a`, or `dllgreet_stubs.so` in a bytecode program.
 
 The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml/tests/fixtures/dune_lib` is a working example.
 
 ## Generate
 
-`dx generate` writes an `ocaml_test` for each `*_test.ml` file and an
-`ocaml_module` for each other `.ml` file. It writes `deps` from the modules
-that the `.ml` and `.mli` files name.
+`dx generate` writes an `ocaml_test` for each `*_test.ml` file, an
+`ocaml_binary` for `main.ml`, and an `ocaml_module` for each other `.ml` file.
+It writes `deps` from the modules that the `.ml` and `.mli` files name.
+
+A `main.ml` gets an `ocaml_module` instead when there is a `main.mli`, or when
+another file in the directory names the module `Main`. For a program in a file
+with another name, change its `ocaml_module` into an `ocaml_binary`, and its
+`src` into `main`. Generate keeps the `deps` of that target up to date too.
+
+When the directory has a `dune` file, that file decides instead:
+
+- Each name in an `executable` or `executables` stanza gets an `ocaml_binary`,
+  and each name in a `test` or `tests` stanza gets an `ocaml_test`.
+- The other modules of a stanza get an `ocaml_module`. A file that no stanza
+  builds gets no target.
+- A `rule` that copies `greet.v5.ml` to `greet.ml` makes the module `Greet`
+  from `greet.v5.ml`. An `enabled_if` on `%{ocaml_version}` picks the file for
+  your compiler.
+
+A `dune` file written in OCaml syntax is not read. Targets you already have in
+the BUILD file stay as they are.
 
 Generate names the `cc_library` for C stubs after its directory. When a new
 OCaml target would get the same name, as for `greet.ml` in `greet/`, it gets the
@@ -270,8 +307,9 @@ ocaml_bench(
 let () = Dx_bench.run [ ("sum", fun () -> ignore (Sys.opaque_identity (1 + 2))) ]
 ```
 
-`Dx_bench.run` takes a list of named jobs. Each job runs once to warm up,
-then in 10 timed samples of `iterations` calls (default 1000). The results
+`Dx_bench.run` takes a list of named jobs. Under `dx bench`, each job runs
+once to warm up, then in 10 timed samples of `iterations` calls (default
+1000). Under `dx test`, each job runs once. The results
 go to `$TEST_UNDECLARED_OUTPUTS_DIR/dx-bench.json` in ns/iter. A benchmark
 always builds native code, whatever the emitter flag says.
 
@@ -332,6 +370,12 @@ the pinned `ocamlopt`, pass:
 bazel build //app/... --@rules_dx//ocaml:emitter=sys
 ```
 
+To always build native code, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//ocaml:emitter=sys
+```
+
 `ocaml_binary` and `ocaml_test` then run the native executable directly.
 
 Windows arm64 builds bytecode only, because OCaml 5.5 has no native-code
@@ -376,7 +420,7 @@ A stub that includes a header of the OCaml runtime, such as
 writes that too.
 
 A stub whose symbol is not reachable through `cc_deps` fails at link time.
-Bytecode, the default, does not support C stubs. Run such a test natively:
+Bytecode, the default, does not support `cc_deps`. Run such a test natively:
 
 ```sh
 bazel test //app:binding_test --@rules_dx//ocaml:emitter=sys

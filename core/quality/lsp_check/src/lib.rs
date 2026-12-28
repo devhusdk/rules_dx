@@ -16,6 +16,11 @@ use std::time::Instant;
 #[cfg(test)]
 mod tests;
 
+struct Answers {
+    found: BTreeMap<PathBuf, Vec<Diagnostic>>,
+    opened: BTreeMap<PathBuf, PathBuf>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Diagnostic {
@@ -38,6 +43,34 @@ struct Link {
 pub struct Options {
     pub language_id: String,
     pub timeout: Duration,
+}
+
+impl Answers {
+    fn take<W>(&mut self, server_in: &mut W, message: &Value) -> Result<(), String>
+    where
+        W: Write,
+    {
+        if message.get("method") != Some(&json!("textDocument/publishDiagnostics")) {
+            return answer_request(server_in, message);
+        }
+        let params = message.get("params").unwrap_or(&Value::Null);
+        let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
+        if let Ok(path) = dx_path_core::uri_to_path(uri)
+            && let Some(file) = self.opened.get(&path)
+        {
+            let answer = diagnostics_from(file, params);
+            let first = self.found.entry(path).or_insert_with(|| answer.clone());
+            if *first != answer {
+                return Err(format!(
+                    "the server changed its answer for {}: {} and then {} diagnostics",
+                    file.display(),
+                    first.len(),
+                    answer.len()
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Diagnostic {
@@ -100,8 +133,24 @@ where
         timeout: options.timeout,
     };
     handshake(&link, &mut server_in)?;
-    let opened = open_files(&mut server_in, files, &options.language_id)?;
-    let answers = collect(&link, &mut server_in, &opened)?;
+    let mut answers = Answers {
+        found: BTreeMap::new(),
+        opened: BTreeMap::new(),
+    };
+    for file in files {
+        let path = open_file(&mut server_in, file, &options.language_id)?;
+        drop(answers.opened.insert(path.clone(), file.clone()));
+        while !answers.found.contains_key(&path) {
+            let Some(message) = link.recv()? else {
+                return Err(format!(
+                    "timed out: diagnostics published for {} of {} files",
+                    answers.found.len(),
+                    files.len()
+                ));
+            };
+            answers.take(&mut server_in, &message)?;
+        }
+    }
     drop(send(
         &mut server_in,
         &json!({"jsonrpc": "2.0", "id": 2i32, "method": "shutdown"}),
@@ -110,48 +159,7 @@ where
         &mut server_in,
         &json!({"jsonrpc": "2.0", "method": "exit"}),
     ));
-    Ok(answers.into_values().flatten().collect())
-}
-
-fn collect<W>(
-    link: &Link,
-    server_in: &mut W,
-    opened: &BTreeMap<PathBuf, PathBuf>,
-) -> Result<BTreeMap<PathBuf, Vec<Diagnostic>>, String>
-where
-    W: Write,
-{
-    let mut answers: BTreeMap<PathBuf, Vec<Diagnostic>> = BTreeMap::new();
-    while answers.len() < opened.len() {
-        let Some(message) = link.recv()? else {
-            return Err(format!(
-                "timed out: diagnostics published for {} of {} files",
-                answers.len(),
-                opened.len()
-            ));
-        };
-        if message.get("method") == Some(&json!("textDocument/publishDiagnostics")) {
-            let params = message.get("params").unwrap_or(&Value::Null);
-            let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
-            if let Ok(path) = dx_path_core::uri_to_path(uri)
-                && let Some(file) = opened.get(&path)
-            {
-                let answer = diagnostics_from(file, params);
-                let first = answers.entry(path).or_insert_with(|| answer.clone());
-                if *first != answer {
-                    return Err(format!(
-                        "the server changed its answer for {}: {} and then {} diagnostics",
-                        file.display(),
-                        first.len(),
-                        answer.len()
-                    ));
-                }
-            }
-        } else {
-            answer_request(server_in, &message)?;
-        }
-    }
-    Ok(answers)
+    Ok(answers.found.into_values().flatten().collect())
 }
 
 fn diagnostics_from(file: &Path, params: &Value) -> Vec<Diagnostic> {
@@ -248,34 +256,26 @@ where
     )
 }
 
-fn open_files<W>(
-    server_in: &mut W,
-    files: &[PathBuf],
-    language_id: &str,
-) -> Result<BTreeMap<PathBuf, PathBuf>, String>
+fn open_file<W>(server_in: &mut W, file: &Path, language_id: &str) -> Result<PathBuf, String>
 where
     W: Write,
 {
-    let mut opened = BTreeMap::new();
-    for file in files {
-        let text = fs::read_to_string(file)
-            .map_err(|error| format!("read {}: {error}", file.display()))?;
-        let uri = dx_path_core::uri(file).map_err(|error| error.to_string())?;
-        let path = dx_path_core::uri_to_path(&uri).map_err(|error| error.to_string())?;
-        drop(opened.insert(path, file.clone()));
-        send(
-            server_in,
-            &json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
-                "textDocument": {
-                    "uri": uri,
-                    "languageId": language_id,
-                    "version": 1i32,
-                    "text": text,
-                },
-            }}),
-        )?;
-    }
-    Ok(opened)
+    let text =
+        fs::read_to_string(file).map_err(|error| format!("read {}: {error}", file.display()))?;
+    let uri = dx_path_core::uri(file).map_err(|error| error.to_string())?;
+    let path = dx_path_core::uri_to_path(&uri).map_err(|error| error.to_string())?;
+    send(
+        server_in,
+        &json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+            "textDocument": {
+                "uri": uri,
+                "languageId": language_id,
+                "version": 1i32,
+                "text": text,
+            },
+        }}),
+    )?;
+    Ok(path)
 }
 
 #[inline]

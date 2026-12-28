@@ -56,6 +56,12 @@ end
 The lock is also a `hex` dependency set for `dx security`, `dx license` and
 `dx update`.
 
+To add another package and refresh the lock:
+
+```sh
+dx add --apply hex:jsx
+```
+
 ### Import a rebar3 project
 
 `dx init --apply` moves the packages of every `rebar.config` into one
@@ -66,16 +72,18 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   dx names the others.
 - Versions stay as they are locked when there is one `rebar.lock`. With more
   than one, mix picks new versions.
-- dx names what it can't move: packages from git, their commits in `rebar.lock`,
+- Packages from GitHub move with their tag, branch or commit.
+- dx names what it can't move: packages from other git hosts, `git_subdir`,
   rebar3 plugins, and settings such as `relx`.
-- A package from git never moves to Hex by itself. Anyone can publish a package
+- A package from another git host never moves to Hex by itself. Anyone can publish a package
   with that name on Hex, so check that the one there is the same code. Then add
   it to `mix.exs`, for example `{:ranch, "1.8.0"}`. When dx wrote no `mix.exs`,
   write `{ranch, "1.8.0"}` in `rebar.config` and run `dx init --apply` again.
 - rebar3 lets the version you list win over what another package asks for. mix
   stops with an error that names both. Add `override: true` to the package in
   `mix.exs` to keep your version.
-- Keep `rebar.config` when it has `erl_opts`: `dx generate` reads them.
+- Keep `rebar.config` when it has `erl_opts` or `escript_` settings:
+  `dx generate` reads them.
 - A project that lists its packages in an `erlang.mk` Makefile is not imported.
   Write the `mix.exs` yourself.
 
@@ -111,6 +119,10 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 - `TEST` is on in test files. A module that `src` calls only under `TEST` goes
   to `deps` when a target or package provides it, and is no error otherwise.
 - OTP applications other than kernel and stdlib go to `extra_apps`.
+- An application with `escript_main_app` or `escript_name` in `rebar.config`
+  also gets an `erlang_escript_archive`, named after `escript_name`. When the
+  application has the same name, the `erlang_app` is `<app>_app` with
+  `app_name = "<app>"`. See [Program](#program).
 - Sources under `c_src` become one `erlang_nif` in the same package, wired
   through `nifs`.
 
@@ -126,6 +138,50 @@ when you delete the header file, or remove only its `-include_lib` line: remove
 those labels from `deps` yourself. Mark an entry with `# keep` when
 `dx generate` cannot see its use, such as an `-include` with a macro in its
 path. Write other test rules by hand.
+
+## Program
+
+To build a command-line program, wrap the application in an escript:
+
+```starlark
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_escript_archive")
+
+erlang_app(
+    name = "kvctl_app",
+    app_name = "kvctl",
+    app_version = "1.0.0",
+)
+
+erlang_escript_archive(
+    name = "kvctl",
+    app = ":kvctl_app",
+)
+```
+
+```sh
+dx run //:kvctl
+```
+
+- It runs `main/1` of the module that is named like the target.
+- To run another module, set
+  `headers = ["shebang", "{emu_args, \"-escript main <module>\"}"]`.
+- `dx run src/<module>.erl` starts the escript that packs the application of
+  that file.
+
+`dx generate` writes this rule from `rebar.config`:
+
+| Setting            | What it gives                                                                    |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `escript_main_app` | The application to pack. The escript runs `main/1` of the module with that name. |
+| `escript_name`     | The name of the target.                                                          |
+| `escript_emu_args` | The `emu_args` in `headers`.                                                     |
+
+- When a target that you wrote already has the name, the escript is named
+  `<name>_escript`.
+- An application with a NIF gets no escript, because an escript cannot load
+  native code.
+- `escript_incl_apps` is not read, because the escript always holds the
+  application and all of its `deps`.
 
 ## Test
 
@@ -240,7 +296,8 @@ erlang_bench(
 In a test case, call `dx_bench:run/1,2` with a map of names to funs. It
 measures each fun with erlperf and writes `dx-bench.json`, one row per job
 in ops/s. Pass erlperf run options as the second argument. The target is
-tagged `dx-bench`.
+tagged `dx-bench`. Under `dx test`, each fun runs once, nothing is written and
+`dx_bench:run` returns `[]`.
 
 There is no `erlang_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 

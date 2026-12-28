@@ -1,0 +1,27 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library", "elixir_test")
+
+elixir_app(
+    name = "dx_started",
+    app_version = "1.0.0",
+    mix_exs = "manifest.exs",
+)
+
+elixir_test(
+    name = "dx_started_test",
+    srcs = [
+        "test/dx_started_test.exs",
+        "test/test_helper.exs",
+    ],
+    deps = [":dx_started"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["manifest.exs"],
+)

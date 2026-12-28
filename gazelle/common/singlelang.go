@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -25,9 +26,11 @@ type ImportSet struct {
 	Names     []string
 	Optional  bool
 	Projects  []string
+	Runtime   []string
 	Qualified []string
 	Web       bool
 	Packages  []string
+	Nearby    []string
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -78,17 +81,20 @@ type SingleLangSpec struct {
 	ShadowsStdLib       bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
+	LocalHint           func(name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
 	SharedNames         bool
 	OneProvider         bool
 	LockedPrefixes      bool
 	OwnPackageFirst     bool
+	PrefersProject      bool
 	StdLibKind          func(name, kind string) bool
 	Peers               []string
 	ProvidedBy          []string
 	CompileDeps         []string
 	DefaultImport       func(name string) string
+	Companions          func(c *config.Config, names []string) []string
 	SourceSets          SourceSetPicker
 	Lookups             func(pkg, name string) []string
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
@@ -435,7 +441,8 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		names := set.Names
 		spec.Optional = func(name string) bool { return set.Optional || set.Conditional[name] }
 		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
-		spec.Implicit = slices.Concat(spec.Implicit, set.Projects)
+		spec.Implicit = slices.Concat(spec.Implicit, set.Projects, set.Runtime)
+		spec.ProjectDirs = set.Nearby
 		if set.Web || writtenWeb(r) {
 			platform := spec.IsStdLib
 			spec.IsStdLib = func(name string) bool { return platform(name) || isAspNetCorePlatform(name) }
@@ -454,9 +461,68 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			raw = WrapImportSet(append(slices.Clone(names), extra...))
 		}
 	}
+	spec.TypesConfigs = l.typesConfigs(c, r, from.Pkg)
+	if set, ok := raw.(ImportSet); ok && l.spec.Companions != nil {
+		if extra := l.spec.Companions(c, set.Names); len(extra) > 0 {
+			spec.Derived = maps.Clone(spec.Derived)
+			if spec.Derived == nil {
+				spec.Derived = make(map[string]bool, len(extra))
+			}
+			for _, name := range extra {
+				spec.Derived[name] = true
+			}
+			set.Names = append(slices.Clone(set.Names), extra...)
+			raw = set
+		}
+	}
 	ResolveSingle(c, ix, r, raw, from, spec)
 	if finish := As[func(*config.Config)](r.PrivateAttr(whenResolvedKey)); finish != nil {
 		finish(c)
+	}
+}
+
+func (l *SingleLang) typesConfigs(c *config.Config, r *rule.Rule, pkg string) []string {
+	if r.Kind() != l.spec.LibraryKind {
+		return nil
+	}
+	if slices.Contains(componentLibraries, r.Kind()) {
+		return componentTSConfigs(c, r, pkg, depsAttr(l.spec.Kinds[r.Kind()]))
+	}
+	if r.Kind() != "javascript_library" {
+		return nil
+	}
+	project, ok, err := NearestTypesProject(c, pkg)
+	if err != nil {
+		l.fail(InPackage(pkg), "%s: %s: %v", l.spec.LanguageName, pkg, err)
+		return nil
+	}
+	if !ok || pkg != project.Dir && !project.Covers(pkg) {
+		return nil
+	}
+	return []string{project.ConfigLabel(c, pkg)}
+}
+
+var componentLibraries = []string{"astro_library", "mdx_library", "svelte_library", "vue_library"}
+
+func componentTSConfigs(c *config.Config, r *rule.Rule, pkg, attr string) []string {
+	from := label.New(c.RepoName, pkg, r.Name())
+	graph := buildGraphOf(c)
+	var written []string
+	for _, dep := range dependedLabels(r, attr, from) {
+		if graph.isWrittenTSConfig(dep) {
+			written = append(written, dep.Rel(c.RepoName, pkg).String())
+		}
+	}
+	if len(written) > 0 {
+		return written
+	}
+	switch nearest := NearestTSConfig(c, pkg); {
+	case nearest == "":
+		return nil
+	case nearest == RootTSConfig && pkg == "":
+		return []string{":tsconfig"}
+	default:
+		return []string{nearest}
 	}
 }
 
@@ -478,7 +544,9 @@ func depsAttr(info rule.KindInfo) string {
 func (l *SingleLang) missingExternal(c *config.Config, pkg, name string) string {
 	var hints []string
 	if l.spec.MissingExternalHint != nil {
-		hints = append(hints, l.spec.MissingExternalHint(c, pkg, name))
+		if hint := l.spec.MissingExternalHint(c, pkg, name); hint != "" {
+			hints = append(hints, hint)
+		}
 	}
 	if hint := noLockHint(c, l.spec.External, name); hint != "" {
 		hints = append(hints, hint)
@@ -527,6 +595,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		OneProvider:         l.spec.OneProvider,
 		LockedPrefixes:      l.spec.LockedPrefixes,
 		OwnPackageFirst:     l.spec.OwnPackageFirst,
+		PrefersProject:      l.spec.PrefersProject,
 		StdLibKind:          l.spec.StdLibKind,
 		Lookups:             l.spec.Lookups,
 		Groups:              l.spec.Groups,
@@ -552,6 +621,11 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 			}
 			if hint != "" {
 				hint += "; "
+			}
+			if l.spec.LocalHint != nil {
+				if local := l.spec.LocalHint(name); local != "" {
+					hint = local + "; " + hint
+				}
 			}
 			failure := UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint)
 			if module != "" && module != name {

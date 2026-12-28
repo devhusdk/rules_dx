@@ -10,7 +10,9 @@ rust_library(
     srcs = [
         "src/freeze.rs",
         "src/ghc.rs",
+        "src/index.rs",
         "src/lib.rs",
+        "src/members.rs",
     ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "haskell_lock",
@@ -22,6 +24,7 @@ rust_library(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/ecosystems:dx_ecosystems",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",

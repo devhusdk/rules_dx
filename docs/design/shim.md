@@ -20,7 +20,7 @@ This page fixes how the global `dx` shim builds dx inside a rules_dx checkout.
 
 ## Trust in a released dx
 
-- The expected sha256 never comes from the server that serves the binary. It comes from `MODULE.bazel.lock`, from `DX_SHA256`, or from the shim itself for the version it was released with.
+- The expected sha256 never comes from the server that serves the binary. It comes from `MODULE.bazel.lock`, from `DX_SHA256`, or from the shim itself for the version it was released with. A project that asks for that version and whose lock has no sha256 yet gets the shim's own, so dx starts before the project has any dx setup.
 - `dx_prebuilt` records the sha256 of each dx binary as a fact in `MODULE.bazel.lock`. It takes them from the pins in the rules_dx source archive, which Bazel verifies against the registry.
 - With no sha256 to compare, the shim runs dx through Bazel or stops. It never runs an unchecked binary.
 - The shim hashes a cached binary only when the file's size, times or file id differ from its stamp, so a warm start reads no binary.

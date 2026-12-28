@@ -64,4 +64,8 @@ target/
 /ruff.toml
 /eslint.config.mjs
 /biome.json
+/.vale.ini
 # dx:end
+.gradle/
+/build/
+/.vscode/.rules_rust_analyzer/

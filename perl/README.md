@@ -28,8 +28,17 @@ run it, so an `if` or a variable is an error that names the line. Run
 
 2. Run `dx generate --apply`. It writes `cpan.lock.json`, which pins each
    distribution of `cpanfile.snapshot` to a URL and a sha256.
-3. Depend on a distribution as `@cpan//Text-CSV`, or on a script under its
-   `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
+   It also adds the distributions that your code loads to the `deps` of your
+   targets.
+
+By hand, depend on a distribution as `@cpan//Text-CSV`, or on a script under
+its `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
+
+To add another package and refresh the lock:
+
+```sh
+dx add --apply cpan:Moo
+```
 
 A wrong digest fails the fetch.
 
@@ -40,15 +49,21 @@ A wrong digest fails the fetch.
 - Each package takes its own `.pm` files plus every `.pm` under `lib/` that
   has no `BUILD` file of its own.
 - `use Runfiles` adds `@rules_dx//perl:runfiles` to `deps`.
-- The other files below `lib/` go in the `data` of the `perl_library`, so a
-  module can read a file that stands beside it. Entries you added to `data`
+- The other files below `lib/`, `public/` and `templates/` go in the `data` of
+  the `perl_library`, so a module or web app can read them. Entries you added to `data`
   stay. These files are left out:
   - hidden files, and files that git ignores or `# gazelle:exclude` names
   - files in a folder with its own `BUILD` file
   - sources of another language, such as `.py`
   - files that a `filegroup` or another `perl_library` in the package lists.
     Add that `filegroup` to `data` yourself.
-- Each `t/*.t` gets one `perl_test`.
+- Each `.t` file under `t/` gets one `perl_test`, unless its folder has its own
+  `BUILD` file. The name holds the folders below `t/`: `t/web/client.t` becomes
+  `web_client_test`.
+- The `.pm` helpers and the other files under `t/` go in one `perl_library`
+  named `<package>_test_support`. Every generated test of the package depends
+  on it. Its `includes` list `t/` or the `lib/` folders that hold the helpers.
+  Files that another `perl_library` lists are left out.
 - A module is named by its path under `lib/`, never by its `package`
   statement: `lib/Inventory/Item.pm` is `Inventory::Item`. This matches the
   default `includes` of rules_perl.
@@ -65,7 +80,6 @@ A wrong digest fails the fetch.
   to the new target.
 - Loads inside `eval` are optional and are skipped. Loads in POD, heredocs,
   strings and after `__END__` are ignored.
-- Helper libraries under `t/lib` are not generated.
 
 ## Quality
 
@@ -76,10 +90,9 @@ A wrong digest fails the fetch.
 | Formatter | perltidy 20260826  | default style, LF line endings  |
 | Linter    | Perl::Critic 1.156 | the shipped profile, severity 1 |
 
-perltidy reads no profile, and perlcritic reads only the profile dx binds:
-`.perltidyrc`, `$PERLTIDY`, `.perlcriticrc` and `$PERLCRITIC` are ignored.
-[Quality tools](../docs/cli/commands/quality-tools.md) shows where to find the
-shipped profile and how to change it. To use another binary, wrap it in a
+To change the policies, put a `.perlcriticrc` in the workspace root. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy). perltidy
+reads no profile, so `.perltidyrc`, `$PERLTIDY` and `$PERLCRITIC` are ignored. To use another binary, wrap it in a
 `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_perltidy` or `--@rules_dx//config:tool_perlcritic`.
 

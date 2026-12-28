@@ -1,9 +1,12 @@
 package lua
 
 import (
+	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -19,7 +22,7 @@ var luaKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	TestKind: {
 		MatchAttrs:    []string{"main"},
-		NonEmptyAttrs: map[string]bool{"main": true},
+		NonEmptyAttrs: map[string]bool{"main": true, "srcs": true},
 		MergeableAttrs: map[string]bool{
 			"deps": true,
 			"main": true,
@@ -31,10 +34,12 @@ var luaKinds = map[string]rule.KindInfo{
 
 type luaLang struct {
 	*common.SingleLang
+	libraries map[string]string
 }
 
 func NewLanguage() language.Language {
-	return &luaLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	l := &luaLang{libraries: map[string]string{}}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		ExtraKinds:     []string{TestKind},
@@ -44,9 +49,30 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsStdLib:       IsStdLib,
 		External:       "luarocks",
+		MissingExternalHint: func(_ *config.Config, _, name string) string {
+			if name != specRunner {
+				return ""
+			}
+			return "spec files run through busted; add \"busted\" to test_dependencies in your *.rockspec and run dx update --apply"
+		},
+		LocalHint:      l.misnamed,
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
-	})}
+	})
+	return l
+}
+
+func (l *luaLang) misnamed(name string) string {
+	stem := strings.ReplaceAll(name, ".", "/")
+	for _, file := range slices.Sorted(maps.Keys(l.libraries)) {
+		if root := rootBefore(file, name); root != "" {
+			return fmt.Sprintf("%s has %s; set strip_import_prefix = \"/%s\" on it", l.libraries[file], file, root)
+		}
+		if file == stem+sourceExt {
+			return fmt.Sprintf("%s has %s under another module name; check its strip_import_prefix and import_prefix", l.libraries[file], file)
+		}
+	}
+	return ""
 }
 
 func (l *luaLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -59,6 +85,7 @@ func (l *luaLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolv
 	}
 	var specs []resolve.ImportSpec
 	for _, src := range common.LocalSources(f, r, "srcs") {
+		l.libraries[path.Join(pkg, src)] = "//" + pkg + ":" + r.Name()
 		if name, ok := ModuleName(pkg, src, r.AttrString("strip_import_prefix"), r.AttrString("import_prefix")); ok {
 			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: name})
 		}
@@ -100,6 +127,11 @@ func claimedByProgram(owners *common.Owners, f *rule.File, files []string) map[s
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	rep.Adopt(adoption(args))
+	modules, readErr := readRockspecs(args.Config.RepoRoot)
+	if readErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "lua: %v", readErr)
+		return language.GenerateResult{}
+	}
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
 		Language: languageName,
 		Sources: func() ([]string, []string, error) {
@@ -111,15 +143,23 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			if len(left) == 0 {
 				return nil
 			}
-			return []common.PlannedRule{common.PlanSources(LibraryKind, libName, args.Rel, left, ParseImports)}
+			library := common.PlanSources(LibraryKind, libName, args.Rel, left, ParseImports)
+			if root := modules.sharedRoot(args.Rel, left); root != "" {
+				library.Rule.SetAttr("strip_import_prefix", "/"+root)
+			}
+			return []common.PlannedRule{library}
 		},
 		Test: func(src string) (common.PlannedRule, error) {
 			test, err := common.PlanTest(TestKind, src, TestTargetName, ParseImports)
 			if err != nil {
 				return common.PlannedRule{}, err
 			}
+			written := common.ExistingRule(args.File, TestKind, test.Rule.Name())
+			if isSpec(src) {
+				return specTest(test, written), nil
+			}
 			test.Rule.SetAttr("main", src)
-			if written := common.ExistingRule(args.File, TestKind, test.Rule.Name()); written != nil {
+			if written != nil {
 				for _, attr := range []string{"main", "srcs"} {
 					if written.Attr(attr) == nil {
 						test.Rule.DelAttr(attr)
@@ -129,6 +169,23 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return test, nil
 		},
 	})
+}
+
+func specTest(test common.PlannedRule, written *rule.Rule) common.PlannedRule {
+	if written != nil && written.Attr("main") != nil {
+		test.Rule.SetAttr("main", written.Attr("main"))
+		return test
+	}
+	parse := test.Parse
+	test.Parse = func(content []byte) []string {
+		names := parse(content)
+		if !slices.Contains(names, specRunner) {
+			names = append(names, specRunner)
+		}
+		sort.Strings(names)
+		return names
+	}
+	return test
 }
 
 func packageSources(args language.GenerateArgs, owners *common.Owners) (srcs, tests []string) {

@@ -40,11 +40,21 @@ const (
 var clientImports = []string{"attrs", "httpx"}
 
 var pythonKinds = map[string]rule.KindInfo{
-	libraryKind: common.LibraryKindInfo("imports", "aspect_hints"),
+	libraryKind: common.LibraryKindInfo("imports", "aspect_hints", "data"),
 	clientKind:  {},
-	testKind:    common.LibraryKindInfo("imports", "aspect_hints"),
+	testKind:    common.LibraryKindInfo("imports", "aspect_hints", "data"),
 	binaryKind:  binaryKindInfo(),
 	ruffKind:    ruffKindInfo(),
+	metadataKind: {
+		NonEmptyAttrs:  map[string]bool{"distribution": true},
+		MergeableAttrs: map[string]bool{"distribution": true, "version": true, "entry_points": true},
+	},
+}
+
+func configureTools(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
+	configureRuff(c, rel, f, rep)
+	configurePytest(c, rel, f, rep)
+	configureMetadata(c, rel, rep)
 }
 
 func ruffKindInfo() rule.KindInfo {
@@ -77,9 +87,9 @@ func newLang() *pythonLang {
 	return &pythonLang{common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    libraryKind,
-		ExtraKinds:     []string{testKind, binaryKind, ruffKind, clientKind},
+		ExtraKinds:     []string{testKind, binaryKind, ruffKind, clientKind, metadataKind},
 		KindDefs:       map[string]string{ruffKind: nativeDefs, clientKind: "api_spec:defs.bzl"},
-		ConfigureExt:   configureRuff,
+		ConfigureExt:   configureTools,
 		Kinds:          pythonKinds,
 		DefsPackage:    "python:defs.bzl",
 		ImportAttr:     "srcs",
@@ -455,7 +465,7 @@ func importRefs(imps []Import, pkg string) ([]common.ImportRef, error) {
 			continue
 		}
 		for _, spec := range specs {
-			refs = append(refs, common.ImportRef{Spec: spec, Root: root, Relative: imp.Level > 0, Optional: imp.Optional})
+			refs = append(refs, common.ImportRef{Spec: spec, Root: root, Relative: imp.Level > 0, Optional: imp.Optional || imp.Level == 0 && addedToStdLibLater(root)})
 		}
 	}
 	return refs, nil
@@ -529,6 +539,20 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if ruff.bindsIn(args.Rel) {
 		result.Gen = append(result.Gen, ruffRule(ruff))
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
+	}
+	pytest := pytestAt(args.Config)
+	if pytest.bindsIn(args.Rel) {
+		result.Gen = append(result.Gen, pytestRule(pytest))
+		result.Imports = append(result.Imports, common.WrapImportSet(nil))
+	} else if old := common.ExistingRule(args.File, filegroupKind, pytestName); old != nil && generatedPytestRule(old) {
+		result.Empty = append(result.Empty, rule.NewRule(filegroupKind, pytestName))
+	}
+	metadata := metadataAt(args.Config)
+	if metadata.bindsIn(args.Rel) {
+		result.Gen = append(result.Gen, metadataRule(metadata))
+		result.Imports = append(result.Imports, common.WrapImportSet(nil))
+	} else if common.ExistingRule(args.File, metadataKind, metadataName) != nil {
+		result.Empty = append(result.Empty, rule.NewRule(metadataKind, metadataName))
 	}
 	if len(sources) == 0 {
 		return mergeStale(args, result)
@@ -651,6 +675,21 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	conftestDeps := conftestLabels(args.Config, args.Rel, sources)
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "pytest")
 	imports := importsFor(depth)
+	data, dataErr := filesBesideSources(args, rep)
+	if dataErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, dataErr)
+		return language.GenerateResult{}
+	}
+	var packagesBelow []string
+	if inTestDirectory(args.Rel) {
+		var err error
+		if packagesBelow, err = packagesWithData(args); err != nil {
+			rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
+			return language.GenerateResult{}
+		}
+	}
+	entries := common.NewEntries(args, pythonKinds)
+	conftestHere := slices.ContainsFunc(sources, IsConftest)
 	for i, p := range plans {
 		kind := libraryKind
 		p.plain = p.plain && len(conftestDeps) == 0
@@ -678,13 +717,23 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return language.GenerateResult{}
 		}
 		refs = slices.Concat(dropLocalRefs(refs, kept, pkgDotted), dropLocalRefs(needed, srcs, pkgDotted))
+		if p.test && !p.plain {
+			refs = append(refs, enclosingPackageRefs(args.Config, args.Rel)...)
+			for _, dir := range packagesBelow {
+				refs = append(refs, packageRef(args.Config, dir))
+			}
+		}
 		r.SetAttr("srcs", srcs)
 		r.SetAttr("imports", imports)
 		if p.plain {
 			r.SetAttr("runner", "plain")
 		}
-		if p.test && len(conftestDeps) > 0 {
-			r.SetAttr("deps", conftestDeps)
+		var deps []string
+		if p.test {
+			deps = conftestDeps
+		}
+		if deps = metadata.deps(args.Rel, deps); len(deps) > 0 {
+			r.SetAttr("deps", deps)
 		}
 		if slices.ContainsFunc(p.srcs, IsConftest) || !p.test && usesConftest(args.Config, args.Rel, refs) {
 			r.SetAttr("testonly", true)
@@ -694,6 +743,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			common.MarkProgramLibrary(r)
 		}
 		keepIgnoredDeps(args, r, refs)
+		var read []string
+		if p.test && !conftestHere && inTestDirectory(args.Rel) || !p.test && slices.ContainsFunc(p.srcs, readsBeside) {
+			read = data
+		}
+		if p.test && !p.plain {
+			read = pytest.data(args.Rel, read)
+		}
+		setData(entries, r, read)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(refs)))
 		for _, prog := range binaries[i] {
@@ -711,7 +768,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	for _, r := range result.Gen {
-		if r.Kind() == ruffKind {
+		if r.Kind() == ruffKind || r.Kind() == filegroupKind || r.Kind() == metadataKind {
 			continue
 		}
 		if hints := withRuffHint(common.ExistingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
@@ -722,6 +779,26 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	return mergeStale(args, result)
+}
+
+func enclosingPackageRefs(c *config.Config, rel string) []common.ImportRef {
+	var refs []common.ImportRef
+	for dir := rel; dir != "" && dir != "." && inPythonPackage(c, dir); dir = path.Dir(dir) {
+		refs = append(refs, packageRef(c, dir))
+	}
+	return refs
+}
+
+func packageRef(c *config.Config, dir string) common.ImportRef {
+	module := dottedPackage(dir, packageDepth(c, dir))
+	root, _, _ := strings.Cut(module, ".")
+	return common.ImportRef{Spec: module, Root: root, Optional: true}
+}
+
+func readsBeside(src string) bool { return IsConftest(src) || path.Base(src) == "__init__.py" }
+
+func inTestDirectory(rel string) bool {
+	return slices.ContainsFunc(strings.Split(rel, "/"), func(part string) bool { return part == "test" || part == "tests" })
 }
 
 func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.ImportRef) {

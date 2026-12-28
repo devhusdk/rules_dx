@@ -12,7 +12,7 @@ pub use update_set::UpdateSet;
 
 const LANGUAGES: &str = include_str!("../languages.json");
 
-const CLASS_ATTRIBUTES: &str = include_str!("../class_attributes.json");
+const HOLDING_ATTRIBUTES: &str = include_str!("../holding_attributes.json");
 
 const LOCK_FILES: &str = include_str!("../lock_files.json");
 
@@ -115,6 +115,8 @@ struct Row {
     advisory_family: Option<String>,
     alt_manifests: Vec<String>,
     audit: bool,
+    #[serde(default)]
+    bundled_packages: Vec<String>,
     check: bool,
     check_backend: String,
     #[serde(skip)]
@@ -316,6 +318,16 @@ impl Ecosystem {
     #[inline]
     pub fn alt_manifests(self) -> &'static [String] {
         self.row().map_or(&[], |row| row.alt_manifests.as_slice())
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn bundles(self, package: &str) -> bool {
+        self.row().is_some_and(|row| {
+            row.bundled_packages
+                .iter()
+                .any(|bundled| bundled == package)
+        })
     }
 
     #[must_use]
@@ -552,9 +564,9 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
-pub fn class_attributes() -> &'static [String] {
+pub fn holding_attributes() -> &'static [String] {
     static NAMES: OnceLock<Vec<String>> = OnceLock::new();
-    NAMES.get_or_init(|| serde_json::from_str(CLASS_ATTRIBUTES).unwrap_or_default())
+    NAMES.get_or_init(|| serde_json::from_str(HOLDING_ATTRIBUTES).unwrap_or_default())
 }
 
 #[must_use]

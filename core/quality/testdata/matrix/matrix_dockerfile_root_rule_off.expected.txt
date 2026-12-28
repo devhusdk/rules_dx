@@ -1,0 +1,17 @@
+producer //core/quality/testdata:matrix_dockerfile_root_rule_off
+capability LINT
+stages 1
+stage hadolint classes=dockerfile sources=matrix/hadolint_root.Dockerfile
+completed_rounds 1
+convergence STABLE
+initial 4
+initial ERROR hadolint DL3006 matrix/hadolint_root.Dockerfile 0 0 fixable=false "Always tag the version of an image explicitly"
+initial ERROR hadolint guard/unpinned_image matrix/hadolint_root.Dockerfile 0 0 fixable=false "`FROM busybox` has no `@sha256:` digest; pin the base image by digest"
+initial ERROR hadolint DL4006 matrix/hadolint_root.Dockerfile 13 13 fixable=false "Set the SHELL option -o pipefail before RUN with a pipe in it. If you are using /bin/sh in an alpine image or if your shell is symlinked to busybox then consider explicitly setting your SHELL to /bin/ash, or disable this check"
+initial ERROR hadolint guard/reasonless_ignore matrix/hadolint_root.Dockerfile 36 36 fixable=false "a hadolint ignore needs a reason: add `# <why>` after the rule list"
+terminal 4
+terminal ERROR hadolint DL3006 matrix/hadolint_root.Dockerfile 0 0 fixable=false "Always tag the version of an image explicitly"
+terminal ERROR hadolint guard/unpinned_image matrix/hadolint_root.Dockerfile 0 0 fixable=false "`FROM busybox` has no `@sha256:` digest; pin the base image by digest"
+terminal ERROR hadolint DL4006 matrix/hadolint_root.Dockerfile 13 13 fixable=false "Set the SHELL option -o pipefail before RUN with a pipe in it. If you are using /bin/sh in an alpine image or if your shell is symlinked to busybox then consider explicitly setting your SHELL to /bin/ash, or disable this check"
+terminal ERROR hadolint guard/reasonless_ignore matrix/hadolint_root.Dockerfile 36 36 fixable=false "a hadolint ignore needs a reason: add `# <why>` after the rule list"
+replacements 0

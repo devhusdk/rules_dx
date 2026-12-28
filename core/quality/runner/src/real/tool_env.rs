@@ -4,7 +4,9 @@ use super::{
 };
 use dx_host::Os;
 use quality_exec_schema::env_key;
-use quality_exec_schema::schema::{EXECROOT, Report, Results, Runfiles, SCRATCH, SCRATCH_PARENT};
+use quality_exec_schema::schema::{
+    EXECROOT, Globs, Report, Results, Runfiles, SCRATCH, SCRATCH_PARENT,
+};
 use quality_plan_types::cue;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -128,6 +130,10 @@ const ROWS: &[Row] = &[
             Op::Set("REDOCLY_SUPPRESS_UPDATE_NOTICE", Value::Text("true")),
         ],
         tool: "redocly",
+    },
+    Row {
+        ops: &[Op::Set("NODE_NO_WARNINGS", Value::Text("1"))],
+        tool: "stylelint",
     },
     Row {
         ops: &[
@@ -312,6 +318,8 @@ fn results(codes: &[i32], phrases: &[&str], report: Report) -> Results {
     }
 }
 
+const RUBOCOP_MISSING: [&str; 2] = ["cannot load such file -- ", "Unable to find gem "];
+
 pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
     let codes: &[i32] = match tool_id {
         "bicep" if subcommand == "format" => &[0],
@@ -319,8 +327,8 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         "buildifier" | "fsharplint" | "jet" | "julialint" | "markdown_check"
         | "psscriptanalyzer" | "qmlformat" | "schema_check" | "spotbugs" | "trivy_config"
         | "trivy_image_config" | "xml_check" | "zanuda" => &[0],
-        "ansible_lint" | "detekt" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic"
-        | "perltidy" | "stylelint" | "swiftlint" | "typos" => &[0, 2],
+        "ansible_lint" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic" | "perltidy"
+        | "stylelint" | "swiftlint" | "typos" => &[0, 2],
         "buf" | "sorbet" => &[0, 100],
         "erlfmt" => &[0, 1, 4],
         "cfn_lint" => &[0, 2, 4, 6, 8, 10, 12, 14],
@@ -328,12 +336,12 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         "dart" => &[0, 1, 2, 3, 65],
         "fantomas" => &[0, 1, 99],
         "gersemi" => &[0, 1, 123],
-        "jsonnetfmt" | "opa" | "prettier" | "remark" | "tflint" | "vale" => &[0, 1, 2],
+        "jsonnetfmt" | "opa" | "prettier" | "remark" | "rubocop" | "tflint" | "vale" => &[0, 1, 2],
         "ormolu" => &[0, 3, 4, 5, 6, 11, 100, 102],
         "pkl" => &[0, 1, 11],
         "pmd" => &[0, 4, 5],
         "qmllint" => &[-1, 0, 255],
-        "regal" => &[0, 2, 3],
+        "detekt" | "regal" => &[0, 2, 3],
         "scalafix" => &[0, 32, 64, 96],
         "weeder" => &[0, 228],
         "zizmor" => &[0, 10, 11, 12, 13, 14],
@@ -362,11 +370,14 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
             &cue::VALUE_ERRORS,
         ]
         .concat(),
+        "detekt" => vec!["Run failed with "],
         "helm" if subcommand == "lint" => vec!["Error: failed to parse "],
         "redocly" => vec![
             "Failed to parse API description at ",
             "Something went wrong when processing ",
         ],
+        "phpstan" => vec!["[ERROR] No files found to analyse."],
+        "rubocop" => RUBOCOP_MISSING.to_vec(),
         _ => Vec::new(),
     };
     results(codes, &phrases, report)
@@ -377,7 +388,7 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         "ansible_lint" => (&[0, 2, 8], Report::None),
         "bicep" => (&[0], Report::None),
         "csharpier" | "google_java_format" | "julia_format" | "ktfmt" | "mix_format"
-        | "rubocop" | "sqlfluff" => (&[0, 1], Report::Files),
+        | "sqlfluff" => (&[0, 1], Report::Files),
         "dart" => (&[0, 65], Report::Files),
         "djlint" => (&[0, 1], Report::None),
         "erlfmt" => (&[0, 1, 4], Report::Files),
@@ -390,10 +401,19 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         _ => (&[0, 1, 2], Report::Files),
     };
     let phrases: &[&str] = match tool_id {
+        "rubocop" => &RUBOCOP_MISSING,
         "sqlfluff" => &[" unfixable linting violations found]"],
         _ => &[],
     };
     results(codes, phrases, report)
+}
+
+pub(super) fn globs(tool_id: &str) -> Globs {
+    match tool_id {
+        "lychee" | "mix_format" | "taplo" => Globs::Paths,
+        "tombi" => Globs::CwdPaths,
+        _ => Globs::Literal,
+    }
 }
 
 pub(super) fn sort_json(tool_id: &str) -> bool {

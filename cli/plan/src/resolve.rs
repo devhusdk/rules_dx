@@ -27,7 +27,7 @@ pub use checks::{Checks, SelectedChecks, opt_out_tag};
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, files_graph, no_owner_error, parse_owners,
 };
-pub use codegen_expand::expand_codegen_roots;
+pub use codegen_expand::{expand_codegen_roots, repository_codegen_roots};
 pub use config_scope::{ScopedSources, Widened, bound_config_files, named_files, unchecked_files};
 pub use dx_tree_digest::digest_table::Table;
 pub use entry::{
@@ -39,7 +39,7 @@ pub use fetch_options::{fetch_options, module_head, repository_options};
 pub use git::{commit_of, git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};
 pub use graph_memo::MemoizedGraphQuery;
 pub use graph_query::LazyGraphQuery;
-pub use inert::{Inert, exclude_inert};
+pub use inert::{Inert, exclude_inert, settled_files};
 pub use info_cache::CachedInfo;
 pub use no_targets::no_targets;
 pub(crate) use packages::PackageCache;

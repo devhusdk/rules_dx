@@ -187,4 +187,96 @@ mod tests {
             assert!(error.to_string().contains(message), "{literal}: {error}");
         }
     }
+
+    struct LeafRockspec(&'static str);
+
+    impl Download for LeafRockspec {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            if url.ends_with("/leaf-1.2-0.rockspec") {
+                return Ok(self.0.as_bytes().to_vec());
+            }
+            Site::new().bytes(url)
+        }
+    }
+
+    const UPSTREAM_STYLE: &str = r#"
+local name = "leaf"
+local release = "1.2.0"
+package = name
+version = ("%s-%s"):format("1.2", "0")
+source = { url = "https://example.com/" .. name .. "-1.2.tar.gz" }
+if release == "scm" then
+  source.branch = "master"
+elseif release == "dev" then
+  source.branch = "dev"
+else
+  source.tag = "v" .. release
+end
+if release ~= "scm" then source.dir = "leaf-1.2" end
+build = { type = "builtin", modules = { ["leaf"] = source.tag .. "/leaf.lua", ["pair"] = source.tag .. "/pair/init.lua" } }
+"#;
+
+    #[test]
+    fn statements_published_rockspecs_use_are_read() {
+        let dir = set(APP);
+        assert_eq!(
+            lock(dir.path(), &LeafRockspec(UPSTREAM_STYLE)),
+            Ok(Outcome::Written)
+        );
+        let written = fs::read_to_string(dir.path().join("luarocks.lock.json")).expect("lock");
+        assert!(written.contains("v1.2.0/leaf.lua"), "{written}");
+    }
+
+    const PER_PLATFORM: &str = r#"
+package = "leaf"
+version = "1.2-0"
+local base = "https://example.com/"
+source = { url = base .. "leaf-1.2.tar.gz", branch = (version == "scm") and "master" or nil }
+local function make_platform(plat)
+  local libraries = { linux = { "rt" }, win32 = { "winmm" } }
+  return {
+    modules = {
+      ["leaf.core"] = { sources = { "src/core.c" }, libraries = libraries[plat], defines = { "A" } },
+    },
+  }
+end
+build = {
+  type = "builtin",
+  platforms = { linux = make_platform("linux"), win32 = make_platform("win32") },
+  modules = { ["leaf.init"] = "leaf/init.lua", ["leaf.one"] = "src/one.c" },
+}
+"#;
+
+    #[test]
+    fn c_modules_are_locked_for_each_system_that_builds_them() {
+        let dir = set(APP);
+        assert_eq!(
+            lock(dir.path(), &LeafRockspec(PER_PLATFORM)),
+            Ok(Outcome::Written)
+        );
+        let hub = dx_families::hub("luarocks").expect("luarocks is registered");
+        let text =
+            fs::read_to_string(dir.path().join(hub.lock.as_deref().expect("lock"))).expect("lock");
+        let written: serde_json::Value = serde_json::from_str(&text).expect("json");
+        let leaf = written["packages"]
+            .as_array()
+            .expect("packages")
+            .iter()
+            .find(|package| package["name"] == "leaf")
+            .expect("leaf");
+        let core = &leaf["extra"]["c_modules"]["leaf.core"];
+        assert_eq!(core["linux"]["libraries"], serde_json::json!(["rt"]));
+        assert_eq!(core["windows"]["libraries"], serde_json::json!(["winmm"]));
+        assert!(core.get("macos").is_none(), "{core}");
+        let one = &leaf["extra"]["c_modules"]["leaf.one"];
+        assert_eq!(one["macos"]["sources"], serde_json::json!(["src/one.c"]));
+        assert_eq!(
+            leaf["provides"],
+            serde_json::json!(["leaf", "leaf.core", "leaf.one"])
+        );
+        assert_eq!(
+            leaf["extra"]["lua_modules"],
+            serde_json::json!({ "leaf.init": "leaf/init.lua" })
+        );
+    }
 }

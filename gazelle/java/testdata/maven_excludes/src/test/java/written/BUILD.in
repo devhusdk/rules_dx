@@ -1,0 +1,9 @@
+load("@rules_dx//java:defs.bzl", "java_test")
+
+java_test(
+    name = "slow",
+    srcs = ["WrittenTest.java"],
+    tags = ["manual"],
+    test_class = "written.WrittenTest",
+    deps = ["//src/main/java/demo"],
+)

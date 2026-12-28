@@ -1,5 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@aspect_rules_js//npm:defs.bzl", "npm_link_package")
+load("@rules_dx//javascript:defs.bzl", "javascript_framework_types")
 load("//astro:defs.bzl", "astro_build", "astro_library")
 load("//core:defs.bzl", "css_library", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
@@ -104,17 +105,47 @@ json_library(
 typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
+    generated_types = ":framework_types",
     types = ["astro/client"],
     visibility = ["//visibility:public"],
-    deps = ["//:node_modules/astro"],
+    deps = [
+        "//:node_modules/@types/node",
+        "//:node_modules/astro",
+    ],
 )
 
 javascript_library(
     name = "astro_config",
     srcs = ["astro.config.mjs"],
     deps = [
+        ":tsconfig",
         "//:node_modules/@astrojs/preact",
         "//:node_modules/@tailwindcss/vite",
         "//:node_modules/astro",
+    ],
+)
+
+javascript_framework_types(
+    name = "framework_types",
+    data = [
+        "astro.config.mjs",
+        "package.json",
+        "site_island.test.js",
+        "site_static.test.js",
+        "src/components/Card.astro",
+        "src/components/Counter.tsx",
+        "src/components/Header.astro",
+        "src/env.d.ts",
+        "src/pages/index.astro",
+        "src/styles/site.css",
+        "tsconfig.json",
+    ],
+    framework = "astro",
+    node_modules = "//:node_modules",
+    packages = [
+        "preact",
+        "tailwindcss",
+        "@astrojs/preact",
+        "@tailwindcss/vite",
     ],
 )

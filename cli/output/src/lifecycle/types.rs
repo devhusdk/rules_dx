@@ -25,6 +25,19 @@ pub struct FamilyToolsEvent {
     pub tools: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FindingsAcceptedEvent {
+    pub accepted: u64,
+    pub left: Vec<LeftCount>,
+    pub tool: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftCount {
+    pub count: u64,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BenchmarkEvent {
     pub results: Vec<BenchmarkResult>,

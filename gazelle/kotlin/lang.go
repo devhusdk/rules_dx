@@ -20,7 +20,7 @@ var SupportedExts = []string{".kt"}
 
 var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}}
 
-var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, fileClass)
+var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, fileClass).WithSourceSets(projectSets)
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
@@ -31,18 +31,21 @@ func NewLanguage() language.Language {
 		Binary:         true,
 		FileClass:      fileClass,
 		DefsPackage:    "kotlin:defs.bzl",
-		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
+		UnresolvedHint: "add a local library, a Maven artifact with dx add maven:<group>:<artifact> <version>, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
 		TestNames:      testNames,
 		SourceSets:     common.KotlinSourceSets(),
+		CommonSource:   isCommon,
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,
+		Companions:     common.KotlinTestAnnotationOwners,
 		Candidates:     common.JVMCandidates,
 		Peers:          []string{"java"},
 		Android:        true,
 		External:       "maven",
+		Resources:      true,
 		CompileDeps:    []string{"associates"},
 		Tests: &common.TestSpec{
 			Kind: TestKind,

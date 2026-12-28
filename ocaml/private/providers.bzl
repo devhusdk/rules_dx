@@ -24,7 +24,7 @@ def cmt_entries(srcs, cmts, cmtis):
         cmti = cmti,
     )]
 
-WARNING_OPTS = ["-w", "+a-4-42-70"]
+WARNING_OPTS = ["-w", "+a-4-40-41-42-44-45-70"]
 
 WARNINGS_AS_ERRORS_OPTS = ["-warn-error", "+a"]
 

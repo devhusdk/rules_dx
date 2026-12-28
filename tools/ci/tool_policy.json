@@ -324,6 +324,8 @@
 		],
 		"lua/pins.json": [
 			"archives/dx_ldoc",
+			"archives/dx_luacats_busted",
+			"archives/dx_luacats_luassert",
 			"archives/dx_luacov",
 			"archives/dx_luacov_reporter_lcov",
 			"archives/dx_luafilesystem",
@@ -334,6 +336,7 @@
 		"msix/pins.json": ["archives/buildtools"],
 		"ocaml/pins.json": [
 			"archives/dune",
+			"archives/dx_ocaml_src",
 			"archives/ocaml__linux_arm64",
 			"archives/ocaml__linux_x86_64",
 			"archives/ocaml__macos_arm64",
@@ -424,6 +427,12 @@
 		"ruby/pins.json": [
 			"archives/benchmark-ips",
 			"archives/bundler",
+			"archives/dx_libclang_linux_arm64",
+			"archives/dx_libclang_linux_x86_64",
+			"archives/dx_libclang_macos_arm64",
+			"archives/dx_libclang_macos_x86_64",
+			"archives/dx_libclang_windows_arm64",
+			"archives/dx_libclang_windows_x86_64",
 			"archives/rules_ruby",
 			"archives/simplecov",
 			"archives/simplecov-lcov",
@@ -447,6 +456,8 @@
 			"archives/dx_wartremover_3_7_4",
 			"archives/dx_wartremover_3_8_4",
 			"archives/dx_wartremover_3_9_0",
+			"archives/dx_scala3_library_jar",
+			"archives/dx_scala_library_jar",
 			"archives/rules_scala"
 		],
 		"swift/pins.json": ["cells", "swift_linux", "swift_macos", "swift_windows"],

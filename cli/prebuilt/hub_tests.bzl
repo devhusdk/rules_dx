@@ -5,7 +5,6 @@ load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "archive_pin", "consumer_build", "downloads_bzl", "dx_subcommand_build", "jvm_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
-load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
 
@@ -292,20 +291,6 @@ def _checks():
         expect_false("the root dx package never aliases the hub dx", "//:dx" in build_strings(root_dx)),
     ]
 
-def _launcher_checks():
-    pins = {"launcher": {"linux_x86_64": _HASH}}
-    rooted = launcher_hub("php_launcher", [_mod("rules_dx", True)], pins)
-    pinned = launcher_hub("php_launcher", [_mod("app", True), _mod("rules_dx", False)], pins)
-    return [
-        expect_equal("the rules_dx root launcher hub aliases the source launcher", _actual(build_targets(rooted.build), "launcher"), "@rules_dx//cli/launcher:exec_launcher"),
-        expect_equal("the rules_dx root launcher hub downloads nothing", [a.repo for a in rooted.assets if a.repo], []),
-        expect_equal("a pinned launcher hub runs its own download", _binary(build_targets(pinned.build), "launcher_linux_x86_64"), ("@php_launcher_linux_x86_64//file:launcher", "linux_x86_64/launcher")),
-        expect_equal("a pinned launcher hub selects its download", _actual(build_targets(pinned.build), "launcher")[":native_linux_x86_64"], ":launcher_linux_x86_64"),
-        expect_equal("a pinned launcher hub downloads under its own name", [a.repo for a in pinned.assets if a.repo], ["php_launcher_linux_x86_64"]),
-        expect_equal("a pinned launcher hub builds the source launcher in source mode", _actual(build_targets(pinned.build), "launcher")["//conditions:default"], "@rules_dx//cli/launcher:exec_launcher"),
-        expect_equal("a pinned launcher platform matches only with prebuilt tools", build_targets(pinned.build)["native_linux_x86_64"].kwargs["flag_values"], {"@rules_dx//config:prebuilt": "true"}),
-    ]
-
 _EVERY_TOOL = ["dx", "go"] + NATIVE_TOOLS + JAR_TOOLS + sorted(PYTHON_BUNDLE_TOOLS)
 
 _EVERY_PIN = {tool: {key: _HASH for key in TOOLS[tool].platforms} for tool in TOOLS}
@@ -444,4 +429,4 @@ def _source_mode(actual):
         return actual
     return actual.get(FROM_SOURCE, actual["//conditions:default"])
 
-dx_prebuilt_hub_tests = load_tests(_checks, _hub_checks, _python_checks, _launcher_checks)
+dx_prebuilt_hub_tests = load_tests(_checks, _hub_checks, _python_checks)

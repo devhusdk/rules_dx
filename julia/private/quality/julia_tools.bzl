@@ -40,7 +40,13 @@ TOOLS = [
         id = "julialint",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["julia"]},
-        config = config(suffixes = [".toml"], ships_config = True),
+        config = config(
+            suffixes = [".toml"],
+            files = ["JuliaLint.toml"],
+            ext = "toml",
+            comment = "#",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",

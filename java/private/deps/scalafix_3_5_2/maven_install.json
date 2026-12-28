@@ -1,0 +1,3236 @@
+{
+  "__DX_INPUTS_SHA256": "f5e7dcad18c312175377e7799ed4cd133257a1df1935f3a1db3b33d0b58c5b50",
+  "packages": {
+    "at.yawk.lz4:lz4-java": [
+      "net.jpountz.lz4",
+      "net.jpountz.util",
+      "net.jpountz.xxhash"
+    ],
+    "ch.epfl.scala:scalafix-cli_3.5.2": [
+      "scalafix.cli",
+      "scalafix.internal.interfaces",
+      "scalafix.internal.jgit",
+      "scalafix.internal.util",
+      "scalafix.internal.v1",
+      "scalafix.v1"
+    ],
+    "ch.epfl.scala:scalafix-core_2.13": [
+      "scala.meta.contrib",
+      "scala.meta.internal",
+      "scala.meta.internal.scalafix",
+      "scalafix",
+      "scalafix.config",
+      "scalafix.internal.config",
+      "scalafix.internal.diff",
+      "scalafix.internal.patch",
+      "scalafix.internal.rule",
+      "scalafix.internal.symtab",
+      "scalafix.internal.util",
+      "scalafix.internal.v0",
+      "scalafix.internal.v1",
+      "scalafix.lint",
+      "scalafix.patch",
+      "scalafix.rule",
+      "scalafix.syntax",
+      "scalafix.util",
+      "scalafix.v0",
+      "scalafix.v1"
+    ],
+    "ch.epfl.scala:scalafix-interfaces": [
+      "scalafix.interfaces",
+      "scalafix.internal.interfaces"
+    ],
+    "ch.epfl.scala:scalafix-reflect_2.13.18": [
+      "scalafix.internal.reflect",
+      "scalafix.internal.reflect.bridge",
+      "scalafix.internal.v0",
+      "scalafix.reflect",
+      "scalafix.v1"
+    ],
+    "ch.epfl.scala:scalafix-rules_3.5.2": [
+      "buildinfo",
+      "scalafix.internal.pc",
+      "scalafix.internal.rule"
+    ],
+    "com.google.code.gson:gson": [
+      "com.google.gson",
+      "com.google.gson.annotations",
+      "com.google.gson.internal",
+      "com.google.gson.internal.bind",
+      "com.google.gson.internal.bind.util",
+      "com.google.gson.internal.reflect",
+      "com.google.gson.internal.sql",
+      "com.google.gson.reflect",
+      "com.google.gson.stream"
+    ],
+    "com.google.errorprone:error_prone_annotations": [
+      "com.google.errorprone.annotations",
+      "com.google.errorprone.annotations.concurrent"
+    ],
+    "com.google.guava:failureaccess": [
+      "com.google.common.util.concurrent.internal"
+    ],
+    "com.google.guava:guava": [
+      "com.google.common.annotations",
+      "com.google.common.base",
+      "com.google.common.base.internal",
+      "com.google.common.cache",
+      "com.google.common.collect",
+      "com.google.common.escape",
+      "com.google.common.eventbus",
+      "com.google.common.graph",
+      "com.google.common.hash",
+      "com.google.common.html",
+      "com.google.common.io",
+      "com.google.common.math",
+      "com.google.common.net",
+      "com.google.common.primitives",
+      "com.google.common.reflect",
+      "com.google.common.util.concurrent",
+      "com.google.common.xml",
+      "com.google.thirdparty.publicsuffix"
+    ],
+    "com.google.j2objc:j2objc-annotations": [
+      "com.google.j2objc.annotations"
+    ],
+    "com.google.protobuf:protobuf-java": [
+      "com.google.protobuf",
+      "com.google.protobuf.compiler"
+    ],
+    "com.googlecode.java-diff-utils:diffutils": [
+      "difflib",
+      "difflib.myers"
+    ],
+    "com.googlecode.javaewah:JavaEWAH": [
+      "com.googlecode.javaewah",
+      "com.googlecode.javaewah.datastructure",
+      "com.googlecode.javaewah.symmetric",
+      "com.googlecode.javaewah32",
+      "com.googlecode.javaewah32.symmetric"
+    ],
+    "com.lihaoyi:fansi_2.13": [
+      "fansi"
+    ],
+    "com.lihaoyi:sourcecode_2.13": [
+      "sourcecode"
+    ],
+    "com.lihaoyi:unroll-annotation_2.13": [
+      "com.lihaoyi"
+    ],
+    "com.martiansoftware:nailgun-server": [
+      "com.martiansoftware.nailgun",
+      "com.martiansoftware.nailgun.builtins"
+    ],
+    "com.thesamet.scalapb:lenses_2.13": [
+      "scalapb.lenses"
+    ],
+    "com.thesamet.scalapb:scalapb-runtime_2.13": [
+      "com.google.protobuf.any",
+      "com.google.protobuf.api",
+      "com.google.protobuf.compiler.plugin",
+      "com.google.protobuf.descriptor",
+      "com.google.protobuf.duration",
+      "com.google.protobuf.empty",
+      "com.google.protobuf.field_mask",
+      "com.google.protobuf.source_context",
+      "com.google.protobuf.struct",
+      "com.google.protobuf.timestamp",
+      "com.google.protobuf.type",
+      "com.google.protobuf.wrappers",
+      "scalapb",
+      "scalapb.descriptors",
+      "scalapb.internal",
+      "scalapb.options",
+      "scalapb.textformat"
+    ],
+    "com.typesafe:config": [
+      "com.typesafe.config",
+      "com.typesafe.config.impl",
+      "com.typesafe.config.parser"
+    ],
+    "io.get-coursier:interface": [
+      "coursierapi",
+      "coursierapi.error",
+      "coursierapi.internal.jniutils",
+      "coursierapi.shaded.commonscodec.digest",
+      "coursierapi.shaded.commonscompress",
+      "coursierapi.shaded.commonscompress.archivers",
+      "coursierapi.shaded.commonscompress.archivers.ar",
+      "coursierapi.shaded.commonscompress.archivers.tar",
+      "coursierapi.shaded.commonscompress.archivers.zip",
+      "coursierapi.shaded.commonscompress.compressors",
+      "coursierapi.shaded.commonscompress.compressors.bzip2",
+      "coursierapi.shaded.commonscompress.compressors.deflate64",
+      "coursierapi.shaded.commonscompress.compressors.lz77support",
+      "coursierapi.shaded.commonscompress.compressors.lzw",
+      "coursierapi.shaded.commonscompress.compressors.snappy",
+      "coursierapi.shaded.commonscompress.compressors.xz",
+      "coursierapi.shaded.commonscompress.compressors.zstandard",
+      "coursierapi.shaded.commonscompress.utils",
+      "coursierapi.shaded.commonsio",
+      "coursierapi.shaded.commonsio.build",
+      "coursierapi.shaded.commonsio.file",
+      "coursierapi.shaded.commonsio.file.attribute",
+      "coursierapi.shaded.commonsio.filefilter",
+      "coursierapi.shaded.commonsio.function",
+      "coursierapi.shaded.commonsio.input",
+      "coursierapi.shaded.commonsio.output",
+      "coursierapi.shaded.concurrentrefhashmap",
+      "coursierapi.shaded.coursier",
+      "coursierapi.shaded.coursier.cache",
+      "coursierapi.shaded.coursier.cache.internal",
+      "coursierapi.shaded.coursier.cache.loggers",
+      "coursierapi.shaded.coursier.cache.server",
+      "coursierapi.shaded.coursier.complete",
+      "coursierapi.shaded.coursier.core",
+      "coursierapi.shaded.coursier.core.compatibility",
+      "coursierapi.shaded.coursier.credentials",
+      "coursierapi.shaded.coursier.error",
+      "coursierapi.shaded.coursier.error.conflict",
+      "coursierapi.shaded.coursier.graph",
+      "coursierapi.shaded.coursier.internal",
+      "coursierapi.shaded.coursier.internal.api",
+      "coursierapi.shaded.coursier.ivy",
+      "coursierapi.shaded.coursier.jniutils",
+      "coursierapi.shaded.coursier.jvm",
+      "coursierapi.shaded.coursier.jvm.util",
+      "coursierapi.shaded.coursier.maven",
+      "coursierapi.shaded.coursier.params",
+      "coursierapi.shaded.coursier.params.rule",
+      "coursierapi.shaded.coursier.parse",
+      "coursierapi.shaded.coursier.paths",
+      "coursierapi.shaded.coursier.proxy",
+      "coursierapi.shaded.coursier.util",
+      "coursierapi.shaded.coursier.version",
+      "coursierapi.shaded.coursier.version.internal",
+      "coursierapi.shaded.dependency",
+      "coursierapi.shaded.dependency.parser",
+      "coursierapi.shaded.dirs",
+      "coursierapi.shaded.dirs.impl",
+      "coursierapi.shaded.dirs.jni",
+      "coursierapi.shaded.fastparse",
+      "coursierapi.shaded.fastparse.internal",
+      "coursierapi.shaded.isterminal",
+      "coursierapi.shaded.jsoniter",
+      "coursierapi.shaded.jsoup",
+      "coursierapi.shaded.jsoup.helper",
+      "coursierapi.shaded.jsoup.internal",
+      "coursierapi.shaded.jsoup.nodes",
+      "coursierapi.shaded.jsoup.parser",
+      "coursierapi.shaded.jsoup.select",
+      "coursierapi.shaded.lang3",
+      "coursierapi.shaded.lang3.function",
+      "coursierapi.shaded.lang3.mutable",
+      "coursierapi.shaded.org.fusesource.jansi.internal",
+      "coursierapi.shaded.plexus.archiver",
+      "coursierapi.shaded.plexus.archiver.tar",
+      "coursierapi.shaded.plexus.archiver.util",
+      "coursierapi.shaded.plexus.archiver.zip",
+      "coursierapi.shaded.plexus.components.io.attributes",
+      "coursierapi.shaded.plexus.components.io.filemappers",
+      "coursierapi.shaded.plexus.components.io.fileselectors",
+      "coursierapi.shaded.plexus.components.io.resources",
+      "coursierapi.shaded.plexus.util",
+      "coursierapi.shaded.plexus.util.cli",
+      "coursierapi.shaded.scala",
+      "coursierapi.shaded.scala.cli.commands",
+      "coursierapi.shaded.scala.cli.config",
+      "coursierapi.shaded.scala.collection",
+      "coursierapi.shaded.scala.collection.concurrent",
+      "coursierapi.shaded.scala.collection.convert",
+      "coursierapi.shaded.scala.collection.generic",
+      "coursierapi.shaded.scala.collection.immutable",
+      "coursierapi.shaded.scala.collection.mutable",
+      "coursierapi.shaded.scala.concurrent",
+      "coursierapi.shaded.scala.concurrent.duration",
+      "coursierapi.shaded.scala.concurrent.impl",
+      "coursierapi.shaded.scala.math",
+      "coursierapi.shaded.scala.ref",
+      "coursierapi.shaded.scala.reflect",
+      "coursierapi.shaded.scala.runtime",
+      "coursierapi.shaded.scala.runtime.function",
+      "coursierapi.shaded.scala.sys",
+      "coursierapi.shaded.scala.sys.process",
+      "coursierapi.shaded.scala.util",
+      "coursierapi.shaded.scala.util.control",
+      "coursierapi.shaded.scala.util.hashing",
+      "coursierapi.shaded.scala.util.matching",
+      "coursierapi.shaded.scala.xml",
+      "coursierapi.shaded.scala.xml.dtd",
+      "coursierapi.shaded.scala.xml.dtd.impl",
+      "coursierapi.shaded.scala.xml.factory",
+      "coursierapi.shaded.scala.xml.parsing",
+      "coursierapi.shaded.sourcecode",
+      "coursierapi.shaded.tika",
+      "coursierapi.shaded.tika.concurrent",
+      "coursierapi.shaded.tika.config",
+      "coursierapi.shaded.tika.detect",
+      "coursierapi.shaded.tika.exception",
+      "coursierapi.shaded.tika.extractor",
+      "coursierapi.shaded.tika.language.translate",
+      "coursierapi.shaded.tika.metadata",
+      "coursierapi.shaded.tika.metadata.filter",
+      "coursierapi.shaded.tika.metadata.writefilter",
+      "coursierapi.shaded.tika.mime",
+      "coursierapi.shaded.tika.parser",
+      "coursierapi.shaded.tika.parser.multiple",
+      "coursierapi.shaded.tika.renderer",
+      "coursierapi.shaded.tika.sax",
+      "coursierapi.shaded.tika.utils",
+      "coursierapi.shaded.windowsansi",
+      "coursierapi.shaded.xz",
+      "coursierapi.shaded.xz.check",
+      "coursierapi.shaded.xz.common",
+      "coursierapi.shaded.xz.delta",
+      "coursierapi.shaded.xz.index",
+      "coursierapi.shaded.xz.lz",
+      "coursierapi.shaded.xz.lzma",
+      "coursierapi.shaded.xz.rangecoder",
+      "coursierapi.shaded.xz.simple",
+      "coursierapi.shaded.zstd",
+      "coursierapi.shaded.zstd.util"
+    ],
+    "io.github.java-diff-utils:java-diff-utils": [
+      "com.github.difflib",
+      "com.github.difflib.algorithm",
+      "com.github.difflib.algorithm.myers",
+      "com.github.difflib.patch",
+      "com.github.difflib.text",
+      "com.github.difflib.text.deltamerge",
+      "com.github.difflib.unifieddiff"
+    ],
+    "net.java.dev.jna:jna": [
+      "com.sun.jna",
+      "com.sun.jna.internal",
+      "com.sun.jna.ptr",
+      "com.sun.jna.win32"
+    ],
+    "org.apache.commons:commons-lang3": [
+      "org.apache.commons.lang3",
+      "org.apache.commons.lang3.arch",
+      "org.apache.commons.lang3.builder",
+      "org.apache.commons.lang3.compare",
+      "org.apache.commons.lang3.concurrent",
+      "org.apache.commons.lang3.concurrent.locks",
+      "org.apache.commons.lang3.event",
+      "org.apache.commons.lang3.exception",
+      "org.apache.commons.lang3.function",
+      "org.apache.commons.lang3.math",
+      "org.apache.commons.lang3.mutable",
+      "org.apache.commons.lang3.reflect",
+      "org.apache.commons.lang3.stream",
+      "org.apache.commons.lang3.text",
+      "org.apache.commons.lang3.text.translate",
+      "org.apache.commons.lang3.time",
+      "org.apache.commons.lang3.tuple",
+      "org.apache.commons.lang3.util"
+    ],
+    "org.apache.commons:commons-text": [
+      "org.apache.commons.text",
+      "org.apache.commons.text.diff",
+      "org.apache.commons.text.io",
+      "org.apache.commons.text.lookup",
+      "org.apache.commons.text.matcher",
+      "org.apache.commons.text.numbers",
+      "org.apache.commons.text.similarity",
+      "org.apache.commons.text.translate"
+    ],
+    "org.eclipse.jgit:org.eclipse.jgit": [
+      "org.eclipse.jgit.annotations",
+      "org.eclipse.jgit.api",
+      "org.eclipse.jgit.api.errors",
+      "org.eclipse.jgit.attributes",
+      "org.eclipse.jgit.blame",
+      "org.eclipse.jgit.diff",
+      "org.eclipse.jgit.dircache",
+      "org.eclipse.jgit.errors",
+      "org.eclipse.jgit.events",
+      "org.eclipse.jgit.fnmatch",
+      "org.eclipse.jgit.gitrepo",
+      "org.eclipse.jgit.gitrepo.internal",
+      "org.eclipse.jgit.hooks",
+      "org.eclipse.jgit.ignore",
+      "org.eclipse.jgit.ignore.internal",
+      "org.eclipse.jgit.internal",
+      "org.eclipse.jgit.internal.fsck",
+      "org.eclipse.jgit.internal.revwalk",
+      "org.eclipse.jgit.internal.storage.dfs",
+      "org.eclipse.jgit.internal.storage.file",
+      "org.eclipse.jgit.internal.storage.io",
+      "org.eclipse.jgit.internal.storage.pack",
+      "org.eclipse.jgit.internal.storage.reftable",
+      "org.eclipse.jgit.internal.submodule",
+      "org.eclipse.jgit.internal.transport.connectivity",
+      "org.eclipse.jgit.internal.transport.http",
+      "org.eclipse.jgit.internal.transport.parser",
+      "org.eclipse.jgit.internal.transport.ssh",
+      "org.eclipse.jgit.lib",
+      "org.eclipse.jgit.lib.internal",
+      "org.eclipse.jgit.logging",
+      "org.eclipse.jgit.merge",
+      "org.eclipse.jgit.nls",
+      "org.eclipse.jgit.notes",
+      "org.eclipse.jgit.patch",
+      "org.eclipse.jgit.revplot",
+      "org.eclipse.jgit.revwalk",
+      "org.eclipse.jgit.revwalk.filter",
+      "org.eclipse.jgit.storage.file",
+      "org.eclipse.jgit.storage.pack",
+      "org.eclipse.jgit.submodule",
+      "org.eclipse.jgit.transport",
+      "org.eclipse.jgit.transport.http",
+      "org.eclipse.jgit.transport.resolver",
+      "org.eclipse.jgit.treewalk",
+      "org.eclipse.jgit.treewalk.filter",
+      "org.eclipse.jgit.util",
+      "org.eclipse.jgit.util.io",
+      "org.eclipse.jgit.util.sha1",
+      "org.eclipse.jgit.util.time"
+    ],
+    "org.eclipse.lsp4j:org.eclipse.lsp4j": [
+      "org.eclipse.lsp4j",
+      "org.eclipse.lsp4j.adapters",
+      "org.eclipse.lsp4j.launch",
+      "org.eclipse.lsp4j.services",
+      "org.eclipse.lsp4j.util"
+    ],
+    "org.eclipse.lsp4j:org.eclipse.lsp4j.generator": [
+      "org.eclipse.lsp4j.generator"
+    ],
+    "org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc": [
+      "org.eclipse.lsp4j.jsonrpc",
+      "org.eclipse.lsp4j.jsonrpc.json",
+      "org.eclipse.lsp4j.jsonrpc.json.adapters",
+      "org.eclipse.lsp4j.jsonrpc.messages",
+      "org.eclipse.lsp4j.jsonrpc.services",
+      "org.eclipse.lsp4j.jsonrpc.validation"
+    ],
+    "org.eclipse.xtend:org.eclipse.xtend.lib": [
+      "org.eclipse.xtend.lib",
+      "org.eclipse.xtend.lib.annotations"
+    ],
+    "org.eclipse.xtend:org.eclipse.xtend.lib.macro": [
+      "org.eclipse.xtend.lib.macro",
+      "org.eclipse.xtend.lib.macro.declaration",
+      "org.eclipse.xtend.lib.macro.expression",
+      "org.eclipse.xtend.lib.macro.file",
+      "org.eclipse.xtend.lib.macro.services"
+    ],
+    "org.eclipse.xtext:org.eclipse.xtext.xbase.lib": [
+      "org.eclipse.xtend2.lib",
+      "org.eclipse.xtext.xbase.lib",
+      "org.eclipse.xtext.xbase.lib.internal",
+      "org.eclipse.xtext.xbase.lib.util"
+    ],
+    "org.jline:jline-native": [
+      "org.jline.nativ"
+    ],
+    "org.jline:jline-reader": [
+      "org.jline.keymap",
+      "org.jline.reader",
+      "org.jline.reader.impl",
+      "org.jline.reader.impl.completer",
+      "org.jline.reader.impl.history"
+    ],
+    "org.jline:jline-terminal": [
+      "org.jline.terminal",
+      "org.jline.terminal.impl",
+      "org.jline.terminal.impl.exec",
+      "org.jline.terminal.spi",
+      "org.jline.utils"
+    ],
+    "org.jline:jline-terminal-jna": [
+      "org.jline.terminal.impl.jna",
+      "org.jline.terminal.impl.jna.freebsd",
+      "org.jline.terminal.impl.jna.linux",
+      "org.jline.terminal.impl.jna.osx",
+      "org.jline.terminal.impl.jna.solaris",
+      "org.jline.terminal.impl.jna.win"
+    ],
+    "org.jline:jline:jar:jdk8": [
+      "org.jline.builtins",
+      "org.jline.builtins.ssh",
+      "org.jline.builtins.telnet",
+      "org.jline.console",
+      "org.jline.console.impl",
+      "org.jline.jansi",
+      "org.jline.jansi.io",
+      "org.jline.keymap",
+      "org.jline.nativ",
+      "org.jline.reader",
+      "org.jline.reader.impl",
+      "org.jline.reader.impl.completer",
+      "org.jline.reader.impl.history",
+      "org.jline.style",
+      "org.jline.terminal",
+      "org.jline.terminal.impl",
+      "org.jline.terminal.impl.exec",
+      "org.jline.terminal.impl.jansi",
+      "org.jline.terminal.impl.jansi.freebsd",
+      "org.jline.terminal.impl.jansi.linux",
+      "org.jline.terminal.impl.jansi.osx",
+      "org.jline.terminal.impl.jansi.solaris",
+      "org.jline.terminal.impl.jansi.win",
+      "org.jline.terminal.impl.jna",
+      "org.jline.terminal.impl.jna.freebsd",
+      "org.jline.terminal.impl.jna.linux",
+      "org.jline.terminal.impl.jna.osx",
+      "org.jline.terminal.impl.jna.solaris",
+      "org.jline.terminal.impl.jna.win",
+      "org.jline.terminal.impl.jni",
+      "org.jline.terminal.impl.jni.freebsd",
+      "org.jline.terminal.impl.jni.linux",
+      "org.jline.terminal.impl.jni.osx",
+      "org.jline.terminal.impl.jni.solaris",
+      "org.jline.terminal.impl.jni.win",
+      "org.jline.terminal.spi",
+      "org.jline.utils",
+      "org.jline.widget"
+    ],
+    "org.jspecify:jspecify": [
+      "org.jspecify.annotations"
+    ],
+    "org.portable-scala:portable-scala-reflect_2.13": [
+      "org.portablescala.reflect",
+      "org.portablescala.reflect.annotation",
+      "org.portablescala.reflect.internal"
+    ],
+    "org.scala-lang.modules:scala-asm": [
+      "scala.tools.asm",
+      "scala.tools.asm.commons",
+      "scala.tools.asm.signature",
+      "scala.tools.asm.tree",
+      "scala.tools.asm.tree.analysis",
+      "scala.tools.asm.util"
+    ],
+    "org.scala-lang.modules:scala-collection-compat_2.13": [
+      "scala.collection.compat",
+      "scala.collection.compat.immutable",
+      "scala.util.control.compat",
+      "scala.util.matching.compat"
+    ],
+    "org.scala-lang:scala-compiler": [
+      "com.github.difflib",
+      "com.github.difflib.algorithm",
+      "com.github.difflib.algorithm.myers",
+      "com.github.difflib.patch",
+      "com.github.difflib.text",
+      "com.github.difflib.text.deltamerge",
+      "com.github.difflib.unifieddiff",
+      "scala.reflect.macros.compiler",
+      "scala.reflect.macros.contexts",
+      "scala.reflect.macros.runtime",
+      "scala.reflect.macros.util",
+      "scala.reflect.quasiquotes",
+      "scala.reflect.reify",
+      "scala.reflect.reify.codegen",
+      "scala.reflect.reify.phases",
+      "scala.reflect.reify.utils",
+      "scala.tools.asm",
+      "scala.tools.asm.commons",
+      "scala.tools.asm.signature",
+      "scala.tools.asm.tree",
+      "scala.tools.asm.tree.analysis",
+      "scala.tools.asm.util",
+      "scala.tools.nsc",
+      "scala.tools.nsc.ast",
+      "scala.tools.nsc.ast.parser",
+      "scala.tools.nsc.ast.parser.xml",
+      "scala.tools.nsc.backend",
+      "scala.tools.nsc.backend.jvm",
+      "scala.tools.nsc.backend.jvm.analysis",
+      "scala.tools.nsc.backend.jvm.opt",
+      "scala.tools.nsc.classpath",
+      "scala.tools.nsc.doc",
+      "scala.tools.nsc.doc.base",
+      "scala.tools.nsc.doc.base.comment",
+      "scala.tools.nsc.doc.doclet",
+      "scala.tools.nsc.doc.html",
+      "scala.tools.nsc.doc.html.page",
+      "scala.tools.nsc.doc.html.page.diagram",
+      "scala.tools.nsc.doc.model",
+      "scala.tools.nsc.doc.model.diagram",
+      "scala.tools.nsc.fsc",
+      "scala.tools.nsc.interactive",
+      "scala.tools.nsc.interactive.tests",
+      "scala.tools.nsc.interactive.tests.core",
+      "scala.tools.nsc.interpreter",
+      "scala.tools.nsc.interpreter.jline",
+      "scala.tools.nsc.interpreter.shell",
+      "scala.tools.nsc.io",
+      "scala.tools.nsc.javac",
+      "scala.tools.nsc.plugins",
+      "scala.tools.nsc.profile",
+      "scala.tools.nsc.reporters",
+      "scala.tools.nsc.settings",
+      "scala.tools.nsc.symtab",
+      "scala.tools.nsc.symtab.classfile",
+      "scala.tools.nsc.tasty",
+      "scala.tools.nsc.tasty.bridge",
+      "scala.tools.nsc.transform",
+      "scala.tools.nsc.transform.async",
+      "scala.tools.nsc.transform.patmat",
+      "scala.tools.nsc.typechecker",
+      "scala.tools.nsc.typechecker.splain",
+      "scala.tools.nsc.util",
+      "scala.tools.reflect",
+      "scala.tools.tasty",
+      "scala.tools.util"
+    ],
+    "org.scala-lang:scala-library": [
+      "scala",
+      "scala.annotation",
+      "scala.annotation.meta",
+      "scala.annotation.unchecked",
+      "scala.beans",
+      "scala.collection",
+      "scala.collection.concurrent",
+      "scala.collection.convert",
+      "scala.collection.convert.impl",
+      "scala.collection.generic",
+      "scala.collection.immutable",
+      "scala.collection.mutable",
+      "scala.compat",
+      "scala.concurrent",
+      "scala.concurrent.duration",
+      "scala.concurrent.impl",
+      "scala.io",
+      "scala.jdk",
+      "scala.jdk.javaapi",
+      "scala.math",
+      "scala.ref",
+      "scala.reflect",
+      "scala.reflect.macros.internal",
+      "scala.runtime",
+      "scala.sys",
+      "scala.sys.process",
+      "scala.util",
+      "scala.util.control",
+      "scala.util.hashing",
+      "scala.util.matching"
+    ],
+    "org.scala-lang:scala-reflect": [
+      "scala.reflect.api",
+      "scala.reflect.internal",
+      "scala.reflect.internal.annotations",
+      "scala.reflect.internal.pickling",
+      "scala.reflect.internal.settings",
+      "scala.reflect.internal.tpe",
+      "scala.reflect.internal.transform",
+      "scala.reflect.internal.util",
+      "scala.reflect.io",
+      "scala.reflect.macros",
+      "scala.reflect.macros.blackbox",
+      "scala.reflect.macros.whitebox",
+      "scala.reflect.runtime"
+    ],
+    "org.scala-lang:scala3-compiler_3": [
+      "dotty.tools",
+      "dotty.tools.backend",
+      "dotty.tools.backend.jvm",
+      "dotty.tools.backend.sjs",
+      "dotty.tools.dotc",
+      "dotty.tools.dotc.ast",
+      "dotty.tools.dotc.cc",
+      "dotty.tools.dotc.classpath",
+      "dotty.tools.dotc.config",
+      "dotty.tools.dotc.core",
+      "dotty.tools.dotc.core.classfile",
+      "dotty.tools.dotc.core.tasty",
+      "dotty.tools.dotc.core.unpickleScala2",
+      "dotty.tools.dotc.coverage",
+      "dotty.tools.dotc.decompiler",
+      "dotty.tools.dotc.fromtasty",
+      "dotty.tools.dotc.inlines",
+      "dotty.tools.dotc.interactive",
+      "dotty.tools.dotc.parsing",
+      "dotty.tools.dotc.parsing.xml",
+      "dotty.tools.dotc.plugins",
+      "dotty.tools.dotc.printing",
+      "dotty.tools.dotc.profile",
+      "dotty.tools.dotc.quoted",
+      "dotty.tools.dotc.quoted.reflect",
+      "dotty.tools.dotc.reporting",
+      "dotty.tools.dotc.rewrites",
+      "dotty.tools.dotc.sbt",
+      "dotty.tools.dotc.sbt.interfaces",
+      "dotty.tools.dotc.semanticdb",
+      "dotty.tools.dotc.semanticdb.internal",
+      "dotty.tools.dotc.staging",
+      "dotty.tools.dotc.transform",
+      "dotty.tools.dotc.transform.init",
+      "dotty.tools.dotc.transform.localopt",
+      "dotty.tools.dotc.transform.patmat",
+      "dotty.tools.dotc.transform.sjs",
+      "dotty.tools.dotc.typer",
+      "dotty.tools.dotc.util",
+      "dotty.tools.io",
+      "dotty.tools.repl",
+      "dotty.tools.runner",
+      "dotty.tools.scripting",
+      "dotty.tools.tasty.besteffort",
+      "org.scalajs.ir",
+      "scala.quoted.runtime.impl",
+      "scala.quoted.runtime.impl.printers"
+    ],
+    "org.scala-lang:scala3-interfaces": [
+      "dotty.tools.dotc.interfaces"
+    ],
+    "org.scala-lang:scala3-library_3": [
+      "scala",
+      "scala.annotation",
+      "scala.annotation.internal",
+      "scala.annotation.unchecked",
+      "scala.compiletime.ops",
+      "scala.compiletime.testing",
+      "scala.deriving",
+      "scala.quoted",
+      "scala.quoted.runtime",
+      "scala.reflect",
+      "scala.runtime",
+      "scala.runtime.coverage",
+      "scala.runtime.function",
+      "scala.runtime.stdLibPatches",
+      "scala.util",
+      "scala.util.control"
+    ],
+    "org.scala-lang:scala3-presentation-compiler_3": [
+      "dotty.tools.pc",
+      "dotty.tools.pc.buildinfo",
+      "dotty.tools.pc.completions",
+      "dotty.tools.pc.printer",
+      "dotty.tools.pc.utils",
+      "scala.meta.internal.jdk",
+      "scala.meta.internal.metals",
+      "scala.meta.internal.metals.utils",
+      "scala.meta.internal.mtags",
+      "scala.meta.internal.pc",
+      "scala.meta.internal.semver"
+    ],
+    "org.scala-lang:scalap": [
+      "scala.tools.scalap",
+      "scala.tools.scalap.scalax.rules",
+      "scala.tools.scalap.scalax.rules.scalasig"
+    ],
+    "org.scala-lang:tasty-core_3": [
+      "dotty.tools.tasty",
+      "dotty.tools.tasty.util"
+    ],
+    "org.scala-sbt:compiler-interface": [
+      "xsbti",
+      "xsbti.api",
+      "xsbti.compile",
+      "xsbti.compile.analysis"
+    ],
+    "org.scala-sbt:util-interface": [
+      "xsbti"
+    ],
+    "org.scalameta:common2_2.13": [
+      "org.scalameta",
+      "org.scalameta.adt",
+      "org.scalameta.data",
+      "org.scalameta.explore",
+      "org.scalameta.internal",
+      "org.scalameta.invariants",
+      "org.scalameta.tests",
+      "scala.meta",
+      "scala.meta.classifiers",
+      "scala.meta.common",
+      "scala.meta.internal",
+      "scala.meta.internal.classifiers",
+      "scala.meta.internal.platform",
+      "scala.meta.internal.prettyprinters",
+      "scala.meta.internal.tokens",
+      "scala.meta.internal.transversers",
+      "scala.meta.internal.trees",
+      "scala.meta.prettyprinters"
+    ],
+    "org.scalameta:common_2.13": [
+      "buildinfo",
+      "org.scalameta",
+      "org.scalameta.collections"
+    ],
+    "org.scalameta:io_2.13": [
+      "scala.meta.internal.io",
+      "scala.meta.io"
+    ],
+    "org.scalameta:metaconfig-core_2.13": [
+      "metaconfig",
+      "metaconfig.annotation",
+      "metaconfig.error",
+      "metaconfig.generic",
+      "metaconfig.internal"
+    ],
+    "org.scalameta:metaconfig-pprint_2.13": [
+      "metaconfig.pprint"
+    ],
+    "org.scalameta:metaconfig-typesafe-config_2.13": [
+      "metaconfig",
+      "metaconfig.typesafeconfig"
+    ],
+    "org.scalameta:mtags-interfaces": [
+      "scala.meta.pc"
+    ],
+    "org.scalameta:parsers_2.13": [
+      "scala.meta.internal.parsers",
+      "scala.meta.internal.quasiquotes",
+      "scala.meta.parsers",
+      "scala.meta.quasiquotes",
+      "scala.meta.transversers"
+    ],
+    "org.scalameta:scalameta_2.13": [
+      "scala.meta",
+      "scala.meta.contrib",
+      "scala.meta.contrib.equality",
+      "scala.meta.contrib.implicits",
+      "scala.meta.contrib.instances"
+    ],
+    "org.scalameta:semanticdb-scalac-core_2.13.18": [
+      "scala.meta.internal",
+      "scala.meta.internal.classpath",
+      "scala.meta.internal.javacp",
+      "scala.meta.internal.javacp.asm",
+      "scala.meta.internal.metacp",
+      "scala.meta.internal.scalacp",
+      "scala.meta.internal.semanticdb.scalac",
+      "scala.meta.internal.symtab",
+      "scala.meta.metacp"
+    ],
+    "org.scalameta:semanticdb-shared_2.13": [
+      "scala.meta.cli",
+      "scala.meta.internal.cli",
+      "scala.meta.internal.metap",
+      "scala.meta.internal.semanticdb",
+      "scala.meta.internal.semanticidx",
+      "scala.meta.metap"
+    ],
+    "org.scalameta:trees2_2.13": [
+      "scala.meta",
+      "scala.meta.dialects",
+      "scala.meta.inputs",
+      "scala.meta.internal.dialects",
+      "scala.meta.internal.inputs",
+      "scala.meta.internal.prettyprinters",
+      "scala.meta.internal.tokenizers",
+      "scala.meta.internal.tokens",
+      "scala.meta.internal.trees",
+      "scala.meta.tokenizers",
+      "scala.meta.tokens",
+      "scala.meta.trees"
+    ],
+    "org.scalameta:trees_2.13": [
+      "scala.meta.internal",
+      "scala.meta.internal.parsers",
+      "scala.meta.internal.tokenizers",
+      "scala.meta.internal.trees",
+      "scala.meta.shaded.internal.fastparse",
+      "scala.meta.shaded.internal.fastparse.internal",
+      "scala.meta.shaded.internal.geny"
+    ],
+    "org.slf4j:slf4j-api": [
+      "org.slf4j",
+      "org.slf4j.event",
+      "org.slf4j.helpers",
+      "org.slf4j.spi"
+    ],
+    "org.typelevel:paiges-core_2.13": [
+      "org.typelevel.paiges"
+    ]
+  },
+  "split_package_classes": {
+    "ch.epfl.scala:scalafix-cli_3.5.2": {
+      "scalafix.internal.interfaces": [
+        "DelegateJavaDiagnostic",
+        "MainCallbackImpl",
+        "PositionImpl",
+        "ScalafixArgumentsImpl",
+        "ScalafixDiagnosticImpl",
+        "ScalafixErrorImpl",
+        "ScalafixEvaluationImpl",
+        "ScalafixFileEvaluationImpl",
+        "ScalafixImpl",
+        "ScalafixInputImpl",
+        "ScalafixMainArgsException",
+        "ScalafixPatchImpl",
+        "ScalafixRuleImpl",
+        "ScalafixTextEditImpl"
+      ],
+      "scalafix.internal.util": [
+        "Compatibility"
+      ],
+      "scalafix.internal.v1": [
+        "ArgExpansion",
+        "Args",
+        "CompletionsOps",
+        "DelegatingMainCallback",
+        "FileException",
+        "Ls",
+        "MainOps",
+        "Section",
+        "TPrintImplicits",
+        "ValidatedArgs"
+      ],
+      "scalafix.v1": [
+        "Main",
+        "NonZeroExitCode"
+      ]
+    },
+    "ch.epfl.scala:scalafix-core_2.13": {
+      "scala.meta.contrib": [
+        "AssociatedComments"
+      ],
+      "scala.meta.internal": [
+        "ScalametaInternals"
+      ],
+      "scalafix.internal.rule": [
+        "RuleCtxImpl"
+      ],
+      "scalafix.internal.util": [
+        "DenotationOps",
+        "DocConstants",
+        "Failure",
+        "FileOps",
+        "ImporterOps",
+        "IntervalSet",
+        "LintSyntax",
+        "OptionOps",
+        "PositionSyntax",
+        "Pretty",
+        "PrettyResult",
+        "PrettyType",
+        "ProductLabeledStructure",
+        "ProductStructure",
+        "QualifyStrategy",
+        "SuppressOps",
+        "SymbolOps",
+        "TokenOps",
+        "TypeExtractors"
+      ],
+      "scalafix.internal.v0": [
+        "InputSynthetic",
+        "LegacyCodePrinter",
+        "LegacyRule",
+        "LegacyRuleCtx",
+        "LegacySemanticRule",
+        "LegacySemanticdbIndex",
+        "LegacySyntacticRule",
+        "package"
+      ],
+      "scalafix.internal.v1": [
+        "DocumentFromProtobuf",
+        "FingerprintOps",
+        "InternalDoc",
+        "InternalSemanticDoc",
+        "LazyValue",
+        "PositionSearch",
+        "Rules",
+        "SemanticdbDiagnostic",
+        "SymbolInformationAnnotations",
+        "SymtabFromProtobuf",
+        "TreePos",
+        "Types",
+        "package"
+      ],
+      "scalafix.v1": [
+        "AnnotatedType",
+        "Annotation",
+        "ApplyTree",
+        "BooleanConstant",
+        "ByNameType",
+        "ByteConstant",
+        "CaseType",
+        "CharConstant",
+        "ClassSignature",
+        "Configuration",
+        "Constant",
+        "ConstantType",
+        "DoubleConstant",
+        "ExistentialType",
+        "FloatConstant",
+        "FunctionTree",
+        "IdTree",
+        "IntConstant",
+        "IntersectionType",
+        "LambdaType",
+        "LiteralTree",
+        "LongConstant",
+        "MacroExpansionTree",
+        "MatchType",
+        "MethodSignature",
+        "MissingSymbolException",
+        "NoSignature",
+        "NoTree",
+        "NoType",
+        "NullConstant",
+        "OriginalSubTree",
+        "OriginalTree",
+        "RepeatedType",
+        "Rule",
+        "SelectTree",
+        "SemanticContext",
+        "SemanticDocument",
+        "SemanticRule",
+        "SemanticTree",
+        "SemanticType",
+        "ShortConstant",
+        "Signature",
+        "SingleType",
+        "StringConstant",
+        "StructuralType",
+        "SuperType",
+        "Symbol",
+        "SymbolInformation",
+        "SymbolMatcher",
+        "Symtab",
+        "SyntacticDocument",
+        "SyntacticRule",
+        "ThisType",
+        "TypeApplyTree",
+        "TypeRef",
+        "TypeSignature",
+        "UnionType",
+        "UnitConstant",
+        "UniversalType",
+        "ValueSignature",
+        "WithType",
+        "package"
+      ]
+    },
+    "ch.epfl.scala:scalafix-interfaces": {
+      "scalafix.internal.interfaces": [
+        "ScalafixCoursier",
+        "ScalafixInterfacesClassloader"
+      ]
+    },
+    "ch.epfl.scala:scalafix-reflect_2.13.18": {
+      "scalafix.internal.v0": [
+        "LegacyInMemorySemanticdbIndex"
+      ],
+      "scalafix.v1": [
+        "RuleDecoder"
+      ]
+    },
+    "ch.epfl.scala:scalafix-rules_3.5.2": {
+      "buildinfo": [
+        "RulesBuildInfo"
+      ],
+      "scalafix.internal.rule": [
+        "BlankLines",
+        "DisableSyntax",
+        "DisableSyntaxConfig",
+        "DisabledKeyword",
+        "ExplicitResultTypes",
+        "ExplicitResultTypesBase",
+        "ExplicitResultTypesConfig",
+        "GroupSeparately",
+        "GroupedImports",
+        "ImportMatcher",
+        "ImportSelectorsOrder",
+        "ImporterSymbolNotFound",
+        "ImportsOrder",
+        "Keyword",
+        "LeakingImplicitClassVal",
+        "MemberKind",
+        "MemberVisibility",
+        "NoAutoTupling",
+        "NoValInForComprehension",
+        "OrganizeImports",
+        "OrganizeImportsConfig",
+        "Printer",
+        "ProcedureSyntax",
+        "RedundantSyntax",
+        "RedundantSyntaxConfig",
+        "RemoveUnused",
+        "RemoveUnusedConfig",
+        "Scala3Printer",
+        "SimpleDefinitions",
+        "TPrintImplicits",
+        "TargetDialect",
+        "TooManyAliases"
+      ]
+    },
+    "io.github.java-diff-utils:java-diff-utils": {
+      "com.github.difflib": [
+        "DiffUtils",
+        "UnifiedDiffUtils"
+      ],
+      "com.github.difflib.algorithm": [
+        "Change",
+        "DiffAlgorithmFactory",
+        "DiffAlgorithmI",
+        "DiffAlgorithmListener"
+      ],
+      "com.github.difflib.algorithm.myers": [
+        "MyersDiff",
+        "MyersDiffWithLinearSpace",
+        "PathNode"
+      ],
+      "com.github.difflib.patch": [
+        "AbstractDelta",
+        "ChangeDelta",
+        "Chunk",
+        "ConflictOutput",
+        "DeleteDelta",
+        "DeltaType",
+        "DiffException",
+        "EqualDelta",
+        "InsertDelta",
+        "Patch",
+        "PatchFailedException",
+        "VerifyChunk"
+      ],
+      "com.github.difflib.text": [
+        "DiffRow",
+        "DiffRowGenerator",
+        "StringUtils"
+      ],
+      "com.github.difflib.text.deltamerge": [
+        "DeltaMergeUtils",
+        "InlineDeltaMergeInfo"
+      ],
+      "com.github.difflib.unifieddiff": [
+        "InternalUnifiedDiffReader",
+        "UnifiedDiff",
+        "UnifiedDiffFile",
+        "UnifiedDiffParserException",
+        "UnifiedDiffReader",
+        "UnifiedDiffWriter"
+      ]
+    },
+    "org.jline:jline-native": {
+      "org.jline.nativ": [
+        "CLibrary",
+        "JLineLibrary",
+        "JLineNativeLoader",
+        "Kernel32",
+        "OSInfo"
+      ]
+    },
+    "org.jline:jline-reader": {
+      "org.jline.keymap": [
+        "BindingReader",
+        "KeyMap"
+      ],
+      "org.jline.reader": [
+        "Binding",
+        "Buffer",
+        "Candidate",
+        "Completer",
+        "CompletingParsedLine",
+        "CompletionMatcher",
+        "EOFError",
+        "Editor",
+        "EndOfFileException",
+        "Expander",
+        "Highlighter",
+        "History",
+        "LineReader",
+        "LineReaderBuilder",
+        "Macro",
+        "MaskingCallback",
+        "ParsedLine",
+        "Parser",
+        "PrintAboveWriter",
+        "Reference",
+        "SyntaxError",
+        "UserInterruptException",
+        "Widget"
+      ],
+      "org.jline.reader.impl": [
+        "BufferImpl",
+        "CompletionMatcherImpl",
+        "DefaultExpander",
+        "DefaultHighlighter",
+        "DefaultParser",
+        "InputRC",
+        "KillRing",
+        "LineReaderImpl",
+        "ReaderUtils",
+        "SimpleMaskingCallback",
+        "UndoTree"
+      ],
+      "org.jline.reader.impl.completer": [
+        "AggregateCompleter",
+        "ArgumentCompleter",
+        "EnumCompleter",
+        "FileNameCompleter",
+        "NullCompleter",
+        "StringsCompleter",
+        "SystemCompleter"
+      ],
+      "org.jline.reader.impl.history": [
+        "DefaultHistory"
+      ]
+    },
+    "org.jline:jline-terminal": {
+      "org.jline.terminal": [
+        "Attributes",
+        "Cursor",
+        "MouseEvent",
+        "Size",
+        "Terminal",
+        "TerminalBuilder"
+      ],
+      "org.jline.terminal.impl": [
+        "AbstractPosixTerminal",
+        "AbstractPty",
+        "AbstractTerminal",
+        "AbstractWindowsConsoleWriter",
+        "AbstractWindowsTerminal",
+        "CursorSupport",
+        "Diag",
+        "DumbTerminal",
+        "DumbTerminalProvider",
+        "ExternalTerminal",
+        "LineDisciplineTerminal",
+        "MouseSupport",
+        "NativeSignalHandler",
+        "PosixPtyTerminal",
+        "PosixSysTerminal"
+      ],
+      "org.jline.terminal.impl.exec": [
+        "ExecPty",
+        "ExecTerminalProvider"
+      ],
+      "org.jline.terminal.spi": [
+        "Pty",
+        "SystemStream",
+        "TerminalExt",
+        "TerminalProvider"
+      ],
+      "org.jline.utils": [
+        "AnsiWriter",
+        "AttributedCharSequence",
+        "AttributedString",
+        "AttributedStringBuilder",
+        "AttributedStyle",
+        "ClosedException",
+        "ColorPalette",
+        "Colors",
+        "Curses",
+        "DiffHelper",
+        "Display",
+        "ExecHelper",
+        "FastBufferedOutputStream",
+        "InfoCmp",
+        "InputStreamReader",
+        "Levenshtein",
+        "Log",
+        "NonBlocking",
+        "NonBlockingInputStream",
+        "NonBlockingInputStreamImpl",
+        "NonBlockingPumpInputStream",
+        "NonBlockingPumpReader",
+        "NonBlockingReader",
+        "NonBlockingReaderImpl",
+        "OSUtils",
+        "PumpReader",
+        "RegexTimeoutException",
+        "SafeRegex",
+        "ShutdownHooks",
+        "Signals",
+        "Status",
+        "StyleResolver",
+        "Timeout",
+        "WCWidth",
+        "WriterOutputStream"
+      ]
+    },
+    "org.jline:jline-terminal-jna": {
+      "org.jline.terminal.impl.jna": [
+        "JnaNativePty",
+        "JnaTerminalProvider"
+      ],
+      "org.jline.terminal.impl.jna.freebsd": [
+        "CLibrary",
+        "FreeBsdNativePty"
+      ],
+      "org.jline.terminal.impl.jna.linux": [
+        "CLibrary",
+        "LinuxNativePty"
+      ],
+      "org.jline.terminal.impl.jna.osx": [
+        "CLibrary",
+        "OsXNativePty"
+      ],
+      "org.jline.terminal.impl.jna.solaris": [
+        "CLibrary",
+        "SolarisNativePty"
+      ],
+      "org.jline.terminal.impl.jna.win": [
+        "JnaWinConsoleWriter",
+        "JnaWinSysTerminal",
+        "Kernel32",
+        "WindowsAnsiWriter"
+      ]
+    },
+    "org.jline:jline:jar:jdk8": {
+      "org.jline.keymap": [
+        "BindingReader",
+        "KeyMap"
+      ],
+      "org.jline.nativ": [
+        "CLibrary",
+        "JLineLibrary",
+        "JLineNativeLoader",
+        "Kernel32",
+        "OSInfo"
+      ],
+      "org.jline.reader": [
+        "Binding",
+        "Buffer",
+        "Candidate",
+        "Completer",
+        "CompletingParsedLine",
+        "CompletionMatcher",
+        "EOFError",
+        "Editor",
+        "EndOfFileException",
+        "Expander",
+        "Highlighter",
+        "History",
+        "LineReader",
+        "LineReaderBuilder",
+        "Macro",
+        "MaskingCallback",
+        "ParsedLine",
+        "Parser",
+        "PrintAboveWriter",
+        "Reference",
+        "SyntaxError",
+        "UserInterruptException",
+        "Widget"
+      ],
+      "org.jline.reader.impl": [
+        "BufferImpl",
+        "CompletionMatcherImpl",
+        "DefaultExpander",
+        "DefaultHighlighter",
+        "DefaultParser",
+        "InputRC",
+        "KillRing",
+        "LineReaderImpl",
+        "ReaderUtils",
+        "SimpleMaskingCallback",
+        "UndoTree"
+      ],
+      "org.jline.reader.impl.completer": [
+        "AggregateCompleter",
+        "ArgumentCompleter",
+        "EnumCompleter",
+        "FileNameCompleter",
+        "NullCompleter",
+        "StringsCompleter",
+        "SystemCompleter"
+      ],
+      "org.jline.reader.impl.history": [
+        "DefaultHistory"
+      ],
+      "org.jline.terminal": [
+        "Attributes",
+        "Cursor",
+        "MouseEvent",
+        "Size",
+        "Terminal",
+        "TerminalBuilder"
+      ],
+      "org.jline.terminal.impl": [
+        "AbstractPosixTerminal",
+        "AbstractPty",
+        "AbstractTerminal",
+        "AbstractWindowsConsoleWriter",
+        "AbstractWindowsTerminal",
+        "CursorSupport",
+        "Diag",
+        "DumbTerminal",
+        "DumbTerminalProvider",
+        "ExternalTerminal",
+        "LineDisciplineTerminal",
+        "MouseSupport",
+        "NativeSignalHandler",
+        "PosixPtyTerminal",
+        "PosixSysTerminal"
+      ],
+      "org.jline.terminal.impl.exec": [
+        "ExecPty",
+        "ExecTerminalProvider"
+      ],
+      "org.jline.terminal.impl.jna": [
+        "JnaNativePty",
+        "JnaTerminalProvider"
+      ],
+      "org.jline.terminal.impl.jna.freebsd": [
+        "CLibrary",
+        "FreeBsdNativePty"
+      ],
+      "org.jline.terminal.impl.jna.linux": [
+        "CLibrary",
+        "LinuxNativePty"
+      ],
+      "org.jline.terminal.impl.jna.osx": [
+        "CLibrary",
+        "OsXNativePty"
+      ],
+      "org.jline.terminal.impl.jna.solaris": [
+        "CLibrary",
+        "SolarisNativePty"
+      ],
+      "org.jline.terminal.impl.jna.win": [
+        "JnaWinConsoleWriter",
+        "JnaWinSysTerminal",
+        "Kernel32",
+        "WindowsAnsiWriter"
+      ],
+      "org.jline.terminal.spi": [
+        "Pty",
+        "SystemStream",
+        "TerminalExt",
+        "TerminalProvider"
+      ],
+      "org.jline.utils": [
+        "AnsiWriter",
+        "AttributedCharSequence",
+        "AttributedString",
+        "AttributedStringBuilder",
+        "AttributedStyle",
+        "ClosedException",
+        "ColorPalette",
+        "Colors",
+        "Curses",
+        "DiffHelper",
+        "Display",
+        "ExecHelper",
+        "FastBufferedOutputStream",
+        "InfoCmp",
+        "InputStreamReader",
+        "Levenshtein",
+        "Log",
+        "NonBlocking",
+        "NonBlockingInputStream",
+        "NonBlockingInputStreamImpl",
+        "NonBlockingPumpInputStream",
+        "NonBlockingPumpReader",
+        "NonBlockingReader",
+        "NonBlockingReaderImpl",
+        "OSUtils",
+        "PumpReader",
+        "ShutdownHooks",
+        "Signals",
+        "Status",
+        "StyleResolver",
+        "Timeout",
+        "WCWidth",
+        "WriterOutputStream"
+      ]
+    },
+    "org.scala-lang.modules:scala-asm": {
+      "scala.tools.asm": [
+        "AnnotationVisitor",
+        "AnnotationWriter",
+        "Attribute",
+        "ByteVector",
+        "ClassReader",
+        "ClassTooLargeException",
+        "ClassVisitor",
+        "ClassWriter",
+        "ConstantDynamic",
+        "Constants",
+        "Context",
+        "CurrentFrame",
+        "Edge",
+        "FieldVisitor",
+        "FieldWriter",
+        "Frame",
+        "Handle",
+        "Handler",
+        "Label",
+        "MethodTooLargeException",
+        "MethodVisitor",
+        "MethodWriter",
+        "ModuleVisitor",
+        "ModuleWriter",
+        "Opcodes",
+        "RecordComponentVisitor",
+        "RecordComponentWriter",
+        "Symbol",
+        "SymbolTable",
+        "Type",
+        "TypePath",
+        "TypeReference"
+      ],
+      "scala.tools.asm.commons": [
+        "CodeSizeEvaluator"
+      ],
+      "scala.tools.asm.signature": [
+        "SignatureReader",
+        "SignatureVisitor",
+        "SignatureWriter"
+      ],
+      "scala.tools.asm.tree": [
+        "AbstractInsnNode",
+        "AnnotationNode",
+        "ClassNode",
+        "FieldInsnNode",
+        "FieldNode",
+        "FrameNode",
+        "IincInsnNode",
+        "InnerClassNode",
+        "InsnList",
+        "InsnNode",
+        "IntInsnNode",
+        "InvokeDynamicInsnNode",
+        "JumpInsnNode",
+        "LabelNode",
+        "LdcInsnNode",
+        "LineNumberNode",
+        "LocalVariableAnnotationNode",
+        "LocalVariableNode",
+        "LookupSwitchInsnNode",
+        "MethodInsnNode",
+        "MethodNode",
+        "ModuleExportNode",
+        "ModuleNode",
+        "ModuleOpenNode",
+        "ModuleProvideNode",
+        "ModuleRequireNode",
+        "MultiANewArrayInsnNode",
+        "ParameterNode",
+        "RecordComponentNode",
+        "TableSwitchInsnNode",
+        "TryCatchBlockNode",
+        "TypeAnnotationNode",
+        "TypeInsnNode",
+        "UnsupportedClassVersionException",
+        "Util",
+        "VarInsnNode"
+      ],
+      "scala.tools.asm.tree.analysis": [
+        "Analyzer",
+        "AnalyzerException",
+        "BasicInterpreter",
+        "BasicValue",
+        "BasicVerifier",
+        "Frame",
+        "Interpreter",
+        "SimpleVerifier",
+        "SmallSet",
+        "SourceInterpreter",
+        "SourceValue",
+        "Subroutine",
+        "Value"
+      ],
+      "scala.tools.asm.util": [
+        "ASMifier",
+        "ASMifierSupport",
+        "CheckAnnotationAdapter",
+        "CheckClassAdapter",
+        "CheckFieldAdapter",
+        "CheckFrameAnalyzer",
+        "CheckMethodAdapter",
+        "CheckModuleAdapter",
+        "CheckRecordComponentAdapter",
+        "CheckSignatureAdapter",
+        "Printer",
+        "Textifier",
+        "TextifierSupport",
+        "TraceAnnotationVisitor",
+        "TraceClassVisitor",
+        "TraceFieldVisitor",
+        "TraceMethodVisitor",
+        "TraceModuleVisitor",
+        "TraceRecordComponentVisitor",
+        "TraceSignatureVisitor"
+      ]
+    },
+    "org.scala-lang:scala-compiler": {
+      "com.github.difflib": [
+        "DiffUtils",
+        "UnifiedDiffUtils"
+      ],
+      "com.github.difflib.algorithm": [
+        "Change",
+        "DiffAlgorithmFactory",
+        "DiffAlgorithmI",
+        "DiffAlgorithmListener"
+      ],
+      "com.github.difflib.algorithm.myers": [
+        "MyersDiff",
+        "MyersDiffWithLinearSpace",
+        "PathNode"
+      ],
+      "com.github.difflib.patch": [
+        "AbstractDelta",
+        "ChangeDelta",
+        "Chunk",
+        "ConflictOutput",
+        "DeleteDelta",
+        "DeltaType",
+        "DiffException",
+        "EqualDelta",
+        "InsertDelta",
+        "Patch",
+        "PatchFailedException",
+        "VerifyChunk"
+      ],
+      "com.github.difflib.text": [
+        "DiffRow",
+        "DiffRowGenerator",
+        "StringUtils"
+      ],
+      "com.github.difflib.text.deltamerge": [
+        "DeltaMergeUtils",
+        "InlineDeltaMergeInfo"
+      ],
+      "com.github.difflib.unifieddiff": [
+        "InternalUnifiedDiffReader",
+        "UnifiedDiff",
+        "UnifiedDiffFile",
+        "UnifiedDiffParserException",
+        "UnifiedDiffReader",
+        "UnifiedDiffWriter"
+      ],
+      "scala.tools.asm": [
+        "AnnotationVisitor",
+        "AnnotationWriter",
+        "Attribute",
+        "ByteVector",
+        "ClassReader",
+        "ClassTooLargeException",
+        "ClassVisitor",
+        "ClassWriter",
+        "ConstantDynamic",
+        "Constants",
+        "Context",
+        "CurrentFrame",
+        "Edge",
+        "FieldVisitor",
+        "FieldWriter",
+        "Frame",
+        "Handle",
+        "Handler",
+        "Label",
+        "MethodTooLargeException",
+        "MethodVisitor",
+        "MethodWriter",
+        "ModuleVisitor",
+        "ModuleWriter",
+        "Opcodes",
+        "RecordComponentVisitor",
+        "RecordComponentWriter",
+        "Symbol",
+        "SymbolTable",
+        "Type",
+        "TypePath",
+        "TypeReference"
+      ],
+      "scala.tools.asm.commons": [
+        "CodeSizeEvaluator"
+      ],
+      "scala.tools.asm.signature": [
+        "SignatureReader",
+        "SignatureVisitor",
+        "SignatureWriter"
+      ],
+      "scala.tools.asm.tree": [
+        "AbstractInsnNode",
+        "AnnotationNode",
+        "ClassNode",
+        "FieldInsnNode",
+        "FieldNode",
+        "FrameNode",
+        "IincInsnNode",
+        "InnerClassNode",
+        "InsnList",
+        "InsnNode",
+        "IntInsnNode",
+        "InvokeDynamicInsnNode",
+        "JumpInsnNode",
+        "LabelNode",
+        "LdcInsnNode",
+        "LineNumberNode",
+        "LocalVariableAnnotationNode",
+        "LocalVariableNode",
+        "LookupSwitchInsnNode",
+        "MethodInsnNode",
+        "MethodNode",
+        "ModuleExportNode",
+        "ModuleNode",
+        "ModuleOpenNode",
+        "ModuleProvideNode",
+        "ModuleRequireNode",
+        "MultiANewArrayInsnNode",
+        "ParameterNode",
+        "RecordComponentNode",
+        "TableSwitchInsnNode",
+        "TryCatchBlockNode",
+        "TypeAnnotationNode",
+        "TypeInsnNode",
+        "UnsupportedClassVersionException",
+        "Util",
+        "VarInsnNode"
+      ],
+      "scala.tools.asm.tree.analysis": [
+        "Analyzer",
+        "AnalyzerException",
+        "BasicInterpreter",
+        "BasicValue",
+        "BasicVerifier",
+        "Frame",
+        "Interpreter",
+        "SimpleVerifier",
+        "SmallSet",
+        "SourceInterpreter",
+        "SourceValue",
+        "Subroutine",
+        "Value"
+      ],
+      "scala.tools.asm.util": [
+        "ASMifier",
+        "ASMifierSupport",
+        "CheckAnnotationAdapter",
+        "CheckClassAdapter",
+        "CheckFieldAdapter",
+        "CheckFrameAnalyzer",
+        "CheckMethodAdapter",
+        "CheckModuleAdapter",
+        "CheckRecordComponentAdapter",
+        "CheckSignatureAdapter",
+        "Printer",
+        "Textifier",
+        "TextifierSupport",
+        "TraceAnnotationVisitor",
+        "TraceClassVisitor",
+        "TraceFieldVisitor",
+        "TraceMethodVisitor",
+        "TraceModuleVisitor",
+        "TraceRecordComponentVisitor",
+        "TraceSignatureVisitor"
+      ]
+    },
+    "org.scala-lang:scala-library": {
+      "scala": [
+        "AnyVal",
+        "AnyValCompanion",
+        "App",
+        "Array",
+        "Boolean",
+        "Byte",
+        "Char",
+        "Console",
+        "DelayedInit",
+        "Double",
+        "DummyImplicit",
+        "Dynamic",
+        "Enumeration",
+        "Equals",
+        "Float",
+        "Function",
+        "Function0",
+        "Function1",
+        "Function10",
+        "Function11",
+        "Function12",
+        "Function13",
+        "Function14",
+        "Function15",
+        "Function16",
+        "Function17",
+        "Function18",
+        "Function19",
+        "Function2",
+        "Function20",
+        "Function21",
+        "Function22",
+        "Function3",
+        "Function4",
+        "Function5",
+        "Function6",
+        "Function7",
+        "Function8",
+        "Function9",
+        "Int",
+        "Long",
+        "LowPriorityImplicits",
+        "LowPriorityImplicits2",
+        "MatchError",
+        "None",
+        "NotImplementedError",
+        "Option",
+        "PartialFunction",
+        "Predef",
+        "Product",
+        "Product1",
+        "Product10",
+        "Product11",
+        "Product12",
+        "Product13",
+        "Product14",
+        "Product15",
+        "Product16",
+        "Product17",
+        "Product18",
+        "Product19",
+        "Product2",
+        "Product20",
+        "Product21",
+        "Product22",
+        "Product3",
+        "Product4",
+        "Product5",
+        "Product6",
+        "Product7",
+        "Product8",
+        "Product9",
+        "Proxy",
+        "ScalaReflectionException",
+        "SerialVersionUID",
+        "Short",
+        "Some",
+        "Specializable",
+        "StringContext",
+        "Symbol",
+        "Tuple1",
+        "Tuple10",
+        "Tuple11",
+        "Tuple12",
+        "Tuple13",
+        "Tuple14",
+        "Tuple15",
+        "Tuple16",
+        "Tuple17",
+        "Tuple18",
+        "Tuple19",
+        "Tuple2",
+        "Tuple20",
+        "Tuple21",
+        "Tuple22",
+        "Tuple3",
+        "Tuple4",
+        "Tuple5",
+        "Tuple6",
+        "Tuple7",
+        "Tuple8",
+        "Tuple9",
+        "UninitializedError",
+        "UninitializedFieldError",
+        "UniquenessCache",
+        "Unit",
+        "ValueOf",
+        "deprecated",
+        "deprecatedInheritance",
+        "deprecatedName",
+        "deprecatedOverriding",
+        "inline",
+        "language",
+        "languageFeature",
+        "native",
+        "noinline",
+        "package",
+        "specialized",
+        "throws",
+        "transient",
+        "unchecked",
+        "volatile"
+      ],
+      "scala.annotation": [
+        "Annotation",
+        "ClassfileAnnotation",
+        "ConstantAnnotation",
+        "StaticAnnotation",
+        "TypeConstraint",
+        "compileTimeOnly",
+        "elidable",
+        "implicitAmbiguous",
+        "implicitNotFound",
+        "migration",
+        "nowarn",
+        "showAsInfix",
+        "strictfp",
+        "switch",
+        "tailrec",
+        "unspecialized",
+        "unused",
+        "varargs"
+      ],
+      "scala.annotation.unchecked": [
+        "uncheckedOverride",
+        "uncheckedStable",
+        "uncheckedVariance"
+      ],
+      "scala.reflect": [
+        "AnyValManifest",
+        "ClassManifestDeprecatedApis",
+        "ClassManifestFactory",
+        "ClassTag",
+        "ClassTypeManifest",
+        "Manifest",
+        "ManifestFactory",
+        "NameTransformer",
+        "NoManifest",
+        "OptManifest",
+        "ScalaLongSignature",
+        "ScalaSignature",
+        "package"
+      ],
+      "scala.runtime": [
+        "AbstractFunction0",
+        "AbstractFunction1",
+        "AbstractFunction10",
+        "AbstractFunction11",
+        "AbstractFunction12",
+        "AbstractFunction13",
+        "AbstractFunction14",
+        "AbstractFunction15",
+        "AbstractFunction16",
+        "AbstractFunction17",
+        "AbstractFunction18",
+        "AbstractFunction19",
+        "AbstractFunction2",
+        "AbstractFunction20",
+        "AbstractFunction21",
+        "AbstractFunction22",
+        "AbstractFunction3",
+        "AbstractFunction4",
+        "AbstractFunction5",
+        "AbstractFunction6",
+        "AbstractFunction7",
+        "AbstractFunction8",
+        "AbstractFunction9",
+        "AbstractPartialFunction",
+        "ArrayCharSequence",
+        "BooleanRef",
+        "BoxedUnit",
+        "BoxesRunTime",
+        "ByteRef",
+        "CharRef",
+        "ClassValueCompat",
+        "DoubleRef",
+        "EmptyMethodCache",
+        "FloatRef",
+        "FractionalProxy",
+        "IntRef",
+        "IntegralProxy",
+        "LambdaDeserialize",
+        "LambdaDeserializer",
+        "LazyBoolean",
+        "LazyByte",
+        "LazyChar",
+        "LazyDouble",
+        "LazyFloat",
+        "LazyInt",
+        "LazyLong",
+        "LazyRef",
+        "LazyShort",
+        "LazyUnit",
+        "LongRef",
+        "MegaMethodCache",
+        "MethodCache",
+        "MethodHandleConstants",
+        "ModuleSerializationProxy",
+        "NonLocalReturnControl",
+        "ObjectRef",
+        "OrderedProxy",
+        "PStatics",
+        "PolyMethodCache",
+        "RangedProxy",
+        "RichBoolean",
+        "RichByte",
+        "RichChar",
+        "RichDouble",
+        "RichFloat",
+        "RichInt",
+        "RichLong",
+        "RichShort",
+        "ScalaNumberProxy",
+        "ScalaRunTime",
+        "ScalaWholeNumberProxy",
+        "ShortRef",
+        "Static",
+        "Statics",
+        "StructuralCallSite",
+        "SymbolLiteral",
+        "Tuple2Zipped",
+        "Tuple3Zipped",
+        "VolatileBooleanRef",
+        "VolatileByteRef",
+        "VolatileCharRef",
+        "VolatileDoubleRef",
+        "VolatileFloatRef",
+        "VolatileIntRef",
+        "VolatileLongRef",
+        "VolatileObjectRef",
+        "VolatileShortRef",
+        "ZippedIterable2",
+        "ZippedIterable3"
+      ],
+      "scala.util": [
+        "ChainingOps",
+        "ChainingSyntax",
+        "DynamicVariable",
+        "Either",
+        "Failure",
+        "Left",
+        "Properties",
+        "PropertiesTrait",
+        "Random",
+        "Right",
+        "Sorting",
+        "Success",
+        "Try",
+        "Using",
+        "package"
+      ],
+      "scala.util.control": [
+        "BreakControl",
+        "Breaks",
+        "ControlThrowable",
+        "Exception",
+        "NoStackTrace",
+        "NonFatal",
+        "TailCalls"
+      ]
+    },
+    "org.scala-lang:scala3-library_3": {
+      "scala": [
+        "CanEqual",
+        "CanThrow",
+        "Conversion",
+        "NamedTuple",
+        "NamedTupleDecomposition",
+        "NonEmptyTuple",
+        "PolyFunction",
+        "Precise",
+        "Pure",
+        "Selectable",
+        "Tuple",
+        "caps",
+        "main",
+        "unsafeExceptions"
+      ],
+      "scala.annotation": [
+        "MacroAnnotation",
+        "RefiningAnnotation",
+        "alpha",
+        "capability",
+        "constructorOnly",
+        "experimental",
+        "init",
+        "into",
+        "publicInBinary",
+        "retains",
+        "retainsArg",
+        "retainsByName",
+        "retainsCap",
+        "static",
+        "targetName",
+        "threadUnsafe",
+        "transparentTrait"
+      ],
+      "scala.annotation.unchecked": [
+        "uncheckedCaptures"
+      ],
+      "scala.reflect": [
+        "Enum",
+        "Selectable",
+        "TypeTest"
+      ],
+      "scala.runtime": [
+        "Arrays",
+        "EnumValue",
+        "FunctionXXL",
+        "LazyVals",
+        "MatchCase",
+        "Scala3RunTime",
+        "TupleMirror",
+        "TupleXXL",
+        "TupledFunctions",
+        "Tuples",
+        "TypeBox"
+      ],
+      "scala.util": [
+        "CommandLineParser",
+        "FromDigits",
+        "LowPriorityNotGiven",
+        "NotGiven",
+        "TupledFunction",
+        "boundary"
+      ],
+      "scala.util.control": [
+        "NonLocalReturns"
+      ]
+    },
+    "org.scala-sbt:compiler-interface": {
+      "xsbti": [
+        "AnalysisCallback",
+        "AnalysisCallback2",
+        "ArtifactInfo",
+        "BasicVirtualFileRef",
+        "CompileCancelled",
+        "CompileFailed",
+        "FileConverter",
+        "InteractiveConsoleFactory",
+        "InteractiveConsoleInterface",
+        "InteractiveConsoleResponse",
+        "InteractiveConsoleResult",
+        "PathBasedFile",
+        "Reporter",
+        "UseScope",
+        "VirtualDirectory",
+        "VirtualFile",
+        "VirtualFileRef",
+        "VirtualFileWrite"
+      ]
+    },
+    "org.scala-sbt:util-interface": {
+      "xsbti": [
+        "Action",
+        "DiagnosticCode",
+        "DiagnosticRelatedInformation",
+        "Logger",
+        "Position",
+        "Problem",
+        "Severity",
+        "T2",
+        "TextEdit",
+        "WorkspaceEdit"
+      ]
+    },
+    "org.scalameta:common2_2.13": {
+      "org.scalameta": [
+        "ExceptionHelpers",
+        "UnreachableError",
+        "UnreachableMacros",
+        "package"
+      ],
+      "scala.meta": [
+        "AnyDecimal"
+      ],
+      "scala.meta.internal": [
+        "BuildInfo",
+        "SingletonReference"
+      ],
+      "scala.meta.internal.prettyprinters": [
+        "DoubleQuotes",
+        "QuoteStyle",
+        "SingleQuotes",
+        "Summary",
+        "TripleQuotes"
+      ],
+      "scala.meta.internal.tokens": [
+        "BranchNamerMacros",
+        "Chars",
+        "Metadata",
+        "Reflection",
+        "RootNamerMacros",
+        "TokenNamerMacroHelpers",
+        "TokenNamerMacros",
+        "branch",
+        "fixed",
+        "freeform",
+        "root"
+      ],
+      "scala.meta.internal.trees": [
+        "AstNamerMacros",
+        "BranchNamerMacros",
+        "CommonNamerMacros",
+        "CommonTyperMacros",
+        "CommonTyperMacrosBundle",
+        "LiftableMacros",
+        "Liftables",
+        "Metadata",
+        "QuasiquoteMacros",
+        "Reflection",
+        "RegistryMacros",
+        "RootNamerMacros",
+        "Version",
+        "ast",
+        "branch",
+        "quasiquote",
+        "registry",
+        "root"
+      ]
+    },
+    "org.scalameta:common_2.13": {
+      "buildinfo": [
+        "BuildInfo"
+      ],
+      "org.scalameta": [
+        "FileLine",
+        "logger"
+      ]
+    },
+    "org.scalameta:metaconfig-core_2.13": {
+      "metaconfig": [
+        "Conf",
+        "ConfCodec",
+        "ConfCodecEx",
+        "ConfCodecExT",
+        "ConfConverter",
+        "ConfDecoder",
+        "ConfDecoderEx",
+        "ConfDecoderExT",
+        "ConfDynamic",
+        "ConfEncoder",
+        "ConfEnum",
+        "ConfError",
+        "ConfOps",
+        "Configured",
+        "ConfiguredLowPriorityImplicits",
+        "Extractors",
+        "Input",
+        "MetaconfigParser",
+        "PlatformInput",
+        "Position",
+        "package"
+      ]
+    },
+    "org.scalameta:metaconfig-typesafe-config_2.13": {
+      "metaconfig": [
+        "Hocon"
+      ]
+    },
+    "org.scalameta:parsers_2.13": {
+      "scala.meta.internal.parsers": [
+        "Absolutize",
+        "AsMultilineComment",
+        "CanProduceLF",
+        "EndPos",
+        "IndexPos",
+        "InfixMode",
+        "Keywords",
+        "LazyTokenIterator",
+        "Location",
+        "Messages",
+        "MultilineComment",
+        "NestedContext",
+        "NestedContextWithOwner",
+        "PlatformInvocationTargetException",
+        "Pos",
+        "RegionBrace",
+        "RegionBracket",
+        "RegionCaseBody",
+        "RegionCaseExpr",
+        "RegionCaseExprGuard",
+        "RegionCaseExprPat",
+        "RegionCaseMark",
+        "RegionColonMaybeFewerBraces",
+        "RegionControl",
+        "RegionControlCond",
+        "RegionControlMaybeBody",
+        "RegionControlMaybeCond",
+        "RegionDefDecl",
+        "RegionDefMark",
+        "RegionDefType",
+        "RegionDelim",
+        "RegionDelimNonIndented",
+        "RegionExtensionMark",
+        "RegionFor",
+        "RegionForBraces",
+        "RegionForMaybeParens",
+        "RegionForOther",
+        "RegionForParens",
+        "RegionGivenDecl",
+        "RegionHasParamMark",
+        "RegionIf",
+        "RegionIfCond",
+        "RegionIfMaybeBody",
+        "RegionIfMaybeCond",
+        "RegionIndent",
+        "RegionLine",
+        "RegionNewMark",
+        "RegionNonDelimNonIndented",
+        "RegionParen",
+        "RegionTemplateBody",
+        "RegionTemplateDecl",
+        "RegionTemplateInherit",
+        "RegionTemplateMark",
+        "RegionThen",
+        "RegionTry",
+        "RegionWhile",
+        "RegionWhileCond",
+        "RegionWhileMaybeBody",
+        "RegionWhileMaybeCond",
+        "Reporter",
+        "ScalametaParser",
+        "ScannerTokens",
+        "SepRegion",
+        "SepRegionIndented",
+        "SepRegionNonIndented",
+        "SoftKeywords",
+        "StartPos",
+        "TokenIterator",
+        "TokenRef",
+        "TreePos"
+      ]
+    },
+    "org.scalameta:scalameta_2.13": {
+      "scala.meta": [
+        "VersionSpecificApis",
+        "package"
+      ],
+      "scala.meta.contrib": [
+        "Delim",
+        "Extract",
+        "Keyword",
+        "Literal",
+        "Modifier",
+        "Replace",
+        "TreeExtractors",
+        "TreeOps",
+        "Trivia",
+        "Whitespace",
+        "package"
+      ]
+    },
+    "org.scalameta:semanticdb-scalac-core_2.13.18": {
+      "scala.meta.internal": [
+        "SemanticCompat"
+      ]
+    },
+    "org.scalameta:trees2_2.13": {
+      "scala.meta": [
+        "Case",
+        "CaseTree",
+        "Ctor",
+        "Decl",
+        "Defn",
+        "Dialect",
+        "Enumerator",
+        "Export",
+        "Import",
+        "ImportExportStat",
+        "Importee",
+        "Importer",
+        "Init",
+        "Lit",
+        "Member",
+        "Mod",
+        "MultiSource",
+        "Name",
+        "Pat",
+        "Pkg",
+        "Ref",
+        "Self",
+        "Source",
+        "Stat",
+        "Template",
+        "Term",
+        "Tree",
+        "Type",
+        "TypeCase"
+      ],
+      "scala.meta.internal.prettyprinters": [
+        "PositionStyle",
+        "Positions",
+        "SliceStyle",
+        "TokenStructure",
+        "TokenSyntax",
+        "TokenToString",
+        "TokensStructure",
+        "TokensSyntax",
+        "TokensToString",
+        "TreeStructure",
+        "TreeSyntacticGroup",
+        "TreeSyntax",
+        "TreeToString"
+      ],
+      "scala.meta.internal.tokenizers": [
+        "package"
+      ],
+      "scala.meta.internal.tokens": [
+        "InternalToken",
+        "ScalaCompat"
+      ],
+      "scala.meta.internal.trees": [
+        "All",
+        "AstInfo",
+        "Fresh",
+        "InternalTree",
+        "InternalTreeXtensions",
+        "Quasi",
+        "Unary",
+        "package"
+      ]
+    },
+    "org.scalameta:trees_2.13": {
+      "scala.meta.internal": [
+        "Scaladoc"
+      ],
+      "scala.meta.internal.parsers": [
+        "ScaladocParser"
+      ],
+      "scala.meta.internal.tokenizers": [
+        "CharArrayReader",
+        "LegacyScanner",
+        "LegacyToken",
+        "LegacyTokenData",
+        "PlatformTokenizerCache",
+        "ScalaExprPositionParser",
+        "ScalametaTokenizer",
+        "UnexpectedInputEndException",
+        "WhitespaceTokenizer",
+        "XmlParser"
+      ],
+      "scala.meta.internal.trees": [
+        "PlaceholderChecks",
+        "Syntactic"
+      ]
+    }
+  },
+  "__AUTOGENERATED_FILE_DO_NOT_MODIFY_THIS_FILE_MANUALLY": "THERE_IS_NO_DATA_ONLY_ZUUL",
+  "artifacts": {
+    "at.yawk.lz4:lz4-java": {
+      "shasums": {
+        "jar": "5320ada6458a630c18d2d2c785e7eacf42d992f7976a27c910f99c74beb2b946"
+      },
+      "version": "1.17.0"
+    },
+    "ch.epfl.scala:scalafix-cli_3.5.2": {
+      "shasums": {
+        "jar": "ad4c68784d4979b0c37c17e1c1d8152b807521756e3610c11f5f8d20e6b0a11c"
+      },
+      "version": "0.14.10"
+    },
+    "ch.epfl.scala:scalafix-core_2.13": {
+      "shasums": {
+        "jar": "7b5530aae0472a164a5812ba46462a02d1e2ea0f68fcc0c336a3094388718a52"
+      },
+      "version": "0.14.10"
+    },
+    "ch.epfl.scala:scalafix-interfaces": {
+      "shasums": {
+        "jar": "8dd59c4a64c03bc5bd4c4b947dfe5fceaeadb250a28ef79ad566cf87e1adff15"
+      },
+      "version": "0.14.10"
+    },
+    "ch.epfl.scala:scalafix-reflect_2.13.18": {
+      "shasums": {
+        "jar": "c1b141d61cba7d1901f5203f75beec8d4f235d5e47ad4fcc952ffbfdfe63b2fa"
+      },
+      "version": "0.14.10"
+    },
+    "ch.epfl.scala:scalafix-rules_3.5.2": {
+      "shasums": {
+        "jar": "5b954d4d9efb841f5ce93d8d67cf1d5209c5fde8c665a4746dbca99244953189"
+      },
+      "version": "0.14.10"
+    },
+    "com.google.code.gson:gson": {
+      "shasums": {
+        "jar": "4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593"
+      },
+      "version": "2.10.1"
+    },
+    "com.google.errorprone:error_prone_annotations": {
+      "shasums": {
+        "jar": "24822b246a2da324006fc5a1c940b1d2cf9cd716e530155c39fea695d5ab01c4"
+      },
+      "version": "2.52.0"
+    },
+    "com.google.guava:failureaccess": {
+      "shasums": {
+        "jar": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+      },
+      "version": "1.0.3"
+    },
+    "com.google.guava:guava": {
+      "shasums": {
+        "jar": "97b79ec3f2c0a6313a0c2df51ce1abdf8907e6531803467b81efcaaf99b35161"
+      },
+      "version": "33.8.0-jre"
+    },
+    "com.google.guava:listenablefuture": {
+      "shasums": {
+        "jar": "b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99"
+      },
+      "version": "9999.0-empty-to-avoid-conflict-with-guava"
+    },
+    "com.google.j2objc:j2objc-annotations": {
+      "shasums": {
+        "jar": "84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b"
+      },
+      "version": "3.1"
+    },
+    "com.google.protobuf:protobuf-java": {
+      "shasums": {
+        "jar": "df18b719cd0c5a11e569013216cc9de47a0a954adeede685c0f98ce4c42d4d1a"
+      },
+      "version": "3.25.9"
+    },
+    "com.googlecode.java-diff-utils:diffutils": {
+      "shasums": {
+        "jar": "61ba4dc49adca95243beaa0569adc2a23aedb5292ae78aa01186fa782ebdc5c2"
+      },
+      "version": "1.3.0"
+    },
+    "com.googlecode.javaewah:JavaEWAH": {
+      "shasums": {
+        "jar": "4c0fda2b1d317750d7ea324e36c70b2bc48310c0aaae67b98df0915d696d7111"
+      },
+      "version": "1.1.13"
+    },
+    "com.lihaoyi:fansi_2.13": {
+      "shasums": {
+        "jar": "e50796c69261fac857469122ab75f5aab4aeef855ca414f184cb132b318c2d9d"
+      },
+      "version": "0.5.1"
+    },
+    "com.lihaoyi:sourcecode_2.13": {
+      "shasums": {
+        "jar": "7ce9b8c285a04280374d739d7b799408b2cfa40cc3173960848aec9ee8450fed"
+      },
+      "version": "0.4.0"
+    },
+    "com.lihaoyi:unroll-annotation_2.13": {
+      "shasums": {
+        "jar": "eede3a53f37c4b45f956e14d563c6f24a10d9b2e8240f31e142757b76e234ed5"
+      },
+      "version": "0.3.0"
+    },
+    "com.martiansoftware:nailgun-server": {
+      "shasums": {
+        "jar": "4518faa6bf4bd26fccdc4d85e1625dc679381a08d56872d8ad12151dda9cef25"
+      },
+      "version": "0.9.1"
+    },
+    "com.thesamet.scalapb:lenses_2.13": {
+      "shasums": {
+        "jar": "4abe3fe573b8505a633414b0fbbcae4240250690ba48a9d4a6eeb3dfc3302ddf"
+      },
+      "version": "0.11.17"
+    },
+    "com.thesamet.scalapb:scalapb-runtime_2.13": {
+      "shasums": {
+        "jar": "fe91faf58bccef68be348e76cab339a5fe2c215e48f7bd8f836190449ed94077"
+      },
+      "version": "0.11.17"
+    },
+    "com.typesafe:config": {
+      "shasums": {
+        "jar": "47d13e3196c84f2a8ccd014ae563738c3da5b7406b38e03505ec0601a2f4fc37"
+      },
+      "version": "1.4.9"
+    },
+    "io.get-coursier:interface": {
+      "shasums": {
+        "jar": "3893934e452822502761478d9b7423a2252f02fb2342cbe9a547a126b041d7cd"
+      },
+      "version": "1.0.30"
+    },
+    "io.github.java-diff-utils:java-diff-utils": {
+      "shasums": {
+        "jar": "620403030d676a4a27f780a3acec7438dee1b1651a1c804fa6bb11bb07399a6f"
+      },
+      "version": "4.16"
+    },
+    "net.java.dev.jna:jna": {
+      "shasums": {
+        "jar": "34ed1e1f27fa896bca50dbc4e99cf3732967cec387a7a0d5e3486c09673fe8c6"
+      },
+      "version": "5.14.0"
+    },
+    "org.apache.commons:commons-lang3": {
+      "shasums": {
+        "jar": "69e5c9fa35da7a51a5fd2099dfe56a2d8d32cf233e2f6d770e796146440263f4"
+      },
+      "version": "3.20.0"
+    },
+    "org.apache.commons:commons-text": {
+      "shasums": {
+        "jar": "58d2da30f058512a1e7f914e39241deca4dff5c27a085b4ed2faa9e7208067f6"
+      },
+      "version": "1.15.0"
+    },
+    "org.eclipse.jgit:org.eclipse.jgit": {
+      "shasums": {
+        "jar": "61ce363b10f81e97ca2954368a0f6ddb99d6208a0cf0bae622601bf802f4dd67"
+      },
+      "version": "5.13.5.202508271544-r"
+    },
+    "org.eclipse.lsp4j:org.eclipse.lsp4j": {
+      "shasums": {
+        "jar": "5ce77e810046ba2a46cf657d552d049b269bf8ce917435792729b1d2a3fdf3fc"
+      },
+      "version": "0.20.1"
+    },
+    "org.eclipse.lsp4j:org.eclipse.lsp4j.generator": {
+      "shasums": {
+        "jar": "def6366c47d380dcf878f70e84c0d860b9c4112ae2066119db83026af4afaca3"
+      },
+      "version": "0.20.1"
+    },
+    "org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc": {
+      "shasums": {
+        "jar": "aa5c0581b993f13919e2e4d532ba26083aea8e426aa89012bcc6d9510a66859e"
+      },
+      "version": "0.20.1"
+    },
+    "org.eclipse.xtend:org.eclipse.xtend.lib": {
+      "shasums": {
+        "jar": "e18b609a3f99ece787443efd231504232f4b6179e9cc1c7b0905361dd31c8fdf"
+      },
+      "version": "2.28.0"
+    },
+    "org.eclipse.xtend:org.eclipse.xtend.lib.macro": {
+      "shasums": {
+        "jar": "623a312c0bd6341fecbb72eba6c011f326561d451426fb957a4b18ba076c17c6"
+      },
+      "version": "2.28.0"
+    },
+    "org.eclipse.xtext:org.eclipse.xtext.xbase.lib": {
+      "shasums": {
+        "jar": "2e81c2ad0b4e48b0b1ba2e5873a06bb877dfbbcb0651c1ed0988ee15c6ebbdfe"
+      },
+      "version": "2.28.0"
+    },
+    "org.jline:jline": {
+      "shasums": {
+        "jdk8": "ed2680487642df95379f220c09c0f77e25095713387e2bc00c2d6581bb79c804"
+      },
+      "version": "3.29.0"
+    },
+    "org.jline:jline-native": {
+      "shasums": {
+        "jar": "ddfd2cc87e60ffaf9646736d77d81a7a851020d74057069e86b474a066914085"
+      },
+      "version": "3.30.17"
+    },
+    "org.jline:jline-reader": {
+      "shasums": {
+        "jar": "6efae5be31bf8abca2c27ce4c406685c7726faff22416fe00932dce78f3cda8e"
+      },
+      "version": "3.30.17"
+    },
+    "org.jline:jline-terminal": {
+      "shasums": {
+        "jar": "382ee369588cb014592e3bef08fbf3fbe47c8f76bdc5c5a7aeb1efb1506983f0"
+      },
+      "version": "3.30.17"
+    },
+    "org.jline:jline-terminal-jna": {
+      "shasums": {
+        "jar": "58ca9d719c373206af15775ee3cd5f268136ea0d0c4e009c3e96a6d4612d5c66"
+      },
+      "version": "3.25.1"
+    },
+    "org.jspecify:jspecify": {
+      "shasums": {
+        "jar": "070d75f261fe4c5b8202508366715f7f2d4660f88c8ef7e6d3575e48c9683b66"
+      },
+      "version": "1.0.1"
+    },
+    "org.portable-scala:portable-scala-reflect_2.13": {
+      "shasums": {
+        "jar": "920f62979293069cf721865f931e42f9f7b0b2720ee9f6a9ddff76a19ecf8d4e"
+      },
+      "version": "1.1.3"
+    },
+    "org.scala-lang.modules:scala-asm": {
+      "shasums": {
+        "jar": "823cd3a46e289c69e37994e03aee3864e1e059aacb3e0bf34f536b3669b61772"
+      },
+      "version": "9.7.0-scala-2"
+    },
+    "org.scala-lang.modules:scala-collection-compat_2.13": {
+      "shasums": {
+        "jar": "95986ac32df70c9ebdd96edfb276cdc038deedbe600177a45f6584022f34a13f"
+      },
+      "version": "2.14.0"
+    },
+    "org.scala-lang:scala-compiler": {
+      "shasums": {
+        "jar": "2f15891fcae7aad30a3892194fb2abb6224cf7ce5d2bd90fba7f1c48682fca21"
+      },
+      "version": "2.13.18"
+    },
+    "org.scala-lang:scala-library": {
+      "shasums": {
+        "jar": "4e85d96ff7bc7dc627985523c3541b9917aaa08e956391380c42db21a2c4e5a0"
+      },
+      "version": "2.13.18"
+    },
+    "org.scala-lang:scala-reflect": {
+      "shasums": {
+        "jar": "6935ff1982b2ac93d695f15aa66921be2f602921277afe002f018fd8c7d6e29b"
+      },
+      "version": "2.13.18"
+    },
+    "org.scala-lang:scala3-compiler_3": {
+      "shasums": {
+        "jar": "ba6b31f2d63048d5e4bac45facf42811da2093ae60e90932ab72778e439243b2"
+      },
+      "version": "3.5.2"
+    },
+    "org.scala-lang:scala3-interfaces": {
+      "shasums": {
+        "jar": "36bb7c369bfd245dce403c886e1f004a574d0b7935d50cf5a9bf6ddefd1d2b0e"
+      },
+      "version": "3.5.2"
+    },
+    "org.scala-lang:scala3-library_3": {
+      "shasums": {
+        "jar": "3d1117bb660d3721d2a01345e064d96fd6eca5e7a4e574eecaa409c064432cba"
+      },
+      "version": "3.5.2"
+    },
+    "org.scala-lang:scala3-presentation-compiler_3": {
+      "shasums": {
+        "jar": "7fb597922f06bfb9329fa981277104abdc365facd73831521dedf5cd4bbe5d87"
+      },
+      "version": "3.5.2"
+    },
+    "org.scala-lang:scalap": {
+      "shasums": {
+        "jar": "78991282d73e9d20cbf187bab8549ce2ef940269409d47df2a71faaf9afc4616"
+      },
+      "version": "2.13.15"
+    },
+    "org.scala-lang:tasty-core_3": {
+      "shasums": {
+        "jar": "b380158748e147f4e44654ad16003c89599ddd456eac29f9686cb6d5515067f3"
+      },
+      "version": "3.5.2"
+    },
+    "org.scala-sbt:compiler-interface": {
+      "shasums": {
+        "jar": "b986ad1cfcef14c8abeaa3e788df28be9150acfbf587b5f7aa92c1b043c4fa8d"
+      },
+      "version": "1.9.6"
+    },
+    "org.scala-sbt:util-interface": {
+      "shasums": {
+        "jar": "1302b1a265688b7bc31796d41f93fbe548e5daf36ea4dc848ee0a6b15fc53904"
+      },
+      "version": "1.9.8"
+    },
+    "org.scalameta:common2_2.13": {
+      "shasums": {
+        "jar": "07ce41f35fcdb910c9c846ee65313993702138ab9653010bf49f28945bf3fe9a"
+      },
+      "version": "4.17.4"
+    },
+    "org.scalameta:common_2.13": {
+      "shasums": {
+        "jar": "e8acfb37a2b538d083d649a91bd31db9d62c699890204f7d2310effa05ea190c"
+      },
+      "version": "4.17.4"
+    },
+    "org.scalameta:io_2.13": {
+      "shasums": {
+        "jar": "c0b4bb7b99f11b3b34bee658624fbea839da7f94310d2b2075dbbf4d1283594e"
+      },
+      "version": "4.17.4"
+    },
+    "org.scalameta:metaconfig-core_2.13": {
+      "shasums": {
+        "jar": "8f716f1f228195311afc5abe7811549bff4c02ebf69268d93b1e4e5f618160e6"
+      },
+      "version": "0.18.8"
+    },
+    "org.scalameta:metaconfig-pprint_2.13": {
+      "shasums": {
+        "jar": "405310f7e9a418745d6f4c78c19554a043329e804230c064520f90a191df2b4a"
+      },
+      "version": "0.18.8"
+    },
+    "org.scalameta:metaconfig-typesafe-config_2.13": {
+      "shasums": {
+        "jar": "799ba1a9138fbe324b0788a1eb5fcbf9073d9a76482da10197a57cc24d10e527"
+      },
+      "version": "0.18.8"
+    },
+    "org.scalameta:mtags-interfaces": {
+      "shasums": {
+        "jar": "636d7fe0ba44d1e53f5106b489a58e138e3a94cababcf7a55c021411d2719bfb"
+      },
+      "version": "1.3.4"
+    },
+    "org.scalameta:parsers_2.13": {
+      "shasums": {
+        "jar": "e9cb0563567563e9736cbde50e6e8887b4d3d131174b5d5c2ab094152b9f14f7"
+      },
+      "version": "4.17.4"
+    },
+    "org.scalameta:scalameta_2.13": {
+      "shasums": {
+        "jar": "c496685cdce1778b766d7bd120721995c6362eb21908dcf59fee038df5da3304"
+      },
+      "version": "4.17.4"
+    },
+    "org.scalameta:semanticdb-scalac-core_2.13.18": {
+      "shasums": {
+        "jar": "d16c5336066e714c50154fe344a5279dbb70937d70b891b383309aacfec1c085"
+      },
+      "version": "4.17.4"
+    },
+    "org.scalameta:semanticdb-shared_2.13": {
+      "shasums": {
+        "jar": "1884d17ee4f63beffa6a72a2c516a08586038b0335c02d59f79525dc4bd87a9f"
+      },
+      "version": "4.17.4"
+    },
+    "org.scalameta:trees2_2.13": {
+      "shasums": {
+        "jar": "78609de08420be3a7a55708e40095d48a380b4ec074b5ee86f94a6c737f4ff0e"
+      },
+      "version": "4.17.4"
+    },
+    "org.scalameta:trees_2.13": {
+      "shasums": {
+        "jar": "c573aacf0c77babf3717b47209e9c6a0c37935c4b022609045705698fe62fc44"
+      },
+      "version": "4.17.4"
+    },
+    "org.slf4j:slf4j-api": {
+      "shasums": {
+        "jar": "cdba07964d1bb40a0761485c6b1e8c2f8fd9eb1d19c53928ac0d7f9510105c57"
+      },
+      "version": "1.7.30"
+    },
+    "org.typelevel:paiges-core_2.13": {
+      "shasums": {
+        "jar": "ffbd59d3648e71c5b8f4474a54121fb3512707e7901245831669aa9e85f3bbf0"
+      },
+      "version": "0.4.4"
+    }
+  },
+  "conflict_resolution": {
+    "com.lihaoyi:sourcecode_2.13:0.4.4": "com.lihaoyi:sourcecode_2.13:0.4.0",
+    "io.get-coursier:interface:1.0.18": "io.get-coursier:interface:1.0.30",
+    "org.jline:jline-terminal:3.25.1": "org.jline:jline-terminal:3.30.17",
+    "org.scala-lang.modules:scala-collection-compat_2.13:2.12.0": "org.scala-lang.modules:scala-collection-compat_2.13:2.14.0",
+    "org.scala-lang:scala-compiler:2.13.15": "org.scala-lang:scala-compiler:2.13.18",
+    "org.scala-lang:scala-library:2.13.14": "org.scala-lang:scala-library:2.13.18",
+    "org.scala-lang:scala-library:2.13.15": "org.scala-lang:scala-library:2.13.18",
+    "org.scala-lang:scala-library:2.13.17": "org.scala-lang:scala-library:2.13.18",
+    "org.scala-lang:scala-library:2.13.4": "org.scala-lang:scala-library:2.13.18",
+    "org.scala-lang:scala-library:2.13.8": "org.scala-lang:scala-library:2.13.18",
+    "org.slf4j:slf4j-api:1.7.36": "org.slf4j:slf4j-api:1.7.30"
+  },
+  "dependencies": {
+    "ch.epfl.scala:scalafix-cli_3.5.2": [
+      "ch.epfl.scala:scalafix-interfaces",
+      "ch.epfl.scala:scalafix-reflect_2.13.18",
+      "ch.epfl.scala:scalafix-rules_3.5.2",
+      "com.martiansoftware:nailgun-server",
+      "org.apache.commons:commons-text",
+      "org.eclipse.jgit:org.eclipse.jgit",
+      "org.scala-lang:scala3-library_3"
+    ],
+    "ch.epfl.scala:scalafix-core_2.13": [
+      "com.googlecode.java-diff-utils:diffutils",
+      "org.scala-lang.modules:scala-collection-compat_2.13",
+      "org.scala-lang:scala-library",
+      "org.scalameta:metaconfig-typesafe-config_2.13",
+      "org.scalameta:scalameta_2.13",
+      "org.scalameta:semanticdb-shared_2.13"
+    ],
+    "ch.epfl.scala:scalafix-interfaces": [
+      "io.get-coursier:interface"
+    ],
+    "ch.epfl.scala:scalafix-reflect_2.13.18": [
+      "ch.epfl.scala:scalafix-core_2.13",
+      "io.get-coursier:interface",
+      "org.scala-lang:scala-compiler",
+      "org.scala-lang:scala-library",
+      "org.scala-lang:scala-reflect",
+      "org.scalameta:semanticdb-scalac-core_2.13.18"
+    ],
+    "ch.epfl.scala:scalafix-rules_3.5.2": [
+      "ch.epfl.scala:scalafix-core_2.13",
+      "io.get-coursier:interface",
+      "org.scala-lang:scala3-library_3",
+      "org.scala-lang:scala3-presentation-compiler_3"
+    ],
+    "com.google.guava:guava": [
+      "com.google.errorprone:error_prone_annotations",
+      "com.google.guava:failureaccess",
+      "com.google.guava:listenablefuture",
+      "com.google.j2objc:j2objc-annotations",
+      "org.jspecify:jspecify"
+    ],
+    "com.lihaoyi:fansi_2.13": [
+      "com.lihaoyi:sourcecode_2.13",
+      "org.scala-lang:scala-library"
+    ],
+    "com.lihaoyi:sourcecode_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "com.thesamet.scalapb:lenses_2.13": [
+      "org.scala-lang.modules:scala-collection-compat_2.13",
+      "org.scala-lang:scala-library"
+    ],
+    "com.thesamet.scalapb:scalapb-runtime_2.13": [
+      "com.google.protobuf:protobuf-java",
+      "com.thesamet.scalapb:lenses_2.13",
+      "org.scala-lang.modules:scala-collection-compat_2.13",
+      "org.scala-lang:scala-library"
+    ],
+    "io.get-coursier:interface": [
+      "org.slf4j:slf4j-api"
+    ],
+    "org.apache.commons:commons-text": [
+      "org.apache.commons:commons-lang3"
+    ],
+    "org.eclipse.jgit:org.eclipse.jgit": [
+      "com.googlecode.javaewah:JavaEWAH",
+      "org.slf4j:slf4j-api"
+    ],
+    "org.eclipse.lsp4j:org.eclipse.lsp4j": [
+      "org.eclipse.lsp4j:org.eclipse.lsp4j.generator",
+      "org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc"
+    ],
+    "org.eclipse.lsp4j:org.eclipse.lsp4j.generator": [
+      "org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc",
+      "org.eclipse.xtend:org.eclipse.xtend.lib"
+    ],
+    "org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc": [
+      "com.google.code.gson:gson"
+    ],
+    "org.eclipse.xtend:org.eclipse.xtend.lib": [
+      "org.eclipse.xtend:org.eclipse.xtend.lib.macro",
+      "org.eclipse.xtext:org.eclipse.xtext.xbase.lib"
+    ],
+    "org.eclipse.xtend:org.eclipse.xtend.lib.macro": [
+      "org.eclipse.xtext:org.eclipse.xtext.xbase.lib"
+    ],
+    "org.eclipse.xtext:org.eclipse.xtext.xbase.lib": [
+      "com.google.guava:guava"
+    ],
+    "org.jline:jline-reader": [
+      "org.jline:jline-terminal"
+    ],
+    "org.jline:jline-terminal": [
+      "org.jline:jline-native"
+    ],
+    "org.jline:jline-terminal-jna": [
+      "net.java.dev.jna:jna",
+      "org.jline:jline-terminal"
+    ],
+    "org.portable-scala:portable-scala-reflect_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scala-lang.modules:scala-collection-compat_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scala-lang:scala-compiler": [
+      "io.github.java-diff-utils:java-diff-utils",
+      "org.jline:jline:jar:jdk8",
+      "org.scala-lang:scala-library",
+      "org.scala-lang:scala-reflect"
+    ],
+    "org.scala-lang:scala-reflect": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scala-lang:scala3-compiler_3": [
+      "org.jline:jline-reader",
+      "org.jline:jline-terminal",
+      "org.jline:jline-terminal-jna",
+      "org.scala-lang.modules:scala-asm",
+      "org.scala-lang:scala3-interfaces",
+      "org.scala-lang:scala3-library_3",
+      "org.scala-lang:tasty-core_3",
+      "org.scala-sbt:compiler-interface"
+    ],
+    "org.scala-lang:scala3-library_3": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scala-lang:scala3-presentation-compiler_3": [
+      "io.get-coursier:interface",
+      "org.eclipse.lsp4j:org.eclipse.lsp4j",
+      "org.scala-lang:scala3-compiler_3",
+      "org.scala-lang:scala3-library_3",
+      "org.scalameta:mtags-interfaces"
+    ],
+    "org.scala-lang:scalap": [
+      "org.scala-lang:scala-compiler"
+    ],
+    "org.scala-lang:tasty-core_3": [
+      "org.scala-lang:scala3-library_3"
+    ],
+    "org.scala-sbt:compiler-interface": [
+      "org.scala-sbt:util-interface"
+    ],
+    "org.scalameta:common2_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scalameta:common_2.13": [
+      "com.lihaoyi:sourcecode_2.13",
+      "org.scala-lang:scala-library",
+      "org.scalameta:common2_2.13"
+    ],
+    "org.scalameta:io_2.13": [
+      "org.scala-lang:scala-library"
+    ],
+    "org.scalameta:metaconfig-core_2.13": [
+      "org.scala-lang.modules:scala-collection-compat_2.13",
+      "org.scala-lang:scala-library",
+      "org.scala-lang:scala-reflect",
+      "org.scalameta:metaconfig-pprint_2.13",
+      "org.typelevel:paiges-core_2.13"
+    ],
+    "org.scalameta:metaconfig-pprint_2.13": [
+      "com.lihaoyi:fansi_2.13",
+      "org.scala-lang:scala-compiler",
+      "org.scala-lang:scala-library",
+      "org.scala-lang:scala-reflect"
+    ],
+    "org.scalameta:metaconfig-typesafe-config_2.13": [
+      "com.typesafe:config",
+      "org.scala-lang:scala-library",
+      "org.scalameta:metaconfig-core_2.13"
+    ],
+    "org.scalameta:parsers_2.13": [
+      "org.scala-lang:scala-library",
+      "org.scalameta:trees_2.13"
+    ],
+    "org.scalameta:scalameta_2.13": [
+      "org.scala-lang:scala-library",
+      "org.scalameta:parsers_2.13"
+    ],
+    "org.scalameta:semanticdb-scalac-core_2.13.18": [
+      "com.lihaoyi:unroll-annotation_2.13",
+      "org.scala-lang:scala-compiler",
+      "org.scala-lang:scala-library",
+      "org.scalameta:io_2.13",
+      "org.scalameta:semanticdb-shared_2.13"
+    ],
+    "org.scalameta:semanticdb-shared_2.13": [
+      "com.thesamet.scalapb:scalapb-runtime_2.13",
+      "org.scala-lang:scala-library",
+      "org.scala-lang:scalap",
+      "org.scalameta:scalameta_2.13"
+    ],
+    "org.scalameta:trees2_2.13": [
+      "org.portable-scala:portable-scala-reflect_2.13",
+      "org.scala-lang:scala-library",
+      "org.scalameta:common2_2.13",
+      "org.scalameta:io_2.13"
+    ],
+    "org.scalameta:trees_2.13": [
+      "org.scala-lang:scala-library",
+      "org.scalameta:common_2.13",
+      "org.scalameta:io_2.13",
+      "org.scalameta:trees2_2.13"
+    ],
+    "org.typelevel:paiges-core_2.13": [
+      "org.scala-lang:scala-library"
+    ]
+  },
+  "repositories": {
+    "https://maven-central.storage-download.googleapis.com/maven2/": [
+      "at.yawk.lz4:lz4-java",
+      "ch.epfl.scala:scalafix-cli_3.5.2",
+      "ch.epfl.scala:scalafix-core_2.13",
+      "ch.epfl.scala:scalafix-interfaces",
+      "ch.epfl.scala:scalafix-reflect_2.13.18",
+      "ch.epfl.scala:scalafix-rules_3.5.2",
+      "com.google.code.gson:gson",
+      "com.google.errorprone:error_prone_annotations",
+      "com.google.guava:failureaccess",
+      "com.google.guava:guava",
+      "com.google.guava:listenablefuture",
+      "com.google.j2objc:j2objc-annotations",
+      "com.google.protobuf:protobuf-java",
+      "com.googlecode.java-diff-utils:diffutils",
+      "com.googlecode.javaewah:JavaEWAH",
+      "com.lihaoyi:fansi_2.13",
+      "com.lihaoyi:sourcecode_2.13",
+      "com.lihaoyi:unroll-annotation_2.13",
+      "com.martiansoftware:nailgun-server",
+      "com.thesamet.scalapb:lenses_2.13",
+      "com.thesamet.scalapb:scalapb-runtime_2.13",
+      "com.typesafe:config",
+      "io.get-coursier:interface",
+      "io.github.java-diff-utils:java-diff-utils",
+      "net.java.dev.jna:jna",
+      "org.apache.commons:commons-lang3",
+      "org.apache.commons:commons-text",
+      "org.eclipse.jgit:org.eclipse.jgit",
+      "org.eclipse.lsp4j:org.eclipse.lsp4j",
+      "org.eclipse.lsp4j:org.eclipse.lsp4j.generator",
+      "org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc",
+      "org.eclipse.xtend:org.eclipse.xtend.lib",
+      "org.eclipse.xtend:org.eclipse.xtend.lib.macro",
+      "org.eclipse.xtext:org.eclipse.xtext.xbase.lib",
+      "org.jline:jline-native",
+      "org.jline:jline-reader",
+      "org.jline:jline-terminal",
+      "org.jline:jline-terminal-jna",
+      "org.jline:jline:jar:jdk8",
+      "org.jspecify:jspecify",
+      "org.portable-scala:portable-scala-reflect_2.13",
+      "org.scala-lang.modules:scala-asm",
+      "org.scala-lang.modules:scala-collection-compat_2.13",
+      "org.scala-lang:scala-compiler",
+      "org.scala-lang:scala-library",
+      "org.scala-lang:scala-reflect",
+      "org.scala-lang:scala3-compiler_3",
+      "org.scala-lang:scala3-interfaces",
+      "org.scala-lang:scala3-library_3",
+      "org.scala-lang:scala3-presentation-compiler_3",
+      "org.scala-lang:scalap",
+      "org.scala-lang:tasty-core_3",
+      "org.scala-sbt:compiler-interface",
+      "org.scala-sbt:util-interface",
+      "org.scalameta:common2_2.13",
+      "org.scalameta:common_2.13",
+      "org.scalameta:io_2.13",
+      "org.scalameta:metaconfig-core_2.13",
+      "org.scalameta:metaconfig-pprint_2.13",
+      "org.scalameta:metaconfig-typesafe-config_2.13",
+      "org.scalameta:mtags-interfaces",
+      "org.scalameta:parsers_2.13",
+      "org.scalameta:scalameta_2.13",
+      "org.scalameta:semanticdb-scalac-core_2.13.18",
+      "org.scalameta:semanticdb-shared_2.13",
+      "org.scalameta:trees2_2.13",
+      "org.scalameta:trees_2.13",
+      "org.slf4j:slf4j-api",
+      "org.typelevel:paiges-core_2.13"
+    ],
+    "https://repo1.maven.org/maven2/": [
+      "at.yawk.lz4:lz4-java",
+      "ch.epfl.scala:scalafix-cli_3.5.2",
+      "ch.epfl.scala:scalafix-core_2.13",
+      "ch.epfl.scala:scalafix-interfaces",
+      "ch.epfl.scala:scalafix-reflect_2.13.18",
+      "ch.epfl.scala:scalafix-rules_3.5.2",
+      "com.google.code.gson:gson",
+      "com.google.errorprone:error_prone_annotations",
+      "com.google.guava:failureaccess",
+      "com.google.guava:guava",
+      "com.google.guava:listenablefuture",
+      "com.google.j2objc:j2objc-annotations",
+      "com.google.protobuf:protobuf-java",
+      "com.googlecode.java-diff-utils:diffutils",
+      "com.googlecode.javaewah:JavaEWAH",
+      "com.lihaoyi:fansi_2.13",
+      "com.lihaoyi:sourcecode_2.13",
+      "com.lihaoyi:unroll-annotation_2.13",
+      "com.martiansoftware:nailgun-server",
+      "com.thesamet.scalapb:lenses_2.13",
+      "com.thesamet.scalapb:scalapb-runtime_2.13",
+      "com.typesafe:config",
+      "io.github.java-diff-utils:java-diff-utils",
+      "net.java.dev.jna:jna",
+      "org.apache.commons:commons-lang3",
+      "org.apache.commons:commons-text",
+      "org.eclipse.jgit:org.eclipse.jgit",
+      "org.eclipse.lsp4j:org.eclipse.lsp4j",
+      "org.eclipse.lsp4j:org.eclipse.lsp4j.generator",
+      "org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc",
+      "org.eclipse.xtend:org.eclipse.xtend.lib",
+      "org.eclipse.xtend:org.eclipse.xtend.lib.macro",
+      "org.eclipse.xtext:org.eclipse.xtext.xbase.lib",
+      "org.jline:jline-native",
+      "org.jline:jline-reader",
+      "org.jline:jline-terminal",
+      "org.jline:jline-terminal-jna",
+      "org.jline:jline:jar:jdk8",
+      "org.jspecify:jspecify",
+      "org.portable-scala:portable-scala-reflect_2.13",
+      "org.scala-lang.modules:scala-asm",
+      "org.scala-lang.modules:scala-collection-compat_2.13",
+      "org.scala-lang:scala-compiler",
+      "org.scala-lang:scala-library",
+      "org.scala-lang:scala-reflect",
+      "org.scala-lang:scala3-compiler_3",
+      "org.scala-lang:scala3-interfaces",
+      "org.scala-lang:scala3-library_3",
+      "org.scala-lang:scala3-presentation-compiler_3",
+      "org.scala-lang:scalap",
+      "org.scala-lang:tasty-core_3",
+      "org.scala-sbt:compiler-interface",
+      "org.scala-sbt:util-interface",
+      "org.scalameta:common2_2.13",
+      "org.scalameta:common_2.13",
+      "org.scalameta:io_2.13",
+      "org.scalameta:metaconfig-core_2.13",
+      "org.scalameta:metaconfig-pprint_2.13",
+      "org.scalameta:metaconfig-typesafe-config_2.13",
+      "org.scalameta:mtags-interfaces",
+      "org.scalameta:parsers_2.13",
+      "org.scalameta:scalameta_2.13",
+      "org.scalameta:semanticdb-scalac-core_2.13.18",
+      "org.scalameta:semanticdb-shared_2.13",
+      "org.scalameta:trees2_2.13",
+      "org.scalameta:trees_2.13",
+      "org.slf4j:slf4j-api",
+      "org.typelevel:paiges-core_2.13"
+    ]
+  },
+  "services": {
+    "ch.epfl.scala:scalafix-rules_3.5.2": {
+      "scalafix.v1.Rule": [
+        "scalafix.internal.rule.DisableSyntax",
+        "scalafix.internal.rule.ExplicitResultTypes",
+        "scalafix.internal.rule.LeakingImplicitClassVal",
+        "scalafix.internal.rule.NoAutoTupling",
+        "scalafix.internal.rule.NoValInForComprehension",
+        "scalafix.internal.rule.OrganizeImports",
+        "scalafix.internal.rule.ProcedureSyntax",
+        "scalafix.internal.rule.RedundantSyntax",
+        "scalafix.internal.rule.RemoveUnused"
+      ]
+    },
+    "io.get-coursier:interface": {
+      "coursierapi.shaded.coursier.jniutils.NativeApi": [
+        "coursierapi.internal.jniutils.ApiInternalNativeApi"
+      ]
+    },
+    "org.jline:jline-terminal": {
+      "org.jline.terminal.spi.TerminalProvider": [
+        "org.jline.terminal.impl.DumbTerminalProvider",
+        "org.jline.terminal.impl.exec.ExecTerminalProvider"
+      ]
+    },
+    "org.jline:jline-terminal-jna": {
+      "org/": [],
+      "org/jline/": [],
+      "org/jline/terminal/": [],
+      "org/jline/terminal/provider/": [],
+      "org/jline/terminal/provider/jna": [
+        "class\u003dorg.jline.terminal.impl.jna.JnaTerminalProvider"
+      ]
+    },
+    "org.jline:jline:jar:jdk8": {
+      "org/": [],
+      "org/jline/": [],
+      "org/jline/terminal/": [],
+      "org/jline/terminal/provider/": [],
+      "org/jline/terminal/provider/exec": [
+        "class\u003dorg.jline.terminal.impl.exec.ExecTerminalProvider"
+      ],
+      "org/jline/terminal/provider/ffm": [
+        "class\u003dorg.jline.terminal.impl.ffm.FfmTerminalProvider"
+      ],
+      "org/jline/terminal/provider/jansi": [
+        "class\u003dorg.jline.terminal.impl.jansi.JansiTerminalProvider"
+      ],
+      "org/jline/terminal/provider/jna": [
+        "class\u003dorg.jline.terminal.impl.jna.JnaTerminalProvider"
+      ],
+      "org/jline/terminal/provider/jni": [
+        "class\u003dorg.jline.terminal.impl.jni.JniTerminalProvider"
+      ]
+    },
+    "org.scala-lang:scala-compiler": {
+      "javax.script.ScriptEngineFactory": [
+        "scala.tools.nsc.interpreter.shell.Scripted$Factory"
+      ]
+    },
+    "org.scala-lang:scala3-compiler_3": {
+      "javax.script.ScriptEngineFactory": [
+        "dotty.tools.repl.ScriptEngine$Factory"
+      ]
+    },
+    "org.scalameta:trees_2.13": {
+      "scala.meta.tokenizers.Tokenize": [
+        "scala.meta.internal.tokenizers.ScalametaTokenizer$AsTokenize$"
+      ]
+    }
+  },
+  "skipped": [],
+  "version": "3"
+}

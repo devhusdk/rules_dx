@@ -27,7 +27,7 @@ rules_dx ships a strict config for many tools. The [config table](https://devhus
 
 You can change a tool's config in four ways:
 
-- **Root file.** Put the tool's own config file, such as `ruff.toml`, at the workspace root. dx uses it for every target. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
+- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config), [PHPStan config](config.md#phpstan-config), [detekt config](config.md#detekt-config), [Stylelint suppressions](config.md#stylelint-suppressions), [ansible-lint config](config.md#ansible-lint-config), [Redocly config](config.md#redocly-config) and [configs you copy](config.md#configs-you-copy) for what those files may hold. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
 - **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
 - **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
@@ -42,6 +42,30 @@ dx_tool_config(
 )
 ```
 
+When a tool's own config file is in the workspace root, dx does not read it and no flag in `.bazelrc` binds a config for that tool, every dx command that updates `.dx` prints a warning. It names the file and the flag to set:
+
+```text
+dx: warning: dx check does not read .globalconfig for roslyn; wrap it in a dx_tool_config and set --@rules_dx//config:config_roslyn in .bazelrc
+```
+
+To use that file, add a `dx_tool_config` for it to `BUILD.bazel` in the root, then point the flag at it in `.bazelrc`:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+dx_tool_config(
+    name = "roslyn_config",
+    src = ".globalconfig",
+    tool = "roslyn",
+)
+```
+
+```text
+build --@rules_dx//config:config_roslyn=//:roslyn_config
+```
+
+dx prints no warning when `.bazelrc` sets your own `--@rules_dx//config:workspace` policy, because dx cannot tell which configs that policy binds.
+
 A `dx_tool_config` does not check the file in its `src`. `dx generate` lists that file in a library, such as a `toml_library`. If you do not use `dx generate`, list it yourself.
 
 To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typecheck`.
@@ -51,11 +75,45 @@ To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typech
 Some tools have limits on what your config may say:
 
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
-- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, and the `StylesPath` of a `.vale.ini`, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
+- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, the `StylesPath` of a `.vale.ini`, the files that `inherit_from` names in a `.rubocop.yml`, and the files that a `phpstan.neon` names, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
+- `buf.yaml` in the workspace root may not name a module folder, such as `path: proto`. `dx lint` and `dx typecheck` then stop with `no .proto files were targeted`. See [A buf module in a folder](#a-buf-module-in-a-folder).
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
 - `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
+
+### A buf module in a folder
+
+When your `.proto` files are in a folder such as `proto/`, and your `protobuf_library` has that folder as `strip_import_prefix`, keep `buf.yaml` in the folder instead of the workspace root. Leave out `modules`:
+
+```yaml
+---
+version: v2
+lint:
+  use:
+    - STANDARD
+    - COMMENT_MESSAGE
+```
+
+Add a `dx_tool_config` to `proto/BUILD.bazel`:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+dx_tool_config(
+    name = "buf_config",
+    src = "buf.yaml",
+    tool = "buf",
+)
+```
+
+Name it in `.bazelrc`:
+
+```text
+build --@rules_dx//config:config_buf=//proto:buf_config
+```
+
+Then run `dx generate --apply`. To run `buf` itself with the same rules, give it the folder: `buf lint proto`.
 
 ## Use your own build of a tool
 
@@ -215,7 +273,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ### PHP
 
-`phpstan` needs a rule and a reason in each ignore comment: `@phpstan-ignore return.type (why)`.
+`phpstan` needs a rule and a reason in each ignore comment: `@phpstan-ignore return.type (why)`. For more findings on one line, list each with its own reason: `@phpstan-ignore argument.type (why), return.type (why)`.
 
 ### Perl
 
@@ -266,11 +324,17 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `stylelint`      | Lint CSS, SCSS, Less                                                |        |
 | `graphql_eslint` | [Lint and typecheck GraphQL](#graphql)                              |        |
 | `remark`         | Format MDX                                                          |        |
-| `djlint`         | Format and lint HTML templates                                      |        |
+| `djlint`         | [Format](#templates) and lint HTML templates                        |        |
 
-### MDX
+### Templates
 
-When your own ESLint config has no entry for `.mdx` files, `eslint` does not check them. Each gets an `info` finding, `not-checked`, that does not fail the run. To check them, add the config of `eslint-plugin-mdx` to yours:
+`djlint` always lints HTML templates. It formats them only when you have a config for it, because reformatting a template can change what the page shows.
+
+To turn formatting on, add a `djlint.toml`, `.djlint.toml` or `.djlintrc` at the workspace root, or wrap a config in a `dx_tool_config`. `dx init` writes a `djlint.toml` for a new workspace that has no templates yet.
+
+### Files your ESLint config leaves out
+
+When your own ESLint config has no entry for a file type, such as `.ts` or `.vue`, `eslint` does not check those files. Each gets an `info` finding, `not-checked`, that does not fail the run. Files your config ignores are skipped. To check `.mdx` files, add the config of `eslint-plugin-mdx` to yours:
 
 ```js
 import * as mdx from "eslint-plugin-mdx";
@@ -404,6 +468,20 @@ To turn the check off for one target, give it the tag `no-typecheck`. For one la
 dx.tools(language = "json", typecheck = [])
 ```
 
+### SQL
+
+`dx generate` writes one `sql_library` per directory. It does not know which database you use, so `sqlfluff` reads the files as standard SQL. Syntax of one database, such as `ON CONFLICT` in PostgreSQL, is then an `Unable to lex` or `Found unparsable section` error. Set `dialect` on the target in its `BUILD.bazel`, and `dx generate` keeps it:
+
+```starlark
+sql_library(
+    name = "sql",
+    srcs = ["active_users.sql"],
+    dialect = "postgresql",
+)
+```
+
+For the names you can use, set a wrong one, such as `dialect = "postgres"`, and run `dx build`. The error lists them all: `invalid value in 'dialect' attribute: has to be one of ...`. You can also put the dialect in a file name, such as `users.mysql.sql`. When the target sets a `dialect` too, both must be the same.
+
 ### Dockerfiles
 
 The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` does not silence a finding. `hadolint` also fails on these patterns:
@@ -521,4 +599,17 @@ In reStructuredText and AsciiDoc, `lychee` checks links, images and included fil
 - `#` fragments
 - in an AsciiDoc file without a document title, or in an Antora `pages` or `partials` folder: relative links other than `include`
 
-In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It can also report filler words such as `leverage`: add `Dx.Filler = YES` below `[*]` in `.vale.ini`.
+Some links work only in the built docs, not in the repository. `lychee` reports them as `File not found`. Examples are a MyST link to a page without its extension, such as `[the guide](guide)`, a MyST link to a Python object, and the links in a Javadoc `overview.html`. Run `dx config override lychee`, and add a pattern for each to `exclude` in the `lychee.toml` it writes:
+
+```toml
+exclude = [
+  "^file:.*/%7B[^/]*%7D$",
+  "^file:.*/docs/guide$",
+  '^file:.*/docs/demo\.[^/]*$',
+  "^file:.*/src/main/javadoc/",
+]
+```
+
+A pattern matches the full address of the file that the link points to. Keep the first pattern, which dx ships for MDX. Keep your patterns narrow: `lychee` no longer reports a broken link that matches one. Then run `dx generate --apply`, so dx also checks the new `lychee.toml`.
+
+In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It also reports filler words such as `leverage`. To turn that off, add `Dx.Filler = NO` below `[*]` in `.vale.ini`.

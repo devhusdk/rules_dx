@@ -126,9 +126,13 @@ _signature_forward = _library_forward_rule(_OCamlSignatureInfo, "OCamlSignatureI
 
 _library_forward = _library_forward_rule(_OCamlLibraryInfo, "OCamlLibraryInfo", _library_cmt_providers, {"manifest": attr.label_list(cfg = _coverage, doc = "The modules and libraries the library bundles; their typed trees are forwarded in OCamlCmtInfo.")})
 
-def launcher_descriptor(ocamlrun, bytecode):
-    """Returns the native launcher descriptor that runs one bytecode file on the runfiles ocamlrun."""
-    return "program={}\npath={}\n".format(ocamlrun, bytecode)
+def launcher_descriptor(ocamlrun, bytecode, dllibs = []):
+    """Returns the native launcher descriptor that runs one bytecode file, which loads dllibs from one directory, on the runfiles ocamlrun."""
+    return "program={}\npath={}\n".format(ocamlrun, bytecode) + "".join(["env_dir=CAML_LD_LIBRARY_PATH\t{}\n".format(dllib) for dllib in dllibs[:1]])
+
+def _bytecode_descriptor(ctx, upstream, ocamlrun, bytecode):
+    path = lambda file: runfiles_path(ctx.workspace_name, file.short_path)
+    return launcher_descriptor(path(ocamlrun), path(bytecode), [path(file) for file in upstream[_OCamlExecutableInfo].dllibs])
 
 def _instrumented_files(ctx, metadata_files = []):
     return coverage_common.instrumented_files_info(
@@ -163,11 +167,10 @@ def _native_coverage(ctx, upstream, exe):
 
 def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = []):
     info = upstream[DefaultInfo]
-    runfiles = ctx.runfiles(files).merge_all(
-        [info.default_runfiles] + runtime_runfiles + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
+    launcher, _, launcher_runfiles = write_native_launcher(ctx, "program={}\n".format(runfiles_path(ctx.workspace_name, ctx.executable._bisect_collect.short_path)))
+    runfiles = ctx.runfiles(files + [ctx.executable._bisect_collect]).merge_all(
+        [launcher_runfiles, info.default_runfiles] + runtime_runfiles + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
     )
-    launcher = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
-    ctx.actions.symlink(output = launcher, target_file = ctx.executable._bisect_collect, is_executable = True)
     instrumented = _instrumented_files(ctx, native.metadata)
     sources = [f for f in instrumented.instrumented_files.to_list() if f.extension == "ml" and not f.short_path.startswith("../")]
     manifest = ctx.actions.declare_file(ctx.label.name + ".bisect_sources")
@@ -183,7 +186,7 @@ def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = [
         "DX_BISECT_WORKSPACE": ctx.workspace_name,
         "DX_TO_LCOV": runfiles_path(ctx.workspace_name, to_lcov.files_to_run.executable.short_path),
     })
-    runfiles = runfiles.merge(ctx.runfiles([launcher, manifest, report.files_to_run.executable] + sources)).merge_all([
+    runfiles = runfiles.merge(ctx.runfiles([manifest, report.files_to_run.executable] + sources)).merge_all([
         report.default_runfiles,
         to_lcov.default_runfiles,
         ctx.attr._bisect_collect[DefaultInfo].default_runfiles,
@@ -196,7 +199,7 @@ def _bytecode_coverage_launcher(ctx, upstream, bytecode):
     ocamlrun = runtime.files.to_list()[0]
     inner = ctx.actions.declare_file(exe_name(ctx.label.name + ".run", target_is_windows(ctx)))
     descriptor = ctx.actions.declare_file(ctx.label.name + ".run.launch")
-    ctx.actions.write(descriptor, launcher_descriptor(runfiles_path(ctx.workspace_name, ocamlrun.short_path), runfiles_path(ctx.workspace_name, bytecode.short_path)))
+    ctx.actions.write(descriptor, _bytecode_descriptor(ctx, upstream, ocamlrun, bytecode))
     ctx.actions.symlink(output = inner, target_file = ctx.executable._exec_launcher, is_executable = True)
     return _coverage_launcher(ctx, upstream, inner, [inner, descriptor, bytecode, ocamlrun], _native_coverage(ctx, upstream, None), [runtime.default_runfiles, ctx.attr._exec_launcher[0][DefaultInfo].default_runfiles])
 
@@ -220,7 +223,7 @@ def _launcher_impl(ctx):
         return _launcher_providers(ctx, launcher, runfiles, _run_environment_info(ctx, upstream))
     runtime = ctx.attr._ocamlrun[DefaultInfo]
     ocamlrun = runtime.files.to_list()[0]
-    launcher, _descriptor, launcher_runfiles = write_native_launcher(ctx, launcher_descriptor(runfiles_path(ctx.workspace_name, ocamlrun.short_path), runfiles_path(ctx.workspace_name, bytecode.short_path)))
+    launcher, _descriptor, launcher_runfiles = write_native_launcher(ctx, _bytecode_descriptor(ctx, upstream, ocamlrun, bytecode))
     runfiles = ctx.runfiles([bytecode, ocamlrun]).merge_all(
         [launcher_runfiles, info.default_runfiles, runtime.default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
     )

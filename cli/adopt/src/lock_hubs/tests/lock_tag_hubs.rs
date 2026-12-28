@@ -131,13 +131,26 @@ fn lock_tag_ecosystems_get_a_hub_each() {
                     eco.tag.as_deref().expect("tag"),
                     vec![
                         ("name", string(&eco.hub)),
-                        ("lock", string(&format!("//:{lock}"))),
+                        (eco.lock_attr(), string(&format!("//:{lock}"))),
                     ]
                 )],
                 &[eco.hub.as_str()]
             )],
             "{ecosystem}"
         );
+    }
+}
+
+#[test]
+fn every_hub_with_a_resolver_is_wired_after_its_first_lock() {
+    for eco in dx_families::hubs()
+        .iter()
+        .filter(|hub| hub.resolver.is_some())
+    {
+        let lock = eco.lock.as_deref().expect("lock").replace('*', "app");
+        let manifest = eco.manifest.replace('*', "app");
+        let hubs = plan(&[(lock.as_str(), ""), (manifest.as_str(), "")]);
+        assert!(hubs.edit.is_some(), "{}: {:?}", eco.ecosystem, hubs.notes);
     }
 }
 

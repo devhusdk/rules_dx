@@ -56,6 +56,34 @@ pub fn package(text: &str) -> Result<Package, Error> {
 }
 
 #[inline]
+#[must_use]
+pub fn project_packages(project: &str) -> Vec<&str> {
+    let mut packages = Vec::new();
+    let mut inside = false;
+    for line in project.lines() {
+        let text = line.trim_start();
+        if text.is_empty() || text.starts_with("--") {
+            continue;
+        }
+        let values = if line.starts_with([' ', '\t']) {
+            line
+        } else {
+            let field = line.strip_prefix("packages:");
+            inside = field.is_some();
+            field.unwrap_or_default()
+        };
+        if inside {
+            packages.extend(
+                values
+                    .split(|ch: char| ch == ',' || ch.is_whitespace())
+                    .filter(|package| !package.is_empty()),
+            );
+        }
+    }
+    packages
+}
+
+#[inline]
 pub fn version(text: &str) -> Result<Vec<u64>, Error> {
     top_level(checked(text)?, "version")
         .and_then(|version| version.split('.').map(|part| part.parse().ok()).collect())
@@ -349,6 +377,20 @@ mod tests {
             "cannot read the exposed-modules entry \"b\" on line 2"
         );
         assert_eq!(error.line(), Some(2));
+    }
+
+    #[test]
+    fn a_project_lists_its_packages() {
+        for (project, want) in [
+            ("index-state: 2026-10-01T00:00:00Z\n", [].as_slice()),
+            ("packages: hs\n", &["hs"]),
+            (
+                "packages: a, b/*.cabal\n  -- c\n\n  https://example.com/d-1.tar.gz\ntests: True\n  e\n",
+                &["a", "b/*.cabal", "https://example.com/d-1.tar.gz"],
+            ),
+        ] {
+            assert_eq!(project_packages(project), want, "{project}");
+        }
     }
 
     #[test]

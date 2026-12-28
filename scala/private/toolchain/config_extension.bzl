@@ -2,7 +2,7 @@
 
 load("//core:hub.bzl", "render_select")
 load("//core:module_tags.bzl", "only_tag")
-load(":releases.bzl", "SCALA_RELEASES", "semanticdb_impl", "version_suffix")
+load(":releases.bzl", "SCALA_RELEASES", "scalafix_version", "semanticdb_impl", "version_suffix")
 
 visibility(["//scala", "//scala/tests"])
 
@@ -22,13 +22,22 @@ def scala_version_error(version):
         reason = ", because its compiler cannot read the class files of the JDK rules_dx uses"
     return "Scala version {} is not supported{}; the supported versions are {}".format(repr(version), reason, ", ".join(SCALA_RELEASES))
 
+def scala_release(version):
+    """Returns the supported release of a `major.minor` version, or the version itself."""
+    if version.count(".") != 1:
+        return version
+    for release in SCALA_RELEASES:
+        if release.startswith(version + "."):
+            return release
+    return version
+
 def _scala_versions(tag):
     """Returns the default Scala version and every version, from the root module's `toolchain` tag or None."""
     if tag == None:
         return SCALA_VERSION, SCALA_VERSIONS
-    version = tag.scala_version
+    version = scala_release(tag.scala_version)
     versions = [version]
-    for extra in tag.scala_versions:
+    for extra in [scala_release(v) for v in tag.scala_versions]:
         if extra not in versions:
             versions.append(extra)
     for v in versions:
@@ -88,8 +97,8 @@ _config_repository = repository_rule(
 )
 
 def hub_build(versions):
-    """Returns the hub BUILD whose toolchain implementations and wartremover plugin select the Scala version."""
-    impls = {"semanticdb": {}, "upstream": {}, "testing": {}, "wartremover": {}}
+    """Returns the hub BUILD whose toolchain implementations, wartremover plugin and scalafix select the Scala version."""
+    impls = {"semanticdb": {}, "upstream": {}, "testing": {}, "wartremover": {}, "scalafix": {}, "scalafix_hosted": {}}
     for v in versions:
         suffix = version_suffix(v)
         version_setting = str(Label("@rules_scala_config//:scala_version" + suffix))
@@ -97,6 +106,9 @@ def hub_build(versions):
         impls["upstream"][version_setting] = str(Label("@rules_scala_toolchains//scala:toolchain" + suffix + "_impl"))
         impls["testing"][version_setting] = str(Label("@rules_scala_toolchains//testing:testing_toolchain" + suffix + "_impl"))
         impls["wartremover"][version_setting] = str(Label("@dx_wartremover" + suffix + "//jar"))
+        scalafix = "//scala/private/quality/tools:scalafix" + version_suffix(scalafix_version(v))
+        impls["scalafix"][version_setting] = str(Label(scalafix))
+        impls["scalafix_hosted"][version_setting] = str(Label(scalafix + "_hosted"))
 
     out = ['package(default_visibility = ["//visibility:public"])\n']
     for name, by_version in impls.items():
@@ -109,7 +121,7 @@ def _hub_impl(rctx):
 
 _hub_repository = repository_rule(
     implementation = _hub_impl,
-    doc = "Writes the hub of the Scala toolchain implementations and wartremover plugins for the given Scala versions.",
+    doc = "Writes the hub of the Scala toolchain implementations, wartremover plugins and scalafix builds for the given Scala versions.",
     attrs = {
         "scala_versions": attr.string_list(mandatory = True, doc = "Every Scala version that gets toolchains."),
     },
@@ -131,7 +143,7 @@ def _scala_impl(mctx):
 _toolchain = tag_class(
     doc = "Chooses the Scala versions; only the root module's tag counts.",
     attrs = {
-        "scala_version": attr.string(default = SCALA_VERSION, doc = "The default Scala version."),
+        "scala_version": attr.string(default = SCALA_VERSION, doc = "The default Scala version, such as `3.3.9`, or `3.3` for the supported release of that line."),
         "scala_versions": attr.string_list(doc = "More Scala versions that targets select with `scala_version`."),
     },
 )

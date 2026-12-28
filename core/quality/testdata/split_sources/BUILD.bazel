@@ -85,6 +85,7 @@ html_template_library(
 html_template_library(
     name = "html_template_unformatted",
     srcs = ["unformatted.jinja"],
+    aspect_hints = ["//core/quality/testdata:djlint_config"],
     tags = ["manual"],
 )
 
@@ -97,6 +98,7 @@ toml_library(
     name = "toml_dirty",
     srcs = ["dirty.toml"],
     tags = [
+        "manual",
         "negative-fixture",
         "no-format",
     ],
@@ -140,6 +142,17 @@ haskell_library(
     testonly = True,
     srcs = ["Clean.hs"],
     deps = ["//haskell/lib:base"],
+)
+
+filegroup(
+    name = "broken_on_purpose",
+    srcs = ["dirty.toml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 starlark_library(

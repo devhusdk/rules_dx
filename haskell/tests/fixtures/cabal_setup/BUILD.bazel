@@ -1,18 +1,25 @@
+load("@rules_dx//haskell:defs.bzl", "haskell_cabal_paths")
 load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_library")
+load("//cc:defs.bzl", "cc_library")
 load("//core:defs.bzl", "starlark_library")
-load("//haskell:defs.bzl", "haskell_binary")
+load("//core:platform_key.bzl", "except_on")
+load("//haskell:defs.bzl", "haskell_binary", "haskell_library")
+load("//haskell/private:kwargs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(default_testonly = True)
 
 # gazelle:exclude Greeting
+# gazelle:exclude cbits
 # gazelle:exclude configure
+# gazelle:exclude data
+# gazelle:exclude mtl
 # gazelle:resolve haskell Greeting.Setup :greeting
 
 dx_hello_output_test(
     name = "output_test",
     binary = ":Tools/Hello",
-    expected = "hello-configure",
+    expected = "hello-configure!16?",
 )
 
 haskell_cabal_library(
@@ -21,24 +28,82 @@ haskell_cabal_library(
     srcs = [
         "Greeting/Setup.hs",
         "Setup.hs",
+        "cbits/length.cpp",
+        "cbits/libc.c",
         "configure",
+        "data/ending.txt",
         "greeting.cabal",
     ],
     haddock = False,
+    target_compatible_with = HASKELL_COMPATIBLE_WITH + except_on(["@platforms//os:windows"]),
     version = "1",
+    deps = [
+        ":mtl",
+        "//haskell/lib:base",
+        "//haskell/lib:system-cxx-std-lib",
+    ],
+)
+
+haskell_cabal_library(
+    name = "mtl",
+    package_name = "mtl",
+    srcs = [
+        "mtl/Control/Monad/Punctuation.hs",
+        "mtl/mtl.cabal",
+    ],
+    haddock = False,
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    version = "0.1",
+    deps = ["//haskell/lib:base"],
+)
+
+cc_library(
+    name = "length",
+    srcs = ["cbits/length.cpp"],
+)
+
+haskell_library(
+    name = "punctuation",
+    srcs = ["mtl/Control/Monad/Punctuation.hs"],
+    src_strip_prefix = "mtl",
     deps = ["//haskell/lib:base"],
 )
 
 haskell_binary(
     name = "Tools/Hello",
-    srcs = ["Tools/Hello.hs"],
+    srcs = [
+        "Tools/Hello.hs",
+        "Tools/Length.hs",
+    ],
+    main_file = "Tools/Hello.hs",
     deps = [
         ":greeting",
         "//haskell/lib:base",
+        "//haskell/lib:template-haskell",
+    ],
+)
+
+filegroup(
+    name = "sources_for_cabal",
+    srcs = [
+        "Greeting/Setup.hs",
+        "Setup.hs",
+        "cbits/libc.c",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
     ],
 )
 
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+haskell_cabal_paths(
+    name = "greeting_paths",
+    src = "greeting.cabal",
 )

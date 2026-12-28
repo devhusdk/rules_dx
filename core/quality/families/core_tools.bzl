@@ -1,7 +1,7 @@
 """Quality tool rows for the core family."""
 
 load("//core/quality:taxonomy.bzl", "TAXONOMY")
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "markers", "own_guard", "row", "severity", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "ignore", "markers", "own_guard", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/..."])
 
@@ -31,6 +31,7 @@ _AST_GREP_CLASSES = {
         "html_template",
         "java",
         "javascript",
+        "jupyter",
         "kotlin",
         "kubernetes",
         "latex",
@@ -176,7 +177,7 @@ TOOLS = [
     ),
     tool(
         id = "buildifier",
-        suppressions = markers(["buildifier: disable", "buildozer: disable"], [".bazel", ".bzl", ".star", "BUILD", "WORKSPACE"]),
+        suppressions = markers([ignore(["buildifier: disable", "buildozer: disable"], [".bazel", ".bzl", ".star", "BUILD", "WORKSPACE"])]),
         adapters = {
             "format": ["starlark"],
             "lint": ["starlark"],
@@ -252,7 +253,12 @@ TOOLS = [
         id = "gplint",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["gherkin"]},
-        config = config(suffixes = [".gplintrc", ".json"], ships_config = True),
+        config = config(
+            suffixes = [".gplintrc", ".json"],
+            files = [".gplintrc"],
+            ext = "json",
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -265,7 +271,7 @@ TOOLS = [
     ),
     tool(
         id = "graphql_eslint",
-        suppressions = markers(["eslint-disable"], [".gql", ".graphql"]),
+        suppressions = markers([ignore(["eslint-disable"], [".gql", ".graphql"])]),
         adapters = {
             "lint": ["graphql"],
             "typecheck": ["graphql"],
@@ -354,7 +360,13 @@ TOOLS = [
         adapters = {
             "format": ["api_spec", "api_spec_ref", "astro", "avro", "cloudformation", "css", "dockerfile", "gherkin", "graphql", "helm", "html", "json5", "less", "markdown", "php", "scss", "svelte", "vue", "xml"],
         },
-        config = config(suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"], ships_config = True, binds_base = False),
+        config = config(
+            suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"],
+            files = [".prettierrc", ".prettierrc.json", ".prettierrc.yml", ".prettierrc.yaml", ".prettierrc.json5", ".prettierrc.toml"],
+            ships_config = True,
+            binds_base = False,
+            unread = [".prettierrc.js", ".prettierrc.mjs", ".prettierrc.cjs", ".prettierrc.ts", ".prettierrc.mts", ".prettierrc.cts", "prettier.config.js", "prettier.config.mjs", "prettier.config.cjs", "prettier.config.ts", "prettier.config.mts", "prettier.config.cts"],
+        ),
         support = [
             row(
                 capability = "format",
@@ -458,7 +470,13 @@ TOOLS = [
         id = "qmlformat",
         suppressions = NO_MARKERS,
         adapters = {"format": ["qml"]},
-        config = config(suffixes = [".qmlformat.ini"], ships_config = True),
+        config = config(
+            suffixes = [".qmlformat.ini"],
+            files = [".qmlformat.ini"],
+            ext = "qmlformat.ini",
+            comment = ";",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "format",
@@ -471,12 +489,18 @@ TOOLS = [
     ),
     tool(
         id = "qmllint",
-        suppressions = markers(["qmllint disable"], [".qml"]),
+        suppressions = markers([ignore(["qmllint disable"], [".qml"])]),
         adapters = {
             "lint": ["qml"],
             "typecheck": ["qml"],
         },
-        config = config(suffixes = [".qmllint.ini"], ships_config = True),
+        config = config(
+            suffixes = [".qmllint.ini"],
+            files = [".qmllint.ini"],
+            ext = "qmllint.ini",
+            comment = ";",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",
@@ -496,7 +520,14 @@ TOOLS = [
         id = "redocly",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["api_spec"]},
-        config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and an explicit rule list"),
+        config = config(
+            suffixes = [".yaml", ".yml"],
+            files = ["redocly.yaml"],
+            beside = [".redocly.lint-ignore.yaml"],
+            ext = "yaml",
+            ships_config = True,
+            config_source = "redocly spec and an explicit rule list",
+        ),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -585,7 +616,7 @@ TOOLS = [
     ),
     tool(
         id = "tombi",
-        suppressions = markers(["#:tombi lint", "tombi: lint"], [".toml"]),
+        suppressions = markers([ignore(["#:tombi lint", "tombi: lint"], [".toml"])]),
         adapters = {
             "format": ["toml"],
             "lint": ["toml"],
@@ -614,7 +645,7 @@ TOOLS = [
     ),
     tool(
         id = "trivy_config",
-        suppressions = markers(["tfsec:ignore", "trivy:ignore"], [".bicep", ".bicepparam", ".containerfile", ".dockerfile", ".template", ".tf", ".tfvars", ".yaml", ".yml", "Containerfile", "Dockerfile"]),
+        suppressions = markers([ignore(["tfsec:ignore", "trivy:ignore"], [".bicep", ".bicepparam", ".containerfile", ".dockerfile", ".template", ".tf", ".tfvars", ".yaml", ".yml", "Containerfile", "Dockerfile"])]),
         adapters = {"lint": ["bicep", "cloudformation", "dockerfile", "helm", "kubernetes", "terraform"]},
         concerns = {"lint": "security"},
         config = config(suffixes = [".txt"], ships_config = True),
@@ -690,7 +721,7 @@ TOOLS = [
     ),
     tool(
         id = "zizmor",
-        suppressions = markers(["zizmor: ignore"], [".yaml", ".yml"]),
+        suppressions = markers([ignore(["zizmor: ignore"], [".yaml", ".yml"])]),
         adapters = {"lint": ["github_workflow"]},
         concerns = {"lint": "security"},
         config = config(suffixes = [".txt"], ships_config = True),

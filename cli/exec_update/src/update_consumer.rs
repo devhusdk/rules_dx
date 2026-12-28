@@ -3,7 +3,7 @@ use super::{
 };
 use crate::chosen::Chosen;
 use crate::guard::{self, ApplyGuard};
-use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
+use crate::staged::{Differing, StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
@@ -112,6 +112,9 @@ pub(super) fn execute_configured(
             .map(|name| (name.clone(), apply.changed_in(workspace, name)))
             .collect()
     });
+    if guard.is_some() && mode == RunMode::Update {
+        settle_unchanged(&mut outcomes, resolved, &changed);
+    }
     let packages: BTreeMap<String, Vec<String>> = resolved
         .iter()
         .filter_map(|target| match target.request {
@@ -639,8 +642,8 @@ fn run_staged(
             );
             return;
         }
-        RunMode::Update => match write_outputs(workspace, differing) {
-            Ok(()) => (SetStatus::Updated, success_line(set, &target.request)),
+        RunMode::Update => match write_raising(set, &target.request, workspace, differing) {
+            Ok(line) => (SetStatus::Updated, line),
             Err(error) => {
                 record_named(
                     attempted,
@@ -664,6 +667,21 @@ fn run_staged(
     record_named(attempted, details, &set.name, status, message);
 }
 
+fn write_raising(
+    set: &ResolvedSet,
+    request: &Selection,
+    workspace: &Path,
+    differing: Vec<Differing>,
+) -> Result<String, DxError> {
+    let line = differing
+        .iter()
+        .filter(|(rel, _)| !set.locks.contains(rel))
+        .fold(success_line(set, request), |line, (rel, _)| {
+            format!("{line}; raised the go line in {rel}")
+        });
+    write_outputs(workspace, differing).map(|()| line)
+}
+
 fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {
     let command = match mode {
         RunMode::Update => "Running update for",
@@ -681,6 +699,26 @@ fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {
         }
     }
     format!("{command} {}", parts.join(", "))
+}
+
+fn settle_unchanged(
+    outcomes: &mut Outcomes,
+    resolved: &[ResolvedTarget],
+    changed: &BTreeMap<String, Vec<String>>,
+) {
+    for target in resolved {
+        let set = &target.set;
+        if changed.get(&set.name).is_none_or(Vec::is_empty) {
+            for outcome in &mut outcomes.attempted {
+                if outcome.set == set.name && outcome.status == SetStatus::Updated {
+                    outcome.status = SetStatus::Current;
+                    if let Some(detail) = outcomes.details.get_mut(&set.name) {
+                        detail.message = current_line(set);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn current_line(set: &ResolvedSet) -> String {

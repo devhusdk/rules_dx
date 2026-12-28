@@ -16,6 +16,8 @@ extern "C" {
 }
 #include "rules_cc/cc/runfiles/runfiles.h"
 
+extern "C" const luaL_Reg dx_native_modules[];
+
 namespace {
 
 using rules_cc::cc::runfiles::Runfiles;
@@ -224,6 +226,7 @@ void ConfigurePackage(lua_State *state, const Entry &entry, Context *context) {
   lua_getfield(state, -1, "preload");
   lua_pushcfunction(state, OpenRunfiles);
   lua_setfield(state, -2, "runfiles");
+  luaL_setfuncs(state, &dx_native_modules[0], 0);
   lua_pop(state, 2);
 }
 

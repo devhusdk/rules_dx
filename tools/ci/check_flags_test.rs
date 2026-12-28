@@ -211,7 +211,7 @@ mod tests {
     fn cancelling_the_ci_step_stops_dx() {
         let dir = dx_test_scratch::tempdir("check-cancel");
         let script = dir.path().join("step.sh");
-        let run = ci_workflow::steps(".github/workflows/ci.yml", "check")
+        let run = ci_workflow::steps(".github/workflows/tested-merge-round.yml", "check")
             .expect("check steps")
             .iter()
             .find(|step| step.get("name").and_then(Value::as_str) == Some("dx check"))

@@ -341,7 +341,7 @@ func TestExternalMavenSharedPackages(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "maven_install.json", `{
   "packages": {
-    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.members", "org.shared"], "a:right": ["org.members", "org.shared"], "a:alone": ["org.alone"]
+    "a:direct": ["org.shared"], "a:other": ["org.shared"], "a:left": ["org.members", "org.shared"], "a:right": ["org.members", "org.shared"], "a:alone": ["org.alone"], "a:flat": ["flat"]
   },
   "split_package_classes": {
     "a:direct": {"org.shared": ["Twice"]},
@@ -367,6 +367,10 @@ func TestExternalMavenSharedPackages(t *testing.T) {
 		{"org.members.inThePackageObject", "@maven//:a_left"},
 		{"org.members.*", "@maven//:a_left"},
 		{"org.alone.Any", "@maven//:a_alone"},
+		{"flat.topLevel", "@maven//:a_flat"},
+		{"flat.Type", "@maven//:a_flat"},
+		{"flat.*", "@maven//:a_flat"},
+		{"other.topLevel", ""},
 	} {
 		if got, _ := ExternalLabels(cfg, "maven", tc.imp); labelStrings(got) != tc.want {
 			t.Errorf("%s: labels = %q, want %q", tc.imp, labelStrings(got), tc.want)
@@ -619,6 +623,31 @@ func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestIsPnpmPackage(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "pnpm-lock.yaml", `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      tool:
+        specifier: file:./tool
+        version: file:tool
+  docs:
+    devDependencies:
+      app:
+        specifier: ^1
+        version: link:..
+`)
+	for _, rel := range []string{"", "docs", "tool", "other"} {
+		dotFile(t, root, path.Join(rel, "package.json"), "{}")
+	}
+	for rel, want := range map[string]bool{"": true, "tool": true, "docs": false, "other": false} {
+		if got, err := IsPnpmPackage(&config.Config{RepoRoot: root}, rel); got != want || err != nil {
+			t.Errorf("%q: %v %v, want %v", rel, got, err, want)
+		}
 	}
 }
 
@@ -1284,5 +1313,28 @@ func TestEveryLockTagOfThisRepositoryIsRead(t *testing.T) {
 				t.Errorf("%s: %s.%s of %v names %s, which the %s reader leaves out", tag.Position(), tag.Proxy, tag.Class, tag.Extension, file, eco)
 			}
 		}
+	}
+}
+
+func TestKotlinTestAnnotationOwners(t *testing.T) {
+	for _, tc := range []struct {
+		name, frameworks, imp string
+		want                  []string
+	}{
+		{"Jupiter", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.Test", []string{"org.junit.jupiter.api.Test"}},
+		{"JUnit 4", `"k:junit": ["kotlin.test.junit"]`, "kotlin.test.BeforeTest", []string{"org.junit.Test"}},
+		{"assertion", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.assertEquals", nil},
+		{"none", `"k:other": ["other"]`, "kotlin.test.Test", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			dotFile(t, root, "maven_install.json", `{"packages": {`+tc.frameworks+`}}`)
+			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			if got := KotlinTestAnnotationOwners(cfg, []string{tc.imp}); !slices.Equal(got, tc.want) {
+				t.Errorf("owners = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

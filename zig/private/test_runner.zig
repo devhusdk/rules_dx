@@ -11,6 +11,14 @@ pub const std_options: std.Options = .{ .logFn = log };
 var logged_errors: usize = 0;
 var fuzz_tests: usize = 0;
 
+fn report(comptime format: []const u8, args: anytype) void {
+    @disableInstrumentation();
+    var buffer: [256]u8 = undefined;
+    var stderr = std.Io.File.stderr().writerStreaming(io, &buffer);
+    stderr.interface.print(format, args) catch return;
+    stderr.interface.flush() catch return;
+}
+
 pub fn log(
     comptime level: std.log.Level,
     comptime scope: @EnumLiteral(),
@@ -20,7 +28,7 @@ pub fn log(
     @disableInstrumentation();
     if (level == .err) logged_errors +|= 1;
     if (@backingInt(level) <= @backingInt(testing.log_level)) {
-        std.debug.print("[" ++ @tagName(scope) ++ "] (" ++ @tagName(level) ++ "): " ++ format ++ "\n", args);
+        report("[" ++ @tagName(scope) ++ "] (" ++ @tagName(level) ++ "): " ++ format ++ "\n", args);
     }
 }
 
@@ -62,7 +70,7 @@ pub fn main(init: std.process.Init.Minimal) void {
     @disableInstrumentation();
     const tests = builtin.test_functions;
     if (tests.len == 0) {
-        std.debug.print("{s} contains no tests. Add one, or remove the target.\n", .{environment(init, "TEST_TARGET") orelse "This target"});
+        report("{s} contains no tests. Add one, or remove the target.\n", .{environment(init, "TEST_TARGET") orelse "This target"});
         std.process.exit(1);
     }
     parseArgs(init.args);
@@ -81,18 +89,18 @@ pub fn main(init: std.process.Init.Minimal) void {
         });
         testing.environ = init.environ;
         testing.log_level = .warn;
-        std.debug.print("{d}/{d} {s}...", .{ number, tests.len, test_fn.name });
+        report("{d}/{d} {s}...", .{ number, tests.len, test_fn.name });
         if (test_fn.func()) |_| {
             passed += 1;
-            std.debug.print("OK\n", .{});
+            report("OK\n", .{});
         } else |err| switch (err) {
             error.SkipZigTest => {
                 skipped += 1;
-                std.debug.print("SKIP\n", .{});
+                report("SKIP\n", .{});
             },
             else => {
                 failed += 1;
-                std.debug.print("FAIL ({t})\n", .{err});
+                report("FAIL ({t})\n", .{err});
                 if (@errorReturnTrace()) |trace| std.debug.dumpErrorReturnTrace(trace);
             },
         }
@@ -100,13 +108,13 @@ pub fn main(init: std.process.Init.Minimal) void {
         if (testing.allocator_instance.deinit() != 0) leaked += 1;
     }
     if (passed == tests.len) {
-        std.debug.print("All {d} tests passed.\n", .{passed});
+        report("All {d} tests passed.\n", .{passed});
     } else {
-        std.debug.print("{d} passed; {d} skipped; {d} failed.\n", .{ passed, skipped, failed });
+        report("{d} passed; {d} skipped; {d} failed.\n", .{ passed, skipped, failed });
     }
-    if (logged_errors != 0) std.debug.print("{d} errors were logged.\n", .{logged_errors});
-    if (leaked != 0) std.debug.print("{d} tests leaked memory.\n", .{leaked});
-    if (fuzz_tests != 0) std.debug.print("{d} fuzz tests found.\n", .{fuzz_tests});
+    if (logged_errors != 0) report("{d} errors were logged.\n", .{logged_errors});
+    if (leaked != 0) report("{d} tests leaked memory.\n", .{leaked});
+    if (fuzz_tests != 0) report("{d} fuzz tests found.\n", .{fuzz_tests});
     if (counts_coverage) {
         if (environment(init, "DX_SANCOV_PCS")) |path| {
             writePcs(path) catch |err| std.debug.panic("cannot write {s}: {t}", .{ path, err });
@@ -248,6 +256,37 @@ comptime {
             \\__sancov_lowest_stack:
             \\.quad 0
         );
+    }
+}
+
+const TlsDirectory = extern struct {
+    start: *const usize,
+    end: *const usize,
+    index: *const u32,
+    callbacks: *const usize,
+    zero_fill: u32 = 0,
+    characteristics: u32 = 0,
+};
+
+const single_threaded_tls = struct {
+    var index: u32 = 0;
+    var start: usize linksection(".tls") = 0;
+    var end: usize linksection(".tls$ZZZ") = 0;
+    const no_callbacks: usize = 0;
+    const directory: TlsDirectory = .{
+        .start = &start,
+        .end = &end,
+        .index = &index,
+        .callbacks = &no_callbacks,
+    };
+};
+
+comptime {
+    if (counts_coverage and builtin.object_format == .coff and builtin.single_threaded and !builtin.link_libc) {
+        @export(&single_threaded_tls.index, .{ .name = "_tls_index" });
+        @export(&single_threaded_tls.start, .{ .name = "_tls_start" });
+        @export(&single_threaded_tls.end, .{ .name = "_tls_end" });
+        @export(&single_threaded_tls.directory, .{ .name = "_tls_used" });
     }
 }
 

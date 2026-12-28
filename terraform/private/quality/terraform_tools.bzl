@@ -1,6 +1,6 @@
 """Quality tool rows for the terraform family."""
 
-load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "ignore", "markers", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
@@ -35,9 +35,9 @@ TOOLS = [
     ),
     tool(
         id = "tflint",
-        suppressions = markers(["tflint-ignore"], [".tf", ".tfvars"]),
+        suppressions = markers([ignore(["tflint-ignore"], [".tf", ".tfvars"])]),
         adapters = {"lint": ["terraform"]},
-        config = config(suffixes = [".hcl"], ships_config = True),
+        config = config(suffixes = [".hcl"], ships_config = True, unread = [".tflint.hcl", ".tflint.json"]),
         severity = severity(default = "warning", categories = {
             "terraform_module_pinned_source": "error",
             "terraform_required_providers": "error",

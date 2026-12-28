@@ -1,5 +1,5 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library", "toml_library", "yaml_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -70,17 +70,26 @@ filegroup(
 
 toml_library(
     name = "toml_files",
+    testonly = True,
     srcs = [
         "Cargo.toml",
         "license.toml",
         "security.toml",
     ],
-    schemas = ["//cli/audit/schema:schema_linked_files"],
+    schemas = [
+        ".dx/schema/license.schema.json",
+        ".dx/schema/security.schema.json",
+    ],
 )
 
 yaml_library(
     name = "yaml_files",
     srcs = ["pnpm-workspace.yaml"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [".claude/settings.json"],
 )
 
 markdown_library(
@@ -96,6 +105,7 @@ markdown_library(
         "SECURITY.md",
     ],
     links = [
+        "//.github:markdown_linked_files",
         "//docs:markdown_linked_files",
         "//examples:markdown_linked_files",
         "LICENSE",

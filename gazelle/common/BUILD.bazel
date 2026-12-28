@@ -27,6 +27,12 @@ copy_file(
 )
 
 copy_file(
+    name = "languages",
+    src = "@dx_langs//:languages.json",
+    out = "languages.json",
+)
+
+copy_file(
     name = "upstream_rules",
     src = "//tools/docs/supported_surface:upstream.json",
     out = "upstream.json",
@@ -55,6 +61,7 @@ go_library(
         "api.go",
         "as.go",
         "binarygen.go",
+        "buildcode.go",
         "buildgraph.go",
         "buildsnapshot.go",
         "cargohub.go",
@@ -86,7 +93,10 @@ go_library(
         "idl.go",
         "ignore.go",
         "importorigin.go",
+        "joinedroots.go",
         "jsadopt.go",
+        "jscycles.go",
+        "jsdata.go",
         "jsgen.go",
         "jsprograms.go",
         "jsresolve.go",
@@ -94,6 +104,7 @@ go_library(
         "jstestconfig.go",
         "jvmmask.go",
         "jvmplatform.go",
+        "jvmresources.go",
         "jvmtest.go",
         "langcore.go",
         "leftalone.go",
@@ -101,6 +112,7 @@ go_library(
         "macros.go",
         "manifest.go",
         "mavenlayout.go",
+        "mavenpom.go",
         "mixedsources.go",
         "moduledeps.go",
         "modulefile.go",
@@ -131,6 +143,7 @@ go_library(
         "testhelper.go",
         "tsconfig.go",
         "twirl.go",
+        "typessteps.go",
         "vitest.go",
         "walkfollow.go",
         "webcomponent.go",
@@ -144,6 +157,7 @@ go_library(
         "aspnetcore_namespaces.txt",
         "dotnet_namespaces.txt",
         "fsharp_core_namespaces.txt",
+        "languages.json",
         "lock_files.json",
         "lock_registry.json",
         "upstream.json",
@@ -167,6 +181,7 @@ go_library(
         "@gazelle//rule",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
+        "@in_yaml_go_yaml_v3//:yaml",
         "@org_golang_x_mod//modfile",
         "@org_golang_x_net//html",
         "@org_golang_x_net//html/charset",
@@ -179,6 +194,7 @@ go_test(
     srcs = [
         "adopt_test.go",
         "android_test.go",
+        "buildcode_test.go",
         "buildsnapshot_symlink_test.go",
         "buildsnapshot_test.go",
         "cargohub_test.go",
@@ -201,6 +217,7 @@ go_test(
         "jvmtest_test.go",
         "leftalone_test.go",
         "manifest_test.go",
+        "mavenpom_test.go",
         "moduledeps_test.go",
         "naming_test.go",
         "npmhub_test.go",

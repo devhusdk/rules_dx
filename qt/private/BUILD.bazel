@@ -14,6 +14,11 @@ exports_files(
     ],
 )
 
+exports_files(
+    ["windows_test_console.cc"],
+    visibility = ["//qt/tests:__pkg__"],
+)
+
 module_srcs(name = "module_srcs")
 
 cc_library(
@@ -57,7 +62,6 @@ starlark_library(
         "cells.bzl",
         "checks.bzl",
         "constants.bzl",
-        "coverage.bzl",
         "defs.bzl",
         "generate.bzl",
         "platform.bzl",

@@ -68,15 +68,8 @@
 		"url": "https://github.com/elixir-plug/plug",
 		"commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
 		"languages": ["elixir"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "lib/plug/adapters/cowboy.ex calls Plug.Cowboy, an optional package that mix.exs does not declare, and mix compiles it with a warning"
-			}
-		],
 		"expect_findings": {
-			"tools": ["credo", "elvis", "markdown_check", "typos", "zizmor"],
+			"tools": ["credo", "elvis", "markdown_check", "typos", "vale", "zizmor"],
 			"reason": "problems in the Elixir and Erlang code, the workflow and the documents"
 		}
 	},
@@ -107,6 +100,23 @@
 			"kubernetes",
 			"python",
 			"terraform"
+		],
+		"user_steps": [
+			{
+				"path": "src/currencyservice/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript grpc",
+				"reason": "client.js requires grpc, which its package.json does not declare"
+			},
+			{
+				"path": "src/currencyservice/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
+				"reason": "server.js requires it, and its package.json gets it only through other packages"
+			},
+			{
+				"path": "src/paymentservice/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import javascript @opentelemetry/instrumentation",
+				"reason": "index.js requires it, and its package.json gets it only through other packages"
+			}
 		]
 	},
 	{
@@ -133,7 +143,18 @@
 	{
 		"url": "https://github.com/jaspervdj/patat",
 		"commit": "867b2ac535d4402acb3b5fb48f9b061fb76b4c5c",
-		"languages": ["haskell"]
+		"languages": ["haskell"],
+		"expect_findings": {
+			"tools": ["ghc", "hlint", "lychee", "typos", "vale"],
+			"reason": "GHC warnings and HLint hints in the project's own modules, and broken links and wording in its Markdown"
+		},
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "patat.cabal asks for -Wall and allows the warnings, and the warning set of rules_dx also asks for import lists and deriving strategies"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/JuliaLang/Example.jl",
@@ -159,7 +180,14 @@
 	{
 		"url": "https://github.com/mirage/alcotest",
 		"commit": "304577a7fb3df5fc17b2d44d695fd9d874ca3203",
-		"languages": ["ocaml"]
+		"languages": ["ocaml"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/mojolicious/mojo",
@@ -170,6 +198,38 @@
 				"path": "BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import perl EV",
 				"reason": "lib/Mojo/Reactor/EV.pm uses the optional module EV, which Makefile.PL does not declare"
+			},
+			{
+				"path": "BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import perl Role::Tiny",
+				"reason": "t/mojo/roles.t is skipped without the optional module Role::Tiny, which Makefile.PL does not declare"
+			},
+			{
+				"path": "BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import perl Test::Future::AsyncAwait::Awaitable",
+				"reason": "t/mojo/promise_async_await.t is skipped without the optional module Test::Future::AsyncAwait::Awaitable, which Makefile.PL does not declare"
+			}
+		],
+		"expect_failed_tests": [
+			{
+				"target": "//:mojo_exception_test",
+				"case": "mojo_exception_test",
+				"reason": "the test expects a path that starts with t/ in its traceback, and the test runner starts it by its full path"
+			},
+			{
+				"target": "//:mojolicious_static_lite_app_test",
+				"case": "mojolicious_static_lite_app_test",
+				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"
+			},
+			{
+				"target": "//:mojolicious_static_prefix_lite_app_test",
+				"case": "mojolicious_static_prefix_lite_app_test",
+				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"
+			},
+			{
+				"target": "//:mojolicious_tag_helper_lite_app_test",
+				"case": "mojolicious_tag_helper_lite_app_test",
+				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"
 			}
 		],
 		"expect_findings": {
@@ -179,19 +239,33 @@
 				"eslint",
 				"markdown_check",
 				"perlcritic",
+				"perltidy",
 				"stylelint",
 				"typos",
+				"vale",
 				"yamlfmt",
 				"yamllint",
 				"zizmor"
 			],
-			"reason": "two templates in t/mojolicious are not valid JSON and YAML, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
+			"reason": "two templates in t/mojolicious are not valid JSON and YAML, three test helpers are broken on purpose, and there are problems in the vendored scripts and styles, the Perl files, the workflows and the documents"
 		}
 	},
 	{
 		"url": "https://github.com/ninenines/cowboy",
 		"commit": "58363252df392d3b24fd680c01fd2994828a599f",
-		"languages": ["erlang"]
+		"languages": ["erlang"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning"
+			},
+			{
+				"path": "BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import erlang horse",
+				"reason": "the benchmarks under ifdef use horse, which the Makefile does not declare as a dependency"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/pallets/flask",
@@ -251,12 +325,35 @@
 	{
 		"url": "https://github.com/satnaing/astro-paper",
 		"commit": "217c4e3362aa481951a6e1cc8ebde4a468f1074c",
-		"languages": ["astro", "mdx", "typescript"]
+		"languages": ["astro", "mdx", "typescript"],
+		"expect_findings": {
+			"tools": [
+				"ast_grep",
+				"biome",
+				"eslint",
+				"hadolint",
+				"lychee",
+				"markdown_check",
+				"stylelint",
+				"trivy_config",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the source, the Dockerfile, the workflow and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/scopt/scopt",
 		"commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
-		"languages": ["scala"]
+		"languages": ["scala"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/sharkdp/fd",
@@ -268,8 +365,10 @@
 				"checkmake",
 				"clippy",
 				"markdown_check",
+				"rustc",
 				"shellcheck",
 				"typos",
+				"vale",
 				"yamllint",
 				"zizmor"
 			],
@@ -331,6 +430,7 @@
 				"markdown_check",
 				"staticcheck",
 				"typos",
+				"vale",
 				"yamllint",
 				"zizmor"
 			],

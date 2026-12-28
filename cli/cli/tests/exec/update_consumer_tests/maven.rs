@@ -192,6 +192,6 @@ fn consumer_maven_failing_pin_fails_only_its_own_set() {
         format!("{out}{err}").contains("failed to update maven"),
         "{out}{err}"
     );
-    assert!(out.contains("updated tool_maven"), "{out}{err}");
+    assert!(out.contains("tool_maven lockfile current"), "{out}{err}");
     assert_eq!(runner.launches.borrow().len(), 2);
 }

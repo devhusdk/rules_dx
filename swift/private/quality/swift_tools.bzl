@@ -1,6 +1,6 @@
 """Quality tool rows for the swift family."""
 
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "markers", "own_guard", "row", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "ignore", "markers", "own_guard", "row", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
@@ -23,7 +23,12 @@ TOOLS = [
         id = "swift_format",
         suppressions = unguarded(["swift-format-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["swift"]},
-        config = config(suffixes = [".swift-format", ".json"], ships_config = True),
+        config = config(
+            suffixes = [".swift-format", ".json"],
+            files = [".swift-format"],
+            ext = "json",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "format",
@@ -37,9 +42,14 @@ TOOLS = [
     ),
     tool(
         id = "swift_lint",
-        suppressions = markers(["swift-format-ignore"], [".swift"]),
+        suppressions = markers([ignore(["swift-format-ignore"], [".swift"])]),
         adapters = {"lint": ["swift"]},
-        config = config(suffixes = [".swift-format", ".json"], ships_config = True),
+        config = config(
+            suffixes = [".swift-format", ".json"],
+            files = [".swift-format"],
+            ext = "json",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",
@@ -55,7 +65,7 @@ TOOLS = [
         suppressions = own_guard("blanket_disable_command"),
         adapters = {"lint": ["swift"]},
         concerns = {"lint": "likely_bugs"},
-        config = config(suffixes = [".yml"], ships_config = True),
+        config = config(suffixes = [".yml"], ships_config = True, unread = [".swiftlint.yml"]),
         support = [
             row(
                 capability = "lint",

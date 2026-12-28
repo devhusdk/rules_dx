@@ -16,16 +16,36 @@ List your packages in the `.dependencies` of `build.zig.zon`. Then:
 
 The root module of a package is the first of these files that exists:
 `src/<name>.zig`, `src/root.zig`, `src/lib.zig`, `<name>.zig`, `src/main.zig`,
-`root.zig`, `lib.zig`, `main.zig`. The packages in its own `build.zig.zon` are
+`root.zig`, `lib.zig`, `main.zig`, and last `src/<name>.zig` and `<name>.zig`
+with `-` for each `_` in the name. The packages in its own `build.zig.zon` are
 locked too and become its deps. One of those that has no root module, such as a
-C library, is left out. Two packages that need the same name with another
-`.hash` stop the lock.
+C library, is left out.
+
+When two packages need the same name with another `.hash`, both versions are
+locked and each package gets the one it asked for, as with `zig build`.
+`@zig//<name>` is the one in your own `build.zig.zon`. If it is not there, it is
+the first one that the lock finds. The other is `@zig//<name>_<id>`, where `<id>`
+comes from its `.hash`.
+
+Every package needs a `.hash`. `zig fetch --save <url>` writes the `.url` and the
+`.hash` for you. dx does not bring that command, so install Zig for it, or copy
+both from the page of the package.
 
 You can use these URLs:
 
 - `https` archives: `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.zst` and `.zip`.
 - `git+https` URLs that end in a commit (`#<commit>`), as `zig fetch --save`
   writes them, on `github.com`, `gitlab.com`, `codeberg.org` and `git.sr.ht`.
+
+`dx generate --apply` checks each `.hash` against the archive, as `zig build`
+does. If it is wrong or missing, the error prints the right one: copy it into
+`build.zig.zon`. For a `git+https` URL the archive can differ from the Git
+checkout that Zig hashes. If only the content differs, you get a warning: run
+`zig fetch` to check the hash.
+
+dx does not run the `build.zig` of a package. A package that needs a module or
+an options module that its `build.zig` makes is locked, but does not compile:
+Zig prints `no module named '<module>' available within module`.
 
 Path dependencies are skipped: use the `zig_library` in that directory.
 
@@ -94,13 +114,19 @@ of their own:
 
 - The root is `<directory>.zig`, `root.zig`, `lib.zig` or the only `.zig`
   file. The other `.zig` files go to `srcs`.
-- `*_test.zig` and `build.zig` are skipped.
+- `*_test.zig` files are not part of the library or program. Each gets its
+  own `zig_test`.
+- `build.zig` gets a `zig_library` named `build_script`. `dx format` and
+  `dx lint` check it. Nothing compiles it.
 - A library or program whose main file has a `test` block gets a `zig_test`
   named `<target>_test`, or `<target>_unit_test` when that name is taken. A
   `zig_test` you wrote for that file or target replaces it. A target with the
   tag `manual` gets none.
 - The root package is named after `.name` in `build.zig.zon`, else the repo
   name, else `lib`.
+- A library in another directory is named after that directory. In the layout of
+  `zig init`, `src/root.zig` also gets `import_name = "<package>"` from
+  `build.zig.zon`, so `src/main.zig` can import it by the package name.
 - `@import("name")` adds the library whose import name is `name`. `@import` of
   `std`, `builtin`, `root`, `bazel_builtin` and `c` adds nothing.
 - `.zon` imports and `@embedFile` files in a directory of the module go to

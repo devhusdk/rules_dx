@@ -60,6 +60,17 @@ func literalArg(tree *treesitter.Tree, args *treesitter.Node) (string, bool) {
 	if str == nil {
 		return "", false
 	}
+	name, ok := stringText(tree, str)
+	if !ok || !isModuleName(name) {
+		return "", false
+	}
+	return name, true
+}
+
+func stringText(tree *treesitter.Tree, str *treesitter.Node) (string, bool) {
+	if tree.Type(str) != "string" {
+		return "", false
+	}
 	var content *treesitter.Node
 	for _, c := range str.Children() {
 		switch tree.Type(c) {
@@ -75,11 +86,7 @@ func literalArg(tree *treesitter.Tree, args *treesitter.Node) (string, bool) {
 	if content == nil {
 		return "", false
 	}
-	name := tree.Text(content)
-	if !isModuleName(name) {
-		return "", false
-	}
-	return name, true
+	return tree.Text(content), true
 }
 
 func isModuleName(name string) bool {

@@ -483,6 +483,22 @@ PINS = {
                 ],
                 "version": "1.5.0",
             },
+            "dx_luacats_busted": {
+                "sha256": "c33499e7be61511ac48f4815777c3df55322d0ee61fd92c223921999e5543ce8",
+                "strip_prefix": "busted-5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+                "urls": [
+                    "https://github.com/LuaCATS/busted/archive/5ed85d0e016a5eb5eca097aa52905eedf1b180f1.tar.gz",
+                ],
+                "version": "5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+            },
+            "dx_luacats_luassert": {
+                "sha256": "236ee34400c553924803a0ce155d3b7d6f0fe4e5577f5eb34b91f96e9f42cea5",
+                "strip_prefix": "luassert-d3528bb679302cbfdedefabb37064515ab95f7b9",
+                "urls": [
+                    "https://github.com/LuaCATS/luassert/archive/d3528bb679302cbfdedefabb37064515ab95f7b9.tar.gz",
+                ],
+                "version": "d3528bb679302cbfdedefabb37064515ab95f7b9",
+            },
             "dx_luacov": {
                 "sha256": "791a4a93a21b7288b1555cda8b7ad1ee0540ea606bd5dcc1028e76eeaec0e3d3",
                 "strip_prefix": "luacov-0.17.0",
@@ -890,6 +906,54 @@ PINS = {
                 ],
                 "version": "2.6.9",
             },
+            "dx_libclang_linux_arm64": {
+                "sha256": "54dda940a4a0491a9d1532bf071ea3ef26e6dbaf03b5000ed94dd7174e8f9592",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/3c/3d/f0ac1150280d8d20d059608cf2d5ff61b7c3b7f7bcf9c0f425ab92df769a/libclang-18.1.1-py2.py3-none-manylinux2014_aarch64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "dx_libclang_linux_x86_64": {
+                "sha256": "c533091d8a3bbf7460a00cb6c1a71da93bffe148f172c7d03b1c31fbf8aa2a0b",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/1d/fc/716c1e62e512ef1c160e7984a73a5fc7df45166f2ff3f254e71c58076f7c/libclang-18.1.1-py2.py3-none-manylinux2010_x86_64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "dx_libclang_macos_arm64": {
+                "sha256": "83ce5045d101b669ac38e6da8e58765f12da2d3aafb3b9b98d88b286a60964d8",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/db/ed/1df62b44db2583375f6a8a5e2ca5432bbdc3edb477942b9b7c848c720055/libclang-18.1.1-py2.py3-none-macosx_11_0_arm64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "dx_libclang_macos_x86_64": {
+                "sha256": "6f14c3f194704e5d09769108f03185fce7acaf1d1ae4bbb2f30a72c2400cb7c5",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/e2/e5/fc61bbded91a8830ccce94c5294ecd6e88e496cc85f6704bf350c0634b70/libclang-18.1.1-py2.py3-none-macosx_10_9_x86_64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "dx_libclang_windows_arm64": {
+                "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl",
+                ],
+                "version": "18.1.1",
+            },
+            "dx_libclang_windows_x86_64": {
+                "sha256": "4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb",
+                "type": "zip",
+                "urls": [
+                    "https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl",
+                ],
+                "version": "18.1.1",
+            },
             "rules_ruby": {
                 "sha256": "146cc29f7837de61b30d6cc3dc44ecdd530f1c1244ab05ec9bce3c48fe0c3513",
                 "strip_prefix": "rules_ruby-82a5df325c8b68d7f08d78293fd541047503ddac",
@@ -945,10 +1009,6 @@ PINS = {
                 "urls": [
                     "https://rubygems.org/downloads/sorbet-static-0.6.13650-universal-darwin.gem",
                 ],
-            },
-            "windows_x86_64": {
-                "binary": "libexec/sorbet",
-                "stub": "#!/bin/sh\necho \"sorbet has no Windows build: the Ruby type check is not available on Windows\" >&2\nexit 2\n",
             },
         },
         "portable_ruby": {
@@ -1686,6 +1746,54 @@ ARCHIVES = {
         ],
         "version": "1.5.0",
     },
+    "dx_libclang_linux_arm64": {
+        "sha256": "54dda940a4a0491a9d1532bf071ea3ef26e6dbaf03b5000ed94dd7174e8f9592",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/3c/3d/f0ac1150280d8d20d059608cf2d5ff61b7c3b7f7bcf9c0f425ab92df769a/libclang-18.1.1-py2.py3-none-manylinux2014_aarch64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_linux_x86_64": {
+        "sha256": "c533091d8a3bbf7460a00cb6c1a71da93bffe148f172c7d03b1c31fbf8aa2a0b",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/1d/fc/716c1e62e512ef1c160e7984a73a5fc7df45166f2ff3f254e71c58076f7c/libclang-18.1.1-py2.py3-none-manylinux2010_x86_64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_macos_arm64": {
+        "sha256": "83ce5045d101b669ac38e6da8e58765f12da2d3aafb3b9b98d88b286a60964d8",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/db/ed/1df62b44db2583375f6a8a5e2ca5432bbdc3edb477942b9b7c848c720055/libclang-18.1.1-py2.py3-none-macosx_11_0_arm64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_macos_x86_64": {
+        "sha256": "6f14c3f194704e5d09769108f03185fce7acaf1d1ae4bbb2f30a72c2400cb7c5",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/e2/e5/fc61bbded91a8830ccce94c5294ecd6e88e496cc85f6704bf350c0634b70/libclang-18.1.1-py2.py3-none-macosx_10_9_x86_64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_windows_arm64": {
+        "sha256": "3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl",
+        ],
+        "version": "18.1.1",
+    },
+    "dx_libclang_windows_x86_64": {
+        "sha256": "4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb",
+        "type": "zip",
+        "urls": [
+            "https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl",
+        ],
+        "version": "18.1.1",
+    },
     "dx_libfuzzer_dotnet": {
         "sha256": "c7e8281f29072c9a067d703aeeaaf8aa6b7b063cba2d3bd67cb8d85a48fa7c94",
         "strip_prefix": "libfuzzer-dotnet-bd39d4e88d715ab460a929943645be2a186cde52",
@@ -1693,6 +1801,22 @@ ARCHIVES = {
             "https://github.com/Metalnem/libfuzzer-dotnet/archive/bd39d4e88d715ab460a929943645be2a186cde52.tar.gz",
         ],
         "version": "bd39d4e88d715ab460a929943645be2a186cde52",
+    },
+    "dx_luacats_busted": {
+        "sha256": "c33499e7be61511ac48f4815777c3df55322d0ee61fd92c223921999e5543ce8",
+        "strip_prefix": "busted-5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+        "urls": [
+            "https://github.com/LuaCATS/busted/archive/5ed85d0e016a5eb5eca097aa52905eedf1b180f1.tar.gz",
+        ],
+        "version": "5ed85d0e016a5eb5eca097aa52905eedf1b180f1",
+    },
+    "dx_luacats_luassert": {
+        "sha256": "236ee34400c553924803a0ce155d3b7d6f0fe4e5577f5eb34b91f96e9f42cea5",
+        "strip_prefix": "luassert-d3528bb679302cbfdedefabb37064515ab95f7b9",
+        "urls": [
+            "https://github.com/LuaCATS/luassert/archive/d3528bb679302cbfdedefabb37064515ab95f7b9.tar.gz",
+        ],
+        "version": "d3528bb679302cbfdedefabb37064515ab95f7b9",
     },
     "dx_luacov": {
         "sha256": "791a4a93a21b7288b1555cda8b7ad1ee0540ea606bd5dcc1028e76eeaec0e3d3",
@@ -1725,6 +1849,14 @@ ARCHIVES = {
             "https://github.com/ocaml/dune/releases/download/3.24.2/dune-3.24.2.tbz",
         ],
         "version": "3.24.2",
+    },
+    "dx_ocaml_src": {
+        "sha256": "bb3ffef5e4fce4f04915b9f254f570663311e1f227fd669aa87a5ef7de9a1523",
+        "strip_prefix": "ocaml-5.5.2",
+        "urls": [
+            "https://github.com/ocaml/ocaml/releases/download/5.5.2/ocaml-5.5.2.tar.gz",
+        ],
+        "version": "5.5.2",
     },
     "dx_opam_repository": {
         "sha256": "f6c38ba5a0ef7facfedaf046358b722e63ae9d1a1aa7ebc773a17ecb5752473a",
@@ -1766,6 +1898,24 @@ ARCHIVES = {
             "https://repo1.maven.org/maven2/org/scala-sbt/test-interface/1.0/test-interface-1.0.jar",
         ],
         "version": "1.0",
+    },
+    "dx_scala3_library_jar": {
+        "path": "scala3-library_3.jar",
+        "sha256": "b98930830a1b32eea10a21a2deb2f7d723265e3016e95c58147646d03e3cb4de",
+        "type": "file",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/scala-lang/scala3-library_3/3.3.9/scala3-library_3-3.3.9.jar",
+        ],
+        "version": "3.3.9",
+    },
+    "dx_scala_library_jar": {
+        "path": "scala-library.jar",
+        "sha256": "4e85d96ff7bc7dc627985523c3541b9917aaa08e956391380c42db21a2c4e5a0",
+        "type": "file",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar",
+        ],
+        "version": "2.13.18",
     },
     "dx_selene_src": {
         "sha256": "cd208a4b3bae38decc9c7bb797c19615caaecf67606b3e593ca60b64d3416cd5",

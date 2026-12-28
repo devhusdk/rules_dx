@@ -1,0 +1,8 @@
+excluded_artifacts = ["org.lz4:lz4-java"]
+
+[libraries]
+at-yawk-lz4-lz4-java = { module = "at.yawk.lz4:lz4-java", version = "1.17.0" }
+ch-epfl-scala-scalafix-cli-3-6-4 = { module = "ch.epfl.scala:scalafix-cli_3.6.4", version = "0.14.10" }
+com-google-guava-guava = { module = "com.google.guava:guava", version = "33.8.0-jre" }
+com-google-protobuf-protobuf-java = { module = "com.google.protobuf:protobuf-java", version = "3.25.9" }
+org-jline-jline-reader = { module = "org.jline:jline-reader", version = "3.30.17" }

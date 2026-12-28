@@ -15,3 +15,6 @@ path = "src/main.rs"
 [[test]]
 name = "resolve_test"
 path = "resolve_test.rs"
+
+[dependencies]
+serde_json = "1"

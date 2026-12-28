@@ -12,12 +12,15 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
+const JavaTemplates = "java-templates"
+
 type sourceCircles struct {
 	language   string
 	fileClass  func(stem string) string
 	parse      func(content []byte) ParsedSource
 	candidates func(name string) []string
 	names      TestNames
+	module     string
 	read       sync.Map
 }
 
@@ -37,6 +40,25 @@ func NewJVMSourceRoots(languageName string, exts []string, tests TestNames, pars
 	return p
 }
 
+func (p *ProjectFolders) WithModules(file string) *ProjectFolders {
+	p.circles.module = file
+	return p
+}
+
+func (p *ProjectFolders) declaresModule(c *config.Config, root string) bool {
+	return p != nil && p.circles != nil && p.circles.module != "" && p.IsRoot(c, root) && slices.Contains(p.direct(c, root), p.circles.module)
+}
+
+func (p *ProjectFolders) holdsTests(c *config.Config, root string) bool {
+	return Cached(c, "holdstests"+p.Exts[0], root, func() bool {
+		return slices.ContainsFunc(p.tree(c, root), func(file string) bool { return p.circles.names.match(file, p.Exts) })
+	})
+}
+
+func (p *ProjectFolders) isTestModule(c *config.Config, root, file string) bool {
+	return p.declaresModule(c, root) && file == p.circles.module && p.holdsTests(c, root)
+}
+
 func NewSourceRoots(exts, trees []string, isRoot func(c *config.Config, rel string) bool, folderNeeds func(dir string, files []string) map[string]map[string]bool) *ProjectFolders {
 	return &ProjectFolders{Exts: exts, IsRoot: isRoot, trees: trees, closes: func(c *config.Config, root string, files []string) bool {
 		return hasCircle(folderNeeds(absPath(c, root), files))
@@ -46,7 +68,7 @@ func NewSourceRoots(exts, trees []string, isRoot func(c *config.Config, rel stri
 func isJVMSourceRoot(_ *config.Config, rel string) bool {
 	set, lang := path.Split(rel)
 	switch {
-	case lang == "java", lang == "kotlin", lang == "scala", strings.HasPrefix(lang, "scala-"):
+	case lang == "java", lang == JavaTemplates, lang == "kotlin", lang == "scala", strings.HasPrefix(lang, "scala-"):
 		src := path.Dir(path.Clean(set))
 		return path.Base(src) == "src"
 	}
@@ -94,6 +116,9 @@ func (p *ProjectFolders) circular(c *config.Config, root string) bool {
 	}
 	if len(found.files) == 0 {
 		return false
+	}
+	if p.declaresModule(c, root) && !p.holdsTests(c, root) {
+		return true
 	}
 	return p.closes(c, root, slices.Concat(found.files, p.direct(c, root)))
 }

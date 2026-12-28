@@ -16,6 +16,16 @@
 	],
 	"pins": [],
 	"shared_rule_files": ["@aspect_rules_js//js/private:js_library.bzl"],
+	"types_steps": [
+		{
+			"package": "astro",
+			"command": ["sync"],
+			"outs": [".astro"],
+			"declarations": [".astro/types.d.ts"],
+			"sources": ["src"],
+			"configs": ["astro.config"]
+		}
+	],
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"file_extensions": [".astro"]

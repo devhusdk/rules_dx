@@ -1,17 +1,20 @@
 # `dx check`
 
-Use `dx check` to find and fix generated-file drift, formatting, lint and type errors in one run before you push.
+Use `dx check` to find and fix generated-file drift, formatting, lint and type errors in one run before you push. With no scope, or with `//...`, it also runs every test. `--apply` runs no tests.
 
 ```sh
 dx check //pkg/...
 dx check --coverage --report lcov=lcov.info
 dx check --apply //pkg/...
 dx check --diff //pkg/...
+dx check --accept-existing //pkg/...
 dx check --output json --report sarif=out.sarif //pkg/...
 dx check --report results=results.json
 ```
 
 `dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing. When a fix changes a file that a dx lock is made from, such as `pubspec.yaml`, dx writes that lock again before the next check.
+
+When a run without `--apply` fails and `--apply` can change files, the output ends with a `next:` line that names the command. Fix by hand what is left after it.
 
 ## Run it in CI without installing dx
 
@@ -29,10 +32,53 @@ Everything after the first `--` goes to dx. Put flags for Bazel after a second `
 bazel run @rules_dx//dx/launch:dx -- check //... -- --jobs=4
 ```
 
+## Accept the findings you have now
+
+When you add dx to a repo with many findings, accept them in one step. After that, only new findings fail the check:
+
+```sh
+dx check --apply
+dx check --accept-existing
+dx check
+```
+
+Run `dx check --apply` first. It fixes what the tools can fix, so you accept less.
+
+`--accept-existing` writes an ignore comment for each finding that the check reports now, then checks again. It writes to your files without `--apply`. To see the changes first, add `--diff`:
+
+```sh
+dx check --accept-existing --diff //pkg/...
+```
+
+Each comment names the rule and a reason:
+
+```python
+import os  # noqa: F401 accepted as existing by dx
+```
+
+To write your own reason, add `--reason`:
+
+```sh
+dx check --accept-existing --reason "from before we used dx"
+```
+
+dx ends with one line per tool, such as `ruff: accepted 3, left 1 (1: the file is not formatted, run dx format --apply first)`. It says why a finding is left:
+
+- dx never accepts a syntax or compile error. Fix it.
+- dx cannot write ignores for every tool yet. Fix the finding, [write the ignore yourself](quality.md#silence-one-finding), change the rule in the tool's config, or [turn the tool off](quality.md#choose-tools).
+- dx leaves files that Git does not track, files that need formatting, notebooks, generated files, and files marked `linguist-generated` or `linguist-vendored`.
+- dx does not write through a symbolic link. It writes the ignore in the file the link points to, when the check covers that file too.
+
+dx takes an ignore back when it does not hide the finding or when it causes a new one. When a finding elsewhere changes during the run, dx takes every ignore back and names that finding. When a run does not finish or you cancel it, dx puts your files back.
+
+When no target checks a file, dx still accepts the findings in the other files. It names the file in a `files_unchecked` line and exits `1`, as `dx check` does.
+
+The tests and the commit check do not run with `--accept-existing`.
+
 ## Usage
 
 ```text
-dx check [--offline] [--here] [--coverage] [--no-coverage-min] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
+dx check [--offline] [--here] [--coverage] [--no-coverage-min] [--apply] [--diff] [--unsafe] [--accept-existing] [--reason <text>] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
 ```
 
 Args after `--` go to Bazel.
@@ -45,6 +91,8 @@ Args after `--` go to Bazel.
 | `--apply`                        | Write fixes, then verify with a read-only check.                                                                                                                                                                       |
 | `--diff`                         | Print the edits as a patch.                                                                                                                                                                                            |
 | `--unsafe`                       | With `--apply` or `--diff`, also include fixes the tools mark unsafe. Without either, exits `2`. The read-only check after `--apply` runs without it.                                                                  |
+| `--accept-existing`              | Write an ignore for each finding the check reports now, then check again. With `--diff`, only print the changes. With `--apply`, `--coverage`, `--offline`, `--report` or `--unsafe`, exits `2`.                       |
+| `--reason <text>`                | The reason in each ignore. Default `accepted as existing by dx`. A reason that a tool could read as part of its ignore exits `2`. Without `--accept-existing`, exits `2`.                                              |
 | `--here`                         | Use the current directory tree: `//path/...`, or `//...` at the workspace root.                                                                                                                                        |
 | `--coverage`                     | With the whole `//...` scope, run the tests under coverage, in a `coverage` phase instead of the `test` phase. With a narrower scope, `--here` or `--apply`, exits `2`.                                                |
 | `--no-coverage-min`              | With `--coverage`, report a miss of `coverage_min` without failing on it. The `coverage` event and the `sources` report still say `fail`. `coverage_min_changed_lines` still applies. Without `--coverage`, exits `2`. |
@@ -91,7 +139,7 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
   - A target in any package counts, also one outside the scope, so a directory gets the same answer as `//...`. When no target in or near the scope checks a file, dx loads all packages to look for one.
   - When the `BUILD` file of the root package loads nothing from `@rules_dx`, dx prints the lines but does not fail.
   - When dx finds no target for a file and Bazel cannot load every package, dx says that it cannot tell and does not fail.
-- A `js_library` is type-checked when it has one `tsconfig.json`, in `srcs` or as a `ts_config` in `deps`; with none or several dx says that it skipped the files. A `vue_library`, `svelte_library`, `astro_library` or `mdx_library` with none is type-checked with the default options of dx, and with several dx also skips it and says so. A file without an extension in the `srcs` of a `sh_binary`, `sh_library` or `sh_test` is checked as shell when its first line names a shell, such as `#!/usr/bin/env bash`. Otherwise dx reports `not-a-shell-script` for it as an info finding. The Python tools read only Python notebooks, and dx reports `not-a-python-notebook` as an info finding for a notebook in another language. dx does not check or name files that a target lists only in `data`.
+- A `js_library` is type-checked when it has one `tsconfig.json`, in `srcs` or as a `ts_config` in `deps`; with none or several dx says that it skipped the files. A `vue_library`, `svelte_library`, `astro_library` or `mdx_library` with none is type-checked with the default options of dx, and with several dx also skips it and says so. `dx generate` adds the nearest `tsconfig.json` to the `deps` of these four, unless the target lists its own config. A file without an extension in the `srcs` of a `sh_binary`, `sh_library` or `sh_test` is checked as shell when its first line names a shell, such as `#!/usr/bin/env bash`. Otherwise dx reports `not-a-shell-script` for it as an info finding. `ast_grep` and the Python tools read only Python notebooks, and dx reports `not-a-python-notebook` as an info finding for a notebook in another language. dx does not check or name files that a target lists only in `data`.
 - dx formats, lints and spell checks a file in `textual_hdrs` or `additional_compiler_inputs` of a C or C++ target. It does not run `clang_tidy` or `clang_syntax` on the file by itself, because such a file may not compile alone. These tools check it as part of the sources that include it. dx prints a note that names the file.
 - dx also checks a source in `linkstamp` of a `cc_library`, `hdrs` of a `fortran_library`, `fortran_binary`, `fortran_test` or `swift_library`, `extra_srcs` of a Haskell or Zig target, `test_runner` of a `zig_test`, `types` of a `js_library` or a framework library such as `vue_library` and `declaration_srcs` of a TypeScript target. When such a file does not compile by itself, dx does not run the tools that need the compile command on it and prints a note that names the file.
 - In a Go target with `cgo = True`, dx formats and spell checks the C and C++ sources, but does not run `clang_tidy` or `clang_syntax` on them, because the target has no C or C++ compile command. dx prints a note that names these files. To check them fully, put them in a `cc_library` from `@rules_dx//cc:defs.bzl` and list it in `cdeps`.
@@ -132,7 +180,7 @@ Set this in `MODULE.bazel` to lint commit subjects:
 dx.settings(commits = "conventional")
 ```
 
-Then `dx check` checks every commit subject since the merge base of `HEAD` with the default branch: `origin/HEAD`, else `main` or `master`. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When the clone is shallow and dx finds no merge base, the run fails with `commits_unavailable` and exits `1`. Any other checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the setting, it is off.
+Then `dx check` checks every commit subject since the merge base of `HEAD` with the default branch: `origin/HEAD`, else the first of `origin/main`, `main`, `origin/master` and `master` that exists. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When the clone is shallow and dx finds no merge base, the run fails with `commits_unavailable` and exits `1`. Any other checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the setting, it is off.
 
 ### Released patch fixes
 
@@ -169,7 +217,9 @@ While a Bazel query runs that dx reads the output of, dx prints `dx: bazel query
 
 `--quiet` hides the findings summaries, the process summary, the action line, every phase line, the BES results line and the query heartbeat.
 
-JSON has one `command_started` and one `command_finished` event. `command_finished` and `phase_finished` carry `actions.processes` as `{"total": 1234, "by_kind": {"disk cache hit": 500, "linux-sandbox": 400}}`, the same counts as the process summary. It is absent when Bazel reports no processes. `command_finished` also carries `bes_url`, the BES results URL when there is one, and `phases`, one entry per phase in run order: `{"phase": "test", "duration_ms": 134000, "processes": {"total": 1234, "by_kind": {...}}}`. `processes` is that phase's own count and is absent when the phase ran no build. When Bazel reports them, the `build` entry also carries `configured_targets`, the number of targets and aspects the build configured without those Bazel had cached, `critical_path_ms`, the build's critical path, and `mnemonics`, up to five action mnemonics with the most CPU time: `[{"mnemonic": "Rustc", "cpu_ms": 412000, "executed": 37}]`. Each phase sits between `phase_started` and `phase_finished`. Its events carry `phase` and a `correlation` such as `check/format`. The verify phases after `--apply` use `verify/<phase>`. JSON streams events while the command runs.
+With `--accept-existing`, JSON has a `findings_accepted` event for each tool. It carries `tool`, `accepted` (a count) and `left`, a list of `reason` and `count`. dx checks up to three times and prints the events of the last check when it ends, not while it runs. `phases` has the phases of that last check.
+
+JSON has one `command_started` and one `command_finished` event. `command_finished` and `phase_finished` carry `actions.processes` as `{"total": 1234, "by_kind": {"disk cache hit": 500, "linux-sandbox": 400}}`, the same counts as the process summary. It is absent when Bazel reports no processes. `command_finished` also carries `bes_url`, the BES results URL when there is one, and `phases`, one entry per phase in run order: `{"phase": "test", "duration_ms": 134000, "processes": {"total": 1234, "by_kind": {...}}}`. `processes` is that phase's own count and is absent when the phase ran no build. When Bazel reports them, the `build` entry also carries `configured_targets`, the number of targets and aspects the build configured without those Bazel had cached, `critical_path_ms`, the build's critical path, and `mnemonics`, up to five action mnemonics with the most CPU time: `[{"mnemonic": "Rustc", "cpu_ms": 412000, "executed": 37}]`. Each phase sits between `phase_started` and `phase_finished`. Its events carry `phase` and a `correlation` such as `check/format`. The verify phases after `--apply` use `verify/<phase>`. Without `--accept-existing`, JSON streams events while the command runs.
 
 ## Reports
 
@@ -181,15 +231,15 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 
 ## Exit codes
 
-| Code         | Meaning                                                                                                                                                                                                                                                                   |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`          | Success.                                                                                                                                                                                                                                                                  |
-| `1`          | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, a program mixes two dependency sets of one language, no target checks a file in scope, the change adds build output or a large file, or a report could not be written. |
-| `2`          | Usage or scope error.                                                                                                                                                                                                                                                     |
-| `3`          | Tests failed.                                                                                                                                                                                                                                                             |
-| `4`          | The scope selected no tests.                                                                                                                                                                                                                                              |
-| `36`         | `git` failed in the build output check, or dx could not read a path in the scope or create a temporary directory.                                                                                                                                                         |
-| Bazel's code | The phase that stopped the run keeps Bazel's code.                                                                                                                                                                                                                        |
+| Code         | Meaning                                                                                                                                                                                                                                                                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`          | Success.                                                                                                                                                                                                                                                                                                                                |
+| `1`          | A phase failed or found changes, `--accept-existing` left a finding that `--fail-on` fails on, a capture was lost, verification failed, a commit subject failed, a program mixes two dependency sets of one language, no target checks a file in scope, the change adds build output or a large file, or a report could not be written. |
+| `2`          | Usage or scope error.                                                                                                                                                                                                                                                                                                                   |
+| `3`          | Tests failed.                                                                                                                                                                                                                                                                                                                           |
+| `4`          | The scope selected no tests.                                                                                                                                                                                                                                                                                                            |
+| `36`         | `git` failed in the build output check, or dx could not read a path in the scope or create a temporary directory.                                                                                                                                                                                                                       |
+| Bazel's code | The phase that stopped the run keeps Bazel's code.                                                                                                                                                                                                                                                                                      |
 
 The `test` and `coverage` phases keep Bazel's code:
 

@@ -29,9 +29,9 @@ canaryvalue
     fn xcodebuild_step() -> String {
         let script = dx_testing::read(&dx_testing::env_file("DX_RUNNER_SCRIPT"));
         let start = script
-            .find("  trap 'exit 143' TERM\n")
+            .find("  stopped=false\n")
             .expect("the runner script starts xcodebuild under the watcher");
-        let end = "|| test_exit_code=$?\n";
+        let end = "  trap - TERM\n";
         let step = script.get(start..).expect("the step");
         let length = step.find(end).expect("the end of the step") + end.len();
         step.get(..length).expect("the step").to_owned()
@@ -83,6 +83,8 @@ canaryvalue
         let child = start(work, &format!("read -r _ < '{}/never'", work.display()));
         dx_test_wait::path_appears(&work.join("started"), dx_test_wait::time_left())
             .expect("xcodebuild starts");
+        dx_test_wait::path_appears(&work.join("run/test.log"), dx_test_wait::time_left())
+            .expect("tee starts");
         let group = i32::try_from(child.id()).expect("pid");
         signal(-group, SIGTERM).expect("stop the runner as Bazel does");
         let status = finish(child);

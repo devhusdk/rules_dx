@@ -46,7 +46,7 @@ A scope is a label such as `//app:parse_bench`, a pattern such as `//pkg/...`, o
 
 ## How it runs
 
-`dx bench` runs each `dx-bench` test once, alone. It passes Bazel `--runs_per_test=1 --local_test_jobs=1 --test_output=errors --test_env=DX_BENCH=1 --test_env=DX_BENCH_HOST=<host>`.
+`dx bench` runs each `dx-bench` test once, alone. It passes Bazel `--runs_per_test=1 --local_test_jobs=1 --test_output=errors --test_env=DX_BENCH=1 --test_env=DX_BENCH_HOST=<host> --test_timeout=900,-1,-1,-1`. The last flag gives a `small` benchmark 900 seconds, so set `timeout` yourself only when it needs more.
 
 `<host>` is `<os>-<arch>-<cpu model>-<cores>`, for example `linux-x86_64-amd-epyc-7b13-16`. It holds no hostname, user name, or path.
 
@@ -58,7 +58,10 @@ dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=$(date +%s)
 
 Bazel options after `--` are passed on. Options that change how often, how many, or whether cached tests run (`--runs_per_test`, `--cache_test_results`, `--nocache_test_results`, `--local_test_jobs`), and the protected flags of `dx test`, exit `2`.
 
-`dx test //...` also runs `dx-bench` tests, as plain tests.
+`dx test //...` also runs `dx-bench` tests, as plain tests. Each `<lang>_bench` target then runs each benchmark once, to prove that it works, and does not measure it. Three of them differ:
+
+- `php_bench` calls each benchmark twice, because phpbench needs a warmup call. It ignores the time limits in `#[Assert]`.
+- The program of a `d_bench` or `zig_bench` target times itself, so it measures here too. To keep `dx test` quick, let the program run its loop once unless the environment variable `DX_BENCH` is `1`.
 
 ## Write a benchmark
 

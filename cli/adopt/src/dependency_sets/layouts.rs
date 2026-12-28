@@ -5,6 +5,7 @@ use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::lock_of;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_gomod::GoSetting;
+use dx_lockfiles::cabal::project_packages;
 use dx_lockfiles::cabal_freeze::freeze;
 use dx_lockfiles::cpanfile_snapshot;
 use std::fs;
@@ -79,23 +80,7 @@ pub(super) fn check_cabal_layout(
     Ok(())
 }
 
-pub(super) fn project_packages(project: &str) -> BTreeSet<&str> {
-    let mut sources = BTreeSet::new();
-    let mut inside = false;
-    for line in project.lines() {
-        if let Some(rest) = line.strip_prefix("packages:") {
-            inside = true;
-            sources.extend(rest.split_whitespace());
-        } else if inside && line.starts_with([' ', '\t']) {
-            sources.extend(line.split_whitespace());
-        } else {
-            inside = false;
-        }
-    }
-    sources
-}
-
-fn from_project(package: &serde_json::Value, sources: &BTreeSet<&str>) -> bool {
+fn from_project(package: &serde_json::Value, sources: &[&str]) -> bool {
     package
         .get("archives")
         .and_then(serde_json::Value::as_array)
@@ -104,7 +89,7 @@ fn from_project(package: &serde_json::Value, sources: &BTreeSet<&str>) -> bool {
         .filter_map(|archive| archive.get("urls")?.as_array())
         .flatten()
         .filter_map(serde_json::Value::as_str)
-        .any(|url| sources.contains(url))
+        .any(|url| sources.contains(&url))
 }
 
 pub(super) fn check_cpan_layout(

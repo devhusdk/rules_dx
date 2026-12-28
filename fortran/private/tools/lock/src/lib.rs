@@ -16,6 +16,7 @@ const FIXED_FORM_EXTENSIONS: &[&str] = &["f", "F"];
 const FREE_FORM_EXTENSIONS: &[&str] = &["f90", "f95", "f03", "f08", "F90", "F95", "F03", "F08"];
 const GITHUB: &str = "https://github.com/";
 const HEAD: &str = "HEAD";
+const LIBRARY_NAMES: &[&str] = &["blas", "hdf5", "mpi", "netcdf", "openmp"];
 const MEMBER_LIMIT: u64 = 8 << 20i32;
 
 #[derive(Debug)]
@@ -36,6 +37,34 @@ struct Dependency {
 enum Source {
     Branch(String),
     Fixed(String),
+}
+
+#[derive(Default)]
+struct Needs {
+    dependencies: Vec<Dependency>,
+    libraries: BTreeSet<String>,
+}
+
+impl Needs {
+    fn add(&mut self, raw: Option<&toml::Value>, table: &str) -> Result<(), Error> {
+        let Some(found) = raw else {
+            return Ok(());
+        };
+        let entries = found
+            .as_table()
+            .ok_or_else(|| Error::new(format!("[{table}] is not a table")))?;
+        for (name, value) in entries {
+            if value.get("path").is_some() {
+                continue;
+            }
+            if value.as_str() == Some("*") && LIBRARY_NAMES.contains(&name.as_str()) {
+                let _new: bool = self.libraries.insert(name.clone());
+                continue;
+            }
+            self.dependencies.push(dependency(name, value)?);
+        }
+        Ok(())
+    }
 }
 
 struct Chosen {
@@ -61,8 +90,10 @@ impl<'download> Fpm<'download> {
         let url = archive_url(&dependency.repo, reference);
         let bytes = self.download.bytes(&url).map_err(failed)?;
         let contents = read_archive(&bytes, &self.manifest).map_err(failed)?;
-        let deps = parse_dependencies(&contents.manifest, false).map_err(failed)?;
-        let settings = settings::read(&contents.manifest).map_err(failed)?;
+        let needs = parse_dependencies(&contents.manifest, false).map_err(failed)?;
+        let deps = needs.dependencies;
+        let mut settings = settings::read(&contents.manifest).map_err(failed)?;
+        settings.libraries.extend(needs.libraries);
         let source_dir = &settings.source_dir;
         let library = format!("{}/{source_dir}/", contents.top_dir);
         let provides: BTreeSet<String> = contents
@@ -150,7 +181,8 @@ impl Resolver for Fpm<'_> {
         let text = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let roots = parse_dependencies(&text, true)
-            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
+            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?
+            .dependencies;
         let mut chosen: BTreeMap<String, Chosen> = BTreeMap::new();
         let mut packages: BTreeMap<String, Package> = BTreeMap::new();
         let mut queue: VecDeque<(Dependency, String)> = roots
@@ -252,7 +284,7 @@ fn dependency(name: &str, value: &toml::Value) -> Result<Dependency, Error> {
     let field = |key: &str| value.get(key).and_then(toml::Value::as_str);
     let git = field("git").ok_or_else(|| {
         Error::new(format!(
-            "{name} has no git URL, and dx locks only git dependencies, minpack = \"*\" and stdlib = \"*\"; give it a git URL, or take it out of fpm.toml and add a fortran_library or cc_library to deps by hand"
+            "{name} has no git URL, and dx does not lock packages of the fpm registry; give it the git URL and tag of its repository"
         ))
     })?;
     let source = field("tag").or_else(|| field("rev")).map_or_else(
@@ -266,32 +298,20 @@ fn dependency(name: &str, value: &toml::Value) -> Result<Dependency, Error> {
     })
 }
 
-fn parse_dependencies(text: &str, with_dev: bool) -> Result<Vec<Dependency>, Error> {
+fn parse_dependencies(text: &str, of_project: bool) -> Result<Needs, Error> {
     let data: toml::Table = toml::from_str(text).map_err(|error| Error::new(error.to_string()))?;
-    let tables: &[&str] = if with_dev {
-        &["dependencies", "dev-dependencies"]
-    } else {
-        &["dependencies"]
-    };
-    let mut out: Vec<Dependency> = Vec::new();
-    for table in tables {
-        let Some(raw) = data.get(*table) else {
-            continue;
-        };
-        let entries = raw
-            .as_table()
-            .ok_or_else(|| Error::new(format!("[{table}] is not a table")))?;
-        for (name, value) in entries {
-            if value.get("path").is_some() {
-                continue;
+    let mut needs = Needs::default();
+    needs.add(data.get("dependencies"), "dependencies")?;
+    if of_project {
+        needs.add(data.get("dev-dependencies"), "dev-dependencies")?;
+        for kind in ["executable", "example", "test"] {
+            let targets = data.get(kind).and_then(toml::Value::as_array);
+            for target in targets.into_iter().flatten() {
+                needs.add(target.get("dependencies"), &format!("{kind}.dependencies"))?;
             }
-            if out.iter().any(|seen| &seen.name == name) {
-                return Err(Error::new(format!("{name} is listed twice")));
-            }
-            out.push(dependency(name, value)?);
         }
     }
-    Ok(out)
+    Ok(needs)
 }
 
 #[inline]

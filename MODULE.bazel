@@ -69,6 +69,7 @@ rules_rust.patch(
         "//patches:rules_rust/tool_runfiles_sysroot_once.patch",
         "//patches:rules_rust/crt_static_msvc_features.patch",
         "//patches:rules_rust/rustc_memory.patch",
+        "//patches:rules_rust/coverage_binary_config.patch",
         "//patches:rules_rust/crate_hash_short_path.patch",
         "//patches:rules_rust/build_script_path_mapping.patch",
         "//patches:rules_rust/build_script_flags_one_pass.patch",
@@ -356,6 +357,7 @@ single_version_override(
         "//patches:rules_go/go_sdk_from_any_module.patch",
         "//patches:rules_go/nogo_from_rules_dx.patch",
         "//patches:rules_go/extensions_bzl_library.patch",
+        "//patches:rules_go/test_embed_archive_label.patch",
     ],
     version = "0.66.0",
 )
@@ -719,6 +721,7 @@ single_version_override(
         "//patches:rules_kotlin/ksp_jars_of_plugin.patch",
         "//patches:rules_kotlin/ksp_output_path_mapping.patch",
         "//patches:rules_kotlin/lazy_lcov_merger.patch",
+        "//patches:rules_kotlin/common_srcs.patch",
     ],
     version = "2.5.0",
 )
@@ -939,13 +942,121 @@ use_repo(maven, "dx_scala3_test", "maven", "rules_android_maven")
 
 maven_tools = use_extension("//java/private/quality:extensions.bzl", "quality_maven")
 maven_tools.from_toml(
-    name = "dx_scalafix",
-    libs_versions_toml = "//java/private/deps:scalafix/gradle/libs.versions.toml",
+    name = "dx_scalafix_2_13_18",
+    libs_versions_toml = "//java/private/deps:scalafix_2_13_18/gradle/libs.versions.toml",
 )
 maven_tools.install(
-    name = "dx_scalafix",
+    name = "dx_scalafix_2_13_18",
     fail_if_repin_required = True,
-    lock_file = "//java/private/deps:scalafix/maven_install.json",
+    lock_file = "//java/private/deps:scalafix_2_13_18/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+maven_tools.from_toml(
+    name = "dx_scalafix_2_12_21",
+    libs_versions_toml = "//java/private/deps:scalafix_2_12_21/gradle/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_scalafix_2_12_21",
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:scalafix_2_12_21/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+maven_tools.from_toml(
+    name = "dx_scalafix_3_3_9",
+    libs_versions_toml = "//java/private/deps:scalafix_3_3_9/gradle/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_scalafix_3_3_9",
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:scalafix_3_3_9/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+maven_tools.from_toml(
+    name = "dx_scalafix_3_5_2",
+    libs_versions_toml = "//java/private/deps:scalafix_3_5_2/gradle/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_scalafix_3_5_2",
+    excluded_artifacts = ["org.lz4:lz4-java"],
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:scalafix_3_5_2/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+maven_tools.from_toml(
+    name = "dx_scalafix_3_6_4",
+    libs_versions_toml = "//java/private/deps:scalafix_3_6_4/gradle/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_scalafix_3_6_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:scalafix_3_6_4/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+maven_tools.from_toml(
+    name = "dx_scalafix_3_7_4",
+    libs_versions_toml = "//java/private/deps:scalafix_3_7_4/gradle/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_scalafix_3_7_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:scalafix_3_7_4/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+maven_tools.from_toml(
+    name = "dx_scalafix_3_8_4",
+    libs_versions_toml = "//java/private/deps:scalafix_3_8_4/gradle/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_scalafix_3_8_4",
+    excluded_artifacts = ["org.lz4:lz4-java"],
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:scalafix_3_8_4/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+maven_tools.from_toml(
+    name = "dx_scalafix_3_9_0",
+    libs_versions_toml = "//java/private/deps:scalafix_3_9_0/gradle/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_scalafix_3_9_0",
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:scalafix_3_9_0/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+maven_tools.from_toml(
+    name = "dx_scalafix_3_10_0",
+    libs_versions_toml = "//java/private/deps:scalafix_3_10_0/gradle/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_scalafix_3_10_0",
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:scalafix_3_10_0/maven_install.json",
     repositories = [
         "https://maven-central.storage-download.googleapis.com/maven2",
         "https://repo1.maven.org/maven2",
@@ -995,7 +1106,21 @@ maven_tools.install(
         "https://repo1.maven.org/maven2",
     ],
 )
-use_repo(maven_tools, "dx_dokka", "dx_pmd", "dx_scalafix", "dx_twirl")
+use_repo(
+    maven_tools,
+    "dx_dokka",
+    "dx_pmd",
+    "dx_scalafix_2_12_21",
+    "dx_scalafix_2_13_18",
+    "dx_scalafix_3_10_0",
+    "dx_scalafix_3_3_9",
+    "dx_scalafix_3_5_2",
+    "dx_scalafix_3_6_4",
+    "dx_scalafix_3_7_4",
+    "dx_scalafix_3_8_4",
+    "dx_scalafix_3_9_0",
+    "dx_twirl",
+)
 
 osx = use_extension("@llvm//extensions:osx.bzl", "osx")
 osx.frameworks(names = [
@@ -1167,7 +1292,36 @@ dx_pins.pin(
     build = "//ruby/private:sorbet.BUILD.bazel",
     exec_aliases = ["binary"],
     pins = "//ruby:pins.json",
-    served_by = {"windows_arm64": "windows_x86_64"},
+)
+dx_pins.archive(
+    name = "dx_libclang_linux_arm64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_linux_x86_64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_macos_arm64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_macos_x86_64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_windows_arm64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_libclang_windows_x86_64",
+    build = "//ruby/private:libclang.BUILD.bazel",
+    pins = "//ruby:pins.json",
 )
 dx_pins.pin(
     name = "dx_coreutils",
@@ -1351,6 +1505,16 @@ dx_pins.archive(
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
+    name = "dx_luacats_busted",
+    build = "//lua/private:luacats.BUILD.bazel",
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
+    name = "dx_luacats_luassert",
+    build = "//lua/private:luacats.BUILD.bazel",
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
     name = "dx_luacov",
     build = "//lua/private:luacov.BUILD.bazel",
     pins = "//lua:pins.json",
@@ -1373,6 +1537,11 @@ dx_pins.archive(
 dx_pins.data(
     name = "dx_ruby",
     pins = "//ruby:pins.json",
+)
+dx_pins.archive(
+    name = "dx_ocaml_src",
+    build = "//ocaml/private:ocaml_src.BUILD.bazel",
+    pins = "//ocaml:pins.json",
 )
 dx_pins.data(
     name = "dx_ocaml",
@@ -1741,6 +1910,7 @@ dx_pins.archive(
         "tests",
     ],
     files = {"githash.txt": "//d/private:dscanner_githash.txt"},
+    patches = ["//patches/d_scanner:always_curly_block.patch"],
     pins = "//d:pins.json",
 )
 dx_pins.archive(
@@ -1930,6 +2100,12 @@ dx_pins.archive(
         "//patches:rules_haskell/macos_minimum_os.patch",
         "//patches:rules_haskell/link_config_slash_name.patch",
         "//patches:rules_haskell/cabal_configure_setup.patch",
+        "//patches:rules_haskell/cabal_toolchain_flags.patch",
+        "//patches:rules_haskell/th_versioned_libraries.patch",
+        "//patches:rules_haskell/cabal_dependency_versions.patch",
+        "//patches:rules_haskell/th_cxx_runtimes.patch",
+        "//patches:rules_haskell/cabal_llvm_backend.patch",
+        "//patches:rules_haskell/binary_cabal_data.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2073,6 +2249,14 @@ dx_pins.archive(
     starlark = "foreign_cc/BUILD.bazel",
 )
 dx_pins.archive(
+    name = "dx_scala3_library_jar",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_scala_library_jar",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
     name = "dx_wartremover_2_12_21",
     pins = "//scala:pins.json",
 )
@@ -2147,6 +2331,7 @@ dx_pins.archive(
         "//patches:rules_scala/sorted_sdeps.patch",
         "//patches:rules_scala/empty_test_fails.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
+        "//patches:rules_scala/toolchain_classpath_first.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",
@@ -2593,7 +2778,15 @@ use_repo(
     "dx_junit_platform_engine",
     "dx_junit_platform_launcher",
     "dx_ldoc",
+    "dx_libclang_linux_arm64",
+    "dx_libclang_linux_x86_64",
+    "dx_libclang_macos_arm64",
+    "dx_libclang_macos_x86_64",
+    "dx_libclang_windows_arm64",
+    "dx_libclang_windows_x86_64",
     "dx_libfuzzer_dotnet",
+    "dx_luacats_busted",
+    "dx_luacats_luassert",
     "dx_luacov",
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
@@ -2605,6 +2798,7 @@ use_repo(
     "dx_ninja__windows_arm64",
     "dx_ninja__windows_x86_64",
     "dx_ocaml_dune",
+    "dx_ocaml_src",
     "dx_opam_repository",
     "dx_penlight",
     "dx_powershell_toolchains__linux_arm64",
@@ -2616,6 +2810,8 @@ use_repo(
     "dx_psscriptanalyzer",
     "dx_sbt_launch",
     "dx_sbt_test_interface",
+    "dx_scala3_library_jar",
+    "dx_scala_library_jar",
     "dx_selene_src",
     "dx_sorbet",
     "dx_swift_format__macos_arm64",
@@ -2755,7 +2951,11 @@ ruby_dev.lock(
     name = "gems",
     lock = "//ruby/private/deps:ruby.lock.json",
 )
-use_repo(ruby_dev, "gems")
+ruby_dev.lock(
+    name = "rust_gem_fixture",
+    lock = "//ruby/tests/fixtures/rust_gem:ruby.lock.json",
+)
+use_repo(ruby_dev, "gems", "rust_gem_fixture")
 
 # floor: equals tested
 bazel_dep(name = "rules_swift", version = "4.5.0")
@@ -2775,6 +2975,7 @@ single_version_override(
         "//patches:rules_swift/linux_link_deps_runtime_root.patch",
         "//patches:rules_swift/xcode_swift_tools.patch",
         "//patches:rules_swift/macos_package_extraction.patch",
+        "//patches:rules_swift/no_unused_static_libgcc.patch",
     ],
     version = "4.5.0",
 )
@@ -2885,6 +3086,7 @@ single_version_override(
         "//patches:rules_dart/vm_service_snapshot.patch",
         "//patches:rules_dart/fetch_library_dependencies_in_parallel.patch",
         "//patches:rules_dart/fetch_pubspec_reader_inputs_in_parallel.patch",
+        "//patches:rules_dart/pubspec_reader_compile_path.patch",
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
     ],
@@ -3010,7 +3212,7 @@ pub.from_lock(
 )
 use_repo(pub, "dx_dart_deps", "dx_dart_padded_archive")
 
-pub_tools = use_extension("//dart:extensions.bzl", "pub")
+pub_tools = use_extension("//dart/private/tools:extensions.bzl", "tool_pub")
 pub_tools.from_lock(
     name = "dart_apitool_deps",
     lock = "//dart/private/tools/dart_apitool:pubspec.lock",
@@ -3172,6 +3374,7 @@ perl_tools_cpan = use_extension("//perl:extensions.bzl", "cpan")
 perl_tools_cpan.lock(
     name = "dx_perl_cpan",
     lock = "//perl/private/tools:cpan.lock.json",
+    patches = ["//patches:carton/update_transitive_module.patch"],
 )
 use_repo(perl_tools_cpan, "dx_perl_cpan")
 
@@ -3333,11 +3536,15 @@ luarocks = use_extension("//lua:extensions.bzl", "luarocks", dev_dependency = Tr
 luarocks.lock(
     name = "rocks_lua.tests.luarocks",
     lock = "//lua/tests/luarocks:luarocks.lock.json",
+    patches = [
+        "//patches:lua-term/msvc_headers.patch",
+        "//patches:luasystem/msvc_headers.patch",
+    ],
 )
 use_repo(luarocks, "rocks_lua.tests.luarocks")
 
 php = use_extension("//php/private/toolchain:extensions.bzl", "php")
-use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_launcher", "php_phpunit")
+use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
 
 register_toolchains("//toolchains/php:all")
 
@@ -3586,6 +3793,8 @@ single_version_override(
         "//patches/rules_py:hub_install_dirs.patch",
         "//patches/rules_py:hub_any_dep_group.patch",
         "//patches/rules_py:hub_project_extras.patch",
+        "//patches/rules_py:dep_group_repeated_include.patch",
+        "//patches/rules_py:pytest_main_named_files.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3602,6 +3811,7 @@ single_version_override(
         "//patches:rules_js/windows_shell_runfiles.patch",
         "//patches:rules_js/libc_select.patch",
         "//patches:rules_js/optional_platform_sources.patch",
+        "//patches:rules_js/kit_package_contents.patch",
         "//patches:rules_js/windows_extract_in_repo.patch",
         "//patches:rules_js/coverage_report_dat.patch",
         "//patches:rules_js/coverage_source_maps.patch",
@@ -3679,7 +3889,10 @@ npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {
-        "gplint": ["//patches:gplint/lint_files_in_order.patch"],
+        "gplint": [
+            "//patches:gplint/find_rules_on_another_drive.patch",
+            "//patches:gplint/lint_files_in_order.patch",
+        ],
         "stylelint": ["//patches:stylelint/bundled_packages.patch"],
         "typedoc": ["//patches:typedoc/relative_symbol_paths.patch"],
     },
@@ -3943,6 +4156,13 @@ use_repo(
 )
 
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.annotation(
+    crate = "cc",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches:cc/unix_archive_batches.patch"],
+    repositories = ["dx_crates"],
+    version = "1.11.0",
+)
 crate.annotation(
     build_script_env = {
         "CFLAGS_aarch64_apple_darwin": "-fno-profile-instr-generate -fno-coverage-mapping",
@@ -4854,7 +5074,7 @@ qt.msvc_runtime(
     notice = "@dx_msvc//:vcruntime_NOTICE.txt",
     runtime = "@dx_msvc_runtime//:BUILD.bazel",
 )
-use_repo(qt, "dx_qt", "qt_host", "qt_launcher")
+use_repo(qt, "dx_qt", "qt_host")
 
 rules_kotlin_extensions = use_extension("@rules_kotlin//src/main/starlark/core/repositories:bzlmod_setup.bzl", "rules_kotlin_extensions")
 use_repo(rules_kotlin_extensions, "btapi_impl", "com_github_google_ksp", "com_github_jetbrains_kotlin", "com_github_jetbrains_kotlin_git", "com_github_pinterest_ktlint", "jarjar", "kotlin_build_tools_api", "kotlinx_coroutines_core_jvm", "kotlinx_serialization_core_jvm", "kotlinx_serialization_json", "kotlinx_serialization_json_jvm")

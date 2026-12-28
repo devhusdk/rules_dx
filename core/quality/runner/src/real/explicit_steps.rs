@@ -28,6 +28,7 @@ use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    row("ast_grep"),
     row("avro_tools"),
     row("buf"),
     row("capnp"),
@@ -211,7 +212,8 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
         ),
         "lint" => matches!(
             tool_id,
-            "avro_tools"
+            "ast_grep"
+                | "avro_tools"
                 | "buf"
                 | "capnp"
                 | "credo"
@@ -342,6 +344,15 @@ pub(super) fn plan(
         "pkl_lsp" => pkl_lsp_steps(input, files, root, &mut made)?,
         "qmllint" => qmllint_steps(input, files, around.sources, root, &mut made)?,
         "tflint" => return tflint(input, files),
+        "ast_grep" => {
+            let checked = with_python_scripts(tool_id, input, files, around, root, &mut made)?;
+            let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
+            vec![commands::ast_grep_check(
+                binary,
+                &refs,
+                required(tool_id, input)?,
+            )]
+        }
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, root, &mut made)?],
@@ -491,14 +502,14 @@ fn fortitude(input: &CheckInput<'_>, files: &[String]) -> Explicit {
     }
 }
 
-fn ty_steps(
+fn with_python_scripts(
+    tool_id: &str,
     input: &CheckInput<'_>,
     files: &[String],
     around: &Surroundings<'_>,
     root: &str,
     made: &mut Made,
-) -> Result<Vec<Invocation>, RunnerError> {
-    const TOOL: &str = "ty";
+) -> Result<Vec<PathBuf>, RunnerError> {
     let mut checked: Vec<PathBuf> = Vec::with_capacity(files.len());
     for name in files {
         let file = staged_path(input.scratch_root, name);
@@ -511,24 +522,35 @@ fn ty_steps(
             .iter()
             .find(|source| source.path == *name)
             .map(|source| source.bytes.as_slice())
-            .ok_or_else(|| execution(TOOL, format!("{name}: the plan has no source text")))?;
+            .ok_or_else(|| execution(tool_id, format!("{name}: the plan has no source text")))?;
         let body = from_utf8(bytes)
-            .map_err(|err| execution(TOOL, format!("{name}: notebook is not UTF-8: {err}")))?;
+            .map_err(|err| execution(tool_id, format!("{name}: notebook is not UTF-8: {err}")))?;
         let _validated = quality_notebook::validate(body)
-            .map_err(|err| execution(TOOL, format!("{name}: {err}")))?;
+            .map_err(|err| execution(tool_id, format!("{name}: {err}")))?;
         let script = quality_notebook::Notebook::parse(body)
-            .map_err(|err| execution(TOOL, format!("{name}: {err}")))?
+            .map_err(|err| execution(tool_id, format!("{name}: {err}")))?
             .python_script()
-            .ok_or_else(|| execution(TOOL, format!("{name}: unreadable cell source")))?;
+            .ok_or_else(|| execution(tool_id, format!("{name}: unreadable cell source")))?;
         let mut script_name = file.into_os_string();
         script_name.push(".py");
         let script_path = PathBuf::from(script_name);
         made.files.push((
-            tokenized(TOOL, root, script_path.as_os_str())?,
+            tokenized(tool_id, root, script_path.as_os_str())?,
             script.source,
         ));
         checked.push(script_path);
     }
+    Ok(checked)
+}
+
+fn ty_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    around: &Surroundings<'_>,
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    let checked = with_python_scripts("ty", input, files, around, root, made)?;
     if checked.is_empty() {
         return Ok(Vec::new());
     }
@@ -544,6 +566,10 @@ fn ty_steps(
         .map(|dir| staged_import_root(input.scratch_root, dir))
         .collect();
     let dirs = ty_search_dirs(&checked, &resolved, &extras);
+    for dir in ty_config_dirs(input.tool.bound_config().unwrap_or_default()) {
+        let path = staged_path(input.scratch_root, &dir);
+        made.dirs.push(tokenized("ty", root, path.as_os_str())?);
+    }
     let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
     let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     Ok(vec![commands::ty_check(
@@ -552,6 +578,23 @@ fn ty_steps(
         &dir_refs,
         input.config,
     )])
+}
+
+fn ty_config_dirs(config: &[u8]) -> Vec<String> {
+    let table: Option<toml::Table> = from_utf8(config).ok().and_then(|text| text.parse().ok());
+    let environment = table.as_ref().and_then(|table| table.get("environment"));
+    ["root", "extra-paths"]
+        .iter()
+        .filter_map(|key| environment?.get(key)?.as_array())
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .filter(|dir| {
+            Path::new(dir)
+                .components()
+                .all(|part| matches!(part, Component::CurDir | Component::Normal(_)))
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(super) fn staged_import_root(scratch: &Path, dir: &Path) -> PathBuf {
@@ -1258,6 +1301,7 @@ fn julialint(
     Ok(Explicit {
         invocations: vec![commands::julialint_check(
             &input.tool.binary,
+            input.scratch_root,
             &work,
             &report,
             &config,

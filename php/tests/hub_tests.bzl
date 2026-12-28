@@ -3,7 +3,7 @@
 load("//core:pins.bzl", "lock_problems")
 load("//core/testing:build_text.bzl", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
-load("//php/private/lock:hub.bzl", "build_file")
+load("//php/private/lock:hub.bzl", "build_file", "shared_build_file")
 load("//php/private/lock:repo.bzl", "composer_problems")
 
 visibility("private")
@@ -27,6 +27,8 @@ _ARCHIVE = {
     "type": "zip",
     "urls": ["https://api.github.com/repos/php-fig/http-factory/zipball/2b4765fddfe3b508ac62f829e852b1501d3f6e8a"],
 }
+
+_SHARED = shared_build_file([{"name": "psr/http-factory"}, {"name": "psr/http-message"}])
 
 def _package(name, deps = [], **overrides):
     package = {
@@ -69,6 +71,9 @@ def _checks():
         expect_equal("the manifest is carried as JSON", json.decode(_target(_WITH_DEPS, "http-factory").kwargs["manifest_json"]), {"name": "psr/http-factory", "type": "library"}),
         expect_equal("a dependency is a label of the hub", _target(_WITH_DEPS, "http-factory").kwargs["deps"], ["//psr/http-message", "//symfony/deprecation-contracts"]),
         expect_equal("a package without dependencies has an empty list", _target(_NO_DEPS, "http-message").kwargs["deps"], []),
+        expect_equal("the packages share one folder and its autoloader", [_target(_WITH_DEPS, "http-factory").kwargs[key] for key in ["tree", "autoload"]], ["//_dx:psr/http-factory", "//_dx:autoload"]),
+        expect_equal("the shared folder has one copy of every package", [target.kwargs["package"] for target in build_targets(_SHARED).values() if target.kind == "php_package_tree"], ["psr/http-factory", "psr/http-message"]),
+        expect_equal("a shared copy reads the files of its package", [_target(_SHARED, "psr/http-factory").kwargs[key] for key in ["srcs", "files_root"]], [["//psr/http-factory/files:__dx_files__"], "psr/http-factory/files"]),
         expect_equal("the load is the php rules", parse_build(_NO_DEPS).calls[0].args, [str(Label("//php/private:php.bzl")), "php_composer_package"]),
     ]
 

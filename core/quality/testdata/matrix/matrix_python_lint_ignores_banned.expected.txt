@@ -1,0 +1,27 @@
+producer //core/quality/testdata:matrix_python_lint_ignores_banned
+capability LINT
+stages 1
+stage ast_grep classes=python sources=matrix/banned/blanket.py,matrix/banned/codes.py,matrix/banned/docstring.py,matrix/banned/file.py,matrix/banned/line.py,matrix/banned/range.py,matrix/banned/ty.py,matrix/banned/ty_blanket.py,matrix/banned/ty_in_type.py
+completed_rounds 1
+convergence STABLE
+initial 9
+initial ERROR ast_grep ruff_suppression matrix/banned/blanket.py 34 40 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+initial ERROR ast_grep ruff_suppression matrix/banned/codes.py 34 66 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+initial ERROR ast_grep ruff_suppression matrix/banned/docstring.py 146 188 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+initial ERROR ast_grep ruff_suppression matrix/banned/file.py 23 68 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+initial ERROR ast_grep ruff_suppression matrix/banned/line.py 34 74 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+initial ERROR ast_grep ruff_suppression matrix/banned/range.py 23 64 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+initial ERROR ast_grep ty_suppression matrix/banned/ty.py 44 96 fixable=false "Do not suppress ty with ty: ignore or type: ignore[ty:. Fix the cause instead."
+initial ERROR ast_grep ty_suppression matrix/banned/ty_blanket.py 44 56 fixable=false "Do not suppress ty with ty: ignore or type: ignore[ty:. Fix the cause instead."
+initial ERROR ast_grep ty_suppression matrix/banned/ty_in_type.py 44 101 fixable=false "Do not suppress ty with ty: ignore or type: ignore[ty:. Fix the cause instead."
+terminal 9
+terminal ERROR ast_grep ruff_suppression matrix/banned/blanket.py 34 40 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+terminal ERROR ast_grep ruff_suppression matrix/banned/codes.py 34 66 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+terminal ERROR ast_grep ruff_suppression matrix/banned/docstring.py 146 188 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+terminal ERROR ast_grep ruff_suppression matrix/banned/file.py 23 68 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+terminal ERROR ast_grep ruff_suppression matrix/banned/line.py 34 74 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+terminal ERROR ast_grep ruff_suppression matrix/banned/range.py 23 64 fixable=false "Do not suppress ruff with noqa or ruff: ignore or ruff: disable or ruff: file-ignore. Fix the cause instead."
+terminal ERROR ast_grep ty_suppression matrix/banned/ty.py 44 96 fixable=false "Do not suppress ty with ty: ignore or type: ignore[ty:. Fix the cause instead."
+terminal ERROR ast_grep ty_suppression matrix/banned/ty_blanket.py 44 56 fixable=false "Do not suppress ty with ty: ignore or type: ignore[ty:. Fix the cause instead."
+terminal ERROR ast_grep ty_suppression matrix/banned/ty_in_type.py 44 101 fixable=false "Do not suppress ty with ty: ignore or type: ignore[ty:. Fix the cause instead."
+replacements 0

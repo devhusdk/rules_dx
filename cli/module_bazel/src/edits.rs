@@ -171,6 +171,35 @@ impl ModuleFile {
     }
 
     #[inline]
+    pub fn move_bazel_dep_above(
+        &self,
+        name: &str,
+        other: &str,
+    ) -> Result<Option<String>, ModuleError> {
+        let (moved, anchor) = match (self.bazel_dep(name), self.bazel_dep(other)) {
+            (Ok(moved), Ok(anchor)) if anchor.span.start < moved.span.start => (moved, anchor),
+            (Err(ModuleError::NotFound { .. }) | Ok(_), Ok(_))
+            | (_, Err(ModuleError::NotFound { .. })) => return Ok(None),
+            (Err(error), _) | (_, Err(error)) => return Err(error),
+        };
+        let start_of = |at: usize| {
+            text_at(&self.source, ..at).map(|head| head.rfind('\n').map_or(0, |index| index + 1))
+        };
+        let from = start_of(moved.span.start)?;
+        let to = start_of(anchor.span.start)?;
+        let end = line_end(&self.source, moved.span.end);
+        let mut block = text_at(&self.source, from..end)?.to_owned();
+        if !block.ends_with('\n') {
+            block.push_str(line_ending(&self.source));
+        }
+        let mut out = text_at(&self.source, ..to)?.to_owned();
+        out.push_str(&block);
+        out.push_str(text_at(&self.source, to..from)?);
+        out.push_str(text_at(&self.source, end..)?);
+        Self::parse(&out).map(|_| Some(out))
+    }
+
+    #[inline]
     pub fn insert_extension_block(
         &self,
         extension: ExtensionUse<'_>,

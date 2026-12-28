@@ -23,7 +23,7 @@ pub use unlocked::{Unlocked, UnlockedManifest, unlocked_manifests};
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
-pub const PNPM_SETTINGS: &str = "---\npackages:\n  - .\nallowBuilds: {}\n";
+pub const PNPM_SETTINGS: &str = "---\nallowBuilds: {}\npackages:\n  - .\n";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct LockHubs {
@@ -36,6 +36,7 @@ pub struct ResolverSet {
     pub dir: String,
     pub ecosystem: &'static str,
     pub manifest: &'static str,
+    pub members: Vec<String>,
     pub name: String,
     pub resolver: String,
     pub unread: Option<DependencySetsError>,

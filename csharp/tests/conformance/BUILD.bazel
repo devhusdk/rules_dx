@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_binary = "csharp_binary", upstream_csharp_library = "csharp_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library")
@@ -5,6 +6,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tes
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:content_root_tests.bzl", "content_root_tests")
+load("//dotnet/tests:resource_name_tests.bzl", "resource_name_tests")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
@@ -107,6 +109,17 @@ content_root_tests(
     deps = [":greet"],
 )
 
+resource_name_tests(
+    name = "resource_name_test",
+    srcs = ["Hello.cs"],
+    rules = {
+        "binary": csharp_binary,
+        "library": csharp_library,
+        "test": csharp_test,
+    },
+    deps = [":greet"],
+)
+
 rid_tests(
     name = "rid_test",
     srcs = ["Hello.cs"],
@@ -119,6 +132,18 @@ csharp_library(
     name = "typecheck_dirty",
     srcs = ["quality/TypecheckDirty.cs"],
     tags = ["manual"],
+)
+
+csharp_library(
+    name = "comment_dirty",
+    srcs = ["quality/CommentDirty.cs"],
+    tags = ["manual"],
+)
+
+build_test(
+    name = "comment_dirty_build_test",
+    size = "small",
+    targets = [":comment_dirty"],
 )
 
 csharp_library(
@@ -263,6 +288,15 @@ dx_typecheck_error_test(
     rule = "CS8603",
     source = "quality/TypecheckDirty.cs",
     target = ":typecheck_dirty.typecheck",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_comment_error_test",
+    lang = "csharp",
+    line = 6,
+    rule = "CS1570",
+    source = "quality/CommentDirty.cs",
+    target = ":comment_dirty.typecheck",
 )
 
 starlark_library(

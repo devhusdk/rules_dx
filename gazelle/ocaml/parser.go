@@ -4,21 +4,11 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
-	ts "github.com/odvcencio/gotreesitter"
-	"github.com/odvcencio/gotreesitter/grammars/ocaml"
+	"github.com/devhusdk/rules_dx/gazelle/ocaml/syntax"
 )
-
-var grammar = sync.OnceValue(func() *ts.Language { return ocaml.Language() })
-
-const interfacePrefix = "module type Dx_interface = sig\n"
-
-func interfaceSource(content []byte) []byte {
-	return slices.Concat([]byte(interfacePrefix), content, []byte("\nend\n"))
-}
 
 type Prelude struct {
 	Modules []string
@@ -30,49 +20,39 @@ func ParseImplementation(content []byte, prelude Prelude) []common.ImportRef {
 }
 
 func ParseInterface(content []byte, prelude Prelude) []common.ImportRef {
-	return references(interfaceSource(content), prelude)
-}
-
-func InterfaceModules(content []byte) []string {
-	tree := treesitter.Parse(grammar(), interfaceSource(content))
-	defer tree.Release()
-	var names []string
-	signature := false
-	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
-		switch tree.Type(n) {
-		case "signature":
-			first := !signature
-			signature = true
-			return first
-		case "module_binding":
-			names = append(names, tree.Text(tree.FirstChild(n, "module_name")))
-			return false
-		}
-		return true
-	})
-	slices.Sort(names)
-	return slices.Compact(names)
+	return references(syntax.InterfaceSource(content), prelude)
 }
 
 type scope struct {
 	parent *scope
-	bound  map[string]bool
+	bound  map[string]*scope
 	opaque bool
 }
 
-func (s *scope) child() *scope { return &scope{parent: s, bound: make(map[string]bool)} }
+func (s *scope) child() *scope { return &scope{parent: s, bound: make(map[string]*scope)} }
 
-func (s *scope) binds(name string) bool {
-	return s != nil && (s.bound[name] || s.parent.binds(name))
+func (s *scope) lookup(name string) (contents *scope, bound bool) {
+	if s == nil {
+		return nil, false
+	}
+	if contents, bound = s.bound[name]; bound {
+		return contents, true
+	}
+	return s.parent.lookup(name)
 }
 
 func (s *scope) open(module string) {
-	if !IsStdLib(module) || s.binds(module) {
+	contents, bound := s.lookup(module)
+	switch {
+	case bound && contents != nil:
+		maps.Copy(s.bound, contents.bound)
+		s.opaque = s.opaque || contents.opaque
+	case bound || !IsStdLib(module):
 		s.opaque = true
-		return
-	}
-	for _, inner := range stdlibModules[module] {
-		s.bound[inner] = true
+	default:
+		for _, inner := range stdlibModules[module] {
+			s.bound[inner] = nil
+		}
 	}
 }
 
@@ -84,7 +64,7 @@ type refScanner struct {
 }
 
 func references(content []byte, prelude Prelude) []common.ImportRef {
-	tree := treesitter.Parse(grammar(), content)
+	tree := treesitter.Parse(syntax.Grammar(), content)
 	defer tree.Release()
 	if tree.Root == nil {
 		return nil
@@ -107,7 +87,7 @@ func references(content []byte, prelude Prelude) []common.ImportRef {
 }
 
 func (s *refScanner) refer(name string, in *scope) {
-	if in.binds(name) {
+	if _, bound := in.lookup(name); bound {
 		return
 	}
 	optional, seen := s.optional[name]
@@ -195,8 +175,27 @@ func (s *refScanner) walk(n *treesitter.Node, in *scope) {
 
 func (s *refScanner) bindName(n *treesitter.Node, in *scope) {
 	if name := s.tree.FirstChild(n, "module_name"); name != nil {
-		in.bound[s.tree.Text(name)] = true
+		in.bound[s.tree.Text(name)] = s.contents(n)
 	}
+}
+
+func (s *refScanner) contents(binding *treesitter.Node) *scope {
+	children := named(binding)
+	if len(children) != 2 || s.tree.Type(children[1]) != "structure" {
+		return nil
+	}
+	inside := (*scope)(nil).child()
+	for _, item := range named(children[1]) {
+		switch s.tree.Type(item) {
+		case "module_definition":
+			for _, c := range named(item) {
+				s.bindName(c, inside)
+			}
+		case "include_module", "item_extension", "ERROR":
+			inside.opaque = true
+		}
+	}
+	return inside
 }
 
 var moduleExpressions = []string{"extended_module_path", "module_application", "module_path", "module_type_of", "module_type_path"}
@@ -206,15 +205,15 @@ func (s *refScanner) open(n *treesitter.Node, in *scope) {
 	case "attribute_id", "attribute", "item_attribute", "comment":
 		return
 	}
-	head := n
+	head, whole := n, true
 	for slices.Contains(moduleExpressions, s.tree.Type(head)) {
 		children := named(head)
 		if len(children) == 0 {
 			break
 		}
-		head = children[0]
+		head, whole = children[0], whole && len(children) == 1
 	}
-	if s.tree.Type(head) != "module_name" {
+	if _, bound := in.lookup(s.tree.Text(head)); s.tree.Type(head) != "module_name" || bound && !whole {
 		in.opaque = true
 		return
 	}

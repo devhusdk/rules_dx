@@ -11,6 +11,7 @@ _STARLARK_KEYS = [
     "title",
     "toolchains",
     "tools",
+    "types_steps",
     "unmanaged_lockfiles",
     "unsupported",
 ]
@@ -26,6 +27,7 @@ _LANGS_VISIBILITY = [
     "@rules_dx//fortran/private/quality",
     "@rules_dx//gazelle",
     "@rules_dx//haskell/...",
+    "@rules_dx//javascript/...",
     "@rules_dx//julia/...",
     "@rules_dx//ocaml/...",
     "@rules_dx//perl/...",

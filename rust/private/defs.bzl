@@ -106,6 +106,10 @@ def rust_libstdcxx_upstream(kwargs, link):
         })
     return out
 
+def rust_package_name_env(name, rustc_env):
+    """Returns rustc_env with CARGO_PKG_NAME set to the target name, in place of the <name>_upstream that rules_rust reads, unless rustc_env sets it."""
+    return {"CARGO_PKG_NAME": name} | (rustc_env or {})
+
 def rust_crate_name(name, crate_name):
     """Returns crate_name, or the target name with - and / replaced by _."""
     if crate_name != None:
@@ -326,7 +330,7 @@ def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name,
         forward_rule,
         srcs,
         visibility = visibility,
-        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = link),
+        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition, rustc_env = rust_package_name_env(name, kwargs.get("rustc_env"))), link = link),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")) | extra_forward_kwargs,
         checks = RUST_CHECKS,
         **(kwargs | ({"checked_target": checked_target} if checked_target else {}) | ({"outputs": outputs} if outputs else {})),
@@ -377,6 +381,10 @@ def _manifest_dir_env(name):
     label = native.package_relative_label(name)
     return {"CARGO_MANIFEST_DIR": "/".join([part for part in [label.repo_root, label.package] if part])}
 
+def _test_package_name_env(name, crate, rustc_env):
+    """Returns the rustc_env of a test: its own package name for srcs, and the one it inherits for crate."""
+    return rust_package_name_env(name, rustc_env) if crate == None else rustc_env or {}
+
 def _with_cargo_binaries(kwargs, cargo_binaries):
     """Returns kwargs with the programs of cargo_binaries as data, and their paths in the CARGO_BIN_EXE_<name> variables of the compiler and the test."""
     if not cargo_binaries:
@@ -402,8 +410,11 @@ def rust_test(
         coverage_lib = None,
         runtime_dlls = None,
         allow_unsafe_code = False,
+        allow_empty = False,
         **kwargs):
-    """Minimal wrapper over rust_test. cargo_binaries maps the name of a Cargo binary to its rust_binary, whose path the test finds in CARGO_BIN_EXE_<name>. coverage_lib is the library whose sources the test compiles itself, so coverage counts them as production code. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
+    """Minimal wrapper over rust_test. cargo_binaries maps the name of a Cargo binary to its rust_binary, whose path the test finds in CARGO_BIN_EXE_<name>. coverage_lib is the library whose sources the test compiles itself, so coverage counts them as production code. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code. allow_empty = True passes a test that registers no test case."""
+    if allow_empty:
+        kwargs["env"] = (kwargs.get("env") or {}) | {"DX_ALLOW_EMPTY_TESTS": "1"}
     kwargs = _with_cargo_binaries(kwargs, cargo_binaries)
     kwargs = _with_linkopts(name, rust_allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code), testonly = True)
     if dx_is_wasi_test("rust_test", name, kwargs.get("platforms"), web_rule = "rust_wasm_bindgen_test"):
@@ -422,7 +433,7 @@ def rust_test(
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
-    upstream_kwargs["rustc_env"] = _manifest_dir_env(name) | (kwargs.get("rustc_env") or {})
+    upstream_kwargs["rustc_env"] = _manifest_dir_env(name) | _test_package_name_env(name, crate, kwargs.get("rustc_env"))
     forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags"))
     if crate != None:
         forward_kwargs["crate"] = crate
@@ -469,6 +480,7 @@ def _rust_wasi_test(name, srcs, crate, edition, visibility, **kwargs):
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
+    upstream_kwargs["rustc_env"] = _test_package_name_env(name, crate, kwargs.get("rustc_env"))
     dx_wrap_wasi_test(name, _rust_test, _rust_wasi_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, checks = RUST_CHECKS, **kwargs)
 
 def rust_proc_macro(

@@ -39,16 +39,19 @@ fn written(json: bool, losses: Losses, chunks: &[&str]) -> Vec<Value> {
 }
 
 #[test]
-fn command_finished_carries_each_state_loss_as_an_error_finding() {
+fn command_finished_counts_each_state_loss_at_its_severity() {
     let finished = "{\"event\":\"command_finished\",\"exit_code\":0,\"status\":\"ok\",\"diagnostics\":{\"info\":0,\"warning\":0,\"error\":2},\"schema\":{\"major\":4,\"minor\":7}}\n";
-    let cases: [(Losses, i64, &str); 2] = [(failing, 1, "failed"), (reported, 0, "ok")];
-    for (losses, exit_code, status) in cases {
+    let cases: [(Losses, i64, &str, &str, u64, u64); 2] = [
+        (failing, 1, "failed", "error", 3, 0),
+        (reported, 0, "ok", "warning", 2, 1),
+    ];
+    for (losses, exit_code, status, severity, errors, warnings) in cases {
         let (head, tail) = finished.split_at(30);
         let events = written(true, losses, &[STARTED, head, tail]);
         assert_eq!(events.len(), 3, "{status}");
         let finding = events.get(1).expect("finding");
         assert_eq!(finding["event"], "diagnostic");
-        assert_eq!(finding["severity"], "error");
+        assert_eq!(finding["severity"], severity, "{status}");
         assert_eq!(finding["tool"], "bazel");
         assert_eq!(finding["rule"], "bazel_server_restarted");
         assert_eq!(
@@ -58,7 +61,8 @@ fn command_finished_carries_each_state_loss_as_an_error_finding() {
         let end = events.get(2).expect("finished");
         assert_eq!(end["exit_code"], exit_code, "{status}");
         assert_eq!(end["status"], status, "{status}");
-        assert_eq!(end["diagnostics"]["error"], 3, "{status}");
+        assert_eq!(end["diagnostics"]["error"], errors, "{status}");
+        assert_eq!(end["diagnostics"]["warning"], warnings, "{status}");
     }
 }
 

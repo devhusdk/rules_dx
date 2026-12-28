@@ -1,6 +1,7 @@
 package common
 
 import (
+	"fmt"
 	"maps"
 	"path"
 	"path/filepath"
@@ -151,14 +152,19 @@ func enclosingNamespaces(sources []ParsedSource) []string {
 	return out
 }
 
-func hasNuGetPackage(c *config.Config, name string) bool {
-	labels, _ := ExternalLabels(c, "nuget", name)
+func lockedPackage(c *config.Config, ecosystem, name string) []string {
+	labels, _ := ExternalLabels(c, ecosystem, name)
+	var out []string
 	for _, l := range labels {
 		if strings.EqualFold(l.Pkg, name) {
-			return true
+			out = append(out, l.String())
 		}
 	}
-	return false
+	return out
+}
+
+func hasNuGetPackage(c *config.Config, name string) bool {
+	return len(lockedPackage(c, "nuget", name)) > 0
 }
 
 func (p ParsedSource) uses(namespace string) bool {
@@ -204,6 +210,19 @@ func dotnetRunner(c *config.Config, sources []ParsedSource) string {
 	return "nunit"
 }
 
+func noticeMissingXunitRunner(args language.GenerateArgs, r *rule.Rule, sources []ParsedSource) {
+	runner := r.AttrString(runnerAttr)
+	if runner != "" && runner != "nunit" || hasNuGetPackage(args.Config, runnerPackages["xunit"]) || hasNuGetPackage(args.Config, runnerPackages["xunit_v2"]) {
+		return
+	}
+	xunit2 := slices.ContainsFunc([]string{"xunit", "xunit.core", "xunit.assert"}, func(name string) bool { return hasNuGetPackage(args.Config, name) })
+	if !xunit2 || !slices.ContainsFunc(sources, func(src ParsedSource) bool { return src.uses("Xunit") }) {
+		return
+	}
+	pkg := runnerPackages["xunit_v2"]
+	NoticeSkippedFile(BuildFilePath(args.Config, args.Rel), fmt.Sprintf("%s %q cannot run its xUnit tests without the %s package: run `dx add --apply nuget:%s`", r.Kind(), r.Name(), pkg, pkg))
+}
+
 func setDotnetRunner(args language.GenerateArgs, r *rule.Rule, imports ImportSet, sources []ParsedSource) ImportSet {
 	if slices.ContainsFunc(sources, func(src ParsedSource) bool { return src.Main }) {
 		return imports
@@ -217,6 +236,7 @@ func setDotnetRunner(args language.GenerateArgs, r *rule.Rule, imports ImportSet
 			}
 		}
 	}
+	noticeMissingXunitRunner(args, r, sources)
 	if pkg := runnerPackages[r.AttrString(runnerAttr)]; pkg != "" {
 		imports.Names = UnionStrings(imports.Names, []string{pkg})
 	}

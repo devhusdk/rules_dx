@@ -17,15 +17,18 @@ Read these in order:
 ## By task
 
 - Start a project: [Tutorial](tutorial.md), [`dx init`](cli/commands/init.md).
+- Move a Cargo, npm, uv or other existing project to dx: [Adopting rules_dx without Bazel experience](adopting-without-bazel.md).
+- Adopt an existing Bazel repo: [Adopting rules_dx in an existing Bazel repo](adopting-existing-bazel.md).
 - Build, test and run: [Build](cli/commands/build.md), [Test](cli/commands/test.md), [Coverage](cli/commands/coverage.md), [Run](cli/commands/run.md).
 - Run and test shell scripts: [Shell scripts](shell.md).
 - Format, lint and typecheck: [Quality](cli/commands/quality.md), [Quality tools](cli/commands/quality-tools.md).
 - Add or remove a dependency: [Add](cli/commands/add.md), [Remove](cli/commands/remove.md), [Generate](cli/commands/generate.md), [Sync](cli/commands/sync.md).
+- Update dependencies: [Update](cli/commands/update.md).
+- Check for security problems and licenses: [Security and license](cli/commands/audit.md).
 - Set up CI: [GitHub CI](github-ci.md).
 - Publish a package: [Deploy](cli/commands/deploy.md).
 - Upgrade dx: [Upgrade](cli/commands/upgrade.md).
 - Use with an AI agent: [Init](cli/commands/init.md), [Agent sessions](cli/commands/worktree.md#agent-sessions).
-- Adopt an existing Bazel repo: [Adopting rules_dx in an existing Bazel repo](adopting-existing-bazel.md).
 
 ## All pages
 
@@ -107,6 +110,7 @@ Per-language guides in the repository:
 - [JavaScript](https://github.com/devhusdk/rules_dx/blob/main/javascript/README.md)
 - [Julia](https://github.com/devhusdk/rules_dx/blob/main/julia/README.md)
 - [Kotlin](https://github.com/devhusdk/rules_dx/blob/main/kotlin/README.md)
+- [Kubernetes](https://github.com/devhusdk/rules_dx/blob/main/kubernetes/README.md)
 - [Lua](https://github.com/devhusdk/rules_dx/blob/main/lua/README.md)
 - [MSIX](https://github.com/devhusdk/rules_dx/blob/main/msix/README.md)
 - [OCaml](https://github.com/devhusdk/rules_dx/blob/main/ocaml/README.md)

@@ -5,8 +5,9 @@ load("@rules_ruby//ruby/private:providers.bzl", "RubyFilesInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:platform_key.bzl", "path_list_separator", "target_is_windows", "windows_os_attr")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_pick_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//ruby/private:load_path.bzl", "ruby_load_path_toolchain")
 load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "gem_dir")
 load("//ruby/private/quality:checks.bzl", "RUBY_CHECKS", "RUBY_SOURCE_SPECS")
 load("//tools/docs/ruby:aspect.bzl", "RUBY_DOCS_ATTRS", "ruby_library_docs")
@@ -36,12 +37,22 @@ _ruby_library_forward = dx_library_forward_rule(
     ),
 )
 
-_ruby_binary_forward = dx_executable_forward_rule(
+def _ruby_run_environment(upstream, environment = {}):
+    """Returns the environment of upstream without RUBYLIB, whose value only the launcher script can read, plus environment."""
+    info = upstream[RunEnvironmentInfo]
+    kept = {key: value for key, value in info.environment.items() if key != "RUBYLIB"}
+    return RunEnvironmentInfo(environment = kept | environment, inherited_environment = info.inherited_environment)
+
+def _ruby_binary_environment(_ctx, upstream):
+    return [_ruby_run_environment(upstream)]
+
+_ruby_forward_binary = dx_executable_forward_rule(
     _RUBY,
     "executable",
     dx_forward_spec(
         upstream_providers = [[RubyFilesInfo]],
         required_providers = [(RubyFilesInfo, "RubyFilesInfo")],
+        extra_providers = _ruby_binary_environment,
     ),
 )
 
@@ -71,26 +82,23 @@ def _ruby_test_preload_environment(ctx, upstream):
     """Preloads the test files outside coverage; _ruby_test_coverage sets the environment under coverage."""
     if ctx.configuration.coverage_enabled:
         return []
-    environment = dx_forwarded_run_environment(upstream).environment
-    return [dx_forwarded_run_environment(upstream, {"RUBYOPT": _ruby_test_rubyopt(ctx, environment)})]
+    rubyopt = _ruby_test_rubyopt(ctx, upstream[RunEnvironmentInfo].environment)
+    return [_ruby_run_environment(upstream, {"RUBYOPT": rubyopt})]
 
 def _ruby_test_coverage(ctx, upstream):
     """Puts the pinned SimpleCov gems and the coverage path mapper on the load path of the test and its child Rubies."""
     gems = ctx.files._ruby_coverage_gems
     mapper = ctx.file._ruby_coverage_paths
-    upstream_env = dx_forwarded_run_environment(upstream).environment
     sep = path_list_separator(target_is_windows(ctx))
     dirs = ruby_coverage_lib_dirs([f.short_path for f in gems]) + [mapper.short_path.rpartition("/")[0]]
-    if upstream_env.get("RUBYLIB"):
-        dirs.append(upstream_env["RUBYLIB"])
-    rubyopt = _ruby_test_rubyopt(ctx, upstream_env, ["-r" + mapper.basename.removesuffix(".rb")])
+    rubyopt = _ruby_test_rubyopt(ctx, upstream[RunEnvironmentInfo].environment, ["-r" + mapper.basename.removesuffix(".rb")])
     return struct(
         instrumented = coverage_common.instrumented_files_info(
             ctx,
             source_attributes = ["srcs"],
             dependency_attributes = ["upstream"],
         ),
-        env = dx_forwarded_run_environment(upstream, {"RUBYLIB": sep.join(dirs), "RUBYOPT": rubyopt}),
+        env = _ruby_run_environment(upstream, {"RUBYLIB": sep.join(dirs), "RUBYOPT": rubyopt}),
         runfiles = ctx.runfiles(files = gems + [mapper]),
     )
 
@@ -131,16 +139,27 @@ def ruby_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_library; takes .rb srcs."""
     dx_wrap(name, _rb_library, _ruby_library_forward, srcs, checks = RUBY_CHECKS, outputs = {"docs": ruby_library_docs}, visibility = visibility, **kwargs)
 
+def _with_load_path(name, srcs, kwargs):
+    """Declares the toolchain that puts the lib folders on the load path, and returns kwargs with it."""
+    ruby_load_path_toolchain(
+        name = name + "_upstream_ruby",
+        srcs = srcs,
+        tags = dx_upstream_tags(kwargs.get("tags")),
+        visibility = ["//visibility:private"],
+        **dx_pick_kwargs(kwargs, ("deps", "exec_compatible_with", "ruby", "target_compatible_with", "testonly")),
+    )
+    return dict(kwargs, ruby = name + "_upstream_ruby")
+
 def ruby_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_binary. main is name.rb, else the single src; it is linted unless it is an external label."""
     main = dx_infer_main("ruby_binary", name, main, srcs, dx_main_candidates(name, ".rb"))
-    dx_wrap_binary(name, _rb_binary, _ruby_binary_forward, srcs, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _rb_binary, _ruby_forward_binary, srcs, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(_with_load_path(name, srcs, kwargs), main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def ruby_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_test. main is name.rb, else the single src; set it to the RSpec bin for a *_spec.rb. It is linted unless it is an external label."""
     inferred = dx_infer_main("ruby_test", name, main, srcs, dx_main_candidates(name, ".rb"))
     forward = {"inferred_main": inferred} if main == None else None
-    dx_wrap_test(name, _rb_test, _ruby_forward_test, srcs, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = inferred), extra_forward_kwargs = forward, quality_srcs = dx_entry_quality_srcs(inferred, srcs), **kwargs)
+    dx_wrap_test(name, _rb_test, _ruby_forward_test, srcs, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(_with_load_path(name, srcs, dict(kwargs, testonly = True)), main = inferred), extra_forward_kwargs = forward, quality_srcs = dx_entry_quality_srcs(inferred, srcs), **kwargs)
 
 _RUBY_BENCH_IPS = Label("@%s//:%s/lib/%s" % (RUBY_BENCH_REPOSITORY, gem_dir(RUBY_BENCH_GEMS[0]), RUBY_BENCH_GEMS[0].entry))
 

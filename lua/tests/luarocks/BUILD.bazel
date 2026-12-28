@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
-load("@rules_dx//lua:defs.bzl", "lua_test")
+load("@rules_dx//lua:defs.bzl", "lua_library", "lua_test")
 
 exports_files(
     [
@@ -14,6 +14,39 @@ lua_test(
     name = "inspect_test",
     main = "inspect_test.lua",
     deps = ["@rocks_lua.tests.luarocks//inspect"],
+)
+
+lua_test(
+    name = "native_test",
+    main = "native_test.lua",
+    deps = [
+        "@rocks_lua.tests.luarocks//luafilesystem",
+        "@rocks_lua.tests.luarocks//luasystem",
+    ],
+)
+
+lua_test(
+    name = "class_spec",
+    srcs = ["class_spec.lua"],
+    deps = [
+        "@rocks_lua.tests.luarocks//busted",
+        "@rocks_lua.tests.luarocks//inspect",
+    ],
+)
+
+lua_library(
+    name = "dkjson",
+    srcs = ["own/dkjson.lua"],
+    strip_import_prefix = "own",
+)
+
+lua_test(
+    name = "own_module_spec",
+    srcs = ["own_module_spec.lua"],
+    deps = [
+        ":dkjson",
+        "@rocks_lua.tests.luarocks//busted",
+    ],
 )
 
 dx_lock_check(

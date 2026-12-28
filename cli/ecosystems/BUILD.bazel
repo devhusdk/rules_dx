@@ -2,12 +2,12 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//dx_ecosystems:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_library")
-load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES")
+load("//core/quality:sources.bzl", "SOURCE_HOLDING_ATTRIBUTES")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS", "VIS_LOCK_TOOLS")
 
-package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
+package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + VIS_LOCK_TOOLS)
 
 rust_library(
     name = "dx_ecosystems",
@@ -16,7 +16,7 @@ rust_library(
         "src/update_set.rs",
     ],
     compile_data = [
-        "class_attributes.json",
+        "holding_attributes.json",
         "ecosystems.json",
         "languages.json",
         "lock_files.json",
@@ -33,7 +33,7 @@ rust_test(
         "src/update_set.rs",
     ],
     compile_data = [
-        "class_attributes.json",
+        "holding_attributes.json",
         "ecosystems.json",
         "languages.json",
         "lock_files.json",
@@ -57,9 +57,9 @@ exports_files(
 module_srcs(name = "module_srcs")
 
 write_file(
-    name = "class_attributes_json",
-    out = "class_attributes.json",
-    content = [json.encode([file_class + "_srcs" for file_class in KNOWN_SEMANTIC_FILE_CLASSES])],
+    name = "holding_attributes_json",
+    out = "holding_attributes.json",
+    content = [json.encode(SOURCE_HOLDING_ATTRIBUTES)],
 )
 
 copy_file(

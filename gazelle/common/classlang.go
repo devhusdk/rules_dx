@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
@@ -39,11 +40,14 @@ type ClassLangSpec struct {
 	CompileDeps    []string
 	DefaultImport  func(name string) string
 	SourceSets     SourceSetPicker
+	CommonSource   func(src string) bool
 	FileClass      func(stem string) string
 	Projects       *ProjectFolders
 	Dotnet         bool
 	Mask           func(content []byte) []byte
 	Runtime        string
+	Companions     func(c *config.Config, names []string) []string
+	Resources      bool
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -102,6 +106,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		IsTestSource:   isTest,
 		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
+		Companions:     s.Companions,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
 		SharedNames:    s.SharedNames,
@@ -109,8 +114,15 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		CompileDeps:    s.CompileDeps,
 		DefaultImport:  s.DefaultImport,
 		SourceSets:     s.SourceSets,
+		PrefersProject: s.Dotnet,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			if s.Resources && inResources(args.Config, args.Rel) {
+				return language.GenerateResult{}
+			}
+			args.RegularFiles = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool {
+				return leftOutByCompiler(args.Config, path.Join(args.Rel, name))
+			})
 			mixed := s.MixedPackages
 			if s.Projects != nil {
 				joined, together, ok := s.Projects.Join(args, kinds, s.LanguageName, rep)
@@ -143,6 +155,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				LanguageName:  s.LanguageName,
 				LibraryKind:   s.LibraryKind,
 				IsSource: func(name string) bool {
+					if s.Projects.isTestModule(args.Config, args.Rel, name) {
+						return false
+					}
 					return absorbed[name] || !given[name] && isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
 				},
 				DirName:     DirTargetName,
@@ -165,11 +180,18 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				result := GenerateSingleDir(args, kinds, dir, rep)
 				for _, r := range result.Gen {
 					switch {
+					case s.CommonSource != nil && r.Kind() == s.LibraryKind:
+						if shared := slices.DeleteFunc(r.AttrStrings("srcs"), func(src string) bool { return !s.CommonSource(src) }); len(shared) > 0 {
+							r.SetAttr(commonSourcesAttr, shared)
+						}
 					case tests == nil || r.Kind() != tests.Kind:
 					case s.TestClass:
 						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
+					}
+					if s.Resources && r.Kind() != s.MainRule {
+						setResources(args, r)
 					}
 				}
 				return result
@@ -222,8 +244,14 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				set.Qualified = qualifiedNames(args, r.AttrStrings("srcs"), s.Mask)
 				if s.Runtime != "" {
 					set.Qualified = append(set.Qualified, s.Runtime)
+					if locked := lockedPackage(args.Config, s.External, s.Runtime); len(locked) == 1 {
+						set.Runtime = locked
+					}
 				}
 				set.Projects = testProjects
+				for _, reference := range references {
+					set.Nearby = append(set.Nearby, reference.dir)
+				}
 				if len(testProjects) > 0 && r.Kind() != tests.Kind {
 					r.SetAttr("testonly", true)
 				}
@@ -263,6 +291,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			MergeableAttrs: map[string]bool{"main_class": true, "runtime_deps": true},
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
+	}
+	if s.CommonSource != nil {
+		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
+	}
+	if s.LibraryKind == JavaLibraryKind {
+		spec.Kinds[s.LibraryKind].NonEmptyAttrs[ResourcesAttr] = true
 	}
 	if s.Friends {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(friendsAttr, frameworkAttr)

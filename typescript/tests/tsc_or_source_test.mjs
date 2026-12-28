@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
-import test from "node:test";
+import test, { mock } from "node:test";
+import { pathToFileURL } from "node:url";
 
-const tool = path.join(
-	process.env.JS_BINARY__RUNFILES,
-	process.env.DX_TSC_OR_SOURCE,
+const tool = fs.realpathSync(
+	path.join(process.env.JS_BINARY__RUNFILES, process.env.DX_TSC_OR_SOURCE),
 );
+const ts = createRequire(tool)("typescript");
+let runs = 0;
 
 const JSX_TYPES = `
 declare namespace JSX {
@@ -49,13 +51,32 @@ function project({ files, compilerOptions = {}, base = {} }) {
 	return dir;
 }
 
-function compile(dir, ...args) {
-	const { status, stdout } = spawnSync(
+async function compile(dir, ...args) {
+	const output = [];
+	const write = mock.method(ts.sys, "write", (text) => output.push(text));
+	const { argv } = process;
+	process.argv = [
 		process.execPath,
-		[tool, "--project", path.join(dir, "tsconfig.json"), ...args],
-		{ cwd: dir, encoding: "utf8" },
-	);
-	return { status, codes: stdout.match(/TS\d+/g) ?? [], stdout };
+		tool,
+		"--project",
+		path.join(dir, "tsconfig.json"),
+		...args,
+	];
+	process.exitCode = 0;
+	runs += 1;
+	try {
+		await import(`${pathToFileURL(tool)}?run=${runs}`);
+		const stdout = output.join("");
+		return {
+			status: process.exitCode,
+			codes: stdout.match(/TS\d+/g) ?? [],
+			stdout,
+		};
+	} finally {
+		process.exitCode = 0;
+		process.argv = argv;
+		write.mock.restore();
+	}
 }
 
 function importErrors(dir, source) {
@@ -80,47 +101,50 @@ function importErrors(dir, source) {
 	return compile(out);
 }
 
-test("an importer checks against the type that a declaration cannot name", () => {
-	for (const { files, options, user, codes } of [
-		{
-			files: { "hidden.ts": HIDDEN, "settings.ts": SETTINGS },
-			user: 'import settings from "./settings";\nexport const title: string = settings.title;\nexport const wrong: number = settings.title;\n',
-			codes: ["TS2322"],
+for (const { name, files, options, user, codes } of [
+	{
+		name: "a default export",
+		files: { "hidden.ts": HIDDEN, "settings.ts": SETTINGS },
+		user: 'import settings from "./settings";\nexport const title: string = settings.title;\nexport const wrong: number = settings.title;\n',
+		codes: ["TS2322"],
+	},
+	{
+		name: "next to a name that is not exported",
+		files: {
+			"hidden.ts": HIDDEN,
+			"settings.ts": `const secret = 1;\n${SETTINGS.replace("export default", "export const settings =")}export const total = secret + 1;\n`,
 		},
-		{
-			files: {
-				"hidden.ts": HIDDEN,
-				"settings.ts": `const secret = 1;\n${SETTINGS.replace("export default", "export const settings =")}export const total = secret + 1;\n`,
-			},
-			user: 'import { secret, settings } from "./settings";\nexport const title: string = settings.title;\n',
-			codes: ["TS2459"],
+		user: 'import { secret, settings } from "./settings";\nexport const title: string = settings.title;\n',
+		codes: ["TS2459"],
+	},
+	{
+		name: "next to JSX",
+		files: {
+			"hidden.ts": HIDDEN,
+			"jsx.d.ts": JSX_TYPES,
+			"panel.tsx":
+				'import { define } from "./hidden";\nexport const settings = define({ title: "x" });\nexport const Panel = <T,>(value: T) => (\n\t<p title={String(value)}>\n\t\t<p title="inner" />\n\t</p>\n);\n',
 		},
-		{
-			files: {
-				"hidden.ts": HIDDEN,
-				"jsx.d.ts": JSX_TYPES,
-				"panel.tsx":
-					'import { define } from "./hidden";\nexport const settings = define({ title: "x" });\nexport const Panel = <T,>(value: T) => (\n\t<p title={String(value)}>\n\t\t<p title="inner" />\n\t</p>\n);\n',
-			},
-			options: { jsx: "react" },
-			user: 'import { Panel, settings } from "./panel";\nexport const kind: "element" = Panel(1).kind;\nexport const wrong: number = settings.title;\nexport const other: number = Panel(1).kind;\n',
-			codes: ["TS2322", "TS2322"],
-		},
-	]) {
+		options: { jsx: "react" },
+		user: 'import { Panel, settings } from "./panel";\nexport const kind: "element" = Panel(1).kind;\nexport const wrong: number = settings.title;\nexport const other: number = Panel(1).kind;\n',
+		codes: ["TS2322", "TS2322"],
+	},
+]) {
+	test(`an importer checks against the type that a declaration cannot name: ${name}`, async () => {
 		const dir = project({ files, compilerOptions: options });
-		const built = compile(dir);
+		const built = await compile(dir);
 		assert.deepEqual([built.status, built.stdout], [0, ""]);
-		assert.deepEqual(importErrors(dir, user).codes, codes);
-		assert.deepEqual(compile(dir, "--noEmit").status, 0);
-	}
-});
+		assert.deepEqual((await importErrors(dir, user)).codes, codes);
+		assert.deepEqual((await compile(dir, "--noEmit")).status, 0);
+	});
+}
 
-test("a declaration map leads to the same line of the source", () => {
+test("a declaration map leads to the same line of the source", async () => {
 	const dir = project({
 		files: { "hidden.ts": HIDDEN, "settings.ts": SETTINGS },
 		compilerOptions: { declarationMap: true },
 	});
-	assert.equal(compile(dir).status, 0);
+	assert.equal((await compile(dir)).status, 0);
 	const read = (name) => fs.readFileSync(path.join(dir, "out", name), "utf8");
 	assert.match(
 		read("settings.d.ts"),
@@ -131,40 +155,113 @@ test("a declaration map leads to the same line of the source", () => {
 	assert.equal(map.mappings, ";AAAA;AACA;AACA");
 });
 
-test("an error that is not about a declaration still fails", () => {
-	const wrong = `${SETTINGS}export const count: number = "one";\n`;
-	for (const { name, files, compilerOptions, base, codes } of [
-		{
-			name: "a type error, without the declaration error next to it",
-			files: { "hidden.ts": HIDDEN, "settings.ts": wrong },
-			codes: ["TS2322"],
-		},
-		{
-			name: "a syntax error",
+for (const { source, declaration, specifier } of [
+	{ source: "word.ts", declaration: "word.d.ts", specifier: "./word" },
+	{ source: "word.tsx", declaration: "word.d.ts", specifier: "./word" },
+	{ source: "word.mts", declaration: "word.d.mts", specifier: "./word.mjs" },
+	{ source: "word.cts", declaration: "word.d.cts", specifier: "./word.cjs" },
+]) {
+	test(`the source of a dependency next to its declaration is not compiled: ${source}`, async () => {
+		const dir = project({
 			files: {
-				"hidden.ts": HIDDEN,
-				"settings.ts": `${SETTINGS}export const count = ;\n`,
+				"greet.ts": `import { word } from "${specifier}";\nexport const count: number = word;\n`,
 			},
-			codes: ["TS1109"],
-		},
-		{
-			name: "a project that asks for declarations",
-			files: { "hidden.ts": HIDDEN, "settings.ts": SETTINGS },
-			base: { declaration: true },
-			codes: ["TS4082"],
-		},
-		{
-			name: "isolated declarations",
-			files: { "hidden.ts": HIDDEN, "settings.ts": SETTINGS },
-			compilerOptions: { isolatedDeclarations: true },
-			codes: ["TS4082", "TS9037"],
-		},
+		});
+		fs.writeFileSync(path.join(dir, source), 'export const word = "one";\n');
+		fs.writeFileSync(
+			path.join(dir, declaration),
+			"export declare const word: number;\n",
+		);
+		const built = await compile(dir);
+		assert.deepEqual([built.status, built.stdout], [0, ""]);
+		assert.deepEqual(fs.readdirSync(path.join(dir, "out")).sort(), [
+			"greet.d.ts",
+			"greet.js",
+		]);
+	});
+}
+
+for (const { source, specifier } of [
+	{ source: "word.js", specifier: "./word.js" },
+	{ source: "word.jsx", specifier: "./word" },
+	{ source: "word.mjs", specifier: "./word.mjs" },
+	{ source: "word.cjs", specifier: "./word.cjs" },
+]) {
+	for (const { base, codes } of [
+		{ base: { allowJs: true }, codes: ["TS2322"] },
+		{ base: { checkJs: true }, codes: ["TS2322"] },
+		{ base: {}, codes: ["TS7016"] },
 	]) {
-		const dir = project({ files, compilerOptions, base });
-		for (const args of [[], ["--noEmit"]]) {
-			const { status, codes: found } = compile(dir, ...args);
-			assert.notEqual(status, 0, name);
-			assert.deepEqual(found, codes, name);
-		}
+		test(`a JavaScript dependency is typed as the config says and not written: ${source} ${JSON.stringify(base)}`, async () => {
+			const dir = project({
+				files: {
+					"greet.ts": `import { word } from "${specifier}";\nexport const count: number = word;\n`,
+				},
+				base,
+				compilerOptions: { allowJs: false, checkJs: false, jsx: "preserve" },
+			});
+			fs.writeFileSync(path.join(dir, source), 'export const word = "one";\n');
+			const built = await compile(dir);
+			assert.deepEqual(built.codes, codes);
+			assert.deepEqual(
+				fs.readdirSync(path.join(dir, "out")).filter((n) => /^word/.test(n)),
+				[],
+			);
+		});
 	}
+}
+
+test("a source of the project is compiled next to an older declaration of it", async () => {
+	const dir = project({
+		files: {
+			"greet.ts":
+				'import { word } from "./word";\nexport const count: number = word;\n',
+			"word.ts": "export const word = 1;\n",
+		},
+	});
+	fs.writeFileSync(
+		path.join(dir, "word.d.ts"),
+		"export declare const word: string;\n",
+	);
+	const built = await compile(dir);
+	assert.deepEqual([built.status, built.stdout], [0, ""]);
+	assert.ok(fs.existsSync(path.join(dir, "out", "word.js")));
 });
+
+const wrong = `${SETTINGS}export const count: number = "one";\n`;
+for (const { name, files, compilerOptions, base, codes } of [
+	{
+		name: "a type error, without the declaration error next to it",
+		files: { "hidden.ts": HIDDEN, "settings.ts": wrong },
+		codes: ["TS2322"],
+	},
+	{
+		name: "a syntax error",
+		files: {
+			"hidden.ts": HIDDEN,
+			"settings.ts": `${SETTINGS}export const count = ;\n`,
+		},
+		codes: ["TS1109"],
+	},
+	{
+		name: "a project that asks for declarations",
+		files: { "hidden.ts": HIDDEN, "settings.ts": SETTINGS },
+		base: { declaration: true },
+		codes: ["TS4082"],
+	},
+	{
+		name: "isolated declarations",
+		files: { "hidden.ts": HIDDEN, "settings.ts": SETTINGS },
+		compilerOptions: { isolatedDeclarations: true },
+		codes: ["TS4082", "TS9037"],
+	},
+]) {
+	for (const args of [[], ["--noEmit"]]) {
+		test(`an error that is not about a declaration still fails: ${[name, ...args].join(" ")}`, async () => {
+			const dir = project({ files, compilerOptions, base });
+			const { status, codes: found } = await compile(dir, ...args);
+			assert.notEqual(status, 0);
+			assert.deepEqual(found, codes);
+		});
+	}
+}

@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
+*.ps1 text eol=crlf
 tools/docs/ruby/fixture/crlf/shapes.rb -text
 tools/docs/powershell/fixture/Ledger/Public/Test-LedgerBalance.ps1 -text
 patches/rules_julia/precompiled_entrypoint.patch -text
@@ -49,8 +50,6 @@ terraform.lock.json linguist-generated=true
 uv.lock linguist-generated=true
 yarn.lock linguist-generated=true
 zig.lock.json linguist-generated=true
-cli/audit/schema/license.schema.json linguist-generated=true
-cli/audit/schema/security.schema.json linguist-generated=true
 core/modules/lock_registry.bzl linguist-generated=true
 core/modules/platform_keys.bzl linguist-generated=true
 core/modules/platforms.bzl linguist-generated=true
@@ -58,9 +57,9 @@ core/modules/quality_members.bzl linguist-generated=true
 core/modules/toolchain_files.bzl linguist-generated=true
 core/pins/*.bzl linguist-generated=true
 core/pins_data.bzl linguist-generated=true
+core/quality/configs/ast_grep/ban.yml linguist-generated=true
 core/quality/configs/ast_grep/config.yml linguist-generated=true
 core/quality/configs/clippy/flags.bzl linguist-generated=true
-core/quality/configs/gopls/gopls.json linguist-generated=true
 core/quality/testdata/prebuilt_guard.bzl linguist-generated=true
 core/quality/tools_registry.bzl linguist-generated=true
 core/quality_pins_data.bzl linguist-generated=true
@@ -68,12 +67,9 @@ gazelle/common/*_namespaces.txt linguist-generated=true
 gazelle/erlang/otp/modules.txt linguist-generated=true
 gazelle/haskell/boot_modules.txt linguist-generated=true
 gazelle/julia/stdlib.txt linguist-generated=true
-gazelle/ocaml/stdlib_modules.txt linguist-generated=true
 gazelle/perl/corelist.txt linguist-generated=true
 gazelle/php/builtins.txt linguist-generated=true
-gazelle/python/stdlib_modules.txt linguist-generated=true
 gazelle/ruby/stdlib.txt linguist-generated=true
-python/tests/stdlib_bytecode_*.sha256 linguist-generated=true
 toolchains/*/BUILD.bazel linguist-generated=true
 tools/ci/maintenance/update_set_files.txt linguist-generated=true
 patches/rules_julia/windows_launcher_reads.patch -text

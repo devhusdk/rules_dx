@@ -16,6 +16,8 @@ const BICEP_PACKAGE_CHARSET: &str =
 const TERRAFORM_PACKAGE_CHARSET: &str =
     "terraform provider names use [A-Za-z0-9_.:-] segments joined by '/' only";
 
+const COMPOSER_PACKAGE_CHARSET: &str = "Composer package names look like vendor/name";
+
 const UV_PACKAGE_CHARSET: &str = "uv package names use [A-Za-z0-9_.-] only";
 
 pub(super) const RUBY_PACKAGE_CHARSET: &str = "gem names use [A-Za-z0-9_.-] only";
@@ -250,6 +252,18 @@ pub(super) fn validate_package(ecosystem: Ecosystem, package: &str) -> Result<()
             }
         }
         Ecosystem::Go => identity::validate_go(package),
+        Ecosystem::Composer => {
+            let part = |part: &str| {
+                part.starts_with(|first: char| first.is_ascii_alphanumeric())
+                    && part
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'))
+            };
+            match package.split_once('/') {
+                Some((vendor, name)) if part(vendor) && part(name) => Ok(()),
+                _ => Err(COMPOSER_PACKAGE_CHARSET),
+            }
+        }
         Ecosystem::Cpan => {
             let word = |part: &str| {
                 !part.is_empty()
@@ -271,7 +285,6 @@ pub(super) fn validate_package(ecosystem: Ecosystem, package: &str) -> Result<()
         | Ecosystem::Pub
         | Ecosystem::Julia
         | Ecosystem::Hex
-        | Ecosystem::Composer
         | Ecosystem::Dub
         | Ecosystem::Fpm
         | Ecosystem::Zig

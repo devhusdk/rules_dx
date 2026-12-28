@@ -1,6 +1,9 @@
+load("@dx_crates//hex_lock:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:defs.bzl", "json_library")
+load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -9,19 +12,25 @@ rust_library(
     srcs = [
         "src/lib.rs",
         "src/modules.rs",
+        "src/requirements.rs",
     ],
     clippy_config = "//cli:clippy.toml",
+    compile_data = ["github.ex"],
     crate_name = "elixir_lock",
     visibility = [
         "//cli/adopt:__pkg__",
         "//cli/lock_tools:__pkg__",
     ],
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/code_manifests:dx_code_manifests",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
+        "//cli/manifest:dx_manifest",
+        "//cli/semver:dx_semver",
     ],
 )
 
@@ -71,11 +80,32 @@ rust_test(
     ],
 )
 
+elixir_app(
+    name = "dx_lock_github",
+    srcs = ["github.ex"],
+    extra_apps = ["mix"],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+elixir_test(
+    name = "github_test",
+    size = "small",
+    srcs = [
+        "github_test.exs",
+        "test_helper.exs",
+    ],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    deps = [":dx_lock_github"],
+)
+
 rust_test(
     name = "elixir_lock_test",
     size = "small",
     crate = ":elixir_lock_lib",
-    deps = [],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//cli/lockfiles:dx_lockfiles"],
 )
 
 module_srcs(name = "module_srcs")

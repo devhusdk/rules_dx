@@ -24,7 +24,7 @@ on:
         required: false
         default: false
       flags:
-        description: "Extra Bazel flags, only --//label=value and --config flags, such as --//cc:compiler=msvc. A test or coverage run on macOS boots and declares an iOS simulator; --//apple:simulator_runtime=<version> picks another version."
+        description: "Extra Bazel flags, only --//label=value and --config flags, such as --//cc:compiler=msvc. A test or coverage run on macOS creates and declares an iOS simulator; --//apple:simulator_runtime=<version> picks another version."
         required: false
         default: ""
       qualify:
@@ -180,7 +180,7 @@ jobs:
         if: ${{ failure() && steps.task.outcome == 'failure' && steps.inputs.outputs.task == 'test' }}
         run: bazel run --noshow_progress //tools/ci/producers:producers_bin -- --test-log-tails --bep "$RUNNER_TEMP/bep/evidence.bin" --bep "$RUNNER_TEMP/bep/relocated.bin"
       - name: Record the Apple executor
-        if: ${{ always() && runner.os == 'macOS' }}
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: bash tools/ci/evidence/apple_executor.sh
       - name: Qualify cc/private/tools/context exports
         if: ${{ inputs.qualify && matrix.platform == 'windows_x86_64' }}

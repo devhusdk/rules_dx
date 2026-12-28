@@ -1,15 +1,15 @@
 """Quality tool rows for the lua family."""
 
-load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "QUALITY_CRATES_UNSUPPORTED", "config", "markers", "row", "severity", "tool", "unguarded")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "QUALITY_CRATES_UNSUPPORTED", "config", "ignore", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "luals",
-        suppressions = markers(["---@diagnostic"], [".lua"]),
+        suppressions = markers([ignore(["---@diagnostic"], [".lua"])]),
         adapters = {"typecheck": ["lua"]},
-        config = config(suffixes = [".json"], ships_config = True),
+        config = config(suffixes = [".json"], ships_config = True, unread = [".luarc.json", ".luarc.jsonc"]),
         severity = severity(default = "warning", categories = {
             "luals/assign-type-mismatch": "error",
             "luals/cast-type-mismatch": "error",
@@ -29,9 +29,9 @@ TOOLS = [
     ),
     tool(
         id = "selene",
-        suppressions = markers(["selene: allow"], [".lua"]),
+        suppressions = markers([ignore(["selene: allow"], [".lua"])]),
         adapters = {"lint": ["lua"]},
-        config = config(suffixes = [".toml"], ships_config = True),
+        config = config(suffixes = [".toml"], ships_config = True, unread = ["selene.toml"]),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -49,7 +49,13 @@ TOOLS = [
         id = "stylua",
         suppressions = unguarded(["stylua: ignore"], LAYOUT_ONLY),
         adapters = {"format": ["lua"]},
-        config = config(suffixes = [".toml"], ships_config = True),
+        config = config(
+            suffixes = [".toml"],
+            files = ["stylua.toml", ".stylua.toml"],
+            ext = "toml",
+            comment = "#",
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "format",

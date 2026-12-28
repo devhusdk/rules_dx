@@ -1,0 +1,16 @@
+Upstream: held (aspect-build/rules_js)
+Why: The default `basic` preset drops every `*.md` file, but `@sveltejs/kit` reads its own Markdown files while `svelte-kit sync` writes types, so type generation fails with ENOENT. Keep all files of that package unless a tag names it
+diff --git a/npm/private/npm_translate_lock_helpers.bzl b/npm/private/npm_translate_lock_helpers.bzl
+--- a/npm/private/npm_translate_lock_helpers.bzl
++++ b/npm/private/npm_translate_lock_helpers.bzl
+@@ -70,6 +70,10 @@
+                 presets = value.presets,
+             )
+ 
++    # Why: SvelteKit reads its Markdown files while it generates types.
++    if "@sveltejs/kit" in names:
++        return struct(patterns = None, presets = [])
++
+     # Fall back to wildcard if no specific match
+     if "*" in config:
+         wildcard = config["*"]

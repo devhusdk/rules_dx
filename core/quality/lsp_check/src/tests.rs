@@ -193,6 +193,38 @@ fn the_check_ends_when_every_file_has_diagnostics() {
 }
 
 #[test]
+fn a_file_is_opened_after_the_file_before_it_has_its_answer() {
+    let scratch = dx_test_scratch::tempdir("lsp_check_order");
+    let files = ["a.pkl", "b.pkl", "c.pkl"].map(|name| scratch.path().join(name));
+    for file in &files {
+        fs::write(file, "x = 1\n").unwrap();
+    }
+    let (from_client, writer) = io::pipe().expect("pipe");
+    let (reader, mut to_client) = io::pipe().expect("pipe");
+    let client = thread::spawn(move || check(reader, writer, &files, &options()));
+    let mut input = BufReader::new(from_client);
+    let mut next = || read_message(&mut input).unwrap().unwrap();
+    assert_eq!(next()["method"], "initialize");
+    write_message(
+        &mut to_client,
+        &json!({"jsonrpc": "2.0", "id": 1i32, "result": {"capabilities": {}}}),
+    )
+    .unwrap();
+    assert_eq!(next()["method"], "initialized");
+    for name in ["a.pkl", "b.pkl", "c.pkl"] {
+        let opened = next();
+        let uri = opened["params"]["textDocument"]["uri"].as_str().unwrap();
+        assert!(uri.ends_with(name), "{uri}");
+        let question = json!({"jsonrpc": "2.0", "id": name, "method": "workspace/configuration"});
+        write_message(&mut to_client, &question).unwrap();
+        assert_eq!(next()["id"], name);
+        write_message(&mut to_client, &note(uri, &json!([]))).unwrap();
+    }
+    assert_eq!(next()["method"], "shutdown");
+    assert_eq!(client.join().unwrap(), Ok(Vec::new()));
+}
+
+#[test]
 fn silent_server_fails_closed_on_timeout() {
     let (_scratch, file) = temp_file("silent", "x = 1\n");
     let (writer, reader, _handle) = fake_server(|_| Vec::new(), false);

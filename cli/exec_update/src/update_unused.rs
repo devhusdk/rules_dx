@@ -1,3 +1,4 @@
+use alloc::collections::BTreeMap;
 use core::cell::OnceCell;
 use core::fmt::{self, Display, Formatter};
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget, Selection};
@@ -41,6 +42,10 @@ pub(super) struct Unchecked {
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum Lacking {
+    Features {
+        line: usize,
+        name: String,
+    },
     Hub,
     Label {
         line: usize,
@@ -97,6 +102,10 @@ impl Display for Unchecked {
             ref set,
         } = *self;
         match *reason {
+            Lacking::Features { ref line, ref name } => write!(
+                f,
+                "{set}: {name} (declared in {manifest}:{line}): it may only turn on features for a crate that depends on it"
+            ),
             Lacking::Hub => write!(f, "{set}: {manifest}: its packages have no Bazel labels"),
             Lacking::Label { ref line, ref name } => write!(
                 f,
@@ -253,7 +262,7 @@ impl Evidence for InHub<'_> {
                 name: dep.name.clone(),
             }));
         };
-        if self.hub.is_local(package) || self.hub.uses(package) {
+        if self.ecosystem.bundles(package) || self.hub.is_local(package) || self.hub.uses(package) {
             return Ok(Use::Used);
         }
         Ok(Use::Idle(self.hub.label_of(package)))
@@ -267,6 +276,12 @@ impl Evidence for InHub<'_> {
     }
 
     fn doubt(&self, dep: &DeclaredDep) -> Result<Option<Lacking>, DxError> {
+        if self.hub.may_be_for_features(dep) {
+            return Ok(Some(Lacking::Features {
+                line: dep.line,
+                name: dep.name.clone(),
+            }));
+        }
         Ok(self.hub.unknown().map(|label| Lacking::Unknown {
             label: label.to_owned(),
             line: dep.line,
@@ -575,10 +590,45 @@ pub(super) fn emit_text(out: &mut dyn Write, found: &Findings) -> Result<(), i32
             item.advice()
         ))?;
     }
-    for item in &found.unchecked {
-        check_stdout_write(writeln!(out, "not checked: {item}"))?;
+    for line in unchecked_lines(&found.unchecked) {
+        check_stdout_write(writeln!(out, "not checked: {line}"))?;
     }
     Ok(())
+}
+
+fn unchecked_lines(unchecked: &[Unchecked]) -> Vec<String> {
+    let mut unlabelled: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
+    for item in unchecked {
+        if let Lacking::Label { ref name, .. } = item.reason {
+            unlabelled
+                .entry((&item.set, &item.manifest))
+                .or_default()
+                .push(name);
+        }
+    }
+    let mut lines = Vec::new();
+    for item in unchecked {
+        let key = (item.set.as_str(), item.manifest.as_str());
+        let grouped = matches!(item.reason, Lacking::Label { .. })
+            .then(|| unlabelled.get(&key))
+            .flatten()
+            .filter(|names| names.len() > 1);
+        let line = grouped.map_or_else(
+            || item.to_string(),
+            |names| {
+                format!(
+                    "{}: {} (declared in {}): they have no label in the hub",
+                    item.set,
+                    names.join(", "),
+                    item.manifest
+                )
+            },
+        );
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    lines
 }
 
 pub(super) fn emit_json(out: &mut dyn Write, found: &Findings) -> Result<(), i32> {
@@ -605,7 +655,8 @@ pub(super) fn emit_json(out: &mut dyn Write, found: &Findings) -> Result<(), i32
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![match item.reason {
-                    Lacking::Label { ref name, .. }
+                    Lacking::Features { ref name, .. }
+                    | Lacking::Label { ref name, .. }
                     | Lacking::LockEntry { ref name, .. }
                     | Lacking::Named { ref name, .. }
                     | Lacking::Peer { ref name, .. }

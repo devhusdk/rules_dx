@@ -44,6 +44,7 @@ struct Planned {
     edited: String,
     manifests: Vec<(String, String)>,
     pending: String,
+    pin: Option<dep_edit::ModulePin>,
     target: DepTarget,
 }
 
@@ -141,6 +142,7 @@ pub(crate) fn execute_package_edit(invocation: &Invocation, env: Env<'_>) -> i32
         digest_sources: DigestSources::default(),
         verb,
         target: &done.target,
+        pin: done.pin,
         selector,
         edited: done.edited,
         kept: dep_edit::kept_note(verb, &manifest, &done.target),
@@ -275,6 +277,7 @@ fn plan_add(
         (insert(&request_for(&wanted, &id)?, &text)?, wanted)
     };
     Ok(Planned {
+        pin: dep_edit::ModulePin::of(&target, &wanted),
         edited: format!("added {selector} at {wanted} to {manifest}"),
         pending: format!("add pending: {selector} {wanted} is not declared in {manifest}"),
         manifests: vec![(manifest, inserted)],
@@ -312,11 +315,12 @@ fn plan_remove(
     set: Option<&ConfiguredTarget>,
 ) -> Result<Planned, DxError> {
     let found = set.ok_or_else(|| {
-        failed(
-            "remove",
-            selector,
-            "no dependency set in MODULE.bazel owns it",
-        )
+        let reason = if selector.starts_with("bazel:") {
+            "no dependency set in MODULE.bazel owns it; delete its `bazel_dep` line from MODULE.bazel by hand"
+        } else {
+            "no dependency set in MODULE.bazel owns it"
+        };
+        failed("remove", selector, reason)
     })?;
     let mut manifests = Vec::new();
     for manifest in &found.manifests {
@@ -334,6 +338,7 @@ fn plan_remove(
     }
     let changed = names(&manifests);
     Ok(Planned {
+        pin: None,
         edited: format!("removed {selector} from {changed}"),
         pending: format!("remove pending: {selector} is declared in {changed}"),
         manifests,

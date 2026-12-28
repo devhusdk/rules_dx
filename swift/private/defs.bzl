@@ -14,9 +14,10 @@ load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//swift/private:library.bzl", _swift_source_library = "swift_source_library")
 load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_module_name", "swift_modules_aspect")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private:source_specs.bzl", "SWIFT_AND_C_SOURCE_SPECS", "SWIFT_SOURCE_SPECS")
@@ -203,10 +204,15 @@ def _package_flags(settings, flags):
         for variant, variant_settings in variants.items()
     })
 
+def swift_source_library(name, **kwargs):
+    """Owns Swift files that no other target compiles, such as Package.swift, for dx format and dx lint. It compiles nothing, so dx typecheck finds nothing in it."""
+    dx_declare_checked(_swift_source_library, name = name, checks = SWIFT_CHECKS, **swift_kwargs(kwargs))
+
 def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
     """A target of a SwiftPM package, built with the settings its Package.swift declares, as the lock records them."""
     kwargs = swift_kwargs(kwargs)
     upstream_kwargs = dx_append_flags(kwargs, "copts", _package_flags(settings, _package_copts))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", ["-DSWIFT_PACKAGE", "-suppress-warnings"])
     upstream_kwargs = dx_append_flags(upstream_kwargs, "linkopts", _package_flags(settings, _package_linkopts))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _package_flags(settings, _package_features))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)

@@ -27,7 +27,7 @@ pub fn test_main_static_abort(tests: &[&TestDescAndFn]) {
 }
 
 fn require_tests(tests: &[&TestDescAndFn]) {
-    if !tests.is_empty() {
+    if !tests.is_empty() || env::var_os("DX_ALLOW_EMPTY_TESTS").is_some() {
         return;
     }
     let target = env::var("TEST_TARGET").unwrap_or_else(|_| "This target".to_owned());

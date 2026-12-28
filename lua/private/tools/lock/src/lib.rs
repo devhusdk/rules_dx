@@ -9,9 +9,9 @@ use std::fs;
 use std::path::Path;
 
 use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
-use dx_manifest::{Format as _, NORMAL};
+use dx_manifest::{DEV, Format as _, NORMAL};
 use dx_rockspec::Rockspec;
-use rockspec::Value;
+use rockspec::{Table, Value};
 use serde_json::{Value as Json, json};
 
 pub const BASE: &str = "https://luarocks.org";
@@ -161,6 +161,7 @@ struct Need {
 struct Described {
     deps: Vec<Need>,
     modules: BTreeMap<String, String>,
+    native: BTreeMap<String, Json>,
     strip_prefix: String,
     urls: Vec<String>,
 }
@@ -264,10 +265,13 @@ impl Resolver for Lua<'_> {
             let mut deps: Vec<String> = described.deps.iter().map(|dep| dep.name.clone()).collect();
             deps.sort();
             deps.dedup();
+            let provides = provided(&described);
             queue.extend(described.deps);
-            let provides: Vec<String> = described.modules.keys().cloned().collect();
             let mut extra = BTreeMap::new();
             let _unused4 = extra.insert("lua_modules".to_owned(), json!(described.modules));
+            if !described.native.is_empty() {
+                let _unused13 = extra.insert("c_modules".to_owned(), json!(described.native));
+            }
             let _unused5 = chosen.insert(
                 need.name.clone(),
                 Package {
@@ -301,6 +305,24 @@ impl Resolver for Lua<'_> {
             packages: chosen.into_values().collect(),
         })
     }
+}
+
+fn provided(described: &Described) -> Vec<String> {
+    let mut names: Vec<String> = described
+        .modules
+        .iter()
+        .map(|(module, path)| {
+            let short = path
+                .strip_suffix("init.lua")
+                .filter(|head| head.ends_with('/'))
+                .and_then(|_| module.strip_suffix(".init"));
+            short.unwrap_or(module).to_owned()
+        })
+        .chain(described.native.keys().cloned())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 fn parse_need(raw: &str) -> Result<Need, String> {
@@ -389,7 +411,11 @@ fn github_repo(url: &str) -> Option<(String, String)> {
     ))
 }
 
-fn source_of(rock: &str, source: Option<&Value>) -> Result<(Vec<String>, String), String> {
+fn source_of(
+    rock: &str,
+    version: &str,
+    source: Option<&Value>,
+) -> Result<(Vec<String>, String), String> {
     let table = source.and_then(Value::table);
     let field = |name: &str| {
         table
@@ -398,13 +424,15 @@ fn source_of(rock: &str, source: Option<&Value>) -> Result<(Vec<String>, String)
     };
     let url = field("url").ok_or_else(|| format!("{rock}: source.url is missing"))?;
     if let Some((owner, repo)) = github_repo(url) {
-        let tag = field("tag").ok_or_else(|| {
+        let release = version
+            .rsplit_once('-')
+            .map_or(version, |(release, _)| release);
+        let release_branch =
+            field("branch").filter(|branch| branch.strip_prefix('v').unwrap_or(branch) == release);
+        let tag = field("tag").or(release_branch).ok_or_else(|| {
             format!("{rock}: source {url} has no tag; only GitHub tags are supported")
         })?;
-        let dir = field("dir").map_or_else(
-            || format!("{repo}-{}", tag.strip_prefix('v').unwrap_or(tag)),
-            str::to_owned,
-        );
+        let dir = field("dir").unwrap_or_default().to_owned();
         return Ok((
             vec![format!(
                 "https://github.com/{owner}/{repo}/archive/refs/tags/{tag}.tar.gz"
@@ -423,10 +451,6 @@ fn source_of(rock: &str, source: Option<&Value>) -> Result<(Vec<String>, String)
     ))
 }
 
-fn module_path(module: &str) -> String {
-    format!("{}.lua", module.replace('.', "/"))
-}
-
 fn has_drive(path: &str) -> bool {
     matches!(path.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
 }
@@ -442,7 +466,7 @@ fn describe(rock: &str, version: &str, text: &str) -> Result<Described, String> 
             found.unwrap_or("?")
         ));
     }
-    let (urls, strip_prefix) = source_of(rock, globals.get("source"))?;
+    let (urls, strip_prefix) = source_of(rock, version, globals.get("source"))?;
     let build = globals.get("build").and_then(Value::table);
     let kind = build
         .and_then(|build| build.map.get("type"))
@@ -453,54 +477,143 @@ fn describe(rock: &str, version: &str, text: &str) -> Result<Described, String> 
             "{rock}: build.type {kind} is not supported; only builtin"
         ));
     }
-    let mut modules = BTreeMap::new();
-    let listed = build
-        .and_then(|build| build.map.get("modules"))
-        .and_then(Value::table);
-    for (module, raw) in listed.map_or_else(BTreeMap::new, |table| table.map.clone()) {
-        let path = raw.text().ok_or_else(|| {
-            format!("{rock}: module {module} is a C module; only Lua sources are supported")
-        })?;
-        if path.starts_with('/')
-            || path.contains('\\')
-            || has_drive(path)
-            || path.split('/').any(|part| part == "..")
-        {
-            return Err(format!(
-                "{rock}: module {module} has the path {path:?}; it must be a relative path inside the source"
-            ));
-        }
-        let _unused1 = modules.insert(module, path.to_owned());
-    }
-    if modules.is_empty() {
+    let (modules, native) = modules_of(rock, build)?;
+    if modules.is_empty() && native.is_empty() {
         return Err(format!("{rock}: build.modules is empty"));
     }
-    let _unused2 = root_of(rock, &modules)?;
     Ok(Described {
         deps: needs_of(globals.get("dependencies"))?,
         modules,
+        native,
         strip_prefix,
         urls,
     })
 }
 
-fn root_of(rock: &str, modules: &BTreeMap<String, String>) -> Result<String, String> {
-    let mut root: Option<String> = None;
-    for (module, path) in modules {
-        let canonical = module_path(module);
-        let prefix = path
-            .strip_suffix(&canonical)
-            .filter(|prefix| prefix.is_empty() || prefix.ends_with('/'))
-            .map(|prefix| prefix.trim_end_matches('/').to_owned())
-            .ok_or_else(|| {
-                format!("{rock}: module {module} is {path}; it must end in {canonical}")
-            })?;
-        if root.as_ref().is_some_and(|known| *known != prefix) {
-            return Err(format!("{rock}: modules do not share one source directory"));
-        }
-        root = Some(prefix);
+const SYSTEMS: [(&str, &[&str]); 3] = [
+    ("linux", &["unix", "linux"]),
+    ("macos", &["unix", "macosx"]),
+    ("windows", &["win32", "windows"]),
+];
+
+type Modules = (BTreeMap<String, String>, BTreeMap<String, Json>);
+
+fn entries<'a>(table: Option<&'a Table>, key: &str) -> Option<&'a Table> {
+    table
+        .and_then(|table| table.map.get(key))
+        .and_then(Value::table)
+}
+
+fn source_path(rock: &str, module: &str, path: &str) -> Result<String, String> {
+    if path.starts_with('/')
+        || path.contains('\\')
+        || has_drive(path)
+        || path.split('/').any(|part| part == "..")
+    {
+        return Err(format!(
+            "{rock}: module {module} has the path {path:?}; it must be a relative path inside the source"
+        ));
     }
-    Ok(root.unwrap_or_default())
+    Ok(path.to_owned())
+}
+
+fn strings(rock: &str, module: &str, value: Option<&Value>) -> Result<Vec<String>, String> {
+    let wrong = || format!("{rock}: module {module} has a field that is not a list of strings");
+    match value {
+        None | Some(Value::Nil) => Ok(Vec::new()),
+        Some(Value::Text(text)) => Ok(vec![text.clone()]),
+        Some(Value::Table(table)) => table
+            .list
+            .iter()
+            .map(|item| item.text().map(str::to_owned).ok_or_else(wrong))
+            .collect(),
+        Some(Value::Flag(_)) => Err(wrong()),
+    }
+}
+
+fn native_module(rock: &str, module: &str, raw: &Value) -> Result<Option<Json>, String> {
+    let table = raw.table();
+    let sources = match table {
+        None => {
+            let path = raw
+                .text()
+                .ok_or_else(|| format!("{rock}: module {module} is not a path or a table"))?;
+            if Path::new(path).extension().is_none_or(|ext| ext != "c") {
+                return Ok(None);
+            }
+            vec![path.to_owned()]
+        }
+        Some(table) if table.map.contains_key("sources") => {
+            strings(rock, module, table.map.get("sources"))?
+        }
+        Some(table) => table
+            .list
+            .iter()
+            .map(|item| {
+                item.text().map(str::to_owned).ok_or_else(|| {
+                    format!("{rock}: module {module} has a source that is not a string")
+                })
+            })
+            .collect::<Result<_, _>>()?,
+    };
+    if sources.is_empty() {
+        return Err(format!("{rock}: module {module} has no sources"));
+    }
+    let field = |name: &str| strings(rock, module, table.and_then(|table| table.map.get(name)));
+    let inside = |paths: Vec<String>| {
+        paths
+            .iter()
+            .map(|path| source_path(rock, module, path))
+            .collect::<Result<Vec<_>, _>>()
+    };
+    Ok(Some(json!({
+        "defines": field("defines")?,
+        "incdirs": inside(field("incdirs")?.into_iter().filter(|dir| !dir.starts_with("$(")).collect())?,
+        "libraries": field("libraries")?,
+        "sources": inside(sources)?,
+    })))
+}
+
+fn modules_of(rock: &str, build: Option<&Table>) -> Result<Modules, String> {
+    let platforms = entries(build, "platforms");
+    let mut modules = BTreeMap::new();
+    let mut native: BTreeMap<String, serde_json::Map<String, Json>> = BTreeMap::new();
+    for (system, names) in SYSTEMS {
+        let mut listed = entries(build, "modules")
+            .map(|table| table.map.clone())
+            .unwrap_or_default();
+        for name in names {
+            if let Some(found) = entries(entries(platforms, name), "modules") {
+                listed.extend(found.map.clone());
+            }
+        }
+        for (module, raw) in listed {
+            if let Some(found) = native_module(rock, &module, &raw)? {
+                let _unused12 = native
+                    .entry(module)
+                    .or_default()
+                    .insert(system.to_owned(), found);
+                continue;
+            }
+            let path = raw
+                .text()
+                .ok_or_else(|| format!("{rock}: module {module} is not a path"))?;
+            let path = source_path(rock, &module, path)?;
+            if modules
+                .insert(module.clone(), path.clone())
+                .is_some_and(|known| known != path)
+            {
+                return Err(format!(
+                    "{rock}: module {module} has a different Lua file on each platform"
+                ));
+            }
+        }
+    }
+    let native = native
+        .into_iter()
+        .map(|(module, systems)| (module, Json::Object(systems)))
+        .collect();
+    Ok((modules, native))
 }
 
 fn locked(old: Option<&Lock>, need: &Need) -> Option<Package> {
@@ -534,7 +647,7 @@ fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
         let failed = |error: &dyn fmt::Display| Error::new(format!("{name}: {error}"));
         let listed = Rockspec.read(&text).map_err(|error| failed(&error))?;
         for rock in listed.dependencies {
-            if rock.group == NORMAL && rock.options.is_empty() {
+            if [NORMAL, DEV].contains(&rock.group.as_str()) && rock.options.is_empty() {
                 let written = format!("{} {}", rock.name, rock.requirement);
                 queue.push(parse_need(&written).map_err(|error| failed(&error))?);
             }

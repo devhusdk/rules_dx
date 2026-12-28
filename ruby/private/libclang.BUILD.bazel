@@ -1,0 +1,12 @@
+filegroup(
+    name = "libclang",
+    srcs = glob(
+        [
+            "**/clang/native/libclang.dylib",
+            "**/clang/native/libclang.dll",
+            "**/clang/native/libclang.so",
+        ],
+        allow_empty = True,
+    ),
+    visibility = ["//visibility:public"],
+)

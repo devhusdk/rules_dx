@@ -1,7 +1,7 @@
 package dx.junit;
 
-import java.io.FileDescriptor;
-import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
 import java.util.regex.Pattern;
@@ -12,7 +12,6 @@ import org.junit.platform.launcher.PostDiscoveryFilter;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
 import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
-import org.junit.platform.launcher.listeners.TestExecutionSummary;
 
 /** Runs the test classes of a Bazel test on the JUnit Platform. */
 public final class PlatformRunner {
@@ -25,7 +24,7 @@ public final class PlatformRunner {
   private PlatformRunner() {}
 
   /** Runs the classes that the system property bazel.test_suite names. */
-  public static void main(String[] args) {
+  public static void main(String[] args) throws IOException {
     LauncherDiscoveryRequestBuilder request = LauncherDiscoveryRequestBuilder.request();
     for (String name : COMMA.split(System.getProperty("bazel.test_suite"), -1)) {
       request.selectors(DiscoverySelectors.selectClass(name));
@@ -34,18 +33,17 @@ public final class PlatformRunner {
     if (only != null && !only.isEmpty()) {
       request.filters(matching(Pattern.compile(only)));
     }
+    TestReport report = new TestReport();
     SummaryGeneratingListener listener = new SummaryGeneratingListener();
-    LauncherFactory.create().execute(request.build(), listener);
-    TestExecutionSummary summary = listener.getSummary();
-    try (PrintWriter out =
-        new PrintWriter(
-            new FileOutputStream(FileDescriptor.out),
-            /* autoFlush= */ false,
-            Charset.defaultCharset())) {
-      summary.printFailuresTo(out, MAX_FRAMES);
-      summary.printTo(out);
+    try (PrintStream out = OpenStream.keepStandardStreams();
+        PrintWriter writer =
+            new PrintWriter(out, /* autoFlush= */ false, Charset.defaultCharset())) {
+      LauncherFactory.create().execute(request.build(), listener, new ReportListener(report::add));
+      listener.getSummary().printFailuresTo(writer, MAX_FRAMES);
+      listener.getSummary().printTo(writer);
     }
-    System.exit(summary.getTotalFailureCount() == 0 ? 0 : 1);
+    report.write();
+    System.exit(listener.getSummary().getTotalFailureCount() == 0 ? 0 : 1);
   }
 
   /** Keeps the test methods whose class#method matches, as Bazel's JUnit 4 runner does. */

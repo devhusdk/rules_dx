@@ -8,6 +8,7 @@ use quality_preflight::{
 use std::path::Path;
 
 const READERS: &[&str] = &[
+    "ast_grep",
     "biome",
     "buf",
     "cfn_lint",
@@ -132,7 +133,7 @@ pub(super) fn facts(
                 spawns: true,
             })
         }
-        "notebook_outputs" | "ruff" | "ty" => {
+        "ast_grep" | "notebook_outputs" | "ruff" | "ty" => {
             let mut readable = Vec::with_capacity(files.len());
             for file in files {
                 if !is_notebook(Path::new(&file))

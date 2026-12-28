@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
@@ -9,13 +10,14 @@ go_library(
     name = "elixir",
     srcs = [
         "adopt.go",
+        "application.go",
         "doc.go",
         "lang.go",
         "naming.go",
         "parser.go",
         "stdlib.go",
     ],
-    embedsrcs = ["stdlib_modules.txt"],
+    embedsrcs = [":stdlib_modules"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/elixir",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -32,6 +34,20 @@ go_library(
     ],
 )
 
+run_binary(
+    name = "stdlib_modules",
+    srcs = [
+        "@dx_elixir//:stdlib_beams",
+    ],
+    outs = ["stdlib_modules.txt"],
+    args = [
+        "beams",
+        "$(execpath stdlib_modules.txt)",
+        "$(execpaths @dx_elixir//:stdlib_beams)",
+    ],
+    tool = "//gazelle/stdlibgen",
+)
+
 language_generation_test(name = "generation_test")
 
 go_test(
@@ -43,12 +59,7 @@ go_test(
         "parser_test.go",
         "stdlib_test.go",
     ],
-    data = [
-        "//elixir:pins.json",
-        "@dx_elixir//:stdlib_beams",
-    ],
     embed = [":elixir"],
-    env = {"STDLIB_BEAMS": "$(rootpaths @dx_elixir//:stdlib_beams)"},
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",

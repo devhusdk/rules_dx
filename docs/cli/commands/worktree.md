@@ -282,7 +282,8 @@ The key of the remote cache is not among them; only `dx` commands use it.
 - Your own lines follow and win. A setting you already make is left out.
 - Each `add` writes the settings again and keeps your lines.
 - `startup` lines that set `--output_base` are not copied.
-- `add` fails when the file is larger than 1 MiB, or has the begin line without the end line.
+- `add` fails when your `user.bazelrc` is larger than 1 MiB, or when the copy in the slot has the begin line
+  without the end line.
 
 When `add` cannot copy or write these files, it takes the slot off the branch again. It deletes the branch only when
 this `add` created it and it has no new commits.
@@ -305,7 +306,8 @@ from the slot and run `dx worktree release --force <path>`.
 
 While a `dx` command runs in a slot, no `add`, `release` or `hook create`
 resets or frees it. While `add` switches a slot, other `dx` commands wait, then
-exit `2` after two minutes. `worktree`, `version` and `completion` always run.
+exit `1` after two minutes. `worktree`, `completion`, `explain` and
+`dx --version` always run.
 
 ## Output
 
@@ -477,7 +479,7 @@ these variables are ignored.
 
 ## Memory
 
-dx starts a slot's Bazel server with an idle limit of 30 minutes, a heap limit and a worker memory limit,
+dx starts a slot's Bazel server with an idle limit of 3 hours, a heap limit and a worker memory limit,
 so several slots fit on one machine. It works them out from:
 
 - `T`: machine memory, or the cgroup limit if it is lower.
@@ -503,7 +505,7 @@ To set a value yourself:
 
 | Setting                                                 | How dx sets it                                                                                                       | Your value wins when it is in                                                                                          |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Idle limit                                              | `--max_idle_secs=1800`                                                                                               | a `startup` line of a bazelrc file.                                                                                    |
+| Idle limit                                              | `--max_idle_secs=10800`                                                                                              | a `startup` line of a bazelrc file.                                                                                    |
 | Heap                                                    | `--host_jvm_args=-Xmx<n>g`                                                                                           | a `startup --host_jvm_args` line, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or `JDK_JAVA_OPTIONS`.                          |
 | Heap shrinking                                          | `-XX:MinHeapFreeRatio=10`, `-XX:MaxHeapFreeRatio=15` and `-XX:G1PeriodicGCInterval=30000`, each in `--host_jvm_args` | the same places. When you set one of the two ratios, dx leaves out both.                                               |
 | Worker limit, for `build`, `test`, `coverage` and `run` | `--experimental_total_worker_memory_limit_mb=<W>`                                                                    | the arguments after `--`, or a bazelrc section that applies to the command, with a value other than the preset's 4096. |

@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"cmp"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -28,6 +29,12 @@ const (
 	packageName  = "pkg"
 )
 
+var allKinds = func() map[string]rule.KindInfo {
+	kinds := maps.Clone(typescriptKinds)
+	maps.Copy(kinds, typesKinds)
+	return kinds
+}()
+
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
 	testKind:    common.LibraryKindInfo(),
@@ -43,7 +50,7 @@ func configKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"src"},
 		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true},
+		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true, "generated_types": true},
 	}
 }
 
@@ -77,11 +84,13 @@ func newLang() *typescriptLang {
 	return &typescriptLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind},
-		Kinds:        typescriptKinds,
+		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
+		Kinds:        allKinds,
 		DefsPackage:  "typescript:defs.bzl",
 		KindDefs: map[string]string{
-			packageKind: "@aspect_rules_js//npm:defs.bzl",
+			packageKind:      "@aspect_rules_js//npm:defs.bzl",
+			typesKind:        "javascript:defs.bzl",
+			typesSourcesKind: "javascript:defs.bzl",
 		},
 		ImportAttr: "srcs",
 		IsImportSource: func(src string) bool {
@@ -209,11 +218,28 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	sources = naming.WithoutCompiled(args, sources)
 	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
 	var result language.GenerateResult
-	if common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
+	project, inProject, projectErr := common.NearestTypesProject(args.Config, args.Rel)
+	if projectErr != nil {
+		common.FailManifest(rep, projectErr)
+		return language.GenerateResult{}
+	}
+	if err := generateTypes(args, project, inProject, &result, rep); err != nil {
+		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	if (!inProject || project.Dir != args.Rel) && common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
 		deps, err := common.TSConfigDeps(args.Config, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}
+		}
+		module, err := common.IsRootModulePackage(args.Config, args.Rel)
+		if err != nil {
+			common.FailManifest(rep, err)
+			return language.GenerateResult{}
+		}
+		if manifest := ":" + common.PackageJSONName; module && !slices.Contains(deps, manifest) {
+			deps = append(deps, manifest)
 		}
 		cfg := newConfig()
 		common.CarryAttr(args.File, cfg, "src")
@@ -241,6 +267,18 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 	}
 	sort.Strings(decls)
+
+	missing, manifest, uninstalledErr := common.UninstalledNpmDependency(args.Config, args.Rel)
+	if uninstalledErr != nil {
+		common.FailManifest(rep, uninstalledErr)
+		return language.GenerateResult{}
+	}
+	if missing != "" {
+		for _, src := range sources {
+			common.NoticeSkippedFile(path.Join(args.Rel, src), "gets no generated TypeScript rule: "+manifest+" declares \""+missing+"\", which no lock installs; add its folder to the pnpm workspace")
+		}
+		return mergeStale(args, result, nil)
+	}
 
 	plans := common.ReadJSSources(args, naming, append(sources, decls...), rep)
 	if rep.Failed() {
@@ -297,6 +335,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			keepsLibrary[p.Src] = (p.Held || imported[p.Src]) && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
 		}
 	}
+	naming.JoinCycles(args, plans, func(p common.JSSource) bool {
+		return !p.Test && !IsDeclaration(p.Src) && keepsLibrary[p.Src] && !dropped[p.Src]
+	})
 	claim := func() []Claimant {
 		claimants := make([]Claimant, 0, len(plans)*2)
 		for _, p := range plans {
@@ -305,7 +346,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				library.Source, library.Sole = path.Join(args.Rel, p.Src), true
 				library.Yield = func() { dropped[p.Src] = true }
 			}
-			if (p.Test || IsDeclaration(p.Src) || keepsLibrary[p.Src] || yielded[p.Src]) && !dropped[p.Src] && !p.Held {
+			if (p.Test || IsDeclaration(p.Src) || keepsLibrary[p.Src] || yielded[p.Src]) && !dropped[p.Src] && !p.Held && !p.Joined {
 				claimants = append(claimants, library)
 			}
 			if runs[p.Src] {
@@ -328,10 +369,17 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
-	if tsconfig == "" && !hasDefaultConfig(args) && !allHaveTSConfig(args, slices.DeleteFunc(slices.Clone(plans), func(p common.JSSource) bool {
+	compiled := slices.DeleteFunc(slices.Clone(plans), func(p common.JSSource) bool {
 		return dropped[p.Src] || !p.Test && !IsDeclaration(p.Src) && !keepsLibrary[p.Src] && !runs[p.Src] && !yielded[p.Src]
-	})) {
-		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
+	})
+	if tsconfig == "" && !hasDefaultConfig(args) && !allHaveTSConfig(args, compiled) {
+		if inTypeScriptProject(args) {
+			rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
+		} else {
+			for _, p := range compiled {
+				common.NoticeSkippedFile(path.Join(args.Rel, p.Src), "is in no target: no package.json or tsconfig.json here or above; add tsconfig.json at the repo root to build it")
+			}
+		}
 		return language.GenerateResult{}
 	}
 	tests := common.NewJSTests(args, naming)
@@ -380,14 +428,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			continue
 		}
 		libraries = append(libraries, p.Libraries...)
-		if p.Held {
+		if p.Held || p.Joined {
 			continue
 		}
 		r := rule.NewRule(libraryKind, p.Name)
 		if IsDeclaration(p.Src) {
 			r.SetAttr("declaration_srcs", []string{p.Src})
 		} else {
-			r.SetAttr("srcs", []string{p.Src})
+			r.SetAttr("srcs", p.LibrarySources())
 			common.CarryAttr(args.File, r, "declaration_srcs")
 		}
 		setTSConfig(args, r, tsconfig, modes)
@@ -395,14 +443,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			common.MarkProgramLibrary(r)
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapRefImportSet(withoutBuilt(args, r, p.Refs)))
+		result.Imports = append(result.Imports, common.WrapRefImportSet(withoutBuilt(args, r, p.LibraryRefs())))
 	}
-	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	packaged, err := common.IsPnpmPackage(args.Config, args.Rel)
 	if err != nil {
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if member {
+	if packaged {
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
@@ -524,6 +572,16 @@ func hasDefaultConfig(args language.GenerateArgs) bool {
 		return false
 	}
 	return slices.ContainsFunc(root.File.Rules, func(r *rule.Rule) bool { return r.Name() == configName })
+}
+
+func inTypeScriptProject(args language.GenerateArgs) bool {
+	if _, ok := common.NearestDir(args.Config, args.Rel, "package.json"); ok {
+		return true
+	}
+	typed := func(r *rule.Rule) bool { _, ok := typescriptKinds[r.Kind()]; return ok || r.Kind() == configKind }
+	return slices.ContainsFunc([]*rule.File{args.File, inPackage(args, "").File}, func(f *rule.File) bool {
+		return f != nil && slices.ContainsFunc(f.Rules, typed)
+	})
 }
 
 func allHaveTSConfig(args language.GenerateArgs, plans []common.JSSource) bool {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
 )
@@ -18,7 +19,6 @@ import (
 type BinarySpec struct {
 	AltKinds  []string
 	MainAttr  bool
-	Implicit  []string
 	Clashes   func(name, libName string) bool
 	MainClass bool
 	Shared    func(src string, parsed ParsedSource) bool
@@ -26,6 +26,7 @@ type BinarySpec struct {
 	Generated func(attr string, value build.Expr) bool
 	Imports   func(src string, parsed ParsedSource) []string
 	Drops     func(binary, src string) bool
+	Derived   func(c *config.Config, dep label.Label) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
 }
 
@@ -92,6 +93,16 @@ func (b *BinarySpec) drops(binary, src string) bool {
 	return b != nil && b.Drops != nil && b.Drops(binary, src)
 }
 
+func (b *BinarySpec) writtenDeps(args language.GenerateArgs, old *rule.Rule) []string {
+	deps := ListedStrings(old.Attr("deps"))
+	if b.Derived == nil {
+		return deps
+	}
+	return slices.DeleteFunc(deps, func(dep string) bool {
+		return b.Derived(args.Config, CanonicalLabel(ruleLabel(args, old.Name()), dep))
+	})
+}
+
 func ImportedInDir(args language.GenerateArgs, languageName string, isSource func(file string) bool, parse func(content []byte) []string, rep Reporter) func(name string) bool {
 	imports := sync.OnceValue(func() []string {
 		files := slices.DeleteFunc(slices.Clone(args.RegularFiles), func(file string) bool { return !isSource(file) })
@@ -108,8 +119,8 @@ func isTarget(dep string, target label.Label) bool {
 	return CanonicalLabel(target, dep) == label.New("", target.Pkg, target.Name)
 }
 
-func (b ExistingBinary) optionalImports(lib label.Label, implicit []string) bool {
-	return b.Rule != nil && (b.Edited || !dependsOnlyOn(b.Rule, lib, implicit))
+func (b ExistingBinary) optionalImports() bool {
+	return b.Rule != nil && (b.Edited || !listsDeps(b.Rule))
 }
 
 type generatedBinaries map[string]ExistingBinary
@@ -144,17 +155,13 @@ func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds ma
 	return found
 }
 
-func dependsOnlyOn(r *rule.Rule, lib label.Label, implicit []string) bool {
+func listsDeps(r *rule.Rule) bool {
 	deps := r.Attr("deps")
 	if deps == nil {
 		return true
 	}
 	_, selects, ok := splitSelects(deps)
-	return ok && len(selects) == 0 && !slices.ContainsFunc(ListedStrings(deps), func(dep string) bool {
-		return !isTarget(dep, lib) && !slices.ContainsFunc(implicit, func(known string) bool {
-			return CanonicalLabel(lib, known) == CanonicalLabel(lib, dep)
-		})
-	})
+	return ok && len(selects) == 0
 }
 
 func (b generatedBinaries) named(name string) bool {
@@ -209,7 +216,7 @@ func (spec SingleDirSpec) makeBinary(args, left language.GenerateArgs, lib dirLi
 	var name string
 	var deps []string
 	if old != nil {
-		kind, name, deps = old.Kind(), old.Name(), ListedStrings(old.Attr("deps"))
+		kind, name, deps = old.Kind(), old.Name(), spec.Binaries.writtenDeps(args, old)
 	} else {
 		var holder *rule.Rule
 		if name, holder = spec.binaryName(left, lib, main.src, lib.mains, generated, named); holder != nil {
@@ -254,6 +261,8 @@ func dropRemovedDeps(args language.GenerateArgs, r *rule.Rule, empty []*rule.Rul
 }
 
 const friendsAttr = "internals_visible_to"
+
+const commonSourcesAttr = "common_srcs"
 
 func assemblyName(file *rule.File, kind, name string) string {
 	if existing := ExistingRule(file, kind, name); existing != nil {

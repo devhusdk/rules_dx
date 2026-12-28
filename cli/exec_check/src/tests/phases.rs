@@ -83,6 +83,7 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
         Command::Sync,
         &dx_setup::SetupScope::Repository,
         &[],
+        &[],
         "/tmp/bep.json",
         &[],
     )

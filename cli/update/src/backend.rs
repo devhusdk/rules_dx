@@ -8,7 +8,6 @@ mod go;
 mod hex;
 mod maven;
 mod npm;
-mod opam;
 mod pub_dev;
 mod resolver;
 mod ruby;
@@ -810,7 +809,6 @@ fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
         "hex" => (hex::plan, hex::check),
         "maven" => (maven::plan, maven::check),
         "npm" => (npm::plan, npm::check),
-        "opam" => (opam::plan, opam::check),
         "pub_dev" => (pub_dev::plan, pub_dev::check),
         "resolver" => (resolver::plan, resolver::check),
         "ruby" => (ruby::plan, ruby::check),
@@ -1055,10 +1053,11 @@ fn carton_argv(
     workspace: &Path,
     set: &ResolvedSet,
     head: &dx_process::BazelHead,
+    setup: &str,
     command: &[&str],
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
-    let under = format!("--run_under=cd {} &&", shell::quote(&dir));
+    let under = format!("--run_under=cd {} &&{setup}", shell::quote(&dir));
     let mut argv = bazel(
         head,
         "run",
@@ -1150,34 +1149,6 @@ fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> 
     Ok(vec![(
         "PERL_CARTON_PATH".to_owned(),
         tool_cache(&set.name, "carton", "local")?,
-    )])
-}
-
-fn opam_argv(
-    workspace: &Path,
-    set: &ResolvedSet,
-    head: &dx_process::BazelHead,
-    command: &[&str],
-) -> Result<Vec<String>, BackendError> {
-    let dir = set_dir(workspace, set)?;
-    let under = format!("--run_under=cd {} &&", shell::quote(&dir));
-    let mut argv = bazel(
-        head,
-        "run",
-        &[
-            &under,
-            &lang_command(workspace, set, "ocaml", "opam")?,
-            "--",
-        ],
-    );
-    argv.extend(strings(command));
-    Ok(argv)
-}
-
-fn opam_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
-    Ok(vec![(
-        "OPAMROOT".to_owned(),
-        tool_cache(&set.name, "opam", "root")?,
     )])
 }
 

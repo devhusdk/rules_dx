@@ -42,7 +42,9 @@ mod tests {
       {:plug, ">= 1.0.0", only: :dev},
       {:telemetry, ">= 0.0.0", override: true, hex: :telemetry},
       {:core, path: "../core"},
-      {:forked, github: "a/forked", branch: "main"}
+      {:forked, "~> 2.0", override: true, branch: "main", github: "a/forked"},
+      {:part, github: "a/part", sparse: "apps/part"},
+      {:hosted, git: "https://git.example/hosted.git"}
     ]
   end
 end
@@ -68,6 +70,7 @@ end
 
   defp deps do
     [
+      {:forked, github: "a/forked", branch: "main", override: true},
       {:jason, "~> 1.4"},
       {:telemetry, ">= 0.0.0", override: true, hex: :telemetry},
       {:plug, ">= 1.0.0", only: :dev},
@@ -119,6 +122,8 @@ end
 
     const LOCK: &str = r#"%{
   "forked": {:git, "https://github.com/a/forked.git", "abc", [branch: "main"]},
+  "hosted": {:git, "https://git.example/hosted.git", "abc", []},
+  "part": {:git, "https://github.com/a/part.git", "abc", [sparse: "apps/part"]},
   "jason": {:hex, :jason, "1.4.4", "aa", [:mix], [], "hexpm", "bb"},
 }
 "#;
@@ -158,6 +163,8 @@ end
     const REBAR: &str = r#"%% -*- mode: erlang -*-
 {erl_opts, [debug_info, {d, 'TEST'}]}.
 {minimum_otp_vsn, "26"}.
+{escript_name, shop}.
+{escript_incl_apps, [jsx]}.
 {deps, [
     jsx,
     {cowboy, "2.10.0"},
@@ -165,7 +172,9 @@ end
     {lager, ">= 3.9 and < 4.0"},
     {uuid, {pkg, uuid_erl}},
     {quickrand, "2.0.7", {pkg, quickrand}},
-    {forked, {git, "https://github.com/a/forked.git", {branch, "main"}}},
+    {forked, {git, "git@github.com:a/forked.git", {branch, "main"}}},
+    {newest, ".*", {git, "git://github.com/a/newest"}},
+    {pinned, {git, "https://github.com/a/pinned", "1.0"}},
     {old, ".*", {git_subdir, "https://github.com/a/old.git", {tag, "1"}, "old"}}
 ]}.
 {project_plugins, [erlfmt, {rebar3_hex, "7.0.7"}]}.
@@ -189,9 +198,12 @@ end
   defp deps do
     [
       {:cowboy, "2.10.0"},
+      {:forked, git: "https://github.com/a/forked", branch: "main"},
       {:hackney, "~> 1.18"},
       {:jsx, ">= 0.0.0"},
       {:lager, ">= 3.9.0 and < 4.0.0"},
+      {:newest, git: "https://github.com/a/newest"},
+      {:pinned, git: "https://github.com/a/pinned", ref: "1.0"},
       {:quickrand, "2.0.7"},
       {:uuid, ">= 0.0.0", hex: :uuid_erl},
       {:edown, ">= 0.0.0", only: :docs},
@@ -204,12 +216,14 @@ end
     const REBAR_LOCK: &str = r#"{"1.2.0",
 [{<<"cowboy">>,{pkg,<<"cowboy">>,<<"2.10.0">>},0},
  {<<"forked">>,{git,"https://github.com/a/forked.git",{ref,"abc"}},0},
+ {<<"needed">>,{git,"https://github.com/a/needed.git",{ref,"def"}},1},
  {<<"uuid">>,{pkg,<<"uuid_erl">>,<<"2.0.5">>},0}]}.
 [{pkg_hash,[{<<"cowboy">>, <<"AA">>}]}].
 "#;
 
     const REBAR_LOCK_OUT: &str = r#"%{
   "cowboy": {:hex, :cowboy, "2.10.0"},
+  "forked": {:git, "https://github.com/a/forked", "abc", [branch: "main"]},
   "uuid": {:hex, :uuid_erl, "2.0.5"},
 }
 "#;
@@ -249,14 +263,15 @@ end
             left(&logic),
             [
                 "app/mix.exs: the package core",
-                "app/mix.exs: the package forked",
+                "app/mix.exs: the package hosted",
+                "app/mix.exs: the package part",
                 "app/mix.exs: the setting `elixirc_paths`",
                 "app/mix.exs: the setting `aliases`",
             ]
         );
         let kept: String = LOCK
             .split_inclusive('\n')
-            .filter(|line| !line.contains("forked"))
+            .filter(|line| !line.contains("hosted") && !line.contains("part"))
             .collect();
         assert_eq!(logic.extra, [("mix.lock".to_owned(), kept)].into());
 
@@ -303,14 +318,13 @@ end
         assert_eq!(
             left(&imported),
             [
-                "rebar.config: the package forked",
                 "rebar.config: the package old",
                 "rebar.config: the rebar3 plugin erlfmt",
                 "rebar.config: the rebar3 plugin rebar3_hex",
-                "rebar.config: the settings minimum_otp_vsn, test.ct_opts",
+                "rebar.config: the settings escript_incl_apps, minimum_otp_vsn, test.ct_opts",
                 "rebar.config: the code in rebar.config.script",
                 "rebar.config: cowboy 2.9.0",
-                "rebar.lock: the locked ref abc of forked",
+                "rebar.lock: the locked ref def of needed",
             ]
         );
     }
@@ -381,7 +395,7 @@ end
     fn packages_that_cannot_move_are_named_when_none_can() {
         let config = concat!(
             "{plugins, [rebar3_hex]}.\n{relx, []}.\n",
-            "{deps, [{ranch, \".*\", {git, \"https://github.com/a/ranch\", \"1.8.0\"}}]}.\n",
+            "{deps, [{ranch, \".*\", {git, \"https://a.example/ranch\", \"1.8.0\"}}]}.\n",
         );
         let imported = import(&[("rebar.config", config)], &["rebar.config"]).unwrap();
         assert_eq!(left(&imported), ["rebar.config: the package ranch"]);
@@ -393,7 +407,7 @@ end
     }
 
     #[test]
-    fn a_git_package_never_moves_and_dx_names_the_line_for_hex() {
+    fn a_git_package_from_another_host_never_moves_and_dx_names_the_line_for_hex() {
         for (dependency, version) in [
             (
                 "{ranch, \".*\", {git, \"https://a.example/ranch\", \"1.8.0\"}}",

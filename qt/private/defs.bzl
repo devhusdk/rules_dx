@@ -3,7 +3,7 @@
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo")
+load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo", "cc_collects_coverage", "cc_coverage_mismatch")
 load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
 load("//core:platform_key.bzl", "on_os", "on_windows")
@@ -34,7 +34,6 @@ load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
 load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS", "qt_library_checks")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
-load(":coverage.bzl", "qt_coverage_failure")
 load(":generate.bzl", _qt_generate = "qt_generate")
 load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION", "qt_platform_labels")
 load(":providers.bzl", "QtInfo")
@@ -157,28 +156,38 @@ def _run_environment(ctx, gui):
         environment["QML_IMPORT_PATH"] = roots[0].short_path.rpartition("/")[0]
     return RunEnvironmentInfo(environment = environment, inherited_environment = inherited)
 
+def _runtime_links(upstream, runtime):
+    """Returns runfiles links putting the DLLs a Windows executable loads at run time in its working directory, one per name."""
+    if not runtime:
+        return {}
+    links = {}
+    for f in upstream[DefaultInfo].default_runfiles.files.to_list() + runtime:
+        if f.basename.endswith(".dll"):
+            links.setdefault(f.basename, f)
+    return links
+
 def _qt_executable_forward_impl(ctx):
     upstream = dx_upstream(ctx)
     gui = _links_gui(upstream)
-    extra = ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
+    extra = ctx.files.qml_runtime + ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
     run_environment = _run_environment(ctx, gui)
-    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "collect_native"):
-        toolchain = dx_optional_cc_toolchain(ctx)
-        compiler = toolchain.compiler if toolchain else ""
-        reason = qt_coverage_failure(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
-        if reason:
-            fail(reason)
+    runfiles = ctx.runfiles(files = extra, symlinks = _runtime_links(upstream, ctx.files.qml_runtime))
+    toolchain = dx_optional_cc_toolchain(ctx) if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "collect_native") else None
+    if toolchain and cc_collects_coverage(toolchain.compiler):
+        mismatch = cc_coverage_mismatch(toolchain.compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm, "qt_cc_test")
+        if mismatch:
+            fail(mismatch)
         coverage = dx_native_test_coverage(ctx, upstream)
         environment = dict(run_environment.environment)
         environment.update(coverage.env.environment)
         return [
-            dx_symlink_default_info(ctx, "qt_*", ctx.runfiles(files = extra)),
+            dx_symlink_default_info(ctx, "qt_*", runfiles),
             coverage.instrumented,
             dx_run_environment(ctx, RunEnvironmentInfo(environment = environment, inherited_environment = coverage.env.inherited_environment)),
             dx_quality_sources(_quality_files(ctx), QT_SOURCE_SPECS, str(ctx.label)),
         ] + ([upstream[OutputGroupInfo]] if OutputGroupInfo in upstream else [])
     out = [
-        dx_symlink_default_info(ctx, "qt_*", ctx.runfiles(files = extra)),
+        dx_symlink_default_info(ctx, "qt_*", runfiles),
         dx_run_environment(ctx, run_environment),
         dx_quality_sources(_quality_files(ctx), QT_SOURCE_SPECS, str(ctx.label)),
     ]
@@ -199,6 +208,7 @@ _EXECUTABLE_ATTRS = dict(_SOURCE_ATTRS, **{
     "platform_plugins": attr.label(allow_files = True, doc = "Qt platform plugins for Qt Gui."),
     "plugins": attr.label_list(allow_files = True, doc = "Qt runtime plugin files put on QT_PLUGIN_PATH."),
     "qml_imports": attr.label(allow_files = True, doc = "Qt QML import tree put on QML_IMPORT_PATH."),
+    "qml_runtime": attr.label(allow_files = True, doc = "Qt QML module libraries that Windows loads from the working directory."),
     "upstream": attr.label(mandatory = True, providers = [CcInfo], doc = "Private rules_cc executable."),
 })
 
@@ -484,6 +494,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
             "platform_plugins": qt + "//:platforms",
             "plugins": [qt + "//:plugins_" + plugin for plugin in plugins],
             "qml_imports": qt + "//:qml_imports" if _uses_qml(modules) else None,
+            "qml_runtime": qt + "//:qml_runtime" if _uses_qml(modules) else None,
             "platforms": platforms,
         },
         quality_srcs = srcs,

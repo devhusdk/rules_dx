@@ -1,0 +1,4 @@
+includes:
+    - baseline.php
+parameters:
+    level: max

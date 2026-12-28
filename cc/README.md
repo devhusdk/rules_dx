@@ -3,6 +3,54 @@
 This directory helps you build, run and test C and C++ code with rules_dx.
 The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html) shows setup, every rule and the tools dx runs.
 
+## Headers under `include/`
+
+You can keep headers in `include/` and sources in `src/`:
+
+```text
+include/geometry/shape.h
+src/shape.cpp
+tests/shape_test.cpp
+```
+
+`dx generate` sets `strip_include_prefix` on the library under `include/`, so
+`#include "geometry/shape.h"` works. A test or binary that includes a header also
+depends on the library whose source file has the same name as the header.
+
+If a program or test does not link and reports `undefined symbol`, a target uses
+a header without the library that has its source. Add that library to the `deps`
+of the target. `# keep` stops `dx generate` from removing the line:
+
+```starlark
+deps = [
+    "//include/geometry",
+    "//src/geometry",  # keep
+],
+```
+
+dx finds a header of your own only when the include has quotes. An include in
+angle brackets, such as `#include <geometry/shape.h>`, adds nothing to `deps`,
+and the build stops with `'geometry/shape.h' file not found`. Write the include
+with quotes. To keep the angle brackets, name the target of each header folder
+in the `BUILD.bazel` file at the root of your repository, then run
+`dx generate --apply`:
+
+```starlark
+# gazelle:resolve_regexp cc ^geometry/[^/]+$ //include/geometry
+```
+
+The pattern covers the headers directly in `geometry/`. Add one line for each
+folder below it. If dx says that such a header comes from a Bazel module with
+the name of your own project, don't add that module. Both ways above stop the
+message.
+
+`dx check` reads a `.h` file under `include/` as C. For C++ headers, name a C++
+standard on the `cc_library` in that folder, or name the files `.hpp`:
+
+```starlark
+copts = ["-std=c++20"],
+```
+
 ## Dependencies
 
 ### Packages
@@ -10,18 +58,22 @@ The [C and C++ page](https://devhusdk.github.io/rules_dx/docs/languages/cc.html)
 Look for a library in the [Bazel Central Registry](https://registry.bazel.build),
 Bazel's public index of ready-made modules. Add it to `MODULE.bazel`:
 
-```starlark
-bazel_dep(name = "fmt", version = "11.0.2")
+```sh
+dx add --apply bazel:cli11 2.7.2
 ```
 
-Include its header and run `dx generate`. dx finds the target that has the header
+If a command then stops with `Direct dependency check failed`, rules_dx needs a
+newer version of that module. Write the version that the error names in
+`MODULE.bazel`.
+
+Include its header and run `dx generate --apply`. dx finds the target that has the header
 and adds it to `deps`:
 
 ```starlark
 cc_binary(
     name = "app",
     srcs = ["main.cpp"],
-    deps = ["@fmt"],
+    deps = ["@cli11"],
 )
 ```
 
@@ -33,7 +85,7 @@ target once in a `BUILD.bazel` file. The line works for that folder and the
 folders below it:
 
 ```starlark
-# gazelle:resolve cc fmt/core.h @fmt//:fmt_header_only
+# gazelle:resolve cc gtest/gtest.h @googletest//:gtest
 ```
 
 The page of the module in the registry links to its targets.
@@ -258,6 +310,28 @@ on Linux, `libgreet_shared.dylib` on macOS and `greet_shared.dll` on Windows. Se
 
 ## Tests
 
+Name a test file `<name>_test.cpp`. `dx generate` then writes a `cc_test` for
+it. A file named `test_<name>.cpp` gets no `cc_test`: it joins a `cc_library`,
+and `dx test` does not run it. `dx test` still passes, even when it finds no
+tests at all. Rename such files, or replace that `cc_library` in the
+`BUILD.bazel` file of their folder with a test:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_test")
+
+cc_test(
+    name = "geometry_test",
+    srcs = glob(["test_*.cpp"]),
+    deps = [
+        "@googletest//:gtest_main",  # keep
+    ],
+)
+```
+
+This makes one test from all the files. `dx generate --apply` adds your own
+libraries to `deps`. It does not add `gtest_main`, the `main` of a GoogleTest
+program, to a test you write.
+
 A `cc_test` that links GoogleTest and has no test case fails. A filter that
 matches nothing, or a disabled test, does not. A program without GoogleTest
 passes when it returns 0.
@@ -267,7 +341,7 @@ passes when it returns 0.
 `bazel coverage` and `dx coverage` work for `cc_test` with LLVM and with GCC.
 GCC coverage runs on Linux x86_64 with the gcov that ships with the toolchain.
 It fails when gcov reports a version, stamp or profile mismatch, corrupt data
-or a missing notes file. MSVC builds get no coverage.
+or a missing notes file. With MSVC, the tests run without coverage.
 
 ## Debug symbols
 

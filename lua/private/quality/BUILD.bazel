@@ -11,6 +11,17 @@ exports_files(
     visibility = ["//:__subpackages__"],
 )
 
+genrule(
+    name = "lua54_busted",
+    srcs = [
+        "lua54.yml",
+        "busted_globals.yml",
+    ],
+    outs = ["lua54_busted.yml"],
+    cmd = "{ sed '/^# Why:/,$$d' $(execpath lua54.yml) && sed '1,/^globals:/d' $(execpath busted_globals.yml) && sed -n '/^# Why:/,$$p' $(execpath lua54.yml); } > $@",
+    visibility = ["//visibility:public"],
+)
+
 filegroup(
     name = "selene_config",
     srcs = [
@@ -19,11 +30,23 @@ filegroup(
     ],
 )
 
+filegroup(
+    name = "busted_types",
+    srcs = [
+        "@dx_luacats_busted//:library",
+        "@dx_luacats_luassert//:library",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(name = "module_srcs")
 
 yaml_library(
     name = "yaml_files",
-    srcs = ["lua54.yml"],
+    srcs = [
+        "busted_globals.yml",
+        "lua54.yml",
+    ],
 )
 
 starlark_library(

@@ -37,7 +37,7 @@ var sbtFrameworks = []common.SbtFramework{
 
 var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Spec", "Suite"}}
 
-var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, nil)
+var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, nil).WithSourceSets(projectSets)
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
@@ -47,7 +47,7 @@ func NewLanguage() language.Language {
 		MainRule:       BinaryKind,
 		Binary:         true,
 		DefsPackage:    "scala:defs.bzl",
-		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
+		UnresolvedHint: "add a local library, a Maven artifact with dx add maven:<group>:<artifact> <version>, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
 		TestNames:      testNames,
 		ClassIDs:       true,
@@ -59,6 +59,7 @@ func NewLanguage() language.Language {
 		DefaultImport:  DefaultImport,
 		SourceSets:     common.MavenSourceSets(sourceSets),
 		External:       "maven",
+		Resources:      true,
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName, IsImplicit: isTestImplicit},
 		SbtFrameworks:  sbtFrameworks,
 	})

@@ -3,11 +3,13 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use serde_json::Value;
+use std::env::consts::ARCH;
 use std::fs;
 use std::io::Result as IoResult;
 use std::path::Path;
 
 pub const ANY_LANG: &str = "*";
+const HOST_CPU: &str = "{cpu}";
 
 const NO_LANG: &str = "none";
 
@@ -286,6 +288,69 @@ pub fn eager_repos(
                 format!("only {} consumers", named.join(" or "))
             };
             format!("fetches @@{repo}, which lazy_repos.txt lets {allowed} fetch")
+        })
+        .collect()
+}
+
+fn cpu_names(cpu: &str) -> &'static [&'static str] {
+    match cpu {
+        "aarch64" => &["aarch64", "aarch_64", "arm64"],
+        "x86_64" => &["amd64", "x86_64"],
+        _ => &[],
+    }
+}
+
+fn names_repo_on(cpu: &str, pattern: &str, repo: &str) -> bool {
+    let named = |spelled: &str| {
+        spelled
+            .strip_suffix('*')
+            .map_or_else(|| repo == spelled, |prefix| repo.starts_with(prefix))
+    };
+    if pattern.contains(HOST_CPU) {
+        cpu_names(cpu)
+            .iter()
+            .any(|name| named(&pattern.replace(HOST_CPU, name)))
+    } else {
+        named(pattern)
+    }
+}
+
+fn names_repo(pattern: &str, repo: &str) -> bool {
+    names_repo_on(ARCH, pattern, repo)
+}
+
+#[inline]
+#[must_use]
+pub fn repos_outside_exceptions(
+    fetched: &BTreeSet<String>,
+    exceptions: &BTreeMap<String, BTreeSet<String>>,
+    lang: &str,
+) -> BTreeSet<String> {
+    fetched
+        .iter()
+        .filter(|repo| {
+            !exceptions.iter().any(|(pattern, rows)| {
+                (rows.contains(ANY_LANG) || rows.contains(lang)) && names_repo(pattern, repo)
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+#[inline]
+#[must_use]
+pub fn stale_exceptions(
+    fetched: &BTreeSet<String>,
+    exceptions: &BTreeMap<String, BTreeSet<String>>,
+    lang: &str,
+) -> Vec<String> {
+    exceptions
+        .iter()
+        .filter(|(pattern, rows)| {
+            rows.contains(lang) && !fetched.iter().any(|repo| names_repo(pattern, repo))
+        })
+        .map(|(pattern, _)| {
+            format!("fetch_exceptions.txt lets {lang} fetch {pattern}, which it no longer does")
         })
         .collect()
 }
@@ -793,6 +858,50 @@ pub fn wrapper_bzl(docs: &[String]) -> String {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn an_exception_covers_its_rows_and_turns_stale_when_the_repo_stops_coming() {
+        let exceptions = lazy_repos("npm+* go  # linters\nshared+ *  # every check\n").unwrap();
+        let fetched = BTreeSet::from(["npm+prettier".to_owned(), "shared+".to_owned()]);
+        assert_eq!(
+            repos_outside_exceptions(&fetched, &exceptions, "go"),
+            BTreeSet::new()
+        );
+        assert_eq!(
+            repos_outside_exceptions(&fetched, &exceptions, "zig"),
+            BTreeSet::from(["npm+prettier".to_owned()])
+        );
+        let none = BTreeSet::new();
+        assert_eq!(stale_exceptions(&none, &exceptions, "go").len(), 1);
+        assert_eq!(
+            stale_exceptions(&fetched, &exceptions, "go"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            stale_exceptions(&none, &exceptions, "zig"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_host_cpu_row_names_the_download_of_that_cpu_only() {
+        for (cpu, pattern, repo, named) in [
+            ("x86_64", "go_linux_{cpu}", "go_linux_amd64", true),
+            ("x86_64", "erlang_{cpu}", "erlang_x86_64", true),
+            ("x86_64", "erlang_{cpu}", "erlang_arm64", false),
+            ("aarch64", "erlang_{cpu}", "erlang_arm64", true),
+            ("aarch64", "protoc.{cpu}", "protoc.aarch_64", true),
+            ("aarch64", "python_{cpu}_*", "python_aarch64_gnu", true),
+            ("aarch64", "python_{cpu}_*", "python_x86_64_gnu", false),
+            ("aarch64", "shared+", "shared+", true),
+        ] {
+            assert_eq!(
+                names_repo_on(cpu, pattern, repo),
+                named,
+                "{pattern} {repo} on {cpu}"
+            );
+        }
+    }
 
     #[test]
     fn a_java_binary_without_rules_dx_sources_launches_jars() {

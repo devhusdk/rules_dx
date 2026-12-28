@@ -18,7 +18,7 @@ TOOLS = {
     "jet": {
         "fallback": "@rules_dx//config:tool_jet_default",
         "kind": "setting",
-        "resources": "heavy",
+        "resources": "analyzer",
     },
     "julialint": {
         "fallback": "@rules_dx//config:tool_julialint_default",
@@ -49,6 +49,10 @@ def jet_package_line(f, artifact_depots):
         return jet_source_line(f)
     return None
 
+def _jet_depot(depot):
+    """Returns the path below dx-jet/rf of the depot that holds one precompiled package."""
+    return _quoted(runfiles_path("_main", depot.short_path))
+
 def _jet_roots(target, ctx, path_to_file):
     """Returns the workspace paths of the files JET analyzes from."""
     info = target[JuliaInfo]
@@ -68,11 +72,13 @@ def _jet_hook(target, ctx, resolved, _capability, _what, shared):
     if JuliaInfo not in target:
         return without(resolved, "jet", LISTED_ONLY)
     info = target[JuliaInfo]
+    precompiled = depset(transitive = [dep[JuliaInfo].depots for dep in getattr(ctx.rule.attr, "deps", []) if JuliaInfo in dep])
     config = ctx.actions.declare_file(target.label.name + "-jet-config.toml")
     settings = ctx.actions.args()
     settings.set_param_file_format("multiline")
     settings.add_joined(info.includes, join_with = ",", map_each = _quoted, format_joined = "includes = [%s]", omit_if_empty = False)
     settings.add_joined(info.artifact_depots, join_with = ",", map_each = _quoted, format_joined = "depots = [%s]", omit_if_empty = False)
+    settings.add_joined(precompiled, join_with = ",", map_each = _jet_depot, format_joined = "precompiled = [%s]", omit_if_empty = False, expand_directories = False)
     settings.add(json.encode(_jet_roots(target, ctx, shared.path_to_file)), format = "roots = %s")
     ctx.actions.write(config, settings)
     artifact_depots = info.artifact_depots.to_list()
@@ -89,6 +95,7 @@ def _jet_hook(target, ctx, resolved, _capability, _what, shared):
         dep_lists = [
             (info.transitive_srcs, jet_source_line),
             (depset(package_files), jet_source_line),
+            (precompiled, jet_source_line),
         ],
     )
 

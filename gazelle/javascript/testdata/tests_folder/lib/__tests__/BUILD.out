@@ -1,0 +1,29 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+
+javascript_test(
+    name = "my_own_test",
+    srcs = ["mine.js"],
+)
+
+javascript_test(
+    name = "currency_test",
+    srcs = ["currency.test.js"],
+)
+
+javascript_library(
+    name = "helper",
+    srcs = ["helper.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_test(
+    name = "price",
+    srcs = ["price.js"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -26,6 +26,7 @@ type Module struct {
 	Mentioned []Import
 	RunsMain  bool
 	OnlyTests bool
+	TestCases bool
 }
 
 func ParseModule(content []byte) Module {
@@ -37,11 +38,14 @@ func ParseModule(content []byte) Module {
 		return module
 	}
 	definesTest, runsCode := false, false
+	usesPytest := slices.ContainsFunc(module.Imports, func(imp Import) bool { return imp.Level == 0 && imp.Module == pytestImport })
 	for _, n := range tree.Root.Children() {
 		switch kind := tree.Type(n); {
 		case !n.IsNamed(), kind == "comment", kind == "type_alias_statement", strings.HasPrefix(kind, "import_"), kind == "future_import_statement":
 		case kind == "function_definition", kind == "class_definition", kind == "decorated_definition":
-			definesTest = definesTest || definesTestFunc(tree, n)
+			tests := definesTestFunc(tree, n)
+			definesTest = definesTest || tests
+			module.TestCases = module.TestCases || tests && (usesPytest || isSubclass(tree, n))
 		case kind == "if_statement" && isTypeChecking(tree, n):
 		default:
 			module.RunsMain = module.RunsMain || kind == "if_statement" && namesMain(tree, n) || callsMain(tree, n)
@@ -50,6 +54,13 @@ func ParseModule(content []byte) Module {
 	}
 	module.OnlyTests = definesTest && !runsCode && !module.RunsMain
 	return module
+}
+
+func isSubclass(tree *treesitter.Tree, n *ts.Node) bool {
+	if tree.Type(n) == "decorated_definition" {
+		n = n.ChildByFieldName("definition", grammar())
+	}
+	return n.ChildByFieldName("superclasses", grammar()) != nil
 }
 
 func definesTestFunc(tree *treesitter.Tree, n *ts.Node) bool {

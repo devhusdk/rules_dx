@@ -81,6 +81,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					return nil, parsed.PackageErr
 				}
 				class := identity(src)
+				several := parsed.testsBeside(class)
 				if parsed.Package != "" {
 					class = parsed.Package + "." + class
 				}
@@ -88,6 +89,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				r.SetAttr("srcs", []string{src})
 				r.SetAttr(testClassAttr, class)
 				r.SetPrivateAttr(junitKey, junitOf(parsed))
+				r.SetPrivateAttr(allClassesKey, several)
 				return r, nil
 			}
 		}

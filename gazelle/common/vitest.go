@@ -64,6 +64,15 @@ func moduleNamed(c *config.Config, dir, stem string) string {
 	return ""
 }
 
+func runsJest(c *config.Config, rel string) (bool, error) {
+	_, _, declared, err := nearestDeclaring(c, rel, vitestRunner, jestRunner, "jest-cli")
+	if err != nil || !declared {
+		return false, err
+	}
+	runner, err := usualRunner(c, rel)
+	return runner == jestRunner, err
+}
+
 func usualRunner(c *config.Config, rel string) (string, error) {
 	top, manifest, _, err := nearestDeclaring(c, rel, vitestRunner, jestRunner, "jest-cli")
 	if err != nil {

@@ -1,0 +1,61 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_test")
+
+kotlin_test(
+    name = "launcher_test",
+    srcs = ["LauncherTest.kt"],
+    main_class = "org.junit.platform.console.ConsoleLauncher",
+    test_class = "demo.LauncherTest",
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+kotlin_test(
+    name = "pair_test",
+    srcs = ["PairTest.kt"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+kotlin_test(
+    name = "helper_test",
+    srcs = ["HelperTest.kt"],
+    runner = "junit_platform",
+    test_class = "demo.HelperTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+kotlin_test(
+    name = "inherit_test",
+    srcs = ["InheritTest.kt"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+kotlin_test(
+    name = "odd_name_test",
+    srcs = ["OddNameTest.kt"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

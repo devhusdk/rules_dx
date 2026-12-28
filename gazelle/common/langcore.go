@@ -636,6 +636,7 @@ type ParsedSource struct {
 	Definitions []string
 	TestHelper  bool
 	TestCases   bool
+	TestClasses []string
 	Expects     bool
 
 	PackageObject *ParsedSource

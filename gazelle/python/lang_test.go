@@ -704,7 +704,7 @@ func TestGenerateRelativeImportOutsidePackageFails(t *testing.T) {
 		Rel:          "pkg/demo",
 		RegularFiles: []string{"a.py"},
 	})
-	if len(lang.Errors()) != 1 || !strings.Contains(lang.Errors()[0], "beyond the top-level package") {
+	if len(lang.Errors()) != 1 || !strings.Contains(lang.Errors()[0], "beyond the top-level package; add pkg/demo/__init__.py") {
 		t.Errorf("errors = %v", lang.Errors())
 	}
 }

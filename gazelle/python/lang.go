@@ -600,7 +600,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		imps := module.Imports
 		refs, err := importRefs(imps, packageOf(src, pkgDotted))
 		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v", args.Rel, src, err)
+			hint := ""
+			if marker := path.Join(args.Rel, path.Dir(src), "__init__.py"); !common.IsFile(args.Config, marker) {
+				hint = "; add " + marker + " to make this folder a package"
+			}
+			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v%s", args.Rel, src, err, hint)
 			continue
 		}
 		srcs := []string{src}

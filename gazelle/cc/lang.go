@@ -230,8 +230,34 @@ func NewLanguage() language.Language {
 		UnnamedKinds:   []string{QtModuleKind, QtRustKind},
 		ForeignKinds:   []string{"cmake_library", "make_library"},
 		UnresolvedHint: "includes with a directory resolve by workspace or package-relative path; otherwise add a local one-header library or an exact # gazelle:resolve mapping",
+		LocalHint:      missingSchemaBinding,
 		Generate:       generateRules,
 	})}
+}
+
+var schemaHeaders = []struct{ header, schema string }{
+	{".capnp.h", ".capnp"},
+	{"_generated.h", ".fbs"},
+	{"_types.h", ".thrift"},
+	{"_constants.h", ".thrift"},
+}
+
+func missingSchemaBinding(c *config.Config, pkg, name string) string {
+	if common.ModuleDeps(c.RepoRoot)["rules_cc"] {
+		return ""
+	}
+	for _, h := range schemaHeaders {
+		stem, ok := strings.CutSuffix(name, h.header)
+		if !ok {
+			continue
+		}
+		for _, schema := range []string{stem + h.schema, path.Join(pkg, stem+h.schema)} {
+			if common.IsFile(c, schema) {
+				return "run `dx add --apply bazel:rules_cc <version>`, because the C++ binding of " + schema + " is written only then"
+			}
+		}
+	}
+	return ""
 }
 
 var wellKnownHeaders = map[string]string{

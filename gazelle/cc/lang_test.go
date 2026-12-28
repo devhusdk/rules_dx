@@ -211,6 +211,29 @@ func TestResolveSameNamedHeadersByPath(t *testing.T) {
 	}
 }
 
+func TestSchemaHeaderWithoutRulesCcNamesIt(t *testing.T) {
+	root := t.TempDir()
+	treetest.Write(t, root, map[string]string{
+		"MODULE.bazel":    "bazel_dep(name = \"rules_dx\")\n",
+		"api/point.capnp": "",
+		"app/shape.fbs":   "",
+	})
+	cfg := fixture.ResolverConfig(t, nil)
+	cfg.RepoRoot = root
+	for _, include := range []struct{ pkg, name, schema string }{
+		{"app", "api/point.capnp.h", "api/point.capnp"},
+		{"app", "shape_generated.h", "app/shape.fbs"},
+	} {
+		want := "the C++ binding of " + include.schema + " is written only then"
+		if got := missingSchemaBinding(cfg, include.pkg, include.name); !strings.Contains(got, want) {
+			t.Errorf("%s: hint = %q, want %q", include.name, got, want)
+		}
+	}
+	if got := missingSchemaBinding(cfg, "app", "other_types.h"); got != "" {
+		t.Errorf("header without a schema: hint = %q", got)
+	}
+}
+
 func TestGenerateRootPackage(t *testing.T) {
 	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{"lib.cc": "#include <string>\n"}, "lib.cc")
 }

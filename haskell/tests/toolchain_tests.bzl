@@ -119,10 +119,14 @@ _LIBDIR_FILES = [
     "lib/libHSrts_thr_debug_p-ghc9.so",
 ]
 
+def _exec_path(value, repo):
+    """Returns the text a + chain of generated BUILD text gives in the repository `repo`."""
+    return "".join([repo if type(part) == "struct" and part.kind == "repo_name" else part for part in value.args])
+
 def _package_db_checks():
     rts = package_conf(_DB_RTS_CONF)
     base = package_conf(_DB_BASE_CONF)
-    imports = package_imports("r", [base, rts], "lib", {"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include": ["Rts.h", "rts/Flags.h"]}, _DB_FILES)
+    imports = package_imports([base, rts], "lib", {"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include": ["Rts.h", "rts/Flags.h"]}, _DB_FILES)
     targets = build_targets(imports.build)
     rts_import = targets["rts"].kwargs
     return [
@@ -157,7 +161,7 @@ def _package_db_checks():
         expect_equal("shared C libraries drop the C prefix", hs_library_patterns("x", "Cffi", dynamic = True), ["libffi.so", "libffi.so.*", "libffi.dylib", "libffi.dll"]),
         expect_equal("package dirs resolve inside the bindist", package_dirs([rts], "lib"), (["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include"], ["lib/x86_64-linux-ghc-9.10.3", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2"])),
         expect_equal("an import lists the headers under its include dirs", rts_import["hdrs"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include/Rts.h", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include/rts/Flags.h"]),
-        expect_equal("an import names its include dirs by exec path", rts_import["includes"], ["external/r/lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include"]),
+        expect_equal("an import names its include dirs by exec path", [_exec_path(value, "r") for value in rts_import["includes"]], ["external/r/lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include"]),
         expect_equal("an import links its ld options and extra libraries", rts_import["linkopts"], ["-Wl,-u,a", "-Wl,-u,b", "-Wl,-u,c", "-lm", "-ldl"]),
         expect_equal("an import takes the shared libraries of its flavours", rts_import["shared_libraries"], ["lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2-ghc9.10.3.so", "lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2_thr-ghc9.10.3.so", "lib/x86_64-linux-ghc-9.10.3/libffi.so", "lib/x86_64-linux-ghc-9.10.3/libffi.so.8"]),
         expect_equal("an import takes the static libraries of its flavours", rts_import["static_libraries"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2.a", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_thr.a", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libCffi.a"]),
@@ -276,9 +280,9 @@ def _checks():
         expect_equal("linux cabal links drop the debug sections that hold GHC's link options", ghc_flag_attrs(CELLS["linux_x86_64"]), "\n    cabalopts = [\"--ghc-option=-optl-Wl,--strip-debug\"],"),
         expect_equal("only the linux cells drop debug sections in cabal links", sorted([name for name, cell in ALL_CELLS.items() if "--strip-debug" in ghc_flag_attrs(cell)]), sorted([name for name in ALL_CELLS if name.startswith("linux_")])),
         expect_equal("windows links write no PE timestamp", ghc_flag_attrs(CELLS["windows_x86_64"]), "\n    ghcopts = [\"-optl-Wl,--no-insert-timestamp\"],\n    cabalopts = [\"--ghc-option=-optl-Wl,--no-insert-timestamp\"],"),
-        expect_equal("macos compiles name ghcversion.h by its exec path", ghc_flag_attrs(CELLS["macos_arm64"], "external/r/lib/rts-1/include/ghcversion.h"), "\n    ghcopts = [\"-ghcversion-file=external/r/lib/rts-1/include/ghcversion.h\"],"),
-        expect_equal("windows compiles name ghcversion.h and links write no PE timestamp", ghc_flag_attrs(CELLS["windows_x86_64"], "external/r/lib/rts-1/include/ghcversion.h"), "\n    ghcopts = [\"-ghcversion-file=external/r/lib/rts-1/include/ghcversion.h\", \"-optl-Wl,--no-insert-timestamp\"],\n    cabalopts = [\"--ghc-option=-optl-Wl,--no-insert-timestamp\"],"),
-        expect_equal("the llvm backend passes hermetic llc and opt", llvm_toolchain_attrs(True), "\n    llc = \"{}\",\n    opt = \"{}\",".format(Label("@llvm-project//llvm:llc"), Label("@llvm-project//llvm:opt"))),
+        expect_equal("macos compiles name ghcversion.h by its exec path", ghc_flag_attrs(CELLS["macos_arm64"], "lib/rts-1/include/ghcversion.h"), "\n    ghcopts = [\"-ghcversion-file=\" + \"external/\" + repo_name() + \"/lib/rts-1/include/ghcversion.h\"],"),
+        expect_equal("windows compiles name ghcversion.h and links write no PE timestamp", ghc_flag_attrs(CELLS["windows_x86_64"], "lib/rts-1/include/ghcversion.h"), "\n    ghcopts = [\"-ghcversion-file=\" + \"external/\" + repo_name() + \"/lib/rts-1/include/ghcversion.h\"] + [\"-optl-Wl,--no-insert-timestamp\"],\n    cabalopts = [\"--ghc-option=-optl-Wl,--no-insert-timestamp\"],"),
+        expect_equal("the llvm backend passes hermetic llc and opt", llvm_toolchain_attrs(True), "\n    llc = \"@llvm-project//llvm:llc\",\n    opt = \"@llvm-project//llvm:opt\","),
         expect_equal("a linux x86_64 host aliases linux arm64 to its cross cell", alias_repository("linux_arm64", "linux", "amd64"), "dx_haskell_toolchains__linux_x86_64_to_linux_arm64"),
         expect_equal("a linux arm64 host aliases linux arm64 to its own cell", alias_repository("linux_arm64", "linux", "aarch64"), "dx_haskell_toolchains__linux_arm64"),
         expect_equal("a linux x86_64 host has no cross cell for macos", alias_repository("macos_arm64", "linux", "amd64"), "dx_haskell_toolchains__macos_arm64"),

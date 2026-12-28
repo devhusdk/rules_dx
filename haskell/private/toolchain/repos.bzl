@@ -3,7 +3,7 @@
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
-load(":package_db.bzl", "boot_packages", "package_conf", "package_dirs", "package_imports")
+load(":package_db.bzl", "boot_packages", "exec_path", "package_conf", "package_dirs", "package_imports")
 
 visibility(["//haskell/tests"])
 
@@ -331,7 +331,7 @@ def profiling_aliases(repo):
         for name in ["ghc_exe", "ghc_files", "toolchain-impl"]
     ])
 
-_MUSL_LOADS = """load("{musl_bzl}", "musl_tools")
+_MUSL_LOADS = """load("@rules_dx//haskell/private/toolchain:musl.bzl", "musl_tools")
 """
 
 _MUSL_BUILD = """
@@ -389,8 +389,8 @@ _GMP_EMPTY = """cc_library(
 """
 
 LLVM_TOOLS = {
-    "llc": Label("@llvm-project//llvm:llc"),
-    "opt": Label("@llvm-project//llvm:opt"),
+    "llc": "@llvm-project//llvm:llc",
+    "opt": "@llvm-project//llvm:opt",
 }
 
 def llvm_toolchain_attrs(llvm_backend):
@@ -405,7 +405,7 @@ def _lists_directories(host):
 
 def ghc_flag_attrs(cell, ghcversion_file = ""):
     """Returns the haskell_toolchain attributes that keep sandbox paths and the link time out of the GHC outputs of the target cell; ELF Cabal links drop debug sections, because Cabal strips GHC's link options only after the linker hashed them into the build id."""
-    ghcopts = ["-ghcversion-file=" + ghcversion_file] if ghcversion_file else []
+    ghcopts = []
     cabalopts = []
     if cell.exe_suffix == ".exe":
         ghcopts.append(PE_LINK_FLAG)
@@ -413,14 +413,15 @@ def ghc_flag_attrs(cell, ghcversion_file = ""):
     if cell.ghc_libdir_triple.endswith("-linux"):
         cabalopts.append("--ghc-option=" + ELF_CABAL_LINK_FLAG)
     attrs = ""
-    if ghcopts:
-        attrs += "\n    ghcopts = {},".format(repr(ghcopts))
+    version_flag = ["[\"-ghcversion-file=\" + {}]".format(exec_path(ghcversion_file))] if ghcversion_file else []
+    if version_flag or ghcopts:
+        attrs += "\n    ghcopts = {},".format(" + ".join(version_flag + ([repr(ghcopts)] if ghcopts else [])))
     if cabalopts:
         attrs += "\n    cabalopts = {},".format(repr(cabalopts))
     return attrs
 
 def _ghcversion_file(rctx, library_dir):
-    """Returns the exec path of the rts ghcversion.h in library_dir."""
+    """Returns the repository path of the rts ghcversion.h in library_dir."""
     found = [
         entry.basename
         for entry in rctx.path(library_dir).readdir()
@@ -428,7 +429,7 @@ def _ghcversion_file(rctx, library_dir):
     ]
     if len(found) != 1:
         fail("{} holds {} rts include dirs with ghcversion.h, not one".format(library_dir, len(found)))
-    return "external/{}/{}/{}/include/ghcversion.h".format(rctx.name, library_dir, found[0])
+    return "{}/{}/include/ghcversion.h".format(library_dir, found[0])
 
 CC_TARGET_FLAGS = ["C compiler flags", "C++ compiler flags"]
 
@@ -553,7 +554,7 @@ def _package_imports(rctx, packages):
         root = rctx.path(directory)
         if root.exists:
             files[directory] = sorted([entry.basename for entry in root.readdir()])
-    return package_imports(rctx.name, packages, LIBDIR, headers, files)
+    return package_imports(packages, LIBDIR, headers, files)
 
 MUSL_CONFIG = "dx_ghc_musl.json"
 
@@ -777,7 +778,7 @@ def _ghc_repo_impl(rctx):
             libdir = LIBDIR,
             tools = repr(sorted(MUSL_TOOL_ARGS.keys())),
         ) if apks else "",
-        musl_loads = _MUSL_LOADS.format(musl_bzl = str(Label("//haskell/private/toolchain:musl.bzl"))) if apks else "",
+        musl_loads = _MUSL_LOADS if apks else "",
         profiling_aliases = profiling_aliases(rctx.attr.profiling_repo) if rctx.attr.profiling_repo else "",
         suffix = _WITHOUT_PROFILING if rctx.attr.profiling_repo else "",
         tools = "musl_tools" if apks else "bin",

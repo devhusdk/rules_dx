@@ -10,6 +10,9 @@ const MODULE = /\.[cm]?[jt]sx?$/;
 const QUOTED_WORD = /(?:'[^']*'|\\.|[^\s'\\])+/g;
 const QUOTE = /'([^']*)'|\\(.)/g;
 const TEST_MODULE = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
+const TEST_CALL = /^(?:describe|it|suite|test)$/;
+const TEST_MODIFIER =
+	/^(?:concurrent|each|fails|for|only|runIf|sequential|shuffle|skip|skipIf|todo)$/;
 const COMPILED = {
 	".ts": [".js"],
 	".tsx": [".js", ".jsx"],
@@ -144,10 +147,61 @@ function configFile() {
 	return config;
 }
 
+function namesTest(callee) {
+	switch (callee.type) {
+		case "Identifier":
+			return TEST_CALL.test(callee.name);
+		case "CallExpression":
+			return namesTest(callee.callee);
+		case "TaggedTemplateExpression":
+			return namesTest(callee.tag);
+		case "MemberExpression":
+			return (
+				TEST_MODIFIER.test(callee.property.name) && namesTest(callee.object)
+			);
+		default:
+			return false;
+	}
+}
+
+function declaresTest(node, called = false) {
+	if (Array.isArray(node)) {
+		return node.some((child) => declaresTest(child, called));
+	}
+	if (!node || typeof node !== "object") {
+		return false;
+	}
+	if (/Function|^Class/.test(node.type) && !called) {
+		return false;
+	}
+	if (node.type === "CallExpression") {
+		return (
+			namesTest(node.callee) ||
+			declaresTest(node.callee, true) ||
+			declaresTest(node.arguments, true)
+		);
+	}
+	return Object.values(node).some((child) => declaresTest(child));
+}
+
+function holdsTests(file) {
+	const lang = /\.[cm]?ts$/.test(file) ? "ts" : "tsx";
+	try {
+		return declaresTest(
+			parseAst(fs.readFileSync(file, "utf8"), { jsx: true, lang }).body,
+		);
+	} catch (error) {
+		return stop(
+			`cannot tell whether ${path.relative(tree, file)} holds tests: ${error.message}`,
+		);
+	}
+}
+
 function testFiles() {
 	const modules = modulesOf(DX_VITEST_SRCS);
-	const named = modules.filter((file) => TEST_MODULE.test(file));
-	const files = named.length > 0 ? named : modules;
+	const files = modules.some((file) => TEST_MODULE.test(file))
+		? modules.filter((file) => TEST_MODULE.test(file) || holdsTests(file))
+		: modules;
 	if (files.length === 0) {
 		stop("srcs hold no JavaScript or TypeScript test file");
 	}
@@ -245,19 +299,19 @@ const configPath = configFile();
 const testRoot = configPath
 	? path.dirname(configPath)
 	: path.join(copy, path.relative(workspace, process.cwd()));
-const chosen = selected(testFiles());
-if (chosen.length === 0) {
-	process.exit(0);
-}
 copyWithLinkedPackages(workspace, copy);
 if (covered) {
 	writeSources(copy);
 }
 process.chdir(testRoot);
 process.env.CI ??= "true";
-const { parseCLI, startVitest } = await import(
+const { parseAst, parseCLI, startVitest } = await import(
 	pathToFileURL(resolvePackage(testRoot, "vitest/node")).href
 );
+const chosen = selected(testFiles());
+if (chosen.length === 0) {
+	process.exit(0);
+}
 const { filter, options } = parseCLI([
 	"vitest",
 	"run",

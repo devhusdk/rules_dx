@@ -1,0 +1,3 @@
+package tax
+
+class Tax

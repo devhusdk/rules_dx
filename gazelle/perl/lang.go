@@ -100,7 +100,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return nil, nil, err
 			}
 			if len(srcs) > 0 {
-				if data, err = filesBesideModules(args, tree, rep); err != nil {
+				if data, err = filesBesideModules(args, tree, srcs, rep); err != nil {
 					return nil, nil, err
 				}
 			}

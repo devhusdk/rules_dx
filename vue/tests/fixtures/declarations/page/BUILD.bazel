@@ -1,0 +1,20 @@
+load("//core:defs.bzl", "starlark_library")
+load("//vue:defs.bzl", "vue_library")
+
+package(default_testonly = True)
+
+vue_library(
+    name = "LabelPage",
+    srcs = ["LabelPage.vue"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/vue",
+        "//vue/tests/fixtures/declarations:labels",
+        "//vue/tests/fixtures/declarations:tsconfig",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

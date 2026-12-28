@@ -1,6 +1,5 @@
 use super::common::{
-    FileFinding, ParseError, as_text, known, missing, path_row_col, require_findings,
-    unformatted_at,
+    FileFinding, ParseError, known, missing, path_row_col, require_findings, unformatted_at,
 };
 use crate::ColumnEncoding;
 
@@ -27,33 +26,25 @@ pub fn parse_clang_format(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let text = as_text(TOOL, stderr)?;
+    let text = String::from_utf8_lossy(stderr);
     let mut ordered: Vec<(&str, u64, u64)> = Vec::new();
-    let mut tail = 0u8;
-    for line in text.lines() {
-        if tail == 0 {
-            if line.trim().is_empty() {
-                continue;
-            }
-            match violation_at(line) {
-                Some((path, row, column)) => {
-                    if !ordered.iter().any(|pair| pair.0 == path) {
-                        ordered.push((path, row, column));
-                    }
-                    tail = 1;
-                }
-                None => return Err(missing(TOOL, "violation", line)),
-            }
-        } else if tail == 1 {
-            tail = 2;
-        } else if is_caret(line) {
-            tail = 0;
-        } else {
-            return Err(missing(TOOL, "caret", line));
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line.trim().is_empty() {
+            continue;
         }
-    }
-    if tail != 0 {
-        return Err(ParseError::shape(TOOL, "truncated violation"));
+        let Some((path, row, column)) = violation_at(line) else {
+            return Err(missing(TOOL, "violation", line));
+        };
+        if !ordered.iter().any(|pair| pair.0 == path) {
+            ordered.push((path, row, column));
+        }
+        let Some(source) = lines.next() else {
+            return Err(ParseError::shape(TOOL, "truncated violation"));
+        };
+        if lines.next_if(|next| is_caret(next)).is_none() && source.is_ascii() {
+            return Err(ParseError::shape(TOOL, "truncated violation"));
+        }
     }
     let mut findings = Vec::new();
     for (path, row, column) in ordered {
@@ -62,7 +53,7 @@ pub fn parse_clang_format(
             known(TOOL, files, path)?,
             row,
             column,
-            ColumnEncoding::Scalars,
+            ColumnEncoding::Utf8,
         ));
     }
     require_findings(TOOL, &findings, code)?;
@@ -74,6 +65,26 @@ mod tests {
     use super::*;
 
     const DIRTY: &str = "cc/tests/fixtures/clang_format/Sample.c:1:11: error: code should be clang-formatted [-Wclang-format-violations]\nint greet( const char*name){return 0;}\n          ^\n";
+
+    #[test]
+    fn clang_format_accepts_non_ascii_source_lines_without_a_caret() {
+        let violation = "error: code should be clang-formatted [-Wclang-format-violations]";
+        let output = format!(
+            "a.cpp:2:11: {violation}\nauto x  = \"µs\";\na.cpp:2:12: {violation}\nauto x  = \"µs\";\nb.cpp:1:4: {violation}\nint  b;\n   ^\n"
+        );
+        let findings =
+            parse_clang_format(output.as_bytes(), Some(1i32), &["a.cpp", "b.cpp"]).expect("parsed");
+        let at: Vec<_> = findings
+            .iter()
+            .map(|found| (found.file.as_str(), found.finding.start.column))
+            .collect();
+        assert_eq!(at, [("a.cpp", 11), ("b.cpp", 4)]);
+        let latin1 = format!("a.cpp:1:4: {violation}\nint  a; // ");
+        let mut bytes = latin1.into_bytes();
+        bytes.extend([0xb5, b'\n']);
+        let found = parse_clang_format(&bytes, Some(1i32), &["a.cpp"]).expect("latin-1 parsed");
+        assert_eq!(found.len(), 1);
+    }
 
     #[test]
     fn clang_format_reports_violation_files() {

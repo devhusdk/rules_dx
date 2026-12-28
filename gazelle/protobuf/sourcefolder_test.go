@@ -4,6 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
@@ -72,5 +75,34 @@ func TestJavaClasses(t *testing.T) {
 		if got := Parse([]byte(tc.src)).Java.classes("api/" + tc.file); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: classes = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestImportRoot(t *testing.T) {
+	for _, tc := range []struct {
+		name, pkg, written, want, refusal string
+		files                             map[string]string
+	}{
+		{name: "no Buf config", pkg: "api/v1", want: "/"},
+		{name: "module", pkg: "proto/v1", want: "/proto", files: map[string]string{"buf.yaml": "modules:\n  - path: proto\n"}},
+		{name: "module of one folder", pkg: "lib/v1", want: "/lib", files: map[string]string{"lib/buf.yaml": "version: v1\n"}},
+		{name: "outside the modules", pkg: "other", want: "/", files: map[string]string{"buf.yaml": "modules:\n  - path: proto\n"}},
+		{name: "kept", pkg: "api/v1", written: "/api", want: "/api"},
+		{name: "kept over Buf", pkg: "proto/api/v1", written: "/proto/api", want: "/proto/api", files: map[string]string{"buf.yaml": "modules:\n  - path: proto\n"}},
+		{name: "written folder is gone", pkg: "api/v1", written: "/old", want: "/"},
+		{name: "broken", pkg: "api", want: "/", files: map[string]string{"buf.yaml": "modules: {"}, refusal: "buf.yaml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := common.MustAs[*protoLang](NewLanguage())
+			args := fixture.Args(t, tc.pkg, tc.files, nil)
+			if got := lang.importRoot(args.Config, tc.pkg, tc.written); got != tc.want {
+				t.Errorf("root = %q, want %q", got, tc.want)
+			}
+			var want []string
+			if tc.refusal != "" {
+				want = []string{tc.refusal}
+			}
+			fixture.WantRefusals(t, lang, want)
+		})
 	}
 }

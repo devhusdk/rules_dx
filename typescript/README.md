@@ -206,6 +206,8 @@ the v8 provider. Coverage reports name the `.ts` sources, not the compiled
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `deps`.
+If a test fails with `Vitest cannot be imported in a CommonJS module`, set
+`"type": "module"` in the root `package.json` and run `dx generate --apply`.
 List the snapshot files of the test in `data`, such as
 `__snapshots__/greet.test.ts.snap`. A library lists the CSS files it imports in
 its `data`.

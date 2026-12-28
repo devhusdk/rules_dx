@@ -67,7 +67,8 @@ at or above it.
   in `ext/**/*.jl`. `Project.toml` becomes `data`, and `[deps]` become
   dependencies.
 - When `test/runtests.jl` exists, it also gets a `julia_test` named
-  `<name>_test`.
+  `<name>_test`. The other files below `test/` become its `data`. Hidden and
+  Git-ignored files are left out.
 - It leaves a `Project.toml` without a `name` alone.
 - A `.jl` file that uses `@main`, or that compares `PROGRAM_FILE` with
   `@__FILE__`, gets a `julia_binary` named `<file>_bin`. The files it includes

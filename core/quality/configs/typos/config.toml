@@ -33,6 +33,7 @@ is_writeable = "is_writeable"
 parenthese_conditions = "parenthese_conditions"
 secur32 = "secur32"
 stream_bucket_make_writeable = "stream_bucket_make_writeable"
+x_optin = "x_optin"
 xdescribe = "xdescribe"
 
 [default.extend-words]

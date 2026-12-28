@@ -1,0 +1,15 @@
+# gazelle:dx_ignore_import lua busted
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//lua:defs.bzl", "lua_test")
+
+lua_test(
+    name = "sum_spec",
+    srcs = ["sum_spec.lua"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

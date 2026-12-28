@@ -40,6 +40,14 @@ def platformOf = { result ->
     owner?.hasProperty('module') && owner.group == result.requested.group ? owner.module : null
 }
 
+def reasonOf = { Throwable failure ->
+    def root = failure
+    while (root.cause != null) {
+        root = root.cause
+    }
+    [failure.message, root.message].findAll { it }.unique().join(' ').replaceAll(/\s+/, ' ')
+}
+
 def chosen = { Map cache, configuration ->
     cache.computeIfAbsent(configuration.name) {
         def found = [:]
@@ -47,16 +55,19 @@ def chosen = { Map cache, configuration ->
             configuration.incoming.resolutionResult.root.dependencies.each {
                 if (it.hasProperty('selected') && it.requested.hasProperty('module')) {
                     found["${it.requested.group}:${it.requested.module}".toString()] = [artifact: platformOf(it), version: it.selected.moduleVersion.version]
+                } else if (it.hasProperty('failure') && it.requested.hasProperty('module')) {
+                    found["${it.requested.group}:${it.requested.module}".toString()] = [failure: reasonOf(it.failure)]
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception error) {
             found.clear()
+            found[''] = [failure: reasonOf(error)]
         }
         found
     }
 }
 
-def libraryOf = { dependency, String name, String version ->
+def libraryOf = { dependency, String name, String version, String unresolved ->
     def artifact = dependency.artifacts.find()
     [
         artifact: name,
@@ -64,6 +75,7 @@ def libraryOf = { dependency, String name, String version ->
         exclusions: dependency.excludeRules.collect { "${it.group ?: '*'}:${it.module ?: '*'}".toString() }.sort(),
         group: dependency.group ?: '',
         packaging: artifact?.type,
+        unresolved: unresolved,
         version: version ?: null,
     ]
 }
@@ -74,6 +86,26 @@ def fileOf = { project ->
         owner = owner.parent
     }
     owner.buildFile
+}
+
+def compilerPluginsOf = { project ->
+    project.configurations
+        .findAll { it.name.startsWith('kotlinCompilerPluginClasspath') }
+        .collectMany { it.allDependencies.toList() }
+        .findAll { it.group == 'org.jetbrains.kotlin' && it.name.contains('-compiler-plugin') && !it.name.contains('scripting') }
+        .collect { it.name - '-embeddable' }
+        .toSet()
+        .sort()
+}
+
+def optInsOf = { project ->
+    project.tasks.names
+        .findAll { it.startsWith('compile') && it.contains('Kotlin') }
+        .collect { project.tasks.getByName(it) }
+        .findAll { it.hasProperty('compilerOptions') && it.compilerOptions.hasProperty('optIn') }
+        .collectMany { it.compilerOptions.optIn.get().toList() }
+        .toSet()
+        .sort()
 }
 
 def describe = { project ->
@@ -105,11 +137,12 @@ def describe = { project ->
                     }
                     return
                 }
-                def resolved = ends.findAll { isResolvable(it) && configuration in it.hierarchy }
-                    .findResult { chosen(cache, it)[name] }
+                def holders = ends.findAll { isResolvable(it) && configuration in it.hierarchy }
+                def resolved = holders.findResult { chosen(cache, it)[name]?.version ? chosen(cache, it)[name] : null }
+                def unresolved = resolved || isFixed(dependency.version) ? null : holders.findResult { chosen(cache, it)[name]?.failure ?: chosen(cache, it)['']?.failure }
                 def version = isFixed(dependency.version) ? dependency.version : resolved?.version ?: dependency.version
                 def isBom = attribute(dependency, '.category') in ['platform', 'enforced-platform']
-                (isBom ? boms : libraries).add(libraryOf(dependency, resolved?.artifact ?: dependency.name, version))
+                (isBom ? boms : libraries).add(libraryOf(dependency, resolved?.artifact ?: dependency.name, version, unresolved))
             }
         }
         if (isOnClasspath && configuration.metaClass.respondsTo(configuration, 'getDependencyConstraints')) {
@@ -122,6 +155,7 @@ def describe = { project ->
     }
     [
         boms: boms,
+        compiler_plugins: compilerPluginsOf(project),
         excluded: excluded,
         file: fileOf(project).path,
         jars: jars,
@@ -129,6 +163,7 @@ def describe = { project ->
         listed: true,
         managed: managed,
         module: "${project.group}:${project.name}".toString(),
+        opt_ins: optInsOf(project),
         plugins: project.buildscript.configurations.classpath.dependencies.findAll { it.name.endsWith('.gradle.plugin') }*.group.toSet(),
         repositories: repositories.findAll { it instanceof MavenArtifactRepository && it.url.scheme != 'file' }.collect {
             new URI(it.url.scheme, null, it.url.host, it.url.port, it.url.path, null, null).toString()

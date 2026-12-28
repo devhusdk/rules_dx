@@ -6,7 +6,7 @@ pub(crate) mod owners {
 
     pub(crate) const APPLY_COMMANDS: [Command; 14] = [
         Add, Remove, Lint, Typecheck, Format, Generate, Deploy, Check, Lock, Update, Init, Upgrade,
-        Watch, Worktree,
+        Watch, Clean,
     ];
     pub(crate) const BUILD_MODE_OWNERS: [Command; 7] =
         [Build, Test, Bench, Run, Deploy, Watch, Fetch];
@@ -344,8 +344,8 @@ static CLEAN: CommandMeta = CommandMeta {
     command: Command::Clean,
     name: "clean",
     scope_policy: "reject",
-    describe: "reset the rebuildable state in .cache/dx now; --bazel also runs `bazel clean`, --expunge `bazel clean --expunge` (no scopes)",
-    usage: "Usage: dx clean [--bazel | --expunge]",
+    describe: "reset the rebuildable state in .cache/dx now; --bazel also runs `bazel clean`, --expunge `bazel clean --expunge` (no scopes); --disk lists old slots, output bases and downloads instead, --apply deletes them",
+    usage: "Usage: dx clean [--bazel | --expunge | --disk [--apply] [--bases] [--download-age=<days>]]",
     scopes: "Scopes: none (clean takes no scopes).",
     is_managed: false,
     is_adoption: false,
@@ -483,8 +483,8 @@ static WORKTREE: CommandMeta = CommandMeta {
     command: Command::Worktree,
     name: "worktree",
     scope_policy: "reject",
-    describe: "lease warm checkout slots (add, release, list, path, prune; prune checks by default, --apply deletes)",
-    usage: "Usage: dx worktree add <branch> [--create <ref>] [--force] [--path-only] | release [<path>|<slot-number>] [--force] | list [--disk] | path <branch> | prune [--apply] [--bases] [--download-age=<days>] | hook create|remove|stop|guard|bazel [-- <bazel-args>]",
+    describe: "lease warm checkout slots (add, release, list, path)",
+    usage: "Usage: dx worktree add <branch> [--create <ref>] [--force] [--path-only] | release [<path>|<slot-number>] [--force] | list [--disk] | path <branch> | hook create|remove|stop|guard|bazel [-- <bazel-args>]",
     scopes: "Scopes: none (worktree takes a subcommand and its arguments, not scopes).",
     is_managed: false,
     is_adoption: false,

@@ -339,7 +339,7 @@ pub(crate) fn prune_output(
     let skipped_caches = &pruned.skipped_caches;
     start(out, invocation, if apply { "default" } else { "check" })?;
     if invocation.output == OutputMode::Json {
-        warning_events(out, &pruned.warnings)?;
+        warning_events(out, invocation, &pruned.warnings)?;
         for event in prune_events(pruned) {
             emit_event(out, &event)?;
         }
@@ -349,7 +349,7 @@ pub(crate) fn prune_output(
         return Ok(prune_exit(apply, plan));
     }
     for warning in &pruned.warnings {
-        write_line(out, &format!("dx worktree: {}", warning.message))?;
+        write_line(out, &format!("dx clean: {}", warning.message))?;
     }
     for base in &plan.kept_bases {
         write_line(out, &kept_base_line(base))?;
@@ -363,7 +363,7 @@ pub(crate) fn prune_output(
         && skipped_bases.is_empty()
         && skipped_caches.is_empty()
     {
-        write_line(out, "dx worktree: nothing to prune")?;
+        write_line(out, "dx clean: nothing to prune")?;
     } else {
         for line in skipped_lines(skipped_slots, skipped_bases, skipped_caches) {
             write_line(out, &line)?;
@@ -377,10 +377,10 @@ pub(crate) fn prune_output(
         write_line(
             out,
             &if apply {
-                format!("dx worktree: pruned {}", size(plan.bytes()))
+                format!("dx clean: pruned {}", size(plan.bytes()))
             } else {
                 format!(
-                    "dx worktree: {} to reclaim; run `dx worktree prune --apply`",
+                    "dx clean: {} to reclaim; run `dx clean --disk --apply`",
                     size(plan.bytes())
                 )
             },

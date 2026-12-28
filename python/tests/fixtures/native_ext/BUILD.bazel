@@ -38,6 +38,37 @@ python_extension(
     deps = [":dxhelper"],
 )
 
+cc_library(
+    name = "dxprebuilt_impl",
+    srcs = ["dxprebuilt.c"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@rules_python//python/cc:current_py_cc_headers"],
+)
+
+cc_shared_library(
+    name = "dxprebuilt_native",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":dxprebuilt_impl"],
+)
+
+python_extension(
+    name = "dxprebuilt",
+    imports = ["."],
+    library = ":dxprebuilt_native",
+    pyi_srcs = ["dxprebuilt.pyi"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+python_test(
+    name = "prebuilt_ext_test",
+    testonly = True,
+    srcs = ["prebuilt_ext_test.py"],
+    imports = ["."],
+    runner = "plain",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":dxprebuilt"],
+)
+
 python_library(
     name = "stubs",
     testonly = True,

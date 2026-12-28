@@ -26,6 +26,7 @@ python_binary(
         "//gazelle/julia:__pkg__",
         "//gazelle/kotlin:__pkg__",
         "//gazelle/ocaml:__pkg__",
+        "//gazelle/ruby:__pkg__",
         "//gazelle/scala:__pkg__",
     ],
     deps = [":stdlibgen_lib"],

@@ -113,7 +113,10 @@ class StdlibgenTest(unittest.TestCase):
             "z/ebin/Elixir.Kernel.beam",
         ]
         applications = ["lib/stdlib-7.1/ebin/lists.beam", "lib/ssl-11.4/ebin/ssl.beam"]
+        ruby = ["r/stdlib/set.rb", "r/stdlib/x86_64-linux/etc.so"]
+        builtins = "complex\nenumerator\netc\nfiber\nrational\nruby2_keywords\nset\nthread\n"
         for mode, inputs, want in [
+            ("ruby", ruby, builtins),
             ("otp", applications, "lists stdlib\nssl ssl\n"),
             ("packages", [classes, sources], "a\na.pkg\na.pkg.inner\nb\nc.d\n"),
             ("members", [scala], "scala.Map\nscala.Option\nscala.math.abs\n"),

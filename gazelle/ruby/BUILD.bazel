@@ -1,7 +1,9 @@
+load("@bazel_lib//lib:params_file.bzl", "params_file")
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
-load("//ruby:defs.bzl", "ruby_binary", "ruby_test")
+load("//ruby:defs.bzl", "ruby_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -37,19 +39,33 @@ go_library(
 
 language_generation_test(name = "generation_test")
 
-ruby_binary(
-    name = "stdlib_dump",
-    srcs = ["stdlib_dump.rb"],
-    main = "stdlib_dump.rb",
+params_file(
+    name = "stdlib_inputs",
+    out = "stdlib_inputs.params",
+    args = ["$(execpaths @dx_ruby_stdlib//:stdlib)"],
+    data = ["@dx_ruby_stdlib//:stdlib"],
+    newline = "unix",
+)
+
+run_binary(
+    name = "stdlib_names",
+    srcs = [
+        ":stdlib_inputs",
+        "@dx_ruby_stdlib//:stdlib",
+    ],
+    outs = ["stdlib.txt"],
+    args = [
+        "ruby",
+        "$(execpath stdlib.txt)",
+        "@$(execpath :stdlib_inputs)",
+    ],
+    tool = "//gazelle/stdlibgen",
 )
 
 ruby_test(
     name = "stdlib_test",
     srcs = ["stdlib_dump.rb"],
-    args = [
-        "--check",
-        "$(rootpath stdlib.txt)",
-    ],
+    args = ["$(rootpath stdlib.txt)"],
     data = ["stdlib.txt"],
     main = "stdlib_dump.rb",
     target_compatible_with = ["@platforms//os:linux"],

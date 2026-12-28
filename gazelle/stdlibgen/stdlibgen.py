@@ -17,6 +17,9 @@ ACC_PUBLIC = 0x0001
 CONST_UTF8 = 1
 MIN_ARGS = 3
 MODULE_KEYWORDS = frozenset({"module", "and"})
+RUBY_BUILTINS = frozenset(
+    {"complex", "enumerator", "fiber", "rational", "ruby2_keywords", "thread"}
+)
 WIDE_CONSTANTS = frozenset({5, 6})
 CONSTANT_SIZES = {
     3: 4,
@@ -253,6 +256,14 @@ def otp_line(beam: str) -> str:
     return f"{path.name.removesuffix('.beam')} {path.parent.parent.name.rsplit('-', 1)[0]}"
 
 
+def ruby_feature(file: str) -> str:
+    """Return the name that requires a file of a Ruby standard library."""
+    name = file.split("/stdlib/", 1)[1]
+    if name.startswith("x86_64-linux/"):
+        name = name.removeprefix("x86_64-linux/")
+    return name.rsplit(".", 1)[0]
+
+
 def collect(mode: str, inputs: list[str]) -> set[str]:
     """Return the lines mode reads from inputs."""
     if mode == "beams":
@@ -262,6 +273,8 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
         }
     if mode == "otp":
         return {otp_line(beam) for beam in inputs}
+    if mode == "ruby":
+        return {ruby_feature(file) for file in inputs} | RUBY_BUILTINS
     if mode == "julia":
         return set(julia_stdlibs(inputs))
     readers_of_assemblies = {
@@ -297,7 +310,7 @@ def expand(inputs: list[str]) -> list[str]:
 def main(args: list[str]) -> None:
     """Write the sorted names to the output file."""
     if len(args) < MIN_ARGS:
-        message = "usage: stdlibgen <packages|members|beams|interfaces|julia|otp|namespaces|fsharp> <out> <input>..."
+        message = "usage: stdlibgen <packages|members|beams|interfaces|julia|otp|ruby|namespaces|fsharp> <out> <input>..."
         raise SystemExit(message)
     mode, out, *inputs = args
     text = "".join(line + "\n" for line in sorted(collect(mode, expand(inputs))))

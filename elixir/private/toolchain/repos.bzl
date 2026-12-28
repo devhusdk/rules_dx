@@ -67,33 +67,18 @@ filegroup(
 )
 """
 
-_CREDO_ROOT = '"../../../../"'
+_MIX_VERSION = "@version Mix.Project.config()[:version]"
 
-CREDO_REWRITES = {
-    "bunt": {
-        "lib/bunt.ex": [("@version Mix.Project.config()[:version]", '@version "{version}"')],
-    },
-    "credo": {
-        "lib/credo.ex": [("@version Mix.Project.config()[:version]", '@version "{version}"')],
-        "lib/credo/check.ex": [
-            ("app = Mix.Project.config()[:app]", "app = :credo"),
-            ('Code.eval_file(".credo.exs")', 'Code.eval_file(Path.expand("../../.credo.exs", __DIR__))'),
-        ],
-        "lib/credo/cli/command/gen.check.ex": [("File.read!(@check_template_filename)", "File.read!(Path.expand(" + _CREDO_ROOT + " <> @check_template_filename, __DIR__))")],
-        "lib/credo/cli/command/gen.config.ex": [("File.read!(@config_filename)", "File.read!(Path.expand(" + _CREDO_ROOT + " <> @config_filename, __DIR__))")],
-        "lib/credo/cli/output/ui.ex": [("if Mix.env() == :test do", "if false do")],
-        "lib/credo/execution/task/append_default_config.ex": [("File.read!(@default_config_filename)", "File.read!(Path.expand(" + _CREDO_ROOT + " <> @default_config_filename, __DIR__))")],
-        "lib/credo/execution/task/write_debug_report.ex": [('File.read!(".template.debug.html")', "File.read!(Path.expand(" + _CREDO_ROOT + ' <> ".template.debug.html", __DIR__))')],
-    },
+CREDO_VERSION_FILES = {
+    "bunt": "lib/bunt.ex",
+    "credo": "lib/credo.ex",
 }
 
-def credo_rewrites(package, path, text, version):
-    """Returns one Credo-family source with its compile-time Mix reads pinned; fails unless each marker appears once."""
-    for old, new in CREDO_REWRITES.get(package, {}).get(path, []):
-        if text.count(old) != 1:
-            fail("{} {} no longer has exactly one `{}`".format(package, path, old))
-        text = text.replace(old, new.replace("{version}", version))
-    return text
+def credo_versioned(text, version):
+    """Returns one Credo-family source with the version it reads from Mix pinned; fails unless it reads it once."""
+    if text.count(_MIX_VERSION) != 1:
+        fail("Credo {} no longer has exactly one `{}`".format(version, _MIX_VERSION))
+    return text.replace(_MIX_VERSION, '@version "{}"'.format(version))
 
 _CREDO_BUILD = """load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH", "elixir_app")
 
@@ -132,10 +117,13 @@ def _credo_impl(rctx):
         urls = [hex_tarball_url(package, pin["version"])],
         version = pin["version"],
     ) for package, pin in packages.items()])
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
     for package, pin in packages.items():
         version = pin["version"]
-        for path in CREDO_REWRITES.get(package, {}):
-            rctx.file(package + "/" + path, credo_rewrites(package, path, rctx.read(package + "/" + path), version))
+        if package in CREDO_VERSION_FILES:
+            path = package + "/" + CREDO_VERSION_FILES[package]
+            rctx.file(path, credo_versioned(rctx.read(path), version))
         rctx.file(package + "/BUILD.bazel", credo_build(package, version))
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", "")
@@ -146,6 +134,7 @@ credo_repo = repository_rule(
     doc = "Builds the pinned Credo and its dependencies from Hex sources.",
     attrs = {
         "packages": attr.string(mandatory = True, doc = "JSON object of each package's sha256 and version."),
+        "patches": attr.label_list(default = ["//elixir/private/toolchain:patches/credo_without_mix.patch"], allow_files = [".patch"], doc = "Patches applied at the root of the repository."),
     },
 )
 

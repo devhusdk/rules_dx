@@ -305,13 +305,33 @@ mod tests {
         fs::write(directory.join(format!("{name}-{version}.jar")), EMPTY_JAR).expect("jar");
     }
 
-    fn locked_versions(published: &[Published<'_>], libraries: &str) -> Result<Value, String> {
+    fn locked_versions(
+        published: &[Published<'_>],
+        builds: &[&str],
+        libraries: &str,
+    ) -> Result<Value, String> {
         let hub = dx_families::hub("maven").expect("maven is registered");
         let dir =
             dx_lock_testing::dir_with(&[(&hub.manifest, &format!("[libraries]\n{libraries}\n"))]);
+        for build in builds {
+            fs::write(dir.path().join(build), "").expect("build file");
+        }
         let root = dir.path().join("maven");
         for &(name, version, needed) in published {
             write_pom(&root, name, version, needed);
+            if let Some(library) = name.strip_suffix("-jvm") {
+                let module = json!({"variants": [{
+                    "attributes": {"org.jetbrains.kotlin.platform.type": "jvm"},
+                    "available-at": {"group": "com.example", "module": name, "version": version},
+                }]});
+                fs::write(
+                    root.join(format!(
+                        "com/example/{library}/{version}/{library}-{version}.module"
+                    )),
+                    module.to_string(),
+                )
+                .expect("module metadata");
+            }
         }
         publish(
             &root,
@@ -321,6 +341,12 @@ mod tests {
                 "<packaging>pom</packaging><dependencyManagement>{}</dependencyManagement>",
                 needs(&["old"])
             ),
+        );
+        publish(
+            &root,
+            "moved",
+            None,
+            "<distributionManagement><relocation><artifactId>target</artifactId></relocation></distributionManagement>",
         );
         let url = dx_path::posix(&root);
         let request = Request {
@@ -383,10 +409,75 @@ mod tests {
                 json!({"base": "1.10", "leaf": "1.0", "new": "1.0", "old": "1.0"}),
             ),
         ] {
+            for builds in [&[][..], &["pom.xml"]] {
+                assert_eq!(
+                    locked_versions(published, builds, libraries),
+                    Ok(want.clone()),
+                    "{libraries} {builds:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_maven_project_takes_the_nearest_version_and_others_the_highest() {
+        let published: &[Published<'_>] = &[
+            ("std", "1.9", &[]),
+            ("std", "1.10", &[]),
+            ("std", "1.11", &[]),
+            ("mid", "1.0", &[("std", "1.9")]),
+            ("mid", "2.0", &[("std", "1.11")]),
+            ("old", "1.0", &[("std", "1.9"), ("mid", "1.0")]),
+            ("new", "1.0", &[("wrap", "1.0")]),
+            ("wrap", "1.0", &[("std", "1.10"), ("mid", "2.0")]),
+            ("multi", "1.0", &[("part", "1.0")]),
+            ("multi-jvm", "1.0", &[("part", "2.0")]),
+            ("part", "1.0", &[]),
+            ("part", "2.0", &[]),
+            ("part-jvm", "1.0", &[]),
+            ("part-jvm", "2.0", &[]),
+            ("moved", "0.9", &[]),
+            ("target", "1.0", &[]),
+            ("first", "1.0", &[("moved", "0.9")]),
+            ("second", "1.0", &[("moved", "1.0")]),
+            ("third", "1.0", &[("moved", "0.9")]),
+        ];
+        let both = "old = \"com.example:old:1.0\"\nnew = \"com.example:new:1.0\"";
+        let highest =
+            json!({"mid": "2.0", "new": "1.0", "old": "1.0", "std": "1.11", "wrap": "1.0"});
+        let nearest =
+            json!({"mid": "1.0", "new": "1.0", "old": "1.0", "std": "1.9", "wrap": "1.0"});
+        let with_std = format!("{both}\nstd = \"com.example:std:1.9\"");
+        for (builds, libraries, want) in [
+            (&[][..], both, &highest),
+            (&["build.gradle.kts", "pom.xml"], both, &highest),
+            (&["build.sbt"], both, &highest),
+            (&["pom.xml"], both, &nearest),
+            (
+                &[],
+                with_std.as_str(),
+                &json!({"mid": "2.0", "new": "1.0", "old": "1.0", "std": "1.9", "wrap": "1.0"}),
+            ),
+            (
+                &[],
+                "multi = \"com.example:multi:1.0\"",
+                &json!({"multi": "1.0", "multi-jvm": "1.0", "part": "2.0", "part-jvm": "2.0"}),
+            ),
+            (
+                &[],
+                "first = \"com.example:first:1.0\"\nsecond = \"com.example:second:1.0\"",
+                &json!({"first": "1.0", "second": "1.0", "target": "1.0"}),
+            ),
+            (
+                &[],
+                "second = \"com.example:second:1.0\"\nthird = \"com.example:third:1.0\"",
+                &json!({"second": "1.0", "target": "1.0", "third": "1.0"}),
+            ),
+        ] {
             assert_eq!(
-                locked_versions(published, libraries),
+                locked_versions(published, builds, libraries).as_ref(),
                 Ok(want),
-                "{libraries}"
+                "{builds:?} {libraries}"
             );
         }
     }
@@ -805,30 +896,42 @@ mod tests {
         let commons = json!({"version": "1.14.4"});
         let engine = json!({"group": "org.junit.jupiter", "artifact": "junit-jupiter-engine", "version": "5.14.4"});
         let launcher = json!({"group": "org.junit.platform", "artifact": "junit-platform-launcher", "version": "1.14.4"});
-        for (artifacts, want) in [
+        let old = json!({"version": "1.8.2"});
+        let mixed = json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.jupiter:junit-jupiter-engine": api, "org.junit.platform:junit-platform-commons": commons, "org.junit.platform:junit-platform-launcher": old});
+        let other = json!({"group": "a"});
+        let own = json!({"group": "org.junit.platform", "artifact": "junit-platform-launcher", "version": "1.8.2"});
+        for (listed, artifacts, want) in [
+            (&other, mixed.clone(), Some(json!([other, launcher]))),
+            (&own, mixed, None),
             (
+                &other,
                 json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.platform:junit-platform-commons": commons}),
-                Some(json!([{"group": "a"}, engine, launcher])),
+                Some(json!([other, engine, launcher])),
             ),
             (
+                &other,
                 json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.jupiter:junit-jupiter-engine": api, "org.junit.platform:junit-platform-commons": commons}),
-                Some(json!([{"group": "a"}, launcher])),
+                Some(json!([other, launcher])),
             ),
             (
+                &other,
                 json!({"org.junit.jupiter:junit-jupiter-api": api, "org.junit.jupiter:junit-jupiter-engine": api, "org.junit.platform:junit-platform-commons": commons, "org.junit.platform:junit-platform-launcher": commons}),
                 None,
             ),
             (
+                &other,
                 json!({"org.junit.platform:junit-platform-commons": commons}),
                 None,
             ),
-            (json!({"junit:junit": {"version": "4.13.2"}}), None),
+            (&other, json!({"junit:junit": {"version": "4.13.2"}}), None),
         ] {
             let resolved = json!({"artifacts": artifacts}).to_string();
-            let added =
-                with_junit_runner("{\"artifacts\": [{\"group\": \"a\"}]}", resolved.as_bytes())
-                    .expect(&resolved)
-                    .map(|config| from_str::<Value>(&config).expect("json")["artifacts"].clone());
+            let added = with_junit_runner(
+                &json!({"artifacts": [listed]}).to_string(),
+                resolved.as_bytes(),
+            )
+            .expect(&resolved)
+            .map(|config| from_str::<Value>(&config).expect("json")["artifacts"].clone());
             assert_eq!(added, want, "{resolved}");
         }
         assert_eq!(with_junit_runner("{}", b"").map_err(drop), Err(()));

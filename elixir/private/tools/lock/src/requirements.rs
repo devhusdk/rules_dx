@@ -1,15 +1,17 @@
-use crate::HEX_REPOSITORY;
+use crate::{HEX_REPOSITORY, is_assets};
 use dx_lock::Package;
 use dx_lockfiles::beam_terms::{Term, elixir, option};
 use dx_manifest::Manifest;
 use dx_semver::Version;
 
-const ASKED: [&str; 3] = ["branch", "ref", "tag"];
+const ASKED: [&str; 4] = ["branch", "ref", "sparse", "tag"];
 
 const GITHUB_SCHEMES: [&str; 4] = ["https", "http", "git", "ssh"];
 
-const SOURCES: [&str; 10] = [
+const SOURCES: [&str; 13] = [
+    "app",
     "branch",
+    "compile",
     "git",
     "github",
     "hex",
@@ -18,6 +20,7 @@ const SOURCES: [&str; 10] = [
     "path",
     "ref",
     "repo",
+    "sparse",
     "tag",
 ];
 
@@ -38,6 +41,7 @@ pub(crate) fn unmet(
                     &dependency.requirement,
                     &dependency.options,
                     entries,
+                    packages,
                 )
             })
             .or_else(|| {
@@ -94,6 +98,7 @@ fn unmet_dependency(
     requirement: &str,
     written: &[String],
     entries: &[(Term, Term)],
+    packages: &[Package],
 ) -> Option<String> {
     let options = match sources(written) {
         Ok(options) => options,
@@ -124,6 +129,15 @@ fn unmet_dependency(
                 .all(|key| set(key) == option(locked, key).and_then(Term::text));
         if !is_same {
             return Some(format!("{name} is locked from another git source"));
+        }
+        let is_off = |key: &str| option(&options, key).and_then(Term::text) == Some("false");
+        let locked_assets = packages
+            .iter()
+            .any(|package| package.name == name && is_assets(package));
+        if locked_assets != (is_off("app") && is_off("compile")) {
+            return Some(format!(
+                "{name} is locked with other `app` and `compile` options"
+            ));
         }
         return (!requirement.is_empty())
             .then(|| format!("the version of the git package {name} is not in the lock"));

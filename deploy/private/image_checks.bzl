@@ -30,6 +30,11 @@ _OCI_IMAGE_CHECKS = {
     "typecheck": _oci_image_typecheck_check,
 }
 
+def image_owner_tags(name, tags):
+    """Returns the tags of the target that owns the config of an image. It keeps the no-<kind> tags as written, because dx reads them to know which checks its owner leaves out."""
+    opt_outs = ["no-" + kind for kind in _OCI_IMAGE_CHECKS if "no-" + kind in tags]
+    return dx_upstream_tags([tag for tag in tags if tag not in opt_outs]) + opt_outs + ["dx-public-" + name]
+
 def _declare_image(name, image_rule, structure_tests, tags, target_compatible_with = None, testonly = None, **kwargs):
     """Declares an image and the target that owns its config. The owner alone gets the tag of a checked target, because the image rule passes its tags on to targets that have no checks."""
     image_rule(
@@ -44,7 +49,7 @@ def _declare_image(name, image_rule, structure_tests, tags, target_compatible_wi
         build_files = native.glob(["BUILD", "BUILD.bazel"], allow_empty = True),
         image = name,
         structure_tests = structure_tests,
-        tags = dx_upstream_tags(tags) + ["dx-public-" + name],
+        tags = image_owner_tags(name, tags),
         target_compatible_with = target_compatible_with,
         testonly = testonly,
         visibility = kwargs.get("visibility"),

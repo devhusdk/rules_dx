@@ -59,12 +59,22 @@ defmodule DxLock.GitHubTest do
     for options <- [
           [git: "https://git.example/a/own.git"],
           [github: "a/own", sparse: "apps/own"],
+          [github: "a/own", sparse: "apps/own", app: false],
+          [github: "a/own", subdir: "apps/own"],
           [github: "a/own", submodules: true]
         ] do
       assert_raise Mix.Error, ~r/the git package own /, fn ->
         GitHub.accepts_options(:own, options)
       end
     end
+  end
+
+  test "a package without code may name the folder that holds its files" do
+    options = [github: "a/icons", sparse: "svg", app: false, compile: false]
+
+    opts = GitHub.accepts_options(:icons, [{:dest, "deps/icons"} | options])
+    assert opts[:checkout] == "deps/icons"
+    assert opts[:dest] == "deps/icons/svg"
   end
 
   @tag :tmp_dir
@@ -85,6 +95,7 @@ defmodule DxLock.GitHubTest do
     File.write!(Path.join(tmp, ".dx_commit"), @old)
     assert GitHub.lock_status(opts) == :ok
     assert GitHub.lock_status(Keyword.put(opts, :tag, "2.0")) == :outdated
+    assert GitHub.lock_status(Keyword.put(opts, :sparse, "svg")) == :outdated
     assert GitHub.lock_status(Keyword.put(opts, :lock, nil)) == :mismatch
   end
 

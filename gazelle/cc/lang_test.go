@@ -43,9 +43,13 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 		t.Errorf("library hdrs = %q, want helper.h", got)
 	}
 	got := common.MustAs[common.ImportSet](result.Imports[0])
-	if strings.Join(got.Names, ",") != "pkg/demo/helper.h,stuff/thing.h" {
+	if strings.Join(required(got), ",") != "pkg/demo/helper.h,stuff/thing.h" {
 		t.Errorf("library imports = %+v, want [pkg/demo/helper.h stuff/thing.h]", got.Names)
 	}
+}
+
+func required(set common.ImportSet) []string {
+	return slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return strings.HasPrefix(name, systemInclude) })
 }
 
 func TestGenerateTestSourcesGetTestRule(t *testing.T) {
@@ -60,7 +64,7 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "demo.cc" {
 		t.Errorf("library srcs = %q, want demo.cc", got)
 	}
-	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(required(got)) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
@@ -317,10 +321,10 @@ func TestResolveMappedAngleIncludesInCcAndCuda(t *testing.T) {
 	if len(res.Gen) != 2 || len(res.Imports) != 2 || res.Gen[0].Name() != "demo" || res.Gen[1].Name() != "demo_cuda" {
 		t.Fatalf("result = %+v", res)
 	}
-	if got := strings.Join(common.MustAs[common.ImportSet](res.Imports[0]).Names, ","); got != "vendor/v.h" {
+	if got := strings.Join(required(common.MustAs[common.ImportSet](res.Imports[0])), ","); got != "vendor/v.h" {
 		t.Errorf("cc imports = %q, want vendor/v.h", got)
 	}
-	if got := strings.Join(common.MustAs[common.ImportSet](res.Imports[1]).Names, ","); got != "pkg/demo/k.cuh,vendor/v.h" {
+	if got := strings.Join(required(common.MustAs[common.ImportSet](res.Imports[1])), ","); got != "pkg/demo/k.cuh,vendor/v.h" {
 		t.Errorf("cuda imports = %q, want pkg/demo/k.cuh,vendor/v.h", got)
 	}
 }
@@ -720,7 +724,14 @@ func TestIncludeOfAnUndeclaredModuleIsNamed(t *testing.T) {
 		return ""
 	}
 	common.TakeSkippedFiles()
-	NewLanguage().GenerateRules(args)
+	l := common.MustAs[*ccLang](NewLanguage())
+	l.Before(context.Background())
+	result := l.GenerateRules(args)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+	index.Finish()
+	for i, r := range result.Gen {
+		l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, result.Imports[i], label.New("", "pkg/demo", r.Name()))
+	}
 	notices := common.TakeSkippedFiles()
 	if len(notices) != 1 || notices[0].Path != "pkg/demo/demo.cc" || !strings.Contains(notices[0].Message, "dx add --apply bazel:googletest <version>") {
 		t.Errorf("notices = %+v, want one that names googletest", notices)

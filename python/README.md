@@ -331,8 +331,12 @@ generated them. With an older one, the import fails with
 `The grpc package installed is at version`. Then generate the stubs with your
 own `grpcio-tools`:
 
-1. Add `grpcio-tools` to `pyproject.toml` at the version of your `grpcio`, and
-   run `dx generate --apply`.
+1. Add `grpcio-tools` at the version of your `grpcio`, such as `1.74.0`:
+
+   ```sh
+   dx add --apply pypi:grpcio-tools 1.74.0
+   ```
+
 2. Add `tools/grpc_protoc.py`:
 
    ```python
@@ -346,6 +350,8 @@ own `grpcio-tools`:
 3. Add its target to `tools/BUILD.bazel`:
 
    ```starlark
+   # gazelle:resolve python grpc_tools @pypi//grpcio_tools
+
    load("@rules_dx//python:defs.bzl", "python_binary")
 
    python_binary(
@@ -355,6 +361,8 @@ own `grpcio-tools`:
        deps = ["@pypi//grpcio_tools"],
    )
    ```
+
+   The first line tells `dx generate` which package has `grpc_tools`.
 
 4. Name the target in your `.bazelrc`:
 

@@ -1,4 +1,5 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@dx_crates//appimage_tests:data.bzl", "all_crate_deps")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//appimage:defs.bzl", "appimage_package")
@@ -6,6 +7,9 @@ load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("//core:defs.bzl", "shell_library", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_aarch64")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//deploy:defs.bzl", "native_runtime")
+load("//deploy/tests/fixtures/package_imports:defs.bzl", "import_refusal")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cell_tests.bzl", "arm64_action_test", "data_paths_test", "dedup_action_test", "unsupported_cpu_test", "x86_64_action_test")
@@ -68,7 +72,63 @@ appimage_package(
     desktop = "fixtures/dxhello/dxhello.desktop",
     icon = "fixtures/dxhello/dxhello.png",
     notice = ["fixtures/dxhello/NOTICE.txt"],
+    runtime = [":greet_system"],
     version = "1.2.3",
+)
+
+native_runtime(
+    name = "greet_system",
+    provides = ["libgreet_shared.so"],
+    redistribution = "os_supplied",
+    source = "test system",
+    version = "1.0",
+)
+
+native_runtime(
+    name = "greet_app",
+    srcs = [":greet_shared"],
+    notice = "fixtures/dxhello/NOTICE.txt",
+    redistribution = "app_local",
+    source = "test build",
+    version = "1.0",
+)
+
+appimage_package(
+    name = "dxhello_runtime",
+    app_name = "dxhello",
+    binary = ":dxhello_bin",
+    data = ["fixtures/dxhello/greeting.txt"],
+    desktop = "fixtures/dxhello/dxhello.desktop",
+    icon = "fixtures/dxhello/dxhello.png",
+    notice = ["fixtures/dxhello/NOTICE.txt"],
+    runtime = [":greet_app"],
+    version = "1.2.3",
+)
+
+appimage_package(
+    name = "dxhello_unlisted",
+    app_name = "dxhello",
+    binary = ":dxhello_bin",
+    desktop = "fixtures/dxhello/dxhello.desktop",
+    icon = "fixtures/dxhello/dxhello.png",
+    notice = ["fixtures/dxhello/NOTICE.txt"],
+    tags = ["manual"],
+    version = "1.2.3",
+)
+
+import_refusal(
+    name = "dxhello_refusal",
+    package = ":dxhello_unlisted",
+)
+
+starlark_test(
+    name = "missing_library_test",
+    size = "small",
+    file_checks = {
+        ":dxhello_refusal": "usr/bin/dxhello: not shipped and not a system import: [\"libgreet_shared.so\"]\nprovides = [\"libgreet_shared.so\"]",
+    },
+    mode = "execution",
+    target_compatible_with = _LINUX,
 )
 
 appimage_package(
@@ -174,11 +234,52 @@ appimage_package(
     version = "1.0.0",
 )
 
+[
+    appimage_package(
+        name = app + "_needs_files",
+        testonly = True,
+        app_name = "dxhello",
+        binary = "//deploy/tests/fixtures/program_runfiles:" + app,
+        desktop = "fixtures/dxhello/dxhello.desktop",
+        icon = "fixtures/dxhello/dxhello.png",
+        notice = ["fixtures/dxhello/NOTICE.txt"],
+        tags = ["manual"],
+        version = "1.0.0",
+    )
+    for app in [
+        "reader",
+        "script",
+    ]
+]
+
+appimage_package(
+    name = "reader_ships_files",
+    testonly = True,
+    app_name = "dxhello",
+    binary = "//deploy/tests/fixtures/program_runfiles:reader",
+    data = [
+        "//deploy/tests/fixtures/program_runfiles:message.txt",
+        "@consumer_resources//:banner.txt",
+    ],
+    desktop = "fixtures/dxhello/dxhello.desktop",
+    icon = "fixtures/dxhello/dxhello.png",
+    notice = ["fixtures/dxhello/NOTICE.txt"],
+    version = "1.0.0",
+)
+
+build_test(
+    name = "reader_ships_files_test",
+    target_compatible_with = _LINUX,
+    targets = [":reader_ships_files"],
+)
+
 failure_tests(
     name = "failure_tests",
     cases = {
         "bad_names_fails": (":bad_names", "must be named other.desktop"),
         "lib_clash_fails": (":lib_clash", "lib files appimage/tests/fixtures/lib_a/libdup.so and appimage/tests/fixtures/lib_b/libdup.so both map to usr/lib/libdup.so"),
+        "reader_needs_files_fails": (":reader_needs_files", "List them in data if the program finds them there."),
+        "script_needs_files_fails": (":script_needs_files", "//deploy/tests/fixtures/program_runfiles:script needs files at run time that the package leaves out: "),
         "notice_clash_fails": (":notice_clash", "notice files appimage/tests/fixtures/dxhello/NOTICE.txt and appimage/tests/fixtures/third_party/NOTICE.txt both map to usr/share/licenses/dxhello/NOTICE.txt"),
     },
     target_compatible_with = _LINUX,
@@ -292,6 +393,7 @@ rust_test(
         ":dxhello",
         ":dxhello_nolib",
         ":dxhello_noresource",
+        ":dxhello_runtime",
         ":runtime_native",
     ],
     env = {
@@ -299,6 +401,7 @@ rust_test(
         "DX_APPIMAGE_NOLIB": "$(rootpaths :dxhello_nolib)",
         "DX_APPIMAGE_NORESOURCE": "$(rootpaths :dxhello_noresource)",
         "DX_APPIMAGE_RUNTIME": "$(rootpath :runtime_native)",
+        "DX_APPIMAGE_RUNTIME_LIB": "$(rootpaths :dxhello_runtime)",
     },
     tags = [
         "block-network",

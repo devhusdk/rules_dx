@@ -4,7 +4,7 @@ load("//cc/private/toolchain:pins.bzl", "GCC_RUNTIME_COPYING3")
 load("//core:cells.bzl", "unsupported")
 load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_unsupported_target")
 load("//core:platform_table.bzl", "platform_constraints")
-load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":archives.bzl", "archive_keys", "canonical_id_for", "cell_from_json", "cell_repository_name", "hub_targets", "target_module")
 load(":modules.bzl", "LAYOUTS", "MODULES")
 load(

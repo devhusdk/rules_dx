@@ -139,11 +139,14 @@ The lock refuses:
   a `minimum-stability` other than `stable`;
 - `composer-plugin` packages without a `psr-4`, `psr-0`, `classmap` or `files`
   autoload entry: they only hold a plugin, and plugins never run;
+- packages that are not on Packagist. It does not read `repositories` in
+  `composer.json`. When Packagist has a package with the same name, it locks that
+  one;
 - packages without a zip dist (source-only);
 - a `php` requirement in `composer.json` that excludes the pinned PHP.
 
 Do not depend on `phpunit/phpunit` from the lock. `php_test` uses the pinned
-PHPUnit phar.
+PHPUnit phar, also when `composer.json` asks for another version.
 
 ## Tests
 
@@ -155,7 +158,46 @@ assertion, these fail the test:
 - output the test does not expect;
 - an empty suite.
 
-The `failOn` settings of a `config` file do not change this.
+The `failOn` settings of a `config` file do not change this. Its `beStrictAbout`
+settings do count. To allow tests without assertions, set
+`beStrictAboutTestsThatDoNotTestAnything="false"` in your `phpunit.xml` and name
+that file as `config`:
+
+```python
+php_test(
+    name = "app_test",
+    srcs = ["tests/AppTest.php"],
+    config = "phpunit.xml",
+    deps = [":app"],
+)
+```
+
+`dx generate` keeps the `config` you set.
+
+The pinned PHPUnit does not read annotations in comments, such as
+`@dataProvider`, `@depends` or `@test`. A test that gets its arguments from an
+annotation fails with `Too few arguments`. `php_test` also fails, and names the
+method and the attribute to add, when only an annotation says that:
+
+- a method is a test (`@test`);
+- a method runs around the tests (`@before`, `@after`, `@beforeClass`,
+  `@afterClass`, `@preCondition` or `@postCondition`);
+- a test whose arguments are all optional has data sets (`@dataProvider` or
+  `@testWith`).
+
+Methods from Composer packages are not checked. Other annotations, such as
+`@group`, have no effect, and nothing reports them.
+
+Use the attributes in `PHPUnit\Framework\Attributes` instead. You can keep the
+annotation for an older PHPUnit that you run yourself:
+
+```php
+/**
+ * @dataProvider sums
+ */
+#[DataProvider('sums')]
+public function testSum(int $a, int $b, int $sum): void
+```
 
 Set `bootstrap` to a script that must run before the tests load, for example one
 that replaces a function such as `header()`:

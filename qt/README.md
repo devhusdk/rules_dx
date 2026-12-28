@@ -323,12 +323,12 @@ QTEST_MAIN(TestSum)
 #include "tst_sum.moc"
 ```
 
-Write its target by hand, and list the source in both `srcs` and `moc_srcs`:
+`dx generate` writes its target, with the source in both `srcs` and
+`moc_srcs`. A source with `QTEST_MAIN`, `QTEST_GUILESS_MAIN` or
+`QTEST_APPLESS_MAIN` gets a `qt_cc_test`, whatever its name:
 
 ```python
 load("@rules_dx//qt:defs.bzl", "qt_cc_test")
-
-# gazelle:dx_ignore_import cc tst_sum.moc
 
 qt_cc_test(
     name = "tst_sum",
@@ -338,9 +338,7 @@ qt_cc_test(
 ```
 
 `moc` writes `<name>.moc` for each source in `moc_srcs`. Include it by that
-name, without a folder. `dx generate` does not know the file, so without the
-`dx_ignore_import` line it stops with `unresolved import "tst_sum.moc"`. With
-the line, it keeps your target.
+name, without a folder.
 
 `qt_cc_library`, `qt_cc_binary` and `qt_qml_module` take `moc_srcs` too. Two
 sources with the same file name, such as `a/tst_sum.cpp` and `b/tst_sum.cpp`,

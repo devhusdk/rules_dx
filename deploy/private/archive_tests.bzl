@@ -1,7 +1,8 @@
 """Unit and analysis tests for the archive releaser."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":archive.bzl", "archive_filenames", "consumer_identity_text", "consumer_resource_member", "native_library_name")
+load(":archive.bzl", "archive_filenames", "consumer_identity_text", "consumer_resource_member")
+load(":program_runfiles.bzl", "native_library_name")
 load(":validate_archive.bzl", "consumer_identity_error")
 
 visibility("private")

@@ -15,7 +15,8 @@ an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
    rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
    `Gemfile`. For a `Gemfile` at the root it also adds the `@gems` hub to
    `MODULE.bazel`. A hub is one Bazel repository that holds a target for every
-   locked package.
+   locked package. If `Gemfile.lock` already exists, dx keeps its platforms and
+   the builds locked for them, and adds the `ruby` platform.
 2. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
    `dx generate` adds the gem that a `require` names.
 
@@ -120,6 +121,109 @@ test fails at that line. Warnings from gems and from Ruby itself are only
 printed. Child Rubies follow the same rule.
 
 A test that sets `RUBYOPT` in `env` replaces this setup.
+
+## Rails
+
+A Rails app needs all its files when it starts, so write one test target and one
+server target by hand. Start with two files next to your `Gemfile`.
+
+`rails_test.rb` copies the app to a folder it can write to and runs every test:
+
+```ruby
+# frozen_string_literal: true
+
+require "rails/all"
+
+app = File.join(ENV.fetch("TEST_TMPDIR"), "app")
+system("cp", "-RL", Dir.pwd, app, exception: true)
+system("chmod", "-R", "u+w", app, exception: true)
+Dir.chdir(app)
+$LOAD_PATH.unshift(File.join(app, "test"))
+Dir[File.join(app, "test/**/*_test.rb")].each { |file| require file }
+```
+
+`rails.rb` runs `bin/rails` in your source tree:
+
+```ruby
+# frozen_string_literal: true
+
+require "rails/all"
+
+Dir.chdir(ENV.fetch("BUILD_WORKSPACE_DIRECTORY"))
+load File.expand_path("bin/rails")
+```
+
+Then add this to the root `BUILD.bazel`:
+
+```starlark
+load("@rules_dx//ruby:defs.bzl", "ruby_binary", "ruby_test")
+
+# gazelle:exclude app
+# gazelle:exclude config
+# gazelle:exclude db
+# gazelle:exclude lib
+# gazelle:exclude test
+
+ruby_binary(
+    name = "rails",
+    srcs = ["rails.rb"],
+    deps = ["@gems//rails"],
+)
+
+ruby_test(
+    name = "rails_test",
+    srcs = ["rails_test.rb"],
+    data = [
+        "Gemfile",
+        "Gemfile.lock",
+        "Rakefile",
+        "config.ru",
+    ] + glob(
+        [
+            "app/**",
+            "bin/**",
+            "config/**",
+            "db/**/*.rb",
+            "lib/**",
+            "public/**",
+            "test/**",
+        ],
+        exclude = [
+            "**/.env*",
+            "config/**/*.key",
+        ],
+    ),
+    env = {"RAILS_ENV": "test"},
+    deps = ["@gems//rails"],
+)
+```
+
+The `exclude` keeps secret keys such as `config/master.key` out of the test,
+because Bazel can send the files of a test to a remote cache or a remote worker.
+
+Delete every `BUILD.bazel` inside `app`, `config`, `db`, `lib` and `test`. A
+`glob` skips a folder that has one. dx then no longer lints the files in these
+folders.
+
+```sh
+dx test
+dx run //:rails -- db:prepare
+dx run //:rails -- server
+```
+
+The `sqlite3` gem needs SQLite from the build. Add this to `MODULE.bazel`, below
+the `ruby.lock` tag:
+
+```starlark
+bazel_dep(name = "sqlite3", version = "3.55.0")
+
+ruby.native_gem(
+    gem = "sqlite3",
+    hub = "gems",
+    libs = {"sqlite3": "@sqlite3"},
+    options = ["--enable-system-libraries"],
+)
+```
 
 ## Generate
 

@@ -67,7 +67,7 @@ These names are reserved inside `<lang>/private/` for code with that role.
 ## Toolchains
 
 - A language that defines its own toolchain declares `//<lang>:toolchain_type`.
-- The manifest `toolchains` field describes the `toolchain()` targets. `dx run //core/modules:update_lang_projections` writes them to `toolchains/<lang>/BUILD.bazel`, so Bazel picks a toolchain without fetching a repository.
+- The manifest `toolchains` field describes the `toolchain()` targets. `toolchains/<lang>/BUILD.bazel` calls `lang_toolchains`, which declares them from the field, so Bazel picks a toolchain without fetching a repository.
 - A `toolchain()` that the field cannot describe stands in `<lang>/private/toolchain`, or in a template that a `dx_toolchains.package` tag adds to `@dx_toolchains`. An extension writes `toolchain()` targets to a hub of its own only when consumer tags or an upstream table decide which targets exist, not what they hold.
 - A language that uses an upstream rule set's toolchain registers the upstream repository instead.
 - `MODULE.bazel` registers whole packages, such as `//toolchains/<lang>:all`. Bazel registers the targets of a package in name order, so where order matters the names carry it.

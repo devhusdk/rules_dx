@@ -11,13 +11,15 @@ load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":lang_data_tests.bzl", "lang_data_tests")
-load(":toolchain_files.bzl", "TOOLCHAIN_FILES")
+load(":toolchain_rows_tests.bzl", "toolchain_rows_tests")
 load(":versions_rs.bzl", "versions_rs")
 load(":versions_tests.bzl", "versions_contract_tests")
 
 versions_contract_tests(name = "versions_contract")
 
 lang_data_tests(name = "lang_data")
+
+toolchain_rows_tests(name = "toolchain_rows")
 
 versions_rs(name = "versions_rs")
 
@@ -115,40 +117,12 @@ filegroup(
     srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
 )
 
-TOOLCHAINS = sorted([
-    name
-    for name, manifest in (LANGS | NON_LANGUAGES).items()
-    if "toolchains" in manifest
-])
-
-rust_test(
-    name = "toolchains_test",
-    srcs = ["toolchains_test.rs"],
-    data = [
-        ":lang_projections",
-        "//:MODULE.bazel",
-        "//core/quality:core_aspects.json",
-        "//platforms:platforms.json",
-        "@dx_langs//:languages.json",
-    ] + ["//toolchains/{}:BUILD.bazel".format(name) for name in TOOLCHAINS],
-    env = {
-        "DX_LANGUAGES_JSON": "$(rlocationpath @dx_langs//:languages.json)",
-        "DX_LANG_PROJECTIONS": "$(rlocationpath :lang_projections)",
-    },
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
 LANG_PROJECTIONS_SRCS = [
     "lang_projections.rs",
     "lang_projections/aspects.rs",
     "lang_projections/manifests.rs",
     "lang_projections/platforms.rs",
-    "lang_projections/quality.rs",
     "lang_projections/registries.rs",
-    "lang_projections/toolchains.rs",
 ]
 
 rust_binary(
@@ -160,25 +134,13 @@ rust_binary(
 
 rust_test(
     name = "lang_projections_test",
-    srcs = LANG_PROJECTIONS_SRCS + [
-        "lang_projections/committed_toolchains_tests.rs",
-        "lang_projections/tests.rs",
-        "lang_projections/toolchains_tests.rs",
-    ],
+    srcs = LANG_PROJECTIONS_SRCS + ["lang_projections/tests.rs"],
     crate_name = "lang_projections_test",
     crate_root = "lang_projections.rs",
-    data = [
-        "//platforms:platforms.json",
-        "@dx_langs//:languages.json",
-    ],
-    env = {
-        "DX_LANGUAGES_JSON": "$(rlocationpath @dx_langs//:languages.json)",
-        "DX_PLATFORMS_JSON": "$(rlocationpath //platforms:platforms.json)",
-    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
+    ),
 )
 
 genquery(
@@ -249,32 +211,20 @@ run_binary(
     outs = [
         "generated/ecosystems_languages.json",
         "generated/families_languages.json",
-        "generated/lock_registry.bzl",
-        "generated/lock_registry.json",
-        "generated/platform_keys.bzl",
-        "generated/platforms.bzl",
         "generated/platforms.rs",
-        "generated/quality_members.bzl",
-        "generated/toolchain_files.bzl",
         "generated/typos_config.toml",
-    ] + ["generated/toolchains_{}.BUILD.bazel".format(name) for name in TOOLCHAINS],
+    ],
     args = [
         "core_aspects=$(execpath //core/quality:core_aspects.json)",
         "ecosystems_languages.json=$(execpath generated/ecosystems_languages.json)",
         "families_languages.json=$(execpath generated/families_languages.json)",
         "languages_json=$(execpath @dx_langs//:languages.json)",
         "lock_files_json=$(execpath @dx_langs//:lock_files.json)",
-        "lock_registry.bzl=$(execpath generated/lock_registry.bzl)",
-        "lock_registry.json=$(execpath generated/lock_registry.json)",
-        "quality_members.bzl=$(execpath generated/quality_members.bzl)",
-        "platform_keys.bzl=$(execpath generated/platform_keys.bzl)",
-        "platforms.bzl=$(execpath generated/platforms.bzl)",
         "platforms.rs=$(execpath generated/platforms.rs)",
         "platforms_json=$(execpath //platforms:platforms.json)",
-        "toolchain_files.bzl=$(execpath generated/toolchain_files.bzl)",
         "typos_config.toml=$(execpath generated/typos_config.toml)",
         "typos_config_src=$(execpath //core/quality/configs/typos:config.toml)",
-    ] + ["toolchains/{0}=$(execpath generated/toolchains_{0}.BUILD.bazel)".format(name) for name in TOOLCHAINS],
+    ],
     tool = ":lang_projections",
 )
 
@@ -412,15 +362,7 @@ write_source_files(
         "//core/quality/configs/typos:update_config",
         "//core/quality/testdata:update_all_languages",
         "//core/quality/testdata:update_prebuilt_guard",
-        ":update_toolchains",
     ],
-    files = {
-        "lock_registry.bzl": "generated/lock_registry.bzl",
-        "quality_members.bzl": "generated/quality_members.bzl",
-        "platform_keys.bzl": "generated/platform_keys.bzl",
-        "platforms.bzl": "generated/platforms.bzl",
-        "toolchain_files.bzl": "generated/toolchain_files.bzl",
-    },
     visibility = ["//visibility:private"],
 )
 
@@ -430,7 +372,6 @@ write_source_files(
     additional_update_targets = [
         ":update_lang_projections",
         "//core/quality:tools_registry",
-        "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",
         "//patches/rules_py:update_pbs_index",
         "//tools/ci/maintenance:update",
@@ -489,18 +430,6 @@ rust_test(
     ],
 )
 
-starlark_library(
-    name = "toolchain_files",
-    srcs = TOOLCHAIN_FILES,
-)
-
-write_source_files(
-    name = "update_toolchains",
-    check_that_out_file_exists = False,
-    files = {"//toolchains/{}:BUILD.bazel".format(name): "generated/toolchains_{}.BUILD.bazel".format(name) for name in TOOLCHAINS},
-    visibility = ["//visibility:private"],
-)
-
 exports_files([
     "lock.schema.json",
     "versions.bzl",
@@ -524,14 +453,13 @@ starlark_library(
         "extensions.bzl",
         "lang_data.bzl",
         "lang_data_tests.bzl",
+        "lang_toolchains.bzl",
         "langs_repo.bzl",
-        "lock_registry.bzl",
         "lock_tools.bzl",
         "module_file_repo.bzl",
-        "platform_keys.bzl",
         "platforms.bzl",
-        "quality_members.bzl",
-        "toolchain_files.bzl",
+        "toolchain_rows.bzl",
+        "toolchain_rows_tests.bzl",
         "versions.bzl",
         "versions_rs.bzl",
         "versions_tests.bzl",

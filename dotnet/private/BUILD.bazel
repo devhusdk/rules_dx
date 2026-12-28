@@ -18,7 +18,9 @@ module_srcs(
         "BUILD.bazel",
         "csharpier.BUILD.bazel",
         "fantomas.BUILD.bazel",
+        "fsharp_core.BUILD.bazel",
         "libfuzzer_dotnet.BUILD.bazel",
+        "ref_assemblies.BUILD.bazel",
     ],
 )
 

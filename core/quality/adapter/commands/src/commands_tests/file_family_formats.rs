@@ -181,14 +181,18 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags() {
         &["--fix-layout", "--force-exclusion"],
         &[("--cache", "false")],
     );
-    for (unsafe_fixes, flag) in [(false, "--autocorrect"), (true, "--autocorrect-all")] {
+    for (unsafe_fixes, flag, except) in [
+        (
+            false,
+            "--autocorrect",
+            "Layout,Lint/ScriptPermission,Style/ArgumentsForwarding",
+        ),
+        (true, "--autocorrect-all", "Layout,Lint/ScriptPermission"),
+    ] {
         assert_argv(
             &rubocop_lint_fix(Path::new(BIN), &[rb], None, unsafe_fixes),
             &[flag, "--force-exclusion"],
-            &[
-                ("--cache", "false"),
-                ("--except", "Layout,Lint/ScriptPermission"),
-            ],
+            &[("--cache", "false"), ("--except", except)],
         );
     }
 }

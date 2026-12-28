@@ -87,7 +87,7 @@ const RUBOCOP_SAFE_FIX_ARGS: &[&str] = &[
     "--cache",
     "false",
     "--except",
-    "Layout,Lint/ScriptPermission",
+    "Layout,Lint/ScriptPermission,Style/ArgumentsForwarding",
 ];
 
 const RUBOCOP_UNSAFE_FIX_ARGS: &[&str] = &[

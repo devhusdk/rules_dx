@@ -239,6 +239,10 @@ toolchain.
 dx does not see file permissions, so `Lint/ScriptPermission` stays off even when
 your `.rubocop.yml` turns it on.
 
+`dx check --apply` reports `Style/ArgumentsForwarding` but does not rewrite it,
+because the rewrite can break a method that `ruby2_keywords` marks. Add
+`--unsafe` to apply it.
+
 To use the `rubocop` of your own lock, add it to your `Gemfile` with
 `rubocop-performance`, `rubocop-rspec`, `rubocop-minitest` and `rubocop-sorbet`,
 which the shipped config loads. Then point dx at it in `.bazelrc`:

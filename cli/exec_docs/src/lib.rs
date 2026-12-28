@@ -54,7 +54,6 @@ struct DocsPlan {
     scope_text: String,
 }
 
-
 fn preview_url(host: &str, port: u16) -> String {
     if host.contains(':') {
         format!("http://[{host}]:{port}/")
@@ -78,10 +77,7 @@ fn opener_argv(url: &str) -> Vec<String> {
     opener_argv_for(Os::host().as_str(), url)
 }
 
-fn built_sites(
-    events: &OutputEvents,
-    workspace: &Path,
-) -> Result<Vec<PathBuf>, dx_error::DxError> {
+fn built_sites(events: &OutputEvents, workspace: &Path) -> Result<Vec<PathBuf>, dx_error::DxError> {
     let account = group_account(events, DOCS_SITE_OUTPUT_GROUP, workspace)?;
     let mut sites: Vec<PathBuf> = account
         .targets
@@ -282,8 +278,7 @@ fn locate_sites(
         dx_atomic_fs::discard_file(bep);
         report_dx_error(invocation.output, env.out, env.err, code, error)
     };
-    let events =
-        read_output_events(bep).map_err(|error| refuse(bep_error_code(&error), &error))?;
+    let events = read_output_events(bep).map_err(|error| refuse(bep_error_code(&error), &error))?;
     let sites =
         built_sites(&events, workspace).map_err(|error| refuse(bep_error_code(&error), &error))?;
     let shards =

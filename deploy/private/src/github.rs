@@ -317,14 +317,24 @@ fn previous_tag(
         return Err(GithubError::ShallowClone(tag.to_owned()));
     }
     let commit = format!("{tag}^{{commit}}");
-    let parents = git_output(env, workspace, &["rev-list", "--parents", "-n", "1", &commit])?;
+    let parents = git_output(
+        env,
+        workspace,
+        &["rev-list", "--parents", "-n", "1", &commit],
+    )?;
     if parents.split_whitespace().count() == 1 {
         return Ok(None);
     }
     let older = git_output(
         env,
         workspace,
-        &["tag", "--merged", &format!("{tag}^"), "--list", PREVIOUS_TAGS],
+        &[
+            "tag",
+            "--merged",
+            &format!("{tag}^"),
+            "--list",
+            PREVIOUS_TAGS,
+        ],
     )?;
     if older.trim().is_empty() {
         Ok(None)
@@ -1356,8 +1366,12 @@ mod tests {
         let workspace = repo.into_os_string();
         let first = commit_notes(&env, "v1.0.0", &[], Some(&workspace), BODY_LIMIT).expect("notes");
         assert!(first.contains("one"), "{first}");
-        let second = commit_notes(&env, "v1.1.0", &[], Some(&workspace), BODY_LIMIT).expect("notes");
-        assert!(second.contains("two") && !second.contains("one"), "{second}");
+        let second =
+            commit_notes(&env, "v1.1.0", &[], Some(&workspace), BODY_LIMIT).expect("notes");
+        assert!(
+            second.contains("two") && !second.contains("one"),
+            "{second}"
+        );
     }
 
     #[test]
@@ -1378,8 +1392,8 @@ mod tests {
             ],
         );
         let workspace = clone.into_os_string();
-        let error = commit_notes(&env, "v1.1.0", &[], Some(&workspace), BODY_LIMIT)
-            .expect_err("no notes");
+        let error =
+            commit_notes(&env, "v1.1.0", &[], Some(&workspace), BODY_LIMIT).expect_err("no notes");
         assert!(error.to_string().contains("fetch-depth: 0"), "{error}");
     }
 

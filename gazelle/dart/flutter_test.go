@@ -218,6 +218,14 @@ func TestTheFlutterLibraryShipsWhatThePubspecNames(t *testing.T) {
 	}
 }
 
+func TestAnAssetFolderThatCannotBeReadFails(t *testing.T) {
+	folder := strings.Repeat("a", 300)
+	_, errs := generate(t, map[string]string{"pubspec.yaml": flutterPubspec + "flutter:\n  assets: [" + folder + "/]\n", "lib/shop.dart": ""}, "")
+	if len(errs) != 1 || !strings.Contains(errs[0], "read "+folder) {
+		t.Fatalf("errors = %q", errs)
+	}
+}
+
 func generated(result language.GenerateResult, kind, name string) *rule.Rule {
 	for _, r := range result.Gen {
 		if r.Kind() == kind && r.Name() == name {

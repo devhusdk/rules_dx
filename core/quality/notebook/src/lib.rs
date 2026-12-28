@@ -4,6 +4,7 @@ mod cli;
 
 pub mod entry;
 
+mod magics;
 mod outputs;
 
 use alloc::fmt;
@@ -427,21 +428,12 @@ impl<'a> Notebook<'a> {
                 None => String::new(),
             };
             let text = text.replace("\r\n", "\n").replace('\r', "\n");
-            let cell_magic = text.trim_start().starts_with("%%");
             cells.push(ScriptCell {
                 cell: at as u64 + 1,
                 first_line: lines + 1,
             });
-            for line in text.split('\n') {
-                let trimmed = line.trim_start();
-                if !cell_magic {
-                    if trimmed.starts_with('%') || trimmed.starts_with('!') {
-                        source.push_str(line.strip_suffix(trimmed).unwrap_or_default());
-                        source.push_str("pass");
-                    } else {
-                        source.push_str(line);
-                    }
-                }
+            for line in magics::python_lines(&text) {
+                source.push_str(&line);
                 source.push('\n');
                 lines += 1;
             }
@@ -878,6 +870,32 @@ mod tests {
         assert_eq!(script.cell_row(1), None);
         assert_eq!(script.cell_row(4), Some((1, 3)));
         assert_eq!(script.cell_row(5), Some((2, 1)));
+    }
+
+    #[test]
+    fn python_script_neutralises_ipython_only_where_a_statement_starts() {
+        for (cell, script) in [
+            (
+                "m = (\n    \"%s\"\n    % n\n)",
+                "m = (\n    \"%s\"\n    % n\n)",
+            ),
+            (
+                "t = \"\"\"\n!x\n%y\n\"\"\"\n!ls",
+                "t = \"\"\"\n!x\n%y\n\"\"\"\npass",
+            ),
+            ("a = 7 \\\n% 2", "a = 7 \\\n% 2"),
+            ("if a != b:\n    !ls", "if a != b:\n    pass"),
+            ("f = !ls\nd = %pwd", "f = get_ipython()\nd = get_ipython()"),
+            (
+                "len?\n??len\n# why?\ns = \"?\"",
+                "pass\npass\n# why?\ns = \"?\"",
+            ),
+            ("%run a \\\n  --b\nc = 1", "pass\n\nc = 1"),
+            ("s = '(' # (\n%time s", "s = '(' # (\npass"),
+        ] {
+            let lines: Vec<String> = magics::python_lines(cell).collect();
+            assert_eq!(lines.join("\n"), script, "{cell:?}");
+        }
     }
 
     fn ruff_style(source: &str) -> String {

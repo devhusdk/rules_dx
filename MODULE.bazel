@@ -2145,6 +2145,7 @@ dx_pins.archive(
     name = "dx_elvis_core",
     build = "//erlang/private:elvis_core.BUILD.bazel",
     dropped = ["src/elvis_core.app.src"],
+    patches = ["//patches:elvis_core/groups_without_files.patch"],
     pins = "//erlang:pins.json",
 )
 dx_pins.archive(
@@ -3832,6 +3833,7 @@ single_version_override(
         "//patches:rules_js/windows_hermetic_launcher.patch",
         "//patches:rules_js/native_patch.patch",
         "//patches:rules_js/package_metadata.patch",
+        "//patches:rules_js/extract_listable_folders.patch",
     ],
     version = "3.6.1",
 )

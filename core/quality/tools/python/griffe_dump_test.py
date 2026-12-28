@@ -79,6 +79,22 @@ class TestGriffeDump:
         assert document["docstyle"] == "google"
         assert document["module"]["members"]["f"]["returns"] == "int"
 
+    @pytest.mark.parametrize(
+        ("header", "encoding"),
+        [("", "utf-8-sig"), ("# -*- coding: latin-1 -*-\n", "latin-1")],
+    )
+    def test_a_source_is_decoded_as_python_decodes_it(
+        self, header: str, encoding: str
+    ) -> None:
+        """A byte order mark or a declared encoding is not a broken source."""
+        self.write("pkg/__init__.py", '"""Doc."""\n')
+        text = f'{header}"""\u00e9t\u00e9."""\n'
+        (self.root / "pkg" / "sub.py").write_bytes(text.encode(encoding))
+        assert self.run_driver("pkg") == 0, self.stderr
+        document = json.loads(self.out.read_text(encoding="utf-8"))
+        sub = document["module"]["members"]["sub"]
+        assert sub["docstring"]["value"] == "\u00e9t\u00e9."
+
     def test_paths_are_relative_to_the_root(self) -> None:
         """No path in the dump names the root or the directory the build ran in."""
         self.write("pkg/__init__.py", '"""Doc."""\n')

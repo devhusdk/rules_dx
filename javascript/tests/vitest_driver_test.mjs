@@ -188,6 +188,27 @@ const cases = [
 		output: /no test file matches the test filter absent/,
 	},
 	{
+		name: "matches the test filter against the TypeScript name of a source",
+		files: { "a.test.js": passing, "b.test.js": failing },
+		env: { TESTBRIDGE_TEST_ONLY: "app/a\\.test\\.ts$" },
+		status: 0,
+		xml: [/name="works"/],
+	},
+	{
+		name: "does not match the test filter against the copy it runs in",
+		files: { "a.test.js": passing },
+		env: { TESTBRIDGE_TEST_ONLY: "vitest-" },
+		status: 1,
+		output: /no test file matches the test filter vitest-/,
+	},
+	{
+		name: "names a test filter that is not a regular expression",
+		files: { "a.test.js": passing },
+		env: { TESTBRIDGE_TEST_ONLY: "works(" },
+		status: 1,
+		output: /test filter works\( is not a regular expression/,
+	},
+	{
 		name: "passes arguments on to vitest",
 		files: { "a.test.js": passing + failing.split("\n")[1] },
 		args: ["-t", "works"],

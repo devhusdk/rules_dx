@@ -544,6 +544,17 @@ STRUCTURED_CASES = [
         config = "//core/quality/configs/elvis:config.config",
     ),
     matrix_case(
+        name = "matrix_erlang_lint_group_without_files",
+        capability = "lint",
+        tool = "elvis",
+        binary = "//erlang/private/tools:elvis",
+        source_class = "erlang",
+        generated = {
+            "matrix/elvis_groups/src/stop.erl": "-module(stop).\n-export([stop/0]).\n\nstop() -> throw(stop).\n",
+        },
+        config = ":elvis_groups/elvis.config",
+    ),
+    matrix_case(
         name = "matrix_julia_root_exclude",
         capability = "lint",
         tool = "julialint",
